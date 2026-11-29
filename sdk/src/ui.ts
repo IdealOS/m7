@@ -45,6 +45,10 @@ const HANDLERS: Record<string, string> = {
   onChoose: "choose",
   onSelect: "select",
   onReorder: "reorder",
+  onSelectionChange: "selection",
+  onActivate: "activate",
+  onSort: "sort",
+  onColumnsChange: "columns",
 };
 
 /** Events the compositor sends only to apps that ask (`listen`). */
@@ -226,15 +230,26 @@ export interface LabelProps extends Common {
   /** A color (`#rrggbb`) or a theme token (`$muted`, `$accent`, ...). */
   color?: Prop<string>;
   weight?: Prop<"normal" | "bold">;
-  align?: Prop<"left" | "center">;
+  align?: Prop<"left" | "center" | "right">;
+  /** One line, ending in "…" where it doesn't fit (a table's cells). */
+  truncate?: Prop<boolean>;
 }
 
 export function label(props: LabelProps): UiNode {
   return node("label", { ...props });
 }
 
+/**
+ * A Lucide icon's name, as on lucide.dev: `"play"`, `"skip-forward"`,
+ * `"list-music"`. An unknown name draws nothing.
+ */
+export type IconName = string;
+
 export interface ButtonProps extends Common {
-  label: Prop<string>;
+  /** The text. A button with an `icon` may leave it out to be just the icon. */
+  label?: Prop<string>;
+  /** An icon drawn before the label. */
+  icon?: Prop<IconName>;
   onClick?: () => void;
   size?: Prop<number>;
   color?: Prop<string>;
@@ -273,6 +288,7 @@ export function slider(props: SliderProps): UiNode {
 
 export interface SelectProps extends Common {
   options: Prop<string[]>;
+  icon?: Prop<IconName>;
   value?: Prop<string>;
   onChange?: (value: string) => void;
 }
@@ -283,7 +299,9 @@ export function select(props: SelectProps): UiNode {
 }
 
 export interface MenuProps extends Common {
-  label: Prop<string>;
+  /** The button's text. A menu with an `icon` may leave it out (a ⋯ menu). */
+  label?: Prop<string>;
+  icon?: Prop<IconName>;
   options: Prop<string[]>;
   /** Called with the option chosen. */
   onChoose?: (option: string) => void;
@@ -373,6 +391,19 @@ export function textArea(props: TextProps): UiNode {
   return textNode("text_area", props);
 }
 
+export interface IconProps extends Common {
+  name: Prop<IconName>;
+  /** Its size in pixels (default: the text size). */
+  size?: Prop<number>;
+  /** A color (`#rrggbb`) or a theme token (`$muted`, `$accent`, ...); the text colour by default. */
+  color?: Prop<string>;
+}
+
+/** A Lucide icon, drawn by the compositor like a character of text. */
+export function icon(props: IconProps): UiNode {
+  return node("icon", { ...props });
+}
+
 export interface RectProps extends Common {
   color?: Prop<string>;
   radius?: Prop<number>;
@@ -446,6 +477,21 @@ export function surface(props: SurfaceProps): UiNode {
 export interface VirtualListProps extends Common {
   count: Prop<number>;
   rowHeight: number;
+  /**
+   * Lets the user select rows: one, or several (Shift-click for a range,
+   * Command-click to add or take away one, Shift-arrows, Command-A). The
+   * compositor draws the selection and moves it with clicks and the keyboard;
+   * the app hears each change in `onSelectionChange`.
+   */
+  selectable?: "single" | "multiple";
+  /** The rows selected, by index. Setting it replaces the user's selection. */
+  selected?: Prop<readonly number[]>;
+  /** The selected rows changed, by click or key: every selected index, in order. */
+  onSelectionChange?: (rows: number[]) => void;
+  /** A row was double-clicked, or Enter pressed on it (a song to play). */
+  onActivate?: (row: number) => void;
+  /** Every other row shaded, as a table's are. */
+  striped?: Prop<boolean>;
   /** Rows to keep beyond the visible ones, so scrolling doesn't show gaps. */
   overscan?: number;
   /**
@@ -458,6 +504,71 @@ export interface VirtualListProps extends Common {
    * too (Move up and Move down in a row's menu).
    */
   onReorder?: (from: number, to: number) => void;
+}
+
+/** One column of a `table`. */
+export interface Column {
+  /** What `onSort`, `sort` and `onColumnsChange` call it. */
+  key: string;
+  title: string;
+  /** Its width in pixels; with `grow`, the least it takes. */
+  width: number;
+  /** The narrowest the user can drag it (at least 24). */
+  minWidth?: number;
+  /** Takes this share of the room left over (a title column: 1). */
+  grow?: number;
+  /** How its title sits; give its cells' labels the same `align`. */
+  align?: "left" | "center" | "right";
+  /** Its title can be clicked to sort by it (`onSort`). */
+  sortable?: boolean;
+}
+
+/** Which column a table is sorted by, and which way: the header shows an arrow. */
+export interface Sort {
+  key: string;
+  dir: "asc" | "desc";
+}
+
+export interface TableProps extends VirtualListProps {
+  columns: Prop<readonly Column[]>;
+  sort?: Prop<Sort | undefined>;
+  /** A sortable column's title was clicked: the app sorts its rows (`nextSort` helps). */
+  onSort?: (key: string) => void;
+  /** The user finished dragging a column's edge: every column's width, by key. */
+  onColumnsChange?: (widths: Record<string, number>) => void;
+}
+
+/** A prop's value now. */
+function read<T>(p: Prop<T>): T {
+  return typeof p === "function" ? (p as () => T)() : p;
+}
+
+/** Row indexes as the sorted, merged `[first, last]` ranges the compositor takes. */
+export function toRanges(rows: readonly number[]): [number, number][] {
+  const sorted = [...new Set(rows.filter((r) => Number.isInteger(r) && r >= 0))].sort((a, b) => a - b);
+  const out: [number, number][] = [];
+  for (const r of sorted) {
+    const last = out[out.length - 1];
+    if (last && r === last[1] + 1) last[1] = r;
+    else out.push([r, r]);
+  }
+  return out;
+}
+
+/** The row indexes in ranges from the compositor, in order (malformed ones left out). */
+export function fromRanges(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  const rows: number[] = [];
+  for (const r of value) {
+    if (!Array.isArray(r) || r.length !== 2 || !r.every((n) => Number.isInteger(n) && n >= 0) || r[0] > r[1]) continue;
+    for (let i = r[0] as number; i <= (r[1] as number); i++) rows.push(i);
+  }
+  return rows;
+}
+
+/** The sort after clicking column `key`: the other way if it's sorted by it already, else ascending. */
+export function nextSort(now: Sort | undefined, key: string): Sort {
+  return now?.key === key ? { key, dir: now.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" };
 }
 
 /** A `reorder` event's `[from, to]`, passed on if it's two row indexes. */
@@ -476,13 +587,43 @@ function reordered(value: unknown, onReorder: (from: number, to: number) => void
  */
 export function virtualList(props: VirtualListProps, render: (index: number) => UiNode): UiNode {
   const w = win();
-  const { rowHeight, overscan = 3, onReorder, ...rest } = props;
+  const { rowHeight, overscan = 3, onReorder, selected, onSelectionChange, onActivate, ...rest } = props;
+  const { columns, onColumnsChange, onSort, ...others } = rest as Partial<TableProps>;
   type Row = { node: UiNode; dispose: () => void };
   const rows = new Map<number, Row>();
+  /** The selection the compositor shows, as JSON ranges ("" until known). */
+  let shown = "";
   const list = node("vlist", {
-    ...rest,
+    ...others,
     row_height: rowHeight,
     ...(onReorder ? { reorder: true, onReorder: (value: unknown) => reordered(value, onReorder) } : {}),
+    // Selection events always come, so what the compositor shows is known.
+    onSelectionChange: (value: unknown) => {
+      const rows = fromRanges(value);
+      shown = JSON.stringify(toRanges(rows));
+      onSelectionChange?.(rows);
+    },
+    ...(onActivate
+      ? { onActivate: (value: unknown) => (Number.isInteger(value) && (value as number) >= 0 ? onActivate(value as number) : logError("an activate event without a row:", value)) }
+      : {}),
+    ...(columns !== undefined
+      ? {
+          columns: () =>
+            read(columns).map(({ minWidth, ...c }) => (minWidth === undefined ? c : { ...c, min_width: minWidth })),
+        }
+      : {}),
+    ...(onSort
+      ? { onSort: (value: unknown) => (typeof value === "string" ? onSort(value) : logError("a sort event without a column:", value)) }
+      : {}),
+    ...(onColumnsChange
+      ? {
+          onColumnsChange: (value: unknown) => {
+            if (typeof value !== "object" || value === null) return logError("a columns event without widths:", value);
+            const widths = Object.fromEntries(Object.entries(value).filter(([, v]) => typeof v === "number"));
+            onColumnsChange(widths as Record<string, number>);
+          },
+        }
+      : {}),
     onRange: (value: unknown) => {
       const [first, last] = value as [number, number];
       const count = untrack(() => (typeof props.count === "function" ? props.count() : props.count));
@@ -510,6 +651,18 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
       }
     },
   });
+  // The app's selection goes to the compositor when it differs from what's
+  // shown there: an app setting the rows it was just told sends nothing, and
+  // one that puts the selection back to what it was sends it again.
+  if (selected !== undefined) {
+    effect(() => {
+      const ranges = toRanges(read(selected));
+      const json = JSON.stringify(ranges);
+      if (json === shown) return;
+      shown = json;
+      w.send({ op: "set", id: list.id, props: { selected: ranges } });
+    });
+  }
   // Rows are roots of their own, so they go with the list: their effects would
   // otherwise go on updating nodes destroyed along with it.
   onCleanup(() => {
@@ -517,6 +670,16 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
     rows.clear();
   });
   return list;
+}
+
+/**
+ * A table: a virtual list with a header of columns. The compositor draws the
+ * header, lays each row's children out into the columns in order (render a
+ * row as an `hstack` of one node per column), lets the user drag a column's
+ * edge to resize it, and reports clicks on sortable titles in `onSort`.
+ */
+export function table(props: TableProps, render: (index: number) => UiNode): UiNode {
+  return virtualList(props, render);
 }
 
 /**

@@ -582,15 +582,26 @@ impl Renderer {
     /// at prepare time.
     fn shape(&mut self, t: &TextItem) {
         let width = (t.rect.w > 0.0).then_some(t.rect.w);
-        let align = t.center.then_some(glyphon::cosmic_text::Align::Center);
+        let align = match t.align {
+            crate::scene::Align::Left => None,
+            crate::scene::Align::Center => Some(glyphon::cosmic_text::Align::Center),
+            crate::scene::Align::Right => Some(glyphon::cosmic_text::Align::Right),
+        };
         let fonts = &mut self.font_system;
         let fresh = |fonts: &mut FontSystem| CachedText {
-            paras: Paragraphs::new(fonts, &t.text, &t.font, width, align),
+            paras: if t.icon.is_some() || t.truncate {
+                Paragraphs::label(fonts, t.icon, &t.text, &t.font, width, align, t.truncate)
+            } else {
+                Paragraphs::new(fonts, &t.text, &t.font, width, align)
+            },
             from: 0.0,
             used: true,
         };
         let cached = match self.texts.entry((t.node, t.slot)) {
-            Entry::Occupied(e) if e.get().paras.fits(&t.font, width, align) => {
+            Entry::Occupied(e)
+                if e.get().paras.fits(&t.font, width, align)
+                    && e.get().paras.is_label(t.icon, t.truncate) =>
+            {
                 let c = e.into_mut();
                 c.paras.set_text(fonts, &t.text);
                 c
@@ -710,7 +721,9 @@ mod text_tests {
             text: "Grace".into(),
             font: crate::style::Font::default(),
             color: Rgba::TRANSPARENT,
-            center: false,
+            align: crate::scene::Align::Left,
+            icon: None,
+            truncate: false,
             rect,
             clip,
         }

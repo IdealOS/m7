@@ -50,6 +50,8 @@ impl LibinputInterface for Opener {
 pub struct Devices {
     libinput: Libinput,
     keyboard: xkb::State,
+    /// The modifiers last reported, to report them again only when they change.
+    mods: Mods,
 }
 
 impl Devices {
@@ -61,7 +63,7 @@ impl Devices {
         let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
         let keymap = xkb::Keymap::new_from_names(&context, "", "", "", "", None, xkb::COMPILE_NO_FLAGS)
             .ok_or("xkbcommon: cannot compile the default keymap (is xkeyboard-config installed?)")?;
-        Ok(Devices { libinput, keyboard: xkb::State::new(&keymap) })
+        Ok(Devices { libinput, keyboard: xkb::State::new(&keymap), mods: Mods::default() })
     }
 
     /// Readable when libinput has events; poll it with the display.
@@ -128,6 +130,16 @@ impl Devices {
                     }
                     let direction = if pressed { xkb::KeyDirection::Down } else { xkb::KeyDirection::Up };
                     self.keyboard.update_key(code, direction);
+                    let mods = Mods {
+                        ctrl: modifier(&self.keyboard, xkb::MOD_NAME_CTRL),
+                        alt: modifier(&self.keyboard, xkb::MOD_NAME_ALT),
+                        shift: modifier(&self.keyboard, xkb::MOD_NAME_SHIFT),
+                        logo: modifier(&self.keyboard, xkb::MOD_NAME_LOGO),
+                    };
+                    if mods != self.mods {
+                        self.mods = mods;
+                        out.push(Input::Modifiers(mods));
+                    }
                 }
                 _ => {}
             }

@@ -29,6 +29,10 @@ import {
   textControl,
   textField,
   virtualList,
+  table,
+  toRanges,
+  fromRanges,
+  nextSort,
   vstack,
 } from "../src/index.ts";
 
@@ -343,6 +347,85 @@ test("a virtual list with onReorder asks for dragging and hears where rows were 
   host.streams[0].part({ kind: "event", node: list.id, event: "reorder", value: ["a", 1] });
   assert.deepEqual(moves, [[3, 1]]);
   // reorder isn't one of the events an app must ask for: no listen op.
+  assert.ok(!host.commits().flat().some((op) => op.op === "listen" && op.id === list.id));
+});
+
+test("rows go to the compositor as ranges and come back as indexes", () => {
+  assert.deepEqual(toRanges([5, 1, 2, 3, 9, 2, -1, 1.5]), [[1, 3], [5, 5], [9, 9]]);
+  assert.deepEqual(toRanges([]), []);
+  assert.deepEqual(fromRanges([[1, 3], [9, 9]]), [1, 2, 3, 9]);
+  assert.deepEqual(fromRanges([[3, 1], [2], "x", [4, 4]]), [4]);
+  assert.deepEqual(fromRanges(null), []);
+  assert.deepEqual(nextSort(undefined, "title"), { key: "title", dir: "asc" });
+  assert.deepEqual(nextSort({ key: "title", dir: "asc" }, "title"), { key: "title", dir: "desc" });
+  assert.deepEqual(nextSort({ key: "title", dir: "desc" }, "artist"), { key: "artist", dir: "asc" });
+});
+
+test("a table sends its columns and selection and hears selections, activations, sorts and widths", async () => {
+  const host = fresh();
+  const [selected, setSelected] = signal<number[]>([2]);
+  const heard: unknown[] = [];
+  const opened = openWindow({ title: "Songs" }, () =>
+    table(
+      {
+        count: 100,
+        rowHeight: 24,
+        selectable: "multiple",
+        selected,
+        columns: [
+          { key: "title", title: "Title", width: 200, grow: 1, sortable: true },
+          { key: "time", title: "Time", width: 60, minWidth: 50, align: "right" },
+        ],
+        sort: { key: "title", dir: "asc" },
+        onSelectionChange: (rows) => heard.push(["selection", rows]),
+        onActivate: (row) => heard.push(["activate", row]),
+        onSort: (key) => heard.push(["sort", key]),
+        onColumnsChange: (widths) => heard.push(["columns", widths]),
+      },
+      (i) => label({ text: `Song ${i}` }),
+    ),
+  );
+  host.streams[0].part({ kind: "opened", window: 3, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const ops = host.commits().flat();
+  const list = ops.find((op) => op.op === "create" && op.type === "vlist") as { id: number; props: Record<string, unknown> };
+  assert.equal(list.props.selectable, "multiple");
+  assert.deepEqual(list.props.sort, { key: "title", dir: "asc" });
+  const set = (key: string) => ops.filter((op) => op.op === "set" && op.id === list.id && key in op.props).map((op) => (op as { props: Record<string, unknown> }).props[key]);
+  assert.deepEqual(set("selected"), [[[2, 2]]], "selected rows go as ranges");
+  assert.deepEqual(set("columns"), [[
+    { key: "title", title: "Title", width: 200, grow: 1, sortable: true },
+    { key: "time", title: "Time", width: 60, align: "right", min_width: 50 },
+  ]]);
+  const event = (event: string, value: unknown) => host.streams[0].part({ kind: "event", node: list.id, event, value });
+  event("selection", [[0, 1], [5, 5]]);
+  event("activate", 5);
+  event("activate", "x");
+  event("sort", "time");
+  event("sort", 3);
+  event("columns", { title: 240, time: 70, junk: "x" });
+  assert.deepEqual(heard, [
+    ["selection", [0, 1, 5]],
+    ["activate", 5],
+    ["sort", "time"],
+    ["columns", { title: 240, time: 70 }],
+  ]);
+  // Echoing what the compositor reported sends nothing.
+  const before = host.commits().length;
+  setSelected([0, 1, 5]);
+  await tick();
+  assert.equal(host.commits().length, before);
+  setSelected([7, 8, 9]);
+  await tick();
+  assert.deepEqual(host.commits().at(-1), [{ op: "set", id: list.id, props: { selected: [[7, 9]] } }]);
+  // After the user changes it, a selection the compositor doesn't show is sent,
+  // even one sent before.
+  event("selection", [[1, 1]]);
+  setSelected([0, 1, 5]);
+  await tick();
+  assert.deepEqual(host.commits().at(-1), [{ op: "set", id: list.id, props: { selected: [[0, 1], [5, 5]] } }]);
+  // None of these is an event an app must ask for.
   assert.ok(!host.commits().flat().some((op) => op.op === "listen" && op.id === list.id));
 });
 

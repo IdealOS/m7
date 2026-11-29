@@ -26,6 +26,9 @@ pub struct Paragraphs {
     font: Font,
     width: Option<f32>,
     align: Option<Align>,
+    /// A label's icon and truncation (see [`Paragraphs::label`]).
+    icon: Option<char>,
+    truncate: bool,
 }
 
 impl Paragraphs {
@@ -42,7 +45,29 @@ impl Paragraphs {
         buffer.set_size(width, None);
         let attrs = crate::fonts::attrs(fonts.db(), font);
         buffer.set_text(text, &attrs, Shaping::Advanced, align);
-        Paragraphs { buffer, font: font.clone(), width, align }
+        Paragraphs { buffer, font: font.clone(), width, align, icon: None, truncate: false }
+    }
+
+    /// A label: `text` after an optional `icon`, as [`crate::fonts::set_label`]
+    /// shapes them, one line ending in "…" with `truncate`.
+    pub fn label(
+        fonts: &mut FontSystem,
+        icon: Option<char>,
+        text: &str,
+        font: &Font,
+        width: Option<f32>,
+        align: Option<Align>,
+        truncate: bool,
+    ) -> Self {
+        let mut buffer = Buffer::new(fonts, Metrics::new(font.size, font.size * 1.3));
+        buffer.set_size(width, None);
+        crate::fonts::set_label(&mut buffer, fonts.db(), icon, text, font, align, truncate);
+        Paragraphs { buffer, font: font.clone(), width, align, icon, truncate }
+    }
+
+    /// Whether these were made by [`Paragraphs::label`] with this icon and truncation.
+    pub fn is_label(&self, icon: Option<char>, truncate: bool) -> bool {
+        self.icon == icon && self.truncate == truncate
     }
 
     /// Whether these were laid out for `font`, `width` and `align`. Cached rows
@@ -54,6 +79,17 @@ impl Paragraphs {
     /// Take `text`, replacing only the paragraphs that differ: those between the
     /// longest run of equal paragraphs at the start and the one at the end.
     pub fn set_text(&mut self, fonts: &mut FontSystem, text: &str) {
+        if self.icon.is_some() {
+            // An icon and a short label: shaped again whole, if it changed.
+            let shown: String = self.buffer.lines.iter().map(|l| l.text()).collect();
+            let wanted = if text.is_empty() { String::new() } else { format!("\u{2002}{text}") };
+            let icon = self.icon.map(String::from).unwrap_or_default();
+            if shown != format!("{icon}{wanted}") {
+                let (icon, font, align, truncate) = (self.icon, self.font.clone(), self.align, self.truncate);
+                crate::fonts::set_label(&mut self.buffer, fonts.db(), icon, text, &font, align, truncate);
+            }
+            return;
+        }
         let new: Vec<&str> = text.split('\n').collect();
         let lines = &mut self.buffer.lines;
         let old_len = lines.len();

@@ -31,8 +31,10 @@ use crate::media;
 use crate::prompt;
 use crate::reorder::{self, Reorder};
 use crate::scene::{ROOT, Rect, Scene, num};
+use crate::selection::{self, Selection};
 use crate::shell::{self, BAR_HEIGHT, WORKSPACES};
 use crate::surface;
+use crate::table;
 use crate::terminal;
 use crate::textedit::{Edit, Move, Splice};
 use crate::texthistory::{Kind, TextHistory};
@@ -203,6 +205,19 @@ enum Drag {
     },
     /// A row of a reorderable virtual list held, then dragged (see `reorder`).
     Reorder(Reorder),
+    /// Dragging the divider at table `list`'s column `col`'s right edge, from
+    /// `from` (the pointer's x then), with the columns as they were then.
+    Column {
+        list: NodeId,
+        col: usize,
+        from: f32,
+        start: Vec<table::Column>,
+    },
+    /// A sortable column's title held: letting go on it sorts by it.
+    Header {
+        list: NodeId,
+        col: usize,
+    },
 }
 
 /// Which edges of a window a resize moves.
@@ -247,6 +262,8 @@ enum Over {
     Divider(NodeId, bool),
     Thumb(NodeId),
     Title(u64),
+    /// A divider between a table's columns.
+    Column(NodeId),
 }
 
 /// An open popup menu.
@@ -287,6 +304,9 @@ const SLIDE: f32 = 48.0;
 const RISE: f32 = 16.0;
 /// How far in from a scroll view's right edge its scrollbar takes the pointer.
 const THUMB_ZONE: f32 = 12.0;
+/// How soon a second press on a list's row must follow the first to be a
+/// double-click, which activates the row.
+const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
 pub struct Desktop {
     pub scene: Scene,
@@ -318,6 +338,9 @@ pub struct Desktop {
     active_window: Option<u64>,
     /// The scroll view whose thumb is hovered or dragged.
     thumb: Option<NodeId>,
+    /// The list row last pressed without modifiers, and when: a second press
+    /// there soon after is a double-click.
+    last_click: Option<(NodeId, usize, Instant)>,
     /// The pointer image to show.
     cursor: Shape,
     /// What Ctrl-K last cut, for Ctrl-Y to put back (Emacs's kill ring, one deep).
@@ -400,6 +423,7 @@ impl Desktop {
             pressed_title: None,
             active_window: None,
             thumb: None,
+            last_click: None,
             cursor: Shape::Arrow,
             touch: false,
             kill_ring: String::new(),
@@ -551,6 +575,10 @@ impl Desktop {
             self.media_key(key);
             return (Effect::default(), self.drain());
         }
+        // The seat follows the modifier keys whatever's showing.
+        if let Input::Modifiers(_) = input {
+            return (self.seat.handle(input, &mut self.scene, &mut self.wm), self.drain());
+        }
         if !self.prompts.is_empty() {
             return (self.prompt_input(input), self.drain());
         }
@@ -571,7 +599,9 @@ impl Desktop {
                 self.surface_motion();
                 effect
             }
-            Input::Shortcut(_) => self.seat.handle(input, &mut self.scene, &mut self.wm),
+            Input::Shortcut(_) | Input::Modifiers(_) => {
+                self.seat.handle(input, &mut self.scene, &mut self.wm)
+            }
             Input::Media(_) => Effect::default(), // handled above
         };
         (effect, self.drain())
@@ -639,6 +669,22 @@ impl Desktop {
         });
         let allow = |id: NodeId| allowed.as_ref().is_none_or(|ids| ids.contains(&id));
         let root = dialog.unwrap_or(window);
+        // A table's header: a divider resizes its column; a sortable column's
+        // title sorts by it, once let go.
+        if let Some((list, hit)) = self.header_at(root, x, y) {
+            let columns = table::columns(&self.scene.node(list).expect("found").props);
+            match hit {
+                table::Hit::Divider(col) => {
+                    self.drag = Some(Drag::Column { list, col, from: x, start: columns });
+                }
+                table::Hit::Title(col) if columns.get(col).is_some_and(|c| c.sortable) => {
+                    self.set(list, json!({"_header_pressed": col}));
+                    self.drag = Some(Drag::Header { list, col });
+                }
+                table::Hit::Title(_) => {}
+            }
+            return Effect::default();
+        }
         if self.apps.press_where(&mut self.scene, window, x, y, allow) {
             if let Some(n) = self.apps_pressed_node(window, x, y)
                 && self.apps.owns(n)
@@ -652,6 +698,21 @@ impl Desktop {
             return Effect::default();
         }
         let widget = self.widget_at(root, x, y);
+        // A row of a selectable list (anywhere but a control in it): the press
+        // selects it, or a second quick one activates it. A reorderable list's
+        // row can then be dragged.
+        if matches!(widget, None | Some((_, NodeKind::Scroll | NodeKind::Vlist, _)))
+            && let Some((list, row)) = self.selectable_at(root, x, y)
+        {
+            self.set_focus(Some(list));
+            self.press_row(list, row);
+            if self.touch {
+                self.drag = Some(Drag::Scroll { node: list, last: y, velocity: 0.0 });
+            } else if let Some((l, r)) = self.reorder_at(root, x, y) {
+                self.drag = Some(Drag::Reorder(Reorder::new(l, r, y)));
+            }
+            return Effect::default();
+        }
         // Anywhere else in a reorderable list's row that isn't a control holds the
         // row, to drag it (a finger scrolls the list instead).
         if matches!(widget, None | Some((_, NodeKind::Scroll | NodeKind::Vlist, _)))
@@ -789,6 +850,29 @@ impl Desktop {
                 self.hover();
                 Effect::default()
             }
+            Some(Drag::Column { list, .. }) => {
+                // The app hears the new widths once, at the end of the drag.
+                if let Some(w) = self.prop(list, "_widths").cloned().filter(Value::is_object) {
+                    self.event(list, "columns", w);
+                }
+                self.hover();
+                Effect::default()
+            }
+            Some(Drag::Header { list, col }) => {
+                if self.scene.node(list).is_some() {
+                    self.set(list, json!({"_header_pressed": Value::Null}));
+                    let rect = self.scene.screen_rects().get(&list).map(|r| r.0);
+                    let p = &self.scene.node(list).expect("checked").props;
+                    let over = rect.and_then(|r| table::header_hit(p, r, x, y));
+                    if over == Some(table::Hit::Title(col))
+                        && let Some(c) = table::columns(p).get(col)
+                    {
+                        let key = c.key.clone();
+                        self.event(list, "sort", json!(key));
+                    }
+                }
+                Effect::default()
+            }
             Some(Drag::Menu { from }) => {
                 // Held, dragged and let go over an item: that's the choice. A plain
                 // click leaves the list open for another click to choose.
@@ -825,7 +909,7 @@ impl Desktop {
         self.cursor = match over {
             Over::Edge(e) => e.cursor(),
             Over::Divider(_, true) => Shape::ResizeNs,
-            Over::Divider(_, false) => Shape::ResizeEw,
+            Over::Divider(_, false) | Over::Column(_) => Shape::ResizeEw,
             _ => Shape::Arrow,
         };
         // A control or a divider: `_hover`.
@@ -880,6 +964,7 @@ impl Desktop {
     pub fn cursor_shape(&self) -> Shape {
         match &self.drag {
             Some(Drag::Resize { edges, .. }) => edges.cursor(),
+            Some(Drag::Column { .. }) => Shape::ResizeEw,
             Some(Drag::Split(n)) => {
                 if self.prop(*n, "vertical").and_then(Value::as_bool) == Some(true) {
                     Shape::ResizeNs
@@ -935,6 +1020,11 @@ impl Desktop {
                     if at >= 0.0 && pos >= start + at - 2.0 && pos <= start + at + DIVIDER + 2.0 {
                         return Over::Divider(id, vertical);
                     }
+                }
+                Some(NodeKind::Vlist)
+                    if matches!(table::header_hit(p, rect, x, y), Some(table::Hit::Divider(_))) =>
+                {
+                    return Over::Column(id);
                 }
                 Some(NodeKind::Scroll | NodeKind::Vlist) if x >= rect.x + rect.w - THUMB_ZONE => {
                     if let Some(t) = crate::draw::scroll_thumb(rect, p)
@@ -1080,11 +1170,11 @@ impl Desktop {
             Drag::Thumb { node, grab } => {
                 if let Some(r) = rects(self, node) {
                     let p = &self.scene.node(node).expect("exists").props;
-                    let content = num(p, "_content", 0.0);
+                    let (view, content) = crate::draw::scroll_geometry(r, p);
                     if let Some(t) = crate::draw::scroll_thumb(r, p)
-                        && r.h > t.h
+                        && view.h > t.h
                     {
-                        let at = ((y - grab - r.y) / (r.h - t.h)).clamp(0.0, 1.0) * (content - r.h);
+                        let at = ((y - grab - view.y) / (view.h - t.h)).clamp(0.0, 1.0) * (content - view.h);
                         let now = num(p, "_scroll", 0.0);
                         self.scroll_by(node, at - now);
                     }
@@ -1095,6 +1185,25 @@ impl Desktop {
                 self.drag = Some(Drag::Menu { from });
                 self.hover();
                 return;
+            }
+            Drag::Column { list, col, from, start } => {
+                if self.scene.node(list).is_some() {
+                    let widths = table::resized(&start, col, x - from);
+                    self.set(list, json!({"_widths": widths}));
+                }
+                Drag::Column { list, col, from, start }
+            }
+            Drag::Header { list, col } => {
+                // Shown pressed only while the pointer's still on its title.
+                if let Some(r) = rects(self, list) {
+                    let p = &self.scene.node(list).expect("has a rect").props;
+                    let on = table::header_hit(p, r, x, y) == Some(table::Hit::Title(col));
+                    let shown = if on { json!(col) } else { Value::Null };
+                    if self.prop(list, "_header_pressed") != Some(&shown) {
+                        self.set(list, json!({"_header_pressed": shown}));
+                    }
+                }
+                Drag::Header { list, col }
             }
             Drag::Reorder(mut r) => {
                 if !r.active && r.starts_at(y) {
@@ -1130,6 +1239,8 @@ impl Desktop {
     /// How far node `id` can scroll.
     fn scroll_extent(&mut self, id: NodeId) -> f32 {
         let Some(view) = self.scene.layout_rect(id).or_else(|| self.scene.local_rect(id)) else { return 0.0 };
+        // A table scrolls below its header.
+        let view = table::body(view, &self.scene.node(id).expect("has a rect").props);
         let content = match self.kind(id) {
             Some(NodeKind::Scroll) => num(&self.scene.node(id).expect("exists").props, "_content", 0.0),
             Some(NodeKind::Vlist) => {
@@ -1168,6 +1279,7 @@ impl Desktop {
     fn vlist_range(&mut self, id: NodeId) {
         let Some(view) = self.scene.layout_rect(id).or_else(|| self.scene.local_rect(id)) else { return };
         let p = &self.scene.node(id).expect("exists").props;
+        let view = table::body(view, p);
         let (count, row) = (num(p, "count", 0.0) as i64, num(p, "row_height", 28.0).max(1.0));
         let scrolled = num(p, "_scroll", 0.0);
         if count == 0 || view.h <= 0.0 {
@@ -1196,8 +1308,12 @@ impl Desktop {
             return None;
         }
         let p = &self.scene.node(list).expect("in the scene").props;
+        let body = table::body(rect, p);
+        if y < body.y {
+            return None;
+        }
         let (count, row) = (num(p, "count", 0.0).max(0.0) as usize, num(p, "row_height", 28.0));
-        let row = reorder::row_at(y - rect.y + num(p, "_scroll", 0.0), row, count)?;
+        let row = reorder::row_at(y - body.y + num(p, "_scroll", 0.0), row, count)?;
         Some((list, row))
     }
 
@@ -1207,6 +1323,7 @@ impl Desktop {
         let (_, y) = self.seat.cursor();
         let Some(&(rect, clip)) = self.scene.screen_rects().get(&r.list) else { return r };
         let p = &self.scene.node(r.list).expect("has a rect").props;
+        let rect = table::body(rect, p);
         let (count, row, scrolled) = (
             num(p, "count", 0.0).max(0.0) as usize,
             num(p, "row_height", 28.0).max(1.0),
@@ -1274,6 +1391,154 @@ impl Desktop {
             self.scene.apply(SceneOp::Destroy { id: DROP });
             self.hover();
         }
+    }
+
+    // --- Selecting a list's rows, and tables ---------------------------------------
+
+    /// Whether list `id` lets its rows be selected, and how many.
+    fn selectable(&self, id: NodeId) -> Option<selection::Mode> {
+        if self.kind(id) != Some(NodeKind::Vlist) {
+            return None;
+        }
+        selection::Mode::of(self.prop(id, "selectable"))
+    }
+
+    /// List `list`'s selection now, its row count, and how many may be selected.
+    fn list_selection(&self, list: NodeId) -> Option<(Selection, usize, selection::Mode)> {
+        let mode = self.selectable(list)?;
+        let p = &self.scene.node(list)?.props;
+        let row = |k: &str| p.get(k).and_then(Value::as_u64).map(|n| n as usize);
+        let s = Selection {
+            ranges: selection::ranges_from(p.get("_selected").or(p.get("selected"))),
+            anchor: row("_anchor_row"),
+            cursor: row("_cursor_row"),
+        };
+        Some((s, num(p, "count", 0.0).max(0.0) as usize, mode))
+    }
+
+    /// Show `s` as list `list`'s selection, telling its app if the rows changed
+    /// (or, with `always`, even if they didn't).
+    fn set_selection(&mut self, list: NodeId, s: Selection, always: bool) {
+        let Some((old, ..)) = self.list_selection(list) else { return };
+        let rows = selection::ranges_json(&s.ranges);
+        self.set(list, json!({"_selected": rows.clone(), "_anchor_row": s.anchor, "_cursor_row": s.cursor}));
+        if always || old.ranges != s.ranges {
+            self.apps.reported(list, rows.clone());
+            self.event(list, "selection", rows);
+        }
+    }
+
+    /// A press on row `row` of selectable list `list` (`None`: below its rows),
+    /// with the modifiers held now.
+    fn press_row(&mut self, list: NodeId, row: Option<usize>) {
+        let now = Instant::now();
+        let mods = self.seat.mods();
+        let plain = !mods.shift && !mods.primary();
+        if let (Some(r), Some((l, last, at))) = (row, self.last_click)
+            && plain
+            && l == list
+            && last == r
+            && now.duration_since(at) < DOUBLE_CLICK
+        {
+            self.last_click = None;
+            self.event(list, "activate", json!(r));
+            return;
+        }
+        self.last_click = row.filter(|_| plain).map(|r| (list, r, now));
+        let Some((s, count, mode)) = self.list_selection(list) else { return };
+        let click = selection::Click { extend: mods.shift, toggle: mods.primary() };
+        // A list that picks one thing (a sidebar) reports every click on a row,
+        // the one chosen already too: clicking it again goes back to its page.
+        let always = mode == selection::Mode::Single && row.is_some_and(|r| r < count);
+        self.set_selection(list, s.click(row, count, mode, click), always);
+    }
+
+    /// A key for focused list `list`: arrows, Page Up and Down, Home and End
+    /// move through it (with Shift, selecting as they go), Command-A selects
+    /// every row, and Enter activates the row the keyboard is on.
+    fn list_key(&mut self, list: NodeId, key: Key, mods: Mods) {
+        use selection::Nav;
+        let Some((s, count, mode)) = self.list_selection(list) else { return };
+        let nav = match key {
+            Key::Up => Nav::Up,
+            Key::Down => Nav::Down,
+            Key::PageUp => Nav::PageUp,
+            Key::PageDown => Nav::PageDown,
+            Key::Home => Nav::Home,
+            Key::End => Nav::End,
+            Key::Enter => {
+                if let Some(c) = s.cursor.filter(|&c| c < count) {
+                    self.event(list, "activate", json!(c));
+                }
+                return;
+            }
+            Key::Char('a' | 'A') if mods.primary() && mode == selection::Mode::Multiple => {
+                self.set_selection(list, s.all(count), false);
+                return;
+            }
+            _ => return,
+        };
+        let Some(view) = self.scene.screen_rects().get(&list).map(|r| r.0) else { return };
+        let p = &self.scene.node(list).expect("has a rect").props;
+        let row = num(p, "row_height", 28.0).max(1.0);
+        let page = (table::body(view, p).h / row).floor().max(1.0) as usize;
+        if let Some(next) = s.key(nav, count, page, mode, mods.shift) {
+            let cursor = next.cursor;
+            self.set_selection(list, next, false);
+            if let Some(c) = cursor {
+                self.scroll_to_row(list, c);
+            }
+        }
+    }
+
+    /// Scroll list `list` just enough to show row `row` whole.
+    fn scroll_to_row(&mut self, list: NodeId, row: usize) {
+        let Some(view) = self.scene.screen_rects().get(&list).map(|r| r.0) else { return };
+        let p = &self.scene.node(list).expect("has a rect").props;
+        let h = num(p, "row_height", 28.0).max(1.0);
+        let (view, scrolled) = (table::body(view, p), num(p, "_scroll", 0.0));
+        let (top, bottom) = (row as f32 * h, (row + 1) as f32 * h);
+        if top < scrolled {
+            self.scroll_by(list, top - scrolled);
+        } else if bottom > scrolled + view.h {
+            self.scroll_by(list, bottom - view.h - scrolled);
+        }
+    }
+
+    /// The topmost list under (`x`, `y`) in `root`, with where it is.
+    fn list_at(&self, root: NodeId, x: f32, y: f32) -> Option<(NodeId, Rect)> {
+        self.scene
+            .paint_order(root)
+            .into_iter()
+            .rev()
+            .find(|&(id, rect, clip)| {
+                self.kind(id) == Some(NodeKind::Vlist) && rect.intersect(&clip).contains(x, y)
+            })
+            .map(|(id, rect, _)| (id, rect))
+    }
+
+    /// The selectable list under (`x`, `y`) in `root`, and the row there
+    /// (`None` below its rows). Not its header or scrollbar.
+    fn selectable_at(&mut self, root: NodeId, x: f32, y: f32) -> Option<(NodeId, Option<usize>)> {
+        let (list, rect) = self.list_at(root, x, y)?;
+        self.selectable(list)?;
+        if self.scroll_extent(list) > 0.0 && x >= rect.x + rect.w - THUMB_ZONE {
+            return None;
+        }
+        let p = &self.scene.node(list).expect("found").props;
+        let body = table::body(rect, p);
+        if y < body.y {
+            return None;
+        }
+        let (count, h) = (num(p, "count", 0.0).max(0.0) as usize, num(p, "row_height", 28.0).max(1.0));
+        let at = ((y - body.y + num(p, "_scroll", 0.0)) / h).floor();
+        Some((list, (at >= 0.0 && (at as usize) < count).then_some(at as usize)))
+    }
+
+    /// The table whose header is under (`x`, `y`) in `root`, and what's there.
+    fn header_at(&self, root: NodeId, x: f32, y: f32) -> Option<(NodeId, table::Hit)> {
+        let (list, rect) = self.list_at(root, x, y)?;
+        table::header_hit(&self.scene.node(list)?.props, rect, x, y).map(|hit| (list, hit))
     }
 
     /// The interactive widget under (`x`, `y`) in `root`, topmost first.
@@ -1420,21 +1685,22 @@ impl Desktop {
             .map(|(id, ..)| id)
             .filter(|&id| {
                 self.apps.owns(id)
-                    && matches!(
-                        self.kind(id),
-                        Some(
-                            NodeKind::Button
-                                | NodeKind::Checkbox
-                                | NodeKind::Toggle
-                                | NodeKind::Slider
-                                | NodeKind::Select
-                                | NodeKind::Menu
-                                | NodeKind::TextField
-                                | NodeKind::TextArea
-                                | NodeKind::Terminal
-                                | NodeKind::Surface
-                        )
-                    )
+                    && (self.selectable(id).is_some()
+                        || matches!(
+                            self.kind(id),
+                            Some(
+                                NodeKind::Button
+                                    | NodeKind::Checkbox
+                                    | NodeKind::Toggle
+                                    | NodeKind::Slider
+                                    | NodeKind::Select
+                                    | NodeKind::Menu
+                                    | NodeKind::TextField
+                                    | NodeKind::TextArea
+                                    | NodeKind::Terminal
+                                    | NodeKind::Surface
+                            )
+                        ))
             })
             .collect()
     }
@@ -1487,7 +1753,7 @@ impl Desktop {
         if let Some(s) = splice {
             let kind = Kind::of(&s);
             self.set(node, json!({"_value": text.clone()}));
-            self.apps.reported(node, &text);
+            self.apps.reported(node, json!(text));
             self.event(node, "change", json!(text));
             if let Some(Value::Object(bind)) = self.prop(node, "bind").cloned()
                 && let (Some(doc), Some(path)) =
@@ -1897,6 +2163,7 @@ impl Desktop {
         };
         let activate = matches!(key, Key::Enter | Key::Char(' '));
         match self.kind(node) {
+            Some(NodeKind::Vlist) => self.list_key(node, key, mods),
             Some(NodeKind::TextField | NodeKind::TextArea) => self.text_key(node, key, mods),
             Some(NodeKind::Button) if activate => {
                 let reply = self.apps.click(node);
@@ -2910,7 +3177,7 @@ impl Desktop {
         if let Some(e) = self.edits.get_mut(&node) {
             e.follow(text);
         }
-        self.apps.reported(node, text);
+        self.apps.reported(node, json!(text));
         self.event(node, "change", json!(text));
         if self.focus == Some(node) {
             self.show_caret(node);
@@ -3012,6 +3279,7 @@ impl Desktop {
             Input::Button { pressed: false }
             | Input::Scroll { .. }
             | Input::Shortcut(_)
+            | Input::Modifiers(_) // handled before the prompt
             | Input::Media(_) => Effect::default(),
         }
     }
@@ -3896,6 +4164,176 @@ mod tests {
 
     fn reorders(out: &[Out]) -> Vec<Value> {
         events(out).into_iter().filter(|(_, e, _)| e == "reorder").map(|(_, _, v)| v).collect()
+    }
+
+    /// A selectable table of 50 songs (rows 0 to 5 made), 20 pixels a row, its
+    /// rows a number, a title and a time.
+    fn song_table(d: &mut Desktop) -> (u64, NodeId) {
+        d.scene.set_reduce_motion(true);
+        let columns = json!([
+            {"key": "n", "title": "#", "width": 40, "align": "right"},
+            {"key": "title", "title": "Title", "width": 120, "grow": 1, "sortable": true},
+            {"key": "time", "title": "Time", "width": 60, "align": "right", "sortable": true},
+        ]);
+        let mut ops = vec![
+            json!({"op": "create", "id": 3, "type": "vstack", "props": {"padding": 10}}),
+            json!({"op": "create", "id": 2, "type": "vlist", "props": {
+                "count": 50, "row_height": 20, "h": 200, "selectable": "multiple", "columns": columns}}),
+            json!({"op": "insert", "parent": 1, "child": 3, "index": 0}),
+            json!({"op": "insert", "parent": 3, "child": 2, "index": 0}),
+        ];
+        for i in 0..6u64 {
+            ops.extend([
+                json!({"op": "create", "id": 10 + i, "type": "hstack", "props": {"index": i}}),
+                json!({"op": "create", "id": 100 + i, "type": "label", "props": {"text": format!("{}", i + 1), "align": "right"}}),
+                json!({"op": "create", "id": 200 + i, "type": "label", "props": {"text": format!("Song {i}"), "truncate": true}}),
+                json!({"op": "create", "id": 300 + i, "type": "label", "props": {"text": "3:30", "align": "right"}}),
+                json!({"op": "insert", "parent": 2, "child": 10 + i, "index": i}),
+                json!({"op": "insert", "parent": 10 + i, "child": 100 + i, "index": 0}),
+                json!({"op": "insert", "parent": 10 + i, "child": 200 + i, "index": 1}),
+                json!({"op": "insert", "parent": 10 + i, "child": 300 + i, "index": 2}),
+            ]);
+        }
+        let w = open(d, 7, Value::Array(ops));
+        let list = global(d, w, 2);
+        d.relayout();
+        (w, list)
+    }
+
+    /// The middle of row `i` of a table at `r`, in its title column.
+    fn row_at(r: Rect, i: usize) -> (f32, f32) {
+        (r.x + 100.0, r.y + table::HEADER + 20.0 * i as f32 + 10.0)
+    }
+
+    fn selections(out: &[Out]) -> Vec<Value> {
+        events(out).into_iter().filter(|(_, e, _)| e == "selection").map(|(_, _, v)| v).collect()
+    }
+
+    fn activations(out: &[Out]) -> Vec<Value> {
+        events(out).into_iter().filter(|(_, e, _)| e == "activate").map(|(_, _, v)| v).collect()
+    }
+
+    fn with_mods(d: &mut Desktop, mods: Mods, at: (f32, f32)) -> Vec<Out> {
+        d.input(Input::Modifiers(mods));
+        let out = click(d, at);
+        d.input(Input::Modifiers(Mods::default()));
+        out
+    }
+
+    #[test]
+    fn clicks_select_rows_shift_extends_command_toggles_and_a_double_click_activates() {
+        let mut d = desk();
+        let (_, list) = song_table(&mut d);
+        let r = list_rect(&mut d, list);
+        assert_eq!(selections(&click(&mut d, row_at(r, 2))), [json!([[2, 2]])]);
+        assert_eq!(prop(&d, list, "_focus"), json!(true), "the list takes the focus");
+        let shift = Mods { shift: true, ..Mods::default() };
+        assert_eq!(selections(&with_mods(&mut d, shift, row_at(r, 4))), [json!([[2, 4]])]);
+        let cmd = Mods { logo: true, ..Mods::default() };
+        assert_eq!(selections(&with_mods(&mut d, cmd, row_at(r, 0))), [json!([[0, 0], [2, 4]])]);
+        assert_eq!(selections(&with_mods(&mut d, cmd, row_at(r, 3))), [json!([[0, 0], [2, 2], [4, 4]])]);
+        // A second press on the same row soon after activates it, and leaves
+        // the selection as the first press made it.
+        assert_eq!(selections(&click(&mut d, row_at(r, 5))), [json!([[5, 5]])]);
+        let out = click(&mut d, row_at(r, 5));
+        assert_eq!((activations(&out), selections(&out)), (vec![json!(5)], vec![]));
+        // Below the last row made, but within the 50: still a row.
+        assert_eq!(selections(&click(&mut d, row_at(r, 7))), [json!([[7, 7]])]);
+    }
+
+    #[test]
+    fn keys_move_through_a_focused_list_and_keep_the_row_in_view() {
+        let mut d = desk();
+        let (_, list) = song_table(&mut d);
+        let r = list_rect(&mut d, list);
+        click(&mut d, row_at(r, 1));
+        assert_eq!(selections(&key(&mut d, Key::Down)), [json!([[2, 2]])]);
+        let shift = Mods { shift: true, ..Mods::default() };
+        key_with(&mut d, Key::Down, shift);
+        let out = d.input(Input::Key { key: Key::Down, mods: shift }).1;
+        assert_eq!(selections(&out), [json!([[2, 4]])]);
+        let out = d.input(Input::Key { key: Key::Char('a'), mods: Mods { logo: true, ..Mods::default() } }).1;
+        assert_eq!(selections(&out), [json!([[0, 49]])], "Command-A selects every row, made or not");
+        assert_eq!(
+            activations(&key(&mut d, Key::Enter)),
+            [json!(4)],
+            "Enter plays the row the keyboard is on"
+        );
+        // End goes to the last row, scrolling it into view: 50 rows of 20 in
+        // 200 - 28 pixels of rows.
+        assert_eq!(selections(&key(&mut d, Key::End)), [json!([[49, 49]])]);
+        assert_eq!(prop(&d, list, "_scroll"), json!(1000.0 - (200.0 - table::HEADER)));
+        key(&mut d, Key::Home);
+        assert_eq!(prop(&d, list, "_scroll"), json!(0.0));
+    }
+
+    #[test]
+    fn an_apps_late_echo_of_a_selection_leaves_it_but_a_new_one_replaces_it() {
+        let mut d = desk();
+        let (w, list) = song_table(&mut d);
+        let r = list_rect(&mut d, list);
+        click(&mut d, row_at(r, 1));
+        key(&mut d, Key::Down);
+        key(&mut d, Key::Down);
+        let set = |d: &mut Desktop, v: Value| {
+            let ops = json!({"window": w, "ops": [{"op": "set", "id": 2, "props": {"selected": v}}]});
+            d.call(request(9, "commit", ops, false));
+        };
+        set(&mut d, json!([[1, 1]]));
+        assert_eq!(prop(&d, list, "_selected"), json!([[3, 3]]), "an old echo changes nothing");
+        set(&mut d, json!([[2, 2]]));
+        set(&mut d, json!([[3, 3]]));
+        assert_eq!(prop(&d, list, "_selected"), json!([[3, 3]]));
+        set(&mut d, json!([[10, 12]]));
+        assert_eq!(prop(&d, list, "_selected"), json!([[10, 12]]), "the app's own selection");
+    }
+
+    #[test]
+    fn a_tables_cells_fill_its_columns_and_its_header_sorts_and_resizes_them() {
+        let mut d = desk();
+        let (w, list) = song_table(&mut d);
+        let r = list_rect(&mut d, list);
+        let cell = |d: &mut Desktop, app_id: NodeId| {
+            d.relayout();
+            d.scene.screen_rects()[&global(d, w, app_id)].0
+        };
+        // 40 + (grow) + 60 across the list, each cell inset 8 either side.
+        let (n, title, time) = (cell(&mut d, 100), cell(&mut d, 200), cell(&mut d, 300));
+        assert_eq!((n.x - r.x, n.w), (8.0, 24.0));
+        assert_eq!((title.x - r.x, title.w), (48.0, r.w - 100.0 - 16.0));
+        assert_eq!((time.x - r.x, time.w), (r.w - 60.0 + 8.0, 44.0));
+        assert_eq!(cell(&mut d, 10).y, r.y + table::HEADER, "rows start below the header");
+
+        // Clicking a sortable title asks the app to sort by it; others do nothing.
+        let header = |x: f32| (r.x + x, r.y + table::HEADER / 2.0);
+        let sorts = |out: &[Out]| {
+            events(out).into_iter().filter(|(_, e, _)| e == "sort").map(|(_, _, v)| v).collect::<Vec<_>>()
+        };
+        assert_eq!(sorts(&click(&mut d, header(r.w - 30.0))), [json!("time")]);
+        assert_eq!(sorts(&click(&mut d, header(20.0))), Vec::<Value>::new());
+        // Pressed and dragged off the title before letting go: no sort.
+        press_at(&mut d, header(100.0));
+        assert_eq!(prop(&d, list, "_header_pressed"), json!(1));
+        move_to(&mut d, (r.x + 100.0, r.y + 120.0));
+        let out = d.input(Input::Button { pressed: false }).1;
+        assert!(sorts(&out).is_empty());
+        assert_eq!(prop(&d, list, "_header_pressed"), Value::Null);
+
+        // Dragging the divider after # widens it, and the title column, which
+        // takes what's left, gives way; the app hears once, at the end.
+        press_at(&mut d, header(40.0));
+        let out = move_to(&mut d, (r.x + 70.0, r.y + 10.0));
+        assert!(events(&out).is_empty());
+        assert_eq!((cell(&mut d, 100).w, cell(&mut d, 200).x - r.x), (54.0, 78.0));
+        let out = d.input(Input::Button { pressed: false }).1;
+        let widths: Vec<_> =
+            events(&out).into_iter().filter(|(_, e, _)| e == "columns").map(|(_, _, v)| v).collect();
+        assert_eq!(widths, [json!({"n": 70.0, "title": 120.0, "time": 60.0})]);
+        // New columns from the app replace the widths dragged.
+        let ops = json!({"window": w, "ops": [{"op": "set", "id": 2, "props": {"columns": [{"key": "n", "title": "#", "width": 50}]}}]});
+        d.call(request(9, "commit", ops, false));
+        assert_eq!(prop(&d, list, "_widths"), Value::Null);
+        assert_eq!(cell(&mut d, 100).w, 34.0);
     }
 
     #[test]

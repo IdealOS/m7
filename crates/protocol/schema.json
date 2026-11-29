@@ -2236,7 +2236,7 @@
       "type": "object"
     },
     "NodeKind": {
-      "description": "Node types understood by the compositor: primitives (`group`, `rect`, `text`,\n`image`), containers that lay out their children (`vstack`, `hstack`,\n`toolbar`, `grid`, `split`, `scroll`, `dialog`), and widgets the compositor\ndraws and drives itself (`label`, `button`, `checkbox`, `toggle`, `slider`,\n`select`, `menu`, `text_field`, `text_area`, `vlist`, `terminal`, `graph`),\nand `surface`, whose pixels another process draws.",
+      "description": "Node types understood by the compositor: primitives (`group`, `rect`, `text`,\n`image`, `icon`), containers that lay out their children (`vstack`, `hstack`,\n`toolbar`, `grid`, `split`, `scroll`, `dialog`), and widgets the compositor\ndraws and drives itself (`label`, `button`, `checkbox`, `toggle`, `slider`,\n`select`, `menu`, `text_field`, `text_area`, `vlist`, `terminal`, `graph`),\nand `surface`, whose pixels another process draws.\n\n`button`, `menu` and `select` take an `icon` prop too: a Lucide icon's name\n(`play`, `skip-forward`), drawn before the label, or alone without one.",
       "oneOf": [
         {
           "enum": [
@@ -2285,6 +2285,11 @@
         {
           "const": "graph",
           "description": "A history graph: one bar per number in `values` (each 0 to 1, oldest\nfirst, at most `MAX_GRAPH_VALUES`), right-aligned in `count` slots\n(default: as many as there are values), in `color` (default: the accent)\nover its style's background. It's drawn, not interactive.",
+          "type": "string"
+        },
+        {
+          "const": "icon",
+          "description": "A Lucide icon (`name`, as `play` or `list-music`; see lucide.dev), drawn\nat `size` in `color` (default: the text colour) like a character of text.\nAn unknown name draws nothing.",
           "type": "string"
         }
       ]

@@ -41,6 +41,9 @@ pub enum Input {
         dy: f32,
     },
     Shortcut(Shortcut),
+    /// The modifier keys held changed (sent before a click they change, so a
+    /// Shift-click or Command-click can see them).
+    Modifiers(Mods),
     /// A media key (play/pause, next, volume). The compositor sends it to audiod;
     /// no app sees it.
     Media(MediaKey),
@@ -170,16 +173,22 @@ pub struct Effect {
 pub struct Seat {
     cursor: (f32, f32),
     bounds: (f32, f32),
+    mods: Mods,
 }
 
 impl Seat {
     /// A seat for a `w` by `h` screen, with the cursor in the middle.
     pub fn new(w: f32, h: f32) -> Seat {
-        Seat { cursor: (w / 2.0, h / 2.0), bounds: (w, h) }
+        Seat { cursor: (w / 2.0, h / 2.0), bounds: (w, h), mods: Mods::default() }
     }
 
     pub fn cursor(&self) -> (f32, f32) {
         self.cursor
+    }
+
+    /// The modifier keys held now.
+    pub fn mods(&self) -> Mods {
+        self.mods
     }
 
     /// The screen size the cursor is kept inside.
@@ -204,6 +213,10 @@ impl Seat {
             Input::Button { pressed: false } => Effect { dropped: wm.pointer_up(), ..Effect::default() },
             // The desktop handles keys and scrolling before the seat sees input.
             Input::Key { .. } | Input::Scroll { .. } | Input::Media(_) => Effect::default(),
+            Input::Modifiers(mods) => {
+                self.mods = mods;
+                Effect::default()
+            }
             Input::Shortcut(Shortcut::NextWindow) => {
                 Effect { raised: wm.raise_next(scene), ..Effect::default() }
             }

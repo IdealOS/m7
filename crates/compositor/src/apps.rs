@@ -103,9 +103,10 @@ pub struct Apps {
     work: (f32, f32, f32, f32),
     /// The workspace new windows open on.
     pub workspace: u32,
-    /// Text each text widget reported to its app (`change` events) that the app
-    /// hasn't sent back yet, oldest first. See [`Apps::reported`].
-    reported: HashMap<NodeId, std::collections::VecDeque<String>>,
+    /// What each widget reported to its app that the app hasn't sent back yet,
+    /// oldest first: a text widget's text (`change` events), a list's selection
+    /// (`selection` events). See [`Apps::reported`].
+    reported: HashMap<NodeId, std::collections::VecDeque<Value>>,
     /// Text widgets whose app listens for `select`.
     selects: HashSet<NodeId>,
     /// What apps asked of their widgets in commits, not yet done.
@@ -183,27 +184,28 @@ impl Apps {
         })
     }
 
-    /// Text widget `node` told its app its text is now `text`.
+    /// Widget `node` told its app its value is now `value`: a text widget its
+    /// text, a list its selected rows.
     ///
-    /// Apps often set a field's `value` from its `change` events. Those echoes
-    /// arrive late when someone types quickly; applied, each would put the field
-    /// back to an older text, losing what was typed since. So an app setting a
-    /// value it was told is taken as an echo and leaves the shown text alone; any
-    /// other value replaces it.
-    pub fn reported(&mut self, node: NodeId, text: &str) {
+    /// Apps often set a field's `value` from its `change` events (and a list's
+    /// `selected` from its `selection` events). Those echoes arrive late when
+    /// someone types (or moves through a list) quickly; applied, each would put
+    /// the widget back to an older state, losing what happened since. So an app
+    /// setting a value it was told is taken as an echo and leaves the widget
+    /// alone; any other value replaces it.
+    pub fn reported(&mut self, node: NodeId, value: Value) {
         let q = self.reported.entry(node).or_default();
         if q.len() == MAX_REPORTED {
             q.pop_front();
         }
-        q.push_back(text.to_owned());
+        q.push_back(value);
     }
 
-    /// Whether the app setting text widget `node` to `value` is an echo of
-    /// something it was told (forgetting that report and older ones), rather
-    /// than new text.
+    /// Whether the app setting widget `node` to `value` is an echo of something
+    /// it was told (forgetting that report and older ones), rather than new.
     fn is_echo(&mut self, node: NodeId, value: &Value) -> bool {
         let Some(q) = self.reported.get_mut(&node) else { return false };
-        match value.as_str().and_then(|v| q.iter().position(|r| r == v)) {
+        match q.iter().position(|r| r == value) {
             Some(i) => {
                 q.drain(..=i);
                 true
@@ -430,10 +432,12 @@ impl Apps {
                     match &mut op {
                         SceneOp::Create { id, .. } => created.push(*id),
                         SceneOp::Set { id, props } => {
-                            if let Some(v) = props.get("_value").cloned()
-                                && self.is_echo(*id, &v)
-                            {
-                                props.remove("_value");
+                            for held in ["_value", "_selected"] {
+                                if let Some(v) = props.get(held).cloned()
+                                    && self.is_echo(*id, &v)
+                                {
+                                    props.remove(held);
+                                }
                             }
                             if let Some(v) = props.remove("selection") {
                                 let at = |i: usize| v.get(i).and_then(Value::as_u64).map(|n| n as usize);
@@ -537,6 +541,14 @@ impl Apps {
                 let mut p = app_props(props);
                 if let Some(v) = p.get("value").cloned() {
                     p.insert("_value".into(), v);
+                }
+                // So does setting a list's selected rows replace the user's
+                // selection, and new columns any widths dragged since.
+                if let Some(v) = p.get("selected").cloned() {
+                    p.insert("_selected".into(), v);
+                }
+                if p.contains_key("columns") {
+                    p.insert("_widths".into(), Value::Null);
                 }
                 SceneOp::Set { id: own(w, id)?, props: p }
             }

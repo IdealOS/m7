@@ -320,7 +320,9 @@ mod tests {
             text: s.into(),
             font: crate::style::Font { size: 13.0, ..crate::style::Font::default() },
             color: GREY,
-            center: false,
+            align: crate::scene::Align::Left,
+            icon: None,
+            truncate: false,
             rect: rect(300.0, 10.0, 200.0, 20.0),
             clip: Rect::INFINITE,
         };

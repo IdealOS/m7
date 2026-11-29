@@ -21,11 +21,14 @@ pub type NodeId = u64;
 pub type Props = Map<String, Value>;
 
 /// Node types understood by the compositor: primitives (`group`, `rect`, `text`,
-/// `image`), containers that lay out their children (`vstack`, `hstack`,
+/// `image`, `icon`), containers that lay out their children (`vstack`, `hstack`,
 /// `toolbar`, `grid`, `split`, `scroll`, `dialog`), and widgets the compositor
 /// draws and drives itself (`label`, `button`, `checkbox`, `toggle`, `slider`,
 /// `select`, `menu`, `text_field`, `text_area`, `vlist`, `terminal`, `graph`),
 /// and `surface`, whose pixels another process draws.
+///
+/// `button`, `menu` and `select` take an `icon` prop too: a Lucide icon's name
+/// (`play`, `skip-forward`), drawn before the label, or alone without one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
@@ -72,6 +75,10 @@ pub enum NodeKind {
     /// (default: as many as there are values), in `color` (default: the accent)
     /// over its style's background. It's drawn, not interactive.
     Graph,
+    /// A Lucide icon (`name`, as `play` or `list-music`; see lucide.dev), drawn
+    /// at `size` in `color` (default: the text colour) like a character of text.
+    /// An unknown name draws nothing.
+    Icon,
 }
 
 /// Most values a `graph` draws; it shows the newest ones past that.

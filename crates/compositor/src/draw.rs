@@ -15,7 +15,7 @@ use protocol::{NodeId, NodeKind, Props};
 use serde_json::Value;
 
 use crate::layout::DIVIDER;
-use crate::scene::{ImageItem, Layer, Node, QuadItem, Rect, Rgba, TextItem, color, num};
+use crate::scene::{Align, ImageItem, Layer, Node, QuadItem, Rect, Rgba, TextItem, color, num};
 use crate::style::{Font, Style};
 use crate::theme;
 
@@ -38,6 +38,21 @@ fn flag(p: &Props, key: &str) -> bool {
 
 fn text_of(p: &Props, key: &str) -> String {
     p.get(key).and_then(Value::as_str).unwrap_or_default().to_owned()
+}
+
+/// The character of the icon a node names in its `icon` prop (a Lucide name),
+/// if it names one that exists.
+pub fn icon_of(p: &Props) -> Option<char> {
+    p.get("icon").and_then(Value::as_str).and_then(crate::fonts::icon)
+}
+
+/// A label's or text's `align` prop.
+pub fn align_of(p: &Props) -> Align {
+    match p.get("align").and_then(Value::as_str) {
+        Some("center") => Align::Center,
+        Some("right") => Align::Right,
+        _ => Align::Left,
+    }
 }
 
 /// Padding inside text fields and areas.
@@ -84,13 +99,34 @@ impl Out<'_> {
         rect: Rect,
         clip: Rect,
     ) {
+        let align = if center { Align::Center } else { Align::Left };
+        self.label(slot, None, text, font, fill, align, false, rect, clip);
+    }
+
+    /// Text after an optional icon, aligned across `rect`, on one line ending in
+    /// "…" with `truncate`.
+    #[allow(clippy::too_many_arguments)]
+    fn label(
+        &mut self,
+        slot: u32,
+        icon: Option<char>,
+        text: String,
+        font: &Font,
+        fill: Rgba,
+        align: Align,
+        truncate: bool,
+        rect: Rect,
+        clip: Rect,
+    ) {
         self.layer.texts.push(TextItem {
             node: self.id,
             slot,
             text,
             font: font.clone(),
             color: fill,
-            center,
+            align,
+            icon,
+            truncate,
             rect,
             clip,
         });
@@ -105,17 +141,125 @@ impl Out<'_> {
             text,
             font,
             color: fill,
-            center: false,
+            align: Align::Left,
+            icon: None,
+            truncate: false,
             rect,
             clip,
         });
     }
 }
 
+/// What scrolls in a scroll view or list at `rect` with props `p`: the part that
+/// shows it (below a table's header), and how tall the content is (a list's
+/// rows, whether made yet or not).
+pub fn scroll_geometry(rect: Rect, p: &Props) -> (Rect, f32) {
+    match p.get("count").and_then(Value::as_f64) {
+        Some(count) => {
+            (crate::table::body(rect, p), count.max(0.0) as f32 * num(p, "row_height", 28.0).max(1.0))
+        }
+        None => (rect, num(p, "_content", 0.0)),
+    }
+}
+
+/// A list's row backgrounds, under the rows themselves: a table's stripes (or
+/// a list's with `striped`), the selected rows, and, while the list has the
+/// focus, an outline on the row the keyboard is on.
+fn draw_rows(o: &mut Out, p: &Props, rect: Rect, clip: Rect, style: &Style, focused: bool) {
+    use crate::selection;
+    let body = crate::table::body(rect, p);
+    let shown = clip.intersect(&body);
+    let row = num(p, "row_height", 28.0).max(1.0);
+    let scrolled = num(p, "_scroll", 0.0);
+    let count = num(p, "count", 0.0).max(0.0) as usize;
+    let first = (scrolled / row).floor().max(0.0) as usize;
+    let end = ((scrolled + body.h) / row).ceil().max(0.0) as usize;
+    let at = |i: usize, n: usize| Rect {
+        x: body.x,
+        y: body.y + i as f32 * row - scrolled,
+        w: body.w,
+        h: n as f32 * row,
+    };
+    if crate::table::is_table(p) || flag(p, "striped") {
+        // Every other row, down to the bottom whether there are rows there or not.
+        let alt = style.var("row-alt");
+        for i in (first..end).filter(|i| i % 2 == 1) {
+            o.quad_clipped(at(i, 1), alt, Rgba::TRANSPARENT, 0.0, 0.0, shown);
+        }
+    }
+    if selection::Mode::of(p.get("selectable")).is_none() || count == 0 {
+        return;
+    }
+    let ink =
+        if focused { style.selection.unwrap_or(style.var("selection")) } else { style.var("row-inactive") };
+    for (a, b) in selection::ranges_from(p.get("_selected").or(p.get("selected"))) {
+        let (a, b) = (a.max(first), b.min(end).min(count - 1));
+        if a <= b {
+            o.quad_clipped(at(a, b - a + 1), ink, Rgba::TRANSPARENT, 0.0, 0.0, shown);
+        }
+    }
+    if focused
+        && let Some(c) =
+            p.get("_cursor_row").and_then(Value::as_u64).map(|c| c as usize).filter(|&c| c < count)
+    {
+        o.quad_clipped(at(c, 1), Rgba::TRANSPARENT, style.accent, 1.0, 0.0, shown);
+    }
+}
+
+/// A table's header: each column's title (aligned as its cells are), the
+/// dividers between columns, and an arrow on the column it's sorted by.
+fn draw_header(o: &mut Out, p: &Props, rect: Rect, clip: Rect, style: &Style) {
+    use crate::table::{CELL_PAD, HEADER, columns, sorted, spans};
+    let head = Rect { h: HEADER.min(rect.h), ..rect };
+    let head_clip = clip.intersect(&head);
+    o.quad_clipped(head, style.var("surface-alt"), Rgba::TRANSPARENT, 0.0, 0.0, head_clip);
+    let line = style.var("border");
+    o.quad_clipped(
+        Rect { y: head.y + head.h - 1.0, h: 1.0, ..head },
+        line,
+        Rgba::TRANSPARENT,
+        0.0,
+        0.0,
+        head_clip,
+    );
+    let cols = columns(p);
+    let pressed = p.get("_header_pressed").and_then(Value::as_u64).map(|n| n as usize);
+    let sort = sorted(p);
+    let font = Font { size: 12.0, weight: 600, ..style.font.clone() };
+    let muted = style.var("muted");
+    let n = cols.len();
+    for (i, (c, (x, w))) in cols.iter().zip(spans(&cols, rect.w)).enumerate() {
+        let cell = Rect { x: rect.x + x, y: head.y, w, h: head.h - 1.0 };
+        let cell_clip = head_clip.intersect(&cell);
+        if pressed == Some(i) {
+            o.quad_clipped(cell, style.var("control-pressed"), Rgba::TRANSPARENT, 0.0, 0.0, cell_clip);
+        }
+        if i + 1 < n {
+            let divider = Rect { x: cell.x + w - 1.0, y: head.y + 6.0, w: 1.0, h: (head.h - 12.0).max(0.0) };
+            o.quad_clipped(divider, line, Rgba::TRANSPARENT, 0.0, 0.0, head_clip);
+        }
+        let arrow = sort.as_ref().filter(|(key, _)| *key == c.key).map(|&(_, desc)| desc);
+        let room = if arrow.is_some() { 16.0 } else { 0.0 };
+        let title = Rect {
+            x: cell.x + CELL_PAD,
+            w: (w - 2.0 * CELL_PAD - room).max(0.0),
+            ..line_in(cell, font.size)
+        };
+        o.label(100 + i as u32, None, c.title.clone(), &font, muted, c.align, true, title, cell_clip);
+        if let Some(desc) = arrow
+            && let Some(icon) = crate::fonts::icon(if desc { "chevron-down" } else { "chevron-up" })
+        {
+            let at = Rect { x: cell.x + w - CELL_PAD - 14.0, w: 14.0, ..line_in(cell, 12.0) };
+            let icon_font = crate::fonts::icon_font(12.0);
+            o.label(99, None, icon.to_string(), &icon_font, muted, Align::Center, false, at, cell_clip);
+        }
+    }
+}
+
 /// Where scroll view props `p` at `rect` draw their thumb, if the content is taller
 /// than the view: 4 pixels wide, 8 while hovered or dragged (`_thumb`).
 pub fn scroll_thumb(rect: Rect, p: &Props) -> Option<Rect> {
-    let content = num(p, "_content", 0.0);
+    let (rect, content) = scroll_geometry(rect, p);
     if content <= rect.h + 0.5 {
         return None;
     }
@@ -187,7 +331,6 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             num(p, "radius", 0.0),
         ),
         NodeKind::Text | NodeKind::Label => {
-            let center = p.get("align").and_then(Value::as_str) == Some("center");
             if style.background.is_some() {
                 o.quad(
                     rect,
@@ -197,13 +340,45 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                     num(p, "radius", 0.0),
                 );
             }
-            o.text(0, text_of(p, "text"), &font, color(p, "color", style, style.color), center, rect, clip);
+            let ink = color(p, "color", style, style.color);
+            let truncate = flag(p, "truncate");
+            // One line, centered down its rectangle, clipped to it.
+            let (at, clip) =
+                if truncate { (line_in(rect, size), clip.intersect(&rect)) } else { (rect, clip) };
+            o.label(0, None, text_of(p, "text"), &font, ink, align_of(p), truncate, at, clip);
+        }
+        NodeKind::Icon => {
+            if let Some(icon) = p.get("name").and_then(Value::as_str).and_then(crate::fonts::icon) {
+                let ink = color(p, "color", style, style.color);
+                let font = crate::fonts::icon_font(size);
+                o.label(
+                    0,
+                    None,
+                    icon.to_string(),
+                    &font,
+                    ink,
+                    Align::Center,
+                    false,
+                    line_in(rect, size),
+                    clip,
+                );
+            }
         }
         NodeKind::Button => {
             o.quad(rect, color(p, "color", style, fill), border, 1.0, num(p, "radius", theme::radius::M));
             let label_clip = clip.intersect(&rect);
             let text = color(p, "text_color", style, style.color);
-            o.text(0, text_of(p, "label"), &font, text, true, line_in(rect, size), label_clip);
+            o.label(
+                0,
+                icon_of(p),
+                text_of(p, "label"),
+                &font,
+                text,
+                Align::Center,
+                true,
+                line_in(rect, size),
+                label_clip,
+            );
         }
         NodeKind::Checkbox | NodeKind::Toggle => {
             let on = flag(p, "checked");
@@ -261,10 +436,27 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                 p.get("value").and_then(Value::as_str).map(str::to_owned).or_else(|| options.first().cloned())
             };
             let inner = clip.intersect(&rect);
-            let text_rect = Rect { x: rect.x + 10.0, w: (rect.w - 34.0).max(0.0), ..line_in(rect, size) };
-            o.text(0, chosen.unwrap_or_default(), &font, style.color, false, text_rect, inner);
-            let caret = Rect { x: rect.x + rect.w - 24.0, w: 16.0, ..line_in(rect, size) };
-            o.text(1, "▾".into(), &font, style.var("muted"), true, caret, inner);
+            let chosen = chosen.unwrap_or_default();
+            let icon = icon_of(p);
+            if icon.is_some() && chosen.is_empty() {
+                // Just an icon (a ⋯ menu): drawn like an icon button, without the caret.
+                o.label(
+                    0,
+                    icon,
+                    chosen,
+                    &font,
+                    style.color,
+                    Align::Center,
+                    false,
+                    line_in(rect, size),
+                    inner,
+                );
+            } else {
+                let text_rect = Rect { x: rect.x + 10.0, w: (rect.w - 34.0).max(0.0), ..line_in(rect, size) };
+                o.label(0, icon, chosen, &font, style.color, Align::Left, true, text_rect, inner);
+                let caret = Rect { x: rect.x + rect.w - 24.0, w: 16.0, ..line_in(rect, size) };
+                o.text(1, "▾".into(), &font, style.var("muted"), true, caret, inner);
+            }
         }
         NodeKind::TextField | NodeKind::TextArea => {
             o.quad(rect, fill, border, if focused { 2.0 } else { 1.0 }, theme::radius::M);
@@ -439,7 +631,25 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                 o.quad(d, border, Rgba::TRANSPARENT, 0.0, 0.0);
             }
         }
-        NodeKind::Scroll | NodeKind::Vlist => {
+        NodeKind::Vlist => {
+            if style.background.is_some() {
+                let width = if style.border.is_some() { 1.0 } else { 0.0 };
+                o.quad(rect, fill, border, width, num(p, "radius", 0.0));
+            }
+            draw_rows(&mut o, p, rect, clip, style, focused);
+            if crate::table::is_table(p) {
+                draw_header(&mut o, p, rect, clip, style);
+            }
+            if let Some(bar) = scroll_thumb(rect, p) {
+                let ink = match p.get("_thumb").and_then(Value::as_str) {
+                    Some("active") => style.var("scrollbar-active"),
+                    Some(_) => style.var("scrollbar-hover"),
+                    None => style.var("scrollbar"),
+                };
+                o.quad(bar, ink, Rgba::TRANSPARENT, 0.0, bar.w / 2.0);
+            }
+        }
+        NodeKind::Scroll => {
             if style.background.is_some() {
                 o.quad(
                     rect,

@@ -856,11 +856,14 @@ export type NetworksResult = { networks: WifiNetwork[] };
 
 /**
  * Node types understood by the compositor: primitives (`group`, `rect`, `text`,
- * `image`), containers that lay out their children (`vstack`, `hstack`,
+ * `image`, `icon`), containers that lay out their children (`vstack`, `hstack`,
  * `toolbar`, `grid`, `split`, `scroll`, `dialog`), and widgets the compositor
  * draws and drives itself (`label`, `button`, `checkbox`, `toggle`, `slider`,
  * `select`, `menu`, `text_field`, `text_area`, `vlist`, `terminal`, `graph`),
  * and `surface`, whose pixels another process draws.
+ *
+ * `button`, `menu` and `select` take an `icon` prop too: a Lucide icon's name
+ * (`play`, `skip-forward`), drawn before the label, or alone without one.
  */
 export type NodeKind =
   | "group" | "rect" | "text" | "image" | "vstack" | "hstack" | "toolbar" | "grid" | "split" | "scroll" | "dialog" | "label" | "button" | "checkbox" | "toggle" | "slider" | "select" | "text_field" | "text_area"
@@ -896,7 +899,13 @@ export type NodeKind =
    * (default: as many as there are values), in `color` (default: the accent)
    * over its style's background. It's drawn, not interactive.
    */
-  | "graph";
+  | "graph"
+  /**
+   * A Lucide icon (`name`, as `play` or `list-music`; see lucide.dev), drawn
+   * at `size` in `color` (default: the text colour) like a character of text.
+   * An unknown name draws nothing.
+   */
+  | "icon";
 
 /** Params of `open`: the screen's starting size. */
 export type OpenParams = { cols: number; rows: number };

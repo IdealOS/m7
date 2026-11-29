@@ -11,6 +11,7 @@ import {
   dialog,
   grid,
   hstack,
+  icon,
   image,
   label,
   menu,
@@ -82,6 +83,25 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style }, ()
           { gap: 8 },
           button({ label: "Click me", onClick: () => setClicks((n) => n + 1) }),
           button({ label: "Accent", class: "primary", onClick: () => setClicks((n) => n + 1) }),
+        ),
+      ),
+      section(
+        "Icons (Lucide, drawn by the compositor)",
+        hstack(
+          { gap: 8, align: "center" },
+          button({ icon: "skip-back", onClick: () => setClicks((n) => n + 1) }),
+          button({ icon: "play", class: "primary", onClick: () => setClicks((n) => n + 1) }),
+          button({ icon: "skip-forward", onClick: () => setClicks((n) => n + 1) }),
+          button({ icon: "shuffle", label: "Shuffle", onClick: () => setClicks((n) => n + 1) }),
+          menu({ icon: "ellipsis", options: ["Play next", "Add to playlist"], onChoose: setAction }),
+        ),
+        hstack(
+          { gap: 12, align: "center" },
+          icon({ name: "music" }),
+          icon({ name: "list-music", color: "$accent" }),
+          icon({ name: "disc-3", size: 20 }),
+          icon({ name: "star", size: 24, color: "#f59e0b" }),
+          label({ text: "A label too long for its place, cut short with an ellipsis", truncate: true, w: 220 }),
         ),
       ),
       section(

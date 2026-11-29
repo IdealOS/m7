@@ -222,7 +222,16 @@ impl ApplicationHandler<Wake> for App {
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => {
                 self.input(Input::Button { pressed: state == ElementState::Pressed });
             }
-            WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
+            WindowEvent::ModifiersChanged(m) => {
+                self.modifiers = m.state();
+                let m = self.modifiers;
+                self.input(Input::Modifiers(Mods {
+                    ctrl: m.control_key(),
+                    alt: m.alt_key(),
+                    shift: m.shift_key(),
+                    logo: m.super_key(),
+                }));
+            }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 // macOS keeps Cmd+Tab for itself, so the window switcher is Option+Tab here.
                 let m = self.modifiers;

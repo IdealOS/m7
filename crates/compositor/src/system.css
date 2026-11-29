@@ -37,6 +37,10 @@
   --terminal: #111827;
   --terminal-text: #e5e7eb;
   --terminal-cursor: #60a5fa;
+  /* Every other row of a table, and selected rows in a list that doesn't have
+     the focus (one that does shows --selection). */
+  --row-alt: #f6f8fa;
+  --row-inactive: #e2e7ee;
 
   color: var(--text);
   accent-color: var(--accent);
@@ -131,5 +135,7 @@ terminal {
     --titlebar-pressed: #35455f;
     --divider-hover: #64748b;
     --terminal: #0b1220;
+    --row-alt: #1b2537;
+    --row-inactive: #2b3749;
   }
 }

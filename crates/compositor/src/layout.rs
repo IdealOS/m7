@@ -123,6 +123,19 @@ impl Layout {
         }
         .filter(|r| r.w > 0.0 && r.h > 0.0 && !floats);
         let mut style = tree.style(top).expect("built").clone();
+        // A table's row: its children go into the columns, edge to edge.
+        if let Some(p) = parent
+            && in_vlist(scene, root)
+            && is_container(scene, root)
+        {
+            let list = scene.parent(root).expect("in a list");
+            let columns = crate::table::columns(&scene.node(list).expect("exists").props);
+            if !columns.is_empty() {
+                style.padding = Rect4::uniform(0.0).into();
+                style.gap = Size { width: length(0.0), height: length(0.0) };
+                fit_cells(scene, &mut tree, root, &ids, &crate::table::spans(&columns, p.w));
+            }
+        }
         if dim(props.get("w")).is_none()
             && let Some(p) = parent
         {
@@ -185,6 +198,34 @@ impl Layout {
             }
             out.content.insert(id, (w, h + pad));
         }
+    }
+}
+
+/// Size table row `row`'s children to the column `spans` (left edges and
+/// widths), in order, each inset by [`crate::table::CELL_PAD`] either side.
+/// Children past the last column keep their own size.
+fn fit_cells(
+    scene: &Scene,
+    tree: &mut TaffyTree<Leaf>,
+    row: NodeId,
+    ids: &[(taffy::NodeId, NodeId)],
+    spans: &[(f32, f32)],
+) {
+    use crate::table::CELL_PAD;
+    let children = &scene.node(row).expect("exists").children;
+    for (&child, &(_, w)) in children.iter().zip(spans) {
+        let Some(&(tid, _)) = ids.iter().find(|(_, id)| *id == child) else { continue };
+        let mut cs = tree.style(tid).expect("built").clone();
+        let inner = (w - 2.0 * CELL_PAD).max(0.0);
+        cs.size.width = Dimension::length(inner);
+        cs.min_size.width = length(inner);
+        cs.max_size.width = length(inner);
+        cs.margin =
+            taffy::Rect { left: length(CELL_PAD), right: length(CELL_PAD), top: zero(), bottom: zero() };
+        cs.flex_grow = 0.0;
+        cs.flex_shrink = 0.0;
+        cs.flex_basis = Dimension::auto();
+        tree.set_style(tid, cs).expect("built");
     }
 }
 
@@ -449,13 +490,28 @@ fn measure(
     let p = &node.props;
     let font = crate::draw::text_font(&scene.style(id), p);
     let s = |key: &str| p.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+    let icon = crate::draw::icon_of(p);
     let mut text = |t: &str, width: Option<f32>| text_size(fonts, cache, t, &font, width);
     let explicit = |key: &str| p.get(key).and_then(Value::as_f64).map(|v| v as f32);
     let (w, h) = match node.kind {
+        NodeKind::Text | NodeKind::Label if p.get("truncate").and_then(Value::as_bool) == Some(true) => {
+            // One line, as wide as its text, but willing to shrink: the rest
+            // becomes "…".
+            let (w, h) = text(&s("text"), None);
+            (width.map_or(w, |limit| w.min(limit)), h)
+        }
         NodeKind::Text | NodeKind::Label => text(&s("text"), width),
         NodeKind::Button => {
-            let (tw, _) = text(&s("label"), None);
-            (tw + 28.0, 32.0)
+            let label = s("label");
+            let (tw, _) = label_size(fonts, cache, icon, &label, &font);
+            // An icon alone makes a square button.
+            if icon.is_some() && label.is_empty() { ((tw + 14.0).max(32.0), 32.0) } else { (tw + 28.0, 32.0) }
+        }
+        NodeKind::Icon => {
+            let name = p.get("name").and_then(Value::as_str).and_then(crate::fonts::icon);
+            let font = crate::fonts::icon_font(font.size);
+            let (w, h) = text_size(fonts, cache, &name.map(String::from).unwrap_or_default(), &font, None);
+            (w.max(font.size), h)
         }
         NodeKind::Checkbox | NodeKind::Toggle => {
             let control = if node.kind == NodeKind::Toggle { 34.0 } else { 18.0 };
@@ -473,7 +529,10 @@ fn measure(
                 .unwrap_or(0.0);
             (longest.max(60.0) + 40.0, 32.0)
         }
-        NodeKind::Menu => (text(&s("label"), None).0.max(40.0) + 40.0, 32.0),
+        NodeKind::Menu if icon.is_some() && s("label").is_empty() => {
+            ((label_size(fonts, cache, icon, "", &font).0 + 14.0).max(32.0), 32.0)
+        }
+        NodeKind::Menu => (label_size(fonts, cache, icon, &s("label"), &font).0.max(40.0) + 40.0, 32.0),
         NodeKind::Image => (num(p, "_iw", 64.0), num(p, "_ih", 64.0)),
         NodeKind::Vlist => (200.0, 160.0),
         NodeKind::Graph => (120.0, 40.0),
@@ -481,6 +540,32 @@ fn measure(
         _ => (0.0, 0.0),
     };
     (explicit("w").unwrap_or(w), explicit("h").unwrap_or(h))
+}
+
+/// The size an icon and a label take on one line, as buttons draw them (see
+/// [`crate::fonts::set_label`]).
+fn label_size(
+    fonts: &mut FontSystem,
+    cache: &mut Measured,
+    icon: Option<char>,
+    text: &str,
+    font: &Font,
+) -> (f32, f32) {
+    let Some(icon) = icon else { return text_size(fonts, cache, text, font, None) };
+    // Cached apart from plain text by the icon and a separator no text has.
+    let key = (format!("{icon}\u{0}{text}"), font_key(font), (-1.0_f32).to_bits());
+    if let Some(&found) = cache.get(&key) {
+        return found;
+    }
+    let line = font.size * 1.3;
+    let mut buffer = Buffer::new(fonts, Metrics::new(font.size, line));
+    buffer.set_size(None, None);
+    crate::fonts::set_label(&mut buffer, fonts.db(), Some(icon), text, font, None, false);
+    buffer.shape_until_scroll(fonts, false);
+    let w = buffer.layout_runs().map(|r| r.line_w).fold(0.0, f32::max);
+    let found = (w.ceil(), line.ceil());
+    cache.insert(key, found);
+    found
 }
 
 /// The size `text` takes in `font`, wrapped at `width` if given, with the
@@ -720,6 +805,45 @@ mod tests {
 
     fn rect(scene: &Scene, id: NodeId) -> Rect {
         scene.layout_rect(id).unwrap_or_else(|| panic!("node {id} wasn't laid out"))
+    }
+
+    #[test]
+    fn icon_buttons_fit_their_icon_and_truncated_labels_shrink_to_fit() {
+        let s = laid_out(json!([
+            {"op": "create", "id": 1, "type": "group", "props": {"w": 500, "h": 400}},
+            {"op": "create", "id": 2, "type": "vstack", "props": {"align": "start"}},
+            {"op": "create", "id": 3, "type": "button", "props": {"icon": "play"}},
+            {"op": "create", "id": 4, "type": "button", "props": {"label": "Shuffle"}},
+            {"op": "create", "id": 5, "type": "button", "props": {"label": "Shuffle", "icon": "shuffle"}},
+            {"op": "create", "id": 6, "type": "menu", "props": {"icon": "ellipsis", "options": ["Play next"]}},
+            {"op": "create", "id": 7, "type": "icon", "props": {"name": "music", "size": 20}},
+            {"op": "create", "id": 8, "type": "hstack", "props": {"w": 120}},
+            {"op": "create", "id": 9, "type": "label", "props": {"text": "A title far too long for a narrow row", "truncate": true}},
+            {"op": "create", "id": 10, "type": "label", "props": {"text": "A title far too long for a narrow row"}},
+            {"op": "insert", "parent": 0, "child": 1, "index": 0},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 2, "child": 4, "index": 1},
+            {"op": "insert", "parent": 2, "child": 5, "index": 2},
+            {"op": "insert", "parent": 2, "child": 6, "index": 3},
+            {"op": "insert", "parent": 2, "child": 7, "index": 4},
+            {"op": "insert", "parent": 2, "child": 8, "index": 5},
+            {"op": "insert", "parent": 8, "child": 9, "index": 0},
+            {"op": "insert", "parent": 2, "child": 10, "index": 6}
+        ]));
+        let (play, plain, with_icon, more, music) =
+            (rect(&s, 3), rect(&s, 4), rect(&s, 5), rect(&s, 6), rect(&s, 7));
+        assert_eq!((play.w, play.h), (32.0, 32.0), "an icon alone makes a square button");
+        assert_eq!((more.w, more.h), (32.0, 32.0), "and a square menu, without its caret");
+        assert!(
+            with_icon.w > plain.w + 16.0,
+            "the icon and its space add to the label: {with_icon:?} {plain:?}"
+        );
+        assert!(music.w >= 20.0 && music.h >= 20.0, "{music:?}");
+        let (cut, wrapped) = (rect(&s, 9), rect(&s, 10));
+        assert!(cut.w <= 120.0, "a truncated label shrinks into its row: {cut:?}");
+        assert_eq!(cut.h, (14.0_f32 * 1.3).ceil(), "on one line");
+        assert!(wrapped.w > 120.0, "an ordinary label keeps its width where there's room");
     }
 
     #[test]

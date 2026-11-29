@@ -119,14 +119,21 @@ const VISUAL: &[&str] = &[
     "_lines",
     "_cursor",
     "_cell",
+    "_selected",
+    "_anchor_row",
+    "_cursor_row",
+    "_header_pressed",
 ];
 
 /// Whether setting `key` on a `kind` node only changes how it looks. Besides the
 /// props that are visual on any node, a slider's value and range only move its
 /// knob: a drag sets its value on every pointer movement, and an app playing music
 /// sets a position slider's every second, so neither should lay out the scene.
+/// Nor do a list's selection and sort arrow.
 fn visual_only(kind: Option<NodeKind>, key: &str) -> bool {
-    VISUAL.contains(&key) || (kind == Some(NodeKind::Slider) && matches!(key, "value" | "min" | "max" | "step"))
+    VISUAL.contains(&key)
+        || (kind == Some(NodeKind::Slider) && matches!(key, "value" | "min" | "max" | "step"))
+        || (kind == Some(NodeKind::Vlist) && matches!(key, "selected" | "selectable" | "sort"))
 }
 
 /// sRGB color with alpha, as written in props (`"#rrggbb"` or `"#rrggbbaa"`).
@@ -224,10 +231,24 @@ pub struct TextItem {
     /// Its family, size, weight and slant, from the node's style and props.
     pub font: crate::style::Font,
     pub color: Rgba,
-    /// Centered in `rect` horizontally (button labels), rather than left-aligned.
-    pub center: bool,
+    /// Where each row sits across `rect` (button labels are centered).
+    pub align: Align,
+    /// An icon (its character in the icon font) drawn before the text, at the
+    /// text's size and colour, as one line with it: a button's icon.
+    pub icon: Option<char>,
+    /// One line, ended with "…" where it doesn't fit `rect`'s width.
+    pub truncate: bool,
     pub rect: Rect,
     pub clip: Rect,
+}
+
+/// Where text's rows sit across its rectangle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Align {
+    #[default]
+    Left,
+    Center,
+    Right,
 }
 
 /// A blob image, drawn over the layer's rects and under its text.
@@ -894,9 +915,11 @@ impl Scene {
         // Groups with `clip: true` clip their children; scrolling views always do.
         let clips = p.get("clip").and_then(Value::as_bool) == Some(true)
             || matches!(node.kind, NodeKind::Scroll | NodeKind::Vlist | NodeKind::Dialog);
-        let child_clip = if clips { clip.intersect(&rect) } else { clip };
+        // A table's rows show below its header.
+        let shown = if node.kind == NodeKind::Vlist { crate::table::body(rect, p) } else { rect };
+        let child_clip = if clips { clip.intersect(&shown) } else { clip };
         let scrolled = num(p, "_scroll", 0.0);
-        let inner = Rect { y: rect.y - scrolled, ..rect };
+        let inner = Rect { y: shown.y - scrolled, ..shown };
         let row_height = num(p, "row_height", 28.0).max(1.0);
         for &c in &node.children {
             let forced = (node.kind == NodeKind::Vlist).then(|| {
