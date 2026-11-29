@@ -1,19 +1,23 @@
-//! Fonts: the UI font, built into the binary, and the system's own.
+//! Fonts: the UI font and a few others, built into the binary, and the system's own.
 //!
 //! Inter (variable, so every weight from one file) is the sans-serif face on every
 //! target, so text looks the same hosted on the Mac, in QEMU and on the Pi, and the
 //! compositor doesn't depend on the image's font packages. System fonts are loaded
 //! too: other families a style names (`font-family`), and fallbacks for scripts
-//! Inter doesn't cover. On the device those are the image's DejaVu families, which
-//! also stand for `serif` and `monospace`. Only fonts on the device are used:
-//! nothing is downloaded, and apps can't bring their own yet.
+//! Inter doesn't cover. On the device those are the image's DejaVu families, and
+//! DejaVu Serif stands for `serif`. Only fonts on the device are used: nothing is
+//! downloaded, and apps can't bring their own yet.
+//!
+//! Also built in, by name: Space Grotesk (variable) and Space Mono (regular, bold
+//! and their italics). Space Mono is `monospace` everywhere, the terminal's too.
 //!
 //! Icons come from Lucide's icon font, also built in: each icon is one character
 //! in it (see [`icon`]), so icons are shaped, sized and coloured like text.
 //!
 //! Inter is under the SIL Open Font License 1.1: `fonts/Inter-LICENSE.txt`.
 //! Lucide (1.84.0, from `lucide-static`) is under the ISC License:
-//! `fonts/Lucide-LICENSE.txt`.
+//! `fonts/Lucide-LICENSE.txt`. Space Grotesk and Space Mono are under the SIL Open
+//! Font License 1.1: `fonts/SpaceGrotesk-LICENSE.txt` and `fonts/SpaceMono-LICENSE.txt`.
 
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
@@ -30,6 +34,18 @@ pub const UI_FAMILY: &str = "Inter Variable";
 const LUCIDE: &[u8] = include_bytes!("../fonts/Lucide.ttf");
 /// The icon font's family name inside its file.
 pub const ICON_FAMILY: &str = "lucide";
+/// Other built-in fonts, available by family name.
+const EXTRA: [&[u8]; 5] = [
+    include_bytes!("../fonts/SpaceGrotesk.ttf"),
+    include_bytes!("../fonts/SpaceMono-Regular.ttf"),
+    include_bytes!("../fonts/SpaceMono-Bold.ttf"),
+    include_bytes!("../fonts/SpaceMono-Italic.ttf"),
+    include_bytes!("../fonts/SpaceMono-BoldItalic.ttf"),
+];
+/// Space Grotesk's family name inside its file.
+pub const GROTESK_FAMILY: &str = "Space Grotesk";
+/// The built-in monospace family, what `monospace` means.
+pub const MONO_FAMILY: &str = "Space Mono";
 /// Each icon's character in the icon font, by its Lucide name (`play`).
 const CODEPOINTS: &str = include_str!("../fonts/lucide-codepoints.json");
 
@@ -103,18 +119,14 @@ pub fn icon_font(size: f32) -> Font {
     Font { families: Arc::from(vec![ICON_FAMILY.to_owned()]), size, weight: 400, italic: false }
 }
 
-/// A font system with the system fonts plus Inter as the sans-serif family.
+/// A font system with the system fonts plus the built-in ones: Inter as
+/// sans-serif, Space Mono as monospace.
 pub fn system() -> FontSystem {
     let mut fonts = FontSystem::new();
     add_ui_font(fonts.db_mut());
-    // The image's families, for the generic names, where they're installed.
-    for (family, set) in [
-        ("DejaVu Serif", Database::set_serif_family as fn(&mut Database, String)),
-        ("DejaVu Sans Mono", Database::set_monospace_family),
-    ] {
-        if has_family(fonts.db(), family) {
-            set(fonts.db_mut(), family.to_owned());
-        }
+    // The image's serif family, where it's installed.
+    if has_family(fonts.db(), "DejaVu Serif") {
+        fonts.db_mut().set_serif_family("DejaVu Serif");
     }
     fonts
 }
@@ -153,13 +165,15 @@ pub fn ui_only() -> FontSystem {
     FontSystem::new_with_locale_and_db("en-US".into(), db)
 }
 
-/// Load Inter into `db` and make it what `Family::SansSerif` resolves to, and
-/// load the icon font.
+/// Load the built-in fonts into `db`: Inter as what `Family::SansSerif`
+/// resolves to, Space Mono as `Family::Monospace`, the icon font, and Space Grotesk.
 fn add_ui_font(db: &mut Database) {
-    // Borrowed static slices, so the fonts (880 KB and 1 MB) aren't copied.
-    db.load_font_source(Source::Binary(Arc::new(INTER)));
-    db.load_font_source(Source::Binary(Arc::new(LUCIDE)));
+    // Borrowed static slices, so the fonts (about 2.5 MB in all) aren't copied.
+    for font in [INTER, LUCIDE].into_iter().chain(EXTRA) {
+        db.load_font_source(Source::Binary(Arc::new(font)));
+    }
     db.set_sans_serif_family(UI_FAMILY);
+    db.set_monospace_family(MONO_FAMILY);
 }
 
 #[cfg(test)]
@@ -220,6 +234,62 @@ mod tests {
             assert!(!found.is_empty());
             assert!(found.iter().all(|f| f == UI_FAMILY), "weight {}: {found:?}", weight.0);
         }
+    }
+
+    /// Shape `text` in `family` (a CSS name), and the family and whether the face is
+    /// italic and its weight, for every glyph.
+    fn faces(
+        fonts: &mut FontSystem,
+        text: &str,
+        family: &str,
+        weight: u16,
+        italic: bool,
+    ) -> Vec<(String, bool, u16)> {
+        let font = Font { families: Arc::from(vec![family.to_owned()]), size: 16.0, weight, italic };
+        let mut buffer = Buffer::new(fonts, Metrics::new(16.0, 20.0));
+        buffer.set_size(Some(400.0), None);
+        let attrs = attrs(fonts.db(), &font);
+        buffer.set_text(text, &attrs, Shaping::Advanced, None);
+        buffer.shape_until_scroll(fonts, false);
+        let ids: Vec<_> = buffer.layout_runs().flat_map(|run| run.glyphs.iter().map(|g| g.font_id)).collect();
+        ids.iter()
+            .map(|id| {
+                let f = fonts.db().face(*id).unwrap();
+                (f.families[0].0.clone(), f.style != glyphon::fontdb::Style::Normal, f.weight.0)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn space_grotesk_and_space_mono_are_built_in_and_monospace_is_space_mono() {
+        let mut fonts = ui_only();
+        let all = |found: &[(String, bool, u16)], family: &str| found.iter().all(|f| f.0 == family);
+        let mono = faces(&mut fonts, "ls -la", "monospace", 400, false);
+        assert!(!mono.is_empty() && all(&mono, MONO_FAMILY), "{mono:?}");
+        let grotesk = faces(&mut fonts, "Heading", GROTESK_FAMILY, 700, false);
+        assert!(all(&grotesk, GROTESK_FAMILY), "{grotesk:?}");
+        // Space Mono's four faces are each picked by weight and style.
+        for (weight, italic) in [(400, false), (700, false), (400, true), (700, true)] {
+            let found = faces(&mut fonts, "code", MONO_FAMILY, weight, italic);
+            assert!(
+                found.iter().all(|f| *f == (MONO_FAMILY.to_owned(), italic, weight)),
+                "{weight} {italic}: {found:?}"
+            );
+        }
+        // Monospace: every letter as wide as every other.
+        let mut buffer = Buffer::new(&mut fonts, Metrics::new(16.0, 20.0));
+        buffer.set_size(None, None);
+        let font = Font {
+            families: Arc::from(vec!["monospace".to_owned()]),
+            size: 16.0,
+            weight: 400,
+            italic: false,
+        };
+        let a = attrs(fonts.db(), &font);
+        buffer.set_text("iiWW", &a, Shaping::Advanced, None);
+        buffer.shape_until_scroll(&mut fonts, false);
+        let widths: Vec<f32> = buffer.layout_runs().flat_map(|r| r.glyphs.iter().map(|g| g.w)).collect();
+        assert!(widths.windows(2).all(|w| (w[0] - w[1]).abs() < 0.01), "{widths:?}");
     }
 
     /// Regression: with no fonts installed (a bare image), text used to have nothing

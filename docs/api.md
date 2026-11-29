@@ -448,7 +448,7 @@ own, sent with `open_window`. Layout stays in props.
 @dark  { :root { --accent: #ff8a4c; } }
 .primary { background: var(--accent); color: var(--accent-text); }
 .primary:pressed { background: #b33c0b; }
-.code  { font-family: "DejaVu Sans Mono", monospace; font-size: 13px; }
+.code  { font-family: "Space Mono", monospace; font-size: 13px; }
 ```
 
 - **Primary buttons**: `class: "primary"` on a button gives it the accent,
