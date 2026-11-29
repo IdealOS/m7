@@ -89,6 +89,15 @@ export const GUEST_SCRIPT = [
   "echo SMOKE usb-drive $(osctl import drives 2>&1 | grep -c ' PHOTOS ')",
   `U=$(osctl import drives 2>/dev/null | grep ' PHOTOS ' | cut -d" " -f1); osctl import run "$U" Notes >/dev/null 2>&1; echo SMOKE usb-import $(osctl db query '{"type":"TextDocument"}' 2>&1 | grep -c "Hello from a USB stick")`,
   "echo SMOKE usb-unmounted $(grep -c /run/idealos/import /proc/mounts)",
+  // sysmond is on the bus and reads the device: four cores, the virtio disk, the
+  // compositor among the processes and at least one app by its id. QEMU's virtio-gpu
+  // keeps no busy counter, so the GPU is named but not measured (no "busy").
+  "echo SMOKE sysmon-service $(osctl bus list 2>&1 | grep -c '^sysmon ')",
+  `osctl bus call sysmon sample '{"processes":200}' >/run/sysmon.json 2>&1`,
+  String.raw`echo SMOKE sysmon-cores $(sed 's/.*"cores":\[\([^]]*\)\].*/\1/' /run/sysmon.json | tr , '\n' | wc -l)`,
+  String.raw`echo SMOKE sysmon-gpu $(grep -o '"driver":"[a-z0-9_-]*"' /run/sysmon.json) $(grep -c '"gpu":{"busy"' /run/sysmon.json)`,
+  String.raw`echo SMOKE sysmon-disk $(grep -o '"disks":\[{"name":"[a-z0-9]*"' /run/sysmon.json | cut -d'"' -f6)`,
+  String.raw`echo SMOKE sysmon-procs $(grep -o '"name":"compositor"' /run/sysmon.json | wc -l) $(grep -c '"app":"org\.idealos\.' /run/sysmon.json)`,
   // M11: audiod is on the bus and plays to the sound card (virtio-snd, which the
   // host records to a WAV file: see evaluateRecording). One second of noise, as a
   // 48 kHz mono WAV, goes in as a Track and plays to its end.
@@ -228,6 +237,11 @@ export function evaluate(log: string): Check[] {
     fact("usb-drive", "1", "importd found the FAT drive"),
     fact("usb-import", "1", "a text file came in from the drive as a TextDocument"),
     fact("usb-unmounted", "0", "the drive is unmounted once the import ends"),
+    fact("sysmon-service", "1", "sysmond is on the bus"),
+    fact("sysmon-cores", "4", "sysmond reads each of the four cores"),
+    fact("sysmon-gpu", '"driver":"virtio_gpu" 0', "sysmond names the GPU and says it can't measure it"),
+    fact("sysmon-disk", "vda", "sysmond reads the system disk, not its partitions"),
+    fact("sysmon-procs", "1 1", "sysmond lists the compositor and apps by id"),
     fact("audio-service", "1", "audiod is on the bus"),
     fact("sound-card", "1", "the kernel found the virtio sound card"),
     fact("audio-output", "1", "audiod opened a sound output (not silent)"),
@@ -455,7 +469,7 @@ export function shellPids(log: string): number[] {
 
 /** What session.conf starts through dev-exec, plus session itself: after a deploy,
  * each must run from the overlay (/opt/idealos/bin). */
-export const DEPLOYED_SERVICES = ["session", "busd", "permd", "dbd", "secretsd", "ptyd", "netd", "backupd", "audiod", "compositor"];
+export const DEPLOYED_SERVICES = ["session", "busd", "permd", "dbd", "secretsd", "ptyd", "netd", "sysmond", "backupd", "audiod", "compositor"];
 
 /** Shell command run over SSH after a deploy. `oldShell` is the pid of the shell the
  * first session started, which must be gone once session restarts. */

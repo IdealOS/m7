@@ -122,6 +122,7 @@ crates/secretsd     the secrets service: an encrypted store, per owner
 crates/ptyd         the pty service: shells on pseudo-terminals, parsed into screens
 crates/browser-host the web service: Servo draws pages into surfaces (builds outside the workspace)
 crates/netd         the net service: Wi-Fi and connections, over NetworkManager
+crates/sysmond      the sysmon service: CPU, memory, GPU, disk, network and processes, from /proc and /sys
 crates/backupd      the backup service: the database and its blobs to and from a USB drive
 crates/audiod       the audio service: plays Track documents, gapless, and owns the queue
 crates/importd      the import service: files from a USB drive or an SMB share (or a folder) into the database
@@ -132,7 +133,7 @@ crates/session      first process after init: starts and supervises services, sa
 crates/sandbox      the sandboxes session puts apps in and importd puts its file reader in
 spikes/             db-bench (C), js-bench (D), kms-probe (A/B): benchmarks to rerun on the Pi
 sdk/                @idealos/sdk: bus, database and live queries, signals, windows and widgets
-apps/               the apps that ship with the system (counter, notes, gallery, terminal, settings, browser, editor, files, styles, music, web)
+apps/               the apps that ship with the system (counter, notes, gallery, terminal, settings, browser, editor, files, styles, music, web, monitor)
 schemas/            JSON Schemas for the system document types
 image/              Buildroot external tree: defconfigs, kernel fragments, rootfs overlay
 tools/              build VM, image build, QEMU, SD card, deploy scripts
@@ -272,6 +273,19 @@ apps (busd, dbd and app-host running) and played clicks, typing and scrolling:
 | The terminal app: a shell from ptyd, drawn by the compositor. | Settings joining a secured network (the pretend one); the password shows as bullets. |
 | ![Settings listing what each app may do](docs/screenshots/m7-settings-permissions.png) | ![The document browser](docs/screenshots/m7-documents.png) |
 | Every installed app's grants, revocable, and the audit log. | Documents: Notes, with one opened. |
+
+### System monitor
+
+| Item | State |
+| --- | --- |
+| `sysmond` | **Built**: claims `sysmon` (apps need `service:sysmon`) and reads, only while asked, CPU per core (`/proc/stat`), memory (`/proc/meminfo`), space on `/` and `/data` (statvfs), throughput of whole disks (`/proc/diskstats`, partitions left out by `/sys/block`) and of each network interface (`/proc/net/dev`), and processes (`/proc/<pid>`: CPU in cores, resident memory, threads; an `app-host` named by its app id, and no command line ever sent on). `watch` streams a sample a second, shared by every watcher; with none, nothing runs. The parsers are tested against files captured from the Pi 4; `--fake` serves a pretend Pi for the Mac. |
+| GPU | On a Pi 4 the V3D driver (Linux 6.8 on) writes `gpu_stats` beside its device: each queue's total runtime, so sysmond reports how busy each engine was and the busiest as the GPU's load. QEMU's virtio-gpu and the Pi 3's vc4 keep no such counter, and the app says it can't be measured there. GPU memory and per-process GPU time (in DRM fdinfo) aren't reported yet. |
+| Activity Monitor | `apps/monitor`: tiles for CPU (all cores, then each), memory, the GPU, disk and network (read and write, in and out, on a shared scale) and storage, each with a minute of history; below, the 40 busiest processes, or the largest with the Memory heading (by keyboard too). The graphs are a new `graph` node the compositor draws, one quad per value, so a second's update is one prop change per graph. |
+| Checks | Rust tests for every parser, the rates between two readings and the service on a broker; the app's logic in `stats.ts`; the QEMU smoke test checks sysmond answers with four cores, the virtio disk, the compositor and apps among the processes, and virtio-gpu named but not measured. |
+
+![Activity Monitor with a minute of history](docs/screenshots/activity-monitor.png)
+
+Activity Monitor on the Mac, reading `sysmond --fake`'s pretend Pi 4.
 
 ### Spikes
 

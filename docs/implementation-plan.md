@@ -71,6 +71,7 @@ idealos/
 │   ├── session/            # starts and restarts services; launches apps in sandboxes
 │   ├── sandbox/            # the app and reader sandboxes: user, netns, Landlock, seccomp, limits
 │   ├── netd/               # NetworkManager bridge
+│   ├── sysmond/            # CPU, memory, GPU, disk, network and processes from /proc and /sys
 │   ├── ptyd/               # PTYs and terminal grids for the terminal app
 │   ├── audiod/             # music playback through ALSA, its own mixing; the queue
 │   ├── maild/              # Gmail API sync (planned, M10)
@@ -82,7 +83,7 @@ idealos/
 ├── sdk/                    # @idealos/sdk: bus, db, signals, widgets, permissions
 ├── spikes/                 # kms-probe, db-bench, js-bench, servo-offscreen (Spikes A–E)
 ├── apps/                   # counter, notes, gallery, settings, browser (Documents), terminal,
-│                           #   editor, files, styles, music, web; mail and chat to come
+│                           #   editor, files, styles, music, web, monitor; mail and chat to come
 ├── schemas/                # system schemas: Contact, Email, Message, Track, ...
 ├── image/                  # Buildroot external tree
 │   ├── configs/            # qemu_aarch64, rpi3 and rpi4 defconfigs (and the shared toolchain's)
@@ -555,6 +556,23 @@ Ideas for effects that carry meaning:
 Where each lands: the frame tint and edge glow need only the existing quad shader and theme tokens (`draw.rs`, `theme.rs`), with tiers worked out from the grants table the compositor already follows; content tints come with level 1 window effects; the data-access glow needs a new dbd event stream and a rule for who may subscribe.
 
 **Done when:** a night tint fades in at a set time on the Pi, inactive windows can be dimmed, one per-window shader (blur behind a dialog, or an open animation) runs at full frame rate on the Pi 4, and windows show their permission tier and workspace in their frames.
+
+### System monitor
+
+An Activity Monitor: how busy the device is, updating about once a second. Apps can't read `/proc` or `/sys` from their sandbox, so a small service reads them and apps ask it on the bus.
+
+- [x] **`sysmond`, claiming `sysmon`,** reached with `service:sysmon`. `sample` and `watch` (a sample a second) give CPU per core, load, memory, space on `/` and `/data`, whole-disk and per-interface throughput, and optionally the busiest or largest processes. It reads only while asked, and several watchers share each reading.
+- [x] **Parsers as pure functions over the files' text,** tested against `/proc` and `/sys` captured from the Pi 4 (`crates/sysmond/testdata/pi4`), with rates from two readings tested on their own.
+- [x] **Processes without their command lines:** a program's file name, and an `app-host`'s app id, never its arguments, which can hold paths or secrets.
+- [x] **GPU on the Pi 4** from V3D's `gpu_stats` (each queue's runtime, Linux 6.8 on). Where the kernel keeps no counter (QEMU's virtio-gpu, the Pi 3's vc4) the GPU is named and reported as not measured.
+- [x] **A `graph` node** (values 0 to 1, a slot count, a colour) drawn by the compositor as one quad per value, and `graph()` in the SDK.
+- [x] **Activity Monitor** (`apps/monitor`): CPU, per-core, memory, GPU, disk, network and storage tiles with a minute of history each, and a process list sorted by CPU or memory.
+- [x] A QEMU smoke check that sysmond answers.
+- [ ] Per-process GPU time and GPU memory, from DRM fdinfo (`drm-engine-render`, `drm-total-memory`) for processes holding the V3D render node.
+- [ ] Temperature and CPU frequency (`/sys/class/thermal`, cpufreq), worth showing on a Pi that throttles when hot.
+- [ ] Ending a process from the list, which needs a grant of its own and a confirmation.
+
+**Done when:** Activity Monitor on the Pi 4 shows the GPU busy while a web page scrolls, and the CPU and network move while music imports from a share.
 
 ## Testing strategy
 

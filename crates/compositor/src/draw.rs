@@ -10,6 +10,7 @@
 //! fonts), `_scroll` and `_scroll_x` (scroll offsets). Drawing reads them and does
 //! no measuring of its own.
 
+use protocol::scene::MAX_GRAPH_VALUES;
 use protocol::{NodeId, NodeKind, Props};
 use serde_json::Value;
 
@@ -129,6 +130,42 @@ pub fn scroll_thumb(rect: Rect, p: &Props) -> Option<Rect> {
 fn line_in(rect: Rect, size: f32) -> Rect {
     let line = (size * 1.3).ceil();
     Rect { x: rect.x, y: rect.y + ((rect.h - line) / 2.0).max(0.0), w: rect.w, h: line }
+}
+
+/// The bars graph props `p` draw in `rect`: one per value (the newest
+/// [`MAX_GRAPH_VALUES`]), right-aligned in `count` equal slots, as tall as the
+/// value (0 to 1) of `rect`'s height, standing on its bottom. Bars wider than 4
+/// pixels keep a pixel's gap between them. Zero (or bad) values draw nothing.
+pub fn graph_bars(rect: Rect, p: &Props) -> Vec<Rect> {
+    let values: Vec<f32> = match p.get("values") {
+        Some(Value::Array(a)) => {
+            let newest = &a[a.len().saturating_sub(MAX_GRAPH_VALUES)..];
+            newest.iter().map(|v| v.as_f64().unwrap_or(0.0) as f32).collect()
+        }
+        _ => Vec::new(),
+    };
+    let count = p.get("count").and_then(Value::as_u64).unwrap_or(0).min(MAX_GRAPH_VALUES as u64) as usize;
+    let slots = count.max(values.len());
+    if slots == 0 || rect.w <= 0.0 || rect.h <= 0.0 {
+        return Vec::new();
+    }
+    let slot = rect.w / slots as f32;
+    let gap = if slot > 4.0 { 1.0 } else { 0.0 };
+    let first = slots - values.len();
+    values
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &v)| {
+            let v = if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 };
+            let h = v * rect.h;
+            (h > 0.0).then(|| Rect {
+                x: rect.x + (first + i) as f32 * slot,
+                y: rect.y + rect.h - h,
+                w: slot - gap,
+                h,
+            })
+        })
+        .collect()
 }
 
 /// Append what node `id` draws at `rect` (on screen) within `clip`, in `style`.
@@ -371,6 +408,16 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                 _ => o.quad(rect, fill, border, 1.0, theme::radius::S),
             }
         }
+        NodeKind::Graph => {
+            let radius = num(p, "radius", theme::radius::S);
+            o.quad(rect, fill, border, if style.border.is_some() { 1.0 } else { 0.0 }, radius);
+            let ink = color(p, "color", style, accent);
+            let inner = Rect { x: rect.x + 1.0, y: rect.y + 1.0, w: rect.w - 2.0, h: rect.h - 2.0 };
+            let inner_clip = clip.intersect(&inner);
+            for bar in graph_bars(inner, p) {
+                o.quad_clipped(bar, ink, Rgba::TRANSPARENT, 0.0, 0.0, inner_clip);
+            }
+        }
         NodeKind::Dialog => {
             // A backdrop over the rest of the window (fading in as the dialog
             // appears, `_appear` going from 0 to 1), then the panel.
@@ -440,5 +487,39 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
     {
         let ring = Rect { x: rect.x - 3.0, y: rect.y - 3.0, w: rect.w + 6.0, h: rect.h + 6.0 };
         o.quad(ring, Rgba::TRANSPARENT, style.var("focus"), 2.0, theme::radius::M + 3.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn props(v: Value) -> Props {
+        v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn graph_bars_stand_right_aligned_in_their_slots() {
+        let rect = Rect { x: 10.0, y: 20.0, w: 100.0, h: 50.0 };
+        let bars = graph_bars(rect, &props(json!({"values": [0.5, 0.0, 1.0], "count": 10})));
+        // Two bars: the zero draws nothing. Slots are 10 wide, the last three used.
+        assert_eq!(bars.len(), 2);
+        assert_eq!(bars[0], Rect { x: 80.0, y: 45.0, w: 9.0, h: 25.0 });
+        assert_eq!(bars[1], Rect { x: 100.0, y: 20.0, w: 9.0, h: 50.0 });
+    }
+
+    #[test]
+    fn graph_values_are_clamped_and_capped() {
+        let rect = Rect { x: 0.0, y: 0.0, w: 60.0, h: 10.0 };
+        let bars = graph_bars(rect, &props(json!({"values": [2.0, -1.0, "x", null]}))); // no count: 4 slots
+        assert_eq!(bars, vec![Rect { x: 0.0, y: 0.0, w: 14.0, h: 10.0 }]);
+        // Past the cap only the newest values show, each in a thin slot with no gap.
+        let many: Vec<f64> = (0..MAX_GRAPH_VALUES + 5).map(|i| if i < 5 { 0.0 } else { 1.0 }).collect();
+        let bars = graph_bars(Rect { w: 300.0, ..rect }, &props(json!({"values": many})));
+        assert_eq!(bars.len(), MAX_GRAPH_VALUES);
+        assert_eq!(bars[0].w, 0.5);
+        assert!(graph_bars(rect, &props(json!({}))).is_empty());
+        assert!(graph_bars(Rect { w: 0.0, ..rect }, &props(json!({"values": [1]}))).is_empty());
     }
 }

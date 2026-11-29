@@ -118,6 +118,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::scene::ScreenInfo>();
     g.subschema_for::<db::TypesResult>();
     g.subschema_for::<db::StatsResult>();
+    g.subschema_for::<protocol::sysmon::SampleParams>();
+    g.subschema_for::<protocol::sysmon::Sample>();
     let mut defs = g.take_definitions(true);
 
     // Broker error codes are string constants (services may send their own), so
@@ -159,6 +161,10 @@ fn document() -> Value {
         "MAX_QUEUE": constant(protocol::audio::MAX_QUEUE.into(), "Most tracks audiod's queue holds."),
         "AUDIO_OUTPUT_KEY": constant(protocol::audio::OUTPUT_KEY.into(), "The Setting that picks audiod's sound output: an id from `outputs`, or null for the default."),
         "AUDIO_LEVELING_KEY": constant(protocol::audio::LEVELING_KEY.into(), "The Setting that picks how audiod levels loudness: off, track or album."),
+        "SYSMON_SERVICE": constant(protocol::sysmon::SERVICE.into(), "The name sysmond claims."),
+        "SYSMON_INTERVAL_MS": constant(protocol::sysmon::INTERVAL_MS.into(), "How often sysmond's watch sends a sample."),
+        "MAX_PROCESSES": constant(protocol::sysmon::MAX_PROCESSES.into(), "Most processes one sysmon sample lists."),
+        "MAX_GRAPH_VALUES": constant(protocol::scene::MAX_GRAPH_VALUES.into(), "Most values a graph node draws; past it, the newest."),
         "WEB_SERVICE": constant(protocol::web::SERVICE.into(), "The name browser-host claims."),
         "MAX_PAGES": constant(protocol::web::MAX_PAGES.into(), "Most pages browser-host keeps open at once."),
         "MAX_SURFACE_SIDE": constant(protocol::surface::MAX_SIDE.into(), "The largest surface, in pixels on a side."),

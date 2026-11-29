@@ -232,6 +232,48 @@ NAME] [--start N]`, `enqueue ID... [--next yes]`, `pause`, `resume`, `toggle`,
 | `forget` | `{ssid}` | null |
 | `set_wifi` | `{enabled}` | null |
 
+## sysmon: how busy the device is
+
+`sysmond` reads `/proc` and `/sys`, which apps can't see, and reports CPU, memory,
+GPU, disk, network and processes. Apps need `service:sysmon` (Activity Monitor has
+it). It reads only while asked: for a `sample`, or while a `watch` is open.
+
+| method | params | result |
+| --- | --- | --- |
+| `sample` | `{processes?, sort?}` | a sample |
+| `watch` | `{processes?, sort?}`, streamed | a sample now, then one every second |
+
+`processes` is how many processes to list (0, the default, lists none; at most
+200), busiest first, or largest first with `sort: "memory"`. A sample is
+`{uptime_secs, interval_secs, cpu, memory, gpu?, volumes, disks, net,
+process_count, processes}`, rates over `interval_secs` since sysmond's previous
+reading:
+
+- `cpu`: `{busy, cores, load}`: the fraction of time not idle (0 to 1), overall
+  and per core (from `/proc/stat`; iowait counts as idle), and the 1, 5 and 15
+  minute load averages.
+- `memory`: `{total, available, used, cached, swap_total, swap_used}` in bytes,
+  `used` being `total - available` (`/proc/meminfo`).
+- `gpu`: `{driver, busy?, engines}`, or absent with no DRM device. On a Pi 4
+  (V3D, Linux 6.8 on) `busy` is the busiest engine's share of the time and
+  `engines` lists each queue (`bin`, `render`, `tfu`, `csd`, `cache_clean`,
+  `cpu`), from the driver's `gpu_stats`. Elsewhere (QEMU's `virtio_gpu`, a
+  Pi 3's vc4) the kernel keeps no busy counter: `busy` is absent and nothing is
+  guessed. GPU memory and per-process GPU time aren't reported.
+- `volumes`: `{mount, total, available, used}` for `/` and `/data` (statvfs).
+- `disks`: `{name, read_rate, write_rate, read_total, written_total}` for whole
+  disks (`mmcblk0`, `vda`; not partitions, RAM disks or loops), in bytes
+  (`/proc/diskstats`).
+- `net`: `{name, rx_rate, tx_rate, rx_total, tx_total}` per interface but
+  loopback (`/proc/net/dev`).
+- `processes`: `{pid, name, app?, cpu, memory, threads}`. `name` is the
+  program's file name; an `app-host` also carries its `app` id. Nothing else
+  from a command line is sent. `cpu` is in cores (1.0 is one core kept busy), and
+  `memory` is resident bytes.
+
+`sysmond --fake` serves a pretend Pi 4 whose numbers move, for a computer without
+`/proc`; `--root DIR` reads a directory laid out like `/`.
+
 ## perm: permissions
 
 `permd` keeps the grants and the audit log, and asks the user through the
@@ -361,10 +403,14 @@ of it applies.
 **Node types**: primitives `group`, `rect`, `text`, `image`; containers
 `vstack`, `hstack`, `toolbar`, `grid`, `split`, `scroll`, `dialog`; widgets
 `label`, `button`, `checkbox`, `toggle`, `slider`, `select`, `menu`,
-`text_field`, `text_area`, `vlist` (a virtual list) and `terminal`. A `vlist`
+`text_field`, `text_area`, `vlist` (a virtual list), `terminal` and `graph`. A `vlist`
 with `reorder: true` lets its rows be dragged to new places: the compositor runs
 the drag (a line where the row would drop, scrolling near the list's edges,
 Escape to cancel) and sends one `reorder` event, `[from, to]`, on the drop.
+A `graph` draws a history: one bar per number in `values` (0 to 1, oldest first,
+at most 600), right-aligned in `count` slots, in `color` (the accent by default)
+over its style's background; with `count` fixed it scrolls left as values are
+added. It is 120 by 40 unless given a size.
 
 **Common props**: `x`, `y`, `w`, `h` (pixels, `"50%"` or `"fill"`), `grow`,
 `min_w`/`min_h`/`max_w`/`max_h`, `padding`, `gap`, `align`, `justify`,
@@ -522,7 +568,7 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   `height`, `style` and `onClose`; builders `vstack`, `hstack`, `toolbar`,
   `grid`, `scroll`, `split`, `dialog`, `label`, `button`, `checkbox`, `toggle`,
   `slider`, `select`, `menu`, `textField`, `textArea`, `image`, `rect`,
-  `virtualList`, `terminal`, and `each(list, key, render)` for lists. Widgets
+  `virtualList`, `terminal`, `graph`, and `each(list, key, render)` for lists. Widgets
   report through `onClick`, `onChange`, `onSubmit`, `onCancel`, `onChoose`,
   `onRange`, `onReorder` (a `virtualList`'s row dropped somewhere new, as
   `from, to`) and (text widgets) `onSelect`. A text widget given a `control` from

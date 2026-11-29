@@ -384,6 +384,23 @@ export function rect(props: RectProps): UiNode {
   return node("rect", { ...props });
 }
 
+export interface GraphProps extends Common {
+  /** One bar per number, each 0 to 1 (clamped), oldest first. */
+  values: Prop<readonly number[]>;
+  /** Slots across the graph; the bars fill them from the right. Defaults to `values.length`. */
+  count?: Prop<number>;
+  /** The bars' colour, such as `$accent` or `#22c55e`. Defaults to the accent. */
+  color?: Prop<string>;
+  radius?: Prop<number>;
+}
+
+/** A history graph: a bar per value, newest on the right, drawn by the compositor.
+ * Keep `count` fixed and pass the newest `count` values, and it scrolls left as
+ * values are added. */
+export function graph(props: GraphProps): UiNode {
+  return node("graph", { ...props });
+}
+
 export interface ImageProps extends Common {
   /** The blob holding the image (a PNG), by its SHA-256. */
   blob: Prop<string>;

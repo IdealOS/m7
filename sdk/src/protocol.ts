@@ -54,6 +54,9 @@ export const MAX_FDS_PER_MESSAGE = 16;
 /** Largest frame the broker accepts, not counting the 4-byte length prefix. */
 export const MAX_FRAME_BYTES = 4194304;
 
+/** Most values a graph node draws; past it, the newest. */
+export const MAX_GRAPH_VALUES = 600;
+
 /** Most service names one connection may claim. */
 export const MAX_NAMES = 64;
 
@@ -65,6 +68,9 @@ export const MAX_PAGES = 8;
  * `limit_exceeded`.
  */
 export const MAX_PENDING_REQUESTS = 1024;
+
+/** Most processes one sysmon sample lists. */
+export const MAX_PROCESSES = 200;
 
 /** Most documents one query returns; a larger `limit` is an error. */
 export const MAX_QUERY_LIMIT = 10000;
@@ -107,6 +113,12 @@ export const SECRETS_SERVICE = "secrets";
 
 /** The name session claims. */
 export const SESSION_SERVICE = "session";
+
+/** How often sysmond's watch sends a sample. */
+export const SYSMON_INTERVAL_MS = 1000;
+
+/** The name sysmond claims. */
+export const SYSMON_SERVICE = "sysmon";
 
 /** The broker's trace of every message; only trusted connections may subscribe. */
 export const TAP_TOPIC = "bus.tap";
@@ -403,6 +415,16 @@ export type Connection = {
   ip4?: string | null;
 };
 
+/** CPU use, as a fraction of the time (0 to 1) not idle. */
+export type Cpu = {
+  /** All cores together. */
+  busy: number;
+  /** Each core, in order. */
+  cores: number[];
+  /** Load averages over 1, 5 and 15 minutes. */
+  load: number[];
+};
+
 /** Params of `create`. */
 export type CreateParams = {
   type: string;
@@ -435,6 +457,17 @@ export type DiffParams = { id: string; from: number; to: number };
 export type DiffResult = { changes: FieldChangeInfo[] };
 
 export type Direction = "asc" | "desc";
+
+/** A whole disk, such as `mmcblk0` (the SD card) or `vda`. */
+export type Disk = {
+  name: string;
+  /** Bytes per second over the interval. */
+  read_rate: number;
+  write_rate: number;
+  /** Bytes since the device started. */
+  read_total: number;
+  written_total: number;
+};
 
 /** A stored document. */
 export type Doc = {
@@ -505,6 +538,25 @@ export type FieldChangeInfo = {
 
 /** Result of `get`. */
 export type GetResult = { value: string };
+
+/** The GPU. */
+export type Gpu = {
+  /** Its kernel driver, such as `v3d` (a Pi 4) or `virtio_gpu` (QEMU). */
+  driver: string;
+  /**
+   * How busy its busiest engine was (0 to 1), or null where the kernel doesn't
+   * say (only V3D's `gpu_stats` does, so far).
+   */
+  busy?: number | null;
+  /**
+   * Each engine's share of the time (0 to 1), when `busy` is known: for V3D,
+   * `bin`, `render`, `tfu`, `csd`, `cache_clean` and `cpu`.
+   */
+  engines?: GpuEngine[];
+};
+
+/** One GPU engine (a V3D queue). */
+export type GpuEngine = { name: string; busy: number };
 
 /** One grant. */
 export type Grant = {
@@ -670,6 +722,19 @@ export type Load =
 /** Params of `login`: keep `password` for `user` on computer `host`. */
 export type LoginParams = { host: string; user: string; password: string };
 
+/** Memory, in bytes. */
+export type Memory = {
+  total: number;
+  /** What programs could still get without swapping (`MemAvailable`). */
+  available: number;
+  /** `total - available`. */
+  used: number;
+  /** File contents kept in memory, given back when needed. */
+  cached: number;
+  swap_total: number;
+  swap_used: number;
+};
+
 /** One bus frame's JSON. */
 export type Message =
   | {
@@ -747,6 +812,17 @@ export type NameParams2 = { name: string };
  */
 export type NavigateParams = { id: string; url: string };
 
+/** A network interface, such as `wlan0` or `eth0`. */
+export type NetInterface = {
+  name: string;
+  /** Bytes per second over the interval. */
+  rx_rate: number;
+  tx_rate: number;
+  /** Bytes since the device started. */
+  rx_total: number;
+  tx_total: number;
+};
+
 /** How connected the device is. */
 export type NetState =
   | "disconnected"
@@ -783,8 +859,8 @@ export type NetworksResult = { networks: WifiNetwork[] };
  * `image`), containers that lay out their children (`vstack`, `hstack`,
  * `toolbar`, `grid`, `split`, `scroll`, `dialog`), and widgets the compositor
  * draws and drives itself (`label`, `button`, `checkbox`, `toggle`, `slider`,
- * `select`, `menu`, `text_field`, `text_area`, `vlist`, `terminal`), and
- * `surface`, whose pixels another process draws.
+ * `select`, `menu`, `text_field`, `text_area`, `vlist`, `terminal`, `graph`),
+ * and `surface`, whose pixels another process draws.
  */
 export type NodeKind =
   | "group" | "rect" | "text" | "image" | "vstack" | "hstack" | "toolbar" | "grid" | "split" | "scroll" | "dialog" | "label" | "button" | "checkbox" | "toggle" | "slider" | "select" | "text_field" | "text_area"
@@ -813,7 +889,14 @@ export type NodeKind =
    * as the app (see `surface`), shows its frames at the node's size, and
    * sends it the pointer and, while focused, the keyboard.
    */
-  | "surface";
+  | "surface"
+  /**
+   * A history graph: one bar per number in `values` (each 0 to 1, oldest
+   * first, at most `MAX_GRAPH_VALUES`), right-aligned in `count` slots
+   * (default: as many as there are values), in `color` (default: the accent)
+   * over its style's background. It's drawn, not interactive.
+   */
+  | "graph";
 
 /** Params of `open`: the screen's starting size. */
 export type OpenParams = { cols: number; rows: number };
@@ -913,6 +996,30 @@ export type PlayState =
   | "playing" | "paused"
   /** Nothing playing: never started, stopped, or the queue ran out. */
   | "stopped";
+
+/** One process. */
+export type Process = {
+  pid: number;
+  /** Its program's name, such as `compositor` or `sh`. */
+  name: string;
+  /**
+   * CPU over the interval, in cores: 1.0 is one core kept busy, so it can pass 1
+   * on a multi-core device.
+   */
+  cpu: number;
+  /** Resident memory, in bytes. */
+  memory: number;
+  threads: number;
+  /** The app it runs, for an `app-host`. */
+  app?: string | null;
+};
+
+/** How to order the processes in a sample. */
+export type ProcessSort =
+  /** Busiest first. */
+  | "cpu"
+  /** Largest resident memory first. */
+  | "memory";
 
 /**
  * Params of `prompt`: app `app` (called `name`) asks for these things, each in
@@ -1040,6 +1147,35 @@ export type Run = {
   /** `#rrggbb`; absent for the default. */
   fg?: string | null;
   underline?: boolean;
+};
+
+/** How busy the device is: one reading, with rates since the one before. */
+export type Sample = {
+  /** Seconds since the device started. */
+  uptime_secs: number;
+  /** Seconds the rates are over. */
+  interval_secs: number;
+  cpu: Cpu;
+  memory: Memory;
+  /** Space on `/` and `/data`. */
+  volumes: Volume[];
+  /** Whole disks (not partitions), with what was read and written. */
+  disks: Disk[];
+  /** Network interfaces other than loopback. */
+  net: NetInterface[];
+  /** How many processes are running. */
+  process_count: number;
+  /** The GPU, or null with no GPU device at all. */
+  gpu?: Gpu | null;
+  /** The processes asked for, in the order asked for. */
+  processes?: Process[];
+};
+
+/** Params of `sample` and `watch`. All optional: `{}` or null asks for no processes. */
+export type SampleParams = {
+  /** List this many processes (at most `MAX_PROCESSES`); 0 lists none. */
+  processes?: number;
+  sort?: ProcessSort;
 };
 
 /** One change to a window's scene graph. */
@@ -1292,6 +1428,16 @@ export type VersionInfo = {
   pinned?: boolean;
   /** The change set this one undid, if it was an undo. */
   undoes?: number | null;
+};
+
+/** A mounted filesystem's space, in bytes. */
+export type Volume = {
+  /** Where it's mounted: `/` or `/data`. */
+  mount: string;
+  total: number;
+  /** What ordinary programs may still write. */
+  available: number;
+  used: number;
 };
 
 /** Params of `volume`. */

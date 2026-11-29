@@ -861,6 +861,40 @@
       ],
       "type": "object"
     },
+    "Cpu": {
+      "description": "CPU use, as a fraction of the time (0 to 1) not idle.",
+      "properties": {
+        "busy": {
+          "description": "All cores together.",
+          "format": "float",
+          "type": "number"
+        },
+        "cores": {
+          "description": "Each core, in order.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "load": {
+          "description": "Load averages over 1, 5 and 15 minutes.",
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "busy",
+        "cores",
+        "load"
+      ],
+      "type": "object"
+    },
     "CreateParams": {
       "description": "Params of `create`.",
       "properties": {
@@ -953,6 +987,42 @@
         "desc"
       ],
       "type": "string"
+    },
+    "Disk": {
+      "description": "A whole disk, such as `mmcblk0` (the SD card) or `vda`.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "read_rate": {
+          "description": "Bytes per second over the interval.",
+          "format": "double",
+          "type": "number"
+        },
+        "read_total": {
+          "description": "Bytes since the device started.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "write_rate": {
+          "format": "double",
+          "type": "number"
+        },
+        "written_total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "read_rate",
+        "write_rate",
+        "read_total",
+        "written_total"
+      ],
+      "type": "object"
     },
     "Doc": {
       "description": "A stored document.",
@@ -1150,6 +1220,52 @@
       },
       "required": [
         "value"
+      ],
+      "type": "object"
+    },
+    "Gpu": {
+      "description": "The GPU.",
+      "properties": {
+        "busy": {
+          "description": "How busy its busiest engine was (0 to 1), or null where the kernel doesn't\nsay (only V3D's `gpu_stats` does, so far).",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "driver": {
+          "description": "Its kernel driver, such as `v3d` (a Pi 4) or `virtio_gpu` (QEMU).",
+          "type": "string"
+        },
+        "engines": {
+          "default": [],
+          "description": "Each engine's share of the time (0 to 1), when `busy` is known: for V3D,\n`bin`, `render`, `tfu`, `csd`, `cache_clean` and `cpu`.",
+          "items": {
+            "$ref": "#/$defs/GpuEngine"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "driver"
+      ],
+      "type": "object"
+    },
+    "GpuEngine": {
+      "description": "One GPU engine (a V3D queue).",
+      "properties": {
+        "busy": {
+          "format": "float",
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "busy"
       ],
       "type": "object"
     },
@@ -1663,6 +1779,53 @@
       ],
       "type": "object"
     },
+    "Memory": {
+      "description": "Memory, in bytes.",
+      "properties": {
+        "available": {
+          "description": "What programs could still get without swapping (`MemAvailable`).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cached": {
+          "description": "File contents kept in memory, given back when needed.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "swap_total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "swap_used": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "used": {
+          "description": "`total - available`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "available",
+        "used",
+        "cached",
+        "swap_total",
+        "swap_used"
+      ],
+      "type": "object"
+    },
     "Message": {
       "description": "One bus frame's JSON.",
       "oneOf": [
@@ -1950,6 +2113,42 @@
       ],
       "type": "object"
     },
+    "NetInterface": {
+      "description": "A network interface, such as `wlan0` or `eth0`.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "rx_rate": {
+          "description": "Bytes per second over the interval.",
+          "format": "double",
+          "type": "number"
+        },
+        "rx_total": {
+          "description": "Bytes since the device started.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tx_rate": {
+          "format": "double",
+          "type": "number"
+        },
+        "tx_total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "rx_rate",
+        "tx_rate",
+        "rx_total",
+        "tx_total"
+      ],
+      "type": "object"
+    },
     "NetState": {
       "description": "How connected the device is.",
       "oneOf": [
@@ -2037,7 +2236,7 @@
       "type": "object"
     },
     "NodeKind": {
-      "description": "Node types understood by the compositor: primitives (`group`, `rect`, `text`,\n`image`), containers that lay out their children (`vstack`, `hstack`,\n`toolbar`, `grid`, `split`, `scroll`, `dialog`), and widgets the compositor\ndraws and drives itself (`label`, `button`, `checkbox`, `toggle`, `slider`,\n`select`, `menu`, `text_field`, `text_area`, `vlist`, `terminal`), and\n`surface`, whose pixels another process draws.",
+      "description": "Node types understood by the compositor: primitives (`group`, `rect`, `text`,\n`image`), containers that lay out their children (`vstack`, `hstack`,\n`toolbar`, `grid`, `split`, `scroll`, `dialog`), and widgets the compositor\ndraws and drives itself (`label`, `button`, `checkbox`, `toggle`, `slider`,\n`select`, `menu`, `text_field`, `text_area`, `vlist`, `terminal`, `graph`),\nand `surface`, whose pixels another process draws.",
       "oneOf": [
         {
           "enum": [
@@ -2081,6 +2280,11 @@
         {
           "const": "surface",
           "description": "Pixels drawn by service `service` for its session `id` (a web page from\n`web`, say), which the app opened. The compositor attaches to the session\nas the app (see `surface`), shows its frames at the node's size, and\nsends it the pointer and, while focused, the keyboard.",
+          "type": "string"
+        },
+        {
+          "const": "graph",
+          "description": "A history graph: one bar per number in `values` (each 0 to 1, oldest\nfirst, at most `MAX_GRAPH_VALUES`), right-aligned in `count` slots\n(default: as many as there are values), in `color` (default: the accent)\nover its style's background. It's drawn, not interactive.",
           "type": "string"
         }
       ]
@@ -2426,6 +2630,66 @@
         {
           "const": "stopped",
           "description": "Nothing playing: never started, stopped, or the queue ran out.",
+          "type": "string"
+        }
+      ]
+    },
+    "Process": {
+      "description": "One process.",
+      "properties": {
+        "app": {
+          "description": "The app it runs, for an `app-host`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cpu": {
+          "description": "CPU over the interval, in cores: 1.0 is one core kept busy, so it can pass 1\non a multi-core device.",
+          "format": "float",
+          "type": "number"
+        },
+        "memory": {
+          "description": "Resident memory, in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "description": "Its program's name, such as `compositor` or `sh`.",
+          "type": "string"
+        },
+        "pid": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "threads": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pid",
+        "name",
+        "cpu",
+        "memory",
+        "threads"
+      ],
+      "type": "object"
+    },
+    "ProcessSort": {
+      "description": "How to order the processes in a sample.",
+      "oneOf": [
+        {
+          "const": "cpu",
+          "description": "Busiest first.",
+          "type": "string"
+        },
+        {
+          "const": "memory",
+          "description": "Largest resident memory first.",
           "type": "string"
         }
       ]
@@ -2808,6 +3072,101 @@
       "required": [
         "text"
       ],
+      "type": "object"
+    },
+    "Sample": {
+      "description": "How busy the device is: one reading, with rates since the one before.",
+      "properties": {
+        "cpu": {
+          "$ref": "#/$defs/Cpu"
+        },
+        "disks": {
+          "description": "Whole disks (not partitions), with what was read and written.",
+          "items": {
+            "$ref": "#/$defs/Disk"
+          },
+          "type": "array"
+        },
+        "gpu": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Gpu"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The GPU, or null with no GPU device at all."
+        },
+        "interval_secs": {
+          "description": "Seconds the rates are over.",
+          "format": "double",
+          "type": "number"
+        },
+        "memory": {
+          "$ref": "#/$defs/Memory"
+        },
+        "net": {
+          "description": "Network interfaces other than loopback.",
+          "items": {
+            "$ref": "#/$defs/NetInterface"
+          },
+          "type": "array"
+        },
+        "process_count": {
+          "description": "How many processes are running.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "processes": {
+          "default": [],
+          "description": "The processes asked for, in the order asked for.",
+          "items": {
+            "$ref": "#/$defs/Process"
+          },
+          "type": "array"
+        },
+        "uptime_secs": {
+          "description": "Seconds since the device started.",
+          "format": "double",
+          "type": "number"
+        },
+        "volumes": {
+          "description": "Space on `/` and `/data`.",
+          "items": {
+            "$ref": "#/$defs/Volume"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "uptime_secs",
+        "interval_secs",
+        "cpu",
+        "memory",
+        "volumes",
+        "disks",
+        "net",
+        "process_count"
+      ],
+      "type": "object"
+    },
+    "SampleParams": {
+      "description": "Params of `sample` and `watch`. All optional: `{}` or null asks for no processes.",
+      "properties": {
+        "processes": {
+          "default": 0,
+          "description": "List this many processes (at most `MAX_PROCESSES`); 0 lists none.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sort": {
+          "$ref": "#/$defs/ProcessSort",
+          "default": "cpu"
+        }
+      },
       "type": "object"
     },
     "SceneOp": {
@@ -3897,6 +4256,38 @@
       ],
       "type": "object"
     },
+    "Volume": {
+      "description": "A mounted filesystem's space, in bytes.",
+      "properties": {
+        "available": {
+          "description": "What ordinary programs may still write.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "mount": {
+          "description": "Where it's mounted: `/` or `/data`.",
+          "type": "string"
+        },
+        "total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "used": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "mount",
+        "total",
+        "available",
+        "used"
+      ],
+      "type": "object"
+    },
     "VolumeParams": {
       "description": "Params of `volume`.",
       "properties": {
@@ -4206,6 +4597,10 @@
       "description": "Largest frame the broker accepts, not counting the 4-byte length prefix.",
       "value": 4194304
     },
+    "MAX_GRAPH_VALUES": {
+      "description": "Most values a graph node draws; past it, the newest.",
+      "value": 600
+    },
     "MAX_NAMES": {
       "description": "Most service names one connection may claim.",
       "value": 64
@@ -4217,6 +4612,10 @@
     "MAX_PENDING_REQUESTS": {
       "description": "Most requests one connection may have waiting for an answer at once; past it the broker answers `limit_exceeded`.",
       "value": 1024
+    },
+    "MAX_PROCESSES": {
+      "description": "Most processes one sysmon sample lists.",
+      "value": 200
     },
     "MAX_QUERY_LIMIT": {
       "description": "Most documents one query returns; a larger `limit` is an error.",
@@ -4269,6 +4668,14 @@
     "SESSION_SERVICE": {
       "description": "The name session claims.",
       "value": "session"
+    },
+    "SYSMON_INTERVAL_MS": {
+      "description": "How often sysmond's watch sends a sample.",
+      "value": 1000
+    },
+    "SYSMON_SERVICE": {
+      "description": "The name sysmond claims.",
+      "value": "sysmon"
     },
     "TAP_TOPIC": {
       "description": "The broker's trace of every message; only trusted connections may subscribe.",

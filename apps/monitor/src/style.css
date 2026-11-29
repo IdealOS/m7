@@ -1,0 +1,32 @@
+/* Activity Monitor's look: a colour per resource, tiles, and meters. */
+:root {
+  --cpu: #16a34a;
+  --memory: #2563eb;
+  --gpu: #9333ea;
+  --read: #0891b2;
+  --write: #ea580c;
+  --rx: #0d9488;
+  --tx: #db2777;
+}
+@dark {
+  :root {
+    --cpu: #4ade80;
+    --memory: #60a5fa;
+    --gpu: #c084fc;
+    --read: #22d3ee;
+    --write: #fb923c;
+    --rx: #2dd4bf;
+    --tx: #f472b6;
+  }
+}
+
+.tile { background: var(--surface-alt); border-color: var(--border); }
+.chart { background: var(--surface); border-color: var(--border); }
+.meter { background: var(--track); }
+.heading { color: var(--muted); }
+
+/* Column headings that sort the list: buttons without their chrome until hovered. */
+.flat { background: transparent; border-color: transparent; color: var(--muted); }
+.flat:hover { background: var(--control-hover); border-color: transparent; }
+.flat:pressed { background: var(--control-pressed); border-color: transparent; }
+.sorted { color: var(--text); font-weight: bold; }

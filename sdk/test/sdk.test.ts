@@ -14,6 +14,7 @@ import {
   db,
   each,
   effect,
+  graph,
   label,
   memo,
   menu,
@@ -180,6 +181,22 @@ test("a window is built once, committed per microtask, and clicks reach handlers
   s.part({ kind: "close" });
   assert.ok(s.cancelled);
   await win.closed;
+});
+
+test("a graph sends its values, and new ones as a signal changes", async () => {
+  const host = fresh();
+  const [values, setValues] = signal<number[]>([0.25]);
+  const opened = openWindow({ title: "Graph" }, () => graph({ values, count: 60, color: "$accent", h: 40 }));
+  host.streams[0].part({ kind: "opened", window: 1, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const create = host.commits()[0].find((op) => op.op === "create") as { id: number; type: string; props: Record<string, unknown> };
+  assert.equal(create.type, "graph");
+  assert.deepEqual(create.props, { count: 60, color: "$accent", h: 40 }, "fixed props go with the create");
+  assert.ok(host.commits()[0].some((op) => op.op === "set" && op.id === create.id && JSON.stringify(op.props.values) === "[0.25]"));
+  setValues((v) => [...v, 1]);
+  await tick();
+  assert.deepEqual(host.commits()[1], [{ op: "set", id: create.id, props: { values: [0.25, 1] } }]);
 });
 
 test("each keeps rows in step with a list: added, kept, reordered, removed", async () => {

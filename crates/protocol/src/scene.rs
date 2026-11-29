@@ -24,8 +24,8 @@ pub type Props = Map<String, Value>;
 /// `image`), containers that lay out their children (`vstack`, `hstack`,
 /// `toolbar`, `grid`, `split`, `scroll`, `dialog`), and widgets the compositor
 /// draws and drives itself (`label`, `button`, `checkbox`, `toggle`, `slider`,
-/// `select`, `menu`, `text_field`, `text_area`, `vlist`, `terminal`), and
-/// `surface`, whose pixels another process draws.
+/// `select`, `menu`, `text_field`, `text_area`, `vlist`, `terminal`, `graph`),
+/// and `surface`, whose pixels another process draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
@@ -67,7 +67,15 @@ pub enum NodeKind {
     /// as the app (see [`crate::surface`]), shows its frames at the node's size, and
     /// sends it the pointer and, while focused, the keyboard.
     Surface,
+    /// A history graph: one bar per number in `values` (each 0 to 1, oldest
+    /// first, at most [`MAX_GRAPH_VALUES`]), right-aligned in `count` slots
+    /// (default: as many as there are values), in `color` (default: the accent)
+    /// over its style's background. It's drawn, not interactive.
+    Graph,
 }
+
+/// Most values a `graph` draws; it shows the newest ones past that.
+pub const MAX_GRAPH_VALUES: usize = 600;
 
 /// One change to a window's scene graph.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

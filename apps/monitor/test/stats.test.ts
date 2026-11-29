@@ -1,0 +1,131 @@
+// Histories, scales and how numbers read in Activity Monitor.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { Sample } from "@idealos/sdk";
+import {
+  HISTORY,
+  MIN_RATE_SCALE,
+  bytes,
+  cpuDetail,
+  emptyHistories,
+  gpuDetail,
+  gpuHeadline,
+  memoryDetail,
+  memoryHeadline,
+  meterWidth,
+  percent,
+  processCpu,
+  processName,
+  pushed,
+  rate,
+  record,
+  scaled,
+  uptime,
+  volumeLine,
+  volumeUsed,
+} from "../src/stats.ts";
+
+const MiB = 1024 ** 2;
+const GiB = 1024 ** 3;
+
+function sample(over: Partial<Sample> = {}): Sample {
+  return {
+    uptime_secs: 100,
+    interval_secs: 1,
+    cpu: { busy: 0.25, cores: [0.5, 0, 0.25, 0.25], load: [0.22, 0.06, 0.02] },
+    memory: { total: 2 * GiB, available: 1.5 * GiB, used: 0.5 * GiB, cached: 400 * MiB, swap_total: 0, swap_used: 0 },
+    gpu: { driver: "v3d", busy: 0.3, engines: [{ name: "render", busy: 0.3 }, { name: "bin", busy: 0.04 }, { name: "tfu", busy: 0 }] },
+    volumes: [{ mount: "/data", total: 28 * GiB, available: 24 * GiB, used: 3 * GiB }],
+    disks: [{ name: "mmcblk0", read_rate: 1000, write_rate: 24, read_total: 0, written_total: 0 }],
+    net: [
+      { name: "eth0", rx_rate: 0, tx_rate: 0, rx_total: 0, tx_total: 0 },
+      { name: "wlan0", rx_rate: 2048, tx_rate: 512, rx_total: 0, tx_total: 0 },
+    ],
+    process_count: 96,
+    processes: [],
+    ...over,
+  };
+}
+
+test("histories keep the newest minute", () => {
+  let values: number[] = [];
+  for (let i = 0; i < HISTORY + 5; i++) values = pushed(values, i);
+  assert.equal(values.length, HISTORY);
+  assert.equal(values[0], 5);
+  assert.equal(values.at(-1), HISTORY + 4);
+  assert.deepEqual(pushed([1], Number.NaN), [1, 0], "a bad number reads as nothing");
+  const before = [1, 2];
+  assert.notEqual(pushed(before, 3), before, "a new array each time");
+});
+
+test("a sample adds a point to every graph, once", () => {
+  const h1 = record(emptyHistories(), sample());
+  assert.deepEqual(h1.cpu, [0.25]);
+  assert.deepEqual(h1.cores, [[0.5], [0], [0.25], [0.25]]);
+  assert.deepEqual(h1.memory, [0.25]);
+  assert.deepEqual(h1.gpu, [0.3]);
+  assert.deepEqual([h1.diskRead, h1.diskWrite, h1.netIn, h1.netOut], [[1000], [24], [2048], [512]]);
+  // The same sample again (a restarted watch repeats it) changes nothing.
+  assert.equal(record(h1, sample()), h1);
+  const h2 = record(h1, sample({ uptime_secs: 101, gpu: { driver: "virtio_gpu", engines: [] } }));
+  assert.deepEqual(h2.cpu, [0.25, 0.25]);
+  assert.deepEqual(h2.gpu, [], "an unmeasured GPU has no graph");
+});
+
+test("rate graphs share a scale with a floor", () => {
+  assert.deepEqual(scaled([0, MIN_RATE_SCALE / 2]), [0, 0.5], "small rates stay small");
+  assert.deepEqual(scaled([100_000, 200_000], [400_000]), [0.25, 0.5], "against the other series' peak");
+});
+
+test("numbers read as people expect", () => {
+  assert.equal(bytes(0), "0 B");
+  assert.equal(bytes(512), "512 B");
+  assert.equal(bytes(1536), "1.5 KB");
+  assert.equal(bytes(812 * MiB), "812 MB");
+  assert.equal(bytes(1.8 * GiB), "1.8 GB");
+  assert.equal(bytes(16 * GiB), "16 GB");
+  assert.equal(rate(0), "0 B/s");
+  assert.equal(rate(1.25 * MiB), "1.3 MB/s");
+  assert.equal(percent(0.234), "23%");
+  assert.equal(percent(-1), "0%");
+  assert.equal(processCpu(0), "0%");
+  assert.equal(processCpu(0.004), "0.4%");
+  assert.equal(processCpu(0.123), "12%");
+  assert.equal(processCpu(1.8), "180%", "past one core");
+  assert.equal(uptime(45), "45 s");
+  assert.equal(uptime(12 * 60 + 5), "12 min");
+  assert.equal(uptime(3 * 3600 + 7 * 60), "3 h 7 min");
+  assert.equal(uptime(2 * 86400 + 4 * 3600 + 59), "2 d 4 h");
+  assert.equal(meterWidth(0.334), "33%");
+  assert.equal(meterWidth(2), "100%");
+});
+
+test("tiles describe the sample", () => {
+  const s = sample();
+  assert.equal(cpuDetail(s), "4 cores · load 0.22 0.06 0.02");
+  assert.equal(memoryHeadline(s), "512 MB of 2.0 GB");
+  assert.equal(memoryDetail(s), "400 MB cached · no swap");
+  assert.equal(memoryDetail(sample({ memory: { ...s.memory, swap_total: GiB, swap_used: 0 } })), "400 MB cached · swap 0 B of 1.0 GB");
+  assert.equal(volumeLine(s.volumes[0]), "/data: 3.0 GB of 28 GB used");
+  assert.equal(volumeUsed(s.volumes[0]), 3 / 28);
+  assert.equal(volumeUsed({ mount: "/", total: 0, available: 0, used: 0 }), 0);
+});
+
+test("the GPU tile says plainly what can't be measured", () => {
+  assert.equal(gpuHeadline(sample().gpu), "30%");
+  assert.equal(gpuDetail(sample().gpu), "VideoCore VI (V3D) · render 30%, bin 4%");
+  const idle = { driver: "v3d", busy: 0, engines: [{ name: "render", busy: 0 }] };
+  assert.equal(gpuDetail(idle), "VideoCore VI (V3D) · idle");
+  const virtio = { driver: "virtio_gpu", engines: [] };
+  assert.equal(gpuHeadline(virtio), "Not measured");
+  assert.equal(gpuDetail(virtio), "virtio-gpu: its driver doesn't report how busy it is.");
+  assert.equal(gpuHeadline(null), "No GPU");
+  assert.match(gpuDetail(undefined), /no graphics processor/);
+});
+
+test("apps are listed by id, other processes by program", () => {
+  assert.equal(processName({ pid: 1, name: "app-host", app: "org.idealos.notes", cpu: 0, memory: 0, threads: 1 }), "org.idealos.notes");
+  assert.equal(processName({ pid: 2, name: "compositor", cpu: 0, memory: 0, threads: 4 }), "compositor");
+});

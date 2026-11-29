@@ -86,6 +86,7 @@ toolbar { background: var(--surface-alt); }
 .window-title:focus { color: var(--text); }
 dialog { background: var(--surface); border-color: var(--control-border); }
 image { background: var(--surface-alt); border-color: var(--control-border); }
+graph { background: var(--surface-alt); border-color: var(--control-border); }
 split { border-color: var(--control); }
 /* Hovered only while the pointer is over the divider itself. */
 split:hover { border-color: var(--divider-hover); }

@@ -1,0 +1,22 @@
+[package]
+name = "sysmond"
+description = "The sysmon service: CPU, memory, GPU, disk, network and processes, from /proc and /sys."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+protocol.workspace = true
+bus-client.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+env_logger.workspace = true
+tokio.workspace = true
+# statvfs, and the page size and clock tick from sysconf.
+libc = "0.2"
+
+[dev-dependencies]
+busd = { path = "../busd" }

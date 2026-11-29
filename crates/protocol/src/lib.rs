@@ -18,6 +18,7 @@ pub mod scene;
 pub mod secrets;
 pub mod session;
 pub mod surface;
+pub mod sysmon;
 pub mod unix;
 pub mod web;
 

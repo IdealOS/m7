@@ -1,0 +1,199 @@
+//! The `sysmon` service: how busy the device is, from `/proc` and `/sys`
+//! ([`reading::ProcFs`]) or, for development and tests, a pretend device
+//! ([`fake`]).
+//!
+//! sysmond reads only while asked. A `watch` gets a sample at once, then one every
+//! [`INTERVAL_MS`] while it stays open; with no watchers the timer stops. Rates
+//! need two readings, so a first ask with no recent reading reads twice,
+//! [`FIRST_GAP`] apart. Several watchers share each reading, each getting its own
+//! view of the processes.
+
+pub mod fake;
+pub mod parse;
+pub mod reading;
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use bus_client::{Client, Incoming};
+use protocol::BusError;
+use protocol::bus::code as bus_code;
+use protocol::sysmon::{INTERVAL_MS, Sample, SampleParams, method};
+use serde_json::Value;
+use tokio::sync::{Mutex, Notify};
+
+use reading::{ProcFs, Reading};
+
+/// How far apart the two readings of a first sample are.
+pub const FIRST_GAP: Duration = Duration::from_millis(300);
+
+/// A reading younger than this is too close to measure rates from: the last
+/// sample is answered again instead.
+const FRESH: f64 = 0.5;
+
+/// Older than this, the last reading is too old to measure from.
+const STALE: f64 = 5.0;
+
+/// Error code: the device's counters can't be read (no `/proc`).
+pub const UNAVAILABLE: &str = "unavailable";
+
+/// Where readings come from.
+pub enum Source {
+    Proc(ProcFs),
+    Fake(Box<std::sync::Mutex<fake::Fake>>),
+}
+
+impl Source {
+    fn read(&self, at: f64, processes: bool) -> Result<Reading, String> {
+        match self {
+            Source::Proc(fs) => fs.read(at, processes),
+            Source::Fake(f) => Ok(f.lock().unwrap().read(at, processes)),
+        }
+    }
+}
+
+struct Last {
+    reading: Reading,
+    /// The sample that reading made, with every process (if read).
+    sample: Option<Sample>,
+}
+
+/// Takes readings and keeps the last one.
+pub struct Monitor {
+    source: Source,
+    epoch: Instant,
+    last: Mutex<Option<Last>>,
+}
+
+impl Monitor {
+    pub fn new(source: Source) -> Monitor {
+        Monitor { source, epoch: Instant::now(), last: Mutex::new(None) }
+    }
+
+    fn now(&self) -> f64 {
+        self.epoch.elapsed().as_secs_f64()
+    }
+
+    /// A sample with every process if `processes`: from the last reading to a new
+    /// one, or the last sample again if it's only just been made.
+    pub async fn measure(&self, processes: bool) -> Result<Sample, BusError> {
+        let mut last = self.last.lock().await;
+        let unavailable = |e: String| BusError { code: UNAVAILABLE.into(), message: e };
+        let usable = |l: &Last| processes <= l.reading.processes.is_some();
+        if let Some(l) = last.as_ref().filter(|l| usable(l)) {
+            let age = self.now() - l.reading.at;
+            if age < FRESH
+                && let Some(s) = &l.sample
+            {
+                return Ok(s.clone());
+            }
+        }
+        let base = match last.take().filter(|l| usable(l) && self.now() - l.reading.at < STALE) {
+            Some(l) => l.reading,
+            None => {
+                let first = self.source.read(self.now(), processes).map_err(unavailable)?;
+                tokio::time::sleep(FIRST_GAP).await;
+                first
+            }
+        };
+        let reading = self.source.read(self.now(), processes).map_err(unavailable)?;
+        let sample = reading::sample(&base, &reading);
+        *last = Some(Last { reading, sample: Some(sample.clone()) });
+        Ok(sample)
+    }
+}
+
+/// A watch: its request id and what it asked for.
+struct Watcher {
+    id: u64,
+    params: SampleParams,
+}
+
+/// Serve `monitor` on `bus`, which must already have claimed `sysmon`.
+pub async fn serve(bus: Client, monitor: Monitor) -> Result<(), String> {
+    let Some(mut requests) = bus.take_requests() else { return Ok(()) };
+    let monitor = Arc::new(monitor);
+    let watchers: Arc<Mutex<Vec<Watcher>>> = Arc::default();
+    let wake = Arc::new(Notify::new());
+    let ticker = {
+        let (bus, monitor, watchers, wake) = (bus.clone(), monitor.clone(), watchers.clone(), wake.clone());
+        tokio::spawn(async move {
+            loop {
+                let processes = {
+                    let w = watchers.lock().await;
+                    if w.is_empty() { None } else { Some(w.iter().any(|w| w.params.processes > 0)) }
+                };
+                let Some(processes) = processes else {
+                    wake.notified().await;
+                    continue;
+                };
+                tokio::time::sleep(Duration::from_millis(INTERVAL_MS)).await;
+                let Ok(full) = monitor.measure(processes).await else { continue };
+                // A watcher whose stream fails (the app went away) is dropped.
+                let mut gone = Vec::new();
+                for w in watchers.lock().await.iter() {
+                    if bus.stream(w.id, to_value(&reading::view(&full, &w.params))).await.is_err() {
+                        gone.push(w.id);
+                    }
+                }
+                watchers.lock().await.retain(|w| !gone.contains(&w.id));
+            }
+        })
+    };
+    while let Some(incoming) = requests.next().await {
+        match incoming {
+            Incoming::Request { id, method, params, stream, .. } => {
+                let (bus, monitor, watchers, wake) =
+                    (bus.clone(), monitor.clone(), watchers.clone(), wake.clone());
+                tokio::spawn(async move {
+                    let params = match parse(params) {
+                        Ok(p) => p,
+                        Err(e) => return drop(bus.respond(id, Err(e)).await),
+                    };
+                    match (method.as_str(), stream) {
+                        (method::SAMPLE, _) => {
+                            let answer = monitor.measure(params.processes > 0).await;
+                            let _ =
+                                bus.respond(id, answer.map(|s| to_value(&reading::view(&s, &params)))).await;
+                        }
+                        (method::WATCH, true) => match monitor.measure(params.processes > 0).await {
+                            Ok(full) => {
+                                let _ = bus.stream(id, to_value(&reading::view(&full, &params))).await;
+                                watchers.lock().await.push(Watcher { id, params });
+                                wake.notify_one();
+                            }
+                            Err(e) => drop(bus.respond(id, Err(e)).await),
+                        },
+                        (method::WATCH, false) => {
+                            let e = bad_request("watch must be sent as a streamed request".into());
+                            let _ = bus.respond(id, Err(e)).await;
+                        }
+                        (other, _) => {
+                            let _ = bus
+                                .respond(id, Err(bad_request(format!("sysmon has no method {other:?}"))))
+                                .await;
+                        }
+                    }
+                });
+            }
+            Incoming::Cancel { id } => watchers.lock().await.retain(|w| w.id != id),
+        }
+    }
+    ticker.abort();
+    Ok(())
+}
+
+fn bad_request(message: String) -> BusError {
+    BusError { code: bus_code::BAD_REQUEST.into(), message }
+}
+
+fn parse(params: Value) -> Result<SampleParams, BusError> {
+    if params.is_null() {
+        return Ok(SampleParams::default());
+    }
+    serde_json::from_value(params).map_err(|e| bad_request(format!("bad params: {e}")))
+}
+
+fn to_value(s: &Sample) -> Value {
+    serde_json::to_value(s).expect("samples serialize")
+}
