@@ -198,6 +198,11 @@ enum Drag {
         node: NodeId,
         grab: f32,
     },
+    /// Dragging a table's sideways thumb, `grab` pixels in from its left.
+    ThumbX {
+        node: NodeId,
+        grab: f32,
+    },
     /// The button that opened a menu or a select's list is still held: letting go
     /// over an item chooses it, if the pointer moved.
     Menu {
@@ -548,7 +553,11 @@ impl Desktop {
                         }
                     }
                 }
-                _ => self.vlist_range(id),
+                _ => {
+                    self.vlist_range(id);
+                    // Back within its columns, if it got wider.
+                    self.scroll_x_by(id, 0.0);
+                }
             }
         }
     }
@@ -586,7 +595,7 @@ impl Desktop {
             Input::Key { key, mods } => self.key(key, mods),
             Input::Scroll { dx, dy } => {
                 if !self.surface_wheel(dx, dy) {
-                    self.wheel(dy);
+                    self.wheel(dx, dy);
                 }
                 Effect::default()
             }
@@ -766,6 +775,18 @@ impl Desktop {
                     self.drag = Some(Drag::Text(node));
                 }
                 NodeKind::Split => self.drag = Some(Drag::Split(node)),
+                NodeKind::Vlist
+                    if table::x_thumb(rect, &self.scene.node(node).expect("exists").props)
+                        .is_some_and(|t| y >= t.y + t.h + 2.0 - THUMB_ZONE) =>
+                {
+                    // A table's sideways thumb: drag it, or jump there from the track.
+                    let t =
+                        table::x_thumb(rect, &self.scene.node(node).expect("exists").props).expect("checked");
+                    let grab = if (t.x..t.x + t.w).contains(&x) { x - t.x } else { t.w / 2.0 };
+                    self.set(node, json!({"_thumb_x": "active"}));
+                    self.drag = Some(Drag::ThumbX { node, grab });
+                    self.motion();
+                }
                 NodeKind::Scroll | NodeKind::Vlist => {
                     self.coasting.retain(|(n, _)| *n != node);
                     let p = &self.scene.node(node).expect("exists").props;
@@ -847,6 +868,13 @@ impl Desktop {
                     self.set(node, json!({"_thumb": Value::Null}));
                 }
                 self.thumb = None;
+                self.hover();
+                Effect::default()
+            }
+            Some(Drag::ThumbX { node, .. }) => {
+                if self.scene.node(node).is_some() {
+                    self.set(node, json!({"_thumb_x": Value::Null}));
+                }
                 self.hover();
                 Effect::default()
             }
@@ -1186,6 +1214,20 @@ impl Desktop {
                 self.hover();
                 return;
             }
+            Drag::ThumbX { node, grab } => {
+                if let Some(r) = rects(self, node) {
+                    let p = &self.scene.node(node).expect("has a rect").props;
+                    let (view, extent) = (table::body(r, p), table::scroll_x_extent(p, r.w));
+                    if let Some(t) = table::x_thumb(r, p)
+                        && view.w > t.w
+                    {
+                        let to = ((x - grab - view.x) / (view.w - t.w)).clamp(0.0, 1.0) * extent;
+                        let now = table::scroll_x(p, r);
+                        self.scroll_x_by(node, to - now);
+                    }
+                }
+                Drag::ThumbX { node, grab }
+            }
             Drag::Column { list, col, from, start } => {
                 if self.scene.node(list).is_some() {
                     let widths = table::resized(&start, col, x - from);
@@ -1219,7 +1261,9 @@ impl Desktop {
     }
 
     /// Scroll whatever scrolls under the pointer, in the topmost window there.
-    fn wheel(&mut self, dy: f32) {
+    fn wheel(&mut self, dx: f32, dy: f32) {
+        // Shift turns a mouse wheel sideways; a trackpad scrolls sideways itself.
+        let (dx, dy) = if self.seat.mods().shift && dx == 0.0 { (dy, 0.0) } else { (dx, dy) };
         let (x, y) = self.seat.cursor();
         let Some(window) = self.wm.window_at(&self.scene, x, y) else { return };
         let root = self.dialog_in(window).unwrap_or(window);
@@ -1227,12 +1271,37 @@ impl Desktop {
             if !rect.intersect(&clip).contains(x, y) {
                 continue;
             }
-            if matches!(self.kind(id), Some(NodeKind::Scroll | NodeKind::Vlist | NodeKind::TextArea))
+            if dx.abs() > dy.abs() && self.scroll_x_extent(id) > 0.0 {
+                self.scroll_x_by(id, dx);
+                return;
+            }
+            if dy != 0.0
+                && matches!(self.kind(id), Some(NodeKind::Scroll | NodeKind::Vlist | NodeKind::TextArea))
                 && self.scroll_extent(id) > 0.0
             {
                 self.scroll_by(id, dy);
                 return;
             }
+        }
+    }
+
+    /// How far table `id` can scroll sideways (its columns past its width).
+    fn scroll_x_extent(&self, id: NodeId) -> f32 {
+        if self.kind(id) != Some(NodeKind::Vlist) {
+            return 0.0;
+        }
+        let Some(view) = self.scene.layout_rect(id).or_else(|| self.scene.local_rect(id)) else { return 0.0 };
+        table::scroll_x_extent(&self.scene.node(id).expect("has a rect").props, view.w)
+    }
+
+    /// Scroll table `id` `dx` pixels sideways, within what it can (0 just
+    /// brings it back within that, after it got wider).
+    fn scroll_x_by(&mut self, id: NodeId, dx: f32) {
+        let extent = self.scroll_x_extent(id);
+        let now = self.prop(id, "_scroll_x").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        let to = (now + dx).clamp(0.0, extent);
+        if to != now {
+            self.set(id, json!({"_scroll_x": to}));
         }
     }
 
@@ -1460,6 +1529,11 @@ impl Desktop {
         use selection::Nav;
         let Some((s, count, mode)) = self.list_selection(list) else { return };
         let nav = match key {
+            // Left and Right scroll a table whose columns don't fit.
+            Key::Left | Key::Right => {
+                self.scroll_x_by(list, if key == Key::Right { 48.0 } else { -48.0 });
+                return;
+            }
             Key::Up => Nav::Up,
             Key::Down => Nav::Down,
             Key::PageUp => Nav::PageUp,
@@ -1527,7 +1601,8 @@ impl Desktop {
         }
         let p = &self.scene.node(list).expect("found").props;
         let body = table::body(rect, p);
-        if y < body.y {
+        // Not the header, nor the sideways scrollbar along the bottom.
+        if y < body.y || table::x_thumb(rect, p).is_some_and(|t| y >= t.y + t.h + 2.0 - THUMB_ZONE) {
             return None;
         }
         let (count, h) = (num(p, "count", 0.0).max(0.0) as usize, num(p, "row_height", 28.0).max(1.0));
@@ -1567,7 +1642,9 @@ impl Desktop {
                         return Some((id, kind, rect));
                     }
                 }
-                NodeKind::Scroll | NodeKind::Vlist if self.scroll_extent(id) > 0.0 => {
+                NodeKind::Scroll | NodeKind::Vlist
+                    if self.scroll_extent(id) > 0.0 || self.scroll_x_extent(id) > 0.0 =>
+                {
                     return Some((id, kind, rect));
                 }
                 _ => {}
@@ -4289,6 +4366,78 @@ mod tests {
     }
 
     #[test]
+    fn a_table_narrower_than_its_columns_scrolls_sideways() {
+        let mut d = desk();
+        d.scene.set_reduce_motion(true);
+        let ops = json!([
+            {"op": "create", "id": 3, "type": "vstack", "props": {"padding": 10, "align": "start"}},
+            {"op": "create", "id": 2, "type": "vlist", "props": {
+                "count": 3, "row_height": 20, "h": 120, "w": 150, "selectable": "single",
+                "columns": [
+                    {"key": "n", "title": "#", "width": 40},
+                    {"key": "title", "title": "Title", "width": 120, "grow": 1},
+                    {"key": "time", "title": "Time", "width": 60},
+                ]}},
+            {"op": "create", "id": 10, "type": "hstack", "props": {"index": 0}},
+            {"op": "create", "id": 100, "type": "label", "props": {"text": "1"}},
+            {"op": "create", "id": 200, "type": "label", "props": {"text": "Song", "truncate": true}},
+            {"op": "create", "id": 300, "type": "label", "props": {"text": "3:30"}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 10, "index": 0},
+            {"op": "insert", "parent": 10, "child": 100, "index": 0},
+            {"op": "insert", "parent": 10, "child": 200, "index": 1},
+            {"op": "insert", "parent": 10, "child": 300, "index": 2}
+        ]);
+        let w = open(&mut d, 7, ops);
+        let list = global(&d, w, 2);
+        let r = list_rect(&mut d, list);
+        assert_eq!(r.w, 150.0);
+        let time = |d: &mut Desktop| {
+            d.relayout();
+            d.scene.screen_rects()[&global(d, w, 300)].0.x - r.x
+        };
+        // The columns are 220 wide in all: the time column starts past the edge.
+        assert_eq!(time(&mut d), 168.0);
+        move_to(&mut d, (r.x + 50.0, r.y + 50.0));
+        d.input(Input::Scroll { dx: 30.0, dy: 2.0 });
+        assert_eq!(prop(&d, list, "_scroll_x"), json!(30.0), "a trackpad's sideways scroll");
+        assert_eq!(time(&mut d), 138.0, "the rows move with it");
+        d.input(Input::Modifiers(Mods { shift: true, ..Mods::default() }));
+        d.input(Input::Scroll { dx: 0.0, dy: 100.0 });
+        d.input(Input::Modifiers(Mods::default()));
+        assert_eq!(
+            prop(&d, list, "_scroll_x"),
+            json!(70.0),
+            "Shift turns the wheel sideways, as far as the columns go"
+        );
+        // The header moves too: its right end is now the Time column's.
+        assert_eq!(
+            table::header_hit(&d.scene.node(list).unwrap().props, r, r.x + 140.0, r.y + 5.0),
+            Some(table::Hit::Title(2))
+        );
+        // Left and Right scroll a focused table.
+        click(&mut d, (r.x + 50.0, r.y + table::HEADER + 10.0));
+        key(&mut d, Key::Left);
+        assert_eq!(prop(&d, list, "_scroll_x"), json!(22.0));
+        // The thumb along the bottom drags; pressing the track jumps there.
+        let bottom = r.y + r.h - 4.0;
+        press_at(&mut d, (r.x + 145.0, bottom));
+        assert_eq!(prop(&d, list, "_thumb_x"), json!("active"));
+        assert_eq!(prop(&d, list, "_scroll_x"), json!(70.0));
+        move_to(&mut d, (r.x - 50.0, bottom));
+        d.input(Input::Button { pressed: false });
+        assert_eq!((prop(&d, list, "_scroll_x"), prop(&d, list, "_thumb_x")), (json!(0.0), Value::Null));
+        assert_eq!(prop(&d, list, "_selected"), json!([[0, 0]]), "presses on the scrollbar select nothing");
+        // Narrower columns that fit bring it back.
+        d.input(Input::Scroll { dx: 50.0, dy: 0.0 });
+        let ops = json!({"window": w, "ops": [{"op": "set", "id": 2, "props": {"columns": [{"key": "n", "title": "#", "width": 40}]}}]});
+        d.call(request(9, "commit", ops, false));
+        d.relayout();
+        assert_eq!(prop(&d, list, "_scroll_x"), json!(0.0));
+    }
+
+    #[test]
     fn a_tables_cells_fill_its_columns_and_its_header_sorts_and_resizes_them() {
         let mut d = desk();
         let (w, list) = song_table(&mut d);
@@ -5670,13 +5819,13 @@ mod tests {
         d.call(audio_status("playing", 1.0));
         assert!(!hidden(&d));
         assert_eq!(prop(&d, 24, "text"), "Shadowboxer — Fiona Apple");
-        assert_eq!(prop(&d, 22, "label"), "‖");
+        assert_eq!(prop(&d, 22, "icon"), "pause");
         let play = center(&mut d, 22);
         assert_eq!(audio_requests(&click(&mut d, play)), [("toggle".to_owned(), json!({}))]);
         let next = center(&mut d, 23);
         assert_eq!(audio_requests(&click(&mut d, next)), [("next".to_owned(), json!({}))]);
         d.call(audio_status("paused", 1.0));
-        assert_eq!(prop(&d, 22, "label"), "▶");
+        assert_eq!(prop(&d, 22, "icon"), "play");
         // A resize puts the bar back together, with what's playing still on it.
         d.set_screen(1024.0, 768.0);
         assert!(!hidden(&d));

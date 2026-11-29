@@ -366,12 +366,12 @@ impl Apps {
             create(
                 close,
                 NodeKind::Button,
-                json!({"x": fw - 34.0, "y": 6, "w": 24, "h": 24, "label": "×", "size": 15}),
+                json!({"x": fw - 34.0, "y": 6, "w": 24, "h": 24, "icon": "x", "size": 13}),
             ),
             create(
                 max,
                 NodeKind::Button,
-                json!({"x": fw - 62.0, "y": 6, "w": 24, "h": 24, "label": "□", "size": 13}),
+                json!({"x": fw - 62.0, "y": 6, "w": 24, "h": 24, "icon": "square", "size": 11}),
             ),
             create(
                 content,

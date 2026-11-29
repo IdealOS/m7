@@ -83,11 +83,10 @@ pub fn install(scene: &mut Scene, w: f32, workspace: u32) {
             json!({"x": 84.0 + n as f32 * 30.0, "y": 3, "w": 26, "h": 24, "label": (n + 1).to_string(), "size": 12}),
         );
     }
-    // Inter has no ⏮ or ⏭, so the skip buttons are doubled triangles.
-    let button = |x: f32, w: f32, label: &str| json!({"x": x, "y": 3, "w": w, "h": 24, "label": label, "size": 10, "hidden": true});
-    add(scene, PREVIOUS, NodeKind::Button, button(MEDIA_X, 30.0, "◀◀"));
-    add(scene, PLAY, NodeKind::Button, button(MEDIA_X + 34.0, 30.0, "▶"));
-    add(scene, NEXT, NodeKind::Button, button(MEDIA_X + 68.0, 30.0, "▶▶"));
+    let button = |x: f32, w: f32, icon: &str| json!({"x": x, "y": 3, "w": w, "h": 24, "icon": icon, "size": 12, "hidden": true});
+    add(scene, PREVIOUS, NodeKind::Button, button(MEDIA_X, 30.0, "skip-back"));
+    add(scene, PLAY, NodeKind::Button, button(MEDIA_X + 34.0, 30.0, "play"));
+    add(scene, NEXT, NodeKind::Button, button(MEDIA_X + 68.0, 30.0, "skip-forward"));
     add(
         scene,
         PLAYING,
@@ -133,11 +132,8 @@ pub fn set_media(scene: &mut Scene, shown: Option<&Shown>) {
         }
     }
     let Some(s) = shown else { return };
-    let label = if s.playing { "‖" } else { "▶" };
-    let size = if s.playing { 14 } else { 10 }; // ‖ is thin; ▶ is wide
-    for (id, key, value) in
-        [(PLAY, "label", json!(label)), (PLAY, "size", json!(size)), (PLAYING, "text", json!(s.text))]
-    {
+    let icon = if s.playing { "pause" } else { "play" };
+    for (id, key, value) in [(PLAY, "icon", json!(icon)), (PLAYING, "text", json!(s.text))] {
         if scene.node(id).is_some_and(|n| n.props.get(key) != Some(&value)) {
             scene.apply(SceneOp::Set { id, props: props(json!({key: value})) });
         }
@@ -225,13 +221,13 @@ mod tests {
         let playing = Shown { playing: true, text: "Shadowboxer — Fiona Apple".into() };
         set_media(&mut scene, Some(&playing));
         assert_eq!(scene.node(PLAYING).unwrap().props["text"], "Shadowboxer — Fiona Apple");
-        assert_eq!(scene.node(PLAY).unwrap().props["label"], "‖", "a pause button while playing");
+        assert_eq!(scene.node(PLAY).unwrap().props["icon"], "pause", "a pause button while playing");
         assert_eq!(press(&scene, MEDIA_X + 10.0, 15.0), Some(Action::Media(media::Action::Previous)));
         assert_eq!(press(&scene, MEDIA_X + 45.0, 15.0), Some(Action::Media(media::Action::Toggle)));
         assert_eq!(press(&scene, MEDIA_X + 80.0, 15.0), Some(Action::Media(media::Action::Next)));
         assert_eq!(press(&scene, MEDIA_X + 150.0, 15.0), Some(Action::Media(media::Action::Open)));
         set_media(&mut scene, Some(&Shown { playing: false, ..playing }));
-        assert_eq!(scene.node(PLAY).unwrap().props["label"], "▶");
+        assert_eq!(scene.node(PLAY).unwrap().props["icon"], "play");
         set_media(&mut scene, None);
         assert_eq!(press(&scene, MEDIA_X + 45.0, 15.0), None, "hidden again");
         assert_eq!(scene.node(PLAYING).unwrap().props["hidden"], true);

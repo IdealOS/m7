@@ -123,6 +123,7 @@ const VISUAL: &[&str] = &[
     "_anchor_row",
     "_cursor_row",
     "_header_pressed",
+    "_thumb_x",
 ];
 
 /// Whether setting `key` on a `kind` node only changes how it looks. Besides the
@@ -919,12 +920,18 @@ impl Scene {
         let shown = if node.kind == NodeKind::Vlist { crate::table::body(rect, p) } else { rect };
         let child_clip = if clips { clip.intersect(&shown) } else { clip };
         let scrolled = num(p, "_scroll", 0.0);
-        let inner = Rect { y: shown.y - scrolled, ..shown };
+        // A table whose columns don't fit scrolls sideways too.
+        let (scrolled_x, row_w) = if node.kind == NodeKind::Vlist {
+            (crate::table::scroll_x(p, rect), crate::table::content_width(p, rect.w))
+        } else {
+            (0.0, rect.w)
+        };
+        let inner = Rect { x: shown.x - scrolled_x, y: shown.y - scrolled, ..shown };
         let row_height = num(p, "row_height", 28.0).max(1.0);
         for &c in &node.children {
             let forced = (node.kind == NodeKind::Vlist).then(|| {
                 let index = self.nodes.get(&c).map_or(0.0, |n| num(&n.props, "index", 0.0));
-                Rect { x: 0.0, y: index * row_height, w: rect.w, h: row_height }
+                Rect { x: 0.0, y: index * row_height, w: row_w, h: row_height }
             });
             self.walk(c, inner, forced, child_clip, visit);
         }

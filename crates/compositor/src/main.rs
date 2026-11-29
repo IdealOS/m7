@@ -8,6 +8,7 @@
 //! compositor --screenshot out.png --windows 0 --serve-for 3 --click "Add one"
 //!                                    # serve app windows on the bus for 3 s,
 //!                                    # pressing the button labelled "Add one"
+//!                                    # (or showing that icon: --click x closes)
 //!                                    # partway through, then render; --type TEXT
 //!                                    # and --key NAME (tab, enter, down, cmd+z,
 //!                                    # alt+up, ...) are
@@ -248,7 +249,10 @@ fn serve(desktop: &mut Desktop, secs: f64, steps: &[Step]) -> Result<(), Box<dyn
             let inputs: Vec<Input> = match step {
                 Step::Click(label) | Step::Press(label) => {
                     let list = desktop.draw_list();
-                    match list.layers.iter().flat_map(|l| &l.texts).find(|t| &t.text == label) {
+                    // By its text, or by the name of the icon it shows ("x" closes a window).
+                    let icon = compositor::fonts::icon(label);
+                    let found = list.layers.iter().flat_map(|l| &l.texts);
+                    match found.into_iter().find(|t| &t.text == label || (icon.is_some() && t.icon == icon)) {
                         Some(t) => {
                             let (x, y) = (t.rect.x + t.rect.w / 2.0, t.rect.y + t.rect.h / 2.0);
                             log::info!("pressing {label:?} at ({x}, {y})");

@@ -1,8 +1,11 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: hosted bench text-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms screenshot test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy pi-state pi-report sdk apps apps-check app-host protocol tools-check style-watch style-export
+.PHONY: hosted mac bench text-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms screenshot test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy pi-state pi-report sdk apps apps-check app-host protocol tools-check style-watch style-export
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor
+
+mac:               ## The desktop with apps (APPS="music gallery") in a window on this Mac, at its scale (2x on Retina), on a private bus
+	tools/run-hosted $(APPS)
 
 bench:             ## Redraw every frame and log frame times
 	cargo run --release -p compositor -- --continuous

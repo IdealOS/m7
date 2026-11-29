@@ -23,6 +23,7 @@ windows, with the widget set and the shell (M5):
 
 ```sh
 make hosted        # compositor demo in a window: drag title bars, click to raise, Option+Tab
+make mac           # the desktop with Music and the gallery in a window, at 2x on Retina (APPS="music notes")
 make bench         # release build, redraws every frame, logs frame times
 make text-bench    # a long document in a text area: ms per keystroke, caret move, scroll
 make bus           # the message bus broker; then, in another terminal:
@@ -44,6 +45,34 @@ Apps on the Mac, in four terminals: `make bus`, `make db`, `make hosted`, then
 `cargo build -p app-host && cargo run -p osctl -- app install --watch apps/notes`.
 With no session on the bus, `osctl` runs the app itself, and `--watch` rebuilds
 and restarts it whenever the app or the SDK changes.
+
+### At 2x on a Retina display
+
+On the Mac the compositor draws at the display's own scale: 2x on a Retina
+display, with text and icons rasterized at full resolution, not scaled up. It
+lays out in points, so a 2880x1800 window is a 1440x900 desktop (the log says
+`hosted: 1440x900 logical at scale 2`). Nothing needs setting; `make hosted`
+and `make mac` are both at 2x on a Retina screen.
+
+`make mac` (`tools/run-hosted`) is the quickest way to try apps:
+
+```sh
+make mac                        # Music and the widget gallery
+make mac APPS="music notes"     # ...or the apps you name (folders in apps/)
+rm -rf target/hosted            # start again from an empty database
+```
+
+It builds what it needs, then runs its own `busd`, `dbd` and `audiod` on a
+private bus (`target/hosted/bus.sock`, data in `target/hosted/data`), the
+compositor in a window, and each app with `app-host --bundle`. Services you have
+running on the default bus aren't touched. A fresh database gets 25 pretend
+songs (`tools/seed-music.ts`) with no real audio, so Music's lists, tables and
+playlists work but playing a song fails. Ctrl-C stops everything; logs are in
+`target/hosted`.
+
+QEMU (`make qemu`) and the Pi draw at 1x: the KMS backend has no UI scale yet,
+so the QEMU window shows its 1280x800 screen scaled up, softly, on a Retina
+display.
 
 Device images need two extra tools: `brew install lima qemu`.
 
@@ -291,9 +320,9 @@ Activity Monitor on the Mac, reading `sysmond --fake`'s pretend Pi 4.
 
 | Piece | State |
 | --- | --- |
-| Icons | Lucide's icon font (1.84.0, ISC; 2,485 icons) is built into the compositor beside Inter, so an icon is a character of text: shaped, sized and coloured like one. `button`, `menu` and `select` take `icon` (a Lucide name), drawn before the label or alone as a square button; an `icon` node draws one by itself. A label can `truncate` (one line, ending in "…") and `align: "right"`. |
+| Icons | Lucide's icon font (1.84.0, ISC; 2,485 icons) is built into the compositor beside Inter, so an icon is a character of text: shaped, sized and coloured like one. `button`, `menu` and `select` take `icon` (a Lucide name), drawn before the label or alone as a square button; an `icon` node draws one by itself. The compositor's own glyphs are Lucide too: the checkbox tick, the arrow on selects and menus, a window's close and maximize buttons, and the top bar's music controls. A label can `truncate` (one line, ending in "…") and `align: "right"`. |
 | Selection | A `vlist` with `selectable: "single" \| "multiple"` lets the user select rows: click, Shift-click for a range, Command-click to add or remove one, arrows, Page Up and Down, Home and End (Shift to extend), Command-A; double-click or Enter sends `activate`. The compositor draws and moves the selection and sends `selection` (rows as ranges, so selecting 10,000 songs is `[[0, 9999]]`); an app setting `selected` to what it was told is taken as an echo, as typed text is. A list that picks one thing reports every click, so a sidebar can go back to the page already chosen. Modifier keys reach the seat from both backends. |
-| Tables | A `vlist` with `columns` is a table: the compositor draws a header (titles, dividers, an arrow on the `sort` column), stripes the rows, and lays each row's children out into the columns. Dragging a divider resizes a column (or, beside a column that grows, the next one), sending `columns` once at the end; clicking a sortable title sends `sort`, and the app sorts. Lists now draw a scrollbar. SDK: `table()`, `icon()`, `nextSort`. |
+| Tables | A `vlist` with `columns` is a table: the compositor draws a header (titles, dividers, an arrow on the `sort` column), stripes the rows, and lays each row's children out into the columns. Dragging a divider resizes a column (or, beside a column that grows, the next one), sending `columns` once at the end; clicking a sortable title sends `sort`, and the app sorts. Columns wider in all than the table scroll sideways, header and rows together: a trackpad, Shift and the wheel, Left and Right on a focused table, or the thumb along the bottom. Lists now draw a scrollbar. SDK: `table()`, `icon()`, `nextSort`. |
 | Music | Songs, an album's tracks and playlists are tables: Title, Artist, Album, Rating and Time, sortable on Songs and smart playlists, with a playing indicator; a row's ⋯ menu acts on the whole selection when the row is in it. The sidebar is two lists with icons, and the bar's controls are icon buttons (shuffle and repeat show the accent while on). Column widths last while the app runs. |
 | Checks | Rust tests for selection, tables, icon buttons and truncated labels, and the desktop's clicks, keys, echoes, header sorting and column dragging; SDK tests for ranges and the table's events; Music's sorting. Checked on the Mac in screenshots, not yet on a Pi. Not yet: dragging songs to a playlist, a context menu for the selection, reordering columns, and keeping column widths. |
 

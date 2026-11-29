@@ -228,8 +228,10 @@ fn draw_header(o: &mut Out, p: &Props, rect: Rect, clip: Rect, style: &Style) {
     let font = Font { size: 12.0, weight: 600, ..style.font.clone() };
     let muted = style.var("muted");
     let n = cols.len();
-    for (i, (c, (x, w))) in cols.iter().zip(spans(&cols, rect.w)).enumerate() {
-        let cell = Rect { x: rect.x + x, y: head.y, w, h: head.h - 1.0 };
+    let shift = crate::table::scroll_x(p, rect);
+    let width = crate::table::content_width(p, rect.w);
+    for (i, (c, (x, w))) in cols.iter().zip(spans(&cols, width)).enumerate() {
+        let cell = Rect { x: rect.x + x - shift, y: head.y, w, h: head.h - 1.0 };
         let cell_clip = head_clip.intersect(&cell);
         if pressed == Some(i) {
             o.quad_clipped(cell, style.var("control-pressed"), Rgba::TRANSPARENT, 0.0, 0.0, cell_clip);
@@ -392,10 +394,20 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                     1.5,
                     theme::radius::S,
                 );
-                if on {
-                    let check = Rect { x: b.x, y: line_in(b, 13.0).y, w: b.w, h: 18.0 };
-                    let mark = Font { size: 13.0, weight: 600, ..style.font.clone() };
-                    o.text(1, "✓".into(), &mark, style.var("accent-text"), true, check, clip);
+                if on && let Some(check) = crate::fonts::icon("check") {
+                    let mark = crate::fonts::icon_font(14.0);
+                    let ink = style.var("accent-text");
+                    o.label(
+                        1,
+                        None,
+                        check.to_string(),
+                        &mark,
+                        ink,
+                        Align::Center,
+                        false,
+                        line_in(b, 14.0),
+                        clip,
+                    );
                 }
                 b.x + 26.0
             } else {
@@ -454,8 +466,21 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             } else {
                 let text_rect = Rect { x: rect.x + 10.0, w: (rect.w - 34.0).max(0.0), ..line_in(rect, size) };
                 o.label(0, icon, chosen, &font, style.color, Align::Left, true, text_rect, inner);
-                let caret = Rect { x: rect.x + rect.w - 24.0, w: 16.0, ..line_in(rect, size) };
-                o.text(1, "▾".into(), &font, style.var("muted"), true, caret, inner);
+                if let Some(chevron) = crate::fonts::icon("chevron-down") {
+                    let caret = Rect { x: rect.x + rect.w - 24.0, w: 16.0, ..line_in(rect, size) };
+                    let font = crate::fonts::icon_font(size);
+                    o.label(
+                        1,
+                        None,
+                        chevron.to_string(),
+                        &font,
+                        style.var("muted"),
+                        Align::Center,
+                        false,
+                        caret,
+                        inner,
+                    );
+                }
             }
         }
         NodeKind::TextField | NodeKind::TextArea => {
@@ -647,6 +672,11 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                     None => style.var("scrollbar"),
                 };
                 o.quad(bar, ink, Rgba::TRANSPARENT, 0.0, bar.w / 2.0);
+            }
+            if let Some(bar) = crate::table::x_thumb(rect, p) {
+                let active = p.get("_thumb_x").is_some_and(|v| !v.is_null());
+                let ink = style.var(if active { "scrollbar-active" } else { "scrollbar" });
+                o.quad(bar, ink, Rgba::TRANSPARENT, 0.0, bar.h / 2.0);
             }
         }
         NodeKind::Scroll => {

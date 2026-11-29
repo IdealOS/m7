@@ -116,8 +116,14 @@ impl Layout {
         let parent = if in_vlist(scene, root) {
             // A row: as wide as its list (laid out just now), one row high.
             let list = scene.parent(root).expect("in a list");
-            let row = num(&scene.node(list).expect("exists").props, "row_height", 28.0).max(1.0);
-            out.rects.get(&list).or(scene.layout_rect(list).as_ref()).map(|r| Rect { h: row, ..*r })
+            let lp = &scene.node(list).expect("exists").props;
+            let row = num(lp, "row_height", 28.0).max(1.0);
+            // A table's rows are as wide as its columns, which may be wider than it.
+            out.rects.get(&list).or(scene.layout_rect(list).as_ref()).map(|r| Rect {
+                h: row,
+                w: crate::table::content_width(lp, r.w),
+                ..*r
+            })
         } else {
             scene.parent(root).and_then(|p| scene.local_rect(p))
         }

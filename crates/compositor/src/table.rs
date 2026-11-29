@@ -14,6 +14,10 @@
 //! `columns` event, when the drag ends. Clicking a sortable column's title sends
 //! a `sort` event naming its key: sorting is the app's, since it has the data.
 //!
+//! Columns wider in all than the table scroll sideways: the header and the rows
+//! move together by the list's `_scroll_x` (trackpad, Shift-wheel, the Left and
+//! Right keys, or the thumb along the bottom).
+//!
 //! Everything here is geometry, worked out from props alone, so layout, drawing
 //! and hit-testing agree.
 
@@ -93,6 +97,38 @@ pub fn body(rect: Rect, p: &Props) -> Rect {
     }
 }
 
+/// How wide a table's columns are in all, shown `view` wide: the view's width,
+/// or more when the columns don't fit (then it scrolls sideways).
+pub fn content_width(p: &Props, view: f32) -> f32 {
+    let fixed: f32 = columns(p).iter().map(|c| c.width).sum();
+    view.max(fixed)
+}
+
+/// How far a table shown `view` wide can scroll sideways.
+pub fn scroll_x_extent(p: &Props, view: f32) -> f32 {
+    (content_width(p, view) - view).max(0.0)
+}
+
+/// How far a table at `rect` is scrolled sideways, kept within what it can.
+pub fn scroll_x(p: &Props, rect: Rect) -> f32 {
+    let at = p.get("_scroll_x").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    at.clamp(0.0, scroll_x_extent(p, rect.w))
+}
+
+/// Where a table at `rect` draws the thumb of its sideways scrollbar, along the
+/// bottom, if its columns are wider than it: 4 pixels tall, 8 while dragged.
+pub fn x_thumb(rect: Rect, p: &Props) -> Option<Rect> {
+    let content = content_width(p, rect.w);
+    if !is_table(p) || content <= rect.w + 0.5 {
+        return None;
+    }
+    let view = body(rect, p);
+    let w = (view.w * view.w / content).max(24.0).min(view.w);
+    let x = view.x + (view.w - w) * (scroll_x(p, rect) / (content - view.w)).clamp(0.0, 1.0);
+    let h = if p.get("_thumb_x").is_some_and(|v| !v.is_null()) { 8.0 } else { 4.0 };
+    Some(Rect { x, y: view.y + view.h - h - 2.0, w, h })
+}
+
 /// Each column's left edge and width across `width`: its own width, plus its
 /// share (by `grow`) of what's left over.
 pub fn spans(columns: &[Column], width: f32) -> Vec<(f32, f32)> {
@@ -126,8 +162,8 @@ pub fn header_hit(p: &Props, rect: Rect, x: f32, y: f32) -> Option<Hit> {
         return None;
     }
     let cols = columns(p);
-    let spans = spans(&cols, rect.w);
-    let at = x - rect.x;
+    let spans = spans(&cols, content_width(p, rect.w));
+    let at = x - rect.x + scroll_x(p, rect);
     // A divider first: they sit across two titles' edges. Every column's right
     // edge but the last's, which is the table's edge.
     for (i, &(left, w)) in spans.iter().enumerate().take(spans.len().saturating_sub(1)) {
@@ -227,6 +263,26 @@ mod tests {
         let mut p = table();
         p.insert("_widths".into(), Value::Object(m));
         assert_eq!(columns(&p)[2].width, 90.0);
+    }
+
+    #[test]
+    fn columns_wider_than_the_table_scroll_sideways_header_and_all() {
+        let rect = Rect { x: 10.0, y: 20.0, w: 150.0, h: 300.0 };
+        let mut p = table();
+        // 40 + 120 + 60 = 220 in a table 150 wide.
+        assert_eq!((content_width(&p, rect.w), scroll_x_extent(&p, rect.w)), (220.0, 70.0));
+        assert_eq!(content_width(&p, 400.0), 400.0, "wide enough: no scrolling");
+        let t = x_thumb(rect, &p).expect("a thumb along the bottom");
+        assert_eq!((t.x, t.y + t.h), (10.0, 20.0 + 300.0 - 2.0));
+        assert!((t.w - 150.0 * 150.0 / 220.0).abs() < 0.01);
+        assert_eq!(header_hit(&p, rect, 10.0 + 145.0, 30.0), Some(Hit::Title(1)));
+        p.insert("_scroll_x".into(), json!(500));
+        assert_eq!(scroll_x(&p, rect), 70.0, "no further than the columns go");
+        // Scrolled to the end, the right of the view is the last column's.
+        assert_eq!(header_hit(&p, rect, 10.0 + 145.0, 30.0), Some(Hit::Title(2)));
+        assert_eq!(header_hit(&p, rect, 10.0 + 160.0 - 70.0 + 2.0, 30.0), Some(Hit::Divider(1)));
+        assert_eq!(x_thumb(rect, &p).unwrap().x + x_thumb(rect, &p).unwrap().w, 160.0);
+        assert_eq!(x_thumb(Rect { w: 400.0, ..rect }, &p), None);
     }
 
     #[test]

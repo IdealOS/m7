@@ -61,12 +61,18 @@ fn shows(shared: &Shared, text: &str) -> bool {
 }
 
 /// Click the middle of the button labelled `text`, as a pointer would.
+/// Click the button labelled `text`, or showing the icon named `text`.
 fn click(shared: &Shared, text: &str) {
     let mut s = shared.lock().unwrap();
     let (desktop, bridge) = &mut *s;
     let list = desktop.draw_list();
-    let t =
-        list.layers.iter().flat_map(|l| &l.texts).find(|t| t.text == text).expect("the button is on screen");
+    let icon = compositor::fonts::icon(text);
+    let t = list
+        .layers
+        .iter()
+        .flat_map(|l| &l.texts)
+        .find(|t| t.text == text || (icon.is_some() && t.icon == icon))
+        .expect("the button is on screen");
     let (x, y) = (t.rect.x + t.rect.w / 2.0, t.rect.y + t.rect.h / 2.0);
     for input in [Input::MotionTo { x, y }, Input::Button { pressed: true }, Input::Button { pressed: false }]
     {
@@ -143,7 +149,7 @@ async fn an_app_window_round_trips_through_the_compositor_and_the_database() {
     until("the second note", || shows(&shared, "Notes: 2")).await;
 
     // The close button: the app closes its window and, with nothing left to do, ends.
-    click(&shared, "×");
+    click(&shared, "x");
     until("the window to go", || shared.lock().unwrap().0.apps.is_empty()).await;
     assert_eq!(app.join().unwrap().unwrap(), app_host::runtime::Exit::Idle);
     let check = Client::connect(&socket).await.unwrap();

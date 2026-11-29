@@ -14,13 +14,16 @@ import {
   icon,
   image,
   label,
+  memo,
   menu,
+  nextSort,
   rect,
   scroll,
   select,
   signal,
   slider,
   split,
+  table,
   textArea,
   textField,
   toggle,
@@ -29,8 +32,19 @@ import {
   vstack,
   node,
   openWindow,
+  type Sort,
   type UiNode,
 } from "@idealos/sdk";
+
+/** Pretend cities for the table: a name, a country, and some numbers. */
+const CITIES = ["Avalon", "Brightwater", "Cinderford", "Dunmore", "Eastwick", "Fairhaven", "Glenrock", "Highmoor", "Ironbridge", "Juniper Bay", "Kingsport", "Larkspur"].map((name, i) => ({
+  name,
+  country: ["Norland", "Westmark", "Sundale", "Eastreach"][i % 4],
+  people: 40_000 + ((i * 7919) % 900_000),
+  area: 20 + ((i * 131) % 400),
+  founded: 1100 + ((i * 97) % 800),
+}));
+type City = (typeof CITIES)[number];
 
 const SCRATCHPAD = "Gallery scratchpad";
 
@@ -49,6 +63,53 @@ async function picture(): Promise<string | undefined> {
 
 function section(title: string, ...children: UiNode[]): UiNode {
   return vstack({ gap: 8 }, label({ text: title, size: 13, weight: "bold", color: "$muted" }), ...children);
+}
+
+/** Cities in a table: sortable, resizable, selectable, and wider than the window. */
+function cityTable(): UiNode {
+  const [sort, setSort] = signal<Sort | undefined>(undefined);
+  const [selected, setSelected] = signal<number[]>([]);
+  const rows = memo(() => {
+    const s = sort();
+    if (!s) return CITIES;
+    const key = s.key as keyof City;
+    const sorted = [...CITIES].sort((a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0));
+    return s.dir === "desc" ? sorted.reverse() : sorted;
+  });
+  const cell = (text: () => string, align: "left" | "right" = "left") => label({ text, align, truncate: true });
+  return table(
+    {
+      count: () => rows().length,
+      rowHeight: 26,
+      h: 200,
+      columns: [
+        { key: "name", title: "City", width: 150, grow: 1, sortable: true },
+        { key: "country", title: "Country", width: 130, sortable: true },
+        { key: "people", title: "People", width: 110, align: "right", sortable: true },
+        { key: "area", title: "Area (km²)", width: 110, align: "right", sortable: true },
+        { key: "founded", title: "Founded", width: 100, align: "right", sortable: true },
+      ],
+      sort,
+      onSort: (key) => {
+        setSort((s) => nextSort(s, key));
+        setSelected([]);
+      },
+      selectable: "multiple",
+      selected,
+      onSelectionChange: setSelected,
+    },
+    (i) => {
+      const c = () => rows()[i];
+      return hstack(
+        { align: "center" },
+        cell(() => c()?.name ?? ""),
+        cell(() => c()?.country ?? ""),
+        cell(() => String(c()?.people ?? 0).replace(/\B(?=(\d{3})+$)/g, ","), "right"),
+        cell(() => String(c()?.area ?? ""), "right"),
+        cell(() => String(c()?.founded ?? ""), "right"),
+      );
+    },
+  );
 }
 
 const note = await scratchpad();
@@ -103,6 +164,10 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style }, ()
           icon({ name: "star", size: 24, color: "#f59e0b" }),
           label({ text: "A label too long for its place, cut short with an ellipsis", truncate: true, w: 220 }),
         ),
+      ),
+      section(
+        "Table (sort by a title, drag a divider, select rows; wider than its place, so it scrolls sideways)",
+        cityTable(),
       ),
       section(
         "Style (the gallery's own style.css)",
