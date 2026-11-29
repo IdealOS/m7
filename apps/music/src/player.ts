@@ -13,6 +13,7 @@ import {
   type RequestError,
 } from "@idealos/sdk";
 import { positionAt } from "./clock.ts";
+import { latestOnly } from "./latest.ts";
 
 /** How often the shown position moves on while playing. */
 const TICK_MS = 250;
@@ -93,6 +94,11 @@ export function player(): Player {
 
   const send = (method: string, params: unknown = {}) =>
     void request(AUDIO_SERVICE, method, params).catch((e: Error) => setProblem(e.message));
+  // A volume drag changes faster than audiod can answer (each change sends every
+  // watcher its whole status): one request at a time, ending on the last value.
+  const sendVolume = latestOnly((volume: number) =>
+    request(AUDIO_SERVICE, "volume", { volume }).catch((e: Error) => setProblem(e.message)),
+  );
 
   return {
     status,
@@ -128,7 +134,7 @@ export function player(): Player {
     },
     setVolume: (volume) => {
       setDragVolume(volume);
-      send("volume", { volume });
+      sendVolume(volume);
     },
     setShuffle: (on) => send("shuffle", { on }),
     setRepeat: (repeat) => send("repeat", { repeat }),

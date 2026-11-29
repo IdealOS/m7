@@ -397,7 +397,9 @@ function progress(p: Player, opts: { size: number; time: number }): UiNode {
   return hstack(
     { gap: 8, align: "center" },
     label({ text: () => (idle() ? "" : clock(p.position())), w: opts.time, color: "$muted", size: opts.size }),
-    slider({ value: p.position, min: 0, max: () => Math.max(1, duration()), step: 1, grow: 1, onChange: p.seek }),
+    // Whole seconds (its step): while playing, the position moves on four times a
+    // second, but the slider then changes once a second.
+    slider({ value: () => Math.floor(p.position()), min: 0, max: () => Math.max(1, duration()), step: 1, grow: 1, onChange: p.seek }),
     label({ text: () => (idle() ? "" : clock(duration())), w: opts.time, color: "$muted", size: opts.size }),
   );
 }

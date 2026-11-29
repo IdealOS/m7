@@ -121,6 +121,14 @@ const VISUAL: &[&str] = &[
     "_cell",
 ];
 
+/// Whether setting `key` on a `kind` node only changes how it looks. Besides the
+/// props that are visual on any node, a slider's value and range only move its
+/// knob: a drag sets its value on every pointer movement, and an app playing music
+/// sets a position slider's every second, so neither should lay out the scene.
+fn visual_only(kind: Option<NodeKind>, key: &str) -> bool {
+    VISUAL.contains(&key) || (kind == Some(NodeKind::Slider) && matches!(key, "value" | "min" | "max" | "step"))
+}
+
 /// sRGB color with alpha, as written in props (`"#rrggbb"` or `"#rrggbbaa"`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rgba(pub [u8; 4]);
@@ -693,7 +701,14 @@ impl Scene {
             }
         }
         self.styles.computed.replace(None);
-        if !matches!(&op, SceneOp::Set { props, .. } if props.keys().all(|k| VISUAL.contains(&k.as_str()))) {
+        let visual = match &op {
+            SceneOp::Set { id, props } => {
+                let kind = self.nodes.get(id).map(|n| n.kind);
+                props.keys().all(|k| visual_only(kind, k))
+            }
+            _ => false,
+        };
+        if !visual {
             self.layout_dirty = true;
         }
         match op {
@@ -925,6 +940,32 @@ mod tests {
 
     fn insert(parent: NodeId, child: NodeId) -> SceneOp {
         SceneOp::Insert { parent, child, index: usize::MAX }
+    }
+
+    #[test]
+    fn a_sliders_value_and_a_windows_place_skip_layout_but_text_does_not() {
+        let mut s = Scene::new();
+        s.apply_all([
+            create(1, NodeKind::Slider, json!({"min": 0, "max": 10, "value": 2, "w": 100})),
+            create(2, NodeKind::Label, json!({"text": "0:00"})),
+            create(3, NodeKind::TextField, json!({"value": "a"})),
+            insert(ROOT, 1),
+            insert(ROOT, 2),
+            insert(ROOT, 3),
+        ]);
+        s.set_layout(crate::layout::Computed::default());
+        let set = |s: &mut Scene, id: NodeId, p: Value| s.apply(SceneOp::Set { id, props: props(p) });
+
+        set(&mut s, 1, json!({"value": 7}));
+        set(&mut s, 1, json!({"max": 180, "step": 1}));
+        set(&mut s, 2, json!({"x": 5, "color": "#ff0000"}));
+        assert!(!s.needs_layout(), "only drawing changed");
+        // A text field's value is its text: that can change its size.
+        set(&mut s, 3, json!({"value": "a much longer value"}));
+        assert!(s.needs_layout());
+        s.set_layout(crate::layout::Computed::default());
+        set(&mut s, 2, json!({"text": "0:01"}));
+        assert!(s.needs_layout(), "new text can change a label's size");
     }
 
     #[test]

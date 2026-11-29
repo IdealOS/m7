@@ -1352,6 +1352,27 @@ impl Desktop {
         self.event(node, "change", json!(on));
     }
 
+    /// The slider being dragged and its value, before an app's commit.
+    fn held_slider(&self) -> Option<(NodeId, Value)> {
+        match self.drag {
+            Some(Drag::Slider(n)) => Some((n, self.prop(n, "value")?.clone())),
+            _ => None,
+        }
+    }
+
+    /// While a slider is dragged the hand wins: put back the value an app's commit
+    /// changed. Apps answer each change a moment late (setting the value they last
+    /// heard), so their values would drag the knob back behind the pointer. Once
+    /// the drag ends, the app's values apply again.
+    fn keep_slider(&mut self, held: Option<(NodeId, Value)>) {
+        if let Some((n, v)) = held
+            && self.scene.node(n).is_some()
+            && self.prop(n, "value") != Some(&v)
+        {
+            self.set(n, json!({"value": v}));
+        }
+    }
+
     fn slide_to(&mut self, node: NodeId, rect: Rect, x: f32) {
         let p = &self.scene.node(node).expect("exists").props;
         let (min, max, step) = (num(p, "min", 0.0), num(p, "max", 100.0), num(p, "step", 1.0));
@@ -2494,10 +2515,12 @@ impl Desktop {
             },
             method::COMMIT => {
                 let window = params.get("window").and_then(Value::as_u64);
+                let held = self.held_slider();
                 let result =
                     parse::<Commit>(params).and_then(|c| self.apps.commit(&mut self.scene, &from, c));
                 match result {
                     Ok(created) => {
+                        self.keep_slider(held);
                         self.forget_gone();
                         self.load_bound(&created);
                         for (node, asked) in self.apps.take_asked() {
@@ -3328,6 +3351,32 @@ mod tests {
         assert!(d.scene.node(MENU).is_none(), "closed");
         // And from the keyboard: focus is on the select now.
         assert_eq!(events(&key(&mut d, Key::Up)), [(6, "change".into(), json!("B"))]);
+    }
+
+    #[test]
+    fn a_dragged_slider_follows_the_pointer_not_the_apps_late_answers() {
+        let mut d = desk();
+        let w = open(&mut d, 7, widgets());
+        let sl = global(&d, w, 5);
+        d.relayout();
+        let (r, _) = d.scene.screen_rects()[&sl];
+        let along = |t: f32| (r.x + 8.0 + (r.w - 16.0) * t, r.y + r.h / 2.0);
+        let set_value = |d: &mut Desktop, v: f64| {
+            let ops = json!([{"op": "set", "id": 5, "props": {"value": v}}]);
+            d.call(request(50, "commit", json!({"window": w, "ops": ops}), false));
+        };
+
+        // Press at 2 and drag to 8: the app is still answering the press (2).
+        press_at(&mut d, along(0.2));
+        let out = move_to(&mut d, along(0.8));
+        assert_eq!(events(&out).last().unwrap().2, json!(8.0));
+        set_value(&mut d, 2.0);
+        assert_eq!(prop(&d, sl, "value"), json!(8.0), "the knob stays under the pointer");
+
+        // Let go: the app's values apply again.
+        d.input(Input::Button { pressed: false });
+        set_value(&mut d, 5.0);
+        assert_eq!(prop(&d, sl, "value"), json!(5.0), "after the drag the app sets it");
     }
 
     #[test]
