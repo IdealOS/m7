@@ -107,6 +107,7 @@ fn document() -> Value {
     g.subschema_for::<backup::BackedUp>();
     g.subschema_for::<backup::BackupsResult>();
     g.subschema_for::<backup::RestoreBackupParams>();
+    g.subschema_for::<protocol::import::DrivesResult>();
     g.subschema_for::<protocol::import::LoginParams>();
     g.subschema_for::<protocol::import::BrowseParams>();
     g.subschema_for::<protocol::import::BrowseResult>();

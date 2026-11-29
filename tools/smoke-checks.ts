@@ -84,6 +84,11 @@ export const GUEST_SCRIPT = [
   // M14: importd is on the bus, and the kernel can mount shares.
   "echo SMOKE import-service $(osctl bus list 2>&1 | grep -c '^import ')",
   "echo SMOKE cifs $(grep -c cifs /proc/filesystems)",
+  // USB drives: importd lists the FAT drive (PHOTOS, /dev/vdc), imports its text
+  // file as a TextDocument read from the drive, and unmounts it afterwards.
+  "echo SMOKE usb-drive $(osctl import drives 2>&1 | grep -c ' PHOTOS ')",
+  `U=$(osctl import drives 2>/dev/null | grep ' PHOTOS ' | cut -d" " -f1); osctl import run "$U" Notes >/dev/null 2>&1; echo SMOKE usb-import $(osctl db query '{"type":"TextDocument"}' 2>&1 | grep -c "Hello from a USB stick")`,
+  "echo SMOKE usb-unmounted $(grep -c /run/idealos/import /proc/mounts)",
   // M11: audiod is on the bus and plays to the sound card (virtio-snd, which the
   // host records to a WAV file: see evaluateRecording). One second of noise, as a
   // 48 kHz mono WAV, goes in as a Track and plays to its end.
@@ -99,6 +104,10 @@ export const GUEST_SCRIPT = [
   `echo SMOKE web-open $(timeout 30 osctl bus stream web open '{"url":"about:blank"}' 2>&1 | grep -c '"event":"opened"')`,
   "grep -q '^nameserver' /etc/resolv.conf && echo SMOKE resolv ok",
   "[ -s /etc/ssl/certs/ca-certificates.crt ] && echo SMOKE ca-certs ok",
+  // Network time: ntpd runs under session, and the clock script saves the time to
+  // /data for the next boot (never earlier than the image was built).
+  "pidof ntpd >/dev/null && echo SMOKE ntpd ok",
+  `/usr/libexec/idealos/clock save; [ "$(cat /data/clock)" -ge "$(cat /etc/idealos/built)" ] && echo SMOKE clock-saved ok`,
   // session keeps what it and the services print in /data/log/session.log (for
   // reading over SSH), stamped like dmesg; the console shell keeps the terminal.
   String.raw`grep -q "^\[ *[0-9]*\.[0-9]*\] session: started compositor" /data/log/session.log && grep -q "^\[.*\] .*kms: first frame on screen" /data/log/session.log && echo SMOKE session-log ok`,
@@ -213,6 +222,9 @@ export function evaluate(log: string): Check[] {
     fact("backup-unmounted", "0", "the drive is unmounted while backupd isn't using it"),
     fact("import-service", "1", "importd is on the bus"),
     fact("cifs", "1", "the kernel can mount SMB shares"),
+    fact("usb-drive", "1", "importd found the FAT drive"),
+    fact("usb-import", "1", "a text file came in from the drive as a TextDocument"),
+    fact("usb-unmounted", "0", "the drive is unmounted once the import ends"),
     fact("audio-service", "1", "audiod is on the bus"),
     fact("sound-card", "1", "the kernel found the virtio sound card"),
     fact("audio-output", "1", "audiod opened a sound output (not silent)"),
@@ -221,6 +233,8 @@ export function evaluate(log: string): Check[] {
     fact("web-open", "1", "browser-host opened a page"),
     fact("resolv", "ok", "/etc/resolv.conf names a name server"),
     fact("ca-certs", "ok", "the CA certificates are installed"),
+    fact("ntpd", "ok", "ntpd is running, to set the clock"),
+    fact("clock-saved", "ok", "the time is saved to /data for the next boot"),
     fact("session-log", "ok", "session kept the services' output in /data/log/session.log, stamped"),
     fact("console-tty", "ok", "the console shell writes to the terminal, not the log"),
     {

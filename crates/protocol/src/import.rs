@@ -3,10 +3,11 @@
 //!
 //! importd claims `import`, and apps reach it with the `service:import` grant. It
 //! acts with its own rights (it writes many types). Files come from a source: a
-//! share on another computer (SMB, by address for now), or on a development
-//! machine a directory under the root importd was started with. A share is mounted
-//! read-only only while it's browsed or imported from; its password is kept in
-//! `secretsd`, stored once with `login`.
+//! USB drive (FAT or exFAT, listed by `drives`), a share on another computer (SMB,
+//! by address for now), or on a development machine a directory under the root
+//! importd was started with. A drive or share is mounted read-only only while it's
+//! browsed or imported from; a share's password is kept in `secretsd`, stored once
+//! with `login`.
 //!
 //! Each file becomes one document: `.txt` and `.md` files a `TextDocument`,
 //! images (PNG, JPEG, GIF, HEIC, WebP) an `Image`, music (MP3, FLAC, AAC/M4A,
@@ -33,6 +34,7 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 ///
 /// | method   | params            | result |
 /// |----------|-------------------|--------|
+/// | `drives` | none              | [`DrivesResult`]: the USB drives plugged in |
 /// | `login`  | [`LoginParams`]   | null: the password is kept for that computer and user |
 /// | `browse` | [`BrowseParams`]  | [`BrowseResult`] |
 /// | `import` | [`ImportParams`]  | [`ImportStatus`]: the import has started |
@@ -43,6 +45,7 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// one change set ([`ImportStatus::change_set`]), which `undo` takes back (an
 /// app can't undo importd's change sets through db itself).
 pub mod method {
+    pub const DRIVES: &str = "drives";
     pub const LOGIN: &str = "login";
     pub const BROWSE: &str = "browse";
     pub const IMPORT: &str = "import";
@@ -52,7 +55,7 @@ pub mod method {
 
 /// Error codes importd sends, besides the broker's.
 pub mod code {
-    /// No such folder or file in the source.
+    /// No such folder or file in the source, or no such drive plugged in.
     pub const NOT_FOUND: &str = "not_found";
     /// The share couldn't be mounted: it's unreachable, the password is wrong or
     /// missing (see `login`), or there's no such share.
@@ -80,16 +83,21 @@ pub enum Source {
     /// A directory on this machine, under the root importd was started with
     /// (`--dir`); for development and tests.
     Dir { path: String },
+    /// A USB drive, by its volume serial number ([`UsbDrive::serial`]), which stays
+    /// the same from one plug-in to the next.
+    Drive { serial: String },
 }
 
 impl Source {
     /// The source as a URL-like name, for documents' `source.from` and for people:
-    /// `smb://user@host/share`, `smb://user@host:1445/share` or `dir:/path`.
+    /// `smb://user@host/share`, `smb://user@host:1445/share`, `dir:/path` or
+    /// `usb:1A2B-3C4D`.
     pub fn name(&self) -> String {
         match self {
             Source::Share { host, share, user, port: None } => format!("smb://{user}@{host}/{share}"),
             Source::Share { host, share, user, port: Some(p) } => format!("smb://{user}@{host}:{p}/{share}"),
             Source::Dir { path } => format!("dir:{path}"),
+            Source::Drive { serial } => format!("usb:{serial}"),
         }
     }
 
@@ -97,6 +105,13 @@ impl Source {
     pub fn parse(name: &str) -> Result<Source, String> {
         if let Some(path) = name.strip_prefix("dir:") {
             return Ok(Source::Dir { path: path.into() });
+        }
+        if let Some(serial) = name.strip_prefix("usb:") {
+            return if is_serial(serial) {
+                Ok(Source::Drive { serial: serial.into() })
+            } else {
+                Err(format!("{name:?} isn't usb: and a serial number like 1A2B-3C4D"))
+            };
         }
         let bad = || format!("{name:?} isn't smb://user@host[:port]/share or dir:/path");
         let rest = name.strip_prefix("smb://").ok_or_else(bad)?;
@@ -114,6 +129,36 @@ impl Source {
         }
         Ok(Source::Share { host: host.into(), share: share.into(), user: user.into(), port })
     }
+}
+
+/// Whether `s` is written as a volume serial number: `1A2B-3C4D`.
+pub fn is_serial(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 9
+        && b[4] == b'-'
+        && b.iter().enumerate().all(|(i, c)| i == 4 || c.is_ascii_digit() || (b'A'..=b'F').contains(c))
+}
+
+/// A USB drive that's plugged in.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct UsbDrive {
+    /// Its volume serial number, as Windows shows it (`1A2B-3C4D`): what
+    /// [`Source::Drive`] names it by.
+    pub serial: String,
+    /// Its name, if it has one importd can read (FAT drives usually do).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// Its size in bytes.
+    pub bytes: u64,
+}
+
+/// Result of `drives`: the USB drives plugged in that nothing else is using,
+/// by serial number.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct DrivesResult {
+    pub drives: Vec<UsbDrive>,
 }
 
 /// Params of `login`: keep `password` for `user` on computer `host`.
@@ -237,6 +282,7 @@ mod tests {
                 port: Some(1445),
             },
             Source::Dir { path: "/data/inbox".into() },
+            Source::Drive { serial: "1A2B-3C4D".into() },
         ] {
             assert_eq!(Source::parse(&s.name()), Ok(s));
         }
@@ -244,12 +290,22 @@ mod tests {
             Source::parse("smb://me@[::1]:1445/x/"),
             Ok(Source::Share { host: "::1".into(), share: "x".into(), user: "me".into(), port: Some(1445) })
         );
-        for bad in
-            ["smb://host/share", "smb://me@host", "smb://me@host/a/b", "smb://me@host:big/x", "ftp://x"]
-        {
+        for bad in [
+            "smb://host/share",
+            "smb://me@host",
+            "smb://me@host/a/b",
+            "smb://me@host:big/x",
+            "ftp://x",
+            "usb:",
+            "usb:1a2b-3c4d",
+            "usb:1A2B3C4D",
+            "usb:../x",
+        ] {
             assert!(Source::parse(bad).is_err(), "{bad}");
         }
         let json = serde_json::to_value(Source::Dir { path: "/x".into() }).unwrap();
         assert_eq!(json, serde_json::json!({"dir": {"path": "/x"}}));
+        let json = serde_json::to_value(Source::Drive { serial: "0000-00FF".into() }).unwrap();
+        assert_eq!(json, serde_json::json!({"drive": {"serial": "0000-00FF"}}));
     }
 }

@@ -9,3 +9,6 @@ CONFIG_FLOAT_DURATION=y
 # console's keyboard off while it runs; the smoke test reads that, and
 # `kbd_mode -u -C /dev/tty1` restores it by hand if the compositor was SIGKILLed.
 CONFIG_KBD_MODE=y
+# ntpd: sets the clock from time servers once the network is up (session.conf runs
+# it). Only a client: no server, config file or keys.
+CONFIG_NTPD=y

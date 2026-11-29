@@ -1,6 +1,9 @@
-// Files: browse a share on another computer and import from it, through importd.
+// Files: browse a USB drive or a share on another computer and import from it,
+// through importd.
 //
-// Type a share as smb://user@computer/Share and open it. If importd has no
+// USB drives plugged in show as buttons along the top (looked for every few
+// seconds); one click opens a drive. Or type a share as smb://user@computer/Share
+// and open it. If importd has no
 // password for that user on that computer, the page asks for one once (importd
 // keeps it in secretsd). Folders open with a click; tick files or folders and
 // import them, or import the folder you're in. Progress shows as it goes, and a
@@ -22,13 +25,17 @@ import {
   type BrowseResult,
   type Entry,
   type ImportStatus,
+  type DrivesResult,
   type Source,
+  type UsbDrive,
 } from "@idealos/sdk";
-import { describe, inside, loginOf, parseSource, progress, trail, up } from "./places.ts";
+import { describe, driveName, inside, loginOf, parseSource, progress, topOf, trail, up } from "./places.ts";
 
 const IMPORT = "import";
 /** Opening a big folder or starting a big import can take a while over the network. */
 const SLOW = { timeoutMs: 120_000 };
+/** How often to look for USB drives plugged in or taken out. */
+const DRIVES_EVERY_MS = 3000;
 
 type Failure = Error & { code?: string };
 
@@ -43,6 +50,18 @@ await openWindow({ title: "Files", width: 760, height: 560 }, () => {
   const [message, setMessage] = signal("");
   const [status, setStatus] = signal<ImportStatus | null>(null);
   const [undone, setUndone] = signal(false);
+  const [drives, setDrives] = signal<UsbDrive[]>([]);
+
+  // USB drives, looked for while the window is open. Only a change is set, so the
+  // buttons aren't rebuilt every time.
+  const lookForDrives = () =>
+    request<DrivesResult>(IMPORT, "drives").then((r) => {
+      const now = JSON.stringify(r.drives);
+      if (now !== JSON.stringify(drives())) setDrives(r.drives);
+    }, () => {});
+  void lookForDrives();
+  const drivesTimer = setInterval(() => void lookForDrives(), DRIVES_EVERY_MS);
+  onCleanup(() => clearInterval(drivesTimer));
 
   const open = async (src: Source, p: string) => {
     setMessage("Opening…");
@@ -133,12 +152,22 @@ await openWindow({ title: "Files", width: 760, height: 560 }, () => {
 
   const top = () => {
     const s = source();
-    return s === null ? "" : "share" in s ? `${s.share.share} on ${s.share.host}` : s.dir.path;
+    return s === null ? "" : topOf(s, drives());
   };
   const running = () => status()?.running === true;
 
   return vstack(
     { padding: 12, gap: 8, grow: 1 },
+    hstack(
+      { gap: 8, align: "center", hidden: () => drives().length === 0 },
+      label({ text: "USB drives", color: "$muted", size: 12 }),
+      each(
+        drives,
+        (d) => d.serial,
+        (d) => button({ label: () => driveName(d()), onClick: () => void open({ drive: { serial: d().serial } }, "") }),
+        { gap: 8 },
+      ),
+    ),
     hstack(
       { gap: 8, align: "center" },
       textField({ placeholder: "smb://you@computer/Share", value: address, onChange: setAddress, onSubmit: connect, grow: 1 }),

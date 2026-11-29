@@ -46,8 +46,9 @@
 //! osctl [--socket PATH] style get [TARGET]           a sheet's edits (TARGET: system, app:ID, or builtin)
 //! osctl [--socket PATH] style set TARGET FILE         check FILE (- for standard input), then make it TARGET's edits
 //! osctl [--socket PATH] style check FILE              check a sheet; says where any mistake is
+//! osctl [--socket PATH] import drives                the USB drives plugged in, as usb:SERIAL sources
 //! osctl [--socket PATH] import login HOST USER        keep a share's password (read from standard input)
-//! osctl [--socket PATH] import browse SOURCE [PATH]   list a folder of smb://user@host[:port]/share (or dir:/path)
+//! osctl [--socket PATH] import browse SOURCE [PATH]   list a folder of usb:SERIAL, smb://user@host[:port]/share (or dir:/path)
 //! osctl [--socket PATH] import run SOURCE PATH...     import files and folders, following progress
 //! osctl [--socket PATH] import status
 //! osctl [--socket PATH] import undo CHANGE_SET        take an import back

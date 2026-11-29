@@ -1,5 +1,5 @@
-//! Opening a source to read files from: a share mounted read-only for as long as
-//! it's needed, or a directory under the root importd allows. Paths inside a
+//! Opening a source to read files from: a USB drive or a share mounted read-only
+//! for as long as it's needed, or a directory under the root importd allows. Paths inside a
 //! source are relative, `/`-separated and can't climb out of it; symbolic links
 //! and hidden files (macOS's `.DS_Store` and `._` files) are passed over.
 
@@ -9,10 +9,13 @@ use protocol::import::{Entry, Kind};
 
 use crate::kinds::kind_of;
 
-/// An open source, readable under `root` until dropped (a share is unmounted).
+/// An open source, readable under `root` until dropped (a drive or share is
+/// unmounted).
 pub struct Opened {
     pub root: PathBuf,
     mounted: bool,
+    /// A drive's mount, which unmounts it when dropped.
+    _drive: Option<drives::Mounted>,
 }
 
 impl Drop for Opened {
@@ -35,7 +38,12 @@ impl Opened {
         if !real.starts_with(&root) {
             return Err(format!("{path} isn't inside {}", root.display()));
         }
-        Ok(Opened { root: real, mounted: false })
+        Ok(Opened { root: real, mounted: false, _drive: None })
+    }
+
+    /// A drive, mounted (read-only) at `mount.path`.
+    pub fn drive(mount: drives::Mounted) -> Opened {
+        Opened { root: mount.path.clone(), mounted: false, _drive: Some(mount) }
     }
 
     /// Share `share` on `host` (at `port`, if not 445), mounted read-only at `at`
@@ -46,7 +54,7 @@ impl Opened {
             let _ = std::fs::remove_dir(&at);
             return Err(e);
         }
-        Ok(Opened { root: at, mounted: true })
+        Ok(Opened { root: at, mounted: true, _drive: None })
     }
 
     /// The real path of `path` inside the source.

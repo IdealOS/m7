@@ -135,14 +135,18 @@ Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
 
 | method | params | result |
 | --- | --- | --- |
+| `drives` | none | `{drives}`: `{serial, label?, bytes}` for each USB drive plugged in |
 | `login` | `{host, user, password}` | null: the password is kept in secretsd |
 | `browse` | `{source, path?}` | `{entries}`: `{name, kind, size}`, folders first |
 | `import` | `{source, paths}` | the status: the import has started |
 | `status` | none | `{running, source?, total, done, imported, skipped, failed, ignored, change_set?, current?, errors?}` |
 | `undo` | `{change_set}` | `{change_set}`: an import taken back |
 
-A source is `{"share": {host, share, user, port?}}`, an SMB share by address,
-mounted read-only only while it's browsed or imported from, or `{"dir": {path}}`,
+A source is `{"drive": {serial}}`, a USB drive (FAT or exFAT) by its volume
+serial number (`1A2B-3C4D`, which stays the same from one plug-in to the next),
+`{"share": {host, share, user, port?}}`, an SMB share by address, either mounted
+read-only (`nosuid`, `nodev`, `noexec`) only while it's browsed or imported from,
+or `{"dir": {path}}`,
 a folder inside the root importd was started with (`--dir`, for development;
 none on the device). `.txt` and `.md` files become `TextDocument`s; PNG, JPEG,
 GIF, HEIC and WebP files become `Image`s, with their size where the header
@@ -158,10 +162,10 @@ Windows File Sharing is ticked for the account (Sharing > File Sharing > Options
 Error codes: `not_found`,
 `unreachable`, `busy`.
 
-Shorthands: `osctl import login HOST USER` (the password from standard input),
+Shorthands: `osctl import drives`, `login HOST USER` (the password from standard input),
 `browse SOURCE [PATH]`, `run SOURCE PATH... [--detach yes]`, `status`, `undo
 CHANGE_SET`, with a
-source written `smb://user@host[:port]/share` or `dir:/path`.
+source written `usb:SERIAL`, `smb://user@host[:port]/share` or `dir:/path`.
 
 ## audio: playing music
 

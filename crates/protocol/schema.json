@@ -1066,6 +1066,21 @@
       ],
       "type": "object"
     },
+    "DrivesResult": {
+      "description": "Result of `drives`: the USB drives plugged in that nothing else is using,\nby serial number.",
+      "properties": {
+        "drives": {
+          "items": {
+            "$ref": "#/$defs/UsbDrive"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "drives"
+      ],
+      "type": "object"
+    },
     "EnqueueParams": {
       "description": "Params of `enqueue`: add `tracks` at the end of the queue, or right after the\ncurrent track with `next`.",
       "properties": {
@@ -3351,6 +3366,27 @@
             "dir"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A USB drive, by its volume serial number (`serial`), which stays\nthe same from one plug-in to the next.",
+          "properties": {
+            "drive": {
+              "properties": {
+                "serial": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "serial"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "drive"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -3790,6 +3826,33 @@
       "required": [
         "id",
         "patch"
+      ],
+      "type": "object"
+    },
+    "UsbDrive": {
+      "description": "A USB drive that's plugged in.",
+      "properties": {
+        "bytes": {
+          "description": "Its size in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "label": {
+          "description": "Its name, if it has one importd can read (FAT drives usually do).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "serial": {
+          "description": "Its volume serial number, as Windows shows it (`1A2B-3C4D`): what\n`Drive` names it by.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "serial",
+        "bytes"
       ],
       "type": "object"
     },

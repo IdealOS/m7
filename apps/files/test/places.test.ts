@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { ImportStatus } from "@idealos/sdk";
-import { describe, inside, loginOf, parseSource, progress, trail, up } from "../src/places.ts";
+import type { ImportStatus, UsbDrive } from "@idealos/sdk";
+import { describe, driveName, inside, loginOf, parseSource, progress, topOf, trail, up } from "../src/places.ts";
 
 test("sources parse as importd writes them", () => {
   assert.deepEqual(parseSource(" smb://Joshua Marinacci@10.0.2.2/Music/ "), {
@@ -12,11 +12,24 @@ test("sources parse as importd writes them", () => {
   });
   assert.deepEqual(parseSource("smb://me@[::1]:1445/x"), { share: { host: "::1", share: "x", user: "me", port: 1445 } });
   assert.deepEqual(parseSource("dir:/data/inbox"), { dir: { path: "/data/inbox" } });
-  for (const bad of ["", "smb://host/share", "smb://me@host", "smb://me@host/a/b", "smb://me@host:99999/x", "dir:"]) {
+  assert.deepEqual(parseSource("usb:1a2b-3C4D"), { drive: { serial: "1A2B-3C4D" } });
+  for (const bad of ["", "smb://host/share", "smb://me@host", "smb://me@host/a/b", "smb://me@host:99999/x", "dir:", "usb:", "usb:1A2B3C4D", "usb:../x"]) {
     assert.equal(parseSource(bad), null, bad);
   }
   assert.deepEqual(loginOf(parseSource("smb://me@mac/M")!), { host: "mac", user: "me" });
   assert.equal(loginOf({ dir: { path: "/x" } }), null);
+  assert.equal(loginOf({ drive: { serial: "1A2B-3C4D" } }), null);
+});
+
+test("drives read by name, or as a USB drive", () => {
+  const photos: UsbDrive = { serial: "1A2B-3C4D", label: "PHOTOS", bytes: 16 * 1024 ** 3 };
+  const unnamed: UsbDrive = { serial: "0000-00FF", bytes: 64 * 1024 ** 2 };
+  assert.equal(driveName(photos), "PHOTOS · 16.0 GB");
+  assert.equal(driveName(unnamed), "USB drive · 64.0 MB");
+  assert.equal(topOf({ drive: { serial: "1A2B-3C4D" } }, [unnamed, photos]), "PHOTOS");
+  assert.equal(topOf({ drive: { serial: "1A2B-3C4D" } }, []), "USB drive");
+  assert.equal(topOf({ share: { host: "mac", share: "Music", user: "me" } }, []), "Music on mac");
+  assert.equal(topOf({ dir: { path: "/x" } }, []), "/x");
 });
 
 test("paths go in and up, and read as a trail", () => {

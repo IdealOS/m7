@@ -11,7 +11,7 @@
 // The serial console is driven over a Unix socket and the display is captured
 // over QMP, so no window opens. Boots a scratch copy of the disk image.
 import { spawn, spawnSync } from "node:child_process";
-import { constants, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -95,6 +95,35 @@ function exfatDisk(path: string): void {
 const backupDisk = join(work, "backup.img");
 exfatDisk(backupDisk);
 
+/** A 64 MB FAT32 disk named PHOTOS holding Notes/hello.txt, as a USB stick from a
+ * camera or another computer might be, for the import checks. Formatted and
+ * filled with macOS's own tools (a disk image mounts without sudo). */
+function fatDisk(path: string): void {
+  const run = (cmd: string, args: string[]) => {
+    const r = spawnSync(cmd, args, { encoding: "utf8" });
+    if (r.status !== 0) throw new Error(`${cmd} failed: ${r.stderr}`);
+    return r.stdout;
+  };
+  run("mkfile", ["-n", "64m", path]);
+  const raw = ["-imagekey", "diskimage-class=CRawDiskImage"];
+  let dev = run("hdiutil", ["attach", "-nomount", ...raw, path]).trim().split(/\s+/)[0];
+  try {
+    run("newfs_msdos", ["-F", "32", "-v", "PHOTOS", dev]);
+  } finally {
+    run("hdiutil", ["detach", dev]);
+  }
+  const at = join(work, "fat");
+  dev = run("hdiutil", ["attach", ...raw, "-nobrowse", "-mountpoint", at, path]).trim().split(/\s+/)[0];
+  try {
+    mkdirSync(join(at, "Notes"));
+    writeFileSync(join(at, "Notes/hello.txt"), "Hello from a USB stick.\n");
+  } finally {
+    run("hdiutil", ["detach", dev]);
+  }
+}
+const usbDisk = join(work, "usb.img");
+fatDisk(usbDisk);
+
 const qemu = spawn(
   "qemu-system-aarch64",
   [
@@ -104,6 +133,8 @@ const qemu = spawn(
     ...["-drive", `file=${disk},if=virtio,format=raw`],
     // The backup drive: /dev/vdb in the guest.
     ...["-drive", `file=${backupDisk},if=virtio,format=raw`],
+    // The FAT drive to import from: /dev/vdc.
+    ...["-drive", `file=${usbDisk},if=virtio,format=raw`],
     ...["-device", "virtio-gpu-pci", "-display", "none"],
     ...["-device", "virtio-keyboard-pci", "-device", "virtio-tablet-pci"],
     // The sound card, recorded to a file for evaluateRecording.

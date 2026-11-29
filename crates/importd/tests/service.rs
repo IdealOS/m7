@@ -37,7 +37,12 @@ async fn start_with(dir: &Path, files: &Path, reader: PathBuf) -> Client {
     tokio::spawn(secretsd::serve(secrets_bus, secretsd::Store::open_in_memory(&[7; 32]).unwrap()));
     let import_bus = Client::connect(&socket).await.unwrap();
     import_bus.claim(protocol::import::SERVICE).await.unwrap();
-    let config = importd::Config { mounts: dir.join("mounts"), dir_root: Some(files.to_owned()), reader };
+    let config = importd::Config {
+        mounts: dir.join("mounts"),
+        drives: drives::Drives::Dir(files.join("drive")),
+        dir_root: Some(files.to_owned()),
+        reader,
+    };
     tokio::spawn(importd::serve(import_bus, config));
     Client::connect(&socket).await.unwrap()
 }
@@ -240,4 +245,40 @@ async fn a_reader_that_dies_fails_only_what_it_reads() {
     assert!(s.errors.iter().all(|e| e.contains("reading it failed")), "{:?}", s.errors);
     assert_eq!(docs(&c, "TextDocument").await.len(), 1);
     assert!(docs(&c, "Image").await.is_empty() && docs(&c, "Track").await.is_empty());
+}
+
+#[tokio::test]
+async fn a_drive_is_listed_browsed_and_imported_from_by_its_serial() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-drive-{}", std::process::id())));
+    let files = dir.0.join("files");
+    // The folder standing in for a USB drive (see `start_with`).
+    std::fs::create_dir_all(files.join("drive/DCIM")).unwrap();
+    std::fs::write(files.join("drive/notes.txt"), "from the stick").unwrap();
+    std::fs::write(files.join("drive/DCIM/cat.png"), png()).unwrap();
+    let c = start(&dir.0, &files).await;
+
+    let listed = call(&c, "drives", Value::Null).await.unwrap();
+    assert_eq!(listed["drives"][0]["serial"], "0000-0000");
+    assert_eq!(listed["drives"].as_array().unwrap().len(), 1);
+
+    let source = json!({"drive": {"serial": "0000-0000"}});
+    let top: BrowseResult =
+        serde_json::from_value(call(&c, "browse", json!({"source": source})).await.unwrap()).unwrap();
+    let names: Vec<&str> = top.entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["DCIM", "notes.txt"]);
+
+    call(&c, "import", json!({"source": source, "paths": [""]})).await.unwrap();
+    let done = finished(&c).await;
+    assert_eq!((done.imported, done.failed), (2, 0), "{:?}", done.errors);
+    assert_eq!(done.source.as_deref(), Some("usb:0000-0000"));
+    let text = docs(&c, "TextDocument").await;
+    assert_eq!(text[0].data["body"], "from the stick");
+    assert_eq!(text[0].data["source"]["from"], "usb:0000-0000");
+    assert_eq!(text[0].data["source"]["path"], "notes.txt");
+    assert_eq!(docs(&c, "Image").await.len(), 1);
+
+    // A drive that isn't plugged in.
+    let missing = json!({"source": {"drive": {"serial": "DEAD-BEEF"}}});
+    let e = call(&c, "browse", missing).await.unwrap_err();
+    assert_eq!(e.code(), code::NOT_FOUND, "{e:?}");
 }

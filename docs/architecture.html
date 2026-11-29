@@ -211,7 +211,7 @@ const MILESTONES = [
   { id: "M11", name: "Music", status: "partial", phase: 2, text: "Built: audiod (ALSA directly, its own resampler and mixer, gapless, output choice and ReplayGain levelling), the Music app (browsing, playlists, ratings, smart playlists, Now Playing), the top bar's media control and the media keys, and music imported from shares. Still to do: importing from USB drives, and trying it on a Pi." },
   { id: "M12", name: "Chat", status: "planned", phase: 2, text: "A chat service interface, a dummy service that replies, and a chat app built against the interface." },
   { id: "M13", name: "Browser", status: "partial", phase: 2, text: "Built: browser-host runs Servo (Spike E) and draws pages on the GPU into surface nodes the compositor shows, with the pointer and keys sent back; the Web app; and the browser in the device images. Still to do: tabs, history and bookmarks, zero-copy frames on the Pi, a sandbox, and trying it on a Pi 4." },
-  { id: "M14", name: "DB shell", status: "partial", phase: 2, text: "Started: importd brings files in from SMB shares (text, pictures, music) through a sandboxed reader, with the Files app. Still to do: USB drives, export, the pipeline shell and the history viewer. Ends Phase 2." },
+  { id: "M14", name: "DB shell", status: "partial", phase: 2, text: "Started: importd brings files in from USB drives and SMB shares (text, pictures, music) through a sandboxed reader, with the Files app. Still to do: export, the pipeline shell and the history viewer. Ends Phase 2." },
 ];
 
 const LAYERS = [
@@ -255,7 +255,7 @@ const N = [
     gaps: ["No scrollback, selection or copy yet", "Wide characters draw in one cell"],
     rel: ["app-host", "ptyd", "compositor"] },
   { id: "files-app", name: "Files", sub: "apps/files", layer: "apps", status: "built", ms: ["M14"],
-    summary: "Browses an SMB share on another computer and imports ticked files or folders, with progress and an Undo button. Asks for the share's password once; importd keeps it in secretsd.",
+    summary: "Browses a USB drive (shown as a button while it's plugged in) or an SMB share on another computer and imports ticked files or folders, with progress and an Undo button. Asks for a share's password once; importd keeps it in secretsd.",
     facts: [["Grant", "service:import"]],
     rel: ["app-host", "importd", "compositor"] },
   { id: "styles-app", name: "Style Editor", sub: "apps/styles", layer: "apps", status: "built", ms: ["M5"],
@@ -333,7 +333,7 @@ const N = [
     rel: ["busd", "settings", "image"] },
   { id: "backupd", name: "backupd", sub: "crates/backupd", layer: "services", status: "built", ms: ["M8"],
     summary: "Backs the database and its blobs up to a USB drive formatted as exFAT, and restores them, onto this device or a new one. Blobs are named by hash, so only new ones are copied.",
-    points: ["Backs up when a backup drive is plugged in (if the newest is over an hour old) and daily while it stays in", "Each backup is a fresh dbd snapshot plus the blobs it records; each device keeps its newest 30", "Blobs are checked against their SHA-256 both ways; a database copy is checked before it's kept", "Restoring a backup of another device makes this device that one: how a new SD card gets its data back", "Mounts the drive only while reading or writing, so it's safe to unplug otherwise"],
+    points: ["Backs up when a backup drive is plugged in (if the newest is over an hour old) and daily while it stays in", "Each backup is a fresh dbd snapshot plus the blobs it records; each device keeps its newest 30", "Blobs are checked against their SHA-256 both ways; a database copy is checked before it's kept", "Restoring a backup of another device makes this device that one: how a new SD card gets its data back", "Mounts the drive only while reading or writing, so it's safe to unplug otherwise", "Finds drives with the drives crate, which importd shares"],
     facts: [["Bus name", "backup"], ["On the drive", "idealos-backup/<device>/backup-<ms>-<cs>.db and idealos-backup/blobs/"], ["Grant", "service:backup (Settings has it)"]],
     gaps: ["Not encrypted yet", "Secrets and Wi-Fi passwords aren't backed up"],
     rel: ["busd", "dbd", "settings", "image"] },
@@ -351,15 +351,15 @@ const N = [
     rel: ["chat-app", "dbd"] },
   { id: "browser-host", name: "browser-host", sub: "crates/browser-host", layer: "services", status: "partial", ms: ["M13"],
     summary: "Runs Servo with no window and keeps the pages apps open. Each page is drawn offscreen on the GPU and copied into shared memory; the compositor shows it in a surface node and sends back the pointer and keys.",
-    points: ["Servo 0.8.0 from crates.io, without GStreamer, the clipboard or devtools: a 104 MB binary needing libstdc++, zlib and fontconfig", "Its own rendering context: Mesa's surfaceless EGL on a render node (V3D on a Pi 4), falling back to the CPU renderer (QEMU)", "Two memfd buffers per page, handed to the compositor once per size; a part per frame says which, and the compositor hands it back", "A page belongs to the app that opened it; only a system service may act for it", "Built natively in the build VM (tools/build-browser-host), outside the Cargo workspace"],
+    points: ["Servo 0.8.0 from crates.io, without GStreamer, the clipboard or devtools: a 104 MB binary needing libstdc++, zlib and fontconfig", "Its own rendering context: GLES 3 through Mesa's surfaceless EGL on a render node (V3D on a Pi 4, the CPU renderer in QEMU); surfman on the Mac", "Two memfd buffers per page, handed to the compositor once per size; a part per frame says which, and the compositor hands it back", "A page belongs to the app that opened it; only a system service may act for it", "Built natively in the build VM (tools/build-browser-host), outside the Cargo workspace"],
     facts: [["Bus name", "web"], ["Memory", "270-480 MB per page (Spike E)"], ["Limit", "8 pages"]],
-    gaps: ["Not sandboxed yet: it runs pages and their JavaScript with full rights", "Frames are copied, not handed over as dmabufs", "No WebGL on the device yet", "Not yet tried on a Pi 4"],
+    gaps: ["Not sandboxed yet: it runs pages and their JavaScript with full rights", "Frames are copied, not handed over as dmabufs", "No WebGL on the device yet"],
     rel: ["busd", "compositor", "browser-app", "image"] },
   { id: "importd", name: "importd", sub: "crates/importd", layer: "services", status: "partial", ms: ["M11", "M14"],
-    summary: "The border between files and the database: brings files in from SMB shares as typed documents (text, pictures, music with tags, covers and ReplayGain), their bytes as blobs.",
-    points: ["Mounts a share read-only only while it reads it; the password is kept in secretsd", "Skips files already stored (by hash); each import is one change set, so it undoes in one step", "Decodes nothing itself: import-reader reads tags and sizes in the tightest sandbox, from files importd opens and passes it", "Opens files with openat2, so no symbolic link on a share leads anywhere else"],
+    summary: "The border between files and the database: brings files in from USB drives and SMB shares as typed documents (text, pictures, music with tags, covers and ReplayGain), their bytes as blobs.",
+    points: ["Mounts a USB drive (FAT or exFAT, named by its volume serial number) or a share read-only only while it reads it; a share's password is kept in secretsd", "Finds and mounts drives with the drives crate, which backupd shares; disks the system runs from are left out", "Skips files already stored (by hash); each import is one change set, so it undoes in one step", "Decodes nothing itself: import-reader reads tags and sizes in the tightest sandbox, from files importd opens and passes it", "Opens files with openat2, so no symbolic link on a share leads anywhere else"],
     facts: [["Bus name", "import"], ["Grant", "service:import (the Files app has it)"]],
-    gaps: ["Runs as root, to mount", "No USB drives or export yet"],
+    gaps: ["Runs as root, to mount", "No export yet", "NTFS and Mac-formatted drives aren't read"],
     rel: ["busd", "dbd", "secretsd", "files-app"] },
 
   // ----- Bus -----
@@ -403,7 +403,7 @@ const N = [
     summary: "Everything except the KMS backend runs natively on the Mac: the compositor in a winit window on Metal, and the bus, database and services as ordinary processes. The everyday development loop.",
     rel: ["compositor"] },
   { id: "t-qemu", name: "QEMU", sub: "make qemu", layer: "targets", status: "built", ms: ["M0", "M1"],
-    summary: "The full image on virtio-gpu with lavapipe, and virtio-snd played through the Mac, under HVF on Apple Silicon. make smoke-qemu boots it headless and runs 58 checks.",
+    summary: "The full image on virtio-gpu with lavapipe, and virtio-snd played through the Mac, under HVF on Apple Silicon. make smoke-qemu boots it headless and runs 63 checks.",
     rel: ["image"] },
   { id: "t-pi4", name: "Raspberry Pi 4", sub: "make image-rpi4", layer: "targets", status: "built", ms: ["M0", "M1"],
     summary: "The main target. Boots to the desktop in 6.8 s and renders on the GPU (V3D 4.2 through V3DV) with direct scanout. Tested on a 2 GB board: the desktop uses 161 MB.",
@@ -566,8 +566,8 @@ const N = [
     summary: "Mesa with lavapipe (CPU Vulkan, QEMU and the Pi 3) and V3DV (the Pi 4's GPU), libdrm, libinput and xkbcommon. Shader cache on /data/cache. browser-host draws pages through Mesa's EGL and GLES: V3D on the Pi 4, llvmpipe in QEMU." },
   { id: "i-net", parent: "image", group: "System", name: "Networking", sub: "NetworkManager", status: "built", ms: ["M7"],
     summary: "NetworkManager, wpa_supplicant and D-Bus, with the Pi's Wi-Fi firmware and saved networks on /data. /etc/resolv.conf points at the resolver config NetworkManager writes under /run, so names resolve." },
-  { id: "i-time", parent: "image", group: "System", name: "Network time", sub: "not planned yet", status: "planned", ms: [],
-    summary: "Nothing sets the clock yet, so the Pi starts at 1970 and document timestamps on the device are wrong. Not yet on any milestone." },
+  { id: "i-time", parent: "image", group: "System", name: "Network time", sub: "BusyBox ntpd", status: "built", ms: [],
+    summary: "BusyBox ntpd, run by session, sets the clock from pool.ntp.org once the network is up. The time is saved to /data/clock and restored early at boot (never earlier than the image's build), since a Pi has no battery-backed clock and HTTPS needs the right time." },
 
   // ===== Inside: developer tools =====
   { id: "x-build", parent: "devtools", group: "Make and ship", name: "Build images", sub: "tools/build-image · make image-*", status: "built", ms: ["M0"],
@@ -581,7 +581,7 @@ const N = [
   { id: "x-report", parent: "devtools", group: "Inspect", name: "pi-report", sub: "make pi-report", status: "built", ms: ["M1"],
     summary: "The hardware report: storage speed, DRM and Vulkan details, input devices, kms-probe runs and all the benchmarks, saved under image/output/reports." },
   { id: "x-smoke", parent: "devtools", group: "Test", name: "Smoke tests", sub: "make smoke-qemu · smoke-deploy", status: "built", ms: ["M0"],
-    summary: "Boots the QEMU image headless, drives it over the serial console and QMP (dragging a window, Alt+Tab), and checks 58 facts (the browser opening a page among them); variants test deploys and the hardware report." },
+    summary: "Boots the QEMU image headless, drives it over the serial console and QMP (dragging a window, Alt+Tab), and checks 63 facts (the browser opening a page and an import from a FAT drive among them); variants test deploys and the hardware report." },
   { id: "x-ci", parent: "devtools", group: "Test", name: "CI and lint", sub: "make lint · lint-device", status: "built", ms: ["M0"],
     summary: "GitHub CI runs fmt, clippy and tests; lint-device runs clippy and tests for the Linux-only code in the build VM." },
 ];

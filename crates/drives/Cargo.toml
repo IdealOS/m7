@@ -1,0 +1,12 @@
+[package]
+name = "drives"
+description = "USB drives: finding FAT and exFAT volumes and mounting them, for backupd and importd."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+log.workspace = true
+libc = "0.2"

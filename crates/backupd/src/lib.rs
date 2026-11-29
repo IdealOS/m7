@@ -124,7 +124,7 @@ impl Service {
     /// it's a backup drive and what's on it. Returns the backup drives that just
     /// appeared.
     async fn look(self: &Arc<Self>) -> Vec<String> {
-        let found = self.config.drives.list();
+        let found = drives::list(&self.config.drives);
         let device = self.device().await.unwrap_or_default();
         let (known, previously): (HashMap<String, Drive>, HashMap<String, u64>) = {
             let s = self.state.lock().expect("state lock");
@@ -133,18 +133,18 @@ impl Service {
         let mut drives = Vec::new();
         let mut appeared = Vec::new();
         for f in &found {
-            let same = previously.get(&f.id) == Some(&f.bytes);
-            let drive = match known.get(&f.id) {
+            let same = previously.get(&f.dev) == Some(&f.bytes);
+            let drive = match known.get(&f.dev) {
                 Some(d) if same => d.clone(),
                 _ => {
-                    let (id, dev) = (f.id.clone(), device.clone());
+                    let (id, dev) = (f.dev.clone(), device.clone());
                     match self
                         .with_drive(move |s| s.inspect(&id, &dev).map_err(|e| fail(code::FAILED, e)))
                         .await
                     {
                         Ok(d) => d,
                         Err(e) => {
-                            log::warn!("backupd: can't read drive {}: {}", f.id, e.message);
+                            log::warn!("backupd: can't read drive {}: {}", f.dev, e.message);
                             continue;
                         }
                     }
@@ -157,7 +157,7 @@ impl Service {
             drives.push(drive);
         }
         drives.sort_by(|a, b| a.id.cmp(&b.id));
-        let seen = found.into_iter().map(|f| (f.id, f.bytes)).collect();
+        let seen = found.into_iter().map(|f| (f.dev, f.bytes)).collect();
         let changed = drives != self.status().drives;
         if changed {
             self.update(|s| {
@@ -172,8 +172,9 @@ impl Service {
 
     /// Mount drive `id` and see what's on it.
     fn inspect(&self, id: &str, device: &str) -> Result<Drive, String> {
-        let bytes = self.config.drives.list().into_iter().find(|d| d.id == id).map_or(0, |d| d.bytes);
-        let mount = self.config.drives.mount(id)?;
+        let bytes =
+            drives::list(&self.config.drives).into_iter().find(|d| d.dev == id).map_or(0, |d| d.bytes);
+        let mount = drives::mount(&self.config.drives, id)?;
         let free = drives::space(&mount.path).map_or(0, |(_, free)| free);
         let set = BackupSet::open(&mount.path);
         let last = match &set {
@@ -246,7 +247,7 @@ impl Service {
     async fn setup(self: &Arc<Self>, drive: &str) -> Result<(), BusError> {
         let id = drive.to_owned();
         self.with_drive(move |this| {
-            let mount = this.config.drives.mount(&id).map_err(|e| fail(code::NOT_FOUND, e))?;
+            let mount = drives::mount(&this.config.drives, &id).map_err(|e| fail(code::NOT_FOUND, e))?;
             BackupSet::create(&mount.path)?;
             Ok(())
         })
@@ -279,7 +280,7 @@ impl Service {
         let id = drive.to_owned();
         let mut progress = self.progress();
         self.with_drive(move |this| {
-            let mount = this.config.drives.mount(&id).map_err(|e| fail(code::NOT_FOUND, e))?;
+            let mount = drives::mount(&this.config.drives, &id).map_err(|e| fail(code::NOT_FOUND, e))?;
             let set = BackupSet::open(&mount.path)
                 .ok_or_else(|| fail(code::NOT_SET_UP, format!("drive {id} isn't a backup drive yet")))?;
             let snapshot = this.config.db_dir.join("snapshots").join(&snap.name);
@@ -299,7 +300,7 @@ impl Service {
         let device = self.device().await?;
         let id = drive.to_owned();
         self.with_drive(move |this| {
-            let mount = this.config.drives.mount(&id).map_err(|e| fail(code::NOT_FOUND, e))?;
+            let mount = drives::mount(&this.config.drives, &id).map_err(|e| fail(code::NOT_FOUND, e))?;
             let set = BackupSet::open(&mount.path)
                 .ok_or_else(|| fail(code::NOT_SET_UP, format!("drive {id} isn't a backup drive")))?;
             Ok(BackupsResult { backups: set.list(&device)? })
@@ -331,7 +332,7 @@ impl Service {
         // Blobs first, so the restored database finds every one it refers to.
         let snapshot = self
             .with_drive(move |this| {
-                let mount = this.config.drives.mount(&id).map_err(|e| fail(code::NOT_FOUND, e))?;
+                let mount = drives::mount(&this.config.drives, &id).map_err(|e| fail(code::NOT_FOUND, e))?;
                 let set = BackupSet::open(&mount.path)
                     .ok_or_else(|| fail(code::NOT_SET_UP, format!("drive {id} isn't a backup drive")))?;
                 let (backup, _) =

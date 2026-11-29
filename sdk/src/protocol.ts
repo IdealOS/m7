@@ -472,6 +472,12 @@ export type Drive = {
 export type DriveParams = { drive: string };
 
 /**
+ * Result of `drives`: the USB drives plugged in that nothing else is using,
+ * by serial number.
+ */
+export type DrivesResult = { drives: UsbDrive[] };
+
+/**
  * Params of `enqueue`: add `tracks` at the end of the queue, or right after the
  * current track with `next`.
  */
@@ -1146,7 +1152,12 @@ export type Source =
    * A directory on this machine, under the root importd was started with
    * (`--dir`); for development and tests.
    */
-  | { dir: { path: string } };
+  | { dir: { path: string } }
+  /**
+   * A USB drive, by its volume serial number (`serial`), which stays
+   * the same from one plug-in to the next.
+   */
+  | { drive: { serial: string } };
 
 /**
  * Params of `splice`: edit the text at field `path` (dotted, such as `body` or
@@ -1255,6 +1266,19 @@ export type UndoResult = { change_set: number };
  * replaces the old value.
  */
 export type UpdateParams = { id: string; patch: Record<string, unknown> };
+
+/** A USB drive that's plugged in. */
+export type UsbDrive = {
+  /**
+   * Its volume serial number, as Windows shows it (`1A2B-3C4D`): what
+   * `Drive` names it by.
+   */
+  serial: string;
+  /** Its size in bytes. */
+  bytes: number;
+  /** Its name, if it has one importd can read (FAT drives usually do). */
+  label?: string | null;
+};
 
 /** One change set's effect on one document. */
 export type VersionInfo = {

@@ -6,6 +6,8 @@ BOARD_COMMON="$(dirname "$0")"
 mkdir -p "$TARGET_DIR/data" "$TARGET_DIR/opt/idealos/bin"
 # Phase 0 only builds dev images. A release defconfig will drop this marker.
 touch "$TARGET_DIR/etc/idealos/dev-image"
+# When the image was built: the earliest the clock can be (see usr/libexec/idealos/clock).
+date -u +%s >"$TARGET_DIR/etc/idealos/built"
 
 # The root filesystem is read-only, so Buildroot points /etc/dropbear at /var/run
 # and dropbear makes new host keys on every boot. Keep them on /data instead (S05data

@@ -1,16 +1,19 @@
 // The Files app's logic, apart from the widgets so it can be tested: sources
 // written as text, paths inside them, and how entries and progress read.
 
-import type { Entry, ImportStatus, Source } from "@idealos/sdk";
+import type { Entry, ImportStatus, Source, UsbDrive } from "@idealos/sdk";
 
 /**
  * A source from what was typed: `smb://user@host[:port]/share` (as importd's
- * own names are written) or `dir:/path` (a folder importd allows, on a
- * development machine). Null when it's neither.
+ * own names are written), `usb:1A2B-3C4D` (a USB drive by its serial number)
+ * or `dir:/path` (a folder importd allows, on a development machine). Null when
+ * it's none of them.
  */
 export function parseSource(text: string): Source | null {
   const t = text.trim();
   if (t.startsWith("dir:")) return t.length > 4 ? { dir: { path: t.slice(4) } } : null;
+  const usb = /^usb:([0-9a-f]{4}-[0-9a-f]{4})$/i.exec(t);
+  if (usb) return { drive: { serial: usb[1].toUpperCase() } };
   const m = /^smb:\/\/([^@/]+)@(\[[^\]]+\]|[^:/]+)(?::(\d+))?\/([^/]+)\/?$/.exec(t);
   if (!m) return null;
   const [, user, host, port, share] = m;
@@ -26,6 +29,19 @@ export function parseSource(text: string): Source | null {
 /** The computer and user a share's password is kept for. */
 export function loginOf(source: Source): { host: string; user: string } | null {
   return "share" in source ? { host: source.share.host, user: source.share.user } : null;
+}
+
+/** A USB drive, for people: its name (or "USB drive" if it has none) and size. */
+export function driveName(d: UsbDrive): string {
+  return `${d.label ?? "USB drive"} · ${size(d.bytes)}`;
+}
+
+/** What the top of `source` is called: a share on its computer, a drive by its
+ * name (from `drives`, the ones plugged in), or a folder's path. */
+export function topOf(source: Source, drives: readonly UsbDrive[]): string {
+  if ("share" in source) return `${source.share.share} on ${source.share.host}`;
+  if ("drive" in source) return drives.find((d) => d.serial === source.drive.serial)?.label ?? "USB drive";
+  return source.dir.path;
 }
 
 /** Folder `name` inside `path` ("" is the top). */

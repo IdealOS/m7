@@ -1,7 +1,8 @@
-//! The `import` service: files from a share or a folder, into the database as
-//! typed documents (see [`protocol::import`] for the methods).
+//! The `import` service: files from a USB drive, a share or a folder, into the
+//! database as typed documents (see [`protocol::import`] for the methods).
 //!
-//! Browsing opens the source (mounting a share), lists one folder and closes it
+//! Browsing opens the source (mounting a drive or share read-only), lists one
+//! folder and closes it
 //! again. An import opens the source, finds every file under the chosen paths
 //! ([`source::walk`]), and then, in the background, makes a document of each one
 //! it knows how to: a `TextDocument` for text, an `Image` (its bytes stored as a
@@ -11,7 +12,8 @@
 //! again. A file that can't be read or stored fails alone; the import carries on.
 //! Every document one import makes goes in one change set (the first one's), so
 //! `undo` takes the whole import back in one step.
-//! The share stays mounted until the import ends.
+//! The drive or share stays mounted until the import ends. Drives are found and
+//! mounted by the `drives` crate, which backupd shares.
 //!
 //! importd runs as root (mounting needs it), so it never decodes a file itself:
 //! music tags and picture sizes are read by `import-reader`, sandboxed, from
@@ -35,8 +37,8 @@ use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::db::{self, BlobInfo, Doc, DocsResult, HistoryResult, UndoParams};
 use protocol::import::{
-    BrowseParams, BrowseResult, ImportParams, ImportStatus, Kind, LoginParams, MAX_ERRORS, MAX_TEXT_BYTES,
-    Origin, SOURCE_FIELD, Source, code, method,
+    BrowseParams, BrowseResult, DrivesResult, ImportParams, ImportStatus, Kind, LoginParams, MAX_ERRORS,
+    MAX_TEXT_BYTES, Origin, SOURCE_FIELD, Source, UsbDrive, code, method,
 };
 use protocol::secrets;
 use serde::de::DeserializeOwned;
@@ -54,6 +56,9 @@ const BLOB_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 pub struct Config {
     /// Where shares are mounted while in use: `/run/idealos/import`.
     pub mounts: PathBuf,
+    /// Where USB drives are found, and mounted while in use (block devices,
+    /// mounted under `mounts` too; or a folder standing in for one, in tests).
+    pub drives: drives::Drives,
     /// The folder on this machine that `dir` sources may be in, if any (for
     /// development and tests; none on the device).
     pub dir_root: Option<PathBuf>,
@@ -87,6 +92,13 @@ fn secret_name(host: &str, user: &str) -> String {
 impl Service {
     async fn call(self: &Arc<Self>, method: &str, params: Value) -> Result<Value, BusError> {
         match method {
+            method::DRIVES => {
+                let drives = self.config.drives.clone();
+                let volumes = tokio::task::spawn_blocking(move || drives.list())
+                    .await
+                    .map_err(|e| fail(code::UNREACHABLE, e.to_string()))?;
+                Ok(to_value(DrivesResult { drives: listed(volumes) }))
+            }
             method::LOGIN => {
                 let p: LoginParams = parse(params)?;
                 let put = json!({"name": secret_name(&p.host, &p.user), "value": p.password});
@@ -116,9 +128,24 @@ impl Service {
         }
     }
 
-    /// Open `source`: mount a share (with its kept password), or check a folder.
+    /// Open `source`: mount a drive or a share (with its kept password)
+    /// read-only, or check a folder.
     async fn open(&self, source: &Source) -> Result<Opened, BusError> {
         match source {
+            Source::Drive { serial } => {
+                let (drives, serial) = (self.config.drives.clone(), serial.clone());
+                tokio::task::spawn_blocking(move || {
+                    let Some(volume) = drives.list().into_iter().find(|v| v.serial == serial) else {
+                        return Err(fail(code::NOT_FOUND, format!("no drive {serial} is plugged in")));
+                    };
+                    drives
+                        .mount(&volume.dev, drives::Access::ReadOnly)
+                        .map(Opened::drive)
+                        .map_err(|e| fail(code::UNREACHABLE, e))
+                })
+                .await
+                .map_err(|e| fail(code::UNREACHABLE, e.to_string()))?
+            }
             Source::Dir { path } => {
                 Opened::dir(path, self.config.dir_root.as_deref()).map_err(|e| fail(code::NOT_FOUND, e))
             }
@@ -428,6 +455,17 @@ fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
     serde_json::from_value(params).map_err(|e| fail(bus_code::BAD_REQUEST, format!("bad params: {e}")))
 }
 
+/// The drives to tell apps about: each serial number once (two drives can share
+/// one, if one was copied from the other; the first is the one opened).
+fn listed(volumes: Vec<drives::Volume>) -> Vec<UsbDrive> {
+    let mut seen = std::collections::HashSet::new();
+    volumes
+        .into_iter()
+        .filter(|v| seen.insert(v.serial.clone()))
+        .map(|v| UsbDrive { serial: v.serial, label: v.label, bytes: v.bytes })
+        .collect()
+}
+
 fn to_value(v: impl serde::Serialize) -> Value {
     serde_json::to_value(v).expect("results serialize")
 }
@@ -436,6 +474,7 @@ fn to_value(v: impl serde::Serialize) -> Value {
 pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     source::release_stale(&config.mounts);
+    config.drives.release_stale();
     let reader = Arc::new(Mutex::new(Reader::new(config.reader.clone())));
     let service = Arc::new(Service {
         bus: bus.clone(),

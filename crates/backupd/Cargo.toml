@@ -17,7 +17,7 @@ log.workspace = true
 env_logger.workspace = true
 tokio.workspace = true
 uuid.workspace = true
-libc = "0.2"
+drives = { path = "../drives" }
 
 [dev-dependencies]
 busd = { path = "../busd" }

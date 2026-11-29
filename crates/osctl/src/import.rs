@@ -1,16 +1,19 @@
-//! `osctl import ...`: drive importd. A source is `smb://user@host[:port]/share`
-//! or, where importd allows folders, `dir:/path`.
+//! `osctl import ...`: drive importd. A source is a USB drive, `usb:SERIAL` (as
+//! `osctl import drives` lists them), `smb://user@host[:port]/share` or, where
+//! importd allows folders, `dir:/path`.
 
 use std::io::{BufRead, Write};
 use std::time::Duration;
 
 use bus_client::Client;
-use protocol::import::{BrowseResult, ImportStatus, Kind, SERVICE, Source, method};
+use protocol::import::{BrowseResult, DrivesResult, ImportStatus, Kind, SERVICE, Source, method};
 use serde_json::{Value, json};
 
 /// What to do.
 #[derive(Debug, PartialEq)]
 pub enum Import {
+    /// The USB drives plugged in.
+    Drives,
     /// Keep a password, read from standard input, for `user` on `host`.
     Login {
         host: String,
@@ -44,6 +47,7 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
         return Err(format!("import {sub} has no --{f}"));
     }
     match (sub, positional) {
+        ("drives", []) => Ok(Import::Drives),
         ("login", [host, user]) => Ok(Import::Login { host: host.clone(), user: user.clone() }),
         ("browse", [s]) => Ok(Import::Browse { source: source(s)?, path: String::new() }),
         ("browse", [s, path]) => Ok(Import::Browse { source: source(s)?, path: path.clone() }),
@@ -55,7 +59,7 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
             .parse()
             .map(|change_set| Import::Undo { change_set })
             .map_err(|_| format!("a change set is a number, not {n}")),
-        ("login" | "browse" | "run" | "status" | "undo", _) => {
+        ("drives" | "login" | "browse" | "run" | "status" | "undo", _) => {
             Err(format!("wrong arguments for import {sub}"))
         }
         (other, _) => Err(format!("unknown import subcommand {other}")),
@@ -69,6 +73,19 @@ async fn call(bus: &Client, m: &str, params: Value) -> Result<Value, String> {
 pub async fn run(bus: &Client, what: Import, out: &mut impl Write) -> Result<(), String> {
     let w = |e: std::io::Error| e.to_string();
     match what {
+        Import::Drives => {
+            let r: DrivesResult = serde_json::from_value(call(bus, method::DRIVES, Value::Null).await?)
+                .map_err(|e| e.to_string())?;
+            if r.drives.is_empty() {
+                return writeln!(out, "no USB drives plugged in").map_err(w);
+            }
+            for d in r.drives {
+                let source = Source::Drive { serial: d.serial };
+                let label = d.label.unwrap_or_else(|| "(no name)".into());
+                writeln!(out, "{}  {label}  {}", source.name(), size(d.bytes)).map_err(w)?;
+            }
+            Ok(())
+        }
         Import::Login { host, user } => {
             eprint!("Password for {user} on {host}: ");
             let password = read_password().map_err(w)?;
@@ -207,6 +224,12 @@ mod tests {
         assert!(parse("browse", &args(&["smb://nobody/x"]), &[]).is_err());
         assert!(parse("status", &[], &[("detach".into(), "yes".into())]).is_err());
         assert_eq!(parse("undo", &args(&["42"]), &[]), Ok(Import::Undo { change_set: 42 }));
+        assert_eq!(parse("drives", &[], &[]), Ok(Import::Drives));
+        assert!(parse("drives", &args(&["x"]), &[]).is_err());
+        assert_eq!(
+            parse("browse", &args(&["usb:1A2B-3C4D"]), &[]),
+            Ok(Import::Browse { source: Source::Drive { serial: "1A2B-3C4D".into() }, path: String::new() })
+        );
         assert!(parse("undo", &args(&["x"]), &[]).is_err());
         assert_eq!(size(1536), "1.5 KB");
     }
