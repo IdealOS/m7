@@ -22,6 +22,20 @@ impl Image {
         [self.pixels[i], self.pixels[i + 1], self.pixels[i + 2], self.pixels[i + 3]]
     }
 
+    /// The part of the image inside `rect` (in pixels), kept within the image.
+    pub fn crop(&self, rect: Rect) -> Image {
+        let x0 = (rect.x.max(0.0) as u32).min(self.width);
+        let y0 = (rect.y.max(0.0) as u32).min(self.height);
+        let x1 = ((rect.x + rect.w).max(0.0).ceil() as u32).clamp(x0, self.width);
+        let y1 = ((rect.y + rect.h).max(0.0).ceil() as u32).clamp(y0, self.height);
+        let mut pixels = Vec::with_capacity(((x1 - x0) * (y1 - y0) * 4) as usize);
+        for y in y0..y1 {
+            let row = ((y * self.width + x0) * 4) as usize;
+            pixels.extend_from_slice(&self.pixels[row..row + ((x1 - x0) * 4) as usize]);
+        }
+        Image { width: x1 - x0, height: y1 - y0, pixels }
+    }
+
     pub fn save_png(&self, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
         let file = std::io::BufWriter::new(std::fs::File::create(path)?);
         let mut enc = png::Encoder::new(file, self.width, self.height);
@@ -417,6 +431,22 @@ mod tests {
             }
             Err(e) => panic!("{e}"),
         }
+    }
+
+    #[test]
+    fn crops_to_a_rectangle_kept_within_the_image() {
+        // Each pixel's red is its x and green its y.
+        let (width, height) = (6, 4);
+        let pixels =
+            (0..height).flat_map(|y| (0..width).flat_map(move |x| [x as u8, y as u8, 0, 255])).collect();
+        let img = Image { width, height, pixels };
+        let part = img.crop(Rect { x: 2.0, y: 1.0, w: 3.0, h: 2.0 });
+        assert_eq!((part.width, part.height), (3, 2));
+        assert_eq!(part.pixel(0, 0), [2, 1, 0, 255]);
+        assert_eq!(part.pixel(2, 1), [4, 2, 0, 255]);
+        let edge = img.crop(Rect { x: -3.0, y: 2.0, w: 100.0, h: 100.0 });
+        assert_eq!((edge.width, edge.height), (6, 2), "kept within the image");
+        assert_eq!(edge.pixel(5, 1), [5, 3, 0, 255]);
     }
 
     #[test]

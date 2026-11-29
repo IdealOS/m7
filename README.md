@@ -33,6 +33,7 @@ make spike-db      # Spike C: Loro + SQLite + FTS5 at 10,000 docs
 make spike-js      # Spike D: memory and startup of 8 QuickJS app processes
 make spike-kms     # Spike A: wgpu -> KMS on virtio-gpu in a QEMU VM (needs lima + qemu)
 make screenshot    # render the demo offscreen to docs/screenshots/phase0.png
+make gallery-shot  # the widget gallery's whole window to target/gallery.png (see below)
 make test          # all Rust tests (includes a real GPU render-and-readback test)
 make lint          # rustfmt, clippy, and the device-only compositor build
 make lint-device   # clippy on the Linux-only KMS code, in the build VM
@@ -46,6 +47,22 @@ Apps on the Mac, in four terminals: `make bus`, `make db`, `make hosted`, then
 `cargo build -p app-host && cargo run -p osctl -- app install --watch apps/notes`.
 With no session on the bus, `osctl` runs the app itself, and `--watch` rebuilds
 and restarts it whenever the app or the SDK changes.
+
+### One app's window as a picture
+
+`make gallery-shot` captures the widget gallery to `target/gallery.png` at 2x
+with no desktop running: no window opens and nothing joins your bus. The
+`app-shot` example (`crates/app-host/examples/app-shot.rs`) runs a broker, a
+throwaway database, the compositor's desktop and the app in one process, waits
+until the app has drawn and gone quiet, grows the window until its scroll views
+show all their content, and crops the offscreen render to the window. It works
+for any built app, though only the bus and db are there: Music, say, shows an
+empty library and says it can't reach the audio service.
+
+```sh
+make gallery-shot THEME=dark SCALE=1
+cargo run -p app-host --example app-shot -- apps/notes/dist/app.js notes.png --scale 2
+```
 
 ### At 2x on a Retina display
 

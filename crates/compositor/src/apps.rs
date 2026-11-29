@@ -307,6 +307,11 @@ impl Apps {
         self.windows.len()
     }
 
+    /// The open windows' ids, in no particular order.
+    pub fn windows(&self) -> impl Iterator<Item = u64> + '_ {
+        self.windows.keys().copied()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.windows.is_empty()
     }

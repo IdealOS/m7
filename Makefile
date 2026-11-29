@@ -1,5 +1,5 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: hosted mac mac-default-bus bench text-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms screenshot test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy pi-state pi-report sdk apps apps-check app-host protocol tools-check style-watch style-export
+.PHONY: hosted mac mac-default-bus bench text-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms screenshot gallery-shot test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy pi-state pi-report sdk apps apps-check app-host protocol tools-check style-watch style-export
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
@@ -42,6 +42,10 @@ spike-kms:         ## Spike A: wgpu -> KMS inside a QEMU VM (needs: brew install
 
 screenshot:        ## Render the demo offscreen to docs/screenshots/phase0.png
 	cargo run -p compositor -- --screenshot docs/screenshots/phase0.png --windows 20 --size 1440x900 --scale 1
+
+gallery-shot:      ## The widget gallery's whole window to target/gallery.png, no desktop (THEME=dark, SCALE=1)
+	node tools/build-app.ts apps/gallery/
+	cargo run -q -p app-host --example app-shot -- apps/gallery/dist/app.js target/gallery.png --scale $(or $(SCALE),2) --theme $(or $(THEME),light)
 
 test:
 	cargo test --workspace

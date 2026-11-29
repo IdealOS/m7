@@ -562,6 +562,52 @@ impl Desktop {
         }
     }
 
+    /// Make window `window` tall enough that its scroll views show all their
+    /// content, so one picture shows the whole window (`app-shot` does this).
+    /// Only the outermost scroll views count; one whose height doesn't follow the
+    /// window's stays as it is. Returns the event telling the app its new size,
+    /// if it changed.
+    pub fn fit_window_to_content(&mut self, window: u64) -> Vec<Out> {
+        let mut reply = None;
+        let mut before = f32::INFINITY;
+        loop {
+            self.relayout();
+            let Some(content) = self.apps.content_of(window) else { break };
+            let hidden = self.outer_scrolls(content).into_iter().filter_map(|id| {
+                let shown = self.scene.layout_rect(id)?.h;
+                Some(self.scene.scroll_content(id)?.1 - shown)
+            });
+            let extra = hidden.fold(0.0, f32::max).ceil();
+            // Done, or growing the window didn't show more (the view has a set height).
+            if extra < 1.0 || extra >= before {
+                break;
+            }
+            before = extra;
+            let Some((w, h)) = self.apps.size_of(window) else { break };
+            match self.apps.resize(&mut self.scene, window, w, h + extra as u32) {
+                Some(r) => reply = Some(r),
+                None => break,
+            }
+        }
+        self.send(reply);
+        self.drain()
+    }
+
+    /// The scroll views under `id` that aren't inside another scroll view.
+    fn outer_scrolls(&self, id: NodeId) -> Vec<NodeId> {
+        let mut found = Vec::new();
+        let mut stack = vec![id];
+        while let Some(n) = stack.pop() {
+            let Some(node) = self.scene.node(n) else { continue };
+            if node.kind == NodeKind::Scroll && n != id {
+                found.push(n);
+            } else {
+                stack.extend(&node.children);
+            }
+        }
+        found
+    }
+
     /// The scene, laid out, as a draw list, with images' pixels attached.
     pub fn draw_list(&mut self) -> crate::scene::DrawList {
         self.mark_active();
@@ -3956,6 +4002,43 @@ mod tests {
         assert_eq!(d.focus, Some(order[5]), "Shift+Tab goes back");
         assert_eq!(events(&key(&mut d, Key::Enter)), [(8, "click".into(), Value::Null)]);
         assert_eq!(prop(&d, order[5], "_focus"), true);
+    }
+
+    #[test]
+    fn a_window_grows_to_show_all_of_its_scroll_view_and_the_app_hears_the_size() {
+        let mut d = desk();
+        let mut ops = vec![
+            json!({"op": "create", "id": 2, "type": "vstack", "props": {"padding": 8, "gap": 8}}),
+            json!({"op": "insert", "parent": 1, "child": 2, "index": 0}),
+            json!({"op": "create", "id": 3, "type": "label", "props": {"text": "Above"}}),
+            json!({"op": "insert", "parent": 2, "child": 3, "index": 0}),
+            json!({"op": "create", "id": 4, "type": "scroll", "props": {"grow": 1}}),
+            json!({"op": "insert", "parent": 2, "child": 4, "index": 1}),
+            // A scroll view with a set height inside: growing can't show its rows.
+            json!({"op": "create", "id": 5, "type": "scroll", "props": {"height": 40}}),
+            json!({"op": "insert", "parent": 4, "child": 5, "index": 0}),
+        ];
+        for i in 0..40u64 {
+            let parent = if i < 5 { 5 } else { 4 };
+            ops.push(
+                json!({"op": "create", "id": 10 + i, "type": "label", "props": {"text": format!("Row {i}")}}),
+            );
+            ops.push(json!({"op": "insert", "parent": parent, "child": 10 + i, "index": i + 1}));
+        }
+        let w = open(&mut d, 7, Value::Array(ops));
+        let outer = global(&d, w, 4);
+        d.relayout();
+        let content = d.scene.scroll_content(outer).unwrap().1;
+        assert!(content > d.scene.layout_rect(outer).unwrap().h, "it scrolls to start with");
+
+        let out = d.fit_window_to_content(w);
+        let (_, h) = d.apps.size_of(w).unwrap();
+        assert!(h > 300, "taller: {h}");
+        assert!(d.scene.layout_rect(outer).unwrap().h >= content, "the whole scroll view shows");
+        let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+        let event: WindowEvent = serde_json::from_value(data.clone()).unwrap();
+        assert_eq!(event, WindowEvent::Resized { width: 400, height: h });
+        assert!(d.fit_window_to_content(w).is_empty(), "already fits: no change, no event");
     }
 
     #[test]
