@@ -60,6 +60,7 @@ and `make mac` are both at 2x on a Retina screen.
 make mac                        # Music and the widget gallery
 make mac APPS="music notes"     # ...or the apps you name (folders in apps/)
 rm -rf target/hosted            # start again from an empty database
+make mac-default-bus            # on the bus make bus and make db serve: your own library plays
 ```
 
 It builds what it needs, then runs its own `busd`, `dbd` and `audiod` on a
@@ -69,6 +70,12 @@ running on the default bus aren't touched. A fresh database gets 25 pretend
 songs (`tools/seed-music.ts`) with no real audio, so Music's lists, tables and
 playlists work but playing a song fails. Ctrl-C stops everything; logs are in
 `target/hosted`.
+
+To play real music, `make mac-default-bus` (`tools/run-hosted --default-bus`)
+joins the default bus instead, with your own database: songs imported with
+`osctl import` play through the Mac's speakers. It starts only what isn't on
+that bus already (audiod if `make audio` isn't running, then the compositor and
+the apps), and stops only those.
 
 QEMU (`make qemu`) and the Pi draw at 1x: the KMS backend has no UI scale yet,
 so the QEMU window shows its 1280x800 screen scaled up, softly, on a Retina
