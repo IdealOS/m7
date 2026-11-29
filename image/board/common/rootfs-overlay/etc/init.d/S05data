@@ -5,7 +5,11 @@
 case "$1" in
 start)
 	dev=$(findfs LABEL=data) || { echo "S05data: no partition labelled data"; exit 1; }
+	# The image's data partition is a fixed size: stretch it to fill the card (once),
+	# then its file system once mounted.
+	/usr/libexec/idealos/grow-data partition "$dev"
 	mount -t ext4 -o rw,noatime "$dev" /data
+	/usr/libexec/idealos/grow-data filesystem "$dev"
 	# The clock starts at 1970 on a Pi (no battery): move it to the last time known
 	# before anything stamps files with it. ntpd (in session.conf) corrects it.
 	/usr/libexec/idealos/clock restore

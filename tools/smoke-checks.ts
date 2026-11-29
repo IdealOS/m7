@@ -104,6 +104,9 @@ export const GUEST_SCRIPT = [
   `echo SMOKE web-open $(timeout 30 osctl bus stream web open '{"url":"about:blank"}' 2>&1 | grep -c '"event":"opened"')`,
   "grep -q '^nameserver' /etc/resolv.conf && echo SMOKE resolv ok",
   "[ -s /etc/ssl/certs/ca-certificates.crt ] && echo SMOKE ca-certs ok",
+  // The data partition (1 GiB in the QEMU image) grew to fill the disk, which the
+  // harness made 1 GiB bigger, and its file system with it.
+  "echo SMOKE data-grown $(df -m /data | awk 'NR == 2 { print ($2 > 1500) }')",
   // Network time: ntpd runs under session, and the clock script saves the time to
   // /data for the next boot (never earlier than the image was built).
   "pidof ntpd >/dev/null && echo SMOKE ntpd ok",
@@ -233,6 +236,7 @@ export function evaluate(log: string): Check[] {
     fact("web-open", "1", "browser-host opened a page"),
     fact("resolv", "ok", "/etc/resolv.conf names a name server"),
     fact("ca-certs", "ok", "the CA certificates are installed"),
+    fact("data-grown", "1", "the data partition and its file system grew to fill the disk"),
     fact("ntpd", "ok", "ntpd is running, to set the clock"),
     fact("clock-saved", "ok", "the time is saved to /data for the next boot"),
     fact("session-log", "ok", "session kept the services' output in /data/log/session.log, stamped"),

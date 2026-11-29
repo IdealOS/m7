@@ -71,6 +71,7 @@ const GOOD = [
   "SMOKE web-open 1",
   "SMOKE resolv ok",
   "SMOKE ca-certs ok",
+  "SMOKE data-grown 1",
   "SMOKE ntpd ok",
   "SMOKE clock-saved ok",
   "SMOKE session-log ok",

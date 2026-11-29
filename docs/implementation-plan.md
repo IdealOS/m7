@@ -524,7 +524,7 @@ At 3440x1440 the Pi 4 moves a window at about 35 fps (a drag's cost, mostly the 
 
 ### Grow /data to fill the card
 
-- [ ] **On first boot, grow the data partition to fill the SD card.** `/data` is a fixed 2 GB in the image today, whatever the card's size, so a music or photo library soon fills it. `S05data` would grow the partition (it's the last one) and the ext4 filesystem on it once, at first boot, and record that it did. Needed before bulk imports from shares or USB; worth doing before M10 and M11.
+- [x] **On first boot, grow the data partition to fill the SD card.** `/data` is a fixed 2 GB in the image, whatever the card's size, so a music or photo library soon filled it. Done: `S05data` runs `usr/libexec/idealos/grow-data`, which stretches the data partition (the last one; it keeps its start) to the end of the disk with `sfdisk` when more than 32 MiB lies free after it (moving a GPT's backup table first), tells the kernel with `partx`, and once `/data` is mounted grows its ext4 file system online with `resize2fs`, noting the size it grew to so later boots do nothing. util-linux's basic set (sfdisk, partx) and resize2fs are in the images for it; util-linux's `dmesg`, `findfs` and `fdisk` now stand in for BusyBox's. Checked in QEMU on a disk 1 GiB bigger than the image (1 → 2 GiB, online); unit-tested against a fake sysfs (`tools/grow-data.test.ts`). Not yet on a Pi's card.
 
 ### HiDPI scaling
 

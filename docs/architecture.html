@@ -208,9 +208,9 @@ const MILESTONES = [
   { id: "M8", name: "Backup and restore", status: "built", phase: 2, text: "History compaction, backups to a USB drive and restoring them (onto a new device too), and the Backup page. Encrypted backups, a recovery boot and RAUC A/B updates moved to later work." },
   { id: "M9", name: "Text editor", status: "partial", phase: 2, text: "Built: the Editor app, with no Save (every keystroke is stored, with history), a document list with search and filters, find and replace, counts, a version history to scrub, restore and pin, a Markdown preview, and writing modes. Still to do: styled text while editing, syntax highlighting, and export." },
   { id: "M10", name: "Email", status: "planned", phase: 2, text: "maild syncs Gmail into Email, Thread and Label documents; a Mail app reads, archives, labels and sends." },
-  { id: "M11", name: "Music", status: "partial", phase: 2, text: "Built: audiod (ALSA directly, its own resampler and mixer, gapless, output choice and ReplayGain levelling), the Music app (browsing, playlists, ratings, smart playlists, Now Playing), the top bar's media control and the media keys, and music imported from shares. Still to do: importing from USB drives, and trying it on a Pi." },
+  { id: "M11", name: "Music", status: "partial", phase: 2, text: "Built: audiod (ALSA directly, its own resampler and mixer, gapless, output choice and ReplayGain levelling), the Music app (browsing, playlists, ratings, smart playlists, Now Playing), the top bar's media control and the media keys, and music imported from shares and USB drives. Still to do: trying it on a Pi." },
   { id: "M12", name: "Chat", status: "planned", phase: 2, text: "A chat service interface, a dummy service that replies, and a chat app built against the interface." },
-  { id: "M13", name: "Browser", status: "partial", phase: 2, text: "Built: browser-host runs Servo (Spike E) and draws pages on the GPU into surface nodes the compositor shows, with the pointer and keys sent back; the Web app; and the browser in the device images. Still to do: tabs, history and bookmarks, zero-copy frames on the Pi, a sandbox, and trying it on a Pi 4." },
+  { id: "M13", name: "Browser", status: "partial", phase: 2, text: "Built: browser-host runs Servo (Spike E) and draws pages on the GPU into surface nodes the compositor shows, with the pointer and keys sent back; the Web app; and the browser in the device images. Tried on a Pi 4 (V3D, GLES 3.1). Still to do: tabs, history and bookmarks, zero-copy frames on the Pi, and a sandbox." },
   { id: "M14", name: "DB shell", status: "partial", phase: 2, text: "Started: importd brings files in from USB drives and SMB shares (text, pictures, music) through a sandboxed reader, with the Files app. Still to do: export, the pipeline shell and the history viewer. Ends Phase 2." },
 ];
 
@@ -555,7 +555,7 @@ const N = [
   // ===== Inside: image =====
   { id: "i-parts", parent: "image", group: "Disk", name: "Partitions", sub: "genimage", status: "built", ms: ["M0"],
     summary: "Boot (FAT), root A, root B and data. Root is read-only, 1 GB a slot (the browser took it past 512 MB); data is ext4 and holds the database, saved networks, SSH host keys, caches and the log.",
-    gaps: ["Data is a fixed size whatever the card: growing it to fill the card is a later project"] },
+    points: ["On first boot, data grows to fill the card (grow-data: sfdisk, partx, then resize2fs online), keeping its start"] },
   { id: "i-boot", parent: "image", group: "Disk", name: "Boot sequence", sub: "inittab · S05data · start-session", status: "built", ms: ["M0", "M7"],
     summary: "BusyBox init runs S05data, which mounts /data, turns a wifi.txt preset into a NetworkManager profile and deletes it, and mounts the dev overlay. Then start-session runs session on the console." },
   { id: "i-dev", parent: "image", group: "Disk", name: "Dev image extras", sub: "dropbear · /opt/idealos", status: "built", ms: ["M0"],

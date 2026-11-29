@@ -11,7 +11,7 @@
 // The serial console is driven over a Unix socket and the display is captured
 // over QMP, so no window opens. Boots a scratch copy of the disk image.
 import { spawn, spawnSync } from "node:child_process";
-import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, statSync, truncateSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, createServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -74,6 +74,9 @@ const sshPort = await freePort();
 const work = mkdtempSync(join(tmpdir(), "iq-"));
 const disk = join(work, "disk.img");
 copyFileSync(join(OUT, "disk.img"), disk, constants.COPYFILE_FICLONE);
+// A disk 1 GiB bigger than the image, as an SD card bigger than the image is: the
+// data partition should grow to fill it on first boot (grow-data).
+truncateSync(disk, statSync(disk).size + 1024 ** 3);
 
 /** A 64 MB exFAT disk with no partition table, as a USB stick might be, for the
  * backup checks: made with macOS's own tools, no sudo needed. */

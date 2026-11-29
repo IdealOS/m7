@@ -1,0 +1,71 @@
+#!/bin/sh
+# Grow the data partition to fill the disk, and its file system to fill the
+# partition. The image's data partition is a fixed size (2 GB on a Pi) whatever
+# the card's size; S05data runs this at every boot, and it only does something the
+# first time, or after the image is written to a bigger card.
+#   grow-data partition DEV    before /data is mounted: if DEV is the disk's last
+#                              partition and more than 32 MiB lies free after it,
+#                              stretch it to the end of the disk (GPT or MBR)
+#   grow-data filesystem DEV   once /data is mounted: grow its ext4 file system to
+#                              fill the partition, online, unless that's been done
+#                              for this partition size (noted in /data/etc/grown)
+# Nothing is moved or shrunk: the partition keeps its start, and only grows.
+set -u
+SYS=${GROW_SYS:-/sys/class/block}
+NOTE=${GROW_NOTE:-/data/etc/grown}
+SLACK=65536 # sectors (32 MiB) free after the partition before it's worth growing
+
+# The sysfs value $2 of block device $1.
+value() { cat "$SYS/$1/$2" 2>/dev/null; }
+
+partition() {
+	part=$(basename "$1")
+	[ -f "$SYS/$part/partition" ] || { echo "grow-data: $1 isn't a partition"; return 0; }
+	n=$(value "$part" partition)
+	disk=$(basename "$(dirname "$(readlink -f "$SYS/$part")")")
+	start=$(value "$part" start)
+	size=$(value "$part" size)
+	total=$(value "$disk" size)
+	case "$n$start$size$total" in '' | *[!0-9]*) echo "grow-data: can't read $1's place on $disk"; return 0 ;; esac
+	end=$((start + size))
+	# Only the last partition can grow without moving anything.
+	for other in "$SYS/$disk/$disk"*; do
+		o=$(basename "$other")
+		[ "$o" = "$part" ] && continue
+		s=$(value "$o" start) || continue
+		[ -n "$s" ] && [ "$s" -gt "$start" ] && { echo "grow-data: $part isn't the last partition on $disk"; return 0; }
+	done
+	[ $((total - end)) -gt "$SLACK" ] || return 0
+	echo "grow-data: growing $part from $((size / 2048)) MB to fill $disk ($((total / 2048)) MB)"
+	# A GPT keeps a backup copy at the end of the disk: move it to the new end first.
+	if [ "$(blkid -p -o value -s PTTYPE "/dev/$disk" 2>/dev/null)" = gpt ]; then
+		sfdisk --no-reread --no-tell-kernel --relocate gpt-bak-std "/dev/$disk" >/dev/null ||
+			{ echo "grow-data: couldn't move the GPT backup on $disk"; return 0; }
+	fi
+	# "," keeps the start; "+" takes all the space after it.
+	echo ", +" | sfdisk --no-reread --no-tell-kernel -N "$n" "/dev/$disk" >/dev/null ||
+		{ echo "grow-data: sfdisk couldn't grow $part"; return 0; }
+	partx -u --nr "$n" "/dev/$disk" || echo "grow-data: the kernel still sees the old size of $part until a reboot"
+	echo "grow-data: $part is now $(($(value "$part" size) / 2048)) MB"
+}
+
+filesystem() {
+	part=$(basename "$1")
+	size=$(value "$part" size)
+	[ -n "$size" ] || return 0
+	[ "$(cat "$NOTE" 2>/dev/null)" = "$size" ] && return 0
+	if resize2fs "$1"; then
+		mkdir -p "$(dirname "$NOTE")" && echo "$size" >"$NOTE"
+	else
+		echo "grow-data: resize2fs couldn't grow $1's file system"
+	fi
+}
+
+case "${1:-}" in
+partition) partition "${2:?grow-data partition DEV}" ;;
+filesystem) filesystem "${2:?grow-data filesystem DEV}" ;;
+*)
+	echo "usage: grow-data partition|filesystem DEV"
+	exit 2
+	;;
+esac
