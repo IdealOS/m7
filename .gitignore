@@ -1,4 +1,7 @@
 /target
+# browser-host and the spikes build outside the workspace, each into its own
+/crates/browser-host/target/
+/spikes/*/target/
 node_modules/
 /image/output/
 *.img

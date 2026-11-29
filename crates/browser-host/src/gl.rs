@@ -6,13 +6,12 @@
  * rendering_context.rs, servo-paint-api 0.8.0), so this file alone stays under
  * the MPL; the rest of browser-host is MIT or Apache-2.0. */
 
-//! A rendering context on the GPU, for drawing pages with no window.
+//! A rendering context on the GPU, for drawing pages with no window: the Mac's
+//! (Linux uses egl.rs).
 //!
-//! Servo's own offscreen context, `SoftwareRenderingContext`, asks Mesa for its
-//! CPU renderer (it sets `LIBGL_ALWAYS_SOFTWARE`), which the Pi image doesn't
-//! have and wouldn't want: the Pi 4's GPU (V3D) does GLES 3.1. This is the same
-//! context on the GPU when there is one, through Mesa's surfaceless EGL (a render
-//! node, no display), falling back to the CPU renderer (QEMU without virgl, say).
+//! Servo's own offscreen context, `SoftwareRenderingContext`, asks for a CPU
+//! renderer. This is the same context on the GPU, falling back to the CPU if the
+//! GPU won't make one.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -23,19 +22,9 @@ use euclid::default::Size2D;
 use gleam::gl::{self, Gl};
 use servo::{DeviceIntRect, RenderingContext, RgbaImage};
 use surfman::chains::{PreserveBuffer, SwapChain};
-// On Linux, surfman's surfaceless-Mesa backend: EGL on a render node, with no
-// display. (Its default there is Wayland, which loads libwayland-client at run
-// time and panics without it; the image has no Wayland.) Elsewhere, the default.
-#[cfg(target_os = "linux")]
-use surfman::mesa_surfaceless::{
-    connection::Connection,
-    context::Context,
-    device::{Adapter, Device},
-};
-#[cfg(not(target_os = "linux"))]
-use surfman::{Adapter, Connection, Context, Device};
 use surfman::{
-    ContextAttributeFlags, ContextAttributes, Error, GLApi, GLVersion, SurfaceAccess, SurfaceType,
+    Adapter, Connection, Context, ContextAttributeFlags, ContextAttributes, Device, Error, GLApi, GLVersion,
+    SurfaceAccess, SurfaceType,
 };
 
 pub struct GpuContext {
@@ -148,17 +137,7 @@ impl RenderingContext for GpuContext {
     }
 
     fn read_to_image(&self, rect: DeviceIntRect) -> Option<RgbaImage> {
-        self.gleam.bind_framebuffer(gl::FRAMEBUFFER, self.framebuffer());
-        self.gleam.bind_vertex_array(0);
-        let (w, h) = (rect.width(), rect.height());
-        let mut pixels = self.gleam.read_pixels(rect.min.x, rect.min.y, w, h, gl::RGBA, gl::UNSIGNED_BYTE);
-        // GL's rows go bottom up.
-        let (stride, h) = (w as usize * 4, h as usize);
-        for y in 0..h / 2 {
-            let (top, bottom) = pixels.split_at_mut((h - y - 1) * stride);
-            top[y * stride..(y + 1) * stride].swap_with_slice(&mut bottom[..stride]);
-        }
-        RgbaImage::from_raw(w as u32, h as u32, pixels)
+        crate::readback::read(&*self.gleam, self.framebuffer(), rect)
     }
 
     fn size(&self) -> PhysicalSize<u32> {
@@ -193,10 +172,7 @@ impl RenderingContext for GpuContext {
         self.glow.clone()
     }
 
-    /// For WebGL, which makes its own contexts on the same device. Servo wants
-    /// surfman's default connection type, which on Linux isn't the surfaceless
-    /// one this context uses: so no WebGL there yet.
-    #[cfg(not(target_os = "linux"))]
+    /// For WebGL, which makes its own contexts on the same device.
     fn connection(&self) -> Option<Connection> {
         Some(self.device.borrow().connection())
     }
