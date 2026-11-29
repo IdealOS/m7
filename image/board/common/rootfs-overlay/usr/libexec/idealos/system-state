@@ -14,7 +14,7 @@ section System
 printf 'board:   %s\n' "$(tr -d '\0' </proc/device-tree/model 2>/dev/null || uname -m)"
 printf 'kernel:  %s\n' "$(uname -r)"
 printf 'up:      %s\n' "$(uptime | sed 's/^ *//')"
-printf 'clock:   %s (wrong until something sets it: no network time yet)\n' "$(date -u '+%Y-%m-%d %H:%M UTC')"
+printf 'clock:   %s (%s)\n' "$(date -u '+%Y-%m-%d %H:%M UTC')" "$(grep -q 'ntpd: setting time' /data/log/session.log 2>/dev/null && echo 'set by ntpd' || echo 'not set by ntpd yet: the last time saved, or the build time')"
 [ -e /etc/idealos/dev-image ] && echo 'image:   dev (SSH, writable /opt/idealos overlay)'
 
 section 'Power and heat'

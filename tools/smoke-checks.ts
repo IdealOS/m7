@@ -113,9 +113,9 @@ export const GUEST_SCRIPT = [
   `echo SMOKE web-open $(timeout 30 osctl bus stream web open '{"url":"about:blank"}' 2>&1 | grep -c '"event":"opened"')`,
   "grep -q '^nameserver' /etc/resolv.conf && echo SMOKE resolv ok",
   "[ -s /etc/ssl/certs/ca-certificates.crt ] && echo SMOKE ca-certs ok",
-  // The data partition (1 GiB in the QEMU image) grew to fill the disk, which the
+  // The data partition (256 MiB in the QEMU image) grew to fill the disk, which the
   // harness made 1 GiB bigger, and its file system with it.
-  "echo SMOKE data-grown $(df -m /data | awk 'NR == 2 { print ($2 > 1500) }')",
+  "echo SMOKE data-grown $(df -m /data | awk 'NR == 2 { print ($2 > 1000) }')",
   // Network time: ntpd runs under session, and the clock script saves the time to
   // /data for the next boot (never earlier than the image was built).
   "pidof ntpd >/dev/null && echo SMOKE ntpd ok",

@@ -24,9 +24,9 @@ reports say which build they came from.
 
 ## First install
 
-The raw `sdcard.img` is about 4.4 GB (the data partition then grows to fill the card on first boot), but most of it is the empty 2 GiB data
-partition and a second copy of the 1 GiB root, so it compresses to a few hundred
-MB. Testers flash it with Raspberry Pi Imager or balenaEtcher. Pi Imager can also
+The raw `sdcard.img` is about 2.3 GB: two 1 GiB root slots (about 310 MB used in
+each), a 64 MiB boot partition and a 256 MiB data partition, which grows to fill
+the card on first boot. Most of it is empty, so it compresses to about 200 MB. Testers flash it with Raspberry Pi Imager or balenaEtcher. Pi Imager can also
 read a custom OS list from a JSON URL, which could later list idealos in its menu.
 
 ## Updates
