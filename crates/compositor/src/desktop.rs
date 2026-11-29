@@ -2830,9 +2830,26 @@ impl Desktop {
                         _ => p.app.clone(),
                     };
                     let screen = self.seat.bounds();
-                    // One line per window; tools/smoke-checks.ts counts them.
-                    log::info!("apps: opened a window for {from:?}: {:?}", p.title);
+                    let who = format!("{from:?}");
                     let reply = self.apps.open(&mut self.scene, from, id, &p, screen);
+                    // One line per window, with where it opened: tools/smoke-checks.ts
+                    // counts them and drags one by its title bar.
+                    let placed = match &reply.event {
+                        protocol::WindowEvent::Opened { window, .. } => self.apps.frame_of(*window),
+                        _ => None,
+                    }
+                    .and_then(|f| Some((f, self.scene.local_rect(f)?)));
+                    match placed {
+                        Some((f, r)) => log::info!(
+                            "apps: opened a window for {who}: {:?} as window {f} at ({}, {}), {}x{}",
+                            p.title,
+                            r.x,
+                            r.y,
+                            r.w,
+                            r.h
+                        ),
+                        None => log::info!("apps: opened a window for {who}: {:?}", p.title),
+                    }
                     // A new window rises into place.
                     if let protocol::WindowEvent::Opened { window, .. } = &reply.event
                         && let Some(frame) = self.apps.frame_of(*window)

@@ -295,6 +295,15 @@ fn build(
                     cs.flex_grow = 1.0;
                 }
                 cs.flex_shrink = 1.0;
+                // A pane keeps to its share even when what's in it is wider: a
+                // wide heading runs off its edge, and a table in it scrolls
+                // sideways, rather than the pane pushing past the window.
+                let vertical = node.props.get("vertical").and_then(Value::as_bool) == Some(true);
+                if vertical {
+                    cs.min_size.height = length(0.0);
+                } else {
+                    cs.min_size.width = length(0.0);
+                }
                 tree.set_style(child, cs).expect("built");
             } else if let Some(cross) = cross_axis(node.kind) {
                 // "fill" across a stack (a column's width, a row's height) stretches
@@ -811,6 +820,51 @@ mod tests {
 
     fn rect(scene: &Scene, id: NodeId) -> Rect {
         scene.layout_rect(id).unwrap_or_else(|| panic!("node {id} wasn't laid out"))
+    }
+
+    #[test]
+    fn a_split_pane_keeps_to_its_share_when_its_content_is_wider() {
+        // As Music's album page has it: a heading too wide for the pane, and a
+        // table that should scroll sideways inside it instead.
+        let s = laid_out(json!([
+            {"op": "create", "id": 1, "type": "group", "props": {"w": 600, "h": 400}},
+            {"op": "create", "id": 2, "type": "split", "props": {"ratio": 0.6}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {}},
+            {"op": "create", "id": 4, "type": "vstack", "props": {"grow": 1}},
+            {"op": "create", "id": 5, "type": "hstack", "props": {}},
+            {"op": "create", "id": 6, "type": "button", "props": {"label": "A button far too wide for the pane it sits in"}},
+            {"op": "create", "id": 7, "type": "vlist", "props": {"count": 3, "row_height": 20}},
+            {"op": "insert", "parent": 0, "child": 1, "index": 0},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 2, "child": 4, "index": 1},
+            {"op": "insert", "parent": 4, "child": 5, "index": 0},
+            {"op": "insert", "parent": 5, "child": 6, "index": 0},
+            {"op": "insert", "parent": 4, "child": 7, "index": 1}
+        ]));
+        let (pane, button, list) = (rect(&s, 4), rect(&s, 6), rect(&s, 7));
+        assert_eq!(pane.x + pane.w, 600.0, "the second pane ends at the split's edge");
+        assert!(button.w > pane.w, "the button keeps its width, running off the pane");
+        assert_eq!(list.w, pane.w, "the list takes the pane's width, not the button's");
+        // ...and the pane clips it, so it doesn't draw over its neighbour.
+        let s2 = laid_out(json!([
+            {"op": "create", "id": 1, "type": "group", "props": {"w": 600, "h": 400}},
+            {"op": "create", "id": 2, "type": "split", "props": {"ratio": 0.2}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {}},
+            {"op": "create", "id": 4, "type": "vstack", "props": {}},
+            {"op": "create", "id": 5, "type": "hstack", "props": {}},
+            {"op": "create", "id": 6, "type": "button", "props": {"label": "A button far too wide for the pane it sits in"}},
+            {"op": "insert", "parent": 0, "child": 1, "index": 0},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 2, "child": 4, "index": 1},
+            {"op": "insert", "parent": 3, "child": 5, "index": 0},
+            {"op": "insert", "parent": 5, "child": 6, "index": 0}
+        ]));
+        let first = rect(&s2, 3);
+        let (button, clip) = s2.screen_rects()[&6];
+        assert!(button.w > first.w, "{button:?} {first:?}");
+        assert_eq!(clip.x + clip.w, first.x + first.w, "clipped at the first pane's edge");
     }
 
     #[test]

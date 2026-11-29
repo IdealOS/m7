@@ -54,6 +54,9 @@ struct GpuImage {
 /// paragraphs that changed, and only those that show are laid out.
 struct CachedText {
     paras: Paragraphs,
+    /// A label's icon, drawn on its own (see [`crate::fonts::set_label`]): which
+    /// icon at what size, its buffer, and where it goes from the text's top left.
+    icon: Option<(char, f32, glyphon::Buffer, (f32, f32))>,
     /// How far below the text's top what shows starts (the part above its clip,
     /// as in a scrolled text area), where its buffer's rows start.
     from: f32,
@@ -480,23 +483,35 @@ impl Renderer {
                 self.shape(t);
             }
             text_count += layer.texts.len();
-            let areas = layer.texts.iter().map(|t| {
+            let areas = layer.texts.iter().flat_map(|t| {
                 let clip = phys(text_bounds(t), scale);
                 let cached = &self.texts[&(t.node, t.slot)];
-                TextArea {
+                let bounds = TextBounds {
+                    left: clip[0].floor() as i32,
+                    top: clip[1].floor() as i32,
+                    right: (clip[0] + clip[2]).ceil() as i32,
+                    bottom: (clip[1] + clip[3]).ceil() as i32,
+                };
+                let color = Color::rgba(t.color.0[0], t.color.0[1], t.color.0[2], t.color.0[3]);
+                let text = TextArea {
                     buffer: cached.paras.buffer(),
                     left: t.rect.x * scale,
                     top: (t.rect.y + cached.from) * scale,
                     scale,
-                    bounds: TextBounds {
-                        left: clip[0].floor() as i32,
-                        top: clip[1].floor() as i32,
-                        right: (clip[0] + clip[2]).ceil() as i32,
-                        bottom: (clip[1] + clip[3]).ceil() as i32,
-                    },
-                    default_color: Color::rgba(t.color.0[0], t.color.0[1], t.color.0[2], t.color.0[3]),
+                    bounds,
+                    default_color: color,
                     custom_glyphs: &[],
-                }
+                };
+                let icon = cached.icon.as_ref().map(|(_, _, buffer, (x, top))| TextArea {
+                    buffer,
+                    left: (t.rect.x + x) * scale,
+                    top: (t.rect.y + cached.from + top) * scale,
+                    scale,
+                    bounds,
+                    default_color: color,
+                    custom_glyphs: &[],
+                });
+                std::iter::once(text).chain(icon)
             });
             if let Err(e) = self.text_renderers[i].prepare(
                 device,
@@ -594,6 +609,7 @@ impl Renderer {
             } else {
                 Paragraphs::new(fonts, &t.text, &t.font, width, align)
             },
+            icon: None,
             from: 0.0,
             used: true,
         };
@@ -616,6 +632,16 @@ impl Renderer {
         let shown = text_bounds(t);
         cached.from = (shown.y - t.rect.y).max(0.0);
         cached.paras.show(fonts, cached.from, shown.h.max(0.0));
+        // The icon, drawn apart from the text where the text left room for it.
+        cached.icon = match (t.icon, cached.paras.icon_x(), cached.icon.take()) {
+            (Some(c), Some(at), Some((was, size, buffer, _))) if was == c && size == t.font.size => {
+                Some((c, size, buffer, at))
+            }
+            (Some(c), Some(at), _) => {
+                Some((c, t.font.size, crate::fonts::icon_buffer(fonts, c, t.font.size), at))
+            }
+            _ => None,
+        };
     }
 }
 

@@ -30,7 +30,9 @@ impl Default for Options {
         Options {
             width: 1440,
             height: 900,
-            windows: 20,
+            // The Phase 0 demo's pretend windows: only when asked for (make hosted,
+            // make bench), never on a device or with real apps.
+            windows: 0,
             continuous: false,
             card: None,
             render_height: RenderHeight::Native,

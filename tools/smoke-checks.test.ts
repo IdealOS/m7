@@ -81,8 +81,8 @@ const GOOD = [
   "SMOKE clock-saved ok",
   "SMOKE session-log ok",
   "SMOKE console-tty ok",
-  '[2026-11-21T10:00:05Z INFO  compositor::desktop] apps: opened a window for App { app: "org.idealos.counter", conn: 9 }: "Counter"',
-  '[2026-11-21T10:00:05Z INFO  compositor::desktop] apps: opened a window for App { app: "org.idealos.notes", conn: 10 }: "Notes"',
+  '[2026-11-21T10:00:05Z INFO  compositor::desktop] apps: opened a window for App { app: "org.idealos.counter", conn: 9 }: "Counter" as window 3001 at (40, 60), 320x240',
+  '[2026-11-21T10:00:05Z INFO  compositor::desktop] apps: opened a window for App { app: "org.idealos.notes", conn: 10 }: "Notes" as window 3011 at (380, 60), 400x300',
   "SMOKE end",
 ].join("\n");
 
@@ -233,8 +233,8 @@ const INPUT_LOG = [
   GOOD,
   `${INFO} input: added QEMU Virtio Keyboard (keyboard)`,
   `${INFO} input: added QEMU Virtio Tablet (pointer)`,
-  "[2026-11-21T10:00:02Z INFO  compositor::backend::kms::run] wm: dropped window 2900 at (894, 402)",
-  "[2026-11-21T10:00:02Z INFO  compositor::backend::kms::run] wm: raised window 1000 from the keyboard",
+  "[2026-11-21T10:00:06Z INFO  compositor::backend::kms::run] wm: dropped window 3001 at (140, 140)",
+  "[2026-11-21T10:00:06Z INFO  compositor::backend::kms::run] wm: raised window 3011 from the keyboard",
   "[2026-11-21T10:00:03Z INFO  compositor::bus] media: following audiod",
   "[2026-11-21T10:00:04Z INFO  compositor::desktop] media: PlayPause key: toggle",
   "[2026-11-21T10:00:04Z WARN  compositor::desktop] a compositor request failed: empty: nothing is queued",
@@ -245,42 +245,47 @@ test("the screen size comes from the compositor's mode line", () => {
   assert.equal(screenSize("no compositor here"), undefined);
 });
 
-test("the input plan grabs the top demo window's title bar", () => {
-  const plan = inputPlan(1280, 800);
-  // demo.rs: window 20 is column 1, row 9 -> (794, 322); dragged by (100, 80).
-  assert.deepEqual(plan.drop, { id: 2900, x: 894, y: 402 });
-  assert.equal(plan.raised, 1000);
-  // The first command moves to the grab point (944, 340) on the 0..32767 tablet axes.
+test("the input plan grabs the Counter window's title bar", () => {
+  const plan = inputPlan(1280, 800, GOOD);
+  assert.ok(plan);
+  // The Counter window opened at (40, 60); dragged by (100, 80). Alt+Tab then
+  // raises the Notes window, the bottom-most once Counter comes to the top.
+  assert.deepEqual(plan.drop, { id: 3001, x: 140, y: 140 });
+  assert.equal(plan.raised, 3011);
+  // The first command moves to the grab point (190, 78) on the 0..32767 tablet axes.
   const first = JSON.stringify(plan.drag[0]);
-  assert.match(first, /"axis":"x","value":24166/);
-  assert.match(first, /"axis":"y","value":13926/);
+  assert.match(first, /"axis":"x","value":4864/);
+  assert.match(first, /"axis":"y","value":3195/);
   // The drag ends with the button release; the keys are a separate phase.
   assert.match(JSON.stringify(plan.drag.at(-1)), /"btn".*"down":false/);
   assert.equal(JSON.stringify(plan.keys).match(/"qcode"/g)?.length, 4);
   assert.match(JSON.stringify(plan.media), /"data":"audioplay"/);
 });
 
-test("the input plan keeps windows on a small screen", () => {
-  // At 1024x600 the cascade is clamped to the screen edge, as demo.rs does.
-  assert.deepEqual(inputPlan(1024, 600).drop, { id: 2900, x: 744, y: 402 });
+test("there's no input plan until the Counter window opens", () => {
+  assert.equal(inputPlan(1280, 800, GOOD.replace(/.*org\.idealos\.counter.*\n/, "")), undefined);
+  // A narrow window is grabbed in the middle of its title bar.
+  const narrow = GOOD.replace("320x240", "200x150");
+  assert.deepEqual(inputPlan(1280, 800, narrow)?.drop, { id: 3001, x: 140, y: 140 });
+  assert.match(JSON.stringify(inputPlan(1280, 800, narrow)?.drag[0]), /"axis":"x","value":3584/);
 });
 
 test("a drag and Alt+Tab that both land pass", () => {
-  const failed = evaluateInput(INPUT_LOG, inputPlan(1280, 800)).filter((c) => !c.ok);
+  const failed = evaluateInput(INPUT_LOG, inputPlan(1280, 800, INPUT_LOG)).filter((c) => !c.ok);
   assert.deepEqual(failed, []);
 });
 
 test("a drop a pixel off still passes, a wrong window fails", () => {
-  const plan = inputPlan(1280, 800);
-  const offByOne = INPUT_LOG.replace("at (894, 402)", "at (895, 401)");
+  const plan = inputPlan(1280, 800, INPUT_LOG);
+  const offByOne = INPUT_LOG.replace("at (140, 140)", "at (141, 139)");
   assert.ok(evaluateInput(offByOne, plan).every((c) => c.ok));
-  const wrong = INPUT_LOG.replace("dropped window 2900", "dropped window 2800");
+  const wrong = INPUT_LOG.replace("dropped window 3001", "dropped window 3011");
   const failed = evaluateInput(wrong, plan).filter((c) => !c.ok).map((c) => c.name);
   assert.deepEqual(failed, ["title-bar drag moved the window"]);
 });
 
 test("no input devices and no input actions are each reported", () => {
-  const failed = evaluateInput(GOOD, inputPlan(1280, 800)).filter((c) => !c.ok).map((c) => c.name);
+  const failed = evaluateInput(GOOD, inputPlan(1280, 800, GOOD)).filter((c) => !c.ok).map((c) => c.name);
   assert.deepEqual(failed, [
     "keyboard found",
     "pointer found",
@@ -454,7 +459,7 @@ test("the recording must hold sound, not silence", () => {
 test("a Play/Pause key audiod never answered fails", () => {
   // Pressed before audiod was up: the bus, not audiod, says no.
   const log = INPUT_LOG.replace("empty: nothing is queued", "no_such_service: no service named audio");
-  const failed = evaluateInput(log, inputPlan(1280, 800)).filter((c) => !c.ok);
+  const failed = evaluateInput(log, inputPlan(1280, 800, log)).filter((c) => !c.ok);
   assert.deepEqual(failed.map((c) => [c.name, c.detail]), [["the Play/Pause key reached audiod", "no answer from audiod logged"]]);
 });
 

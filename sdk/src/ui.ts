@@ -504,6 +504,9 @@ export interface VirtualListProps extends Common {
    * too (Move up and Move down in a row's menu).
    */
   onReorder?: (from: number, to: number) => void;
+  /** With `onReorder`: whether rows can be dragged now (yes by default). A
+   * sorted playlist turns it off, since its rows aren't in their own order. */
+  reorderable?: Prop<boolean>;
 }
 
 /** One column of a `table`. */
@@ -587,7 +590,7 @@ function reordered(value: unknown, onReorder: (from: number, to: number) => void
  */
 export function virtualList(props: VirtualListProps, render: (index: number) => UiNode): UiNode {
   const w = win();
-  const { rowHeight, overscan = 3, onReorder, selected, onSelectionChange, onActivate, ...rest } = props;
+  const { rowHeight, overscan = 3, onReorder, reorderable = true, selected, onSelectionChange, onActivate, ...rest } = props;
   const { columns, onColumnsChange, onSort, ...others } = rest as Partial<TableProps>;
   type Row = { node: UiNode; dispose: () => void };
   const rows = new Map<number, Row>();
@@ -596,7 +599,7 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
   const list = node("vlist", {
     ...others,
     row_height: rowHeight,
-    ...(onReorder ? { reorder: true, onReorder: (value: unknown) => reordered(value, onReorder) } : {}),
+    ...(onReorder ? { reorder: reorderable, onReorder: (value: unknown) => reordered(value, onReorder) } : {}),
     // Selection events always come, so what the compositor shows is known.
     onSelectionChange: (value: unknown) => {
       const rows = fromRanges(value);

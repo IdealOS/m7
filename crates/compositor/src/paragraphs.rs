@@ -65,6 +65,14 @@ impl Paragraphs {
         Paragraphs { buffer, font: font.clone(), width, align, icon, truncate }
     }
 
+    /// Where a label's icon sits in what [`Paragraphs::show`] last showed: its
+    /// left edge, and the top of its row (both from the text's top left).
+    pub fn icon_x(&self) -> Option<(f32, f32)> {
+        self.icon?;
+        let run = self.buffer.layout_runs().next()?;
+        run.glyphs.iter().find(|g| g.start == 0).map(|g| (g.x, run.line_top))
+    }
+
     /// Whether these were made by [`Paragraphs::label`] with this icon and truncation.
     pub fn is_label(&self, icon: Option<char>, truncate: bool) -> bool {
         self.icon == icon && self.truncate == truncate

@@ -14,7 +14,8 @@ Targets: Raspberry Pi 4 (8 GB) and an aarch64 QEMU VM on Apple Silicon.
 
 ![Phase 0 compositor demo](docs/screenshots/phase0.png)
 
-The same compositor on the QEMU image, through its KMS backend:
+The same compositor on the QEMU image, through its KMS backend, with the Counter
+and Notes apps open (the smoke test takes it):
 [docs/screenshots/m1-kms-qemu.png](docs/screenshots/m1-kms-qemu.png). Apps in
 windows, with the widget set and the shell (M5):
 [docs/screenshots/m5-desktop.png](docs/screenshots/m5-desktop.png).

@@ -2,7 +2,7 @@
 .PHONY: hosted mac mac-default-bus bench text-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms screenshot test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy pi-state pi-report sdk apps apps-check app-host protocol tools-check style-watch style-export
 
 hosted:            ## Compositor demo in a window on this Mac
-	cargo run -p compositor
+	cargo run -p compositor -- --windows 20
 
 mac:               ## The desktop with apps (APPS="music gallery") in a window on this Mac, at its scale (2x on Retina), on a private bus
 	tools/run-hosted $(APPS)
@@ -11,7 +11,7 @@ mac-default-bus:   ## The same on the default bus (make bus and make db running)
 	tools/run-hosted --default-bus $(APPS)
 
 bench:             ## Redraw every frame and log frame times
-	cargo run --release -p compositor -- --continuous
+	cargo run --release -p compositor -- --continuous --windows 20
 
 bus:               ## Run the message bus broker here (osctl and services find it with no setup)
 	cargo run --release -p busd
@@ -41,7 +41,7 @@ spike-kms:         ## Spike A: wgpu -> KMS inside a QEMU VM (needs: brew install
 	tools/spike-kms
 
 screenshot:        ## Render the demo offscreen to docs/screenshots/phase0.png
-	cargo run -p compositor -- --screenshot docs/screenshots/phase0.png --size 1440x900 --scale 1
+	cargo run -p compositor -- --screenshot docs/screenshots/phase0.png --windows 20 --size 1440x900 --scale 1
 
 test:
 	cargo test --workspace

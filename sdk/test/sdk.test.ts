@@ -340,6 +340,17 @@ test("a virtual list with onReorder asks for dragging and hears where rows were 
   }[];
   assert.equal(list.props.reorder, true, "the compositor is told the rows drag");
   assert.equal(fixed.props.reorder, undefined, "a list without onReorder doesn't");
+  // A list can stop and start its rows dragging (a playlist while it's sorted).
+  const [canDrag, setCanDrag] = signal(true);
+  openWindow({ title: "Sorted" }, () => virtualList({ count: 3, rowHeight: 20, onReorder: () => {}, reorderable: canDrag }, (i) => label({ text: `${i}` })));
+  host.streams[1].part({ kind: "opened", window: 4, width: 300, height: 200 });
+  await tick();
+  // Node ids are each window's own, so look at the second window's commits.
+  const second = () => host.requests.filter((r) => r.method === "commit" && (r.params as { window: number }).window === 4).map((r) => (r.params as { ops: SceneOp[] }).ops);
+  const sorted = second().flat().find((op) => op.op === "create" && op.type === "vlist") as { id: number };
+  setCanDrag(false);
+  await tick();
+  assert.deepEqual(second().at(-1), [{ op: "set", id: sorted.id, props: { reorder: false } }]);
   host.streams[0].part({ kind: "event", node: list.id, event: "reorder", value: [3, 1] });
   assert.deepEqual(moves, [[3, 1]]);
   // A malformed event is dropped, not passed on.

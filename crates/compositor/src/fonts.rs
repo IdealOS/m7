@@ -48,6 +48,12 @@ pub const ICON_SCALE: f32 = 1.15;
 /// rich text: the icon in the icon font, a little bigger than the text and an
 /// en space before it. With `truncate`, the line ends in "…" where it doesn't
 /// fit the buffer's width. Text measured this way and drawn this way agree.
+///
+/// The icon here only holds its place, drawn clear: on the text's baseline it
+/// would sit too high, since Lucide's icons stand on the baseline while letters'
+/// middles are lower. The renderer draws it again on its own at the same x,
+/// centred in the line by the icon font's own metrics (see
+/// [`crate::paragraphs::Paragraphs::icon_x`]).
 pub fn set_label(
     buffer: &mut Buffer,
     db: &Database,
@@ -69,7 +75,8 @@ pub fn set_label(
     let glyph = icon.to_string();
     let icon_attrs = Attrs::new()
         .family(Family::Name(ICON_FAMILY))
-        .metrics(Metrics::new(font.size * ICON_SCALE, font.size * 1.3));
+        .metrics(Metrics::new(font.size * ICON_SCALE, font.size * 1.3))
+        .color(glyphon::Color::rgba(0, 0, 0, 0));
     let rest = if text.is_empty() { String::new() } else { format!(" {text}") };
     buffer.set_rich_text(
         [(glyph.as_str(), icon_attrs), (rest.as_str(), attrs.clone())],
@@ -77,6 +84,18 @@ pub fn set_label(
         Shaping::Advanced,
         align,
     );
+}
+
+/// A buffer holding just `icon`, as a label's icon is drawn: at `size` times
+/// [`ICON_SCALE`], in a line as tall as the label's.
+pub fn icon_buffer(fonts: &mut FontSystem, icon: char, size: f32) -> Buffer {
+    let mut buffer = Buffer::new(fonts, Metrics::new(size * ICON_SCALE, size * 1.3));
+    buffer.set_size(None, None);
+    let font = icon_font(size * ICON_SCALE);
+    let attrs = attrs(fonts.db(), &font);
+    buffer.set_text(&icon.to_string(), &attrs, Shaping::Advanced, None);
+    buffer.shape_until_scroll(fonts, false);
+    buffer
 }
 
 /// The font an icon is drawn in at `size`.

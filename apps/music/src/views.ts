@@ -27,7 +27,7 @@ import {
 } from "@idealos/sdk";
 import { clock, totals } from "./clock.ts";
 import type { Collection } from "./collection.ts";
-import { coverColor, initials, queueFrom, sortTracks, type Album, type Shelf, type Track } from "./library.ts";
+import { coverColor, initials, queueFrom, sortBy, type Album, type Shelf, type Track } from "./library.ts";
 import type { Player } from "./player.ts";
 import { RATING_OPTIONS, ratingFrom, stars, storedMove, type Playlist } from "./playlists.ts";
 
@@ -134,7 +134,7 @@ export function albumGrid(albums: () => Album[], cols: number, open: (a: Album) 
 
 /** The columns a song table can show, by key. */
 const COLUMNS: Record<string, Column> = {
-  now: { key: "now", title: "", width: 40, align: "right" },
+  order: { key: "order", title: "", width: 44, align: "right" },
   title: { key: "title", title: "Title", width: 180, grow: 1, sortable: true },
   artist: { key: "artist", title: "Artist", width: 170, sortable: true },
   album: { key: "album", title: "Album", width: 180, sortable: true },
@@ -148,43 +148,56 @@ const COLUMNS: Record<string, Column> = {
 const [widths, setWidths] = signal<Record<string, number>>({});
 
 interface TableOptions {
-  /** The first column shows each track's number (an album's tracks). */
+  /** The first column, #, shows each track's number on its album. */
   number?: boolean;
   /** An artist column, showing this for a track. */
   artist?: (t: Track) => string | undefined;
   /** An album column. */
   album?: boolean;
-  /** Clicking a column's title sorts by it (songs); otherwise the order stays (an album, a playlist). */
-  sortable?: boolean;
-  /** More actions for row `i`'s ⋯ menu. */
-  actions?: (i: number) => RowAction[];
-  /** Rows can be dragged to new places (a playlist's). */
+  /** More actions for the ⋯ menu of the row that's `at` in `tracks`;
+   * `sorted` says the table isn't in that order now. */
+  actions?: (at: number, sorted: boolean) => RowAction[];
+  /** Rows can be dragged to new places, while the table is in its own order
+   * (a playlist's); the first column, #, shows each one's place. */
   onReorder?: (from: number, to: number) => void;
+}
+
+/** A row of a song table: a track, and where it is in the table's own order. */
+interface Row {
+  t: Track;
+  at: number;
 }
 
 /**
  * Tracks in a table: click to select (Shift and Command for more), double-click
- * or Enter to play from there, sort by a column's title, drag a column's edge to
- * resize it. A row's ⋯ menu acts on the selection if the row is in it, or else
- * on the row.
+ * or Enter to play from there, click a column's title to sort by it (# puts
+ * the table back in its own order), drag a column's edge to resize it; columns
+ * wider than the table scroll sideways. A row's ⋯ menu acts on the selection
+ * if the row is in it, or else on the row.
  */
 function trackTable(p: Player, c: Collection, tracks: () => Track[], opts: TableOptions): UiNode {
   const [sort, setSort] = signal<Sort | undefined>(undefined);
   const [selected, setSelected] = signal<number[]>([]);
+  const rows = memo(() => tracks().map((t, at): Row => ({ t, at })));
   const shown = memo(() => {
     const s = sort();
-    return s ? sortTracks(tracks(), s.key, s.dir) : tracks();
+    return s ? sortBy(rows(), (r) => r.t, s.key, s.dir) : rows();
   });
-  const ids = () => shown().map((t) => t.id);
-  const keys = ["now", "title", ...(opts.artist ? ["artist"] : []), ...(opts.album ? ["album"] : []), "rating", "time", "more"];
+  const ids = () => shown().map((r) => r.t.id);
+  // The table's own order has a column of its own when it means something.
+  const numbered = opts.number || opts.onReorder !== undefined;
+  const keys = ["order", "title", ...(opts.artist ? ["artist"] : []), ...(opts.album ? ["album"] : []), "rating", "time", "more"];
   const columns = () =>
-    keys.map((k) => ({ ...COLUMNS[k], width: widths()[k] ?? COLUMNS[k].width, sortable: opts.sortable && COLUMNS[k].sortable }));
+    keys.map((k) => {
+      const col = k === "order" && numbered ? { ...COLUMNS.order, title: "#", sortable: true } : COLUMNS[k];
+      return { ...col, width: widths()[k] ?? col.width };
+    });
   const play = (i: number) => {
     const q = queueFrom(ids(), i, MAX_QUEUE);
     p.play(q.tracks, q.start);
   };
   const targets = (i: number) =>
-    (selected().includes(i) ? selected() : [i]).map((j) => shown()[j]?.id).filter((id): id is string => id !== undefined);
+    (selected().includes(i) ? selected() : [i]).map((j) => shown()[j]?.t.id).filter((id): id is string => id !== undefined);
   return table(
     {
       count: () => shown().length,
@@ -197,42 +210,58 @@ function trackTable(p: Player, c: Collection, tracks: () => Track[], opts: Table
       onSelectionChange: setSelected,
       onActivate: play,
       // Rows change places when sorted, so what was selected isn't any more.
-      onSort: (key) => batch(() => {
-        setSort((s) => nextSort(s, key));
-        setSelected([]);
-      }),
+      onSort: (key) =>
+        batch(() => {
+          setSort((s) => nextSort(s, key));
+          setSelected([]);
+        }),
       onColumnsChange: (w) => setWidths((old) => ({ ...old, ...w })),
       onReorder: opts.onReorder,
+      // Dragging a row moves it in the table's own order, so only in that order.
+      reorderable: () => sort() === undefined || (sort()?.key === "order" && sort()?.dir === "asc"),
     },
     (i) => {
-      const t = () => shown()[i];
+      const row = () => shown()[i];
+      const t = () => row()?.t;
       const current = () => isCurrent(p, t()?.id);
+      const sorted = () => sort() !== undefined && !(sort()?.key === "order" && sort()?.dir === "asc");
+      const number = () => {
+        const r = row();
+        if (!r) return "";
+        if (opts.number) return String(r.t.trackNumber ?? "");
+        return opts.onReorder ? String(r.at + 1) : "";
+      };
       const cells: Record<string, () => UiNode> = {
-        now: () =>
+        order: () =>
           hstack(
             { justify: "end", align: "center" },
             icon({ name: () => (p.status()?.state === "playing" ? "volume-2" : "pause"), color: "$accent", hidden: () => !current() }),
-            label({ text: () => (opts.number ? String(t()?.trackNumber ?? "") : ""), color: "$muted", size: 13, hidden: current }),
+            label({ text: number, color: "$muted", size: 13, hidden: current }),
           ),
         title: () => label({ text: () => t()?.title ?? "", truncate: true, class: () => (current() ? "current" : "") }),
         artist: () => label({ text: () => (opts.artist && t() ? (opts.artist(t()!) ?? "") : ""), color: "$muted", size: 13, truncate: true }),
         album: () => label({ text: () => t()?.album ?? "", color: "$muted", size: 13, truncate: true }),
         rating: () => ratingMenu(c, t),
         time: () => label({ text: () => clock(t()?.duration), color: "$muted", size: 13, align: "right" }),
-        more: () =>
-          menu({
+        more: () => {
+          const actions = () => {
+            const r = row();
+            return r && opts.actions ? opts.actions(r.at, sorted()) : [];
+          };
+          return menu({
             icon: "ellipsis",
             class: "flat",
             h: 26,
-            options: () => [...(opts.actions?.(i) ?? []).map(([name]) => name), PLAY_NEXT, ADD, ...addable(c).map((pl) => addTo(pl.name))],
+            options: () => [...actions().map(([name]) => name), PLAY_NEXT, ADD, ...addable(c).map((pl) => addTo(pl.name))],
             onChoose: (o) => {
-              const action = opts.actions?.(i).find(([name]) => name === o);
+              const action = actions().find(([name]) => name === o);
               if (action) return action[1]();
               const chosen = targets(i);
               if (chosen.length === 0 || addToChosen(c, o, chosen)) return;
               p.enqueue(chosen, o === PLAY_NEXT);
             },
-          }),
+          });
+        },
       };
       return hstack({ align: "center", hidden: () => t() === undefined }, ...keys.map((k) => cells[k]()));
     },
@@ -290,7 +319,7 @@ export function albumPage(p: Player, c: Collection, album: () => Album | undefin
 
 /** Every song, as a list made as it scrolls into view. */
 export function songList(p: Player, c: Collection, songs: () => Track[]): UiNode {
-  return trackTable(p, c, songs, { artist: (t) => t.artist, album: true, sortable: true });
+  return trackTable(p, c, songs, { artist: (t) => t.artist, album: true });
 }
 
 /** A playlist's heading: its name, what it holds, and what can be done with it. */
@@ -357,15 +386,16 @@ export function playlistPage(
       artist: (t) => t.artist,
       album: true,
       onReorder: moveRow,
-      actions: (i) => {
+      actions: (i, sorted) => {
         const remove = () => {
           const pl = list();
           const e = entries()[i];
           if (pl && e) c.removeAt(pl, e.at);
         };
+        // Moving up and down is in the playlist's own order, so not while sorted.
         const actions: RowAction[] = [];
-        if (i > 0) actions.push([MOVE_UP, () => moveRow(i, i - 1)]);
-        if (i < entries().length - 1) actions.push([MOVE_DOWN, () => moveRow(i, i + 1)]);
+        if (!sorted && i > 0) actions.push([MOVE_UP, () => moveRow(i, i - 1)]);
+        if (!sorted && i < entries().length - 1) actions.push([MOVE_DOWN, () => moveRow(i, i + 1)]);
         actions.push([REMOVE, remove]);
         return actions;
       },
@@ -389,7 +419,7 @@ export function smartPage(
   return vstack(
     { grow: 1, gap: 12 },
     playlistHeading(p, list, ids, about, edit, remove),
-    trackTable(p, c, tracks, { artist: (t) => t.artist, album: true, sortable: true }),
+    trackTable(p, c, tracks, { artist: (t) => t.artist, album: true }),
   );
 }
 

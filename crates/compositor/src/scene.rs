@@ -913,8 +913,13 @@ impl Scene {
         }
         let rect = Rect { x: parent.x + local.x, y: parent.y + local.y, ..local };
         visit(id, node, rect, clip);
-        // Groups with `clip: true` clip their children; scrolling views always do.
+        // Groups with `clip: true` clip their children; scrolling views always do,
+        // and so do a split view's panes, which keep to their share even when
+        // what's in them is wider (see layout).
+        let in_split =
+            node.parent.and_then(|p| self.nodes.get(&p)).is_some_and(|p| p.kind == NodeKind::Split);
         let clips = p.get("clip").and_then(Value::as_bool) == Some(true)
+            || in_split
             || matches!(node.kind, NodeKind::Scroll | NodeKind::Vlist | NodeKind::Dialog);
         // A table's rows show below its header.
         let shown = if node.kind == NodeKind::Vlist { crate::table::body(rect, p) } else { rect };

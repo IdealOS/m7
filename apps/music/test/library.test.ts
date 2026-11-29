@@ -19,6 +19,7 @@ import {
   shelfMatches,
   songsOf,
   sortName,
+  sortBy,
   sortTracks,
   trackOf,
   tracksOf,
@@ -272,4 +273,9 @@ test("songs sort by a column either way, ties keeping their order and blanks las
   assert.equal(ids(sortTracks(songs, "time", "asc")), "dabc", "equal times keep their order");
   assert.equal(ids(sortTracks(songs, "rating", "desc")), "cbda");
   assert.equal(ids(sortTracks(songs, "nonsense", "asc")), "bacd");
+  assert.equal(ids(sortTracks(songs, "order", "asc")), "bacd", "their own order");
+  assert.equal(ids(sortTracks(songs, "order", "desc")), "dcab", "and back to front");
+  // A playlist can hold a song twice: rows keep their own places through a sort.
+  const rows = [songs[1], songs[0], songs[1]].map((t, at) => ({ t, at }));
+  assert.deepEqual(sortBy(rows, (r) => r.t, "title", "asc").map((r) => r.at), [0, 2, 1]);
 });

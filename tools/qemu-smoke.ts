@@ -187,7 +187,21 @@ let plan: InputPlan | undefined;
 async function runInput(): Promise<void> {
   const size = screenSize(log);
   if (!size) return; // evaluateInput reports it
-  plan = inputPlan(size.w, size.h);
+  // The Counter app's window, which the drag needs, opens a moment after the
+  // desktop. Wait for its whole line: serial output comes in chunks, which can
+  // end partway through one.
+  // Notes' too, so Alt+Tab has another window to bring up.
+  await waitAtMost(/apps: opened a window for App \{ app: "org\.idealos\.counter".* as window .*x[\d.]+\n/, 30_000);
+  await waitAtMost(/apps: opened a window for App \{ app: "org\.idealos\.notes".* as window .*x[\d.]+\n/, 30_000);
+  // The screenshot shows the desktop with those apps open, before the drag,
+  // once the second window has had time to draw and rise into place.
+  if (screenshot) {
+    await new Promise((done) => setTimeout(done, 1500));
+    await screendump(join(work, "qmp"), screenshot);
+    console.log(`Screenshot: ${screenshot}`);
+  }
+  plan = inputPlan(size.w, size.h, log);
+  if (!plan) return; // evaluateInput reports it
   await qmp(join(work, "qmp"), plan.drag);
   if (!(await waitAtMost(/wm: dropped window/, 10_000))) return;
   await qmp(join(work, "qmp"), plan.keys);
@@ -257,10 +271,7 @@ async function run(): Promise<void> {
   serial.on("data", onOutput);
   await waitFor(/session: started shell/);
   // If the compositor never draws, carry on so the other checks still report.
-  if ((await waitAtMost(FIRST_FRAME, 20_000)) && screenshot) {
-    await screendump(join(work, "qmp"), screenshot);
-    console.log(`Screenshot: ${screenshot}`);
-  }
+  await waitAtMost(FIRST_FRAME, 20_000);
   // Before the guest script, so the compositor's "wm:" lines can't split its output.
   if (FIRST_FRAME.test(log)) await runInput();
   // Type the script into a file, then run it. Typed straight into the shell, its

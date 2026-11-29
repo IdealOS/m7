@@ -304,18 +304,33 @@ export interface InputPlan {
 const ABS_RANGE = 32768;
 const DRAG = { dx: 100, dy: 80, steps: 5 };
 
-/** The input plan for the default 20-window demo scene on a `w` by `h` screen.
- * Window placement mirrors `add_window` in crates/compositor/src/demo.rs. */
-export function inputPlan(w: number, h: number): InputPlan {
-  const windows = 20;
-  const last = windows - 1;
-  const [ww, wh] = [380, 260];
-  const col = Math.floor(last / 10);
-  const row = last % 10;
-  const x = Math.min(48 + col * 440 + row * 34, Math.max(w - ww, 0));
-  const y = Math.min(52 + row * 30, Math.max(h - wh, 30));
-  const id = 1000 + last * 100;
-  const grab = { x: x + 150, y: y + 18 }; // inside the 36 px title bar
+/** The app windows the compositor logged opening, in order: whose, its scene id,
+ * and where it is. */
+export function openedWindows(log: string): { app: string; id: number; x: number; y: number; w: number; h: number }[] {
+  const re = /apps: opened a window for App \{ app: "([^"]+)"[^\n]*? as window (\d+) at \((-?[\d.]+), (-?[\d.]+)\), ([\d.]+)x([\d.]+)/g;
+  return [...log.matchAll(re)].map((m) => ({
+    app: m[1],
+    id: Number(m[2]),
+    x: Number(m[3]),
+    y: Number(m[4]),
+    w: Number(m[5]),
+    h: Number(m[6]),
+  }));
+}
+
+/** The app whose window the input check drags. */
+export const DRAGGED_APP = "org.idealos.counter";
+
+/** The input plan for a `w` by `h` screen, from the app windows `log` says
+ * opened: drag the Counter window by its title bar, then Alt+Tab, which raises
+ * the bottom-most window (the first other one to open, the dragged one having
+ * come to the top). `undefined` until the Counter window has opened. */
+export function inputPlan(w: number, h: number, log: string): InputPlan | undefined {
+  const windows = openedWindows(log);
+  const target = windows.find((win) => win.app === DRAGGED_APP);
+  if (!target) return undefined;
+  const { id, x, y } = target;
+  const grab = { x: x + Math.min(150, target.w / 2), y: y + 18 }; // inside the 36 px title bar
 
   const abs = (px: number, py: number) => ({
     execute: "input-send-event",
@@ -341,10 +356,10 @@ export function inputPlan(w: number, h: number): InputPlan {
   }
   drag.push(btn(false));
   const keys = [key("alt", true), key("tab", true), key("tab", false), key("alt", false)];
-  // Alt+Tab raises the bottom-most window: the first one the demo created.
+  const raised = windows.find((win) => win.id !== id)?.id ?? id;
   // QEMU's audioplay is evdev's KEY_PLAYPAUSE, which xkb calls XF86AudioPlay.
   const media = [key("audioplay", true), key("audioplay", false)];
-  return { drag, keys, drop: { id, x: x + DRAG.dx, y: y + DRAG.dy }, raised: 1000, media };
+  return { drag, keys, drop: { id, x: x + DRAG.dx, y: y + DRAG.dy }, raised, media };
 }
 
 export function evaluateInput(log: string, plan: InputPlan | undefined): Check[] {
@@ -376,7 +391,7 @@ export function evaluateInput(log: string, plan: InputPlan | undefined): Check[]
           (plan ? `, wanted ${plan.drop.id} at (${plan.drop.x}, ${plan.drop.y})` : "")
         : plan
           ? "no drop logged"
-          : "screen size not logged",
+          : "no plan: the screen size or the Counter window wasn't logged",
     },
     {
       name: "Alt+Tab raised the next window",

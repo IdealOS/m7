@@ -225,9 +225,16 @@ export type SortKey = "title" | "artist" | "album" | "rating" | "time";
 /**
  * `tracks` sorted by `key` (`dir` "desc" for the other way), keeping their
  * order where they're equal. An album sorts by its tracks' order; tracks with
- * nothing to sort by (no artist, no rating) come last either way.
+ * nothing to sort by (no artist, no rating) come last either way. `order` is
+ * the tracks' own order (an album's, a playlist's), or its reverse.
  */
 export function sortTracks(tracks: Track[], key: string, dir: "asc" | "desc"): Track[] {
+  return sortBy(tracks, (t) => t, key, dir);
+}
+
+/** Like `sortTracks`, for items that each hold a track (`track` finds it). */
+export function sortBy<T>(items: T[], track: (item: T) => Track, key: string, dir: "asc" | "desc"): T[] {
+  if (key === "order") return dir === "desc" ? [...items].reverse() : items;
   const flip = dir === "desc" ? -1 : 1;
   const text = (f: (t: Track) => string | undefined) => (a: Track, b: Track) => {
     const [x, y] = [f(a), f(b)];
@@ -249,11 +256,11 @@ export function sortTracks(tracks: Track[], key: string, dir: "asc" | "desc"): T
     time: number((t) => t.duration),
   };
   const compare = compares[key];
-  if (!compare) return tracks;
-  return tracks
-    .map((t, i) => [t, i] as const)
-    .sort(([a, i], [b, j]) => compare(a, b) || i - j)
-    .map(([t]) => t);
+  if (!compare) return items;
+  return items
+    .map((item, i) => [item, i] as const)
+    .sort(([a, i], [b, j]) => compare(track(a), track(b)) || i - j)
+    .map(([item]) => item);
 }
 
 /** The words of a search, folded; empty matches everything. */
