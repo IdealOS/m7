@@ -287,6 +287,20 @@ apps (busd, dbd and app-host running) and played clicks, typing and scrolling:
 
 Activity Monitor on the Mac, reading `sysmond --fake`'s pretend Pi 4.
 
+### Tables, selection and icons
+
+| Piece | State |
+| --- | --- |
+| Icons | Lucide's icon font (1.84.0, ISC; 2,485 icons) is built into the compositor beside Inter, so an icon is a character of text: shaped, sized and coloured like one. `button`, `menu` and `select` take `icon` (a Lucide name), drawn before the label or alone as a square button; an `icon` node draws one by itself. A label can `truncate` (one line, ending in "…") and `align: "right"`. |
+| Selection | A `vlist` with `selectable: "single" \| "multiple"` lets the user select rows: click, Shift-click for a range, Command-click to add or remove one, arrows, Page Up and Down, Home and End (Shift to extend), Command-A; double-click or Enter sends `activate`. The compositor draws and moves the selection and sends `selection` (rows as ranges, so selecting 10,000 songs is `[[0, 9999]]`); an app setting `selected` to what it was told is taken as an echo, as typed text is. A list that picks one thing reports every click, so a sidebar can go back to the page already chosen. Modifier keys reach the seat from both backends. |
+| Tables | A `vlist` with `columns` is a table: the compositor draws a header (titles, dividers, an arrow on the `sort` column), stripes the rows, and lays each row's children out into the columns. Dragging a divider resizes a column (or, beside a column that grows, the next one), sending `columns` once at the end; clicking a sortable title sends `sort`, and the app sorts. Lists now draw a scrollbar. SDK: `table()`, `icon()`, `nextSort`. |
+| Music | Songs, an album's tracks and playlists are tables: Title, Artist, Album, Rating and Time, sortable on Songs and smart playlists, with a playing indicator; a row's ⋯ menu acts on the whole selection when the row is in it. The sidebar is two lists with icons, and the bar's controls are icon buttons (shuffle and repeat show the accent while on). Column widths last while the app runs. |
+| Checks | Rust tests for selection, tables, icon buttons and truncated labels, and the desktop's clicks, keys, echoes, header sorting and column dragging; SDK tests for ranges and the table's events; Music's sorting. Checked on the Mac in screenshots, not yet on a Pi. Not yet: dragging songs to a playlist, a context menu for the selection, reordering columns, and keeping column widths. |
+
+![Music's songs as a table, three selected](docs/screenshots/music-songs-table.png)
+
+Music on the Mac with pretend songs and no audio service (hence the red line), three rows selected with Shift and the arrow keys.
+
 ### Spikes
 
 | Spike | State |

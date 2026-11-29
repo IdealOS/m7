@@ -6,6 +6,9 @@
 .flat:hover { background: var(--control-hover); border-color: transparent; }
 .flat:pressed { background: var(--control-pressed); border-color: transparent; }
 
+/* Shuffle and repeat while they're on. */
+.on { color: var(--accent); }
+
 /* The track playing, wherever it's listed. */
 .current { color: var(--accent); font-weight: bold; }
 

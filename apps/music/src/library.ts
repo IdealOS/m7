@@ -219,6 +219,43 @@ export function songsOf(tracks: Track[]): Track[] {
   );
 }
 
+/** What a song table can be sorted by. */
+export type SortKey = "title" | "artist" | "album" | "rating" | "time";
+
+/**
+ * `tracks` sorted by `key` (`dir` "desc" for the other way), keeping their
+ * order where they're equal. An album sorts by its tracks' order; tracks with
+ * nothing to sort by (no artist, no rating) come last either way.
+ */
+export function sortTracks(tracks: Track[], key: string, dir: "asc" | "desc"): Track[] {
+  const flip = dir === "desc" ? -1 : 1;
+  const text = (f: (t: Track) => string | undefined) => (a: Track, b: Track) => {
+    const [x, y] = [f(a), f(b)];
+    if (!x || !y) return x ? -1 : y ? 1 : 0;
+    return flip * byName(x, y);
+  };
+  const number = (f: (t: Track) => number | undefined) => (a: Track, b: Track) => {
+    const [x, y] = [f(a), f(b)];
+    if (x === undefined || y === undefined) return x !== undefined ? -1 : y !== undefined ? 1 : 0;
+    return flip * (x - y);
+  };
+  const inAlbum = (a: Track, b: Track) =>
+    (a.discNumber ?? 1) - (b.discNumber ?? 1) || (a.trackNumber ?? 0) - (b.trackNumber ?? 0);
+  const compares: Record<string, (a: Track, b: Track) => number> = {
+    title: text((t) => t.title),
+    artist: (a, b) => text((t) => t.artist)(a, b) || text((t) => t.album)(a, b) || inAlbum(a, b),
+    album: (a, b) => text((t) => t.album)(a, b) || inAlbum(a, b),
+    rating: number((t) => t.rating),
+    time: number((t) => t.duration),
+  };
+  const compare = compares[key];
+  if (!compare) return tracks;
+  return tracks
+    .map((t, i) => [t, i] as const)
+    .sort(([a, i], [b, j]) => compare(a, b) || i - j)
+    .map(([t]) => t);
+}
+
 /** The words of a search, folded; empty matches everything. */
 export function words(search: string): string[] {
   return fold(search).split(/\s+/).filter(Boolean);

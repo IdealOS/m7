@@ -3,31 +3,39 @@
 // the library and the player through accessors, so it follows both.
 
 import {
+  batch,
   button,
   each,
   hstack,
+  icon,
   image,
   label,
   MAX_QUEUE,
+  memo,
   menu,
-  select,
+  nextSort,
+  signal,
   slider,
-  toggle,
+  table,
   toolbar,
   virtualList,
   vstack,
+  type Column,
   type Repeat,
+  type Sort,
   type UiNode,
 } from "@idealos/sdk";
 import { clock, totals } from "./clock.ts";
 import type { Collection } from "./collection.ts";
-import { coverColor, initials, queueFrom, type Album, type Shelf, type Track } from "./library.ts";
+import { coverColor, initials, queueFrom, sortTracks, type Album, type Shelf, type Track } from "./library.ts";
 import type { Player } from "./player.ts";
 import { RATING_OPTIONS, ratingFrom, stars, storedMove, type Playlist } from "./playlists.ts";
 
 export const TILE = 150;
 export const GAP = 18;
 const ROW = 34;
+/** A song table's rows, closer together than other lists'. */
+const TRACK_ROW = 30;
 const PLAY_NEXT = "Play next";
 const ADD = "Add to Up Next";
 /** An action in a track's ⋯ menu: what it says, and what it does. */
@@ -53,6 +61,7 @@ export function ratingMenu(c: Collection, t: () => Track | undefined): UiNode {
     label: () => stars(t()?.rating),
     class: "flat stars",
     w: 120,
+    h: 26,
     hidden: () => t() === undefined,
     options: RATING_OPTIONS,
     onChoose: (o) => {
@@ -123,52 +132,110 @@ export function albumGrid(albums: () => Album[], cols: number, open: (a: Album) 
   );
 }
 
-/** A track in a list: playing it plays `ids` from `index`. */
-function trackRow(
-  p: Player,
-  c: Collection,
-  t: () => Track | undefined,
-  index: () => number,
-  ids: () => string[],
-  opts: {
-    number?: boolean;
-    artist?: (t: Track) => string | undefined;
-    album?: boolean;
-    /** More of the ⋯ menu's actions, for this row. */
-    actions?: () => RowAction[];
-  },
-): UiNode {
-  const current = () => isCurrent(p, t()?.id);
-  const play = () => {
-    const q = queueFrom(ids(), index(), MAX_QUEUE);
+/** The columns a song table can show, by key. */
+const COLUMNS: Record<string, Column> = {
+  now: { key: "now", title: "", width: 40, align: "right" },
+  title: { key: "title", title: "Title", width: 180, grow: 1, sortable: true },
+  artist: { key: "artist", title: "Artist", width: 170, sortable: true },
+  album: { key: "album", title: "Album", width: 180, sortable: true },
+  rating: { key: "rating", title: "Rating", width: 136, sortable: true },
+  time: { key: "time", title: "Time", width: 64, align: "right", sortable: true },
+  more: { key: "more", title: "", width: 48 },
+};
+
+/** Column widths the listener dragged, by key: every song table follows them
+ * while the app runs. */
+const [widths, setWidths] = signal<Record<string, number>>({});
+
+interface TableOptions {
+  /** The first column shows each track's number (an album's tracks). */
+  number?: boolean;
+  /** An artist column, showing this for a track. */
+  artist?: (t: Track) => string | undefined;
+  /** An album column. */
+  album?: boolean;
+  /** Clicking a column's title sorts by it (songs); otherwise the order stays (an album, a playlist). */
+  sortable?: boolean;
+  /** More actions for row `i`'s ⋯ menu. */
+  actions?: (i: number) => RowAction[];
+  /** Rows can be dragged to new places (a playlist's). */
+  onReorder?: (from: number, to: number) => void;
+}
+
+/**
+ * Tracks in a table: click to select (Shift and Command for more), double-click
+ * or Enter to play from there, sort by a column's title, drag a column's edge to
+ * resize it. A row's ⋯ menu acts on the selection if the row is in it, or else
+ * on the row.
+ */
+function trackTable(p: Player, c: Collection, tracks: () => Track[], opts: TableOptions): UiNode {
+  const [sort, setSort] = signal<Sort | undefined>(undefined);
+  const [selected, setSelected] = signal<number[]>([]);
+  const shown = memo(() => {
+    const s = sort();
+    return s ? sortTracks(tracks(), s.key, s.dir) : tracks();
+  });
+  const ids = () => shown().map((t) => t.id);
+  const keys = ["now", "title", ...(opts.artist ? ["artist"] : []), ...(opts.album ? ["album"] : []), "rating", "time", "more"];
+  const columns = () =>
+    keys.map((k) => ({ ...COLUMNS[k], width: widths()[k] ?? COLUMNS[k].width, sortable: opts.sortable && COLUMNS[k].sortable }));
+  const play = (i: number) => {
+    const q = queueFrom(ids(), i, MAX_QUEUE);
     p.play(q.tracks, q.start);
   };
-  return hstack(
-    { gap: 12, align: "center", padding: [0, 16], h: ROW, hidden: () => t() === undefined },
-    label({
-      text: () => (current() ? marker(p) : opts.number ? String(t()?.trackNumber ?? "") : ""),
-      w: 28,
-      color: () => (current() ? "$accent" : "$muted"),
-    }),
-    button({ label: () => t()?.title ?? "", class: () => (current() ? "flat current" : "flat"), onClick: play }),
-    label({ text: "", grow: 1 }),
-    // Fixed widths, so artists and albums line up in columns.
-    label({ text: () => (opts.artist && t() ? (opts.artist(t()!) ?? "") : ""), color: "$muted", size: 13, w: 170 }),
-    label({ text: () => (opts.album ? (t()?.album ?? "") : ""), color: "$muted", size: 13, w: 180, hidden: !opts.album }),
-    ratingMenu(c, t),
-    menu({
-      label: "⋯",
-      w: 56,
-      options: () => [...(opts.actions?.() ?? []).map(([name]) => name), PLAY_NEXT, ADD, ...addable(c).map((pl) => addTo(pl.name))],
-      onChoose: (o) => {
-        const id = t()?.id;
-        const action = opts.actions?.().find(([name]) => name === o);
-        if (action) return action[1]();
-        if (!id || addToChosen(c, o, [id])) return;
-        p.enqueue([id], o === PLAY_NEXT);
-      },
-    }),
-    label({ text: () => clock(t()?.duration), w: 48, color: "$muted", size: 13 }),
+  const targets = (i: number) =>
+    (selected().includes(i) ? selected() : [i]).map((j) => shown()[j]?.id).filter((id): id is string => id !== undefined);
+  return table(
+    {
+      count: () => shown().length,
+      rowHeight: TRACK_ROW,
+      grow: 1,
+      columns,
+      sort,
+      selectable: "multiple",
+      selected,
+      onSelectionChange: setSelected,
+      onActivate: play,
+      // Rows change places when sorted, so what was selected isn't any more.
+      onSort: (key) => batch(() => {
+        setSort((s) => nextSort(s, key));
+        setSelected([]);
+      }),
+      onColumnsChange: (w) => setWidths((old) => ({ ...old, ...w })),
+      onReorder: opts.onReorder,
+    },
+    (i) => {
+      const t = () => shown()[i];
+      const current = () => isCurrent(p, t()?.id);
+      const cells: Record<string, () => UiNode> = {
+        now: () =>
+          hstack(
+            { justify: "end", align: "center" },
+            icon({ name: () => (p.status()?.state === "playing" ? "volume-2" : "pause"), color: "$accent", hidden: () => !current() }),
+            label({ text: () => (opts.number ? String(t()?.trackNumber ?? "") : ""), color: "$muted", size: 13, hidden: current }),
+          ),
+        title: () => label({ text: () => t()?.title ?? "", truncate: true, class: () => (current() ? "current" : "") }),
+        artist: () => label({ text: () => (opts.artist && t() ? (opts.artist(t()!) ?? "") : ""), color: "$muted", size: 13, truncate: true }),
+        album: () => label({ text: () => t()?.album ?? "", color: "$muted", size: 13, truncate: true }),
+        rating: () => ratingMenu(c, t),
+        time: () => label({ text: () => clock(t()?.duration), color: "$muted", size: 13, align: "right" }),
+        more: () =>
+          menu({
+            icon: "ellipsis",
+            class: "flat",
+            h: 26,
+            options: () => [...(opts.actions?.(i) ?? []).map(([name]) => name), PLAY_NEXT, ADD, ...addable(c).map((pl) => addTo(pl.name))],
+            onChoose: (o) => {
+              const action = opts.actions?.(i).find(([name]) => name === o);
+              if (action) return action[1]();
+              const chosen = targets(i);
+              if (chosen.length === 0 || addToChosen(c, o, chosen)) return;
+              p.enqueue(chosen, o === PLAY_NEXT);
+            },
+          }),
+      };
+      return hstack({ align: "center", hidden: () => t() === undefined }, ...keys.map((k) => cells[k]()));
+    },
   );
 }
 
@@ -201,9 +268,9 @@ export function albumPage(p: Player, c: Collection, album: () => Album | undefin
         }),
         hstack(
           { gap: 8, padding: [6, 0, 0, 0] },
-          button({ label: "Play", class: "primary", onClick: () => p.play(ids(), 0) }),
-          button({ label: "Shuffle", onClick: shuffle }),
-          button({ label: "Play next", onClick: () => p.enqueue(ids(), true) }),
+          button({ icon: "play", label: "Play", class: "primary", onClick: () => p.play(ids(), 0) }),
+          button({ icon: "shuffle", label: "Shuffle", onClick: shuffle }),
+          button({ icon: "list-start", label: "Play next", onClick: () => p.enqueue(ids(), true) }),
           menu({
             label: "Add to playlist",
             hidden: () => addable(c).length === 0,
@@ -213,22 +280,17 @@ export function albumPage(p: Player, c: Collection, album: () => Album | undefin
         ),
       ),
     ),
-    virtualList({ count: () => album()?.tracks.length ?? 0, rowHeight: ROW, grow: 1 }, (i) =>
-      trackRow(p, c, () => album()?.tracks[i], () => i, ids, {
-        number: true,
-        // A track's artist only when it isn't the album's.
-        artist: (t) => (t.artist && t.artist !== album()?.artist ? t.artist : undefined),
-      }),
-    ),
+    trackTable(p, c, () => album()?.tracks ?? [], {
+      number: true,
+      // A track's artist only when it isn't the album's.
+      artist: (t) => (t.artist && t.artist !== album()?.artist ? t.artist : undefined),
+    }),
   );
 }
 
 /** Every song, as a list made as it scrolls into view. */
 export function songList(p: Player, c: Collection, songs: () => Track[]): UiNode {
-  const ids = () => songs().map((t) => t.id);
-  return virtualList({ count: () => songs().length, rowHeight: ROW, grow: 1 }, (i) =>
-    trackRow(p, c, () => songs()[i], () => i, ids, { artist: (t) => t.artist, album: true }),
-  );
+  return trackTable(p, c, songs, { artist: (t) => t.artist, album: true, sortable: true });
 }
 
 /** A playlist's heading: its name, what it holds, and what can be done with it. */
@@ -257,8 +319,8 @@ function playlistHeading(
     label({ text: about, color: "$muted", size: 13 }),
     hstack(
       { gap: 8, padding: [6, 0, 0, 0] },
-      button({ label: "Play", class: "primary", onClick: play }),
-      button({ label: "Shuffle", onClick: shuffle }),
+      button({ icon: "play", label: "Play", class: "primary", onClick: play }),
+      button({ icon: "shuffle", label: "Shuffle", onClick: shuffle }),
       label({ text: "", grow: 1 }),
       button({ label: () => (list()?.smart ? "Edit rules" : "Rename"), hidden: fixed, onClick: edit }),
       button({ label: "Delete", hidden: fixed, onClick: remove }),
@@ -291,24 +353,22 @@ export function playlistPage(
   return vstack(
     { grow: 1, gap: 12 },
     playlistHeading(p, list, ids, about, edit, remove),
-    virtualList({ count: () => entries().length, rowHeight: ROW, grow: 1, onReorder: moveRow }, (i) => {
-      const entry = () => entries()[i];
-      const change = (fn: (pl: Playlist, at: number) => void) => () => {
-        const pl = list();
-        const e = entry();
-        if (pl && e) fn(pl, e.at);
-      };
-      return trackRow(p, c, () => entry()?.track, () => i, ids, {
-        artist: (t) => t.artist,
-        album: true,
-        actions: () => {
-          const actions: RowAction[] = [];
-          if (i > 0) actions.push([MOVE_UP, () => moveRow(i, i - 1)]);
-          if (i < entries().length - 1) actions.push([MOVE_DOWN, () => moveRow(i, i + 1)]);
-          actions.push([REMOVE, change((pl, at) => c.removeAt(pl, at))]);
-          return actions;
-        },
-      });
+    trackTable(p, c, () => entries().map((e) => e.track), {
+      artist: (t) => t.artist,
+      album: true,
+      onReorder: moveRow,
+      actions: (i) => {
+        const remove = () => {
+          const pl = list();
+          const e = entries()[i];
+          if (pl && e) c.removeAt(pl, e.at);
+        };
+        const actions: RowAction[] = [];
+        if (i > 0) actions.push([MOVE_UP, () => moveRow(i, i - 1)]);
+        if (i < entries().length - 1) actions.push([MOVE_DOWN, () => moveRow(i, i + 1)]);
+        actions.push([REMOVE, remove]);
+        return actions;
+      },
     }),
   );
 }
@@ -329,9 +389,7 @@ export function smartPage(
   return vstack(
     { grow: 1, gap: 12 },
     playlistHeading(p, list, ids, about, edit, remove),
-    virtualList({ count: () => tracks().length, rowHeight: ROW, grow: 1 }, (i) =>
-      trackRow(p, c, () => tracks()[i], () => i, ids, { artist: (t) => t.artist, album: true }),
-    ),
+    trackTable(p, c, tracks, { artist: (t) => t.artist, album: true, sortable: true }),
   );
 }
 
@@ -379,16 +437,12 @@ function upNext(p: Player): UiNode {
         max_w: 200,
       }),
       label({ text: () => clock(item()?.duration), w: 48, color: "$muted", size: 13 }),
-      button({ label: "Remove", onClick: () => p.remove(i) }),
+      button({ icon: "x", class: "flat", onClick: () => p.remove(i) }),
     );
   });
 }
 
-const REPEATS: [Repeat, string][] = [
-  ["off", "Repeat off"],
-  ["all", "Repeat all"],
-  ["one", "Repeat one"],
-];
+const REPEATS: Repeat[] = ["off", "all", "one"];
 
 /** Where the track playing is: its time so far, a slider that seeks, and its length. */
 function progress(p: Player, opts: { size: number; time: number }): UiNode {
@@ -404,13 +458,35 @@ function progress(p: Player, opts: { size: number; time: number }): UiNode {
   );
 }
 
-/** Previous, play or pause, and next. */
+/** Shuffle, previous, play or pause, next, and repeat (off, all, one): shuffle
+ * and repeat show the accent while they're on. */
 function transport(p: Player): UiNode {
+  const repeat = () => p.status()?.repeat ?? "off";
+  const nextRepeat = () => REPEATS[(REPEATS.indexOf(repeat()) + 1) % REPEATS.length];
   return hstack(
-    { gap: 8, justify: "center" },
-    button({ label: "Previous", onClick: p.previous }),
-    button({ label: () => (p.status()?.state === "playing" ? "Pause" : "Play"), class: "primary", w: 80, onClick: p.toggle }),
-    button({ label: "Next", onClick: p.next }),
+    { gap: 6, justify: "center", align: "center" },
+    button({
+      icon: "shuffle",
+      class: () => (p.status()?.shuffle ? "flat on" : "flat"),
+      onClick: () => p.setShuffle(!(p.status()?.shuffle ?? false)),
+    }),
+    button({ icon: "skip-back", class: "flat", onClick: p.previous }),
+    button({ icon: () => (p.status()?.state === "playing" ? "pause" : "play"), class: "primary", w: 44, onClick: p.toggle }),
+    button({ icon: "skip-forward", class: "flat", onClick: p.next }),
+    button({
+      icon: () => (repeat() === "one" ? "repeat-1" : "repeat"),
+      class: () => (repeat() === "off" ? "flat" : "flat on"),
+      onClick: () => p.setRepeat(nextRepeat()),
+    }),
+  );
+}
+
+/** The volume: an icon for how loud, and a slider. */
+function volume(p: Player): UiNode {
+  return hstack(
+    { gap: 8, align: "center" },
+    icon({ name: () => (p.volume() === 0 ? "volume-x" : p.volume() < 0.5 ? "volume-1" : "volume-2"), color: "$muted" }),
+    slider({ value: p.volume, min: 0, max: 1, step: 0.01, w: 130, onChange: p.setVolume }),
   );
 }
 
@@ -447,23 +523,7 @@ export function nowPlaying(
       }),
     ),
     vstack({ gap: 4, grow: 1 }, transport(p), progress(p, { size: 12, time: 52 })),
-    vstack(
-      { gap: 6 },
-      hstack(
-        { gap: 8, align: "center" },
-        toggle({ label: "Shuffle", checked: () => p.status()?.shuffle ?? false, onChange: p.setShuffle }),
-        select({
-          options: REPEATS.map(([, name]) => name),
-          value: () => REPEATS.find(([r]) => r === p.status()?.repeat)?.[1] ?? REPEATS[0][1],
-          onChange: (v) => p.setRepeat(REPEATS.find(([, name]) => name === v)?.[0] ?? "off"),
-        }),
-      ),
-      hstack(
-        { gap: 8, align: "center" },
-        label({ text: "Volume", color: "$muted", size: 12 }),
-        slider({ value: p.volume, min: 0, max: 1, step: 0.01, w: 130, onChange: p.setVolume }),
-      ),
-    ),
+    volume(p),
   );
 }
 
@@ -522,7 +582,7 @@ export function nowPlayingPage(
       hstack(
         { gap: 10, align: "center", padding: [0, 16] },
         label({ text: "Up Next", size: 17, weight: "bold", grow: 1 }),
-        button({ label: "Clear", hidden: () => queued() === 0, onClick: p.clear }),
+        button({ icon: "list-x", label: "Clear", hidden: () => queued() === 0, onClick: p.clear }),
       ),
       hstack({ padding: [0, 16], hidden: () => queued() > 0 }, label({ text: "Nothing up next.", color: "$muted" })),
       upNext(p),

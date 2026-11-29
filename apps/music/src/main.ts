@@ -9,7 +9,7 @@
 // `osctl audio`, another window).
 
 import style from "./style.css";
-import { batch, button, db, each, effect, hstack, label, memo, onCleanup, openWindow, scroll, signal, split, textField, vstack } from "@idealos/sdk";
+import { batch, button, db, each, effect, hstack, icon, label, memo, onCleanup, openWindow, signal, split, textField, virtualList, vstack } from "@idealos/sdk";
 import { collection } from "./collection.ts";
 import { playlistDialog, type Draft } from "./dialog.ts";
 import {
@@ -42,14 +42,16 @@ type Route =
   | { kind: "year"; name: string }
   | { kind: "playlist"; id: string };
 
-const SECTIONS: [Section, string][] = [
-  ["albums", "Albums"],
-  ["artists", "Artists"],
-  ["genres", "Genres"],
-  ["years", "Years"],
-  ["songs", "Songs"],
-  ["playing", "Now Playing"],
+const SECTIONS: [Section, string, string][] = [
+  ["albums", "Albums", "disc-3"],
+  ["artists", "Artists", "mic-vocal"],
+  ["genres", "Genres", "guitar"],
+  ["years", "Years", "calendar"],
+  ["songs", "Songs", "music"],
+  ["playing", "Now Playing", "audio-lines"],
 ];
+/** How tall the sidebar's rows are. */
+const SIDE_ROW = 30;
 
 /** The pages a section opens onto, whose albums a grid shows. */
 type ShelfKind = "artist" | "genre" | "year";
@@ -156,43 +158,75 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
     return `${albums().length} album${albums().length === 1 ? "" : "s"}, ${n} song${n === 1 ? "" : "s"}`;
   };
 
-  const sidebar = vstack(
-    { gap: 6, padding: 10 },
-    textField({ placeholder: "Search", value: search, onChange: setSearch }),
-    ...SECTIONS.map(([s, name]) =>
-      button({
-        label: () => {
+  // The ways in, and the playlists: lists that pick one, with the arrows to
+  // move between them. Each shows where the main area is.
+  const sectionRow = (i: number) => {
+    const [s, name, iconName] = SECTIONS[i];
+    return hstack(
+      { gap: 10, align: "center", padding: [0, 8] },
+      icon({ name: iconName, color: "$accent" }),
+      label({
+        text: () => {
           const n = p.status()?.queue.length ?? 0;
           return s === "playing" && n > 0 ? `${name} (${n})` : name;
         },
-        w: "fill",
-        class: () => (section() === s ? "primary" : ""),
-        onClick: () => go(s),
+        truncate: true,
+        grow: 1,
       }),
+    );
+  };
+  const playlistRow = (i: number) => {
+    const pl = () => allPlaylists()[i];
+    return hstack(
+      { gap: 10, align: "center", padding: [0, 8], hidden: () => pl() === undefined },
+      icon({ name: () => (pl()?.smart ? "sparkles" : "list-music"), color: "$muted" }),
+      label({ text: () => pl()?.name ?? "", truncate: true, grow: 1 }),
+    );
+  };
+  const sidebar = vstack(
+    { gap: 6, padding: 10 },
+    textField({ placeholder: "Search", value: search, onChange: setSearch }),
+    label({ text: "Library", size: 12, color: "$muted", weight: "bold" }),
+    virtualList(
+      {
+        count: SECTIONS.length,
+        rowHeight: SIDE_ROW,
+        h: SECTIONS.length * SIDE_ROW,
+        selectable: "single",
+        selected: () => {
+          const i = SECTIONS.findIndex(([s]) => s === section());
+          return i >= 0 ? [i] : [];
+        },
+        onSelectionChange: (rows) => {
+          const s = SECTIONS[rows[0]];
+          if (s) go(s[0]);
+        },
+      },
+      sectionRow,
     ),
     label({ text: "Playlists", size: 12, color: "$muted", weight: "bold" }),
-    scroll(
-      { grow: 1, gap: 2 },
-      each(
-        allPlaylists,
-        (pl) => pl.id,
-        (pl) =>
-          button({
-            label: () => `${pl().smart ? "◇ " : ""}${pl().name}`,
-            w: "fill",
-            class: () => {
-              const r = route();
-              return r.kind === "playlist" && r.id === pl().id ? "primary" : "flat";
-            },
-            onClick: () => openPlaylist(pl().id),
-          }),
-        { gap: 2 },
-      ),
+    virtualList(
+      {
+        count: () => allPlaylists().length,
+        rowHeight: SIDE_ROW,
+        grow: 1,
+        selectable: "single",
+        selected: () => {
+          const r = route();
+          const i = r.kind === "playlist" ? allPlaylists().findIndex((pl) => pl.id === r.id) : -1;
+          return i >= 0 ? [i] : [];
+        },
+        onSelectionChange: (rows) => {
+          const pl = allPlaylists()[rows[0]];
+          if (pl) openPlaylist(pl.id);
+        },
+      },
+      playlistRow,
     ),
     hstack(
       { gap: 6 },
-      button({ label: "New playlist", grow: 1, onClick: () => newPlaylist(false) }),
-      button({ label: "Smart", onClick: () => newPlaylist(true) }),
+      button({ icon: "plus", label: "New playlist", grow: 1, onClick: () => newPlaylist(false) }),
+      button({ icon: "sparkles", label: "Smart", onClick: () => newPlaylist(true) }),
     ),
     label({ text: counts, size: 12, color: "$muted" }),
   );
@@ -258,7 +292,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
     { grow: 1 },
     hstack(
       { gap: 10, align: "center", padding: [10, 16], hidden: () => route().kind === "playlist" || route().kind === "playing" },
-      button({ label: "Back", hidden: () => routes().length < 2, onClick: back }),
+      button({ icon: "chevron-left", label: "Back", hidden: () => routes().length < 2, onClick: back }),
       label({ text: heading, size: 20, weight: "bold", grow: 1 }),
     ),
     label({

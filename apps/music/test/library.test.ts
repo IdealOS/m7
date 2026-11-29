@@ -19,6 +19,7 @@ import {
   shelfMatches,
   songsOf,
   sortName,
+  sortTracks,
   trackOf,
   tracksOf,
   UNKNOWN_ALBUM,
@@ -252,4 +253,23 @@ test("the position moves on while playing, and never past the end", () => {
   assert.equal(positionAt({ ...s, state: "paused" }, 2500), 10);
   assert.equal(positionAt({ ...s, duration: null }, 99_000), 108);
   assert.equal(positionAt(s, 0), 10); // a clock behind audiod's never goes back
+});
+
+test("songs sort by a column either way, ties keeping their order and blanks last", () => {
+  const t = (id: string, data: Partial<Track>): Track => ({ id, title: id, ...data });
+  const songs = [
+    t("b", { artist: "Zed", album: "Two", trackNumber: 2, duration: 200, rating: 3 }),
+    t("a", { artist: "Abba", album: "One", trackNumber: 1, duration: 100 }),
+    t("c", { album: "Two", trackNumber: 1, duration: 200, rating: 5 }),
+    t("d", { artist: "abba", album: "One", trackNumber: 2, duration: 50, rating: 3 }),
+  ];
+  const ids = (ts: Track[]) => ts.map((x) => x.id).join("");
+  assert.equal(ids(sortTracks(songs, "title", "asc")), "abcd");
+  assert.equal(ids(sortTracks(songs, "title", "desc")), "dcba");
+  assert.equal(ids(sortTracks(songs, "artist", "asc")), "adbc", "case aside, by album and track; no artist last");
+  assert.equal(ids(sortTracks(songs, "artist", "desc")), "badc", "no artist last the other way too");
+  assert.equal(ids(sortTracks(songs, "album", "asc")), "adcb", "an album in its tracks' order");
+  assert.equal(ids(sortTracks(songs, "time", "asc")), "dabc", "equal times keep their order");
+  assert.equal(ids(sortTracks(songs, "rating", "desc")), "cbda");
+  assert.equal(ids(sortTracks(songs, "nonsense", "asc")), "bacd");
 });
