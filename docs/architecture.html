@@ -558,7 +558,7 @@ const N = [
     summary: "Everything session and its services print goes to the console and to the log, each line stamped with seconds since boot like dmesg. Root only; capped at two 1 MiB files.",
     points: ["console services (the console shell) keep the terminal", "make pi-state shows the end of it over SSH"] },
   { id: "s-launch", parent: "session", group: "Apps", name: "App launching", sub: "launch · stop · apps", status: "built", ms: ["M4"],
-    summary: "Runs app-host --app ID with an app:ID connection and restarts it like a service. Only trusted connections may launch or stop apps." },
+    summary: "Runs app-host --app ID with an app:ID connection, restarting it after a crash but not after it quits (its last window closed), until it is launched again. Only trusted connections may launch or stop apps." },
   { id: "s-sandbox", parent: "session", group: "Apps", name: "Sandbox", sub: "netns · Landlock · seccomp", status: "built", ms: ["M6"],
     summary: "Three layers set up between fork and exec, each standing alone: a network namespace (loopback only without network), Landlock (reads only system program and library directories, writes only its runtime directory), and seccomp (no new Unix sockets, no ptrace, mount, unshare, bpf …).",
     gaps: ["Apps run as the same Unix user as the services; the sandbox is what keeps them apart"] },

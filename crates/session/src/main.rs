@@ -30,8 +30,10 @@
 //!
 //! Apps aren't in the config: `launch` requests on the bus (from trusted
 //! connections, such as `osctl app install` or `app-host --install` at boot) start
-//! `app-host --app ID` as a service with an `app:ID` connection, restarted like any
-//! `always` service; `stop` ends one and `apps` lists them (see
+//! `app-host --app ID` as a service with an `app:ID` connection. An app that
+//! crashes is restarted like an `always` service; one that quits (its last window
+//! closed, so app-host exits cleanly) stays stopped until it's launched again.
+//! `stop` ends one and `apps` lists them (see
 //! `protocol::session`). `IDEALOS_APP_HOST` overrides the app-host command.
 //!
 //! On SIGTERM it stops every service (SIGTERM, then SIGKILL after a grace period)
@@ -90,6 +92,9 @@ fn install_sigterm_handler() {
 enum Restart {
     Always,
     Never,
+    /// Only after a failure: launched apps, which quit cleanly when their last
+    /// window closes.
+    OnFailure,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -213,6 +218,8 @@ fn apply_request(
                     svc.next_start = now;
                     svc.failures = 0;
                     svc.given_up = false;
+                    // An app that quit starts again.
+                    svc.launched = false;
                     if svc.child.is_some() {
                         svc.relaunch = true;
                         (Ok(Value::Null), Action::Terminate(i))
@@ -225,7 +232,7 @@ fn apply_request(
                     argv.extend(["--app".into(), app.clone()]);
                     let spec = ServiceSpec {
                         name: app.clone(),
-                        restart: Restart::Always,
+                        restart: Restart::OnFailure,
                         console: false,
                         bus: bus::Role::App(app),
                         argv,
@@ -451,6 +458,21 @@ impl Service {
 
     /// After a failure (`ran_for` is how long it was up): schedule the next start
     /// with backoff, or give up once it has failed `GIVE_UP_AFTER` times in a row.
+    /// What to do once the service has exited (`success`: with status 0).
+    fn exited(&mut self, success: bool, ran_for: Duration) {
+        if self.relaunch {
+            self.relaunch = false;
+            self.next_start = Instant::now();
+        } else if self.removed {
+        } else if self.spec.restart == Restart::Always {
+            self.schedule_restart(ran_for);
+        } else if self.spec.restart == Restart::OnFailure && !success {
+            self.schedule_restart(ran_for);
+            // Started again once the backoff is over.
+            self.launched = false;
+        }
+    }
+
     fn schedule_restart(&mut self, ran_for: Duration) {
         self.failures = if ran_for >= HEALTHY_AFTER { 1 } else { self.failures + 1 };
         if self.failures >= GIVE_UP_AFTER {
@@ -584,12 +606,7 @@ fn main() {
                         let ran_for = svc.started.elapsed();
                         say!("{} exited ({status}) after {ran_for:?}", svc.spec.name);
                         svc.child = None;
-                        if svc.relaunch {
-                            svc.relaunch = false;
-                            svc.next_start = Instant::now();
-                        } else if svc.spec.restart == Restart::Always && !svc.removed {
-                            svc.schedule_restart(ran_for);
-                        }
+                        svc.exited(status.success(), ran_for);
                         if svc.spec.bus == bus::Role::Broker {
                             broker_gone = true;
                         }
@@ -695,7 +712,7 @@ mod tests {
         assert_eq!(services.len(), 1);
         assert_eq!(services[0].spec.argv, ["app-host", "--app", "org.idealos.notes"]);
         assert_eq!(services[0].spec.bus, bus::Role::App("org.idealos.notes".into()));
-        assert_eq!(services[0].spec.restart, Restart::Always);
+        assert_eq!(services[0].spec.restart, Restart::OnFailure);
 
         // Launching again while it runs restarts it at once.
         services[0].child = Some(Command::new("true").spawn().unwrap());
@@ -713,6 +730,55 @@ mod tests {
         let (r, _) = apply_request(&mut services, tool().as_ref(), "stop", launch, &host, now);
         assert_eq!(r.unwrap_err().code, "not_found");
         let _ = services[0].child.take().unwrap().wait();
+    }
+
+    #[test]
+    fn an_app_that_quits_stays_quit_and_one_that_crashes_comes_back() {
+        let now = Instant::now();
+        let mut services = Vec::new();
+        let host = vec!["app-host".to_string()];
+        let launch = serde_json::json!({"app": "org.idealos.music"});
+        let (r, _) = apply_request(&mut services, tool().as_ref(), "launch", launch.clone(), &host, now);
+        assert_eq!(r, Ok(Value::Null));
+        let svc = &mut services[0];
+        svc.launched = true;
+
+        // Its last window closed: app-host exits with status 0.
+        svc.exited(true, Duration::from_secs(60));
+        assert!(svc.launched, "not started again on its own");
+        assert_eq!(svc.failures, 0);
+
+        // Launched again from the Apps menu: it starts.
+        let (r, _) = apply_request(&mut services, tool().as_ref(), "launch", launch, &host, now);
+        assert_eq!(r, Ok(Value::Null));
+        let svc = &mut services[0];
+        assert!(!svc.launched, "starts on the next pass");
+
+        // A crash: restarted after the backoff, like a service.
+        svc.launched = true;
+        svc.exited(false, Duration::from_secs(60));
+        assert!(!svc.launched, "restarted");
+        assert_eq!(svc.failures, 1);
+    }
+
+    #[test]
+    fn services_restart_as_their_config_says() {
+        let spec = |restart| ServiceSpec {
+            name: "x".into(),
+            restart,
+            console: false,
+            bus: bus::Role::None,
+            argv: vec!["x".into()],
+        };
+        let now = Instant::now();
+        let mut always = Service::new(spec(Restart::Always), now);
+        always.launched = true;
+        always.exited(true, Duration::from_secs(60));
+        assert_eq!(always.failures, 1, "an always service comes back even after a clean exit");
+        let mut never = Service::new(spec(Restart::Never), now);
+        never.launched = true;
+        never.exited(false, Duration::from_secs(60));
+        assert_eq!(never.failures, 0, "a never service doesn't");
     }
 
     #[test]
