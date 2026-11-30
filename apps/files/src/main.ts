@@ -3,8 +3,9 @@
 //
 // USB drives plugged in show as buttons along the top (looked for every few
 // seconds); one click opens a drive. Computers sharing files on the network
-// (found with Bonjour) show below them; one click starts its share's address.
-// Or type a share as smb://user@computer/Share and open it. If importd has no
+// (found with Bonjour) show below them: sign in to one and pick a folder it
+// shares (see computers.ts). Or type a share as smb://user@computer/Share and
+// open it. If importd has no
 // password for that user on that computer, the page asks for one once (importd
 // keeps it in secretsd). Folders open with a click; tick files or folders and
 // import them, or import the folder you're in. Progress shows as it goes, and a
@@ -29,18 +30,15 @@ import {
   type DrivesResult,
   type Source,
   type UsbDrive,
-  type Computer,
-  type ComputersResult,
 } from "@idealos/sdk";
-import { describe, driveName, inside, loginOf, parseSource, progress, shareStart, topOf, trail, up } from "./places.ts";
+import { computersPanel } from "./computers.ts";
+import { addressOf, describe, driveName, inside, loginOf, parseSource, progress, topOf, trail, up } from "./places.ts";
 
 const IMPORT = "import";
 /** Opening a big folder or starting a big import can take a while over the network. */
 const SLOW = { timeoutMs: 120_000 };
 /** How often to look for USB drives plugged in or taken out. */
 const DRIVES_EVERY_MS = 3000;
-/** How often to ask the network which computers share files (each look takes a second or two). */
-const COMPUTERS_EVERY_MS = 15_000;
 
 type Failure = Error & { code?: string };
 
@@ -56,22 +54,6 @@ await openWindow({ title: "Files", width: 760, height: 560 }, () => {
   const [status, setStatus] = signal<ImportStatus | null>(null);
   const [undone, setUndone] = signal(false);
   const [drives, setDrives] = signal<UsbDrive[]>([]);
-  const [computers, setComputers] = signal<Computer[]>([]);
-  // Computers sharing files, looked for while the window is open; only a change is set.
-  const lookForComputers = () =>
-    request<ComputersResult>(IMPORT, "computers", null, SLOW).then(
-      (r) => {
-        if (JSON.stringify(r.computers) !== JSON.stringify(computers())) setComputers(r.computers);
-      },
-      () => {},
-    );
-  void lookForComputers();
-  const computersTimer = setInterval(() => void lookForComputers(), COMPUTERS_EVERY_MS);
-  onCleanup(() => clearInterval(computersTimer));
-  const startShare = (c: Computer) => {
-    setAddress(shareStart(c));
-    setMessage(`Put your account on ${c.name} in place of “you”, and the share's name at the end, then Open.`);
-  };
 
   // USB drives, looked for while the window is open. Only a change is set, so the
   // buttons aren't rebuilt every time.
@@ -189,16 +171,13 @@ await openWindow({ title: "Files", width: 760, height: 560 }, () => {
         { gap: 8 },
       ),
     ),
-    hstack(
-      { gap: 8, align: "center", hidden: () => computers().length === 0 },
-      label({ text: "On the network", color: "$muted", size: 12 }),
-      each(
-        computers,
-        (c) => c.name + c.host,
-        (c) => button({ icon: "monitor", label: () => c().name, onClick: () => startShare(c()) }),
-        { gap: 8 },
-      ),
-    ),
+    computersPanel({
+      open: (src) => {
+        setAddress(addressOf(src));
+        void open(src, "");
+      },
+      say: setMessage,
+    }),
     hstack(
       { gap: 8, align: "center" },
       textField({ placeholder: "smb://you@computer/Share", value: address, onChange: setAddress, onSubmit: connect, grow: 1 }),

@@ -3054,6 +3054,26 @@
       ],
       "type": "object"
     },
+    "RemoteShare": {
+      "description": "A folder a computer shares.",
+      "properties": {
+        "comment": {
+          "description": "What the computer says about it, if anything.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "What a share's address ends with: `Music`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
     "Repeat": {
       "description": "What happens at the end of the queue, or of a track.",
       "oneOf": [
@@ -3827,6 +3847,54 @@
           "type": "object"
         }
       ]
+    },
+    "SharesParams": {
+      "description": "Params of `shares`: list the shares computer `host` offers `user`. With a\n`password`, importd signs in with it and, if that works, keeps it (as\n`login` does); without one it uses the password it kept.",
+      "properties": {
+        "host": {
+          "description": "Its address or name: what a share's address would use.",
+          "type": "string"
+        },
+        "password": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "port": {
+          "description": "SMB's port, 445, if not given.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "user"
+      ],
+      "type": "object"
+    },
+    "SharesResult": {
+      "description": "Result of `shares`: the computer's folders, by name (not its hidden or\nadministrative shares, like `IPC$` or `C$`).",
+      "properties": {
+        "shares": {
+          "items": {
+            "$ref": "#/$defs/RemoteShare"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "shares"
+      ],
+      "type": "object"
     },
     "ShuffleParams": {
       "description": "Params of `shuffle`.",

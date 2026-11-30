@@ -3,8 +3,8 @@
 //!
 //! importd claims `import`, and apps reach it with the `service:import` grant. It
 //! acts with its own rights (it writes many types). Files come from a source: a
-//! USB drive (FAT or exFAT, listed by `drives`), a share on another computer (SMB,
-//! by address for now), or on a development machine a directory under the root
+//! USB drive (FAT or exFAT, listed by `drives`), a share on another computer (SMB:
+//! computers found with `computers`, their shares listed with `shares`), or on a development machine a directory under the root
 //! importd was started with. A drive or share is mounted read-only only while it's
 //! browsed or imported from; a share's password is kept in `secretsd`, stored once
 //! with `login`.
@@ -36,6 +36,7 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// |----------|-------------------|--------|
 /// | `drives` | none              | [`DrivesResult`]: the USB drives plugged in |
 /// | `computers` | none           | [`ComputersResult`]: computers sharing files on the local network |
+/// | `shares` | [`SharesParams`]  | [`SharesResult`]: the shares a computer offers that account |
 /// | `login`  | [`LoginParams`]   | null: the password is kept for that computer and user |
 /// | `browse` | [`BrowseParams`]  | [`BrowseResult`] |
 /// | `import` | [`ImportParams`]  | [`ImportStatus`]: the import has started |
@@ -48,6 +49,7 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 pub mod method {
     pub const DRIVES: &str = "drives";
     pub const COMPUTERS: &str = "computers";
+    pub const SHARES: &str = "shares";
     pub const LOGIN: &str = "login";
     pub const BROWSE: &str = "browse";
     pub const IMPORT: &str = "import";
@@ -184,6 +186,41 @@ pub struct Computer {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ComputersResult {
     pub computers: Vec<Computer>,
+}
+
+/// Params of `shares`: list the shares computer `host` offers `user`. With a
+/// `password`, importd signs in with it and, if that works, keeps it (as
+/// `login` does); without one it uses the password it kept.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SharesParams {
+    /// Its address or name: what a share's address would use.
+    pub host: String,
+    pub user: String,
+    /// SMB's port, 445, if not given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<String>,
+}
+
+/// A folder a computer shares.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RemoteShare {
+    /// What a share's address ends with: `Music`.
+    pub name: String,
+    /// What the computer says about it, if anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
+}
+
+/// Result of `shares`: the computer's folders, by name (not its hidden or
+/// administrative shares, like `IPC$` or `C$`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SharesResult {
+    pub shares: Vec<RemoteShare>,
 }
 
 /// Params of `login`: keep `password` for `user` on computer `host`.

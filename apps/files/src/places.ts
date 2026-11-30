@@ -26,12 +26,26 @@ export function parseSource(text: string): Source | null {
   return source;
 }
 
-/** The start of a share's address on computer `c`, for the user to finish:
- * `smb://you@ADDRESS/` (its IPv4 address, which the device can reach; its
- * `.local` name only if it gave none), with its port if not SMB's own. */
-export function shareStart(c: Computer): string {
+/** How computer `c` is reached: its IPv4 address (the device can't look up
+ * `.local` names itself), or its name if it gave none, and its port if not
+ * SMB's own. */
+export function reachOf(c: Computer): { host: string; port?: number } {
   const host = c.address ?? c.host;
-  return `smb://you@${host}${c.port && c.port !== 445 ? `:${c.port}` : ""}/`;
+  return c.port && c.port !== 445 ? { host, port: c.port } : { host };
+}
+
+/** Share `share` on computer `c`, as `user`. */
+export function shareOn(c: Computer, user: string, share: string): Source {
+  return { share: { ...reachOf(c), share, user } };
+}
+
+/** A source written out the way `parseSource` reads it back. */
+export function addressOf(source: Source): string {
+  if ("drive" in source) return `usb:${source.drive.serial}`;
+  if ("dir" in source) return `dir:${source.dir.path}`;
+  const { user, host, port, share } = source.share;
+  const h = host.includes(":") ? `[${host}]` : host;
+  return `smb://${user}@${h}${port ? `:${port}` : ""}/${share}`;
 }
 
 /** The computer and user a share's password is kept for. */

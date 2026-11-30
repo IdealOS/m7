@@ -24,6 +24,7 @@ pub mod audio;
 pub mod kinds;
 pub mod mdns;
 pub mod reader;
+pub mod smb;
 pub mod source;
 
 use std::io::Read;
@@ -39,7 +40,8 @@ use protocol::bus::code as bus_code;
 use protocol::db::{self, BlobInfo, Doc, DocsResult, HistoryResult, UndoParams};
 use protocol::import::{
     BrowseParams, BrowseResult, Computer, ComputersResult, DrivesResult, ImportParams, ImportStatus, Kind,
-    LoginParams, MAX_ERRORS, MAX_TEXT_BYTES, Origin, SOURCE_FIELD, Source, UsbDrive, code, method,
+    LoginParams, MAX_ERRORS, MAX_TEXT_BYTES, Origin, RemoteShare, SOURCE_FIELD, SharesParams, SharesResult,
+    Source, UsbDrive, code, method,
 };
 use protocol::secrets;
 use serde::de::DeserializeOwned;
@@ -48,6 +50,11 @@ use serde_json::{Value, json};
 use kinds::{image_type, stem, text_format};
 use reader::{Ask, Reader};
 use source::{File, Opened, Share};
+
+/// How long connecting to a computer to list its shares may take, and then
+/// each read or write on that connection.
+const SHARES_CONNECT: Duration = Duration::from_secs(5);
+const SHARES_IO: Duration = Duration::from_secs(10);
 
 /// How long dbd gets to store a large blob.
 const BLOB_TIMEOUT: Duration = Duration::from_secs(10 * 60);
@@ -115,6 +122,31 @@ impl Service {
                     .collect();
                 Ok(to_value(ComputersResult { computers }))
             }
+            method::SHARES => {
+                let p: SharesParams = parse(params)?;
+                let password = match &p.password {
+                    Some(pw) => pw.clone(),
+                    None => self.kept_password(&p.host, &p.user).await?,
+                };
+                let login = reader::ShareLogin { host: p.host.clone(), user: p.user.clone(), password };
+                let (port, reader) = (p.port.unwrap_or(445), self.reader.clone());
+                let shares = tokio::task::spawn_blocking(move || {
+                    let stream = connect(&login.host, port)?;
+                    reader.lock().expect("reader").shares(&stream, &login)
+                })
+                .await
+                .map_err(|e| fail(code::UNREACHABLE, e.to_string()))?
+                .map_err(|e| fail(code::UNREACHABLE, e))?;
+                if let Some(pw) = p.password {
+                    let put = json!({"name": secret_name(&p.host, &p.user), "value": pw});
+                    self.ask(secrets::SERVICE, secrets::method::PUT, put).await?;
+                }
+                let shares = shares
+                    .into_iter()
+                    .map(|s| RemoteShare { name: s.name, comment: Some(s.comment).filter(|c| !c.is_empty()) })
+                    .collect();
+                Ok(to_value(SharesResult { shares }))
+            }
             method::LOGIN => {
                 let p: LoginParams = parse(params)?;
                 let put = json!({"name": secret_name(&p.host, &p.user), "value": p.password});
@@ -166,17 +198,7 @@ impl Service {
                 Opened::dir(path, self.config.dir_root.as_deref()).map_err(|e| fail(code::NOT_FOUND, e))
             }
             Source::Share { host, share, user, port } => {
-                let get = json!({"name": secret_name(host, user)});
-                let password = match self.ask(secrets::SERVICE, secrets::method::GET, get).await {
-                    Ok(v) => v["value"].as_str().unwrap_or_default().to_owned(),
-                    Err(e) if e.code == "not_found" => {
-                        return Err(fail(
-                            code::UNREACHABLE,
-                            format!("no password for {user} on {host}: log in first"),
-                        ));
-                    }
-                    Err(e) => return Err(e),
-                };
+                let password = self.kept_password(host, user).await?;
                 let n = self.mounts.fetch_add(1, Ordering::Relaxed);
                 let at = self.config.mounts.join(format!("{}-{n}", std::process::id()));
                 let share = Share {
@@ -190,6 +212,18 @@ impl Service {
                     .map_err(|e| fail(code::UNREACHABLE, e.to_string()))?
                     .map_err(|e| fail(code::UNREACHABLE, e))
             }
+        }
+    }
+
+    /// The password kept for `user` on `host` (by `login`, or a `shares` that worked).
+    async fn kept_password(&self, host: &str, user: &str) -> Result<String, BusError> {
+        let get = json!({"name": secret_name(host, user)});
+        match self.ask(secrets::SERVICE, secrets::method::GET, get).await {
+            Ok(v) => Ok(v["value"].as_str().unwrap_or_default().to_owned()),
+            Err(e) if e.code == "not_found" => {
+                Err(fail(code::UNREACHABLE, format!("no password for {user} on {host}: log in first")))
+            }
+            Err(e) => Err(e),
         }
     }
 
@@ -451,6 +485,22 @@ enum Outcome {
 
 /// A file's SHA-256 in hex, and its first bytes (all of a text file small
 /// enough to be a document).
+/// A TCP connection to `host`'s `port`, with timeouts on everything done on it
+/// (they stay with the socket when it's passed to import-reader).
+fn connect(host: &str, port: u16) -> Result<std::net::TcpStream, String> {
+    use std::net::ToSocketAddrs;
+    let addr = (host, port)
+        .to_socket_addrs()
+        .map_err(|e| format!("cannot find {host}: {e}"))?
+        .next()
+        .ok_or_else(|| format!("cannot find {host}"))?;
+    let stream = std::net::TcpStream::connect_timeout(&addr, SHARES_CONNECT)
+        .map_err(|e| format!("cannot reach {host}: {e}"))?;
+    stream.set_read_timeout(Some(SHARES_IO)).map_err(|e| e.to_string())?;
+    stream.set_write_timeout(Some(SHARES_IO)).map_err(|e| e.to_string())?;
+    Ok(stream)
+}
+
 fn hash_file(mut f: std::fs::File) -> std::io::Result<(String, Vec<u8>)> {
     let mut hash = ::db::sha256::Sha256::default();
     let mut head = Vec::new();

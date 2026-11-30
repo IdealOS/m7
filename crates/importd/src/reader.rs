@@ -11,7 +11,10 @@
 //!
 //! On the wire, importd sends one message per file: a byte saying what to read
 //! (`a` music, `i` a picture) and the file's extension, with the descriptor
-//! attached. The reader answers with a little-endian `u32` length, that many
+//! attached. Or, to list a computer's shares, `s` and JSON saying who to sign in
+//! as ([`ShareLogin`]), with a TCP connection to the computer attached: the
+//! reader speaks SMB on it (see [`crate::smb`]), since what a computer sends is
+//! as untrusted as a file. The reader answers with a little-endian `u32` length, that many
 //! bytes of JSON (a [`Reply`]), then `artwork` bytes of cover art. importd
 //! trusts none of it: [`check`] bounds every field.
 
@@ -26,6 +29,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::audio::{self, Artwork, Tags};
 use crate::kinds::{HEAD_BYTES, image_size};
+use crate::smb::{self, ShareInfo};
 
 /// What to read from a file.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -45,6 +49,22 @@ impl Ask {
     }
 }
 
+/// Who the reader signs in to a computer as, to list its shares.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ShareLogin {
+    pub host: String,
+    pub user: String,
+    pub password: String,
+}
+
+/// The longest message importd sends the reader.
+pub const MAX_MESSAGE: usize = 4096;
+/// The most shares importd takes from a list, and the longest name and comment.
+pub const MAX_SHARES: usize = 256;
+pub const MAX_SHARE_NAME: usize = 80;
+pub const MAX_SHARE_COMMENT: usize = 256;
+
 /// What the reader found in a file, before importd checks it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -59,6 +79,9 @@ pub struct Reply {
     pub artwork: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artwork_mime: Option<String>,
+    /// A computer's shares.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shares: Option<Vec<ShareInfo>>,
     /// Why nothing could be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -126,6 +149,45 @@ pub fn check(reply: Reply, artwork: Vec<u8>) -> Found {
         .map(|[w, h]| (w, h))
         .filter(|&(w, h)| (1..=1_000_000).contains(&w) && (1..=1_000_000).contains(&h));
     Found { tags, size, problem: None }
+}
+
+/// Keep the shares in a list from the reader whose names could be a share's
+/// (no control characters or slashes, not too long), by name, at most
+/// [`MAX_SHARES`]; comments cut to [`MAX_SHARE_COMMENT`] characters.
+pub fn check_shares(shares: Vec<ShareInfo>) -> Vec<ShareInfo> {
+    let mut kept: Vec<ShareInfo> = shares
+        .into_iter()
+        .filter(|s| {
+            !s.name.trim().is_empty()
+                && s.name.chars().count() <= MAX_SHARE_NAME
+                && !s.name.chars().any(|c| c.is_control() || c == '/' || c == '\\')
+        })
+        .map(|s| ShareInfo {
+            comment: s.comment.chars().filter(|c| !c.is_control()).take(MAX_SHARE_COMMENT).collect(),
+            name: s.name,
+        })
+        .collect();
+    kept.sort_by_key(|s| s.name.to_lowercase());
+    kept.dedup_by(|a, b| a.name == b.name);
+    kept.truncate(MAX_SHARES);
+    kept
+}
+
+/// The reader's side of a share list: sign in as `request` (a [`ShareLogin`],
+/// as JSON) on `stream` and list the computer's shares.
+pub fn answer_shares(request: &[u8], stream: std::net::TcpStream) -> Reply {
+    let failed = |e: String| Reply { error: Some(e), ..Reply::default() };
+    let login: ShareLogin = match serde_json::from_slice(request) {
+        Ok(l) => l,
+        Err(e) => return failed(format!("a bad request: {e}")),
+    };
+    match smb::list_shares(stream, &login.host, &login.user, &login.password) {
+        Ok(mut shares) => {
+            shares.truncate(MAX_SHARES);
+            Reply { shares: Some(shares), ..Reply::default() }
+        }
+        Err(e) => failed(e),
+    }
 }
 
 /// Send `bytes` on `sock` with descriptor `fd` attached.
@@ -303,6 +365,37 @@ impl Reader {
         }
     }
 
+    /// List the shares of the computer at the other end of `stream`, signing in
+    /// as `login`. An error is the computer's answer (a refused password), or
+    /// the reader failing, in which case it's stopped.
+    pub fn shares(
+        &mut self,
+        stream: &std::net::TcpStream,
+        login: &ShareLogin,
+    ) -> Result<Vec<ShareInfo>, String> {
+        if self.running.is_none() {
+            self.running = Some(self.start().map_err(|e| format!("cannot start import-reader: {e}"))?);
+        }
+        let (_, sock) = self.running.as_ref().expect("started");
+        let mut message = vec![b's'];
+        message.extend(serde_json::to_vec(login).map_err(|e| e.to_string())?);
+        if message.len() > MAX_MESSAGE {
+            return Err("the user name or password is too long".into());
+        }
+        use std::os::fd::AsFd;
+        match send_fd(sock, &message, stream.as_fd()).and_then(|()| read_reply(sock)) {
+            Ok((reply, _)) => match (reply.error, reply.shares) {
+                (Some(e), _) => Err(e.chars().filter(|c| !c.is_control()).take(200).collect()),
+                (None, Some(shares)) => Ok(check_shares(shares)),
+                (None, None) => Err("import-reader listed no shares".into()),
+            },
+            Err(e) => {
+                self.stop();
+                Err(format!("listing the shares failed ({e})"))
+            }
+        }
+    }
+
     /// Stop the reader, if it's running (at the end of an import, or after it failed).
     pub fn stop(&mut self) {
         if let Some((mut child, sock)) = self.running.take() {
@@ -392,6 +485,26 @@ mod tests {
         assert_eq!(check(odd, b"<".to_vec()).tags.artwork, None);
         let bad = Reply { error: Some("no tags".into()), ..Reply::default() };
         assert_eq!(check(bad, Vec::new()).problem.as_deref(), Some("no tags"));
+    }
+
+    #[test]
+    fn share_lists_are_bounded() {
+        let share = |name: &str, comment: &str| ShareInfo { name: name.into(), comment: comment.into() };
+        let listed = vec![
+            share("Photos", "pics\u{7}"),
+            share("music", ""),
+            share("a/b", ""),
+            share("bad\u{0}", ""),
+            share("  ", ""),
+            share(&"x".repeat(MAX_SHARE_NAME + 1), ""),
+            share("Photos", "again"),
+        ];
+        let kept = check_shares(listed);
+        assert_eq!(kept, vec![share("music", ""), share("Photos", "pics")]);
+        let many = (0..1000).map(|i| share(&format!("s{i:04}"), &"c".repeat(1000))).collect();
+        let kept = check_shares(many);
+        assert_eq!(kept.len(), MAX_SHARES);
+        assert_eq!(kept[0].comment.len(), MAX_SHARE_COMMENT);
     }
 
     #[test]

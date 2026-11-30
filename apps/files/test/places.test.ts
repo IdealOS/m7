@@ -4,15 +4,26 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ImportStatus, UsbDrive } from "@idealos/sdk";
-import { describe, driveName, inside, loginOf, parseSource, progress, shareStart, topOf, trail, up } from "../src/places.ts";
+import { addressOf, describe, driveName, inside, loginOf, parseSource, progress, reachOf, shareOn, topOf, trail, up } from "../src/places.ts";
 
-test("a computer found on the network starts a share's address", () => {
-  assert.equal(shareStart({ name: "Mac", host: "Mac.local", port: 445, address: "192.168.86.30" }), "smb://you@192.168.86.30/");
-  assert.equal(shareStart({ name: "NAS", host: "nas.local", port: 1445 }), "smb://you@nas.local:1445/", "no address: its name");
-  // Finished by the user, it parses as a share.
-  assert.deepEqual(parseSource(shareStart({ name: "Mac", host: "Mac.local", port: 445, address: "10.0.0.2" }).replace("you", "josh") + "Music"), {
-    share: { host: "10.0.0.2", share: "Music", user: "josh" },
+test("a computer found on the network is reached by its address", () => {
+  const mac = { name: "Mac", host: "Mac.local", port: 445, address: "192.168.86.30" };
+  assert.deepEqual(reachOf(mac), { host: "192.168.86.30" });
+  assert.deepEqual(reachOf({ name: "NAS", host: "nas.local", port: 1445 }), { host: "nas.local", port: 1445 }, "no address: its name");
+  assert.deepEqual(shareOn(mac, "Joshua Marinacci", "Music"), {
+    share: { host: "192.168.86.30", share: "Music", user: "Joshua Marinacci" },
   });
+});
+
+test("a source written out reads back the same", () => {
+  for (const s of [
+    { share: { host: "192.168.86.30", share: "Music", user: "Joshua Marinacci" } },
+    { share: { host: "::1", share: "x", user: "me", port: 1445 } },
+    { drive: { serial: "1A2B-3C4D" } },
+    { dir: { path: "/data/inbox" } },
+  ]) {
+    assert.deepEqual(parseSource(addressOf(s)), s, addressOf(s));
+  }
 });
 
 test("sources parse as importd writes them", () => {

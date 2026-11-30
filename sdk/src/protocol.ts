@@ -1174,6 +1174,14 @@ export type QueueItem = {
  */
 export type ReleaseParams = { id: string; buffer: number; seq: number };
 
+/** A folder a computer shares. */
+export type RemoteShare = {
+  /** What a share's address ends with: `Music`. */
+  name: string;
+  /** What the computer says about it, if anything. */
+  comment?: string | null;
+};
+
 /** What happens at the end of the queue, or of a track. */
 export type Repeat =
   /** Stop after the last track. */
@@ -1359,6 +1367,26 @@ export type SessionEvent =
    * The stream ends after this.
    */
   | { event: "exited"; code: number };
+
+/**
+ * Params of `shares`: list the shares computer `host` offers `user`. With a
+ * `password`, importd signs in with it and, if that works, keeps it (as
+ * `login` does); without one it uses the password it kept.
+ */
+export type SharesParams = {
+  /** Its address or name: what a share's address would use. */
+  host: string;
+  user: string;
+  password?: string | null;
+  /** SMB's port, 445, if not given. */
+  port?: number | null;
+};
+
+/**
+ * Result of `shares`: the computer's folders, by name (not its hidden or
+ * administrative shares, like `IPC$` or `C$`).
+ */
+export type SharesResult = { shares: RemoteShare[] };
 
 /** Params of `shuffle`. */
 export type ShuffleParams = { on: boolean };
