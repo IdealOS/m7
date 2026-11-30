@@ -55,6 +55,13 @@ pub enum Call {
     Cancel {
         id: u64,
     },
+    /// A `screenshot` request, with the descriptor to write the PNG to.
+    Screenshot {
+        id: u64,
+        from: Option<Sender>,
+        params: Value,
+        fd: Option<std::os::fd::OwnedFd>,
+    },
     /// The answer to [`Out::Request`] `token`.
     Reply {
         token: u64,
@@ -1190,6 +1197,52 @@ impl Desktop {
                 self.set(part, json!({ key: value.clone() }));
             }
         }
+    }
+
+    /// Answer `screenshot`: render the screen offscreen, cropped to an app's
+    /// window if asked, and write it as a PNG to `fd`. Apps may not.
+    fn screenshot(
+        &mut self,
+        from: Option<&Sender>,
+        params: Value,
+        fd: Option<std::os::fd::OwnedFd>,
+    ) -> Result<Value, BusError> {
+        let refuse = |code: &str, message: &str| BusError { code: code.into(), message: message.into() };
+        if matches!(from, Some(Sender::App { .. })) {
+            return Err(refuse(code::PERMISSION_DENIED, "apps can't take screenshots"));
+        }
+        let p: protocol::scene::ScreenshotParams = serde_json::from_value(params)
+            .map_err(|e| refuse(code::BAD_REQUEST, &format!("bad params: {e}")))?;
+        let fd = fd.ok_or_else(|| refuse(code::BAD_REQUEST, "send a file descriptor to write the PNG to"))?;
+        let crop = self.screenshot_rect(p.app.as_deref())?;
+        let (w, h) = self.seat.bounds();
+        let list = self.draw_list();
+        let image = crate::headless::render(&list, w as u32, h as u32, self.pixel_scale)
+            .map_err(|e| refuse("unavailable", &format!("rendering failed: {e}")))?;
+        let image = match crop {
+            Some(r) => {
+                let s = self.pixel_scale;
+                image.crop(Rect { x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s })
+            }
+            None => image,
+        };
+        image
+            .write_png(std::fs::File::from(fd))
+            .map_err(|e| refuse("unavailable", &format!("writing the PNG failed: {e}")))?;
+        Ok(json!(protocol::scene::ScreenshotResult { width: image.width, height: image.height }))
+    }
+
+    /// What `screenshot` crops to, in logical pixels: none for the whole screen,
+    /// or app `app`'s frontmost window with 16 pixels around it, kept on screen.
+    fn screenshot_rect(&mut self, app: Option<&str>) -> Result<Option<Rect>, BusError> {
+        let Some(app) = app else { return Ok(None) };
+        let not_found = || BusError { code: "not_found".into(), message: format!("{app} has no window") };
+        let frame = self.apps.frame_of_app(app).ok_or_else(not_found)?;
+        let (r, _) = *self.scene.screen_rects().get(&frame).ok_or_else(not_found)?;
+        let (sw, sh) = self.seat.bounds();
+        let (x0, y0) = ((r.x - 16.0).max(0.0), (r.y - 16.0).max(0.0));
+        let (x1, y1) = ((r.x + r.w + 16.0).min(sw), (r.y + r.h + 16.0).min(sh));
+        Ok(Some(Rect { x: x0, y: y0, w: (x1 - x0).max(1.0), h: (y1 - y0).max(1.0) }))
     }
 
     /// Show which app window is active (the frontmost): its title bar is `:focus`.
@@ -2912,6 +2965,10 @@ impl Desktop {
                 }
             }
             Call::Grants(table) => self.take_grants(table),
+            Call::Screenshot { id, from, params, fd } => {
+                let result = self.screenshot(from.as_ref(), params, fd);
+                self.outbox.push(Out::Respond { id, result });
+            }
             Call::Theme { dark } => {
                 log::info!("desktop: {} theme", if dark { "dark" } else { "light" });
                 self.scene.set_dark(dark);
@@ -6467,6 +6524,24 @@ mod terminal_tests {
             _ => None,
         });
         assert_eq!(resize, Some(json!("conn:9")));
+    }
+
+    #[test]
+    fn screenshots_are_for_tools_and_need_a_descriptor_and_a_real_app() {
+        let mut d = desk();
+        let shot = |d: &mut Desktop, from: Option<Sender>, params: Value, fd: bool| {
+            let fd = fd.then(|| std::fs::File::open("/dev/null").unwrap().into());
+            let out = d.call(Call::Screenshot { id: 9, from, params, fd });
+            match &out[..] {
+                [Out::Respond { result: Err(e), .. }] => e.code.clone(),
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(shot(&mut d, app(), json!({}), true), "permission_denied", "not apps");
+        assert_eq!(shot(&mut d, Some(Sender::Conn(4)), json!({}), false), "bad_request", "no descriptor");
+        assert_eq!(shot(&mut d, Some(Sender::Conn(4)), json!({"app": 3}), true), "bad_request");
+        let missing = json!({"app": "org.example.none"});
+        assert_eq!(shot(&mut d, Some(Sender::Service("perm".into())), missing, true), "not_found");
     }
 
     #[test]

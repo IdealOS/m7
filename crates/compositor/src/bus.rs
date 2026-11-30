@@ -228,6 +228,11 @@ pub fn connect_with(
                     };
                     let Some(incoming) = incoming else { break };
                     let call = match incoming {
+                        Incoming::Request { id, from, method, params, fds, .. }
+                            if method == protocol::scene::method::SCREENSHOT =>
+                        {
+                            Call::Screenshot { id, from, params, fd: fds.into_iter().next() }
+                        }
                         Incoming::Request { id, from, method, params, stream, .. } => {
                             Call::Request { id, from, method, params, stream }
                         }

@@ -106,7 +106,8 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] audio (status | watch | outputs | play (ID... | --album NAME [--artist NAME]) [--start N] \
 | enqueue (ID... | --album NAME) [--next yes] | pause | resume | toggle | stop | next | previous | clear \
 | jump N | remove N | seek SECS | volume V | shuffle on|off | repeat off|all|one)
-       osctl [--socket PATH] mail (status | sync | login --client FILE [--print yes] | connect | disconnect)";
+       osctl [--socket PATH] mail (status | sync | login --client FILE [--print yes] | connect | disconnect)
+       osctl [--socket PATH] screenshot OUT.png [--app ID]";
 
 fn main() {
     let (socket, command) = match parse(std::env::args().skip(1).collect()) {
@@ -151,6 +152,22 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
     if args.peek().map(String::as_str) == Some("--socket") {
         args.next();
         socket = Some(args.next().ok_or("--socket needs a path")?.into());
+    }
+    if args.peek().map(String::as_str) == Some("screenshot") {
+        args.next();
+        let (mut out, mut app) = (None, None);
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                "--app" => app = Some(args.next().ok_or("--app needs an app id")?),
+                a if a.starts_with("--") => return Err(format!("unknown flag {a}")),
+                _ if out.is_some() => return Err("screenshot takes one file".into()),
+                _ => out = Some(PathBuf::from(arg)),
+            }
+        }
+        return Ok((
+            socket,
+            Command::Screenshot { out: out.ok_or("screenshot needs a file to write")?, app },
+        ));
     }
     let group = match args.next() {
         Some(g)
@@ -659,6 +676,16 @@ mod tests {
             db("restore", json!({"name": "snapshot-1-2.db"}))
         );
         assert_eq!(parse_str("db put-blob /tmp/x").unwrap().1, Command::PutBlob { file: "/tmp/x".into() });
+        assert_eq!(
+            parse_str("screenshot s.png --app org.idealos.editor").unwrap().1,
+            Command::Screenshot { out: "s.png".into(), app: Some("org.idealos.editor".into()) }
+        );
+        assert_eq!(
+            parse_str("screenshot s.png").unwrap().1,
+            Command::Screenshot { out: "s.png".into(), app: None }
+        );
+        assert!(parse_str("screenshot").is_err());
+        assert!(parse_str("screenshot a.png b.png").is_err());
         assert_eq!(
             parse_str("app install apps/notes --watch").unwrap().1,
             Command::AppInstall { dir: "apps/notes".into(), watch: true }

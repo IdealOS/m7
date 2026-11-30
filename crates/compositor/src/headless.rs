@@ -37,7 +37,12 @@ impl Image {
     }
 
     pub fn save_png(&self, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
-        let file = std::io::BufWriter::new(std::fs::File::create(path)?);
+        self.write_png(std::fs::File::create(path)?)
+    }
+
+    /// Write it as a PNG to `out`.
+    pub fn write_png(&self, out: impl std::io::Write) -> Result<(), Box<dyn std::error::Error>> {
+        let file = std::io::BufWriter::new(out);
         let mut enc = png::Encoder::new(file, self.width, self.height);
         enc.set_color(png::ColorType::Rgba);
         enc.set_depth(png::BitDepth::Eight);

@@ -150,6 +150,12 @@ pub const SERVICE: &str = "compositor";
 /// | `screen`      | none                 | [`ScreenInfo`] |
 /// | `check_style` | [`CheckStyleParams`] | [`CheckStyleResult`] |
 /// | `system_style` | none                | [`SystemStyleResult`] |
+/// | `screenshot`  | [`ScreenshotParams`] and one descriptor | [`ScreenshotResult`] |
+///
+/// `screenshot` writes a PNG of the screen as it is now (or of one app's window)
+/// into the file descriptor sent with it, rendered offscreen at the screen's pixel
+/// scale. Only tools and system services may ask: an app could otherwise read
+/// every other app's windows.
 ///
 /// The clipboard belongs to the compositor: text fields copy and paste through it
 /// without asking the app. Apps can write it, with text and, optionally, the id of
@@ -167,6 +173,24 @@ pub mod method {
     pub const SCREEN: &str = "screen";
     pub const CHECK_STYLE: &str = "check_style";
     pub const SYSTEM_STYLE: &str = "system_style";
+    pub const SCREENSHOT: &str = "screenshot";
+}
+
+/// Params of `screenshot`: the whole screen, or with `app` that app's frontmost
+/// window and a little of the desktop around it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ScreenshotParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+}
+
+/// Result of `screenshot`: the PNG's size, in pixels.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ScreenshotResult {
+    pub width: u32,
+    pub height: u32,
 }
 
 /// The document type that holds edits to a style sheet, which the compositor

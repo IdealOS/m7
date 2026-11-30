@@ -46,6 +46,11 @@ pub enum Command {
         size: usize,
     },
     /// Store a file as a blob and print what the db service says about it.
+    /// A PNG of the screen, or of an app's window, from the compositor.
+    Screenshot {
+        out: std::path::PathBuf,
+        app: Option<String>,
+    },
     PutBlob {
         file: std::path::PathBuf,
     },
@@ -161,6 +166,27 @@ pub async fn run(bus: &Client, path: &Path, command: Command, out: &mut impl Wri
             }
         }
         Command::AppControl { method, id } => crate::apps::control(bus, method, &id).await,
+        Command::Screenshot { out: path, app } => {
+            let f = std::fs::File::create(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let params = serde_json::to_value(protocol::scene::ScreenshotParams { app }).expect("serializes");
+            let reply = bus
+                .request_with(
+                    protocol::scene::SERVICE,
+                    protocol::scene::method::SCREENSHOT,
+                    params,
+                    vec![f.into()],
+                    Some(std::time::Duration::from_secs(30)),
+                )
+                .await;
+            match reply {
+                Ok(r) => writeln!(out, "{} ({}x{})", path.display(), r.result["width"], r.result["height"])
+                    .map_err(w),
+                Err(e) => {
+                    let _ = std::fs::remove_file(&path);
+                    Err(e.to_string())
+                }
+            }
+        }
         Command::PutBlob { file } => {
             let f = std::fs::File::open(&file).map_err(|e| format!("{}: {e}", file.display()))?;
             let reply = bus

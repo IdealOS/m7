@@ -3572,6 +3572,38 @@
       ],
       "type": "object"
     },
+    "ScreenshotParams": {
+      "description": "Params of `screenshot`: the whole screen, or with `app` that app's frontmost\nwindow and a little of the desktop around it.",
+      "properties": {
+        "app": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ScreenshotResult": {
+      "description": "Result of `screenshot`: the PNG's size, in pixels.",
+      "properties": {
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "width": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
     "SearchParams": {
       "description": "Params of `search`: documents containing every word of `text`, best first.",
       "properties": {

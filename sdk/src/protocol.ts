@@ -1289,6 +1289,15 @@ export type ScreenInfo = {
   workspace: number;
 };
 
+/**
+ * Params of `screenshot`: the whole screen, or with `app` that app's frontmost
+ * window and a little of the desktop around it.
+ */
+export type ScreenshotParams = { app?: string | null };
+
+/** Result of `screenshot`: the PNG's size, in pixels. */
+export type ScreenshotResult = { width: number; height: number };
+
 /** Params of `search`: documents containing every word of `text`, best first. */
 export type SearchParams = {
   text: string;

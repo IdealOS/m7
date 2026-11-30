@@ -1,0 +1,23 @@
+#!/bin/sh
+# Take a screenshot on a running dev image and copy it here: the whole screen, or
+# one app's window. The compositor renders it offscreen (osctl screenshot).
+# Usage: tools/pi-shot HOST OUT.png [APP] [PORT]
+#   Pi:   tools/pi-shot 192.168.1.50 desk.png
+#         tools/pi-shot 192.168.1.50 editor.png org.idealos.editor
+#   QEMU: tools/pi-shot localhost shot.png "" 2222
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+HOST="${1:?usage: tools/pi-shot HOST OUT.png [APP] [PORT]}"
+OUT="${2:?usage: tools/pi-shot HOST OUT.png [APP] [PORT]}"
+APP="${3:-}"
+PORT="${4:-22}"
+. "$REPO/tools/_device.sh"
+
+case "$APP" in
+	*[!a-zA-Z0-9.-]*) echo "pi-shot: an app id is letters, digits, dots and dashes"; exit 2 ;;
+esac
+# A deployed osctl (in the dev overlay) knows screenshot; a plain ssh command's PATH
+# finds only the image's.
+remote "PATH=/opt/idealos/bin:\$PATH osctl screenshot /tmp/pi-shot.png ${APP:+--app $APP} >&2 && cat /tmp/pi-shot.png && rm -f /tmp/pi-shot.png" > "$OUT.part"
+mv "$OUT.part" "$OUT"
+echo "pi-shot: $OUT"

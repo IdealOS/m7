@@ -1,5 +1,5 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: hosted mac mac-default-bus bench text-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms screenshot gallery-shot app-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy pi-state pi-report sdk apps apps-check app-host protocol tools-check style-watch style-export
+.PHONY: hosted mac mac-default-bus bench text-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms screenshot gallery-shot app-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check style-watch style-export
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
@@ -122,6 +122,9 @@ style-watch:       ## make style-watch HOST=localhost:2222 (or HOST=mac) FILE=my
 
 pi-state:          ## make pi-state HOST=192.168.1.50: services, power, network, display and session's log
 	tools/pi-state $(HOST) $(or $(PORT),22)
+
+pi-shot:           ## make pi-shot HOST=192.168.1.50 OUT=shot.png [APP=org.idealos.editor]: a screenshot from the device
+	tools/pi-shot $(HOST) $(or $(OUT),pi-shot.png) "$(APP)" $(or $(PORT),22)
 
 pi-report:         ## make pi-report HOST=idealos.local: hardware report and Spike A-D numbers
 	tools/pi-report $(HOST) $(or $(PORT),22)

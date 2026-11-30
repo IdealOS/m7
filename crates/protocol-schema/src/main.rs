@@ -118,6 +118,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::mail::ConnectParams>();
     g.subschema_for::<protocol::session::InfoResult>();
     g.subschema_for::<protocol::scene::ScreenInfo>();
+    g.subschema_for::<protocol::scene::ScreenshotParams>();
+    g.subschema_for::<protocol::scene::ScreenshotResult>();
     g.subschema_for::<db::TypesResult>();
     g.subschema_for::<db::StatsResult>();
     g.subschema_for::<protocol::sysmon::SampleParams>();
