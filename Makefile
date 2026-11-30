@@ -43,9 +43,9 @@ spike-kms:         ## Spike A: wgpu -> KMS inside a QEMU VM (needs: brew install
 screenshot:        ## Render the demo offscreen to docs/screenshots/phase0.png
 	cargo run -p compositor -- --screenshot docs/screenshots/phase0.png --windows 20 --size 1440x900 --scale 1
 
-gallery-shot:      ## The widget gallery's whole window to target/gallery.png, no desktop (THEME=dark, SCALE=1)
+gallery-shot:      ## The widget gallery's whole window to docs/screenshots/gallery.png, no desktop (THEME=dark, SCALE=1, OUT=file)
 	node tools/build-app.ts apps/gallery/
-	cargo run -q -p app-host --example app-shot -- apps/gallery/dist/app.js target/gallery.png --scale $(or $(SCALE),2) --theme $(or $(THEME),light)
+	cargo run -q -p app-host --example app-shot -- apps/gallery/dist/app.js $(or $(OUT),docs/screenshots/gallery$(if $(filter dark,$(THEME)),-dark).png) --scale $(or $(SCALE),2) --theme $(or $(THEME),light)
 
 test:
 	cargo test --workspace

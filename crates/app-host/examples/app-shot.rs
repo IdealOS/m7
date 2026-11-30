@@ -6,7 +6,7 @@
 //! cargo run -p app-host --example app-shot -- BUNDLE OUT.png [--scale S] [--theme light|dark]
 //!
 //! BUNDLE is a built app (apps/NAME/dist/app.js). `make gallery-shot` builds the
-//! widget gallery and captures it to target/gallery.png at 2x.
+//! widget gallery and captures it to docs/screenshots/gallery.png at 2x.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
