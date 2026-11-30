@@ -548,13 +548,33 @@ fn measure(
             ((label_size(fonts, cache, icon, "", &font).0 + 14.0).max(32.0), 32.0)
         }
         NodeKind::Menu => (label_size(fonts, cache, icon, &s("label"), &font).0.max(40.0) + 40.0, 32.0),
-        NodeKind::Image => (num(p, "_iw", 64.0), num(p, "_ih", 64.0)),
+        // Its own size, shrunk to fit `max_w`, `max_h` and the width it has,
+        // keeping its shape: a photo previews whole.
+        NodeKind::Image => fit_within(
+            (num(p, "_iw", 64.0), num(p, "_ih", 64.0)),
+            [
+                explicit("max_w"),
+                explicit("max_h").map(|h| h * num(p, "_iw", 64.0) / num(p, "_ih", 64.0).max(1.0)),
+                width,
+            ],
+        ),
         NodeKind::Vlist => (200.0, 160.0),
         NodeKind::Graph => (120.0, 40.0),
         NodeKind::Terminal | NodeKind::Surface => (480.0, 300.0),
         _ => (0.0, 0.0),
     };
     (explicit("w").unwrap_or(w), explicit("h").unwrap_or(h))
+}
+
+/// `natural` scaled down, keeping its shape, to be no wider than any of
+/// `widths`; never scaled up.
+fn fit_within(natural: (f32, f32), widths: [Option<f32>; 3]) -> (f32, f32) {
+    let (w, h) = natural;
+    let limit = widths.into_iter().flatten().fold(w, f32::min).max(1.0);
+    if w <= limit {
+        return natural;
+    }
+    (limit, h * limit / w)
 }
 
 /// The size an icon and a label take on one line, as buttons draw them (see
@@ -904,6 +924,35 @@ mod tests {
         assert!(cut.w <= 120.0, "a truncated label shrinks into its row: {cut:?}");
         assert_eq!(cut.h, (14.0_f32 * 1.3).ceil(), "on one line");
         assert!(wrapped.w > 120.0, "an ordinary label keeps its width where there's room");
+    }
+
+    #[test]
+    fn images_shrink_to_fit_their_limits_and_room_keeping_their_shape() {
+        // Loaded images: 4000 by 3000 and 300 by 200 pixels.
+        let photo = |id: u64, extra: Value| {
+            let mut props = json!({"blob": "ab".repeat(32), "_iw": 4000, "_ih": 3000});
+            props.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            json!({"op": "create", "id": id, "type": "image", "props": props})
+        };
+        let s = laid_out(json!([
+            {"op": "create", "id": 1, "type": "group", "props": {"w": 500, "h": 900}},
+            {"op": "create", "id": 2, "type": "vstack", "props": {"align": "start"}},
+            photo(3, json!({"max_w": 360, "max_h": 360})),
+            photo(4, json!({"max_h": 150})),
+            photo(5, json!({})),
+            {"op": "create", "id": 6, "type": "image", "props": {"blob": "cd".repeat(32), "_iw": 300, "_ih": 200, "max_w": 360}},
+            {"op": "insert", "parent": 0, "child": 1, "index": 0},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 2, "child": 4, "index": 1},
+            {"op": "insert", "parent": 2, "child": 5, "index": 2},
+            {"op": "insert", "parent": 2, "child": 6, "index": 3}
+        ]));
+        let size = |id| (rect(&s, id).w, rect(&s, id).h);
+        assert_eq!(size(3), (360.0, 270.0), "the wider side meets its limit");
+        assert_eq!(size(4), (200.0, 150.0), "a height limit keeps the shape too");
+        assert_eq!(size(5), (500.0, 375.0), "no limit: as wide as the room");
+        assert_eq!(size(6), (300.0, 200.0), "a small image isn't made bigger");
     }
 
     #[test]
