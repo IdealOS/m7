@@ -353,6 +353,25 @@
       ],
       "type": "object"
     },
+    "BackfillParams": {
+      "description": "Params of `backfill`: whether to fetch older mail, and how far back (in\nmilliseconds since the Unix epoch; none for all of it).",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "since": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "type": "object"
+    },
     "BacklinkInfo": {
       "description": "A link into a document from another live document.",
       "properties": {
@@ -4287,6 +4306,35 @@
       ],
       "type": "object"
     },
+    "TypeUsage": {
+      "description": "How much one type's documents take.",
+      "properties": {
+        "blob_bytes": {
+          "description": "The blobs they refer to, each counted once.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bytes": {
+          "description": "Their data and editing state: the JSON copy, the Loro snapshot and the\nupdates not yet folded into it (not indexes or history).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "count": {
+          "description": "Live documents.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "count",
+        "bytes",
+        "blob_bytes"
+      ],
+      "type": "object"
+    },
     "TypesResult": {
       "description": "Result of `types`: every document type with live documents the caller may\nread, and how many, by name.",
       "properties": {
@@ -4344,6 +4392,33 @@
       "required": [
         "id",
         "patch"
+      ],
+      "type": "object"
+    },
+    "UsageParams": {
+      "description": "Params of `usage`: one type, or every type with documents.",
+      "properties": {
+        "type": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "UsageResult": {
+      "description": "Result of `usage`. Needs the `storage` capability (or a system caller), as\n`stats` does.",
+      "properties": {
+        "types": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TypeUsage"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "types"
       ],
       "type": "object"
     },

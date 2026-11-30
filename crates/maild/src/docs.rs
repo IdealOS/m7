@@ -2,7 +2,9 @@
 //! runs, an in-memory store in tests.
 
 use bus_client::Client;
-use protocol::db::{self, CreateParams, Doc, DocsResult, IdParams, Query, UpdateParams};
+use protocol::db::{
+    self, CreateParams, Doc, DocsResult, IdParams, Query, TypeUsage, UpdateParams, UsageResult,
+};
 use serde_json::{Map, Value};
 
 pub type Result<T> = std::result::Result<T, String>;
@@ -15,6 +17,8 @@ pub trait Docs {
     /// Apply a JSON merge patch.
     async fn update(&self, id: &str, patch: Map<String, Value>) -> Result<Doc>;
     async fn delete(&self, id: &str) -> Result<()>;
+    /// How many documents of `doc_type` there are, and their bytes.
+    async fn usage(&self, doc_type: &str) -> Result<TypeUsage>;
 }
 
 /// db, over the bus, as maild (with its own rights).
@@ -49,6 +53,11 @@ impl Docs for BusDocs {
 
     async fn delete(&self, id: &str) -> Result<()> {
         self.ask::<Value>(db::method::DELETE, to_value(IdParams { id: id.into() })).await.map(|_| ())
+    }
+
+    async fn usage(&self, doc_type: &str) -> Result<TypeUsage> {
+        let r: UsageResult = self.ask(db::method::USAGE, serde_json::json!({"type": doc_type})).await?;
+        Ok(r.types.get(doc_type).copied().unwrap_or_default())
     }
 }
 

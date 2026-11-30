@@ -64,6 +64,7 @@ pub const SERVICE: &str = "db";
 /// | `schemas` | none            | [`SchemasResult`] |
 /// | `types`   | none            | [`TypesResult`] |
 /// | `stats`   | none            | [`StatsResult`] |
+/// | `usage`   | [`UsageParams`] | [`UsageResult`]: how many documents of each type, and their bytes |
 /// | `snapshot` | none           | [`SnapshotInfo`] |
 /// | `snapshots` | none          | [`SnapshotsResult`] |
 /// | `restore` | [`RestoreParams`] | [`RestoreResult`] |
@@ -102,6 +103,7 @@ pub mod method {
     pub const SCHEMAS: &str = "schemas";
     pub const TYPES: &str = "types";
     pub const STATS: &str = "stats";
+    pub const USAGE: &str = "usage";
     pub const SNAPSHOT: &str = "snapshot";
     pub const SNAPSHOTS: &str = "snapshots";
     pub const RESTORE: &str = "restore";
@@ -389,6 +391,35 @@ pub struct SchemasResult {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TypesResult {
     pub types: std::collections::BTreeMap<String, u64>,
+}
+
+/// Params of `usage`: one type, or every type with documents.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct UsageParams {
+    #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
+    pub doc_type: Option<String>,
+}
+
+/// How much one type's documents take.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TypeUsage {
+    /// Live documents.
+    pub count: u64,
+    /// Their data and editing state: the JSON copy, the Loro snapshot and the
+    /// updates not yet folded into it (not indexes or history).
+    pub bytes: u64,
+    /// The blobs they refer to, each counted once.
+    pub blob_bytes: u64,
+}
+
+/// Result of `usage`. Needs the `storage` capability (or a system caller), as
+/// `stats` does.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct UsageResult {
+    pub types: std::collections::BTreeMap<String, TypeUsage>,
 }
 
 /// Result of `stats`: how much the database holds. Needs the `storage`

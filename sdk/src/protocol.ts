@@ -257,6 +257,12 @@ export type BackedUp = {
   pruned: number;
 };
 
+/**
+ * Params of `backfill`: whether to fetch older mail, and how far back (in
+ * milliseconds since the Unix epoch; none for all of it).
+ */
+export type BackfillParams = { on: boolean; since?: number | null };
+
 /** A link into a document from another live document. */
 export type BacklinkInfo = {
   /** The linking document. */
@@ -1462,6 +1468,19 @@ export type TapEvent = {
   bus_id?: number | null;
 };
 
+/** How much one type's documents take. */
+export type TypeUsage = {
+  /** Live documents. */
+  count: number;
+  /**
+   * Their data and editing state: the JSON copy, the Loro snapshot and the
+   * updates not yet folded into it (not indexes or history).
+   */
+  bytes: number;
+  /** The blobs they refer to, each counted once. */
+  blob_bytes: number;
+};
+
 /**
  * Result of `types`: every document type with live documents the caller may
  * read, and how many, by name.
@@ -1483,6 +1502,15 @@ export type UndoResult = { change_set: number };
  * replaces the old value.
  */
 export type UpdateParams = { id: string; patch: Record<string, unknown> };
+
+/** Params of `usage`: one type, or every type with documents. */
+export type UsageParams = { type?: string | null };
+
+/**
+ * Result of `usage`. Needs the `storage` capability (or a system caller), as
+ * `stats` does.
+ */
+export type UsageResult = { types: Record<string, TypeUsage> };
 
 /** A USB drive that's plugged in. */
 export type UsbDrive = {

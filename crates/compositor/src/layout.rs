@@ -308,21 +308,32 @@ fn build(
                     cs.flex_grow = 1.0;
                 }
                 cs.flex_shrink = 1.0;
-                // A pane keeps to its share even when what's in it is wider: a
-                // wide heading runs off its edge, and a table in it scrolls
-                // sideways, rather than the pane pushing past the window.
-                let vertical = node.props.get("vertical").and_then(Value::as_bool) == Some(true);
-                if vertical {
-                    cs.min_size.height = length(0.0);
-                } else {
-                    cs.min_size.width = length(0.0);
-                }
+                // A pane keeps to its share, and to the split's size the other
+                // way, even when what's in it is bigger: a wide heading runs off
+                // its edge, and a table or a long message in it scrolls, rather
+                // than the pane pushing the split (and the window) out.
+                cs.min_size.height = length(0.0);
+                cs.min_size.width = length(0.0);
                 tree.set_style(child, cs).expect("built");
             } else if let Some(cross) = cross_axis(node.kind) {
-                // "fill" across a stack (a column's width, a row's height) stretches
-                // the child across it, rather than growing it along the stack.
                 let cp = &scene.node(c).expect("built").props;
                 let main = if cross == "w" { "h" } else { "w" };
+                // A child that grows along a stack takes the room it's given, not
+                // its content's size: what it holds scrolls (a scroll view in it)
+                // rather than pushing the stack, and everything beside it, out.
+                // In a flexbox an item's least size is its content's, unless set;
+                // a scroll view's content is the one place that size is wanted.
+                if node.kind != NodeKind::Scroll && num(cp, "grow", 0.0) > 0.0 && dim(cp.get(main)).is_none()
+                {
+                    let mut cs = tree.style(child).expect("built").clone();
+                    let least = if main == "h" { &mut cs.min_size.height } else { &mut cs.min_size.width };
+                    if *least == taffy::style_helpers::auto() {
+                        *least = length(0.0);
+                    }
+                    tree.set_style(child, cs).expect("built");
+                }
+                // "fill" across a stack (a column's width, a row's height) stretches
+                // the child across it, rather than growing it along the stack.
                 if matches!(dim(cp.get(cross)), Some(Dim::Fill))
                     && !matches!(dim(cp.get(main)), Some(Dim::Fill))
                 {
@@ -854,6 +865,44 @@ mod tests {
         }
         Layout::new(crate::fonts::ui_only()).run(&mut scene);
         scene
+    }
+
+    #[test]
+    fn a_long_scroll_in_one_pane_leaves_the_window_and_the_other_pane_alone() {
+        // Mail's shape: a sidebar (a list that grows, then a status line) beside a
+        // reader (a toolbar, then a scroll view holding a long message), in a
+        // 400-high window. The message scrolls; nothing grows past the window.
+        let tall = "line\n".repeat(200);
+        let scene = laid_out(json!([
+            {"op": "create", "id": 1, "type": "vstack", "props": {"w": 600, "h": 400}},
+            {"op": "create", "id": 2, "type": "split", "props": {"ratio": 0.3, "grow": 1}},
+            {"op": "create", "id": 3, "type": "vstack", "props": {"gap": 8}},
+            {"op": "create", "id": 4, "type": "vlist", "props": {"count": 40, "row_height": 30, "grow": 1}},
+            {"op": "create", "id": 5, "type": "label", "props": {"text": "Up to date"}},
+            {"op": "create", "id": 6, "type": "vstack", "props": {"grow": 1}},
+            {"op": "create", "id": 7, "type": "vstack", "props": {"grow": 1}},
+            {"op": "create", "id": 8, "type": "button", "props": {"label": "Archive"}},
+            {"op": "create", "id": 9, "type": "scroll", "props": {"grow": 1}},
+            {"op": "create", "id": 10, "type": "label", "props": {"text": tall}},
+            {"op": "insert", "parent": 0, "child": 1, "index": 0},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 4, "index": 0},
+            {"op": "insert", "parent": 3, "child": 5, "index": 1},
+            {"op": "insert", "parent": 2, "child": 6, "index": 1},
+            {"op": "insert", "parent": 6, "child": 7, "index": 0},
+            {"op": "insert", "parent": 7, "child": 8, "index": 0},
+            {"op": "insert", "parent": 7, "child": 9, "index": 1},
+            {"op": "insert", "parent": 9, "child": 10, "index": 0}
+        ]));
+        let r = |id| scene.layout_rect(id).unwrap();
+        assert_eq!(r(2).h, 400.0, "the split fits the window");
+        let status = r(5);
+        assert!(status.y + status.h <= 400.0, "the status line shows: {status:?}");
+        assert!(r(4).h < 40.0 * 30.0, "the list scrolls rather than grows: {:?}", r(4));
+        let scroll = r(9);
+        assert!(scroll.y + scroll.h <= 400.0, "the message's view fits: {scroll:?}");
+        assert!(scene.scroll_content(9).unwrap().1 > scroll.h, "and its content scrolls");
     }
 
     #[test]

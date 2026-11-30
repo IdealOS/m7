@@ -422,6 +422,44 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// How many live documents of each type (or only `doc_type`) there are, the
+    /// bytes their data and editing state take, and the blobs they refer to.
+    pub fn usage(
+        &self,
+        doc_type: Option<&str>,
+    ) -> Result<std::collections::BTreeMap<String, protocol::db::TypeUsage>> {
+        let mut out = std::collections::BTreeMap::<String, protocol::db::TypeUsage>::new();
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT j.type, count(*),
+                    IFNULL(sum(length(j.json)), 0) + IFNULL(sum(length(s.snapshot)), 0)
+                    + IFNULL(sum((SELECT IFNULL(sum(length(c.bytes)), 0) FROM changes c WHERE c.doc = j.doc)), 0)
+             FROM doc_json j JOIN doc_state s ON s.doc = j.doc
+             WHERE ?1 IS NULL OR j.type = ?1 GROUP BY j.type",
+        )?;
+        let rows = stmt.query_map([doc_type], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))
+        })?;
+        for row in rows {
+            let (t, count, bytes) = row?;
+            out.insert(
+                t,
+                protocol::db::TypeUsage { count: count as u64, bytes: bytes as u64, blob_bytes: 0 },
+            );
+        }
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT x.type, IFNULL(sum(b.size), 0) FROM
+                 (SELECT DISTINCT d.type AS type, r.hash AS hash FROM blob_refs r JOIN doc_json d ON d.doc = r.doc
+                  WHERE ?1 IS NULL OR d.type = ?1) x
+             JOIN blobs b ON b.hash = x.hash GROUP BY x.type",
+        )?;
+        let rows = stmt.query_map([doc_type], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+        for row in rows {
+            let (t, bytes) = row?;
+            out.entry(t).or_default().blob_bytes = bytes as u64;
+        }
+        Ok(out)
+    }
+
     /// Counts for `stats`: (documents, types, change sets, blobs, blob bytes).
     pub fn counts(&self) -> Result<(u64, u64, u64, u64, u64)> {
         let one =

@@ -69,6 +69,7 @@
 //! osctl [--socket PATH] mail login --client FILE [--print yes]   sign in to Gmail in the browser (see mail.rs)
 //! osctl [--socket PATH] mail connect                  sign in with login --print's JSON, from standard input
 //! osctl [--socket PATH] mail disconnect               forget the sign-in (the mail stays)
+//! osctl [--socket PATH] mail backfill on|off [--since YYYY-MM-DD]   fetch older mail (back to a date), or stop
 //! ```
 //!
 //! Without `--socket`, osctl uses the bus connection session gave it, if it was
@@ -106,7 +107,8 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] audio (status | watch | outputs | play (ID... | --album NAME [--artist NAME]) [--start N] \
 | enqueue (ID... | --album NAME) [--next yes] | pause | resume | toggle | stop | next | previous | clear \
 | jump N | remove N | seek SECS | volume V | shuffle on|off | repeat off|all|one)
-       osctl [--socket PATH] mail (status | sync | login --client FILE [--print yes] | connect | disconnect)
+       osctl [--socket PATH] mail (status | sync | login --client FILE [--print yes] | connect | disconnect \
+| backfill on|off [--since YYYY-MM-DD])
        osctl [--socket PATH] screenshot OUT.png [--app ID]";
 
 fn main() {

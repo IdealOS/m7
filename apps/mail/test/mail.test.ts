@@ -15,6 +15,7 @@ import {
   relabeled,
   replyDraft,
   statusText,
+  storageText,
   sizeText,
   threadOf,
   unreadIn,
@@ -135,6 +136,14 @@ test("changing labels writes them pending, and nothing when nothing changes", ()
   assert.deepEqual(relabeled(["INBOX", "UNREAD"], [], ["INBOX", "UNREAD"]), { labels: [], read: true, pending: true });
   assert.deepEqual(relabeled(["INBOX"], ["STARRED"], []), { labels: ["INBOX", "STARRED"], read: true, pending: true });
   assert.equal(relabeled(["INBOX"], ["INBOX"], ["SPAM"]), null);
+});
+
+test("how much is stored, and how far back", () => {
+  const acct = (data: Record<string, unknown>) => doc("MailAccount", { address: "you@example.com", ...data });
+  const back = new Date(2026, 9, 29, 12).getTime();
+  assert.equal(storageText(acct({})), "", "before the first sync");
+  assert.equal(storageText(acct({ stored: { emails: 2000, bytes: 193_000_000 }, backfill: { before: back } })), "2,000 emails · 184.1 MB · back to 29 Oct 2026, getting older mail…");
+  assert.equal(storageText(acct({ stored: { emails: 1, bytes: 900 }, backfill: { before: back, done: true } })), "1 email · 900 B · back to 29 Oct 2026");
 });
 
 test("the status line reads the account's document", () => {

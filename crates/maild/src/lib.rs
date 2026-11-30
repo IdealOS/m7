@@ -27,7 +27,7 @@ use std::time::Duration;
 use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
-use protocol::mail::{ConnectParams, MailState, MailStatus, POLL_SECS, code, method};
+use protocol::mail::{BackfillParams, ConnectParams, MailState, MailStatus, POLL_SECS, code, method};
 use protocol::{db, secrets};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -146,6 +146,13 @@ impl Shared {
         if self.engine().is_none() {
             return; // signed out meanwhile
         }
+        // Then a step back through older mail, and how much is stored now.
+        if result.is_ok() {
+            if let Err(e) = engine.backfill().await {
+                log::info!("maild: older mail waits: {e}");
+            }
+            let _ = engine.note_stored().await;
+        }
         let problem = result.as_ref().err().map(|e| e.to_string());
         if let Some(why) = &problem {
             log::warn!("maild: sync failed: {why}");
@@ -211,6 +218,21 @@ impl Shared {
                 if self.engine().is_none() {
                     return Err(error(code::NOT_CONNECTED, "no mail account is connected"));
                 }
+                self.wake.notify_one();
+                Ok(Value::Null)
+            }
+            method::BACKFILL => {
+                let p: BackfillParams = parse(params)?;
+                let Some(engine) = self.engine() else {
+                    return Err(error(code::NOT_CONNECTED, "no mail account is connected"));
+                };
+                let _busy = self.busy.lock().await;
+                // Turned on or reaching further back, it has more to do.
+                let fields = json!({"off": if p.on { Value::Null } else { true.into() }, "since": p.since, "done": null});
+                engine
+                    .set_backfill(fields)
+                    .await
+                    .map_err(|e| error(bus_code::SERVICE_GONE, e.to_string()))?;
                 self.wake.notify_one();
                 Ok(Value::Null)
             }

@@ -41,6 +41,11 @@ pub enum Mail {
     /// Connect with a client and token read from standard input (`login --print`'s output).
     Connect,
     Disconnect,
+    /// Fetch older mail (back to `since`, ms since the epoch), or stop.
+    Backfill {
+        on: bool,
+        since: Option<i64>,
+    },
 }
 
 impl Mail {
@@ -53,9 +58,22 @@ impl Mail {
 /// `osctl mail SUB ARGS...`.
 pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Result<Mail, String> {
     let flag = |name: &str| flags.iter().find(|(f, _)| f == name).map(|(_, v)| v.clone());
-    let allowed: &[&str] = if sub == "login" { &["client", "print"] } else { &[] };
+    let allowed: &[&str] = match sub {
+        "login" => &["client", "print"],
+        "backfill" => &["since"],
+        _ => &[],
+    };
     if let Some((f, _)) = flags.iter().find(|(f, _)| !allowed.contains(&f.as_str())) {
         return Err(format!("mail {sub} has no --{f}"));
+    }
+    if sub == "backfill" {
+        let on = match positional {
+            [v] if v == "on" => true,
+            [v] if v == "off" => false,
+            _ => return Err("mail backfill takes on or off".into()),
+        };
+        let since = flag("since").map(|d| day(&d)).transpose()?;
+        return Ok(Mail::Backfill { on, since });
     }
     if !positional.is_empty() {
         return Err(format!("mail {sub} takes no arguments"));
@@ -72,6 +90,66 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
         "disconnect" => Mail::Disconnect,
         other => return Err(format!("unknown mail subcommand {other}")),
     })
+}
+
+/// Midnight UTC at the start of `date` (YYYY-MM-DD), in ms since the epoch.
+pub fn day(date: &str) -> Result<i64, String> {
+    let bad = || format!("{date} isn't a date (YYYY-MM-DD)");
+    let parts: Vec<i64> = date.split('-').map(|p| p.parse().map_err(|_| bad())).collect::<Result<_, _>>()?;
+    let [y, m, d] = parts[..] else { return Err(bad()) };
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return Err(bad());
+    }
+    // Days from the civil date (Howard Hinnant's algorithm).
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Ok((era * 146_097 + doe - 719_468) * 86_400_000)
+}
+
+/// A size in bytes, briefly: "184 MB".
+fn size(bytes: u64) -> String {
+    match bytes {
+        b if b < 1024 => format!("{b} B"),
+        b if b < 1024 * 1024 => format!("{} KB", b / 1024),
+        b if b < 1024 * 1024 * 1024 => format!("{:.0} MB", b as f64 / 1048576.0),
+        b => format!("{:.1} GB", b as f64 / 1073741824.0),
+    }
+}
+
+/// The date of `ms` (since the epoch, UTC): "2026-10-29".
+fn date(ms: i64) -> String {
+    let z = ms.div_euclid(86_400_000) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// What the account's document says is stored, and how far back: a line, or
+/// none before a sync.
+pub fn stored_line(account: &Value) -> Option<String> {
+    let data = account.get("data")?;
+    let stored = data.get("stored")?;
+    let emails = stored.get("emails")?.as_u64()?;
+    let bytes = stored.get("bytes").and_then(Value::as_u64).unwrap_or(0);
+    let b = data.get("backfill");
+    let flag = |k: &str| b.and_then(|b| b.get(k)) == Some(&Value::Bool(true));
+    let back = match b.and_then(|b| b.get("before")).and_then(Value::as_i64) {
+        Some(t) if flag("done") => format!("back to {}, all of it", date(t)),
+        Some(t) if flag("off") => format!("back to {}; older mail isn't fetched", date(t)),
+        Some(t) => format!("back to {}, fetching older mail", date(t)),
+        None => String::new(),
+    };
+    Some(format!("{emails} emails stored, {}{}{back}", size(bytes), if back.is_empty() { "" } else { ", " }))
 }
 
 /// The client id and secret in Google's client file (`{"installed": {...}}`).
@@ -287,7 +365,27 @@ pub async fn run(bus: &Client, what: Mail, out: &mut impl Write) -> Result<(), S
         Mail::Status => {
             let s: MailStatus = serde_json::from_value(call(method::STATUS, Value::Null).await?)
                 .map_err(|e| e.to_string())?;
-            writeln!(out, "{}", line(&s)).map_err(w)
+            writeln!(out, "{}", line(&s)).map_err(w)?;
+            // How much is stored: in the account's document, which apps read too.
+            let q = serde_json::json!({"type": "MailAccount", "limit": 1});
+            let docs = bus
+                .request(protocol::db::SERVICE, protocol::db::method::QUERY, q)
+                .await
+                .map_err(|e| e.to_string())?;
+            if let Some(l) = docs.get("docs").and_then(|d| d.get(0)).and_then(stored_line) {
+                writeln!(out, "{l}").map_err(w)?;
+            }
+            Ok(())
+        }
+        Mail::Backfill { on, since } => {
+            call(method::BACKFILL, serde_json::json!({"on": on, "since": since})).await?;
+            let to = since.map_or("all of it".into(), |t| format!("back to {}", date(t)));
+            writeln!(
+                out,
+                "{}",
+                if on { format!("fetching older mail, {to}") } else { "not fetching older mail".into() }
+            )
+            .map_err(w)
         }
         Mail::Sync => {
             call(method::SYNC, Value::Null).await?;
@@ -334,6 +432,32 @@ mod tests {
         assert!(parse("fly", &[], &[]).is_err());
         assert!(Mail::Login { client: String::new(), print: true }.offline());
         assert!(!Mail::Status.offline());
+    }
+
+    #[test]
+    fn backfill_and_the_stored_line() {
+        let flags =
+            |f: &[(&str, &str)]| f.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>();
+        assert_eq!(
+            parse("backfill", &["on".into()], &flags(&[("since", "2024-01-01")])),
+            Ok(Mail::Backfill { on: true, since: Some(1_704_067_200_000) })
+        );
+        assert_eq!(parse("backfill", &["off".into()], &[]), Ok(Mail::Backfill { on: false, since: None }));
+        assert!(parse("backfill", &[], &[]).is_err());
+        assert!(day("2024-13-01").is_err() && day("soon").is_err());
+        assert_eq!(date(day("2026-10-29").unwrap()), "2026-10-29");
+
+        let account = |backfill: Value| serde_json::json!({"data": {"stored": {"emails": 2000, "bytes": 193_000_000u64}, "backfill": backfill}});
+        let t = day("2026-10-29").unwrap();
+        assert_eq!(
+            stored_line(&account(serde_json::json!({"before": t}))).unwrap(),
+            "2000 emails stored, 184 MB, back to 2026-10-29, fetching older mail"
+        );
+        assert_eq!(
+            stored_line(&account(serde_json::json!({"before": t, "done": true}))).unwrap(),
+            "2000 emails stored, 184 MB, back to 2026-10-29, all of it"
+        );
+        assert_eq!(stored_line(&serde_json::json!({"data": {}})), None);
     }
 
     #[test]

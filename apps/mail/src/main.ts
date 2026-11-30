@@ -45,6 +45,7 @@ import {
   replyDraft,
   sizeText,
   statusText,
+  storageText,
   threadOf,
   unreadIn,
   who,
@@ -94,17 +95,48 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
 
   /** Change thread `t`'s labels: each of its emails', marked pending for maild
    * to tell Gmail. A failure shows above the threads. */
-  const change = (t: Thread, add: string[], remove: string[]) => {
+  const change = (t: Thread, add: string[], remove: string[]): Promise<string[]> => {
     setProblem("");
-    db.query({ type: "Email", where: { threadId: t.threadId }, limit: 500, fields: ["labels", "outbox"] })
-      .then((docs) =>
-        Promise.all(
-          docs.flatMap((d) => {
-            const patch = relabeled(emailOf(d).labels, add, remove);
-            return patch && !emailOf(d).outbox ? [db.update(d.id, patch)] : [];
-          }),
-        ),
-      )
+    return db
+      .query({ type: "Email", where: { threadId: t.threadId }, limit: 500, fields: ["labels", "outbox"] })
+      .then((docs) => relabel(docs.filter((d) => !emailOf(d).outbox), add, remove))
+      .catch((e: Error) => {
+        setProblem(e.message);
+        return [];
+      });
+  };
+  /** Change these emails' labels; the ids of the ones that changed. */
+  const relabel = async (docs: { id: string; data: Record<string, unknown> }[], add: string[], remove: string[]) => {
+    const changed: string[] = [];
+    for (const d of docs) {
+      const patch = relabeled(emailOf({ ...d, type: "Email", created: 0, updated: 0 }).labels, add, remove);
+      if (patch) {
+        await db.update(d.id, patch);
+        changed.push(d.id);
+      }
+    }
+    return changed;
+  };
+
+  // Archive and Trash can be undone for a while, as in Gmail: the undo puts
+  // back what they changed, on the emails they changed.
+  const [undo, setUndo] = signal<{ text: string; thread: Thread; emails: string[]; add: string[]; remove: string[] } | null>(null);
+  let undoTimer = -1;
+  onCleanup(() => clearTimeout(undoTimer));
+  const offerUndo = (text: string, thread: Thread, add: string[], remove: string[], emails: string[]) => {
+    clearTimeout(undoTimer);
+    if (emails.length === 0) return;
+    setUndo({ text, thread, emails, add, remove });
+    undoTimer = setTimeout(() => setUndo(null), 10_000);
+  };
+  const undoIt = () => {
+    const u = undo();
+    if (!u) return;
+    setUndo(null);
+    clearTimeout(undoTimer);
+    db.query({ type: "Email", where: { $id: u.emails }, limit: 500, fields: ["labels"] })
+      .then((docs) => relabel(docs, u.remove, u.add))
+      .then(() => setOpenId(u.thread.id))
       .catch((e: Error) => setProblem(e.message));
   };
   /** Put draft `d` in the outbox. */
@@ -131,13 +163,14 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     const next = list[i + 1] ?? list[i - 1];
     open(next && next.id !== t.id ? next : undefined);
   };
+  const subjectOf = (t: Thread) => t.subject || "(no subject)";
   const archive = (t: Thread) => {
     moveOn(t);
-    change(t, [], ["INBOX"]);
+    void change(t, [], ["INBOX"]).then((emails) => offerUndo(`Archived “${subjectOf(t)}”.`, t, [], ["INBOX"], emails));
   };
   const trash = (t: Thread) => {
     moveOn(t);
-    change(t, ["TRASH"], ["INBOX"]);
+    void change(t, ["TRASH"], ["INBOX"]).then((emails) => offerUndo(`Moved “${subjectOf(t)}” to the Trash.`, t, ["TRASH"], ["INBOX"], emails));
   };
   const toggleStar = (t: Thread) => (t.labels.includes("STARRED") ? change(t, [], ["STARRED"]) : change(t, ["STARRED"], []));
   const toggleRead = (t: Thread) => (t.unread > 0 ? change(t, [], ["UNREAD"]) : change(t, ["UNREAD"], []));
@@ -182,6 +215,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     ),
     label({ text: () => me(), size: 12, color: "$muted", truncate: true, hidden: () => me() === "" }),
     label({ text: () => statusText(account(), now()), size: 12, color: "$muted" }),
+    label({ text: () => storageText(account()), size: 12, color: "$muted", hidden: () => storageText(account()) === "" }),
   );
 
   // --- The threads ---------------------------------------------------------------
@@ -230,6 +264,11 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     ),
     hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", value: search, onChange: setSearch, grow: 1 })),
     label({ text: problem, class: "err", hidden: () => problem() === "" }),
+    hstack(
+      { gap: 8, align: "center", padding: [0, 12, 6, 12], hidden: () => undo() === null },
+      label({ text: () => undo()?.text ?? "", grow: 1, truncate: true }),
+      button({ label: "Undo", onClick: undoIt }),
+    ),
     label({ text: emptiness, color: "$muted", hidden: () => emptiness() === "" }),
     virtualList(
       {
@@ -366,10 +405,13 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
   const right = vstack(
     { grow: 1 },
     vstack({ padding: 20, hidden: () => opened() !== null }, label({ text: "No thread open.", color: "$muted" })),
+    // Growing, so the reader (and its scroll view) gets the pane's height rather
+    // than its content's: a long thread scrolls.
     each(
       () => (opened() ? [opened()!.id] : []),
       (id) => id,
       () => reader(opened()!),
+      { grow: 1 },
     ),
   );
 

@@ -65,6 +65,42 @@
         }
       },
       "description": "A full sync under way: the history id it began at and when, so one cut short resumes."
+    },
+    "stored": {
+      "type": "object",
+      "properties": {
+        "emails": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "description": "How many emails are stored here, and the bytes they take (data, editing state and blobs)."
+    },
+    "backfill": {
+      "type": "object",
+      "properties": {
+        "before": {
+          "type": "integer",
+          "description": "How far back mail is stored: older than this is still to fetch (ms since the epoch)."
+        },
+        "done": {
+          "type": "boolean",
+          "description": "Everything older is stored (back to since, if set)."
+        },
+        "off": {
+          "type": "boolean",
+          "description": "Older mail isn't fetched."
+        },
+        "since": {
+          "type": "integer",
+          "description": "Fetch older mail only back to this (ms since the epoch)."
+        }
+      },
+      "description": "The backfill of older mail after the first sync."
     }
   },
   "x-indexes": [

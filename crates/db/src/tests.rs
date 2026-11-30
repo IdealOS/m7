@@ -1128,6 +1128,24 @@ fn blobs_are_stored_once_by_hash_and_counted() {
 }
 
 #[test]
+fn usage_counts_documents_and_their_bytes_by_type() {
+    let mut s = Store::open_in_memory().unwrap();
+    for i in 0..3 {
+        s.create("Note", &obj(json!({"text": "x".repeat(1000 * (i + 1))})), "t").unwrap();
+    }
+    s.create("Task", &obj(json!({"done": false})), "t").unwrap();
+    let gone = s.create("Note", &obj(json!({"text": "deleted"})), "t").unwrap();
+    s.delete(&gone.id, "t").unwrap();
+    let all = s.usage(None).unwrap();
+    assert_eq!((all["Note"].count, all["Task"].count), (3, 1), "live documents only");
+    // The JSON copy alone is over 6,000 bytes; the Loro state adds to it.
+    assert!(all["Note"].bytes > 6000 && all["Note"].bytes < 20_000, "{:?}", all["Note"]);
+    let notes = s.usage(Some("Note")).unwrap();
+    assert_eq!(notes.keys().collect::<Vec<_>>(), ["Note"]);
+    assert_eq!(notes["Note"], all["Note"]);
+}
+
+#[test]
 fn a_query_can_ask_for_only_some_fields() {
     let mut s = Store::open_in_memory().unwrap();
     let big = "x".repeat(100_000);

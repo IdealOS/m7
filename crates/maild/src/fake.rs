@@ -438,15 +438,31 @@ impl Gmail for Fake {
         let s = self.state.lock().unwrap();
         s.check()?;
         let from: usize = page.and_then(|p| p.parse().ok()).unwrap_or(0);
-        // The one search maild makes: a message by its Message-ID.
-        let wanted = query.map(|q| q.strip_prefix("rfc822msgid:").unwrap_or(q));
+        // The searches maild makes: a message by its Message-ID, and by date
+        // (`before:` and `after:` in seconds since the epoch, as Gmail takes them).
+        let mut msgid = None;
+        let (mut before, mut after) = (i64::MAX, i64::MIN);
+        for term in query.unwrap_or("").split_whitespace() {
+            let secs = |v: &str| v.parse::<i64>().map(|s| s * 1000).ok();
+            if let Some(v) = term.strip_prefix("rfc822msgid:") {
+                msgid = Some(v);
+            } else if let Some(t) = term.strip_prefix("before:").and_then(secs) {
+                before = t;
+            } else if let Some(t) = term.strip_prefix("after:").and_then(secs) {
+                after = t;
+            }
+        }
         let newest_first: Vec<&Msg> = s
             .messages
             .iter()
             .rev()
-            .filter(|m| {
-                wanted.is_some_and(|w| m.message_id == w)
-                    || (wanted.is_none() && !m.labels.iter().any(|l| l == "TRASH" || l == "SPAM"))
+            .filter(|m| match msgid {
+                Some(w) => m.message_id == w,
+                None => {
+                    !m.labels.iter().any(|l| l == "TRASH" || l == "SPAM")
+                        && m.date < before
+                        && m.date >= after
+                }
             })
             .collect();
         let to = (from + max as usize).min(newest_first.len());

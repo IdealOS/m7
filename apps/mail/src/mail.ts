@@ -122,6 +122,24 @@ export function relabeled(labels: readonly string[], add: readonly string[], rem
   return same ? null : { labels: next, read: !next.includes("UNREAD"), pending: true };
 }
 
+/** How much mail is stored here and how far back, from the account's document:
+ * "2,000 emails · 184 MB · back to 29 Oct 2026, getting older mail…" ("" before
+ * the first sync). */
+export function storageText(account: Doc | undefined): string {
+  const st = account?.data.stored as { emails?: unknown; bytes?: unknown } | undefined;
+  if (!st) return "";
+  const n = String(num(st.emails)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const parts = [`${n} ${num(st.emails) === 1 ? "email" : "emails"}`, sizeText(num(st.bytes))];
+  const b = (account!.data.backfill ?? {}) as Record<string, unknown>;
+  const before = num(b.before);
+  if (before) {
+    const d = new Date(before);
+    const day = `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+    parts.push(b.done === true || b.off === true ? `back to ${day}` : `back to ${day}, getting older mail…`);
+  }
+  return parts.join(" · ");
+}
+
 /** What the status line says, from the account's document (none: no account). */
 export function statusText(account: Doc | undefined, now: number): string {
   if (!account || account.data.signedOut === true) return "Not signed in. Run osctl mail login on a computer with a browser.";

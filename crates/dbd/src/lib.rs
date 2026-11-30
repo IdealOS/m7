@@ -41,8 +41,8 @@ use protocol::db::{
     CompactResult, CreateParams, DEFAULT_QUERY_LIMIT, DiffParams, DiffResult, DocsResult, FieldChangeInfo,
     HashParams, HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES, MAX_WATCHES, PinParams,
     Query, RestoreParams, RestoreResult, SchemasResult, SearchParams, SnapshotInfo, SnapshotsResult,
-    SpliceParams, StatsResult, TypesResult, UndoParams, UndoResult, UpdateParams, VersionInfo, WatchEvent,
-    code, method,
+    SpliceParams, StatsResult, TypesResult, UndoParams, UndoResult, UpdateParams, UsageParams, UsageResult,
+    VersionInfo, WatchEvent, code, method,
 };
 use protocol::perm::{self, AppGrants, GrantsResult};
 use serde::Serialize;
@@ -231,7 +231,7 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
             }
             Ok(to_value(TypesResult { types }))
         }
-        method::SNAPSHOT | method::SNAPSHOTS | method::STATS => {
+        method::SNAPSHOT | method::SNAPSHOTS | method::STATS | method::USAGE => {
             Err(denied(format!("{app} needs the storage capability for {method}")))
         }
         method::RESTORE => Err(denied("only system services may restore a snapshot")),
@@ -739,6 +739,10 @@ impl Worker {
                     device: format!("{:016x}", self.store.peer()),
                 }))
             }
+            method::USAGE => {
+                let p: UsageParams = parse(params)?;
+                reply(self.store.usage(p.doc_type.as_deref()).map(|types| UsageResult { types }))
+            }
             method::SNAPSHOT => reply(self.snapshots.take(&self.store).map(snapshot_info)),
             method::SNAPSHOTS => reply(
                 self.snapshots
@@ -806,7 +810,9 @@ fn work(
         match job {
             Job::Call { caller, method, params, reply } => {
                 let answer = match method.as_str() {
-                    method::SNAPSHOT | method::SNAPSHOTS | method::STATS if may_store(&caller, &grants) => {
+                    method::SNAPSHOT | method::SNAPSHOTS | method::STATS | method::USAGE
+                        if may_store(&caller, &grants) =>
+                    {
                         w.snapshot_method(&method, params)
                     }
                     method::COMPACT if matches!(caller, Caller::System(_)) => {

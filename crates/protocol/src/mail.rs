@@ -14,6 +14,9 @@
 //!   clears `pending`. Gmail's own changes meanwhile are merged, the app's made
 //!   again on top; a change Gmail refuses is put back. A thread's change is a
 //!   change to each of its emails; maild sums up the `Thread` again at once.
+//! - **How much is stored**: `MailAccount.stored` (`emails`, `bytes`), and how
+//!   far back the backfill has reached, `MailAccount.backfill` (`before`,
+//!   `done`, and what `backfill` set: `off`, `since`).
 //! - **Sending**: create an `Email` with `outbox: true`, `from` (the account),
 //!   `to`, `cc`, `bcc`, `subject`, `text`, a `date`, and for a reply `replyTo`
 //!   (a link to the email answered) and its `threadId`. maild sends it and the
@@ -39,6 +42,11 @@ pub const SERVICE: &str = "mail";
 /// How many of the newest messages a full sync fetches.
 pub const FULL_SYNC_MESSAGES: u32 = 2000;
 
+/// How many older messages the backfill fetches at each look: after the first
+/// sync, maild works back through older mail this many at a time, every
+/// [`POLL_SECS`], until it has it all (or reaches the date set with `backfill`).
+pub const BACKFILL_BATCH: usize = 100;
+
 /// How often maild asks Gmail what changed, in seconds.
 pub const POLL_SECS: u64 = 60;
 
@@ -55,12 +63,14 @@ pub const MAX_BODY_BYTES: usize = 256 * 1024;
 /// | `connect`    | [`ConnectParams`]   | [`MailStatus`]: signed in, and a sync started |
 /// | `disconnect` | none                | null: the tokens are forgotten (the mail stays) |
 /// | `sync`       | none                | null: a sync has started (or one is running) |
+/// | `backfill`   | [`BackfillParams`]  | null: older mail is fetched (back to `since`), or not |
 pub mod method {
     pub const STATUS: &str = "status";
     pub const WATCH: &str = "watch";
     pub const CONNECT: &str = "connect";
     pub const DISCONNECT: &str = "disconnect";
     pub const SYNC: &str = "sync";
+    pub const BACKFILL: &str = "backfill";
 }
 
 /// Error codes maild sends, besides the broker's.
@@ -112,6 +122,16 @@ pub struct MailStatus {
     /// A full sync's progress, while one runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<Progress>,
+}
+
+/// Params of `backfill`: whether to fetch older mail, and how far back (in
+/// milliseconds since the Unix epoch; none for all of it).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct BackfillParams {
+    pub on: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<i64>,
 }
 
 /// Params of `connect`: an OAuth client (a Google Cloud "Desktop app" client)
