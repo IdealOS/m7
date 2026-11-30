@@ -236,10 +236,20 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     for step in &setup.steps {
         match step {
             Step::Click(label) => {
-                let list = desktop.draw_list();
-                // The topmost text that says it (a dialog's, over what's behind it).
-                let text = list.layers.iter().flat_map(|l| &l.texts).rfind(|t| &t.text == label);
-                let r = text.ok_or_else(|| format!("nothing says {label:?} to click"))?.rect;
+                // The topmost text that says it (a dialog's, over what's behind it),
+                // waited for while the app keeps working: on a slow machine what's
+                // to click (a list from the database) can come after a quiet spell.
+                let deadline = Instant::now() + TIMEOUT;
+                let r = loop {
+                    let list = desktop.draw_list();
+                    if let Some(t) = list.layers.iter().flat_map(|l| &l.texts).rfind(|t| &t.text == label) {
+                        break t.rect;
+                    }
+                    if Instant::now() > deadline {
+                        return Err(format!("nothing says {label:?} to click").into());
+                    }
+                    serve_for(&mut desktop, &bridge, Duration::from_millis(50));
+                };
                 click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + r.h / 2.0);
             }
             Step::Type(text) => {
@@ -445,6 +455,18 @@ fn resolve(v: &mut Value, f: &mut impl FnMut(&Value) -> Option<Result<Value, Str
         Value::Array(items) => items.iter_mut().try_for_each(|item| resolve(item, f)),
         Value::Object(fields) => fields.values_mut().try_for_each(|field| resolve(field, f)),
         _ => Ok(()),
+    }
+}
+
+/// Serve the app for `time`.
+fn serve_for(desktop: &mut Desktop, bridge: &bus::Bridge, time: Duration) {
+    let until = Instant::now() + time;
+    while Instant::now() < until {
+        for call in bridge.calls().collect::<Vec<_>>() {
+            bridge.send(desktop.call(call));
+        }
+        desktop.tick(Instant::now());
+        std::thread::sleep(Duration::from_millis(5));
     }
 }
 
