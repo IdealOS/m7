@@ -5567,7 +5567,7 @@ mod tests {
             [Out::Respond {
                 id: 1,
                 result: Ok(
-                    json!({"error": {"line": 2, "col": 3, "message": "no property \"colour\" (styles set colours and fonts only)"}})
+                    json!({"error": {"line": 2, "col": 3, "message": "no property \"colour\" (styles set colours, fonts and borders only)"}})
                 )
             }]
         );

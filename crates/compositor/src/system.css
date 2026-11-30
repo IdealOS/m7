@@ -48,9 +48,13 @@
   font-size: 14px;
 }
 
+/* Borders: border-width and border-radius, in px. An app's own `radius` prop
+   wins over border-radius. */
 button, select, menu {
   background: var(--control);
   border-color: var(--control-border);
+  border-width: 1px;
+  border-radius: 6px;
 }
 button:hover, select:hover, menu:hover { background: var(--control-hover); }
 button:pressed, select:pressed, menu:pressed { background: var(--control-pressed); }
@@ -61,7 +65,7 @@ button:pressed, select:pressed, menu:pressed { background: var(--control-pressed
 .primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .primary:pressed { background: var(--accent-pressed); border-color: var(--accent-pressed); }
 
-checkbox { background: var(--surface); border-color: var(--control-border); }
+checkbox { background: var(--surface); border-color: var(--control-border); border-width: 1.5px; border-radius: 4px; }
 /* A checked box and a toggle that's on show the accent, hovered or not. */
 checkbox:hover { background: var(--control-hover); }
 /* The track of a toggle that's off, and of a slider beyond its value. */
@@ -74,23 +78,27 @@ text_field, text_area {
   caret-color: var(--text);
   selection-color: var(--selection);
   placeholder-color: var(--muted);
+  border-width: 1px;
+  border-radius: 6px;
 }
-text_field:focus, text_area:focus { border-color: var(--focus); }
+text_field:focus, text_area:focus { border-color: var(--focus); border-width: 2px; }
 
 toolbar { background: var(--surface-alt); }
 
 /* Window title bars: the active window's (:focus) stands out; hover and pressed
    (while dragging) show it can be moved. */
-.titlebar { background: var(--titlebar); }
+/* A window's frame, and its title bar's rounded top, 1px inside it. */
+.window { border-width: 1px; border-radius: 10px; }
+.titlebar { background: var(--titlebar); border-radius: 9px; }
 .titlebar:focus { background: var(--titlebar-active); }
 .titlebar:hover { background: var(--titlebar-hover); }
 .titlebar:pressed { background: var(--titlebar-pressed); }
 .titlebar-line { background: var(--border); }
 .window-title { color: var(--muted); }
 .window-title:focus { color: var(--text); }
-dialog { background: var(--surface); border-color: var(--control-border); }
-image { background: var(--surface-alt); border-color: var(--control-border); }
-graph { background: var(--surface-alt); border-color: var(--control-border); }
+dialog { background: var(--surface); border-color: var(--control-border); border-width: 1px; border-radius: 10px; }
+image { background: var(--surface-alt); border-color: var(--control-border); border-width: 1px; border-radius: 4px; }
+graph { background: var(--surface-alt); border-color: var(--control-border); border-radius: 4px; }
 split { border-color: var(--control); }
 /* Hovered only while the pointer is over the divider itself. */
 split:hover { border-color: var(--divider-hover); }
@@ -99,7 +107,7 @@ terminal {
   background: var(--terminal);
   color: var(--terminal-text);
   caret-color: var(--terminal-cursor);
-  font-family: "DejaVu Sans Mono", monospace;
+  font-family: monospace;
 }
 
 @dark {

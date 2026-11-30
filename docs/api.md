@@ -461,7 +461,9 @@ own, sent with `open_window`. Layout stays in props.
 - **Properties**: `color`, `background`, `border-color`, `accent-color`,
   `caret-color`, `selection-color`, `placeholder-color`, `font-family`,
   `font-size` (px), `font-weight` (`normal`, `bold`, 100–900), `font-style`
-  (`normal`, `italic`). A rule with a state sets colours only.
+  (`normal`, `italic`), `border-width` and `border-radius` (px). A rule with a
+  state sets colours and borders only (a border is drawn inside the widget, so
+  it never changes a size). A node's own `radius` prop beats `border-radius`.
 - **Values**: colours are `#rgb`, `#rrggbb`, `#rrggbbaa`, `transparent` or
   `var(--name)`; variables (set in `:root`) hold colours. `font-family` is a list
   of installed families ending in `sans-serif`, `serif` or `monospace`.

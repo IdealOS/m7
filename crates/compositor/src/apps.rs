@@ -343,20 +343,21 @@ impl Apps {
             create(
                 bg,
                 NodeKind::Rect,
-                json!({"w": fw, "h": h as f32 + TITLE_BAR_HEIGHT, "color": "$surface", "radius": 10, "border_color": "$border", "border_width": 1}),
+                json!({"w": fw, "h": h as f32 + TITLE_BAR_HEIGHT, "color": "$surface", "border_color": "$border", "class": "window"}),
             ),
+            // The frame's border and corners come from the system sheet (`.window`).
             // The title bar, styled by the system sheet (`.titlebar`, with :hover,
             // :pressed, and :focus while it's the active window): a rounded top,
             // a filler squaring its bottom corners, and a line under it.
             create(
                 bar,
                 NodeKind::Rect,
-                json!({"x": 1, "y": 1, "w": fw - 2.0, "h": TITLE_BAR_HEIGHT - 1.0, "radius": 9, "class": "titlebar"}),
+                json!({"x": 1, "y": 1, "w": fw - 2.0, "h": TITLE_BAR_HEIGHT - 1.0, "class": "titlebar"}),
             ),
             create(
                 fill,
                 NodeKind::Rect,
-                json!({"x": 1, "y": TITLE_BAR_HEIGHT / 2.0, "w": fw - 2.0, "h": TITLE_BAR_HEIGHT / 2.0, "class": "titlebar"}),
+                json!({"x": 1, "y": TITLE_BAR_HEIGHT / 2.0, "w": fw - 2.0, "h": TITLE_BAR_HEIGHT / 2.0, "radius": 0, "class": "titlebar"}),
             ),
             create(
                 line,

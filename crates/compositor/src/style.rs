@@ -11,7 +11,8 @@
 //! A selector is a widget kind (`button`), a class (`.primary`, from a node's
 //! `class` prop, which may hold several separated by spaces), or both, each with at
 //! most one state: `:hover`, `:pressed`, `:focus`, `:disabled` or `:checked`. A
-//! rule with a state sets colours only, so a state never changes a widget's size.
+//! rule with a state sets colours and borders only, so a state never changes a
+//! widget's size (a border is drawn inside it).
 //! `:root` holds variables and the starting colour and font. There are no
 //! combinators, so a rule never depends on where a node sits. Selectors separated
 //! by commas share a rule. `@dark { ... }` holds rules that apply only in the dark
@@ -97,6 +98,8 @@ enum Prop {
     FontSize,
     FontWeight,
     FontStyle,
+    BorderWidth,
+    BorderRadius,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -106,6 +109,8 @@ enum Decl {
     Size(f32),
     Weight(u16),
     Italic(bool),
+    BorderWidth(f32),
+    Radius(f32),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -284,9 +289,10 @@ impl Parser<'_> {
                 let name = self.ident()?.to_owned();
                 self.expect(':')?;
                 let decl = self.decl(&name, at)?;
-                if !matches!(decl, Decl::Color(..)) && selectors.iter().any(|s| s.state.is_some()) {
+                let sizeless = matches!(decl, Decl::Color(..) | Decl::BorderWidth(_) | Decl::Radius(_));
+                if !sizeless && selectors.iter().any(|s| s.state.is_some()) {
                     self.pos = at;
-                    return self.error(format!("{name}: a rule with a :state sets colours only"));
+                    return self.error(format!("{name}: a rule with a :state sets colours and borders only"));
                 }
                 decls.push(decl);
             }
@@ -387,12 +393,23 @@ impl Parser<'_> {
             "font-size" => Prop::FontSize,
             "font-weight" => Prop::FontWeight,
             "font-style" => Prop::FontStyle,
+            "border-width" => Prop::BorderWidth,
+            "border-radius" => Prop::BorderRadius,
             other => {
                 self.pos = at;
-                return self.error(format!("no property {other:?} (styles set colours and fonts only)"));
+                return self
+                    .error(format!("no property {other:?} (styles set colours, fonts and borders only)"));
             }
         };
-        if !matches!(prop, Prop::FontFamily | Prop::FontSize | Prop::FontWeight | Prop::FontStyle) {
+        if !matches!(
+            prop,
+            Prop::FontFamily
+                | Prop::FontSize
+                | Prop::FontWeight
+                | Prop::FontStyle
+                | Prop::BorderWidth
+                | Prop::BorderRadius
+        ) {
             return Ok(Decl::Color(prop, self.color()?));
         }
         let start = self.pos;
@@ -417,6 +434,18 @@ impl Parser<'_> {
                 match n {
                     Some(n) if n.is_finite() => Ok(Decl::Size(crate::theme::size::clamp(n))),
                     _ => bad(self, "a size in px"),
+                }
+            }
+            Prop::BorderWidth | Prop::BorderRadius => {
+                // Kept to sensible sizes: the shader draws whatever it's given.
+                let max = if prop == Prop::BorderWidth { MAX_BORDER_WIDTH } else { MAX_RADIUS };
+                match text.strip_suffix("px").unwrap_or(&text).trim().parse::<f32>().ok() {
+                    Some(n) if n.is_finite() && n >= 0.0 => Ok(if prop == Prop::BorderWidth {
+                        Decl::BorderWidth(n.min(max))
+                    } else {
+                        Decl::Radius(n.min(max))
+                    }),
+                    _ => bad(self, "a size in px, 0 or more"),
                 }
             }
             Prop::FontWeight => match text.as_str() {
@@ -454,6 +483,11 @@ fn parse_color_ref(text: &str) -> Option<ColorRef> {
     }
     Rgba::parse(text).map(ColorRef::Value)
 }
+
+/// The thickest border a sheet may ask for, in logical pixels.
+pub const MAX_BORDER_WIDTH: f32 = 16.0;
+/// The largest corner radius a sheet may ask for.
+pub const MAX_RADIUS: f32 = 256.0;
 
 // --- Computed styles ---------------------------------------------------------------
 
@@ -494,6 +528,9 @@ pub struct Style {
     pub caret: Option<Rgba>,
     pub selection: Option<Rgba>,
     pub placeholder: Option<Rgba>,
+    /// `border-width` and `border-radius`, when a rule sets them. Not inherited.
+    pub border_width: Option<f32>,
+    pub radius: Option<f32>,
 }
 
 impl Style {
@@ -599,6 +636,8 @@ impl Scope {
                 caret: None,
                 selection: None,
                 placeholder: None,
+                border_width: None,
+                radius: None,
             },
         };
         // Every sheet's :root, with this scope's variables: at the top of an app's
@@ -643,6 +682,8 @@ fn inherit(parent: &Style) -> Style {
         caret: None,
         selection: None,
         placeholder: None,
+        border_width: None,
+        radius: None,
     }
 }
 
@@ -666,6 +707,8 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars) {
             Decl::Size(s) => style.font.size = *s,
             Decl::Weight(w) => style.font.weight = *w,
             Decl::Italic(i) => style.font.italic = *i,
+            Decl::BorderWidth(w) => style.border_width = Some(*w),
+            Decl::Radius(r) => style.radius = Some(*r),
         }
     }
 }
@@ -726,6 +769,52 @@ mod tests {
 
     fn hex(s: &str) -> Rgba {
         Rgba::parse(s).unwrap()
+    }
+
+    #[test]
+    fn border_width_and_radius_parse_apply_and_dont_inherit() {
+        let sheet = |css: &str| Arc::new(Sheet::parse(css).unwrap());
+        let s = Scope::system(
+            sheet("button { border-width: 3px; border-radius: 0 } .round { border-radius: 99999 }"),
+            false,
+        );
+        let b = style_of(&s, NodeKind::Button, json!({}));
+        assert_eq!((b.border_width, b.radius), (Some(3.0), Some(0.0)));
+        let round = style_of(&s, NodeKind::Button, json!({"class": "round"}));
+        assert_eq!(round.radius, Some(MAX_RADIUS), "kept to the largest radius");
+        let child = s.compute(&b, &NodeInfo::of(NodeKind::Label, &props(json!({}))));
+        assert_eq!((child.border_width, child.radius), (None, None), "not inherited");
+        for bad in ["button { border-width: -1px }", "button { border-radius: big }"] {
+            assert!(Sheet::parse(bad).unwrap_err().message.contains("a size in px"), "{bad}");
+        }
+        assert_eq!(
+            style_of(
+                &Scope::system(sheet("button { border-width: 40 }"), false),
+                NodeKind::Button,
+                json!({})
+            )
+            .border_width,
+            Some(MAX_BORDER_WIDTH)
+        );
+    }
+
+    /// The system sheet states the borders that used to be built in, so nothing
+    /// looks different until a sheet changes them.
+    #[test]
+    fn the_system_sheet_gives_the_borders_that_were_built_in() {
+        let s = Scope::system(Arc::new(Sheet::system()), false);
+        let of = |kind, p: Value| {
+            let st = style_of(&s, kind, p);
+            (st.border_width, st.radius)
+        };
+        assert_eq!(of(NodeKind::Button, json!({})), (Some(1.0), Some(6.0)));
+        assert_eq!(of(NodeKind::Select, json!({})), (Some(1.0), Some(6.0)));
+        assert_eq!(of(NodeKind::Checkbox, json!({})), (Some(1.5), Some(4.0)));
+        assert_eq!(of(NodeKind::TextField, json!({})), (Some(1.0), Some(6.0)));
+        assert_eq!(of(NodeKind::TextField, json!({"_focus": true})), (Some(2.0), Some(6.0)));
+        assert_eq!(of(NodeKind::Dialog, json!({})), (Some(1.0), Some(10.0)));
+        assert_eq!(of(NodeKind::Rect, json!({"class": "window"})), (Some(1.0), Some(10.0)));
+        assert_eq!(of(NodeKind::Rect, json!({"class": "titlebar"})).1, Some(9.0));
     }
 
     #[test]
@@ -869,10 +958,14 @@ mod tests {
         assert!(err("vstack > button { color: #fff }").message.contains("nothing between"));
         assert!(err("button { color: red }").message.contains("isn't a colour"));
         assert!(err("button { --x: #fff }").message.contains(":root only"));
-        assert!(err("button { margin: 4px }").message.contains("colours and fonts only"));
+        assert!(err("button { margin: 4px }").message.contains("colours, fonts and borders only"));
         assert!(err("button { color: #fff").message.contains("never closes"));
         assert!(err("@media x { }").message.contains("only @dark"));
-        assert!(err("button:hover { font-weight: bold }").message.contains("colours only"));
+        assert!(err("button:hover { font-weight: bold }").message.contains("colours and borders only"));
+        assert!(
+            Sheet::parse("button:focus { border-width: 2px; border-radius: 0 }").is_ok(),
+            "borders may change"
+        );
         assert!(err("/* open").message.contains("never ends"));
         assert!(err(&"a".repeat(MAX_SHEET_BYTES + 1)).message.contains("bytes"));
         // Comments, missing final semicolons and selector lists are fine.

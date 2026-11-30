@@ -329,18 +329,12 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             rect,
             color(p, "color", style, fill),
             color(p, "border_color", style, border),
-            num(p, "border_width", 0.0),
-            num(p, "radius", 0.0),
+            num(p, "border_width", style.border_width.unwrap_or(0.0)),
+            radius(p, style, 0.0),
         ),
         NodeKind::Text | NodeKind::Label => {
             if style.background.is_some() {
-                o.quad(
-                    rect,
-                    fill,
-                    border,
-                    if style.border.is_some() { 1.0 } else { 0.0 },
-                    num(p, "radius", 0.0),
-                );
+                o.quad(rect, fill, border, edge(style), radius(p, style, 0.0));
             }
             let ink = color(p, "color", style, style.color);
             let truncate = flag(p, "truncate");
@@ -367,7 +361,13 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             }
         }
         NodeKind::Button => {
-            o.quad(rect, color(p, "color", style, fill), border, 1.0, num(p, "radius", theme::radius::M));
+            o.quad(
+                rect,
+                color(p, "color", style, fill),
+                border,
+                width(style, 1.0),
+                radius(p, style, theme::radius::M),
+            );
             let label_clip = clip.intersect(&rect);
             let text = color(p, "text_color", style, style.color);
             o.label(
@@ -391,8 +391,8 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                     b,
                     if on { accent } else { fill },
                     if on { accent } else { border },
-                    1.5,
-                    theme::radius::S,
+                    width(style, 1.5),
+                    style.radius.unwrap_or(theme::radius::S),
                 );
                 if on && let Some(check) = crate::fonts::icon("check") {
                     let mark = crate::fonts::icon_font(14.0);
@@ -435,7 +435,7 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             o.quad(knob, style.var("surface"), ring, 1.5, 8.0);
         }
         NodeKind::Select | NodeKind::Menu => {
-            o.quad(rect, fill, border, 1.0, theme::radius::M);
+            o.quad(rect, fill, border, width(style, 1.0), radius(p, style, theme::radius::M));
             let options: Vec<String> = p
                 .get("options")
                 .and_then(Value::as_array)
@@ -484,7 +484,13 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             }
         }
         NodeKind::TextField | NodeKind::TextArea => {
-            o.quad(rect, fill, border, if focused { 2.0 } else { 1.0 }, theme::radius::M);
+            o.quad(
+                rect,
+                fill,
+                border,
+                width(style, if focused { 2.0 } else { 1.0 }),
+                radius(p, style, theme::radius::M),
+            );
             let inner = Rect {
                 x: rect.x + FIELD_PAD,
                 y: rect.y + 4.0,
@@ -533,7 +539,13 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
         NodeKind::Terminal => {
             use crate::terminal::{PAD, SIZE};
             let font = Font { size: num(p, "size", SIZE), ..style.font.clone() };
-            o.quad(rect, fill, if focused { accent } else { fill }, 1.0, theme::radius::S);
+            o.quad(
+                rect,
+                fill,
+                if focused { accent } else { fill },
+                width(style, 1.0),
+                style.radius.unwrap_or(theme::radius::S),
+            );
             let cursor = style.caret.unwrap_or(accent);
             let cell = p.get("_cell").and_then(Value::as_array);
             let n = |i: usize, d: f32| {
@@ -611,23 +623,21 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
         NodeKind::Image => {
             match p.get("blob").and_then(Value::as_str) {
                 Some(blob) if num(p, "_iw", 0.0) > 0.0 => {
-                    let radius = num(p, "radius", 0.0);
                     o.layer.images.push(ImageItem {
                         node: id,
                         blob: blob.to_owned(),
                         pixels: None,
                         rect,
                         clip,
-                        radius,
+                        radius: radius(p, style, 0.0),
                     });
                 }
                 // Not loaded (yet): a placeholder box.
-                _ => o.quad(rect, fill, border, 1.0, theme::radius::S),
+                _ => o.quad(rect, fill, border, width(style, 1.0), radius(p, style, theme::radius::S)),
             }
         }
         NodeKind::Graph => {
-            let radius = num(p, "radius", theme::radius::S);
-            o.quad(rect, fill, border, if style.border.is_some() { 1.0 } else { 0.0 }, radius);
+            o.quad(rect, fill, border, edge(style), radius(p, style, theme::radius::S));
             let ink = color(p, "color", style, accent);
             let inner = Rect { x: rect.x + 1.0, y: rect.y + 1.0, w: rect.w - 2.0, h: rect.h - 2.0 };
             let inner_clip = clip.intersect(&inner);
@@ -641,7 +651,14 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             let mut backdrop = style.var("backdrop");
             backdrop.0[3] = (backdrop.0[3] as f32 * num(p, "_appear", 1.0).clamp(0.0, 1.0)).round() as u8;
             o.quad(clip, backdrop, Rgba::TRANSPARENT, 0.0, 0.0);
-            o.quad_clipped(rect, fill, border, 1.0, theme::radius::L, Rect::INFINITE.intersect(&clip));
+            o.quad_clipped(
+                rect,
+                fill,
+                border,
+                width(style, 1.0),
+                style.radius.unwrap_or(theme::radius::L),
+                Rect::INFINITE.intersect(&clip),
+            );
         }
         NodeKind::Split => {
             // The divider sits between the two panes; layout left a gap for it.
@@ -658,8 +675,7 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
         }
         NodeKind::Vlist => {
             if style.background.is_some() {
-                let width = if style.border.is_some() { 1.0 } else { 0.0 };
-                o.quad(rect, fill, border, width, num(p, "radius", 0.0));
+                o.quad(rect, fill, border, edge(style), radius(p, style, 0.0));
             }
             draw_rows(&mut o, p, rect, clip, style, focused);
             if crate::table::is_table(p) {
@@ -681,13 +697,7 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
         }
         NodeKind::Scroll => {
             if style.background.is_some() {
-                o.quad(
-                    rect,
-                    fill,
-                    border,
-                    if style.border.is_some() { 1.0 } else { 0.0 },
-                    num(p, "radius", 0.0),
-                );
+                o.quad(rect, fill, border, edge(style), radius(p, style, 0.0));
             }
             // A thin scrollbar when the content is taller than the view, wider and
             // darker while hovered or dragged (`_thumb`).
@@ -703,13 +713,7 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
         // Containers draw only what a style gives them: `.card { background: ... }`.
         NodeKind::Group | NodeKind::Vstack | NodeKind::Hstack | NodeKind::Grid | NodeKind::Toolbar => {
             if style.background.is_some() || style.border.is_some() {
-                o.quad(
-                    rect,
-                    fill,
-                    border,
-                    if style.border.is_some() { 1.0 } else { 0.0 },
-                    num(p, "radius", 0.0),
-                );
+                o.quad(rect, fill, border, edge(style), radius(p, style, 0.0));
             }
         }
     }
@@ -726,8 +730,31 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
         )
     {
         let ring = Rect { x: rect.x - 3.0, y: rect.y - 3.0, w: rect.w + 6.0, h: rect.h + 6.0 };
-        o.quad(ring, Rgba::TRANSPARENT, style.var("focus"), 2.0, theme::radius::M + 3.0);
+        o.quad(
+            ring,
+            Rgba::TRANSPARENT,
+            style.var("focus"),
+            2.0,
+            style.radius.unwrap_or(theme::radius::M) + 3.0,
+        );
     }
+}
+
+/// A border's width: the style's `border-width`, else `default`.
+fn width(style: &Style, default: f32) -> f32 {
+    style.border_width.unwrap_or(default)
+}
+
+/// A panel's border (a label, list, scroll view, container or graph): the
+/// style's `border-width`, else a hairline if it has a `border-color`.
+fn edge(style: &Style) -> f32 {
+    width(style, if style.border.is_some() { 1.0 } else { 0.0 })
+}
+
+/// A corner radius: the node's `radius` prop (an app's own choice wins), else the
+/// style's `border-radius`, else `default`.
+fn radius(p: &Props, style: &Style, default: f32) -> f32 {
+    num(p, "radius", style.radius.unwrap_or(default))
 }
 
 #[cfg(test)]
@@ -737,6 +764,24 @@ mod tests {
 
     fn props(v: Value) -> Props {
         v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn borders_come_from_the_style_and_an_apps_radius_prop_wins() {
+        let mut style =
+            crate::style::Scope::system(std::sync::Arc::new(crate::style::Sheet::default()), false)
+                .root(None);
+        assert_eq!(
+            (width(&style, 1.0), edge(&style), radius(&props(json!({})), &style, 6.0)),
+            (1.0, 0.0, 6.0)
+        );
+        style.border = Some(Rgba::BLACK);
+        assert_eq!(edge(&style), 1.0, "a border colour alone gives a hairline");
+        style.border_width = Some(3.0);
+        style.radius = Some(0.0);
+        assert_eq!((width(&style, 1.0), edge(&style)), (3.0, 3.0));
+        assert_eq!(radius(&props(json!({})), &style, 6.0), 0.0);
+        assert_eq!(radius(&props(json!({"radius": 12})), &style, 6.0), 12.0, "the prop wins");
     }
 
     #[test]
