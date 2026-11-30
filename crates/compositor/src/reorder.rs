@@ -1,4 +1,4 @@
-//! Dragging a virtual list's rows to reorder them.
+//! Dragging a virtual list's rows to reorder them, or out to another list.
 //!
 //! A list the app marks `reorder: true` lets its rows be dragged. The compositor
 //! tracks the whole drag itself (the app hears nothing while it goes on): a press
@@ -7,6 +7,14 @@
 //! bottom edge scrolls it, and Escape cancels. Letting go sends the app one
 //! `reorder` event, `[from, to]`: the row at `from` should end up at index `to`
 //! (as removing it and inserting it at `to` would put it).
+//!
+//! A list marked `drag_out: true` lets its rows be dragged to another list in
+//! the same window that takes drops (`drop_rows`: `true`, or the rows that
+//! do): the row under the pointer there shows an outline, and letting go sends
+//! that list's app a `drop` event, `{row, source}`, `source` being the
+//! dragged list's id. What's dropped is the dragged list's selection, which the
+//! app knows. A press inside a selection of several rows leaves it until the
+//! button comes up without a drag, so the whole selection can be dragged.
 //!
 //! This module is the geometry, apart from the desktop so it can be tested on
 //! its own: which gap the pointer is nearest, where that moves a row, and how
@@ -28,7 +36,16 @@ pub struct Reorder {
     /// The row pressed.
     pub from: usize,
     /// Where the pointer went down, to tell a drag from a click.
+    pub start_x: f32,
     pub start_y: f32,
+    /// The rows can be dropped in new places in their own list (`reorder`);
+    /// otherwise they can only be dragged out (`drag_out`).
+    pub reorder: bool,
+    /// Over another list's row that takes drops: there, not a new place.
+    pub target: Option<(NodeId, usize)>,
+    /// The press was inside a selection of several rows, which it left as it
+    /// was: letting go without dragging selects just the row pressed.
+    pub deferred: bool,
     /// Moved far enough to be a drag: the drop line shows.
     pub active: bool,
     /// The gap between rows the row would drop into: 0 above the first, `count`
@@ -40,18 +57,34 @@ pub struct Reorder {
 }
 
 impl Reorder {
-    /// A press on row `from` of `list` at height `y`, not yet a drag.
-    pub fn new(list: NodeId, from: usize, y: f32) -> Reorder {
-        Reorder { list, from, start_y: y, active: false, gap: from, speed: 0.0 }
+    /// A press on row `from` of `list` at (`x`, `y`), not yet a drag. `reorder`:
+    /// whether the row can move within the list.
+    pub fn new(list: NodeId, from: usize, (x, y): (f32, f32), reorder: bool) -> Reorder {
+        Reorder {
+            list,
+            from,
+            start_x: x,
+            start_y: y,
+            reorder,
+            target: None,
+            deferred: false,
+            active: false,
+            gap: from,
+            speed: 0.0,
+        }
     }
 
-    /// Whether the pointer, now at height `y`, has gone far enough to start the drag.
-    pub fn starts_at(&self, y: f32) -> bool {
-        (y - self.start_y).abs() > START
+    /// Whether the pointer, now at (`x`, `y`), has gone far enough to start the drag.
+    pub fn starts_at(&self, x: f32, y: f32) -> bool {
+        (x - self.start_x).abs().max((y - self.start_y).abs()) > START
     }
 
-    /// The `[from, to]` to tell the app on dropping here, if the row moves at all.
+    /// The `[from, to]` to tell the app on dropping here, if the row moves at all
+    /// within its list.
     pub fn result(&self) -> Option<(usize, usize)> {
+        if !self.reorder || self.target.is_some() {
+            return None;
+        }
         target(self.from, self.gap).map(|to| (self.from, to))
     }
 }
@@ -126,12 +159,17 @@ mod tests {
 
     #[test]
     fn a_press_becomes_a_drag_once_it_moves() {
-        let mut r = Reorder::new(7, 2, 100.0);
-        assert!(!r.starts_at(103.0));
-        assert!(r.starts_at(95.0));
+        let mut r = Reorder::new(7, 2, (50.0, 100.0), true);
+        assert!(!r.starts_at(53.0, 103.0));
+        assert!(r.starts_at(50.0, 95.0));
+        assert!(r.starts_at(40.0, 100.0), "sideways too, toward another list");
         assert_eq!(r.result(), None, "not moved yet");
         r.gap = 5;
         assert_eq!(r.result(), Some((2, 4)));
+        r.target = Some((9, 0));
+        assert_eq!(r.result(), None, "over another list: no move within this one");
+        let out = Reorder { gap: 5, ..Reorder::new(7, 2, (50.0, 100.0), false) };
+        assert_eq!(out.result(), None, "a list whose rows only go out");
     }
 
     #[test]

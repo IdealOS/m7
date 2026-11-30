@@ -106,7 +106,8 @@ test("a playlist's entries skip tracks no longer in the library, keeping their p
 });
 
 test("removing and moving tracks in a playlist", () => {
-  assert.deepEqual(removeAt(["a", "b", "a"], 2), ["a", "b"], "only that one of a repeated track");
+  assert.deepEqual(removeAt(["a", "b", "a"], [2]), ["a", "b"], "only that one of a repeated track");
+  assert.deepEqual(removeAt(["a", "b", "c", "d"], [3, 0, 9]), ["b", "c"], "several at once, past the end ignored");
   assert.deepEqual(move(["a", "b", "c"], 0, 2), ["b", "c", "a"]);
   assert.deepEqual(move(["a", "b", "c"], 2, 1), ["a", "c", "b"]);
   const same = ["a", "b"];

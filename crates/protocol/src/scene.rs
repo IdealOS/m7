@@ -29,6 +29,12 @@ pub type Props = Map<String, Value>;
 ///
 /// `button`, `menu` and `select` take an `icon` prop too: a Lucide icon's name
 /// (`play`, `skip-forward`), drawn before the label, or alone without one.
+///
+/// Any node can take `context_menu`, a list of strings: a secondary click on it
+/// (the right button, a two-finger click, Control-click on a Mac) opens them as
+/// a menu at the pointer, and choosing one sends a `context` event with it. On
+/// a selectable `vlist`, the click first selects the row under it unless that
+/// row is already selected, so the menu acts on the selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
@@ -58,7 +64,11 @@ pub enum NodeKind {
     /// A virtual list: `count` rows of `row_height`, of which the app creates only
     /// the visible ones (it hears which, as `range` events), each with an `index`.
     /// With `reorder: true` its rows can be dragged to new places: the compositor
-    /// runs the drag and sends one `reorder` event when a row is dropped.
+    /// runs the drag and sends one `reorder` event when a row is dropped. With
+    /// `drag_out: true` its selection can be dragged onto a row of another list
+    /// in the window that takes drops (`drop_rows`: `true`, or the rows that
+    /// do), which hears a `drop` event, `{row, source}`: the row, and the
+    /// dragged list's id.
     Vlist,
     /// A terminal showing pty session `pty` (see [`crate::pty`]), which the app
     /// opened. The compositor attaches to the session as the app, draws its

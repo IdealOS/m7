@@ -284,6 +284,8 @@ struct Menu {
 enum MenuFor {
     Select(NodeId),
     Menu(NodeId),
+    /// A node's context menu (`context_menu`), opened by a secondary click.
+    Context(NodeId),
     Launcher,
 }
 
@@ -647,6 +649,12 @@ impl Desktop {
             }
             Input::Button { pressed: true } => self.press(),
             Input::Button { pressed: false } => self.release(),
+            Input::Secondary { pressed: true } => self.secondary_press(),
+            // Held, moved and let go over an item of the menu it opened: that's the choice.
+            Input::Secondary { pressed: false } if matches!(self.drag, Some(Drag::Menu { .. })) => {
+                self.release()
+            }
+            Input::Secondary { pressed: false } => Effect::default(),
             Input::Motion { .. } | Input::MotionTo { .. } => {
                 let effect = self.seat.handle(input, &mut self.scene, &mut self.wm);
                 self.motion();
@@ -748,23 +756,30 @@ impl Desktop {
             }
             // A button in a reorderable list's row clicks if let go where it is,
             // and drags the row if moved first.
-            self.drag =
-                self.reorder_at(root, x, y).map(|(list, row)| Drag::Reorder(Reorder::new(list, row, y)));
+            self.drag = self
+                .reorder_at(root, x, y)
+                .map(|(list, row, reorder)| Drag::Reorder(Reorder::new(list, row, (x, y), reorder)));
             return Effect::default();
         }
         let widget = self.widget_at(root, x, y);
         // A row of a selectable list (anywhere but a control in it): the press
         // selects it, or a second quick one activates it. A reorderable list's
-        // row can then be dragged.
+        // row can then be dragged, and a drag-out list's selection. A press
+        // inside a selection of several rows that can be dragged leaves it be
+        // until the button comes up, so the drag takes all of it.
         if matches!(widget, None | Some((_, NodeKind::Scroll | NodeKind::Vlist, _)))
             && let Some((list, row)) = self.selectable_at(root, x, y)
         {
             self.set_focus(Some(list));
-            self.press_row(list, row);
+            let draggable = if self.touch { None } else { self.reorder_at(root, x, y) };
+            let deferred = draggable.is_some() && row.is_some_and(|r| self.keeps_selection(list, r));
+            if !deferred {
+                self.press_row(list, row);
+            }
             if self.touch {
                 self.drag = Some(Drag::Scroll { node: list, last: y, velocity: 0.0 });
-            } else if let Some((l, r)) = self.reorder_at(root, x, y) {
-                self.drag = Some(Drag::Reorder(Reorder::new(l, r, y)));
+            } else if let Some((l, r, reorder)) = draggable {
+                self.drag = Some(Drag::Reorder(Reorder { deferred, ..Reorder::new(l, r, (x, y), reorder) }));
             }
             return Effect::default();
         }
@@ -772,10 +787,10 @@ impl Desktop {
         // row, to drag it (a finger scrolls the list instead).
         if matches!(widget, None | Some((_, NodeKind::Scroll | NodeKind::Vlist, _)))
             && !self.touch
-            && let Some((list, row)) = self.reorder_at(root, x, y)
+            && let Some((list, row, reorder)) = self.reorder_at(root, x, y)
         {
             self.set_focus(None);
-            self.drag = Some(Drag::Reorder(Reorder::new(list, row, y)));
+            self.drag = Some(Drag::Reorder(Reorder::new(list, row, (x, y), reorder)));
             return Effect::default();
         }
         if let Some((node, kind, rect)) = widget {
@@ -889,7 +904,11 @@ impl Desktop {
                 self.drop_row(r);
                 return Effect::default();
             }
-            // Never moved: a click, on the row's button if it was on one.
+            // Never moved: a click, on the row's button if it was on one, or
+            // inside a selection the press left as it was: now just that row.
+            if r.deferred {
+                self.press_row(r.list, Some(r.from));
+            }
         }
         if self.apps.pressing() {
             let reply = self.apps.release(&mut self.scene, x, y);
@@ -1294,12 +1313,15 @@ impl Desktop {
                 Drag::Header { list, col }
             }
             Drag::Reorder(mut r) => {
-                if !r.active && r.starts_at(y) {
+                if !r.active && r.starts_at(x, y) {
                     // A drag, not a click: the button pressed lets go unclicked,
                     // and loses the focus it took (its row will show another song).
+                    // A list keeps its own focus.
                     r.active = true;
                     self.apps.cancel_press(&mut self.scene);
-                    self.set_focus(None);
+                    if self.focus != Some(r.list) {
+                        self.set_focus(None);
+                    }
                 }
                 if r.active { Drag::Reorder(self.track_reorder(r)) } else { Drag::Reorder(r) }
             }
@@ -1411,31 +1433,97 @@ impl Desktop {
 
     // --- Reordering a list's rows ------------------------------------------------------
 
-    /// The reorderable virtual list under (`x`, `y`) in `root`, and the row there.
-    /// Not its scrollbar: that still scrolls.
-    fn reorder_at(&mut self, root: NodeId, x: f32, y: f32) -> Option<(NodeId, usize)> {
-        let (list, rect, _) = self.scene.paint_order(root).into_iter().rev().find(|&(id, rect, clip)| {
-            self.kind(id) == Some(NodeKind::Vlist) && rect.intersect(&clip).contains(x, y)
-        })?;
-        if self.prop(list, "reorder").and_then(Value::as_bool) != Some(true)
+    /// The virtual list under (`x`, `y`) in `root` whose rows can be dragged, the
+    /// row there, and whether it's reorderable (rather than only drag-out). Not
+    /// its scrollbar: that still scrolls.
+    fn reorder_at(&mut self, root: NodeId, x: f32, y: f32) -> Option<(NodeId, usize, bool)> {
+        let (list, rect) = self.list_at(root, x, y)?;
+        let flag = |k: &str| self.prop(list, k).and_then(Value::as_bool) == Some(true);
+        let reorder = flag("reorder");
+        if !(reorder || flag("drag_out"))
             || (self.scroll_extent(list) > 0.0 && x >= rect.x + rect.w - THUMB_ZONE)
         {
             return None;
         }
-        let p = &self.scene.node(list).expect("in the scene").props;
+        Some((list, self.row_under(list, rect, y)?, reorder))
+    }
+
+    /// The row of list `list`, at `rect` on screen, at height `y`, if any.
+    fn row_under(&self, list: NodeId, rect: Rect, y: f32) -> Option<usize> {
+        let p = &self.scene.node(list)?.props;
         let body = table::body(rect, p);
         if y < body.y {
             return None;
         }
         let (count, row) = (num(p, "count", 0.0).max(0.0) as usize, num(p, "row_height", 28.0));
-        let row = reorder::row_at(y - body.y + num(p, "_scroll", 0.0), row, count)?;
-        Some((list, row))
+        reorder::row_at(y - body.y + num(p, "_scroll", 0.0), row, count)
+    }
+
+    /// Whether a plain press on row `row` of list `list` should leave its
+    /// selection alone for now: the row is in a selection of several.
+    fn keeps_selection(&self, list: NodeId, row: usize) -> bool {
+        let mods = self.seat.mods();
+        let Some((s, ..)) = self.list_selection(list) else { return false };
+        let several = s.ranges.iter().map(|&(a, b)| b - a + 1).sum::<usize>() > 1;
+        !mods.shift && !mods.primary() && several && selection::contains(&s.ranges, row)
+    }
+
+    /// Another list in the same window as `source` that takes drops on the row
+    /// under (`x`, `y`), and that row.
+    fn drop_target_at(&mut self, source: NodeId, x: f32, y: f32) -> Option<(NodeId, usize)> {
+        let window = self.wm.window_at(&self.scene, x, y)?;
+        if !self.is_within(source, window) {
+            return None;
+        }
+        let root = self.dialog_in(window).unwrap_or(window);
+        let (list, rect) = self.list_at(root, x, y)?;
+        let row = self.row_under(list, rect, y).filter(|_| list != source)?;
+        let takes = match self.prop(list, "drop_rows")? {
+            Value::Bool(b) => *b,
+            Value::Array(rows) => rows.iter().any(|v| v.as_u64() == Some(row as u64)),
+            _ => false,
+        };
+        takes.then_some((list, row))
+    }
+
+    /// Outline row `row` of list `list` as where a drag would drop.
+    fn show_drop_target(&mut self, list: NodeId, row: usize) {
+        let Some(&(rect, clip)) = self.scene.screen_rects().get(&list) else { return };
+        let p = &self.scene.node(list).expect("has a rect").props;
+        let body = table::body(rect, p);
+        let (h, scrolled) = (num(p, "row_height", 28.0).max(1.0), num(p, "_scroll", 0.0));
+        let view = body.intersect(&clip);
+        let (ox, oy) = (view.x - body.x, view.y - body.y);
+        self.scene.apply_all([
+            SceneOp::Destroy { id: DROP },
+            create(DROP, NodeKind::Group, json!({"x": view.x, "y": view.y, "w": view.w, "h": view.h, "clip": true})),
+            create(
+                DROP + 1,
+                NodeKind::Rect,
+                json!({"x": 1.0 - ox, "y": row as f32 * h - scrolled - oy, "w": body.w - 2.0, "h": h,
+                       "color": "transparent", "border_color": "$accent", "border_width": 2, "radius": theme::radius::S}),
+            ),
+            insert(DROP, DROP + 1),
+            insert(ROOT, DROP),
+        ]);
     }
 
     /// Follow the pointer with a dragged row: the gap it's nearest, how fast the
     /// list should scroll, and the drop line and outline that show them.
     fn track_reorder(&mut self, mut r: Reorder) -> Reorder {
-        let (_, y) = self.seat.cursor();
+        let (x, y) = self.seat.cursor();
+        // Over another list that takes the rows: that's where they'd go.
+        r.target = self.drop_target_at(r.list, x, y);
+        if let Some((list, row)) = r.target {
+            r.speed = 0.0;
+            self.show_drop_target(list, row);
+            return r;
+        }
+        if !r.reorder {
+            r.speed = 0.0;
+            self.scene.apply(SceneOp::Destroy { id: DROP });
+            return r;
+        }
         let Some(&(rect, clip)) = self.scene.screen_rects().get(&r.list) else { return r };
         let p = &self.scene.node(r.list).expect("has a rect").props;
         let rect = table::body(rect, p);
@@ -1489,10 +1577,15 @@ impl Desktop {
         r
     }
 
-    /// Let go of a dragged row: the app hears where it went, if it moved.
+    /// Let go of a dragged row: the app hears where it went, if it moved, or
+    /// the list it was dropped on hears which row, and from which list.
     fn drop_row(&mut self, r: Reorder) {
         self.scene.apply(SceneOp::Destroy { id: DROP });
-        if let Some((from, to)) = r.result() {
+        if let Some((list, row)) = r.target
+            && let Some((_, source)) = self.apps.app_node(r.list)
+        {
+            self.event(list, "drop", json!({"row": row, "source": source}));
+        } else if let Some((from, to)) = r.result() {
             self.event(r.list, "reorder", json!([from, to]));
         }
         self.hover();
@@ -2364,6 +2457,56 @@ impl Desktop {
         self.open_menu(options.clone(), options, highlight, at, MenuFor::Select(node));
     }
 
+    /// A secondary click: the context menu of the node under the pointer that has
+    /// one (`context_menu`, the innermost if several do), opened at the pointer.
+    /// On a row of a selectable list that isn't selected, it selects that row
+    /// first, so the menu acts on what was clicked; on a selected row it keeps
+    /// the selection, so the menu acts on all of it.
+    fn secondary_press(&mut self) -> Effect {
+        let (x, y) = self.seat.cursor();
+        self.close_menu();
+        let Some(window) = self.wm.window_at(&self.scene, x, y) else { return Effect::default() };
+        self.scene.raise(window);
+        self.restack();
+        let root = self.dialog_in(window).unwrap_or(window);
+        let Some(node) = self.scene.hit(root, x, y, |id| !self.context_items(id).is_empty()) else {
+            return Effect::default();
+        };
+        if let Some((list, Some(row))) = self.selectable_at(root, x, y)
+            && self.is_within(list, node)
+            && let Some((s, count, mode)) = self.list_selection(list)
+            && !selection::contains(&s.ranges, row)
+        {
+            self.set_focus(Some(list));
+            self.set_selection(list, s.click(Some(row), count, mode, selection::Click::default()), false);
+        }
+        let items = self.context_items(node);
+        self.open_menu(items.clone(), items, 0, Rect { x, y, w: 0.0, h: 0.0 }, MenuFor::Context(node));
+        self.drag = Some(Drag::Menu { from: (x, y) });
+        Effect::default()
+    }
+
+    /// Node `id`'s context menu items.
+    fn context_items(&self, id: NodeId) -> Vec<String> {
+        self.prop(id, "context_menu")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+            .unwrap_or_default()
+    }
+
+    /// Whether `id` is `ancestor` or inside it.
+    fn is_within(&self, mut id: NodeId, ancestor: NodeId) -> bool {
+        loop {
+            if id == ancestor {
+                return true;
+            }
+            match self.scene.parent(id) {
+                Some(p) => id = p,
+                None => return false,
+            }
+        }
+    }
+
     /// Open a menu widget's list of actions under it.
     fn open_actions(&mut self, node: NodeId, rect: Rect) {
         let options = self.options(node);
@@ -2390,9 +2533,11 @@ impl Desktop {
         );
         let longest = labels.iter().map(|l| self.layout.text_width(l, &font)).fold(0.0, f32::max);
         let w = at.w.max(longest + 2.0 * MENU_PAD);
-        let screen = self.seat.bounds().0;
-        let x = if at.x + w > screen { (screen - w).max(0.0) } else { at.x };
-        let rect = Rect { x, w, h: labels.len() as f32 * ROW + 8.0, ..at };
+        let (screen_w, screen_h) = self.seat.bounds();
+        let x = if at.x + w > screen_w { (screen_w - w).max(0.0) } else { at.x };
+        let h = labels.len() as f32 * ROW + 8.0;
+        let y = if at.y + h > screen_h { (screen_h - h).max(0.0) } else { at.y };
+        let rect = Rect { x, y, w, h };
         self.menu = Some(Menu { labels, values, highlight, rect, purpose });
         self.draw_menu();
         self.fade_in(MENU);
@@ -2466,6 +2611,7 @@ impl Desktop {
         match m.purpose {
             MenuFor::Select(node) => self.choose_option(node, value),
             MenuFor::Menu(node) => self.event(node, "choose", json!(value)),
+            MenuFor::Context(node) => self.event(node, "context", json!(value)),
             MenuFor::Launcher => self.request(None, "session", "launch", json!({"app": value})),
         }
     }
@@ -3417,6 +3563,7 @@ impl Desktop {
                 Effect::default()
             }
             Input::Button { pressed: false }
+            | Input::Secondary { .. }
             | Input::Scroll { .. }
             | Input::Shortcut(_)
             | Input::Modifiers(_) // handled before the prompt
@@ -4416,6 +4563,197 @@ mod tests {
         assert_eq!((activations(&out), selections(&out)), (vec![json!(5)], vec![]));
         // Below the last row made, but within the 50: still a row.
         assert_eq!(selections(&click(&mut d, row_at(r, 7))), [json!([[7, 7]])]);
+    }
+
+    fn right_click(d: &mut Desktop, (x, y): (f32, f32)) -> Vec<Out> {
+        let mut out = d.input(Input::MotionTo { x, y }).1;
+        out.extend(d.input(Input::Secondary { pressed: true }).1);
+        out.extend(d.input(Input::Secondary { pressed: false }).1);
+        out
+    }
+
+    fn contexts(out: &[Out]) -> Vec<Value> {
+        events(out).into_iter().filter(|(_, e, _)| e == "context").map(|(_, _, v)| v).collect()
+    }
+
+    #[test]
+    fn a_right_click_opens_the_context_menu_at_the_pointer_and_reports_the_choice() {
+        let mut d = desk();
+        let (_, list) = song_table(&mut d);
+        d.set(list, json!({"context_menu": ["Play next", "Add to Up Next", "Remove"]}));
+        let r = list_rect(&mut d, list);
+        let at = row_at(r, 1);
+        assert!(contexts(&right_click(&mut d, at)).is_empty(), "nothing chosen yet");
+        let m = d.menu.as_ref().expect("the menu opens").rect;
+        assert_eq!((m.x, m.y), at, "at the pointer");
+        // Clicking an item chooses it, telling the list's app.
+        let out = click(&mut d, (m.x + 20.0, m.y + 4.0 + 1.5 * ROW));
+        assert_eq!(contexts(&out), [json!("Add to Up Next")]);
+        assert!(d.menu.is_none());
+
+        // Held, dragged to an item and let go: that chooses too.
+        d.input(Input::MotionTo { x: at.0, y: at.1 });
+        d.input(Input::Secondary { pressed: true });
+        let m = d.menu.as_ref().expect("open").rect;
+        d.input(Input::MotionTo { x: m.x + 20.0, y: m.y + 4.0 + 2.5 * ROW });
+        let out = d.input(Input::Secondary { pressed: false }).1;
+        assert_eq!(contexts(&out), [json!("Remove")]);
+
+        // Escape closes it, choosing nothing; and where there's no menu, none opens.
+        right_click(&mut d, at);
+        assert!(contexts(&key(&mut d, Key::Escape)).is_empty());
+        assert!(d.menu.is_none());
+        d.set(list, json!({"context_menu": []}));
+        right_click(&mut d, at);
+        assert!(d.menu.is_none(), "an empty menu doesn't open");
+    }
+
+    #[test]
+    fn a_right_click_selects_an_unselected_row_but_keeps_a_selection_it_is_in() {
+        let mut d = desk();
+        let (_, list) = song_table(&mut d);
+        d.set(list, json!({"context_menu": ["Play next"]}));
+        let r = list_rect(&mut d, list);
+        assert_eq!(selections(&right_click(&mut d, row_at(r, 2))), [json!([[2, 2]])], "selects the row");
+        assert!(d.menu.is_some(), "and opens the menu");
+        d.close_menu();
+        let shift = Mods { shift: true, ..Mods::default() };
+        with_mods(&mut d, shift, row_at(r, 4));
+        assert!(selections(&right_click(&mut d, row_at(r, 3))).is_empty(), "inside the selection: kept");
+        assert_eq!(prop(&d, list, "_selected"), json!([[2, 4]]));
+        d.close_menu();
+        assert_eq!(
+            selections(&right_click(&mut d, row_at(r, 0))),
+            [json!([[0, 0]])],
+            "outside it: just that row"
+        );
+    }
+
+    /// A sidebar list (app id 4: five rows of 20, rows 1 and 2 taking drops)
+    /// beside a list of songs (app id 2: 50 rows of 20, selectable, drag-out).
+    fn sidebar_and_songs(d: &mut Desktop) -> (NodeId, NodeId) {
+        d.scene.set_reduce_motion(true);
+        let mut ops = vec![
+            json!({"op": "create", "id": 3, "type": "hstack", "props": {"padding": 10, "gap": 10}}),
+            json!({"op": "create", "id": 4, "type": "vlist", "props": {
+                "count": 5, "row_height": 20, "w": 100, "h": 100, "selectable": "single", "drop_rows": [1, 2]}}),
+            json!({"op": "create", "id": 2, "type": "vlist", "props": {
+                "count": 50, "row_height": 20, "w": 240, "h": 200, "selectable": "multiple", "drag_out": true}}),
+            json!({"op": "insert", "parent": 1, "child": 3, "index": 0}),
+            json!({"op": "insert", "parent": 3, "child": 4, "index": 0}),
+            json!({"op": "insert", "parent": 3, "child": 2, "index": 1}),
+        ];
+        for i in 0..5u64 {
+            ops.push(json!({"op": "create", "id": 20 + i, "type": "label", "props": {"text": format!("List {i}"), "index": i}}));
+            ops.push(json!({"op": "insert", "parent": 4, "child": 20 + i, "index": i}));
+        }
+        for i in 0..6u64 {
+            ops.push(json!({"op": "create", "id": 10 + i, "type": "label", "props": {"text": format!("Song {i}"), "index": i}}));
+            ops.push(json!({"op": "insert", "parent": 2, "child": 10 + i, "index": i}));
+        }
+        let w = open(d, 7, Value::Array(ops));
+        d.relayout();
+        (global(d, w, 4), global(d, w, 2))
+    }
+
+    /// The middle of row `i` of a list with no header at `r`, 20 pixels a row.
+    fn plain_row(r: Rect, i: usize) -> (f32, f32) {
+        (r.x + 40.0, r.y + 20.0 * i as f32 + 10.0)
+    }
+
+    /// Hold the button at `from`, move to `to` in steps, and let go.
+    fn drag(d: &mut Desktop, from: (f32, f32), to: (f32, f32)) -> Vec<Out> {
+        let mut out = d.input(Input::MotionTo { x: from.0, y: from.1 }).1;
+        out.extend(d.input(Input::Button { pressed: true }).1);
+        for i in 1..=8 {
+            let t = i as f32 / 8.0;
+            out.extend(
+                d.input(Input::MotionTo { x: from.0 + (to.0 - from.0) * t, y: from.1 + (to.1 - from.1) * t })
+                    .1,
+            );
+        }
+        out.extend(d.input(Input::Button { pressed: false }).1);
+        out
+    }
+
+    fn drops(out: &[Out]) -> Vec<(NodeId, Value)> {
+        events(out).into_iter().filter(|(_, e, _)| e == "drop").map(|(n, _, v)| (n, v)).collect()
+    }
+
+    #[test]
+    fn a_selection_drags_onto_another_lists_row_and_that_list_hears_the_drop() {
+        let mut d = desk();
+        let (side, songs) = sidebar_and_songs(&mut d);
+        let (b, s) = (list_rect(&mut d, side), list_rect(&mut d, songs));
+        click(&mut d, plain_row(s, 1));
+        with_mods(&mut d, Mods { shift: true, ..Mods::default() }, plain_row(s, 3));
+
+        // Pressing inside the selection keeps it, so all of it can be dragged.
+        d.input(Input::MotionTo { x: plain_row(s, 2).0, y: plain_row(s, 2).1 });
+        assert!(selections(&d.input(Input::Button { pressed: true }).1).is_empty());
+        assert_eq!(prop(&d, songs, "_selected"), json!([[1, 3]]));
+        let target = plain_row(b, 1);
+        for i in 1..=8 {
+            let t = i as f32 / 8.0;
+            let (x, y) = plain_row(s, 2);
+            d.input(Input::MotionTo { x: x + (target.0 - x) * t, y: y + (target.1 - y) * t });
+        }
+        let outline = d.scene.screen_rects()[&(DROP + 1)].0;
+        assert!(outline.contains(target.0, target.1), "the row it would drop on shows: {outline:?}");
+        let out = d.input(Input::Button { pressed: false }).1;
+        assert_eq!(drops(&out), [(4, json!({"row": 1, "source": 2}))]);
+        assert!(reorders(&out).is_empty() && selections(&out).is_empty());
+        assert!(d.scene.node(DROP).is_none(), "the outline goes");
+        assert_eq!(prop(&d, songs, "_selected"), json!([[1, 3]]), "the songs stay selected");
+        assert_eq!(d.focus, Some(songs), "and their list keeps the focus");
+    }
+
+    #[test]
+    fn rows_that_take_no_drops_and_escape_drop_nothing() {
+        let mut d = desk();
+        let (side, songs) = sidebar_and_songs(&mut d);
+        let (b, s) = (list_rect(&mut d, side), list_rect(&mut d, songs));
+        let out = drag(&mut d, plain_row(s, 0), plain_row(b, 0));
+        assert!(drops(&out).is_empty(), "row 0 takes no drops");
+        assert!(drops(&drag(&mut d, plain_row(s, 0), plain_row(s, 4))).is_empty(), "nor the list itself");
+
+        d.input(Input::MotionTo { x: plain_row(s, 0).0, y: plain_row(s, 0).1 });
+        d.input(Input::Button { pressed: true });
+        d.input(Input::MotionTo { x: plain_row(b, 2).0, y: plain_row(b, 2).1 });
+        assert!(d.scene.node(DROP).is_some());
+        key(&mut d, Key::Escape);
+        assert!(d.scene.node(DROP).is_none(), "Escape cancels");
+        assert!(drops(&d.input(Input::Button { pressed: false }).1).is_empty());
+    }
+
+    #[test]
+    fn a_click_inside_a_selection_of_a_drag_out_list_selects_just_that_row_on_letting_go() {
+        let mut d = desk();
+        let (_, songs) = sidebar_and_songs(&mut d);
+        let s = list_rect(&mut d, songs);
+        click(&mut d, plain_row(s, 1));
+        with_mods(&mut d, Mods { shift: true, ..Mods::default() }, plain_row(s, 3));
+        d.input(Input::MotionTo { x: plain_row(s, 2).0, y: plain_row(s, 2).1 });
+        d.input(Input::Button { pressed: true });
+        assert_eq!(prop(&d, songs, "_selected"), json!([[1, 3]]), "not yet");
+        let out = d.input(Input::Button { pressed: false }).1;
+        assert_eq!(selections(&out), [json!([[2, 2]])]);
+    }
+
+    #[test]
+    fn a_menu_opened_near_the_bottom_of_the_screen_goes_up_to_stay_on_it() {
+        let mut d = desk();
+        let (_, list) = song_table(&mut d);
+        let items: Vec<String> = (0..6).map(|i| format!("Item {i}")).collect();
+        d.set(list, json!({"context_menu": items}));
+        let r = list_rect(&mut d, list);
+        // Move the window down so its rows are near the bottom of the screen.
+        let frame = d.apps.frame_of(d.apps.windows().next().unwrap()).unwrap();
+        d.set(frame, json!({"y": 800.0 - r.h - 60.0}));
+        let r = list_rect(&mut d, list);
+        right_click(&mut d, row_at(r, 5));
+        let m = d.menu.as_ref().expect("open").rect;
+        assert!(m.y + m.h <= 800.0, "on screen: {m:?}");
     }
 
     #[test]

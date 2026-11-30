@@ -2236,7 +2236,7 @@
       "type": "object"
     },
     "NodeKind": {
-      "description": "Node types understood by the compositor: primitives (`group`, `rect`, `text`,\n`image`, `icon`), containers that lay out their children (`vstack`, `hstack`,\n`toolbar`, `grid`, `split`, `scroll`, `dialog`), and widgets the compositor\ndraws and drives itself (`label`, `button`, `checkbox`, `toggle`, `slider`,\n`select`, `menu`, `text_field`, `text_area`, `vlist`, `terminal`, `graph`),\nand `surface`, whose pixels another process draws.\n\n`button`, `menu` and `select` take an `icon` prop too: a Lucide icon's name\n(`play`, `skip-forward`), drawn before the label, or alone without one.",
+      "description": "Node types understood by the compositor: primitives (`group`, `rect`, `text`,\n`image`, `icon`), containers that lay out their children (`vstack`, `hstack`,\n`toolbar`, `grid`, `split`, `scroll`, `dialog`), and widgets the compositor\ndraws and drives itself (`label`, `button`, `checkbox`, `toggle`, `slider`,\n`select`, `menu`, `text_field`, `text_area`, `vlist`, `terminal`, `graph`),\nand `surface`, whose pixels another process draws.\n\n`button`, `menu` and `select` take an `icon` prop too: a Lucide icon's name\n(`play`, `skip-forward`), drawn before the label, or alone without one.\n\nAny node can take `context_menu`, a list of strings: a secondary click on it\n(the right button, a two-finger click, Control-click on a Mac) opens them as\na menu at the pointer, and choosing one sends a `context` event with it. On\na selectable `vlist`, the click first selects the row under it unless that\nrow is already selected, so the menu acts on the selection.",
       "oneOf": [
         {
           "enum": [
@@ -2269,7 +2269,7 @@
         },
         {
           "const": "vlist",
-          "description": "A virtual list: `count` rows of `row_height`, of which the app creates only\nthe visible ones (it hears which, as `range` events), each with an `index`.\nWith `reorder: true` its rows can be dragged to new places: the compositor\nruns the drag and sends one `reorder` event when a row is dropped.",
+          "description": "A virtual list: `count` rows of `row_height`, of which the app creates only\nthe visible ones (it hears which, as `range` events), each with an `index`.\nWith `reorder: true` its rows can be dragged to new places: the compositor\nruns the drag and sends one `reorder` event when a row is dropped. With\n`drag_out: true` its selection can be dragged onto a row of another list\nin the window that takes drops (`drop_rows`: `true`, or the rows that\ndo), which hears a `drop` event, `{row, source}`: the row, and the\ndragged list's id.",
           "type": "string"
         },
         {

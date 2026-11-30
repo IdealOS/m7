@@ -265,6 +265,62 @@ test("widgets hand their values to handlers, and the window follows resizes", as
   assert.deepEqual(win.size(), { width: 640, height: 480 });
 });
 
+test("a context menu goes to the compositor as context_menu and its choice to onContextMenu", async () => {
+  const host = fresh();
+  const seen: string[] = [];
+  const [items, setItems] = signal<string[]>(["Play next"]);
+  const opened = openWindow({ title: "Songs" }, () =>
+    virtualList(
+      { count: 3, rowHeight: 20, selectable: "multiple", contextMenu: items, onContextMenu: (v) => seen.push(v) },
+      (i) => label({ text: `Song ${i}` }),
+    ),
+  );
+  host.streams[0].part({ kind: "opened", window: 2, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const list = host.commits()[0].find((op) => op.op === "create" && op.type === "vlist") as { id: number };
+  const sets = (id: number) =>
+    host.commits().flat().filter((op) => op.op === "set" && op.id === id) as { props: Record<string, unknown> }[];
+  assert.deepEqual(
+    sets(list.id).map((s) => s.props.context_menu).filter(Boolean),
+    [["Play next"]],
+    "sent under the compositor's name",
+  );
+  setItems(["Play next", "Remove"]);
+  await tick();
+  assert.deepEqual(sets(list.id).at(-1)?.props, { context_menu: ["Play next", "Remove"] });
+  host.streams[0].part({ kind: "event", node: list.id, event: "context", value: "Remove" });
+  assert.deepEqual(seen, ["Remove"]);
+});
+
+test("a drag-out list and a list taking drops on some rows hear the drop and where it came from", async () => {
+  const host = fresh();
+  const seen: [number, number][] = [];
+  const opened = openWindow({ title: "Songs" }, () =>
+    vstack(
+      {},
+      virtualList({ count: 3, rowHeight: 20, dropRows: () => [1, 2], onDrop: (row, source) => seen.push([row, source]) }, (i) =>
+        label({ text: `List ${i}` }),
+      ),
+      virtualList({ count: 9, rowHeight: 20, selectable: "multiple", dragOut: true }, (i) => label({ text: `Song ${i}` })),
+    ),
+  );
+  host.streams[0].part({ kind: "opened", window: 2, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const lists = host.commits()[0].filter((op) => op.op === "create" && op.type === "vlist") as {
+    id: number;
+    props: Record<string, unknown>;
+  }[];
+  const [side, songs] = lists;
+  assert.equal(songs.props.drag_out, true, "sent under the compositor's name");
+  const sets = host.commits().flat().filter((op) => op.op === "set" && op.id === side.id) as { props: Record<string, unknown> }[];
+  assert.deepEqual(sets.map((s) => s.props.drop_rows).filter(Boolean), [[1, 2]]);
+  host.streams[0].part({ kind: "event", node: side.id, event: "drop", value: { row: 2, source: songs.id } });
+  host.streams[0].part({ kind: "event", node: side.id, event: "drop", value: { row: "x" } });
+  assert.deepEqual(seen, [[2, songs.id]], "a malformed drop is left out");
+});
+
 test("text widgets report selections to apps that listen, and a control selects and focuses", async () => {
   const host = fresh();
   const seen: unknown[] = [];

@@ -184,9 +184,9 @@ export function storedMove(entries: { at: number }[], from: number, to: number):
   return a === undefined || b === undefined || a === b ? null : [a, b];
 }
 
-/** `ids` without the one at `at`. */
-export function removeAt(ids: string[], at: number): string[] {
-  return ids.filter((_, i) => i !== at);
+/** `ids` without the ones at `at`. */
+export function removeAt(ids: string[], at: readonly number[]): string[] {
+  return ids.filter((_, i) => !at.includes(i));
 }
 
 /** `ids` with the one at `from` moved to `to`. */

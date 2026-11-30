@@ -49,7 +49,12 @@ const HANDLERS: Record<string, string> = {
   onActivate: "activate",
   onSort: "sort",
   onColumnsChange: "columns",
+  onContextMenu: "context",
+  onDrop: "drop",
 };
+
+/** SDK prop names the compositor spells differently. */
+const RENAMED: Record<string, string> = { contextMenu: "context_menu", dragOut: "drag_out" };
 
 /** Events the compositor sends only to apps that ask (`listen`). */
 const LISTENED = new Set(["click", "select"]);
@@ -115,8 +120,9 @@ export function node(kind: NodeKind, props: Record<string, unknown> = {}, childr
       if (typeof v === "function") handlers.push([HANDLERS[k], v as Handler]);
       continue;
     }
-    if (typeof v === "function") reactive.push([k, v as () => unknown]);
-    else fixed[k] = v;
+    const name = RENAMED[k] ?? k;
+    if (typeof v === "function") reactive.push([name, v as () => unknown]);
+    else fixed[name] = v;
   }
   w.send({ op: "create", id, type: kind, props: fixed });
   for (const [k, fn] of reactive) {
@@ -162,6 +168,15 @@ export interface Common {
    * `x` and `y` (for nodes placed by them, not by a stack) and the colour props.
    */
   transition?: Prop<Partial<Record<"x" | "y" | "color" | "text_color" | "border_color", Transition>>>;
+  /**
+   * What a secondary click on the node offers (the right button, a two-finger
+   * click, Control-click on a Mac): a menu of these at the pointer. On a
+   * selectable list the click first selects the row under it, unless it's
+   * selected already, so act on the selection in `onContextMenu`.
+   */
+  contextMenu?: Prop<readonly string[]>;
+  /** An item of `contextMenu` was chosen. */
+  onContextMenu?: (item: string) => void;
 }
 
 /** A transition's duration in milliseconds, or that and an easing. */
@@ -507,6 +522,20 @@ export interface VirtualListProps extends Common {
   /** With `onReorder`: whether rows can be dragged now (yes by default). A
    * sorted playlist turns it off, since its rows aren't in their own order. */
   reorderable?: Prop<boolean>;
+  /**
+   * Lets the selection be dragged onto another list in the window that takes
+   * drops (`onDrop`). Pressing inside a selection of several rows keeps it,
+   * so all of it can be dragged; letting go without dragging selects just the
+   * row pressed. The other list hears which list it came from, and reads what
+   * was dragged from that list's selection.
+   */
+  dragOut?: Prop<boolean>;
+  /** Which rows take drops from a `dragOut` list: all (`true`, the default
+   * with `onDrop`), or these. */
+  dropRows?: Prop<boolean | readonly number[]>;
+  /** Rows were dropped on row `row`, dragged from the list whose node id is
+   * `source` (compare it with the `id` of the list's node). */
+  onDrop?: (row: number, source: number) => void;
 }
 
 /** One column of a `table`. */
@@ -583,6 +612,16 @@ function reordered(value: unknown, onReorder: (from: number, to: number) => void
   onReorder(value[0] as number, value[1] as number);
 }
 
+/** A `drop` event's `{row, source}`, passed on if it's that. */
+function dropped(value: unknown, onDrop: (row: number, source: number) => void) {
+  const v = value as { row?: unknown; source?: unknown } | null;
+  if (typeof v !== "object" || v === null || !Number.isInteger(v.row) || !Number.isInteger(v.source)) {
+    logError("a drop event without {row, source}:", value);
+    return;
+  }
+  onDrop(v.row as number, v.source as number);
+}
+
 /**
  * A long list that only has nodes for the rows on screen: the compositor says
  * which rows are visible as the user scrolls, and `render(index)` makes each one
@@ -590,7 +629,7 @@ function reordered(value: unknown, onReorder: (from: number, to: number) => void
  */
 export function virtualList(props: VirtualListProps, render: (index: number) => UiNode): UiNode {
   const w = win();
-  const { rowHeight, overscan = 3, onReorder, reorderable = true, selected, onSelectionChange, onActivate, ...rest } = props;
+  const { rowHeight, overscan = 3, onReorder, reorderable = true, selected, onSelectionChange, onActivate, onDrop, dropRows, ...rest } = props;
   const { columns, onColumnsChange, onSort, ...others } = rest as Partial<TableProps>;
   type Row = { node: UiNode; dispose: () => void };
   const rows = new Map<number, Row>();
@@ -600,6 +639,7 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
     ...others,
     row_height: rowHeight,
     ...(onReorder ? { reorder: reorderable, onReorder: (value: unknown) => reordered(value, onReorder) } : {}),
+    ...(onDrop ? { drop_rows: dropRows ?? true, onDrop: (value: unknown) => dropped(value, onDrop) } : {}),
     // Selection events always come, so what the compositor shows is known.
     onSelectionChange: (value: unknown) => {
       const rows = fromRanges(value);

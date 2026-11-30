@@ -76,8 +76,9 @@ function cityTable(): UiNode {
     const sorted = [...CITIES].sort((a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0));
     return s.dir === "desc" ? sorted.reverse() : sorted;
   });
+  const [chose, setChose] = signal("Right-click a row (or Control-click) for its menu");
   const cell = (text: () => string, align: "left" | "right" = "left") => label({ text, align, truncate: true });
-  return table(
+  const grid = table(
     {
       count: () => rows().length,
       rowHeight: 26,
@@ -97,6 +98,11 @@ function cityTable(): UiNode {
       selectable: "multiple",
       selected,
       onSelectionChange: setSelected,
+      contextMenu: ["Open", "Pin", "Show on map"],
+      onContextMenu: (item) => {
+        const names = selected().map((j) => rows()[j]?.name).filter(Boolean);
+        setChose(`${item}: ${names.join(", ")}`);
+      },
     },
     (i) => {
       const c = () => rows()[i];
@@ -110,6 +116,7 @@ function cityTable(): UiNode {
       );
     },
   );
+  return vstack({ gap: 6 }, grid, label({ text: chose, color: "$muted", size: 13 }));
 }
 
 const note = await scratchpad();
@@ -186,7 +193,7 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style }, ()
         label({ text: () => (submitted() ? `Hello, ${submitted()}!` : "Press Enter to submit"), color: "$muted" }),
       ),
       section(
-        "Table (sort by a title, drag a divider, select rows; wider than its place, so it scrolls sideways)",
+        "Table (sort by a title, drag a divider, select rows, right-click for a menu; wider than its place, so it scrolls sideways)",
         cityTable(),
       ),
       section(

@@ -124,6 +124,7 @@ const VISUAL: &[&str] = &[
     "_cursor_row",
     "_header_pressed",
     "_thumb_x",
+    "context_menu",
 ];
 
 /// Whether setting `key` on a `kind` node only changes how it looks. Besides the
@@ -134,7 +135,8 @@ const VISUAL: &[&str] = &[
 fn visual_only(kind: Option<NodeKind>, key: &str) -> bool {
     VISUAL.contains(&key)
         || (kind == Some(NodeKind::Slider) && matches!(key, "value" | "min" | "max" | "step"))
-        || (kind == Some(NodeKind::Vlist) && matches!(key, "selected" | "selectable" | "sort"))
+        || (kind == Some(NodeKind::Vlist)
+            && matches!(key, "selected" | "selectable" | "sort" | "drag_out" | "drop_rows"))
 }
 
 /// sRGB color with alpha, as written in props (`"#rrggbb"` or `"#rrggbbaa"`).

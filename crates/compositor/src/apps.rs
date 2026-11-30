@@ -633,6 +633,11 @@ impl Apps {
         self.owners.contains_key(&node)
     }
 
+    /// The window scene node `node` is in and the app's own id for it.
+    pub fn app_node(&self, node: NodeId) -> Option<(u64, NodeId)> {
+        self.owners.get(&node).copied()
+    }
+
     /// Window `window`'s close and maximize buttons.
     pub fn frame_buttons(&self, window: u64) -> Vec<NodeId> {
         self.windows.get(&window).map(|w| vec![w.parts[5], w.parts[6]]).unwrap_or_default()

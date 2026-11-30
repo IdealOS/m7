@@ -42,6 +42,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         modifiers: ModifiersState::empty(),
         next_hud: Instant::now(),
         cursor: crate::cursor::Shape::Arrow,
+        control_click: false,
     };
     event_loop.run_app(&mut app)?;
     Ok(())
@@ -68,6 +69,9 @@ struct App {
     next_hud: Instant,
     /// The pointer image the window shows.
     cursor: crate::cursor::Shape,
+    /// The left button went down with Control held on a Mac, so it's a
+    /// secondary click, and letting it go is too.
+    control_click: bool,
 }
 
 impl App {
@@ -220,7 +224,20 @@ impl ApplicationHandler<Wake> for App {
                 });
             }
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => {
-                self.input(Input::Button { pressed: state == ElementState::Pressed });
+                let pressed = state == ElementState::Pressed;
+                // Control-click is a right-click on a Mac.
+                if pressed {
+                    self.control_click = cfg!(target_os = "macos") && self.modifiers.control_key();
+                }
+                if self.control_click {
+                    self.control_click = pressed;
+                    self.input(Input::Secondary { pressed });
+                } else {
+                    self.input(Input::Button { pressed });
+                }
+            }
+            WindowEvent::MouseInput { state, button: MouseButton::Right, .. } => {
+                self.input(Input::Secondary { pressed: state == ElementState::Pressed });
             }
             WindowEvent::ModifiersChanged(m) => {
                 self.modifiers = m.state();

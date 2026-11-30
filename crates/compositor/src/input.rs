@@ -29,6 +29,11 @@ pub enum Input {
     Button {
         pressed: bool,
     },
+    /// The secondary (right) button, or a two-finger click on a touchpad, or
+    /// Control-click on a Mac: it opens a node's context menu.
+    Secondary {
+        pressed: bool,
+    },
     /// A key press (or a repeat). Releases aren't reported.
     Key {
         key: Key,
@@ -211,8 +216,10 @@ impl Seat {
                 Effect::default()
             }
             Input::Button { pressed: false } => Effect { dropped: wm.pointer_up(), ..Effect::default() },
-            // The desktop handles keys and scrolling before the seat sees input.
-            Input::Key { .. } | Input::Scroll { .. } | Input::Media(_) => Effect::default(),
+            // The desktop handles keys, scrolling and context menus before the seat sees input.
+            Input::Key { .. } | Input::Scroll { .. } | Input::Media(_) | Input::Secondary { .. } => {
+                Effect::default()
+            }
             Input::Modifiers(mods) => {
                 self.mods = mods;
                 Effect::default()

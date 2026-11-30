@@ -29,7 +29,9 @@ import {
 } from "./library.ts";
 import { player } from "./player.ts";
 import { BUILT_IN, describe, entriesOf, freshName, smartQuery, type Playlist, type Rule } from "./playlists.ts";
-import { albumGrid, albumPage, GAP, nowPlaying, nowPlayingPage, playlistPage, shelfList, smartPage, songList, TILE } from "./views.ts";
+import { COLUMNS_KEY, SORTS_KEY, sortsFrom, widthsFrom } from "./remembered.ts";
+import { stored } from "./settings.ts";
+import { albumGrid, albumPage, draggedTracks, GAP, nowPlaying, nowPlayingPage, playlistPage, rememberViews, shelfList, smartPage, songList, TILE } from "./views.ts";
 
 type Section = "albums" | "artists" | "genres" | "years" | "songs" | "playing";
 
@@ -64,6 +66,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
   const docs = db.live({ type: TYPE, limit: 10_000 });
   const p = player();
   const c = collection();
+  rememberViews({ widths: stored(COLUMNS_KEY, widthsFrom), sorts: stored(SORTS_KEY, sortsFrom) });
   const [draft, setDraft] = signal<Draft | null>(null);
   const [routes, setRoutes] = signal<Route[]>([{ kind: "albums" }]);
   const [search, setSearch] = signal("");
@@ -219,6 +222,13 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
         onSelectionChange: (rows) => {
           const pl = allPlaylists()[rows[0]];
           if (pl) openPlaylist(pl.id);
+        },
+        // Songs dragged from a table onto one of the listener's playlists join it.
+        dropRows: () => allPlaylists().flatMap((pl, i) => (pl.smart ? [] : [i])),
+        onDrop: (row, source) => {
+          const pl = allPlaylists()[row];
+          const ids = draggedTracks(source);
+          if (pl && !pl.smart && ids.length > 0) c.add(pl, ids);
         },
       },
       playlistRow,

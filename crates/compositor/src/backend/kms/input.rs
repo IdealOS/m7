@@ -21,8 +21,9 @@ use crate::input::{Input, Mods, key_from_keysym, media_from_keysym};
 /// Pixels one wheel click scrolls.
 const WHEEL_STEP: f64 = 48.0;
 
-/// `BTN_LEFT` from linux/input-event-codes.h.
+/// `BTN_LEFT` and `BTN_RIGHT` from linux/input-event-codes.h.
 const BTN_LEFT: u32 = 0x110;
+const BTN_RIGHT: u32 = 0x111;
 /// XKB key codes are evdev key codes plus 8, a legacy of X11.
 const EVDEV_TO_XKB: u32 = 8;
 
@@ -93,6 +94,9 @@ impl Devices {
                 }),
                 input::Event::Pointer(PointerEvent::Button(b)) if b.button() == BTN_LEFT => {
                     out.push(Input::Button { pressed: b.button_state() == ButtonState::Pressed });
+                }
+                input::Event::Pointer(PointerEvent::Button(b)) if b.button() == BTN_RIGHT => {
+                    out.push(Input::Secondary { pressed: b.button_state() == ButtonState::Pressed });
                 }
                 input::Event::Pointer(PointerEvent::ScrollWheel(e)) => {
                     let v = |axis| {

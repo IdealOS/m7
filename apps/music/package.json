@@ -10,6 +10,7 @@
     "permissions": [
       { "type": "Track", "access": ["read", "write"] },
       { "type": "Playlist", "access": ["read", "write", "create"] },
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["music.columns", "music.sorts"] } } },
       { "capability": "service:audio" }
     ]
   },

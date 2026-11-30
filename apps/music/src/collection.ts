@@ -32,7 +32,8 @@ export interface Collection {
   rename(p: Playlist, name: string): void;
   setRule(p: Playlist, rule: Rule): void;
   add(p: Playlist, trackIds: string[]): void;
-  removeAt(p: Playlist, at: number): void;
+  /** Take out the tracks at these places, all in one change. */
+  removeAt(p: Playlist, at: readonly number[]): void;
   move(p: Playlist, from: number, to: number): void;
   remove(p: Playlist): void;
   restore(): void;
