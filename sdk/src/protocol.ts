@@ -410,6 +410,26 @@ export type CompactResult = {
 };
 
 /**
+ * A computer sharing files over SMB, found on the local network with Bonjour
+ * (mDNS, `_smb._tcp`): macOS File Sharing, a NAS, Samba.
+ */
+export type Computer = {
+  /** The name it shows: "Joshua's MacBook Air". */
+  name: string;
+  /** Its host name: "Joshuas-MacBook-Air.local". */
+  host: string;
+  port: number;
+  /**
+   * Its IPv4 address, if it gave one: what a share's address should use,
+   * since the device can't look up `.local` names itself.
+   */
+  address?: string | null;
+};
+
+/** Result of `computers`: the ones that answered within a second or two, by name. */
+export type ComputersResult = { computers: Computer[] };
+
+/**
  * Params of `connect`: join `ssid`, with `password` if it's secure and not
  * known yet.
  */

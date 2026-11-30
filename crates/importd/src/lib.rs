@@ -22,6 +22,7 @@
 
 pub mod audio;
 pub mod kinds;
+pub mod mdns;
 pub mod reader;
 pub mod source;
 
@@ -37,8 +38,8 @@ use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::db::{self, BlobInfo, Doc, DocsResult, HistoryResult, UndoParams};
 use protocol::import::{
-    BrowseParams, BrowseResult, DrivesResult, ImportParams, ImportStatus, Kind, LoginParams, MAX_ERRORS,
-    MAX_TEXT_BYTES, Origin, SOURCE_FIELD, Source, UsbDrive, code, method,
+    BrowseParams, BrowseResult, Computer, ComputersResult, DrivesResult, ImportParams, ImportStatus, Kind,
+    LoginParams, MAX_ERRORS, MAX_TEXT_BYTES, Origin, SOURCE_FIELD, Source, UsbDrive, code, method,
 };
 use protocol::secrets;
 use serde::de::DeserializeOwned;
@@ -98,6 +99,21 @@ impl Service {
                     .await
                     .map_err(|e| fail(code::UNREACHABLE, e.to_string()))?;
                 Ok(to_value(DrivesResult { drives: listed(volumes) }))
+            }
+            method::COMPUTERS => {
+                let found = mdns::browse(std::time::Duration::from_millis(1500))
+                    .await
+                    .map_err(|e| fail(code::UNREACHABLE, format!("looking on the network: {e}")))?;
+                let computers = found
+                    .into_iter()
+                    .map(|f| Computer {
+                        name: f.name,
+                        host: f.host,
+                        port: f.port,
+                        address: f.address.map(|a| a.to_string()),
+                    })
+                    .collect();
+                Ok(to_value(ComputersResult { computers }))
             }
             method::LOGIN => {
                 let p: LoginParams = parse(params)?;

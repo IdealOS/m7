@@ -832,6 +832,53 @@
       ],
       "type": "object"
     },
+    "Computer": {
+      "description": "A computer sharing files over SMB, found on the local network with Bonjour\n(mDNS, `_smb._tcp`): macOS File Sharing, a NAS, Samba.",
+      "properties": {
+        "address": {
+          "description": "Its IPv4 address, if it gave one: what a share's address should use,\nsince the device can't look up `.local` names itself.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "host": {
+          "description": "Its host name: \"Joshuas-MacBook-Air.local\".",
+          "type": "string"
+        },
+        "name": {
+          "description": "The name it shows: \"Joshua's MacBook Air\".",
+          "type": "string"
+        },
+        "port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "host",
+        "port"
+      ],
+      "type": "object"
+    },
+    "ComputersResult": {
+      "description": "Result of `computers`: the ones that answered within a second or two, by name.",
+      "properties": {
+        "computers": {
+          "items": {
+            "$ref": "#/$defs/Computer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "computers"
+      ],
+      "type": "object"
+    },
     "ConnectParams": {
       "description": "Params of `connect`: join `ssid`, with `password` if it's secure and not\nknown yet.",
       "properties": {

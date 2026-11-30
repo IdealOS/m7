@@ -35,6 +35,7 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | method   | params            | result |
 /// |----------|-------------------|--------|
 /// | `drives` | none              | [`DrivesResult`]: the USB drives plugged in |
+/// | `computers` | none           | [`ComputersResult`]: computers sharing files on the local network |
 /// | `login`  | [`LoginParams`]   | null: the password is kept for that computer and user |
 /// | `browse` | [`BrowseParams`]  | [`BrowseResult`] |
 /// | `import` | [`ImportParams`]  | [`ImportStatus`]: the import has started |
@@ -46,6 +47,7 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// app can't undo importd's change sets through db itself).
 pub mod method {
     pub const DRIVES: &str = "drives";
+    pub const COMPUTERS: &str = "computers";
     pub const LOGIN: &str = "login";
     pub const BROWSE: &str = "browse";
     pub const IMPORT: &str = "import";
@@ -159,6 +161,29 @@ pub struct UsbDrive {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DrivesResult {
     pub drives: Vec<UsbDrive>,
+}
+
+/// A computer sharing files over SMB, found on the local network with Bonjour
+/// (mDNS, `_smb._tcp`): macOS File Sharing, a NAS, Samba.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Computer {
+    /// The name it shows: "Joshua's MacBook Air".
+    pub name: String,
+    /// Its host name: "Joshuas-MacBook-Air.local".
+    pub host: String,
+    pub port: u16,
+    /// Its IPv4 address, if it gave one: what a share's address should use,
+    /// since the device can't look up `.local` names itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+}
+
+/// Result of `computers`: the ones that answered within a second or two, by name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ComputersResult {
+    pub computers: Vec<Computer>,
 }
 
 /// Params of `login`: keep `password` for `user` on computer `host`.

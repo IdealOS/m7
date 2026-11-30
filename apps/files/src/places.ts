@@ -1,7 +1,7 @@
 // The Files app's logic, apart from the widgets so it can be tested: sources
 // written as text, paths inside them, and how entries and progress read.
 
-import type { Entry, ImportStatus, Source, UsbDrive } from "@idealos/sdk";
+import type { Computer, Entry, ImportStatus, Source, UsbDrive } from "@idealos/sdk";
 
 /**
  * A source from what was typed: `smb://user@host[:port]/share` (as importd's
@@ -24,6 +24,14 @@ export function parseSource(text: string): Source | null {
     source.share.port = p;
   }
   return source;
+}
+
+/** The start of a share's address on computer `c`, for the user to finish:
+ * `smb://you@ADDRESS/` (its IPv4 address, which the device can reach; its
+ * `.local` name only if it gave none), with its port if not SMB's own. */
+export function shareStart(c: Computer): string {
+  const host = c.address ?? c.host;
+  return `smb://you@${host}${c.port && c.port !== 445 ? `:${c.port}` : ""}/`;
 }
 
 /** The computer and user a share's password is kept for. */

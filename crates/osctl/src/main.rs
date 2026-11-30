@@ -47,6 +47,7 @@
 //! osctl [--socket PATH] style set TARGET FILE         check FILE (- for standard input), then make it TARGET's edits
 //! osctl [--socket PATH] style check FILE              check a sheet; says where any mistake is
 //! osctl [--socket PATH] import drives                the USB drives plugged in, as usb:SERIAL sources
+//! osctl [--socket PATH] import computers             computers sharing files on the local network (Bonjour)
 //! osctl [--socket PATH] import login HOST USER        keep a share's password (read from standard input)
 //! osctl [--socket PATH] import browse SOURCE [PATH]   list a folder of usb:SERIAL, smb://user@host[:port]/share (or dir:/path)
 //! osctl [--socket PATH] import run SOURCE PATH...     import files and folders, following progress
@@ -102,7 +103,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] app (install DIR [--watch] | list | launch ID | stop ID)
        osctl [--socket PATH] perm (list [APP] | grant APP RULE... | revoke ID... | revoke --app APP | audit [--limit N])
        osctl [--socket PATH] backup (status | setup DRIVE | now DRIVE | list DRIVE | restore DRIVE NAME)
-       osctl [--socket PATH] import (login HOST USER | browse SOURCE [PATH] | run SOURCE PATH... [--detach yes] | status | undo CHANGE_SET)
+       osctl [--socket PATH] import (drives | computers | login HOST USER | browse SOURCE [PATH] | run SOURCE PATH... [--detach yes] | status | undo CHANGE_SET)
        osctl [--socket PATH] style (get [TARGET] | set TARGET FILE | check FILE | reset TARGET)
        osctl [--socket PATH] audio (status | watch | outputs | play (ID... | --album NAME [--artist NAME]) [--start N] \
 | enqueue (ID... | --album NAME) [--next yes] | pause | resume | toggle | stop | next | previous | clear \

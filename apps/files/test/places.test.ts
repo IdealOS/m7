@@ -4,7 +4,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ImportStatus, UsbDrive } from "@idealos/sdk";
-import { describe, driveName, inside, loginOf, parseSource, progress, topOf, trail, up } from "../src/places.ts";
+import { describe, driveName, inside, loginOf, parseSource, progress, shareStart, topOf, trail, up } from "../src/places.ts";
+
+test("a computer found on the network starts a share's address", () => {
+  assert.equal(shareStart({ name: "Mac", host: "Mac.local", port: 445, address: "192.168.86.30" }), "smb://you@192.168.86.30/");
+  assert.equal(shareStart({ name: "NAS", host: "nas.local", port: 1445 }), "smb://you@nas.local:1445/", "no address: its name");
+  // Finished by the user, it parses as a share.
+  assert.deepEqual(parseSource(shareStart({ name: "Mac", host: "Mac.local", port: 445, address: "10.0.0.2" }).replace("you", "josh") + "Music"), {
+    share: { host: "10.0.0.2", share: "Music", user: "josh" },
+  });
+});
 
 test("sources parse as importd writes them", () => {
   assert.deepEqual(parseSource(" smb://Joshua Marinacci@10.0.2.2/Music/ "), {

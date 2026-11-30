@@ -14,6 +14,8 @@ use serde_json::{Value, json};
 pub enum Import {
     /// The USB drives plugged in.
     Drives,
+    /// Computers sharing files on the local network.
+    Computers,
     /// Keep a password, read from standard input, for `user` on `host`.
     Login {
         host: String,
@@ -48,6 +50,7 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
     }
     match (sub, positional) {
         ("drives", []) => Ok(Import::Drives),
+        ("computers", []) => Ok(Import::Computers),
         ("login", [host, user]) => Ok(Import::Login { host: host.clone(), user: user.clone() }),
         ("browse", [s]) => Ok(Import::Browse { source: source(s)?, path: String::new() }),
         ("browse", [s, path]) => Ok(Import::Browse { source: source(s)?, path: path.clone() }),
@@ -59,7 +62,7 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
             .parse()
             .map(|change_set| Import::Undo { change_set })
             .map_err(|_| format!("a change set is a number, not {n}")),
-        ("drives" | "login" | "browse" | "run" | "status" | "undo", _) => {
+        ("drives" | "computers" | "login" | "browse" | "run" | "status" | "undo", _) => {
             Err(format!("wrong arguments for import {sub}"))
         }
         (other, _) => Err(format!("unknown import subcommand {other}")),
@@ -73,6 +76,19 @@ async fn call(bus: &Client, m: &str, params: Value) -> Result<Value, String> {
 pub async fn run(bus: &Client, what: Import, out: &mut impl Write) -> Result<(), String> {
     let w = |e: std::io::Error| e.to_string();
     match what {
+        Import::Computers => {
+            let v = call(bus, method::COMPUTERS, Value::Null).await?;
+            let r: protocol::import::ComputersResult =
+                serde_json::from_value(v).map_err(|e| e.to_string())?;
+            if r.computers.is_empty() {
+                return writeln!(out, "no computers sharing files answered").map_err(w);
+            }
+            for c in r.computers {
+                let at = c.address.as_deref().unwrap_or("no address");
+                writeln!(out, "{}  {}:{}  {at}", c.name, c.host, c.port).map_err(w)?;
+            }
+            Ok(())
+        }
         Import::Drives => {
             let r: DrivesResult = serde_json::from_value(call(bus, method::DRIVES, Value::Null).await?)
                 .map_err(|e| e.to_string())?;
