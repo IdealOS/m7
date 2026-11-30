@@ -166,6 +166,26 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style }, ()
         ),
       ),
       section(
+        "Select",
+        hstack({ gap: 12 }, select({ options: ["Apple", "Banana", "Cherry"], value: fruit, onChange: setFruit }), label({ text: () => `You picked ${fruit()}` })),
+      ),
+      section(
+        "Menu",
+        hstack(
+          { gap: 12 },
+          menu({ label: "Edit", options: ["Cut", "Copy", "Paste"], onChoose: setAction }),
+          label({ text: () => (action() ? `Last action: ${action()}` : "Choose an action") }),
+        ),
+      ),
+      section(
+        "Text field",
+        textField({ placeholder: "Your name", value: name, onChange: setName, onSubmit: (v) => {
+          setSubmitted(v);
+          setName("");
+        } }),
+        label({ text: () => (submitted() ? `Hello, ${submitted()}!` : "Press Enter to submit"), color: "$muted" }),
+      ),
+      section(
         "Table (sort by a title, drag a divider, select rows; wider than its place, so it scrolls sideways)",
         cityTable(),
       ),
@@ -201,26 +221,6 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style }, ()
       section(
         "Slider",
         hstack({ gap: 12 }, slider({ value: volume, min: 0, max: 100, step: 5, w: 220, onChange: setVolume }), label({ text: () => `Volume ${volume()}` })),
-      ),
-      section(
-        "Select",
-        hstack({ gap: 12 }, select({ options: ["Apple", "Banana", "Cherry"], value: fruit, onChange: setFruit }), label({ text: () => `You picked ${fruit()}` })),
-      ),
-      section(
-        "Menu",
-        hstack(
-          { gap: 12 },
-          menu({ label: "Edit", options: ["Cut", "Copy", "Paste"], onChoose: setAction }),
-          label({ text: () => (action() ? `Last action: ${action()}` : "Choose an action") }),
-        ),
-      ),
-      section(
-        "Text field",
-        textField({ placeholder: "Your name", value: name, onChange: setName, onSubmit: (v) => {
-          setSubmitted(v);
-          setName("");
-        } }),
-        label({ text: () => (submitted() ? `Hello, ${submitted()}!` : "Press Enter to submit"), color: "$muted" }),
       ),
       section("Text area (saved to the database)", textArea({ bind: { doc: note, path: "body" }, h: 100 })),
       section(
