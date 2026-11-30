@@ -10,8 +10,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # kms-probe turns on the compositor's KMS backend, which links libinput,
-      # libudev and libxkbcommon (the same packages tools/lima/idealos-build.yaml installs).
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libinput-dev libudev-dev libxkbcommon-dev
+      # libudev and libxkbcommon (the same packages tools/lima/idealos-build.yaml installs);
+      # audiod plays through cpal, which links ALSA (libasound).
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libinput-dev libudev-dev libxkbcommon-dev libasound2-dev
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -42,3 +43,62 @@ jobs:
       - run: sdk/check
       # Bundles the apps the image ships, as tools/build-image does.
       - run: node tools/build-app.ts apps/*/
+
+  # Pictures of the apps, each window alone, as on a device but with stand-in
+  # services and sample documents (make app-shots; see tools/app-shots.ts). The
+  # same app gives the same picture, so on main the ones that changed are
+  # committed to docs/screenshots/apps/: its history is a record of the apps.
+  # Every run also keeps them as its "screenshots" artifact.
+  screenshots:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # A newer push's run replaces an older one still going.
+    concurrency:
+      group: screenshots-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      # The runner has no GPU: wgpu renders on Mesa's software Vulkan (lavapipe).
+      # The stand-in audio service links ALSA, as in the rust job.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libasound2-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: pnpm install --no-frozen-lockfile
+      - run: make app-shots OUT_DIR=docs/screenshots/apps
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: docs/screenshots/apps/
+          if-no-files-found: error
+      # A push made with this job's token starts no workflow, so this can't loop.
+      # If main moved on meanwhile with only screenshots (an older run's), these
+      # go on top of it; if its code changed, that code's own run records it.
+      - name: Commit changed screenshots
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          record() {
+            git add docs/screenshots/apps
+            if git diff --cached --quiet; then
+              echo "No app looks different."
+              return 1
+            fi
+            git diff --cached --stat
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "Screenshots of the apps at ${GITHUB_SHA::7}"
+          }
+          record || exit 0
+          git push -q origin HEAD:main && exit 0
+          git fetch -q origin main
+          if git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- . ':(exclude)docs/screenshots/apps'; then
+            git reset -q --soft FETCH_HEAD
+            record || exit 0
+            git push -q origin HEAD:main
+          else
+            echo "::notice::main has newer code; its own run records the screenshots"
+          fi

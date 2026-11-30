@@ -2,17 +2,37 @@
 // what a document is called, its format and tags, and which documents a search
 // and the filters leave showing.
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc, Syntax } from "@idealos/sdk";
 
 export const TYPE = "TextDocument";
 
-export type Format = "plain" | "markdown";
+/** Plain text, Markdown, or code in a language the text area highlights. */
+export type Format = "plain" | Syntax;
 
 /** Each format and what it's called on screen. */
 export const FORMATS: readonly (readonly [Format, string])[] = [
   ["plain", "Plain text"],
   ["markdown", "Markdown"],
+  ["rust", "Rust"],
+  ["javascript", "JavaScript"],
+  ["typescript", "TypeScript"],
+  ["python", "Python"],
+  ["json", "JSON"],
+  ["shell", "Shell"],
+  ["css", "CSS"],
+  ["c", "C"],
+  ["go", "Go"],
 ];
+
+/** Whether `f` is code in a language (shown monospaced). */
+export function isCode(f: Format): boolean {
+  return f !== "plain" && f !== "markdown";
+}
+
+/** How the body's text area styles `f` as it's typed: `null` for plain text. */
+export function syntaxOf(f: Format): Syntax | null {
+  return f === "plain" ? null : f;
+}
 
 export function formatName(f: Format): string {
   return FORMATS.find(([k]) => k === f)?.[1] ?? f;
@@ -29,7 +49,7 @@ export function titleOf(d: Doc): string {
 }
 
 export function formatOf(d: Doc): Format {
-  return d.data.format === "markdown" ? "markdown" : "plain";
+  return FORMATS.find(([k]) => k === d.data.format)?.[0] ?? "plain";
 }
 
 export function tagsOf(d: Doc): string[] {

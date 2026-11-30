@@ -34,6 +34,7 @@ make spike-js      # Spike D: memory and startup of 8 QuickJS app processes
 make spike-kms     # Spike A: wgpu -> KMS on virtio-gpu in a QEMU VM (needs lima + qemu)
 make screenshot    # render the demo offscreen to docs/screenshots/phase0.png
 make gallery-shot  # the widget gallery's whole window to docs/screenshots/gallery.png (see below)
+make app-shots     # every app's window but the web browser's, to target/app-shots/ (see below)
 make test          # all Rust tests (includes a real GPU render-and-readback test)
 make lint          # rustfmt, clippy, and the device-only compositor build
 make lint-device   # clippy on the Linux-only KMS code, in the build VM
@@ -52,17 +53,35 @@ and restarts it whenever the app or the SDK changes.
 
 `make gallery-shot` captures the widget gallery to `docs/screenshots/gallery.png` at 2x
 with no desktop running: no window opens and nothing joins your bus. The
-`app-shot` example (`crates/app-host/examples/app-shot.rs`) runs a broker, a
-throwaway database, the compositor's desktop and the app in one process, waits
-until the app has drawn and gone quiet, grows the window until its scroll views
-show all their content, and crops the offscreen render to the window. It works
-for any built app, though only the bus and db are there: Music, say, shows an
-empty library and says it can't reach the audio service.
+`app-shot` example (`crates/app-host/examples/app-shot.rs`) runs a broker, the
+compositor's desktop and the app in one process, waits until the app has drawn
+and gone quiet, grows the window until its scroll views show all their content,
+and crops the offscreen render to the window. Stand-ins for a device's services
+run with them: a throwaway database, silent audio, a pretend system monitor and
+network, a terminal whose shell lists a made-up home folder, and an import
+service with an empty USB drive.
+
+`make app-shots` does that for every app but the web browser (it needs Servo's
+browser-host), to `target/app-shots/NAME.png`. An app's `screenshot.json` says
+what to show: documents to put in the database first (Music's 25 pretend songs,
+the editor's documents) and text to click before the picture (opening the
+Markdown document). The same app gives the same picture every time: seeded
+documents get fixed ids and times, and the system monitor answers with the
+same minute of samples.
+
+[`docs/screenshots/apps/`](docs/screenshots/apps/) is the record of how the apps look. On every
+push to main, CI captures them (rendering with Mesa's software Vulkan) and
+commits the pictures that changed, so the folder's history shows each app as
+it evolved. Only CI writes there, since a Mac renders slightly differently. A
+push to main can then find a screenshot commit ahead of it: `git pull --rebase`
+first.
 
 ```sh
 make gallery-shot THEME=dark SCALE=1    # to docs/screenshots/gallery-dark.png
 make gallery-shot OUT=/tmp/try.png      # anywhere else, to compare
-cargo run -p app-host --example app-shot -- apps/notes/dist/app.js notes.png --scale 2
+make app-shots APPS="music editor"      # just these
+make app-shots THEME=dark               # to target/app-shots/dark/
+cargo run -p app-host --example app-shot -- apps/notes/dist/app.js notes.png --scale 2 --setup apps/notes/screenshot.json
 ```
 
 ### At 2x on a Retina display
@@ -283,7 +302,7 @@ docs/               feature list, implementation plan, architecture.html (an int
 | Live style editing | **Built**: edits to a style sheet are a `StyleSheet` document (`target` is `system` or `app:<id>`) that the compositor follows with a live query, so each change restyles the screen as it's typed, with history and undo. Edits come after the built-in system sheet or the app's own, so they override them; an empty sheet puts things back. A sheet with a mistake isn't applied (the last good one stays). The **Style Editor** app binds its text area straight to the document (which it then follows, so `osctl` and `style-watch` edits show in it) and shows whether the sheet parses and where a mistake is, beside a preview of the widgets. `osctl style get/set/check/reset` works on the device, and `make style-watch HOST=localhost:2222 FILE=my.css` sends a file from the Mac each time it's saved. The permission prompt always keeps the built-in look. |
 | Transitions | **Built**, without window textures (`crates/compositor/src/anim.rs`): the compositor moves positions and colours to where they're set instead of jumping, so motion never waits on an app. A node's `transition` prop names the props that move and for how long, `{x: 200, color: [150, "ease-in-out"]}` (`x`, `y`, `color`, `text_color`, `border_color`); the prop holds the end value and drawing shows where it is now. A widget's style colours fade when its state changes (hover, focus, and letting go of a press: 120 ms; a press itself shows at once) and when the theme switches (250 ms, the chrome included). The window manager slides windows in when switching workspaces, a new window rises into place, and menus, the window switcher and dialog backdrops fade in. Colours move in Oklab, so fades look even. A value retargeted mid-way starts from where it is, and region damage redraws only what moved. The KMS backend samples motion at the next vblank (from the page-flip timestamps), so it stays smooth when a frame starts late. Settings > Display has **Reduce motion** (`appearance.reduce_motion`), which makes every change instant. Not yet: size, scale, whole-window fades, open and close animations and blur, which need windows drawn as textures. |
 | Gallery app | `apps/gallery` shows every widget, with a text area bound to a "Gallery scratchpad" note. It's installed in the image but doesn't start on its own: launch it from the Apps menu. Visual check: `compositor --screenshot out.png --serve-for N` now also takes `--type TEXT`, `--key NAME` and `--scroll PX` steps beside `--click LABEL`. |
-| Editor app | **Built** (M9): `apps/editor` writes `TextDocument`s. The title and body are bound to the document, so there's no Save: each keystroke is stored as collaborative text, with history. On the left, the documents, most recently changed first (`orderBy: [["$updated", "desc"]]`), a full-text search, and filters by format and tag; on the right, the one open. Find and replace (match case, whole word; Replace all is one Cmd-Z). Word and character counts and the caret's line and column. A history panel: a timeline of every version, what each change did, restoring one (as splices, so it can be undone), and pinning versions by name. For Markdown, a preview beside the text (headings, lists, quotes, code, rules, images; inline marks shown as plain text until text widgets can mix styles), links to other documents (`[text](doc:<id>)`, kept in a `links` field so backlinks show as "Linked from"), and images stored as blobs. Sans, serif and monospace modes, and a focus mode with only the page. Delete can be undone. |
+| Editor app | **Built** (M9): `apps/editor` writes `TextDocument`s. The title and body are bound to the document, so there's no Save: each keystroke is stored as collaborative text, with history. On the left, the documents, most recently changed first (`orderBy: [["$updated", "desc"]]`), a full-text search, and filters by format and tag; on the right, the one open. Find and replace (match case, whole word; Replace all is one Cmd-Z). Word and character counts and the caret's line and column. A history panel: a timeline of every version, what each change did, restoring one (as splices, so it can be undone), and pinning versions by name. Markdown is styled as it's typed (headings bold and larger, emphasis, monospaced code, links, quotes, lists, fenced code highlighted in its language; the markup stays, muted), and code documents (Rust, JavaScript, TypeScript, Python, JSON, shell, CSS, C, Go) are highlighted: a text area's `syntax` prop, styled by the compositor a paragraph at a time (`crates/compositor/src/syntax.rs`), so it keeps up with typing. For Markdown, also a preview beside the text (headings, lists, quotes, code, rules, images), links to other documents (`[text](doc:<id>)`, kept in a `links` field so backlinks show as "Linked from"), and images stored as blobs. Sans, serif and monospace modes, and a focus mode with only the page. Delete can be undone. |
 | SDK | Builders for every widget above, `onChange`/`onSubmit`/`onChoose`/`onCancel`/`onRange` handlers, `virtualList({count, rowHeight, overscan}, render)`, and a window `size()` that follows resizes. |
 | Not done | Only PNG and JPEG images (a PNG at most 4096 px on a side). The clipboard lives in memory; reading it takes the `clipboard` grant (M6). The KMS backend's new keyboard, wheel and wake handling is checked by clippy and the QEMU smoke test, not by hand on a Pi. |
 

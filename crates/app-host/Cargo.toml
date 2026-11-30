@@ -23,3 +23,10 @@ dbd = { path = "../dbd" }
 permd = { path = "../permd" }
 db = { path = "../db" }
 compositor = { path = "../compositor", default-features = false }
+audiod = { path = "../audiod" }
+sysmond = { path = "../sysmond" }
+netd = { path = "../netd" }
+importd = { path = "../importd" }
+drives = { path = "../drives" }
+ptyd = { path = "../ptyd" }
+rusqlite.workspace = true

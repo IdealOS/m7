@@ -241,6 +241,8 @@ pub struct TextItem {
     pub icon: Option<char>,
     /// One line, ended with "…" where it doesn't fit `rect`'s width.
     pub truncate: bool,
+    /// Styled as its syntax says, in these colours (a text area's `syntax`).
+    pub highlight: Option<crate::syntax::Highlight>,
     pub rect: Rect,
     pub clip: Rect,
 }

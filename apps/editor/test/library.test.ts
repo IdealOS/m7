@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Doc } from "@idealos/sdk";
-import { allTags, formatNamed, formatOf, nextAfter, parseTags, shown, tagsOf, titleOf } from "../src/library.ts";
+import { allTags, formatNamed, formatOf, isCode, nextAfter, parseTags, shown, syntaxOf, tagsOf, titleOf } from "../src/library.ts";
 
 const doc = (id: string, data: Record<string, unknown> = {}): Doc => ({ id, type: "TextDocument", created: 1, updated: 1, data });
 
@@ -15,6 +15,13 @@ test("documents without a title, format or tags get sensible ones", () => {
   assert.equal(formatOf(doc("a")), "plain");
   assert.equal(formatOf(doc("a", { format: "markdown" })), "markdown");
   assert.equal(formatOf(doc("a", { format: "rtf" })), "plain");
+  assert.equal(formatOf(doc("a", { format: "rust" })), "rust");
+  assert.equal(formatNamed("JavaScript"), "javascript");
+  // How each is styled as it's typed, and which are code.
+  assert.equal(syntaxOf("plain"), null);
+  assert.equal(syntaxOf("markdown"), "markdown");
+  assert.equal(syntaxOf("python"), "python");
+  assert.deepEqual([isCode("plain"), isCode("markdown"), isCode("go")], [false, false, true]);
   assert.deepEqual(tagsOf(doc("a", { tags: ["x", 3, "", "y"] })), ["x", "y"]);
   assert.deepEqual(tagsOf(doc("a", { tags: "x" })), []);
   assert.equal(formatNamed("Markdown"), "markdown");

@@ -349,7 +349,7 @@ Compositor work first:
 
 - [x] **Bound fields follow live changes.** A bound field follows its document with a live query (`$id` picks the one document), read as its app. Another writer's change shows with the caret kept on its character; changes that arrive while the field's own edits are in flight wait until db has answered them. The Style Editor's Reload button is gone.
 - [x] **Long documents.** Text is shaped and laid out a paragraph at a time and kept between frames (`paragraphs.rs`): typing reshapes one paragraph, and only what's on screen and above it is laid out. On an M3, a 200 KB document went from 127 ms a keystroke to under half a millisecond (`make text-bench`). Two bugs this showed up are fixed: clicking into an unfocused long text area jumped to its end, and Up and Down in a text area outside a layout container moved by rows wrapped at a made-up width. Still to do: measure it on a Pi.
-- [ ] **Styled runs in a text area** (bold, headings, colours), for Markdown shown as you type and later syntax highlighting. Not needed for the first version, which previews beside the text.
+- [x] **Styled text in a text area**: a `syntax` prop (`markdown` or a language) and the compositor styles the text as it's laid out (`syntax.rs`), a paragraph at a time, carrying each paragraph's state (inside a code fence, a block comment, a long string) to the next; an edit restyles from the changed paragraph until the state settles. Markdown keeps its markup, muted: headings bold and larger, emphasis, monospaced code, links, quotes, lists, rules, and fenced code in its language. Rather than the app sending styled runs, which would lag behind typing. A 200 KB Markdown document types in 0.64 ms a keystroke against 0.40 unstyled (`make text-bench SYNTAX=markdown`, M3).
 
 The editor:
 
@@ -359,12 +359,12 @@ The editor:
 - [x] Find and replace, with match case and whole word. Text widgets report their caret and selection to apps that listen (`select`), and apps can select text, focus a field and add their own change sets to its undo history.
 - [x] Word and character counts, and the caret's line and column.
 - [x] Version history sidebar using the history API: a timeline to scrub through, the diff of each change, and restoring a version (a new change, so it can be undone). Pinned versions (`pin`), such as "draft sent", which history compaction keeps. Apps may now pin versions of documents they may change; names are kept in the document's `pins`.
-- [x] Markdown: a live preview beside the text (headings, lists, emphasis, links, code); links to other documents as `$link`, so backlinks work; images stored as blobs. Emphasis shows as plain text until styled runs exist.
+- [x] Markdown: a live preview beside the text (headings, lists, emphasis, links, code); links to other documents as `$link`, so backlinks work; images stored as blobs. The text itself is styled as it's typed too.
 - [x] Writing comfort: monospace or serif modes through the app's `style.css`, a focus mode that hides the toolbar, and the Emacs and macOS text keys. New: Command-Z and Command-Shift-Z (through db's change sets), Option-Up and -Down by paragraph, Page Up and Down, and Command-Up staying in a text area.
 
 Later:
 
-- [ ] Syntax highlighting for code.
+- [x] Syntax highlighting for code: Rust, JavaScript, TypeScript, Python, JSON, shell, CSS, C and Go, in a document of that format or a fenced block naming it. A tokenizer, not a parser: keywords, types, strings, comments, numbers and calls, in the theme's `--syntax-*` colours.
 - [ ] Several cursors; editing together across devices once sync exists.
 - [ ] Export to `.md` and `.txt` (with M14's import and export).
 

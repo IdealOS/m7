@@ -1,0 +1,519 @@
+{
+  "docs": [
+    {
+      "type": "Track",
+      "as": "t1",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Golden Hours",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 1,
+        "duration": 187,
+        "rating": 2
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t2",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Paper Moons",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 2,
+        "duration": 224,
+        "rating": 3
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t3",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Slow Tide",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 3,
+        "duration": 261
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t4",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Night Drive",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 4,
+        "duration": 298,
+        "rating": 5
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t5",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Ember",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 5,
+        "duration": 175,
+        "rating": 1
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t6",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Afterglow",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 6,
+        "duration": 212
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t7",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Static Bloom",
+        "artist": "The Lanterns",
+        "album": "Concrete Garden",
+        "albumArtist": "The Lanterns",
+        "year": 2016,
+        "genre": "Rock",
+        "trackNumber": 1,
+        "duration": 249,
+        "rating": 3
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t8",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Rooftops",
+        "artist": "The Lanterns",
+        "album": "Concrete Garden",
+        "albumArtist": "The Lanterns",
+        "year": 2016,
+        "genre": "Rock",
+        "trackNumber": 2,
+        "duration": 286,
+        "rating": 4
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t9",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Iron Rain",
+        "artist": "The Lanterns",
+        "album": "Concrete Garden",
+        "albumArtist": "The Lanterns",
+        "year": 2016,
+        "genre": "Rock",
+        "trackNumber": 3,
+        "duration": 163
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t10",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Hollow Town",
+        "artist": "The Lanterns",
+        "album": "Concrete Garden",
+        "albumArtist": "The Lanterns",
+        "year": 2016,
+        "genre": "Rock",
+        "trackNumber": 4,
+        "duration": 200,
+        "rating": 1
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t11",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Neon Saints",
+        "artist": "The Lanterns",
+        "album": "Concrete Garden",
+        "albumArtist": "The Lanterns",
+        "year": 2016,
+        "genre": "Rock",
+        "trackNumber": 5,
+        "duration": 237,
+        "rating": 2
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t12",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Blue Hour",
+        "artist": "Mara Quinn Trio",
+        "album": "Blue Hour Sessions",
+        "albumArtist": "Mara Quinn Trio",
+        "year": 2021,
+        "genre": "Jazz",
+        "trackNumber": 1,
+        "duration": 274
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t13",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Cobblestone",
+        "artist": "Mara Quinn Trio",
+        "album": "Blue Hour Sessions",
+        "albumArtist": "Mara Quinn Trio",
+        "year": 2021,
+        "genre": "Jazz",
+        "trackNumber": 2,
+        "duration": 151,
+        "rating": 4
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t14",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Late Train",
+        "artist": "Mara Quinn Trio",
+        "album": "Blue Hour Sessions",
+        "albumArtist": "Mara Quinn Trio",
+        "year": 2021,
+        "genre": "Jazz",
+        "trackNumber": 3,
+        "duration": 188,
+        "rating": 5
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t15",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Velvet Room",
+        "artist": "Mara Quinn Trio",
+        "album": "Blue Hour Sessions",
+        "albumArtist": "Mara Quinn Trio",
+        "year": 2021,
+        "genre": "Jazz",
+        "trackNumber": 4,
+        "duration": 225
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t16",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "River Song",
+        "artist": "Elm & Ash",
+        "album": "Field Recordings",
+        "albumArtist": "Elm & Ash",
+        "year": 2014,
+        "genre": "Folk",
+        "trackNumber": 1,
+        "duration": 262,
+        "rating": 2
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t17",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Old Roads",
+        "artist": "Elm & Ash",
+        "album": "Field Recordings",
+        "albumArtist": "Elm & Ash",
+        "year": 2014,
+        "genre": "Folk",
+        "trackNumber": 2,
+        "duration": 299,
+        "rating": 3
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t18",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Winter Wheat",
+        "artist": "Elm & Ash",
+        "album": "Field Recordings",
+        "albumArtist": "Elm & Ash",
+        "year": 2014,
+        "genre": "Folk",
+        "trackNumber": 3,
+        "duration": 176
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t19",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Lanternfly",
+        "artist": "Elm & Ash",
+        "album": "Field Recordings",
+        "albumArtist": "Elm & Ash",
+        "year": 2014,
+        "genre": "Folk",
+        "trackNumber": 4,
+        "duration": 213,
+        "rating": 5
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t20",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Home Again",
+        "artist": "Elm & Ash",
+        "album": "Field Recordings",
+        "albumArtist": "Elm & Ash",
+        "year": 2014,
+        "genre": "Folk",
+        "trackNumber": 5,
+        "duration": 250,
+        "rating": 1
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t21",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Sparrow",
+        "artist": "Elm & Ash",
+        "album": "Field Recordings",
+        "albumArtist": "Elm & Ash",
+        "year": 2014,
+        "genre": "Folk",
+        "trackNumber": 6,
+        "duration": 287
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t22",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Boot Sequence",
+        "artist": "Kairo",
+        "album": "Signal Lost",
+        "albumArtist": "Kairo",
+        "year": 2023,
+        "genre": "Electronic",
+        "trackNumber": 1,
+        "duration": 164,
+        "rating": 3
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t23",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Low Orbit",
+        "artist": "Kairo",
+        "album": "Signal Lost",
+        "albumArtist": "Kairo",
+        "year": 2023,
+        "genre": "Electronic",
+        "trackNumber": 2,
+        "duration": 201,
+        "rating": 4
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t24",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Carrier Wave",
+        "artist": "Kairo",
+        "album": "Signal Lost",
+        "albumArtist": "Kairo",
+        "year": 2023,
+        "genre": "Electronic",
+        "trackNumber": 3,
+        "duration": 238
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t25",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Signal Lost",
+        "artist": "Kairo",
+        "album": "Signal Lost",
+        "albumArtist": "Kairo",
+        "year": 2023,
+        "genre": "Electronic",
+        "trackNumber": 4,
+        "duration": 275,
+        "rating": 1
+      }
+    },
+    {
+      "type": "Playlist",
+      "data": {
+        "name": "Road trip",
+        "tracks": [
+          {
+            "$link": "@t4"
+          },
+          {
+            "$link": "@t7"
+          },
+          {
+            "$link": "@t12"
+          },
+          {
+            "$link": "@t22"
+          },
+          {
+            "$link": "@t1"
+          }
+        ]
+      }
+    }
+  ]
+}

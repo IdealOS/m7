@@ -1,21 +1,34 @@
 //! Capture one app's window to a PNG without running the desktop: a bus broker,
-//! the compositor's desktop and the app all run in this process, with no display
-//! and no other services. The window grows until its scroll views show all their
-//! content, so the picture holds the whole window, and it's cropped to the window.
+//! the compositor's desktop and the app all run in this process, with no display.
+//! The window grows until its scroll views show all their content, so the picture
+//! holds the whole window, and it's cropped to the window.
 //!
-//! cargo run -p app-host --example app-shot -- BUNDLE OUT.png [--scale S] [--theme light|dark]
+//! cargo run -p app-host --example app-shot -- BUNDLE OUT.png [--scale S] [--theme light|dark] [--setup FILE]
 //!
-//! BUNDLE is a built app (apps/NAME/dist/app.js). `make gallery-shot` builds the
-//! widget gallery and captures it to docs/screenshots/gallery.png at 2x.
+//! BUNDLE is a built app (apps/NAME/dist/app.js). The services apps use run here
+//! too, standing in for a device: the database, silent audio, a pretend system
+//! monitor and network, a terminal whose shell shows a made-up home folder, and
+//! an import service with one USB drive. The `--setup` file puts documents in the
+//! database first and says what to click before the picture (see [`Setup`]).
+//! `make gallery-shot` captures the widget gallery to docs/screenshots/gallery.png,
+//! and `make app-shots` every other app.
+//!
+//! The same app and setup give the same picture every time, so a changed picture
+//! is a changed app (CI commits them, as a record): seeded documents get fixed
+//! ids and times, the system monitor answers with the same minute of samples,
+//! and nothing shown depends on this machine (the USB drive has no size).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use bus_client::Client;
 use compositor::desktop::Desktop;
+use compositor::input::Input;
 use compositor::scene::Rect;
 use compositor::{bus, demo, headless};
+use serde_json::{Map, Value};
 
 /// The desktop around the window, in logical pixels, kept in the picture.
 const BORDER: f32 = 16.0;
@@ -23,12 +36,56 @@ const BORDER: f32 = 16.0;
 const SETTLE: Duration = Duration::from_millis(500);
 /// How long the app gets to open its window and draw it.
 const TIMEOUT: Duration = Duration::from_secs(20);
+/// When seeded documents were made: 2026-11-30 09:00 UTC, in ms since the epoch.
+const SEEDED: i64 = 1_796_029_200_000;
+/// How many samples the stand-in system monitor sends: the minute the monitor
+/// app's graphs show.
+const SAMPLES: u32 = 60;
 
 struct Args {
     bundle: PathBuf,
     out: PathBuf,
     scale: f32,
     dark: bool,
+    setup: Option<PathBuf>,
+}
+
+/// What to show, from the `--setup` file: `{"docs": [...], "click": [...]}`.
+///
+/// `docs` are created in order before the app starts:
+/// `{"type": "Track", "as": "dawn", "data": {...}}`. In `data`,
+/// `{"$blob": {"text": "..."}}` or `{"$blob": {"file": "a.jpg"}}` (beside the
+/// setup file) is a blob of that text or file, and `{"$link": "@dawn"}` links
+/// to the document created `"as": "dawn"`. Document `i` (from 0) gets the id
+/// `01960000-0000-7000-8000-<i + 1 in 12 hex digits>` and was created and last
+/// changed at [`SEEDED`] plus `i` minutes.
+///
+/// `click` names text to click once the window is drawn, in order, waiting for
+/// the app to settle after each: a document's title, say, to open it.
+#[derive(Default)]
+struct Setup {
+    docs: Vec<Value>,
+    click: Vec<String>,
+    /// Where `{"file": ...}` blobs are.
+    dir: PathBuf,
+}
+
+impl Setup {
+    fn read(path: &Path) -> Result<Setup, String> {
+        let at = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+        let file: Value =
+            serde_json::from_str(&std::fs::read_to_string(path).map_err(|e| at(&e))?).map_err(|e| at(&e))?;
+        let list = |key: &str| match file.get(key) {
+            None => Ok(Vec::new()),
+            Some(Value::Array(items)) => Ok(items.clone()),
+            Some(_) => Err(at(&format!("{key:?} is an array"))),
+        };
+        let click = list("click")?
+            .into_iter()
+            .map(|v| v.as_str().map(str::to_owned).ok_or_else(|| at(&"\"click\" names text to click")))
+            .collect::<Result<_, _>>()?;
+        Ok(Setup { docs: list("docs")?, click, dir: path.parent().unwrap_or(Path::new(".")).to_path_buf() })
+    }
 }
 
 fn main() -> ExitCode {
@@ -36,7 +93,9 @@ fn main() -> ExitCode {
     let args = match parse(std::env::args().skip(1)) {
         Ok(a) => a,
         Err(e) => {
-            eprintln!("app-shot: {e}\nusage: app-shot BUNDLE OUT.png [--scale S] [--theme light|dark]");
+            eprintln!(
+                "app-shot: {e}\nusage: app-shot BUNDLE OUT.png [--scale S] [--theme light|dark] [--setup FILE]"
+            );
             return ExitCode::from(2);
         }
     };
@@ -58,7 +117,7 @@ fn main() -> ExitCode {
 
 fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut files = Vec::new();
-    let (mut scale, mut dark) = (1.0, false);
+    let (mut scale, mut dark, mut setup) = (1.0, false, None);
     while let Some(a) = it.next() {
         match a.as_str() {
             "--scale" => {
@@ -75,28 +134,32 @@ fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
                     _ => return Err("--theme is light or dark".into()),
                 }
             }
+            "--setup" => setup = Some(PathBuf::from(it.next().ok_or("--setup needs a file")?)),
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             _ => files.push(PathBuf::from(a)),
         }
     }
     let [bundle, out] = <[PathBuf; 2]>::try_from(files).map_err(|_| "give a bundle and an output file")?;
-    Ok(Args { bundle, out, scale, dark })
+    Ok(Args { bundle, out, scale, dark, setup })
 }
 
 fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let source =
         std::fs::read_to_string(&args.bundle).map_err(|e| format!("{}: {e}", args.bundle.display()))?;
+    let setup = args.setup.as_deref().map(Setup::read).transpose()?.unwrap_or_default();
     std::fs::create_dir_all(dir)?;
     let socket = dir.join("bus.sock");
 
-    // The broker and a database (the gallery keeps a note in it), on their own
-    // thread, both in the temporary directory.
+    // The broker and the services, on their own thread, all in the temporary
+    // directory.
     let (ready_tx, ready) = std::sync::mpsc::channel();
-    let (services_socket, db_path) = (socket.clone(), dir.join("app-shot.db"));
+    let (services_socket, services_dir) = (socket.clone(), dir.to_path_buf());
+    let (docs, docs_dir) = (setup.docs, setup.dir);
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
-        rt.block_on(async move {
-            let started = start_services(&services_socket, &db_path).await;
+        let local = tokio::task::LocalSet::new();
+        local.block_on(&rt, async move {
+            let started = start_services(&services_socket, &services_dir, &docs, &docs_dir).await;
             let ok = started.is_ok();
             let _ = ready_tx.send(started);
             if ok {
@@ -105,7 +168,7 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     });
-    ready.recv()?.map_err(|e| format!("starting the bus and db: {e}"))?;
+    ready.recv()?.map_err(|e| format!("starting the services: {e}"))?;
 
     // The compositor: its bus bridge, pumped into a desktop with nothing else on it.
     let bridge =
@@ -129,11 +192,24 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         log::info!("the app ended: {ended:?}");
     });
 
-    // Serve it until its window is open and quiet, grow the window to show
-    // everything, and serve until it's quiet again.
+    // Serve it until its window is open and quiet, click what the setup says
+    // (serving until quiet after each), grow the window to show everything,
+    // and serve until it's quiet again.
     let started = Instant::now();
     serve_until_quiet(&mut desktop, &bridge, started)?;
+    for label in &setup.click {
+        let list = desktop.draw_list();
+        let text = list.layers.iter().flat_map(|l| &l.texts).find(|t| &t.text == label);
+        let r = text.ok_or_else(|| format!("nothing says {label:?} to click"))?.rect;
+        click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + r.h / 2.0);
+        serve_until_quiet(&mut desktop, &bridge, Instant::now())?;
+    }
     let window = desktop.apps.windows().next().ok_or("no window")?;
+    // Click its title bar, so it's always shown active (otherwise that depends
+    // on whether the desktop looked for the frontmost window before now).
+    let frame = desktop.apps.frame_of(window).ok_or("the window closed")?;
+    let r = desktop.scene.local_rect(frame).ok_or("the window closed")?;
+    click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + 10.0);
     bridge.send(desktop.fit_window_to_content(window));
     serve_until_quiet(&mut desktop, &bridge, started)?;
 
@@ -155,16 +231,169 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Start the broker on `socket` and the db service with a database at `db`.
-/// They run as tasks on the calling runtime.
-async fn start_services(socket: &Path, db: &Path) -> Result<(), String> {
+/// Start the broker on `socket` and the services, with their files in `dir`
+/// and the database holding `docs` (see [`Setup`]; `{"file": ...}` blobs are
+/// in `docs_dir`). They run as tasks on the calling runtime's local set.
+async fn start_services(socket: &Path, dir: &Path, docs: &[Value], docs_dir: &Path) -> Result<(), String> {
     let listener = tokio::net::UnixListener::bind(socket).map_err(|e| e.to_string())?;
     tokio::spawn(busd::serve(listener, Box::new(busd::AllowAll), None));
-    let service = Client::connect(socket).await.map_err(|e| e.to_string())?;
-    service.claim(protocol::db::SERVICE).await.map_err(|e| e.to_string())?;
-    let store = db::Store::open(db).map_err(|e| e.to_string())?;
-    tokio::spawn(dbd::serve(service, store, dbd::Config::beside(db)));
+    let claim = async |name: &str| -> Result<Client, String> {
+        let client = Client::connect(socket).await.map_err(|e| e.to_string())?;
+        client.claim(name).await.map_err(|e| format!("{name}: {e}"))?;
+        Ok(client)
+    };
+
+    let db_path = dir.join("app-shot.db");
+    let config = dbd::Config::beside(&db_path);
+    let mut store = db::Store::open(&db_path).map_err(|e| e.to_string())?;
+    seed(&mut store, &config.blobs, docs, docs_dir)?;
+    tokio::spawn(dbd::serve(claim(protocol::db::SERVICE).await?, store, config));
+
+    let silent = audiod::Config { silent: true, volume: 0.0, ..Default::default() };
+    let engine = audiod::Engine::start(&silent);
+    tokio::task::spawn_local(audiod::serve(claim(protocol::audio::SERVICE).await?, engine));
+    tokio::spawn(serve_sysmon(claim(protocol::sysmon::SERVICE).await?));
+    let network = netd::Backend::Fake(Default::default());
+    tokio::spawn(netd::serve(claim(protocol::net::SERVICE).await?, network));
+    let import = importd::Config {
+        mounts: dir.join("mounts"),
+        // A folder that isn't there: a drive with no size, the same everywhere.
+        drives: drives::Drives::Dir(dir.join("no-drive")),
+        dir_root: None,
+        reader: dir.join("no-reader"),
+    };
+    tokio::spawn(importd::serve(claim(protocol::import::SERVICE).await?, import));
+    let shell = ptyd::Config { shell: shell(&dir.join("home"))?, dir: dir.join("home") };
+    tokio::spawn(ptyd::serve(claim(protocol::pty::SERVICE).await?, shell));
     Ok(())
+}
+
+/// A shell for the terminal that shows nothing of this machine: it lists a
+/// made-up home folder, then prompts with `$`, with no environment.
+fn shell(home: &Path) -> Result<Vec<String>, String> {
+    for folder in ["Music", "Pictures", "projects"] {
+        std::fs::create_dir_all(home.join(folder)).map_err(|e| e.to_string())?;
+    }
+    for file in ["notes.md", "todo.txt"] {
+        std::fs::write(home.join(file), "").map_err(|e| e.to_string())?;
+    }
+    let script = "printf '$ ls -F\\n'; ls -F; exec env -i HOME=\"$PWD\" TERM=\"$TERM\" PS1='$ ' /bin/sh -i";
+    Ok(["/bin/sh", "-c", script].map(String::from).to_vec())
+}
+
+/// Create the setup's `docs` in `store`, in order, with their blobs in
+/// `blobs` (see [`Setup`]).
+fn seed(store: &mut db::Store, blobs: &Path, docs: &[Value], beside: &Path) -> Result<(), String> {
+    let blobs = db::Blobs::new(blobs).map_err(|e| e.to_string())?;
+    let mut ids: HashMap<String, String> = HashMap::new();
+    for (i, entry) in docs.iter().enumerate() {
+        let at = |why: &str| format!("setup docs[{i}]: {why}");
+        let doc_type = entry.get("type").and_then(Value::as_str).ok_or_else(|| at("no \"type\""))?;
+        let mut data = entry.get("data").cloned().unwrap_or_else(|| Value::Object(Map::new()));
+        resolve(&mut data, &mut |v| {
+            let obj = v.as_object()?;
+            if obj.len() != 1 {
+                return None;
+            }
+            if let Some(Value::String(name)) = obj.get("$link") {
+                let name = name.strip_prefix('@')?;
+                return Some(
+                    ids.get(name)
+                        .map(|id| serde_json::json!({ "$link": id }))
+                        .ok_or(format!("no document as {name:?} yet")),
+                );
+            }
+            let blob = obj.get("$blob")?.as_object()?;
+            let bytes = match (blob.get("text"), blob.get("file")) {
+                (Some(Value::String(t)), None) => Ok(t.clone().into_bytes()),
+                (None, Some(Value::String(f))) => {
+                    std::fs::read(beside.join(f)).map_err(|e| format!("{f}: {e}"))
+                }
+                _ => Err("a $blob is {\"text\": ...} or {\"file\": ...}".to_string()),
+            };
+            Some(bytes.and_then(|bytes| {
+                let (hash, size) = blobs.write(&mut bytes.as_slice(), u64::MAX).map_err(|e| e.to_string())?;
+                store.add_blob(&hash, size).map_err(|e| e.to_string())?;
+                Ok(serde_json::json!({ "$blob": hash }))
+            }))
+        })
+        .map_err(|e| at(&e))?;
+        let data = data.as_object().ok_or_else(|| at("\"data\" is an object"))?;
+        let doc = store.create(doc_type, data, "app-shot").map_err(|e| at(&e.to_string()))?;
+        let id = format!("01960000-0000-7000-8000-{:012x}", i + 1);
+        settle(store, &doc.id, &id, SEEDED + 60_000 * i as i64).map_err(|e| at(&e.to_string()))?;
+        if let Some(name) = entry.get("as").and_then(Value::as_str) {
+            ids.insert(name.to_string(), id);
+        }
+    }
+    Ok(())
+}
+
+/// Give the just-created document `id` the id `new`, made at `at` (ms since
+/// the epoch), as if it had always been: nothing links to it yet.
+fn settle(store: &db::Store, id: &str, new: &str, at: i64) -> rusqlite::Result<()> {
+    let conn = store.connection();
+    conn.execute(
+        "UPDATE change_sets SET at = ?2 WHERE id IN
+             (SELECT change_set FROM doc_versions WHERE doc = (SELECT doc FROM documents WHERE id = ?1))",
+        rusqlite::params![id, at],
+    )?;
+    conn.execute(
+        "UPDATE documents SET id = ?2, created = ?3, updated = ?3 WHERE id = ?1",
+        rusqlite::params![id, new, at],
+    )?;
+    Ok(())
+}
+
+/// Stand in for sysmond: every `watch` gets a minute of the pretend device's
+/// samples a second apart, at once, and stays open; a `sample` gets the last.
+/// sysmond's own readings follow the clock, so they'd differ from run to run.
+async fn serve_sysmon(bus: Client) {
+    use protocol::sysmon::{SampleParams, method};
+    let Some(mut requests) = bus.take_requests() else { return };
+    let mut fake = sysmond::fake::Fake::default();
+    let mut prev = fake.read(0.0, true);
+    let samples: Vec<_> = (1..=SAMPLES)
+        .map(|i| {
+            let now = fake.read(f64::from(i), true);
+            let sample = sysmond::reading::sample(&prev, &now);
+            prev = now;
+            sample
+        })
+        .collect();
+    while let Some(incoming) = requests.next().await {
+        let bus_client::Incoming::Request { id, method, params, stream, .. } = incoming else { continue };
+        let params: SampleParams = serde_json::from_value(params).unwrap_or_default();
+        let view = |s| serde_json::to_value(sysmond::reading::view(s, &params)).expect("samples serialize");
+        if method == method::WATCH && stream {
+            for s in &samples {
+                let _ = bus.stream(id, view(s)).await;
+            }
+        } else {
+            let _ = bus.respond(id, Ok(view(samples.last().expect("a minute of them")))).await;
+        }
+    }
+}
+
+/// Replace each value in `v` for which `f` gives a replacement, outermost first.
+fn resolve(v: &mut Value, f: &mut impl FnMut(&Value) -> Option<Result<Value, String>>) -> Result<(), String> {
+    if let Some(new) = f(v) {
+        *v = new?;
+        return Ok(());
+    }
+    match v {
+        Value::Array(items) => items.iter_mut().try_for_each(|item| resolve(item, f)),
+        Value::Object(fields) => fields.values_mut().try_for_each(|field| resolve(field, f)),
+        _ => Ok(()),
+    }
+}
+
+/// Click at (`x`, `y`) on the desktop.
+fn click(desktop: &mut Desktop, bridge: &bus::Bridge, x: f32, y: f32) {
+    for input in [Input::MotionTo { x, y }, Input::Button { pressed: true }, Input::Button { pressed: false }]
+    {
+        bridge.send(desktop.input(input).1);
+    }
 }
 
 /// Serve the app until its window is open and nothing has happened for

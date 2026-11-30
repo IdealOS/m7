@@ -401,8 +401,20 @@ export function textField(props: TextProps & { onSubmit?: (value: string) => voi
   return textNode("text_field", props);
 }
 
+/** The syntaxes a text area can be styled in as it's typed. */
+export type Syntax = "markdown" | "rust" | "javascript" | "typescript" | "python" | "json" | "shell" | "css" | "c" | "go";
+
+export interface TextAreaProps extends TextProps {
+  /**
+   * Style the text as it's typed: Markdown (headings, emphasis, code, links,
+   * quotes, lists, and fenced code in its language), or code in a language.
+   * The compositor does it, so it keeps up with typing. `null`: plain text.
+   */
+  syntax?: Prop<Syntax | null>;
+}
+
 /** Several lines of editable text. */
-export function textArea(props: TextProps): UiNode {
+export function textArea(props: TextAreaProps): UiNode {
   return textNode("text_area", props);
 }
 

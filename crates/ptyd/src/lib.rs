@@ -38,7 +38,9 @@ pub struct Config {
 }
 
 /// Who a request is from, for owning sessions: `app:ID`, `service:NAME` or
-/// `conn:N`. A system service acting for an app says so with `"as"`.
+/// `conn:N`. A system service acting for an app (the compositor) says so with
+/// `"as"`, an app's id or `conn:N` (an app run with `app-host --bundle` in
+/// development is a tool's connection).
 pub fn caller(from: Option<&Sender>, params: &mut Value) -> Result<String, BusError> {
     let on_behalf = params.as_object_mut().and_then(|p| p.remove("as"));
     match (from, on_behalf) {
@@ -47,6 +49,11 @@ pub fn caller(from: Option<&Sender>, params: &mut Value) -> Result<String, BusEr
             Err(error(code::PERMISSION_DENIED, "apps can't act for other apps"))
         }
         (_, Some(Value::String(app))) if valid_app_id(&app) => Ok(format!("app:{app}")),
+        (_, Some(Value::String(conn)))
+            if conn.strip_prefix("conn:").is_some_and(|n| n.parse::<u64>().is_ok()) =>
+        {
+            Ok(conn)
+        }
         (_, Some(_)) => Err(error(code::BAD_REQUEST, "`as` takes an app id")),
         (Some(Sender::Service(name)), None) => Ok(format!("service:{name}")),
         (Some(Sender::Conn(n)), None) => Ok(format!("conn:{n}")),
@@ -288,4 +295,29 @@ fn to_value(v: impl Serialize) -> Value {
 
 fn error(code: &str, message: impl Into<String>) -> BusError {
     BusError { code: code.into(), message: message.into() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_service_acts_for_an_app_or_a_tools_connection_and_an_app_for_nobody() {
+        let compositor = Sender::Service("compositor".into());
+        let who = |from: &Sender, mut params: Value| caller(Some(from), &mut params).map_err(|e| e.code);
+        assert_eq!(
+            who(&compositor, json!({"as": "org.example.terminal"})),
+            Ok("app:org.example.terminal".into())
+        );
+        assert_eq!(
+            who(&compositor, json!({"as": "conn:4"})),
+            Ok("conn:4".into()),
+            "an app run with app-host --bundle"
+        );
+        assert_eq!(who(&compositor, json!({"as": "conn:x"})), Err(code::BAD_REQUEST.into()));
+        assert_eq!(who(&compositor, json!({})), Ok("service:compositor".into()));
+        let app = Sender::App { app: "org.example.other".into(), conn: 2 };
+        assert_eq!(who(&app, json!({"as": "conn:4"})), Err(code::PERMISSION_DENIED.into()));
+    }
 }

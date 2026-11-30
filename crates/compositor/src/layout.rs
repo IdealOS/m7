@@ -52,6 +52,9 @@ pub struct Layout {
     measured: Measured,
     /// Text widgets' paragraphs, for carets, selections and clicks.
     paragraphs: HashMap<NodeId, Paragraphs>,
+    /// Text areas' syntaxes (`syntax`), as of the last layout pass, so their
+    /// paragraphs are styled, and sized, as the renderer draws them.
+    syntaxes: HashMap<NodeId, crate::syntax::Syntax>,
 }
 
 /// What a layout pass found, for the scene to keep.
@@ -65,7 +68,7 @@ pub struct Computed {
 
 impl Layout {
     pub fn new(fonts: FontSystem) -> Layout {
-        Layout { fonts, measured: HashMap::new(), paragraphs: HashMap::new() }
+        Layout { fonts, measured: HashMap::new(), paragraphs: HashMap::new(), syntaxes: HashMap::new() }
     }
 
     /// Lay out `scene` if anything layout depends on changed since last time.
@@ -75,6 +78,16 @@ impl Layout {
         }
         let computed = self.compute(scene);
         scene.set_layout(computed);
+        self.syntaxes = scene
+            .ids()
+            .filter_map(|id| {
+                let node = scene.node(id)?;
+                (node.kind == NodeKind::TextArea)
+                    .then(|| crate::syntax::Syntax::of(&node.props))
+                    .flatten()
+                    .map(|s| (id, s))
+            })
+            .collect();
         // Keep the cache from growing without bound as text changes.
         if self.measured.len() > 4096 {
             self.measured.clear();
@@ -665,17 +678,22 @@ impl Layout {
         width: Option<f32>,
     ) -> (&mut FontSystem, &mut Paragraphs) {
         let fonts = &mut self.fonts;
+        // Only the layout matters here, so the colours are any.
+        let highlight = self
+            .syntaxes
+            .get(&node)
+            .map(|&syntax| crate::syntax::Highlight { syntax, palette: Default::default() });
         let p = match self.paragraphs.entry(node) {
-            Entry::Occupied(e) if e.get().fits(font, width, None) => {
+            Entry::Occupied(e) if e.get().fits(font, width, None, highlight.as_ref()) => {
                 let p = e.into_mut();
                 p.set_text(fonts, text);
                 p
             }
             Entry::Occupied(mut e) => {
-                e.insert(Paragraphs::new(fonts, text, font, width, None));
+                e.insert(Paragraphs::styled(fonts, text, font, width, None, highlight));
                 e.into_mut()
             }
-            Entry::Vacant(e) => e.insert(Paragraphs::new(fonts, text, font, width, None)),
+            Entry::Vacant(e) => e.insert(Paragraphs::styled(fonts, text, font, width, None, highlight)),
         };
         (fonts, p)
     }
@@ -836,6 +854,44 @@ mod tests {
         }
         Layout::new(crate::fonts::ui_only()).run(&mut scene);
         scene
+    }
+
+    #[test]
+    fn carets_in_a_styled_text_area_measure_the_styled_text() {
+        // Monospaced code and a bigger heading move the caret as they're drawn.
+        let text = "## Big\na `pier`.";
+        let ops = |syntax: Value| {
+            json!([
+                {"op": "create", "id": 1, "type": "vstack", "props": {"w": 500, "h": 300}},
+                {"op": "create", "id": 2, "type": "text_area", "props": {"value": text, "syntax": syntax, "grow": 1}},
+                {"op": "insert", "parent": 0, "child": 1, "index": 0},
+                {"op": "insert", "parent": 1, "child": 2, "index": 0}
+            ])
+        };
+        let measure = |syntax: Value| {
+            let mut scene = Scene::new();
+            for o in ops(syntax).as_array().unwrap() {
+                scene.apply(op(o.clone()));
+            }
+            let mut layout = Layout::new(crate::fonts::ui_only());
+            layout.run(&mut scene);
+            let font = Font::default();
+            let end = text.chars().count();
+            (
+                layout.caret_at(2, text, &font, Some(400.0), end),
+                layout.caret_at(2, text, &font, Some(400.0), 6),
+            )
+        };
+        let (plain_end, plain_big) = measure(Value::Null);
+        let (styled_end, styled_big) = measure(json!("markdown"));
+        assert!(
+            styled_end.0 > plain_end.0 + 4.0,
+            "monospaced code is wider: {styled_end:?} vs {plain_end:?}"
+        );
+        assert!(
+            styled_big.2 > plain_big.2 * 1.2,
+            "the heading's row is taller: {styled_big:?} vs {plain_big:?}"
+        );
     }
 
     fn rect(scene: &Scene, id: NodeId) -> Rect {

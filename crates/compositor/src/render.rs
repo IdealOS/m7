@@ -607,7 +607,7 @@ impl Renderer {
             paras: if t.icon.is_some() || t.truncate {
                 Paragraphs::label(fonts, t.icon, &t.text, &t.font, width, align, t.truncate)
             } else {
-                Paragraphs::new(fonts, &t.text, &t.font, width, align)
+                Paragraphs::styled(fonts, &t.text, &t.font, width, align, t.highlight)
             },
             icon: None,
             from: 0.0,
@@ -615,7 +615,7 @@ impl Renderer {
         };
         let cached = match self.texts.entry((t.node, t.slot)) {
             Entry::Occupied(e)
-                if e.get().paras.fits(&t.font, width, align)
+                if e.get().paras.fits(&t.font, width, align, t.highlight.as_ref())
                     && e.get().paras.is_label(t.icon, t.truncate) =>
             {
                 let c = e.into_mut();
@@ -750,6 +750,7 @@ mod text_tests {
             align: crate::scene::Align::Left,
             icon: None,
             truncate: false,
+            highlight: None,
             rect,
             clip,
         }

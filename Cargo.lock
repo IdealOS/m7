@@ -172,18 +172,25 @@ dependencies = [
 name = "app-host"
 version = "0.1.0"
 dependencies = [
+ "audiod",
  "bus-client",
  "busd",
  "compositor",
  "db",
  "dbd",
+ "drives",
  "env_logger",
+ "importd",
  "log",
+ "netd",
  "permd",
  "protocol",
+ "ptyd",
  "rquickjs",
+ "rusqlite",
  "serde",
  "serde_json",
+ "sysmond",
  "tokio",
 ]
 

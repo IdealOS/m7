@@ -6,7 +6,7 @@
 import { button, db, effect, hstack, label, menu, onCleanup, select, signal, textArea, textControl, textField, untrack, vstack, type Doc, type UiNode } from "@idealos/sdk";
 import { findBar } from "./find.ts";
 import { historyPanel } from "./history.ts";
-import { formatName, formatNamed, formatOf, FORMATS, parseTags, tagsOf, titleOf } from "./library.ts";
+import { formatName, formatNamed, formatOf, FORMATS, isCode, parseTags, syntaxOf, tagsOf, titleOf } from "./library.ts";
 import { blobRefs, docLinks } from "./markdown.ts";
 import { picker, type Choice } from "./picker.ts";
 import { preview } from "./preview.ts";
@@ -50,10 +50,11 @@ export function documentPane(p: PaneProps): UiNode {
   const [images, setImages] = signal<Choice[]>([]);
   const body = textControl();
   const findField = textControl();
-  const markdown = () => {
+  const format = () => {
     const d = p.doc();
-    return d !== undefined && formatOf(d) === "markdown";
+    return d ? formatOf(d) : "plain";
   };
+  const markdown = () => format() === "markdown";
   const plain = () => p.focusMode();
 
   // The body as shown: its text area reports each change, its own and others'.
@@ -237,7 +238,10 @@ export function documentPane(p: PaneProps): UiNode {
     textArea({
       bind: { doc: id, path: "body" },
       placeholder: "Write here. It's saved as you go.",
-      class: () => `write-${p.mode()}${p.focusMode() ? "-big" : ""}`,
+      // Code is monospaced whatever the writing mode.
+      class: () => `write-${isCode(format()) ? "mono" : p.mode()}${p.focusMode() ? "-big" : ""}`,
+      // Markdown and code are styled as they're typed.
+      syntax: () => syntaxOf(format()),
       h: "fill",
       grow: 1,
       max_w: () => (p.focusMode() ? 760 : 100000),

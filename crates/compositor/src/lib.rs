@@ -37,6 +37,7 @@ pub mod shell;
 pub mod stats;
 pub mod style;
 pub mod surface;
+pub mod syntax;
 pub mod table;
 pub mod terminal;
 pub mod textedit;

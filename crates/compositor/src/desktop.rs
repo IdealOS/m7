@@ -3362,13 +3362,14 @@ impl Desktop {
 
     // --- Terminals ---------------------------------------------------------------
 
-    /// Attach new terminal node `node` to the pty session it names, as its app.
+    /// Attach new terminal node `node` to the pty session it names, as its app
+    /// (or as the tool's connection an app in development runs on).
     fn attach_terminal(&mut self, node: NodeId) {
         let Some(session) = self.prop(node, "pty").and_then(Value::as_str).map(str::to_owned) else { return };
         let font = self.font_of(node);
         let cell = self.layout.cell(&font);
         self.set(node, json!({"_cell": [cell.0, cell.1]}));
-        let view = terminal::View::new(session, self.apps.app_of(node).map(str::to_owned));
+        let view = terminal::View::new(session, self.apps.owner_of(node));
         let params = view.params(json!({}));
         self.terms.insert(node, view);
         self.outbox.push(Out::Attach { node, params });
@@ -4149,6 +4150,44 @@ mod tests {
         assert_eq!(d.focus, Some(order[5]), "Shift+Tab goes back");
         assert_eq!(events(&key(&mut d, Key::Enter)), [(8, "click".into(), Value::Null)]);
         assert_eq!(prop(&d, order[5], "_focus"), true);
+    }
+
+    #[test]
+    fn the_caret_follows_styled_text_as_it_is_typed() {
+        let mut d = desk();
+        let ops = json!([
+            {"op": "create", "id": 2, "type": "text_area", "props": {"syntax": "markdown", "w": 380, "h": 200}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0}
+        ]);
+        let w = open(&mut d, 7, ops);
+        let area = global(&d, w, 2);
+        let at = center(&mut d, area);
+        click(&mut d, at);
+        let text = "## Big\na `pier`.";
+        for c in text.chars() {
+            if c == '\n' {
+                key(&mut d, Key::Enter);
+            } else {
+                key(&mut d, Key::Char(c));
+            }
+        }
+        d.relayout();
+        let caret = prop(&d, area, "_caret");
+        assert!(caret.is_array(), "the caret shows: {caret:?}, value {:?}", prop(&d, area, "_value"));
+        // Where a fresh, styled layout of the same text puts the end.
+        let mut fresh = Layout::new(crate::fonts::ui_only());
+        let mut scene = Scene::new();
+        for o in [
+            json!({"op": "create", "id": 5, "type": "text_area", "props": {"syntax": "markdown", "value": text}}),
+            json!({"op": "insert", "parent": 0, "child": 5, "index": 0}),
+        ] {
+            scene.apply(serde_json::from_value(o).unwrap());
+        }
+        fresh.run(&mut scene);
+        let width =
+            d.scene.layout_rect(area).or_else(|| d.scene.local_rect(area)).unwrap().w - 2.0 * FIELD_PAD;
+        let want = fresh.caret_at(5, text, &d.font_of(area), Some(width), text.chars().count());
+        assert_eq!(caret[0].as_f64().unwrap() as f32, want.0, "{caret:?} vs {want:?}");
     }
 
     #[test]
@@ -6340,6 +6379,39 @@ mod terminal_tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn a_terminal_in_an_app_run_as_a_tool_attaches_as_its_connection() {
+        let mut d = desk();
+        let request = |d: &mut Desktop, id, method: &str, params| {
+            d.call(Call::Request {
+                id,
+                from: Some(Sender::Conn(9)),
+                method: method.into(),
+                params,
+                stream: id == 1,
+            })
+        };
+        let out =
+            request(&mut d, 1, "open_window", json!({"title": "Terminal", "width": 500, "height": 320}));
+        let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+        let window = data["window"].as_u64().unwrap();
+        let ops = json!([
+            {"op": "create", "id": 2, "type": "terminal", "props": {"pty": "7", "grow": 1}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0}
+        ]);
+        let out = request(&mut d, 2, "commit", json!({"window": window, "ops": ops}));
+        let attach = out.iter().find_map(|o| match o {
+            Out::Attach { params, .. } => Some(params.clone()),
+            _ => None,
+        });
+        assert_eq!(attach, Some(json!({"id": "7", "as": "conn:9"})), "ptyd knows the session's owner so");
+        let resize = out.iter().find_map(|o| match o {
+            Out::Request { method, params, .. } if method == "resize" => Some(params["as"].clone()),
+            _ => None,
+        });
+        assert_eq!(resize, Some(json!("conn:9")));
     }
 
     #[test]

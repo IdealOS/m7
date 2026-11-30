@@ -41,6 +41,14 @@
      the focus (one that does shows --selection). */
   --row-alt: #f6f8fa;
   --row-inactive: #e2e7ee;
+  /* Text areas with a syntax: Markdown's code, and code's parts. */
+  --syntax-code: #be185d;
+  --syntax-keyword: #7c3aed;
+  --syntax-string: #15803d;
+  --syntax-comment: #6b7280;
+  --syntax-number: #c2410c;
+  --syntax-type: #0e7490;
+  --syntax-function: #1d4ed8;
 
   color: var(--text);
   accent-color: var(--accent);
@@ -145,5 +153,12 @@ terminal {
     --terminal: #0b1220;
     --row-alt: #1b2537;
     --row-inactive: #2b3749;
+    --syntax-code: #f9a8d4;
+    --syntax-keyword: #c4b5fd;
+    --syntax-string: #86efac;
+    --syntax-comment: #94a3b8;
+    --syntax-number: #fdba74;
+    --syntax-type: #67e8f9;
+    --syntax-function: #93c5fd;
   }
 }

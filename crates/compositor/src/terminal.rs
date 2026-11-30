@@ -24,7 +24,8 @@ pub const SIZE: f32 = 14.0;
 #[derive(Debug, Clone, PartialEq)]
 pub struct View {
     pub session: String,
-    /// The app it's shown for, which the compositor acts as.
+    /// Who it's shown for, which the compositor acts as: an app's id, or `conn:N`
+    /// for an app run as a tool in development (see `Apps::owner_of`).
     pub app: Option<String>,
     pub rows: Vec<Vec<Run>>,
     pub cursor: Option<(u16, u16)>,

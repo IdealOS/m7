@@ -2257,14 +2257,18 @@
             "toggle",
             "slider",
             "select",
-            "text_field",
-            "text_area"
+            "text_field"
           ],
           "type": "string"
         },
         {
           "const": "menu",
           "description": "A button labelled `label` that opens a menu of `options`; choosing one\nsends a `choose` event with it. Unlike a select, it keeps no value.",
+          "type": "string"
+        },
+        {
+          "const": "text_area",
+          "description": "Several lines of editable text. With `syntax` (`markdown`, or a language:\n`rust`, `javascript`, `typescript`, `python`, `json`, `shell`, `css`,\n`c`, `go`) the compositor styles it as it's typed: Markdown's headings,\nemphasis, code, links, quotes and lists (its markup kept, muted), fenced\ncode blocks in their language, and code's keywords, types, strings,\ncomments, numbers and calls, in the theme's `--syntax-*` colours.",
           "type": "string"
         },
         {

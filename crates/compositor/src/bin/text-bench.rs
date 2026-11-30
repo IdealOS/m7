@@ -4,6 +4,10 @@
 //!
 //! The document is prose in paragraphs of a few hundred characters, typed into
 //! and moved through from the middle, as when editing a chapter.
+//!
+//! `text-bench --syntax markdown` (`make text-bench SYNTAX=markdown`) styles the
+//! text area as Markdown, with a heading every sixth paragraph and some words
+//! in bold, to see what styling costs.
 
 use std::time::{Duration, Instant};
 
@@ -19,7 +23,7 @@ const H: f32 = 800.0;
 const STEPS: usize = 40;
 
 /// About `bytes` of prose: paragraphs of 40 to 80 words from a small vocabulary.
-fn document(bytes: usize) -> String {
+fn document(bytes: usize, markdown: bool) -> String {
     const WORDS: &[&str] = &[
         "the",
         "light",
@@ -70,13 +74,23 @@ fn document(bytes: usize) -> String {
         seed
     };
     let mut out = String::new();
+    let mut paragraph = 0;
     while out.len() < bytes {
+        if markdown && paragraph % 6 == 0 {
+            out.push_str("## ");
+        }
+        paragraph += 1;
         let n = 40 + next() % 40;
         for i in 0..n {
             if i > 0 {
                 out.push(' ');
             }
-            out.push_str(WORDS[next() as usize % WORDS.len()]);
+            let word = WORDS[next() as usize % WORDS.len()];
+            if markdown && next() % 12 == 0 {
+                out.push_str(&format!("**{word}**"));
+            } else {
+                out.push_str(word);
+            }
         }
         out.push_str(".\n\n");
     }
@@ -113,6 +127,11 @@ fn run(d: &mut Desktop, gpu: &mut Option<Offscreen>, input: Input) -> Timed {
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let syntax = args.iter().position(|a| a == "--syntax").and_then(|i| args.get(i + 1)).cloned();
+    if let Some(s) = &syntax {
+        println!("syntax: {s}");
+    }
     let mut gpu = match Offscreen::new(W as u32, H as u32, wgpu::TextureFormat::Rgba8UnormSrgb) {
         Ok(o) => {
             println!("renderer: {} ({:?})", o.adapter.name, o.adapter.backend);
@@ -128,7 +147,7 @@ fn main() {
         "bytes", "paras", "step", "desktop", "draw", "render", "total"
     );
     for bytes in [2_000, 20_000, 200_000] {
-        let text = document(bytes);
+        let text = document(bytes, syntax.as_deref() == Some("markdown"));
         let mut d = Desktop::with_fonts(W, H, compositor::fonts::ui_only());
         d.scene.apply_all(compositor::demo::build(W, H, 0));
         d.set_screen(W, H);
@@ -148,7 +167,7 @@ fn main() {
             })
             .expect("a window");
         let ops = json!([
-            {"op": "create", "id": 2, "type": "text_area", "props": {"value": text, "w": 860, "h": 580}},
+            {"op": "create", "id": 2, "type": "text_area", "props": {"value": text, "w": 860, "h": 580, "syntax": syntax}},
             {"op": "insert", "parent": 1, "child": 2, "index": 0}
         ]);
         d.call(Call::Request {

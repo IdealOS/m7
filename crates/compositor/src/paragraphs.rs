@@ -15,17 +15,26 @@
 //!
 //! The desktop (carets, selections, clicks) and the renderer (drawing) each keep
 //! their own, with the same fonts and metrics, so they agree on where text is.
+//!
+//! With a [`Highlight`], each paragraph is styled as its syntax says (see
+//! `syntax.rs`). Each keeps the state it leaves for the next, so new text
+//! restyles from the first changed paragraph until one ends as it did before.
 
-use glyphon::cosmic_text::{Align, AttrsList, BufferLine, LineEnding, Scroll};
-use glyphon::{Buffer, Cursor, FontSystem, LayoutRun, Metrics, Shaping};
+use glyphon::cosmic_text::{Align, Attrs, AttrsList, BufferLine, Family, LineEnding, Scroll};
+use glyphon::{Buffer, Color, Cursor, FontSystem, LayoutRun, Metrics, Shaping, Style, Weight};
 
+use crate::scene::Rgba;
 use crate::style::Font;
+use crate::syntax::{self, Highlight, Role, State, Syntax};
 
 pub struct Paragraphs {
     buffer: Buffer,
     font: Font,
     width: Option<f32>,
     align: Option<Align>,
+    highlight: Option<Highlight>,
+    /// With a highlight: the state each paragraph leaves for the next.
+    states: Vec<State>,
     /// A label's icon and truncation (see [`Paragraphs::label`]).
     icon: Option<char>,
     truncate: bool,
@@ -41,11 +50,37 @@ impl Paragraphs {
         width: Option<f32>,
         align: Option<Align>,
     ) -> Self {
+        Self::styled(fonts, text, font, width, align, None)
+    }
+
+    /// Like [`Paragraphs::new`], styled by `highlight` if given.
+    pub fn styled(
+        fonts: &mut FontSystem,
+        text: &str,
+        font: &Font,
+        width: Option<f32>,
+        align: Option<Align>,
+        highlight: Option<Highlight>,
+    ) -> Self {
         let mut buffer = Buffer::new(fonts, Metrics::new(font.size, font.size * 1.3));
         buffer.set_size(width, None);
         let attrs = crate::fonts::attrs(fonts.db(), font);
         buffer.set_text(text, &attrs, Shaping::Advanced, align);
-        Paragraphs { buffer, font: font.clone(), width, align, icon: None, truncate: false }
+        let mut p = Paragraphs {
+            buffer,
+            font: font.clone(),
+            width,
+            align,
+            highlight,
+            states: Vec::new(),
+            icon: None,
+            truncate: false,
+        };
+        if highlight.is_some() {
+            p.states = vec![State::Normal; p.len()];
+            p.restyle(fonts, 0, p.len(), State::Normal);
+        }
+        p
     }
 
     /// A label: `text` after an optional `icon`, as [`crate::fonts::set_label`]
@@ -62,7 +97,16 @@ impl Paragraphs {
         let mut buffer = Buffer::new(fonts, Metrics::new(font.size, font.size * 1.3));
         buffer.set_size(width, None);
         crate::fonts::set_label(&mut buffer, fonts.db(), icon, text, font, align, truncate);
-        Paragraphs { buffer, font: font.clone(), width, align, icon, truncate }
+        Paragraphs {
+            buffer,
+            font: font.clone(),
+            width,
+            align,
+            highlight: None,
+            states: Vec::new(),
+            icon,
+            truncate,
+        }
     }
 
     /// Where a label's icon sits in what [`Paragraphs::show`] last showed: its
@@ -78,10 +122,20 @@ impl Paragraphs {
         self.icon == icon && self.truncate == truncate
     }
 
-    /// Whether these were laid out for `font`, `width` and `align`. Cached rows
-    /// don't know the width they were wrapped at, so anything else needs new ones.
-    pub fn fits(&self, font: &Font, width: Option<f32>, align: Option<Align>) -> bool {
-        self.font == *font && self.width == width && self.align == align
+    /// Whether these were laid out for `font`, `width`, `align` and `highlight`.
+    /// Cached rows don't know the width they were wrapped at, so anything else
+    /// needs new ones.
+    pub fn fits(
+        &self,
+        font: &Font,
+        width: Option<f32>,
+        align: Option<Align>,
+        highlight: Option<&Highlight>,
+    ) -> bool {
+        self.font == *font
+            && self.width == width
+            && self.align == align
+            && self.highlight.as_ref() == highlight
     }
 
     /// Take `text`, replacing only the paragraphs that differ: those between the
@@ -125,6 +179,35 @@ impl Paragraphs {
             lines.iter_mut().enumerate().take(prefix + inserted + 1).skip(prefix.saturating_sub(1))
         {
             line.set_ending(if i == last { LineEnding::None } else { LineEnding::Lf });
+        }
+        if self.highlight.is_some() {
+            // What the first unchanged paragraph after the change started in.
+            let entry = (old_len - suffix).checked_sub(1).map_or(State::Normal, |i| self.states[i]);
+            self.states.splice(prefix..old_len - suffix, std::iter::repeat_n(State::Normal, inserted));
+            self.restyle(fonts, prefix, prefix + inserted, entry);
+        }
+    }
+
+    /// Style paragraphs from `from`: those before `through` (the ones that
+    /// changed), and on while each leaves the next a state other than the one it
+    /// started in before; `entry` is the one paragraph `through` started in.
+    fn restyle(&mut self, fonts: &mut FontSystem, from: usize, through: usize, entry: State) {
+        let Some(highlight) = self.highlight else { return };
+        let base = crate::fonts::attrs(fonts.db(), &self.font);
+        let mut state = if from == 0 { State::Normal } else { self.states[from - 1] };
+        let mut i = from;
+        while i < self.buffer.lines.len() {
+            let line = &mut self.buffer.lines[i];
+            let (spans, after) = syntax::line(highlight.syntax, line.text(), state);
+            line.set_attrs_list(styled_attrs(&base, self.font.size, &highlight, &spans));
+            let before = std::mem::replace(&mut self.states[i], after);
+            state = after;
+            i += 1;
+            // Paragraph i starts in `after` now; past the change, the same as
+            // before means it, and all after it, are styled as they were.
+            if i >= through && after == if i == through { entry } else { before } {
+                break;
+            }
         }
     }
 
@@ -249,6 +332,42 @@ impl Paragraphs {
     }
 }
 
+/// A cosmic-text colour.
+fn color(c: Rgba) -> Color {
+    Color::rgba(c.0[0], c.0[1], c.0[2], c.0[3])
+}
+
+/// A paragraph's attributes for `spans`: `base`, each span as its role looks,
+/// and a heading's line, markup and all, at the heading's size.
+fn styled_attrs(base: &Attrs, size: f32, highlight: &Highlight, spans: &[syntax::Span]) -> AttrsList {
+    let markdown = highlight.syntax == Syntax::Markdown;
+    let scale = spans
+        .iter()
+        .find_map(|s| if let Role::Heading(n) = s.role { Some(syntax::heading_scale(n)) } else { None })
+        .unwrap_or(1.0);
+    let line = if scale != 1.0 {
+        base.clone().metrics(Metrics::new(size * scale, size * scale * 1.3))
+    } else {
+        base.clone()
+    };
+    let mut list = AttrsList::new(&line);
+    for s in spans {
+        let look = syntax::look(s.role, &highlight.palette, markdown);
+        let mut a = line.clone().color(color(look.color));
+        if look.bold {
+            a = a.weight(Weight::BOLD);
+        }
+        if look.italic {
+            a = a.style(Style::Italic);
+        }
+        if look.monospace {
+            a = a.family(Family::Monospace);
+        }
+        list.add_span(s.range.clone(), &a);
+    }
+    list
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -282,6 +401,80 @@ mod tests {
             let mut want = vec![LineEnding::Lf; endings.len()];
             *want.last_mut().unwrap() = LineEnding::None;
             assert_eq!(endings, want, "only the last paragraph has no line break: {text:?}");
+        }
+    }
+
+    #[test]
+    fn styled_text_restyles_from_a_change_until_its_state_settles() {
+        let mut fonts = crate::fonts::ui_only();
+        let markdown = Highlight { syntax: Syntax::Markdown, palette: Default::default() };
+        let text = "# Title\nplain\nmore\nend";
+        let mut p = Paragraphs::styled(&mut fonts, text, &font(), Some(400.0), None, Some(markdown));
+        assert!(p.states.iter().all(|s| *s == State::Normal));
+        assert!(p.height_of(&mut fonts, 0) > p.height_of(&mut fonts, 1) * 1.4, "a level-1 heading is taller");
+        let laid = |p: &Paragraphs, i: usize| p.buffer.lines[i].layout_opt().is_some();
+        for i in 0..4 {
+            p.height_of(&mut fonts, i);
+        }
+
+        // Opening a fence makes every line after it code...
+        p.set_text(&mut fonts, "# Title\n```\nplain\nmore\nend");
+        assert!(p.states[1..].iter().all(|s| matches!(s, State::Fence { .. })), "{:?}", p.states);
+        assert!(laid(&p, 0), "the heading above wasn't touched");
+        assert!(!laid(&p, 3), "the lines after were restyled");
+        // ...and closing it puts the rest back.
+        p.set_text(&mut fonts, "# Title\n```\nplain\n```\nmore\nend");
+        assert_eq!(&p.states[3..], &[State::Normal, State::Normal, State::Normal]);
+
+        // Typing in a paragraph that leaves the same state restyles only it.
+        for i in 0..p.len() {
+            p.height_of(&mut fonts, i);
+        }
+        p.set_text(&mut fonts, "# Title\n```\nplain!\n```\nmore\nend");
+        assert_eq!(
+            (0..p.len()).map(|i| laid(&p, i)).collect::<Vec<_>>(),
+            [true, true, false, true, true, true]
+        );
+        // Without a highlight, nothing is styled or kept.
+        let plain = Paragraphs::new(&mut fonts, text, &font(), Some(400.0), None);
+        assert!(plain.states.is_empty());
+    }
+
+    #[test]
+    fn edits_restyle_to_what_styling_from_scratch_gives() {
+        // Seeded edits that insert, delete and replace lines among fences, block
+        // comments and headings; after each, the states kept match a fresh styling.
+        let mut fonts = crate::fonts::ui_only();
+        let pieces = ["```rust", "```", "/* open", "close */", "# Head", "text", "", "~~~", "let x = 1;"];
+        let mut seed = 0x2545_f491_u64;
+        let mut next = |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        for syntax in [Syntax::Markdown, Syntax::Code(crate::syntax::Lang::Rust)] {
+            let h = Highlight { syntax, palette: Default::default() };
+            let mut lines: Vec<String> = (0..12).map(|i| pieces[i % pieces.len()].to_owned()).collect();
+            let mut p =
+                Paragraphs::styled(&mut fonts, &lines.join("\n"), &font(), Some(400.0), None, Some(h));
+            for _ in 0..300 {
+                let at = next(lines.len() + 1);
+                match next(3) {
+                    0 => lines.insert(at, pieces[next(pieces.len())].to_owned()),
+                    1 if lines.len() > 1 => {
+                        lines.remove(at.min(lines.len() - 1));
+                    }
+                    _ => {
+                        let i = at.min(lines.len() - 1);
+                        lines[i] = pieces[next(pieces.len())].to_owned();
+                    }
+                }
+                let text = lines.join("\n");
+                p.set_text(&mut fonts, &text);
+                let fresh = Paragraphs::styled(&mut fonts, &text, &font(), Some(400.0), None, Some(h));
+                assert_eq!(p.states, fresh.states, "{syntax:?} after editing to {lines:?}");
+            }
         }
     }
 

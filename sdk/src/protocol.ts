@@ -872,12 +872,21 @@ export type NetworksResult = { networks: WifiNetwork[] };
  * row is already selected, so the menu acts on the selection.
  */
 export type NodeKind =
-  | "group" | "rect" | "text" | "image" | "vstack" | "hstack" | "toolbar" | "grid" | "split" | "scroll" | "dialog" | "label" | "button" | "checkbox" | "toggle" | "slider" | "select" | "text_field" | "text_area"
+  | "group" | "rect" | "text" | "image" | "vstack" | "hstack" | "toolbar" | "grid" | "split" | "scroll" | "dialog" | "label" | "button" | "checkbox" | "toggle" | "slider" | "select" | "text_field"
   /**
    * A button labelled `label` that opens a menu of `options`; choosing one
    * sends a `choose` event with it. Unlike a select, it keeps no value.
    */
   | "menu"
+  /**
+   * Several lines of editable text. With `syntax` (`markdown`, or a language:
+   * `rust`, `javascript`, `typescript`, `python`, `json`, `shell`, `css`,
+   * `c`, `go`) the compositor styles it as it's typed: Markdown's headings,
+   * emphasis, code, links, quotes and lists (its markup kept, muted), fenced
+   * code blocks in their language, and code's keywords, types, strings,
+   * comments, numbers and calls, in the theme's `--syntax-*` colours.
+   */
+  | "text_area"
   /**
    * A virtual list: `count` rows of `row_height`, of which the app creates only
    * the visible ones (it hears which, as `range` events), each with an `index`.

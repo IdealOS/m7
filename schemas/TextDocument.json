@@ -7,7 +7,7 @@
   "properties": {
     "title": { "type": "string" },
     "body": { "type": "string" },
-    "format": { "enum": ["plain", "markdown"], "default": "plain" },
+    "format": { "enum": ["plain", "markdown", "rust", "javascript", "typescript", "python", "json", "shell", "css", "c", "go"], "default": "plain", "description": "Plain text, Markdown, or code in a language; the Editor styles Markdown and code as they're typed." },
     "tags": { "type": "array", "items": { "type": "string", "minLength": 1 }, "examples": [["draft", "letters"]] },
     "links": { "type": "array", "items": { "x-kind": "link" } },
     "images": { "type": "array", "items": { "x-kind": "blob" } },

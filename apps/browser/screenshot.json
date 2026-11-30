@@ -1,0 +1,209 @@
+{
+  "docs": [
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "Groceries",
+        "body": "Milk\nBread\nOranges\nCoffee beans\n",
+        "format": "plain",
+        "tags": [
+          "home"
+        ]
+      }
+    },
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "counter.rs",
+        "body": "// A tiny counter that saves itself.\nuse std::fs;\n\nstruct Counter {\n    count: u64,\n}\n\nimpl Counter {\n    fn bump(&mut self) -> u64 {\n        self.count += 1;\n        self.count\n    }\n}\n\nfn main() {\n    let mut c = Counter { count: 0 };\n    let n = c.bump();\n    fs::write(\"count.txt\", n.to_string()).expect(\"saved\");\n}\n",
+        "format": "rust",
+        "tags": [
+          "code"
+        ]
+      }
+    },
+    {
+      "type": "TextDocument",
+      "data": {
+        "title": "Lisbon trip",
+        "body": "# Lisbon trip\n\nThree days in **Lisbon**, mostly on foot. Pack _good shoes_.\n\n## Plan\n\n- [x] Book the flat in Alfama\n- [ ] Tram 28 early, before the queues\n- [ ] Pastéis at `Manteigaria`\n\n> The light at Miradouro da Graça at sunset is worth the climb.\n\n## Budget\n\n```rust\nfn total(days: u32) -> u32 {\n    days * 85 // flat, food, trams\n}\n```\n\nSee the [tram map](https://carris.pt) before going.\n",
+        "format": "markdown",
+        "tags": [
+          "travel"
+        ]
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t1",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Golden Hours",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 1,
+        "duration": 187,
+        "rating": 2
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t2",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Paper Moons",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 2,
+        "duration": 224,
+        "rating": 3
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t3",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Slow Tide",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 3,
+        "duration": 261
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t4",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Night Drive",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 4,
+        "duration": 298,
+        "rating": 5
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t5",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Ember",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 5,
+        "duration": 175,
+        "rating": 1
+      }
+    },
+    {
+      "type": "Track",
+      "as": "t6",
+      "data": {
+        "audio": {
+          "$blob": {
+            "text": "not really audio"
+          }
+        },
+        "title": "Afterglow",
+        "artist": "Aurora Vale",
+        "album": "Northern Lights",
+        "albumArtist": "Aurora Vale",
+        "year": 2019,
+        "genre": "Pop",
+        "trackNumber": 6,
+        "duration": 212
+      }
+    },
+    {
+      "type": "Playlist",
+      "data": {
+        "name": "Road trip",
+        "tracks": [
+          {
+            "$link": "@t4"
+          },
+          {
+            "$link": "@t1"
+          },
+          {
+            "$link": "@t2"
+          }
+        ]
+      }
+    },
+    {
+      "type": "Contact",
+      "data": {
+        "name": "Rosa Mendes",
+        "organization": "Tile and Lime Studio",
+        "emails": [
+          {
+            "label": "home",
+            "value": "rosa@example.com"
+          }
+        ],
+        "phones": [
+          {
+            "label": "mobile",
+            "value": "+351 555 0142"
+          }
+        ]
+      }
+    },
+    {
+      "type": "Setting",
+      "data": {
+        "key": "music.sorts",
+        "value": {
+          "songs": [
+            [
+              "artist",
+              "asc"
+            ]
+          ]
+        }
+      }
+    }
+  ],
+  "click": [
+    "Contact  1",
+    "Contact: Rosa Mendes"
+  ]
+}

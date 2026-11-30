@@ -193,25 +193,27 @@ impl Terminal {
         std::mem::take(&mut self.replies)
     }
 
-    /// Change the screen's size, keeping what fits from the top left.
+    /// Change the screen's size, keeping what fits from the top left. A screen
+    /// getting shorter loses its lines below the cursor first, and from the top
+    /// only what it must to keep the cursor on it (as xterm does).
     pub fn resize(&mut self, cols: u16, rows: u16) {
         let (cols, rows) = (cols.max(1) as usize, rows.max(1) as usize);
         if (cols, rows) == (self.cols, self.rows) {
             return;
         }
-        let fit = |grid: &mut Vec<Vec<Cell>>| {
-            // Keep the bottom of a screen that's getting shorter (where the prompt is).
-            let drop = grid.len().saturating_sub(rows);
-            grid.drain(..drop);
+        let fit = |grid: &mut Vec<Vec<Cell>>, drop: usize| {
+            grid.drain(..drop.min(grid.len()));
             grid.resize(rows, vec![blank(PLAIN); cols]);
             for line in grid.iter_mut() {
                 line.resize(cols, blank(PLAIN));
             }
         };
-        let drop = self.rows.saturating_sub(rows);
-        fit(&mut self.grid);
+        let drop = (self.row + 1).saturating_sub(rows);
+        fit(&mut self.grid, drop);
         if let Some(p) = &mut self.primary {
-            fit(p);
+            // The screen behind the alternate one keeps its bottom (where its prompt is).
+            let behind = p.len().saturating_sub(rows);
+            fit(p, behind);
         }
         self.cols = cols;
         self.rows = rows;
@@ -733,6 +735,14 @@ mod tests {
         e.term.resize(4, 2);
         assert_eq!(lines(&e), ["3", "4"]);
         assert_eq!(e.term.cursor(), (1, 1));
+        // Lines below the cursor go first: a new shell's first lines stay when its
+        // window turns out shorter than the session it opened.
+        let mut fresh = run(10, 24, "$ ls\r\na b\r\n$ ");
+        fresh.term.resize(10, 3);
+        assert_eq!(lines(&fresh), ["$ ls", "a b", "$"]);
+        assert_eq!(fresh.term.cursor(), (2, 2));
+        fresh.term.resize(10, 2);
+        assert_eq!(lines(&fresh), ["a b", "$"], "and from the top only to keep the cursor on screen");
         e.term.resize(6, 3);
         assert_eq!(lines(&e), ["3", "4", ""]);
         e.feed(b"\x1b[3;6Hx");

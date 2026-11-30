@@ -127,6 +127,7 @@ impl Out<'_> {
             align,
             icon,
             truncate,
+            highlight: None,
             rect,
             clip,
         });
@@ -144,6 +145,7 @@ impl Out<'_> {
             align: Align::Left,
             icon: None,
             truncate: false,
+            highlight: None,
             rect,
             clip,
         });
@@ -528,6 +530,29 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                 o.text(1, placeholder, &font, muted, false, text_rect, inner_clip);
             } else {
                 o.text(0, value, &font, style.color, false, text_rect, inner_clip);
+                // A text area styled as its syntax says (a password never is).
+                if multiline
+                    && !flag(p, "secret")
+                    && let Some(syntax) = crate::syntax::Syntax::of(p)
+                    && let Some(item) = o.layer.texts.last_mut()
+                {
+                    let var = |name: &str| style.var(name);
+                    item.highlight = Some(crate::syntax::Highlight {
+                        syntax,
+                        palette: crate::syntax::Palette {
+                            text: style.color,
+                            muted: var("muted"),
+                            accent: var("accent"),
+                            code: var("syntax-code"),
+                            keyword: var("syntax-keyword"),
+                            string: var("syntax-string"),
+                            comment: var("syntax-comment"),
+                            number: var("syntax-number"),
+                            kind: var("syntax-type"),
+                            function: var("syntax-function"),
+                        },
+                    });
+                }
             }
             if focused && let Some(Value::Array(c)) = p.get("_caret") {
                 let n = |i: usize| c.get(i).and_then(Value::as_f64).unwrap_or(0.0) as f32;

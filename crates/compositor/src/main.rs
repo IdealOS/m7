@@ -84,6 +84,12 @@ fn main() -> ExitCode {
             }
             "--click" => steps.push(Step::Click(value("--click"))),
             "--right-click" => steps.push(Step::RightClick(value("--right-click"))),
+            "--click-at" => {
+                let at = value("--click-at");
+                let xy: Vec<f32> = at.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+                let [x, y] = xy[..] else { usage("--click-at takes X,Y") };
+                steps.push(Step::ClickAt(x, y));
+            }
             "--press" => steps.push(Step::Press(value("--press"))),
             "--move" => {
                 steps.push(Step::Move(value("--move").parse().unwrap_or_else(|_| usage("bad --move"))))
@@ -135,6 +141,8 @@ enum Step {
     Click(String),
     /// A secondary click on the text that's this, to open its context menu.
     RightClick(String),
+    /// A click at this point (logical pixels): inside a text area, say.
+    ClickAt(f32, f32),
     /// Hold the button down on the text that's this, to drag it.
     Press(String),
     /// Move the pointer this many pixels down (up if negative), holding what's held.
@@ -298,6 +306,14 @@ fn serve(desktop: &mut Desktop, secs: f64, steps: &[Step]) -> Result<(), Box<dyn
                     (1..=8).map(|i| Input::MotionTo { x, y: y + dy * i as f32 / 8.0 }).collect()
                 }
                 Step::Release => vec![Input::Button { pressed: false }],
+                Step::ClickAt(x, y) => {
+                    log::info!("clicking at ({x}, {y})");
+                    vec![
+                        Input::MotionTo { x: *x, y: *y },
+                        Input::Button { pressed: true },
+                        Input::Button { pressed: false },
+                    ]
+                }
                 Step::Type(text) => {
                     text.chars().map(|c| Input::Key { key: Key::Char(c), mods: Mods::default() }).collect()
                 }
@@ -321,7 +337,7 @@ fn usage(err: &str) -> ! {
         eprintln!("error: {err}\n");
     }
     eprintln!(
-        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
+        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
     );
     std::process::exit(if err.is_empty() { 0 } else { 2 })
 }
