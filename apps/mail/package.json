@@ -1,0 +1,24 @@
+{
+  "name": "@idealos/app-mail",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.mail",
+    "name": "Mail",
+    "autostart": false,
+    "permissions": [
+      { "type": "Thread", "access": ["read"] },
+      { "type": "Email", "access": ["read", "write", "create"] },
+      { "type": "Label", "access": ["read"] },
+      { "type": "MailAccount", "access": ["read"] }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

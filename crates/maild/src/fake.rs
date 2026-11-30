@@ -1,0 +1,586 @@
+//! A pretend Gmail account, for development without Google (`maild --fake`) and
+//! for tests: a few conversations, labels and a history of changes, answered in
+//! Gmail's own JSON shapes so the same reading code runs as for the real thing.
+//! Tests can deliver mail, delete it, let the history expire and make Gmail
+//! unreachable.
+
+use std::sync::Mutex;
+
+use serde_json::{Value, json};
+
+use crate::gmail::{Brief, Change, Error, Gmail, HistoryPage, Label, ListPage, Profile, Result};
+use crate::message::{base64, unbase64};
+
+/// When the sample mailbox's newest message came: 2026-11-30 09:00 UTC.
+pub const NEWEST: i64 = 1_796_029_200_000;
+const HOUR: i64 = 3_600_000;
+
+/// One message.
+#[derive(Debug, Clone)]
+pub struct Msg {
+    pub id: String,
+    pub thread_id: String,
+    pub labels: Vec<String>,
+    pub date: i64,
+    pub from: String,
+    pub to: String,
+    pub subject: String,
+    pub message_id: String,
+    pub in_reply_to: Option<String>,
+    pub text: Option<String>,
+    pub html: Option<String>,
+    /// Name, MIME type and size.
+    pub attachments: Vec<(String, String, u64)>,
+}
+
+struct State {
+    email: String,
+    /// Oldest first.
+    messages: Vec<Msg>,
+    labels: Vec<Label>,
+    /// History records: (id, change), oldest first.
+    history: Vec<(u64, Change)>,
+    history_id: u64,
+    /// Asking for history older than this is too old.
+    history_from: u64,
+    next_id: u64,
+    failing: Option<Error>,
+}
+
+impl State {
+    fn record(&mut self, change: Change) {
+        self.history_id += 1;
+        self.history.push((self.history_id, change));
+    }
+
+    fn brief(m: &Msg) -> Brief {
+        Brief { id: m.id.clone(), thread_id: m.thread_id.clone(), labels: m.labels.clone() }
+    }
+
+    fn check(&self) -> Result<()> {
+        self.failing.clone().map_or(Ok(()), Err)
+    }
+}
+
+/// The pretend account.
+pub struct Fake {
+    state: Mutex<State>,
+    /// What time maild says it is with this account: the real time, or a set one
+    /// (pictures of the app that look the same every time).
+    clock: Mutex<Option<i64>>,
+}
+
+impl Fake {
+    /// An empty account for `email`.
+    pub fn new(email: &str) -> Fake {
+        let system = ["INBOX", "SENT", "DRAFT", "SPAM", "TRASH", "STARRED", "IMPORTANT", "UNREAD"];
+        let labels = system
+            .iter()
+            .map(|id| Label { id: (*id).into(), name: (*id).into(), kind: "system".into(), color: None })
+            .collect();
+        Fake {
+            state: Mutex::new(State {
+                email: email.into(),
+                messages: Vec::new(),
+                labels,
+                history: Vec::new(),
+                history_id: 1000,
+                history_from: 0,
+                next_id: 1,
+                failing: None,
+            }),
+            clock: Mutex::new(None),
+        }
+    }
+
+    /// Say it's always `ms` (milliseconds since the Unix epoch) from now on.
+    pub fn set_clock(&self, ms: i64) {
+        *self.clock.lock().unwrap() = Some(ms);
+    }
+
+    /// The time, as this account has it.
+    pub fn now(&self) -> i64 {
+        self.clock.lock().unwrap().unwrap_or_else(crate::sync::now_ms)
+    }
+
+    /// `you@example.com`'s mailbox: a dozen conversations over ten days, a few
+    /// unread, one starred, two labels of the user's, an attachment, a reply
+    /// sent, and a newsletter with only HTML.
+    pub fn sample() -> Fake {
+        let fake = Fake::new("you@example.com");
+        fake.add_label("Label_1", "Receipts", Some("#16a766"));
+        fake.add_label("Label_2", "Travel", Some("#4a86e8"));
+        let at = |hours_ago: i64| NEWEST - hours_ago * HOUR;
+        let lunch = fake.deliver_at(
+            "Rosa Mendes <rosa@example.com>",
+            "Lunch on Friday?",
+            "Hi!\n\nAre you free for lunch on Friday? There's a new place by the river that does grilled sardines.\n\nRosa",
+            at(50),
+            &["INBOX"],
+            None,
+        );
+        fake.reply_from_you(&lunch, "Friday works. Half past twelve?", at(49));
+        fake.deliver_at(
+            "Rosa Mendes <rosa@example.com>",
+            "Re: Lunch on Friday?",
+            "Perfect, see you there. I'll book a table by the window.",
+            at(2),
+            &["INBOX", "UNREAD"],
+            Some(&lunch),
+        );
+        fake.deliver_at(
+            "Theo Park <theo@example.org>",
+            "Photos from the hike",
+            "Here are the photos from Saturday. The one from the ridge came out really well.\n\nTheo",
+            at(5),
+            &["INBOX", "UNREAD", "IMPORTANT"],
+            None,
+        );
+        fake.set_attachments_of_last(vec![("ridge.jpg".into(), "image/jpeg".into(), 2_480_133)]);
+        fake.deliver_html_at(
+            "Lisbon Tram Co <news@example.net>",
+            "Winter timetable",
+            "<html><head><style>p{margin:0}</style></head><body><h1>Winter timetable</h1>\
+             <p>From December the 28 runs every <b>12 minutes</b>.</p><ul><li>First tram 06:10</li><li>Last tram 23:40</li></ul>\
+             <p>Thank you for riding with us &mdash; the Tram Co team</p></body></html>",
+            at(20),
+            &["INBOX"],
+        );
+        fake.deliver_at(
+            "The Corner Bookshop <orders@example.com>",
+            "Your order has shipped",
+            "Order 4471: \"The Lighthouse Keeper\" and \"Field Notes\" are on their way.\nThey should arrive on Wednesday.",
+            at(30),
+            &["INBOX", "Label_1"],
+            None,
+        );
+        fake.deliver_at(
+            "Priya Shah <priya@example.com>",
+            "Book club: next pick",
+            "I vote for something short this month, we all fell behind last time. Any ideas?",
+            at(72),
+            &["INBOX", "STARRED"],
+            None,
+        );
+        fake.deliver_at(
+            "Ben Okafor <ben@example.org>",
+            "Flat keys",
+            "I left the spare keys with the neighbour at number 14, just in case.",
+            at(96),
+            &["INBOX"],
+            None,
+        );
+        fake.deliver_at(
+            "Air Portugal <noreply@example.net>",
+            "Booking confirmed: Lisbon, 12 December",
+            "Your flight on 12 December is confirmed. Seat 14A. Check-in opens 24 hours before departure.",
+            at(120),
+            &["Label_2", "Label_1"],
+            None,
+        );
+        fake.deliver_at(
+            "Mara Quinn <mara@example.com>",
+            "Gig on Thursday",
+            "We're playing at the Blue Hour on Thursday, doors at eight. Would be great to see you.",
+            at(150),
+            &["INBOX"],
+            None,
+        );
+        fake.deliver_at(
+            "Theo Park <theo@example.org>",
+            "Saturday hike",
+            "Meet at the station at 8? Bring water, it's a long one.",
+            at(200),
+            &["INBOX"],
+            None,
+        );
+        fake.deliver_at(
+            "Water Utility <billing@example.com>",
+            "Your November bill",
+            "Your bill for November is ready: 23.40. It will be paid by direct debit on the 5th.",
+            at(230),
+            &["Label_1"],
+            None,
+        );
+        // The history so far is where a new account starts: nothing to replay.
+        let mut s = fake.state.lock().unwrap();
+        s.history.clear();
+        s.history_from = s.history_id;
+        drop(s);
+        fake
+    }
+
+    pub fn add_label(&self, id: &str, name: &str, color: Option<&str>) {
+        let mut s = self.state.lock().unwrap();
+        s.labels.push(Label {
+            id: id.into(),
+            name: name.into(),
+            kind: "user".into(),
+            color: color.map(Into::into),
+        });
+    }
+
+    fn insert(&self, mut m: Msg) -> Msg {
+        let mut s = self.state.lock().unwrap();
+        m.id = format!("m{:04}", s.next_id);
+        if m.message_id.is_empty() {
+            m.message_id = format!("<{}@mail.example.com>", m.id);
+        }
+        if m.thread_id.is_empty() {
+            m.thread_id = format!("t{:04}", s.next_id);
+        }
+        s.next_id += 1;
+        let brief = State::brief(&m);
+        s.messages.push(m.clone());
+        s.messages.sort_by_key(|m| m.date);
+        s.record(Change::Added(brief));
+        m
+    }
+
+    /// A message arrives from `from`, in `reply_to`'s thread if given.
+    pub fn deliver_at(
+        &self,
+        from: &str,
+        subject: &str,
+        text: &str,
+        date: i64,
+        labels: &[&str],
+        reply_to: Option<&Msg>,
+    ) -> Msg {
+        let to = self.state.lock().unwrap().email.clone();
+        self.insert(Msg {
+            id: String::new(),
+            thread_id: reply_to.map(|r| r.thread_id.clone()).unwrap_or_default(),
+            labels: labels.iter().map(|l| (*l).into()).collect(),
+            date,
+            from: from.into(),
+            to,
+            subject: subject.into(),
+            message_id: String::new(),
+            in_reply_to: reply_to.map(|r| r.message_id.clone()),
+            text: Some(text.into()),
+            html: None,
+            attachments: Vec::new(),
+        })
+    }
+
+    /// A new unread message in the inbox, now-ish (after the newest).
+    pub fn deliver(&self, from: &str, subject: &str, text: &str) -> Msg {
+        let newest = self.state.lock().unwrap().messages.last().map_or(NEWEST, |m| m.date);
+        self.deliver_at(from, subject, text, newest + 60_000, &["INBOX", "UNREAD"], None)
+    }
+
+    fn deliver_html_at(&self, from: &str, subject: &str, html: &str, date: i64, labels: &[&str]) -> Msg {
+        let m = self.deliver_at(from, subject, "", date, labels, None);
+        let mut s = self.state.lock().unwrap();
+        let stored = s.messages.iter_mut().find(|x| x.id == m.id).expect("just added");
+        stored.text = None;
+        stored.html = Some(html.into());
+        stored.clone()
+    }
+
+    fn set_attachments_of_last(&self, attachments: Vec<(String, String, u64)>) {
+        let mut s = self.state.lock().unwrap();
+        let id = format!("m{:04}", s.next_id - 1);
+        if let Some(m) = s.messages.iter_mut().find(|m| m.id == id) {
+            m.attachments = attachments;
+        }
+    }
+
+    fn reply_from_you(&self, to: &Msg, text: &str, date: i64) -> Msg {
+        let me = self.state.lock().unwrap().email.clone();
+        let mut m = self.deliver_at(&me, &format!("Re: {}", to.subject), text, date, &["SENT"], Some(to));
+        let mut s = self.state.lock().unwrap();
+        let stored = s.messages.iter_mut().find(|x| x.id == m.id).expect("just added");
+        stored.to = to.from.clone();
+        m.to = to.from.clone();
+        m
+    }
+
+    /// Message `id` is deleted for good.
+    pub fn delete(&self, id: &str) {
+        let mut s = self.state.lock().unwrap();
+        s.messages.retain(|m| m.id != id);
+        s.record(Change::Deleted(id.into()));
+    }
+
+    /// Gmail forgets its history up to now: syncing from before needs a full sync.
+    pub fn expire_history(&self) {
+        let mut s = self.state.lock().unwrap();
+        s.history.clear();
+        s.history_from = s.history_id;
+    }
+
+    /// Every call fails with `error` until called again with None.
+    pub fn set_failing(&self, error: Option<Error>) {
+        self.state.lock().unwrap().failing = error;
+    }
+
+    /// The messages, oldest first.
+    pub fn messages(&self) -> Vec<Msg> {
+        self.state.lock().unwrap().messages.clone()
+    }
+
+    fn json(m: &Msg, full: bool) -> Value {
+        let mut v = json!({
+            "id": m.id, "threadId": m.thread_id, "labelIds": m.labels,
+            "internalDate": m.date.to_string(),
+        });
+        if !full {
+            return v;
+        }
+        let snippet: String = m
+            .text
+            .clone()
+            .or_else(|| m.html.as_deref().map(crate::message::html_to_text))
+            .unwrap_or_default()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(100)
+            .collect();
+        v["snippet"] = snippet.replace('\'', "&#39;").into();
+        let mut headers = vec![
+            json!({"name": "From", "value": m.from}),
+            json!({"name": "To", "value": m.to}),
+            json!({"name": "Subject", "value": m.subject}),
+            json!({"name": "Message-ID", "value": m.message_id}),
+        ];
+        if let Some(r) = &m.in_reply_to {
+            headers.push(json!({"name": "In-Reply-To", "value": r}));
+        }
+        let body = |mime: &str, text: &str| {
+            json!({"mimeType": mime, "headers": [{"name": "Content-Type", "value": format!("{mime}; charset=UTF-8")}],
+                   "body": {"size": text.len(), "data": base64(text.as_bytes(), true)}})
+        };
+        let mut parts: Vec<Value> = Vec::new();
+        if let Some(t) = &m.text {
+            parts.push(body("text/plain", t));
+        }
+        if let Some(h) = &m.html {
+            parts.push(body("text/html", h));
+        }
+        let content = if parts.len() == 1 {
+            parts.remove(0)
+        } else {
+            json!({"mimeType": "multipart/alternative", "parts": parts})
+        };
+        let payload = if m.attachments.is_empty() {
+            content
+        } else {
+            let mut all = vec![content];
+            for (i, (name, mime, size)) in m.attachments.iter().enumerate() {
+                all.push(json!({"mimeType": mime, "filename": name,
+                                "body": {"attachmentId": format!("{}-att{i}", m.id), "size": size}}));
+            }
+            json!({"mimeType": "multipart/mixed", "parts": all})
+        };
+        let mut payload = payload;
+        let mut all_headers = headers;
+        if let Some(h) = payload.get("headers").and_then(Value::as_array) {
+            all_headers.extend(h.iter().cloned());
+        }
+        payload["headers"] = all_headers.into();
+        v["payload"] = payload;
+        v
+    }
+
+    fn change_labels(s: &mut State, id: &str, add: &[String], remove: &[String]) -> Result<Brief> {
+        if let Some(l) = add.iter().find(|l| !s.labels.iter().any(|x| &x.id == *l)) {
+            return Err(Error::Rejected(format!("400: Invalid label: {l}")));
+        }
+        let m = s.messages.iter_mut().find(|m| m.id == id).ok_or(Error::NotFound)?;
+        let before = m.labels.clone();
+        m.labels.retain(|l| !remove.contains(l));
+        for l in add {
+            if !m.labels.contains(l) {
+                m.labels.push(l.clone());
+            }
+        }
+        let brief = State::brief(m);
+        if brief.labels != before {
+            s.record(Change::Labels(brief.clone()));
+        }
+        Ok(brief)
+    }
+}
+
+impl Gmail for Fake {
+    fn profile(&self) -> Result<Profile> {
+        let s = self.state.lock().unwrap();
+        s.check()?;
+        Ok(Profile { email: s.email.clone(), history_id: s.history_id.to_string() })
+    }
+
+    fn labels(&self) -> Result<Vec<Label>> {
+        let s = self.state.lock().unwrap();
+        s.check()?;
+        Ok(s.labels.clone())
+    }
+
+    fn list(&self, page: Option<&str>, max: u32, query: Option<&str>) -> Result<ListPage> {
+        let s = self.state.lock().unwrap();
+        s.check()?;
+        let from: usize = page.and_then(|p| p.parse().ok()).unwrap_or(0);
+        // The one search maild makes: a message by its Message-ID.
+        let wanted = query.map(|q| q.strip_prefix("rfc822msgid:").unwrap_or(q));
+        let newest_first: Vec<&Msg> = s
+            .messages
+            .iter()
+            .rev()
+            .filter(|m| {
+                wanted.is_some_and(|w| m.message_id == w)
+                    || (wanted.is_none() && !m.labels.iter().any(|l| l == "TRASH" || l == "SPAM"))
+            })
+            .collect();
+        let to = (from + max as usize).min(newest_first.len());
+        Ok(ListPage {
+            ids: newest_first[from.min(to)..to].iter().map(|m| m.id.clone()).collect(),
+            next: (to < newest_first.len()).then(|| to.to_string()),
+        })
+    }
+
+    fn message(&self, id: &str, full: bool) -> Result<Value> {
+        let s = self.state.lock().unwrap();
+        s.check()?;
+        s.messages.iter().find(|m| m.id == id).map(|m| Fake::json(m, full)).ok_or(Error::NotFound)
+    }
+
+    fn history(&self, start: &str, page: Option<&str>) -> Result<HistoryPage> {
+        let s = self.state.lock().unwrap();
+        s.check()?;
+        let start: u64 = start.parse().map_err(|_| Error::Rejected("bad history id".into()))?;
+        if start < s.history_from {
+            return Err(Error::HistoryExpired);
+        }
+        const PAGE: usize = 3;
+        let after: Vec<&(u64, Change)> = s.history.iter().filter(|(id, _)| *id > start).collect();
+        let from: usize = page.and_then(|p| p.parse().ok()).unwrap_or(0);
+        let to = (from + PAGE).min(after.len());
+        Ok(HistoryPage {
+            changes: after[from.min(to)..to].iter().map(|(_, c)| c.clone()).collect(),
+            next: (to < after.len()).then(|| to.to_string()),
+            history_id: s.history_id.to_string(),
+        })
+    }
+
+    fn modify(&self, ids: &[String], add: &[String], remove: &[String]) -> Result<()> {
+        let mut s = self.state.lock().unwrap();
+        s.check()?;
+        for id in ids {
+            Fake::change_labels(&mut s, id, add, remove)?;
+        }
+        Ok(())
+    }
+
+    fn trash(&self, id: &str) -> Result<Brief> {
+        let mut s = self.state.lock().unwrap();
+        s.check()?;
+        Fake::change_labels(&mut s, id, &["TRASH".into()], &["INBOX".into()])
+    }
+
+    fn untrash(&self, id: &str) -> Result<Brief> {
+        let mut s = self.state.lock().unwrap();
+        s.check()?;
+        Fake::change_labels(&mut s, id, &[], &["TRASH".into()])
+    }
+
+    fn send(&self, raw: &[u8], thread: Option<&str>) -> Result<Brief> {
+        let (me, thread_ok) = {
+            let s = self.state.lock().unwrap();
+            s.check()?;
+            (s.email.clone(), thread.is_none_or(|t| s.messages.iter().any(|m| m.thread_id == t)))
+        };
+        if !thread_ok {
+            return Err(Error::Rejected("no such thread".into()));
+        }
+        let text = String::from_utf8_lossy(raw);
+        let (head, body) = text.split_once("\r\n\r\n").ok_or(Error::Rejected("no body".into()))?;
+        let field = |name: &str| {
+            head.split("\r\n").find_map(|l| {
+                l.split_once(": ").filter(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, v)| v.to_owned())
+            })
+        };
+        let body = unbase64(body.trim())
+            .map(|b| String::from_utf8_lossy(&b).replace("\r\n", "\n"))
+            .unwrap_or_default();
+        let to = field("To").unwrap_or_default();
+        let mut labels = vec!["SENT".to_string()];
+        if to.contains(&me) {
+            labels.extend(["INBOX".to_string(), "UNREAD".to_string()]);
+        }
+        let newest = self.state.lock().unwrap().messages.last().map_or(NEWEST, |m| m.date);
+        let m = self.insert(Msg {
+            id: String::new(),
+            thread_id: thread.unwrap_or_default().into(),
+            labels,
+            date: newest + 60_000,
+            from: me,
+            to,
+            subject: field("Subject").unwrap_or_default(),
+            message_id: field("Message-ID").unwrap_or_default(),
+            in_reply_to: field("In-Reply-To"),
+            text: Some(body),
+            html: None,
+            attachments: Vec::new(),
+        });
+        Ok(State::brief(&m))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sample_mailbox_reads_like_gmail() {
+        let g = Fake::sample();
+        let all = g.messages();
+        assert_eq!(all.len(), 12);
+        let page = g.list(None, 5, None).unwrap();
+        assert_eq!(page.ids.len(), 5);
+        assert_eq!(page.ids[0], all.last().unwrap().id, "newest first");
+        let rest = g.list(page.next.as_deref(), 100, None).unwrap();
+        assert_eq!((rest.ids.len(), rest.next), (7, None));
+
+        // Each message reads as an email, threads and attachments included.
+        for m in &all {
+            let e = crate::message::email_from(&g.message(&m.id, true).unwrap()).unwrap();
+            assert_eq!(e["threadId"], m.thread_id.as_str());
+        }
+        let lunch: Vec<_> = all.iter().filter(|m| m.subject.contains("Lunch")).collect();
+        assert_eq!(lunch.len(), 3);
+        assert!(lunch.iter().all(|m| m.thread_id == lunch[0].thread_id));
+        let photos = all.iter().find(|m| m.subject == "Photos from the hike").unwrap();
+        let e = crate::message::email_from(&g.message(&photos.id, true).unwrap()).unwrap();
+        assert_eq!(e["attachments"][0]["name"], "ridge.jpg");
+        let news = all.iter().find(|m| m.subject == "Winter timetable").unwrap();
+        let e = crate::message::email_from(&g.message(&news.id, true).unwrap()).unwrap();
+        assert!(
+            e["text"].as_str().unwrap().starts_with("Winter timetable\n\nFrom December"),
+            "{}",
+            e["text"]
+        );
+    }
+
+    #[test]
+    fn changes_go_in_the_history_which_can_expire() {
+        let g = Fake::sample();
+        let start = g.profile().unwrap().history_id;
+        assert_eq!(g.history(&start, None).unwrap().changes, []);
+        let m = g.deliver("Ada <ada@example.com>", "Hello", "Hi");
+        g.modify(std::slice::from_ref(&m.id), &[], &["UNREAD".into()]).unwrap();
+        g.modify(std::slice::from_ref(&m.id), &[], &["UNREAD".into()]).unwrap();
+        g.delete(&m.id);
+        let page = g.history(&start, None).unwrap();
+        assert!(
+            matches!(&page.changes[..], [Change::Added(_), Change::Labels(b), Change::Deleted(_)] if b.labels == ["INBOX"]),
+            "{page:?}"
+        );
+        g.expire_history();
+        assert_eq!(g.history(&start, None), Err(Error::HistoryExpired));
+        g.set_failing(Some(Error::Unreachable("offline".into())));
+        assert!(matches!(g.profile(), Err(Error::Unreachable(_))));
+    }
+}

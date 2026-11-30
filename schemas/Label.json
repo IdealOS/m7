@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/Label",
+  "title": "Label",
+  "description": "A Gmail label: what an email's labels name.",
+  "type": "object",
+  "required": [
+    "gmailId",
+    "name"
+  ],
+  "properties": {
+    "gmailId": {
+      "type": "string",
+      "description": "Gmail's id, as emails' labels name it.",
+      "examples": [
+        "INBOX",
+        "Label_12"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "description": "How it's shown.",
+      "examples": [
+        "Inbox",
+        "Receipts"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "system",
+        "user"
+      ],
+      "description": "Gmail's own, or one the user made."
+    },
+    "color": {
+      "type": "string",
+      "description": "Its background colour as #rrggbb, if it has one."
+    }
+  },
+  "x-indexes": [
+    "gmailId",
+    "name"
+  ]
+}

@@ -1,0 +1,12 @@
+/* Mail's look: messages as cards, and a star colour. */
+:root {
+  --star: #eab308;
+}
+@dark {
+  :root {
+    --star: #facc15;
+  }
+}
+
+.err { color: var(--danger); }
+.message { background: var(--surface-alt); border-color: var(--border); border-width: 1px; border-radius: 8px; }

@@ -2,46 +2,174 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "idealos:schema/Email",
   "title": "Email",
-  "description": "One email message.",
+  "description": "One email message. Mail from Gmail is written by maild; apps change it by changing labels (with pending) and send by making one with outbox (see crates/protocol/src/mail.rs).",
   "type": "object",
-  "required": ["from", "date"],
+  "required": [
+    "from",
+    "date"
+  ],
   "properties": {
-    "messageId": { "type": "string", "description": "The Message-ID header." },
-    "threadId": { "type": "string" },
-    "inReplyTo": { "type": "string" },
-    "subject": { "type": "string" },
-    "from": { "$ref": "#/$defs/address" },
-    "to": { "type": "array", "items": { "$ref": "#/$defs/address" } },
-    "cc": { "type": "array", "items": { "$ref": "#/$defs/address" } },
-    "bcc": { "type": "array", "items": { "$ref": "#/$defs/address" } },
-    "date": { "type": "integer", "description": "When it was sent, in milliseconds since the Unix epoch." },
-    "text": { "type": "string", "description": "The plain-text body." },
-    "html": { "type": "string", "description": "The HTML body, if any." },
-    "labels": { "type": "array", "items": { "type": "string" }, "examples": [["INBOX", "IMPORTANT"]] },
-    "read": { "type": "boolean" },
+    "messageId": {
+      "type": "string",
+      "description": "The Message-ID header."
+    },
+    "gmailId": {
+      "type": "string",
+      "description": "Gmail's id for the message, for mail from Gmail."
+    },
+    "threadId": {
+      "type": "string",
+      "description": "The conversation it's in: Gmail's thread id, for mail from Gmail."
+    },
+    "inReplyTo": {
+      "type": "string"
+    },
+    "subject": {
+      "type": "string"
+    },
+    "snippet": {
+      "type": "string",
+      "description": "The start of the text, for lists."
+    },
+    "from": {
+      "$ref": "#/$defs/address"
+    },
+    "to": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/address"
+      }
+    },
+    "cc": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/address"
+      }
+    },
+    "bcc": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/address"
+      }
+    },
+    "date": {
+      "type": "integer",
+      "description": "When it was sent, in milliseconds since the Unix epoch."
+    },
+    "text": {
+      "type": "string",
+      "description": "The plain-text body."
+    },
+    "html": {
+      "type": "string",
+      "description": "The HTML body, if any."
+    },
+    "truncated": {
+      "type": "boolean",
+      "description": "The text or HTML was too long to keep in full and was cut."
+    },
+    "labels": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Gmail label ids: system ones such as INBOX, UNREAD, STARRED and SENT, and a Label document's gmailId for the rest.",
+      "examples": [
+        [
+          "INBOX",
+          "IMPORTANT"
+        ]
+      ]
+    },
+    "read": {
+      "type": "boolean",
+      "description": "Not UNREAD."
+    },
     "attachments": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["name", "blob"],
+        "required": [
+          "name"
+        ],
         "properties": {
-          "name": { "type": "string" },
-          "type": { "type": "string", "description": "The MIME type." },
-          "blob": { "x-kind": "blob" }
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "The MIME type."
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "In bytes."
+          },
+          "part": {
+            "type": "string",
+            "description": "Gmail's attachment id, to fetch it."
+          },
+          "blob": {
+            "x-kind": "blob",
+            "description": "Its bytes, once fetched."
+          }
         }
       }
+    },
+    "gmailLabels": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The labels Gmail last said it has; labels differs from it while an app's change is pending."
+    },
+    "pending": {
+      "type": "boolean",
+      "description": "An app changed labels, and maild hasn't told Gmail yet."
+    },
+    "outbox": {
+      "type": "boolean",
+      "description": "Made by an app, to send: maild sends it, and it becomes Gmail's copy."
+    },
+    "replyTo": {
+      "x-kind": "link",
+      "description": "For an outbox email, the email it answers."
+    },
+    "sendError": {
+      "type": "string",
+      "description": "Why Gmail wouldn't send this outbox email; clear it to try again."
+    },
+    "sendStarted": {
+      "type": "boolean",
+      "description": "maild has begun sending this outbox email (so a send cut short is found, not repeated)."
     }
   },
   "$defs": {
     "address": {
       "type": "object",
-      "required": ["address"],
+      "required": [
+        "address"
+      ],
       "properties": {
-        "name": { "type": "string" },
-        "address": { "type": "string" },
-        "contact": { "x-kind": "link", "description": "The Contact, once matched." }
+        "name": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "contact": {
+          "x-kind": "link",
+          "description": "The Contact, once matched."
+        }
       }
     }
   },
-  "x-indexes": ["date", "threadId", "messageId", "read", "from.address"]
+  "x-indexes": [
+    "date",
+    "threadId",
+    "messageId",
+    "gmailId",
+    "read",
+    "from.address"
+  ]
 }

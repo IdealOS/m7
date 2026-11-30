@@ -64,6 +64,11 @@
 //! osctl [--socket PATH] backup now DRIVE              back up to it now
 //! osctl [--socket PATH] backup list DRIVE             the backups on it, newest first
 //! osctl [--socket PATH] backup restore DRIVE NAME     restore one (saving the current state as a snapshot)
+//! osctl [--socket PATH] mail status                   the account, and how syncing goes
+//! osctl [--socket PATH] mail sync                     sync now
+//! osctl [--socket PATH] mail login --client FILE [--print yes]   sign in to Gmail in the browser (see mail.rs)
+//! osctl [--socket PATH] mail connect                  sign in with login --print's JSON, from standard input
+//! osctl [--socket PATH] mail disconnect               forget the sign-in (the mail stays)
 //! ```
 //!
 //! Without `--socket`, osctl uses the bus connection session gave it, if it was
@@ -77,6 +82,7 @@ mod audio;
 mod bench;
 mod commands;
 mod import;
+mod mail;
 mod style;
 
 use std::io::Write;
@@ -99,7 +105,8 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] style (get [TARGET] | set TARGET FILE | check FILE | reset TARGET)
        osctl [--socket PATH] audio (status | watch | outputs | play (ID... | --album NAME [--artist NAME]) [--start N] \
 | enqueue (ID... | --album NAME) [--next yes] | pause | resume | toggle | stop | next | previous | clear \
-| jump N | remove N | seek SECS | volume V | shuffle on|off | repeat off|all|one)";
+| jump N | remove N | seek SECS | volume V | shuffle on|off | repeat off|all|one)
+       osctl [--socket PATH] mail (status | sync | login --client FILE [--print yes] | connect | disconnect)";
 
 fn main() {
     let (socket, command) = match parse(std::env::args().skip(1).collect()) {
@@ -109,6 +116,17 @@ fn main() {
             std::process::exit(2);
         }
     };
+    // Signing in to print the result needs no bus (a computer without idealos).
+    if let commands::Command::Mail(m) = &command
+        && m.offline()
+    {
+        let commands::Command::Mail(m) = command else { unreachable!() };
+        if let Err(e) = mail::run_offline(m, &mut std::io::stdout().lock()) {
+            eprintln!("osctl: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
     let result = runtime.block_on(async {
         let bus = match &socket {
@@ -136,7 +154,8 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
     }
     let group = match args.next() {
         Some(g)
-            if ["bus", "db", "app", "perm", "backup", "import", "style", "audio"].contains(&g.as_str()) =>
+            if ["bus", "db", "app", "perm", "backup", "import", "style", "audio", "mail"]
+                .contains(&g.as_str()) =>
         {
             g
         }
@@ -250,6 +269,9 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
     }
     if group == "import" {
         return Ok((socket, Command::Import(import::parse(&sub, &positional, &flags)?)));
+    }
+    if group == "mail" {
+        return Ok((socket, Command::Mail(mail::parse(&sub, &positional, &flags)?)));
     }
     if group == "audio" {
         return Ok((socket, Command::Audio(audio::parse(&sub, &positional, &flags)?)));

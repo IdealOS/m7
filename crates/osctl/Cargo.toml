@@ -13,6 +13,8 @@ serde_json.workspace = true
 tokio.workspace = true
 app-host = { path = "../app-host" }
 libc = "0.2"
+# Signing in to Gmail (mail login).
+ureq.workspace = true
 
 [dev-dependencies]
 busd = { path = "../busd" }

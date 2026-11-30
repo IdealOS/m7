@@ -1,4 +1,5 @@
-//! SHA-256 (FIPS 180-4), for naming blobs by their content.
+//! SHA-256 (FIPS 180-4), for naming blobs by their content (and for PKCE when
+//! `osctl mail login` signs in to Google).
 //!
 //! Small and dependency-free; checked against the NIST test vectors below. Blob
 //! names need a standard hash, not a fast one: a Pi 4 hashes well over 100 MB/s
@@ -62,7 +63,12 @@ impl Sha256 {
     }
 
     /// The digest, in lowercase hex.
-    pub fn hex(mut self) -> String {
+    pub fn hex(self) -> String {
+        self.digest().iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// The digest's 32 bytes.
+    pub fn digest(mut self) -> [u8; 32] {
         let bits = self.len.wrapping_mul(8);
         let mut pad = vec![0x80u8];
         pad.resize(1 + (119 - (self.len % 64) as usize) % 64, 0);
@@ -71,7 +77,11 @@ impl Sha256 {
         self.update(&pad);
         self.len = len;
         debug_assert_eq!(self.buffered, 0);
-        self.state.iter().map(|w| format!("{w:08x}")).collect()
+        let mut out = [0u8; 32];
+        for (i, w) in self.state.iter().enumerate() {
+            out[4 * i..4 * i + 4].copy_from_slice(&w.to_be_bytes());
+        }
+        out
     }
 
     fn block(&mut self, block: &[u8; 64]) {

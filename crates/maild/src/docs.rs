@@ -1,0 +1,87 @@
+//! The documents maild keeps, behind a small trait: db over the bus when it
+//! runs, an in-memory store in tests.
+
+use bus_client::Client;
+use protocol::db::{self, CreateParams, Doc, DocsResult, IdParams, Query, UpdateParams};
+use serde_json::{Map, Value};
+
+pub type Result<T> = std::result::Result<T, String>;
+
+/// Reading and writing documents.
+#[allow(async_fn_in_trait)]
+pub trait Docs {
+    async fn query(&self, q: Query) -> Result<Vec<Doc>>;
+    async fn create(&self, doc_type: &str, data: Map<String, Value>) -> Result<Doc>;
+    /// Apply a JSON merge patch.
+    async fn update(&self, id: &str, patch: Map<String, Value>) -> Result<Doc>;
+    async fn delete(&self, id: &str) -> Result<()>;
+}
+
+/// db, over the bus, as maild (with its own rights).
+pub struct BusDocs {
+    pub bus: Client,
+}
+
+impl BusDocs {
+    async fn ask<T: serde::de::DeserializeOwned>(&self, method: &str, params: Value) -> Result<T> {
+        let v = self.bus.request(db::SERVICE, method, params).await.map_err(|e| format!("db: {e}"))?;
+        serde_json::from_value(v).map_err(|e| format!("db answered {method} oddly: {e}"))
+    }
+}
+
+fn to_value(v: impl serde::Serialize) -> Value {
+    serde_json::to_value(v).expect("params serialize")
+}
+
+impl Docs for BusDocs {
+    async fn query(&self, q: Query) -> Result<Vec<Doc>> {
+        Ok(self.ask::<DocsResult>(db::method::QUERY, to_value(q)).await?.docs)
+    }
+
+    async fn create(&self, doc_type: &str, data: Map<String, Value>) -> Result<Doc> {
+        let p = CreateParams { doc_type: doc_type.into(), data, change_set: None };
+        self.ask(db::method::CREATE, to_value(p)).await
+    }
+
+    async fn update(&self, id: &str, patch: Map<String, Value>) -> Result<Doc> {
+        self.ask(db::method::UPDATE, to_value(UpdateParams { id: id.into(), patch })).await
+    }
+
+    async fn delete(&self, id: &str) -> Result<()> {
+        self.ask::<Value>(db::method::DELETE, to_value(IdParams { id: id.into() })).await.map(|_| ())
+    }
+}
+
+/// A merge patch that turns `old` into `new`: `new`'s fields, and null for the
+/// ones only `old` has. Empty if they're the same, so nothing need be written.
+pub fn replacing(old: &Map<String, Value>, new: &Map<String, Value>) -> Map<String, Value> {
+    let mut patch = Map::new();
+    for (k, v) in new {
+        if old.get(k) != Some(v) {
+            patch.insert(k.clone(), v.clone());
+        }
+    }
+    for k in old.keys() {
+        if !new.contains_key(k) {
+            patch.insert(k.clone(), Value::Null);
+        }
+    }
+    patch
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_replacing_patch_holds_only_what_changed() {
+        let m = |v: Value| v.as_object().unwrap().clone();
+        let old = m(json!({"a": 1, "b": [1, 2], "c": "x"}));
+        assert_eq!(
+            Value::from(replacing(&old, &m(json!({"a": 1, "b": [1, 2, 3]})))),
+            json!({"b": [1, 2, 3], "c": null})
+        );
+        assert!(replacing(&old, &old).is_empty());
+    }
+}

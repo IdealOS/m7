@@ -831,6 +831,26 @@
       ],
       "type": "object"
     },
+    "ConnectParams2": {
+      "description": "Params of `connect`: an OAuth client (a Google Cloud \"Desktop app\" client)\nand a refresh token it was given for the Gmail scopes.",
+      "properties": {
+        "client_id": {
+          "type": "string"
+        },
+        "client_secret": {
+          "type": "string"
+        },
+        "refresh_token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "client_id",
+        "client_secret",
+        "refresh_token"
+      ],
+      "type": "object"
+    },
     "Connection": {
       "description": "One active connection.",
       "properties": {
@@ -1779,6 +1799,77 @@
       ],
       "type": "object"
     },
+    "MailState": {
+      "description": "What maild is doing.",
+      "oneOf": [
+        {
+          "enum": [
+            "syncing"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "signed_out",
+          "description": "No account connected.",
+          "type": "string"
+        },
+        {
+          "const": "idle",
+          "description": "Up to date, waiting for the next look.",
+          "type": "string"
+        },
+        {
+          "const": "error",
+          "description": "The last sync failed; `message` says why. It tries again later.",
+          "type": "string"
+        }
+      ]
+    },
+    "MailStatus": {
+      "description": "Result of `status`, and each part of `watch`.",
+      "properties": {
+        "account": {
+          "description": "The account's address, once connected.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_sync": {
+          "description": "When the last sync finished, in milliseconds since the Unix epoch.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "message": {
+          "description": "What went wrong, in the `error` state.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Progress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A full sync's progress, while one runs."
+        },
+        "state": {
+          "$ref": "#/$defs/MailState"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
     "Memory": {
       "description": "Memory, in bytes.",
       "properties": {
@@ -2702,6 +2793,26 @@
           "type": "string"
         }
       ]
+    },
+    "Progress": {
+      "description": "How far a full sync has got.",
+      "properties": {
+        "done": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "done",
+        "total"
+      ],
+      "type": "object"
     },
     "PromptParams": {
       "description": "Params of `prompt`: app `app` (called `name`) asks for these things, each in\nwords (see `describe`), for `reason`.",
@@ -4593,6 +4704,14 @@
     "IMPORT_SERVICE": {
       "description": "The name importd claims.",
       "value": "import"
+    },
+    "MAIL_POLL_SECS": {
+      "description": "How often maild asks Gmail what changed, in seconds.",
+      "value": 60
+    },
+    "MAIL_SERVICE": {
+      "description": "The name maild claims.",
+      "value": "mail"
     },
     "MAX_BLOB_BYTES": {
       "description": "Largest blob `put_blob` takes.",

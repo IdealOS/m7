@@ -530,6 +530,15 @@ impl Desktop {
         self.layout.run(&mut self.scene);
         self.size_terminals();
         self.size_surfaces();
+        // The focused text widget may have been focused before it was laid out (a
+        // dialog's first field, as the dialog opens), or changed size: put its
+        // caret and scroll right for the size it has now.
+        if let Some(f) = self.focus
+            && matches!(self.kind(f), Some(NodeKind::TextField | NodeKind::TextArea))
+            && self.edits.contains_key(&f)
+        {
+            self.show_caret(f);
+        }
         let ids: Vec<(NodeId, NodeKind)> = self
             .scene
             .ids()
@@ -2070,7 +2079,10 @@ impl Desktop {
             } else {
                 scrolled
             };
-            changes["_scroll_x"] = json!(to.max(0.0));
+            // Never further than the text needs: text that fits scrolls back to its start.
+            let end = shown.chars().count();
+            let (end_x, _, _) = self.layout.caret_at(node, &shown, &font, None, end);
+            changes["_scroll_x"] = json!(to.min(end_x - inner_w).max(0.0));
         }
         self.set(node, changes);
     }
@@ -4079,6 +4091,49 @@ mod tests {
         // Clicking elsewhere takes focus away.
         click(&mut d, (1200.0, 700.0));
         assert_eq!(prop(&d, field, "_focus"), false);
+    }
+
+    #[test]
+    fn a_dialogs_first_field_shows_its_text_from_the_start() {
+        // A hidden dialog's field already holds text. Shown, the dialog focuses the
+        // field before it has been laid out; once it has, its text isn't scrolled
+        // out of sight (it was: scrolled by its whole width, to keep the caret at
+        // the end in view of a field with no width yet).
+        let mut d = desk();
+        let ops = json!([
+            {"op": "create", "id": 2, "type": "dialog", "props": {"w": 300, "hidden": true}},
+            {"op": "create", "id": 3, "type": "hstack", "props": {}},
+            {"op": "create", "id": 7, "type": "text_field", "props": {"value": "Rosa <rosa@example.com>", "grow": 1}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 7, "index": 0}
+        ]);
+        let w = open(&mut d, 7, ops);
+        let show = json!({"window": w, "ops": [{"op": "set", "id": 2, "props": {"hidden": false}}]});
+        d.call(request(9, "commit", show, false));
+        let field = global(&d, w, 7);
+        assert_eq!(prop(&d, field, "_focus"), true, "the dialog focused its field");
+        d.draw_list();
+        assert_eq!(prop(&d, field, "_scroll_x"), json!(0.0));
+
+        // Longer text than fits scrolls to show the caret at its end, and back to
+        // the start when it fits again.
+        let long = "x".repeat(200);
+        let set = |d: &mut Desktop, v: &str| {
+            d.call(request(
+                10,
+                "commit",
+                json!({"window": w, "ops": [{"op": "set", "id": 7, "props": {"value": v}}]}),
+                false,
+            ));
+            d.draw_list();
+        };
+        set(&mut d, &long);
+        d.input(Input::Key { key: Key::End, mods: Mods::default() });
+        assert!(prop(&d, field, "_scroll_x").as_f64().unwrap() > 100.0);
+        set(&mut d, "short");
+        d.input(Input::Key { key: Key::End, mods: Mods::default() });
+        assert_eq!(prop(&d, field, "_scroll_x"), json!(0.0));
     }
 
     #[test]

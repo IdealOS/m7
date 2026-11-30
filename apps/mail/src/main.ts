@@ -1,0 +1,378 @@
+// Mail: the account maild keeps in sync, read from the database.
+//
+// Mailboxes down the left (Gmail's own and the user's labels, with unread
+// counts), the threads of the one chosen in the middle (newest first, live), and
+// the thread opened on the right, each message in full. The app needs only the
+// database: maild syncs whether it's open or not, and says what it's doing in
+// the MailAccount document. Changes are changes to documents: reading,
+// archiving, starring and trashing set a thread's emails' labels (marked
+// pending), and sending makes an outbox email. maild tells Gmail, and sums up
+// the threads again, so the lists follow at once, network or not.
+
+import style from "./style.css";
+import {
+  button,
+  db,
+  each,
+  hstack,
+  icon,
+  label,
+  memo,
+  onCleanup,
+  openWindow,
+  rect,
+  scroll,
+  signal,
+  split,
+  textField,
+  virtualList,
+  vstack,
+  type UiNode,
+} from "@idealos/sdk";
+import { composer } from "./compose.ts";
+import {
+  dateText,
+  emailOf,
+  forwardDraft,
+  fullDate,
+  inMailbox,
+  labelBoxes,
+  MAILBOXES,
+  matches,
+  newDraft,
+  outboxEmail,
+  relabeled,
+  replyDraft,
+  sizeText,
+  statusText,
+  threadOf,
+  unreadIn,
+  who,
+  words,
+  type Draft,
+  type Email,
+  type Mailbox,
+  type Thread,
+} from "./mail.ts";
+
+const BOX_ROW = 30;
+/** A thread's row: three lines (who and when, the subject, the snippet). */
+const THREAD_ROW = 78;
+await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
+  const threadDocs = db.live({ type: "Thread", orderBy: [["date", "desc"]], limit: 10_000 });
+  const labelDocs = db.live({ type: "Label", limit: 500 });
+  const accountDocs = db.live({ type: "MailAccount", limit: 1 });
+  onCleanup(() => {
+    threadDocs.close();
+    labelDocs.close();
+    accountDocs.close();
+  });
+
+  const [boxKey, setBoxKey] = signal("INBOX");
+  const [search, setSearch] = signal("");
+  const [openId, setOpenId] = signal<string | null>(null);
+  const [draft, setDraft] = signal<Draft | null>(null);
+  const [problem, setProblem] = signal("");
+  const [now, setNow] = signal(Date.now());
+  const clock = setInterval(() => setNow(Date.now()), 60_000);
+  onCleanup(() => clearInterval(clock));
+
+  const account = () => accountDocs()[0];
+  const me = () => (typeof account()?.data.address === "string" ? (account()!.data.address as string) : "");
+  const threads = memo(() => threadDocs().map(threadOf));
+  const userBoxes = memo(() => labelBoxes(labelDocs()));
+  const boxes = memo((): Mailbox[] => [...MAILBOXES, ...userBoxes()]);
+  const box = () => boxes().find((b) => b.key === boxKey()) ?? MAILBOXES[0];
+  const shown = memo(() => {
+    const ws = words(search());
+    return threads().filter((t) => inMailbox(t, box()) && matches(t, ws));
+  });
+  const opened = () => threads().find((t) => t.id === openId()) ?? null;
+  const labelName = (id: string) => userBoxes().find((b) => b.key === id)?.name;
+
+  /** Change thread `t`'s labels: each of its emails', marked pending for maild
+   * to tell Gmail. A failure shows above the threads. */
+  const change = (t: Thread, add: string[], remove: string[]) => {
+    setProblem("");
+    db.query({ type: "Email", where: { threadId: t.threadId }, limit: 500 })
+      .then((docs) =>
+        Promise.all(
+          docs.flatMap((d) => {
+            const patch = relabeled(emailOf(d).labels, add, remove);
+            return patch && !emailOf(d).outbox ? [db.update(d.id, patch)] : [];
+          }),
+        ),
+      )
+      .catch((e: Error) => setProblem(e.message));
+  };
+  /** Put draft `d` in the outbox. */
+  const send = async (d: Draft): Promise<string> => {
+    const ready = outboxEmail(d, me(), Date.now(), `outbox-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+    if ("problem" in ready) return ready.problem;
+    try {
+      await db.put("Email", ready.data);
+      return "";
+    } catch (e) {
+      return `Couldn't keep it to send: ${(e as Error).message}`;
+    }
+  };
+
+  /** Open thread `t`, reading it. */
+  const open = (t: Thread | undefined) => {
+    setOpenId(t?.id ?? null);
+    if (t && t.unread > 0) change(t, [], ["UNREAD"]);
+  };
+  /** After a thread leaves the list (archived, trashed), open the one after it. */
+  const moveOn = (t: Thread) => {
+    const list = shown();
+    const i = list.findIndex((x) => x.id === t.id);
+    const next = list[i + 1] ?? list[i - 1];
+    open(next && next.id !== t.id ? next : undefined);
+  };
+  const archive = (t: Thread) => {
+    moveOn(t);
+    change(t, [], ["INBOX"]);
+  };
+  const trash = (t: Thread) => {
+    moveOn(t);
+    change(t, ["TRASH"], ["INBOX"]);
+  };
+  const toggleStar = (t: Thread) => (t.labels.includes("STARRED") ? change(t, [], ["STARRED"]) : change(t, ["STARRED"], []));
+  const toggleRead = (t: Thread) => (t.unread > 0 ? change(t, [], ["UNREAD"]) : change(t, ["UNREAD"], []));
+
+  // --- The mailboxes -----------------------------------------------------------
+
+  const boxRow = (i: number) => {
+    const b = () => boxes()[i];
+    const count = () => {
+      const m = b();
+      return m && m.counted ? unreadIn(threads(), m) : 0;
+    };
+    return hstack(
+      { gap: 10, align: "center", padding: [0, 8], hidden: () => b() === undefined },
+      icon({ name: () => b()?.icon ?? "tag", color: "$muted" }),
+      label({ text: () => b()?.name ?? "", truncate: true, grow: 1, weight: () => (count() > 0 ? "bold" : "normal") }),
+      label({ text: () => (count() > 0 ? String(count()) : ""), size: 12, color: "$muted" }),
+    );
+  };
+  const sidebar = vstack(
+    { gap: 8, padding: 10 },
+    button({ icon: "square-pen", label: "Compose", class: "primary", onClick: () => setDraft(newDraft()) }),
+    virtualList(
+      {
+        count: () => boxes().length,
+        rowHeight: BOX_ROW,
+        grow: 1,
+        selectable: "single",
+        selected: () => {
+          const i = boxes().findIndex((b) => b.key === boxKey());
+          return i >= 0 ? [i] : [];
+        },
+        onSelectionChange: (rows) => {
+          const b = boxes()[rows[0]];
+          if (b && b.key !== boxKey()) {
+            setBoxKey(b.key);
+            setOpenId(null);
+          }
+        },
+      },
+      boxRow,
+    ),
+    label({ text: () => me(), size: 12, color: "$muted", truncate: true, hidden: () => me() === "" }),
+    label({ text: () => statusText(account(), now()), size: 12, color: "$muted" }),
+  );
+
+  // --- The threads ---------------------------------------------------------------
+
+  const threadRow = (i: number) => {
+    const t = () => shown()[i];
+    const unread = () => (t()?.unread ?? 0) > 0;
+    const weight = () => (unread() ? "bold" : "normal");
+    return hstack(
+      { gap: 8, padding: [6, 12], hidden: () => t() === undefined },
+      vstack({ w: 8, padding: [7, 0, 0, 0] }, rect({ w: 8, h: 8, radius: 4, color: "$accent", hidden: () => !unread() })),
+      vstack(
+        { gap: 2, grow: 1 },
+        hstack(
+          { gap: 8, align: "center" },
+          label({
+            text: () => {
+              const x = t();
+              return x ? who(x, me()) + (x.count > 1 ? `  ${x.count}` : "") : "";
+            },
+            weight,
+            truncate: true,
+            grow: 1,
+          }),
+          icon({ name: "paperclip", color: "$muted", hidden: () => !t()?.attachments }),
+          icon({ name: "star", color: "$star", hidden: () => !t()?.labels.includes("STARRED") }),
+          label({ text: () => (t() ? dateText(t()!.date, now()) : ""), size: 12, color: "$muted" }),
+        ),
+        label({ text: () => t()?.subject || "(no subject)", weight, truncate: true }),
+        label({ text: () => t()?.snippet ?? "", size: 12, color: "$muted", truncate: true }),
+      ),
+    );
+  };
+  const emptiness = () => {
+    if (!threadDocs.ready()) return "";
+    if (threads().length === 0) return account() ? "No mail yet." : "No mail account is connected.";
+    if (shown().length === 0) return search().trim() ? "No threads match." : `Nothing in ${box().name}.`;
+    return "";
+  };
+  const THREAD_MENU = ["Archive", "Mark as read", "Mark as unread", "Star", "Unstar", "Move to Trash"];
+  const middle = vstack(
+    { grow: 1 },
+    hstack(
+      { gap: 8, padding: 10, align: "center" },
+      label({ text: () => box().name, size: 20, weight: "bold", grow: 1 }),
+    ),
+    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", value: search, onChange: setSearch, grow: 1 })),
+    label({ text: problem, class: "err", hidden: () => problem() === "" }),
+    label({ text: emptiness, color: "$muted", hidden: () => emptiness() === "" }),
+    virtualList(
+      {
+        count: () => shown().length,
+        rowHeight: THREAD_ROW,
+        grow: 1,
+        selectable: "single",
+        selected: () => {
+          const i = shown().findIndex((t) => t.id === openId());
+          return i >= 0 ? [i] : [];
+        },
+        onSelectionChange: (rows) => {
+          const t = shown()[rows[0]];
+          if (t && t.id !== openId()) open(t);
+        },
+        contextMenu: THREAD_MENU,
+        onContextMenu: (item) => {
+          const t = opened();
+          if (!t) return;
+          if (item === "Archive") archive(t);
+          else if (item === "Mark as read") change(t, [], ["UNREAD"]);
+          else if (item === "Mark as unread") change(t, ["UNREAD"], []);
+          else if (item === "Star") change(t, ["STARRED"], []);
+          else if (item === "Unstar") change(t, [], ["STARRED"]);
+          else if (item === "Move to Trash") trash(t);
+        },
+      },
+      threadRow,
+    ),
+  );
+
+  // --- The open thread ---------------------------------------------------------------
+
+  const message = (e: () => Email | undefined, last: () => boolean) => {
+    const to = () => {
+      const x = e();
+      if (!x) return "";
+      const names = [...x.to, ...x.cc].map((a) => (a.address === me() ? "me" : (a.name ?? a.address)));
+      return names.length ? `to ${names.join(", ")}` : "";
+    };
+    return vstack(
+      { gap: 6, padding: 14, class: "message" },
+      hstack(
+        { gap: 8, align: "center" },
+        label({ text: () => e()?.from.name ?? e()?.from.address ?? "", weight: "bold" }),
+        label({ text: () => (e()?.from.name ? `<${e()!.from.address}>` : ""), size: 12, color: "$muted", grow: 1, truncate: true }),
+        label({ text: () => (e() ? fullDate(e()!.date) : ""), size: 12, color: "$muted" }),
+      ),
+      label({ text: to, size: 12, color: "$muted", hidden: () => to() === "" }),
+      label({ text: () => e()?.text || "(no text)" }),
+      label({ text: "This message was too long to keep in full.", size: 12, color: "$muted", hidden: () => !e()?.truncated }),
+      hstack(
+        { gap: 8, align: "center", hidden: () => !e()?.outbox },
+        label({
+          text: () => (e()?.sendError ? `Not sent: ${e()!.sendError}` : "Sending…"),
+          size: 12,
+          class: () => (e()?.sendError ? "err" : ""),
+          color: "$muted",
+          grow: 1,
+        }),
+        button({ label: "Try again", hidden: () => !e()?.sendError, onClick: () => e() && void db.update(e()!.id, { sendError: null }) }),
+        button({ label: "Discard", hidden: () => !e()?.sendError, onClick: () => e() && void db.remove(e()!.id) }),
+      ),
+      each(
+        () => e()?.attachments ?? [],
+        (a) => a.name + a.size,
+        (a) =>
+          hstack(
+            { gap: 6, align: "center" },
+            icon({ name: "paperclip", color: "$muted" }),
+            label({ text: () => `${a().name}  ${sizeText(a().size)}`, size: 12, color: "$muted" }),
+          ),
+        { gap: 4 },
+      ),
+      hstack(
+        { gap: 6, hidden: () => !last() || e()?.outbox === true },
+        button({ icon: "reply", label: "Reply", onClick: () => e() && setDraft(replyDraft(e()!, me(), false)) }),
+        button({ icon: "reply-all", label: "Reply all", onClick: () => e() && setDraft(replyDraft(e()!, me(), true)) }),
+        button({ icon: "forward", label: "Forward", onClick: () => e() && setDraft(forwardDraft(e()!)) }),
+      ),
+    );
+  };
+
+  const reader = (t: Thread): UiNode => {
+    const emailDocs = db.live({ type: "Email", where: { threadId: t.threadId }, orderBy: [["date", "asc"]], limit: 500 });
+    onCleanup(() => emailDocs.close());
+    const emails = memo(() => emailDocs().map(emailOf));
+    const current = () => opened() ?? t;
+    const chips = () =>
+      current()
+        .labels.map(labelName)
+        .filter((n): n is string => n !== undefined);
+    const inInbox = () => current().labels.includes("INBOX");
+    return vstack(
+      { grow: 1 },
+      hstack(
+        { gap: 6, padding: 10, align: "center" },
+        button({
+          icon: () => (inInbox() ? "archive" : "archive-restore"),
+          label: () => (inInbox() ? "Archive" : "Move to Inbox"),
+          onClick: () => (inInbox() ? archive(current()) : change(current(), ["INBOX"], ["TRASH", "SPAM"])),
+        }),
+        button({ icon: "trash-2", label: "Trash", onClick: () => trash(current()) }),
+        button({
+          icon: () => (current().unread > 0 ? "mail-open" : "mail"),
+          label: () => (current().unread > 0 ? "Mark read" : "Mark unread"),
+          onClick: () => toggleRead(current()),
+        }),
+        button({
+          icon: "star",
+          label: () => (current().labels.includes("STARRED") ? "Unstar" : "Star"),
+          onClick: () => toggleStar(current()),
+        }),
+      ),
+      scroll(
+        { grow: 1, gap: 10, padding: [0, 14, 14, 14] },
+        label({ text: () => current().subject || "(no subject)", size: 20, weight: "bold" }),
+        label({ text: () => chips().join("  ·  "), size: 12, color: "$muted", hidden: () => chips().length === 0 }),
+        each(
+          () => emails().map((e) => e.id),
+          (id) => id,
+          (id) =>
+            message(
+              () => emails().find((e) => e.id === id()),
+              () => emails()[emails().length - 1]?.id === id(),
+            ),
+          { gap: 10 },
+        ),
+      ),
+    );
+  };
+
+  const right = vstack(
+    { grow: 1 },
+    vstack({ padding: 20, hidden: () => opened() !== null }, label({ text: "No thread open.", color: "$muted" })),
+    each(
+      () => (opened() ? [opened()!.id] : []),
+      (id) => id,
+      () => reader(opened()!),
+    ),
+  );
+
+  return vstack(
+    { grow: 1 },
+    split({ ratio: 0.17, grow: 1 }, sidebar, split({ ratio: 0.42, grow: 1 }, middle, right)),
+    composer({ draft, setDraft, send }),
+  );
+});

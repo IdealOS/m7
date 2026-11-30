@@ -29,4 +29,5 @@ netd = { path = "../netd" }
 importd = { path = "../importd" }
 drives = { path = "../drives" }
 ptyd = { path = "../ptyd" }
+maild = { path = "../maild" }
 rusqlite.workspace = true

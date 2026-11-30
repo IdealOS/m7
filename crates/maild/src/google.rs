@@ -1,0 +1,386 @@
+//! Gmail itself, over HTTPS: the REST API at `gmail.googleapis.com`, with an
+//! access token got from the account's refresh token (and got again when it
+//! expires or Gmail says it's no good).
+//!
+//! TLS is rustls with Mozilla's root certificates built in (webpki-roots), so
+//! nothing depends on the device's certificate store. The device's clock must be
+//! right for certificates to check (session runs ntpd).
+
+use std::io::Read;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use protocol::mail::ConnectParams;
+use serde_json::{Value, json};
+
+use crate::gmail::{self, Brief, Error, Gmail, HistoryPage, Label, ListPage, Profile, Result};
+use crate::message::base64;
+
+pub const API: &str = "https://gmail.googleapis.com/gmail/v1/users/me";
+pub const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
+/// The scope maild asks for: read, label, archive, trash and send (not delete
+/// for good).
+pub const SCOPE: &str = "https://www.googleapis.com/auth/gmail.modify";
+
+/// The most of one answer read: a message with its parts, or a page of history.
+const MAX_BODY: u64 = 32 * 1024 * 1024;
+
+struct Token {
+    value: String,
+    until: Instant,
+}
+
+/// One account, over HTTPS.
+pub struct Google {
+    agent: ureq::Agent,
+    tokens: ConnectParams,
+    api: String,
+    token_url: String,
+    token: Mutex<Option<Token>>,
+}
+
+/// `text` for a URL's query: everything but letters, digits and `-._~` as `%XX`.
+fn enc(text: &str) -> String {
+    text.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// What an answer's JSON says went wrong: Google's `error.message`, or for the
+/// token endpoint `error_description` or `error`.
+fn why(body: &str) -> String {
+    let v: Value = serde_json::from_str(body).unwrap_or(Value::Null);
+    let said = v
+        .pointer("/error/message")
+        .or_else(|| v.get("error_description"))
+        .or_else(|| v.get("error"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let said: String = said.chars().take(300).collect();
+    if said.is_empty() { "no reason given".into() } else { said }
+}
+
+impl Google {
+    pub fn new(tokens: ConnectParams) -> Google {
+        Google::with_endpoints(tokens, API, TOKEN_URL)
+    }
+
+    /// Talk to `api` and `token_url` instead of Google's (tests).
+    pub fn with_endpoints(tokens: ConnectParams, api: &str, token_url: &str) -> Google {
+        let agent = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(60)))
+            .http_status_as_error(false)
+            .user_agent("idealos-maild")
+            .build()
+            .into();
+        Google { agent, tokens, api: api.into(), token_url: token_url.into(), token: Mutex::new(None) }
+    }
+
+    fn read(resp: &mut ureq::http::Response<ureq::Body>) -> Result<String> {
+        let mut text = String::new();
+        resp.body_mut()
+            .as_reader()
+            .take(MAX_BODY)
+            .read_to_string(&mut text)
+            .map_err(|e| Error::Unreachable(format!("reading Google's answer: {e}")))?;
+        Ok(text)
+    }
+
+    /// An access token: the one held while it's good, or a new one.
+    fn access_token(&self, fresh: bool) -> Result<String> {
+        let mut held = self.token.lock().unwrap();
+        if !fresh && let Some(t) = held.as_ref().filter(|t| t.until > Instant::now()) {
+            return Ok(t.value.clone());
+        }
+        let form = [
+            ("client_id", self.tokens.client_id.as_str()),
+            ("client_secret", self.tokens.client_secret.as_str()),
+            ("refresh_token", self.tokens.refresh_token.as_str()),
+            ("grant_type", "refresh_token"),
+        ];
+        let mut resp = self
+            .agent
+            .post(&self.token_url)
+            .send_form(form)
+            .map_err(|e| Error::Unreachable(e.to_string()))?;
+        let status = resp.status().as_u16();
+        let body = Google::read(&mut resp)?;
+        if status != 200 {
+            let e = format!("signing in again failed ({status}): {}", why(&body));
+            return Err(if status >= 500 { Error::Unreachable(e) } else { Error::Rejected(e) });
+        }
+        let v: Value =
+            serde_json::from_str(&body).map_err(|_| Error::Rejected("an odd token answer".into()))?;
+        let value =
+            v.get("access_token").and_then(Value::as_str).ok_or(Error::Rejected("no access token".into()))?;
+        let secs = v.get("expires_in").and_then(Value::as_u64).unwrap_or(3600);
+        // A minute early, so a request doesn't start with a token about to lapse.
+        let until = Instant::now() + Duration::from_secs(secs.saturating_sub(60));
+        *held = Some(Token { value: value.into(), until });
+        Ok(value.into())
+    }
+
+    /// Call `path` (GET, or POST with `body`): the answer's JSON, or null for none.
+    /// A 401 gets a new access token and one more try.
+    fn call(&self, path: &str, body: Option<&Value>) -> std::result::Result<Value, (u16, Error)> {
+        let url = format!("{}{path}", self.api);
+        for attempt in 0..2 {
+            let token = self.access_token(attempt > 0).map_err(|e| (0, e))?;
+            let auth = format!("Bearer {token}");
+            let sent = match body {
+                None => self.agent.get(&url).header("Authorization", &auth).call(),
+                Some(b) => self
+                    .agent
+                    .post(&url)
+                    .header("Authorization", &auth)
+                    .header("Content-Type", "application/json")
+                    .send(b.to_string()),
+            };
+            let mut resp = sent.map_err(|e| (0, Error::Unreachable(e.to_string())))?;
+            let status = resp.status().as_u16();
+            let text = Google::read(&mut resp).map_err(|e| (0, e))?;
+            match status {
+                200..=299 if text.trim().is_empty() => return Ok(Value::Null),
+                200..=299 => {
+                    return serde_json::from_str(&text)
+                        .map_err(|_| (status, Error::Rejected("an odd answer".into())));
+                }
+                401 if attempt == 0 => continue,
+                404 => return Err((404, Error::NotFound)),
+                429 | 500..=599 => {
+                    return Err((status, Error::Unreachable(format!("Gmail is busy ({status})"))));
+                }
+                _ => return Err((status, Error::Rejected(format!("{status}: {}", why(&text))))),
+            }
+        }
+        unreachable!("the second try returns")
+    }
+
+    fn get(&self, path: &str) -> Result<Value> {
+        self.call(path, None).map_err(|(_, e)| e)
+    }
+
+    fn post(&self, path: &str, body: Value) -> Result<Value> {
+        self.call(path, Some(&body)).map_err(|(_, e)| e)
+    }
+}
+
+impl Gmail for Google {
+    fn profile(&self) -> Result<Profile> {
+        gmail::profile_from(&self.get("/profile")?)
+    }
+
+    fn labels(&self) -> Result<Vec<Label>> {
+        gmail::labels_from(&self.get("/labels")?)
+    }
+
+    fn list(&self, page: Option<&str>, max: u32, query: Option<&str>) -> Result<ListPage> {
+        let mut path = format!("/messages?maxResults={}", max.clamp(1, 500));
+        if let Some(p) = page {
+            path.push_str(&format!("&pageToken={}", enc(p)));
+        }
+        if let Some(q) = query {
+            path.push_str(&format!("&q={}", enc(q)));
+        }
+        gmail::list_from(&self.get(&path)?)
+    }
+
+    fn message(&self, id: &str, full: bool) -> Result<Value> {
+        self.get(&format!("/messages/{}?format={}", enc(id), if full { "full" } else { "minimal" }))
+    }
+
+    fn history(&self, start: &str, page: Option<&str>) -> Result<HistoryPage> {
+        let mut path = format!(
+            "/history?startHistoryId={}&historyTypes=messageAdded&historyTypes=messageDeleted\
+             &historyTypes=labelAdded&historyTypes=labelRemoved&maxResults=500",
+            enc(start)
+        );
+        if let Some(p) = page {
+            path.push_str(&format!("&pageToken={}", enc(p)));
+        }
+        match self.call(&path, None) {
+            Ok(v) => gmail::history_from(&v),
+            // Gmail's answer to a history id it no longer has.
+            Err((404, _)) => Err(Error::HistoryExpired),
+            Err((_, e)) => Err(e),
+        }
+    }
+
+    fn modify(&self, ids: &[String], add: &[String], remove: &[String]) -> Result<()> {
+        self.post("/messages/batchModify", json!({"ids": ids, "addLabelIds": add, "removeLabelIds": remove}))
+            .map(|_| ())
+    }
+
+    fn trash(&self, id: &str) -> Result<Brief> {
+        let m = self.post(&format!("/messages/{}/trash", enc(id)), json!({}))?;
+        gmail::brief_from(&m).ok_or(Error::Rejected("an odd answer to trash".into()))
+    }
+
+    fn untrash(&self, id: &str) -> Result<Brief> {
+        let m = self.post(&format!("/messages/{}/untrash", enc(id)), json!({}))?;
+        gmail::brief_from(&m).ok_or(Error::Rejected("an odd answer to untrash".into()))
+    }
+
+    fn send(&self, raw: &[u8], thread: Option<&str>) -> Result<Brief> {
+        let mut body = json!({"raw": base64(raw, true)});
+        if let Some(t) = thread {
+            body["threadId"] = t.into();
+        }
+        let m = self.post("/messages/send", body)?;
+        gmail::brief_from(&m).ok_or(Error::Rejected("an odd answer to send".into()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+
+    /// A request as the pretend Google saw it.
+    #[derive(Debug, Clone)]
+    struct Seen {
+        line: String,
+        auth: Option<String>,
+        body: String,
+    }
+
+    /// A pretend Google on a local port, answering requests in order with
+    /// `answers` (status and body), and keeping what it was sent.
+    fn google(answers: Vec<(u16, &'static str)>) -> (String, Arc<Mutex<Vec<Seen>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
+        std::thread::spawn(move || {
+            for (status, body) in answers {
+                let Ok((stream, _)) = listener.accept() else { return };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                let (mut auth, mut length) = (None, 0);
+                loop {
+                    let mut h = String::new();
+                    reader.read_line(&mut h).unwrap();
+                    let h = h.trim_end();
+                    if h.is_empty() {
+                        break;
+                    }
+                    let (name, value) = h.split_once(": ").unwrap_or((h, ""));
+                    if name.eq_ignore_ascii_case("authorization") {
+                        auth = Some(value.to_owned());
+                    }
+                    if name.eq_ignore_ascii_case("content-length") {
+                        length = value.parse().unwrap();
+                    }
+                }
+                let mut buf = vec![0; length];
+                reader.read_exact(&mut buf).unwrap();
+                log.lock().unwrap().push(Seen {
+                    line: line.trim_end().to_owned(),
+                    auth,
+                    body: String::from_utf8_lossy(&buf).into_owned(),
+                });
+                let mut out = stream;
+                write!(
+                    out,
+                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        (base, seen)
+    }
+
+    fn tokens() -> ConnectParams {
+        ConnectParams {
+            client_id: "cid".into(),
+            client_secret: "secret".into(),
+            refresh_token: "refresh me".into(),
+        }
+    }
+
+    const TOKEN: &str = r#"{"access_token": "at1", "expires_in": 3599, "token_type": "Bearer"}"#;
+
+    #[test]
+    fn a_token_is_got_once_and_sent_with_each_request() {
+        let (base, seen) = google(vec![
+            (200, TOKEN),
+            (200, r#"{"emailAddress": "you@example.com", "historyId": "77"}"#),
+            (200, r#"{"messages": [{"id": "a", "threadId": "t"}]}"#),
+        ]);
+        let g = Google::with_endpoints(tokens(), &format!("{base}/gmail"), &format!("{base}/token"));
+        assert_eq!(g.profile().unwrap().history_id, "77");
+        assert_eq!(g.list(Some("p/2+"), 50, None).unwrap().ids, ["a"]);
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(seen[0].line, "POST /token HTTP/1.1");
+        assert!(
+            seen[0].body.contains("refresh_token=refresh+me")
+                && seen[0].body.contains("grant_type=refresh_token"),
+            "{}",
+            seen[0].body
+        );
+        assert_eq!(seen[1].line, "GET /gmail/profile HTTP/1.1");
+        assert_eq!(seen[1].auth.as_deref(), Some("Bearer at1"));
+        assert_eq!(
+            seen[2].line, "GET /gmail/messages?maxResults=50&pageToken=p%2F2%2B HTTP/1.1",
+            "query values encoded"
+        );
+    }
+
+    #[test]
+    fn a_refused_token_is_renewed_once_and_old_history_means_sync_in_full() {
+        let (base, seen) = google(vec![
+            (200, TOKEN),
+            (401, r#"{"error": {"code": 401, "message": "Invalid Credentials"}}"#),
+            (200, r#"{"access_token": "at2", "expires_in": 3599}"#),
+            (404, r#"{"error": {"code": 404, "message": "Requested entity was not found."}}"#),
+            (403, r#"{"error": {"code": 403, "message": "Insufficient Permission"}}"#),
+        ]);
+        let g = Google::with_endpoints(tokens(), &format!("{base}/gmail"), &format!("{base}/token"));
+        assert_eq!(g.history("12", None), Err(Error::HistoryExpired));
+        assert_eq!(
+            seen.lock().unwrap()[3].auth.as_deref(),
+            Some("Bearer at2"),
+            "tried again with a new token"
+        );
+        assert_eq!(g.labels(), Err(Error::Rejected("403: Insufficient Permission".into())));
+    }
+
+    #[test]
+    fn a_revoked_sign_in_says_so_and_no_answer_is_unreachable() {
+        let (base, _) = google(vec![(
+            400,
+            r#"{"error": "invalid_grant", "error_description": "Token has been expired or revoked."}"#,
+        )]);
+        let g = Google::with_endpoints(tokens(), &format!("{base}/gmail"), &format!("{base}/token"));
+        assert_eq!(
+            g.profile(),
+            Err(Error::Rejected("signing in again failed (400): Token has been expired or revoked.".into()))
+        );
+        let nowhere =
+            Google::with_endpoints(tokens(), "http://127.0.0.1:9/gmail", "http://127.0.0.1:9/token");
+        assert!(matches!(nowhere.profile(), Err(Error::Unreachable(_))));
+    }
+
+    #[test]
+    fn sending_posts_the_raw_message_in_its_thread() {
+        let (base, seen) =
+            google(vec![(200, TOKEN), (200, r#"{"id": "s1", "threadId": "t9", "labelIds": ["SENT"]}"#)]);
+        let g = Google::with_endpoints(tokens(), &format!("{base}/gmail"), &format!("{base}/token"));
+        let brief = g.send(b"Subject: Hi\r\n\r\nHello", Some("t9")).unwrap();
+        assert_eq!((brief.id.as_str(), brief.labels.as_slice()), ("s1", &["SENT".to_string()][..]));
+        let sent: Value = serde_json::from_str(&seen.lock().unwrap()[1].body).unwrap();
+        assert_eq!(sent["threadId"], "t9");
+        assert_eq!(
+            crate::message::unbase64(sent["raw"].as_str().unwrap()).unwrap(),
+            b"Subject: Hi\r\n\r\nHello"
+        );
+    }
+}

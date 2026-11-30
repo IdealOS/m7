@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/Thread",
+  "title": "Thread",
+  "description": "A conversation: the emails with one threadId, summed up for lists of mail. maild keeps it in step with its emails.",
+  "type": "object",
+  "required": [
+    "threadId",
+    "date"
+  ],
+  "properties": {
+    "threadId": {
+      "type": "string",
+      "description": "The emails' threadId."
+    },
+    "subject": {
+      "type": "string",
+      "description": "The first email's subject."
+    },
+    "snippet": {
+      "type": "string",
+      "description": "The start of the newest email."
+    },
+    "from": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/address"
+      },
+      "description": "Who wrote in it, oldest first, each once."
+    },
+    "date": {
+      "type": "integer",
+      "description": "The newest email's date, in milliseconds since the Unix epoch."
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many emails."
+    },
+    "unread": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "How many are unread."
+    },
+    "labels": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Every label any of its emails has."
+    },
+    "attachments": {
+      "type": "boolean",
+      "description": "Some email in it has attachments."
+    }
+  },
+  "$defs": {
+    "address": {
+      "type": "object",
+      "required": [
+        "address"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "address": {
+          "type": "string"
+        },
+        "contact": {
+          "x-kind": "link",
+          "description": "The Contact, once matched."
+        }
+      }
+    }
+  },
+  "x-indexes": [
+    "date",
+    "threadId",
+    "unread"
+  ]
+}

@@ -45,6 +45,12 @@ export const GRANTS_TOPIC = "perm.grants";
 /** The name importd claims. */
 export const IMPORT_SERVICE = "import";
 
+/** How often maild asks Gmail what changed, in seconds. */
+export const MAIL_POLL_SECS = 60;
+
+/** The name maild claims. */
+export const MAIL_SERVICE = "mail";
+
 /** Largest blob `put_blob` takes. */
 export const MAX_BLOB_BYTES = 4294967296;
 
@@ -403,6 +409,12 @@ export type CompactResult = {
  */
 export type ConnectParams = { ssid: string; password?: string | null };
 
+/**
+ * Params of `connect`: an OAuth client (a Google Cloud "Desktop app" client)
+ * and a refresh token it was given for the Gmail scopes.
+ */
+export type ConnectParams2 = { client_id: string; client_secret: string; refresh_token: string };
+
 /** One active connection. */
 export type Connection = {
   /** Its name: the Wi-Fi network's, or the wired profile's. */
@@ -721,6 +733,29 @@ export type Load =
 
 /** Params of `login`: keep `password` for `user` on computer `host`. */
 export type LoginParams = { host: string; user: string; password: string };
+
+/** What maild is doing. */
+export type MailState =
+  | "syncing"
+  /** No account connected. */
+  | "signed_out"
+  /** Up to date, waiting for the next look. */
+  | "idle"
+  /** The last sync failed; `message` says why. It tries again later. */
+  | "error";
+
+/** Result of `status`, and each part of `watch`. */
+export type MailStatus = {
+  state: MailState;
+  /** The account's address, once connected. */
+  account?: string | null;
+  /** When the last sync finished, in milliseconds since the Unix epoch. */
+  last_sync?: number | null;
+  /** What went wrong, in the `error` state. */
+  message?: string | null;
+  /** A full sync's progress, while one runs. */
+  progress?: Progress | null;
+};
 
 /** Memory, in bytes. */
 export type Memory = {
@@ -1048,6 +1083,9 @@ export type ProcessSort =
   | "cpu"
   /** Largest resident memory first. */
   | "memory";
+
+/** How far a full sync has got. */
+export type Progress = { done: number; total: number };
 
 /**
  * Params of `prompt`: app `app` (called `name`) asks for these things, each in

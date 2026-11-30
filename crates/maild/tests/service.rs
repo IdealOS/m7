@@ -1,0 +1,109 @@
+//! maild on a real broker and db, with the pretend account: it syncs at once,
+//! and when an app changes mail by changing documents (as the Mail app does,
+//! needing only the database), maild notices and tells Gmail.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use busd::testing::TestBus;
+use protocol::db::{Doc, DocsResult};
+use protocol::mail::{MailState, MailStatus};
+use serde_json::{Value, json};
+
+/// Ask again until `check` holds (maild works in the background), for 10 s at most.
+async fn eventually<F: AsyncFn() -> bool>(what: &str, check: F) {
+    for _ in 0..200 {
+        if check().await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("never: {what}");
+}
+
+#[tokio::test]
+async fn maild_follows_the_documents_apps_change() {
+    let dir = std::env::temp_dir().join(format!("maild-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let bus = TestBus::start(&dir.join("bus.sock"), Box::new(busd::AllowAll)).await;
+
+    let db_conn = bus.system().await;
+    db_conn.claim("db").await.unwrap();
+    let db_path = dir.join("db.sqlite");
+    let store = db::Store::open(&db_path).unwrap();
+    tokio::spawn(dbd::serve(db_conn, store, dbd::Config::beside(&db_path)));
+
+    let fake = Arc::new(maild::fake::Fake::sample());
+    let mail = bus.system().await;
+    mail.claim("mail").await.unwrap();
+    let local = tokio::task::LocalSet::new();
+    let source = maild::Source::Fake(fake.clone());
+    local.spawn_local(async move { maild::serve(mail, source).await });
+
+    local
+        .run_until(async {
+            // Stands in for the Mail app, whose own reads and writes go by the
+            // grants permd (not running here) hands out.
+            let app = bus.system().await;
+            let docs = |q: Value| {
+                let app = &app;
+                async move {
+                    let r: DocsResult = serde_json::from_value(app.request("db", "query", q).await.unwrap()).unwrap();
+                    r.docs
+                }
+            };
+            let threads = |filter: Value| docs(json!({"type": "Thread", "where": filter, "orderBy": [["date", "desc"]]}));
+
+            // The first sync, said in the account's document and on watch.
+            let mut watch = app.request_stream("mail", "watch", Value::Null).await.unwrap();
+            tokio::time::timeout(Duration::from_secs(10), async {
+                while let Some(Ok(part)) = watch.next().await {
+                    if serde_json::from_value::<MailStatus>(part).unwrap().state == MailState::Idle {
+                        return;
+                    }
+                }
+            })
+            .await
+            .expect("synced in time");
+            let account = docs(json!({"type": "MailAccount"})).await.remove(0);
+            assert_eq!(account.data["address"], "you@example.com");
+            assert!(account.data.get("syncing").is_none() && account.data.get("error").is_none());
+            assert_eq!(threads(json!({"labels": {"$contains": "INBOX"}})).await.len(), 8);
+
+            // Archive the newest thread by changing its emails' labels.
+            let first = threads(json!({"labels": {"$contains": "INBOX"}})).await.remove(0);
+            let emails: Vec<Doc> = docs(json!({"type": "Email", "where": {"threadId": first.data["threadId"]}})).await;
+            for e in &emails {
+                let labels: Vec<Value> = e.data["labels"].as_array().unwrap().iter().filter(|l| *l != "INBOX").cloned().collect();
+                let patch = json!({"id": e.id, "patch": {"labels": labels, "pending": true}});
+                app.request("db", "update", patch).await.unwrap();
+            }
+            eventually("the archive reaches Gmail", async || {
+                fake.messages().iter().filter(|m| m.thread_id == first.data["threadId"]).all(|m| !m.labels.contains(&"INBOX".into()))
+            })
+            .await;
+            eventually("the thread leaves the inbox", async || threads(json!({"labels": {"$contains": "INBOX"}})).await.len() == 7).await;
+
+            // Send something new to yourself by making an outbox email.
+            let outbox = json!({"type": "Email", "data": {
+                "outbox": true, "from": {"address": "you@example.com"}, "to": [{"address": "you@example.com"}],
+                "subject": "Note to self", "text": "Milk", "date": 1, "threadId": "outbox-1", "labels": ["SENT"]
+            }});
+            let made: Doc = serde_json::from_value(app.request("db", "create", outbox).await.unwrap()).unwrap();
+            eventually("it's sent and comes back", async || {
+                let d = docs(json!({"type": "Email", "where": {"$id": made.id}})).await;
+                d.first().is_some_and(|d| d.data.get("gmailId").is_some() && d.data.get("outbox").is_none())
+            })
+            .await;
+            let notes = threads(json!({"subject": "Note to self"})).await;
+            assert_eq!(notes[0].data["labels"], json!(["INBOX", "SENT", "UNREAD"]));
+            assert!(fake.messages().iter().any(|m| m.subject == "Note to self"));
+
+            // Its own methods are for tools: no more changing mail through it.
+            let e = app.request("mail", "send", json!({})).await.unwrap_err();
+            assert_eq!(e.code(), "bad_request");
+        })
+        .await;
+    let _ = std::fs::remove_dir_all(&dir);
+}

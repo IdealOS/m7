@@ -29,11 +29,14 @@ const FILES: &[(&str, &str)] = &[
     ("Contact", include_str!("../../../schemas/Contact.json")),
     ("Email", include_str!("../../../schemas/Email.json")),
     ("Image", include_str!("../../../schemas/Image.json")),
+    ("Label", include_str!("../../../schemas/Label.json")),
+    ("MailAccount", include_str!("../../../schemas/MailAccount.json")),
     ("Message", include_str!("../../../schemas/Message.json")),
     ("Playlist", include_str!("../../../schemas/Playlist.json")),
     ("Setting", include_str!("../../../schemas/Setting.json")),
     ("StyleSheet", include_str!("../../../schemas/StyleSheet.json")),
     ("TextDocument", include_str!("../../../schemas/TextDocument.json")),
+    ("Thread", include_str!("../../../schemas/Thread.json")),
     ("Track", include_str!("../../../schemas/Track.json")),
 ];
 
@@ -298,12 +301,14 @@ fn join(at: &str, key: &str) -> String {
 
 /// Make `doc_json`'s expression indexes match the schemas' `x-indexes`: create the
 /// missing ones and drop ones no schema lists any more. Each is on `(type, field)`,
-/// the shape the query compiler's SQL can use.
+/// the shape the query compiler's SQL can use, over every document, so one index
+/// per field serves every schema listing it (`Email` and `Thread` both list
+/// `date`): it's named for the field alone.
 pub fn sync_indexes(conn: &Connection) -> Result<()> {
     let mut wanted = BTreeMap::new();
     for schema in all().values() {
         for field in &schema.indexes {
-            let name = format!("schema_{}_{}", schema.name, field.replace('.', "_"));
+            let name = format!("schema_{}", field.replace('.', "_"));
             wanted.insert(name, json_path(field)?);
         }
     }

@@ -1,0 +1,346 @@
+// What the Mail app works out apart from the UI, so it can be tested: threads and
+// emails read from their documents, which mailbox a thread is in, unread counts,
+// how senders and dates read, the drafts that replying and forwarding start, and
+// the documents that change mail. The app needs only the database: maild syncs
+// whether it's open or not, and tells Gmail what the app changes (see
+// crates/protocol/src/mail.rs).
+
+import type { Doc } from "@idealos/sdk";
+
+/** An email address, with the name shown for it. */
+export interface Address {
+  name?: string;
+  address: string;
+}
+
+/** A `Thread` document, as the app uses it. */
+export interface Thread {
+  id: string;
+  threadId: string;
+  subject: string;
+  snippet: string;
+  from: Address[];
+  date: number;
+  count: number;
+  unread: number;
+  labels: string[];
+  attachments: boolean;
+}
+
+export interface Attachment {
+  name: string;
+  type: string;
+  size: number;
+}
+
+/** An `Email` document, as the app uses it. */
+export interface Email {
+  id: string;
+  threadId: string;
+  from: Address;
+  to: Address[];
+  cc: Address[];
+  date: number;
+  subject: string;
+  text: string;
+  labels: string[];
+  read: boolean;
+  truncated: boolean;
+  attachments: Attachment[];
+  /** Made here and not yet sent. */
+  outbox: boolean;
+  /** Why Gmail wouldn't send it. */
+  sendError: string;
+}
+
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+/** Text on one line: runs of whitespace, line breaks included, as one space. */
+export const oneLine = (s: string): string => s.replace(/\s+/g, " ").trim();
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+function addressOf(v: unknown): Address | null {
+  if (typeof v !== "object" || v === null) return null;
+  const a = v as Record<string, unknown>;
+  const address = str(a.address);
+  if (!address) return null;
+  const name = str(a.name);
+  return name ? { name, address } : { address };
+}
+
+const addresses = (v: unknown): Address[] => (Array.isArray(v) ? v.map(addressOf).filter((a): a is Address => a !== null) : []);
+
+export function threadOf(doc: Doc): Thread {
+  const d = doc.data;
+  return {
+    id: doc.id,
+    threadId: str(d.threadId),
+    subject: str(d.subject),
+    snippet: oneLine(str(d.snippet)),
+    from: addresses(d.from),
+    date: num(d.date),
+    count: num(d.count),
+    unread: num(d.unread),
+    labels: strings(d.labels),
+    attachments: d.attachments === true,
+  };
+}
+
+export function emailOf(doc: Doc): Email {
+  const d = doc.data;
+  const attachments = Array.isArray(d.attachments)
+    ? d.attachments.map((a) => {
+        const r = (typeof a === "object" && a !== null ? a : {}) as Record<string, unknown>;
+        return { name: str(r.name), type: str(r.type), size: num(r.size) };
+      })
+    : [];
+  return {
+    id: doc.id,
+    threadId: str(d.threadId),
+    from: addressOf(d.from) ?? { address: "" },
+    to: addresses(d.to),
+    cc: addresses(d.cc),
+    date: num(d.date),
+    subject: str(d.subject),
+    text: str(d.text),
+    labels: strings(d.labels),
+    read: d.read !== false,
+    truncated: d.truncated === true,
+    attachments,
+    outbox: d.outbox === true,
+    sendError: str(d.sendError),
+  };
+}
+
+/** An email's labels with `add` added and `remove` removed, and the fields of
+ * its document that change with them: what the app writes to change mail,
+ * marked pending so maild tells Gmail. Null if nothing would change. */
+export function relabeled(labels: readonly string[], add: readonly string[], remove: readonly string[]): Record<string, unknown> | null {
+  const next = labels.filter((l) => !remove.includes(l));
+  for (const l of add) if (!next.includes(l)) next.push(l);
+  const same = next.length === labels.length && next.every((l) => labels.includes(l));
+  return same ? null : { labels: next, read: !next.includes("UNREAD"), pending: true };
+}
+
+/** What the status line says, from the account's document (none: no account). */
+export function statusText(account: Doc | undefined, now: number): string {
+  if (!account || account.data.signedOut === true) return "Not signed in. Run osctl mail login on a computer with a browser.";
+  const p = account.data.progress as { done?: unknown; total?: unknown } | undefined;
+  if (account.data.syncing === true) return p ? `Syncing ${num(p.done)} of ${num(p.total)}…` : "Syncing…";
+  if (str(account.data.error)) return `Couldn't sync: ${str(account.data.error)}`;
+  const last = num(account.data.lastSync);
+  return last ? `Up to date · last change ${dateText(last, now)}` : "Up to date";
+}
+
+/** A place mail is shown from: one of Gmail's own, or a label of the user's. */
+export interface Mailbox {
+  key: string;
+  name: string;
+  icon: string;
+  /** The Gmail label a thread needs to be here; none for All Mail. */
+  label?: string;
+  /** Its count of unread threads is shown. */
+  counted: boolean;
+}
+
+export const MAILBOXES: Mailbox[] = [
+  { key: "INBOX", name: "Inbox", icon: "inbox", label: "INBOX", counted: true },
+  { key: "STARRED", name: "Starred", icon: "star", label: "STARRED", counted: false },
+  { key: "SENT", name: "Sent", icon: "send", label: "SENT", counted: false },
+  { key: "ALL", name: "All Mail", icon: "mails", counted: false },
+  { key: "SPAM", name: "Spam", icon: "shield-alert", label: "SPAM", counted: true },
+  { key: "TRASH", name: "Trash", icon: "trash-2", label: "TRASH", counted: false },
+];
+
+/** The user's labels, by name, as mailboxes. */
+export function labelBoxes(labels: Doc[]): Mailbox[] {
+  return labels
+    .filter((l) => l.data.kind === "user" && str(l.data.gmailId) && str(l.data.name))
+    .map((l) => ({ key: str(l.data.gmailId), name: str(l.data.name), icon: "tag", label: str(l.data.gmailId), counted: true }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Whether thread `t` shows in mailbox `m`. Spam and trash show only in their own. */
+export function inMailbox(t: Thread, m: Mailbox): boolean {
+  const binned = t.labels.includes("TRASH") || t.labels.includes("SPAM");
+  if (m.label === "TRASH" || m.label === "SPAM") return t.labels.includes(m.label);
+  if (binned) return false;
+  return m.label === undefined || t.labels.includes(m.label);
+}
+
+/** How many threads in `m` have unread mail. */
+export function unreadIn(threads: readonly Thread[], m: Mailbox): number {
+  return threads.filter((t) => t.unread > 0 && inMailbox(t, m)).length;
+}
+
+/** The words of a search, lowercased. */
+export const words = (search: string): string[] => search.toLowerCase().split(/\s+/).filter(Boolean);
+
+/** Whether every word is in the thread's subject, snippet or senders. */
+export function matches(t: Thread, ws: readonly string[]): boolean {
+  if (ws.length === 0) return true;
+  const hay = [t.subject, t.snippet, ...t.from.flatMap((a) => [a.name ?? "", a.address])].join(" ").toLowerCase();
+  return ws.every((w) => hay.includes(w));
+}
+
+/** A person's short name: their first name, or the address before the @. */
+export function shortName(a: Address): string {
+  const name = (a.name ?? "").trim();
+  if (name) return name.split(/\s+/)[0];
+  return a.address.split("@")[0];
+}
+
+/** Who wrote in a thread, for its row: one sender in full ("The Corner
+ * Bookshop"), several by first name ("Rosa, me"). */
+export function who(t: Thread, me: string): string {
+  const mine = (a: Address) => a.address.toLowerCase() === me.toLowerCase();
+  if (t.from.length === 1) return mine(t.from[0]) ? "me" : t.from[0].name?.trim() || t.from[0].address;
+  const names = t.from.map((a) => (mine(a) ? "me" : shortName(a)));
+  if (names.length === 0) return "(nobody)";
+  return names.length <= 3 ? names.join(", ") : `${names[0]} … ${names.slice(-2).join(", ")}`;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const two = (n: number) => String(n).padStart(2, "0");
+
+/** A date in a list: the time if it's today, the day and month this year, the year too before. */
+export function dateText(ms: number, now: number): string {
+  const d = new Date(ms);
+  const n = new Date(now);
+  if (d.toDateString() === n.toDateString()) return `${two(d.getHours())}:${two(d.getMinutes())}`;
+  if (d.getFullYear() === n.getFullYear()) return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/** A date in full: "Mon 30 Nov 2026, 09:12". */
+export function fullDate(ms: number): string {
+  const d = new Date(ms);
+  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/** A size in bytes, briefly: "2.4 MB". */
+export function sizeText(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** An address as typed in a "To" field: `Rosa Mendes <rosa@example.com>`. */
+export function formatAddress(a: Address): string {
+  return a.name ? `${a.name} <${a.address}>` : a.address;
+}
+
+const ADDRESS = /^[^\s@<>,"]+@[^\s@<>,"]+\.[^\s@<>,"]+$/;
+
+/** Addresses typed into a field, separated by commas or semicolons; what
+ * didn't read as one is in `bad`. */
+export function parseAddresses(text: string): { ok: Address[]; bad: string[] } {
+  const items: string[] = [];
+  let item = "";
+  let quoted = false;
+  let angle = false;
+  for (const c of text) {
+    if (c === '"' && !angle) quoted = !quoted;
+    else if (c === "<" && !quoted) angle = true;
+    else if (c === ">" && !quoted) angle = false;
+    if ((c === "," || c === ";") && !quoted && !angle) {
+      items.push(item);
+      item = "";
+    } else item += c;
+  }
+  items.push(item);
+  const ok: Address[] = [];
+  const bad: string[] = [];
+  for (const raw of items.map((i) => i.trim()).filter(Boolean)) {
+    const m = /^(.*)<([^<>]*)>$/.exec(raw);
+    const address = (m ? m[2] : raw).trim();
+    const name = m ? m[1].trim().replace(/^"(.*)"$/, "$1").trim() : "";
+    if (ADDRESS.test(address)) ok.push(name ? { name, address } : { address });
+    else bad.push(raw);
+  }
+  return { ok, bad };
+}
+
+/** A message being written. */
+export interface Draft {
+  title: string;
+  to: string;
+  cc: string;
+  subject: string;
+  text: string;
+  /** The email it answers, so it goes in that thread. */
+  replyTo?: string;
+  /** That email's thread. */
+  threadId?: string;
+}
+
+export const newDraft = (): Draft => ({ title: "New message", to: "", cc: "", subject: "", text: "" });
+
+const prefixed = (prefix: string, subject: string) =>
+  subject.toLowerCase().startsWith(prefix.toLowerCase()) ? subject : `${prefix} ${subject}`;
+
+const quoted = (text: string) =>
+  text
+    .split("\n")
+    .map((l) => (l ? `> ${l}` : ">"))
+    .join("\n");
+
+const sameAddress = (a: Address, b: string) => a.address.toLowerCase() === b.toLowerCase();
+
+/** A reply to `e` from `me`: to its sender (or, for mail `me` sent, its
+ * recipients), and with `all` everyone else it went to as well. */
+export function replyDraft(e: Email, me: string, all: boolean): Draft {
+  const mine = sameAddress(e.from, me);
+  const others = e.to.filter((a) => !sameAddress(a, me));
+  const to = mine ? (others.length > 0 ? others : e.to) : [e.from];
+  const cc = all ? [...(mine ? [] : e.to), ...e.cc].filter((a) => !sameAddress(a, me) && !to.some((t) => sameAddress(t, a.address))) : [];
+  const said = `On ${fullDate(e.date)}, ${e.from.name ?? e.from.address} wrote:`;
+  return {
+    title: all ? "Reply all" : "Reply",
+    to: to.map(formatAddress).join(", "),
+    cc: cc.map(formatAddress).join(", "),
+    subject: prefixed("Re:", e.subject),
+    text: `\n\n${said}\n${quoted(e.text)}`,
+    replyTo: e.id,
+    threadId: e.threadId,
+  };
+}
+
+/** `e` forwarded: its headers and text below a line, to someone new. */
+export function forwardDraft(e: Email): Draft {
+  const head = [
+    "---------- Forwarded message ----------",
+    `From: ${formatAddress(e.from)}`,
+    `Date: ${fullDate(e.date)}`,
+    `Subject: ${e.subject}`,
+    `To: ${e.to.map(formatAddress).join(", ")}`,
+  ];
+  return { title: "Forward", to: "", cc: "", subject: prefixed("Fwd:", e.subject), text: `\n\n${head.join("\n")}\n\n${e.text}` };
+}
+
+/** The outbox `Email` that sends draft `d` from `me` at `now`, or what's wrong
+ * with it. A reply goes in its thread; something new in a thread of its own
+ * until Gmail gives it one (`thread` names it). */
+export function outboxEmail(d: Draft, me: string, now: number, thread: string): { data: Record<string, unknown> } | { problem: string } {
+  const to = parseAddresses(d.to);
+  const cc = parseAddresses(d.cc);
+  const bad = [...to.bad, ...cc.bad];
+  if (bad.length > 0) return { problem: `Not an address: ${bad.join(", ")}` };
+  if (to.ok.length + cc.ok.length === 0) return { problem: "Who is it to?" };
+  if (!me) return { problem: "No mail account is signed in." };
+  const data: Record<string, unknown> = {
+    outbox: true,
+    from: { address: me },
+    to: to.ok,
+    cc: cc.ok,
+    subject: d.subject.trim(),
+    text: d.text,
+    date: now,
+    threadId: d.threadId ?? thread,
+    labels: ["SENT"],
+    read: true,
+  };
+  if (d.replyTo) data.replyTo = { $link: d.replyTo };
+  return { data };
+}

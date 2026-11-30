@@ -22,7 +22,8 @@ pub mod query;
 mod refs;
 pub mod retention;
 pub mod schemas;
-pub mod sha256;
+/// SHA-256, which names blobs (in the protocol crate, which osctl uses too).
+pub use protocol::sha256;
 pub mod snapshot;
 
 pub use blobs::{BlobInfo, Blobs};

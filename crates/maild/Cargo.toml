@@ -1,0 +1,23 @@
+[package]
+name = "maild"
+description = "The mail service: keeps a Gmail account in sync as documents."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+protocol.workspace = true
+bus-client.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+env_logger.workspace = true
+tokio.workspace = true
+ureq.workspace = true
+
+[dev-dependencies]
+db = { path = "../db" }
+busd = { path = "../busd" }
+dbd = { path = "../dbd" }

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/MailAccount",
+  "title": "MailAccount",
+  "description": "A mail account maild syncs: where its sync has got to, and what maild is doing.",
+  "type": "object",
+  "required": [
+    "address"
+  ],
+  "properties": {
+    "address": {
+      "type": "string",
+      "description": "The account's email address."
+    },
+    "historyId": {
+      "type": "string",
+      "description": "The Gmail history id the documents are up to date with."
+    },
+    "lastSync": {
+      "type": "integer",
+      "description": "When a sync last finished, in milliseconds since the Unix epoch."
+    },
+    "syncing": {
+      "type": "boolean",
+      "description": "A full sync is running."
+    },
+    "progress": {
+      "type": "object",
+      "required": [
+        "done",
+        "total"
+      ],
+      "properties": {
+        "done": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "description": "How far a full sync has got."
+    },
+    "error": {
+      "type": "string",
+      "description": "Why the last sync failed; none once one works."
+    },
+    "signedOut": {
+      "type": "boolean",
+      "description": "Its sign-in was forgotten: osctl mail login signs in again."
+    }
+  },
+  "x-indexes": [
+    "address"
+  ]
+}

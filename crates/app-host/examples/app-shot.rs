@@ -7,16 +7,18 @@
 //!
 //! BUNDLE is a built app (apps/NAME/dist/app.js). The services apps use run here
 //! too, standing in for a device: the database, silent audio, a pretend system
-//! monitor and network, a terminal whose shell shows a made-up home folder, and
-//! an import service with one USB drive. The `--setup` file puts documents in the
-//! database first and says what to click before the picture (see [`Setup`]).
+//! monitor and network, a terminal whose shell shows a made-up home folder, an
+//! import service with one USB drive, and (if asked) mail from a pretend Gmail
+//! account. The `--setup` file puts documents in the
+//! database first and says what to click and type before the picture (see [`Setup`]).
 //! `make gallery-shot` captures the widget gallery to docs/screenshots/gallery.png,
 //! and `make app-shots` every other app.
 //!
 //! The same app and setup give the same picture every time, so a changed picture
 //! is a changed app (CI commits them, as a record): seeded documents get fixed
 //! ids and times, the system monitor answers with the same minute of samples,
-//! and nothing shown depends on this machine (the USB drive has no size).
+//! the app's clock stands still at [`NOW`], and nothing shown depends on this
+//! machine (the USB drive has no size).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -25,7 +27,7 @@ use std::time::{Duration, Instant};
 
 use bus_client::Client;
 use compositor::desktop::Desktop;
-use compositor::input::Input;
+use compositor::input::{Input, Key, Mods};
 use compositor::scene::Rect;
 use compositor::{bus, demo, headless};
 use serde_json::{Map, Value};
@@ -38,6 +40,9 @@ const SETTLE: Duration = Duration::from_millis(500);
 const TIMEOUT: Duration = Duration::from_secs(20);
 /// When seeded documents were made: 2026-11-30 09:00 UTC, in ms since the epoch.
 const SEEDED: i64 = 1_796_029_200_000;
+/// The time the app is shown at: 2026-11-30 12:00 UTC, three hours after
+/// [`SEEDED`]. Its `Date` stays there, and the pretend mail account's clock.
+const NOW: i64 = 1_796_040_000_000;
 /// How many samples the stand-in system monitor sends: the minute the monitor
 /// app's graphs show.
 const SAMPLES: u32 = 60;
@@ -50,7 +55,7 @@ struct Args {
     setup: Option<PathBuf>,
 }
 
-/// What to show, from the `--setup` file: `{"docs": [...], "click": [...]}`.
+/// What to show, from the `--setup` file: `{"docs": [...], "steps": [...], "mail": true}`.
 ///
 /// `docs` are created in order before the app starts:
 /// `{"type": "Track", "as": "dawn", "data": {...}}`. In `data`,
@@ -60,14 +65,25 @@ struct Args {
 /// `01960000-0000-7000-8000-<i + 1 in 12 hex digits>` and was created and last
 /// changed at [`SEEDED`] plus `i` minutes.
 ///
-/// `click` names text to click once the window is drawn, in order, waiting for
-/// the app to settle after each: a document's title, say, to open it.
+/// `steps` are done once the window is drawn, in order, waiting for the app to
+/// settle after each: a string clicks the text that says it (a document's title,
+/// to open it), and `{"type": "..."}` types into what has the focus.
+///
+/// `mail` runs maild with its pretend account, whose mail it syncs into the
+/// database (other apps would see it, so only an app that asks gets it).
 #[derive(Default)]
 struct Setup {
     docs: Vec<Value>,
-    click: Vec<String>,
+    steps: Vec<Step>,
+    mail: bool,
     /// Where `{"file": ...}` blobs are.
     dir: PathBuf,
+}
+
+/// One of a setup's steps.
+enum Step {
+    Click(String),
+    Type(String),
 }
 
 impl Setup {
@@ -80,11 +96,25 @@ impl Setup {
             Some(Value::Array(items)) => Ok(items.clone()),
             Some(_) => Err(at(&format!("{key:?} is an array"))),
         };
-        let click = list("click")?
+        let steps = list("steps")?
             .into_iter()
-            .map(|v| v.as_str().map(str::to_owned).ok_or_else(|| at(&"\"click\" names text to click")))
+            .map(|v| match (&v, v.get("type").and_then(Value::as_str)) {
+                (Value::String(s), _) => Ok(Step::Click(s.clone())),
+                (_, Some(t)) => Ok(Step::Type(t.to_owned())),
+                _ => Err(at(&"a step is text to click or {\"type\": \"...\"}")),
+            })
             .collect::<Result<_, _>>()?;
-        Ok(Setup { docs: list("docs")?, click, dir: path.parent().unwrap_or(Path::new(".")).to_path_buf() })
+        let mail = match file.get("mail") {
+            None => false,
+            Some(Value::Bool(b)) => *b,
+            Some(_) => return Err(at(&"\"mail\" is true or false")),
+        };
+        Ok(Setup {
+            docs: list("docs")?,
+            steps,
+            mail,
+            dir: path.parent().unwrap_or(Path::new(".")).to_path_buf(),
+        })
     }
 }
 
@@ -146,6 +176,12 @@ fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
 fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let source =
         std::fs::read_to_string(&args.bundle).map_err(|e| format!("{}: {e}", args.bundle.display()))?;
+    // The app's clock stands still, so what it shows of the time (dates said
+    // relative to today) is the same every time.
+    let source = format!(
+        "{{ const Real = Date; globalThis.Date = class extends Real {{ \
+           constructor(...a) {{ super(...(a.length ? a : [{NOW}])); }} static now() {{ return {NOW}; }} }}; }}\n{source}"
+    );
     let setup = args.setup.as_deref().map(Setup::read).transpose()?.unwrap_or_default();
     std::fs::create_dir_all(dir)?;
     let socket = dir.join("bus.sock");
@@ -154,12 +190,12 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     // directory.
     let (ready_tx, ready) = std::sync::mpsc::channel();
     let (services_socket, services_dir) = (socket.clone(), dir.to_path_buf());
-    let (docs, docs_dir) = (setup.docs, setup.dir);
+    let (docs, docs_dir, mail) = (setup.docs, setup.dir, setup.mail);
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
         let local = tokio::task::LocalSet::new();
         local.block_on(&rt, async move {
-            let started = start_services(&services_socket, &services_dir, &docs, &docs_dir).await;
+            let started = start_services(&services_socket, &services_dir, &docs, &docs_dir, mail).await;
             let ok = started.is_ok();
             let _ = ready_tx.send(started);
             if ok {
@@ -192,16 +228,26 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         log::info!("the app ended: {ended:?}");
     });
 
-    // Serve it until its window is open and quiet, click what the setup says
+    // Serve it until its window is open and quiet, do the setup's steps
     // (serving until quiet after each), grow the window to show everything,
     // and serve until it's quiet again.
     let started = Instant::now();
     serve_until_quiet(&mut desktop, &bridge, started)?;
-    for label in &setup.click {
-        let list = desktop.draw_list();
-        let text = list.layers.iter().flat_map(|l| &l.texts).find(|t| &t.text == label);
-        let r = text.ok_or_else(|| format!("nothing says {label:?} to click"))?.rect;
-        click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + r.h / 2.0);
+    for step in &setup.steps {
+        match step {
+            Step::Click(label) => {
+                let list = desktop.draw_list();
+                let text = list.layers.iter().flat_map(|l| &l.texts).find(|t| &t.text == label);
+                let r = text.ok_or_else(|| format!("nothing says {label:?} to click"))?.rect;
+                click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + r.h / 2.0);
+            }
+            Step::Type(text) => {
+                for c in text.chars() {
+                    let key = Input::Key { key: Key::Char(c), mods: Mods::default() };
+                    bridge.send(desktop.input(key).1);
+                }
+            }
+        }
         serve_until_quiet(&mut desktop, &bridge, Instant::now())?;
     }
     let window = desktop.apps.windows().next().ok_or("no window")?;
@@ -233,8 +279,15 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
 
 /// Start the broker on `socket` and the services, with their files in `dir`
 /// and the database holding `docs` (see [`Setup`]; `{"file": ...}` blobs are
-/// in `docs_dir`). They run as tasks on the calling runtime's local set.
-async fn start_services(socket: &Path, dir: &Path, docs: &[Value], docs_dir: &Path) -> Result<(), String> {
+/// in `docs_dir`), and with `mail` maild. They run as tasks on the calling
+/// runtime's local set.
+async fn start_services(
+    socket: &Path,
+    dir: &Path,
+    docs: &[Value],
+    docs_dir: &Path,
+    mail: bool,
+) -> Result<(), String> {
     let listener = tokio::net::UnixListener::bind(socket).map_err(|e| e.to_string())?;
     tokio::spawn(busd::serve(listener, Box::new(busd::AllowAll), None));
     let claim = async |name: &str| -> Result<Client, String> {
@@ -265,6 +318,12 @@ async fn start_services(socket: &Path, dir: &Path, docs: &[Value], docs_dir: &Pa
     tokio::spawn(importd::serve(claim(protocol::import::SERVICE).await?, import));
     let shell = ptyd::Config { shell: shell(&dir.join("home"))?, dir: dir.join("home") };
     tokio::spawn(ptyd::serve(claim(protocol::pty::SERVICE).await?, shell));
+    if mail {
+        let fake = maild::fake::Fake::sample();
+        fake.set_clock(NOW);
+        let source = maild::Source::Fake(std::sync::Arc::new(fake));
+        tokio::task::spawn_local(maild::serve(claim(protocol::mail::SERVICE).await?, source));
+    }
     Ok(())
 }
 

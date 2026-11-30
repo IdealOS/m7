@@ -114,6 +114,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::import::ImportParams>();
     g.subschema_for::<protocol::import::ImportStatus>();
     g.subschema_for::<protocol::import::Origin>();
+    g.subschema_for::<protocol::mail::MailStatus>();
+    g.subschema_for::<protocol::mail::ConnectParams>();
     g.subschema_for::<protocol::session::InfoResult>();
     g.subschema_for::<protocol::scene::ScreenInfo>();
     g.subschema_for::<db::TypesResult>();
@@ -157,6 +159,8 @@ fn document() -> Value {
         "NET_SERVICE": constant(net::SERVICE.into(), "The name netd claims."),
         "BACKUP_SERVICE": constant(backup::SERVICE.into(), "The name backupd claims."),
         "IMPORT_SERVICE": constant(protocol::import::SERVICE.into(), "The name importd claims."),
+        "MAIL_SERVICE": constant(protocol::mail::SERVICE.into(), "The name maild claims."),
+        "MAIL_POLL_SECS": constant(protocol::mail::POLL_SECS.into(), "How often maild asks Gmail what changed, in seconds."),
         "AUDIO_SERVICE": constant(protocol::audio::SERVICE.into(), "The name audiod claims."),
         "MAX_QUEUE": constant(protocol::audio::MAX_QUEUE.into(), "Most tracks audiod's queue holds."),
         "AUDIO_OUTPUT_KEY": constant(protocol::audio::OUTPUT_KEY.into(), "The Setting that picks audiod's sound output: an id from `outputs`, or null for the default."),

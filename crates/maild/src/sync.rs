@@ -1,0 +1,1071 @@
+//! Keeping the documents in step with Gmail, both ways.
+//!
+//! From Gmail: a full sync stores the newest messages and every label; after
+//! it, Gmail's history says what changed since, message by message. Each email
+//! is one `Email` (found again by its `gmailId`), each conversation one
+//! `Thread` summed up from its emails, and the account one `MailAccount`
+//! holding the history id the documents are up to date with, and what maild is
+//! doing (`syncing`, `progress`, `error`, `signedOut`). Nothing is written that
+//! wouldn't change, so a quiet mailbox adds nothing to the database's history.
+//!
+//! To Gmail ([`Engine::push`]): apps change mail by changing documents. An
+//! email whose `labels` an app changed is marked `pending`; maild tells Gmail
+//! the difference from `gmailLabels` (what Gmail last said) and clears the mark.
+//! Gmail's own changes meanwhile are merged: the app's pending changes are made
+//! again on top of them. An `Email` an app makes with `outbox` set is sent, and
+//! becomes Gmail's copy of what was sent; one Gmail refuses gets `sendError`.
+//! So the apps need only the database, and changes made with no network reach
+//! Gmail once it's back.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
+
+use protocol::db::{Direction, Doc, OrderBy, Query};
+use protocol::mail::{FULL_SYNC_MESSAGES, Progress};
+use serde_json::{Map, Value, json};
+
+use crate::docs::{Docs, replacing};
+use crate::gmail::{self, Brief, Change, Gmail};
+use crate::message::{self, Answering, Outgoing};
+
+pub const EMAIL: &str = "Email";
+pub const THREAD: &str = "Thread";
+pub const LABEL: &str = "Label";
+pub const ACCOUNT: &str = "MailAccount";
+
+/// What went wrong.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    Gmail(gmail::Error),
+    Docs(String),
+    NotFound(String),
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Error::Gmail(e) => e.fmt(f),
+            Error::Docs(e) => f.write_str(e),
+            Error::NotFound(id) => write!(f, "no email or thread {id}"),
+        }
+    }
+}
+
+impl From<String> for Error {
+    fn from(e: String) -> Error {
+        Error::Docs(e)
+    }
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// Now, in milliseconds since the Unix epoch.
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn query(doc_type: &str, filter: Value) -> Query {
+    Query { filter: filter.as_object().cloned().unwrap_or_default(), ..Query::all(doc_type) }
+}
+
+fn text<'a>(doc: &'a Doc, key: &str) -> Option<&'a str> {
+    doc.data.get(key).and_then(Value::as_str)
+}
+
+fn strings(doc: &Doc, key: &str) -> Vec<String> {
+    doc.data
+        .get(key)
+        .and_then(Value::as_array)
+        .map(|l| l.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
+        .unwrap_or_default()
+}
+
+fn labels_of(doc: &Doc) -> Vec<String> {
+    strings(doc, "labels")
+}
+
+/// What Gmail last said an email's labels are (its labels, for one stored
+/// before maild kept them apart).
+fn gmail_labels_of(doc: &Doc) -> Vec<String> {
+    if doc.data.contains_key("gmailLabels") { strings(doc, "gmailLabels") } else { labels_of(doc) }
+}
+
+fn is_true(doc: &Doc, key: &str) -> bool {
+    doc.data.get(key) == Some(&Value::Bool(true))
+}
+
+/// The labels in `a` that aren't in `b`, sorted.
+fn minus(a: &[String], b: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = a.iter().filter(|x| !b.contains(x)).cloned().collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// What an email's labels become when Gmail says they're `gmail`: Gmail's,
+/// with the app's changes not yet told to Gmail (from its `gmailLabels` to its
+/// `labels`, while `pending`) made again on top; and whether some still are.
+pub fn merged(doc: Option<&Doc>, gmail: &[String]) -> (Vec<String>, bool) {
+    let Some(doc) = doc.filter(|d| is_true(d, "pending")) else { return (gmail.to_vec(), false) };
+    let (base, want) = (gmail_labels_of(doc), labels_of(doc));
+    let (add, remove) = (minus(&want, &base), minus(&base, &want));
+    let mut labels: Vec<String> = gmail.iter().filter(|l| !remove.contains(l)).cloned().collect();
+    for l in add {
+        if !labels.contains(&l) {
+            labels.push(l);
+        }
+    }
+    let pending = !minus(&labels, gmail).is_empty() || !minus(gmail, &labels).is_empty();
+    (labels, pending)
+}
+
+/// The fields of an email that follow from its labels and Gmail's.
+fn label_fields(labels: &[String], gmail: &[String], pending: bool) -> Map<String, Value> {
+    let mut m = Map::new();
+    m.insert("labels".into(), labels.into());
+    m.insert("gmailLabels".into(), gmail.into());
+    m.insert("read".into(), (!labels.iter().any(|l| l == "UNREAD")).into());
+    m.insert("pending".into(), if pending { true.into() } else { Value::Null });
+    m
+}
+
+/// Of `fields`, the ones `doc` doesn't already have (null for one it lacks
+/// counts as had): a patch, empty if nothing would change.
+fn changes(doc: &Doc, fields: Map<String, Value>) -> Map<String, Value> {
+    fields.into_iter().filter(|(k, v)| doc.data.get(k).unwrap_or(&Value::Null) != v).collect()
+}
+
+/// A `Thread`'s data from its emails (any order).
+pub fn thread_data(thread_id: &str, emails: &[Doc]) -> Map<String, Value> {
+    let mut emails: Vec<&Doc> = emails.iter().collect();
+    emails.sort_by_key(|e| e.data.get("date").and_then(Value::as_i64).unwrap_or(0));
+    let mut from: Vec<Value> = Vec::new();
+    let mut labels = BTreeSet::new();
+    let mut unread = 0;
+    let mut attachments = false;
+    for e in &emails {
+        if let Some(a) = e.data.get("from")
+            && from.len() < 10
+            && !from.iter().any(|f| f.get("address") == a.get("address"))
+        {
+            from.push(a.clone());
+        }
+        let l = labels_of(e);
+        unread += usize::from(l.iter().any(|x| x == "UNREAD"));
+        labels.extend(l);
+        attachments |= e.data.get("attachments").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+    }
+    let first = emails.first();
+    let last = emails.last();
+    let mut data = Map::new();
+    data.insert("threadId".into(), thread_id.into());
+    if let Some(s) = first.and_then(|e| text(e, "subject")) {
+        data.insert("subject".into(), s.into());
+    }
+    if let Some(s) = last.and_then(|e| text(e, "snippet")) {
+        data.insert("snippet".into(), s.into());
+    }
+    data.insert("from".into(), from.into());
+    data.insert("date".into(), last.and_then(|e| e.data.get("date").cloned()).unwrap_or(0.into()));
+    data.insert("count".into(), emails.len().into());
+    data.insert("unread".into(), unread.into());
+    data.insert("labels".into(), labels.into_iter().collect::<Vec<_>>().into());
+    data.insert("attachments".into(), attachments.into());
+    data
+}
+
+/// Set `fields` on the account's document in `docs`, if it has one, writing
+/// only what changes (null removes a field).
+pub async fn note(docs: &impl Docs, fields: Value) -> Result<()> {
+    let q = Query { limit: Some(1), ..Query::all(ACCOUNT) };
+    let Some(account) = docs.query(q).await?.into_iter().next() else { return Ok(()) };
+    let patch = changes(&account, fields.as_object().cloned().unwrap_or_default());
+    if !patch.is_empty() {
+        docs.update(&account.id, patch).await?;
+    }
+    Ok(())
+}
+
+/// What's left to do for one message after reading the history.
+enum Fate {
+    Fetch,
+    Labels(Vec<String>),
+    Delete,
+}
+
+/// The documents for one Gmail account.
+pub struct Engine<D> {
+    pub docs: D,
+    gmail: Arc<dyn Gmail>,
+    /// The time, in milliseconds since the Unix epoch: the real one, or a
+    /// pretend account's.
+    clock: Box<dyn Fn() -> i64>,
+}
+
+impl<D: Docs> Engine<D> {
+    pub fn new(docs: D, gmail: Arc<dyn Gmail>) -> Engine<D> {
+        Engine { docs, gmail, clock: Box::new(now_ms) }
+    }
+
+    /// Take the time from `clock` (a pretend account's, which may stand still).
+    pub fn with_clock(self, clock: impl Fn() -> i64 + 'static) -> Engine<D> {
+        Engine { clock: Box::new(clock), ..self }
+    }
+
+    /// Call Gmail off this thread (the real one blocks on the network).
+    async fn call<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&dyn Gmail) -> gmail::Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let g = self.gmail.clone();
+        tokio::task::spawn_blocking(move || f(&*g))
+            .await
+            .map_err(|e| Error::Gmail(gmail::Error::Unreachable(e.to_string())))?
+            .map_err(Error::Gmail)
+    }
+
+    /// Every document of `doc_type` matching `filter`, page by page.
+    async fn all(&self, doc_type: &str, filter: Value) -> Result<Vec<Doc>> {
+        const PAGE: u32 = 10_000;
+        let mut out = Vec::new();
+        loop {
+            let q = Query {
+                limit: Some(PAGE),
+                offset: Some(out.len() as u32),
+                ..query(doc_type, filter.clone())
+            };
+            let page = self.docs.query(q).await?;
+            let done = page.len() < PAGE as usize;
+            out.extend(page);
+            if done {
+                return Ok(out);
+            }
+        }
+    }
+
+    async fn one(&self, doc_type: &str, filter: Value) -> Result<Option<Doc>> {
+        let q = Query { limit: Some(1), ..query(doc_type, filter) };
+        Ok(self.docs.query(q).await?.into_iter().next())
+    }
+
+    /// The account's document, if one has synced.
+    pub async fn account(&self) -> Result<Option<Doc>> {
+        self.one(ACCOUNT, json!({})).await
+    }
+
+    /// Bring the documents up to date: from the account's history, or in full
+    /// for a new account or when Gmail's history doesn't go back far enough.
+    /// Returns the account's address.
+    pub async fn sync(&self, progress: &impl Fn(Progress)) -> Result<String> {
+        let account = self.account().await?;
+        let start = account.as_ref().and_then(|a| text(a, "historyId")).map(str::to_owned);
+        if let (Some(account), Some(start)) = (&account, start) {
+            match self.incremental(account, &start).await {
+                Err(Error::Gmail(gmail::Error::HistoryExpired)) => {
+                    log::info!("maild: Gmail's history has expired; syncing in full");
+                }
+                Ok(()) => return Ok(text(account, "address").unwrap_or_default().to_owned()),
+                Err(e) => return Err(e),
+            }
+        }
+        self.full_sync(progress).await
+    }
+
+    /// Sync the newest messages and the labels, as for a new account.
+    pub async fn full_sync(&self, progress: &impl Fn(Progress)) -> Result<String> {
+        let profile = self.call(|g| g.profile()).await?;
+        let account = self.account().await?;
+        if account.as_ref().is_some_and(|a| text(a, "address") != Some(&profile.email)) {
+            log::info!("maild: a different account; forgetting the old one's mail");
+            for t in [EMAIL, THREAD, LABEL, ACCOUNT] {
+                for d in self.all(t, json!({})).await? {
+                    self.docs.delete(&d.id).await?;
+                }
+            }
+        }
+        self.begin_account(&profile.email).await?;
+        self.sync_labels().await?;
+
+        let mut ids: Vec<String> = Vec::new();
+        let mut page: Option<String> = None;
+        while (ids.len() as u32) < FULL_SYNC_MESSAGES {
+            let max = (FULL_SYNC_MESSAGES - ids.len() as u32).min(500);
+            let p = self.call(move |g| g.list(page.as_deref(), max, None)).await?;
+            ids.extend(p.ids);
+            page = p.next;
+            if page.is_none() {
+                break;
+            }
+        }
+        let have: HashMap<String, Doc> = self
+            .all(EMAIL, json!({"gmailId": {"$exists": true}}))
+            .await?
+            .into_iter()
+            .filter_map(|d| Some((text(&d, "gmailId")?.to_owned(), d)))
+            .collect();
+        let total = ids.len() as u32;
+        progress(Progress { done: 0, total });
+        self.note(json!({"syncing": true, "progress": {"done": 0, "total": total}})).await?;
+        let mut threads = BTreeSet::new();
+        for (i, id) in ids.iter().enumerate() {
+            let thread = match have.get(id) {
+                Some(doc) => {
+                    let id = id.clone();
+                    match self.call(move |g| g.message(&id, false)).await {
+                        Ok(m) => {
+                            let brief = gmail::brief_from(&m);
+                            if let Some(b) = &brief {
+                                self.set_labels(doc, b.labels.clone()).await?;
+                            }
+                            brief.map(|b| b.thread_id)
+                        }
+                        Err(Error::Gmail(gmail::Error::NotFound)) => None,
+                        Err(e) => return Err(e),
+                    }
+                }
+                None => self.store(id).await?,
+            };
+            threads.extend(thread);
+            if (i + 1) % 25 == 0 {
+                progress(Progress { done: i as u32 + 1, total });
+            }
+            if (i + 1) % 100 == 0 {
+                self.note(json!({"progress": {"done": i + 1, "total": total}})).await?;
+            }
+        }
+        self.refresh_threads(threads).await?;
+        progress(Progress { done: total, total });
+        self.save_account(&profile.email, &profile.history_id).await?;
+        self.note(json!({"syncing": null, "progress": null})).await?;
+        Ok(profile.email)
+    }
+
+    /// Apply Gmail's history since `start`.
+    async fn incremental(&self, account: &Doc, start: &str) -> Result<()> {
+        let mut order: Vec<String> = Vec::new();
+        let mut fates: HashMap<String, Fate> = HashMap::new();
+        let mut page: Option<String> = None;
+        let history_id = loop {
+            let start = start.to_owned();
+            let p = self.call(move |g| g.history(&start, page.as_deref())).await?;
+            for change in p.changes {
+                let (id, fate) = match change {
+                    Change::Added(b) => (b.id, Fate::Fetch),
+                    Change::Labels(Brief { id, labels, .. }) => {
+                        let fetching = matches!(fates.get(&id), Some(Fate::Fetch));
+                        (id, if fetching { Fate::Fetch } else { Fate::Labels(labels) })
+                    }
+                    Change::Deleted(id) => (id, Fate::Delete),
+                };
+                if !fates.contains_key(&id) {
+                    order.push(id.clone());
+                }
+                fates.insert(id, fate);
+            }
+            page = p.next;
+            if page.is_none() {
+                break p.history_id;
+            }
+        };
+        let mut threads = BTreeSet::new();
+        for id in order {
+            let doc = self.one(EMAIL, json!({"gmailId": id})).await?;
+            threads.extend(doc.as_ref().and_then(|d| text(d, "threadId")).map(str::to_owned));
+            match fates.remove(&id).expect("listed") {
+                Fate::Delete => {
+                    if let Some(d) = doc {
+                        self.docs.delete(&d.id).await?;
+                    }
+                }
+                Fate::Fetch => threads.extend(self.store(&id).await?),
+                Fate::Labels(labels) => match doc {
+                    Some(d) => self.set_labels(&d, labels).await?,
+                    // A message older than the ones kept: fetch it if it comes into the inbox.
+                    None if labels.iter().any(|l| l == "INBOX") => threads.extend(self.store(&id).await?),
+                    None => {}
+                },
+            }
+        }
+        self.refresh_threads(threads).await?;
+        if text(account, "historyId") != Some(&history_id) {
+            self.save_account(text(account, "address").unwrap_or_default(), &history_id).await?;
+        }
+        Ok(())
+    }
+
+    /// Make sure the account has its document, saying a full sync has begun
+    /// (with no history id for a new one, so an interrupted first sync starts over).
+    async fn begin_account(&self, address: &str) -> Result<()> {
+        match self.account().await? {
+            Some(_) => self.note(json!({"address": address, "syncing": true, "signedOut": null})).await,
+            None => {
+                let data =
+                    json!({"address": address, "syncing": true}).as_object().cloned().expect("an object");
+                self.docs.create(ACCOUNT, data).await.map(|_| ())?;
+                Ok(())
+            }
+        }
+    }
+
+    /// Set `fields` on the account's document, if it has one (see [`note`]).
+    pub async fn note(&self, fields: Value) -> Result<()> {
+        note(&self.docs, fields).await
+    }
+
+    async fn save_account(&self, address: &str, history_id: &str) -> Result<()> {
+        let data = json!({"address": address, "historyId": history_id, "lastSync": (self.clock)()});
+        let data = data.as_object().cloned().expect("an object");
+        match self.account().await? {
+            Some(a) => self.docs.update(&a.id, data).await.map(|_| ())?,
+            None => self.docs.create(ACCOUNT, data).await.map(|_| ())?,
+        }
+        Ok(())
+    }
+
+    /// Make the `Label` documents match Gmail's labels.
+    async fn sync_labels(&self) -> Result<()> {
+        let labels = self.call(|g| g.labels()).await?;
+        let mut have: HashMap<String, Doc> = self
+            .all(LABEL, json!({}))
+            .await?
+            .into_iter()
+            .filter_map(|d| Some((text(&d, "gmailId")?.to_owned(), d)))
+            .collect();
+        for l in labels {
+            let mut data = json!({"gmailId": l.id, "name": l.name, "kind": if l.kind == "system" { "system" } else { "user" }});
+            if let Some(c) = l.color {
+                data["color"] = c.into();
+            }
+            let data = data.as_object().cloned().expect("an object");
+            match have.remove(&l.id) {
+                Some(d) => {
+                    let patch = replacing(&d.data, &data);
+                    if !patch.is_empty() {
+                        self.docs.update(&d.id, patch).await?;
+                    }
+                }
+                None => {
+                    self.docs.create(LABEL, data).await?;
+                }
+            }
+        }
+        for gone in have.into_values() {
+            self.docs.delete(&gone.id).await?;
+        }
+        Ok(())
+    }
+
+    /// Fetch message `id` in full and store it; its thread id, or None if it's gone.
+    async fn store(&self, id: &str) -> Result<Option<String>> {
+        let gid = id.to_owned();
+        let msg = match self.call(move |g| g.message(&gid, true)).await {
+            Ok(m) => m,
+            Err(Error::Gmail(gmail::Error::NotFound)) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let Some(data) = message::email_from(&msg) else {
+            log::warn!("maild: message {id} couldn't be read");
+            return Ok(None);
+        };
+        let thread = data.get("threadId").and_then(Value::as_str).map(str::to_owned);
+        let existing = self.one(EMAIL, json!({"gmailId": id})).await?;
+        self.write_email(existing.as_ref(), data).await?;
+        Ok(thread)
+    }
+
+    /// Store an email's data as Gmail has it (from [`message::email_from`]): into
+    /// `existing`, keeping the app's changes Gmail hasn't heard of, or as new.
+    async fn write_email(&self, existing: Option<&Doc>, mut data: Map<String, Value>) -> Result<()> {
+        let gmail: Vec<String> = data
+            .get("labels")
+            .and_then(Value::as_array)
+            .map(|l| l.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
+            .unwrap_or_default();
+        let (labels, pending) = merged(existing, &gmail);
+        for (k, v) in label_fields(&labels, &gmail, pending) {
+            if !v.is_null() {
+                data.insert(k, v);
+            }
+        }
+        match existing {
+            Some(d) => {
+                let patch = replacing(&d.data, &data);
+                if !patch.is_empty() {
+                    self.docs.update(&d.id, patch).await?;
+                }
+            }
+            None => {
+                self.docs.create(EMAIL, data).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Gmail says email `doc`'s labels are `gmail`.
+    async fn set_labels(&self, doc: &Doc, gmail: Vec<String>) -> Result<()> {
+        let (labels, pending) = merged(Some(doc), &gmail);
+        let patch = changes(doc, label_fields(&labels, &gmail, pending));
+        if !patch.is_empty() {
+            self.docs.update(&doc.id, patch).await?;
+        }
+        Ok(())
+    }
+
+    /// Bring each thread's `Thread` in line with its emails (removing it if it
+    /// has none).
+    pub async fn refresh_threads(&self, threads: impl IntoIterator<Item = String>) -> Result<()> {
+        for t in threads {
+            let emails = self.all(EMAIL, json!({"threadId": t})).await?;
+            let doc = self.one(THREAD, json!({"threadId": t})).await?;
+            match (doc, emails.is_empty()) {
+                (Some(d), true) => self.docs.delete(&d.id).await?,
+                (None, true) => {}
+                (Some(d), false) => {
+                    let patch = replacing(&d.data, &thread_data(&t, &emails));
+                    if !patch.is_empty() {
+                        self.docs.update(&d.id, patch).await?;
+                    }
+                }
+                (None, false) => {
+                    self.docs.create(THREAD, thread_data(&t, &emails)).await?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Tell Gmail what apps changed: each `pending` email's labels, and the
+    /// outbox. Threads show the changes at once, whether Gmail can be reached or
+    /// not; what can't be told Gmail now stays pending, for the next time.
+    pub async fn push(&self) -> Result<()> {
+        let pending = self.all(EMAIL, json!({"pending": true})).await?;
+        let outbox = self.all(EMAIL, json!({"outbox": true, "sendError": {"$exists": false}})).await?;
+        if pending.is_empty() && outbox.is_empty() {
+            return Ok(());
+        }
+        let threads: BTreeSet<String> =
+            pending.iter().chain(&outbox).filter_map(|e| text(e, "threadId").map(str::to_owned)).collect();
+        self.refresh_threads(threads.clone()).await?;
+
+        // Emails with the same change go to Gmail together.
+        let mut groups: BTreeMap<(Vec<String>, Vec<String>), Vec<Doc>> = BTreeMap::new();
+        for e in pending {
+            let (base, want) = (gmail_labels_of(&e), labels_of(&e));
+            let (add, remove) = (minus(&want, &base), minus(&base, &want));
+            if text(&e, "gmailId").is_none() || (add.is_empty() && remove.is_empty()) {
+                self.settle(&e, &want).await?;
+                continue;
+            }
+            groups.entry((add, remove)).or_default().push(e);
+        }
+        for ((add, remove), emails) in groups {
+            let ids: Vec<String> =
+                emails.iter().filter_map(|e| text(e, "gmailId").map(str::to_owned)).collect();
+            match self.tell(&ids, &add, &remove).await {
+                Ok(()) => {
+                    for e in &emails {
+                        self.settle(e, &labels_of(e)).await?;
+                    }
+                }
+                Err(Error::Gmail(gmail::Error::Unreachable(why))) => {
+                    return Err(Error::Gmail(gmail::Error::Unreachable(why)));
+                }
+                // Gone from Gmail: its history will say so.
+                Err(Error::Gmail(gmail::Error::NotFound)) => {
+                    for e in &emails {
+                        self.settle(e, &gmail_labels_of(e)).await?;
+                    }
+                }
+                Err(e) => {
+                    log::warn!("maild: Gmail refused a change ({e}); putting the labels back");
+                    for e in &emails {
+                        let base = gmail_labels_of(e);
+                        let patch = changes(e, label_fields(&base, &base, false));
+                        self.docs.update(&e.id, patch).await?;
+                    }
+                }
+            }
+        }
+        for e in &outbox {
+            self.send_outbox(e).await?;
+        }
+        self.refresh_threads(threads).await
+    }
+
+    /// Add and remove labels on messages `ids` in Gmail. Trash has methods of its own.
+    async fn tell(&self, ids: &[String], add: &[String], remove: &[String]) -> Result<()> {
+        let trash = "TRASH".to_string();
+        for id in ids {
+            let id = id.clone();
+            if add.contains(&trash) {
+                self.call(move |g| g.trash(&id)).await?;
+            } else if remove.contains(&trash) {
+                self.call(move |g| g.untrash(&id)).await?;
+            }
+        }
+        let add: Vec<String> = add.iter().filter(|l| **l != trash).cloned().collect();
+        let remove: Vec<String> = remove.iter().filter(|l| **l != trash).cloned().collect();
+        if add.is_empty() && remove.is_empty() {
+            return Ok(());
+        }
+        for chunk in ids.chunks(1000) {
+            let (chunk, add, remove) = (chunk.to_vec(), add.clone(), remove.clone());
+            self.call(move |g| g.modify(&chunk, &add, &remove)).await?;
+        }
+        Ok(())
+    }
+
+    /// Email `e`'s change is done: Gmail's labels are `labels` now.
+    async fn settle(&self, e: &Doc, labels: &[String]) -> Result<()> {
+        let patch = changes(e, label_fields(labels, labels, false));
+        if !patch.is_empty() {
+            self.docs.update(&e.id, patch).await?;
+        }
+        Ok(())
+    }
+
+    /// Send outbox email `doc`, which then becomes Gmail's copy of it. A send
+    /// cut short (maild stopped after Gmail took it) is found again by its
+    /// Message-ID rather than sent twice.
+    async fn send_outbox(&self, doc: &Doc) -> Result<()> {
+        let Some(account) = self.account().await? else { return Ok(()) };
+        let from = text(&account, "address").unwrap_or_default().to_owned();
+        let fail = async |why: String| -> Result<()> {
+            let patch =
+                json!({"sendError": why, "sendStarted": null}).as_object().cloned().expect("an object");
+            self.docs.update(&doc.id, patch).await.map(|_| ()).map_err(Error::Docs)
+        };
+        let outgoing = match Outgoing::from_email(&doc.data) {
+            Ok(o) => o,
+            Err(why) => return fail(why).await,
+        };
+        let replying = doc.data.get("replyTo").and_then(|r| r.get("$link")).and_then(Value::as_str);
+        let original = match replying {
+            Some(id) => self.one(EMAIL, json!({"$id": id, "gmailId": {"$exists": true}})).await?,
+            None => None,
+        };
+        let answering = original.as_ref().map(|e| Answering {
+            message_id: text(e, "messageId").unwrap_or_default().to_owned(),
+            references: text(e, "inReplyTo").unwrap_or_default().to_owned(),
+            subject: text(e, "subject").unwrap_or_default().to_owned(),
+        });
+        let thread = original.as_ref().and_then(|e| text(e, "threadId")).map(str::to_owned);
+        let message_id = format!("<{}@idealos>", doc.id);
+
+        let mut sent = None;
+        if is_true(doc, "sendStarted") {
+            let q = format!("rfc822msgid:{message_id}");
+            sent = self.call(move |g| g.list(None, 1, Some(&q))).await?.ids.into_iter().next();
+        }
+        let gmail_id = match sent {
+            Some(id) => id,
+            None => {
+                let started = json!({"sendStarted": true}).as_object().cloned().expect("an object");
+                self.docs.update(&doc.id, started).await?;
+                let raw = message::compose(
+                    &from,
+                    &outgoing,
+                    answering.as_ref(),
+                    &message::rfc5322_date((self.clock)()),
+                    &message_id,
+                );
+                match self.call(move |g| g.send(&raw, thread.as_deref())).await {
+                    Ok(brief) => brief.id,
+                    Err(Error::Gmail(gmail::Error::Unreachable(why))) => {
+                        return Err(Error::Gmail(gmail::Error::Unreachable(why)));
+                    }
+                    Err(e) => return fail(e.to_string()).await,
+                }
+            }
+        };
+        // The document becomes Gmail's copy of what was sent.
+        let gid = gmail_id.clone();
+        let msg = self.call(move |g| g.message(&gid, true)).await?;
+        let Some(mut data) = message::email_from(&msg) else {
+            return fail("Gmail's copy couldn't be read".into()).await;
+        };
+        let gmail: Vec<String> = data
+            .get("labels")
+            .and_then(Value::as_array)
+            .map(|l| l.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
+            .unwrap_or_default();
+        data.extend(label_fields(&gmail, &gmail, false).into_iter().filter(|(_, v)| !v.is_null()));
+        let new_thread = data.get("threadId").and_then(Value::as_str).map(str::to_owned);
+        let patch = replacing(&doc.data, &data);
+        self.docs.update(&doc.id, patch).await?;
+        let old_thread = text(doc, "threadId").map(str::to_owned);
+        self.refresh_threads(old_thread.into_iter().chain(new_thread)).await
+    }
+
+    /// Threads newest first (for tests and tools).
+    pub async fn threads(&self, filter: Value) -> Result<Vec<Doc>> {
+        let q = Query {
+            order_by: vec![OrderBy("date".into(), Direction::Desc)],
+            limit: Some(1000),
+            ..query(THREAD, filter)
+        };
+        Ok(self.docs.query(q).await?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::*;
+    use crate::fake::Fake;
+
+    /// The database in memory, as maild's documents.
+    struct StoreDocs(RefCell<db::Store>);
+
+    impl Docs for StoreDocs {
+        async fn query(&self, q: Query) -> crate::docs::Result<Vec<Doc>> {
+            self.0.borrow().query(&q).map_err(|e| e.to_string())
+        }
+        async fn create(&self, t: &str, data: Map<String, Value>) -> crate::docs::Result<Doc> {
+            self.0.borrow_mut().create(t, &data, "service:mail").map_err(|e| e.to_string())
+        }
+        async fn update(&self, id: &str, patch: Map<String, Value>) -> crate::docs::Result<Doc> {
+            self.0.borrow_mut().update(id, &patch, "service:mail").map_err(|e| e.to_string())
+        }
+        async fn delete(&self, id: &str) -> crate::docs::Result<()> {
+            self.0.borrow_mut().delete(id, "service:mail").map(|_| ()).map_err(|e| e.to_string())
+        }
+    }
+
+    fn engine(fake: &Arc<Fake>) -> Engine<StoreDocs> {
+        Engine::new(StoreDocs(RefCell::new(db::Store::open_in_memory().unwrap())), fake.clone())
+    }
+
+    async fn count(e: &Engine<StoreDocs>, t: &str) -> usize {
+        e.all(t, json!({})).await.unwrap().len()
+    }
+
+    /// Every document's id and when it last changed: unchanged means nothing was written.
+    async fn versions(e: &Engine<StoreDocs>) -> Vec<(String, i64)> {
+        let mut all = Vec::new();
+        for t in [EMAIL, THREAD, LABEL, ACCOUNT] {
+            all.extend(e.all(t, json!({})).await.unwrap().into_iter().map(|d| (d.id, d.updated)));
+        }
+        all
+    }
+
+    fn quiet(_: Progress) {}
+
+    #[tokio::test]
+    async fn a_full_sync_stores_every_message_thread_and_label() {
+        let fake = Arc::new(Fake::sample());
+        let e = engine(&fake);
+        let seen = RefCell::new(Vec::new());
+        let address = e.sync(&|p| seen.borrow_mut().push(p)).await.unwrap();
+        assert_eq!(address, "you@example.com");
+        assert_eq!(seen.borrow().last(), Some(&Progress { done: 12, total: 12 }));
+        assert_eq!((count(&e, EMAIL).await, count(&e, THREAD).await, count(&e, LABEL).await), (12, 10, 10));
+
+        let inbox = e.threads(json!({"labels": {"$contains": "INBOX"}})).await.unwrap();
+        assert_eq!(inbox.len(), 8);
+        let lunch = &inbox[0];
+        assert_eq!(lunch.data["subject"], "Lunch on Friday?");
+        assert_eq!((lunch.data["count"].as_u64(), lunch.data["unread"].as_u64()), (Some(3), Some(1)));
+        let who: Vec<&str> =
+            lunch.data["from"].as_array().unwrap().iter().map(|f| f["address"].as_str().unwrap()).collect();
+        assert_eq!(who, ["rosa@example.com", "you@example.com"]);
+        assert_eq!(lunch.data["labels"], json!(["INBOX", "SENT", "UNREAD"]));
+        let account = e.account().await.unwrap().unwrap();
+        assert_eq!(account.data["historyId"], fake.profile().unwrap().history_id.as_str());
+
+        // Syncing again with nothing new writes nothing.
+        let before = versions(&e).await;
+        e.sync(&quiet).await.unwrap();
+        assert_eq!(versions(&e).await, before);
+    }
+
+    #[tokio::test]
+    async fn later_syncs_follow_the_history() {
+        let fake = Arc::new(Fake::sample());
+        let e = engine(&fake);
+        e.sync(&quiet).await.unwrap();
+
+        let new = fake.deliver("Ada <ada@example.com>", "Hello", "Hi there");
+        e.sync(&quiet).await.unwrap();
+        assert_eq!(count(&e, EMAIL).await, 13);
+        let thread = e.one(THREAD, json!({"threadId": new.thread_id})).await.unwrap().unwrap();
+        assert_eq!(thread.data["unread"], 1);
+
+        // Read elsewhere (Gmail's own app, say), then deleted.
+        fake.modify(std::slice::from_ref(&new.id), &[], &["UNREAD".into()]).unwrap();
+        e.sync(&quiet).await.unwrap();
+        let email = e.one(EMAIL, json!({"gmailId": new.id})).await.unwrap().unwrap();
+        assert_eq!(email.data["read"], true);
+        assert_eq!(
+            e.one(THREAD, json!({"threadId": new.thread_id})).await.unwrap().unwrap().data["unread"],
+            0
+        );
+        fake.delete(&new.id);
+        e.sync(&quiet).await.unwrap();
+        assert_eq!(count(&e, EMAIL).await, 12);
+        assert!(e.one(THREAD, json!({"threadId": new.thread_id})).await.unwrap().is_none());
+
+        // Added and deleted between two syncs: never stored.
+        let brief = fake.deliver("Ada <ada@example.com>", "Oops", "Ignore that");
+        fake.delete(&brief.id);
+        e.sync(&quiet).await.unwrap();
+        assert_eq!(count(&e, EMAIL).await, 12);
+    }
+
+    #[tokio::test]
+    async fn expired_history_means_a_full_sync_without_duplicates() {
+        let fake = Arc::new(Fake::sample());
+        let e = engine(&fake);
+        e.sync(&quiet).await.unwrap();
+        let photos = fake.messages().into_iter().find(|m| m.subject == "Photos from the hike").unwrap();
+        fake.modify(std::slice::from_ref(&photos.id), &["STARRED".into()], &[]).unwrap();
+        fake.expire_history();
+        e.sync(&quiet).await.unwrap();
+        assert_eq!((count(&e, EMAIL).await, count(&e, THREAD).await), (12, 10));
+        let email = e.one(EMAIL, json!({"gmailId": photos.id})).await.unwrap().unwrap();
+        assert!(labels_of(&email).contains(&"STARRED".to_string()), "labels are refreshed");
+    }
+
+    /// What the Mail app does to change a thread: each email's labels, marked pending.
+    async fn app_labels(e: &Engine<StoreDocs>, thread: &Doc, add: &[&str], remove: &[&str]) {
+        for m in e.all(EMAIL, json!({"threadId": thread.data["threadId"]})).await.unwrap() {
+            let mut labels: Vec<String> =
+                labels_of(&m).into_iter().filter(|l| !remove.contains(&l.as_str())).collect();
+            for a in add {
+                if !labels.iter().any(|l| l == a) {
+                    labels.push(a.to_string());
+                }
+            }
+            let read = !labels.iter().any(|l| l == "UNREAD");
+            let patch =
+                json!({"labels": labels, "read": read, "pending": true}).as_object().cloned().unwrap();
+            e.docs.update(&m.id, patch).await.unwrap();
+        }
+    }
+
+    /// What the Mail app does to send: an outbox email.
+    async fn app_send(e: &Engine<StoreDocs>, data: Value) -> String {
+        let mut data = data.as_object().cloned().unwrap();
+        data.insert("outbox".into(), true.into());
+        data.insert("from".into(), json!({"address": "you@example.com"}));
+        data.insert("date".into(), json!(crate::fake::NEWEST + 3_600_000));
+        data.insert("labels".into(), json!(["SENT"]));
+        e.docs.create(EMAIL, data).await.unwrap().id
+    }
+
+    async fn thread(e: &Engine<StoreDocs>, subject: &str) -> Doc {
+        e.threads(json!({"subject": subject})).await.unwrap().remove(0)
+    }
+
+    #[test]
+    fn gmails_labels_and_pending_changes_merge() {
+        let doc = |labels: &[&str], gmail: &[&str], pending: bool| Doc {
+            id: "e".into(),
+            doc_type: EMAIL.into(),
+            created: 0,
+            updated: 0,
+            data: json!({"labels": labels, "gmailLabels": gmail, "pending": pending})
+                .as_object()
+                .cloned()
+                .unwrap(),
+        };
+        let v = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        // Not pending: Gmail's word.
+        assert_eq!(
+            merged(Some(&doc(&["INBOX"], &["INBOX"], false)), &v(&["INBOX", "STARRED"])),
+            (v(&["INBOX", "STARRED"]), false)
+        );
+        // Archived here, read in Gmail meanwhile: both.
+        let archived = doc(&["UNREAD"], &["INBOX", "UNREAD"], true);
+        assert_eq!(merged(Some(&archived), &v(&["INBOX"])), (v(&[]), true));
+        // Gmail did the same already: nothing left to tell it.
+        assert_eq!(merged(Some(&archived), &v(&["UNREAD"])), (v(&["UNREAD"]), false));
+    }
+
+    #[tokio::test]
+    async fn the_apps_changes_reach_gmail_and_threads_follow() {
+        let fake = Arc::new(Fake::sample());
+        let e = engine(&fake);
+        e.sync(&quiet).await.unwrap();
+        let lunch = thread(&e, "Lunch on Friday?").await;
+
+        // Archive and read the whole thread, as the app does.
+        app_labels(&e, &lunch, &[], &["INBOX", "UNREAD"]).await;
+        e.push().await.unwrap();
+        let t = e.one(THREAD, json!({"$id": lunch.id})).await.unwrap().unwrap();
+        assert_eq!((t.data["labels"].clone(), t.data["unread"].as_u64()), (json!(["SENT"]), Some(0)));
+        assert!(
+            fake.messages()
+                .iter()
+                .filter(|m| m.thread_id == lunch.data["threadId"])
+                .all(|m| !m.labels.contains(&"INBOX".into()))
+        );
+        for m in e.all(EMAIL, json!({"threadId": lunch.data["threadId"]})).await.unwrap() {
+            assert_eq!(
+                (m.data.get("pending"), m.data["gmailLabels"].clone()),
+                (None, m.data["labels"].clone())
+            );
+        }
+        // Gmail's history of it then changes no email or thread (only where the
+        // account's history has got to).
+        let mail = async |e: &Engine<StoreDocs>| {
+            let mut v = Vec::new();
+            for t in [EMAIL, THREAD] {
+                v.extend(e.all(t, json!({})).await.unwrap().into_iter().map(|d| (d.id, d.updated)));
+            }
+            v
+        };
+        let before = mail(&e).await;
+        e.sync(&quiet).await.unwrap();
+        assert_eq!(mail(&e).await, before);
+
+        // Trash the bookshop's email: Gmail's own trash.
+        let shop = thread(&e, "Your order has shipped").await;
+        app_labels(&e, &shop, &["TRASH"], &["INBOX"]).await;
+        e.push().await.unwrap();
+        let t = e.one(THREAD, json!({"$id": shop.id})).await.unwrap().unwrap();
+        assert_eq!(t.data["labels"], json!(["Label_1", "TRASH"]));
+        assert!(
+            fake.messages()
+                .iter()
+                .any(|m| m.subject == "Your order has shipped" && m.labels.contains(&"TRASH".into()))
+        );
+    }
+
+    #[tokio::test]
+    async fn changes_wait_for_gmail_and_gmails_own_meanwhile_are_kept() {
+        let fake = Arc::new(Fake::sample());
+        let e = engine(&fake);
+        e.sync(&quiet).await.unwrap();
+        let photos = thread(&e, "Photos from the hike").await;
+
+        // Starred with no network: the thread shows it at once; Gmail hears later.
+        fake.set_failing(Some(gmail::Error::Unreachable("offline".into())));
+        app_labels(&e, &photos, &["STARRED"], &[]).await;
+        assert!(matches!(e.push().await, Err(Error::Gmail(gmail::Error::Unreachable(_)))));
+        let t = e.one(THREAD, json!({"$id": photos.id})).await.unwrap().unwrap();
+        assert!(t.data["labels"].as_array().unwrap().contains(&json!("STARRED")));
+        fake.set_failing(None);
+
+        // Read in Gmail's own app meanwhile: both changes stand.
+        let m = fake.messages().into_iter().find(|m| m.subject == "Photos from the hike").unwrap();
+        fake.modify(std::slice::from_ref(&m.id), &[], &["UNREAD".into()]).unwrap();
+        e.sync(&quiet).await.unwrap();
+        let email = e.one(EMAIL, json!({"gmailId": m.id})).await.unwrap().unwrap();
+        assert_eq!(
+            (email.data["labels"].clone(), email.data["pending"].clone()),
+            (json!(["INBOX", "IMPORTANT", "STARRED"]), json!(true))
+        );
+        e.push().await.unwrap();
+        let m = fake.messages().into_iter().find(|x| x.id == m.id).unwrap();
+        assert_eq!(m.labels, ["INBOX", "IMPORTANT", "STARRED"]);
+
+        // A label Gmail doesn't have is refused, and put back.
+        app_labels(&e, &photos, &["Label_99"], &[]).await;
+        e.push().await.unwrap();
+        let email = e.one(EMAIL, json!({"gmailId": m.id})).await.unwrap().unwrap();
+        assert_eq!(
+            (email.data["labels"].clone(), email.data.get("pending")),
+            (json!(["INBOX", "IMPORTANT", "STARRED"]), None)
+        );
+    }
+
+    #[tokio::test]
+    async fn outbox_emails_are_sent_and_become_gmails_copies() {
+        let fake = Arc::new(Fake::sample());
+        let e = engine(&fake);
+        e.sync(&quiet).await.unwrap();
+        let lunch = thread(&e, "Lunch on Friday?").await;
+        let emails = e.all(EMAIL, json!({"threadId": lunch.data["threadId"]})).await.unwrap();
+        let last = emails.iter().max_by_key(|d| d.data["date"].as_i64()).unwrap();
+
+        // A reply, in its thread from the start.
+        let id = app_send(&e, json!({
+            "to": [{"name": "Rosa Mendes", "address": "rosa@example.com"}], "subject": "Re: Lunch on Friday?",
+            "text": "Great, see you!", "threadId": lunch.data["threadId"], "replyTo": {"$link": last.id}
+        }))
+        .await;
+        e.push().await.unwrap();
+        let sent = e.one(EMAIL, json!({"$id": id})).await.unwrap().unwrap();
+        assert!(sent.data.get("outbox").is_none() && sent.data["gmailId"].is_string(), "{:?}", sent.data);
+        assert_eq!(sent.data["threadId"], lunch.data["threadId"]);
+        assert_eq!(sent.data["inReplyTo"], last.data["messageId"]);
+        assert_eq!(e.one(THREAD, json!({"$id": lunch.id})).await.unwrap().unwrap().data["count"], 4);
+        // Gmail's history of the send finds the same document.
+        e.sync(&quiet).await.unwrap();
+        assert_eq!(e.all(EMAIL, json!({"text": "Great, see you!"})).await.unwrap().len(), 1);
+
+        // Something new, to yourself: its own thread, in the inbox.
+        let id = app_send(&e, json!({"to": [{"address": "you@example.com"}], "subject": "Milk", "text": "Buy milk", "threadId": "outbox-1"})).await;
+        e.push().await.unwrap();
+        assert!(e.one(THREAD, json!({"threadId": "outbox-1"})).await.unwrap().is_none());
+        let sent = e.one(EMAIL, json!({"$id": id})).await.unwrap().unwrap();
+        let t = e.one(THREAD, json!({"threadId": sent.data["threadId"]})).await.unwrap().unwrap();
+        assert_eq!(t.data["labels"], json!(["INBOX", "SENT", "UNREAD"]));
+    }
+
+    #[tokio::test]
+    async fn a_send_that_cant_go_says_why_and_one_cut_short_isnt_repeated() {
+        let fake = Arc::new(Fake::sample());
+        let e = engine(&fake);
+        e.sync(&quiet).await.unwrap();
+        let before = fake.messages().len();
+
+        let id =
+            app_send(&e, json!({"to": [{"address": "not an address"}], "text": "x", "threadId": "outbox-1"}))
+                .await;
+        e.push().await.unwrap();
+        let doc = e.one(EMAIL, json!({"$id": id})).await.unwrap().unwrap();
+        assert_eq!(doc.data["sendError"], "“not an address” isn't an address");
+        assert_eq!(fake.messages().len(), before, "nothing went");
+        e.push().await.unwrap();
+        assert_eq!(fake.messages().len(), before, "nor does it go again until asked");
+
+        // Gmail took one, but maild stopped before it heard: found by its Message-ID.
+        let id = app_send(&e, json!({"to": [{"address": "rosa@example.com"}], "subject": "Hi", "text": "Hello", "threadId": "outbox-2"})).await;
+        let outgoing = Outgoing {
+            to: vec![message::Address { name: None, address: "rosa@example.com".into() }],
+            subject: "Hi".into(),
+            ..Default::default()
+        };
+        let raw = message::compose("you@example.com", &outgoing, None, "d", &format!("<{id}@idealos>"));
+        fake.send(&raw, None).unwrap();
+        let started = json!({"sendStarted": true}).as_object().cloned().unwrap();
+        e.docs.update(&id, started).await.unwrap();
+        e.push().await.unwrap();
+        assert_eq!(fake.messages().len(), before + 1, "sent once");
+        let doc = e.one(EMAIL, json!({"$id": id})).await.unwrap().unwrap();
+        assert!(doc.data["gmailId"].is_string() && doc.data.get("outbox").is_none());
+    }
+
+    #[tokio::test]
+    async fn gmail_unreachable_leaves_the_documents_alone() {
+        let fake = Arc::new(Fake::sample());
+        let e = engine(&fake);
+        e.sync(&quiet).await.unwrap();
+        fake.deliver("Ada <ada@example.com>", "Hello", "Hi");
+        fake.set_failing(Some(gmail::Error::Unreachable("offline".into())));
+        let before = versions(&e).await;
+        assert!(matches!(e.sync(&quiet).await, Err(Error::Gmail(gmail::Error::Unreachable(_)))));
+        assert_eq!(versions(&e).await, before);
+        fake.set_failing(None);
+        e.sync(&quiet).await.unwrap();
+        assert_eq!(count(&e, EMAIL).await, 13, "and catches up after");
+    }
+
+    #[tokio::test]
+    async fn another_account_replaces_the_old_ones_mail() {
+        let fake = Arc::new(Fake::sample());
+        let e = engine(&fake);
+        e.sync(&quiet).await.unwrap();
+        let other = Arc::new(Fake::new("someone@example.org"));
+        other.deliver("Ada <ada@example.com>", "Hi", "Hello");
+        let e2 = Engine::new(e.docs, other.clone() as Arc<dyn Gmail>);
+        assert_eq!(e2.full_sync(&quiet).await.unwrap(), "someone@example.org");
+        assert_eq!((count(&e2, EMAIL).await, count(&e2, THREAD).await, count(&e2, LABEL).await), (1, 1, 8));
+    }
+}

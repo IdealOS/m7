@@ -1130,7 +1130,7 @@ fn blobs_are_stored_once_by_hash_and_counted() {
 #[test]
 fn system_schemas_load_and_check_writes() {
     let all = schemas::all();
-    assert_eq!(all.len(), 10);
+    assert_eq!(all.len(), 13);
     let mut s = Store::open_in_memory().unwrap();
     // Required fields, types and nested shapes are checked; unknown fields pass.
     let err = |r: Result<Doc>| match r {
@@ -1177,7 +1177,21 @@ fn system_schemas_load_and_check_writes() {
         .unwrap()
         .map(|r| r.unwrap())
         .collect();
-    assert!(index_names.contains(&"schema_Email_date".to_string()), "{index_names:?}");
+    assert!(index_names.contains(&"schema_date".to_string()), "{index_names:?}");
+    // One per field, whichever schemas list it; an older database's per-type
+    // index goes when the indexes are next made to match.
+    s.connection()
+        .execute_batch("CREATE INDEX schema_Email_date ON doc_json (type, json_extract(json, '$.date'))")
+        .unwrap();
+    schemas::sync_indexes(s.connection()).unwrap();
+    let count = |name: &str| -> i64 {
+        s.connection()
+            .query_row("SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = ?1", [name], |r| {
+                r.get(0)
+            })
+            .unwrap()
+    };
+    assert_eq!((count("schema_date"), count("schema_Email_date")), (1, 0));
     let q = Query { order_by: vec![OrderBy("date".into(), Direction::Desc)], ..query("Email", json!({})) };
     let compiled = query::compile(&q).unwrap();
     let plan: Vec<String> = s
@@ -1188,7 +1202,7 @@ fn system_schemas_load_and_check_writes() {
         .unwrap()
         .map(|r| r.unwrap())
         .collect();
-    assert!(plan.iter().any(|p| p.contains("schema_Email_date")), "{plan:?}");
+    assert!(plan.iter().any(|p| p.contains("schema_date")), "{plan:?}");
 
     // A schema using a keyword the checker doesn't implement doesn't load.
     let unsupported =

@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { Doc } from "@idealos/sdk";
+import {
+  dateText,
+  emailOf,
+  forwardDraft,
+  inMailbox,
+  labelBoxes,
+  MAILBOXES,
+  matches,
+  parseAddresses,
+  outboxEmail,
+  relabeled,
+  replyDraft,
+  statusText,
+  sizeText,
+  threadOf,
+  unreadIn,
+  who,
+  words,
+  type Thread,
+} from "../src/mail.ts";
+
+const doc = (type: string, data: Record<string, unknown>, id = "d1"): Doc => ({ id, type, created: 0, updated: 0, data });
+const box = (key: string) => MAILBOXES.find((m) => m.key === key)!;
+const thread = (labels: string[], unread = 0): Thread =>
+  threadOf(doc("Thread", { threadId: "t", labels, unread, from: [{ name: "Rosa Mendes", address: "rosa@example.com" }] }));
+
+test("threads are in the mailboxes their labels say, spam and trash only in their own", () => {
+  const inbox = thread(["INBOX", "UNREAD"], 1);
+  const archived = thread(["Label_1"]);
+  const trashed = thread(["INBOX", "TRASH"]);
+  assert.ok(inMailbox(inbox, box("INBOX")) && inMailbox(inbox, box("ALL")));
+  assert.ok(!inMailbox(archived, box("INBOX")) && inMailbox(archived, box("ALL")));
+  assert.ok(!inMailbox(trashed, box("INBOX")) && !inMailbox(trashed, box("ALL")) && inMailbox(trashed, box("TRASH")));
+  assert.equal(unreadIn([inbox, archived, trashed, thread(["INBOX"])], box("INBOX")), 1);
+
+  const labels = labelBoxes([
+    doc("Label", { gmailId: "Label_2", name: "Travel", kind: "user" }),
+    doc("Label", { gmailId: "INBOX", name: "INBOX", kind: "system" }),
+    doc("Label", { gmailId: "Label_1", name: "Receipts", kind: "user" }),
+  ]);
+  assert.deepEqual(labels.map((l) => l.name), ["Receipts", "Travel"], "the user's own, by name");
+  assert.ok(inMailbox(archived, labels[0]));
+});
+
+test("rows say who wrote, in short, and match searches on what they show", () => {
+  const t = threadOf(
+    doc("Thread", {
+      subject: "Lunch",
+      snippet: "by the river",
+      from: [{ name: "Rosa Mendes", address: "rosa@example.com" }, { address: "you@example.com" }, { address: "theo@example.org" }],
+    }),
+  );
+  assert.equal(who(t, "You@Example.com"), "Rosa, me, theo");
+  const one = threadOf(doc("Thread", { from: [{ name: "The Corner Bookshop", address: "orders@example.com" }], snippet: "Order\n\n4471" }));
+  assert.equal(who(one, "you@example.com"), "The Corner Bookshop", "one sender, in full");
+  assert.equal(one.snippet, "Order 4471", "on one line");
+  assert.ok(matches(t, words("RIVER rosa")));
+  assert.ok(!matches(t, words("river ben")));
+  assert.equal(threadOf(doc("Thread", { from: "nonsense", count: "3" })).count, 0, "odd data reads as nothing");
+});
+
+test("dates read briefly by how recent they are", () => {
+  const now = new Date(2026, 10, 30, 15, 0).getTime();
+  assert.equal(dateText(new Date(2026, 10, 30, 9, 5).getTime(), now), "09:05");
+  assert.equal(dateText(new Date(2026, 10, 28, 9, 5).getTime(), now), "28 Nov");
+  assert.equal(dateText(new Date(2025, 2, 4).getTime(), now), "4 Mar 2025");
+  assert.deepEqual([sizeText(800), sizeText(5120), sizeText(2_480_133)], ["800 B", "5 KB", "2.4 MB"]);
+});
+
+test("typed addresses split on commas outside quotes and angle brackets", () => {
+  assert.deepEqual(parseAddresses(`Rosa Mendes <rosa@example.com>; "Lee, Bo" <bo@example.org>, c@example.net, , nope`), {
+    ok: [
+      { name: "Rosa Mendes", address: "rosa@example.com" },
+      { name: "Lee, Bo", address: "bo@example.org" },
+      { address: "c@example.net" },
+    ],
+    bad: ["nope"],
+  });
+});
+
+const email = emailOf(
+  doc(
+    "Email",
+    {
+      threadId: "t1",
+      subject: "Lunch on Friday?",
+      from: { name: "Rosa Mendes", address: "rosa@example.com" },
+      to: [{ address: "you@example.com" }, { name: "Theo Park", address: "theo@example.org" }],
+      cc: [{ address: "priya@example.com" }],
+      date: new Date(2026, 10, 28, 12, 30).getTime(),
+      text: "Are you free?\n\nRosa",
+    },
+    "e1",
+  ),
+);
+
+test("a reply goes to the sender, a reply to all to everyone else too, quoting the email", () => {
+  const r = replyDraft(email, "you@example.com", false);
+  assert.deepEqual([r.to, r.cc, r.subject, r.replyTo], ["Rosa Mendes <rosa@example.com>", "", "Re: Lunch on Friday?", "e1"]);
+  assert.ok(r.text.endsWith("Rosa Mendes wrote:\n> Are you free?\n>\n> Rosa"), r.text);
+  const all = replyDraft(email, "you@example.com", true);
+  assert.equal(all.cc, "Theo Park <theo@example.org>, priya@example.com");
+  // Replying to what you sent goes to whom you sent it.
+  const mine = { ...email, from: { address: "you@example.com" }, subject: "Re: Lunch" };
+  assert.deepEqual([replyDraft(mine, "you@example.com", false).to, replyDraft(mine, "you@example.com", false).subject], [
+    "Theo Park <theo@example.org>",
+    "Re: Lunch",
+  ]);
+
+  const f = forwardDraft(email);
+  assert.equal(f.subject, "Fwd: Lunch on Friday?");
+  assert.ok(f.text.includes("From: Rosa Mendes <rosa@example.com>\n") && f.text.endsWith("Are you free?\n\nRosa"));
+  assert.equal(f.replyTo, undefined);
+});
+
+test("a draft becomes an outbox email only with someone to send it to and every address an address", () => {
+  const draft = { title: "", to: "Rosa <rosa@example.com>", cc: "", subject: " Hi ", text: "Hello" };
+  assert.deepEqual(outboxEmail({ ...draft, to: "" }, "you@example.com", 5, "outbox-1"), { problem: "Who is it to?" });
+  assert.deepEqual(outboxEmail({ ...draft, to: "rosa@example.com, oops" }, "you@example.com", 5, "outbox-1"), { problem: "Not an address: oops" });
+  assert.deepEqual(outboxEmail({ ...draft, replyTo: "e1", threadId: "t1" }, "you@example.com", 5, "outbox-1"), {
+    data: {
+      outbox: true, from: { address: "you@example.com" }, to: [{ name: "Rosa", address: "rosa@example.com" }], cc: [],
+      subject: "Hi", text: "Hello", date: 5, threadId: "t1", labels: ["SENT"], read: true, replyTo: { $link: "e1" },
+    },
+  });
+  const fresh = outboxEmail(draft, "you@example.com", 5, "outbox-1");
+  assert.ok("data" in fresh && fresh.data.threadId === "outbox-1" && !("replyTo" in fresh.data), "something new, in its own thread");
+});
+
+test("changing labels writes them pending, and nothing when nothing changes", () => {
+  assert.deepEqual(relabeled(["INBOX", "UNREAD"], [], ["INBOX", "UNREAD"]), { labels: [], read: true, pending: true });
+  assert.deepEqual(relabeled(["INBOX"], ["STARRED"], []), { labels: ["INBOX", "STARRED"], read: true, pending: true });
+  assert.equal(relabeled(["INBOX"], ["INBOX"], ["SPAM"]), null);
+});
+
+test("the status line reads the account's document", () => {
+  const acct = (data: Record<string, unknown>) => doc("MailAccount", { address: "you@example.com", ...data });
+  const now = new Date(2026, 10, 30, 15, 0).getTime();
+  assert.match(statusText(undefined, now), /Not signed in/);
+  assert.match(statusText(acct({ signedOut: true }), now), /Not signed in/);
+  assert.equal(statusText(acct({ syncing: true, progress: { done: 300, total: 2000 } }), now), "Syncing 300 of 2000…");
+  assert.equal(statusText(acct({ error: "can't reach Gmail" }), now), "Couldn't sync: can't reach Gmail");
+  assert.equal(statusText(acct({ lastSync: new Date(2026, 10, 30, 9, 5).getTime() }), now), "Up to date · last change 09:05");
+});

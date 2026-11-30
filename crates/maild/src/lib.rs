@@ -1,0 +1,310 @@
+//! The `mail` service: keeps a Gmail account in sync as documents (see
+//! `protocol::mail`), whether any app is open or not.
+//!
+//! Apps need only the database: they read mail from it, and change it by
+//! changing documents (an email's labels, marked `pending`; a new `Email` with
+//! `outbox` set), which maild watches for and tells Gmail ([`sync::Engine::push`]).
+//! What maild is doing is in the `MailAccount` document too. Its own methods are
+//! for tools and Settings: signing in and out, a sync now, and its status.
+//!
+//! One sync or push runs at a time: they share the [`sync::Engine`] behind a lock.
+//! A sync runs when maild starts, every [`POLL_SECS`] seconds, and when asked; a
+//! push as soon as an app changes something, and before each sync. Everything
+//! runs on one thread, in a local task set.
+
+pub mod docs;
+pub mod fake;
+pub mod gmail;
+pub mod google;
+pub mod message;
+pub mod sync;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use bus_client::{Client, Incoming};
+use protocol::BusError;
+use protocol::bus::code as bus_code;
+use protocol::mail::{ConnectParams, MailState, MailStatus, POLL_SECS, code, method};
+use protocol::{db, secrets};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use tokio::sync::{Mutex, Notify, watch};
+
+use crate::docs::BusDocs;
+use crate::gmail::Gmail;
+use crate::sync::Engine;
+
+/// The secret holding the account's tokens: a [`ConnectParams`] as JSON.
+pub const TOKENS_SECRET: &str = "gmail";
+
+/// Where maild's Gmail comes from.
+pub enum Source {
+    /// A pretend account, always signed in (development and tests).
+    Fake(Arc<fake::Fake>),
+    /// Google, with the tokens `connect` stored.
+    Google,
+}
+
+impl Source {
+    /// Gmail for `tokens` (ignored by a pretend account).
+    fn gmail(&self, tokens: Option<&ConnectParams>) -> Option<Arc<dyn Gmail>> {
+        match (self, tokens) {
+            (Source::Fake(f), _) => Some(f.clone()),
+            (Source::Google, None) => None,
+            (Source::Google, Some(t)) => Some(Arc::new(google::Google::new(t.clone()))),
+        }
+    }
+}
+
+struct Shared {
+    bus: Client,
+    source: Source,
+    engine: RefCell<Option<Rc<Engine<BusDocs>>>>,
+    /// Held by a sync or a push, so one runs at a time.
+    busy: Mutex<()>,
+    status: watch::Sender<MailStatus>,
+    /// Sync now.
+    wake: Notify,
+    /// An app changed mail: push now.
+    push: Notify,
+    watchers: RefCell<Vec<u64>>,
+}
+
+fn signed_out() -> MailStatus {
+    MailStatus { state: MailState::SignedOut, account: None, message: None, last_sync: None, progress: None }
+}
+
+fn error(code: &str, message: impl Into<String>) -> BusError {
+    BusError { code: code.into(), message: message.into() }
+}
+
+fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
+    serde_json::from_value(params).map_err(|e| error(bus_code::BAD_REQUEST, format!("bad params: {e}")))
+}
+
+impl Shared {
+    /// The time: a pretend account's, or the real one.
+    fn now(&self) -> i64 {
+        match &self.source {
+            Source::Fake(f) => f.now(),
+            Source::Google => sync::now_ms(),
+        }
+    }
+
+    fn engine(&self) -> Option<Rc<Engine<BusDocs>>> {
+        self.engine.borrow().clone()
+    }
+
+    /// Use `gmail`, or with none be signed out.
+    async fn use_gmail(&self, gmail: Option<Arc<dyn Gmail>>) {
+        let engine = gmail.map(|g| {
+            let engine = Engine::new(BusDocs { bus: self.bus.clone() }, g);
+            Rc::new(match &self.source {
+                Source::Fake(f) => {
+                    let f = f.clone();
+                    engine.with_clock(move || f.now())
+                }
+                Source::Google => engine,
+            })
+        });
+        let connected = engine.is_some();
+        *self.engine.borrow_mut() = engine;
+        let docs = BusDocs { bus: self.bus.clone() };
+        if connected {
+            self.status.send_modify(|s| s.state = MailState::Syncing);
+            let _ = sync::note(&docs, json!({"signedOut": null})).await;
+            self.wake.notify_one();
+        } else {
+            self.status.send_replace(signed_out());
+            let _ = sync::note(&docs, json!({"signedOut": true, "syncing": null, "progress": null})).await;
+        }
+    }
+
+    async fn secret(&self, method: &str, params: Value) -> Result<Value, String> {
+        self.bus.request(secrets::SERVICE, method, params).await.map_err(|e| e.to_string())
+    }
+
+    /// The tokens kept in secretsd, if any.
+    async fn tokens(&self) -> Option<ConnectParams> {
+        let v = self.secret(secrets::method::GET, json!({"name": TOKENS_SECRET})).await.ok()?;
+        serde_json::from_str(v.get("value")?.as_str()?).ok()
+    }
+
+    /// Tell Gmail what apps changed, then bring the documents up to date.
+    async fn run_sync(&self) {
+        let Some(engine) = self.engine() else { return };
+        let _busy = self.busy.lock().await;
+        self.status.send_modify(|s| s.state = MailState::Syncing);
+        let progress = |p| self.status.send_modify(|s| s.progress = Some(p));
+        let result = match engine.push().await {
+            Ok(()) => engine.sync(&progress).await,
+            Err(e) => Err(e),
+        };
+        if self.engine().is_none() {
+            return; // signed out meanwhile
+        }
+        let problem = result.as_ref().err().map(|e| e.to_string());
+        if let Some(why) = &problem {
+            log::warn!("maild: sync failed: {why}");
+        }
+        let _ = engine.note(json!({"error": problem})).await;
+        let now = self.now();
+        self.status.send_modify(|s| {
+            s.progress = None;
+            match result {
+                Ok(address) => {
+                    s.state = MailState::Idle;
+                    s.account = Some(address);
+                    s.message = None;
+                    s.last_sync = Some(now);
+                }
+                Err(e) => {
+                    s.state = MailState::Error;
+                    s.message = Some(e.to_string());
+                }
+            }
+        });
+    }
+
+    /// Tell Gmail what apps changed. With no network it waits for the next sync.
+    async fn run_push(&self) {
+        let Some(engine) = self.engine() else { return };
+        let _busy = self.busy.lock().await;
+        if let Err(e) = engine.push().await {
+            log::info!("maild: changes wait for Gmail: {e}");
+        }
+    }
+
+    async fn handle(&self, method: &str, params: Value) -> Result<Value, BusError> {
+        let status = |s: &Shared| serde_json::to_value(s.status.borrow().clone()).expect("serializes");
+        match method {
+            method::STATUS => Ok(status(self)),
+            method::CONNECT => {
+                let p: ConnectParams = parse(params)?;
+                if [&p.client_id, &p.client_secret, &p.refresh_token]
+                    .iter()
+                    .any(|s| s.is_empty() || s.len() > 4096)
+                {
+                    return Err(error(
+                        bus_code::BAD_REQUEST,
+                        "a client id, a client secret and a refresh token",
+                    ));
+                }
+                let value = serde_json::to_string(&p).expect("serializes");
+                self.secret(secrets::method::PUT, json!({"name": TOKENS_SECRET, "value": value}))
+                    .await
+                    .map_err(|e| error(bus_code::SERVICE_GONE, format!("couldn't keep the sign-in: {e}")))?;
+                self.use_gmail(self.source.gmail(Some(&p))).await;
+                Ok(status(self))
+            }
+            method::DISCONNECT => {
+                let _ = self.secret(secrets::method::DELETE, json!({"name": TOKENS_SECRET})).await;
+                if !matches!(self.source, Source::Fake(_)) {
+                    self.use_gmail(None).await;
+                }
+                Ok(Value::Null)
+            }
+            method::SYNC => {
+                if self.engine().is_none() {
+                    return Err(error(code::NOT_CONNECTED, "no mail account is connected"));
+                }
+                self.wake.notify_one();
+                Ok(Value::Null)
+            }
+            other => Err(error(bus_code::BAD_REQUEST, format!("mail has no method {other:?}"))),
+        }
+    }
+}
+
+/// Follow the emails apps have changed and not yet had told to Gmail, waking
+/// the push whenever they change. Started again if db goes away.
+async fn follow_changes(s: Rc<Shared>) {
+    let q = json!({"type": "Email", "where": {"$or": [{"pending": true}, {"outbox": true}]}, "limit": 1000});
+    loop {
+        match s.bus.request_stream(db::SERVICE, db::method::WATCH, q.clone()).await {
+            Ok(mut parts) => {
+                while let Some(Ok(_)) = parts.next().await {
+                    s.push.notify_one();
+                }
+            }
+            Err(e) => log::info!("maild: can't follow changed mail yet: {e}"),
+        }
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    }
+}
+
+/// Serve on `bus`, which must already have claimed `mail`, until it closes.
+/// Call it inside a [`tokio::task::LocalSet`].
+pub async fn serve(bus: Client, source: Source) -> Result<(), String> {
+    let Some(mut requests) = bus.take_requests() else { return Ok(()) };
+    let (status, _) = watch::channel(signed_out());
+    let shared = Rc::new(Shared {
+        bus: bus.clone(),
+        source,
+        engine: RefCell::new(None),
+        busy: Mutex::new(()),
+        status,
+        wake: Notify::new(),
+        push: Notify::new(),
+        watchers: RefCell::new(Vec::new()),
+    });
+    let tokens = shared.tokens().await;
+    shared.use_gmail(shared.source.gmail(tokens.as_ref())).await;
+
+    // Sync now, then every POLL_SECS or when asked; push when apps change mail.
+    let s = shared.clone();
+    tokio::task::spawn_local(async move {
+        s.run_sync().await;
+        loop {
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_secs(POLL_SECS)) => s.run_sync().await,
+                _ = s.wake.notified() => s.run_sync().await,
+                _ = s.push.notified() => s.run_push().await,
+            }
+        }
+    });
+    tokio::task::spawn_local(follow_changes(shared.clone()));
+    // Each status change goes to every watcher.
+    let s = shared.clone();
+    let mut changes = shared.status.subscribe();
+    tokio::task::spawn_local(async move {
+        while changes.changed().await.is_ok() {
+            let now = serde_json::to_value(changes.borrow_and_update().clone()).expect("serializes");
+            let ids: Vec<u64> = s.watchers.borrow().clone();
+            for id in ids {
+                if s.bus.stream(id, now.clone()).await.is_err() {
+                    s.watchers.borrow_mut().retain(|w| *w != id);
+                }
+            }
+        }
+    });
+
+    while let Some(incoming) = requests.next().await {
+        match incoming {
+            Incoming::Request { id, method, params, stream, .. } => {
+                let s = shared.clone();
+                tokio::task::spawn_local(async move {
+                    if method == method::WATCH {
+                        if !stream {
+                            let e = error(bus_code::BAD_REQUEST, "watch must be sent as a streamed request");
+                            let _ = s.bus.respond(id, Err(e)).await;
+                            return;
+                        }
+                        let now = serde_json::to_value(s.status.borrow().clone()).expect("serializes");
+                        if s.bus.stream(id, now).await.is_ok() {
+                            s.watchers.borrow_mut().push(id);
+                        }
+                        return;
+                    }
+                    let answer = s.handle(&method, params).await;
+                    let _ = s.bus.respond(id, answer).await;
+                });
+            }
+            Incoming::Cancel { id } => shared.watchers.borrow_mut().retain(|w| *w != id),
+        }
+    }
+    Ok(())
+}

@@ -1,0 +1,131 @@
+//! Mail: `maild` keeps a Gmail account in sync as documents.
+//!
+//! maild runs whether any app is open or not, and apps need only the database.
+//! Mail lives there: an `Email` per message, a `Thread` per conversation (what a
+//! list of mail shows, which maild keeps up), a `Label` per Gmail label, and one
+//! `MailAccount` with where sync has got to and what maild is doing (`syncing`
+//! and `progress` during a full sync, the last `error`, `signedOut`).
+//!
+//! Apps change mail by changing documents, and maild tells Gmail:
+//!
+//! - **Labels** (read, archive, star, trash, a label): set an email's `labels`
+//!   and `read`, and `pending: true`. maild sends Gmail the difference from the
+//!   email's `gmailLabels` (what Gmail last said), then sets `gmailLabels` and
+//!   clears `pending`. Gmail's own changes meanwhile are merged, the app's made
+//!   again on top; a change Gmail refuses is put back. A thread's change is a
+//!   change to each of its emails; maild sums up the `Thread` again at once.
+//! - **Sending**: create an `Email` with `outbox: true`, `from` (the account),
+//!   `to`, `cc`, `bcc`, `subject`, `text`, a `date`, and for a reply `replyTo`
+//!   (a link to the email answered) and its `threadId`. maild sends it and the
+//!   document becomes Gmail's copy of what was sent. One Gmail refuses gets
+//!   `sendError` (clear it to try again); with no network it waits.
+//!
+//! maild claims `mail` for what tools and Settings need: signing in and out, a
+//! sync now, and its status. Its tokens are kept in `secretsd`; `connect` is how
+//! they get there (`osctl mail login` runs Google's sign-in on a computer with a
+//! browser and sends them).
+//!
+//!
+//! Sync: the newest [`FULL_SYNC_MESSAGES`] messages first, then Gmail's history
+//! from where that left off, looked at every [`POLL_SECS`] seconds (and on
+//! `sync`). When Gmail no longer has the history that far back, maild syncs in
+//! full again.
+
+use serde::{Deserialize, Serialize};
+
+/// The name maild claims.
+pub const SERVICE: &str = "mail";
+
+/// How many of the newest messages a full sync fetches.
+pub const FULL_SYNC_MESSAGES: u32 = 2000;
+
+/// How often maild asks Gmail what changed, in seconds.
+pub const POLL_SECS: u64 = 60;
+
+/// Largest body kept in an `Email`'s `text` or `html`, in bytes; longer ones are
+/// cut and the email marked `truncated` (a document's data is at most 1 MiB).
+pub const MAX_BODY_BYTES: usize = 256 * 1024;
+
+/// maild's methods.
+///
+/// | method       | params              | result |
+/// |--------------|---------------------|--------|
+/// | `status`     | none                | [`MailStatus`] |
+/// | `watch`      | none                | streamed [`MailStatus`]es: now, then each change |
+/// | `connect`    | [`ConnectParams`]   | [`MailStatus`]: signed in, and a sync started |
+/// | `disconnect` | none                | null: the tokens are forgotten (the mail stays) |
+/// | `sync`       | none                | null: a sync has started (or one is running) |
+pub mod method {
+    pub const STATUS: &str = "status";
+    pub const WATCH: &str = "watch";
+    pub const CONNECT: &str = "connect";
+    pub const DISCONNECT: &str = "disconnect";
+    pub const SYNC: &str = "sync";
+}
+
+/// Error codes maild sends, besides the broker's.
+pub mod code {
+    /// No account is connected (see `connect`).
+    pub const NOT_CONNECTED: &str = "not_connected";
+    /// Gmail couldn't be reached: no network, or Google is down.
+    pub const UNREACHABLE: &str = "unreachable";
+    /// Gmail refused: the sign-in expired or was revoked.
+    pub const REJECTED: &str = "rejected";
+}
+
+/// What maild is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum MailState {
+    /// No account connected.
+    SignedOut,
+    Syncing,
+    /// Up to date, waiting for the next look.
+    Idle,
+    /// The last sync failed; `message` says why. It tries again later.
+    Error,
+}
+
+/// How far a full sync has got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Progress {
+    pub done: u32,
+    pub total: u32,
+}
+
+/// Result of `status`, and each part of `watch`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct MailStatus {
+    pub state: MailState,
+    /// The account's address, once connected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    /// What went wrong, in the `error` state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    /// When the last sync finished, in milliseconds since the Unix epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_sync: Option<i64>,
+    /// A full sync's progress, while one runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<Progress>,
+}
+
+/// Params of `connect`: an OAuth client (a Google Cloud "Desktop app" client)
+/// and a refresh token it was given for the Gmail scopes.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ConnectParams {
+    pub client_id: String,
+    pub client_secret: String,
+    pub refresh_token: String,
+}
+
+impl std::fmt::Debug for ConnectParams {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.debug_struct("ConnectParams").field("client_id", &self.client_id).finish_non_exhaustive()
+    }
+}
