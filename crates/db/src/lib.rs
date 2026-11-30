@@ -372,7 +372,13 @@ impl Store {
         let compiled = query::compile(q)?;
         let mut stmt = self.conn.prepare_cached(&compiled.sql)?;
         let rows = stmt.query_map(rusqlite::params_from_iter(&compiled.params), doc_from_row)?;
-        rows.map(|r| r?).collect()
+        let mut docs: Vec<Doc> = rows.map(|r| r?).collect::<Result<_>>()?;
+        if !q.fields.is_empty() {
+            for d in &mut docs {
+                d.data.retain(|k, _| q.fields.iter().any(|f| f == k));
+            }
+        }
+        Ok(docs)
     }
 
     /// Documents containing every word of `text`, best matches first, optionally

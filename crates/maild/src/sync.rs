@@ -33,6 +33,13 @@ pub const THREAD: &str = "Thread";
 pub const LABEL: &str = "Label";
 pub const ACCOUNT: &str = "MailAccount";
 
+/// An email's fields for knowing what's stored and merging labels: what bulk
+/// queries ask for, since whole emails (up to 512 KB of text and HTML each) would
+/// overflow a bus message (4 MiB).
+const LABEL_FIELDS: &[&str] = &["gmailId", "threadId", "labels", "gmailLabels", "pending"];
+/// An email's fields a `Thread` is summed up from.
+const THREAD_FIELDS: &[&str] = &["threadId", "subject", "snippet", "from", "date", "labels", "attachments"];
+
 /// What went wrong.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
@@ -229,16 +236,24 @@ impl<D: Docs> Engine<D> {
 
     /// Every document of `doc_type` matching `filter`, page by page.
     async fn all(&self, doc_type: &str, filter: Value) -> Result<Vec<Doc>> {
-        const PAGE: u32 = 10_000;
+        self.all_of(doc_type, filter, &[]).await
+    }
+
+    /// Every document of `doc_type` matching `filter`, with only `fields` of
+    /// its data (all, if none), page by page: small pages of whole emails, so
+    /// one stays within a bus message.
+    async fn all_of(&self, doc_type: &str, filter: Value, fields: &[&str]) -> Result<Vec<Doc>> {
+        let page_size: u32 = if fields.is_empty() && doc_type == EMAIL { 4 } else { 1000 };
         let mut out = Vec::new();
         loop {
             let q = Query {
-                limit: Some(PAGE),
+                limit: Some(page_size),
                 offset: Some(out.len() as u32),
+                fields: fields.iter().map(|f| f.to_string()).collect(),
                 ..query(doc_type, filter.clone())
             };
             let page = self.docs.query(q).await?;
-            let done = page.len() < PAGE as usize;
+            let done = page.len() < page_size as usize;
             out.extend(page);
             if done {
                 return Ok(out);
@@ -281,12 +296,29 @@ impl<D: Docs> Engine<D> {
         if account.as_ref().is_some_and(|a| text(a, "address") != Some(&profile.email)) {
             log::info!("maild: a different account; forgetting the old one's mail");
             for t in [EMAIL, THREAD, LABEL, ACCOUNT] {
-                for d in self.all(t, json!({})).await? {
+                for d in self.all_of(t, json!({}), &["threadId"]).await? {
                     self.docs.delete(&d.id).await?;
                 }
             }
         }
         self.begin_account(&profile.email).await?;
+        // Where this full sync began, kept until it's done: run again after
+        // being cut short (Gmail's quota, no network), it skips what it stored
+        // since then, and the history is replayed from where it first began, so
+        // changes to what it skips aren't missed.
+        let account = self.account().await?;
+        let begun = account.as_ref().and_then(|a| {
+            let f = a.data.get("fullSync")?;
+            Some((f.get("from")?.as_str()?.to_owned(), f.get("since")?.as_i64()?))
+        });
+        let (from, since) = match begun {
+            Some(b) => b,
+            None => {
+                let b = (profile.history_id.clone(), now_ms());
+                self.note(json!({"fullSync": {"from": b.0, "since": b.1}})).await?;
+                b
+            }
+        };
         self.sync_labels().await?;
 
         let mut ids: Vec<String> = Vec::new();
@@ -301,7 +333,7 @@ impl<D: Docs> Engine<D> {
             }
         }
         let have: HashMap<String, Doc> = self
-            .all(EMAIL, json!({"gmailId": {"$exists": true}}))
+            .all_of(EMAIL, json!({"gmailId": {"$exists": true}}), LABEL_FIELDS)
             .await?
             .into_iter()
             .filter_map(|d| Some((text(&d, "gmailId")?.to_owned(), d)))
@@ -312,6 +344,8 @@ impl<D: Docs> Engine<D> {
         let mut threads = BTreeSet::new();
         for (i, id) in ids.iter().enumerate() {
             let thread = match have.get(id) {
+                // Stored by this full sync before it was cut short.
+                Some(doc) if doc.created >= since => text(doc, "threadId").map(str::to_owned),
                 Some(doc) => {
                     let id = id.clone();
                     match self.call(move |g| g.message(&id, false)).await {
@@ -338,8 +372,8 @@ impl<D: Docs> Engine<D> {
         }
         self.refresh_threads(threads).await?;
         progress(Progress { done: total, total });
-        self.save_account(&profile.email, &profile.history_id).await?;
-        self.note(json!({"syncing": null, "progress": null})).await?;
+        self.save_account(&profile.email, &from).await?;
+        self.note(json!({"syncing": null, "progress": null, "fullSync": null})).await?;
         Ok(profile.email)
     }
 
@@ -518,7 +552,7 @@ impl<D: Docs> Engine<D> {
     /// has none).
     pub async fn refresh_threads(&self, threads: impl IntoIterator<Item = String>) -> Result<()> {
         for t in threads {
-            let emails = self.all(EMAIL, json!({"threadId": t})).await?;
+            let emails = self.all_of(EMAIL, json!({"threadId": t}), THREAD_FIELDS).await?;
             let doc = self.one(THREAD, json!({"threadId": t})).await?;
             match (doc, emails.is_empty()) {
                 (Some(d), true) => self.docs.delete(&d.id).await?,
@@ -541,7 +575,7 @@ impl<D: Docs> Engine<D> {
     /// outbox. Threads show the changes at once, whether Gmail can be reached or
     /// not; what can't be told Gmail now stays pending, for the next time.
     pub async fn push(&self) -> Result<()> {
-        let pending = self.all(EMAIL, json!({"pending": true})).await?;
+        let pending = self.all_of(EMAIL, json!({"pending": true}), LABEL_FIELDS).await?;
         let outbox = self.all(EMAIL, json!({"outbox": true, "sendError": {"$exists": false}})).await?;
         if pending.is_empty() && outbox.is_empty() {
             return Ok(());
@@ -1040,6 +1074,34 @@ mod tests {
         assert_eq!(fake.messages().len(), before + 1, "sent once");
         let doc = e.one(EMAIL, json!({"$id": id})).await.unwrap().unwrap();
         assert!(doc.data["gmailId"].is_string() && doc.data.get("outbox").is_none());
+    }
+
+    #[tokio::test]
+    async fn a_full_sync_cut_short_resumes_without_fetching_again() {
+        let fake = Arc::new(Fake::sample());
+        let e = engine(&fake);
+        fake.limit_fetches(Some(5));
+        assert!(matches!(e.sync(&quiet).await, Err(Error::Gmail(gmail::Error::Unreachable(_)))));
+        assert_eq!(count(&e, EMAIL).await, 5);
+        let account = e.account().await.unwrap().unwrap();
+        assert!(account.data.get("historyId").is_none() && account.data["fullSync"]["from"].is_string());
+        let first_from = account.data["fullSync"]["from"].clone();
+
+        // Starred in Gmail before the sync resumes, one it already has.
+        let newest = fake.messages().last().unwrap().clone();
+        fake.modify(std::slice::from_ref(&newest.id), &["STARRED".into()], &[]).unwrap();
+
+        fake.limit_fetches(None);
+        let before = fake.fetched();
+        e.sync(&quiet).await.unwrap();
+        assert_eq!(fake.fetched() - before, 7, "only the 7 it didn't have");
+        assert_eq!(count(&e, EMAIL).await, 12);
+        let account = e.account().await.unwrap().unwrap();
+        assert_eq!((account.data["historyId"].clone(), account.data.get("fullSync")), (first_from, None));
+        // The history from where it first began brings the star.
+        e.sync(&quiet).await.unwrap();
+        let email = e.one(EMAIL, json!({"gmailId": newest.id})).await.unwrap().unwrap();
+        assert!(labels_of(&email).contains(&"STARRED".to_string()));
     }
 
     #[tokio::test]

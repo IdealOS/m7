@@ -2874,6 +2874,13 @@
     "Query": {
       "description": "A query: documents of one type that match a filter, in order.",
       "properties": {
+        "fields": {
+          "description": "Only these top-level fields of each document's data (all when empty):\na list of emails without their bodies, say, which keeps a large result\nwithin a bus message. A live query's parts carry only these fields too.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "limit": {
           "description": "At most this many documents (default 100, at most 10,000).",
           "format": "uint32",

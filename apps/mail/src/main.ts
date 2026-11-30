@@ -56,6 +56,8 @@ import {
 } from "./mail.ts";
 
 const BOX_ROW = 30;
+/** An email's fields the reader shows. */
+const READER_FIELDS = ["threadId", "from", "to", "cc", "date", "subject", "text", "labels", "read", "truncated", "attachments", "outbox", "sendError"];
 /** A thread's row: three lines (who and when, the subject, the snippet). */
 const THREAD_ROW = 78;
 await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
@@ -94,7 +96,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
    * to tell Gmail. A failure shows above the threads. */
   const change = (t: Thread, add: string[], remove: string[]) => {
     setProblem("");
-    db.query({ type: "Email", where: { threadId: t.threadId }, limit: 500 })
+    db.query({ type: "Email", where: { threadId: t.threadId }, limit: 500, fields: ["labels", "outbox"] })
       .then((docs) =>
         Promise.all(
           docs.flatMap((d) => {
@@ -312,7 +314,8 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
   };
 
   const reader = (t: Thread): UiNode => {
-    const emailDocs = db.live({ type: "Email", where: { threadId: t.threadId }, orderBy: [["date", "asc"]], limit: 500 });
+    // Without the HTML (it's read into text), so a long thread fits a bus message.
+    const emailDocs = db.live({ type: "Email", where: { threadId: t.threadId }, orderBy: [["date", "asc"]], limit: 500, fields: READER_FIELDS });
     onCleanup(() => emailDocs.close());
     const emails = memo(() => emailDocs().map(emailOf));
     const current = () => opened() ?? t;

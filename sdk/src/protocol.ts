@@ -1102,6 +1102,12 @@ export type PutParams = { name: string; value: string };
 /** A query: documents of one type that match a filter, in order. */
 export type Query = {
   type: string;
+  /**
+   * Only these top-level fields of each document's data (all when empty):
+   * a list of emails without their bodies, say, which keeps a large result
+   * within a bus message. A live query's parts carry only these fields too.
+   */
+  fields?: string[];
   /** At most this many documents (default 100, at most 10,000). */
   limit?: number | null;
   /** Skip this many matching documents first. */

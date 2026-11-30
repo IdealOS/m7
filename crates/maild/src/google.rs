@@ -37,6 +37,21 @@ pub struct Google {
     api: String,
     token_url: String,
     token: Mutex<Option<Token>>,
+    /// The first wait after Gmail says to slow down; each next one doubles.
+    backoff: Duration,
+}
+
+/// How many times a request Gmail says to slow down for is tried again.
+const BUSY_RETRIES: u32 = 5;
+
+/// Whether an answer says to slow down: 429, or a 403 for a rate limit or a quota
+/// (Gmail's per-user units per minute), rather than a real refusal.
+fn busy(status: u16, body: &str) -> bool {
+    status == 429
+        || (status == 403
+            && ["rateLimitExceeded", "userRateLimitExceeded", "RATE_LIMIT_EXCEEDED", "Quota exceeded"]
+                .iter()
+                .any(|w| body.contains(w)))
 }
 
 /// `text` for a URL's query: everything but letters, digits and `-._~` as `%XX`.
@@ -76,7 +91,14 @@ impl Google {
             .user_agent("idealos-maild")
             .build()
             .into();
-        Google { agent, tokens, api: api.into(), token_url: token_url.into(), token: Mutex::new(None) }
+        Google {
+            agent,
+            tokens,
+            api: api.into(),
+            token_url: token_url.into(),
+            token: Mutex::new(None),
+            backoff: Duration::from_secs(1),
+        }
     }
 
     fn read(resp: &mut ureq::http::Response<ureq::Body>) -> Result<String> {
@@ -124,11 +146,14 @@ impl Google {
     }
 
     /// Call `path` (GET, or POST with `body`): the answer's JSON, or null for none.
-    /// A 401 gets a new access token and one more try.
+    /// A 401 gets a new access token and one more try. When Gmail says to slow
+    /// down, it waits (1, 2, 4, 8, 16 s) and tries again; after that Gmail counts
+    /// as unreachable, which is tried again later, not taken as a refusal.
     fn call(&self, path: &str, body: Option<&Value>) -> std::result::Result<Value, (u16, Error)> {
         let url = format!("{}{path}", self.api);
-        for attempt in 0..2 {
-            let token = self.access_token(attempt > 0).map_err(|e| (0, e))?;
+        let (mut refreshed, mut waits) = (false, 0);
+        loop {
+            let token = self.access_token(refreshed).map_err(|e| (0, e))?;
             let auth = format!("Bearer {token}");
             let sent = match body {
                 None => self.agent.get(&url).header("Authorization", &auth).call(),
@@ -142,21 +167,28 @@ impl Google {
             let mut resp = sent.map_err(|e| (0, Error::Unreachable(e.to_string())))?;
             let status = resp.status().as_u16();
             let text = Google::read(&mut resp).map_err(|e| (0, e))?;
+            if busy(status, &text) {
+                if waits < BUSY_RETRIES {
+                    std::thread::sleep(self.backoff * 2u32.pow(waits));
+                    waits += 1;
+                    continue;
+                }
+                return Err((status, Error::Unreachable(format!("Gmail says to slow down: {}", why(&text)))));
+            }
             match status {
                 200..=299 if text.trim().is_empty() => return Ok(Value::Null),
                 200..=299 => {
                     return serde_json::from_str(&text)
                         .map_err(|_| (status, Error::Rejected("an odd answer".into())));
                 }
-                401 if attempt == 0 => continue,
+                401 if !refreshed => refreshed = true,
                 404 => return Err((404, Error::NotFound)),
-                429 | 500..=599 => {
+                500..=599 => {
                     return Err((status, Error::Unreachable(format!("Gmail is busy ({status})"))));
                 }
                 _ => return Err((status, Error::Rejected(format!("{status}: {}", why(&text))))),
             }
         }
-        unreachable!("the second try returns")
     }
 
     fn get(&self, path: &str) -> Result<Value> {
@@ -367,6 +399,30 @@ mod tests {
         let nowhere =
             Google::with_endpoints(tokens(), "http://127.0.0.1:9/gmail", "http://127.0.0.1:9/token");
         assert!(matches!(nowhere.profile(), Err(Error::Unreachable(_))));
+    }
+
+    #[test]
+    fn being_told_to_slow_down_waits_and_tries_again_then_counts_as_unreachable() {
+        const QUOTA: &str = r#"{"error": {"code": 403, "message": "Quota exceeded for quota metric 'Total Query Cost' and limit 'Units per minute per user'"}}"#;
+        let (base, seen) = google(vec![
+            (200, TOKEN),
+            (403, QUOTA),
+            (429, r#"{"error": {"code": 429, "message": "Too many requests"}}"#),
+            (200, r#"{"emailAddress": "you@example.com", "historyId": "9"}"#),
+        ]);
+        let mut g = Google::with_endpoints(tokens(), &format!("{base}/gmail"), &format!("{base}/token"));
+        g.backoff = Duration::from_millis(1);
+        assert_eq!(g.profile().unwrap().history_id, "9", "after two waits");
+        assert_eq!(seen.lock().unwrap().len(), 4);
+
+        let answers = std::iter::once((200, TOKEN)).chain(std::iter::repeat_n((403, QUOTA), 6)).collect();
+        let (base, _) = google(answers);
+        let mut g = Google::with_endpoints(tokens(), &format!("{base}/gmail"), &format!("{base}/token"));
+        g.backoff = Duration::from_millis(1);
+        assert!(
+            matches!(g.profile(), Err(Error::Unreachable(why)) if why.contains("slow down")),
+            "not a refusal"
+        );
     }
 
     #[test]

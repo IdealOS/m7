@@ -549,6 +549,11 @@ pub struct Query {
     /// Skip this many matching documents first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offset: Option<u32>,
+    /// Only these top-level fields of each document's data (all when empty):
+    /// a list of emails without their bodies, say, which keeps a large result
+    /// within a bus message. A live query's parts carry only these fields too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<String>,
 }
 
 impl Query {
@@ -560,6 +565,7 @@ impl Query {
             order_by: Vec::new(),
             limit: None,
             offset: None,
+            fields: Vec::new(),
         }
     }
 }

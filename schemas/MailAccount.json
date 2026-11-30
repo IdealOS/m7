@@ -49,6 +49,22 @@
     "signedOut": {
       "type": "boolean",
       "description": "Its sign-in was forgotten: osctl mail login signs in again."
+    },
+    "fullSync": {
+      "type": "object",
+      "required": [
+        "from",
+        "since"
+      ],
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "since": {
+          "type": "integer"
+        }
+      },
+      "description": "A full sync under way: the history id it began at and when, so one cut short resumes."
     }
   },
   "x-indexes": [

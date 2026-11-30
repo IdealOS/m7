@@ -1128,6 +1128,29 @@ fn blobs_are_stored_once_by_hash_and_counted() {
 }
 
 #[test]
+fn a_query_can_ask_for_only_some_fields() {
+    let mut s = Store::open_in_memory().unwrap();
+    let big = "x".repeat(100_000);
+    s.create(
+        "Email",
+        &obj(json!({"from": {"address": "a@example.com"}, "date": 1, "subject": "Hi", "text": big})),
+        "t",
+    )
+    .unwrap();
+    let q = Query { fields: vec!["subject".into(), "date".into()], ..query("Email", json!({})) };
+    let docs = s.query(&q).unwrap();
+    assert_eq!(Value::Object(docs[0].data.clone()), json!({"subject": "Hi", "date": 1}));
+    // A live query's parts are cut the same way.
+    let mut w = Watches::new(&s).unwrap();
+    let first = w.add(&s, 1, q).unwrap();
+    assert!(serde_json::to_string(&first).unwrap().len() < 1000, "no body in the first part");
+    s.update(&docs[0].id, &obj(json!({"subject": "Hello", "text": big.repeat(2)})), "t").unwrap();
+    let parts = w.refresh(&s).unwrap();
+    let part = serde_json::to_string(&parts[0].1.as_ref().unwrap()).unwrap();
+    assert!(part.contains("Hello") && part.len() < 1000, "{part}");
+}
+
+#[test]
 fn system_schemas_load_and_check_writes() {
     let all = schemas::all();
     assert_eq!(all.len(), 13);

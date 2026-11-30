@@ -68,6 +68,9 @@ pub struct Fake {
     /// What time maild says it is with this account: the real time, or a set one
     /// (pictures of the app that look the same every time).
     clock: Mutex<Option<i64>>,
+    /// How many more messages may be fetched before Gmail stops answering
+    /// (none: no end), and how many have been.
+    fetches: Mutex<(Option<u32>, u32)>,
 }
 
 impl Fake {
@@ -90,6 +93,7 @@ impl Fake {
                 failing: None,
             }),
             clock: Mutex::new(None),
+            fetches: Mutex::new((None, 0)),
         }
     }
 
@@ -316,6 +320,17 @@ impl Fake {
         self.state.lock().unwrap().failing = error;
     }
 
+    /// Let only `n` more messages be fetched (none: any number), as Gmail's
+    /// quota does when it runs out.
+    pub fn limit_fetches(&self, n: Option<u32>) {
+        self.fetches.lock().unwrap().0 = n;
+    }
+
+    /// How many messages have been fetched.
+    pub fn fetched(&self) -> u32 {
+        self.fetches.lock().unwrap().1
+    }
+
     /// The messages, oldest first.
     pub fn messages(&self) -> Vec<Msg> {
         self.state.lock().unwrap().messages.clone()
@@ -444,6 +459,13 @@ impl Gmail for Fake {
     fn message(&self, id: &str, full: bool) -> Result<Value> {
         let s = self.state.lock().unwrap();
         s.check()?;
+        let mut f = self.fetches.lock().unwrap();
+        match &mut f.0 {
+            Some(0) => return Err(Error::Unreachable("pretend quota used up".into())),
+            Some(n) => *n -= 1,
+            None => {}
+        }
+        f.1 += 1;
         s.messages.iter().find(|m| m.id == id).map(|m| Fake::json(m, full)).ok_or(Error::NotFound)
     }
 
