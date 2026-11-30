@@ -7,8 +7,9 @@
 //   make style-watch HOST=idealos.local FILE=my.css [TARGET=app:org.idealos.notes]
 //
 // TARGET is `system` (the default) or `app:<app id>`. For the QEMU image, HOST is
-// localhost:2222. `osctl style get builtin` on the device prints the built-in sheet
-// to start from.
+// localhost:2222. HOST `mac` is the desktop `make mac` runs on this Mac (its
+// private bus in target/hosted), sent with the local osctl instead of SSH.
+// `osctl style get builtin` prints the built-in sheet to start from.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, watchFile } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -26,8 +27,14 @@ if (!/^(system|app:[A-Za-z0-9.-]+)$/.test(target)) {
   process.exit(2);
 }
 const [host, port = "22"] = hostPort.split(":");
+const mac = host === "mac";
 const key = join(REPO, "image/output/dev-key");
-if (!existsSync(key)) {
+const osctl = join(REPO, "target/debug/osctl");
+if (mac && !existsSync(osctl)) {
+  console.error(`No ${osctl}. make mac builds it.`);
+  process.exit(2);
+}
+if (!mac && !existsSync(key)) {
   console.error(`No ${key}. tools/build-image makes it.`);
   process.exit(2);
 }
@@ -45,10 +52,16 @@ function send(): void {
     console.error(`${file}: ${(e as Error).message}`);
     return;
   }
-  const r = spawnSync("ssh", [...ssh, `osctl style set ${target} -`], { input: css, encoding: "utf8" });
+  const r = mac
+    ? spawnSync(osctl, ["style", "set", target, "-"], {
+        input: css,
+        encoding: "utf8",
+        env: { ...process.env, IDEALOS_BUS: join(REPO, "target/hosted/bus.sock") },
+      })
+    : spawnSync("ssh", [...ssh, `osctl style set ${target} -`], { input: css, encoding: "utf8" });
   const time = new Date().toLocaleTimeString();
   const said = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim().replace(/^osctl: /, "");
-  console.log(r.status === 0 ? `${time}  ${said}` : `${time}  not applied: ${said || `ssh exited ${r.status}`}`);
+  console.log(r.status === 0 ? `${time}  ${said}` : `${time}  not applied: ${said || `exited ${r.status}`}`);
 }
 
 console.log(`Watching ${file}; each save restyles ${target} on ${host}. Ctrl-C to stop.`);

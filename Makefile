@@ -114,7 +114,7 @@ device-bins:       ## Build session/compositor/kms-probe with the image toolchai
 deploy:            ## make deploy HOST=idealos.local [PORT=22]
 	tools/deploy-to-pi $(HOST) $(or $(PORT),22)
 
-style-watch:       ## make style-watch HOST=localhost:2222 FILE=my.css [TARGET=system]: each save restyles the device
+style-watch:       ## make style-watch HOST=localhost:2222 (or HOST=mac) FILE=my.css [TARGET=system]: each save restyles the device
 	node tools/style-watch.ts $(HOST) $(or $(TARGET),system) $(FILE)
 
 pi-state:          ## make pi-state HOST=192.168.1.50: services, power, network, display and session's log
