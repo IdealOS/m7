@@ -178,6 +178,20 @@ export function labelBoxes(labels: Doc[]): Mailbox[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The user's labels whose names have every word of `search` in them (any
+ * case), in name order: what the label picker lists. */
+export function matchingLabels(labels: readonly Mailbox[], search: string): Mailbox[] {
+  const ws = words(search);
+  return labels.filter((l) => ws.every((w) => l.name.toLowerCase().includes(w)));
+}
+
+/** The label change that toggles label `id` on thread `t` ("Label as"), and
+ * the one that moves it there ("Move to": the label on, out of the Inbox). */
+export function toggleLabel(t: Thread, id: string): { add: string[]; remove: string[] } {
+  return t.labels.includes(id) ? { add: [], remove: [id] } : { add: [id], remove: [] };
+}
+export const moveToLabel = (id: string): { add: string[]; remove: string[] } => ({ add: [id], remove: ["INBOX"] });
+
 /** Whether thread `t` shows in mailbox `m`. Spam and trash show only in their own. */
 export function inMailbox(t: Thread, m: Mailbox): boolean {
   const binned = t.labels.includes("TRASH") || t.labels.includes("SPAM");

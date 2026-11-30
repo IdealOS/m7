@@ -237,7 +237,8 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         match step {
             Step::Click(label) => {
                 let list = desktop.draw_list();
-                let text = list.layers.iter().flat_map(|l| &l.texts).find(|t| &t.text == label);
+                // The topmost text that says it (a dialog's, over what's behind it).
+                let text = list.layers.iter().flat_map(|l| &l.texts).rfind(|t| &t.text == label);
                 let r = text.ok_or_else(|| format!("nothing says {label:?} to click"))?.rect;
                 click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + r.h / 2.0);
             }

@@ -30,6 +30,7 @@ import {
   type UiNode,
 } from "@idealos/sdk";
 import { composer } from "./compose.ts";
+import { labelPicker, type Picking } from "./labels.ts";
 import {
   dateText,
   emailOf,
@@ -39,6 +40,7 @@ import {
   labelBoxes,
   MAILBOXES,
   matches,
+  moveToLabel,
   newDraft,
   outboxEmail,
   relabeled,
@@ -47,6 +49,7 @@ import {
   statusText,
   storageText,
   threadOf,
+  toggleLabel,
   unreadIn,
   who,
   words,
@@ -171,6 +174,17 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
   const trash = (t: Thread) => {
     moveOn(t);
     void change(t, ["TRASH"], ["INBOX"]).then((emails) => offerUndo(`Moved “${subjectOf(t)}” to the Trash.`, t, ["TRASH"], ["INBOX"], emails));
+  };
+  const [picking, setPicking] = signal<Picking | null>(null);
+  const labelAs = (t: Thread, id: string) => {
+    const c = toggleLabel(t, id);
+    void change(t, c.add, c.remove);
+  };
+  const moveTo = (t: Thread, id: string) => {
+    const name = userBoxes().find((b) => b.key === id)?.name ?? id;
+    const c = moveToLabel(id);
+    moveOn(t);
+    void change(t, c.add, c.remove).then((emails) => offerUndo(`Moved “${subjectOf(t)}” to ${name}.`, t, c.add, c.remove, emails));
   };
   const toggleStar = (t: Thread) => (t.labels.includes("STARRED") ? change(t, [], ["STARRED"]) : change(t, ["STARRED"], []));
   const toggleRead = (t: Thread) => (t.unread > 0 ? change(t, [], ["UNREAD"]) : change(t, ["UNREAD"], []));
@@ -373,14 +387,13 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
           onClick: () => (inInbox() ? archive(current()) : change(current(), ["INBOX"], ["TRASH", "SPAM"])),
         }),
         button({ icon: "trash-2", label: "Trash", onClick: () => trash(current()) }),
-        button({
-          icon: () => (current().unread > 0 ? "mail-open" : "mail"),
-          label: () => (current().unread > 0 ? "Mark read" : "Mark unread"),
-          onClick: () => toggleRead(current()),
-        }),
+        button({ icon: "tag", label: "Label as", onClick: () => setPicking({ mode: "label", thread: current() }) }),
+        button({ icon: "folder-input", label: "Move to", onClick: () => setPicking({ mode: "move", thread: current() }) }),
+        // Icons alone, so the toolbar fits beside the thread list.
+        button({ icon: () => (current().unread > 0 ? "mail-open" : "mail"), onClick: () => toggleRead(current()) }),
         button({
           icon: "star",
-          label: () => (current().labels.includes("STARRED") ? "Unstar" : "Star"),
+          text_color: () => (current().labels.includes("STARRED") ? "$star" : "$text"),
           onClick: () => toggleStar(current()),
         }),
       ),
@@ -419,5 +432,13 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     { grow: 1 },
     split({ ratio: 0.17, grow: 1 }, sidebar, split({ ratio: 0.42, grow: 1 }, middle, right)),
     composer({ draft, setDraft, send }),
+    labelPicker({
+      picking,
+      setPicking,
+      labels: userBoxes,
+      current: (id) => threads().find((t) => t.id === id),
+      toggle: labelAs,
+      move: moveTo,
+    }),
   );
 });

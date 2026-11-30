@@ -10,6 +10,9 @@ import {
   labelBoxes,
   MAILBOXES,
   matches,
+  matchingLabels,
+  moveToLabel,
+  toggleLabel,
   parseAddresses,
   outboxEmail,
   relabeled,
@@ -45,6 +48,20 @@ test("threads are in the mailboxes their labels say, spam and trash only in thei
   ]);
   assert.deepEqual(labels.map((l) => l.name), ["Receipts", "Travel"], "the user's own, by name");
   assert.ok(inMailbox(archived, labels[0]));
+});
+
+test("the label picker finds labels by name, and toggles or moves", () => {
+  const labels = labelBoxes([
+    doc("Label", { gmailId: "Label_1", name: "Receipts", kind: "user" }),
+    doc("Label", { gmailId: "Label_2", name: "Travel/Lisbon", kind: "user" }),
+    doc("Label", { gmailId: "Label_3", name: "Travel", kind: "user" }),
+  ]);
+  assert.deepEqual(matchingLabels(labels, "").map((l) => l.name), ["Receipts", "Travel", "Travel/Lisbon"]);
+  assert.deepEqual(matchingLabels(labels, "TRAV lis").map((l) => l.key), ["Label_2"]);
+  const t = thread(["INBOX", "Label_1"]);
+  assert.deepEqual(toggleLabel(t, "Label_1"), { add: [], remove: ["Label_1"] }, "on: off");
+  assert.deepEqual(toggleLabel(t, "Label_3"), { add: ["Label_3"], remove: [] }, "off: on");
+  assert.deepEqual(moveToLabel("Label_3"), { add: ["Label_3"], remove: ["INBOX"] });
 });
 
 test("rows say who wrote, in short, and match searches on what they show", () => {
