@@ -27,6 +27,25 @@ pub struct Options {
     /// the pointer drags something, so it stays on what it drags (see
     /// [`crate::follow`]). On by default; `--cursor-sync off` turns it off to compare.
     pub cursor_sync: bool,
+    /// Start with windows drawn into buffers of their own (see [`crate::buffered`]).
+    /// The `display.buffered_windows` setting, once read, decides.
+    pub buffered: bool,
+    /// While buffered, copy opaque parts without blending (`--buffered-opaque on`);
+    /// the `display.buffered_opaque` setting, once read, decides.
+    pub buffered_opaque: bool,
+    /// While buffered, draw a window being resized straight onto the screen
+    /// (`--buffered-resize direct`); the `display.buffered_direct_resize` setting,
+    /// once read, decides.
+    pub buffered_direct_resize: bool,
+}
+
+impl Options {
+    /// Start `desktop` drawing buffered as these options say.
+    pub fn start_buffering(&self, desktop: &mut crate::desktop::Desktop) {
+        desktop.set_buffered_windows(self.buffered);
+        desktop.set_buffered_opaque(self.buffered_opaque);
+        desktop.set_buffered_direct_resize(self.buffered_direct_resize);
+    }
 }
 
 impl Default for Options {
@@ -43,6 +62,9 @@ impl Default for Options {
             scanout: Scanout::Auto,
             dark: false,
             cursor_sync: true,
+            buffered: false,
+            buffered_opaque: false,
+            buffered_direct_resize: false,
         }
     }
 }

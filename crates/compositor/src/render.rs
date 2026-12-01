@@ -127,12 +127,40 @@ pub struct Renderer {
     /// One text renderer per layer, so text draws in stacking order.
     text_renderers: Vec<TextRenderer>,
     texts: HashMap<(NodeId, u32), CachedText>,
+
+    /// The layout of group 0 (the globals), which the compositing pipeline shares.
+    globals_layout: wgpu::BindGroupLayout,
+    /// Draw each layer into a buffer of its own and put the frame together from them
+    /// (see [`crate::buffered`]), rather than drawing every layer onto the target.
+    buffered: bool,
+    /// How, while buffered.
+    buffering: Buffering,
+    /// The layers' buffers while buffered; dropped, with their textures, when not.
+    layers: Option<crate::buffered::LayerBuffers>,
 }
 
+/// Choices in how the buffered compositor works (see [`crate::buffered`]), to compare
+/// them: off, it copies every buffer blended and draws every layer into its buffer.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Buffering {
+    /// Copy the opaque middle of each buffer (a window's body) without blending, and
+    /// only its edges blended: the GPU needn't read what's beneath.
+    pub opaque: bool,
+    /// Root children whose layers are drawn straight onto the frame, in their place in
+    /// the stacking order, rather than into buffers: a window being resized, which
+    /// changes all over every frame, so a buffer only adds a copy.
+    pub direct: Vec<NodeId>,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct FrameStats {
+    /// Quads and text items drawn this frame. Buffered, only the layers drawn again
+    /// count, not those reused from their buffers.
     pub quads: usize,
     pub texts: usize,
     pub layers: usize,
+    /// Buffered: the layers shown from their buffers without drawing them again.
+    pub cached: usize,
 }
 
 impl Renderer {
@@ -347,11 +375,52 @@ impl Renderer {
             atlas,
             text_renderers: Vec::new(),
             texts: HashMap::new(),
+            globals_layout: bgl,
+            buffered: false,
+            buffering: Buffering::default(),
+            layers: None,
         }
     }
 
     pub fn format(&self) -> wgpu::TextureFormat {
         self.format
+    }
+
+    /// Draw buffered (see [`crate::buffered`]) or straight onto the target. Turning it
+    /// off frees the layers' buffers. The picture is the same either way but for
+    /// rounding at soft edges, so a backend keeping old frames redraws them whole
+    /// after a switch rather than leave a mix.
+    pub fn set_buffered(&mut self, on: bool) {
+        self.buffered = on;
+        if !on {
+            self.layers = None;
+        }
+    }
+
+    pub fn buffered(&self) -> bool {
+        self.buffered
+    }
+
+    /// How to draw while buffered, from the next frame.
+    pub fn set_buffering(&mut self, b: Buffering) {
+        self.buffering = b;
+    }
+
+    pub(crate) fn buffering(&self) -> &Buffering {
+        &self.buffering
+    }
+
+    /// The memory the layers' buffers take, in bytes: 0 when not buffered.
+    pub fn buffer_bytes(&self) -> u64 {
+        self.layers.as_ref().map_or(0, crate::buffered::LayerBuffers::bytes)
+    }
+
+    pub(crate) fn sampler_layout(&self) -> &wgpu::BindGroupLayout {
+        &self.image_layout
+    }
+
+    pub(crate) fn globals_layout(&self) -> &wgpu::BindGroupLayout {
+        &self.globals_layout
     }
 
     fn image_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
@@ -435,6 +504,10 @@ impl Renderer {
     /// rectangle filled with the background and every layer drawn clipped to it. The
     /// target must hold the frame the damage was worked out against. `None` redraws
     /// everything.
+    ///
+    /// Buffered ([`Renderer::set_buffered`]), the layers that changed are drawn into
+    /// their own buffers first, each submitted to `queue` on its own, and what's
+    /// recorded into `encoder` puts the frame together from the buffers.
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         &mut self,
@@ -448,23 +521,151 @@ impl Renderer {
         clear: Rgba,
         damage: Option<&[Rect]>,
     ) -> FrameStats {
+        self.begin_frame();
+        let stats = if self.buffered {
+            let mut layers =
+                self.layers.take().unwrap_or_else(|| crate::buffered::LayerBuffers::new(device, self));
+            let stats = layers.render(self, device, queue, encoder, target, size, scale, list, clear, damage);
+            self.layers = Some(layers);
+            stats
+        } else {
+            self.draw(device, queue, encoder, target, size, scale, list, clear, damage, false)
+        };
+        self.end_frame();
+        stats
+    }
+
+    /// Start a frame: images and shaped text not drawn (or kept) before
+    /// [`Renderer::end_frame`] are let go then.
+    fn begin_frame(&mut self) {
+        for gpu in self.images.values_mut() {
+            gpu.used = false;
+        }
+        for cached in self.texts.values_mut() {
+            cached.used = false;
+        }
+    }
+
+    fn end_frame(&mut self) {
+        self.images.retain(|_, gpu| gpu.used);
+        self.texts.retain(|_, c| c.used);
+        self.atlas.trim();
+    }
+
+    /// Keep `layer`'s uploaded images and shaped text through this frame although it
+    /// isn't drawn, for the next frame that draws it.
+    pub(crate) fn keep(&mut self, layer: &crate::scene::Layer) {
+        for t in &layer.texts {
+            if let Some(c) = self.texts.get_mut(&(t.node, t.slot)) {
+                c.used = true;
+            }
+        }
+        for i in &layer.images {
+            if let Some(gpu) = self.images.get_mut(&i.blob) {
+                gpu.used = true;
+            }
+        }
+    }
+
+    /// Set the globals for a target of `size`, and fill the backdrop's vertex buffer:
+    /// what [`Renderer::draw_backdrop`] draws. Returns the colour to clear to, how many
+    /// vertices the backdrop has (0 for none), and whether `list`'s very first quad is
+    /// the background, so isn't to be drawn as a quad.
+    ///
+    /// A full-screen background isn't drawn as a quad, whose corner and clip work on
+    /// every pixel cost ~27 ms a frame on a Pi 4 at 3440x1440. A flat one becomes the
+    /// clear colour, which a tiled GPU applies for free; a gradient, the backdrop (see
+    /// crate::backdrop). A `partial` frame keeps the target's old contents, so it gets
+    /// a backdrop either way: a fill over the whole target, in the background (or
+    /// `clear`), which the frame's scissors limit to the damage.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn prepare_backdrop(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        list: &DrawList,
+        size: (u32, u32),
+        scale: f32,
+        clear: Rgba,
+        partial: bool,
+    ) -> (Rgba, u32, bool) {
         let (w, h) = size;
+        self.set_globals(queue, size);
+        let background = backdrop(list, size, scale);
+        let clear = background.map_or(clear, |q| q.color);
+        let mesh = match background {
+            Some(q) if q.gradient.is_some() => {
+                Some(backdrop::mesh(phys(q.rect, scale), q.color, q.gradient.as_ref()))
+            }
+            _ if partial => Some(backdrop::mesh([0.0, 0.0, w as f32, h as f32], clear, None)),
+            _ => None,
+        };
+        let count = mesh.as_ref().map_or(0, Vec::len) as u32;
+        if let Some(mesh) = &mesh {
+            if mesh.len() > self.backdrop_capacity {
+                self.backdrop_capacity = mesh.len().next_power_of_two();
+                self.backdrop_vertices = Self::backdrop_buffer(device, self.backdrop_capacity);
+            }
+            queue.write_buffer(&self.backdrop_vertices, 0, bytemuck::cast_slice(mesh));
+        }
+        (clear, count, background.is_some())
+    }
+
+    /// The globals for a target of `size`, physical pixels.
+    fn set_globals(&self, queue: &wgpu::Queue, (w, h): (u32, u32)) {
         queue.write_buffer(
             &self.globals,
             0,
             bytemuck::bytes_of(&Globals { viewport: [w as f32, h as f32], _pad: [0.0; 2] }),
         );
+    }
 
-        // A full-screen background isn't drawn as a quad, whose corner and clip work
-        // on every pixel cost ~27 ms a frame on a Pi 4 at 3440x1440. A flat one
-        // becomes the clear colour, which a tiled GPU applies for free; a gradient,
-        // the backdrop (see crate::backdrop).
-        let background = backdrop(list, size, scale);
-        let clear = background.map_or(clear, |q| q.color);
+    /// Draw the backdrop [`Renderer::prepare_backdrop`] filled, `count` vertices.
+    pub(crate) fn draw_backdrop(&self, pass: &mut wgpu::RenderPass<'_>, count: u32) {
+        if count > 0 {
+            pass.set_pipeline(&self.backdrop_pipeline);
+            pass.set_bind_group(0, &self.bind_group, &[]);
+            pass.set_vertex_buffer(0, self.backdrop_vertices.slice(..));
+            pass.draw(0..count, 0..1);
+        }
+    }
+
+    /// The bind group of the globals [`Renderer::prepare_backdrop`] last set.
+    pub(crate) fn globals_bind_group(&self) -> &wgpu::BindGroup {
+        &self.bind_group
+    }
+
+    /// Draw `list` onto `target`, every layer in turn: [`Renderer::render`] when not
+    /// buffered, and how a layer is drawn into its buffer when it is.
+    ///
+    /// `over` draws on top of what `target` holds, within `damage`: no clear and no
+    /// background (the buffered compositor's frame, with a layer drawn straight onto
+    /// it). Its layers are drawn whole, the first quad too.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn draw(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        size: (u32, u32),
+        scale: f32,
+        list: &DrawList,
+        clear: Rgba,
+        damage: Option<&[Rect]>,
+        over: bool,
+    ) -> FrameStats {
+        let (w, h) = size;
         // Scissor rectangles (physical pixels) for a partial frame.
         let scissors: Option<Vec<[u32; 4]>> = damage
             .filter(|_| !list.layers.is_empty())
             .map(|rects| rects.iter().filter_map(|r| scissor(*r, scale, size)).collect());
+        let (clear, backdrop_count, background) = if over {
+            self.set_globals(queue, size);
+            (clear, 0, false)
+        } else {
+            self.prepare_backdrop(device, queue, list, size, scale, clear, scissors.is_some())
+        };
         // In a partial frame, a layer nowhere near the damage is neither prepared nor
         // drawn: each draw call costs, even where the scissor discards every pixel.
         // The first layer always draws, since it holds the background.
@@ -485,32 +686,12 @@ impl Renderer {
         };
         let used: Vec<bool> = touches.iter().map(|t| t.iter().any(|&x| x)).collect();
 
-        // The backdrop, when there is one, draws before everything else.
-        let backdrop = match background {
-            Some(q) if q.gradient.is_some() => {
-                Some(backdrop::mesh(phys(q.rect, scale), q.color, q.gradient.as_ref()))
-            }
-            // A partial frame keeps the old contents, so the damage is first filled
-            // with the background, as a clear would: a fill over the whole target,
-            // which the scissors limit to the damage.
-            _ if scissors.is_some() => Some(backdrop::mesh([0.0, 0.0, w as f32, h as f32], clear, None)),
-            _ => None,
-        };
-        let backdrop_count = backdrop.as_ref().map_or(0, Vec::len) as u32;
-        if let Some(mesh) = &backdrop {
-            if mesh.len() > self.backdrop_capacity {
-                self.backdrop_capacity = mesh.len().next_power_of_two();
-                self.backdrop_vertices = Self::backdrop_buffer(device, self.backdrop_capacity);
-            }
-            queue.write_buffer(&self.backdrop_vertices, 0, bytemuck::cast_slice(mesh));
-        }
-
         // Quads for every layer go into one instance buffer; each layer draws a range.
         let mut instances: Vec<QuadInstance> = Vec::new();
         let mut ranges = Vec::with_capacity(list.layers.len());
         for (i, layer) in list.layers.iter().enumerate() {
             let start = instances.len() as u32;
-            let skip = usize::from(i == 0 && background.is_some());
+            let skip = usize::from(i == 0 && background);
             instances.extend(layer.quads[skip..].iter().map(|q| QuadInstance::of(q, scale)));
             ranges.push(start..instances.len() as u32);
         }
@@ -523,9 +704,6 @@ impl Renderer {
         }
 
         // Images likewise: one instance each, drawn after each layer's quads.
-        for gpu in self.images.values_mut() {
-            gpu.used = false;
-        }
         let mut image_instances = Vec::new();
         let mut image_ranges: Vec<Vec<(u32, String)>> = Vec::with_capacity(list.layers.len());
         for layer in &list.layers {
@@ -549,13 +727,9 @@ impl Renderer {
         if !image_instances.is_empty() {
             queue.write_buffer(&self.image_instances, 0, bytemuck::cast_slice(&image_instances));
         }
-        self.images.retain(|_, gpu| gpu.used);
 
         // Shape (or reuse) text, then prepare one text renderer per layer.
         self.viewport.update(queue, Resolution { width: w, height: h });
-        for cached in self.texts.values_mut() {
-            cached.used = false;
-        }
         while self.text_renderers.len() < list.layers.len() {
             self.text_renderers.push(TextRenderer::new(
                 &mut self.atlas,
@@ -621,7 +795,6 @@ impl Renderer {
                 log::error!("text prepare failed: {e}");
             }
         }
-        self.texts.retain(|_, c| c.used);
 
         let [r, g, b, a] = clear.to_linear();
         {
@@ -632,7 +805,7 @@ impl Renderer {
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: if scissors.is_some() {
+                        load: if scissors.is_some() || over {
                             wgpu::LoadOp::Load
                         } else {
                             wgpu::LoadOp::Clear(wgpu::Color {
@@ -654,12 +827,7 @@ impl Renderer {
             let passes = scissors.unwrap_or_else(|| vec![[0, 0, w, h]]);
             for (n, [sx, sy, sw, sh]) in passes.into_iter().enumerate() {
                 pass.set_scissor_rect(sx, sy, sw, sh);
-                if backdrop_count > 0 {
-                    pass.set_pipeline(&self.backdrop_pipeline);
-                    pass.set_bind_group(0, &self.bind_group, &[]);
-                    pass.set_vertex_buffer(0, self.backdrop_vertices.slice(..));
-                    pass.draw(0..backdrop_count, 0..1);
-                }
+                self.draw_backdrop(&mut pass, backdrop_count);
                 for (i, range) in ranges.iter().enumerate() {
                     if !touches[i].get(n).copied().unwrap_or(true) {
                         continue;
@@ -687,9 +855,8 @@ impl Renderer {
                 }
             }
         }
-        self.atlas.trim();
 
-        FrameStats { quads: instances.len(), texts: text_count, layers: list.layers.len() }
+        FrameStats { quads: instances.len(), texts: text_count, layers: list.layers.len(), cached: 0 }
     }
 
     /// Shaping is the expensive part of text, so each text item keeps its
@@ -756,7 +923,7 @@ fn text_bounds(t: &TextItem) -> Rect {
 }
 
 /// Everything a layer can draw on (logical pixels), as damage tracking sees it.
-fn layer_bounds(l: &crate::scene::Layer) -> Option<Rect> {
+pub(crate) fn layer_bounds(l: &crate::scene::Layer) -> Option<Rect> {
     let mut acc: Option<Rect> = None;
     let mut add = |r: Rect| {
         if !r.is_empty() {
@@ -771,7 +938,7 @@ fn layer_bounds(l: &crate::scene::Layer) -> Option<Rect> {
 
 /// A damage rectangle (logical) as a scissor in whole physical pixels, rounded
 /// outwards and clipped to the target; `None` if nothing of it is on the target.
-fn scissor(r: Rect, scale: f32, (w, h): (u32, u32)) -> Option<[u32; 4]> {
+pub(crate) fn scissor(r: Rect, scale: f32, (w, h): (u32, u32)) -> Option<[u32; 4]> {
     let x0 = (r.x * scale).floor().clamp(0.0, w as f32) as u32;
     let y0 = (r.y * scale).floor().clamp(0.0, h as f32) as u32;
     let x1 = ((r.x + r.w) * scale).ceil().clamp(0.0, w as f32) as u32;
@@ -787,7 +954,7 @@ fn phys(r: Rect, scale: f32) -> [f32; 4] {
 /// the backdrop: the very first quad (nothing is drawn beneath it), when it is
 /// opaque (every colour of any gradient too), square, borderless and covers the whole
 /// target, clip included.
-fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Option<&QuadItem> {
+pub(crate) fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Option<&QuadItem> {
     let q = list.layers.first()?.quads.first()?;
     let covers = |r: Rect| {
         r.x * scale <= 0.0

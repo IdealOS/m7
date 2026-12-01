@@ -33,6 +33,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     });
     let mut desktop = Desktop::new(0.0, 0.0);
     desktop.scene.set_dark(opts.dark);
+    opts.start_buffering(&mut desktop);
     let mut app = App {
         opts,
         gpu: None,
@@ -140,6 +141,12 @@ impl App {
         let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let list = self.desktop.draw_list();
+        // Buffered or not (--buffered, then the setting). Each frame is drawn whole
+        // here, so a switch needs nothing more.
+        if gpu.renderer.buffered() != self.desktop.buffered_windows() {
+            gpu.renderer.set_buffered(self.desktop.buffered_windows());
+        }
+        gpu.renderer.set_buffering(self.desktop.buffering());
         let stats = gpu.renderer.render(
             &gpu.device,
             &gpu.queue,

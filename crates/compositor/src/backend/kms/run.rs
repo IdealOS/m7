@@ -125,6 +125,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     let background = Rgba::parse(demo::BACKGROUND).expect("valid color");
     let mut desktop = Desktop::new(w as f32, h as f32);
     desktop.scene.set_dark(opts.dark);
+    opts.start_buffering(&mut desktop);
     desktop.scene.apply_all(demo::build(w as f32, h as f32, opts.windows));
     desktop.set_screen(w as f32, h as f32);
     let arrow = cursor::arrow();
@@ -167,6 +168,18 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             b.send(desktop.take_outs());
         }
         desktop.relayout();
+        // Drawing buffered or not (--buffered, then the setting) gives the same picture
+        // but for rounding, so every scanout buffer is redrawn whole after a switch.
+        if target.buffered() != desktop.buffered_windows() {
+            let on = desktop.buffered_windows();
+            target.set_buffered(on);
+            damage.invalidate();
+            log::info!(
+                "kms: windows drawn {}",
+                if on { "into buffers of their own" } else { "onto the screen" }
+            );
+        }
+        target.set_buffering(desktop.buffering());
         let mut drew = false;
         if desktop.scene.is_dirty() || opts.continuous {
             let started = Instant::now();

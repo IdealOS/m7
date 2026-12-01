@@ -279,9 +279,14 @@ function permissionsSection(shown: () => boolean): UiNode {
 
 // --- Display, Storage, About ---------------------------------------------------
 
-/** The settings the compositor follows: the light or dark theme, and reduce motion. */
+/** The settings the compositor follows: the light or dark theme, reduce motion, and
+ * whether windows are drawn into buffers of their own. */
 const THEME_KEY = "appearance.theme";
 const MOTION_KEY = "appearance.reduce_motion";
+const BUFFERED_KEY = "display.buffered_windows";
+/** How the buffered compositor works, to compare: both off unless chosen. */
+const OPAQUE_KEY = "display.buffered_opaque";
+const DIRECT_RESIZE_KEY = "display.buffered_direct_resize";
 
 function displaySection(shown: () => boolean): UiNode {
   const [screen, setScreen] = signal<ScreenInfo | null>(null);
@@ -289,10 +294,15 @@ function displaySection(shown: () => boolean): UiNode {
   const load = () => request<ScreenInfo>("compositor", "screen", null).then(setScreen, () => {});
   whenShown(shown, load);
   // The appearance settings, followed live (the compositor follows the same documents).
-  const settings = db.live({ type: "Setting", where: { key: { $in: [THEME_KEY, MOTION_KEY] } } });
+  const settings = db.live({
+    type: "Setting",
+    where: { key: { $in: [THEME_KEY, MOTION_KEY, BUFFERED_KEY, OPAQUE_KEY, DIRECT_RESIZE_KEY] } },
+  });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const dark = () => setting(THEME_KEY)?.data.value === "dark";
   const still = () => setting(MOTION_KEY)?.data.value === true;
+  const buffered = () => setting(BUFFERED_KEY)?.data.value === true;
+  const on = (key: string) => () => setting(key)?.data.value === true;
   const save = async (key: string, value: unknown) => {
     try {
       const doc = setting(key);
@@ -312,6 +322,26 @@ function displaySection(shown: () => boolean): UiNode {
     muted("Every app follows the theme, apart from colours an app sets itself."),
     toggle({ label: "Reduce motion", checked: still, onChange: (on) => void save(MOTION_KEY, on) }),
     muted("Things change at once instead of sliding and fading."),
+    toggle({ label: "Buffered windows", checked: buffered, onChange: (on) => void save(BUFFERED_KEY, on) }),
+    muted("Each window is drawn into a buffer of its own and the screen put together from them, so moving a window doesn't draw it again. Uses more graphics memory."),
+    toggle({
+      label: "Copy opaque parts without blending",
+      checked: on(OPAQUE_KEY),
+      onChange: (v) => void save(OPAQUE_KEY, v),
+      hidden: () => !buffered(),
+    }),
+    toggle({
+      label: "Draw a window being resized directly",
+      checked: on(DIRECT_RESIZE_KEY),
+      onChange: (v) => void save(DIRECT_RESIZE_KEY, v),
+      hidden: () => !buffered(),
+    }),
+    label({
+      text: "Two ways to make buffered windows cheaper, to compare.",
+      color: "$muted",
+      size: 13,
+      hidden: () => !buffered(),
+    }),
     label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
   );
 }

@@ -83,6 +83,18 @@ pub enum Call {
     ReduceMotion {
         on: bool,
     },
+    /// The `display.buffered_windows` setting changed.
+    BufferedWindows {
+        on: bool,
+    },
+    /// The `display.buffered_opaque` setting changed.
+    BufferedOpaque {
+        on: bool,
+    },
+    /// The `display.buffered_direct_resize` setting changed.
+    BufferedDirectResize {
+        on: bool,
+    },
     /// The `StyleSheet` documents now: each target (`system`, `app:<id>`) and its
     /// edits, newest per target.
     StyleSheets {
@@ -444,6 +456,16 @@ pub struct Desktop {
     picking: Option<Picking>,
     /// The press a pick took: its release goes nowhere either.
     swallow_release: bool,
+    /// Windows are drawn into buffers of their own (see [`crate::buffered`]): the
+    /// `display.buffered_windows` setting, or `--buffered` until it's read. The
+    /// backends' renderers follow it.
+    buffered: bool,
+    /// While buffered, copy opaque parts of buffers without blending: the
+    /// `display.buffered_opaque` setting, or `--buffered-opaque`.
+    buffered_opaque: bool,
+    /// While buffered, draw a window being resized straight onto the screen: the
+    /// `display.buffered_direct_resize` setting, or `--buffered-resize direct`.
+    buffered_direct_resize: bool,
 }
 
 impl Desktop {
@@ -510,7 +532,45 @@ impl Desktop {
             inspector: Default::default(),
             picking: None,
             swallow_release: false,
+            buffered: false,
+            buffered_opaque: false,
+            buffered_direct_resize: false,
         }
+    }
+
+    /// Whether windows are drawn into buffers of their own.
+    pub fn buffered_windows(&self) -> bool {
+        self.buffered
+    }
+
+    /// Draw windows into buffers of their own, or not, from the next frame: redrawn
+    /// whole, so it shows at once.
+    pub fn set_buffered_windows(&mut self, on: bool) {
+        if on != self.buffered {
+            self.buffered = on;
+            self.scene.mark_dirty();
+        }
+    }
+
+    /// While buffered, copy the opaque parts of windows' buffers without blending.
+    /// The picture is the same, so nothing is redrawn for it.
+    pub fn set_buffered_opaque(&mut self, on: bool) {
+        self.buffered_opaque = on;
+    }
+
+    /// While buffered, draw a window being resized straight onto the screen.
+    pub fn set_buffered_direct_resize(&mut self, on: bool) {
+        self.buffered_direct_resize = on;
+    }
+
+    /// How the backends' renderers draw while buffered, this frame: which choices
+    /// are on, and the window being resized, if it's to be drawn straight on.
+    pub fn buffering(&self) -> crate::render::Buffering {
+        let resizing = match &self.drag {
+            Some(Drag::Resize { frame, .. }) if self.buffered_direct_resize => Some(*frame),
+            _ => None,
+        };
+        crate::render::Buffering { opaque: self.buffered_opaque, direct: resizing.into_iter().collect() }
     }
 
     /// The screen is `w` by `h` (at startup, or after a resize): keep the pointer,
@@ -3156,6 +3216,24 @@ impl Desktop {
             Call::ReduceMotion { on } => {
                 log::info!("desktop: reduce motion {}", if on { "on" } else { "off" });
                 self.scene.set_reduce_motion(on);
+            }
+            Call::BufferedWindows { on } => {
+                log::info!("desktop: buffered windows {}", if on { "on" } else { "off" });
+                self.set_buffered_windows(on);
+            }
+            Call::BufferedOpaque { on } => {
+                log::info!(
+                    "desktop: opaque parts copied {}",
+                    if on { "without blending" } else { "blended" }
+                );
+                self.set_buffered_opaque(on);
+            }
+            Call::BufferedDirectResize { on } => {
+                log::info!(
+                    "desktop: a window being resized is drawn {}",
+                    if on { "directly" } else { "buffered" }
+                );
+                self.set_buffered_direct_resize(on);
             }
             Call::Screen { node, frame } => self.screen_frame(node, frame),
             Call::ScreenEnd { node } => {
@@ -6395,6 +6473,21 @@ mod tests {
     }
 
     #[test]
+    fn the_buffered_windows_setting_switches_drawing_and_redraws() {
+        let mut d = desk();
+        assert!(!d.buffered_windows(), "off unless asked for");
+        d.scene.clear_dirty();
+        d.call(Call::BufferedWindows { on: true });
+        assert!(d.buffered_windows());
+        assert!(d.scene.is_dirty(), "a frame follows, drawn the new way");
+        d.scene.clear_dirty();
+        d.call(Call::BufferedWindows { on: true });
+        assert!(!d.scene.is_dirty(), "the same again draws nothing");
+        d.call(Call::BufferedWindows { on: false });
+        assert!(!d.buffered_windows() && d.scene.is_dirty());
+    }
+
+    #[test]
     fn hovering_fades_a_controls_colours_and_reduce_motion_skips_it() {
         let mut d = desk();
         let ops = json!([
@@ -6749,6 +6842,32 @@ mod tests {
         assert_eq!(d.holding(), Some("resize"));
         d.input(Input::Button { pressed: false });
         assert_eq!(d.holding(), None);
+    }
+
+    #[test]
+    fn a_window_being_resized_is_drawn_directly_only_when_the_setting_says() {
+        let mut d = desk();
+        let w = open(&mut d, 7, json!([]));
+        let frame = d.apps.frame_of(w).unwrap();
+        let f = d.scene.local_rect(frame).unwrap();
+        let resize = |d: &mut Desktop| {
+            d.input(Input::MotionTo { x: f.x + f.w - 2.0, y: f.y + f.h - 2.0 });
+            d.input(Input::Button { pressed: true });
+            assert_eq!(d.holding(), Some("resize"));
+        };
+        // Off: buffered as any other window, even while resized.
+        resize(&mut d);
+        assert_eq!(d.buffering(), crate::render::Buffering::default());
+        d.input(Input::Button { pressed: false });
+        // On: only while it's being resized.
+        d.call(Call::BufferedDirectResize { on: true });
+        d.call(Call::BufferedOpaque { on: true });
+        assert!(d.buffering().direct.is_empty(), "nothing is being resized");
+        assert!(d.buffering().opaque);
+        resize(&mut d);
+        assert_eq!(d.buffering().direct, vec![frame]);
+        d.input(Input::Button { pressed: false });
+        assert!(d.buffering().direct.is_empty(), "the resize ended");
     }
 
     #[test]

@@ -304,14 +304,34 @@ async fn follow_grants(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn(
 pub const THEME_KEY: &str = "appearance.theme";
 /// The setting that turns transitions off: value `true` or `false`.
 pub const MOTION_KEY: &str = "appearance.reduce_motion";
+/// The setting that draws windows into buffers of their own (see
+/// [`crate::buffered`]): value `true` or `false`.
+pub const BUFFERED_KEY: &str = "display.buffered_windows";
+/// While buffered, copy opaque parts of buffers without blending: `true` or `false`.
+pub const BUFFERED_OPAQUE_KEY: &str = "display.buffered_opaque";
+/// While buffered, draw a window being resized straight onto the screen: `true` or
+/// `false`.
+pub const BUFFERED_DIRECT_RESIZE_KEY: &str = "display.buffered_direct_resize";
 
-/// Follow the appearance settings (the theme, reduce motion) with a live query,
-/// passing each change to the frame loop. Without a setting, things stay as the
-/// compositor started (`--theme`). If dbd isn't there (yet, or any more), try
-/// again a little later.
+/// A setting that's on or off, and the call each change to it makes.
+type Switch = (&'static str, fn(bool) -> Call);
+
+/// The settings that are on or off.
+const SWITCHES: [Switch; 4] = [
+    (MOTION_KEY, |on| Call::ReduceMotion { on }),
+    (BUFFERED_KEY, |on| Call::BufferedWindows { on }),
+    (BUFFERED_OPAQUE_KEY, |on| Call::BufferedOpaque { on }),
+    (BUFFERED_DIRECT_RESIZE_KEY, |on| Call::BufferedDirectResize { on }),
+];
+
+/// Follow the appearance and display settings (the theme, reduce motion, buffered
+/// windows and how) with a live query, passing each change to the frame loop.
+/// Without a setting, things stay as the compositor started (`--theme`,
+/// `--buffered`...). If dbd isn't there (yet, or any more), try again a little later.
 async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
     use protocol::db::{Doc, WatchEvent};
-    let query = serde_json::json!({"type": "Setting", "where": {"key": {"$in": [THEME_KEY, MOTION_KEY]}}});
+    let keys: Vec<&str> = std::iter::once(THEME_KEY).chain(SWITCHES.iter().map(|(k, _)| *k)).collect();
+    let query = serde_json::json!({"type": "Setting", "where": {"key": {"$in": keys}}});
     let mut warned = false;
     loop {
         let mut stream = match bus.request_stream("db", "watch", query.clone()).await {
@@ -327,7 +347,8 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         };
         // The setting's documents, by id (there should be one).
         let mut docs: std::collections::HashMap<String, Doc> = std::collections::HashMap::new();
-        let (mut last_dark, mut last_motion): (Option<bool>, Option<bool>) = (None, None);
+        let mut last_dark: Option<bool> = None;
+        let mut last: std::collections::HashMap<&str, bool> = std::collections::HashMap::new();
         while let Some(Ok(part)) = stream.next().await {
             match serde_json::from_value::<WatchEvent>(part) {
                 Ok(WatchEvent::Initial { docs: all, .. }) => {
@@ -350,7 +371,6 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
                     .max_by_key(|d| d.updated)
             };
             let dark = latest(THEME_KEY).map(|d| d.data.get("value") == Some(&serde_json::json!("dark")));
-            let motion = latest(MOTION_KEY).map(|d| d.data.get("value") == Some(&serde_json::json!(true)));
             let mut sent = Vec::new();
             if let Some(dark) = dark
                 && last_dark != Some(dark)
@@ -358,11 +378,12 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
                 last_dark = Some(dark);
                 sent.push(Call::Theme { dark });
             }
-            if let Some(on) = motion
-                && last_motion != Some(on)
-            {
-                last_motion = Some(on);
-                sent.push(Call::ReduceMotion { on });
+            for (key, call) in SWITCHES {
+                if let Some(on) = latest(key).map(|d| d.data.get("value") == Some(&serde_json::json!(true)))
+                    && last.insert(key, on) != Some(on)
+                {
+                    sent.push(call(on));
+                }
             }
             for call in sent {
                 if calls.send(call).is_err() {

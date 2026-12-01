@@ -10,6 +10,18 @@
 //! times compare with the KMS backend's frame times. The pointer moves about 10
 //! pixels a frame, a brisk drag at 60 fps.
 //!
+//! `--buffered` draws each window into a buffer of its own, as the
+//! `display.buffered_windows` setting does (see `compositor::buffered`), so a moved
+//! window is shown from its buffer, not drawn again. With it, `--opaque` copies
+//! windows' opaque parts without blending and `--direct-resize` draws the window
+//! being resized straight onto the screen, as their settings do.
+//!
+//! `--desktop real` is a desktop like the Pi's, not a stack of demo windows: three
+//! app windows, large and barely overlapping, laid out as on its 3440x1440 monitor
+//! (scaled to `--size`), the dragged one a style editor with a long CSS sheet,
+//! highlighted, beside a preview, the others a contact list and a settings page.
+//! `--windows` adds demo windows behind them.
+//!
 //! This times the work, not the display: refresh pacing, input latency and where the
 //! cursor is are in the KMS backend's `drag (…)` log lines.
 
@@ -31,16 +43,36 @@ struct Args {
     windows: usize,
     frames: usize,
     buffers: usize,
+    buffered: bool,
+    opaque: bool,
+    direct_resize: bool,
+    real: bool,
+    /// Save the desktop as it starts, to see what's dragged on.
+    shot: Option<String>,
 }
 
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
-    eprintln!("usage: drag-bench [--size WxH] [--windows N] [--frames N] [--buffers N]");
+    eprintln!(
+        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--shot FILE.png]"
+    );
     std::process::exit(2)
 }
 
 fn args() -> Args {
-    let mut a = Args { w: 1920.0, h: 1080.0, windows: 12, frames: 240, buffers: 3 };
+    let mut a = Args {
+        w: 1920.0,
+        h: 1080.0,
+        windows: 12,
+        frames: 240,
+        buffers: 3,
+        buffered: false,
+        opaque: false,
+        direct_resize: false,
+        real: false,
+        shot: None,
+    };
+    let mut windows = None;
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         let mut value = || it.next().unwrap_or_else(|| usage(&format!("{flag} needs a value")));
@@ -51,16 +83,54 @@ fn args() -> Args {
                 a.w = w.parse().unwrap_or_else(|_| usage("bad --size"));
                 a.h = h.parse().unwrap_or_else(|_| usage("bad --size"));
             }
-            "--windows" => a.windows = value().parse().unwrap_or_else(|_| usage("bad --windows")),
+            "--windows" => windows = Some(value().parse().unwrap_or_else(|_| usage("bad --windows"))),
             "--frames" => a.frames = value().parse().unwrap_or_else(|_| usage("bad --frames")),
             "--buffers" => a.buffers = value().parse().unwrap_or_else(|_| usage("bad --buffers")),
+            "--buffered" => a.buffered = true,
+            "--opaque" => a.opaque = true,
+            "--direct-resize" => a.direct_resize = true,
+            "--shot" => a.shot = Some(value()),
+            "--desktop" => {
+                a.real = match value().as_str() {
+                    "real" => true,
+                    "demo" => false,
+                    _ => usage("--desktop is demo or real"),
+                }
+            }
             _ => usage(&format!("unknown {flag}")),
         }
     }
     if a.frames == 0 || a.buffers == 0 {
         usage("--frames and --buffers are at least 1");
     }
+    if (a.opaque || a.direct_resize) && !a.buffered {
+        usage("--opaque and --direct-resize choose how --buffered draws");
+    }
+    // The real desktop has no demo windows unless asked for.
+    a.windows = windows.unwrap_or(if a.real { 0 } else { 12 });
     a
+}
+
+/// About `bytes` of CSS in rules, as the Style Editor holds.
+fn css(bytes: usize) -> String {
+    const PROPS: &[&str] =
+        &["color", "background", "border-color", "font-size", "font-weight", "accent-color"];
+    const VALUES: &[&str] =
+        &["var(--accent)", "#1f2937", "#e5e7eb", "14px", "600", "var(--muted)", "transparent"];
+    let mut s = String::from(
+        ":root { --accent: #3b82f6; --text: #1f2937; font-family: \"Inter Variable\", sans-serif; }\n\n",
+    );
+    let mut i = 0usize;
+    while s.len() < bytes {
+        s.push_str(&format!("button.kind-{i}, .panel-{i}:hover {{\n"));
+        for j in 0..4 {
+            let n = i * 4 + j;
+            s.push_str(&format!("  {}: {};\n", PROPS[n % PROPS.len()], VALUES[n * 3 % VALUES.len()]));
+        }
+        s.push_str("}\n\n");
+        i += 1;
+    }
+    s
 }
 
 /// About `bytes` of prose in paragraphs, for the window's text to reflow.
@@ -102,18 +172,69 @@ fn prose(bytes: usize) -> String {
     s
 }
 
-/// A desktop of demo windows with one app window in front, holding a text area that
-/// fills it. Returns the desktop and the app window.
+/// The desktop to drag on, drawing buffered as asked, and the window dragged: in
+/// front of demo windows, an app window whose text area fills it or, with `--desktop
+/// real`, the style editor of a desktop like the Pi's.
 fn desktop(a: &Args) -> (Desktop, u64) {
     let mut d = Desktop::with_fonts(a.w, a.h, compositor::fonts::ui_only());
     d.scene.apply_all(compositor::demo::build(a.w, a.h, a.windows));
     d.set_screen(a.w, a.h);
-    let app = Some(Sender::App { app: "org.idealos.bench".into(), conn: 1 });
+    d.set_buffered_windows(a.buffered);
+    d.set_buffered_opaque(a.opaque);
+    d.set_buffered_direct_resize(a.direct_resize);
+    let window = if a.real {
+        // As the Pi's monitor had them (3440x1440): Contacts, Settings, then the
+        // Style Editor, opened last so it's in front.
+        let (sx, sy) = (a.w / 3440.0, a.h / 1440.0);
+        let at = |x: f32, y: f32| (x * sx, y * sy);
+        let size = |w: f32, h: f32| ((w * sx) as u32, (h * sy) as u32);
+        let rows: Vec<Value> = (0..30)
+            .map(|i| json!({"type": "label", "props": {"text": format!("Contact {i} · contact{i}@example.com")}}))
+            .collect();
+        open(&mut d, 1, "Contacts", size(1069.0, 698.0), at(227.0, 259.0), vstack(rows));
+        let settings: Vec<Value> = (0..12)
+            .flat_map(|i| {
+                [
+                    json!({"type": "toggle", "props": {"label": format!("Setting {i}"), "checked": i % 2 == 0}}),
+                    json!({"type": "label", "props": {"text": "What this setting does, in a sentence.", "color": "$muted"}}),
+                ]
+            })
+            .collect();
+        open(&mut d, 2, "Settings", size(760.0, 556.0), at(1988.0, 60.0), vstack(settings));
+        let preview: Vec<Value> =
+            (0..16).map(|i| json!({"type": "button", "props": {"label": format!("Button {i}")}})).collect();
+        let editor = json!({"type": "hstack", "props": {"padding": 8, "gap": 8, "align": "start"}, "children": [
+            {"type": "text_area", "props": {"value": css(12_000), "syntax": "css", "grow": 1, "h": "fill"}},
+            {"type": "vstack", "props": {"gap": 6, "w": 260}, "children": preview}
+        ]});
+        open(&mut d, 3, "Style Editor", size(1148.0, 1007.0), at(1499.0, 104.0), editor)
+    } else {
+        // A stack at the top of a window fills it (see `layout`), and the text area
+        // fills the stack, as an app's window is built.
+        let content = json!({"type": "vstack", "props": {"padding": 8}, "children": [
+            {"type": "text_area", "props": {"value": prose(6_000), "w": "fill", "grow": 1}}
+        ]});
+        open(&mut d, 1, "Bench", (900, 600), (f32::NAN, f32::NAN), content)
+    };
+    d.relayout();
+    (d, window)
+}
+
+/// A vertical stack of `children`, padded, as an app's window content.
+fn vstack(children: Vec<Value>) -> Value {
+    json!({"type": "vstack", "props": {"padding": 12, "gap": 8}, "children": children})
+}
+
+/// Open a window of `size` for app number `n`, put it `at` (a NaN leaves it where it
+/// opened), and fill it with `content`: a tree of `{type, props, children}`. Returns
+/// the window.
+fn open(d: &mut Desktop, n: u64, title: &str, size: (u32, u32), at: (f32, f32), content: Value) -> u64 {
+    let app = Some(Sender::App { app: format!("org.idealos.bench{n}"), conn: n });
     let out = d.call(Call::Request {
-        id: 1,
+        id: n * 10,
         from: app.clone(),
         method: "open_window".into(),
-        params: json!({"title": "Bench", "width": 900, "height": 600}),
+        params: json!({"title": title, "width": size.0, "height": size.1}),
         stream: true,
     });
     let window = out
@@ -123,23 +244,32 @@ fn desktop(a: &Args) -> (Desktop, u64) {
             _ => None,
         })
         .expect("a window");
-    // A stack at the top of a window fills it (see `layout`), and the text area
-    // fills the stack, as an app's window is built.
-    let ops = json!([
-        {"op": "create", "id": 2, "type": "vstack", "props": {"padding": 8}},
-        {"op": "create", "id": 3, "type": "text_area", "props": {"value": prose(6_000), "w": "fill", "grow": 1}},
-        {"op": "insert", "parent": 1, "child": 2, "index": 0},
-        {"op": "insert", "parent": 2, "child": 3, "index": 0}
-    ]);
+    // The tree as scene ops, under the window's root (node 1).
+    let mut ops = Vec::new();
+    let mut next = 2;
+    fn build(node: &Value, parent: u64, index: usize, next: &mut u64, ops: &mut Vec<Value>) {
+        let id = *next;
+        *next += 1;
+        ops.push(json!({"op": "create", "id": id, "type": node["type"], "props": node.get("props").cloned().unwrap_or(json!({}))}));
+        ops.push(json!({"op": "insert", "parent": parent, "child": id, "index": index}));
+        for (i, child) in node.get("children").and_then(Value::as_array).into_iter().flatten().enumerate() {
+            build(child, id, i, next, ops);
+        }
+    }
+    build(&content, 1, 0, &mut next, &mut ops);
     d.call(Call::Request {
-        id: 2,
+        id: n * 10 + 1,
         from: app,
         method: "commit".into(),
         params: json!({"window": window, "ops": ops}),
         stream: false,
     });
-    d.relayout();
-    (d, window)
+    if !at.0.is_nan() {
+        let frame = d.apps.frame_of(window).expect("the window's frame");
+        let props = json!({"x": at.0.round(), "y": at.1.round()}).as_object().expect("an object").clone();
+        d.scene.apply(protocol::SceneOp::Set { id: frame, props });
+    }
+    window
 }
 
 /// One frame's parts, in milliseconds, and how much of the screen it redrew.
@@ -220,6 +350,7 @@ impl<'a> Run<'a> {
             rects.iter().map(|r| f64::from(r.w * r.h)).sum::<f64>().min(screen_area) / screen_area
         });
         if let Some(gpu) = self.gpu.as_mut() {
+            gpu.set_buffering(self.d.buffering());
             gpu.draw(&list, 1.0, Rgba::BLACK, region.as_deref()).expect("draws");
             f.encode = ms(gpu.timing.encode);
             f.gpu = ms(gpu.timing.gpu);
@@ -259,8 +390,9 @@ fn report(name: &str, frames: &[Frame]) {
 fn main() {
     let a = args();
     let mut gpu = match Offscreen::new(a.w as u32, a.h as u32, wgpu::TextureFormat::Rgba8UnormSrgb) {
-        Ok(o) => {
+        Ok(mut o) => {
             println!("renderer: {} ({:?})", o.adapter.name, o.adapter.backend);
+            o.set_buffered(a.buffered);
             Some(o)
         }
         Err(e) => {
@@ -269,13 +401,34 @@ fn main() {
         }
     };
     println!(
-        "screen {}x{}, {} demo windows, {} frames, {} buffers",
-        a.w, a.h, a.windows, a.frames, a.buffers
+        "screen {}x{}, {} desktop, {} demo windows, {} frames, {} buffers, windows {}",
+        a.w,
+        a.h,
+        if a.real { "real" } else { "demo" },
+        a.windows,
+        a.frames,
+        a.buffers,
+        match (a.buffered, a.opaque, a.direct_resize) {
+            (false, ..) => "drawn onto the screen".to_string(),
+            (true, o, r) => format!(
+                "buffered{}{}",
+                if o { ", opaque parts unblended" } else { "" },
+                if r { ", drawn directly while resized" } else { "" }
+            ),
+        }
     );
     println!(
         "{:<8} {:>5}  {:>13}  {:>13}  {:>13}  {:>13}  {:>13}  {:>13}  {:>6}  {:>6}  {:>4}",
         "drag", "drawn", "desktop", "draw list", "damage", "encode", "gpu", "frame", "max", "redrew", "full"
     );
+
+    if let Some(path) = &a.shot {
+        let (mut d, _) = desktop(&a);
+        let img = compositor::headless::render_as(&d.draw_list(), a.w as u32, a.h as u32, 1.0, a.buffered)
+            .expect("renders");
+        img.save_png(std::path::Path::new(path)).expect("saves");
+        println!("saved the desktop to {path}");
+    }
 
     // Move: grab the title bar, bring the window to the middle, then trace a figure
     // eight around it.
@@ -287,9 +440,13 @@ fn main() {
     run.frame(Some(Input::MotionTo { x: grab.0, y: grab.1 }));
     run.frame(Some(Input::Button { pressed: true }));
     assert_eq!(run.d.holding(), Some("move"), "the press grabbed the title bar");
-    let centre = (a.w / 2.0, a.h / 3.0);
-    run.frame(Some(Input::MotionTo { x: centre.0, y: centre.1 }));
     let (rx, ry) = (a.w * 0.2, a.h * 0.15);
+    // Low enough that the window never goes above the top bar, and if it fits, high
+    // enough that it never goes off the bottom.
+    let highest = 18.0 + ry + 40.0;
+    let lowest = a.h - (f.h - 18.0) - ry - 4.0;
+    let centre = (a.w / 2.0, (a.h / 3.0).clamp(highest, lowest.max(highest)));
+    run.frame(Some(Input::MotionTo { x: centre.0, y: centre.1 }));
     let frames: Vec<Frame> = (1..=a.frames)
         .map(|i| {
             let t = i as f32 / a.frames as f32 * TAU;
@@ -339,6 +496,9 @@ fn main() {
     );
     run.frame(Some(Input::Button { pressed: false }));
     report("resize", &frames);
+    if let Some(g) = gpu.as_ref().filter(|g| g.buffered()) {
+        println!("window buffers: {:.1} MB", g.buffer_bytes() as f64 / 1e6);
+    }
 
     println!(
         "(milliseconds, median and 99th percentile; redrew: mean share of the screen redrawn; full: full redraws)"

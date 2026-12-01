@@ -55,8 +55,20 @@ impl Image {
 /// the list from [`crate::desktop::Desktop::draw_list`], as the backends do, so
 /// it's laid out and carries images' pixels.
 pub fn render(list: &DrawList, width: u32, height: u32, scale: f32) -> Result<Image, String> {
+    render_as(list, width, height, scale, false)
+}
+
+/// [`render`], drawn buffered (see [`crate::buffered`]) or not.
+pub fn render_as(
+    list: &DrawList,
+    width: u32,
+    height: u32,
+    scale: f32,
+    buffered: bool,
+) -> Result<Image, String> {
     let (pw, ph) = ((width as f32 * scale) as u32, (height as f32 * scale) as u32);
     let mut target = Offscreen::new(pw, ph, wgpu::TextureFormat::Rgba8UnormSrgb)?;
+    target.set_buffered(buffered);
     let mut pixels = Vec::with_capacity((pw * ph * 4) as usize);
     target.render(list, scale, Rgba::BLACK, None, |row| pixels.extend_from_slice(row))?;
     Ok(Image { width: pw, height: ph, pixels })
@@ -117,6 +129,11 @@ impl Offscreen {
                 required_features: adapter.features() & wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF,
                 // lavapipe, V3DV and virgl all need the conservative limits.
                 required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+                // Small memory blocks (8 to 64 MB, not 128 to 256): on a Pi 4 the driver
+                // takes ~200 ms to hand over a big new one, which froze a resize drag
+                // when the buffered compositor made a window a bigger texture. A small
+                // one takes ~20 ms, and frames cost the same.
+                memory_hints: wgpu::MemoryHints::MemoryUsage,
                 ..Default::default()
             })
             .await
@@ -137,6 +154,25 @@ impl Offscreen {
             height,
             padded_row,
         })
+    }
+
+    /// Draw buffered from now on, or not: see [`Renderer::set_buffered`].
+    pub fn set_buffered(&mut self, on: bool) {
+        self.renderer.set_buffered(on);
+    }
+
+    pub fn buffered(&self) -> bool {
+        self.renderer.buffered()
+    }
+
+    /// How to draw while buffered: see [`crate::render::Buffering`].
+    pub fn set_buffering(&mut self, b: crate::render::Buffering) {
+        self.renderer.set_buffering(b);
+    }
+
+    /// See [`Renderer::buffer_bytes`].
+    pub fn buffer_bytes(&self) -> u64 {
+        self.renderer.buffer_bytes()
     }
 
     /// Render at `width` x `height` from now on. Keeps the device, so it costs only
