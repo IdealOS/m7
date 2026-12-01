@@ -162,7 +162,32 @@ laid out can change (`text`, `label`, `icon`, colours, sizes, padding, `hidden`,
 `class`: the SDK's `INSPECT_EDITABLE`), not a widget's value, a secret field's
 `secret`, or which terminal or web page a node shows; an icon must be one Lucide
 has. A node the app makes again, or a closed window, loses its changes. They're
-not saved: copy what you like into the app's source.
+not saved on their own; `tools/ui-save.ts` writes them into the source (below).
+
+To keep a change, save it to the app's source: `tools/ui-save.ts` reads the
+window's tree, finds the call that made each changed node (the SDK sends where
+it is in the bundle, `debug_src`, and `dist/app.js.map`, which `build-app.ts`
+writes beside it, leads back to the `.ts`), and writes the new value there:
+
+```sh
+node tools/ui-save.ts apps/notes --dry-run           # what it would change
+node tools/ui-save.ts apps/notes                     # --window N for an app run by hand
+ssh pi osctl inspect tree --app org.idealos.notes --json yes | node tools/ui-save.ts apps/notes --tree -
+```
+
+```
+saved      src/main.ts:7   label #2 text = "Hello"
+saved      src/main.ts:12  button #4 icon = "play"
+not saved  src/main.ts:8   label #3 text = "Total": text is computed by a function, so it changes as the app runs: () => `Count: ${count()}`
+```
+
+Only values written out in the call's props change (`label({ text: "Hi" })`);
+a prop it didn't have is added and one set to nothing is taken out. A value the
+app computes, takes from a variable, or passes in a props object written
+elsewhere is left for you, with where it is. A call that makes many nodes (a
+list's rows) is one place, so saving changes them all, and two different edits
+to it are a conflict. Source files changed since the app was built are refused:
+rebuild, run and edit again. It exits 1 if anything wasn't saved.
 
 ### At 2x on a Retina display
 

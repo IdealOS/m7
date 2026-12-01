@@ -55,6 +55,11 @@ export function esbuildArgs(dir: string, sdk: string): string[] {
     // `import style from "./style.css"` gives the sheet's text, for openWindow.
     "--loader:.css=text",
     `--outfile=${join(dir, "dist", "app.js")}`,
+    // dist/app.js.map, for tools/ui-save.ts to find an inspector edit's source.
+    // External, with no link from app.js and no copy of the sources: only what's
+    // installed (app.js) reaches the device.
+    "--sourcemap=external",
+    "--sources-content=false",
     "--log-level=warning",
   ];
 }

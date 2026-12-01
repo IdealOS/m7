@@ -2,10 +2,12 @@
 // the requests the SDK sends and the stream parts it's given.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { applyWatch } from "../src/db.ts";
-import { frames } from "../src/debug.ts";
+import { frames, here } from "../src/debug.ts";
 import type { Doc, SceneOp } from "../src/protocol.ts";
 import {
   batch,
@@ -189,6 +191,12 @@ test("a window is built once, committed per microtask, and clicks reach handlers
   await win.closed;
 });
 
+/** A node's props without where it was made (see the debug_src test). */
+function withoutSrc(props: Record<string, unknown> | undefined): Record<string, unknown> {
+  const { debug_src: _, ...rest } = props ?? {};
+  return rest;
+}
+
 test("a graph sends its values, and new ones as a signal changes", async () => {
   const host = fresh();
   const [values, setValues] = signal<number[]>([0.25]);
@@ -198,7 +206,7 @@ test("a graph sends its values, and new ones as a signal changes", async () => {
   await tick();
   const create = host.commits()[0].find((op) => op.op === "create") as { id: number; type: string; props: Record<string, unknown> };
   assert.equal(create.type, "graph");
-  assert.deepEqual(create.props, { count: 60, color: "$accent", h: 40 }, "fixed props go with the create");
+  assert.deepEqual(withoutSrc(create.props), { count: 60, color: "$accent", h: 40 }, "fixed props go with the create");
   assert.ok(host.commits()[0].some((op) => op.op === "set" && op.id === create.id && JSON.stringify(op.props.values) === "[0.25]"));
   setValues((v) => [...v, 1]);
   await tick();
@@ -255,7 +263,7 @@ test("widgets hand their values to handlers, and the window follows resizes", as
   const check = creates.find((c) => c.type === "checkbox")!;
   const field = creates.find((c) => c.type === "text_field")!;
   const actions = creates.find((c) => c.type === "menu")!;
-  assert.deepEqual(actions.props, { label: "File", options: ["New", "Open"] }, "handlers stay in the app");
+  assert.deepEqual(withoutSrc(actions.props), { label: "File", options: ["New", "Open"] }, "handlers stay in the app");
   assert.deepEqual(field.props.bind, { doc: "d1", path: "name" }, "bind goes to the compositor as is");
   assert.ok(!host.commits()[0].some((op) => op.op === "listen" && op.id === check.id), "only clicks need listening");
   host.streams[0].part({ kind: "event", node: check.id, event: "change", value: true });
@@ -639,6 +647,38 @@ test("nodes are named after the app's function that made them, for the inspector
   ]);
 });
 
+test("nodes say where the call that made them is, to save edits to the source", async () => {
+  const host = fresh();
+  let line = 0;
+  const opened = openWindow({ title: "Where" }, () => {
+    line = here().line;
+    const pair = hstack({}, label({ text: "one" }), label({ text: "two" }));
+    const named = () => button({ label: "Go", debug: false });
+    return vstack({}, pair, named());
+  });
+  host.streams[0].part({ kind: "opened", window: 1, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const source = readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n");
+  const call = (n: number, text: string, from = 0) => `${n}:${source[n - 1].indexOf(text, from) + 1}`;
+  const made = Object.fromEntries(
+    host
+      .commits()
+      .flat()
+      .flatMap((op) => (op.op === "create" ? [[`${op.type} ${op.props?.text ?? op.props?.label ?? ""}`, op.props?.debug_src]] : [])),
+  );
+  const pairLine = source[line].indexOf("label(");
+  assert.deepEqual(made, {
+    // Two calls on one line, told apart by their columns.
+    "label one": call(line + 1, "label("),
+    "label two": call(line + 1, "label(", pairLine + 1),
+    "hstack ": call(line + 1, "hstack("),
+    // Made inside a helper: the helper's call, whatever names it (even none).
+    "button Go": call(line + 2, "button("),
+    "vstack ": call(line + 3, "vstack("),
+  });
+});
+
 test("stack frames are read in QuickJS's form and in V8's", () => {
   const quickjs = [
     "    at widget (/opt/idealos/apps/mail/app.js:1:31)",
@@ -647,10 +687,10 @@ test("stack frames are read in QuickJS's form and in V8's", () => {
     "    at threadRow (app.js:9)",
   ].join("\n");
   assert.deepEqual(frames(quickjs), [
-    { name: "widget", file: "/opt/idealos/apps/mail/app.js", line: 1 },
-    { name: null, file: "/opt/idealos/apps/mail/app.js", line: 2 },
-    { name: "map", file: null, line: 0 },
-    { name: "threadRow", file: "app.js", line: 9 },
+    { name: "widget", file: "/opt/idealos/apps/mail/app.js", line: 1, col: 31 },
+    { name: null, file: "/opt/idealos/apps/mail/app.js", line: 2, col: 48 },
+    { name: "map", file: null, line: 0, col: 0 },
+    { name: "threadRow", file: "app.js", line: 9, col: 0 },
   ]);
   const v8 = [
     "Error",
@@ -661,10 +701,10 @@ test("stack frames are read in QuickJS's form and in V8's", () => {
     "    at async run (node:internal/test:7:9)",
   ].join("\n");
   assert.deepEqual(frames(v8), [
-    { name: "threadRow", file: "file:///x/app.js", line: 4 },
-    { name: "Row", file: "file:///x/app.js", line: 5 },
-    { name: null, file: "file:///x/app.js", line: 6 },
-    { name: "map", file: null, line: 0 },
-    { name: "run", file: "node:internal/test", line: 7 },
+    { name: "threadRow", file: "file:///x/app.js", line: 4, col: 2 },
+    { name: "Row", file: "file:///x/app.js", line: 5, col: 2 },
+    { name: null, file: "file:///x/app.js", line: 6, col: 2 },
+    { name: "map", file: null, line: 0, col: 0 },
+    { name: "run", file: "node:internal/test", line: 7, col: 9 },
   ]);
 });
