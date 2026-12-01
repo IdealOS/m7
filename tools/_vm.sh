@@ -18,6 +18,23 @@ vm_sync() {
 		"$REPO/" "lima-$VM:idealos/"
 }
 
+# Cargo checks in the VM (tools/lint-device) run from a copy of this checkout of its
+# own, ~/src/<checkout folder name>, so agents working in several worktrees at once
+# don't overwrite each other's source. They all share one target directory,
+# ~/lint-target: the dependencies are built once, and cargo's lock on it makes
+# concurrent runs wait their turn. (Buildroot builds use ~/idealos, which its
+# configuration names, through vm_sync.)
+VM_SRC="src/$(basename "$REPO")"
+VM_TARGET='$HOME/lint-target'
+
+# Copy the repo to ~/$VM_SRC inside the VM.
+vm_sync_src() {
+	vm_run "mkdir -p ~/src"
+	rsync -a --delete -e "ssh -F $SSH_CONFIG" \
+		--exclude target --exclude node_modules --exclude image/output --exclude .git \
+		"$REPO/" "lima-$VM:$VM_SRC/"
+}
+
 vm_run() {
 	limactl shell "$VM" bash -lc "$1"
 }
