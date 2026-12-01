@@ -7,7 +7,11 @@
     "id": "org.idealos.web",
     "name": "Web",
     "autostart": false,
-    "permissions": [{ "capability": "service:web" }]
+    "permissions": [
+      { "capability": "service:web" },
+      { "type": "Bookmark", "access": ["read", "write", "create"] },
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["web.seeded"] } } }
+    ]
   },
   "scripts": {
     "build": "node ../../tools/build-app.ts .",
