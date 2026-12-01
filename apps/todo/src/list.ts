@@ -1,0 +1,369 @@
+// The main pane: what the sidebar chose (or the search found), with a quick
+// entry at the top that files a new to-do where it was typed. Rows are
+// to-dos (check one off with its box), a project in an area, or a day in
+// Upcoming. Rows drag to new places in a list kept in its own order, and onto
+// the sidebar to move there; their menu does the same from the keyboard.
+
+import {
+  button,
+  checkbox,
+  each,
+  hstack,
+  icon,
+  label,
+  memo,
+  menu,
+  rect,
+  signal,
+  textArea,
+  textControl,
+  textField,
+  virtualList,
+  vstack,
+  type UiNode,
+} from "@idealos/sdk";
+import type { Store } from "./store.ts";
+import {
+  checklistText,
+  dayText,
+  deadlineText,
+  inToday,
+  LISTS,
+  longDay,
+  progress,
+  progressText,
+  reorderable,
+  rowMove,
+  rowsFor,
+  search,
+  type Area,
+  type Project,
+  type Row,
+  type Todo,
+  type View,
+} from "./todo.ts";
+
+const ROW = 46;
+const COMPLETE = "Complete";
+const REOPEN = "Reopen";
+const MOVE_UP = "Move up";
+const MOVE_DOWN = "Move down";
+const DELETE = "Delete";
+const WHEN_MENU = ["Today", "Tomorrow", "Someday", "Move to Inbox"];
+
+export interface ListProps {
+  /** Give the open to-do's title the focus (Enter on a row). */
+  editTitle: () => void;
+}
+
+export function listPane(s: Store, props: ListProps): UiNode {
+  const searching = () => s.search().trim() !== "";
+  const projectTitle = (id: string | null) => (id === null ? "" : (s.projects().find((p) => p.id === id)?.title ?? ""));
+  const rows = memo((): Row[] =>
+    searching()
+      ? search(s.todos(), s.search(), projectTitle).map((todo) => ({ kind: "todo", todo }))
+      : rowsFor(s.view(), s.todos(), s.projects(), s.today(), s.keep()),
+  );
+  const idOf = (r: Row | undefined) => (r?.kind === "todo" ? r.todo.id : r?.kind === "project" ? r.project.id : undefined);
+  const selectedRows = () => {
+    const ids = new Set(s.selected());
+    return rows().flatMap((r, i) => (ids.has(idOf(r) ?? "") ? [i] : []));
+  };
+  const canDrag = () => !searching() && reorderable(s.view());
+
+  const items = () => [COMPLETE, REOPEN, ...WHEN_MENU, ...(canDrag() ? [MOVE_UP, MOVE_DOWN] : []), DELETE];
+  const act = (item: string) => {
+    const chosen = selectedRows();
+    const todos = chosen.flatMap((i) => {
+      const r = rows()[i];
+      return r?.kind === "todo" ? [r.todo] : [];
+    });
+    const projects = chosen.flatMap((i) => {
+      const r = rows()[i];
+      return r?.kind === "project" ? [r.project] : [];
+    });
+    const ids = todos.map((t) => t.id);
+    if (item === COMPLETE || item === REOPEN) {
+      todos.forEach((t) => s.complete(t, item === COMPLETE));
+      projects.forEach((p) => s.completeProject(p, item === COMPLETE));
+    } else if (item === "Today") s.move(ids, { kind: "today" });
+    else if (item === "Tomorrow") s.move(ids, { kind: "upcoming" });
+    else if (item === "Someday") s.move(ids, { kind: "someday" });
+    else if (item === "Move to Inbox") s.move(ids, { kind: "inbox" });
+    else if (item === DELETE) {
+      if (ids.length > 0) s.removeTodos(ids);
+      else if (projects.length === 1) s.removeProject(projects[0]);
+    } else if ((item === MOVE_UP || item === MOVE_DOWN) && chosen.length === 1) {
+      const i = chosen[0];
+      s.updateAll(rowMove(rows(), i, item === MOVE_UP ? i - 1 : i + 1));
+    }
+  };
+
+  const [entry, setEntry] = signal("");
+  const quick = textField({
+    placeholder: "New to-do (Enter adds it; #word tags it)",
+    value: entry,
+    onChange: setEntry,
+    onSubmit: (text) => {
+      if (s.addTodo(text)) setEntry("");
+    },
+    hidden: () => searching() || s.view().kind === "logbook",
+  });
+
+  const emptiness = () => {
+    if (!s.ready() || rows().length > 0) return "";
+    if (searching()) return "No to-dos match.";
+    switch (s.view().kind) {
+      case "inbox":
+        return "Nothing to sort. New to-dos land here.";
+      case "today":
+        return "Nothing for today.";
+      case "upcoming":
+        return "Nothing planned. Give a to-do a day to see it here.";
+      case "logbook":
+        return "Completed to-dos show here.";
+      default:
+        return "No to-dos here yet.";
+    }
+  };
+
+  return vstack(
+    { grow: 1, gap: 8, padding: [14, 16, 8, 16] },
+    each(
+      () => [searching() ? "search" : viewKey(s.view())],
+      (k) => k,
+      () => (searching() ? searchHeader(s, rows) : header(s, s.view())),
+    ),
+    label({ text: s.problem, color: "$danger", hidden: () => s.problem() === "" }),
+    hstack(
+      { gap: 8, align: "center", hidden: () => s.undoable() === null },
+      label({ text: () => s.undoable()?.text ?? "", grow: 1, truncate: true }),
+      button({ label: "Undo", onClick: s.undo }),
+    ),
+    quick,
+    label({ text: emptiness, color: "$muted", hidden: () => emptiness() === "" }),
+    virtualList(
+      {
+        count: () => rows().length,
+        rowHeight: ROW,
+        grow: 1,
+        selectable: "multiple",
+        selected: selectedRows,
+        onSelectionChange: (chosen) => s.select(chosen.flatMap((i) => idOf(rows()[i]) ?? [])),
+        onActivate: (i) => {
+          const r = rows()[i];
+          if (r?.kind === "project") s.go({ kind: "project", id: r.project.id });
+          else if (r?.kind === "todo") props.editTitle();
+        },
+        onReorder: (from, to) => s.updateAll(rowMove(rows(), from, to)),
+        reorderable: canDrag,
+        dragOut: true,
+        contextMenu: items,
+        onContextMenu: act,
+      },
+      (i) => rowView(s, () => rows()[i]),
+    ),
+  );
+}
+
+const viewKey = (v: View) => (v.kind === "project" || v.kind === "area" ? `${v.kind}:${v.id}` : v.kind);
+
+// --- Headers ------------------------------------------------------------------------
+
+function searchHeader(s: Store, rows: () => Row[]): UiNode {
+  return hstack(
+    { gap: 10, align: "center", h: 40 },
+    icon({ name: "search", size: 22, color: "$muted" }),
+    label({ text: "Search", size: 24, weight: "bold", grow: 1 }),
+    label({ text: () => `${rows().length} found`, color: "$muted" }),
+  );
+}
+
+function header(s: Store, v: View): UiNode {
+  if (v.kind === "project") return projectHeader(s, v.id);
+  if (v.kind === "area") return areaHeader(s, v.id);
+  const list = LISTS.find((l) => l.kind === v.kind)!;
+  return hstack(
+    { gap: 10, align: "center", h: 40 },
+    icon({ name: list.icon, size: 22, color: `$${list.kind}` }),
+    label({ text: list.name, size: 24, weight: "bold", grow: 1 }),
+    label({ text: () => (v.kind === "today" ? longDay(s.today()) : ""), color: "$muted" }),
+  );
+}
+
+/** The focus goes to the title of a project or area just made, so it can be named. */
+function titleField(s: Store, id: string, placeholder: string): UiNode {
+  const control = textControl();
+  if (s.fresh() === id) setTimeout(() => control.focus(), 0);
+  return textField({ bind: { doc: id, path: "title" }, placeholder, size: 22, class: "title", grow: 1, control });
+}
+
+function projectHeader(s: Store, id: string): UiNode {
+  const p = () => s.projects().find((x) => x.id === id);
+  const done = memo(() => progress(id, s.todos()));
+  const share = () => (done().total === 0 ? 0 : Math.round((done().done / done().total) * 100));
+  const areaName = () => s.areas().find((a) => a.id === p()?.area)?.title ?? "";
+  const options = () => [
+    p()?.completed ? "Reopen project" : "Complete project",
+    ...s.areas().filter((a) => a.id !== p()?.area).map((a) => `Move to ${a.title || "New area"}`),
+    ...(p()?.area ? ["Take out of its area"] : []),
+    "Delete project",
+  ];
+  const choose = (o: string) => {
+    const project = p();
+    if (!project) return;
+    if (o === "Complete project" || o === "Reopen project") return s.completeProject(project, o === "Complete project");
+    if (o === "Delete project") return s.removeProject(project);
+    if (o === "Take out of its area") return s.update(id, { area: null });
+    const area = s.areas().find((a) => o === `Move to ${a.title || "New area"}`);
+    if (area) s.update(id, { area: { $link: area.id } });
+  };
+  return vstack(
+    { gap: 6 },
+    hstack(
+      { gap: 8, align: "center" },
+      icon({ name: () => (p()?.completed ? "circle-check" : "circle-dashed"), size: 22, color: "$accent" }),
+      titleField(s, id, "New project"),
+      menu({ icon: "ellipsis", options, onChoose: choose }),
+    ),
+    hstack(
+      { gap: 10, align: "center", padding: [0, 4] },
+      hstack(
+        { w: 180, h: 6, gap: 0 },
+        rect({ w: () => `${share()}%`, h: 6, radius: 3, color: "$accent" }),
+        rect({ grow: 1, h: 6, radius: 3, color: "$track" }),
+      ),
+      label({ text: () => progressText(done()) || "No to-dos yet", size: 12, color: "$muted" }),
+      label({ text: () => (areaName() ? `in ${areaName()}` : ""), size: 12, color: "$muted" }),
+    ),
+    textArea({ bind: { doc: id, path: "notes" }, placeholder: "Notes", h: 54 }),
+  );
+}
+
+function areaHeader(s: Store, id: string): UiNode {
+  const a = () => s.areas().find((x) => x.id === id);
+  return hstack(
+    { gap: 8, align: "center" },
+    icon({ name: "box", size: 22, color: "$muted" }),
+    titleField(s, id, "New area"),
+    button({ icon: "plus", label: "New project", onClick: () => s.newProject(id) }),
+    menu({
+      icon: "ellipsis",
+      options: ["Delete area"],
+      onChoose: () => {
+        const area = a();
+        if (area) s.removeArea(area);
+      },
+    }),
+  );
+}
+
+// --- Rows -------------------------------------------------------------------------------
+
+function rowView(s: Store, row: () => Row | undefined): UiNode {
+  const todo = () => {
+    const r = row();
+    return r?.kind === "todo" ? r.todo : undefined;
+  };
+  const project = () => {
+    const r = row();
+    return r?.kind === "project" ? r.project : undefined;
+  };
+  const heading = () => {
+    const r = row();
+    return r?.kind === "heading" ? r.text : "";
+  };
+  return vstack(
+    { grow: 1, hidden: () => row() === undefined },
+    // A day in Upcoming.
+    hstack(
+      { gap: 8, align: "end", padding: [0, 4, 6, 4], h: ROW, hidden: () => row()?.kind !== "heading" },
+      label({ text: heading, size: 15, weight: "bold" }),
+    ),
+    projectRow(s, project),
+    todoRow(s, todo),
+  );
+}
+
+function projectRow(s: Store, p: () => Project | undefined): UiNode {
+  const done = () => (p() ? progress(p()!.id, s.todos()) : { done: 0, total: 0 });
+  return hstack(
+    { gap: 10, align: "center", padding: [0, 10], h: ROW, hidden: () => p() === undefined },
+    icon({ name: () => (p()?.completed ? "circle-check" : "circle-dashed"), color: "$accent" }),
+    label({ text: () => p()?.title || "New project", weight: "bold", grow: 1, truncate: true }),
+    label({ text: () => progressText(done()), size: 12, color: "$muted" }),
+  );
+}
+
+function todoRow(s: Store, t: () => Todo | undefined): UiNode {
+  const today = s.today;
+  const view = s.view;
+  const done = () => t()?.completed != null;
+  /** Where it's filed, when that isn't the list it's shown in. */
+  const place = () => {
+    const x = t();
+    if (!x) return "";
+    const v = view();
+    const searching = s.search().trim() !== "";
+    if (x.project && (searching || v.kind !== "project")) return projectName(s.projects(), x.project);
+    if (x.area && !x.project && (searching || v.kind !== "area")) return areaName(s.areas(), x.area);
+    return "";
+  };
+  const whenText = () => {
+    const x = t();
+    if (!x || done()) return "";
+    if (x.when && x.when > today() && view().kind !== "upcoming") return dayText(x.when, today());
+    return "";
+  };
+  const deadline = () => {
+    const x = t();
+    return x?.deadline && !done() ? deadlineText(x.deadline, today()) : "";
+  };
+  const late = () => {
+    const x = t();
+    return !!x?.deadline && x.deadline <= today();
+  };
+  const tags = () => (t()?.tags ?? []).map((g) => `#${g}`).join(" ");
+  const checklist = () => checklistText(t()?.checklist ?? []);
+  const hasDetails = () => place() !== "" || whenText() !== "" || checklist() !== "" || !!t()?.notes || tags() !== "";
+  return hstack(
+    { gap: 10, align: "center", padding: [0, 10], h: ROW, hidden: () => t() === undefined },
+    checkbox({ checked: done, onChange: (c) => t() && s.complete(t()!, c) }),
+    // In Anytime and a search, a sun marks what's on for today.
+    icon({
+      name: "sun",
+      size: 14,
+      color: "$today",
+      hidden: () => {
+        const x = t();
+        return !x || done() || view().kind === "today" || !inToday(x, today());
+      },
+    }),
+    // The title, and under it, small, what else it has: where it's filed, its
+    // day, checklist, notes and tags.
+    vstack(
+      { gap: 1, grow: 1, min_w: 120 },
+      label({ text: () => t()?.title || "New to-do", truncate: true, color: () => (done() ? "$muted" : "$text") }),
+      hstack(
+        { gap: 8, align: "center", hidden: () => !hasDetails() },
+        label({ text: place, size: 12, truncate: true, color: "$muted", hidden: () => place() === "" }),
+        label({ text: whenText, size: 12, color: "$muted", hidden: () => whenText() === "" }),
+        hstack(
+          { gap: 3, align: "center", hidden: () => checklist() === "" },
+          icon({ name: "list-checks", size: 12, color: "$muted" }),
+          label({ text: checklist, size: 12, color: "$muted" }),
+        ),
+        icon({ name: "sticky-note", size: 12, color: "$muted", hidden: () => !t()?.notes }),
+        label({ text: tags, size: 12, truncate: true, color: "$tag", hidden: () => tags() === "" }),
+      ),
+    ),
+    hstack(
+      { gap: 4, align: "center", hidden: () => deadline() === "" },
+      icon({ name: "flag", size: 14, color: () => (late() ? "$late" : "$muted") }),
+      label({ text: deadline, size: 12, color: () => (late() ? "$late" : "$muted") }),
+    ),
+  );
+}
+
+const projectName = (ps: Project[], id: string) => ps.find((p) => p.id === id)?.title || "New project";
+const areaName = (as: Area[], id: string) => as.find((a) => a.id === id)?.title ?? "";

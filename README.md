@@ -225,7 +225,7 @@ crates/session      first process after init: starts and supervises services, sa
 crates/sandbox      the sandboxes session puts apps in and importd puts its file reader in
 spikes/             db-bench (C), js-bench (D), kms-probe (A/B): benchmarks to rerun on the Pi
 sdk/                @idealos/sdk: bus, database and live queries, signals, windows and widgets
-apps/               the apps that ship with the system (counter, notes, gallery, terminal, settings, browser, editor, files, styles, music, web, monitor)
+apps/               the apps that ship with the system (counter, notes, gallery, terminal, settings, browser, editor, files, styles, music, web, monitor, todo)
 schemas/            JSON Schemas for the system document types
 image/              Buildroot external tree: defconfigs, kernel fragments, rootfs overlay
 tools/              build VM, image build, QEMU, SD card, deploy scripts
@@ -379,6 +379,14 @@ apps (busd, dbd and app-host running) and played clicks, typing and scrolling:
 ![Activity Monitor with a minute of history](docs/screenshots/activity-monitor.png)
 
 Activity Monitor on the Mac, reading `sysmond --fake`'s pretend Pi 4.
+
+### Tasks
+
+| Item | State |
+| --- | --- |
+| Tasks app | **Built**: `apps/todo`, a to-do list kept as `Todo`, `Project` and `Area` documents (it holds read, write and create on those three types, and nothing else: no service, no network). The sidebar has the lists: Inbox (not yet sorted), Today (a start day of today or before, or a deadline that's here; late deadlines are counted in red), Upcoming (by day), Anytime, Someday and the Logbook (completed). Below them are the projects, each with its progress, under their areas. A to-do has a title and notes (both bound to the document, so typing is saved as you go), a checklist, a start day or Someday, a deadline, and tags. Days are typed as `fri`, `in 3 days`, `4 dec` or `2026-12-04`, or picked from a menu. The quick entry at the top of a list files a new to-do where it was typed (`#word` tags it). Checking a to-do completes it; it stays where it was until you leave the list, so a mistaken click can be undone there. To-dos drag to new places in a list and onto a list, project or area in the sidebar to move there, and projects drag between areas. Their menus do the same from the keyboard. Search covers titles, notes, checklists, tags and project names. Deleting can be undone. Project and area membership are database links (`{"$link": id}`). The logic is in `todo.ts`, with node:test tests. Not yet: repeating to-dos, headings inside a project, a start day or Someday for a whole project, reminders at a time, a This Evening part of Today, and a tag filter (a search for `#tag` does it). |
+
+![Tasks showing Today, with a to-do open](docs/screenshots/apps/todo.png)
 
 ### Tables, selection and icons
 

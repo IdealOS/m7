@@ -1,0 +1,229 @@
+// What the window's parts share: the live documents, where the user is, and
+// every change, each one a database write. The lists follow the live queries,
+// so a change shows once the database has it, from here or anywhere else.
+
+import { batch, db, memo, onCleanup, signal } from "@idealos/sdk";
+import {
+  AREA,
+  areaOf,
+  completedPatch,
+  dayOf,
+  movedTo,
+  newTodo,
+  orderAfter,
+  PROJECT,
+  projectOf,
+  TODO,
+  todoOf,
+  type Area,
+  type Day,
+  type Patch,
+  type Place,
+  type Project,
+  type Todo,
+  type View,
+} from "./todo.ts";
+
+/** Something that can be undone for a while: what it was, and the change sets that undo it. */
+interface Undoable {
+  text: string;
+  changeSets: number[];
+}
+
+export interface Store {
+  todos: () => Todo[];
+  projects: () => Project[];
+  areas: () => Area[];
+  ready: () => boolean;
+  today: () => Day;
+  view: () => View;
+  go(v: View): void;
+  search: () => string;
+  setSearch(text: string): void;
+  /** The selected rows of the main list, by document id. */
+  selected: () => string[];
+  select(ids: string[]): void;
+  /** To-dos completed while the window has been open, which stay where they were. */
+  keep: () => ReadonlySet<string>;
+  /** The last write that failed, for the user. */
+  problem: () => string;
+  undoable: () => Undoable | null;
+  undo(): void;
+  /** A project or area just made, whose title field should take the focus. */
+  fresh: () => string | null;
+
+  update(id: string, patch: Patch): void;
+  /** Several documents' changes, together. */
+  updateAll(changes: [string, Patch][]): void;
+  complete(t: Todo, done: boolean): void;
+  move(ids: string[], place: Place): void;
+  addTodo(text: string): boolean;
+  removeTodos(ids: string[]): void;
+  newProject(area: string | null): void;
+  newArea(): void;
+  completeProject(p: Project, done: boolean): void;
+  removeProject(p: Project): void;
+  removeArea(a: Area): void;
+}
+
+export function createStore(): Store {
+  const todoDocs = db.live({ type: TODO, limit: 10_000 });
+  const projectDocs = db.live({ type: PROJECT, limit: 1_000 });
+  const areaDocs = db.live({ type: AREA, limit: 500 });
+  onCleanup(() => {
+    todoDocs.close();
+    projectDocs.close();
+    areaDocs.close();
+  });
+  const todos = memo(() => todoDocs().map(todoOf));
+  const projects = memo(() => projectDocs().map(projectOf));
+  const areas = memo(() => areaDocs().map(areaOf));
+
+  // The day, kept current past midnight.
+  const [today, setToday] = signal(dayOf(Date.now()));
+  const clock = setInterval(() => setToday(dayOf(Date.now())), 60_000);
+  onCleanup(() => clearInterval(clock));
+
+  const [view, setView] = signal<View>({ kind: "today" });
+  const [search, setSearch] = signal("");
+  const [selected, select] = signal<string[]>([]);
+  const [keep, setKeep] = signal<ReadonlySet<string>>(new Set());
+  const [problem, setProblem] = signal("");
+  const [undoable, setUndoable] = signal<Undoable | null>(null);
+  const [fresh, setFresh] = signal<string | null>(null);
+  let undoTimer = -1;
+  onCleanup(() => clearTimeout(undoTimer));
+
+  const fail = (e: Error) => setProblem(`Couldn't save that: ${e.message}`);
+  const update = (id: string, patch: Patch) => {
+    setProblem("");
+    db.update(id, patch).catch(fail);
+  };
+  const updateAll = (changes: [string, Patch][]) => changes.forEach(([id, patch]) => update(id, patch));
+  const offerUndo = (text: string, changeSets: number[]) => {
+    clearTimeout(undoTimer);
+    setUndoable({ text, changeSets });
+    undoTimer = setTimeout(() => setUndoable(null), 10_000);
+  };
+  /** Delete these documents, offering to undo it. */
+  const removeAll = async (ids: string[], text: string) => {
+    setProblem("");
+    try {
+      const changeSets: number[] = [];
+      for (const id of ids) changeSets.push(await db.remove(id));
+      offerUndo(text, changeSets);
+    } catch (e) {
+      fail(e as Error);
+    }
+  };
+  const keepAll = (ids: string[]) => setKeep((k) => new Set([...k, ...ids]));
+
+  return {
+    todos,
+    projects,
+    areas,
+    ready: () => todoDocs.ready() && projectDocs.ready() && areaDocs.ready(),
+    today,
+    view,
+    go: (v) =>
+      batch(() => {
+        setView(v);
+        setSearch("");
+        select([]);
+        // What was completed elsewhere goes to the Logbook now.
+        setKeep(new Set());
+      }),
+    search,
+    setSearch: (text) =>
+      batch(() => {
+        setSearch(text);
+        select([]);
+      }),
+    selected,
+    select,
+    keep,
+    problem,
+    undoable,
+    undo: () => {
+      const u = undoable();
+      if (!u) return;
+      setUndoable(null);
+      clearTimeout(undoTimer);
+      u.changeSets.forEach((c) => db.undo(c).catch(fail));
+    },
+    fresh,
+
+    update,
+    updateAll,
+    complete: (t, done) => {
+      if (done) keepAll([t.id]);
+      update(t.id, completedPatch(done, Date.now()));
+    },
+    move: (ids, place) => {
+      const byId = new Map(todos().map((t) => [t.id, t]));
+      if (place.kind === "logbook") keepAll(ids);
+      for (const id of ids) {
+        const t = byId.get(id);
+        const patch = t && movedTo(t, place, today(), Date.now());
+        if (patch) update(id, patch);
+      }
+    },
+    addTodo: (text) => {
+      const data = newTodo(text, view(), today(), orderAfter(todos()));
+      if (!data) return false;
+      setProblem("");
+      db.put(TODO, data).catch(fail);
+      return true;
+    },
+    removeTodos: (ids) => {
+      const names = todos().filter((t) => ids.includes(t.id));
+      if (names.length === 0) return;
+      select([]);
+      void removeAll(
+        names.map((t) => t.id),
+        names.length === 1 ? `Deleted “${names[0].title || "New to-do"}”.` : `Deleted ${names.length} to-dos.`,
+      );
+    },
+    newProject: (area) => {
+      setProblem("");
+      db.put(PROJECT, { title: "", notes: "", order: orderAfter(projects()), ...(area ? { area: { $link: area } } : {}) })
+        .then((d) =>
+          batch(() => {
+            setFresh(d.id);
+            setView({ kind: "project", id: d.id });
+            select([]);
+          }),
+        )
+        .catch(fail);
+    },
+    newArea: () => {
+      setProblem("");
+      db.put(AREA, { title: "", order: orderAfter(areas()) })
+        .then((d) =>
+          batch(() => {
+            setFresh(d.id);
+            setView({ kind: "area", id: d.id });
+            select([]);
+          }),
+        )
+        .catch(fail);
+    },
+    completeProject: (p, done) => {
+      const now = Date.now();
+      update(p.id, completedPatch(done, now));
+      // Completing a project completes what's left in it; reopening leaves them be.
+      if (done) for (const t of todos()) if (t.project === p.id && t.completed === null) update(t.id, completedPatch(true, now));
+    },
+    removeProject: (p) => {
+      // Its to-dos go with it, and come back with it.
+      const ids = [p.id, ...todos().filter((t) => t.project === p.id).map((t) => t.id)];
+      if (view().kind === "project") setView({ kind: "today" });
+      void removeAll(ids, `Deleted the project “${p.title || "New project"}”.`);
+    },
+    removeArea: (a) => {
+      // Its projects and to-dos stay, outside any area, and go back if it's undone.
+      if (view().kind === "area") setView({ kind: "today" });
+      void removeAll([a.id], `Deleted the area “${a.title || "New area"}”.`);
+    },
+  };
+}

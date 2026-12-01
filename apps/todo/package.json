@@ -1,0 +1,23 @@
+{
+  "name": "@idealos/app-todo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.todo",
+    "name": "Tasks",
+    "autostart": false,
+    "permissions": [
+      { "type": "Todo", "access": ["read", "write", "create"] },
+      { "type": "Project", "access": ["read", "write", "create"] },
+      { "type": "Area", "access": ["read", "write", "create"] }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

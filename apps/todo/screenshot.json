@@ -1,0 +1,458 @@
+{
+  "docs": [
+    {
+      "type": "Area",
+      "as": "home",
+      "data": {
+        "title": "Home",
+        "order": 1
+      }
+    },
+    {
+      "type": "Area",
+      "as": "work",
+      "data": {
+        "title": "Work",
+        "order": 2
+      }
+    },
+    {
+      "type": "Project",
+      "as": "kitchen",
+      "data": {
+        "title": "Repaint the kitchen",
+        "notes": "Warm white walls; keep the tiles.",
+        "area": {
+          "$link": "@home"
+        },
+        "order": 1
+      }
+    },
+    {
+      "type": "Project",
+      "as": "garden",
+      "data": {
+        "title": "Plan the spring garden",
+        "notes": "",
+        "area": {
+          "$link": "@home"
+        },
+        "order": 2
+      }
+    },
+    {
+      "type": "Project",
+      "as": "newsletter",
+      "data": {
+        "title": "Launch the newsletter",
+        "notes": "",
+        "area": {
+          "$link": "@work"
+        },
+        "order": 1
+      }
+    },
+    {
+      "type": "Project",
+      "as": "q1",
+      "data": {
+        "title": "Q1 planning",
+        "notes": "",
+        "area": {
+          "$link": "@work"
+        },
+        "order": 2
+      }
+    },
+    {
+      "type": "Project",
+      "as": "pt",
+      "data": {
+        "title": "Learn Portuguese",
+        "notes": "",
+        "order": 0
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Call the dentist about the crown",
+        "notes": "",
+        "checklist": [],
+        "tags": [],
+        "start": "inbox",
+        "order": 1
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Look into a standing desk",
+        "notes": "",
+        "checklist": [],
+        "tags": [
+          "work"
+        ],
+        "start": "inbox",
+        "order": 2
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Gift ideas for Sam",
+        "notes": "Likes jazz records and hiking.",
+        "checklist": [],
+        "tags": [],
+        "start": "inbox",
+        "order": 3
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Pick paint colours",
+        "notes": "Three swatches on the north wall. Look at them in daylight and again in the evening.",
+        "checklist": [
+          {
+            "id": "c1",
+            "text": "Buy sample pots",
+            "done": true
+          },
+          {
+            "id": "c2",
+            "text": "Paint the swatches",
+            "done": false
+          },
+          {
+            "id": "c3",
+            "text": "Choose one",
+            "done": false
+          }
+        ],
+        "tags": [
+          "home"
+        ],
+        "start": "anytime",
+        "order": 4,
+        "project": {
+          "$link": "@kitchen"
+        },
+        "when": "2026-11-30",
+        "deadline": "2026-12-02"
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Send the November invoice",
+        "notes": "",
+        "checklist": [],
+        "tags": [
+          "admin"
+        ],
+        "start": "anytime",
+        "order": 5,
+        "area": {
+          "$link": "@work"
+        },
+        "when": "2026-11-30",
+        "deadline": "2026-11-30"
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Water the ferns",
+        "notes": "",
+        "checklist": [],
+        "tags": [],
+        "start": "anytime",
+        "order": 6,
+        "area": {
+          "$link": "@home"
+        },
+        "when": "2026-11-28"
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Draft the first issue",
+        "notes": "",
+        "checklist": [
+          {
+            "id": "d1",
+            "text": "Outline",
+            "done": true
+          },
+          {
+            "id": "d2",
+            "text": "Write",
+            "done": false
+          },
+          {
+            "id": "d3",
+            "text": "Edit",
+            "done": false
+          }
+        ],
+        "tags": [],
+        "start": "anytime",
+        "order": 7,
+        "project": {
+          "$link": "@newsletter"
+        },
+        "when": "2026-11-30"
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Pay the electricity bill",
+        "notes": "",
+        "checklist": [],
+        "tags": [],
+        "start": "anytime",
+        "order": 8,
+        "area": {
+          "$link": "@home"
+        },
+        "deadline": "2026-11-29"
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Book the plasterer",
+        "notes": "",
+        "checklist": [],
+        "tags": [],
+        "start": "anytime",
+        "order": 9,
+        "project": {
+          "$link": "@kitchen"
+        },
+        "when": "2026-12-02"
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Dinner with Ana and Rui",
+        "notes": "",
+        "checklist": [],
+        "tags": [
+          "social"
+        ],
+        "start": "anytime",
+        "order": 10,
+        "when": "2026-12-04"
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Review Q1 goals with the team",
+        "notes": "",
+        "checklist": [],
+        "tags": [],
+        "start": "anytime",
+        "order": 11,
+        "project": {
+          "$link": "@q1"
+        },
+        "when": "2026-12-07",
+        "deadline": "2026-12-11"
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Renew the passport",
+        "notes": "",
+        "checklist": [],
+        "tags": [],
+        "start": "anytime",
+        "order": 12,
+        "area": {
+          "$link": "@home"
+        },
+        "when": "2026-12-15"
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Sand the window frames",
+        "notes": "",
+        "checklist": [],
+        "tags": [],
+        "start": "anytime",
+        "order": 13,
+        "project": {
+          "$link": "@kitchen"
+        }
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Buy masking tape",
+        "notes": "",
+        "checklist": [],
+        "tags": [
+          "errands"
+        ],
+        "start": "anytime",
+        "order": 14,
+        "project": {
+          "$link": "@kitchen"
+        }
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Pick a name for the newsletter",
+        "notes": "",
+        "checklist": [],
+        "tags": [],
+        "start": "anytime",
+        "order": 15,
+        "project": {
+          "$link": "@newsletter"
+        }
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Order seeds",
+        "notes": "",
+        "checklist": [],
+        "tags": [],
+        "start": "anytime",
+        "order": 16,
+        "project": {
+          "$link": "@garden"
+        }
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Sketch where the beds go",
+        "notes": "",
+        "checklist": [],
+        "tags": [],
+        "start": "anytime",
+        "order": 17,
+        "project": {
+          "$link": "@garden"
+        }
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Past tense lessons",
+        "notes": "",
+        "checklist": [],
+        "tags": [],
+        "start": "anytime",
+        "order": 18,
+        "project": {
+          "$link": "@pt"
+        }
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Learn to make sourdough",
+        "notes": "",
+        "checklist": [],
+        "tags": [],
+        "start": "someday",
+        "order": 19
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Kayak trip on the Tagus",
+        "notes": "",
+        "checklist": [],
+        "tags": [
+          "travel"
+        ],
+        "start": "someday",
+        "order": 20
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Clear out the cupboards",
+        "notes": "",
+        "checklist": [],
+        "tags": [],
+        "start": "anytime",
+        "order": 21,
+        "project": {
+          "$link": "@kitchen"
+        },
+        "completed": 1795964400000
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Move the fridge out",
+        "notes": "",
+        "checklist": [],
+        "tags": [],
+        "start": "anytime",
+        "order": 22,
+        "project": {
+          "$link": "@kitchen"
+        },
+        "completed": 1796025600000
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Set up the mailing list",
+        "notes": "",
+        "checklist": [],
+        "tags": [],
+        "start": "anytime",
+        "order": 23,
+        "project": {
+          "$link": "@newsletter"
+        },
+        "completed": 1795795200000
+      }
+    },
+    {
+      "type": "Todo",
+      "data": {
+        "title": "Read chapter 3",
+        "notes": "",
+        "checklist": [],
+        "tags": [],
+        "start": "anytime",
+        "order": 24,
+        "project": {
+          "$link": "@pt"
+        },
+        "completed": 1795860000000
+      }
+    }
+  ],
+  "steps": [
+    "Pick paint colours"
+  ]
+}

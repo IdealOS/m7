@@ -1,0 +1,30 @@
+/* Tasks' look: a colour for each list, quiet title fields, and borderless
+ * checklist items, which still show the focus ring when typed in. */
+:root {
+  --inbox: #3b82f6;
+  --today: #f59e0b;
+  --upcoming: #e11d48;
+  --anytime: #0d9488;
+  --someday: #a78bfa;
+  --logbook: #16a34a;
+  --late: #dc2626;
+  --tag: #0f766e;
+}
+@dark {
+  :root {
+    --inbox: #60a5fa;
+    --today: #fbbf24;
+    --upcoming: #fb7185;
+    --anytime: #2dd4bf;
+    --someday: #c4b5fd;
+    --logbook: #4ade80;
+    --late: #f87171;
+    --tag: #5eead4;
+  }
+}
+
+.title, .item { background: transparent; border-color: transparent; }
+.title:focus, .item:focus { border-color: var(--focus); }
+.flat { background: transparent; border-color: transparent; color: var(--muted); }
+.flat:hover { background: var(--control-hover); border-color: transparent; }
+.flat:pressed { background: var(--control-pressed); border-color: transparent; }
