@@ -1,13 +1,14 @@
 // Debug names: which of the app's functions made each node, read off the call
 // stack, so the layout inspector can say `threadRow` where it would otherwise
-// say `hstack #212`.
+// say `hstack #212`; and where in the bundle the call that made it is, so an
+// edit made in the inspector can be saved back to the source (tools/ui-save.ts).
 //
 // The SDK's own frames are skipped: each SDK module that makes nodes or calls the
 // app back marks where its code starts and ends (`here()` at the top, `sdkCode`
 // at the bottom). That works the same in a bundle, where esbuild keeps each module
 // in one piece, and in Node's tests, where each module is a file of its own.
 
-type Frame = { name: string | null; file: string | null; line: number };
+type Frame = { name: string | null; file: string | null; line: number; col: number };
 
 /** A place in the source: the frame `here()` was called from. */
 export type Spot = { file: string; line: number };
@@ -26,26 +27,34 @@ export function sdkCode(from: Spot, to: Spot) {
   if (from.file && from.file === to.file) sdk.push({ file: from.file, from: from.line, to: to.line });
 }
 
+/** Who made a node: the app function's name, and where the call that made it is. */
+export type Origin = { name?: string; at?: string };
+
 /**
- * The name of the app's function that's making a node: the first named function
- * past the SDK's frames. Anonymous functions and native ones (`Array.map`) are
- * passed over, so a `.map((x) => label(...))` inside `threadRow` is `threadRow`.
- * If the stack comes back into the SDK first (the anonymous function given to
- * `openWindow`), there's no name.
+ * Where a node being made comes from, read off the stack past the SDK's frames.
+ *
+ * `at` is the first of the app's frames: the call that made the node (`label(`
+ * in `label({ text: "Hi" })`), as `LINE:COL` in its file (the app's bundle), or
+ * `LINE` where there's no column.
+ *
+ * `name` is the first named function: anonymous functions and native ones
+ * (`Array.map`) are passed over, so a `.map((x) => label(...))` inside
+ * `threadRow` is `threadRow`. If the stack comes back into the SDK first (the
+ * anonymous function given to `openWindow`), there's no name.
  */
-export function madeBy(): string | undefined {
-  let left = false;
+export function origin(): Origin {
+  let at: string | undefined;
   for (const f of frames(new Error().stack ?? "")) {
     const ours = f.file !== null && sdk.some((r) => r.file === f.file && f.line >= r.from && f.line <= r.to);
     if (ours) {
-      if (left) return undefined;
+      if (at !== undefined) return { at };
       continue;
     }
     if (f.file === null) continue;
-    left = true;
-    if (f.name) return f.name;
+    at ??= f.col > 0 ? `${f.line}:${f.col}` : `${f.line}`;
+    if (f.name) return { name: f.name, at };
   }
-  return undefined;
+  return at === undefined ? {} : { at };
 }
 
 /**
@@ -59,9 +68,13 @@ export function frames(stack: string): Frame[] {
     const m = /^\s*at (?:async )?(?:(.*?) \((.*)\)|(.*))$/.exec(text);
     if (!m) continue;
     const where = m[2] ?? m[3] ?? "";
-    const place = /^(.*):(\d+):\d+$/.exec(where) ?? /^(.*):(\d+)$/.exec(where);
+    const place = /^(.*):(\d+):(\d+)$/.exec(where) ?? /^(.*):(\d+)$/.exec(where);
     const name = m[1] === undefined ? null : functionName(m[1]);
-    out.push(place ? { name, file: place[1], line: Number(place[2]) } : { name, file: null, line: 0 });
+    out.push(
+      place
+        ? { name, file: place[1], line: Number(place[2]), col: Number(place[3] ?? 0) }
+        : { name, file: null, line: 0, col: 0 },
+    );
   }
   return out;
 }

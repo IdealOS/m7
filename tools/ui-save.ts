@@ -1,0 +1,490 @@
+// Save the layout inspector's edits to an app's TypeScript source:
+//
+//   node tools/ui-save.ts apps/counter [--window N | --app ID] [--socket PATH] [--dry-run]
+//   ssh pi osctl inspect tree --app ID --json yes | node tools/ui-save.ts apps/x --tree -
+//
+// What `osctl inspect set` or the Inspector app changed lives in the compositor
+// and is lost when the app restarts. This reads the window's tree (from osctl, or
+// a saved `inspect tree --json yes`), and for each changed prop finds the call
+// that made the node (the SDK sends it as `debug_src`, a line and column in the
+// bundle, which dist/app.js.map leads back to the source) and writes the new value
+// into that call's props: `label({ text: "Count" })` becomes `label({ text:
+// "Total" })`; a prop it didn't have is added, and one removed is taken out.
+//
+// Only values written out as literals are changed. A prop the app computes
+// (`text: () => \`Count: ${n()}\``), sets from a variable, or passes in a props
+// object it didn't write out there is reported, with where it is, and left for
+// you: the edit shows what you wanted, the code decides how. A call made for many
+// nodes (a list's rows) is one place in the source, so it changes them all; two
+// different edits to it are reported as a conflict. Nothing is installed: the
+// scanner below reads just enough TypeScript to find a call's props.
+
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+// --- Source maps ---------------------------------------------------------------------
+
+/** A place in a source file, 1-based. */
+export interface Place {
+  source: string;
+  line: number;
+  col: number;
+}
+
+const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/** A segment's numbers from its base64 VLQ text. */
+function vlq(text: string): number[] {
+  const out: number[] = [];
+  let value = 0;
+  let shift = 0;
+  for (const ch of text) {
+    const digit = B64.indexOf(ch);
+    if (digit < 0) throw new Error(`not a source map: ${JSON.stringify(ch)} in mappings`);
+    value += (digit & 31) << shift;
+    if (digit & 32) {
+      shift += 5;
+      continue;
+    }
+    out.push(value & 1 ? -(value >>> 1) : value >>> 1);
+    value = 0;
+    shift = 0;
+  }
+  return out;
+}
+
+/**
+ * Where generated line `line`, column `col` (1-based) came from, by a version 3
+ * source map: the segment at or before the column on that line.
+ */
+export function lookup(map: { sources: string[]; mappings: string }, line: number, col: number): Place | undefined {
+  let source = 0;
+  let srcLine = 0;
+  let srcCol = 0;
+  const lines = map.mappings.split(";");
+  let found: Place | undefined;
+  for (let l = 0; l < lines.length && l < line; l++) {
+    let genCol = 0;
+    for (const seg of lines[l].split(",")) {
+      if (seg === "") continue;
+      const n = vlq(seg);
+      genCol += n[0];
+      if (n.length < 4) continue;
+      source += n[1];
+      srcLine += n[2];
+      srcCol += n[3];
+      if (l === line - 1 && genCol <= col - 1) {
+        found = { source: map.sources[source], line: srcLine + 1, col: srcCol + 1 };
+      }
+    }
+  }
+  return found;
+}
+
+// --- Reading just enough TypeScript ------------------------------------------------
+
+/** The index just past the string, template or comment starting at `i`, or `i` if none does. */
+function skipToken(t: string, i: number): number {
+  const c = t[i];
+  if (c === '"' || c === "'") {
+    for (let j = i + 1; j < t.length; j++) {
+      if (t[j] === "\\") j++;
+      else if (t[j] === c) return j + 1;
+      else if (t[j] === "\n") break;
+    }
+    throw new Error("a string doesn't end");
+  }
+  if (c === "`") {
+    for (let j = i + 1; j < t.length; j++) {
+      if (t[j] === "\\") j++;
+      else if (t[j] === "`") return j + 1;
+      else if (t[j] === "$" && t[j + 1] === "{") j = closing(t, j + 1);
+    }
+    throw new Error("a template doesn't end");
+  }
+  if (c === "/" && t[i + 1] === "/") {
+    const end = t.indexOf("\n", i);
+    return end < 0 ? t.length : end;
+  }
+  if (c === "/" && t[i + 1] === "*") {
+    const end = t.indexOf("*/", i + 2);
+    if (end < 0) throw new Error("a comment doesn't end");
+    return end + 2;
+  }
+  return i;
+}
+
+/** The index of the bracket that closes the one at `open`. */
+function closing(t: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < t.length; ) {
+    const past = skipToken(t, i);
+    if (past !== i) {
+      i = past;
+      continue;
+    }
+    const c = t[i];
+    if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") {
+      depth--;
+      if (depth === 0) return i;
+    }
+    i++;
+  }
+  throw new Error("a bracket isn't closed");
+}
+
+/** Past whitespace and comments from `i`. */
+function skipSpace(t: string, i: number): number {
+  for (;;) {
+    while (i < t.length && /\s/.test(t[i])) i++;
+    const past = t[i] === "/" ? skipToken(t, i) : i;
+    if (past === i) return i;
+    i = past;
+  }
+}
+
+/** One entry of an object literal: `key: value`, or something else (`...rest`, `key`, a method). */
+interface Entry {
+  /** Where it starts and ends, past whitespace and comments. */
+  start: number;
+  end: number;
+  key?: string;
+  /** For `key: value`, where the value starts and ends. */
+  value?: [number, number];
+  /** The index of the comma after it, if there is one. */
+  comma?: number;
+}
+
+/** The entries of the object literal whose `{` is at `open`, and the index of its `}`. */
+function entries(t: string, open: number): { close: number; list: Entry[] } {
+  const close = closing(t, open);
+  const list: Entry[] = [];
+  let from = open + 1;
+  let colon = -1;
+  const finish = (to: number, comma?: number) => {
+    const start = skipSpace(t, from);
+    let end = to;
+    while (end > start && /\s/.test(t[end - 1])) end--;
+    if (start < end) {
+      const e: Entry = { start, end, comma };
+      const keyText = (colon >= 0 ? t.slice(start, colon) : t.slice(start, end)).trim();
+      const key = /^[A-Za-z_$][\w$]*$/.exec(keyText)?.[0] ?? /^["']([\w$-]+)["']$/.exec(keyText)?.[1];
+      if (key !== undefined) e.key = key;
+      if (colon >= 0 && key !== undefined) e.value = [skipSpace(t, colon + 1), end];
+      list.push(e);
+    } else if (comma !== undefined && list.length > 0) {
+      list[list.length - 1].comma ??= comma;
+    }
+    colon = -1;
+  };
+  let depth = 0;
+  for (let i = open + 1; i < close; ) {
+    const past = skipToken(t, i);
+    if (past !== i) {
+      i = past;
+      continue;
+    }
+    const c = t[i];
+    if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") depth--;
+    else if (depth === 0 && c === ":" && colon < 0) colon = i;
+    else if (depth === 0 && c === ",") {
+      finish(i, i);
+      from = i + 1;
+    }
+    i++;
+  }
+  finish(close);
+  return { close, list };
+}
+
+/** Whether `v` is a value written out, which can be replaced by another. */
+function isLiteral(v: string): boolean {
+  const num = String.raw`-?\d+(?:\.\d+)?`;
+  return (
+    /^"(?:[^"\\\n]|\\.)*"$/.test(v) ||
+    /^'(?:[^'\\\n]|\\.)*'$/.test(v) ||
+    /^`(?:[^`$\\]|\$(?!\{))*`$/.test(v) ||
+    new RegExp(`^${num}$`).test(v) ||
+    v === "true" ||
+    v === "false" ||
+    new RegExp(String.raw`^\[\s*(?:${num}\s*(?:,\s*${num}\s*)*,?\s*)?\]$`).test(v)
+  );
+}
+
+/** A value as TypeScript: strings in double quotes, lists spaced. */
+export function literal(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(literal).join(", ")}]`;
+  return JSON.stringify(v);
+}
+
+/** The offset of 1-based line `line`, column `col` in `t`. */
+function offsetOf(t: string, line: number, col: number): number {
+  let at = 0;
+  for (let l = 1; l < line; l++) {
+    const nl = t.indexOf("\n", at);
+    if (nl < 0) throw new Error(`there's no line ${line}`);
+    at = nl + 1;
+  }
+  return at + col - 1;
+}
+
+/** 1-based line of offset `i` in `t`. */
+function lineOf(t: string, i: number): number {
+  let n = 1;
+  for (let j = t.indexOf("\n"); j >= 0 && j < i; j = t.indexOf("\n", j + 1)) n++;
+  return n;
+}
+
+export type Patched = { text: string; line: number } | { error: string; line?: number };
+
+/**
+ * Set prop `prop` to `value` (null: remove it) in the call at `line`:`col` of
+ * `t`, which must be `name({ ... })` with its props written out as an object.
+ * `line` in the answer is where the change (or the problem) is.
+ */
+export function patchCall(t: string, line: number, col: number, prop: string, value: unknown): Patched {
+  let i = offsetOf(t, line, col);
+  const callee = /^[A-Za-z_$][\w$.]*/.exec(t.slice(i, i + 200));
+  if (!callee) return { error: "there's no call there; was the source changed since the app was built?", line };
+  i = skipSpace(t, i + callee[0].length);
+  if (t[i] === "<") i = skipSpace(t, closingAngle(t, i) + 1);
+  if (t[i] !== "(") return { error: `${callee[0]} there isn't a call`, line };
+  const arg = skipSpace(t, i + 1);
+  if (t[arg] !== "{") return { error: `${callee[0]}'s props aren't written out there`, line };
+  let parsed;
+  try {
+    parsed = entries(t, arg);
+  } catch (e) {
+    return { error: (e as Error).message, line };
+  }
+  const { close, list } = parsed;
+  const entry = list.find((e) => e.key === prop);
+  if (entry && !entry.value) return { error: `${prop} is set from a variable of that name`, line: lineOf(t, entry.start) };
+  if (entry?.value) {
+    const [vs, ve] = entry.value;
+    const now = t.slice(vs, ve);
+    if (!isLiteral(now)) {
+      const how = /=>|^function\b/.test(now) ? "computed by a function, so it changes as the app runs" : "set from an expression";
+      return { error: `${prop} is ${how}: ${short(now)}`, line: lineOf(t, vs) };
+    }
+    if (value !== null) return { text: t.slice(0, vs) + literal(value) + t.slice(ve), line: lineOf(t, vs) };
+    // Taken out with its comma, or the comma before it if it's the last.
+    const at = list.indexOf(entry);
+    if (entry.comma !== undefined && at + 1 < list.length) {
+      return { text: t.slice(0, entry.start) + t.slice(list[at + 1].start), line: lineOf(t, entry.start) };
+    }
+    const from = at > 0 && list[at - 1].comma !== undefined ? list[at - 1].comma! : entry.start;
+    const to = entry.comma !== undefined && at > 0 ? entry.comma : entry.end;
+    const text = t.slice(0, from) + t.slice(to);
+    // `{ text: "x" }` with its only prop gone is `{}`.
+    return { text: list.length === 1 ? text.slice(0, arg + 1) + text.slice(text.indexOf("}", arg)) : text, line: lineOf(t, from) };
+  }
+  if (value === null) return { error: `${prop} isn't there to take out`, line };
+  const add = `${prop}: ${literal(value)}`;
+  if (list.length === 0) return { text: `${t.slice(0, arg)}{ ${add} }${t.slice(close + 1)}`, line: lineOf(t, arg) };
+  const last = list[list.length - 1];
+  const multiline = t.slice(arg, close).includes("\n");
+  const indent = multiline ? /[ \t]*$/.exec(t.slice(0, last.start))![0] : "";
+  const insert = multiline ? `,\n${indent}${add}` : `, ${add}`;
+  return { text: t.slice(0, last.end) + insert + t.slice(last.end), line: lineOf(t, last.end) + (multiline ? 1 : 0) };
+}
+
+/** The `>` closing the type arguments whose `<` is at `open`. */
+function closingAngle(t: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < t.length; i++) {
+    if (t[i] === "<") depth++;
+    else if (t[i] === ">" && --depth === 0) return i;
+  }
+  return open;
+}
+
+function short(code: string): string {
+  const one = code.replace(/\s+/g, " ");
+  return one.length > 60 ? `${one.slice(0, 59)}…` : one;
+}
+
+// --- From the inspector's tree to edits ----------------------------------------------
+
+/** What inspect_tree says of a node, as much as this needs. */
+export interface TreeNode {
+  id: number;
+  type: string;
+  system?: boolean;
+  props: Record<string, unknown>;
+  overridden?: Record<string, unknown>;
+  children?: TreeNode[];
+}
+
+/** One prop to write: on the call at `src` (bundle `LINE:COL`), `prop` = `value`. */
+export interface Edit {
+  src: string;
+  prop: string;
+  value: unknown;
+  /** The node, for messages: `label #2`. */
+  node: string;
+}
+
+/** Longest string inspect_tree gives whole; past it, the text is cut with "…". */
+const MAX_STRING = 200;
+
+/** The edits in a window's tree, and what can't be saved and why. */
+export function editsFrom(root: TreeNode): { edits: Edit[]; problems: string[] } {
+  const edits = new Map<string, Edit>();
+  const problems: string[] = [];
+  const walk = (n: TreeNode) => {
+    const name = `${n.type} #${n.id}`;
+    for (const prop of Object.keys(n.overridden ?? {})) {
+      const src = n.props.debug_src;
+      const value = n.props[prop] ?? null;
+      if (typeof src !== "string") {
+        problems.push(`${name} ${prop}: the app wasn't built with an SDK that says where nodes are made`);
+      } else if (typeof value === "string" && [...value].length > MAX_STRING && value.endsWith("…")) {
+        problems.push(`${name} ${prop}: over ${MAX_STRING} characters, too long to read back from the inspector`);
+      } else {
+        const key = `${src} ${prop}`;
+        const before = edits.get(key);
+        if (before && JSON.stringify(before.value) !== JSON.stringify(value)) {
+          problems.push(
+            `${name} ${prop}: made by the same call as ${before.node}, which was changed to ${literal(before.value)}, not ${literal(value)}`,
+          );
+        } else if (!before) {
+          edits.set(key, { src, prop, value, node: name });
+        }
+      }
+    }
+    for (const c of n.children ?? []) walk(c);
+  };
+  walk(root);
+  return { edits: [...edits.values()], problems };
+}
+
+/** What became of one edit. */
+export interface Outcome {
+  edit: Edit;
+  /** The file and line, relative to the app, when it was found. */
+  where?: string;
+  error?: string;
+}
+
+/**
+ * Apply `edits` to the app in `appDir`, through `dist/app.js.map`. Returns the new
+ * text of each file changed (written unless `dryRun`) and what became of each edit.
+ */
+export function save(appDir: string, edits: Edit[], dryRun: boolean): { outcomes: Outcome[]; files: Map<string, string> } {
+  const mapPath = join(appDir, "dist", "app.js.map");
+  if (!existsSync(mapPath)) throw new Error(`${mapPath} is missing: build the app with tools/build-app.ts first`);
+  const map = JSON.parse(readFileSync(mapPath, "utf8")) as { sources: string[]; mappings: string };
+  const built = statSync(mapPath).mtimeMs;
+  const outcomes: Outcome[] = [];
+  const located: { edit: Edit; file: string; line: number; col: number }[] = [];
+  for (const edit of edits) {
+    const [line, col] = edit.src.split(":").map(Number);
+    const place = Number.isFinite(line) ? lookup(map, line, col || 1) : undefined;
+    if (!place) {
+      outcomes.push({ edit, error: `the source map has nothing at ${edit.src}; is the app running the build in dist/?` });
+      continue;
+    }
+    const file = resolve(appDir, "dist", place.source);
+    const where = `${relative(appDir, file)}:${place.line}`;
+    if (relative(join(REPO, "sdk"), file).split("/")[0] !== "..") {
+      outcomes.push({ edit, where, error: "the SDK made this node itself; change the call to it in the app" });
+    } else if (statSync(file).mtimeMs > built) {
+      outcomes.push({ edit, where, error: "the file changed since the app was built: rebuild it, run it, and edit again" });
+    } else {
+      located.push({ edit, file, line: place.line, col: place.col });
+    }
+  }
+  // Last in each file first, so an edit never moves the places of those still to do.
+  located.sort((a, b) => a.file.localeCompare(b.file) || b.line - a.line || b.col - a.col);
+  const files = new Map<string, string>();
+  for (const { edit, file, line, col } of located) {
+    const text = files.get(file) ?? readFileSync(file, "utf8");
+    const r = patchCall(text, line, col, edit.prop, edit.value);
+    const where = `${relative(appDir, file)}:${r.line ?? line}`;
+    if ("error" in r) outcomes.push({ edit, where, error: r.error });
+    else {
+      files.set(file, r.text);
+      outcomes.push({ edit, where });
+    }
+  }
+  if (!dryRun) for (const [file, text] of files) writeFileSync(file, text);
+  return { outcomes, files };
+}
+
+// --- The command ---------------------------------------------------------------------------
+
+function usage(message: string): never {
+  console.error(`ui-save: ${message}
+usage: node tools/ui-save.ts APP_DIR [--window N | --app ID] [--socket PATH] [--tree FILE|-] [--dry-run]`);
+  process.exit(2);
+}
+
+/** The window's tree: from `--tree` (a file, or - for standard input), or asked of osctl. */
+function readTree(appDir: string, flags: Map<string, string>): TreeNode {
+  const tree = flags.get("tree");
+  let json: string;
+  if (tree !== undefined) {
+    json = readFileSync(tree === "-" ? 0 : tree, "utf8");
+  } else {
+    const local = join(REPO, "target", "debug", "osctl");
+    const osctl = existsSync(local) ? local : "osctl";
+    const args = flags.has("socket") ? ["--socket", flags.get("socket")!] : [];
+    args.push("inspect", "tree", "--json", "yes");
+    if (flags.has("window")) args.push("--window", flags.get("window")!);
+    else {
+      const id = flags.get("app") ?? (JSON.parse(readFileSync(join(appDir, "package.json"), "utf8")) as { idealos?: { id?: string } }).idealos?.id;
+      if (!id) usage("pick the window with --window N or --app ID");
+      args.push("--app", id);
+    }
+    try {
+      json = execFileSync(osctl, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    } catch (e) {
+      const said = String((e as { stderr?: string }).stderr ?? "").trim() || (e as Error).message;
+      console.error(`ui-save: couldn't read the window's tree: ${said}`);
+      process.exit(1);
+    }
+  }
+  return (JSON.parse(json) as { root: TreeNode }).root;
+}
+
+function main(argv: string[]) {
+  const [appDir, ...rest] = argv;
+  if (!appDir || appDir.startsWith("--")) usage("which app? (its folder, apps/NAME)");
+  const flags = new Map<string, string>();
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i];
+    if (a === "--dry-run") flags.set("dry-run", "yes");
+    else if (["--window", "--app", "--socket", "--tree"].includes(a) && i + 1 < rest.length) flags.set(a.slice(2), rest[++i]);
+    else usage(`unknown argument ${a}`);
+  }
+  const dryRun = flags.has("dry-run");
+  const { edits, problems } = editsFrom(readTree(appDir, flags));
+  if (edits.length === 0 && problems.length === 0) {
+    console.log("nothing to save: the inspector hasn't changed anything in that window");
+    return;
+  }
+  const { outcomes } = save(appDir, edits, dryRun);
+  let failed = problems.length;
+  for (const o of outcomes) {
+    const what = `${o.edit.node} ${o.edit.prop} = ${literal(o.edit.value)}`;
+    if (o.error) {
+      failed++;
+      console.log(`not saved  ${o.where ?? o.edit.src}  ${what}: ${o.error}`);
+    } else {
+      console.log(`${dryRun ? "would save" : "saved"}  ${o.where}  ${what}`);
+    }
+  }
+  for (const p of problems) console.log(`not saved  ${p}`);
+  const saved = outcomes.length - outcomes.filter((o) => o.error).length;
+  if (saved > 0 && !dryRun) console.log("rebuild the app to run it from the source (osctl app install --watch does)");
+  if (failed > 0) process.exit(1);
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) main(process.argv.slice(2));

@@ -17,7 +17,7 @@
 // request, and the compositor removes the window when the app goes away.
 
 import { appId, request, stream } from "./bus.ts";
-import { here, madeBy, sdkCode } from "./debug.ts";
+import { here, origin, sdkCode } from "./debug.ts";
 import { logError, queueMicrotask } from "./env.ts";
 import type { NodeKind, SceneOp, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
@@ -118,9 +118,12 @@ export function node(kind: NodeKind, props: Record<string, unknown> = {}, childr
   const fixed: Record<string, unknown> = {};
   const reactive: [string, () => unknown][] = [];
   const handlers: [string, Handler][] = [];
-  // Which of the app's functions made the node, for the layout inspector.
-  const debug = props.debug === undefined ? madeBy() : props.debug;
+  // Which of the app's functions made the node, and where the call is in the
+  // bundle, for the layout inspector (and saving its edits to the source).
+  const made = origin();
+  const debug = props.debug === undefined ? made.name : props.debug;
   if (typeof debug === "string" && debug !== "") fixed.debug = debug;
+  if (made.at !== undefined) fixed.debug_src = made.at;
   for (const [k, v] of Object.entries(props)) {
     if (v === undefined || k === "debug") continue;
     if (k in HANDLERS) {
