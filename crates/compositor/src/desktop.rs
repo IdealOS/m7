@@ -207,6 +207,9 @@ enum Drag {
     },
     /// Resizing an app window by `edges`, from where the pointer was (`from`), its
     /// content size then, and where its frame was (left and top edges move it).
+    /// `last` is a new size the app hasn't been told yet, and `told` when it was
+    /// last told one: the app hears at most one every [`LIVE_RESIZE`] during the
+    /// drag, and the final one when it ends.
     Resize {
         window: u64,
         frame: NodeId,
@@ -215,6 +218,7 @@ enum Drag {
         size: (u32, u32),
         pos: (f32, f32),
         last: Option<Reply>,
+        told: Option<Instant>,
     },
     /// Dragging a scroll view's thumb, `grab` pixels below its top.
     Thumb {
@@ -325,6 +329,10 @@ const DROP: NodeId = (1 << 40) + 20_000;
 const ROW: f32 = 28.0;
 /// How long the window switcher stays up after Alt+Tab.
 const SWITCHER_SHOWS: Duration = Duration::from_millis(1200);
+/// During a resize, the app is told its new size at most this often, so a layout
+/// that depends on the size follows the drag rather than jumping at the end,
+/// without its script redoing it for every pointer move.
+pub const LIVE_RESIZE: Duration = Duration::from_millis(100);
 /// How long the window manager's own motion takes: windows sliding in on a
 /// workspace switch, a new window rising into place.
 const MOVE: Duration = Duration::from_millis(180);
@@ -495,6 +503,12 @@ impl Desktop {
         // install puts the media control back as it started: hidden.
         shell::set_media(&mut self.scene, media::shown(self.audio.as_deref()).as_ref());
         self.show_prompt();
+    }
+
+    /// What [`Desktop::tick`] has for the bus (a resizing app's new size). Input
+    /// and calls return theirs directly.
+    pub fn take_outs(&mut self) -> Vec<Out> {
+        self.drain()
     }
 
     fn drain(&mut self) -> Vec<Out> {
@@ -747,6 +761,7 @@ impl Desktop {
                 size,
                 pos: (r.x, r.y),
                 last: None,
+                told: None,
             });
             return Effect::default();
         }
@@ -1339,7 +1354,7 @@ impl Desktop {
                 self.scroll_by(node, dy);
                 Drag::Scroll { node, last: y, velocity: dy * 60.0 }
             }
-            Drag::Resize { window, frame, edges, from, size, pos, last } => {
+            Drag::Resize { window, frame, edges, from, size, pos, last, told } => {
                 let (dx, dy) = (x - from.0, y - from.1);
                 let grow = |near: bool, far: bool, d: f32| {
                     if far {
@@ -1352,7 +1367,13 @@ impl Desktop {
                 };
                 let w = (size.0 as f32 + grow(edges.left, edges.right, dx)).max(0.0) as u32;
                 let h = (size.1 as f32 + grow(edges.top, edges.bottom, dy)).max(0.0) as u32;
-                let reply = self.apps.resize(&mut self.scene, window, w, h).or(last);
+                let mut last = self.apps.resize(&mut self.scene, window, w, h).or(last);
+                let mut told = told;
+                let now = Instant::now();
+                if last.is_some() && told.is_none_or(|t| now.saturating_duration_since(t) >= LIVE_RESIZE) {
+                    self.send(last.take());
+                    told = Some(now);
+                }
                 // The left and top edges move the window by what it actually grew,
                 // so its other edges stay put even at the smallest size.
                 if (edges.left || edges.top)
@@ -1362,7 +1383,7 @@ impl Desktop {
                     let ny = if edges.top { pos.1 + size.1 as f32 - ah as f32 } else { pos.1 };
                     self.set(frame, json!({"x": nx, "y": ny}));
                 }
-                Drag::Resize { window, frame, edges, from, size, pos, last: reply }
+                Drag::Resize { window, frame, edges, from, size, pos, last, told }
             }
             Drag::Thumb { node, grab } => {
                 if let Some(r) = rects(self, node) {
@@ -2859,6 +2880,16 @@ impl Desktop {
     /// switcher's timeout, the clock. Returns whether something is still animating.
     /// The KMS backend passes when the frame will reach the screen (the next vblank).
     pub fn tick(&mut self, now: Instant) -> bool {
+        // A size the resizing app hasn't heard yet, held back by LIVE_RESIZE: the
+        // pointer may have stopped, so send it now it's due ([`Desktop::take_outs`]).
+        if let Some(Drag::Resize { last, told, .. }) = &mut self.drag
+            && last.is_some()
+            && told.is_none_or(|t| now.saturating_duration_since(t) >= LIVE_RESIZE)
+        {
+            *told = Some(now);
+            let reply = last.take();
+            self.send(reply);
+        }
         let moving = self.scene.tick(now);
         let dt = self.last_tick.map_or(0.0, |t| now.saturating_duration_since(t).as_secs_f32()).min(0.1);
         self.last_tick = Some(now);
@@ -2989,7 +3020,11 @@ impl Desktop {
         }
         let secs = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
         let minute = now + Duration::from_secs(60 - secs % 60);
-        self.switcher_until.map_or(minute, |t| t.min(minute))
+        let wake = self.switcher_until.map_or(minute, |t| t.min(minute));
+        match &self.drag {
+            Some(Drag::Resize { last: Some(_), told: Some(t), .. }) => wake.min(*t + LIVE_RESIZE),
+            _ => wake,
+        }
     }
 
     // --- The bus ---------------------------------------------------------------------
@@ -4642,19 +4677,21 @@ mod tests {
         d.input(Input::Button { pressed: false });
         assert_eq!(events(&out), [(2, "change".into(), json!(0.25))]);
 
-        // Resize from the bottom-right corner: the app hears the final size once.
+        // Resize from the bottom-right corner: the app hears the new size as it
+        // changes (at most every LIVE_RESIZE), and nothing more on letting go when
+        // it already knows it.
         let frame = d.apps.frame_of(w).unwrap();
         let f = d.scene.local_rect(frame).unwrap();
         let grip = (f.x + f.w - 1.0, f.y + f.h - 1.0);
         d.input(Input::MotionTo { x: grip.0, y: grip.1 });
         d.input(Input::Button { pressed: true });
         let moving = d.input(Input::MotionTo { x: grip.0 + 100.0, y: grip.1 + 50.0 }).1;
-        assert!(moving.is_empty());
-        let done = d.input(Input::Button { pressed: false }).1;
-        assert_eq!(done.len(), 1);
+        assert_eq!(moving.len(), 1);
         assert!(
-            matches!(&done[0], Out::Part { data, .. } if data["kind"] == "resized" && data["width"] == 500)
+            matches!(&moving[0], Out::Part { data, .. } if data["kind"] == "resized" && data["width"] == 500)
         );
+        let done = d.input(Input::Button { pressed: false }).1;
+        assert!(done.is_empty(), "{done:?}");
 
         // Ctrl+Alt+Up maximizes the top window.
         let out =
@@ -6424,6 +6461,47 @@ mod tests {
         assert_eq!(d.holding(), Some("resize"));
         d.input(Input::Button { pressed: false });
         assert_eq!(d.holding(), None);
+    }
+
+    #[test]
+    fn a_resizing_app_hears_its_size_during_the_drag_at_most_every_100_ms() {
+        let mut d = desk();
+        let w = open(&mut d, 7, json!([]));
+        let frame = d.apps.frame_of(w).unwrap();
+        let f = d.scene.local_rect(frame).unwrap();
+        let (w0, h0) = d.apps.size_of(w).unwrap();
+        // The sizes the app was told, among what went out.
+        let sizes = |outs: Vec<Out>| -> Vec<(u64, u64)> {
+            outs.into_iter()
+                .filter_map(|o| match o {
+                    Out::Part { id: 7, data } if data["kind"] == "resized" => {
+                        Some((data["width"].as_u64().unwrap(), data["height"].as_u64().unwrap()))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        let corner = (f.x + f.w - 2.0, f.y + f.h - 2.0);
+        d.input(Input::MotionTo { x: corner.0, y: corner.1 });
+        d.input(Input::Button { pressed: true });
+        let to = |d: &mut Desktop, dx: f32| sizes(d.input(Input::MotionTo { x: corner.0 + dx, y: corner.1 }).1);
+        // The first change is told at once; the next ones, within 100 ms, wait.
+        assert_eq!(to(&mut d, 10.0), [(u64::from(w0) + 10, u64::from(h0))]);
+        assert_eq!(to(&mut d, 20.0), []);
+        assert_eq!(to(&mut d, 30.0), []);
+        // The pointer stops: once it's due, the next tick tells the newest size.
+        d.tick(Instant::now());
+        assert_eq!(sizes(d.take_outs()), [], "not due yet");
+        assert!(d.next_wake(Instant::now()) <= Instant::now() + LIVE_RESIZE, "it wakes the loop for it");
+        d.tick(Instant::now() + LIVE_RESIZE);
+        assert_eq!(sizes(d.take_outs()), [(u64::from(w0) + 30, u64::from(h0))]);
+        d.tick(Instant::now() + 2 * LIVE_RESIZE);
+        assert_eq!(sizes(d.take_outs()), [], "told once");
+        // A last move, then letting go: the final size, once.
+        assert_eq!(to(&mut d, 45.0), []);
+        let (_, outs) = d.input(Input::Button { pressed: false });
+        assert_eq!(sizes(outs), [(u64::from(w0) + 45, u64::from(h0))]);
+        assert_eq!(d.apps.size_of(w), Some((w0 + 45, h0)));
     }
 
     #[test]
