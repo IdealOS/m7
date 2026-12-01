@@ -7047,7 +7047,6 @@ mod tests {
     #[test]
     fn apps_may_not_inspect_or_change_the_overlay() {
         let mut d = desk();
-        inspected(&mut d);
         let w = inspected(&mut d);
         let label = global(&d, w, 3);
         for method in [
