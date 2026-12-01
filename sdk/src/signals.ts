@@ -5,6 +5,11 @@
 // `root` owns the effects created inside it, so a whole subtree (a list item, a
 // window) can be disposed at once.
 
+import { here, sdkCode } from "./debug.ts";
+
+/** Where this module starts, so debug names pass over its frames. */
+const FROM = here();
+
 type Computation = {
   run: () => void;
   sources: Set<Source>;
@@ -160,3 +165,5 @@ function disposeOwner(o: Owner) {
   for (const fn of o.cleanups.splice(0)) fn();
   o.parent?.children.delete(o);
 }
+
+sdkCode(FROM, here());
