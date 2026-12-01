@@ -317,11 +317,13 @@ fn is_blob_hash(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// Scene ids the desktop itself uses for overlays, above every other range.
+/// Scene ids the desktop itself uses for overlays, above every other range. Each
+/// overlay has its own 10,000, and [`prompt::PROMPT`] has `+ 20_000`: a shared id
+/// would make one overlay's nodes replace another's, and share its styling.
 const MENU: NodeId = 1 << 40;
 const SWITCHER: NodeId = (1 << 40) + 10_000;
 /// The line showing where a dragged row would drop, and the outline on the row.
-const DROP: NodeId = (1 << 40) + 20_000;
+const DROP: NodeId = (1 << 40) + 30_000;
 const ROW: f32 = 28.0;
 /// How long the window switcher stays up after Alt+Tab.
 const SWITCHER_SHOWS: Duration = Duration::from_millis(1200);
@@ -1922,7 +1924,7 @@ impl Desktop {
 
     /// Keep the top bar and overlays above every window.
     fn restack(&mut self) {
-        for id in [TOP_BAR, MENU, SWITCHER, prompt::PROMPT] {
+        for id in [TOP_BAR, MENU, SWITCHER, DROP, prompt::PROMPT] {
             if self.scene.node(id).is_some() {
                 self.scene.raise(id);
             }
@@ -5900,6 +5902,23 @@ mod tests {
         assert_eq!(out, [Out::Respond { id: 3, result: Ok(json!({"allow": true})) }]);
         assert!(d.scene.node(prompt::PROMPT).is_none());
         assert!(!click(&mut d, at).is_empty(), "windows hear presses again");
+    }
+
+    #[test]
+    fn a_dragged_rows_line_follows_the_system_sheets_edits_unlike_the_prompt() {
+        let mut d = desk();
+        let (_, list) = reorderable(&mut d);
+        d.call(Call::StyleSheets { sheets: vec![("system".into(), ":root { --accent: #ff0000 }".into())] });
+        let red = crate::scene::Rgba([255, 0, 0, 255]);
+        let r = list_rect(&mut d, list);
+        press_at(&mut d, (r.x + r.w - 60.0, r.y + 30.0));
+        move_to(&mut d, (r.x + r.w - 60.0, r.y + 50.0));
+        assert!(d.scene.node(DROP + 2).is_some(), "the line shows");
+        assert_eq!(d.scene.style(DROP + 2).var("accent"), red, "the line is in the edited accent");
+        // The prompt keeps the built-in look, whatever the edits say.
+        d.input(Input::Button { pressed: false });
+        d.call(prompt_call(1, perm()));
+        assert_ne!(d.scene.style(prompt::PROMPT).var("accent"), red);
     }
 
     #[test]
