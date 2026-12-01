@@ -11,7 +11,15 @@
 //! With `--damage` it redraws only what changed each frame (the sliding window and the
 //! readout), as the compositor does.
 //!
-//! `kms-probe [--frames N] [--windows N] [--hold SECS] [--buffers 2|3] [--direct] [--damage] [--card /dev/dri/cardN]`
+//! With `--render-height ROWS` it renders at most that many rows, with the display's
+//! shape, and has the display's primary plane scale each frame up to the mode, as the
+//! compositor's `--render-height` does. `--filter default|nearest` then also sets the
+//! plane's `SCALING_FILTER`, where the driver has one.
+//!
+//! `--planes` lists the card's planes and their properties instead of drawing.
+//!
+//! `kms-probe [--frames N] [--windows N] [--hold SECS] [--buffers 2|3] [--direct] [--damage]
+//! [--render-height ROWS [--filter default|nearest]] [--planes] [--card /dev/dri/cardN]`
 //! prints a Markdown report. It needs DRM master: run it from a text console with no
 //! display server, as root or a member of the `video` group.
 
@@ -31,10 +39,23 @@ pub struct Options {
     pub direct: bool,
     /// Redraw only what changed each frame (region damage), not the whole screen.
     pub damage: bool,
+    /// Render at most this many rows and let the display scale frames up.
+    pub render_height: Option<u32>,
+    /// The `SCALING_FILTER` choice to set while scaling, by its name in Linux.
+    pub filter: Option<&'static str>,
+    /// List the card's planes instead of drawing.
+    pub planes: bool,
 }
+
+const USAGE: &str = "kms-probe [--frames N] [--windows N] [--hold SECS] [--buffers 2|3] [--direct] [--damage] \
+                     [--render-height ROWS [--filter default|nearest]] [--planes] [--card PATH]";
 
 impl Options {
     fn from_args() -> Result<Options, String> {
+        Options::parse(std::env::args().skip(1))
+    }
+
+    fn parse(mut args: impl Iterator<Item = String>) -> Result<Options, String> {
         let mut o = Options {
             frames: 300,
             windows: 20,
@@ -43,8 +64,10 @@ impl Options {
             card: None,
             direct: false,
             damage: false,
+            render_height: None,
+            filter: None,
+            planes: false,
         };
-        let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
             let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
             match arg.as_str() {
@@ -62,14 +85,30 @@ impl Options {
                         return Err("--buffers must be 2 or 3".into());
                     }
                 }
+                "--render-height" => {
+                    let rows: u32 = value()?.parse().map_err(|e| format!("--render-height: {e}"))?;
+                    if rows == 0 {
+                        return Err("--render-height must be at least 1".into());
+                    }
+                    o.render_height = Some(rows);
+                }
+                "--filter" => {
+                    o.filter = Some(match value()?.as_str() {
+                        "default" => "Default",
+                        "nearest" => "Nearest Neighbor",
+                        other => return Err(format!("--filter is default or nearest, not {other}")),
+                    })
+                }
+                "--planes" => o.planes = true,
                 "-h" | "--help" => {
-                    println!(
-                        "kms-probe [--frames N] [--windows N] [--hold SECS] [--buffers 2|3] [--direct] [--damage] [--card PATH]"
-                    );
+                    println!("{USAGE}");
                     std::process::exit(0);
                 }
                 other => return Err(format!("unknown argument {other}")),
             }
+        }
+        if o.filter.is_some() && o.render_height.is_none() {
+            return Err("--filter needs --render-height: a filter only matters while scaling".into());
         }
         Ok(o)
     }
@@ -190,6 +229,35 @@ mod tests {
         let after = scene.local_rect(front).unwrap();
         assert_ne!(before.x, after.x);
         assert_eq!(before.y, after.y);
+    }
+
+    fn parse(args: &[&str]) -> Result<Options, String> {
+        Options::parse(args.iter().map(|s| s.to_string()))
+    }
+
+    #[test]
+    fn parses_scaling_options() {
+        let o = parse(&[]).unwrap();
+        assert_eq!((o.render_height, o.filter, o.planes), (None, None, false));
+
+        let o = parse(&["--direct", "--damage", "--render-height", "1080", "--filter", "nearest"]).unwrap();
+        assert_eq!(o.render_height, Some(1080));
+        assert_eq!(o.filter, Some("Nearest Neighbor"));
+        assert_eq!(
+            parse(&["--render-height", "720", "--filter", "default"]).unwrap().filter,
+            Some("Default")
+        );
+        assert!(parse(&["--planes"]).unwrap().planes);
+    }
+
+    #[test]
+    fn rejects_bad_scaling_options() {
+        assert!(parse(&["--render-height", "0"]).is_err());
+        assert!(parse(&["--render-height", "1080p"]).is_err());
+        assert!(parse(&["--render-height"]).is_err());
+        assert!(parse(&["--render-height", "1080", "--filter", "bilinear"]).is_err());
+        // A filter without scaling would do nothing, so it's a mistake.
+        assert!(parse(&["--filter", "nearest"]).is_err());
     }
 
     #[test]
