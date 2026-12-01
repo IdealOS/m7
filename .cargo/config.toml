@@ -1,0 +1,5 @@
+[env]
+# Snapshots read the database page by page, through sqlite_dbpage (crates/db/src/pages.rs).
+# Device builds set it in image/package/idealos-userspace/idealos-userspace.mk,
+# whose vendoring step replaces this file.
+LIBSQLITE3_FLAGS = "-DSQLITE_ENABLE_DBPAGE_VTAB"

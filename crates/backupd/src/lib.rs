@@ -1,10 +1,12 @@
 //! The `backup` service: backs the database and its blobs up to a USB drive, and
 //! restores them (see [`protocol::backup`] for the methods and the drive's layout).
 //!
-//! backupd asks dbd for a fresh snapshot, then copies it and the blobs it records
-//! to the drive ([`set`]); blob files and snapshots are read straight from dbd's
-//! directories. Restoring copies the blobs back into dbd's blob directory, puts the
-//! backup's database in dbd's snapshot directory, and asks dbd to restore it.
+//! backupd asks dbd for a fresh snapshot, then writes it to the drive as a
+//! database file, with the blobs it records ([`set`]); blob files and snapshots
+//! are read straight from dbd's directories (snapshots through
+//! [`::db::Snapshots::export`]). Restoring copies the blobs back into dbd's blob
+//! directory, puts the backup's database in dbd's snapshot directory, and asks dbd
+//! to restore it.
 //!
 //! It looks for drives every [`POLL`] ([`drives`]). When a backup drive appears it
 //! backs up if this device's newest backup there is over [`ON_PLUG_IN`] old, and
@@ -283,8 +285,15 @@ impl Service {
             let mount = drives::mount(&this.config.drives, &id).map_err(|e| fail(code::NOT_FOUND, e))?;
             let set = BackupSet::open(&mount.path)
                 .ok_or_else(|| fail(code::NOT_SET_UP, format!("drive {id} isn't a backup drive yet")))?;
-            let snapshot = this.config.db_dir.join("snapshots").join(&snap.name);
-            let written = set.back_up(&snapshot, &this.config.db_dir.join("blobs"), &mut progress)?;
+            let snapshots = ::db::Snapshots::new(this.config.db_dir.join("snapshots"))
+                .map_err(|e| fail(code::FAILED, e.to_string()))?;
+            let written = set.back_up(
+                &snapshots,
+                &snap.name,
+                &device,
+                &this.config.db_dir.join("blobs"),
+                &mut progress,
+            )?;
             let pruned = set.prune(&device, KEEP)?;
             Ok(BackedUp {
                 backup: written.backup,

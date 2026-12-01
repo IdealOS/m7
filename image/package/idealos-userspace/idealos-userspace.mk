@@ -15,7 +15,10 @@ IDEALOS_USERSPACE_LICENSE = MIT or Apache-2.0
 IDEALOS_USERSPACE_DEPENDENCIES = host-pkgconf libinput libxkbcommon libudev alsa-lib
 # The pkg-config crate refuses to cross-compile unless told to. Buildroot's
 # pkg-config (PKG_CONFIG, set by TARGET_CONFIGURE_OPTS) already points at staging.
-IDEALOS_USERSPACE_CARGO_ENV = PKG_CONFIG_ALLOW_CROSS=1
+# Snapshots read the database page by page, through sqlite_dbpage: the repo's
+# .cargo/config.toml sets this for other builds, but the vendoring hook below
+# replaces that file here.
+IDEALOS_USERSPACE_CARGO_ENV = PKG_CONFIG_ALLOW_CROSS=1 LIBSQLITE3_FLAGS=-DSQLITE_ENABLE_DBPAGE_VTAB
 
 # The device has no window system, so build the compositor with only the KMS
 # backend. `session`, `busd` and `osctl` have no features. kms-probe, db-bench and

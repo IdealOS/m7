@@ -4,7 +4,7 @@
 //! [`db::Store`] with N synthetic emails (default 10,000, ~2 KB bodies, each
 //! linked to a Contact), then times what apps and services will do: writes,
 //! queries through the filter language and the Email schema's indexes, search,
-//! live query refreshes, history, undo, snapshots and blobs. It prints Markdown,
+//! live query refreshes, history, undo, snapshots (and what a day's adds) and blobs. It prints Markdown,
 //! and checks along the way that the copies agree. Run it on the Mac, in QEMU and
 //! on the Pi (`make pi-report` does) and compare.
 //!
@@ -296,18 +296,58 @@ fn run(c: &Config) -> Result<Report> {
 
     // Snapshots and blobs.
     out.push(String::new());
+    let mb = |n: u64| n as f64 / 1e6;
+    let db_bytes = store.file_bytes()?;
+    let start = Instant::now();
+    let whole = c.dir.join("whole-copy.db");
+    store.connection().execute("VACUUM INTO ?1", [whole.to_str().ok_or("the directory isn't UTF-8")?])?;
+    let copied = start.elapsed();
+    let whole_bytes = std::fs::metadata(&whole)?.len();
+    std::fs::remove_file(&whole)?;
     let start = Instant::now();
     let snap = snapshots.take(&store)?;
     let took = start.elapsed();
+    let first_bytes = snapshots.store_bytes();
+    // A day later: 1% more emails, 2% relabelled (a quiet day in a real mailbox).
+    let more = (c.docs / 100).max(1);
+    for i in c.docs..c.docs + more {
+        store.create("Email", &email(&mut rng, i, &contacts), "bench")?;
+    }
+    for _ in 0..(c.docs / 50).max(1) {
+        let id = ids[rng.below(ids.len())].clone();
+        store.update(&id, json!({"labels": ["INBOX", "Day2"]}).as_object().expect("object"), "bench")?;
+    }
+    let start = Instant::now();
+    let next = snapshots.take(&store)?;
+    let took_next = start.elapsed();
+    let next_bytes = snapshots.store_bytes() - first_bytes;
+    let start = Instant::now();
+    let exported = snapshots.export(&snap.name, &mut std::io::sink(), &mut |_| {})?;
+    let wrote = start.elapsed();
     let start = Instant::now();
     snapshots.restore(&mut store, &snap.name)?;
     let restored = start.elapsed();
     out.push(format!(
-        "Snapshot: {} to take, {:.1} MB; restore (which first snapshots the current state): {}.",
+        "Snapshot of a {:.1} MB database: a whole copy (`VACUUM INTO`) is {:.1} MB in {}; the first page \
+         snapshot stores {:.1} MB in {}, and one a day later ({more} new emails, {} relabelled) adds {:.1} MB in {}.",
+        mb(db_bytes),
+        mb(whole_bytes),
+        ms(copied),
+        mb(first_bytes),
         ms(took),
-        snap.bytes as f64 / 1e6,
+        (c.docs / 50).max(1),
+        mb(next_bytes),
+        ms(took_next),
+    ));
+    out.push(format!(
+        "Writing one out as a file ({:.1} MB, as backups do): {}; restore (which first snapshots the current state): {}.",
+        mb(exported),
+        ms(wrote),
         ms(restored)
     ));
+    if next.name == snap.name {
+        problems.push("the second snapshot didn't see the day's changes".into());
+    }
     let blob: Vec<u8> =
         (0..32 * 1024 * 1024u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect();
     let start = Instant::now();

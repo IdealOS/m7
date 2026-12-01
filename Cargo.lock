@@ -854,10 +854,12 @@ name = "db"
 version = "0.1.0"
 dependencies = [
  "loro",
+ "lz4_flex",
  "protocol",
  "rusqlite",
  "serde_json",
  "uuid",
+ "xxhash-rust",
 ]
 
 [[package]]

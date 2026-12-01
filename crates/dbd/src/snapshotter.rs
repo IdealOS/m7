@@ -1,9 +1,10 @@
 //! Taking and pruning snapshots off the store's thread.
 //!
-//! A snapshot is a whole copy of the database. A big database (mail makes it
-//! gigabytes) takes a minute or more to copy on an SD card, so copies are made on a
-//! thread of their own, reading the database file through a connection of their own
-//! ([`db::Snapshots::take_file`]), while the store's thread goes on answering.
+//! A snapshot reads every page of the database and stores the ones no snapshot
+//! has yet ([`db::Snapshots`]). A big database (mail makes it gigabytes) takes a
+//! while to read on an SD card, so snapshots are taken on a thread of their own,
+//! reading the database file through a connection of their own
+//! ([`db::Snapshots::take_file_within`]), while the store's thread goes on answering.
 //!
 //! dbd takes one a day when anything changed ([`SNAPSHOT_EVERY`]). It checks every
 //! [`CHECK_EVERY`], first [`CHECK_FIRST`] after starting so it isn't part of booting,
@@ -12,9 +13,11 @@
 //! budget from the disk ([`budget`]): together they may use at most [`SHARE`] of the
 //! file system, and never leave less than [`FLOOR`] of it free, or [`FLOOR_MAX`] on a
 //! disk so big that's less (15% of a 1 TB disk is far more than needed to keep it
-//! from filling, and would refuse every snapshot on a nearly full one). A snapshot that
-//! wouldn't fit even after pruning is skipped, with an error, rather than fill the
-//! disk.
+//! from filling, and would refuse every snapshot on a nearly full one). Before
+//! taking one, room is made for what it's expected to add ([`upcoming`]): the whole
+//! database when there's no page snapshot to share pages with, else [`CHANGED`] of
+//! it. A snapshot that would eat into what's kept free is stopped, with an error and
+//! nothing kept, rather than fill the disk.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -35,6 +38,10 @@ pub const SHARE: f64 = 0.25;
 pub const FLOOR: f64 = 0.15;
 /// ...or at most this many bytes.
 pub const FLOOR_MAX: u64 = 2 << 30;
+/// The share of the database a day's snapshot is expected to add once there's one
+/// to share pages with: measured on a 1.2 GB mail database, a quiet day changed 6%
+/// of its pages and a day of 2,000 new emails 21%, which lz4 brings to about 13%.
+pub const CHANGED: f64 = 0.25;
 
 /// The size of a file system and how much of it is free, in bytes.
 type Space = dyn Fn(&Path) -> io::Result<(u64, u64)> + Send + Sync;
@@ -77,11 +84,10 @@ impl Snapshotter {
         if let Some(s) = self.snapshots.current(&self.db)? {
             return Ok((s, false));
         }
-        // The copy is the database without its free pages, so at most this big.
         let len = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
         let mut wal = self.db.as_os_str().to_owned();
         wal.push("-wal");
-        let upcoming = len(&self.db) + len(Path::new(&wal));
+        let upcoming = upcoming(len(&self.db) + len(Path::new(&wal)), self.snapshots.store_bytes());
         self.prune(upcoming)?;
         let (total, free) = (self.space)(self.snapshots.dir()).map_err(|e| Error::Io(e.to_string()))?;
         let floor = floor(total);
@@ -93,7 +99,7 @@ impl Snapshotter {
                 floor >> 20
             )));
         }
-        let s = self.snapshots.take_file(&self.db)?;
+        let s = self.snapshots.take_file_within(&self.db, free - floor)?;
         self.prune(0)?;
         Ok((s, true))
     }
@@ -147,6 +153,13 @@ pub fn budget(total: u64, free: u64, held: u64, upcoming: u64) -> u64 {
     let share = (total as f64 * SHARE) as u64;
     let room = held.saturating_add(free).saturating_sub(floor(total));
     share.min(room).saturating_sub(upcoming)
+}
+
+/// About how many bytes the next snapshot of a database of `db` bytes adds to a
+/// page store of `store` bytes: all of it, compressed, if the store holds less
+/// than a quarter of that (no snapshot to share pages with yet), else [`CHANGED`].
+pub fn upcoming(db: u64, store: u64) -> u64 {
+    if store < db / 4 { db } else { (db as f64 * CHANGED) as u64 }
 }
 
 /// How much of a file system of `total` bytes snapshots leave free: [`FLOOR`] of it,
@@ -204,6 +217,15 @@ mod tests {
     }
 
     #[test]
+    fn the_next_snapshot_is_expected_to_cost_what_changed() {
+        // Nothing to share pages with: room for the whole database.
+        assert_eq!(upcoming(1200 * MB, 0), 1200 * MB);
+        assert_eq!(upcoming(1200 * MB, 100 * MB), 1200 * MB);
+        // A page snapshot holds most of it: a quarter.
+        assert_eq!(upcoming(1200 * MB, 800 * MB), 300 * MB);
+    }
+
+    #[test]
     fn disk_space_reads_the_file_system() {
         let (total, free) = disk_space(&std::env::temp_dir()).unwrap();
         assert!(total > 0 && free <= total);
@@ -255,8 +277,12 @@ mod tests {
         assert!(e.to_string().contains("no room for a snapshot"), "{e}");
         s.check();
         assert_eq!(s.snapshots.list().unwrap(), []);
-        // And nothing half-written is left.
-        assert_eq!(std::fs::read_dir(s.snapshots.dir()).unwrap().count(), 0);
+        // And nothing half-written is left: only the (empty) page store.
+        assert_eq!(s.snapshots.list().unwrap(), []);
+        for e in std::fs::read_dir(s.snapshots.dir()).unwrap() {
+            let name = e.unwrap().file_name().into_string().unwrap();
+            assert!(name.starts_with(db::snapshot::STORE_FILE), "{name}");
+        }
     }
 
     #[test]
@@ -266,21 +292,19 @@ mod tests {
             store.create("Note", json!({"v": v}).as_object().unwrap(), "t").unwrap();
             s.take().unwrap();
         }
-        assert_eq!(s.snapshots.list().unwrap().len(), 3, "all recent and within budget");
-        // A disk whose quarter holds two and a half snapshots, with room for the copy
-        // above the 15% kept free: the next take keeps two at most.
-        store.create("Note", json!({"v": 9}).as_object().unwrap(), "t").unwrap();
-        let bytes = s.snapshots.list().unwrap()[0].bytes;
-        let len = |p: String| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
-        let db = s.db.display().to_string();
-        let upcoming = len(db.clone()) + len(format!("{db}-wal"));
-        let total = 10 * bytes;
-        let free = upcoming + floor(total) + bytes;
-        let mut s = s;
-        s.space = Box::new(move |_| Ok((total, free)));
-        let newest = s.take().unwrap();
         let list = s.snapshots.list().unwrap();
-        assert_eq!(list[0], newest);
-        assert!(list.len() <= 2, "{} kept", list.len());
+        assert_eq!(list.len(), 3, "all recent and within budget");
+        // Together they cost about one copy: the newest carries the database, the
+        // older ones only the pages that changed after them.
+        assert!(list[1].bytes + list[2].bytes < list[0].bytes, "{list:?}");
+        // A disk whose quarter holds the newest and little more: the next take
+        // keeps only itself.
+        store.create("Note", json!({"v": 9}).as_object().unwrap(), "t").unwrap();
+        let total = 4 * (list[0].bytes + 1);
+        let mut s = s;
+        s.space = Box::new(move |_| Ok((total, total)));
+        let newest = s.take().unwrap();
+        let kept = s.snapshots.list().unwrap();
+        assert_eq!(kept.iter().map(|s| &s.name).collect::<Vec<_>>(), [&newest.name]);
     }
 }
