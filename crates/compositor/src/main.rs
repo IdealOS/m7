@@ -31,6 +31,20 @@
 //!                                    # move the cursor with input even during a
 //!                                    # drag (it then runs ahead of what it drags);
 //!                                    # "on" (the default) moves it with the frames
+//! compositor --buffered on           # draw each window into a buffer of its own and
+//!                                    # put the screen together from them, so moving
+//!                                    # a window draws nothing again; "off" (the
+//!                                    # default) draws every window onto the screen.
+//!                                    # The display.buffered_windows setting (Settings
+//!                                    # > Display), once read, decides
+//! compositor --buffered on --buffered-opaque on --buffered-resize direct
+//!                                    # while buffered, copy windows' opaque parts
+//!                                    # without blending, and draw a window being
+//!                                    # resized straight onto the screen ("off" and
+//!                                    # "buffered" are the defaults); the
+//!                                    # display.buffered_opaque and
+//!                                    # display.buffered_direct_resize settings,
+//!                                    # once read, decide
 //! ```
 
 use std::path::{Path, PathBuf};
@@ -80,6 +94,27 @@ fn main() -> ExitCode {
                     "on" => true,
                     "off" => false,
                     _ => usage("--cursor-sync is on or off"),
+                }
+            }
+            "--buffered" => {
+                opts.buffered = match value("--buffered").as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => usage("--buffered is on or off"),
+                }
+            }
+            "--buffered-opaque" => {
+                opts.buffered_opaque = match value("--buffered-opaque").as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => usage("--buffered-opaque is on or off"),
+                }
+            }
+            "--buffered-resize" => {
+                opts.buffered_direct_resize = match value("--buffered-resize").as_str() {
+                    "direct" => true,
+                    "buffered" => false,
+                    _ => usage("--buffered-resize is direct or buffered"),
                 }
             }
             "--theme" => {
@@ -237,6 +272,7 @@ fn take_screenshot(
     desktop.scene.apply_all(demo::build(opts.width as f32, opts.height as f32, opts.windows));
     desktop.set_screen(opts.width as f32, opts.height as f32);
     desktop.set_pixel_scale(scale);
+    opts.start_buffering(&mut desktop);
     if serve_for > 0.0 {
         serve(&mut desktop, serve_for, steps)?;
     }
@@ -244,7 +280,8 @@ fn take_screenshot(
     desktop.scene.apply(demo::hud(&summary));
     desktop.relayout();
     let started = std::time::Instant::now();
-    let img = headless::render(&desktop.draw_list(), opts.width, opts.height, scale)?;
+    let buffered = desktop.buffered_windows();
+    let img = headless::render_as(&desktop.draw_list(), opts.width, opts.height, scale, buffered)?;
     log::info!("rendered {}x{} in {:?}", img.width, img.height, started.elapsed());
     img.save_png(path)?;
     println!("wrote {}", path.display());
@@ -348,7 +385,7 @@ fn usage(err: &str) -> ! {
         eprintln!("error: {err}\n");
     }
     eprintln!(
-        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--cursor-sync on|off] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
+        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--cursor-sync on|off] [--buffered on|off] [--buffered-opaque on|off] [--buffered-resize direct|buffered] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
     );
     std::process::exit(if err.is_empty() { 0 } else { 2 })
 }

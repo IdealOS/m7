@@ -472,8 +472,13 @@ own, sent with `open_window`. Layout stays in props.
   colour props beat both. `color`, `accent-color` and fonts inherit.
 - **Themes**: the system sheet's `@dark` section applies in the dark theme.
   The compositor follows the `Setting` documents with keys `appearance.theme`
-  (value `"dark"` or `"light"`) and `appearance.reduce_motion`, which Settings >
-  Display writes. An app's sheet
+  (value `"dark"` or `"light"`), `appearance.reduce_motion` and
+  `display.buffered_windows` (`true` draws each window into a buffer of its own
+  and puts the screen together from them; `compositor --buffered on|off` sets it
+  until the setting is read), and while buffered `display.buffered_opaque` (copy
+  windows' opaque parts without blending) and `display.buffered_direct_resize`
+  (draw a window being resized straight onto the screen), both off unless chosen,
+  which Settings > Display writes. An app's sheet
   applies inside its windows only, never to the frame, title bar or prompts.
 
 ### Editing style sheets live

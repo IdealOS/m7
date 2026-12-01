@@ -1,0 +1,1055 @@
+//! The buffered compositor: each layer of the draw list (a window, the top bar, a
+//! menu: see [`crate::scene::Layer`]) is drawn into a buffer of its own, kept from
+//! frame to frame, and the frame is put together from the buffers.
+//!
+//! A layer is kept in its buffer's own coordinates, moved by minus where the buffer's
+//! top left goes on screen. So a window that only moved is the same layer there, and
+//! its buffer is shown somewhere else without drawing anything again: dragging a
+//! window costs putting the frame together, not drawing every window under it. A
+//! layer that changed redraws only what changed in its buffer (as region damage does
+//! on screen, [`crate::damage`]), and what's on screen is put together again only
+//! where the frame's damage says.
+//!
+//! The buffers are textures of the target's format, drawn into by the same
+//! [`Renderer`] that draws straight onto the screen, starting from transparent. Its
+//! pipelines blend with `ALPHA_BLENDING`, whose alpha is `One, OneMinusSrcAlpha`, so
+//! over transparent the buffer ends up holding premultiplied colour, and putting it
+//! onto the frame with `PREMULTIPLIED_ALPHA_BLENDING` gives what drawing the layer
+//! there would (the "over" operator is associative). Only rounding differs: the
+//! buffer stores each see-through pixel in 8 bits before it's blended again, so a
+//! translucent layer (the top bar) and soft edges come out up to two levels off,
+//! too little to see. Opaque pixels come out exact. Buffers of 16-bit floats would
+//! fix it, at twice the memory and a second set of pipelines.
+//!
+//! The first layer's background (the desktop's flat colour or gradient) isn't
+//! buffered: it's drawn straight onto the frame as without buffers, where a clear
+//! costs nothing on a tiled GPU.
+//!
+//! The cost is memory: a buffer per layer, the size of what the layer covers on
+//! screen, rounded up to [`STEP`] pixels a side (about 8 MB for a 1080p-sized window),
+//! and putting the frame together reads every buffer under the damage.
+
+use std::collections::{HashMap, HashSet};
+
+use bytemuck::{Pod, Zeroable};
+use protocol::NodeId;
+
+use crate::render::{FrameStats, Renderer, layer_bounds, scissor};
+use crate::scene::{DrawList, ImageItem, Layer, QuadItem, Rect, Rgba, TextItem};
+
+/// Buffers are made in steps of this many physical pixels a side, so a layer that
+/// grows a little (a window being resized) keeps its buffer.
+const STEP: u32 = 128;
+/// Positions closer than this (logical pixels) are the same place: a window moved by
+/// whole pixels comes out a rounding error away from its buffer's copy.
+const NEAR: f32 = 1e-3;
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Instance {
+    /// Where on the frame, physical pixels.
+    rect: [f32; 4],
+    /// Which part of the buffer, 0 to 1.
+    uv: [f32; 4],
+    /// Opacity; the rest unused.
+    params: [f32; 4],
+}
+
+/// A layer from frame to frame: its key, and how many layers before it had the same
+/// key (the inspector's overlay can repeat one).
+type LayerId = ((NodeId, u32), usize);
+
+struct Buffer {
+    view: wgpu::TextureView,
+    bind_group: wgpu::BindGroup,
+    /// The texture's size, physical pixels.
+    capacity: (u32, u32),
+    /// The display scale it was drawn at.
+    scale: f32,
+    /// Where its top left goes on screen, and how much of it the layer covers there,
+    /// physical pixels.
+    origin: (u32, u32),
+    size: (u32, u32),
+    /// The layer as drawn into it, in its coordinates: moved by minus `origin`.
+    layer: Layer,
+}
+
+/// The layers' buffers, and how the frame is put together from them.
+pub(crate) struct LayerBuffers {
+    /// Copies a buffer over what's beneath, blending.
+    blended: wgpu::RenderPipeline,
+    /// Copies a buffer's opaque middle over what's beneath without reading it.
+    opaque: wgpu::RenderPipeline,
+    sampler: wgpu::Sampler,
+    instances: wgpu::Buffer,
+    capacity: usize,
+    buffers: HashMap<LayerId, Buffer>,
+}
+
+/// A layer as the frame shows it, in stacking order.
+enum Shown {
+    /// From its buffer.
+    Buffer(LayerId),
+    /// Drawn straight onto the frame (see [`crate::render::Buffering::direct`]).
+    Direct(Layer),
+}
+
+/// What a layer's buffer needs this frame.
+enum Plan {
+    /// Nothing drawn: it holds the layer already. With the layer, when it changed
+    /// only where the buffer isn't shown.
+    Keep(Option<Layer>),
+    /// These rectangles (logical, in the buffer) drawn again; with the changed layer.
+    Part(Option<Layer>, Vec<Rect>),
+    /// All of it, in a buffer that may need making.
+    Full,
+}
+
+impl LayerBuffers {
+    pub(crate) fn new(device: &wgpu::Device, r: &Renderer) -> LayerBuffers {
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("composite"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("composite.wgsl").into()),
+        });
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("composite"),
+            bind_group_layouts: &[Some(r.globals_layout()), Some(r.sampler_layout())],
+            immediate_size: 0,
+        });
+        let attributes = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
+        let pipeline = |label, blend| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<Instance>() as u64,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &attributes,
+                    })],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    ..Default::default()
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_main"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: r.format(),
+                        blend,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let blended = pipeline("composite", Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING));
+        // Where the buffer is opaque, blending gives the buffer's pixel exactly
+        // (alpha 1 keeps none of what's beneath), so replacing gives the same.
+        let opaque = pipeline("composite opaque", None);
+        // Buffers are shown pixel for pixel, at whole pixels, so the nearest texel is
+        // the exact one. Scaling a buffer (an open animation) will want linear.
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("composite"),
+            mag_filter: wgpu::FilterMode::Nearest,
+            min_filter: wgpu::FilterMode::Nearest,
+            ..Default::default()
+        });
+        let capacity = 16;
+        LayerBuffers {
+            blended,
+            opaque,
+            sampler,
+            instances: instance_buffer(device, capacity),
+            capacity,
+            buffers: HashMap::new(),
+        }
+    }
+
+    /// The memory the buffers take, in bytes (four per pixel).
+    pub(crate) fn bytes(&self) -> u64 {
+        self.buffers.values().map(|b| u64::from(b.capacity.0) * u64::from(b.capacity.1) * 4).sum()
+    }
+
+    /// Bring every layer's buffer up to date, then put the frame together from them
+    /// on `target`, within `damage` (as [`Renderer::render`] takes them).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn render(
+        &mut self,
+        r: &mut Renderer,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        size: (u32, u32),
+        scale: f32,
+        list: &DrawList,
+        clear: Rgba,
+        damage: Option<&[Rect]>,
+    ) -> FrameStats {
+        let screen = Rect { x: 0.0, y: 0.0, w: size.0 as f32 / scale, h: size.1 as f32 / scale };
+        let mut stats = FrameStats { layers: list.layers.len(), ..FrameStats::default() };
+        let background = crate::render::backdrop(list, size, scale).is_some();
+        let direct = r.buffering().direct.clone();
+        let mut repeats: HashMap<(NodeId, u32), usize> = HashMap::new();
+        let mut shown: Vec<Shown> = Vec::with_capacity(list.layers.len());
+        let mut live: HashSet<LayerId> = HashSet::new();
+        for (i, layer) in list.layers.iter().enumerate() {
+            let n = repeats.entry(layer.key).or_insert(0);
+            let id = (layer.key, *n);
+            *n += 1;
+            // The background is drawn straight onto the frame, the rest of its layer
+            // as any other.
+            let rest;
+            let layer = if i == 0 && background {
+                rest = Layer { quads: layer.quads[1..].to_vec(), ..layer.clone() };
+                &rest
+            } else {
+                layer
+            };
+            // Only what shows on screen is buffered; a layer showing nothing has none.
+            let Some(bounds) = layer_bounds(layer).map(|b| b.intersect(&screen)).filter(|b| !b.is_empty())
+            else {
+                continue;
+            };
+            live.insert(id);
+            if direct.contains(&layer.key.0) {
+                // Drawn straight onto the frame. Its buffer, kept for when it's
+                // buffered again, no longer holds it: then it's drawn whole.
+                if let Some(b) = self.buffers.get_mut(&id) {
+                    (b.size, b.layer) = ((0, 0), Layer::default());
+                }
+                shown.push(Shown::Direct(layer.clone()));
+                continue;
+            }
+            let (origin, px) = pixel_box(bounds, scale);
+            match self.update(r, device, queue, id, layer, origin, px, scale) {
+                Some(drawn) => {
+                    stats.quads += drawn.quads;
+                    stats.texts += drawn.texts;
+                }
+                None => {
+                    r.keep(layer);
+                    stats.cached += 1;
+                }
+            }
+            shown.push(Shown::Buffer(id));
+        }
+        self.buffers.retain(|id, _| live.contains(id));
+        let drawn =
+            self.composite(r, device, queue, encoder, target, size, scale, list, clear, damage, shown);
+        stats.quads += drawn.quads;
+        stats.texts += drawn.texts;
+        stats
+    }
+
+    /// Make layer `id`'s buffer hold `layer` (screen coordinates), shown at `origin`
+    /// and `size` (physical pixels). Returns what drawing it cost, or `None` if it
+    /// held the layer already.
+    #[allow(clippy::too_many_arguments)]
+    fn update(
+        &mut self,
+        r: &mut Renderer,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        id: LayerId,
+        layer: &Layer,
+        origin: (u32, u32),
+        size: (u32, u32),
+        scale: f32,
+    ) -> Option<FrameStats> {
+        let at = (origin.0 as f32 / scale, origin.1 as f32 / scale);
+        let limit = device.limits().max_texture_dimension_2d;
+        let need = capacity_for(size, limit);
+        let reusable = self.buffers.get(&id).filter(|b| b.scale == scale && fits(b.capacity, size, need));
+        let plan = match reusable {
+            None => Plan::Full,
+            Some(b) => {
+                // Showing more of the layer than before shows parts never drawn.
+                let mut rects = exposed(b.size, size, scale);
+                let changed = (!same_moved(&b.layer, layer, at)).then(|| {
+                    let local = moved(layer, -at.0, -at.1);
+                    crate::damage::layer_diff(&b.layer, &local, &mut rects);
+                    local
+                });
+                match crate::damage::simplify(rects, (size.0 as f32 / scale, size.1 as f32 / scale)) {
+                    Some(rects) if rects.is_empty() => Plan::Keep(changed),
+                    Some(rects) => Plan::Part(changed, rects),
+                    None => Plan::Full,
+                }
+            }
+        };
+        let reuse = reusable.is_some();
+        let (layer, damage) = match plan {
+            Plan::Keep(changed) => {
+                let b = self.buffers.get_mut(&id).expect("reusable");
+                (b.origin, b.size) = (origin, size);
+                if let Some(local) = changed {
+                    b.layer = local;
+                }
+                return None;
+            }
+            Plan::Part(changed, rects) => (changed, Some(rects)),
+            Plan::Full => (Some(moved(layer, -at.0, -at.1)), None),
+        };
+        if !reuse {
+            // A layer outgrowing its buffer is likely growing on (a window being
+            // resized), so its new one has room to: one new texture per resize rather
+            // than one every STEP pixels. Making one can stall for 200 ms on a Pi 4.
+            let grew = self.buffers.get(&id).is_some_and(|b| size.0 > b.capacity.0 || size.1 > b.capacity.1);
+            let capacity = if grew { capacity_for(grown(size), limit) } else { need };
+            let b = self.make(r, device, capacity, scale);
+            self.buffers.insert(id, b);
+        }
+        let b = self.buffers.get_mut(&id).expect("made");
+        (b.origin, b.size) = (origin, size);
+        if let Some(local) = layer {
+            b.layer = local;
+        }
+        let mut encoder =
+            device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("layer") });
+        // The renderer takes a draw list; lend it the layer for the draw.
+        let list = DrawList { layers: vec![std::mem::take(&mut b.layer)] };
+        let stats = r.draw(
+            device,
+            queue,
+            &mut encoder,
+            &b.view,
+            b.capacity,
+            scale,
+            &list,
+            Rgba::TRANSPARENT,
+            damage.as_deref(),
+            false,
+        );
+        b.layer = list.layers.into_iter().next().unwrap_or_default();
+        // Submitted now: the renderer fills its buffers through the queue, which takes
+        // effect at the next submit, so the next layer's draw would overwrite them.
+        queue.submit(Some(encoder.finish()));
+        Some(stats)
+    }
+
+    fn make(&self, r: &Renderer, device: &wgpu::Device, capacity: (u32, u32), scale: f32) -> Buffer {
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("layer"),
+            size: wgpu::Extent3d { width: capacity.0, height: capacity.1, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: r.format(),
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("layer"),
+            layout: r.sampler_layout(),
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+            ],
+        });
+        Buffer { view, bind_group, capacity, scale, origin: (0, 0), size: (0, 0), layer: Layer::default() }
+    }
+
+    /// Put the frame together on `target`: the background, then each shown layer in
+    /// stacking order (copied from its buffer, or drawn straight on), all within
+    /// `damage`. Returns what drawing layers straight on cost.
+    ///
+    /// Buffers are copied in passes recorded into `encoder`, but a layer drawn
+    /// straight on uses the renderer, which fills its buffers through the queue (in
+    /// effect at the next submit): so what comes before each such layer, and the
+    /// layer, are submitted here, and only what follows the last goes into `encoder`.
+    #[allow(clippy::too_many_arguments)]
+    fn composite(
+        &mut self,
+        r: &mut Renderer,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        size: (u32, u32),
+        scale: f32,
+        list: &DrawList,
+        clear: Rgba,
+        damage: Option<&[Rect]>,
+        shown: Vec<Shown>,
+    ) -> FrameStats {
+        let scissors: Option<Vec<[u32; 4]>> = damage
+            .filter(|_| !list.layers.is_empty())
+            .map(|rects| rects.iter().filter_map(|x| scissor(*x, scale, size)).collect());
+        let (clear, backdrop_count, _) =
+            r.prepare_backdrop(device, queue, list, size, scale, clear, scissors.is_some());
+        // Each buffer as pieces to copy: all of it blended or, copying opaque parts
+        // apart, its opaque middle unblended and the strips around it blended.
+        let opaque = r.buffering().opaque;
+        let mut instances: Vec<Instance> = Vec::new();
+        let pieces: Vec<Vec<Piece>> = shown
+            .iter()
+            .map(|s| {
+                let Shown::Buffer(id) = s else { return Vec::new() };
+                let b = &self.buffers[id];
+                let middle = if opaque { opaque_box(&b.layer, scale, b.size) } else { None };
+                split(b.size, middle)
+                    .into_iter()
+                    .map(|(part, opaque)| {
+                        instances.push(instance(b, part));
+                        Piece {
+                            at: instances.len() as u32 - 1,
+                            opaque,
+                            rect: instances.last().expect("pushed").rect,
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
+        if instances.len() > self.capacity {
+            self.capacity = instances.len().next_power_of_two();
+            self.instances = instance_buffer(device, self.capacity);
+        }
+        if !instances.is_empty() {
+            queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&instances));
+        }
+        let partial = scissors.is_some();
+        let scissors = scissors.unwrap_or_else(|| vec![[0, 0, size.0, size.1]]);
+        let [cr, cg, cb, ca] = clear.to_linear();
+        // The first pass clears a whole frame; every pass after loads what's there.
+        let mut load = if partial {
+            wgpu::LoadOp::Load
+        } else {
+            wgpu::LoadOp::Clear(wgpu::Color { r: cr as f64, g: cg as f64, b: cb as f64, a: ca as f64 })
+        };
+        let mut drawn = FrameStats::default();
+        let mut own: Option<wgpu::CommandEncoder> = None;
+        let mut backdrop = Some(backdrop_count);
+        let last_direct = shown.iter().rposition(|s| matches!(s, Shown::Direct(_)));
+        let mut from = 0;
+        for (k, s) in shown.iter().enumerate() {
+            let Shown::Direct(layer) = s else { continue };
+            // The buffers beneath this layer, then the layer, on an encoder of our own.
+            let enc = own.get_or_insert_with(|| device.create_command_encoder(&Default::default()));
+            self.pass(r, enc, target, load, &scissors, backdrop.take(), &shown[from..k], &pieces[from..k]);
+            load = wgpu::LoadOp::Load;
+            let one = DrawList { layers: vec![layer.clone()] };
+            let stats = r.draw(device, queue, enc, target, size, scale, &one, clear, damage, true);
+            (drawn.quads, drawn.texts) = (drawn.quads + stats.quads, drawn.texts + stats.texts);
+            queue.submit(own.take().map(wgpu::CommandEncoder::finish));
+            from = k + 1;
+        }
+        // The rest, above the last layer drawn straight on (or all of them).
+        let from = last_direct.map_or(0, |k| k + 1);
+        self.pass(r, encoder, target, load, &scissors, backdrop.take(), &shown[from..], &pieces[from..]);
+        drawn
+    }
+
+    /// One render pass copying the buffers of `shown` (with their `pieces`) onto
+    /// `target` within `scissors`, over the background when `backdrop` has it.
+    #[allow(clippy::too_many_arguments)]
+    fn pass(
+        &self,
+        r: &Renderer,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        load: wgpu::LoadOp<wgpu::Color>,
+        scissors: &[[u32; 4]],
+        backdrop: Option<u32>,
+        shown: &[Shown],
+        pieces: &[Vec<Piece>],
+    ) {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("composite"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations { load, store: wgpu::StoreOp::Store },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        for &[sx, sy, sw, sh] in scissors {
+            pass.set_scissor_rect(sx, sy, sw, sh);
+            if let Some(count) = backdrop {
+                r.draw_backdrop(&mut pass, count);
+            }
+            let mut bound: Option<bool> = None;
+            for (s, pieces) in shown.iter().zip(pieces) {
+                let Shown::Buffer(id) = s else { continue };
+                let mut grouped = false;
+                for p in pieces {
+                    // A piece away from this rectangle costs a draw call and no pixels.
+                    let [x, y, pw, ph] = p.rect;
+                    if x + pw <= sx as f32
+                        || y + ph <= sy as f32
+                        || x >= (sx + sw) as f32
+                        || y >= (sy + sh) as f32
+                    {
+                        continue;
+                    }
+                    if bound != Some(p.opaque) {
+                        pass.set_pipeline(if p.opaque { &self.opaque } else { &self.blended });
+                        pass.set_bind_group(0, r.globals_bind_group(), &[]);
+                        pass.set_vertex_buffer(0, self.instances.slice(..));
+                        bound = Some(p.opaque);
+                        grouped = false;
+                    }
+                    if !grouped {
+                        pass.set_bind_group(1, &self.buffers[id].bind_group, &[]);
+                        grouped = true;
+                    }
+                    pass.draw(0..4, p.at..p.at + 1);
+                }
+            }
+        }
+    }
+}
+
+/// Part of a buffer to copy: its instance, whether it's opaque, and where on the
+/// frame (physical pixels).
+struct Piece {
+    at: u32,
+    opaque: bool,
+    rect: [f32; 4],
+}
+
+/// The instance copying `part` (physical pixels in `b`, x0, y0, x1, y1) of buffer
+/// `b` to where it goes on the frame.
+fn instance(b: &Buffer, [x0, y0, x1, y1]: [u32; 4]) -> Instance {
+    let (cw, ch) = (b.capacity.0 as f32, b.capacity.1 as f32);
+    let (w, h) = ((x1 - x0) as f32, (y1 - y0) as f32);
+    Instance {
+        rect: [(b.origin.0 + x0) as f32, (b.origin.1 + y0) as f32, w, h],
+        uv: [x0 as f32 / cw, y0 as f32 / ch, w / cw, h / ch],
+        params: [1.0, 0.0, 0.0, 0.0],
+    }
+}
+
+/// A buffer showing `size` as the parts to copy (x0, y0, x1, y1, and whether it's
+/// opaque): all of it, or with an opaque `middle`, that and the strips around it
+/// (above, below, left, right).
+fn split((w, h): (u32, u32), middle: Option<[u32; 4]>) -> Vec<([u32; 4], bool)> {
+    let Some([x0, y0, x1, y1]) = middle else {
+        return if w > 0 && h > 0 { vec![([0, 0, w, h], false)] } else { Vec::new() };
+    };
+    [
+        ([x0, y0, x1, y1], true),
+        ([0, 0, w, y0], false),
+        ([0, y1, w, h], false),
+        ([0, y0, x0, y1], false),
+        ([x1, y0, w, y1], false),
+    ]
+    .into_iter()
+    .filter(|([a, b, c, d], _)| c > a && d > b)
+    .collect()
+}
+
+/// The part of a buffer holding `layer` (its own coordinates) at `size` where every
+/// pixel is opaque: inside its biggest opaque quad, clear of that quad's rounded
+/// corners, border and soft edge, in whole physical pixels (x0, y0, x1, y1). Once a
+/// pixel is opaque whatever is drawn over it keeps it so, so the quad's place in the
+/// layer doesn't matter. `None` without one big enough to be worth copying apart.
+fn opaque_box(layer: &Layer, scale: f32, size: (u32, u32)) -> Option<[u32; 4]> {
+    let solid = |q: &&QuadItem| {
+        q.color.0[3] == 255
+            && q.gradient.as_ref().is_none_or(|g| g.stops().iter().all(|s| s.color.0[3] == 255))
+    };
+    let inner = layer
+        .quads
+        .iter()
+        .filter(solid)
+        .map(|q| q.rect.expand(-(q.radius.max(0.0) + q.border_width.max(0.0) + 1.0)).intersect(&q.clip))
+        .filter(|r| !r.is_empty())
+        .max_by(|a, b| a.area().total_cmp(&b.area()))?;
+    let x0 = (inner.x * scale).ceil().max(0.0);
+    let y0 = (inner.y * scale).ceil().max(0.0);
+    let x1 = ((inner.x + inner.w) * scale).floor().min(size.0 as f32);
+    let y1 = ((inner.y + inner.h) * scale).floor().min(size.1 as f32);
+    (x1 - x0 >= 32.0 && y1 - y0 >= 32.0).then_some([x0 as u32, y0 as u32, x1 as u32, y1 as u32])
+}
+
+fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("composite instances"),
+        size: (capacity * std::mem::size_of::<Instance>()) as u64,
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
+}
+
+/// `bounds` (logical) in whole physical pixels, rounded outwards: the top left, and
+/// the size. `bounds` is on screen, so neither is negative.
+fn pixel_box(bounds: Rect, scale: f32) -> ((u32, u32), (u32, u32)) {
+    let x0 = (bounds.x * scale).floor().max(0.0);
+    let y0 = (bounds.y * scale).floor().max(0.0);
+    let x1 = ((bounds.x + bounds.w) * scale).ceil().max(x0);
+    let y1 = ((bounds.y + bounds.h) * scale).ceil().max(y0);
+    ((x0 as u32, y0 as u32), ((x1 - x0) as u32, (y1 - y0) as u32))
+}
+
+/// The buffer for a layer covering `size`: rounded up to [`STEP`], within `limit`.
+fn capacity_for((w, h): (u32, u32), limit: u32) -> (u32, u32) {
+    let up = |n: u32| n.max(1).div_ceil(STEP).saturating_mul(STEP).min(limit);
+    (up(w), up(h))
+}
+
+/// Room for a layer covering `size` to keep growing: half as much again each way.
+/// [`fits`] keeps a buffer up to twice what's needed, so this one stays.
+fn grown((w, h): (u32, u32)) -> (u32, u32) {
+    (w.saturating_add(w / 2), h.saturating_add(h / 2))
+}
+
+/// A buffer of `capacity` holds a layer covering `size` (whose own buffer would be
+/// `need`) without wasting much: at most twice as wide or tall as needed.
+fn fits(capacity: (u32, u32), size: (u32, u32), need: (u32, u32)) -> bool {
+    capacity.0 >= size.0 && capacity.1 >= size.1 && capacity.0 <= 2 * need.0 && capacity.1 <= 2 * need.1
+}
+
+/// What a buffer shows of its layer at `new` size that it didn't at `old`, never
+/// drawn (logical pixels, in the buffer): strips along the right and the bottom.
+fn exposed(old: (u32, u32), new: (u32, u32), scale: f32) -> Vec<Rect> {
+    let (w, h) = (new.0 as f32 / scale, new.1 as f32 / scale);
+    let mut out = Vec::new();
+    if new.0 > old.0 {
+        let x = old.0 as f32 / scale;
+        out.push(Rect { x, y: 0.0, w: w - x, h });
+    }
+    if new.1 > old.1 {
+        let y = old.1 as f32 / scale;
+        out.push(Rect { x: 0.0, y, w, h: h - y });
+    }
+    out
+}
+
+/// `r` moved by (`dx`, `dy`). A clip without bounds along an axis stays without, so a
+/// layer compares equal wherever it's moved.
+fn shift(r: Rect, dx: f32, dy: f32) -> Rect {
+    let unbounded = |extent: f32| extent >= Rect::INFINITE.w / 2.0;
+    Rect {
+        x: if unbounded(r.w) { r.x } else { r.x + dx },
+        y: if unbounded(r.h) { r.y } else { r.y + dy },
+        ..r
+    }
+}
+
+/// `layer` with every item moved by (`dx`, `dy`).
+fn moved(layer: &Layer, dx: f32, dy: f32) -> Layer {
+    let mut out = layer.clone();
+    for q in &mut out.quads {
+        (q.rect, q.clip) = (shift(q.rect, dx, dy), shift(q.clip, dx, dy));
+    }
+    for t in &mut out.texts {
+        (t.rect, t.clip) = (shift(t.rect, dx, dy), shift(t.clip, dx, dy));
+    }
+    for i in &mut out.images {
+        (i.rect, i.clip) = (shift(i.rect, dx, dy), shift(i.clip, dx, dy));
+    }
+    out
+}
+
+/// `a` moved by (`dx`, `dy`) is `b`, give or take [`NEAR`].
+fn near(a: Rect, b: Rect, dx: f32, dy: f32) -> bool {
+    let a = shift(a, dx, dy);
+    (a.x - b.x).abs() < NEAR
+        && (a.y - b.y).abs() < NEAR
+        && (a.w - b.w).abs() < NEAR
+        && (a.h - b.h).abs() < NEAR
+}
+
+/// `local` (a buffer's layer) moved to `at` draws `screen` (this frame's layer), so
+/// the buffer can be shown again as it is. Every field is compared, by destructuring,
+/// so a new one can't be missed; images by what they show, not their pixels.
+fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
+    let Layer { key: _, quads, texts, images } = local;
+    quads.len() == screen.quads.len()
+        && texts.len() == screen.texts.len()
+        && images.len() == screen.images.len()
+        && quads.iter().zip(&screen.quads).all(|(a, b)| {
+            let QuadItem { rect, color, border_color, border_width, radius, clip, gradient } = a;
+            near(*rect, b.rect, dx, dy)
+                && near(*clip, b.clip, dx, dy)
+                && *color == b.color
+                && *border_color == b.border_color
+                && *border_width == b.border_width
+                && *radius == b.radius
+                && *gradient == b.gradient
+        })
+        && texts.iter().zip(&screen.texts).all(|(a, b)| {
+            let TextItem { node, slot, text, font, color, align, icon, truncate, highlight, rect, clip } = a;
+            near(*rect, b.rect, dx, dy)
+                && near(*clip, b.clip, dx, dy)
+                && *node == b.node
+                && *slot == b.slot
+                && *color == b.color
+                && *align == b.align
+                && *icon == b.icon
+                && *truncate == b.truncate
+                && *font == b.font
+                && *highlight == b.highlight
+                && *text == b.text
+        })
+        && images.iter().zip(&screen.images).all(|(a, b)| {
+            let ImageItem { node, blob, pixels, rect, clip, radius } = a;
+            near(*rect, b.rect, dx, dy)
+                && near(*clip, b.clip, dx, dy)
+                && *node == b.node
+                && *blob == b.blob
+                && *radius == b.radius
+                && pixels.is_some() == b.pixels.is_some()
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::damage::DamageTracker;
+    use crate::headless::{Offscreen, render_as};
+    use crate::render::Buffering;
+    use crate::scene::Scene;
+    use protocol::SceneOp;
+    use serde_json::json;
+
+    fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
+        Rect { x, y, w, h }
+    }
+    fn quad(r: Rect) -> QuadItem {
+        let grey = Rgba([200, 200, 200, 255]);
+        QuadItem {
+            rect: r,
+            color: grey,
+            border_color: grey,
+            border_width: 0.0,
+            radius: 6.0,
+            clip: Rect::INFINITE,
+            gradient: None,
+        }
+    }
+    fn window(x: f32, y: f32) -> Layer {
+        let body = quad(rect(x, y, 100.0, 80.0));
+        let title = QuadItem { clip: rect(x, y, 100.0, 80.0), ..quad(rect(x, y, 100.0, 20.0)) };
+        Layer { key: (7, 0), quads: vec![body, title], ..Layer::default() }
+    }
+
+    #[test]
+    fn a_box_is_rounded_out_to_whole_pixels() {
+        assert_eq!(pixel_box(rect(10.0, 20.0, 30.0, 40.0), 1.0), ((10, 20), (30, 40)));
+        // 10.25..40.75 at scale 2 is 20.5..81.5: pixels 20 to 82.
+        assert_eq!(pixel_box(rect(10.25, 0.0, 30.5, 1.0), 2.0), ((20, 0), (62, 2)));
+    }
+
+    #[test]
+    fn a_buffer_outgrown_is_remade_with_room_to_keep_growing() {
+        // A window resized from 900x637 grows past its 1024x640 buffer at 915x646:
+        // the new one holds every size up to half as big again, so the rest of the
+        // drag (it grew to 1200x836 on the Pi) needs no other.
+        let size = (915, 646);
+        let capacity = capacity_for(grown(size), 4096);
+        assert_eq!(capacity, (1408, 1024));
+        assert!(fits(capacity, (1200, 836), capacity_for((1200, 836), 4096)));
+        // And it isn't so big that the next frame remakes it smaller.
+        assert!(fits(capacity, size, capacity_for(size, 4096)));
+    }
+
+    #[test]
+    fn buffers_come_in_steps_and_are_remade_when_far_too_big() {
+        assert_eq!(capacity_for((300, 129), 4096), (384, 256));
+        assert_eq!(capacity_for((0, 0), 4096), (128, 128), "never empty");
+        assert_eq!(capacity_for((4000, 10), 3440), (3440, 128), "within the device's limit");
+        let need = capacity_for((300, 200), 4096);
+        assert!(fits((384, 256), (300, 200), need));
+        assert!(!fits((256, 256), (300, 200), need), "too small");
+        assert!(fits((768, 512), (300, 200), need), "twice as big is kept");
+        assert!(!fits((1024, 256), (300, 200), need), "more than that is remade");
+    }
+
+    #[test]
+    fn showing_more_of_a_layer_exposes_strips_on_the_right_and_bottom() {
+        assert!(exposed((100, 50), (100, 50), 1.0).is_empty());
+        assert!(exposed((100, 50), (80, 40), 1.0).is_empty(), "showing less exposes nothing");
+        assert_eq!(exposed((100, 50), (120, 50), 1.0), vec![rect(100.0, 0.0, 20.0, 50.0)]);
+        assert_eq!(exposed((100, 50), (100, 60), 2.0), vec![rect(0.0, 25.0, 50.0, 5.0)], "logical pixels");
+    }
+
+    #[test]
+    fn a_layer_moved_is_the_same_layer_in_its_buffer() {
+        let local = moved(&window(30.0, 40.0), -30.0, -40.0);
+        assert_eq!(local.quads[0].rect, rect(0.0, 0.0, 100.0, 80.0));
+        assert_eq!(local.quads[0].clip, Rect::INFINITE, "an unbounded clip stays unbounded");
+        assert_eq!(local.quads[1].clip, rect(0.0, 0.0, 100.0, 80.0));
+        assert!(same_moved(&local, &window(30.0, 40.0), (30.0, 40.0)), "where it was drawn");
+        assert!(same_moved(&local, &window(500.0, 7.0), (500.0, 7.0)), "moved");
+        assert!(!same_moved(&local, &window(500.0, 7.0), (30.0, 40.0)), "not where it's shown");
+        let mut recoloured = window(30.0, 40.0);
+        recoloured.quads[1].color = Rgba([10, 20, 30, 255]);
+        assert!(!same_moved(&local, &recoloured, (30.0, 40.0)), "changed");
+        let mut grown = window(30.0, 40.0);
+        grown.quads.push(quad(rect(40.0, 50.0, 10.0, 10.0)));
+        assert!(!same_moved(&local, &grown, (30.0, 40.0)), "something added");
+        // A rounding error away is the same place; a quarter pixel isn't.
+        assert!(same_moved(&local, &window(30.000_02, 40.0), (30.0, 40.0)));
+        assert!(!same_moved(&local, &window(30.25, 40.0), (30.0, 40.0)));
+    }
+
+    /// How many pixels differ, and by at most how much in any channel.
+    fn compare(a: &[u8], b: &[u8]) -> (usize, u8) {
+        let mut differ = 0;
+        let mut most = 0;
+        for (p, q) in a.chunks(4).zip(b.chunks(4)) {
+            let d = p.iter().zip(q).map(|(x, y)| x.abs_diff(*y)).max().unwrap_or(0);
+            if d > 0 {
+                differ += 1;
+                most = most.max(d);
+            }
+        }
+        (differ, most)
+    }
+
+    /// Pixels drawn buffered match drawing straight onto the screen, but for
+    /// rounding where the buffer stored a see-through pixel before blending it: all
+    /// over the demo's translucent top bar, and at soft edges. Anything drawn in the
+    /// wrong place, or not at all, is far more than that off.
+    fn assert_close(buffered: &[u8], direct: &[u8], what: &str) {
+        assert_eq!(buffered.len(), direct.len(), "{what}: sizes");
+        let (differ, most) = compare(buffered, direct);
+        assert!(most <= 2, "{what}: {differ} pixels differ, by up to {most}");
+    }
+
+    /// A buffered target, or `None` without a GPU.
+    fn target(w: u32, h: u32) -> Option<Offscreen> {
+        match Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb) {
+            Ok(mut t) => {
+                t.set_buffered(true);
+                Some(t)
+            }
+            Err(e) if e.starts_with("no GPU adapter") => {
+                eprintln!("skipping: {e}");
+                None
+            }
+            Err(e) => panic!("{e}"),
+        }
+    }
+
+    fn demo(w: f32, h: f32) -> Scene {
+        let mut scene = Scene::new();
+        scene.apply_all(crate::demo::build(w, h, 4));
+        scene.apply(crate::demo::hud("buffered"));
+        scene
+    }
+
+    fn move_to(scene: &mut Scene, id: NodeId, x: f32, y: f32) {
+        scene.apply(SceneOp::Set { id, props: json!({"x": x, "y": y}).as_object().unwrap().clone() });
+    }
+
+    /// The frontmost demo window (just under the top bar).
+    fn front(scene: &Scene) -> NodeId {
+        let top = scene.top_level();
+        top[top.len() - 2]
+    }
+
+    #[test]
+    fn a_whole_frame_drawn_buffered_matches_one_drawn_straight() {
+        for scale in [1.0, 2.0] {
+            let (w, h) = (600, 400);
+            let list = demo(w as f32, h as f32).draw_list();
+            let direct = match render_as(&list, w, h, scale, false) {
+                Ok(img) => img,
+                Err(e) => return eprintln!("skipping: {e}"),
+            };
+            let buffered = render_as(&list, w, h, scale, true).unwrap();
+            assert_close(&buffered.pixels, &direct.pixels, &format!("at scale {scale}"));
+        }
+    }
+
+    type Step<'a> = &'a dyn Fn(&mut Scene);
+
+    /// A first frame, then one after each step, through a damage tracker as the KMS
+    /// backend draws them: buffered, limited to the damage, and each checked against
+    /// the same frame drawn straight. Returns each frame's stats, none without a GPU.
+    fn frames(scene: &mut Scene, w: u32, h: u32, steps: &[Step]) -> Vec<FrameStats> {
+        let steps: Vec<(Step, Buffering)> = steps.iter().map(|s| (*s, Buffering::default())).collect();
+        frames_with(scene, w, h, Buffering::default(), &steps)
+    }
+
+    /// [`frames`], each frame drawn as its [`Buffering`] says (the first as `first`).
+    fn frames_with(
+        scene: &mut Scene,
+        w: u32,
+        h: u32,
+        first: Buffering,
+        steps: &[(Step, Buffering)],
+    ) -> Vec<FrameStats> {
+        let Some(mut t) = target(w, h) else { return Vec::new() };
+        let screen = (w as f32, h as f32);
+        let mut tracker = DamageTracker::new(1);
+        let mut out = Vec::new();
+        let start: (Step, Buffering) = (&|_| {}, first);
+        for (n, (step, buffering)) in std::iter::once(&start).chain(steps).enumerate() {
+            step(scene);
+            t.set_buffering(buffering.clone());
+            let list = scene.draw_list();
+            tracker.next_frame(&list, screen);
+            let region = tracker.region_for(0, screen);
+            let mut pixels = Vec::new();
+            let stats = t
+                .render(&list, 1.0, Rgba::BLACK, region.as_deref(), |r| pixels.extend_from_slice(r))
+                .unwrap();
+            tracker.drew(0);
+            let direct = render_as(&list, w, h, 1.0, false).unwrap();
+            assert_close(&pixels, &direct.pixels, &format!("frame {n}"));
+            out.push(stats);
+        }
+        out
+    }
+
+    #[test]
+    fn moving_a_window_draws_nothing_again() {
+        let mut scene = demo(1200.0, 800.0);
+        let id = front(&scene);
+        let stats = frames(
+            &mut scene,
+            1200,
+            800,
+            &[&|s| move_to(s, id, 600.0, 400.0), &|s| move_to(s, id, 37.0, 81.0)],
+        );
+        let Some(first) = stats.first() else { return };
+        assert_eq!(first.cached, 0, "the first frame draws every layer");
+        assert!(first.quads > 0);
+        for moved in &stats[1..] {
+            assert_eq!((moved.quads, moved.texts), (0, 0), "nothing drawn: {moved:?}");
+            // All but the desktop's, which is its background alone, drawn straight
+            // onto the frame with no buffer.
+            assert_eq!(moved.cached, first.layers - 1, "every layer from its buffer: {moved:?}");
+        }
+    }
+
+    #[test]
+    fn a_change_in_one_layer_draws_only_that_layer() {
+        let mut scene = demo(1200.0, 800.0);
+        let stats = frames(&mut scene, 1200, 800, &[&|s| s.apply(crate::demo::hud("something else"))]);
+        let Some(changed) = stats.get(1) else { return };
+        // All but the readout's layer from their buffers, and the desktop's, which is
+        // its background alone, has none.
+        assert_eq!(changed.cached, changed.layers - 2, "{changed:?}");
+        assert!(changed.texts >= 1, "the readout's text: {changed:?}");
+    }
+
+    #[test]
+    fn a_window_moved_back_on_screen_draws_what_was_off_it() {
+        let mut scene = demo(1200.0, 800.0);
+        let id = front(&scene);
+        // Half off the right edge, then back: its buffer shows more than it ever
+        // drew, and draws the strip that was off screen.
+        frames(
+            &mut scene,
+            1200,
+            800,
+            &[&|s| move_to(s, id, 1100.0, 300.0), &|s| move_to(s, id, 900.0, 300.0)],
+        );
+        // Off the left edge, its buffer starts at the screen's edge, so the window
+        // moves within it and is drawn again.
+        frames(
+            &mut scene,
+            1200,
+            800,
+            &[&|s| move_to(s, id, -50.0, 300.0), &|s| move_to(s, id, -20.0, 300.0)],
+        );
+    }
+
+    #[test]
+    fn copying_opaque_parts_unblended_gives_the_same_picture() {
+        let opaque = Buffering { opaque: true, ..Buffering::default() };
+        let mut scene = demo(1200.0, 800.0);
+        let id = front(&scene);
+        frames_with(
+            &mut scene,
+            1200,
+            800,
+            opaque.clone(),
+            &[(&|s| move_to(s, id, 600.0, 400.0), opaque.clone()), (&|s| move_to(s, id, 37.0, 81.0), opaque)],
+        );
+    }
+
+    #[test]
+    fn a_window_drawn_directly_sits_in_its_place_and_is_buffered_again_after() {
+        let mut scene = demo(1200.0, 800.0);
+        // Not the front window: one in the middle, under others, so it's drawn
+        // straight onto the frame between the buffers beneath it and above it.
+        let middle = scene.top_level()[2];
+        let direct = Buffering { direct: vec![middle], ..Buffering::default() };
+        let stats = frames_with(
+            &mut scene,
+            1200,
+            800,
+            Buffering::default(),
+            &[
+                (&|s| move_to(s, middle, 300.0, 200.0), direct.clone()),
+                (&|s| move_to(s, middle, 320.0, 210.0), direct),
+                // Buffered again: its buffer is drawn whole, as it now is.
+                (&|_| {}, Buffering::default()),
+                (&|s| move_to(s, middle, 340.0, 220.0), Buffering::default()),
+            ],
+        );
+        let Some(first) = stats.first() else { return };
+        let (directly, again, moved) = (stats[2], stats[3], stats[4]);
+        assert_eq!(
+            directly.cached,
+            first.layers - 2,
+            "all but it and the desktop from buffers: {directly:?}"
+        );
+        assert!(directly.quads > 0, "it was drawn: {directly:?}");
+        assert!(again.quads > 0, "drawn into its buffer again: {again:?}");
+        assert_eq!((moved.quads, moved.texts), (0, 0), "then shown from it: {moved:?}");
+    }
+
+    #[test]
+    fn a_buffer_splits_into_its_opaque_middle_and_the_strips_around_it() {
+        assert_eq!(split((100, 50), None), vec![([0, 0, 100, 50], false)]);
+        assert!(split((0, 50), None).is_empty());
+        let parts = split((100, 50), Some([10, 5, 90, 45]));
+        assert_eq!(parts[0], ([10, 5, 90, 45], true), "the middle, unblended");
+        let area: u32 = parts.iter().map(|([a, b, c, d], _)| (c - a) * (d - b)).sum();
+        assert_eq!(area, 100 * 50, "the parts cover the buffer once");
+        assert!(parts[1..].iter().all(|(_, opaque)| !opaque));
+        // A middle reaching an edge leaves no strip there.
+        assert_eq!(split((100, 50), Some([0, 0, 100, 40])).len(), 2);
+    }
+
+    #[test]
+    fn the_opaque_middle_is_inside_the_biggest_opaque_quad_clear_of_its_corners() {
+        // A window's body: rounded by 6, so inset by 6 and a pixel for its soft edge.
+        let body = Layer { quads: vec![quad(rect(0.0, 0.0, 400.0, 300.0))], ..Layer::default() };
+        assert_eq!(opaque_box(&body, 1.0, (400, 300)), Some([7, 7, 393, 293]));
+        assert_eq!(opaque_box(&body, 2.0, (800, 600)), Some([14, 14, 786, 586]), "in physical pixels");
+        // See-through, or too small to bother with: none.
+        let mut glass = body.clone();
+        glass.quads[0].color = Rgba([255, 255, 255, 200]);
+        assert_eq!(opaque_box(&glass, 1.0, (400, 300)), None);
+        let small = Layer { quads: vec![quad(rect(0.0, 0.0, 40.0, 40.0))], ..Layer::default() };
+        assert_eq!(opaque_box(&small, 1.0, (40, 40)), None);
+        // Clipped to what the buffer shows.
+        assert_eq!(opaque_box(&body, 1.0, (200, 300)), Some([7, 7, 200, 293]));
+    }
+
+    #[test]
+    fn a_closed_window_takes_its_buffer_with_it() {
+        let mut scene = demo(1200.0, 800.0);
+        let Some(mut t) = target(1200, 800) else { return };
+        t.render(&scene.draw_list(), 1.0, Rgba::BLACK, None, |_| {}).unwrap();
+        let before = t.buffer_bytes();
+        assert!(before > 0);
+        scene.apply(SceneOp::Destroy { id: front(&scene) });
+        t.render(&scene.draw_list(), 1.0, Rgba::BLACK, None, |_| {}).unwrap();
+        assert!(t.buffer_bytes() < before, "{} then {}", before, t.buffer_bytes());
+        t.set_buffered(false);
+        assert_eq!(t.buffer_bytes(), 0, "turned off, none are kept");
+    }
+}

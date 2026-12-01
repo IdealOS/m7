@@ -88,6 +88,14 @@ impl DamageTracker {
         simplify(rects, screen)
     }
 
+    /// Forget what every buffer holds, so the next frame is drawn whole, and each
+    /// buffer the first time it's drawn after: after a change that redraws the whole
+    /// picture without changing the draw list (drawing buffered or not).
+    pub fn invalidate(&mut self) {
+        self.prev = None;
+        self.drawn.iter_mut().for_each(|d| *d = None);
+    }
+
     /// `buffer` now holds the frame just recorded.
     pub fn drew(&mut self, buffer: usize) {
         if let Some(d) = self.drawn.get_mut(buffer) {
@@ -132,7 +140,7 @@ pub(crate) fn diff(old: &DrawList, new: &DrawList) -> Option<Vec<Rect>> {
 
 /// Damage within a layer that kept its place: the box around its changed items
 /// before, and the box around them after.
-fn layer_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
+pub(crate) fn layer_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
     if a.quads.len() != b.quads.len() || a.texts.len() != b.texts.len() || a.images.len() != b.images.len() {
         out.extend(layer_bounds(a));
         out.extend(layer_bounds(b));
@@ -202,7 +210,7 @@ fn image_bounds(i: &ImageItem) -> Rect {
 
 /// Clip to the screen, merge overlapping rectangles, and keep at most `MAX_RECTS`
 /// (merging the pair that adds least). `None` when it covers most of the screen.
-fn simplify(rects: Vec<Rect>, screen: (f32, f32)) -> Option<Vec<Rect>> {
+pub(crate) fn simplify(rects: Vec<Rect>, screen: (f32, f32)) -> Option<Vec<Rect>> {
     let whole = Rect { x: 0.0, y: 0.0, w: screen.0, h: screen.1 };
     let mut rects: Vec<Rect> = rects.iter().map(|r| r.intersect(&whole)).filter(|r| !r.is_empty()).collect();
     // Merge any two that overlap, until none do.
@@ -403,6 +411,27 @@ mod tests {
         assert!(
             newest.iter().any(|r| r.contains(700.0, 90.0)) && !newest.iter().any(|r| r.contains(100.0, 90.0))
         );
+    }
+
+    #[test]
+    fn after_invalidating_the_same_frame_is_drawn_whole_in_every_buffer() {
+        let frame = list(vec![desktop(), window(10, 50.0, 50.0)]);
+        let mut t = DamageTracker::new(3);
+        for buffer in 0..3 {
+            t.next_frame(&frame, SCREEN);
+            t.drew(buffer);
+        }
+        // Unchanged, the frame would be skipped.
+        assert_eq!(t.next_frame(&frame, SCREEN), Some(vec![]));
+        t.invalidate();
+        assert_eq!(t.next_frame(&frame, SCREEN), None, "not skipped: whole");
+        for buffer in 0..3 {
+            assert_eq!(t.region_for(buffer, SCREEN), None, "buffer {buffer} whole");
+        }
+        t.drew(0);
+        // Buffer 0 is now up to date; the others are still due a whole frame.
+        assert_eq!(t.next_frame(&frame, SCREEN), Some(vec![]));
+        assert_eq!(t.region_for(1, SCREEN), None);
     }
 
     #[test]
