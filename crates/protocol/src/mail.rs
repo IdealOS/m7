@@ -44,7 +44,8 @@
 //! browser and sends them).
 //!
 //!
-//! Sync: the newest [`FULL_SYNC_MESSAGES`] messages first, then Gmail's history
+//! Sync: [`FULL_SYNC_MESSAGES`] messages first (the inbox, then the newest of
+//! the rest, each shown as it comes), then Gmail's history
 //! from where that left off, looked at every [`POLL_SECS`] seconds (and on
 //! `sync`). When Gmail no longer has the history that far back, maild syncs in
 //! full again.
@@ -54,7 +55,8 @@ use serde::{Deserialize, Serialize};
 /// The name maild claims.
 pub const SERVICE: &str = "mail";
 
-/// How many of the newest messages a full sync fetches.
+/// How many messages a full sync fetches: the inbox's first, then the newest
+/// of the rest.
 pub const FULL_SYNC_MESSAGES: u32 = 2000;
 
 /// How many older messages the backfill fetches at each look: after the first

@@ -1,7 +1,9 @@
 //! Keeping the documents in step with Gmail, both ways.
 //!
-//! From Gmail: a full sync stores the newest messages and every label; after
-//! it, Gmail's history says what changed since, message by message. Each email
+//! From Gmail: a full sync stores every label, then the inbox, then the newest
+//! of the rest, showing each batch as it goes and fetching at a steady pace
+//! ([`FETCH_GAP`]); after it, Gmail's history says what changed since, message
+//! by message. Each email
 //! is one `Email` (found again by its `gmailId`), each conversation one
 //! `Thread` summed up from its emails, and the account one `MailAccount`
 //! holding the history id the documents are up to date with, and what maild is
@@ -17,8 +19,10 @@
 //! So the apps need only the database, and changes made with no network reach
 //! Gmail once it's back.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
+use std::time::Duration;
 
 use protocol::db::{Direction, Doc, OrderBy, Query};
 use protocol::mail::{BACKFILL_BATCH, FULL_SYNC_MESSAGES, Progress};
@@ -39,6 +43,15 @@ pub const ACCOUNT: &str = "MailAccount";
 const LABEL_FIELDS: &[&str] = &["gmailId", "threadId", "date", "labels", "gmailLabels", "pending"];
 /// An email's fields a `Thread` is summed up from.
 const THREAD_FIELDS: &[&str] = &["threadId", "subject", "snippet", "from", "date", "labels", "attachments"];
+
+/// The least time between two messages fetched from Gmail: two a second, so
+/// a full sync of [`FULL_SYNC_MESSAGES`] takes about 17 minutes and a backfill
+/// batch about 50 seconds.
+pub const FETCH_GAP: Duration = Duration::from_millis(500);
+
+/// How many messages a full sync fetches between showing them: summing up
+/// their threads and noting its progress.
+const SHOW_EVERY: usize = 20;
 
 /// What went wrong.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -210,11 +223,21 @@ pub struct Engine<D> {
     /// The time, in milliseconds since the Unix epoch: the real one, or a
     /// pretend account's.
     clock: Box<dyn Fn() -> i64>,
+    /// The least time between two messages fetched ([`FETCH_GAP`]).
+    pace: Duration,
+    /// When the last message was fetched.
+    last_fetch: Cell<Option<tokio::time::Instant>>,
 }
 
 impl<D: Docs> Engine<D> {
     pub fn new(docs: D, gmail: Arc<dyn Gmail>) -> Engine<D> {
-        Engine { docs, gmail, clock: Box::new(now_ms) }
+        Engine { docs, gmail, clock: Box::new(now_ms), pace: FETCH_GAP, last_fetch: Cell::new(None) }
+    }
+
+    /// Fetch messages no closer together than `pace` (a pretend account's
+    /// needn't wait).
+    pub fn with_pace(self, pace: Duration) -> Engine<D> {
+        Engine { pace, ..self }
     }
 
     /// Take the time from `clock` (a pretend account's, which may stand still).
@@ -321,17 +344,7 @@ impl<D: Docs> Engine<D> {
         };
         self.sync_labels().await?;
 
-        let mut ids: Vec<String> = Vec::new();
-        let mut page: Option<String> = None;
-        while (ids.len() as u32) < FULL_SYNC_MESSAGES {
-            let max = (FULL_SYNC_MESSAGES - ids.len() as u32).min(500);
-            let p = self.call(move |g| g.list(page.as_deref(), max, None)).await?;
-            ids.extend(p.ids);
-            page = p.next;
-            if page.is_none() {
-                break;
-            }
-        }
+        let (ids, newest) = self.full_sync_ids().await?;
         let have: HashMap<String, Doc> = self
             .all_of(EMAIL, json!({"gmailId": {"$exists": true}}), LABEL_FIELDS)
             .await?
@@ -341,45 +354,29 @@ impl<D: Docs> Engine<D> {
         let total = ids.len() as u32;
         progress(Progress { done: 0, total });
         self.note(json!({"syncing": true, "progress": {"done": 0, "total": total}})).await?;
+        // Threads stored since they were last summed up: each batch shows in the
+        // apps as soon as it's fetched, not when the whole sync is done.
         let mut threads = BTreeSet::new();
-        // How far back the messages it has go: where the backfill picks up.
+        // How far back the newest messages go: where the backfill picks up.
         let mut oldest = i64::MAX;
         for (i, id) in ids.iter().enumerate() {
-            let thread = match have.get(id) {
-                // Stored by this full sync before it was cut short.
-                Some(doc) if doc.created >= since => {
-                    oldest = oldest.min(doc.data.get("date").and_then(Value::as_i64).unwrap_or(i64::MAX));
-                    text(doc, "threadId").map(str::to_owned)
+            let got = match self.full_sync_one(id, have.get(id), since).await {
+                Ok(got) => got,
+                Err(e) => {
+                    // Cut short: what it did store still shows.
+                    let _ = self.refresh_threads(threads).await;
+                    return Err(e);
                 }
-                Some(doc) => {
-                    let id = id.clone();
-                    match self.call(move |g| g.message(&id, false)).await {
-                        Ok(m) => {
-                            let date = m.get("internalDate").and_then(|d| d.as_str()?.parse::<i64>().ok());
-                            oldest = oldest.min(date.unwrap_or(i64::MAX));
-                            let brief = gmail::brief_from(&m);
-                            if let Some(b) = &brief {
-                                self.set_labels(doc, b.labels.clone()).await?;
-                            }
-                            brief.map(|b| b.thread_id)
-                        }
-                        Err(Error::Gmail(gmail::Error::NotFound)) => None,
-                        Err(e) => return Err(e),
-                    }
-                }
-                None => match self.store_dated(id).await? {
-                    Some((thread, date)) => {
-                        oldest = oldest.min(date);
-                        Some(thread)
-                    }
-                    None => None,
-                },
             };
-            threads.extend(thread);
-            if (i + 1) % 25 == 0 {
-                progress(Progress { done: i as u32 + 1, total });
+            if let Some((thread, date)) = got {
+                if newest.contains(id) {
+                    oldest = oldest.min(date);
+                }
+                threads.insert(thread);
             }
-            if (i + 1) % 100 == 0 {
+            if (i + 1) % SHOW_EVERY == 0 {
+                self.refresh_threads(std::mem::take(&mut threads)).await?;
+                progress(Progress { done: i as u32 + 1, total });
                 self.note(json!({"progress": {"done": i + 1, "total": total}})).await?;
             }
         }
@@ -387,6 +384,9 @@ impl<D: Docs> Engine<D> {
         progress(Progress { done: total, total });
         self.save_account(&profile.email, &from).await?;
         self.note(json!({"syncing": null, "progress": null, "fullSync": null})).await?;
+        // With none of the newest stored (an inbox as big as a full sync), the
+        // backfill starts from now, past the inbox's messages it already has.
+        let oldest = if newest.is_empty() { (self.clock)() } else { oldest };
         if oldest != i64::MAX {
             // The backfill goes on from here (or from where it had got to already).
             let before = self
@@ -398,6 +398,95 @@ impl<D: Docs> Engine<D> {
             self.set_backfill(json!({"before": before})).await?;
         }
         Ok(profile.email)
+    }
+
+    /// The messages a full sync fetches, in order: the inbox first, then the
+    /// newest of the rest of the mail, [`FULL_SYNC_MESSAGES`] in all. And the
+    /// newest messages, which all get stored (inbox or not): everything newer
+    /// than the oldest of them, so the backfill picks up from there. Inbox
+    /// messages older than that don't count, or the backfill would skip
+    /// what's between.
+    async fn full_sync_ids(&self) -> Result<(Vec<String>, HashSet<String>)> {
+        let mut ids = self.list_ids(Some("in:inbox"), FULL_SYNC_MESSAGES).await?;
+        let mut chosen: HashSet<String> = ids.iter().cloned().collect();
+        let mut newest = HashSet::new();
+        let mut page: Option<String> = None;
+        'listing: loop {
+            let p = self.call(move |g| g.list(page.as_deref(), 500, None)).await?;
+            for id in p.ids {
+                // One already chosen (from the inbox) costs nothing more.
+                if !chosen.contains(&id) {
+                    if ids.len() as u32 >= FULL_SYNC_MESSAGES {
+                        break 'listing;
+                    }
+                    chosen.insert(id.clone());
+                    ids.push(id.clone());
+                }
+                newest.insert(id);
+            }
+            page = p.next;
+            if page.is_none() {
+                break;
+            }
+        }
+        Ok((ids, newest))
+    }
+
+    /// The ids of up to `most` messages, newest first, matching Gmail search
+    /// `search` (all mail, if none).
+    async fn list_ids(&self, search: Option<&str>, most: u32) -> Result<Vec<String>> {
+        let mut ids: Vec<String> = Vec::new();
+        let mut page: Option<String> = None;
+        while (ids.len() as u32) < most {
+            let max = (most - ids.len() as u32).min(500);
+            let q = search.map(str::to_owned);
+            let p = self.call(move |g| g.list(page.as_deref(), max, q.as_deref())).await?;
+            ids.extend(p.ids);
+            page = p.next;
+            if page.is_none() {
+                break;
+            }
+        }
+        Ok(ids)
+    }
+
+    /// Bring message `id` up to date for a full sync begun at `since`, given
+    /// the stored email `have` for it, if any: its thread id and date, or None
+    /// if it's gone from Gmail.
+    async fn full_sync_one(&self, id: &str, have: Option<&Doc>, since: i64) -> Result<Option<(String, i64)>> {
+        let date_of = |d: &Doc| d.data.get("date").and_then(Value::as_i64).unwrap_or(i64::MAX);
+        match have {
+            // Stored by this full sync before it was cut short.
+            Some(doc) if doc.created >= since => {
+                Ok(text(doc, "threadId").map(|t| (t.to_owned(), date_of(doc))))
+            }
+            // Stored before: only its labels may have changed.
+            Some(doc) => {
+                let m = match self.fetch(id, false).await {
+                    Ok(m) => m,
+                    Err(Error::Gmail(gmail::Error::NotFound)) => return Ok(None),
+                    Err(e) => return Err(e),
+                };
+                let date = m.get("internalDate").and_then(|d| d.as_str()?.parse::<i64>().ok());
+                let Some(brief) = gmail::brief_from(&m) else { return Ok(None) };
+                self.set_labels(doc, brief.labels).await?;
+                Ok(Some((brief.thread_id, date.unwrap_or(i64::MAX))))
+            }
+            None => self.store_dated(id).await,
+        }
+    }
+
+    /// Fetch message `id` (in full, or only its labels), no sooner than the
+    /// pace allows after the last: what full syncs and the backfill fetch
+    /// thousands of, so they go steadily rather than as fast as Gmail answers,
+    /// leaving room in the account's quota and the device for everything else.
+    async fn fetch(&self, id: &str, full: bool) -> Result<Value> {
+        if let Some(last) = self.last_fetch.get() {
+            tokio::time::sleep_until(last + self.pace).await;
+        }
+        self.last_fetch.set(Some(tokio::time::Instant::now()));
+        let id = id.to_owned();
+        self.call(move |g| g.message(&id, full)).await
     }
 
     /// Apply Gmail's history since `start`.
@@ -523,8 +612,7 @@ impl<D: Docs> Engine<D> {
     /// Fetch message `id` in full and store it; its thread id and date, or None
     /// if it's gone.
     async fn store_dated(&self, id: &str) -> Result<Option<(String, i64)>> {
-        let gid = id.to_owned();
-        let msg = match self.call(move |g| g.message(&gid, true)).await {
+        let msg = match self.fetch(id, true).await {
             Ok(m) => m,
             Err(Error::Gmail(gmail::Error::NotFound)) => return Ok(None),
             Err(e) => return Err(e),
@@ -670,15 +758,17 @@ impl<D: Docs> Engine<D> {
             search.push_str(&format!(" after:{}", s.div_euclid(1000)));
         }
         let (mut fresh, mut page, mut pages) = (Vec::new(), None::<String>, 0);
+        // How far back the ones it already has (inbox mail a full sync took
+        // first) go: where to look next time if it found nothing new.
+        let mut skipped = before;
         loop {
             let (q, p) = (search.clone(), page.clone());
             let found = self.call(move |g| g.list(p.as_deref(), BACKFILL_BATCH as u32, Some(&q))).await?;
-            let have: HashSet<String> = self
-                .all_of(EMAIL, json!({"gmailId": {"$in": found.ids}}), &["gmailId"])
-                .await?
-                .iter()
-                .filter_map(|d| text(d, "gmailId").map(str::to_owned))
-                .collect();
+            let mut have: HashSet<String> = HashSet::new();
+            for d in self.all_of(EMAIL, json!({"gmailId": {"$in": found.ids}}), &["gmailId", "date"]).await? {
+                skipped = skipped.min(d.data.get("date").and_then(Value::as_i64).unwrap_or(skipped));
+                have.extend(text(&d, "gmailId").map(str::to_owned));
+            }
             fresh.extend(found.ids.into_iter().filter(|id| !have.contains(id)));
             page = found.next;
             pages += 1;
@@ -690,6 +780,11 @@ impl<D: Docs> Engine<D> {
             log::info!("maild: all older mail is stored");
             self.set_backfill(json!({"before": before, "done": true})).await?;
             return Ok(false);
+        }
+        if fresh.is_empty() {
+            // Only ones it has, and more beyond: past them, next time.
+            self.set_backfill(json!({"before": skipped})).await?;
+            return Ok(true);
         }
         let (mut oldest, mut threads) = (before, BTreeSet::new());
         for id in fresh.iter().take(BACKFILL_BATCH) {
@@ -903,7 +998,11 @@ mod tests {
     use crate::docs::StoreDocs;
 
     fn engine(fake: &Arc<Fake>) -> Engine<StoreDocs> {
-        Engine::new(StoreDocs::new(), fake.clone())
+        Engine::new(StoreDocs::new(), fake.clone()).with_pace(Duration::ZERO)
+    }
+
+    fn has(doc: &Doc, label: &str) -> bool {
+        labels_of(doc).iter().any(|l| l == label)
     }
 
     async fn count(e: &Engine<StoreDocs>, t: &str) -> usize {
@@ -1254,16 +1353,20 @@ mod tests {
         let e = engine(&fake);
         e.sync(&quiet).await.unwrap();
         assert_eq!(count(&e, EMAIL).await, FULL_SYNC_MESSAGES as usize);
+        // All 1,125 in the inbox, then the newest 875 of the rest: every
+        // message back to number 500 (the inbox's older ones besides).
+        let inbox = e.all(EMAIL, json!({"labels": {"$contains": "INBOX"}})).await.unwrap();
+        assert_eq!(inbox.len(), (FULL_SYNC_MESSAGES as usize + 250) / 2);
         let b = e.backfill_state().await.unwrap();
-        let oldest_first = crate::fake::NEWEST - 3_600_000 * (3000 - 250);
-        assert_eq!(b["before"], oldest_first, "where the first sync reached");
+        let oldest_first = crate::fake::NEWEST - 3_600_000 * (3000 - 500);
+        assert_eq!(b["before"], oldest_first, "where the newest messages reached, not the inbox");
 
         let mut steps = 0;
         while e.backfill().await.unwrap() {
             steps += 1;
             assert!(steps < 10);
         }
-        assert_eq!(steps, 3, "250 older ones, 100 at a time");
+        assert_eq!(steps, 3, "the 250 older ones not in the inbox, 100 at a time");
         assert_eq!(count(&e, EMAIL).await, FULL_SYNC_MESSAGES as usize + 250);
         assert_eq!(e.backfill_state().await.unwrap()["done"], true);
         assert!(!e.backfill().await.unwrap(), "and nothing more");
@@ -1272,6 +1375,93 @@ mod tests {
         let stored = e.account().await.unwrap().unwrap().data["stored"].clone();
         assert_eq!(stored["emails"], FULL_SYNC_MESSAGES as u64 + 250);
         assert!(stored["bytes"].as_u64().unwrap() > 100_000, "{stored}");
+    }
+
+    #[tokio::test]
+    async fn a_full_sync_fetches_the_inbox_first_and_shows_it_as_it_goes() {
+        let fake = Arc::new(Fake::sample());
+        let in_inbox = fake.messages().iter().filter(|m| m.labels.iter().any(|l| l == "INBOX")).count();
+        assert!(in_inbox < fake.messages().len());
+        let e = engine(&fake);
+        // Cut short (Gmail's quota) just after the inbox.
+        fake.limit_fetches(Some(in_inbox as u32));
+        assert!(e.sync(&quiet).await.is_err());
+        let emails = e.all(EMAIL, json!({})).await.unwrap();
+        assert_eq!(emails.len(), in_inbox);
+        assert!(emails.iter().all(|m| has(m, "INBOX")), "only the inbox so far");
+        // And its threads are there to read, though the sync isn't done.
+        let threads = e.threads(json!({"labels": {"$contains": "INBOX"}})).await.unwrap();
+        assert_eq!(threads.len(), 8);
+        assert_eq!(threads[0].data["subject"], "Lunch on Friday?");
+
+        fake.limit_fetches(None);
+        e.sync(&quiet).await.unwrap();
+        assert_eq!((count(&e, EMAIL).await, count(&e, THREAD).await), (12, 10));
+    }
+
+    #[tokio::test]
+    async fn threads_show_in_batches_during_a_full_sync() {
+        let fake = Arc::new(Fake::new("you@example.com"));
+        for i in 0..50 {
+            fake.deliver_at(
+                "Ada <ada@example.com>",
+                &format!("Message {i}"),
+                "Hi",
+                crate::fake::NEWEST - i,
+                &["INBOX"],
+                None,
+            );
+        }
+        let e = engine(&fake);
+        // Cut short at 45: the 40 of two whole batches were shown before it
+        // stopped, and the last 5 when it did.
+        fake.limit_fetches(Some(45));
+        assert!(e.sync(&quiet).await.is_err());
+        assert_eq!(count(&e, THREAD).await, 45);
+        let account = e.account().await.unwrap().unwrap();
+        assert_eq!(account.data["progress"], json!({"done": 40, "total": 50}));
+    }
+
+    #[tokio::test]
+    async fn fetches_are_paced() {
+        let fake = Arc::new(Fake::sample());
+        let pace = Duration::from_millis(20);
+        let e = Engine::new(StoreDocs::new(), fake.clone() as Arc<dyn Gmail>).with_pace(pace);
+        let start = std::time::Instant::now();
+        e.sync(&quiet).await.unwrap();
+        let fetched = fake.fetched();
+        assert_eq!(fetched, 12);
+        assert!(start.elapsed() >= pace * (fetched - 1), "{:?}", start.elapsed());
+    }
+
+    #[tokio::test]
+    async fn the_backfill_gets_past_inbox_mail_it_already_has() {
+        // A full sync's worth of old inbox mail, and newer mail that isn't.
+        let fake = Arc::new(Fake::new("you@example.com"));
+        let hour = 3_600_000;
+        let at = |i: i64| crate::fake::NEWEST - hour * (3000 - i);
+        for i in 0..(FULL_SYNC_MESSAGES as i64 + 100) {
+            let labels: &[&str] = if i < FULL_SYNC_MESSAGES as i64 { &["INBOX"] } else { &["Label_9"] };
+            fake.deliver_at("Ada <ada@example.com>", &format!("Message {i}"), "Hi", at(i), labels, None);
+        }
+        let e = engine(&fake).with_clock(move || crate::fake::NEWEST);
+        e.sync(&quiet).await.unwrap();
+        let emails = e.all_of(EMAIL, json!({}), LABEL_FIELDS).await.unwrap();
+        assert_eq!(emails.len(), FULL_SYNC_MESSAGES as usize);
+        assert!(emails.iter().all(|m| has(m, "INBOX")), "the inbox took the whole sync");
+        assert_eq!(
+            e.backfill_state().await.unwrap()["before"],
+            crate::fake::NEWEST,
+            "so it goes back from now"
+        );
+
+        let mut steps = 0;
+        while e.backfill().await.unwrap() {
+            steps += 1;
+            assert!(steps < 10, "it stalled");
+        }
+        assert_eq!(count(&e, EMAIL).await, FULL_SYNC_MESSAGES as usize + 100);
+        assert_eq!(e.backfill_state().await.unwrap()["done"], true);
     }
 
     #[tokio::test]

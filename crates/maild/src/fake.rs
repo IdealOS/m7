@@ -623,14 +623,18 @@ impl Gmail for Fake {
         let s = self.state.lock().unwrap();
         s.check()?;
         let from: usize = page.and_then(|p| p.parse().ok()).unwrap_or(0);
-        // The searches maild makes: a message by its Message-ID, and by date
-        // (`before:` and `after:` in seconds since the epoch, as Gmail takes them).
+        // The searches maild makes: a message by its Message-ID, the inbox, and
+        // by date (`before:` and `after:` in seconds since the epoch, as Gmail
+        // takes them).
         let mut msgid = None;
+        let mut inbox = false;
         let (mut before, mut after) = (i64::MAX, i64::MIN);
         for term in query.unwrap_or("").split_whitespace() {
             let secs = |v: &str| v.parse::<i64>().map(|s| s * 1000).ok();
             if let Some(v) = term.strip_prefix("rfc822msgid:") {
                 msgid = Some(v);
+            } else if term == "in:inbox" {
+                inbox = true;
             } else if let Some(t) = term.strip_prefix("before:").and_then(secs) {
                 before = t;
             } else if let Some(t) = term.strip_prefix("after:").and_then(secs) {
@@ -645,6 +649,7 @@ impl Gmail for Fake {
                 Some(w) => m.message_id == w,
                 None => {
                     !m.labels.iter().any(|l| l == "TRASH" || l == "SPAM")
+                        && (!inbox || m.labels.iter().any(|l| l == "INBOX"))
                         && m.date < before
                         && m.date >= after
                 }

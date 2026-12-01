@@ -132,7 +132,7 @@ impl Shared {
             Rc::new(match &self.source {
                 Source::Fake(f) => {
                     let f = f.clone();
-                    engine.with_clock(move || f.now())
+                    engine.with_clock(move || f.now()).with_pace(Duration::ZERO)
                 }
                 Source::Google => engine,
             })
