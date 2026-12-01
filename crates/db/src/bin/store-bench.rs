@@ -322,6 +322,9 @@ fn run(c: &Config) -> Result<Report> {
     let took_next = start.elapsed();
     let next_bytes = snapshots.store_bytes() - first_bytes;
     let start = Instant::now();
+    let listed = snapshots.list()?.len();
+    let listing = start.elapsed();
+    let start = Instant::now();
     let exported = snapshots.export(&snap.name, &mut std::io::sink(), &mut |_| {})?;
     let wrote = start.elapsed();
     let start = Instant::now();
@@ -340,7 +343,9 @@ fn run(c: &Config) -> Result<Report> {
         ms(took_next),
     ));
     out.push(format!(
-        "Writing one out as a file ({:.1} MB, as backups do): {}; restore (which first snapshots the current state): {}.",
+        "Listing the {listed} snapshots with what each costs: {}. Writing one out as a file ({:.1} MB, as \
+         backups do): {}; restore (which first snapshots the current state): {}.",
+        ms(listing),
         mb(exported),
         ms(wrote),
         ms(restored)

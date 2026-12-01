@@ -1888,6 +1888,78 @@ fn deleting_snapshots_frees_their_pages_for_the_next() {
     assert!(snaps.store_bytes() <= 8 * 65536, "{} left of {full}", snaps.store_bytes());
 }
 
+/// Two snapshots of a store of notes, differing in a note: the store, the
+/// snapshots and their directory.
+fn two_snapshots(dir: &Path) -> (Store, Snapshots, std::path::PathBuf) {
+    let (mut s, ids) = notes_store(dir, 1000);
+    let store_dir = dir.join("snapshots");
+    let snaps = Snapshots::new(&store_dir).unwrap();
+    snaps.take(&s).unwrap();
+    s.update(&ids[3], &obj(json!({"v": -1})), "t").unwrap();
+    snaps.take(&s).unwrap();
+    (s, snaps, store_dir)
+}
+
+/// The page store's own file, opened beside `Snapshots`.
+fn raw_store(store_dir: &Path) -> Connection {
+    Connection::open(store_dir.join(crate::snapshot::STORE_FILE)).unwrap()
+}
+
+#[test]
+fn listing_snapshots_reads_the_sizes_of_pages_not_the_pages() {
+    // The pages fill the store's file (1.5 GB on the Pi): reading them all to
+    // list snapshots took longer than a client waits.
+    let dir = TempDir::new("snapshot-sizes");
+    let (_s, snaps, store_dir) = two_snapshots(&dir.0);
+    let before = snaps.list().unwrap();
+    assert!(before[0].bytes > before[1].bytes && before[1].bytes > 0, "{before:?}");
+    let raw = raw_store(&store_dir);
+    raw.execute_batch("ALTER TABLE pages RENAME TO hidden; PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
+    assert_eq!(snaps.list().unwrap(), before, "listed without the pages");
+    raw.execute_batch("ALTER TABLE hidden RENAME TO pages; PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
+    // Sizes go with the pages they're of: deleting one snapshot drops the sizes
+    // of the pages only it held, and deleting all drops every one.
+    let count = |table: &str| -> i64 {
+        raw.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)).unwrap()
+    };
+    assert_eq!(count("sizes"), count("pages"));
+    assert_eq!(snaps.prune(1).unwrap(), 1);
+    assert_eq!(count("sizes"), count("pages"));
+    assert_eq!(snaps.prune(0).unwrap(), 1);
+    assert_eq!((count("sizes"), count("pages")), (0, 0));
+}
+
+#[test]
+fn a_page_store_from_before_page_sizes_fills_them_in() {
+    let dir = TempDir::new("snapshot-sizes-old");
+    let (mut s, snaps, store_dir) = two_snapshots(&dir.0);
+    let names = |list: &[SnapshotInfo]| list.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+    let before = snaps.list().unwrap();
+    drop(snaps);
+    // As a store made before `sizes` was added.
+    raw_store(&store_dir)
+        .execute_batch("DROP TABLE sizes; PRAGMA user_version = 0; PRAGMA wal_checkpoint(TRUNCATE);")
+        .unwrap();
+    let snaps = Snapshots::new(&store_dir).unwrap();
+    let after = snaps.list().unwrap();
+    assert_eq!(names(&after), names(&before));
+    for (a, b) in after.iter().zip(&before) {
+        // (The same pages; the file is a little bigger for the new table.)
+        assert!(a.bytes.abs_diff(b.bytes) <= b.bytes / 10, "{} then {}", b.bytes, a.bytes);
+    }
+    let raw = raw_store(&store_dir);
+    let version: i64 = raw.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+    assert_eq!(version, 1);
+    let missing: i64 = raw
+        .query_row("SELECT count(*) FROM pages WHERE id NOT IN (SELECT id FROM sizes)", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(missing, 0);
+    // And it goes on working: pruning, then restoring what's left.
+    assert_eq!(snaps.prune(1).unwrap(), 1);
+    snaps.restore(&mut s, &before[0].name).unwrap();
+    assert_eq!(s.types().unwrap()["Note"], 1000);
+}
+
 #[test]
 fn a_snapshot_over_its_limit_keeps_nothing() {
     let dir = TempDir::new("snapshot-limit");
