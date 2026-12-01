@@ -108,7 +108,7 @@ await openWindow({ title: "Style Editor", width: 900, height: 600, style }, () =
         return d ? [d.id] : [];
       },
       (id) => id,
-      (id) => textArea({ bind: { doc: id(), path: "css" }, class: "code", h: "fill" }),
+      (id) => textArea({ bind: { doc: id(), path: "css" }, class: "code", syntax: "css", h: "fill" }),
       { grow: 1 },
     ),
     label({ text: status, class: () => (ok() ? "ok" : "err"), size: 13 }),
