@@ -13,6 +13,7 @@ device images, and `make pi-report HOST=...` runs B, C and D on a board in one g
 | D | Memory and startup of 8 rquickjs app processes | **Mac done**; Pi pending |
 | E | Servo on aarch64, rendering offscreen | **Done in the build VM and the idealos QEMU image**; dmabuf export and Pi numbers pending (need a GPU) |
 | F | Gmail OAuth sign-in and one mailbox sync | Not started: needs a Google Cloud OAuth client |
+| G | An app drawing 3D with the GPU: WebGL from QuickJS into a surface, frames shared zero-copy (the Snowflakes app) | Defined, not started |
 
 Unless a section says otherwise, numbers are from an Apple M3 on macOS, release build. Expect the Pi 4
 (Cortex-A72 at 1.8 GHz, SD card or USB SSD) to be roughly 5–10× slower on CPU-bound rows
@@ -328,6 +329,104 @@ painting (about 1,000 frames in the run): something on the page animates for eve
 What's left for Spike E: run the same binary on the Pi 4 (llvmpipe isn't in the Pi image,
 so it needs a GPU-backed `RenderingContext`, which is the dmabuf work above), to get Pi
 numbers and prove the export.
+
+## Spike G: an app drawing with the GPU (Snowflakes)
+
+**Question.** Can an ordinary app, sandboxed and written in JavaScript, draw 3D with the
+GPU at a full frame rate on a Pi 4, with the compositor still drawing only pixels it's
+handed? The test app is **Snowflakes**, after the looping "3D Snowflakes Falling"
+screensaver videos (AEPlug's, `youtube.com/watch?v=kLNJa7aVrgY`): a window filled
+with hundreds of pale blue and white crystal snowflakes over a deep blue background,
+falling and tumbling in 3D, so some face the viewer and some are seen edge-on as thin
+streaks. They're translucent and glow, and they're at many depths: the nearest large
+and soft with depth of field, the farthest small and sharp.
+
+**Approach.** As the web browser does it (M13): the GPU work happens in the app's own
+process, and the compositor shows finished frames in a `surface` node. Nothing new runs
+in the compositor; no shader from an app ever reaches it.
+
+1. **A GL context in `app-host`, for apps with a `gpu` grant.** Surfaceless EGL on the
+   render node, GLES 3 (V3D on the Pi, Mesa's CPU renderer in QEMU, the Mac's GPU through
+   surfman), as `crates/browser-host/src/egl.rs` and `gl.rs` already do. Made once, when
+   the app first asks, so apps without the grant pay nothing. The sandbox lets those apps
+   open `/dev/dri/renderD128` and nothing else new.
+2. **WebGL in QuickJS, the part three.js and the snowflakes need.** WebGL2, not WebGPU:
+   it maps almost one to one onto GLES 3, which V3D has, where WebGPU would need V3DV
+   (Spike B) and far more binding code. WebGL1 would be smaller still, but three.js has
+   needed WebGL2 since r163, so WebGL1 only if the binding work turns out much larger
+   and the three.js check is dropped. A `canvas` object with `getContext("webgl2")`:
+   buffers, vertex arrays, programs, uniforms, textures (from blobs and from
+   `Uint8Array`s), framebuffers, blending, depth, `drawArrays`, `drawElementsInstanced`.
+   Each call is checked in Rust (sizes, ids, enum values) before it reaches the driver;
+   nothing passes straight through. Not all of WebGL2: only what the app and one
+   three.js scene need, and a list of what's left.
+3. **Frames to the screen, zero-copy.** A canvas is a `surface` node in the app's window
+   (`canvas({ w: "fill", h: "fill" })` in the SDK), sized in screen pixels, with the
+   pointer forwarded. `app-host` renders into a ring of three buffers it shares with
+   the compositor as dmabufs: GBM buffer objects on the render node, each made a GL
+   framebuffer through `EGL_EXT_image_dma_buf_import`, their file descriptors sent once
+   per size on the surface's `attach` stream (parts can already carry descriptors).
+   Each frame says which buffer it's in, with a sync file the compositor waits on
+   before reading it; the compositor imports each buffer once as a wgpu texture (as
+   `Offscreen::import_dmabuf` already does for scanout buffers) and samples it in
+   place, and hands it back once a newer frame is on screen. No readback, no copy.
+   `requestAnimationFrame` is paced by the compositor: the next frame is asked for once
+   the last is shown. Where export or import fails (Mesa's CPU renderer in QEMU, the
+   Mac), it falls back to reading back into memfds, as `browser-host` does now, and the
+   report says which path ran.
+4. **The surface drawn straight into the frame.** Today a surface's frame is an image
+   in its window's layer; with buffered windows, each new frame would redraw part of
+   the window's buffer and then be copied again. Instead the compositor draws the
+   surface's texture itself, clipped to the window, in the window's place in the
+   stacking order, so a frame costs one sample of the app's buffer.
+5. **The Snowflakes app** (`apps/snowflakes`). Flake textures made at start in
+   JavaScript: six-fold symmetric branches drawn into a texture, eight or so variants,
+   each with a few blurred copies (mipmaps or a pre-blurred atlas) for depth of field.
+   About 400 flakes drawn with one instanced draw call over a blue gradient, each with
+   its own variant, size, depth, tumble axis and speed, and drift. The fragment shader
+   brightens each flake by its angle to a light, so it glints as it turns, picks the
+   blur level from its distance from the focal plane, and blends additively for the
+   glow. Back to front, so translucent flakes overlap properly. A control for how many
+   flakes, to find where the Pi runs out; a bloom pass is a stretch goal, if the budget
+   allows.
+
+**What to measure**, on the Mac, in QEMU and on the Pi 4 at 1080p and 3440x1440, with
+the window at half and at full screen:
+
+| Measure | Why |
+| --- | --- |
+| Frame rate and the app's frame time (JS, GL) | Whether 60 fps holds, and what costs most |
+| Zero-copy against the readback fallback, per frame | What sharing dmabufs saves on the Pi: forced to the fallback for comparison |
+| Time from the app finishing a frame to it on screen | That the sync files and buffer ring don't add a refresh |
+| The compositor's frame time while it runs | What a 3D app costs everything else: the KMS backend's frame log, with and without buffered windows |
+| Memory of the app process, GPU memory included | What one 3D app takes of the Pi's 2 GB |
+| Flakes at 30 and 60 fps on the Pi | The budget an app can plan to |
+| A shader that loops for ever | What a GPU hang does to the compositor, and whether V3D's reset recovers it |
+
+**Done when** Snowflakes runs at 60 fps in a half-screen window on the Pi 4 at 1080p
+(or the report says why not and what would fix it), its frames reach the screen as
+dmabufs with no copy on the Pi, a three.js scene runs unchanged
+on the same WebGL2 subset, an app without the grant can't open the GPU, and the report
+answers the questions below.
+
+**Questions it should answer.**
+
+- **WebGL2 or WebGL1.** How much binding code WebGL2 took, and whether WebGL1 would have
+  been enough for the apps we expect.
+- **Which buffers V3D shares.** The formats and modifiers GBM, GLES and Vulkan agree on
+  (linear only, or V3D's tiled layout, which samples faster), and whether the
+  compositor's Vulkan device and the app's GLES context share them cleanly.
+- **Browser frames too.** Whether the same path settles Spike E's open item, `browser-host`
+  sharing Servo's frames as dmabufs instead of reading them back.
+- **Surfaces and buffered windows.** What drawing surfaces straight into the frame costs
+  and saves, with buffered windows on and off.
+- **The grant.** How Settings shows and asks for `gpu`, and how the window frame shows
+  an app holds it: the driver is shared, so a driver bug is a way out of the sandbox.
+- **Hangs and memory.** What the compositor does when the GPU resets, which app to stop,
+  and how to cap an app's GPU memory, which cgroups don't count.
+
+**Out of scope:** WebGPU, audio, more than one canvas per app, the Pi 3 (no usable GPU
+driver), and zero-copy on the Mac and in QEMU (they use the readback fallback).
 
 ## What these spikes don't tell us yet
 

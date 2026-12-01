@@ -164,6 +164,16 @@ laid out can change (`text`, `label`, `icon`, colours, sizes, padding, `hidden`,
 has. A node the app makes again, or a closed window, loses its changes. They're
 not saved: copy what you like into the app's source.
 
+The **Inspector** app (`apps/inspector`) does the same in a window: choose a
+window, and its nodes are listed as a tree, followed as the app changes; choose
+one (or press **Pick** and click it on screen, which the app doesn't hear; Escape
+stops) to see its props in fields, and type to change them on screen a moment
+later. An `icon` or `name` field shows the icon it names. Changed props are
+marked, with the app's own value under them and a button to put it back; **Reset
+all** puts back the whole window. It holds the `inspect` capability, which the
+compositor's `inspect_*` methods need from an app (tools need nothing), so no
+other app can read what's in your windows.
+
 ### At 2x on a Retina display
 
 On the Mac the compositor draws at the display's own scale: 2x on a Retina

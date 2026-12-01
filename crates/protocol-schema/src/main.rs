@@ -134,6 +134,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::scene::InspectSetParams>();
     g.subschema_for::<protocol::scene::InspectResetParams>();
     g.subschema_for::<protocol::scene::InspectResetResult>();
+    g.subschema_for::<protocol::scene::InspectPicked>();
     g.subschema_for::<db::TypesResult>();
     g.subschema_for::<db::StatsResult>();
     g.subschema_for::<db::UsageParams>();
