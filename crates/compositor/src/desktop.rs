@@ -1089,6 +1089,29 @@ impl Desktop {
     }
 
     /// The pointer image to show now.
+    /// What the pointer is holding with a button down, if anything: a window by its
+    /// title bar (`"move"`) or edge (`"resize"`), a slider, a divider, a scroll
+    /// view's content or thumb, text being selected, and so on. Whatever it holds
+    /// follows the pointer only as frames are drawn, so the KMS backend moves the
+    /// cursor with the frames meanwhile ([`crate::follow`]), and logs each drag.
+    pub fn holding(&self) -> Option<&'static str> {
+        if self.wm.is_dragging() {
+            return Some("move");
+        }
+        Some(match self.drag.as_ref()? {
+            Drag::Slider(_) => "slider",
+            Drag::Text(_) => "select",
+            Drag::Split(_) => "split",
+            Drag::Scroll { .. } => "scroll",
+            Drag::Resize { .. } => "resize",
+            Drag::Thumb { .. } | Drag::ThumbX { .. } => "scrollbar",
+            Drag::Menu { .. } => "menu",
+            Drag::Reorder(_) => "reorder",
+            Drag::Column { .. } => "column",
+            Drag::Header { .. } => "header",
+        })
+    }
+
     pub fn cursor_shape(&self) -> Shape {
         match &self.drag {
             Some(Drag::Resize { edges, .. }) => edges.cursor(),
@@ -6377,6 +6400,30 @@ mod tests {
         assert_eq!(shape_at(&mut d, f.x + 2.0, f.y + f.h - 2.0), Shape::ResizeNesw);
         assert_eq!(shape_at(&mut d, f.x + f.w / 2.0, f.y + f.h - 2.0), Shape::ResizeNs);
         assert_eq!(shape_at(&mut d, f.x + f.w / 2.0, f.y + f.h / 2.0), Shape::Arrow);
+    }
+
+    #[test]
+    fn holding_says_what_a_press_is_dragging_until_it_lets_go() {
+        let mut d = desk();
+        let w = open(&mut d, 7, json!([]));
+        let f = d.scene.local_rect(d.apps.frame_of(w).unwrap()).unwrap();
+        assert_eq!(d.holding(), None);
+        // The title bar moves the window.
+        d.input(Input::MotionTo { x: f.x + 60.0, y: f.y + 18.0 });
+        assert_eq!(d.holding(), None, "hovering holds nothing");
+        d.input(Input::Button { pressed: true });
+        assert_eq!(d.holding(), Some("move"));
+        d.input(Input::MotionTo { x: f.x + 90.0, y: f.y + 40.0 });
+        assert_eq!(d.holding(), Some("move"));
+        d.input(Input::Button { pressed: false });
+        assert_eq!(d.holding(), None);
+        // A corner resizes it.
+        let f = d.scene.local_rect(d.apps.frame_of(w).unwrap()).unwrap();
+        d.input(Input::MotionTo { x: f.x + f.w - 2.0, y: f.y + f.h - 2.0 });
+        d.input(Input::Button { pressed: true });
+        assert_eq!(d.holding(), Some("resize"));
+        d.input(Input::Button { pressed: false });
+        assert_eq!(d.holding(), None);
     }
 
     #[test]

@@ -23,6 +23,10 @@ pub struct Options {
     pub scanout: Scanout,
     /// Start in the dark theme. The `appearance.theme` setting, once read, decides.
     pub dark: bool,
+    /// The KMS backend's hardware cursor moves with the frames, not with input, while
+    /// the pointer drags something, so it stays on what it drags (see
+    /// [`crate::follow`]). On by default; `--cursor-sync off` turns it off to compare.
+    pub cursor_sync: bool,
 }
 
 impl Default for Options {
@@ -38,6 +42,7 @@ impl Default for Options {
             render_height: RenderHeight::Native,
             scanout: Scanout::Auto,
             dark: false,
+            cursor_sync: true,
         }
     }
 }

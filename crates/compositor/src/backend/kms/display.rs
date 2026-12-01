@@ -469,6 +469,11 @@ impl Display {
         }
     }
 
+    /// When the last page flip reached the screen, if one has.
+    pub fn last_vblank(&self) -> Option<Instant> {
+        self.last_vblank
+    }
+
     /// Block until the pending page flip (if any) has happened, i.e. until vblank.
     /// Returns how long it waited.
     pub fn wait_for_flip(&mut self) -> Result<Duration, String> {

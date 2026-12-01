@@ -1,5 +1,5 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: hosted mac mac-default-bus bench text-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms screenshot gallery-shot app-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check style-watch style-export
+.PHONY: hosted mac mac-default-bus bench text-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms screenshot gallery-shot app-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check style-watch style-export
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
@@ -27,6 +27,9 @@ bus-bench:         ## Round trip and throughput through a running `make bus`
 
 text-bench:        ## A long document in a text area: time per keystroke, caret move and scroll, at 2 KB to 200 KB (SYNTAX=markdown styles it)
 	cargo run --release -p compositor --bin text-bench -- $(if $(SYNTAX),--syntax $(SYNTAX))
+
+drag-bench:        ## Moving and resizing a window full of text: ms per frame, damage share (ARGS="--size 3440x1440 --windows 20")
+	cargo run --release -p compositor --bin drag-bench -- $(ARGS)
 
 db-bench:          ## The document store at 10,000 emails: writes, queries, live queries, snapshots, blobs
 	cargo run --release -p db --bin store-bench
