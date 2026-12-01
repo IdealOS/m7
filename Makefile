@@ -1,5 +1,5 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: hosted mac mac-default-bus bench text-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms screenshot gallery-shot app-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check style-watch style-export
+.PHONY: hosted mac mac-default-bus bench text-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms screenshot gallery-shot app-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check style-watch style-export
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
@@ -119,6 +119,9 @@ device-bins:       ## Build session/compositor/kms-probe with the image toolchai
 
 deploy:            ## make deploy HOST=idealos.local [PORT=22]
 	tools/deploy-to-pi $(HOST) $(or $(PORT),22)
+
+deploy-one:        ## make deploy-one BIN=dbd HOST=idealos.local [PORT=22]: build one binary in the VM, push it, restart only what runs it
+	tools/deploy-one $(BIN) $(HOST) $(or $(PORT),22)
 
 style-watch:       ## make style-watch HOST=localhost:2222 (or HOST=mac) FILE=my.css [TARGET=system]: each save restyles the device
 	node tools/style-watch.ts $(HOST) $(or $(TARGET),system) $(FILE)

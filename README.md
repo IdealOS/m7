@@ -199,6 +199,7 @@ tools/flash-sd /dev/diskN rpi3 MyWifi   # ...and preset that network without ask
 tools/sd-wifi /dev/diskN [SSID [PASSWORD]]   # preset Wi-Fi on a flashed card: the Pi joins it on its next boot
 make deploy HOST=192.168.1.50           # rebuild and push binaries and apps to a running dev image
 make deploy HOST=localhost PORT=2222   # ...or to QEMU
+make deploy-one BIN=dbd HOST=192.168.1.50   # build one binary in the VM, push it, restart only that service
 make pi-state HOST=192.168.1.50         # what's running, power, network, display, kernel warnings, session's log
 make pi-report HOST=192.168.1.50        # hardware report + Spike A-D numbers -> image/output/reports
 ```
