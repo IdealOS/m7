@@ -1852,6 +1852,26 @@
       ],
       "type": "object"
     },
+    "InspectPicked": {
+      "description": "The part `inspect_pick` sends when the user clicks a node: its window and\nthe app's own id for it (1 is the content area).",
+      "properties": {
+        "node": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window",
+        "node"
+      ],
+      "type": "object"
+    },
     "InspectRect": {
       "description": "A rectangle on screen, in logical pixels.",
       "properties": {
@@ -5398,6 +5418,7 @@
         "text",
         "label",
         "icon",
+        "name",
         "class",
         "color",
         "text_color",

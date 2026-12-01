@@ -1,0 +1,163 @@
+// What the Inspector shows, worked out from the compositor's answers: a window's
+// tree as rows to list, a node's props to edit, and the text typed into a field
+// as the value to send. No UI and no bus here, so it's tested on its own.
+
+import { INSPECT_EDITABLE, type InspectNode, type InspectWindow, type NodeKind } from "../../../sdk/src/protocol.ts";
+
+/** One line of the tree: a node, how deep it is, and what it says about it. */
+export interface Row {
+  id: number;
+  depth: number;
+  text: string;
+  /** The inspector has changed some of its props. */
+  edited: boolean;
+  /** It isn't drawn (it's hidden, or inside something hidden). */
+  hidden: boolean;
+}
+
+/** Props that name what a node shows, quoted in its row. */
+const SHOWN = ["text", "label", "title", "placeholder", "name"];
+/** Longest text quoted in a row. */
+const MAX_TEXT = 40;
+
+/** A window's tree, one row a node, parents before children. */
+export function rows(root: InspectNode): Row[] {
+  const out: Row[] = [];
+  const walk = (n: InspectNode, depth: number, parentName: string | undefined) => {
+    out.push({
+      id: n.id,
+      depth,
+      text: describe(n, parentName),
+      edited: Object.keys(n.overridden ?? {}).length > 0,
+      hidden: n.rect == null,
+    });
+    for (const c of n.children ?? []) walk(c, depth + 1, debugName(n) ?? parentName);
+  };
+  walk(root, 0, undefined);
+  return out;
+}
+
+/** The node with app id `id` in `root`'s tree, if it's there. */
+export function find(root: InspectNode, id: number): InspectNode | undefined {
+  if (root.id === id) return root;
+  for (const c of root.children ?? []) {
+    const found = find(c, id);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** The name the SDK gave the node: the app function that made it. */
+function debugName(n: InspectNode): string | undefined {
+  const d = n.props.debug;
+  return typeof d === "string" && d !== "" ? d : undefined;
+}
+
+/**
+ * `threadRow: label #4 "Groceries"`, the way `osctl inspect tree` says it: the
+ * debug name only where it changes from the parent's.
+ */
+export function describe(n: InspectNode, parentName?: string): string {
+  const name = debugName(n);
+  let s = name !== undefined && name !== parentName ? `${name}: ` : "";
+  s += n.system ? `${n.type} sys ${n.id}` : `${n.type} #${n.id}`;
+  const shown = SHOWN.map((k) => n.props[k]).find((v): v is string => typeof v === "string");
+  if (shown !== undefined) {
+    const short = [...shown].slice(0, MAX_TEXT).join("");
+    s += ` "${short}${[...shown].length > MAX_TEXT ? "…" : ""}"`;
+  }
+  return s;
+}
+
+/** `Counter · org.idealos.counter #3`: a window, for the window menu (its number keeps two alike apart). */
+export function windowName(w: InspectWindow): string {
+  return `${w.title} · ${w.owner ?? "system"} #${w.window}`;
+}
+
+/** Props worth offering on each kind of node, beyond those it already has. */
+const OFFERED: Partial<Record<NodeKind, string[]>> = {
+  label: ["text", "size", "color", "weight", "align"],
+  text: ["text", "size", "color"],
+  button: ["label", "icon", "size", "color", "text_color"],
+  checkbox: ["label"],
+  toggle: ["label"],
+  select: ["icon"],
+  menu: ["label", "icon"],
+  icon: ["name", "size", "color"],
+  rect: ["color", "radius", "border_color", "border_width"],
+  vstack: ["padding", "gap", "align", "justify"],
+  hstack: ["padding", "gap", "align", "justify"],
+  toolbar: ["padding", "gap"],
+  grid: ["padding", "gap"],
+  scroll: ["padding", "gap"],
+  dialog: ["padding", "gap"],
+};
+/** Offered on every node. */
+const ALWAYS = ["hidden", "class", "w", "h", "grow"];
+
+/**
+ * The props the Inspector lets you edit on `n`: those it has that may be
+ * changed, and the ones that suit its kind, in INSPECT_EDITABLE's order. A
+ * compositor's own node (a window's frame) has none.
+ */
+export function editable(n: InspectNode): string[] {
+  if (n.system) return [];
+  const want = new Set([...ALWAYS, ...(OFFERED[n.type] ?? [])]);
+  for (const k of Object.keys(n.props)) want.add(k);
+  for (const k of Object.keys(n.overridden ?? {})) want.add(k);
+  // Only an icon node's `name` is an icon; elsewhere it isn't the inspector's.
+  if (n.type !== "icon") want.delete("name");
+  return INSPECT_EDITABLE.filter((k) => want.has(k));
+}
+
+/** Props typed as JSON (numbers, true/false, `[4, 8]`); the rest are text. */
+const JSON_PROPS = new Set([
+  "hidden",
+  "truncate",
+  "border_width",
+  "radius",
+  "size",
+  "gap",
+  "grow",
+  "min_w",
+  "min_h",
+  "max_w",
+  "max_h",
+  "padding",
+  "w",
+  "h",
+]);
+
+/** A prop's value as it's shown in its field: text as it is, the rest as JSON, nothing as "". */
+export function formatValue(v: unknown): string {
+  if (v === undefined || v === null) return "";
+  return typeof v === "string" ? v : JSON.stringify(v);
+}
+
+/**
+ * What typing `text` into prop `key`'s field means: "" removes the prop (null),
+ * numbers and the like are read as JSON (`w` and `h` may also be `fill` or
+ * `50%`), and text props take the text as it is, so a label can say "42".
+ */
+export function parseValue(key: string, text: string): unknown {
+  if (text === "") return null;
+  if (!JSON_PROPS.has(key)) return text;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+/** The windows to offer: all but the Inspector's own (`own`, once it's known). */
+export function others(windows: InspectWindow[], own: number | undefined): InspectWindow[] {
+  return windows.filter((w) => w.window !== own);
+}
+
+/**
+ * The window to show: `current` while it's still open, else the frontmost of
+ * `windows` (frontmost first, as inspect_windows gives them).
+ */
+export function pickWindow(windows: InspectWindow[], current: number | undefined): number | undefined {
+  return windows.some((w) => w.window === current) ? current : windows[0]?.window;
+}

@@ -329,8 +329,9 @@ impl<'a> Describing<'a> {
 /// Whether `props` are fit for `inspect_set`: each one of
 /// [`protocol::scene::INSPECT_EDITABLE`], with a value of the kind the compositor
 /// reads it as (or null, to remove it), and an icon one Lucide has, since an
-/// unknown name would quietly draw nothing.
-pub fn check_edit(props: &Props) -> Result<(), String> {
+/// unknown name would quietly draw nothing. `kind` is the node's: only an
+/// `icon` node's `name` is its icon.
+pub fn check_edit(kind: NodeKind, props: &Props) -> Result<(), String> {
     use protocol::scene::INSPECT_EDITABLE;
     if props.is_empty() {
         return Err("no props to set".into());
@@ -341,6 +342,9 @@ pub fn check_edit(props: &Props) -> Result<(), String> {
                 "{k} can't be changed by the inspector; these can: {}",
                 INSPECT_EDITABLE.join(", ")
             ));
+        }
+        if k == "name" && kind != NodeKind::Icon {
+            return Err("only an icon node's name can be changed (a button's icon is its icon prop)".into());
         }
         if v.is_null() {
             continue;
@@ -362,7 +366,7 @@ pub fn check_edit(props: &Props) -> Result<(), String> {
         if !fits {
             return Err(format!("{k} can't be {v}"));
         }
-        if k == "icon"
+        if matches!(k.as_str(), "icon" | "name")
             && let Some(name) = v.as_str()
             && !name.is_empty()
             && crate::fonts::icon(name).is_none()

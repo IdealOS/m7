@@ -65,6 +65,9 @@ pub mod capability {
     /// Seeing how much the database holds, and listing and taking snapshots:
     /// Settings.
     pub const STORAGE: &str = "storage";
+    /// Seeing what's in every app's windows, and changing how it looks while it
+    /// runs, with the compositor's `inspect_*` methods: the Inspector.
+    pub const INSPECT: &str = "inspect";
     /// `service:NAME`: sending requests to the system service `NAME`. Apps may
     /// always use `db`, `compositor`, `perm` and `secrets`, which check requests
     /// themselves.
@@ -144,6 +147,7 @@ impl Rule {
                     capability::CLIPBOARD,
                     capability::PERMISSIONS,
                     capability::STORAGE,
+                    capability::INSPECT,
                 ];
                 let service = c
                     .capability
@@ -164,6 +168,7 @@ impl Rule {
                 capability::CLIPBOARD => "read what you copy".into(),
                 capability::PERMISSIONS => "change what other apps may do".into(),
                 capability::STORAGE => "see how much is stored, and make backups".into(),
+                capability::INSPECT => "see and change what's in every app's windows".into(),
                 other => match other.strip_prefix(capability::SERVICE_PREFIX) {
                     // A shell is outside every sandbox: say what that means.
                     Some("pty") => "run commands with full access to this device".into(),

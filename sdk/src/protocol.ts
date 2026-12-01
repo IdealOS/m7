@@ -46,7 +46,7 @@ export const GRANTS_TOPIC = "perm.grants";
 export const IMPORT_SERVICE = "import";
 
 /** Props inspect_set may change on an app's node. */
-export const INSPECT_EDITABLE = ["text","label","icon","class","color","text_color","border_color","border_width","radius","size","weight","align","justify","truncate","padding","gap","w","h","grow","min_w","min_h","max_w","max_h","hidden"];
+export const INSPECT_EDITABLE = ["text","label","icon","name","class","color","text_color","border_color","border_width","radius","size","weight","align","justify","truncate","padding","gap","w","h","grow","min_w","min_h","max_w","max_h","hidden"];
 
 /** How often maild asks Gmail what changed, in seconds. */
 export const MAIL_POLL_SECS = 60;
@@ -765,6 +765,12 @@ export type InspectOverlayParams = { flash?: boolean | null; hover?: boolean | n
  * depth; `flash` briefly tints each part of the screen that's redrawn.
  */
 export type InspectOverlayState = { hover: boolean; outlines: boolean; flash: boolean };
+
+/**
+ * The part `inspect_pick` sends when the user clicks a node: its window and
+ * the app's own id for it (1 is the content area).
+ */
+export type InspectPicked = { window: number; node: number };
 
 /** A rectangle on screen, in logical pixels. */
 export type InspectRect = { x: number; y: number; w: number; h: number };
