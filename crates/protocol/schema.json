@@ -1768,6 +1768,11 @@
           "minimum": 0,
           "type": "integer"
         },
+        "overridden": {
+          "additionalProperties": true,
+          "description": "The props `inspect_set` changed, each with the app's own value (null if\nthe app never set it). `props` holds what's shown: the inspector's value.",
+          "type": "object"
+        },
         "props": {
           "additionalProperties": true,
           "description": "Its props as the app set them, plus the compositor's own (`_scroll`,\n`_hover`, ...). Long strings are cut short, and a secret field's text is\nleft out.",
@@ -1872,6 +1877,87 @@
         "y",
         "w",
         "h"
+      ],
+      "type": "object"
+    },
+    "InspectResetParams": {
+      "description": "Params of `inspect_reset`: put back the app's own values of props that\n`inspect_set` changed, on node `node` or, without one, every node of the\nwindow (picked as `inspect_set` picks it); only `props`, if any are named.",
+      "properties": {
+        "app": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "node": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "props": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "InspectResetResult": {
+      "description": "Result of `inspect_reset`: how many props went back to the app's values.",
+      "properties": {
+        "reset": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "reset"
+      ],
+      "type": "object"
+    },
+    "InspectSetParams": {
+      "description": "Params of `inspect_set`: props to show on node `node` (the app's own id; 1 is\nthe content area) of window `window`, or of app `app`'s newest window, or of\nthe frontmost window. Only `INSPECT_EDITABLE` props; null removes one.\n\nThey stay over the app's own values until `inspect_reset`: a new value the\napp sets for one is kept aside for then, so a prop the app keeps current (a\nlabel counting clicks) shows the inspector's value meanwhile. They're gone\nwhen the app makes the node again, or closes the window.",
+      "properties": {
+        "app": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "node": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "props": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "node",
+        "props"
       ],
       "type": "object"
     },
@@ -5305,6 +5391,35 @@
     "IMPORT_SERVICE": {
       "description": "The name importd claims.",
       "value": "import"
+    },
+    "INSPECT_EDITABLE": {
+      "description": "Props inspect_set may change on an app's node.",
+      "value": [
+        "text",
+        "label",
+        "icon",
+        "class",
+        "color",
+        "text_color",
+        "border_color",
+        "border_width",
+        "radius",
+        "size",
+        "weight",
+        "align",
+        "justify",
+        "truncate",
+        "padding",
+        "gap",
+        "w",
+        "h",
+        "grow",
+        "min_w",
+        "min_h",
+        "max_w",
+        "max_h",
+        "hidden"
+      ]
     },
     "MAIL_POLL_SECS": {
       "description": "How often maild asks Gmail what changed, in seconds.",

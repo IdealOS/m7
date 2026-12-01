@@ -316,6 +316,7 @@ impl<'a> Describing<'a> {
             system,
             kind: node.kind,
             props: shown_props(&node.props),
+            overridden: scene.overridden(id).map(shown_props).unwrap_or_default(),
             rect: drawn.map(|r| inspect_rect(r.0)),
             clip: drawn.map(|r| r.1).filter(|c| *c != Rect::INFINITE).map(inspect_rect),
             content,
@@ -323,6 +324,53 @@ impl<'a> Describing<'a> {
             children: Vec::new(),
         })
     }
+}
+
+/// Whether `props` are fit for `inspect_set`: each one of
+/// [`protocol::scene::INSPECT_EDITABLE`], with a value of the kind the compositor
+/// reads it as (or null, to remove it), and an icon one Lucide has, since an
+/// unknown name would quietly draw nothing.
+pub fn check_edit(props: &Props) -> Result<(), String> {
+    use protocol::scene::INSPECT_EDITABLE;
+    if props.is_empty() {
+        return Err("no props to set".into());
+    }
+    for (k, v) in props {
+        if !INSPECT_EDITABLE.contains(&k.as_str()) {
+            return Err(format!(
+                "{k} can't be changed by the inspector; these can: {}",
+                INSPECT_EDITABLE.join(", ")
+            ));
+        }
+        if v.is_null() {
+            continue;
+        }
+        let number = |v: &Value| v.is_number();
+        let fits = match k.as_str() {
+            "hidden" | "truncate" => v.is_boolean(),
+            "border_width" | "radius" | "size" | "gap" | "grow" | "min_w" | "min_h" | "max_w" | "max_h" => {
+                number(v)
+            }
+            // Pixels, or `"50%"` or `"fill"`.
+            "w" | "h" => number(v) || v.is_string(),
+            // One number, or two or four.
+            "padding" => {
+                number(v) || v.as_array().is_some_and(|a| matches!(a.len(), 2 | 4) && a.iter().all(number))
+            }
+            _ => v.is_string(),
+        };
+        if !fits {
+            return Err(format!("{k} can't be {v}"));
+        }
+        if k == "icon"
+            && let Some(name) = v.as_str()
+            && !name.is_empty()
+            && crate::fonts::icon(name).is_none()
+        {
+            return Err(format!("Lucide has no icon {name:?} (see lucide.dev)"));
+        }
+    }
+    Ok(())
 }
 
 /// How many nodes `id` and what's in it make.

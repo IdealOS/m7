@@ -6,15 +6,19 @@
 //! the nodes under a point, outermost first; `overlay` turns the on-screen
 //! overlay's parts on and off (as Ctrl+Alt+I, O and P do on the device); `lint`
 //! looks for layout mistakes (see [`crate::lint`]) in one window or all of them.
-//! Add `--json yes` to `windows`, `tree` or `at` for the compositor's answer as
-//! is, or to `lint` for its findings as JSON.
+//! `set NODE PROP=VALUE...` changes how one of an app's nodes looks while it runs
+//! (`set 12 text=Hello icon=pause`), and `reset [NODE [PROP...]]` puts it back.
+//! Add `--json yes` to `windows`, `tree`, `at` or `set` for the compositor's
+//! answer as is, or to `lint` for its findings as JSON.
 
 use std::io::Write;
 
 use bus_client::Client;
+use protocol::Props;
 use protocol::scene::{
     InspectAtParams, InspectAtResult, InspectNode, InspectOverlayParams, InspectOverlayState, InspectRect,
-    InspectTreeParams, InspectTreeResult, InspectWindow, InspectWindowsResult, SERVICE, method,
+    InspectResetParams, InspectResetResult, InspectSetParams, InspectTreeParams, InspectTreeResult,
+    InspectWindow, InspectWindowsResult, SERVICE, method,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -41,6 +45,13 @@ pub enum Inspect {
         params: InspectTreeParams,
         json: bool,
     },
+    /// Show props on one of an app's nodes, over its own.
+    Set {
+        params: InspectSetParams,
+        json: bool,
+    },
+    /// Put back an app's own props.
+    Reset(InspectResetParams),
 }
 
 /// Props that shape layout, printed with each node.
@@ -52,6 +63,24 @@ const LAYOUT_PROPS: &[&str] = &[
 const TEXT_PROPS: &[&str] = &["text", "label", "title", "placeholder", "name"];
 /// Longest text printed for a node.
 const MAX_TEXT: usize = 40;
+/// Props `set` reads as JSON (`size=20`, `hidden=true`, `padding=[4,8]`); the
+/// rest take what's after `=` as it is, so `text=42` is the text "42".
+const JSON_PROPS: &[&str] = &[
+    "hidden",
+    "truncate",
+    "border_width",
+    "radius",
+    "size",
+    "gap",
+    "grow",
+    "min_w",
+    "min_h",
+    "max_w",
+    "max_h",
+    "padding",
+    "w",
+    "h",
+];
 
 /// `osctl inspect SUB ARGS...`.
 pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Result<Inspect, String> {
@@ -104,8 +133,64 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
             allowed(&[])?;
             overlay_params(positional).map(Inspect::Overlay)
         }
+        "set" => {
+            allowed(&["window", "app", "json"])?;
+            let (window, app) = pick(flag("window"), flag("app"))?;
+            let Some((node, assignments)) = positional.split_first() else {
+                return Err("inspect set takes a node and PROP=VALUE pairs".into());
+            };
+            if assignments.is_empty() {
+                return Err("inspect set takes PROP=VALUE pairs after the node".into());
+            }
+            let props = assignments.iter().map(|a| assignment(a)).collect::<Result<Props, _>>()?;
+            Ok(Inspect::Set {
+                params: InspectSetParams { window, app, node: node_id(node)?, props },
+                json: json()?,
+            })
+        }
+        "reset" => {
+            allowed(&["window", "app"])?;
+            let (window, app) = pick(flag("window"), flag("app"))?;
+            let (node, props) = match positional.split_first() {
+                Some((node, props)) => (Some(node_id(node)?), props.to_vec()),
+                None => (None, Vec::new()),
+            };
+            Ok(Inspect::Reset(InspectResetParams { window, app, node, props }))
+        }
         other => Err(format!("unknown inspect subcommand {other}")),
     }
+}
+
+/// `--window N` or `--app ID`, or neither for the frontmost window.
+fn pick(window: Option<&str>, app: Option<&str>) -> Result<(Option<u64>, Option<String>), String> {
+    let window = window
+        .map(|w| w.parse().map_err(|_| format!("--window must be a window number, not {w}")))
+        .transpose()?;
+    if window.is_some() && app.is_some() {
+        return Err("give --window or --app, not both".into());
+    }
+    Ok((window, app.map(str::to_owned)))
+}
+
+/// A node's number, as `inspect tree` prints it (`#12` or `12`).
+fn node_id(s: &str) -> Result<u64, String> {
+    s.trim_start_matches('#').parse().map_err(|_| format!("not a node number: {s}"))
+}
+
+/// `text=Hello` → ("text", "Hello"); `size=20` → ("size", 20); `icon=null` removes.
+fn assignment(a: &str) -> Result<(String, Value), String> {
+    let Some((k, v)) = a.split_once('=').filter(|(k, _)| !k.is_empty()) else {
+        return Err(format!("expected PROP=VALUE, not {a}"));
+    };
+    let value = if v == "null" {
+        Value::Null
+    } else if JSON_PROPS.contains(&k) {
+        // `w=fill` and `w=50%` aren't JSON; they stay text.
+        serde_json::from_str(v).unwrap_or_else(|_| Value::String(v.to_owned()))
+    } else {
+        Value::String(v.to_owned())
+    };
+    Ok((k.to_owned(), value))
 }
 
 /// `off`, or pairs of a part (`hover`, `outlines`, `flash`) and `on` or `off`.
@@ -181,6 +266,25 @@ pub async fn run(bus: &Client, what: Inspect, out: &mut impl Write) -> Result<()
                 .map_err(w)?;
         }
         Inspect::Lint { params, json } => return lint(bus, params, json, out).await,
+        Inspect::Set { params, json } => {
+            let v = call(bus, method::INSPECT_SET, serde_json::to_value(params).expect("serializes")).await?;
+            if json {
+                return writeln!(out, "{}", pretty(&v)).map_err(w);
+            }
+            let node: InspectNode = decode(v)?;
+            writeln!(out, "{}", node_line(&node, None)).map_err(w)?;
+        }
+        Inspect::Reset(params) => {
+            let v =
+                call(bus, method::INSPECT_RESET, serde_json::to_value(params).expect("serializes")).await?;
+            let r: InspectResetResult = decode(v)?;
+            match r.reset {
+                0 => writeln!(out, "nothing to reset"),
+                1 => writeln!(out, "reset 1 prop"),
+                n => writeln!(out, "reset {n} props"),
+            }
+            .map_err(w)?;
+        }
     }
     Ok(())
 }
@@ -351,7 +455,30 @@ pub fn node_line(n: &InspectNode, parent_name: Option<&str>) -> String {
     if !layout.is_empty() {
         line.push_str(&format!("  {}", layout.join(" ")));
     }
+    if !n.overridden.is_empty() {
+        let edits: Vec<String> = n
+            .overridden
+            .iter()
+            .map(|(k, own)| {
+                let now = n.props.get(k).map_or("none".to_owned(), short_value);
+                let was = if own.is_null() { "none".to_owned() } else { short_value(own) };
+                format!("{k}={now} (was {was})")
+            })
+            .collect();
+        line.push_str(&format!("  edited: {}", edits.join(", ")));
+    }
     line
+}
+
+/// A prop's value for `edited:`, strings quoted and cut short.
+fn short_value(v: &Value) -> String {
+    match v {
+        Value::String(s) if s.chars().count() > MAX_TEXT => {
+            format!("{:?}", format!("{}…", s.chars().take(MAX_TEXT).collect::<String>()))
+        }
+        Value::String(s) => format!("{s:?}"),
+        other => other.to_string(),
+    }
 }
 
 /// A prop's value, short: strings without quotes, the rest as JSON.
@@ -425,6 +552,74 @@ mod tests {
         );
         assert!(parse("at", &args("10"), &[]).is_err());
         assert!(parse("windows", &[], &flags(&[("app", "x")])).is_err());
+    }
+
+    #[test]
+    fn set_takes_a_node_and_props_reading_numbers_only_where_props_are_numbers() {
+        let flags = vec![("app".to_owned(), "org.idealos.music".to_owned())];
+        let Inspect::Set { params, json } = parse(
+            "set",
+            &args("#12 text=42 icon=pause size=20 hidden=true w=fill padding=[4,8] label=null"),
+            &flags,
+        )
+        .unwrap() else {
+            panic!()
+        };
+        assert!(!json);
+        assert_eq!(
+            (params.window, params.app.as_deref(), params.node),
+            (None, Some("org.idealos.music"), 12)
+        );
+        assert_eq!(
+            Value::Object(params.props),
+            json!({"text": "42", "icon": "pause", "size": 20, "hidden": true, "w": "fill",
+                   "padding": [4, 8], "label": null})
+        );
+        // Text keeps its spaces and equals signs when quoted as one argument.
+        let Inspect::Set { params, .. } = parse("set", &["3".into(), "text=a = b".into()], &[]).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(params.props["text"], "a = b");
+        assert!(parse("set", &args("3"), &[]).is_err(), "nothing to set");
+        assert!(parse("set", &[], &[]).is_err());
+        assert!(parse("set", &args("three text=x"), &[]).is_err());
+        assert!(parse("set", &args("3 text"), &[]).is_err());
+        assert!(parse("set", &args("3 =x"), &[]).is_err());
+    }
+
+    #[test]
+    fn reset_takes_a_node_and_props_or_nothing_for_the_whole_window() {
+        assert_eq!(
+            parse("reset", &[], &[]).unwrap(),
+            Inspect::Reset(InspectResetParams { window: None, app: None, node: None, props: vec![] })
+        );
+        let flags = vec![("window".to_owned(), "4".to_owned())];
+        assert_eq!(
+            parse("reset", &args("12 text icon"), &flags).unwrap(),
+            Inspect::Reset(InspectResetParams {
+                window: Some(4),
+                app: None,
+                node: Some(12),
+                props: vec!["text".into(), "icon".into()]
+            })
+        );
+        assert!(parse("reset", &[], &[("json".into(), "yes".into())]).is_err());
+    }
+
+    #[test]
+    fn an_edited_node_says_what_it_shows_now_and_what_the_app_had() {
+        let node: InspectNode = serde_json::from_value(json!({
+            "id": 3, "type": "button", "props": {"label": "Store", "icon": "save"},
+            "overridden": {"label": "Save", "icon": null},
+            "rect": {"x": 0, "y": 0, "w": 80, "h": 32},
+            "style": {"color": "#000000ff", "font_family": ["Inter"], "font_size": 14, "font_weight": 400}
+        }))
+        .unwrap();
+        assert_eq!(
+            node_line(&node, None),
+            r#"button #3 "Store"  0,0 80×32  edited: icon="save" (was none), label="Store" (was "Save")"#
+        );
     }
 
     #[test]

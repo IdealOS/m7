@@ -45,6 +45,9 @@ export const GRANTS_TOPIC = "perm.grants";
 /** The name importd claims. */
 export const IMPORT_SERVICE = "import";
 
+/** Props inspect_set may change on an app's node. */
+export const INSPECT_EDITABLE = ["text","label","icon","class","color","text_color","border_color","border_width","radius","size","weight","align","justify","truncate","padding","gap","w","h","grow","min_w","min_h","max_w","max_h","hidden"];
+
 /** How often maild asks Gmail what changed, in seconds. */
 export const MAIL_POLL_SECS = 60;
 
@@ -736,6 +739,11 @@ export type InspectNode = {
    */
   content?: InspectSize | null;
   /**
+   * The props `inspect_set` changed, each with the app's own value (null if
+   * the app never set it). `props` holds what's shown: the inspector's value.
+   */
+  overridden?: Record<string, unknown>;
+  /**
    * Where it's drawn on screen; none if it isn't (it's hidden, or inside
    * something hidden).
    */
@@ -760,6 +768,28 @@ export type InspectOverlayState = { hover: boolean; outlines: boolean; flash: bo
 
 /** A rectangle on screen, in logical pixels. */
 export type InspectRect = { x: number; y: number; w: number; h: number };
+
+/**
+ * Params of `inspect_reset`: put back the app's own values of props that
+ * `inspect_set` changed, on node `node` or, without one, every node of the
+ * window (picked as `inspect_set` picks it); only `props`, if any are named.
+ */
+export type InspectResetParams = { app?: string | null; node?: number | null; props?: string[]; window?: number | null };
+
+/** Result of `inspect_reset`: how many props went back to the app's values. */
+export type InspectResetResult = { reset: number };
+
+/**
+ * Params of `inspect_set`: props to show on node `node` (the app's own id; 1 is
+ * the content area) of window `window`, or of app `app`'s newest window, or of
+ * the frontmost window. Only `INSPECT_EDITABLE` props; null removes one.
+ *
+ * They stay over the app's own values until `inspect_reset`: a new value the
+ * app sets for one is kept aside for then, so a prop the app keeps current (a
+ * label counting clicks) shows the inspector's value meanwhile. They're gone
+ * when the app makes the node again, or closes the window.
+ */
+export type InspectSetParams = { node: number; props: Record<string, unknown>; app?: string | null; window?: number | null };
 
 /** A size, in logical pixels. */
 export type InspectSize = { w: number; h: number };

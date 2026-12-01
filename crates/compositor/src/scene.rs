@@ -54,6 +54,9 @@ pub struct Scene {
     /// How long the next style change fades for.
     fade: Cell<std::time::Duration>,
     anim: RefCell<Animator>,
+    /// Props the layout inspector set on nodes, by node: each with the node's own
+    /// value (null if it had none), kept here while the inspector's is shown.
+    shadowed: HashMap<NodeId, Props>,
 }
 
 /// The style sheets in force, and the styles computed from them.
@@ -380,6 +383,7 @@ impl Scene {
             shown_styles: RefCell::new(None),
             fade: Cell::new(anim::STATE_FADE),
             anim: RefCell::new(Animator::default()),
+            shadowed: HashMap::new(),
         }
     }
 
@@ -779,7 +783,87 @@ impl Scene {
 
     /// Apply one op. Invalid ops (unknown ids, cycles) are logged and ignored:
     /// a buggy app must never be able to crash the compositor.
-    pub fn apply(&mut self, op: SceneOp) {
+    ///
+    /// Props the layout inspector set stay: a new value for one is kept aside,
+    /// for when the inspector's is reset (see [`Scene::override_props`]).
+    pub fn apply(&mut self, mut op: SceneOp) {
+        if let SceneOp::Set { id, props } = &mut op
+            && let Some(held) = self.shadowed.get_mut(id)
+        {
+            props.retain(|k, v| match held.get_mut(k) {
+                Some(own) => {
+                    *own = std::mem::take(v);
+                    false
+                }
+                None => true,
+            });
+            if props.is_empty() {
+                return;
+            }
+        }
+        self.apply_op(op);
+    }
+
+    // --- The layout inspector's overrides ------------------------------------------
+
+    /// Show `props` on node `id` over its own, for the layout inspector, until
+    /// [`Scene::reset_overrides`]. Returns false if there's no such node.
+    pub fn override_props(&mut self, id: NodeId, props: Props) -> bool {
+        let Some(node) = self.nodes.get(&id) else { return false };
+        let held = self.shadowed.entry(id).or_default();
+        for k in props.keys() {
+            if !held.contains_key(k) {
+                held.insert(k.clone(), node.props.get(k).cloned().unwrap_or(Value::Null));
+            }
+        }
+        self.set_or_remove(id, props);
+        true
+    }
+
+    /// Put back node `id`'s own values of the props in `keys` the inspector set,
+    /// or of all of them if `keys` is empty. Returns how many went back.
+    pub fn reset_overrides(&mut self, id: NodeId, keys: &[String]) -> usize {
+        let Some(held) = self.shadowed.get_mut(&id) else { return 0 };
+        let back: Props = if keys.is_empty() {
+            std::mem::take(held)
+        } else {
+            keys.iter().filter_map(|k| held.remove_entry(k)).collect()
+        };
+        if held.is_empty() {
+            self.shadowed.remove(&id);
+        }
+        let n = back.len();
+        if n > 0 {
+            self.set_or_remove(id, back);
+        }
+        n
+    }
+
+    /// Set `props` on node `id`, removing those that are null (none of its own).
+    fn set_or_remove(&mut self, id: NodeId, props: Props) {
+        let (gone, set): (Props, Props) = props.into_iter().partition(|(_, v)| v.is_null());
+        if !gone.is_empty()
+            && let Some(node) = self.nodes.get_mut(&id)
+        {
+            for k in gone.keys() {
+                node.props.remove(k);
+            }
+            self.layout_dirty = true;
+        }
+        self.apply_op(SceneOp::Set { id, props: set });
+    }
+
+    /// The props the inspector set on node `id`, each with the node's own value.
+    pub fn overridden(&self, id: NodeId) -> Option<&Props> {
+        self.shadowed.get(&id)
+    }
+
+    /// The nodes the inspector has set props on.
+    pub fn overridden_nodes(&self) -> Vec<NodeId> {
+        self.shadowed.keys().copied().collect()
+    }
+
+    fn apply_op(&mut self, op: SceneOp) {
         self.dirty = true;
         // Transitions start from the old values, so find them before the change.
         let starts = match &op {
@@ -872,6 +956,7 @@ impl Scene {
         }
         let Some(node) = self.nodes.remove(&id) else { return };
         self.styles.apps.remove(&id);
+        self.shadowed.remove(&id);
         self.anim.get_mut().forget(id);
         if let Some(parent) = node.parent
             && let Some(p) = self.nodes.get_mut(&parent)

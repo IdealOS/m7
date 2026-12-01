@@ -131,6 +131,9 @@ fn document() -> Value {
     g.subschema_for::<protocol::scene::InspectAtResult>();
     g.subschema_for::<protocol::scene::InspectOverlayParams>();
     g.subschema_for::<protocol::scene::InspectOverlayState>();
+    g.subschema_for::<protocol::scene::InspectSetParams>();
+    g.subschema_for::<protocol::scene::InspectResetParams>();
+    g.subschema_for::<protocol::scene::InspectResetResult>();
     g.subschema_for::<db::TypesResult>();
     g.subschema_for::<db::StatsResult>();
     g.subschema_for::<db::UsageParams>();
@@ -167,6 +170,7 @@ fn document() -> Value {
         "WINDOW_CONTENT": constant(protocol::scene::CONTENT.into(), "The node id of a window's content area in that window's commits."),
         "MAX_WINDOW_NODES": constant(protocol::scene::MAX_WINDOW_NODES.into(), "Most nodes one window may hold."),
         "MAX_INSPECT_NODES": constant(protocol::scene::MAX_INSPECT_NODES.into(), "Most nodes inspect_tree describes; past it, it says how many it left out."),
+        "INSPECT_EDITABLE": constant(json!(protocol::scene::INSPECT_EDITABLE), "Props inspect_set may change on an app's node."),
         "SESSION_SERVICE": constant(protocol::session::SERVICE.into(), "The name session claims."),
         "PERM_SERVICE": constant(perm::SERVICE.into(), "The name permd claims."),
         "GRANTS_TOPIC": constant(perm::GRANTS_TOPIC.into(), "Where permd publishes every grant whenever they change."),
