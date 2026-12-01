@@ -23,13 +23,14 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use protocol::scene::{
-    InspectNode, InspectOverlayParams, InspectOverlayState, InspectRect, InspectStyle, InspectWindow,
-    MAX_INSPECT_NODES,
+    InspectNode, InspectOverlayParams, InspectOverlayState, InspectRect, InspectSize, InspectStyle,
+    InspectWindow, MAX_INSPECT_NODES,
 };
 use protocol::{NodeId, NodeKind, Props};
 use serde_json::{Value, json};
 
 use crate::apps::Apps;
+use crate::layout::Layout;
 use crate::scene::{DrawList, Layer, Node, QuadItem, ROOT, Rect, Rgba, Scene};
 use crate::style::{Font, Style};
 
@@ -255,67 +256,78 @@ pub fn windows(scene: &Scene, apps: &Apps, active: Option<NodeId>) -> Vec<Inspec
 
 /// Window `window`'s content area and everything in it, at most
 /// [`MAX_INSPECT_NODES`] nodes; the second number is how many more there were.
-pub fn tree(scene: &Scene, apps: &Apps, window: u64) -> Option<(InspectNode, u64)> {
+pub fn tree(scene: &Scene, apps: &Apps, layout: &mut Layout, window: u64) -> Option<(InspectNode, u64)> {
     let content = apps.content_of(window)?;
-    let rects = scene.screen_rects();
-    let styles = scene.styles();
+    let mut at = Describing::new(scene, apps, layout);
     let mut budget = MAX_INSPECT_NODES;
     let mut omitted = 0;
-    let root = describe_deep(scene, apps, content, &rects, &styles, &mut budget, &mut omitted)?;
+    let root = at.deep(content, &mut budget, &mut omitted)?;
     Some((root, omitted))
 }
 
 /// `ids`, each described without its children.
-pub fn describe_all(scene: &Scene, apps: &Apps, ids: &[NodeId]) -> Vec<InspectNode> {
-    let rects = scene.screen_rects();
-    let styles = scene.styles();
-    ids.iter().filter_map(|&id| describe(scene, apps, id, &rects, &styles)).collect()
+pub fn describe_all(scene: &Scene, apps: &Apps, layout: &mut Layout, ids: &[NodeId]) -> Vec<InspectNode> {
+    let mut at = Describing::new(scene, apps, layout);
+    ids.iter().filter_map(|&id| at.one(id)).collect()
+}
+
+/// What describing nodes needs: where everything's drawn, its style, and the
+/// layout's fonts, to measure text.
+struct Describing<'a> {
+    scene: &'a Scene,
+    apps: &'a Apps,
+    layout: &'a mut Layout,
+    rects: Rects,
+    styles: std::sync::Arc<HashMap<NodeId, Style>>,
 }
 
 type Rects = HashMap<NodeId, (Rect, Rect)>;
-type Styles = HashMap<NodeId, Style>;
 
-fn describe_deep(
-    scene: &Scene,
-    apps: &Apps,
-    id: NodeId,
-    rects: &Rects,
-    styles: &Styles,
-    budget: &mut usize,
-    omitted: &mut u64,
-) -> Option<InspectNode> {
-    *budget = budget.checked_sub(1)?;
-    let mut node = describe(scene, apps, id, rects, styles)?;
-    for &child in &scene.node(id)?.children {
-        match describe_deep(scene, apps, child, rects, styles, budget, omitted) {
-            Some(c) => node.children.push(c),
-            None => *omitted += count(scene, child),
-        }
+impl<'a> Describing<'a> {
+    fn new(scene: &'a Scene, apps: &'a Apps, layout: &'a mut Layout) -> Self {
+        Describing { scene, apps, layout, rects: scene.screen_rects(), styles: scene.styles() }
     }
-    Some(node)
+
+    fn deep(&mut self, id: NodeId, budget: &mut usize, omitted: &mut u64) -> Option<InspectNode> {
+        *budget = budget.checked_sub(1)?;
+        let mut node = self.one(id)?;
+        for &child in &self.scene.node(id)?.children {
+            match self.deep(child, budget, omitted) {
+                Some(c) => node.children.push(c),
+                None => *omitted += count(self.scene, child),
+            }
+        }
+        Some(node)
+    }
+
+    /// One node, without its children.
+    fn one(&mut self, id: NodeId) -> Option<InspectNode> {
+        let (scene, apps) = (self.scene, self.apps);
+        let node = scene.node(id)?;
+        let (own, system) = own_id(scene, apps, id);
+        let drawn = self.rects.get(&id).copied();
+        let style = self.styles.get(&id).unwrap_or(&self.styles[&ROOT]);
+        let style = inspect_style(style, &node.props);
+        let content = drawn
+            .and_then(|(rect, _)| self.layout.content_size(scene, id, rect.w))
+            .map(|(w, h)| InspectSize { w, h });
+        Some(InspectNode {
+            id: own,
+            system,
+            kind: node.kind,
+            props: shown_props(&node.props),
+            rect: drawn.map(|r| inspect_rect(r.0)),
+            clip: drawn.map(|r| r.1).filter(|c| *c != Rect::INFINITE).map(inspect_rect),
+            content,
+            style,
+            children: Vec::new(),
+        })
+    }
 }
 
 /// How many nodes `id` and what's in it make.
 fn count(scene: &Scene, id: NodeId) -> u64 {
     1 + scene.node(id).map_or(0, |n| n.children.iter().map(|&c| count(scene, c)).sum())
-}
-
-/// One node, without its children.
-fn describe(scene: &Scene, apps: &Apps, id: NodeId, rects: &Rects, styles: &Styles) -> Option<InspectNode> {
-    let node = scene.node(id)?;
-    let (own, system) = own_id(scene, apps, id);
-    let drawn = rects.get(&id);
-    let style = styles.get(&id).unwrap_or(&styles[&ROOT]);
-    Some(InspectNode {
-        id: own,
-        system,
-        kind: node.kind,
-        props: shown_props(&node.props),
-        rect: drawn.map(|r| inspect_rect(r.0)),
-        clip: drawn.map(|r| r.1).filter(|c| *c != Rect::INFINITE).map(inspect_rect),
-        style: inspect_style(style, &node.props),
-        children: Vec::new(),
-    })
 }
 
 /// The id an app knows node `id` by (1 for a window's content area), or the scene

@@ -4,8 +4,10 @@
 //! `windows` lists the app windows; `tree` prints a window's nodes, each with
 //! where layout put it on screen and the props that shaped it; `at X Y` prints
 //! the nodes under a point, outermost first; `overlay` turns the on-screen
-//! overlay's parts on and off (as Ctrl+Alt+I, O and P do on the device). Add
-//! `--json yes` to `windows`, `tree` or `at` for the compositor's answer as is.
+//! overlay's parts on and off (as Ctrl+Alt+I, O and P do on the device); `lint`
+//! looks for layout mistakes (see [`crate::lint`]) in one window or all of them.
+//! Add `--json yes` to `windows`, `tree` or `at` for the compositor's answer as
+//! is, or to `lint` for its findings as JSON.
 
 use std::io::Write;
 
@@ -34,6 +36,11 @@ pub enum Inspect {
     },
     /// Change the overlay (nothing, to print what's on).
     Overlay(InspectOverlayParams),
+    /// Look for layout mistakes in one window, or every window if none is picked.
+    Lint {
+        params: InspectTreeParams,
+        json: bool,
+    },
 }
 
 /// Props that shape layout, printed with each node.
@@ -66,12 +73,12 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
             }
             Ok(Inspect::Windows { json: json()? })
         }
-        "tree" => {
+        "tree" | "lint" => {
             allowed(&["window", "app", "json"])?;
             if !positional.is_empty() {
-                return Err(
-                    "inspect tree takes no arguments; pick a window with --window N or --app ID".into()
-                );
+                return Err(format!(
+                    "inspect {sub} takes no arguments; pick a window with --window N or --app ID"
+                ));
             }
             let window = flag("window")
                 .map(|w| w.parse().map_err(|_| format!("--window must be a window number, not {w}")))
@@ -80,7 +87,12 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
             if window.is_some() && app.is_some() {
                 return Err("give --window or --app, not both".into());
             }
-            Ok(Inspect::Tree { params: InspectTreeParams { window, app }, json: json()? })
+            let params = InspectTreeParams { window, app };
+            Ok(if sub == "tree" {
+                Inspect::Tree { params, json: json()? }
+            } else {
+                Inspect::Lint { params, json: json()? }
+            })
         }
         "at" => {
             allowed(&["json"])?;
@@ -168,8 +180,51 @@ pub async fn run(bus: &Client, what: Inspect, out: &mut impl Write) -> Result<()
             writeln!(out, "hover {}, outlines {}, flash {}", on(s.hover), on(s.outlines), on(s.flash))
                 .map_err(w)?;
         }
+        Inspect::Lint { params, json } => return lint(bus, params, json, out).await,
     }
     Ok(())
+}
+
+/// Lint the window `params` picks, or every window if it picks none. Fails, after
+/// printing them, if there were warnings, so a script can tell.
+async fn lint(
+    bus: &Client,
+    params: InspectTreeParams,
+    json: bool,
+    out: &mut impl Write,
+) -> Result<(), String> {
+    let w = |e: std::io::Error| e.to_string();
+    let picks: Vec<InspectTreeParams> = if params.window.is_none() && params.app.is_none() {
+        let r: InspectWindowsResult = decode(call(bus, method::INSPECT_WINDOWS, Value::Null).await?)?;
+        r.windows.iter().map(|win| InspectTreeParams { window: Some(win.window), app: None }).collect()
+    } else {
+        vec![params]
+    };
+    let mut warnings = 0;
+    let mut all = Vec::new();
+    for p in picks {
+        let tree: InspectTreeResult =
+            decode(call(bus, method::INSPECT_TREE, serde_json::to_value(p).expect("serializes")).await?)?;
+        let findings = crate::lint::lint(&tree);
+        warnings += findings.iter().filter(|f| f.level == crate::lint::Level::Warning).count();
+        if json {
+            all.push(serde_json::json!({ "window": tree.window, "findings": findings }));
+            continue;
+        }
+        writeln!(out, "{}", window_line(&tree.window)).map_err(w)?;
+        if findings.is_empty() {
+            writeln!(out, "  no problems found").map_err(w)?;
+        }
+        write!(out, "{}", crate::lint::format(&findings)).map_err(w)?;
+    }
+    if json {
+        writeln!(out, "{}", pretty(&Value::Array(all))).map_err(w)?;
+    }
+    match warnings {
+        0 => Ok(()),
+        1 => Err("1 layout warning".into()),
+        n => Err(format!("{n} layout warnings")),
+    }
 }
 
 async fn call(bus: &Client, method: &str, params: Value) -> Result<Value, String> {
@@ -238,22 +293,40 @@ fn debug_name(n: &InspectNode) -> Option<&str> {
     n.props.get("debug").and_then(Value::as_str)
 }
 
+/// `noteRow: label #4 "Groceries"`: a node on its own, for a message about it.
+pub fn node_ref(n: &InspectNode) -> String {
+    let mut s = kind_and_id(n, None);
+    s.push_str(&shown_text(n));
+    s
+}
+
+/// `button #4`, after the node's debug name unless it's `parent_name`.
+fn kind_and_id(n: &InspectNode, parent_name: Option<&str>) -> String {
+    let kind =
+        serde_json::to_value(n.kind).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default();
+    let id = if n.system { format!("sys {}", n.id) } else { format!("#{}", n.id) };
+    match debug_name(n) {
+        Some(name) if Some(name) != parent_name => format!("{name}: {kind} {id}"),
+        _ => format!("{kind} {id}"),
+    }
+}
+
+/// ` "Play"`: what the node shows, quoted and cut short, or nothing.
+fn shown_text(n: &InspectNode) -> String {
+    let Some(text) = TEXT_PROPS.iter().find_map(|k| n.props.get(*k).and_then(Value::as_str)) else {
+        return String::new();
+    };
+    let short: String = text.chars().take(MAX_TEXT).collect();
+    let more = if text.chars().count() > MAX_TEXT { "…" } else { "" };
+    format!(" {:?}", format!("{short}{more}"))
+}
+
 /// `button #4 "Play"  8,6 72×32  .primary  grow=1`, and whether it's drawn. A node
 /// whose debug name differs from its parent's starts with it (`threadRow: hstack #9`),
 /// so each name marks where the nodes an app function made begin.
 pub fn node_line(n: &InspectNode, parent_name: Option<&str>) -> String {
-    let kind =
-        serde_json::to_value(n.kind).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default();
-    let id = if n.system { format!("sys {}", n.id) } else { format!("#{}", n.id) };
-    let mut line = match debug_name(n) {
-        Some(name) if Some(name) != parent_name => format!("{name}: {kind} {id}"),
-        _ => format!("{kind} {id}"),
-    };
-    if let Some(text) = TEXT_PROPS.iter().find_map(|k| n.props.get(*k).and_then(Value::as_str)) {
-        let short: String = text.chars().take(MAX_TEXT).collect();
-        let more = if text.chars().count() > MAX_TEXT { "…" } else { "" };
-        line.push_str(&format!(" {:?}", format!("{short}{more}")));
-    }
+    let mut line = kind_and_id(n, parent_name);
+    line.push_str(&shown_text(n));
     match &n.rect {
         Some(r) => line.push_str(&format!("  {}", rect(r))),
         None => line.push_str("  (not drawn)"),
@@ -335,6 +408,16 @@ mod tests {
             }
         );
         assert!(parse("tree", &[], &flags(&[("window", "3"), ("app", "x.y")])).is_err());
+        // lint takes the same picks; none means every window.
+        assert_eq!(
+            parse("lint", &[], &[]).unwrap(),
+            Inspect::Lint { params: InspectTreeParams { window: None, app: None }, json: false }
+        );
+        assert_eq!(
+            parse("lint", &[], &flags(&[("window", "2"), ("json", "yes")])).unwrap(),
+            Inspect::Lint { params: InspectTreeParams { window: Some(2), app: None }, json: true }
+        );
+        assert!(parse("lint", &args("2"), &[]).is_err());
         assert!(parse("tree", &[], &flags(&[("window", "three")])).is_err());
         assert_eq!(
             parse("at", &args("10 20.5"), &[]).unwrap(),

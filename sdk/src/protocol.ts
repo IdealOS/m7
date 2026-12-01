@@ -729,6 +729,13 @@ export type InspectNode = {
   /** What it's clipped to (a scroll view or split pane around it), if anything. */
   clip?: InspectRect | null;
   /**
+   * For a drawn node with text (a label, button, checkbox, toggle, select or
+   * menu), the size its text needs at the width it was drawn: a label's text
+   * wrapped there (on one line if it truncates), a control's size with nothing
+   * limiting it. Bigger than `rect`, the text doesn't fit.
+   */
+  content?: InspectSize | null;
+  /**
    * Where it's drawn on screen; none if it isn't (it's hidden, or inside
    * something hidden).
    */
@@ -754,6 +761,9 @@ export type InspectOverlayState = { hover: boolean; outlines: boolean; flash: bo
 /** A rectangle on screen, in logical pixels. */
 export type InspectRect = { x: number; y: number; w: number; h: number };
 
+/** A size, in logical pixels. */
+export type InspectSize = { w: number; h: number };
+
 /** A node's computed style: the colours and font it's drawn with. */
 export type InspectStyle = {
   /** Colours as `#rrggbbaa`. */
@@ -777,7 +787,18 @@ export type InspectTreeParams = { app?: string | null; window?: number | null };
  * more than `MAX_INSPECT_NODES` nodes stops there; `omitted` says how many
  * more there were.
  */
-export type InspectTreeResult = { window: InspectWindow; root: InspectNode; omitted?: number };
+export type InspectTreeResult = {
+  window: InspectWindow;
+  root: InspectNode;
+  /**
+   * Whether the content uses more height when the window is taller: it's laid
+   * out again 100 pixels taller, and this says whether anything inside the top
+   * node grew or moved. False means the extra height would be empty space.
+   * None for a window with nothing in it.
+   */
+  follows_height?: boolean | null;
+  omitted?: number;
+};
 
 /** An app window, as the inspector lists it. */
 export type InspectWindow = {
