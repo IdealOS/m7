@@ -184,7 +184,7 @@ async fn live_queries_over_the_bus() {
     let first = doc(call(&c, "create", json!({"type": "Task", "data": {"n": 5}})).await.unwrap());
     let query = json!({"type": "Task", "where": {"done": {"$ne": true}}, "orderBy": [["n", "asc"]]});
     let mut live = c.request_stream(SERVICE, "watch", query.clone()).await.unwrap();
-    let WatchEvent::Initial { docs } = next_part(&mut live).await else { panic!("not the initial part") };
+    let WatchEvent::Initial { docs, .. } = next_part(&mut live).await else { panic!("not the initial part") };
     let mut list = docs;
     assert_eq!(list, std::slice::from_ref(&first));
 
@@ -198,7 +198,7 @@ async fn live_queries_over_the_bus() {
     call(&writer, "create", json!({"type": "Note", "data": {}})).await.unwrap();
     let mut parts = 0;
     while list.len() != 20 || list.iter().any(|d| d.id == first.id) {
-        let WatchEvent::Diff { added, changed, removed, order } = next_part(&mut live).await else {
+        let WatchEvent::Diff { added, changed, removed, order, .. } = next_part(&mut live).await else {
             panic!()
         };
         parts += 1;
@@ -241,7 +241,7 @@ async fn snapshots_restore_over_the_bus_and_live_queries_follow() {
         serde_json::from_value(call(&c, "snapshot", Value::Null).await.unwrap()).unwrap();
     call(&c, "update", json!({"id": d.id, "patch": {"v": 2}})).await.unwrap();
     let mut live = c.request_stream(SERVICE, "watch", json!({"type": "Note"})).await.unwrap();
-    let WatchEvent::Initial { docs } = next_part(&mut live).await else { panic!() };
+    let WatchEvent::Initial { docs, .. } = next_part(&mut live).await else { panic!() };
     assert_eq!(docs[0].data["v"], 2);
 
     let list: SnapshotsResult =

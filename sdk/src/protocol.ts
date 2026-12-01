@@ -1612,7 +1612,12 @@ export type VolumeParams = {
  */
 export type WatchEvent =
   /** The first part: every matching document, in order. */
-  | { kind: "initial"; docs: Doc[] }
+  | {
+    kind: "initial";
+    docs: Doc[];
+    /** The newest change set the result reflects (see `Diff`). */
+    as_of?: number | null;
+  }
   /** What changed since the previous part. */
   | {
     kind: "diff";
@@ -1625,6 +1630,13 @@ export type WatchEvent =
      * or pushed past the limit).
      */
     removed: string[];
+    /**
+     * The newest change set the result reflects: it includes every change
+     * up to this one. A writer that got a newer change set back from a
+     * write knows this part was made before its write took effect, since
+     * parts and answers to writes can arrive in either order.
+     */
+    as_of?: number | null;
     /**
      * Every id in the result, in order. Present whenever the order isn't
      * just the previous one with the removed ids taken out (so whenever

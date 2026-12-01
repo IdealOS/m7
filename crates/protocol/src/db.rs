@@ -184,9 +184,20 @@ pub struct DocsResult {
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum WatchEvent {
     /// The first part: every matching document, in order.
-    Initial { docs: Vec<Doc> },
+    Initial {
+        docs: Vec<Doc>,
+        /// The newest change set the result reflects (see `Diff`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        as_of: Option<i64>,
+    },
     /// What changed since the previous part.
     Diff {
+        /// The newest change set the result reflects: it includes every change
+        /// up to this one. A writer that got a newer change set back from a
+        /// write knows this part was made before its write took effect, since
+        /// parts and answers to writes can arrive in either order.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        as_of: Option<i64>,
         /// Documents that are now in the result and weren't before.
         added: Vec<Doc>,
         /// Documents still in the result whose contents changed.

@@ -708,8 +708,8 @@ fn random_undos_follow_the_rule() {
 /// [`WatchEvent`]'s docs say to.
 fn apply(list: &mut Vec<Doc>, event: WatchEvent) {
     match event {
-        WatchEvent::Initial { docs } => *list = docs,
-        WatchEvent::Diff { added, changed, removed, order } => {
+        WatchEvent::Initial { docs, .. } => *list = docs,
+        WatchEvent::Diff { added, changed, removed, order, .. } => {
             assert!(
                 !(added.is_empty() && changed.is_empty() && removed.is_empty() && order.is_none()),
                 "an empty diff was sent"
@@ -760,7 +760,7 @@ fn live_queries_report_what_changed() {
     // Changed in place: no order.
     s.update(&a.id, &obj(json!({"title": "x"})), "t").unwrap();
     let parts = w.refresh(&s).unwrap();
-    let [(7, Ok(WatchEvent::Diff { changed, order: None, added, removed }))] = &parts[..] else {
+    let [(7, Ok(WatchEvent::Diff { changed, order: None, added, removed, .. }))] = &parts[..] else {
         panic!("{parts:?}")
     };
     assert!(added.is_empty() && removed.is_empty());
@@ -805,7 +805,7 @@ fn a_live_query_can_follow_one_document() {
     let mut w = Watches::new(&s).unwrap();
     let a = s.create("Note", &obj(json!({"text": "one"})), "t").unwrap();
     let b = s.create("Note", &obj(json!({"text": "two"})), "t").unwrap();
-    let WatchEvent::Initial { docs } = w.add(&s, 1, query("Note", json!({"$id": a.id}))).unwrap() else {
+    let WatchEvent::Initial { docs, .. } = w.add(&s, 1, query("Note", json!({"$id": a.id}))).unwrap() else {
         panic!()
     };
     assert_eq!(ids(&docs), [a.id.as_str()]);
@@ -815,6 +815,27 @@ fn a_live_query_can_follow_one_document() {
     let parts = w.refresh(&s).unwrap();
     let [(1, Ok(WatchEvent::Diff { changed, .. }))] = &parts[..] else { panic!("{parts:?}") };
     assert_eq!(changed[0].data["text"], "uno");
+}
+
+/// Each part says the newest change set it reflects, so a writer can tell a
+/// part made before its write from one made after.
+#[test]
+fn live_query_parts_say_what_change_set_they_are_as_of() {
+    let mut s = Store::open_in_memory().unwrap();
+    let mut w = Watches::new(&s).unwrap();
+    let a = s.create("Note", &obj(json!({"text": "one"})), "t").unwrap();
+    let created = s.newest_change_set().unwrap();
+    let WatchEvent::Initial { as_of, .. } = w.add(&s, 1, query("Note", json!({"$id": a.id}))).unwrap() else {
+        panic!()
+    };
+    assert_eq!(as_of, Some(created));
+    let first = s.splice(&a.id, "text", 3, 0, "!", "t").unwrap();
+    let second = s.splice(&a.id, "text", 4, 0, "?", "t").unwrap();
+    assert!(second > first && first > created);
+    let parts = w.refresh(&s).unwrap();
+    let [(1, Ok(WatchEvent::Diff { changed, as_of, .. }))] = &parts[..] else { panic!("{parts:?}") };
+    assert_eq!(changed[0].data["text"], "one!?");
+    assert_eq!(*as_of, Some(second), "as of the newest write the refresh covers");
 }
 
 #[test]

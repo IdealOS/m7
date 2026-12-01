@@ -172,8 +172,24 @@ enum Pending {
 /// A bound text field following its document (see `Desktop::follows`).
 #[derive(Default)]
 struct Follow {
+    /// Edits sent to db and not yet answered.
     in_flight: u32,
-    held: Option<String>,
+    /// The newest change set db made from the field's own edits.
+    own: i64,
+    /// The newest text that arrived while it couldn't be shown yet, and the
+    /// change set it's as of.
+    held: Option<(String, Option<i64>)>,
+}
+
+impl Follow {
+    /// Whether text as of change set `as_of` takes in all of the field's own
+    /// answered edits. Parts and answers travel separately, so a part made
+    /// before an edit can arrive after the edit's answer; shown, it would take
+    /// back what was typed meanwhile. (Text from a db that doesn't say what it's
+    /// as of is taken as current.)
+    fn current(&self, as_of: Option<i64>) -> bool {
+        self.in_flight == 0 && as_of.is_none_or(|a| a >= self.own)
+    }
 }
 
 /// A pointer interaction in progress.
@@ -333,9 +349,10 @@ pub struct Desktop {
     focus: Option<NodeId>,
     edits: HashMap<NodeId, Edit>,
     /// Bound text fields following their documents, and for each, how many of
-    /// its edits db hasn't answered yet and the newest text that arrived
-    /// meanwhile. Text that arrives while edits are in flight can be older than
-    /// what's shown, so it waits until they're answered.
+    /// its edits db hasn't answered yet, the newest change set they made, and
+    /// the newest text that arrived meanwhile. Text that arrives while edits are
+    /// in flight, or that's older than their change sets, can be older than
+    /// what's shown, so it waits.
     follows: HashMap<NodeId, Follow>,
     /// Bound text fields' undo histories (see `texthistory`).
     histories: HashMap<NodeId, TextHistory>,
@@ -3501,11 +3518,13 @@ impl Desktop {
     /// A part of the live query following bound field `node`'s document.
     fn doc_changed(&mut self, node: NodeId, event: Value) {
         use protocol::db::{Doc, WatchEvent};
-        let doc: Option<Doc> = match serde_json::from_value::<WatchEvent>(event) {
-            Ok(WatchEvent::Initial { docs }) => docs.into_iter().next(),
-            Ok(WatchEvent::Diff { added, changed, .. }) => added.into_iter().chain(changed).next(),
+        let (doc, as_of): (Option<Doc>, _) = match serde_json::from_value::<WatchEvent>(event) {
+            Ok(WatchEvent::Initial { docs, as_of }) => (docs.into_iter().next(), as_of),
+            Ok(WatchEvent::Diff { added, changed, as_of, .. }) => {
+                (added.into_iter().chain(changed).next(), as_of)
+            }
             // Deleted: leave the text as it was, to type into or copy from.
-            Err(_) => None,
+            Err(_) => (None, None),
         };
         let Some(doc) = doc else { return };
         let Some(path) = self.prop(node, "bind").and_then(|b| b.get("path")).and_then(Value::as_str) else {
@@ -3517,10 +3536,14 @@ impl Desktop {
         }
         let text = at.and_then(Value::as_str).unwrap_or_default().to_owned();
         let Some(f) = self.follows.get_mut(&node) else { return };
-        if f.in_flight > 0 {
-            f.held = Some(text);
-        } else {
+        if f.current(as_of) {
+            f.held = None;
             self.take_bound_text(node, &text);
+        } else if f.held.as_ref().is_none_or(|(_, held)| as_of >= *held) {
+            // Held until the edits are answered and a part as new as them comes.
+            // One older than the field's own edits is replaced by the part their
+            // writes bring, which is newer.
+            f.held = Some((text, as_of));
         }
     }
 
@@ -3765,9 +3788,11 @@ impl Desktop {
             (Pending::Splice { node, group }, result) => {
                 match &result {
                     Ok(v) => {
-                        if let (Some(h), Some(set)) =
-                            (self.histories.get_mut(&node), v["change_set"].as_i64())
-                        {
+                        let set = v["change_set"].as_i64();
+                        if let (Some(f), Some(set)) = (self.follows.get_mut(&node), set) {
+                            f.own = f.own.max(set);
+                        }
+                        if let (Some(h), Some(set)) = (self.histories.get_mut(&node), set) {
                             h.record(group, set);
                         }
                     }
@@ -3780,8 +3805,8 @@ impl Desktop {
                 }
                 let Some(f) = self.follows.get_mut(&node) else { return };
                 f.in_flight = f.in_flight.saturating_sub(1);
-                if f.in_flight == 0
-                    && let Some(text) = f.held.take()
+                if f.held.as_ref().is_some_and(|(_, as_of)| f.current(*as_of))
+                    && let Some((text, _)) = f.held.take()
                 {
                     self.take_bound_text(node, &text);
                 }
@@ -5413,6 +5438,66 @@ mod tests {
         let ops = json!([{"op": "destroy", "id": 2}]);
         let out = d.call(request(9, "commit", json!({"window": window, "ops": ops}), false));
         assert!(out.contains(&Out::Detach { node: area }), "{out:?}");
+    }
+
+    /// Fast typing keeps its order. db answers a splice at once and sends the
+    /// document's new text a moment later, separately, so text made before a
+    /// splice can arrive after its answer. Shown, it would take the newest
+    /// characters back, and the next one would land before them.
+    #[test]
+    fn text_older_than_a_fields_own_edits_doesnt_undo_them() {
+        let mut d = desk();
+        let requests = |out: &[Out], m: &str| -> Vec<(u64, Value)> {
+            out.iter()
+                .filter_map(|o| match o {
+                    Out::Request { token, method, params, .. } if method == m => {
+                        Some((*token, params.clone()))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        let out = d.call(request(7, "open_window", json!({"title": "Notes"}), true));
+        let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+        let window = data["window"].as_u64().unwrap();
+        let ops = json!([
+            {"op": "create", "id": 2, "type": "text_area", "props": {"bind": {"doc": "d1", "path": "body"}, "w": 300, "h": 120}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0}
+        ]);
+        let out = d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
+        let get = requests(&out, "get")[0].0;
+        let doc = |text: &str| json!({"id": "d1", "type": "Note", "created": 1, "updated": 2, "data": {"body": text}});
+        let diff = |text: &str, as_of: i64| json!({"kind": "diff", "as_of": as_of, "added": [], "changed": [doc(text)], "removed": []});
+        d.call(Call::Reply { token: get, result: Ok(doc("")) });
+        let area = global(&d, window, 2);
+        d.call(Call::Doc { node: area, event: json!({"kind": "initial", "as_of": 4, "docs": [doc("")]}) });
+        let at = center(&mut d, area);
+        click(&mut d, at);
+
+        // "a" is answered as change set 5; "b" is sent before its text comes.
+        let a = requests(&typed(&mut d, "a"), "splice")[0].0;
+        d.call(Call::Reply { token: a, result: Ok(json!({"change_set": 5})) });
+        let b = requests(&typed(&mut d, "b"), "splice")[0].0;
+        // The part with "a" alone comes while "b" is in flight, and is held...
+        d.call(Call::Doc { node: area, event: diff("a", 5) });
+        assert_eq!(prop(&d, area, "_value"), "ab");
+        // ...and it's older than "b", so "b"'s answer doesn't show it.
+        d.call(Call::Reply { token: b, result: Ok(json!({"change_set": 6})) });
+        assert_eq!(prop(&d, area, "_value"), "ab", "held text from before b doesn't take b back");
+        // Nor does a part from before "b" that comes after its answer.
+        d.call(Call::Doc { node: area, event: diff("a", 5) });
+        assert_eq!(prop(&d, area, "_value"), "ab", "late text from before b doesn't take b back");
+
+        // So the next character goes after "b".
+        let c = requests(&typed(&mut d, "c"), "splice");
+        assert_eq!((c[0].1["at"].clone(), c[0].1["insert"].clone()), (json!(2), json!("c")));
+        d.call(Call::Reply { token: c[0].0, result: Ok(json!({"change_set": 7})) });
+
+        // Text as new as the field's edits shows, another writer's change and all.
+        d.call(Call::Doc { node: area, event: diff("abc", 7) });
+        assert_eq!(prop(&d, area, "_value"), "abc");
+        d.call(Call::Doc { node: area, event: diff("abc, said Ada", 8) });
+        assert_eq!(prop(&d, area, "_value"), "abc, said Ada");
     }
 
     /// Apps that listen hear where the caret and selection are, and can select

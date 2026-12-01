@@ -57,8 +57,9 @@ impl Watches {
     /// query is refused (and not added).
     pub fn add(&mut self, store: &Store, key: u64, query: Query) -> Result<WatchEvent> {
         let docs = store.query(&query)?;
+        let as_of = Some(store.newest_change_set()?);
         self.watches.insert(key, Watch { query, last: docs.clone() });
-        Ok(WatchEvent::Initial { docs })
+        Ok(WatchEvent::Initial { docs, as_of })
     }
 
     /// How many times a refresh considered a live query on a changed type, and how
@@ -126,12 +127,14 @@ impl Watches {
 
     fn rerun(&mut self, store: &Store, mut keys: Vec<u64>) -> Vec<(u64, Result<WatchEvent>)> {
         keys.sort_unstable(); // deterministic order for tests
+        // Every result below is as of now: writes wait their turn behind this.
+        let as_of = store.newest_change_set().ok();
         let mut out = Vec::new();
         for key in keys {
             let watch = self.watches.get_mut(&key).expect("listed above");
             match store.query(&watch.query) {
                 Ok(docs) => {
-                    if let Some(event) = diff(&watch.last, &docs) {
+                    if let Some(event) = diff(&watch.last, &docs, as_of) {
                         watch.last = docs;
                         out.push((key, Ok(event)));
                     }
@@ -146,8 +149,9 @@ impl Watches {
     }
 }
 
-/// What changed from result `old` to result `new`, or `None` if nothing did.
-pub fn diff(old: &[Doc], new: &[Doc]) -> Option<WatchEvent> {
+/// What changed from result `old` to result `new` (which reflects change sets up
+/// to `as_of`), or `None` if nothing did.
+pub fn diff(old: &[Doc], new: &[Doc], as_of: Option<i64>) -> Option<WatchEvent> {
     let before: HashMap<&str, &Doc> = old.iter().map(|d| (d.id.as_str(), d)).collect();
     let now: HashSet<&str> = new.iter().map(|d| d.id.as_str()).collect();
     let removed: Vec<String> =
@@ -167,7 +171,7 @@ pub fn diff(old: &[Doc], new: &[Doc]) -> Option<WatchEvent> {
     if added.is_empty() && changed.is_empty() && removed.is_empty() && order.is_none() {
         return None;
     }
-    Some(WatchEvent::Diff { added, changed, removed, order })
+    Some(WatchEvent::Diff { as_of, added, changed, removed, order })
 }
 
 impl Store {

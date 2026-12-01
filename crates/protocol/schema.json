@@ -4657,6 +4657,14 @@
         {
           "description": "The first part: every matching document, in order.",
           "properties": {
+            "as_of": {
+              "description": "The newest change set the result reflects (see `Diff`).",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "docs": {
               "items": {
                 "$ref": "#/$defs/Doc"
@@ -4683,6 +4691,14 @@
                 "$ref": "#/$defs/Doc"
               },
               "type": "array"
+            },
+            "as_of": {
+              "description": "The newest change set the result reflects: it includes every change\nup to this one. A writer that got a newer change set back from a\nwrite knows this part was made before its write took effect, since\nparts and answers to writes can arrive in either order.",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
             },
             "changed": {
               "description": "Documents still in the result whose contents changed.",

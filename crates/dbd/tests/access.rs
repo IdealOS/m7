@@ -182,7 +182,7 @@ async fn revoking_takes_effect_at_once_even_for_live_queries() {
 
     let mut live = app.request_stream(SERVICE, "watch", json!({"type": "Note"})).await.unwrap();
     let first: WatchEvent = serde_json::from_value(live.next().await.unwrap().unwrap()).unwrap();
-    assert!(matches!(&first, WatchEvent::Initial { docs } if docs.len() == 1), "{first:?}");
+    assert!(matches!(&first, WatchEvent::Initial { docs, .. } if docs.len() == 1), "{first:?}");
 
     s.grant(&[]).await;
     assert!(denied(call(&app, "get", json!({"id": note.id})).await));

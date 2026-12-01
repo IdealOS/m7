@@ -330,7 +330,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let (mut last_dark, mut last_motion): (Option<bool>, Option<bool>) = (None, None);
         while let Some(Ok(part)) = stream.next().await {
             match serde_json::from_value::<WatchEvent>(part) {
-                Ok(WatchEvent::Initial { docs: all }) => {
+                Ok(WatchEvent::Initial { docs: all, .. }) => {
                     docs = all.into_iter().map(|d| (d.id.clone(), d)).collect()
                 }
                 Ok(WatchEvent::Diff { added, changed, removed, .. }) => {
@@ -390,7 +390,7 @@ async fn follow_style_sheets(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<d
         let mut last: Option<Vec<(String, String)>> = None;
         while let Some(Ok(part)) = stream.next().await {
             match serde_json::from_value::<WatchEvent>(part) {
-                Ok(WatchEvent::Initial { docs: all }) => {
+                Ok(WatchEvent::Initial { docs: all, .. }) => {
                     docs = all.into_iter().map(|d| (d.id.clone(), d)).collect()
                 }
                 Ok(WatchEvent::Diff { added, changed, removed, .. }) => {
