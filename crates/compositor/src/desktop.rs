@@ -572,7 +572,9 @@ impl Desktop {
                     }
                 }
                 _ => {
-                    self.vlist_range(id);
+                    // Back within its rows, if it got shorter (a search narrowing
+                    // a scrolled list): scroll_by clamps, then reports the rows.
+                    self.scroll_by(id, 0.0);
                     // Back within its columns, if it got wider.
                     self.scroll_x_by(id, 0.0);
                 }
@@ -4412,6 +4414,41 @@ mod tests {
         d.input(Input::MotionTo { x: at.0, y: at.1 });
         let out = d.input(Input::Scroll { dx: 0.0, dy: 210.0 }).1;
         assert_eq!(events(&out), [(2, "range".into(), json!([10, 15]))]);
+    }
+
+    #[test]
+    fn a_scrolled_list_that_gets_shorter_scrolls_back_to_show_its_rows() {
+        // A search narrowing a long, scrolled list to a few rows: they're at the
+        // top, so the list must scroll back up, not stay scrolled past its end.
+        let mut d = desk();
+        let ops = json!([
+            {"op": "create", "id": 3, "type": "vstack", "props": {}},
+            {"op": "create", "id": 2, "type": "vlist", "props": {"count": 100, "row_height": 20, "h": 100}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0}
+        ]);
+        let out = d.call(request(7, "open_window", json!({"title": "List"}), true));
+        let window = match &out[..] {
+            [Out::Part { data, .. }] => data["window"].as_u64().unwrap(),
+            other => panic!("{other:?}"),
+        };
+        d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
+        let vlist = global(&d, window, 2);
+        let at = center(&mut d, vlist);
+        d.input(Input::MotionTo { x: at.0, y: at.1 });
+        d.input(Input::Scroll { dx: 0.0, dy: 600.0 });
+        assert_eq!(prop(&d, vlist, "_scroll").as_f64(), Some(600.0));
+        let set = json!([{"op": "set", "id": 2, "props": {"count": 2}}]);
+        let out = d.call(request(9, "commit", json!({"window": window, "ops": set}), false));
+        assert_eq!(prop(&d, vlist, "_scroll").as_f64(), Some(0.0), "back at the top");
+        assert_eq!(events(&out), [(2, "range".into(), json!([0, 1]))], "the two rows to show");
+        // Shorter but still longer than the view: as far down as it goes.
+        let set = json!([{"op": "set", "id": 2, "props": {"count": 100}}]);
+        d.call(request(10, "commit", json!({"window": window, "ops": set}), false));
+        d.input(Input::Scroll { dx: 0.0, dy: 1500.0 });
+        let set = json!([{"op": "set", "id": 2, "props": {"count": 20}}]);
+        d.call(request(11, "commit", json!({"window": window, "ops": set}), false));
+        assert_eq!(prop(&d, vlist, "_scroll").as_f64(), Some(300.0), "20 rows of 20, in a view of 100");
     }
 
     #[test]
