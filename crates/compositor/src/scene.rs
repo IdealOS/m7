@@ -279,6 +279,15 @@ impl Gradient {
     pub fn stops(&self) -> &[Stop] {
         &self.stops[..self.len]
     }
+
+    /// Its line across a `w` by `h` rect: the direction it runs in, as a unit
+    /// vector (y down), and its length, which is how far apart along it the corners
+    /// it starts and ends at are, so those corners get its first and last colours
+    /// exactly. A point `p` from the rect's centre is `dot(p, dir) / len + 0.5` along.
+    pub fn line(&self, w: f32, h: f32) -> ([f32; 2], f32) {
+        let (sin, cos) = self.angle.to_radians().sin_cos();
+        ([sin, -cos], (w * sin).abs() + (h * cos).abs())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1165,6 +1174,23 @@ mod tests {
         let n = s.node(1).unwrap();
         assert_eq!(n.props["text"], "b");
         assert_eq!(n.props["size"], 12);
+    }
+
+    #[test]
+    fn a_gradient_runs_corner_to_corner_along_its_angle() {
+        let line =
+            |angle| Gradient::new(&[Rgba::BLACK, Rgba::BLACK], None, angle).unwrap().line(400.0, 300.0);
+        let close = |(d, l): ([f32; 2], f32), (e, m): ([f32; 2], f32)| {
+            (d[0] - e[0]).abs() < 1e-4 && (d[1] - e[1]).abs() < 1e-4 && (l - m).abs() < 1e-3
+        };
+        // Straight down a 400x300 rect, it's as long as the rect is tall.
+        assert!(close(line(180.0), ([0.0, 1.0], 300.0)));
+        // To the right, as wide.
+        assert!(close(line(90.0), ([1.0, 0.0], 400.0)));
+        // Diagonally, it reaches from one corner to the opposite one: the far corner
+        // (400, 300) from the centre is half its length along it.
+        let ([x, y], len) = line(135.0);
+        assert!((200.0 * x + 150.0 * y - len / 2.0).abs() < 1e-3);
     }
 
     #[test]

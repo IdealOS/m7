@@ -14,6 +14,7 @@
 
 pub mod anim;
 pub mod apps;
+pub mod backdrop;
 pub mod backend;
 pub mod bus;
 pub mod cursor;
