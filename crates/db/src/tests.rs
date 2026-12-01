@@ -1362,6 +1362,74 @@ fn snapshots_restore_and_can_be_undone() {
 }
 
 #[test]
+fn snapshots_copy_from_a_connection_of_their_own_while_the_store_writes() {
+    let dir = TempDir::new("snapshot-file");
+    let path = dir.0.join("live.db");
+    let mut s = Store::open(&path).unwrap();
+    let snaps = Snapshots::new(dir.0.join("snapshots")).unwrap();
+    let d = s.create("Note", &obj(json!({"v": 1})), "t").unwrap();
+    assert_eq!(snaps.current(&path).unwrap(), None, "no snapshot yet");
+    let first = snaps.take_file(&path).unwrap();
+    assert_eq!(first.change_set, s.newest_change_set().unwrap());
+    assert_eq!(snaps.current(&path).unwrap(), Some(first.clone()));
+    assert_eq!(snaps.take_file(&path).unwrap(), first, "nothing changed, so no new snapshot");
+    // The store keeps writing with the source connection open (WAL), and the next
+    // copy holds what it wrote.
+    s.update(&d.id, &obj(json!({"v": 2})), "t").unwrap();
+    assert_eq!(snaps.current(&path).unwrap(), None);
+    let second = snaps.take_file(&path).unwrap();
+    assert_eq!(second.change_set, s.newest_change_set().unwrap());
+    // Each is one self-contained file, not in WAL mode, that restores normally.
+    let copy = rusqlite::Connection::open(snaps.dir().join(&second.name)).unwrap();
+    let mode: String = copy.pragma_query_value(None, "journal_mode", |r| r.get(0)).unwrap();
+    assert_eq!(mode, "delete");
+    drop(copy);
+    snaps.restore(&mut s, &first.name).unwrap();
+    assert_eq!(data(&s, &d.id), json!({"v": 1}));
+    // No temporary files are left beside them.
+    let names: Vec<String> = std::fs::read_dir(snaps.dir())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert!(names.iter().all(|n| n.starts_with("snapshot-")), "{names:?}");
+}
+
+#[test]
+fn half_written_snapshots_are_cleared_and_the_rest_left_alone() {
+    let dir = TempDir::new("snapshot-partial");
+    let s = Store::open(&dir.0.join("live.db")).unwrap();
+    let snaps = Snapshots::new(dir.0.join("snapshots")).unwrap();
+    let kept = snaps.take(&s).unwrap();
+    for leftover in [".snapshot-1-2.db.tmp", ".snapshot-1-2.db.tmp-journal", ".snapshot-3.db.tmp"] {
+        std::fs::write(snaps.dir().join(leftover), b"half").unwrap();
+    }
+    std::fs::write(snaps.dir().join("notes.txt"), b"not ours").unwrap();
+    assert_eq!(
+        snaps.remove_partial().unwrap(),
+        [".snapshot-1-2.db.tmp", ".snapshot-1-2.db.tmp-journal", ".snapshot-3.db.tmp"]
+    );
+    assert_eq!(snaps.list().unwrap(), [kept]);
+    assert!(snaps.dir().join("notes.txt").exists());
+    assert_eq!(snaps.remove_partial().unwrap(), Vec::<String>::new());
+}
+
+#[test]
+fn pruning_to_a_budget_deletes_the_oldest_files() {
+    let dir = TempDir::new("snapshot-budget");
+    let mut s = Store::open(&dir.0.join("live.db")).unwrap();
+    let snaps = Snapshots::new(dir.0.join("snapshots")).unwrap();
+    for v in 0..3 {
+        s.create("Note", &obj(json!({"v": v})), "t").unwrap();
+        snaps.take(&s).unwrap();
+    }
+    let list = snaps.list().unwrap();
+    let two = list[0].bytes + list[1].bytes;
+    let gone = snaps.prune_to(crate::now_ms(), two).unwrap();
+    assert_eq!(gone, [list[2].clone()]);
+    assert_eq!(snaps.list().unwrap(), list[..2]);
+}
+
+#[test]
 fn diffs_between_versions_list_changed_fields() {
     let mut s = Store::open_in_memory().unwrap();
     let d = s.create("Note", &obj(json!({"a": 1, "o": {"x": 1}, "arr": [1, 2]})), "t").unwrap();

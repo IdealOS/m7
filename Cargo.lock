@@ -878,6 +878,7 @@ dependencies = [
  "busd",
  "db",
  "env_logger",
+ "libc",
  "log",
  "protocol",
  "serde",

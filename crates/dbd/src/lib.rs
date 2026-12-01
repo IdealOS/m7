@@ -19,8 +19,9 @@
 //! the app's window) adds `"as": "<app id>"` to the params, and is then treated,
 //! and recorded, as that app. Apps may not use `as`.
 //!
-//! dbd also takes a snapshot every hour (none when nothing changed), keeping the
-//! newest [`db::snapshot::KEEP`]. Blobs are read from the descriptor a `put_blob`
+//! dbd also takes a snapshot a day (none when nothing changed), on a thread of its
+//! own so requests aren't held up, and keeps as many as a share of the disk allows
+//! ([`snapshotter`]). Blobs are read from the descriptor a `put_blob`
 //! request carries off the store's thread, so a slow sender can't hold up other
 //! requests; only recording the finished blob waits its turn.
 
@@ -49,6 +50,9 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::{Notify, mpsc, oneshot};
+
+pub mod snapshotter;
+use snapshotter::Snapshotter;
 
 /// Who a change is recorded as coming from.
 pub fn origin(from: Option<&Sender>) -> String {
@@ -397,9 +401,6 @@ fn error(code: &str, message: impl Into<String>) -> BusError {
 /// becomes one part per live query rather than one per write.
 pub const BATCH: Duration = Duration::from_millis(16);
 
-/// How often dbd takes a snapshot.
-pub const SNAPSHOT_EVERY: Duration = Duration::from_secs(60 * 60);
-
 /// How often dbd compacts history, and how long after starting it first does, so
 /// it isn't part of booting.
 pub const COMPACT_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -435,8 +436,8 @@ enum Job {
     Unwatch { id: u64 },
     /// Re-run the live queries that changes since the last flush could affect.
     Flush,
-    /// Refresh query statistics, take the hourly snapshot and prune old ones.
-    Snapshot,
+    /// Refresh query statistics, and check snapshots: take one if due, and prune.
+    Check,
     /// The daily history compaction.
     Compact,
     /// Record a blob whose file was just written.
@@ -458,6 +459,20 @@ enum Part {
 /// made.
 pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), String> {
     let snapshots = Snapshots::new(&config.snapshots).map_err(|e| e.to_string())?;
+    // Copies a killed dbd left half-written; nothing is taking one yet.
+    match snapshots.remove_partial() {
+        Ok(gone) if !gone.is_empty() => log::warn!("dbd: deleted {} half-written snapshot files", gone.len()),
+        Ok(_) => {}
+        Err(e) => log::error!("dbd: clearing half-written snapshots: {e}"),
+    }
+    // Snapshots of a database file are taken off the store's thread; an in-memory
+    // store (tests) has no file to copy from, so its snapshots stay on it.
+    let snapshotter = match store.connection().path().filter(|p| !p.is_empty()) {
+        Some(db) => {
+            Some(Arc::new(Snapshotter::new(&config.snapshots, db.into()).map_err(|e| e.to_string())?))
+        }
+        None => None,
+    };
     let blobs = Arc::new(Blobs::new(&config.blobs).map_err(|e| e.to_string())?);
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let (jobs, queue) = mpsc::channel::<Job>(256);
@@ -466,17 +481,20 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
     let worker = {
         let flush = flush.clone();
         let blobs = blobs.clone();
-        std::thread::spawn(move || work(Worker { store, snapshots, blobs }, queue, parts_tx, &flush))
+        std::thread::spawn(move || {
+            work(Worker { store, snapshots, snapshotter, blobs }, queue, parts_tx, &flush)
+        })
     };
 
-    // The hourly snapshot (and one at startup, if anything changed since the last).
+    // The hourly check for a snapshot, first a while after starting.
     let weak_jobs = jobs.downgrade();
     tokio::spawn(async move {
-        let mut every = tokio::time::interval(SNAPSHOT_EVERY);
+        let first = tokio::time::Instant::now() + snapshotter::CHECK_FIRST;
+        let mut every = tokio::time::interval_at(first, snapshotter::CHECK_EVERY);
         loop {
             every.tick().await;
             let Some(jobs) = weak_jobs.upgrade() else { break };
-            if jobs.send(Job::Snapshot).await.is_err() {
+            if jobs.send(Job::Check).await.is_err() {
                 break;
             }
         }
@@ -717,6 +735,8 @@ fn reply_err(e: Error) -> Result<Value, BusError> {
 struct Worker {
     store: Store,
     snapshots: Snapshots,
+    /// Takes snapshots of the database file on threads of their own.
+    snapshotter: Option<Arc<Snapshotter>>,
     blobs: Arc<Blobs>,
 }
 
@@ -808,6 +828,16 @@ fn work(
     };
     while let Some(job) = queue.blocking_recv() {
         match job {
+            // A snapshot of a big database takes a while: copy it on a thread of its
+            // own, which answers when done.
+            Job::Call { caller, method, reply, .. }
+                if method == method::SNAPSHOT && may_store(&caller, &grants) && w.snapshotter.is_some() =>
+            {
+                let s = w.snapshotter.clone().expect("checked");
+                std::thread::spawn(move || {
+                    let _ = reply.send(crate::reply(s.take().map(snapshot_info)));
+                });
+            }
             Job::Call { caller, method, params, reply } => {
                 let answer = match method.as_str() {
                     method::SNAPSHOT | method::SNAPSHOTS | method::STATS | method::USAGE
@@ -824,6 +854,9 @@ fn work(
                         }))
                     }
                     method::RESTORE if matches!(caller, Caller::System(_)) => {
+                        // Not while a snapshot is being copied from the database.
+                        let s = w.snapshotter.clone();
+                        let _busy = s.as_deref().map(Snapshotter::hold);
                         let restoring = method == method::RESTORE;
                         let answer = w.snapshot_method(&method, params);
                         // The database changed under every live query.
@@ -839,15 +872,20 @@ fn work(
                     flush.notify_one();
                 }
             }
-            Job::Snapshot => match w.store.optimize().and_then(|()| w.snapshots.take(&w.store)) {
-                Ok(s) => {
-                    log::info!("dbd: snapshot {} ({} bytes)", s.name, s.bytes);
-                    if let Err(e) = w.snapshots.prune(db::snapshot::KEEP) {
-                        log::error!("dbd: pruning snapshots: {e}");
-                    }
+            Job::Check => {
+                if let Err(e) = w.store.optimize() {
+                    log::error!("dbd: refreshing query statistics: {e}");
                 }
-                Err(e) => log::error!("dbd: snapshot failed: {e}"),
-            },
+                match w.snapshotter.clone() {
+                    Some(s) => {
+                        std::thread::spawn(move || s.check());
+                    }
+                    None => match w.snapshots.take(&w.store) {
+                        Ok(s) => log::info!("dbd: snapshot {} ({} bytes)", s.name, s.bytes),
+                        Err(e) => log::error!("dbd: snapshot failed: {e}"),
+                    },
+                }
+            }
             Job::Compact => {
                 if let Err(e) = w.compact() {
                     log::error!("dbd: compacting history: {e}");

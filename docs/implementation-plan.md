@@ -263,7 +263,7 @@ Goal: a working document store with queries, live updates, full-text search, lin
 - [ ] System schemas in `schemas/` as JSON Schema; writes are validated, and unknown fields are allowed.
 - [ ] History API: list versions, read a document at a version, diff two versions.
 - [ ] Change sets and global undo: undo writes a new change that reverts a change set, so the undo itself stays in history.
-- [ ] Snapshots: hourly copies of the database using SQLite's online backup API. Blobs are immutable, so a snapshot only needs the database file.
+- [ ] Snapshots: daily copies of the database (`VACUUM INTO`, off the store's thread), kept by age and within a share of the disk (`dbd/src/snapshotter.rs`). Blobs are immutable, so a snapshot only needs the database file. Each is a whole copy, so a database grown big with mail (1.2 GB on the Pi) costs that much per snapshot; copies that share unchanged pages, or leaving re-fetchable mail out, would cost far less.
 - [ ] `osctl db`: put, get, query, search, link, history, undo, snapshot.
 - [ ] Benchmark on the Pi: insert and query 10,000 email-sized documents.
 
