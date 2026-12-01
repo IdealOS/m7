@@ -19,6 +19,12 @@
 //! of deleted ones, so they fill the holes deleting leaves in the table's pages:
 //! simulated over months of daily snapshots, the file stays about 1.2 times the
 //! bytes it holds, where always taking new ids lets it grow to 1.7.
+//!
+//! `sizes` holds each stored page's length, so listing snapshots (what each costs)
+//! reads a few bytes a page, not the pages: `length(data)` reads the pages, which
+//! fill the table's leaves, and reading them all is a gigabyte or more for a mail
+//! database, over half a minute on a Pi's SD card. Stores made before `sizes`
+//! existed fill it in the first time it's needed ([`SIZED`]).
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -31,6 +37,10 @@ use crate::{Error, Result};
 
 /// The store's file, in the snapshot directory.
 pub const FILE: &str = "pages.db";
+
+/// `PRAGMA user_version` once `sizes` has a row for every page: a store made
+/// before it was added has 0 until it's filled in.
+const SIZED: i64 = 1;
 
 /// The store's own SQLite page size: big enough that a stored 4 KB page (a row of
 /// up to 4 KB) fits in a leaf beside others rather than spilling to an overflow
@@ -55,6 +65,8 @@ CREATE TABLE IF NOT EXISTS snaps (
 -- Ids of deleted pages, given to new ones, so they fill the holes deleting left
 -- in the table rather than all going at its end.
 CREATE TABLE IF NOT EXISTS free_ids (id INTEGER PRIMARY KEY) STRICT;
+-- Each page's stored length (of `data`), kept beside it so it's read without it.
+CREATE TABLE IF NOT EXISTS sizes (id INTEGER PRIMARY KEY, size INTEGER NOT NULL) STRICT;
 ";
 
 /// One snapshot in the store.
@@ -92,7 +104,32 @@ impl PageStore {
         // Snapshots are what a restore falls back on: don't lose a committed one.
         conn.pragma_update(None, "synchronous", "FULL")?;
         conn.execute_batch(SCHEMA)?;
+        if fresh == 0 {
+            conn.pragma_update(None, "user_version", SIZED)?;
+        }
         Ok(PageStore { conn, path })
+    }
+
+    /// Give every page a row in `sizes`, if the store was made before it was
+    /// added: reads every page, once.
+    fn ensure_sizes(&self) -> Result<()> {
+        let sized = |c: &Connection| -> Result<bool> {
+            Ok(c.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))? >= SIZED)
+        };
+        if sized(&self.conn)? {
+            return Ok(());
+        }
+        // The write lock first, then look again: another connection (dbd has two)
+        // may have just done it.
+        let tx = rusqlite::Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        if !sized(&tx)? {
+            tx.execute("INSERT OR REPLACE INTO sizes (id, size) SELECT id, length(data) FROM pages", [])?;
+            tx.pragma_update(None, "user_version", SIZED)?;
+        }
+        tx.commit()?;
+        // As after a snapshot: the WAL isn't left holding what was written.
+        let _ = self.conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)");
+        Ok(())
     }
 
     /// Bytes the store's files take on disk.
@@ -132,6 +169,7 @@ impl PageStore {
             let page_size: i64 = src.pragma_query_value(None, "page_size", |r| r.get(0))?;
             let mut find = tx.prepare_cached("SELECT id, data FROM pages WHERE hash = ?1")?;
             let mut insert = tx.prepare_cached("INSERT INTO pages (id, hash, data) VALUES (?1, ?2, ?3)")?;
+            let mut size = tx.prepare_cached("INSERT OR REPLACE INTO sizes (id, size) VALUES (?1, ?2)")?;
             let mut reuse = tx.prepare_cached(
                 "DELETE FROM free_ids WHERE id = (SELECT min(id) FROM free_ids) RETURNING id",
             )?;
@@ -170,7 +208,9 @@ impl PageStore {
                         }
                         let id: Option<i64> = reuse.query_row([], |r| r.get(0)).optional()?;
                         insert.execute(params![id, hash, data])?;
-                        tx.last_insert_rowid()
+                        let id = tx.last_insert_rowid();
+                        size.execute(params![id, data.len() as i64])?;
+                        id
                     }
                 };
                 ids.push(id);
@@ -204,8 +244,9 @@ impl PageStore {
     /// Every snapshot, newest first, with what each costs beyond the newer ones:
     /// its share of the store's file, which also holds indexes and free space.
     pub fn list(&self) -> Result<Vec<Snap>> {
+        self.ensure_sizes()?;
         let mut sizes: Vec<u32> = Vec::new();
-        let mut stmt = self.conn.prepare("SELECT id, length(data) FROM pages")?;
+        let mut stmt = self.conn.prepare("SELECT id, size FROM sizes")?;
         let mut rows = stmt.query([])?;
         while let Some(r) = rows.next()? {
             let (id, len): (i64, i64) = (r.get(0)?, r.get(1)?);
@@ -283,6 +324,7 @@ impl PageStore {
         if names.is_empty() {
             return Ok(());
         }
+        self.ensure_sizes()?;
         let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         for name in names {
             tx.execute("DELETE FROM snaps WHERE name = ?1", [name])?;
@@ -306,9 +348,11 @@ impl PageStore {
                 .filter(|id| id.as_ref().map_or(true, |&id| !held.get(id as usize).copied().unwrap_or(false)))
                 .collect::<rusqlite::Result<_>>()?;
             let mut delete = tx.prepare("DELETE FROM pages WHERE id = ?1")?;
+            let mut unsize = tx.prepare("DELETE FROM sizes WHERE id = ?1")?;
             let mut free = tx.prepare("INSERT OR IGNORE INTO free_ids (id) VALUES (?1)")?;
             for id in unheld {
                 delete.execute([id])?;
+                unsize.execute([id])?;
                 free.execute([id])?;
             }
         }
