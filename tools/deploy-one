@@ -1,0 +1,87 @@
+#!/bin/sh
+# Build one device binary and push it to a running dev image, restarting only what
+# runs it: seconds to a minute, where tools/deploy-to-pi rebuilds every binary with
+# Buildroot and restarts the whole session.
+#
+# The binary builds natively in the idealos-build VM (aarch64 like the device, and
+# its glibc, Ubuntu 24.04's 2.39, older than the image's), from this checkout's own
+# copy there (~/src/<checkout>, see vm_sync_src), with the same options Buildroot
+# uses (image/package/idealos-userspace/idealos-userspace.mk; .cargo/config.toml
+# carries LIBSQLITE3_FLAGS). The build is incremental, in ~/deploy-target, which
+# every checkout shares: dependencies are built once.
+#
+# The old binary is kept as /opt/idealos/bin/BIN.prev. Then:
+#   a service (dbd, maild, compositor...)  its process is killed; session restarts it
+#   busd                                   killed; session restarts the services on it
+#   session                                killed; init restarts everything
+#   app-host                               every app's is killed; session restarts them
+#   osctl, kms-probe, import-reader        nothing to restart: the next run uses it
+# browser-host builds with tools/build-browser-host and goes with make deploy.
+#
+# Usage: tools/deploy-one BIN HOST [PORT]
+#   tools/deploy-one dbd 192.168.1.50
+#   tools/deploy-one compositor localhost 2222   (QEMU)
+set -eu
+. "$(dirname "$0")/_vm.sh"
+. "$REPO/tools/_bins.sh"
+BIN="${1:?usage: tools/deploy-one BIN HOST [PORT]}"
+HOST="${2:?usage: tools/deploy-one BIN HOST [PORT]}"
+PORT="${3:-22}"
+. "$REPO/tools/_device.sh"
+
+case " $DEVICE_BINS " in
+*" $BIN "*) ;;
+*)
+	echo "No device binary $BIN. One of: $DEVICE_BINS"
+	exit 2
+	;;
+esac
+# Each binary's package, and the options the image builds it with.
+pkg="$BIN"
+opts=""
+case "$BIN" in
+compositor) opts="--no-default-features --features kms" ;; # the device has no window system
+import-reader) pkg=importd ;;
+esac
+
+start=$(date +%s)
+vm_require
+vm_sync_src
+vm_run "set -e
+	cd ~/$VM_SRC
+	CARGO_TARGET_DIR=\$HOME/deploy-target cargo build --release --locked -p $pkg --bin $BIN $opts"
+OUT="$REPO/target/device-one"
+mkdir -p "$OUT"
+rsync -a -e "ssh -F $SSH_CONFIG" "lima-$VM:deploy-target/release/$BIN" "$OUT/$BIN"
+built=$(date +%s)
+
+# As tools/deploy-to-pi: through BIN.new and a rename (a running executable can't be
+# overwritten in place), keeping the old one as BIN.prev (a hard link, so the
+# binary is never missing).
+dest="/opt/idealos/bin/$BIN"
+remote "mkdir -p /opt/idealos/bin && cat > '$dest.new' && chmod 755 '$dest.new' &&
+	{ [ ! -f '$dest' ] || ln -f '$dest' '$dest.prev'; } && mv '$dest.new' '$dest'" <"$OUT/$BIN"
+pushed=$(date +%s)
+
+# What to stop so the new binary runs, and what to wait for to come back.
+case "$BIN" in
+osctl | kms-probe | import-reader)
+	echo "Pushed $BIN to $HOST:$PORT (built in $((built - start)) s, pushed in $((pushed - built)) s); nothing to restart."
+	exit 0
+	;;
+session) proc=session ;;
+*) proc="$BIN" ;;
+esac
+# Wait (up to 30 s) for a process of the new binary, not one of those killed.
+remote "old=\$(pidof $proc || true)
+	if [ -z \"\$old\" ]; then echo '$proc was not running: it will use the new binary when it starts.'; exit 0; fi
+	kill \$old
+	for i in \$(seq 1 30); do
+		sleep 1
+		for p in \$(pidof $proc); do
+			case \" \$old \" in *\" \$p \"*) ;; *) echo \"$proc restarted (pid \$p) after \$i s.\"; exit 0 ;; esac
+		done
+	done
+	echo '$proc did not come back within 30 s: see /data/log/session.log ($BIN.prev is the old binary).'
+	exit 1"
+echo "Deployed $BIN to $HOST:$PORT: built in $((built - start)) s, pushed in $((pushed - built)) s."
