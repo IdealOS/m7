@@ -76,13 +76,14 @@
 //! osctl [--socket PATH] inspect tree [--window N | --app ID]   a window's nodes and where layout put them
 //! osctl [--socket PATH] inspect at X Y                the nodes under a point, outermost first
 //! osctl [--socket PATH] inspect overlay [off | PART on|off ...]   the on-screen overlay: hover, outlines, flash
+//! osctl [--socket PATH] inspect lint [--window N | --app ID]   layout mistakes, in one window or all of them
 //! ```
 //!
 //! Without `--socket`, osctl uses the bus connection session gave it, if it was
 //! started as a `bus=` service, and otherwise the default socket.
 //!
 //! Exit status: 0 on success, 1 when the bus or a service answers with an error or
-//! can't be reached, 2 for bad usage.
+//! can't be reached (or `inspect lint` warns), 2 for bad usage.
 
 mod apps;
 mod audio;
@@ -90,6 +91,7 @@ mod bench;
 mod commands;
 mod import;
 mod inspect;
+mod lint;
 mod mail;
 mod style;
 
@@ -116,7 +118,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
 | jump N | remove N | seek SECS | volume V | shuffle on|off | repeat off|all|one)
        osctl [--socket PATH] mail (status | sync | login --client FILE [--print yes] | connect | disconnect \
 | backfill on|off [--since YYYY-MM-DD])
-       osctl [--socket PATH] inspect (windows | tree [--window N | --app ID] | at X Y | overlay [off | PART on|off ...]) \
+       osctl [--socket PATH] inspect (windows | (tree | lint) [--window N | --app ID] | at X Y | overlay [off | PART on|off ...]) \
 [--json yes]
        osctl [--socket PATH] screenshot OUT.png [--app ID]";
 

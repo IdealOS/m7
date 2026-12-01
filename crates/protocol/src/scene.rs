@@ -201,6 +201,14 @@ pub struct InspectRect {
     pub h: f32,
 }
 
+/// A size, in logical pixels.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectSize {
+    pub w: f32,
+    pub h: f32,
+}
+
 /// An app window, as the inspector lists it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -276,6 +284,12 @@ pub struct InspectNode {
     /// What it's clipped to (a scroll view or split pane around it), if anything.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clip: Option<InspectRect>,
+    /// For a drawn node with text (a label, button, checkbox, toggle, select or
+    /// menu), the size its text needs at the width it was drawn: a label's text
+    /// wrapped there (on one line if it truncates), a control's size with nothing
+    /// limiting it. Bigger than `rect`, the text doesn't fit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<InspectSize>,
     pub style: InspectStyle,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<InspectNode>,
@@ -291,6 +305,12 @@ pub struct InspectTreeResult {
     pub root: InspectNode,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub omitted: u64,
+    /// Whether the content uses more height when the window is taller: it's laid
+    /// out again 100 pixels taller, and this says whether anything inside the top
+    /// node grew or moved. False means the extra height would be empty space.
+    /// None for a window with nothing in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows_height: Option<bool>,
 }
 
 fn is_zero(n: &u64) -> bool {

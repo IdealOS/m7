@@ -113,12 +113,44 @@ impl Layout {
         let (rows, others): (Vec<NodeId>, Vec<NodeId>) =
             roots.into_iter().partition(|&id| in_vlist(scene, id));
         for root in others.into_iter().chain(rows) {
-            self.lay_out_root(scene, root, &mut out);
+            self.lay_out_root(scene, root, &mut out, None);
         }
         out
     }
 
-    fn lay_out_root(&mut self, scene: &Scene, root: NodeId, out: &mut Computed) {
+    /// Whether what's in window content area `content` takes up more height when
+    /// there's more: its trees laid out again as if it were `extra` taller (nothing
+    /// kept), and whether anything in them grew or moved. A tree's top node always
+    /// fills the area, so only what's inside it counts. None for an empty area.
+    pub fn follows_height(&mut self, scene: &Scene, content: NodeId, extra: f32) -> Option<bool> {
+        let area = scene.local_rect(content)?;
+        let roots: Vec<NodeId> = (scene.node(content)?.children.iter().copied())
+            .filter(|&id| {
+                is_container(scene, id)
+                    && !hidden(scene, id)
+                    && scene.node(id).is_some_and(|n| n.kind != NodeKind::Dialog)
+            })
+            .collect();
+        if roots.is_empty() {
+            return None;
+        }
+        let mut out = Computed::default();
+        let taller = Rect { h: area.h + extra, ..area };
+        for &root in &roots {
+            self.lay_out_root(scene, root, &mut out, Some(taller));
+        }
+        let changed = |id: &NodeId, after: &Rect| {
+            !roots.contains(id)
+                && scene
+                    .layout_rect(*id)
+                    .is_some_and(|b| (after.h - b.h).abs() > 0.5 || (after.y - b.y).abs() > 0.5)
+        };
+        Some(out.rects.iter().any(|(id, after)| changed(id, after)))
+    }
+
+    /// Lay out the tree under `root`, a layout root, into `out`: in its parent's
+    /// area, or in `area` if given.
+    fn lay_out_root(&mut self, scene: &Scene, root: NodeId, out: &mut Computed, area: Option<Rect>) {
         let mut tree: TaffyTree<Leaf> = TaffyTree::new();
         let mut ids: Vec<(taffy::NodeId, NodeId)> = Vec::new();
         let Some(top) = build(scene, &mut tree, root, &mut ids, true) else { return };
@@ -138,7 +170,7 @@ impl Layout {
                 ..*r
             })
         } else {
-            scene.parent(root).and_then(|p| scene.local_rect(p))
+            area.or_else(|| scene.parent(root).and_then(|p| scene.local_rect(p)))
         }
         .filter(|r| r.w > 0.0 && r.h > 0.0 && !floats);
         let mut style = tree.style(top).expect("built").clone();
@@ -522,8 +554,23 @@ fn padding(v: Option<&Value>) -> Option<Rect4> {
     })
 }
 
-/// A leaf's size from its content, `width` limiting text (None for no limit).
+/// A leaf's size: its `w` and `h` if it has them, else what its content needs,
+/// `width` limiting text (None for no limit).
 fn measure(
+    fonts: &mut FontSystem,
+    cache: &mut Measured,
+    scene: &Scene,
+    id: NodeId,
+    width: Option<f32>,
+) -> (f32, f32) {
+    let (w, h) = natural(fonts, cache, scene, id, width);
+    let explicit = |key: &str| scene.node(id)?.props.get(key).and_then(Value::as_f64).map(|v| v as f32);
+    (explicit("w").unwrap_or(w), explicit("h").unwrap_or(h))
+}
+
+/// The size a leaf's content needs, whatever `w` and `h` it's given, `width`
+/// limiting text (None for no limit).
+fn natural(
     fonts: &mut FontSystem,
     cache: &mut Measured,
     scene: &Scene,
@@ -537,7 +584,7 @@ fn measure(
     let icon = crate::draw::icon_of(p);
     let mut text = |t: &str, width: Option<f32>| text_size(fonts, cache, t, &font, width);
     let explicit = |key: &str| p.get(key).and_then(Value::as_f64).map(|v| v as f32);
-    let (w, h) = match node.kind {
+    match node.kind {
         NodeKind::Text | NodeKind::Label if p.get("truncate").and_then(Value::as_bool) == Some(true) => {
             // One line, as wide as its text, but willing to shrink: the rest
             // becomes "…".
@@ -591,8 +638,7 @@ fn measure(
         NodeKind::Graph => (120.0, 40.0),
         NodeKind::Terminal | NodeKind::Surface => (480.0, 300.0),
         _ => (0.0, 0.0),
-    };
-    (explicit("w").unwrap_or(w), explicit("h").unwrap_or(h))
+    }
 }
 
 /// `natural` scaled down, keeping its shape, to be no wider than any of
@@ -668,6 +714,29 @@ impl Layout {
     /// How wide `text` is on one line in `font`.
     pub fn text_width(&mut self, text: &str, font: &Font) -> f32 {
         text_size(&mut self.fonts, &mut self.measured, text, font, None).0
+    }
+
+    /// The size node `id`'s text needs, laid out `width` wide: a label's text
+    /// wrapped at that width (on one line, if it truncates), or a button's or
+    /// control's size with nothing limiting it, label and padding included. None
+    /// for a node without text. Set against where the node was drawn, it says
+    /// whether the text fits.
+    pub fn content_size(&mut self, scene: &Scene, id: NodeId, width: f32) -> Option<(f32, f32)> {
+        let node = scene.node(id)?;
+        match node.kind {
+            NodeKind::Text | NodeKind::Label => {
+                let truncates = node.props.get("truncate").and_then(Value::as_bool) == Some(true);
+                let text = node.props.get("text").and_then(Value::as_str).unwrap_or_default();
+                let font = crate::draw::text_font(&scene.style(id), &node.props);
+                // A hair over its width, so rounding doesn't wrap text that fitted.
+                let limit = (!truncates).then_some(width + 0.5);
+                Some(text_size(&mut self.fonts, &mut self.measured, text, &font, limit))
+            }
+            NodeKind::Button | NodeKind::Checkbox | NodeKind::Toggle | NodeKind::Select | NodeKind::Menu => {
+                Some(natural(&mut self.fonts, &mut self.measured, scene, id, None))
+            }
+            _ => None,
+        }
     }
 
     /// A terminal cell's width and height in `font` (a monospace one): its

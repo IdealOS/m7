@@ -1751,6 +1751,17 @@
           ],
           "description": "What it's clipped to (a scroll view or split pane around it), if anything."
         },
+        "content": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InspectSize"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For a drawn node with text (a label, button, checkbox, toggle, select or\nmenu), the size its text needs at the width it was drawn: a label's text\nwrapped there (on one line if it truncates), a control's size with nothing\nlimiting it. Bigger than `rect`, the text doesn't fit."
+        },
         "id": {
           "description": "The app's own id for it (1 is the content area), or for a node the\ncompositor made itself (a window's frame, the top bar), its scene id.",
           "format": "uint64",
@@ -1864,6 +1875,24 @@
       ],
       "type": "object"
     },
+    "InspectSize": {
+      "description": "A size, in logical pixels.",
+      "properties": {
+        "h": {
+          "format": "float",
+          "type": "number"
+        },
+        "w": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "w",
+        "h"
+      ],
+      "type": "object"
+    },
     "InspectStyle": {
       "description": "A node's computed style: the colours and font it's drawn with.",
       "properties": {
@@ -1934,6 +1963,13 @@
     "InspectTreeResult": {
       "description": "Result of `inspect_tree`: the window, and its content area's tree. A tree of\nmore than `MAX_INSPECT_NODES` nodes stops there; `omitted` says how many\nmore there were.",
       "properties": {
+        "follows_height": {
+          "description": "Whether the content uses more height when the window is taller: it's laid\nout again 100 pixels taller, and this says whether anything inside the top\nnode grew or moved. False means the extra height would be empty space.\nNone for a window with nothing in it.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "omitted": {
           "format": "uint64",
           "minimum": 0,

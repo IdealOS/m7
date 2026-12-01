@@ -129,6 +129,23 @@ nearest named function wins, so nodes made right in the anonymous function given
 to `openWindow` have no name. A `debug: "Name"` prop names a node by hand, and
 `debug: false` leaves it unnamed.
 
+`osctl inspect lint` looks for layout mistakes in every window (or one, with
+`--window N` or `--app ID`), and exits 1 if it finds any:
+
+```
+window 5 "Music" (org.idealos.music) 252,124 1120×776, workspace 1, active
+  warning  overflow      button #8 "Smart" sticks out of hstack #9 by 25 at the right
+```
+
+- `fixed-height`: the window gets taller and nothing in it grows or moves (the
+  compositor lays it out again 100 pixels taller to see); give the part that
+  should take the space `grow: 1`.
+- `text-cut`: text needs more room than its node was given.
+- `zero-size`: a node with text or children is drawn 0 wide or high.
+- `overflow`: a node sticks out of its parent (a scroll view's content may).
+- `cut-off`: a node is clipped with no scroll view to bring it into view.
+- `truncated`, a note: a `truncate` label's text ends in "…".
+
 ### At 2x on a Retina display
 
 On the Mac the compositor draws at the display's own scale: 2x on a Retina

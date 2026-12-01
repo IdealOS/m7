@@ -3385,6 +3385,9 @@ impl Desktop {
             return Err(BusError { code: code::PERMISSION_DENIED.into(), message });
         }
         let not_found = |message: String| BusError { code: "not_found".into(), message };
+        // Lay out anything changed since the last frame, so where nodes are drawn
+        // and what their text needs agree.
+        self.layout.run(&mut self.scene);
         let active = self.top_window();
         let value = match method {
             method::INSPECT_WINDOWS => {
@@ -3404,9 +3407,11 @@ impl Desktop {
                 .ok_or_else(|| not_found("no such window".into()))?;
                 let info = inspect::window_info(&self.scene, &self.apps, window, active)
                     .ok_or_else(|| not_found(format!("window {window} isn't on screen")))?;
-                let (root, omitted) = inspect::tree(&self.scene, &self.apps, window)
+                let (root, omitted) = inspect::tree(&self.scene, &self.apps, &mut self.layout, window)
                     .ok_or_else(|| not_found(format!("window {window} has no content")))?;
-                json!(InspectTreeResult { window: info, root, omitted })
+                let follows_height = (self.apps.content_of(window))
+                    .and_then(|content| self.layout.follows_height(&self.scene, content, 100.0));
+                json!(InspectTreeResult { window: info, root, omitted, follows_height })
             }
             method::INSPECT_AT => {
                 let p = parse::<InspectAtParams>(params).map_err(bad_request)?;
@@ -3417,7 +3422,8 @@ impl Desktop {
                     .first()
                     .and_then(|&top| self.apps.window_of(top))
                     .and_then(|w| inspect::window_info(&self.scene, &self.apps, w, active));
-                json!(InspectAtResult { window, path: inspect::describe_all(&self.scene, &self.apps, &path) })
+                let path = inspect::describe_all(&self.scene, &self.apps, &mut self.layout, &path);
+                json!(InspectAtResult { window, path })
             }
             _ => {
                 let p = parse::<InspectOverlayParams>(params).map_err(bad_request)?;
@@ -6941,6 +6947,56 @@ mod tests {
             matches!(&none[..], [Out::Respond { result: Err(e), .. }] if e.code == "not_found"),
             "{none:?}"
         );
+    }
+
+    #[test]
+    fn the_tree_says_what_text_needs_and_whether_the_content_takes_more_height() {
+        let mut d = desk();
+        let tree = |d: &mut Desktop, w: u64| -> protocol::scene::InspectTreeResult {
+            serde_json::from_value(answer(&d.call(tool(1, "inspect_tree", json!({"window": w}))))).unwrap()
+        };
+        // A column of things all their own height, one a button too narrow for its label.
+        let fixed = open(
+            &mut d,
+            1,
+            json!([
+                {"op": "create", "id": 2, "type": "vstack", "props": {"padding": 10, "align": "start"}},
+                {"op": "create", "id": 3, "type": "button", "props": {"label": "A rather long label", "w": 40}},
+                {"op": "create", "id": 4, "type": "label", "props": {"text": "Fits"}},
+                {"op": "insert", "parent": 1, "child": 2, "index": 0},
+                {"op": "insert", "parent": 2, "child": 3, "index": 0},
+                {"op": "insert", "parent": 2, "child": 4, "index": 1}
+            ]),
+        );
+        let t = tree(&mut d, fixed);
+        let [button, label] = &t.root.children[0].children[..] else { panic!("{:?}", t.root) };
+        let (b, need) = (button.rect.unwrap(), button.content.unwrap());
+        assert_eq!(b.w, 40.0);
+        assert!(need.w > 100.0, "the label and the button's padding: {need:?}");
+        let (l, need) = (label.rect.unwrap(), label.content.unwrap());
+        assert!(need.w <= l.w && need.h <= l.h, "{need:?} in {l:?}");
+        assert_eq!(t.root.children[0].content, None, "a stack has no text of its own");
+        assert_eq!(t.follows_height, Some(false), "nothing in it grows when the window does");
+
+        // The same with a scroll view taking what's left: it grows with the window.
+        let growing = open(
+            &mut d,
+            2,
+            json!([
+                {"op": "create", "id": 2, "type": "vstack", "props": {}},
+                {"op": "create", "id": 3, "type": "label", "props": {"text": "Title"}},
+                {"op": "create", "id": 4, "type": "scroll", "props": {"grow": 1}},
+                {"op": "insert", "parent": 1, "child": 2, "index": 0},
+                {"op": "insert", "parent": 2, "child": 3, "index": 0},
+                {"op": "insert", "parent": 2, "child": 4, "index": 1}
+            ]),
+        );
+        assert_eq!(tree(&mut d, growing).follows_height, Some(true));
+        // Laying it out taller to see left the window as it was.
+        let scroll = global(&d, growing, 4);
+        let before = d.scene.layout_rect(scroll);
+        tree(&mut d, growing);
+        assert_eq!(d.scene.layout_rect(scroll), before);
     }
 
     #[test]
