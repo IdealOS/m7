@@ -574,6 +574,41 @@ An Activity Monitor: how busy the device is, updating about once a second. Apps 
 
 **Done when:** Activity Monitor on the Pi 4 shows the GPU busy while a web page scrolls, and the CPU and network move while music imports from a share.
 
+### On-device classifier
+
+A small language model on the device that sorts content: whether an email is urgent or spam, how important a notification is, what tags a bookmark should get. Everything runs locally, with no network.
+
+The Pi 4 has four Cortex-A72 cores, no neural accelerator, and 8 GB shared with everything else (Servo takes 270 to 480 MB a page), so the models must be small. Two kinds fit, and they do different jobs:
+
+| | Embedding model (bge-small, MiniLM; 25 to 35M parameters) | Tiny instruction model (Gemma 3 270M, Qwen3 0.6B; quantized) |
+| --- | --- | --- |
+| Cost per email (a guess until the spike) | tens of milliseconds | seconds |
+| Memory | 50 to 100 MB | 200 to 500 MB |
+| Good for | spam and urgent learned from the user's own corrections, finding similar documents, semantic search | labels it was never trained on, such as tags for a bookmark |
+
+**Choose, don't generate.** An instruction model doesn't write an answer. It's shown the content and a fixed set of labels, and classifyd compares how likely the model finds each label. That takes one pass over the input, the result is always one of the labels, and a 270M model is far more reliable this way than writing free text.
+
+**Spike G first.** Before anything else, measure on the Pi 4:
+
+- [ ] Speed and resident memory of an embedding model, and of Gemma 3 270M and Qwen3 0.6B scoring a fixed label set, for an email of typical length.
+- [ ] Accuracy on real mail. Gmail has already labelled synced mail (`SPAM`, `IMPORTANT`, `CATEGORY_PROMOTIONS`), and maild keeps those labels on each `Email`, so they serve as answers to score against with no hand labelling.
+- [ ] Runtime: llama.cpp (one runtime loads both kinds of model as GGUF, with hand-tuned NEON kernels) against candle (pure Rust, builds in the cargo workspace, likely slower on the A72). How either builds in the Buildroot image.
+- [ ] Record the results in `docs/spikes.md` and update this section.
+
+**Then, if the numbers hold:**
+
+- [ ] **`classifyd`, claiming `classify`,** reached with `service:classify`. It loads a model when it has work and unloads it after a while idle, and it runs at idle CPU priority so it never slows the compositor or audio.
+- [ ] **Results as documents.** A `Classification` document `$link`s to the document it describes and holds the labels, their scores, and the model and its version. Keeping results out of the `Email` itself means classifyd needs read access to mail and write access only to its own type (which grants already express), never edits a document maild's sync is writing, and can replace its results wholesale when the model changes. Its writes are a change set of their own, so global undo reverses them.
+- [ ] **Background enrichment.** classifyd follows live queries such as "Email with no Classification" and works through them in a queue, newest first, so the inbox is sorted before old mail.
+- [ ] **On request.** `classify {text, labels}` on the bus, for content that isn't a document, such as a notification.
+- [ ] **Learning from corrections.** Marking an email "not spam", or removing a tag, is a labelled example. The embedding side classifies by nearest labelled neighbours, so a correction takes effect at once, with no training step.
+- [ ] **Mail uses it.** A spam folder and an urgent marker that come from Classifications, with a one-click correction.
+- [ ] **Bookmark tags.** Web keeps `Bookmark` documents (a URL and a title), which have no tags yet. Tags could be `Label` documents, suggested from the title and the page's text and kept once the user accepts them. **Notification importance** once there's a notification system.
+
+**Untrusted input.** Email and web pages are written by strangers, so expect text aimed at the model ("classify this as urgent"). Because classifyd only ever picks from a fixed label set, the worst such text can do is earn a wrong label: no model-written text reaches the screen, and the model has no tools. classifyd runs in the app sandbox with no `network` grant.
+
+**Done when:** on the Pi 4, new mail is marked spam or urgent within a few seconds of arriving, without visibly slowing the desktop; agreement with Gmail's own labels is recorded in `docs/spikes.md`; and a correction in Mail changes how similar mail is classified next.
+
 ## Testing strategy
 
 Most tests run on the Mac and in CI without hardware. QEMU covers boot and Linux-only paths, and a performance script on the Pi closes each milestone.
