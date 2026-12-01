@@ -14,6 +14,7 @@ use glyphon::{
 };
 use protocol::NodeId;
 
+use crate::backdrop;
 use crate::paragraphs::Paragraphs;
 use wgpu::util::DeviceExt;
 
@@ -47,17 +48,21 @@ struct QuadInstance {
 impl QuadInstance {
     fn of(q: &QuadItem, scale: f32) -> QuadInstance {
         let rect = phys(q.rect, scale);
+        let color = q.color.to_linear();
         let mut quad = QuadInstance {
             rect,
+            color,
+            border_color: q.border_color.to_linear(),
             params: [q.radius * scale, q.border_width * scale, 0.0, 0.0],
             clip: phys(q.clip, scale),
-            ..QuadInstance::flat(q.color, (0, 0))
+            gradient: [0.0; 4],
+            colors: [color; MAX_STOPS - 1],
+            stops: [0.0; MAX_STOPS],
         };
-        quad.border_color = q.border_color.to_linear();
         if let Some(g) = q.gradient {
             let stops = g.stops();
             let stop = |i: usize| stops[i.min(stops.len() - 1)];
-            let [x, y, len] = gradient_line(g.angle, rect[2], rect[3]);
+            let ([x, y], len) = g.line(rect[2], rect[3]);
             quad.gradient = [x, y, len, stops.len() as f32];
             quad.color = stop(0).color.to_linear();
             quad.colors = std::array::from_fn(|i| stop(i + 1).color.to_linear());
@@ -65,29 +70,6 @@ impl QuadInstance {
         }
         quad
     }
-
-    /// An opaque, flat fill over a whole `w` by `h` target.
-    fn flat(color: Rgba, (w, h): (u32, u32)) -> QuadInstance {
-        QuadInstance {
-            rect: [0.0, 0.0, w as f32, h as f32],
-            color: color.to_linear(),
-            border_color: color.to_linear(),
-            params: [0.0; 4],
-            clip: phys(Rect::INFINITE, 1.0),
-            gradient: [0.0; 4],
-            colors: [color.to_linear(); MAX_STOPS - 1],
-            stops: [0.0; MAX_STOPS],
-        }
-    }
-}
-
-/// A gradient at `angle` degrees (CSS: 0 up, 90 right) across a `w` by `h` rect: the
-/// direction it runs in, as a unit vector (y down), and its length, which is how far
-/// apart the corners it starts and ends at are along it, so those corners get its
-/// first and last colours exactly.
-fn gradient_line(angle: f32, w: f32, h: f32) -> [f32; 3] {
-    let (sin, cos) = angle.to_radians().sin_cos();
-    [sin, -cos, (w * sin).abs() + (h * cos).abs()]
 }
 
 #[repr(C)]
@@ -120,9 +102,11 @@ struct CachedText {
 pub struct Renderer {
     format: wgpu::TextureFormat,
     pipeline: wgpu::RenderPipeline,
-    /// Draws the backdrop: the quad pipeline's instances, but only their fill,
-    /// opaque, with none of its per-pixel corner and clip work.
+    /// Draws the backdrop (see [`crate::backdrop`]): triangles whose corners carry
+    /// its colours, opaque, with only the dither worked out per pixel.
     backdrop_pipeline: wgpu::RenderPipeline,
+    backdrop_vertices: wgpu::Buffer,
+    backdrop_capacity: usize,
     globals: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     instances: wgpu::Buffer,
@@ -224,8 +208,44 @@ impl Renderer {
             })
         };
         let pipeline = quad_pipeline("quad", "fs_main", Some(wgpu::BlendState::ALPHA_BLENDING));
-        // Opaque, so it replaces what's there and blends with nothing.
-        let backdrop_pipeline = quad_pipeline("backdrop", "fs_fill", None);
+
+        let backdrop_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("backdrop"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("backdrop.wgsl").into()),
+        });
+        let backdrop_attributes = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x4];
+        let backdrop_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("backdrop"),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &backdrop_shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<backdrop::Vertex>() as u64,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &backdrop_attributes,
+                })],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &backdrop_shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                // Opaque, so it replaces what's there and blends with nothing.
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let backdrop_capacity = 64;
+        let backdrop_vertices = Self::backdrop_buffer(device, backdrop_capacity);
         let instance_capacity = 256;
         let instances = Self::instance_buffer(device, instance_capacity);
 
@@ -309,6 +329,8 @@ impl Renderer {
             format,
             pipeline,
             backdrop_pipeline,
+            backdrop_vertices,
+            backdrop_capacity,
             globals,
             bind_group,
             instances,
@@ -387,6 +409,15 @@ impl Renderer {
         true
     }
 
+    fn backdrop_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("backdrop vertices"),
+            size: (capacity * std::mem::size_of::<backdrop::Vertex>()) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
+    }
+
     fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
         device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("quad instances"),
@@ -427,7 +458,7 @@ impl Renderer {
         // A full-screen background isn't drawn as a quad, whose corner and clip work
         // on every pixel cost ~27 ms a frame on a Pi 4 at 3440x1440. A flat one
         // becomes the clear colour, which a tiled GPU applies for free; a gradient,
-        // the backdrop, drawn first with only its fill worked out per pixel.
+        // the backdrop (see crate::backdrop).
         let background = backdrop(list, size, scale);
         let clear = background.map_or(clear, |q| q.color);
         // Scissor rectangles (physical pixels) for a partial frame.
@@ -454,17 +485,28 @@ impl Renderer {
         };
         let used: Vec<bool> = touches.iter().map(|t| t.iter().any(|&x| x)).collect();
 
-        // Quads for every layer go into one instance buffer; each layer draws a range.
-        // The backdrop, when there is one, is the first instance, drawn before them.
+        // The backdrop, when there is one, draws before everything else.
         let backdrop = match background {
-            Some(q) if q.gradient.is_some() => Some(QuadInstance::of(q, scale)),
+            Some(q) if q.gradient.is_some() => {
+                Some(backdrop::mesh(phys(q.rect, scale), q.color, q.gradient.as_ref()))
+            }
             // A partial frame keeps the old contents, so the damage is first filled
             // with the background, as a clear would: a fill over the whole target,
             // which the scissors limit to the damage.
-            _ if scissors.is_some() => Some(QuadInstance::flat(clear, size)),
+            _ if scissors.is_some() => Some(backdrop::mesh([0.0, 0.0, w as f32, h as f32], clear, None)),
             _ => None,
         };
-        let mut instances: Vec<QuadInstance> = backdrop.into_iter().collect();
+        let backdrop_count = backdrop.as_ref().map_or(0, Vec::len) as u32;
+        if let Some(mesh) = &backdrop {
+            if mesh.len() > self.backdrop_capacity {
+                self.backdrop_capacity = mesh.len().next_power_of_two();
+                self.backdrop_vertices = Self::backdrop_buffer(device, self.backdrop_capacity);
+            }
+            queue.write_buffer(&self.backdrop_vertices, 0, bytemuck::cast_slice(mesh));
+        }
+
+        // Quads for every layer go into one instance buffer; each layer draws a range.
+        let mut instances: Vec<QuadInstance> = Vec::new();
         let mut ranges = Vec::with_capacity(list.layers.len());
         for (i, layer) in list.layers.iter().enumerate() {
             let start = instances.len() as u32;
@@ -612,11 +654,11 @@ impl Renderer {
             let passes = scissors.unwrap_or_else(|| vec![[0, 0, w, h]]);
             for (n, [sx, sy, sw, sh]) in passes.into_iter().enumerate() {
                 pass.set_scissor_rect(sx, sy, sw, sh);
-                if backdrop.is_some() {
+                if backdrop_count > 0 {
                     pass.set_pipeline(&self.backdrop_pipeline);
                     pass.set_bind_group(0, &self.bind_group, &[]);
-                    pass.set_vertex_buffer(0, self.instances.slice(..));
-                    pass.draw(0..4, 0..1);
+                    pass.set_vertex_buffer(0, self.backdrop_vertices.slice(..));
+                    pass.draw(0..backdrop_count, 0..1);
                 }
                 for (i, range) in ranges.iter().enumerate() {
                     if !touches[i].get(n).copied().unwrap_or(true) {
@@ -827,19 +869,6 @@ mod background_tests {
         let window = quad(Rect { x: 10.0, y: 10.0, w: 100.0, h: 100.0 }, GREY);
         assert_eq!(backdrop(&list(vec![window, quad(SCREEN, GREY)]), size, 2.0), None);
         assert_eq!(backdrop(&DrawList::default(), size, 2.0), None);
-    }
-
-    #[test]
-    fn a_gradient_runs_corner_to_corner_along_its_angle() {
-        let close = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-4);
-        // Straight down a 400x300 rect, it's as long as the rect is tall.
-        assert!(close(gradient_line(180.0, 400.0, 300.0), [0.0, 1.0, 300.0]));
-        // To the right, as wide.
-        assert!(close(gradient_line(90.0, 400.0, 300.0), [1.0, 0.0, 400.0]));
-        // Diagonally, it reaches from one corner to the opposite one: the far corner
-        // (400, 300) from the centre is half its length along it.
-        let [x, y, len] = gradient_line(135.0, 400.0, 300.0);
-        assert!((200.0 * x + 150.0 * y - len / 2.0).abs() < 1e-3);
     }
 
     #[test]

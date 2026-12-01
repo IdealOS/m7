@@ -1,7 +1,7 @@
 // Instanced rounded rectangles with optional border, anti-aliased with a signed
 // distance field. One instance per rect; four vertices per instance as a strip.
-// A rect's fill can be a linear gradient through up to four colours. `fs_fill` draws an opaque backdrop: the
-// fill alone, with no corners, border or clip to work out on every pixel.
+// A rect's fill can be a linear gradient through up to four colours. (A
+// full-screen one is drawn by backdrop.wgsl instead, much more cheaply.)
 
 struct Globals {
     viewport: vec2<f32>, // physical pixels
@@ -135,10 +135,4 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
         color = mix(in.border_color, color, inner);
     }
     return vec4<f32>(color.rgb, color.a * coverage);
-}
-
-// An opaque backdrop covering the whole target: its fill, nothing else.
-@fragment
-fn fs_fill(in: VOut) -> @location(0) vec4<f32> {
-    return fill(in);
 }
