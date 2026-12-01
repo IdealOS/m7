@@ -148,6 +148,20 @@ kms() {
 	echo
 	$RUN kms-probe --direct --damage --buffers 3 --frames 300 2>&1
 	echo
+	# Fewer rows, scaled up to the mode by the display's primary plane: how much a
+	# smaller frame saves (docs/pi4-plane-scaling-test.md). A display no taller than
+	# the rows isn't scaled, and one that can't scale (virtio-gpu) renders at its own
+	# size; the probe's first line says which.
+	for rows in 1080 720; do
+		echo "### kms-probe, direct scanout and region damage, $rows rows scaled up"
+		echo
+		$RUN kms-probe --direct --damage --buffers 3 --frames 300 --render-height "$rows" 2>&1
+		echo
+	done
+	echo "### kms-probe, planes"
+	echo
+	$RUN kms-probe --planes 2>&1
+	echo
 	echo "### compositor --continuous, 10 s"
 	echo
 	echo "Redraws every frame; frame times are render, readback and copy. Input"

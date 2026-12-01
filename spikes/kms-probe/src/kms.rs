@@ -3,6 +3,7 @@
 
 use std::time::{Duration, Instant};
 
+use compositor::backend::RenderHeight;
 use compositor::backend::kms::display::{Display, RENDER_FORMAT};
 use compositor::damage::DamageTracker;
 use compositor::headless::Offscreen;
@@ -12,6 +13,11 @@ use crate::{Options, Timings, animate};
 
 pub fn run(o: &Options) -> Result<Vec<String>, String> {
     let mut display = Display::open(o.card.as_deref(), o.buffers)?;
+    if o.planes {
+        return planes(&display);
+    }
+    let mode = display.mode_size();
+    let scaling = o.render_height.map(|rows| scale(&mut display, rows, o.filter));
     let (w, h) = display.size();
 
     let setup = Instant::now();
@@ -21,23 +27,22 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
     let mut target = Offscreen::new(tw, th, RENDER_FORMAT)?;
     let gpu_setup = setup.elapsed();
     // Spike B: one texture per scanout buffer, backed by that buffer's memory. Not
-    // being able to is a finding, not an error: report it and stop.
+    // being able to is a finding, not an error: report it (and any scaling) and stop.
     let mut scanout = Vec::new();
     if o.direct {
+        let stop = |line: String| Ok(scaling.iter().cloned().chain([line]).collect());
         if target.adapter.device_type == wgpu::DeviceType::Cpu {
-            return Ok(vec![format!(
+            return stop(format!(
                 "Direct scanout: skipped. {} renders on the CPU, where copying is the only path.",
                 target.adapter.name
-            )]);
+            ));
         }
         let imported = display.export_buffers().and_then(|bufs| {
             bufs.into_iter().map(|(fd, pitch)| target.import_dmabuf(fd, w, h, pitch)).collect()
         });
         match imported {
             Ok(views) => scanout = views,
-            Err(e) => {
-                return Ok(vec![format!("Direct scanout: not available on {}: {e}", target.adapter.name)]);
-            }
+            Err(e) => return stop(format!("Direct scanout: not available on {}: {e}", target.adapter.name)),
         }
     }
 
@@ -46,7 +51,8 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
 
     let mut out = vec![
         format!("DRM driver: {}", display.driver()),
-        format!("Output: {} at {}x{} @ {} Hz", display.output_name(), w, h, display.refresh_hz()),
+        format!("Output: {} at {}x{} @ {} Hz", display.output_name(), mode.0, mode.1, display.refresh_hz()),
+        scaling.unwrap_or_else(|| format!("Rendering at {w}x{h}, the display's own size")),
         format!(
             "wgpu adapter: {} ({:?}, driver {} {}), set up in {:.0} ms",
             target.adapter.name,
@@ -133,6 +139,51 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
         // tools/spike-kms and tools/qemu-smoke.ts wait for this line before capturing.
         eprintln!("kms-probe: holding the last frame for {} s", o.hold.as_secs());
         std::thread::sleep(o.hold);
+    }
+    Ok(out)
+}
+
+/// Render at most `rows` rows and have the display's primary plane scale frames up to
+/// the mode, then set `filter` if given. Returns the report's line about it. Neither
+/// failing is an error: the probe then renders at the mode's size, or with the
+/// driver's own filter, and the line says why.
+fn scale(display: &mut Display, rows: u32, filter: Option<&str>) -> String {
+    let mode = display.mode_size();
+    let want = RenderHeight::AtMost(rows).size(mode, false);
+    if want == mode {
+        return format!("Rendering at {}x{}: the display has no more than {rows} rows", mode.0, mode.1);
+    }
+    if let Err(e) = display.scale_from(want) {
+        return format!("Scaling unavailable ({e}); rendering at {}x{}", mode.0, mode.1);
+    }
+    let mut line =
+        format!("Rendering at {}x{}, scaled up to {}x{} by the display", want.0, want.1, mode.0, mode.1);
+    match filter.map(|f| (f, display.set_scaling_filter(f))) {
+        None => {}
+        Some((f, Ok(()))) => line.push_str(&format!(", SCALING_FILTER {f}")),
+        Some((f, Err(e))) => line.push_str(&format!("; SCALING_FILTER {f} not set: {e}")),
+    }
+    line
+}
+
+/// The `--planes` report: each plane the card has, its formats and properties.
+fn planes(display: &Display) -> Result<Vec<String>, String> {
+    let (w, h) = display.mode_size();
+    let mut out = vec![
+        format!("DRM driver: {}", display.driver()),
+        format!("Output: {} at {w}x{h} @ {} Hz", display.output_name(), display.refresh_hz()),
+    ];
+    for plane in display.planes()? {
+        out.push(String::new());
+        out.push(format!(
+            "**Plane {}: {}**{}",
+            plane.id,
+            plane.kind,
+            if plane.this_display { ", usable on this display" } else { ", not for this display" }
+        ));
+        out.push(String::new());
+        out.push(format!("- formats: {}", plane.formats.join(" ")));
+        out.extend(plane.properties.iter().map(|(name, value)| format!("- {name}: {value}")));
     }
     Ok(out)
 }

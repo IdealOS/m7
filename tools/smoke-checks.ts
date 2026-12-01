@@ -441,6 +441,15 @@ export function evaluateReport(
       detail: `${has(/2 scanout buffers/) ? "2" : "-"} / ${has(/3 scanout buffers/) ? "3" : "-"}`,
     },
     {
+      // The 720-row run is smaller than any display here, so the plane either scales
+      // it (a Pi) or the probe says it can't and renders at full size (virtio-gpu).
+      name: "kms-probe tried plane scaling and listed planes",
+      ok: has(/^(Rendering at \d+x\d+, scaled up to|Scaling unavailable \()/m) && has(/^\*\*Plane \d+: primary\*\*/m),
+      detail: `scaling ${has(/scaled up to/) ? "worked" : has(/Scaling unavailable/) ? "unavailable" : "not tried"}, planes ${
+        has(/^\*\*Plane \d+: primary/m) ? "listed" : "missing"
+      }`,
+    },
+    {
       name: "report's compositor run found input",
       ok: has(/kms: .* adapter/) && has(/input: added .*\(.*keyboard/),
       detail: has(/input: added/) ? "yes" : has(/kms: /) ? "no input devices" : "compositor did not start",

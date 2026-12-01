@@ -19,7 +19,7 @@ use crate::cursor::Bitmap;
 use drm::buffer::{Buffer as _, DrmFourcc};
 use drm::control::{
     Device as ControlDevice, Event, Mode, ModeTypeFlags, PageFlipFlags, connector, crtc,
-    dumbbuffer::DumbBuffer, framebuffer,
+    dumbbuffer::DumbBuffer, framebuffer, plane, property,
 };
 use drm::{ClientCapability, Device as _};
 
@@ -91,6 +91,57 @@ pub struct Display {
     /// Size of the scanout buffers: the mode's, unless [`Display::scale_from`] made
     /// them smaller.
     render: (u32, u32),
+    /// The primary plane, once [`Display::scale_from`] has made it scale.
+    scaled_plane: Option<plane::Handle>,
+}
+
+/// One KMS plane, from [`Display::planes`].
+pub struct PlaneReport {
+    pub id: u32,
+    /// `primary`, `overlay` or `cursor`, from the plane's `type` property.
+    pub kind: String,
+    /// The plane can be used with this display's CRTC.
+    pub this_display: bool,
+    /// Pixel formats as fourcc codes, e.g. `XR24`.
+    pub formats: Vec<String>,
+    /// Each property's name and value, with the choices or range it allows.
+    pub properties: Vec<(String, String)>,
+}
+
+/// A property's value as text: an enum's choice and the ones it allows, a range's
+/// value and bounds. Read-only properties say so.
+fn describe_property(prop: &property::Info, raw: property::RawValue) -> String {
+    use property::ValueType;
+    let text = match prop.value_type() {
+        ValueType::Enum(choices) => {
+            let (_, choices) = choices.values();
+            let current = choices
+                .iter()
+                .find(|c| c.value() == raw)
+                .map_or_else(|| raw.to_string(), |c| c.name().to_string_lossy().into_owned());
+            let all: Vec<_> = choices.iter().map(|c| c.name().to_string_lossy()).collect();
+            format!("{current} (of {})", all.join(", "))
+        }
+        ValueType::Boolean => (raw != 0).to_string(),
+        ValueType::UnsignedRange(min, max) => format!("{raw} ({min}..={max})"),
+        ValueType::SignedRange(min, max) => format!("{} ({min}..={max})", raw as i64),
+        ValueType::Bitmask => format!("{raw:#x} (bitmask)"),
+        ValueType::Blob => format!("blob {raw}"),
+        ValueType::Object => format!("object {raw}"),
+        ValueType::CRTC => format!("CRTC {raw}"),
+        ValueType::Connector => format!("connector {raw}"),
+        ValueType::Encoder => format!("encoder {raw}"),
+        ValueType::Framebuffer => format!("framebuffer {raw}"),
+        ValueType::Plane => format!("plane {raw}"),
+        ValueType::Property => format!("property {raw}"),
+        ValueType::Unknown => raw.to_string(),
+    };
+    if prop.mutable() { text } else { format!("{text}, read-only") }
+}
+
+/// A fourcc pixel format code as its four characters, e.g. `XR24`.
+fn fourcc_name(code: u32) -> String {
+    code.to_le_bytes().iter().map(|&b| if b.is_ascii_graphic() { b as char } else { '?' }).collect()
 }
 
 struct Cursor {
@@ -152,6 +203,7 @@ impl Display {
             driver,
             cursor: None,
             render: (0, 0),
+            scaled_plane: None,
         };
         display.render = display.mode_size();
         let (w, h) = display.render;
@@ -250,7 +302,71 @@ impl Display {
         }
         result?;
         self.render = size;
+        self.scaled_plane = Some(plane);
         Ok(())
+    }
+
+    /// Every plane the card has (primary, overlay and cursor) with its formats and
+    /// properties, for hardware reports.
+    pub fn planes(&self) -> Result<Vec<PlaneReport>, String> {
+        // Primary and cursor planes are only listed to clients that ask for them.
+        self.card
+            .set_client_capability(ClientCapability::UniversalPlanes, true)
+            .map_err(|e| format!("can't list planes: {e}"))?;
+        let res = self.card.resource_handles().map_err(|e| format!("resource handles: {e}"))?;
+        let handles = self.card.plane_handles().map_err(|e| format!("list planes: {e}"))?;
+        let mut planes = Vec::new();
+        for handle in handles {
+            let info = self.card.get_plane(handle).map_err(|e| format!("get plane: {e}"))?;
+            let values = self.card.get_properties(handle).map_err(|e| format!("plane properties: {e}"))?;
+            let mut kind = String::from("unknown");
+            let mut properties = Vec::new();
+            for (&prop, &raw) in &values {
+                let Ok(prop) = self.card.get_property(prop) else { continue };
+                let name = prop.name().to_string_lossy().into_owned();
+                let value = describe_property(&prop, raw);
+                if name == "type" {
+                    kind = value.split(' ').next().unwrap_or("unknown").to_lowercase();
+                }
+                properties.push((name, value));
+            }
+            planes.push(PlaneReport {
+                id: u32::from(handle),
+                kind,
+                this_display: res.filter_crtcs(info.possible_crtcs()).contains(&self.output.crtc),
+                formats: info.formats().iter().map(|&f| fourcc_name(f)).collect(),
+                properties,
+            });
+        }
+        Ok(planes)
+    }
+
+    /// Set the scaling plane's `SCALING_FILTER` property to the choice called `name`
+    /// (Linux offers `Default` and `Nearest Neighbor`; case doesn't matter), after
+    /// [`Display::scale_from`]. Drivers that can't choose a filter don't have the
+    /// property, and the error says so.
+    pub fn set_scaling_filter(&self, name: &str) -> Result<(), String> {
+        let plane = self.scaled_plane.ok_or("the display isn't scaling frames")?;
+        let values = self.card.get_properties(plane).map_err(|e| format!("plane properties: {e}"))?;
+        let prop = values
+            .iter()
+            .filter_map(|(&p, _)| self.card.get_property(p).ok())
+            .find(|p| p.name().to_bytes() == b"SCALING_FILTER")
+            .ok_or("the primary plane has no SCALING_FILTER property")?;
+        let property::ValueType::Enum(choices) = prop.value_type() else {
+            return Err("SCALING_FILTER isn't an enum".into());
+        };
+        let (_, choices) = choices.values();
+        let choice = choices
+            .iter()
+            .find(|c| c.name().to_string_lossy().eq_ignore_ascii_case(name))
+            .ok_or_else(|| {
+                let names: Vec<_> = choices.iter().map(|c| c.name().to_string_lossy()).collect();
+                format!("SCALING_FILTER has no {name:?}; it offers {}", names.join(", "))
+            })?;
+        self.card
+            .set_property(plane, prop.handle(), choice.value())
+            .map_err(|e| format!("set SCALING_FILTER to {name}: {e}"))
     }
 
     pub fn refresh_hz(&self) -> u32 {
@@ -474,12 +590,19 @@ fn monotonic_instant(at: Duration) -> Instant {
 
 #[cfg(test)]
 mod tests {
-    use super::card_number;
+    use super::{card_number, fourcc_name};
 
     #[test]
     fn cards_sort_numerically() {
         let mut cards = ["/dev/dri/card10", "/dev/dri/card1", "/dev/dri/card0", "/dev/dri/card9"];
         cards.sort_by_key(|p| card_number(p));
         assert_eq!(cards, ["/dev/dri/card0", "/dev/dri/card1", "/dev/dri/card9", "/dev/dri/card10"]);
+    }
+
+    #[test]
+    fn fourcc_codes_read_as_text() {
+        assert_eq!(fourcc_name(drm::buffer::DrmFourcc::Xrgb8888 as u32), "XR24");
+        assert_eq!(fourcc_name(drm::buffer::DrmFourcc::Nv12 as u32), "NV12");
+        assert_eq!(fourcc_name(0x0000_3132), "21??");
     }
 }

@@ -306,6 +306,10 @@ const REPORT = [
   "Text console keyboard with the compositor stopped: The keyboard is in Unicode (UTF-8) mode",
   "Scene: 20 windows, 800 nodes; 2 scanout buffers",
   "Scene: 20 windows, 800 nodes; 3 scanout buffers",
+  "Rendering at 1280x800: the display has no more than 1080 rows",
+  "Scaling unavailable (the display can't scale 1152x720 up to 1280x800: Invalid argument); rendering at 1280x800",
+  "**Plane 31: primary**, usable on this display",
+  "**Plane 33: cursor**, usable on this display",
   "[2026-11-22T10:00:00Z INFO  compositor::backend::kms::run] kms: virtio_gpu (virtio GPU) on Virtual-1 at 1280x800 @ 75 Hz; adapter llvmpipe (Vulkan)",
   "[2026-11-22T10:00:00Z INFO  compositor::backend::kms::input] input: added QEMU Virtio Keyboard (keyboard)",
   "## Spike C: database (10,000 documents on /data)",
@@ -327,6 +331,23 @@ const RESTORED = [
 test("a full report that restores the desktop passes", () => {
   const failed = evaluateReport(REPORT, 0, RESTORED, 1, "session-conf absent").filter((c) => !c.ok);
   assert.deepEqual(failed, []);
+});
+
+test("a report whose probe never tried scaling or listing planes fails", () => {
+  const report = REPORT.replace(/^Scaling unavailable.*$/m, "").replace(/^\*\*Plane 31: primary.*$/m, "");
+  const failed = evaluateReport(report, 0, RESTORED, 1, "session-conf absent").filter((c) => !c.ok);
+  assert.deepEqual(failed.map((c) => c.name), ["kms-probe tried plane scaling and listed planes"]);
+  assert.equal(failed[0].detail, "scaling not tried, planes missing");
+});
+
+test("a Pi that scales passes the scaling check", () => {
+  const report = REPORT.replace(
+    /^Scaling unavailable.*$/m,
+    "Rendering at 1720x720, scaled up to 3440x1440 by the display, SCALING_FILTER Nearest Neighbor",
+  );
+  const check = evaluateReport(report, 0, RESTORED, 1, "session-conf absent").find((c) => c.name.startsWith("kms-probe tried"));
+  assert.equal(check?.ok, true);
+  assert.equal(check?.detail, "scaling worked, planes listed");
 });
 
 test("a missing benchmark binary and a missing section are reported", () => {
