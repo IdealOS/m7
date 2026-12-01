@@ -3360,7 +3360,12 @@ impl Desktop {
                     Err(e) => self.outbox.push(fail(e)),
                 }
             }
-            method::INSPECT_WINDOWS | method::INSPECT_TREE | method::INSPECT_AT | method::INSPECT_OVERLAY => {
+            method::INSPECT_WINDOWS
+            | method::INSPECT_TREE
+            | method::INSPECT_AT
+            | method::INSPECT_OVERLAY
+            | method::INSPECT_SET
+            | method::INSPECT_RESET => {
                 let result = self.inspect(&from, method, params);
                 self.outbox.push(Out::Respond { id, result });
             }
@@ -3395,16 +3400,7 @@ impl Desktop {
             }
             method::INSPECT_TREE => {
                 let p = parse::<InspectTreeParams>(params).map_err(bad_request)?;
-                let window = match (p.window, p.app.as_deref()) {
-                    (Some(w), _) => self.apps.frame_of(w).map(|_| w),
-                    (None, Some(app)) => self
-                        .apps
-                        .windows()
-                        .filter(|&w| self.apps.window_owner(w).as_deref() == Some(app))
-                        .max(),
-                    (None, None) => active.and_then(|f| self.apps.window_of(f)),
-                }
-                .ok_or_else(|| not_found("no such window".into()))?;
+                let window = self.pick_window(p.window, p.app.as_deref(), active)?;
                 let info = inspect::window_info(&self.scene, &self.apps, window, active)
                     .ok_or_else(|| not_found(format!("window {window} isn't on screen")))?;
                 let (root, omitted) = inspect::tree(&self.scene, &self.apps, &mut self.layout, window)
@@ -3425,6 +3421,37 @@ impl Desktop {
                 let path = inspect::describe_all(&self.scene, &self.apps, &mut self.layout, &path);
                 json!(InspectAtResult { window, path })
             }
+            method::INSPECT_SET => {
+                let p = parse::<InspectSetParams>(params).map_err(bad_request)?;
+                let window = self.pick_window(p.window, p.app.as_deref(), active)?;
+                let id = (self.apps.scene_node(window, p.node))
+                    .ok_or_else(|| not_found(format!("window {window} has no node {}", p.node)))?;
+                inspect::check_edit(&p.props).map_err(bad_request)?;
+                self.scene.override_props(id, p.props);
+                self.layout.run(&mut self.scene);
+                let node = inspect::describe_all(&self.scene, &self.apps, &mut self.layout, &[id]).pop();
+                json!(node)
+            }
+            method::INSPECT_RESET => {
+                let p = parse::<InspectResetParams>(params).map_err(bad_request)?;
+                let window = self.pick_window(p.window, p.app.as_deref(), active)?;
+                let nodes = match p.node {
+                    Some(own) => vec![
+                        (self.apps.scene_node(window, own))
+                            .ok_or_else(|| not_found(format!("window {window} has no node {own}")))?,
+                    ],
+                    None => {
+                        let content = self.apps.content_of(window);
+                        let in_window = |id: NodeId| {
+                            Some(id) == content || self.apps.app_node(id).is_some_and(|(w, _)| w == window)
+                        };
+                        self.scene.overridden_nodes().into_iter().filter(|&id| in_window(id)).collect()
+                    }
+                };
+                let reset =
+                    nodes.into_iter().map(|id| self.scene.reset_overrides(id, &p.props)).sum::<usize>();
+                json!(InspectResetResult { reset: reset as u64 })
+            }
             _ => {
                 let p = parse::<InspectOverlayParams>(params).map_err(bad_request)?;
                 self.set_inspector(p);
@@ -3432,6 +3459,24 @@ impl Desktop {
             }
         };
         Ok(value)
+    }
+
+    /// The window an inspector method names: window `window`, or app `app`'s
+    /// newest, or with neither, the frontmost (`active` is its frame).
+    fn pick_window(
+        &self,
+        window: Option<u64>,
+        app: Option<&str>,
+        active: Option<NodeId>,
+    ) -> Result<u64, BusError> {
+        match (window, app) {
+            (Some(w), _) => self.apps.frame_of(w).map(|_| w),
+            (None, Some(app)) => {
+                self.apps.windows().filter(|&w| self.apps.window_owner(w).as_deref() == Some(app)).max()
+            }
+            (None, None) => active.and_then(|f| self.apps.window_of(f)),
+        }
+        .ok_or_else(|| BusError { code: "not_found".into(), message: "no such window".into() })
     }
 
     /// If the app just replaced the focused text widget's text, move the caret
@@ -7003,14 +7048,122 @@ mod tests {
     fn apps_may_not_inspect_or_change_the_overlay() {
         let mut d = desk();
         inspected(&mut d);
-        for method in ["inspect_windows", "inspect_tree", "inspect_at", "inspect_overlay"] {
-            let out = d.call(request(1, method, json!({"x": 1, "y": 1, "hover": true}), false));
+        let w = inspected(&mut d);
+        let label = global(&d, w, 3);
+        for method in [
+            "inspect_windows",
+            "inspect_tree",
+            "inspect_at",
+            "inspect_overlay",
+            "inspect_set",
+            "inspect_reset",
+        ] {
+            let params = json!({"x": 1, "y": 1, "hover": true, "node": 3, "props": {"label": "Mine now"}});
+            let out = d.call(request(1, method, params, false));
             assert!(
                 matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == code::PERMISSION_DENIED),
                 "{method}: {out:?}"
             );
         }
         assert!(!d.inspector.active());
+        assert_eq!(d.prop(label, "label"), Some(&json!("Save")));
+    }
+
+    #[test]
+    fn tools_change_how_an_apps_node_looks_until_they_reset_it() {
+        let mut d = desk();
+        let w = inspected(&mut d);
+        let button = global(&d, w, 3);
+        let tree = |d: &mut Desktop| -> protocol::scene::InspectTreeResult {
+            serde_json::from_value(answer(&d.call(tool(1, "inspect_tree", json!({"window": w}))))).unwrap()
+        };
+        let before = tree(&mut d).root.children[0].children[0].content.unwrap();
+
+        let set = json!({"window": w, "node": 3, "props": {"label": "Save everything", "icon": "save"}});
+        let node: protocol::scene::InspectNode =
+            serde_json::from_value(answer(&d.call(tool(2, "inspect_set", set)))).unwrap();
+        assert_eq!((node.id, node.kind), (3, NodeKind::Button));
+        assert_eq!((&node.props["label"], &node.props["icon"]), (&json!("Save everything"), &json!("save")));
+        // What the app had: its label, and no icon at all.
+        assert_eq!(node.overridden, props(json!({"label": "Save", "icon": null})));
+        assert!(node.content.unwrap().w > before.w, "laid out again: {before:?} → {:?}", node.content);
+        assert!(d.scene.is_dirty(), "and drawn again");
+        assert_eq!(d.prop(button, "label"), Some(&json!("Save everything")));
+
+        // The app keeps the label current: its new value waits, and the inspector's
+        // stays. Props the inspector didn't set still change.
+        let ops = json!([{"op": "set", "id": 3, "props": {"label": "Saved", "class": "done"}}]);
+        let out = d.call(request(2, "commit", json!({"window": w, "ops": ops}), false));
+        assert!(matches!(&out[..], [Out::Respond { result: Ok(_), .. }]), "{out:?}");
+        assert_eq!(d.prop(button, "label"), Some(&json!("Save everything")));
+        assert_eq!(d.prop(button, "class"), Some(&json!("done")));
+        let shown = tree(&mut d).root.children[0].children[0].clone();
+        assert_eq!(shown.overridden["label"], "Saved", "the app's newest value, kept aside");
+
+        // Resetting the label brings back the app's newest value; the icon stays.
+        let r =
+            answer(&d.call(tool(3, "inspect_reset", json!({"window": w, "node": 3, "props": ["label"]}))));
+        assert_eq!(r["reset"], 1);
+        assert_eq!(d.prop(button, "label"), Some(&json!("Saved")));
+        assert_eq!(d.prop(button, "icon"), Some(&json!("save")));
+        // Resetting the window takes away the icon the app never had.
+        let r = answer(&d.call(tool(4, "inspect_reset", json!({"window": w}))));
+        assert_eq!(r["reset"], 1);
+        assert_eq!(d.prop(button, "icon"), None);
+        assert!(tree(&mut d).root.children[0].children[0].overridden.is_empty());
+        let r = answer(&d.call(tool(5, "inspect_reset", json!({"window": w}))));
+        assert_eq!(r["reset"], 0, "nothing left to reset");
+    }
+
+    #[test]
+    fn the_inspector_changes_how_nodes_look_not_what_they_hold() {
+        let mut d = desk();
+        let w = inspected(&mut d);
+        let mut refused = |node: u64, props: Value| -> (String, String) {
+            let params = json!({"window": w, "node": node, "props": props});
+            match &d.call(tool(9, "inspect_set", params))[..] {
+                [Out::Respond { result: Err(e), .. }] => (e.code.clone(), e.message.clone()),
+                other => panic!("{props}: {other:?}"),
+            }
+        };
+        let bad = code::BAD_REQUEST.to_owned();
+        // A password field's text, a widget's value, a terminal's session: not its to change.
+        assert_eq!(refused(4, json!({"secret": false})).0, bad);
+        assert_eq!(refused(4, json!({"value": "shown"})).0, bad);
+        assert_eq!(refused(3, json!({"pty": 7})).0, bad);
+        // Values of the wrong kind, and icons Lucide doesn't have.
+        assert_eq!(refused(3, json!({"size": "big"})).0, bad);
+        assert_eq!(refused(2, json!({"padding": [1, 2, 3]})).0, bad);
+        let (code, message) = refused(3, json!({"icon": "no-such-icon"}));
+        assert_eq!(code, bad);
+        assert!(message.contains("no-such-icon"), "{message}");
+        assert_eq!(refused(3, json!({})).0, bad);
+        // Nodes that aren't there.
+        assert_eq!(refused(99, json!({"label": "x"})).0, "not_found");
+        // One refused prop refuses the lot.
+        assert_eq!(refused(3, json!({"label": "Kept?", "secret": false})).0, bad);
+        assert_eq!(d.prop(global(&d, w, 3), "label"), Some(&json!("Save")));
+        assert!(d.scene.overridden(global(&d, w, 3)).is_none());
+    }
+
+    #[test]
+    fn a_node_the_app_makes_again_starts_without_the_inspectors_props() {
+        let mut d = desk();
+        let w = inspected(&mut d);
+        let set = json!({"window": w, "node": 5, "props": {"text": "Edited", "hidden": true}});
+        answer(&d.call(tool(1, "inspect_set", set)));
+        let ops = json!([{"op": "create", "id": 5, "type": "label", "props": {"text": "Fresh"}},
+                         {"op": "insert", "parent": 2, "child": 5, "index": 2}]);
+        let out = d.call(request(2, "commit", json!({"window": w, "ops": ops}), false));
+        assert!(matches!(&out[..], [Out::Respond { result: Ok(_), .. }]), "{out:?}");
+        let label = global(&d, w, 5);
+        assert_eq!(d.prop(label, "text"), Some(&json!("Fresh")));
+        assert_eq!(d.prop(label, "hidden"), None);
+        assert!(d.scene.overridden(label).is_none());
+        // The content area is the app's too, and can be changed.
+        answer(&d.call(tool(3, "inspect_set", json!({"window": w, "node": 1, "props": {"padding": 4}}))));
+        let r = answer(&d.call(tool(4, "inspect_reset", json!({"window": w}))));
+        assert_eq!(r["reset"], 1);
     }
 
     #[test]

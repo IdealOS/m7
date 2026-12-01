@@ -155,6 +155,8 @@ pub const SERVICE: &str = "compositor";
 /// | `inspect_tree` | [`InspectTreeParams`] | [`InspectTreeResult`] |
 /// | `inspect_at`  | [`InspectAtParams`]  | [`InspectAtResult`] |
 /// | `inspect_overlay` | [`InspectOverlayParams`] | [`InspectOverlayState`] |
+/// | `inspect_set` | [`InspectSetParams`] | [`InspectNode`] |
+/// | `inspect_reset` | [`InspectResetParams`] | [`InspectResetResult`] |
 ///
 /// `screenshot` writes a PNG of the screen as it is now (or of one app's window)
 /// into the file descriptor sent with it, rendered offscreen at the screen's pixel
@@ -165,8 +167,10 @@ pub const SERVICE: &str = "compositor";
 /// window's node tree with where layout put each node and how it's styled, the
 /// nodes under a point, and the on-screen overlay (the box under the pointer,
 /// outlines of every node, flashes where the screen is redrawn), which
-/// Ctrl+Alt+I, Ctrl+Alt+O and Ctrl+Alt+P also toggle. Like `screenshot`, they
-/// are for tools and system services only.
+/// Ctrl+Alt+I, Ctrl+Alt+O and Ctrl+Alt+P also toggle. `inspect_set` changes how
+/// one of an app's nodes looks while it runs (a label's text, a button's icon),
+/// and `inspect_reset` puts it back. Like `screenshot`, they are for tools and
+/// system services only.
 ///
 /// The clipboard belongs to the compositor: text fields copy and paste through it
 /// without asking the app. Apps can write it, with text and, optionally, the id of
@@ -189,6 +193,8 @@ pub mod method {
     pub const INSPECT_TREE: &str = "inspect_tree";
     pub const INSPECT_AT: &str = "inspect_at";
     pub const INSPECT_OVERLAY: &str = "inspect_overlay";
+    pub const INSPECT_SET: &str = "inspect_set";
+    pub const INSPECT_RESET: &str = "inspect_reset";
 }
 
 /// A rectangle on screen, in logical pixels.
@@ -277,6 +283,10 @@ pub struct InspectNode {
     /// `_hover`, ...). Long strings are cut short, and a secret field's text is
     /// left out.
     pub props: Props,
+    /// The props `inspect_set` changed, each with the app's own value (null if
+    /// the app never set it). `props` holds what's shown: the inspector's value.
+    #[serde(default, skip_serializing_if = "Props::is_empty")]
+    pub overridden: Props,
     /// Where it's drawn on screen; none if it isn't (it's hidden, or inside
     /// something hidden).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -361,6 +371,79 @@ pub struct InspectOverlayState {
     pub hover: bool,
     pub outlines: bool,
     pub flash: bool,
+}
+
+/// Props `inspect_set` may change: what a node shows and how it's laid out and
+/// styled. Not a widget's value (what the user typed or chose), a list's rows, a
+/// secret field's `secret` (which would show a password), nor which pty or
+/// surface session a node shows: the compositor attaches to those as the app.
+pub const INSPECT_EDITABLE: &[&str] = &[
+    "text",
+    "label",
+    "icon",
+    "class",
+    "color",
+    "text_color",
+    "border_color",
+    "border_width",
+    "radius",
+    "size",
+    "weight",
+    "align",
+    "justify",
+    "truncate",
+    "padding",
+    "gap",
+    "w",
+    "h",
+    "grow",
+    "min_w",
+    "min_h",
+    "max_w",
+    "max_h",
+    "hidden",
+];
+
+/// Params of `inspect_set`: props to show on node `node` (the app's own id; 1 is
+/// the content area) of window `window`, or of app `app`'s newest window, or of
+/// the frontmost window. Only [`INSPECT_EDITABLE`] props; null removes one.
+///
+/// They stay over the app's own values until `inspect_reset`: a new value the
+/// app sets for one is kept aside for then, so a prop the app keeps current (a
+/// label counting clicks) shows the inspector's value meanwhile. They're gone
+/// when the app makes the node again, or closes the window.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectSetParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    pub node: NodeId,
+    pub props: Props,
+}
+
+/// Params of `inspect_reset`: put back the app's own values of props that
+/// `inspect_set` changed, on node `node` or, without one, every node of the
+/// window (picked as `inspect_set` picks it); only `props`, if any are named.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectResetParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<NodeId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub props: Vec<String>,
+}
+
+/// Result of `inspect_reset`: how many props went back to the app's values.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectResetResult {
+    pub reset: u64,
 }
 
 /// Params of `screenshot`: the whole screen, or with `app` that app's frontmost

@@ -146,6 +146,24 @@ window 5 "Music" (org.idealos.music) 252,124 1120×776, workspace 1, active
 - `cut-off`: a node is clipped with no scroll view to bring it into view.
 - `truncated`, a note: a `truncate` label's text ends in "…".
 
+`osctl inspect set` changes how one of an app's nodes looks while it runs, by
+the number `inspect tree` gives it, and `osctl inspect reset` puts it back:
+
+```sh
+osctl inspect set 12 text="Hello there" --app org.idealos.notes
+osctl inspect set 34 icon=pause size=20      # in the frontmost window
+osctl inspect reset 12 text                  # just that prop; no node: the whole window
+```
+
+The change stays even if the app sets that prop again (a label counting clicks):
+the app's new value waits, and comes back on reset. `inspect tree` marks what's
+changed: `edited: text="Hello there" (was "Hi")`. Only how a node looks and is
+laid out can change (`text`, `label`, `icon`, colours, sizes, padding, `hidden`,
+`class`: the SDK's `INSPECT_EDITABLE`), not a widget's value, a secret field's
+`secret`, or which terminal or web page a node shows; an icon must be one Lucide
+has. A node the app makes again, or a closed window, loses its changes. They're
+not saved: copy what you like into the app's source.
+
 ### At 2x on a Retina display
 
 On the Mac the compositor draws at the display's own scale: 2x on a Retina

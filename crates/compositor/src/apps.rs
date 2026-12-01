@@ -275,6 +275,13 @@ impl Apps {
         self.windows.get(&window).map(|w| [w.parts[1], w.parts[2], w.parts[4]])
     }
 
+    /// The scene id of the node window `window`'s app knows as `own` (1 is the
+    /// content area).
+    pub fn scene_node(&self, window: u64, own: NodeId) -> Option<NodeId> {
+        let w = self.windows.get(&window)?;
+        if own == CONTENT { Some(w.content) } else { w.ids.get(&own).copied() }
+    }
+
     /// Window `window`'s content area, as a scene id.
     pub fn content_of(&self, window: u64) -> Option<NodeId> {
         self.windows.get(&window).map(|w| w.content)
