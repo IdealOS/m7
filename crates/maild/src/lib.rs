@@ -1,10 +1,11 @@
-//! The `mail` service: keeps a Gmail account in sync as documents (see
-//! `protocol::mail`), whether any app is open or not.
+//! The `mail` service: keeps a Gmail account, and its Google contacts, in sync
+//! as documents (see `protocol::mail`), whether any app is open or not.
 //!
 //! Apps need only the database: they read mail from it, and change it by
 //! changing documents (an email's labels, marked `pending`; a new `Email` with
 //! `outbox` set), which maild watches for and tells Gmail ([`sync::Engine::push`]).
-//! What maild is doing is in the `MailAccount` document too. Its own methods are
+//! Contacts work the same way ([`contacts::Contacts`]). What maild is doing is
+//! in the `MailAccount` document too. Its own methods are
 //! for tools and Settings: signing in and out, a sync now, and its status.
 //!
 //! One sync or push runs at a time: they share the [`sync::Engine`] behind a lock.
@@ -12,11 +13,13 @@
 //! push as soon as an app changes something, and before each sync. Everything
 //! runs on one thread, in a local task set.
 
+pub mod contacts;
 pub mod docs;
 pub mod fake;
 pub mod gmail;
 pub mod google;
 pub mod message;
+pub mod people;
 pub mod sync;
 
 use std::cell::RefCell;
@@ -33,8 +36,10 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify, watch};
 
+use crate::contacts::Contacts;
 use crate::docs::BusDocs;
 use crate::gmail::Gmail;
+use crate::people::People;
 use crate::sync::Engine;
 
 /// The secret holding the account's tokens: a [`ConnectParams`] as JSON.
@@ -48,13 +53,19 @@ pub enum Source {
     Google,
 }
 
+/// The account's mail and contacts.
+type Account = (Arc<dyn Gmail>, Arc<dyn People>);
+
 impl Source {
-    /// Gmail for `tokens` (ignored by a pretend account).
-    fn gmail(&self, tokens: Option<&ConnectParams>) -> Option<Arc<dyn Gmail>> {
+    /// Gmail and contacts for `tokens` (ignored by a pretend account).
+    fn gmail(&self, tokens: Option<&ConnectParams>) -> Option<Account> {
         match (self, tokens) {
-            (Source::Fake(f), _) => Some(f.clone()),
+            (Source::Fake(f), _) => Some((f.clone(), f.clone())),
             (Source::Google, None) => None,
-            (Source::Google, Some(t)) => Some(Arc::new(google::Google::new(t.clone()))),
+            (Source::Google, Some(t)) => {
+                let g = Arc::new(google::Google::new(t.clone()));
+                Some((g.clone(), g))
+            }
         }
     }
 }
@@ -63,6 +74,7 @@ struct Shared {
     bus: Client,
     source: Source,
     engine: RefCell<Option<Rc<Engine<BusDocs>>>>,
+    contacts: RefCell<Option<Rc<Contacts<BusDocs>>>>,
     /// Held by a sync or a push, so one runs at a time.
     busy: Mutex<()>,
     status: watch::Sender<MailStatus>,
@@ -98,9 +110,24 @@ impl Shared {
         self.engine.borrow().clone()
     }
 
-    /// Use `gmail`, or with none be signed out.
-    async fn use_gmail(&self, gmail: Option<Arc<dyn Gmail>>) {
-        let engine = gmail.map(|g| {
+    fn contacts(&self) -> Option<Rc<Contacts<BusDocs>>> {
+        self.contacts.borrow().clone()
+    }
+
+    /// Use `account`, or with none be signed out.
+    async fn use_gmail(&self, account: Option<Account>) {
+        let contacts = account.as_ref().map(|(_, p)| {
+            let c = Contacts::new(BusDocs { bus: self.bus.clone() }, p.clone());
+            Rc::new(match &self.source {
+                Source::Fake(f) => {
+                    let f = f.clone();
+                    c.with_clock(move || f.now())
+                }
+                Source::Google => c,
+            })
+        });
+        *self.contacts.borrow_mut() = contacts;
+        let engine = account.map(|(g, _)| {
             let engine = Engine::new(BusDocs { bus: self.bus.clone() }, g);
             Rc::new(match &self.source {
                 Source::Fake(f) => {
@@ -153,6 +180,18 @@ impl Shared {
             }
             let _ = engine.note_stored().await;
         }
+        // And the contacts: their own errors go in MailAccount.contacts.
+        if result.is_ok()
+            && let Some(contacts) = self.contacts()
+        {
+            let synced = match contacts.push().await {
+                Ok(()) => contacts.sync().await,
+                Err(e) => Err(e),
+            };
+            if let Err(e) = synced {
+                log::info!("maild: contacts sync failed: {e}");
+            }
+        }
         let problem = result.as_ref().err().map(|e| e.to_string());
         if let Some(why) = &problem {
             log::warn!("maild: sync failed: {why}");
@@ -176,12 +215,17 @@ impl Shared {
         });
     }
 
-    /// Tell Gmail what apps changed. With no network it waits for the next sync.
+    /// Tell Google what apps changed. With no network it waits for the next sync.
     async fn run_push(&self) {
         let Some(engine) = self.engine() else { return };
         let _busy = self.busy.lock().await;
         if let Err(e) = engine.push().await {
             log::info!("maild: changes wait for Gmail: {e}");
+        }
+        if let Some(contacts) = self.contacts()
+            && let Err(e) = contacts.push().await
+        {
+            log::info!("maild: contact changes wait for Google: {e}");
         }
     }
 
@@ -245,6 +289,16 @@ impl Shared {
 /// the push whenever they change. Started again if db goes away.
 async fn follow_changes(s: Rc<Shared>) {
     let q = json!({"type": "Email", "where": {"$or": [{"pending": true}, {"outbox": true}]}, "limit": 1000});
+    follow(s, q, "changed mail").await
+}
+
+/// The same for contacts.
+async fn follow_contacts(s: Rc<Shared>) {
+    let q = json!({"type": contacts::CONTACT, "where": {"pending": true}, "limit": 1000});
+    follow(s, q, "changed contacts").await
+}
+
+async fn follow(s: Rc<Shared>, q: Value, what: &str) {
     loop {
         match s.bus.request_stream(db::SERVICE, db::method::WATCH, q.clone()).await {
             Ok(mut parts) => {
@@ -252,7 +306,7 @@ async fn follow_changes(s: Rc<Shared>) {
                     s.push.notify_one();
                 }
             }
-            Err(e) => log::info!("maild: can't follow changed mail yet: {e}"),
+            Err(e) => log::info!("maild: can't follow {what} yet: {e}"),
         }
         tokio::time::sleep(Duration::from_secs(5)).await;
     }
@@ -267,6 +321,7 @@ pub async fn serve(bus: Client, source: Source) -> Result<(), String> {
         bus: bus.clone(),
         source,
         engine: RefCell::new(None),
+        contacts: RefCell::new(None),
         busy: Mutex::new(()),
         status,
         wake: Notify::new(),
@@ -289,6 +344,7 @@ pub async fn serve(bus: Client, source: Source) -> Result<(), String> {
         }
     });
     tokio::task::spawn_local(follow_changes(shared.clone()));
+    tokio::task::spawn_local(follow_contacts(shared.clone()));
     // Each status change goes to every watcher.
     let s = shared.clone();
     let mut changes = shared.status.subscribe();

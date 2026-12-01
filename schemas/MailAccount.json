@@ -101,6 +101,28 @@
         }
       },
       "description": "The backfill of older mail after the first sync."
+    },
+    "contacts": {
+      "type": "object",
+      "description": "Where the contacts sync has got to (see Contact).",
+      "properties": {
+        "syncToken": {
+          "type": "string",
+          "description": "Where the next incremental sync of contacts starts."
+        },
+        "count": {
+          "type": "integer",
+          "description": "How many contacts there are."
+        },
+        "synced": {
+          "type": "integer",
+          "description": "When contacts last synced, in ms since the Unix epoch."
+        },
+        "error": {
+          "type": "string",
+          "description": "Why the last contacts sync failed."
+        }
+      }
     }
   },
   "x-indexes": [

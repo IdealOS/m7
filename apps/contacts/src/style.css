@@ -1,0 +1,16 @@
+/* Contacts' look: initials in a soft circle, and a red Delete. */
+:root {
+  --avatar: #dbeafe;
+  --avatar-text: #1d4ed8;
+}
+@dark {
+  :root {
+    --avatar: #1e3a8a;
+    --avatar-text: #dbeafe;
+  }
+}
+
+.avatar { background: var(--avatar); border-radius: 999px; }
+.avatar-text { color: var(--avatar-text); }
+.err { color: var(--danger); }
+.danger { background: var(--danger); border-color: var(--danger); color: #ffffff; }

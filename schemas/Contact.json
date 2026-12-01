@@ -2,16 +2,28 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "idealos:schema/Contact",
   "title": "Contact",
-  "description": "A person or organization.",
+  "description": "A person or organization. maild keeps the Google account's contacts as these, both ways (see protocol::mail).",
   "type": "object",
   "required": ["name"],
   "properties": {
     "name": { "type": "string", "minLength": 1, "description": "How the contact is shown." },
+    "given": { "type": "string", "description": "Given (first) name." },
+    "family": { "type": "string", "description": "Family (last) name." },
     "emails": { "type": "array", "items": { "$ref": "#/$defs/labeled", "required": ["value"] } },
     "phones": { "type": "array", "items": { "$ref": "#/$defs/labeled" } },
+    "addresses": { "type": "array", "items": { "$ref": "#/$defs/labeled" }, "description": "Postal addresses, as text (lines separated by newlines)." },
+    "urls": { "type": "array", "items": { "$ref": "#/$defs/labeled" } },
     "organization": { "type": "string" },
+    "title": { "type": "string", "description": "Job title." },
+    "birthday": { "type": "string", "maxLength": 10, "description": "1990-04-12, or --04-12 without a year." },
     "notes": { "type": "string" },
-    "photo": { "x-kind": "blob", "description": "An image." }
+    "photo": { "x-kind": "blob", "description": "An image." },
+    "resourceName": { "type": "string", "description": "The Google contact it's synced with (people/c123); none for one not yet at Google." },
+    "etag": { "type": "string", "description": "Google's version of it, as last synced." },
+    "updated": { "type": "integer", "description": "When it last changed at Google, in ms since the Unix epoch." },
+    "pending": { "type": "boolean", "description": "An app changed it: maild writes it to Google, then clears this." },
+    "deleted": { "type": "boolean", "description": "With pending: delete it at Google, then here." },
+    "syncError": { "type": "string", "description": "Why Google refused the last change. Changing it again tries again." }
   },
   "$defs": {
     "labeled": {
@@ -19,9 +31,9 @@
       "required": ["value"],
       "properties": {
         "value": { "type": "string" },
-        "label": { "type": "string", "examples": ["home", "work"] }
+        "label": { "type": "string", "examples": ["home", "work", "mobile"] }
       }
     }
   },
-  "x-indexes": ["name"]
+  "x-indexes": ["name", "resourceName", "pending"]
 }

@@ -2,7 +2,7 @@
 //! for tests: a few conversations, labels and a history of changes, answered in
 //! Gmail's own JSON shapes so the same reading code runs as for the real thing.
 //! Tests can deliver mail, delete it, let the history expire and make Gmail
-//! unreachable.
+//! unreachable. It has a few contacts too, answered as the People API answers.
 
 use std::sync::Mutex;
 
@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::gmail::{Brief, Change, Error, Gmail, HistoryPage, Label, ListPage, Profile, Result};
 use crate::message::{base64, unbase64};
+use crate::people::{self, People, PeoplePage};
 
 /// When the sample mailbox's newest message came: 2026-11-30 09:00 UTC.
 pub const NEWEST: i64 = 1_796_029_200_000;
@@ -45,6 +46,13 @@ struct State {
     history_from: u64,
     next_id: u64,
     failing: Option<Error>,
+    /// Contacts: Google's `Person` JSON (with its `etag`), when each last
+    /// changed, and whether it's deleted (kept, for incremental syncs).
+    contacts: Vec<(Value, u64, bool)>,
+    contacts_change: u64,
+    /// Sync tokens older than this have expired.
+    contacts_from: u64,
+    contacts_page: usize,
 }
 
 impl State {
@@ -91,6 +99,10 @@ impl Fake {
                 history_from: 0,
                 next_id: 1,
                 failing: None,
+                contacts: Vec::new(),
+                contacts_change: 0,
+                contacts_from: 0,
+                contacts_page: 100,
             }),
             clock: Mutex::new(None),
             fetches: Mutex::new((None, 0)),
@@ -206,6 +218,25 @@ impl Fake {
             &["Label_1"],
             None,
         );
+        fake.add_contact(json!({
+            "names": [{"givenName": "Rosa", "familyName": "Mendes"}],
+            "emailAddresses": [{"value": "rosa@example.com", "type": "home"}],
+            "phoneNumbers": [{"value": "+351 912 345 678", "type": "mobile"}],
+            "addresses": [{"formattedValue": "Rua Augusta 1\n1100-048 Lisboa", "type": "home"}],
+            "birthdays": [{"date": {"month": 4, "day": 12}}],
+            "biographies": [{"value": "Planning the Lisbon trip.", "contentType": "TEXT_PLAIN"}]
+        }));
+        fake.add_contact(json!({
+            "names": [{"givenName": "Sam", "familyName": "Okafor"}],
+            "emailAddresses": [{"value": "sam@example.com", "type": "work"}],
+            "organizations": [{"name": "Example Builders", "title": "Site manager"}]
+        }));
+        fake.add_contact(json!({
+            "names": [{"givenName": "Priya", "familyName": "Natarajan"}],
+            "emailAddresses": [{"value": "priya@example.org", "type": "home"}, {"value": "priya@work.example", "type": "work"}],
+            "phoneNumbers": [{"value": "+44 20 7946 0958", "type": "work"}],
+            "urls": [{"value": "https://priya.example.org"}]
+        }));
         // The history so far is where a new account starts: nothing to replay.
         let mut s = fake.state.lock().unwrap();
         s.history.clear();
@@ -401,6 +432,70 @@ impl Fake {
         v
     }
 
+    /// Add a contact (Google's `Person` JSON, without a resource name); its
+    /// resource name.
+    pub fn add_contact(&self, person: Value) -> String {
+        let mut s = self.state.lock().unwrap();
+        s.contacts_change += 1;
+        let resource = format!("people/c{}", s.contacts.len() + 1);
+        let p = Fake::stamped(person, &resource, s.contacts_change);
+        let change = s.contacts_change;
+        s.contacts.push((p, change, false));
+        resource
+    }
+
+    /// Change a contact as if on another device.
+    pub fn edit_contact(&self, resource: &str, edit: impl FnOnce(&mut Value)) {
+        let mut s = self.state.lock().unwrap();
+        s.contacts_change += 1;
+        let change = s.contacts_change;
+        if let Some(c) = s.contacts.iter_mut().find(|c| c.0["resourceName"] == resource) {
+            edit(&mut c.0);
+            c.0["etag"] = format!("e{change}").into();
+            c.1 = change;
+        }
+    }
+
+    /// Delete a contact as if on another device.
+    pub fn remove_contact(&self, resource: &str) {
+        let mut s = self.state.lock().unwrap();
+        s.contacts_change += 1;
+        let change = s.contacts_change;
+        if let Some(c) = s.contacts.iter_mut().find(|c| c.0["resourceName"] == resource) {
+            (c.1, c.2) = (change, true);
+        }
+    }
+
+    /// The contacts as Google has them now (not deleted ones).
+    pub fn contacts(&self) -> Vec<Value> {
+        self.state.lock().unwrap().contacts.iter().filter(|c| !c.2).map(|c| c.0.clone()).collect()
+    }
+
+    /// Expire every sync token given so far.
+    pub fn expire_contacts_sync(&self) {
+        let mut s = self.state.lock().unwrap();
+        s.contacts_from = s.contacts_change + 1;
+    }
+
+    /// Answer `n` contacts a page.
+    pub fn set_contacts_page(&self, n: usize) {
+        self.state.lock().unwrap().contacts_page = n.max(1);
+    }
+
+    /// `person` with its resource name, etag and display name, as Google fills them in.
+    fn stamped(mut person: Value, resource: &str, change: u64) -> Value {
+        person["resourceName"] = resource.into();
+        person["etag"] = format!("e{change}").into();
+        if let Some(n) = person.pointer_mut("/names/0") {
+            let given = n.get("givenName").and_then(Value::as_str).unwrap_or("");
+            let family = n.get("familyName").and_then(Value::as_str).unwrap_or("");
+            let plain = n.get("unstructuredName").and_then(Value::as_str).unwrap_or("");
+            let display = format!("{given} {family}").trim().to_owned();
+            n["displayName"] = if display.is_empty() { plain.into() } else { display.into() };
+        }
+        person
+    }
+
     fn change_labels(s: &mut State, id: &str, add: &[String], remove: &[String]) -> Result<Brief> {
         if let Some(l) = add.iter().find(|l| !s.labels.iter().any(|x| &x.id == *l)) {
             return Err(Error::Rejected(format!("400: Invalid label: {l}")));
@@ -418,6 +513,96 @@ impl Fake {
             s.record(Change::Labels(brief.clone()));
         }
         Ok(brief)
+    }
+}
+
+impl People for Fake {
+    fn connections(&self, page: Option<&str>, sync: Option<&str>) -> Result<PeoplePage> {
+        let s = self.state.lock().unwrap();
+        s.check()?;
+        let since = match sync {
+            None => None,
+            Some(t) => {
+                let n: u64 = t.strip_prefix('s').and_then(|n| n.parse().ok()).ok_or(Error::HistoryExpired)?;
+                if n < s.contacts_from {
+                    return Err(Error::HistoryExpired);
+                }
+                Some(n)
+            }
+        };
+        let all: Vec<Value> = s
+            .contacts
+            .iter()
+            .filter(|(_, changed, deleted)| match since {
+                Some(n) => *changed > n,
+                None => !deleted,
+            })
+            .map(|(p, _, deleted)| {
+                if *deleted {
+                    json!({"resourceName": p["resourceName"], "etag": p["etag"], "metadata": {"deleted": true}})
+                } else {
+                    p.clone()
+                }
+            })
+            .collect();
+        let start: usize = page.and_then(|p| p.strip_prefix('p')).and_then(|n| n.parse().ok()).unwrap_or(0);
+        let end = (start + s.contacts_page).min(all.len());
+        let last = end >= all.len();
+        Ok(PeoplePage {
+            people: all.get(start..end).unwrap_or_default().to_vec(),
+            next_page: (!last).then(|| format!("p{end}")),
+            sync_token: last.then(|| format!("s{}", s.contacts_change)),
+        })
+    }
+
+    fn person(&self, resource: &str) -> Result<Value> {
+        let s = self.state.lock().unwrap();
+        s.check()?;
+        s.contacts
+            .iter()
+            .find(|c| c.0["resourceName"] == resource && !c.2)
+            .map(|c| c.0.clone())
+            .ok_or(Error::NotFound)
+    }
+
+    fn create(&self, person: &Value) -> Result<Value> {
+        self.state.lock().unwrap().check()?;
+        let mut p = person.clone();
+        if let Some(o) = p.as_object_mut() {
+            o.remove("etag");
+        }
+        let resource = self.add_contact(p);
+        self.person(&resource)
+    }
+
+    fn update(&self, resource: &str, person: &Value) -> Result<Value> {
+        let mut s = self.state.lock().unwrap();
+        s.check()?;
+        s.contacts_change += 1;
+        let change = s.contacts_change;
+        let c =
+            s.contacts.iter_mut().find(|c| c.0["resourceName"] == resource && !c.2).ok_or(Error::NotFound)?;
+        if person.get("etag") != Some(&c.0["etag"]) {
+            return Err(Error::Conflict);
+        }
+        for field in people::UPDATE_FIELDS.split(',') {
+            c.0[field] = person.get(field).cloned().unwrap_or(json!([]));
+        }
+        let updated = Fake::stamped(c.0.clone(), resource, change);
+        c.0 = updated.clone();
+        c.1 = change;
+        Ok(updated)
+    }
+
+    fn delete(&self, resource: &str) -> Result<()> {
+        let mut s = self.state.lock().unwrap();
+        s.check()?;
+        s.contacts_change += 1;
+        let change = s.contacts_change;
+        let c =
+            s.contacts.iter_mut().find(|c| c.0["resourceName"] == resource && !c.2).ok_or(Error::NotFound)?;
+        (c.1, c.2) = (change, true);
+        Ok(())
     }
 }
 

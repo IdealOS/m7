@@ -1,0 +1,22 @@
+{
+  "name": "@idealos/app-contacts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.contacts",
+    "name": "Contacts",
+    "autostart": false,
+    "permissions": [
+      { "type": "Contact", "access": ["read", "write", "create"] },
+      { "type": "MailAccount", "access": ["read"] }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

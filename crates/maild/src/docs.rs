@@ -61,6 +61,44 @@ impl Docs for BusDocs {
     }
 }
 
+/// The database in memory, as maild's documents (tests).
+#[cfg(test)]
+pub struct StoreDocs(pub std::cell::RefCell<::db::Store>);
+
+#[cfg(test)]
+impl Default for StoreDocs {
+    fn default() -> StoreDocs {
+        StoreDocs::new()
+    }
+}
+
+#[cfg(test)]
+impl StoreDocs {
+    pub fn new() -> StoreDocs {
+        StoreDocs(std::cell::RefCell::new(::db::Store::open_in_memory().expect("an in-memory store")))
+    }
+}
+
+#[cfg(test)]
+impl Docs for StoreDocs {
+    async fn query(&self, q: Query) -> Result<Vec<Doc>> {
+        self.0.borrow().query(&q).map_err(|e| e.to_string())
+    }
+    async fn create(&self, t: &str, data: Map<String, Value>) -> Result<Doc> {
+        self.0.borrow_mut().create(t, &data, "service:mail").map_err(|e| e.to_string())
+    }
+    async fn update(&self, id: &str, patch: Map<String, Value>) -> Result<Doc> {
+        self.0.borrow_mut().update(id, &patch, "service:mail").map_err(|e| e.to_string())
+    }
+    async fn delete(&self, id: &str) -> Result<()> {
+        self.0.borrow_mut().delete(id, "service:mail").map(|_| ()).map_err(|e| e.to_string())
+    }
+    async fn usage(&self, t: &str) -> Result<TypeUsage> {
+        let all = self.0.borrow().usage(Some(t)).map_err(|e| e.to_string())?;
+        Ok(all.get(t).copied().unwrap_or_default())
+    }
+}
+
 /// A merge patch that turns `old` into `new`: `new`'s fields, and null for the
 /// ones only `old` has. Empty if they're the same, so nothing need be written.
 pub fn replacing(old: &Map<String, Value>, new: &Map<String, Value>) -> Map<String, Value> {

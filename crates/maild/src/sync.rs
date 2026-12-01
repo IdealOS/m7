@@ -900,30 +900,10 @@ mod tests {
     use super::*;
     use crate::fake::Fake;
 
-    /// The database in memory, as maild's documents.
-    struct StoreDocs(RefCell<db::Store>);
-
-    impl Docs for StoreDocs {
-        async fn query(&self, q: Query) -> crate::docs::Result<Vec<Doc>> {
-            self.0.borrow().query(&q).map_err(|e| e.to_string())
-        }
-        async fn create(&self, t: &str, data: Map<String, Value>) -> crate::docs::Result<Doc> {
-            self.0.borrow_mut().create(t, &data, "service:mail").map_err(|e| e.to_string())
-        }
-        async fn update(&self, id: &str, patch: Map<String, Value>) -> crate::docs::Result<Doc> {
-            self.0.borrow_mut().update(id, &patch, "service:mail").map_err(|e| e.to_string())
-        }
-        async fn delete(&self, id: &str) -> crate::docs::Result<()> {
-            self.0.borrow_mut().delete(id, "service:mail").map(|_| ()).map_err(|e| e.to_string())
-        }
-        async fn usage(&self, t: &str) -> crate::docs::Result<protocol::db::TypeUsage> {
-            let all = self.0.borrow().usage(Some(t)).map_err(|e| e.to_string())?;
-            Ok(all.get(t).copied().unwrap_or_default())
-        }
-    }
+    use crate::docs::StoreDocs;
 
     fn engine(fake: &Arc<Fake>) -> Engine<StoreDocs> {
-        Engine::new(StoreDocs(RefCell::new(db::Store::open_in_memory().unwrap())), fake.clone())
+        Engine::new(StoreDocs::new(), fake.clone())
     }
 
     async fn count(e: &Engine<StoreDocs>, t: &str) -> usize {

@@ -14,8 +14,11 @@ pub enum Error {
     Rejected(String),
     /// No such message (deleted meanwhile).
     NotFound,
-    /// The history asked for is older than Gmail keeps: sync in full.
+    /// The history asked for is older than Gmail keeps: sync in full. (For
+    /// contacts: the sync token has expired.)
     HistoryExpired,
+    /// A contact changed at Google since it was read (its etag is old).
+    Conflict,
 }
 
 impl std::fmt::Display for Error {
@@ -25,6 +28,7 @@ impl std::fmt::Display for Error {
             Error::Rejected(why) => write!(f, "Gmail refused: {why}"),
             Error::NotFound => f.write_str("no such message"),
             Error::HistoryExpired => f.write_str("Gmail's history doesn't go back that far"),
+            Error::Conflict => f.write_str("it changed at Google meanwhile"),
         }
     }
 }

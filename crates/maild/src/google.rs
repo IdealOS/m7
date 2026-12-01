@@ -1,6 +1,7 @@
-//! Gmail itself, over HTTPS: the REST API at `gmail.googleapis.com`, with an
-//! access token got from the account's refresh token (and got again when it
-//! expires or Gmail says it's no good).
+//! Gmail itself, over HTTPS: the REST API at `gmail.googleapis.com` (and the
+//! account's contacts at `people.googleapis.com`), with an access token got
+//! from the account's refresh token (and got again when it expires or Google
+//! says it's no good).
 //!
 //! TLS is rustls with Mozilla's root certificates built in (webpki-roots), so
 //! nothing depends on the device's certificate store. The device's clock must be
@@ -15,12 +16,15 @@ use serde_json::{Value, json};
 
 use crate::gmail::{self, Brief, Error, Gmail, HistoryPage, Label, ListPage, Profile, Result};
 use crate::message::base64;
+use crate::people::{self, People, PeoplePage};
 
 pub const API: &str = "https://gmail.googleapis.com/gmail/v1/users/me";
+pub const PEOPLE_API: &str = "https://people.googleapis.com/v1";
 pub const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
-/// The scope maild asks for: read, label, archive, trash and send (not delete
-/// for good).
-pub const SCOPE: &str = "https://www.googleapis.com/auth/gmail.modify";
+/// The scopes maild asks for: Gmail's read, label, archive, trash and send (not
+/// delete for good), and the contacts, read and write.
+pub const SCOPE: &str =
+    "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/contacts";
 
 /// The most of one answer read: a message with its parts, or a page of history.
 const MAX_BODY: u64 = 32 * 1024 * 1024;
@@ -35,6 +39,7 @@ pub struct Google {
     agent: ureq::Agent,
     tokens: ConnectParams,
     api: String,
+    people_api: String,
     token_url: String,
     token: Mutex<Option<Token>>,
     /// The first wait after Gmail says to slow down; each next one doubles.
@@ -80,7 +85,13 @@ fn why(body: &str) -> String {
 
 impl Google {
     pub fn new(tokens: ConnectParams) -> Google {
-        Google::with_endpoints(tokens, API, TOKEN_URL)
+        Google::with_endpoints(tokens, API, TOKEN_URL).with_people_api(PEOPLE_API)
+    }
+
+    /// Talk to `people_api` for contacts instead of Google's (tests).
+    pub fn with_people_api(mut self, people_api: &str) -> Google {
+        self.people_api = people_api.into();
+        self
     }
 
     /// Talk to `api` and `token_url` instead of Google's (tests).
@@ -95,6 +106,7 @@ impl Google {
             agent,
             tokens,
             api: api.into(),
+            people_api: PEOPLE_API.into(),
             token_url: token_url.into(),
             token: Mutex::new(None),
             backoff: Duration::from_secs(1),
@@ -145,24 +157,42 @@ impl Google {
         Ok(value.into())
     }
 
-    /// Call `path` (GET, or POST with `body`): the answer's JSON, or null for none.
-    /// A 401 gets a new access token and one more try. When Gmail says to slow
-    /// down, it waits (1, 2, 4, 8, 16 s) and tries again; after that Gmail counts
-    /// as unreachable, which is tried again later, not taken as a refusal.
+    /// Call Gmail's `path` (GET, or POST with `body`); see [`Google::request`].
     fn call(&self, path: &str, body: Option<&Value>) -> std::result::Result<Value, (u16, Error)> {
-        let url = format!("{}{path}", self.api);
+        let method = if body.is_some() { "POST" } else { "GET" };
+        self.request(method, &format!("{}{path}", self.api), body)
+    }
+
+    /// `method` `url` (with `body` as JSON): the answer's JSON, or null for none.
+    /// A 401 gets a new access token and one more try. When Google says to slow
+    /// down, it waits (1, 2, 4, 8, 16 s) and tries again; after that Google counts
+    /// as unreachable, which is tried again later, not taken as a refusal.
+    fn request(
+        &self,
+        method: &str,
+        url: &str,
+        body: Option<&Value>,
+    ) -> std::result::Result<Value, (u16, Error)> {
         let (mut refreshed, mut waits) = (false, 0);
         loop {
             let token = self.access_token(refreshed).map_err(|e| (0, e))?;
             let auth = format!("Bearer {token}");
-            let sent = match body {
-                None => self.agent.get(&url).header("Authorization", &auth).call(),
-                Some(b) => self
+            let json = body.map(Value::to_string).unwrap_or_default();
+            let sent = match method {
+                "GET" => self.agent.get(url).header("Authorization", &auth).call(),
+                "DELETE" => self.agent.delete(url).header("Authorization", &auth).call(),
+                "PATCH" => self
                     .agent
-                    .post(&url)
+                    .patch(url)
                     .header("Authorization", &auth)
                     .header("Content-Type", "application/json")
-                    .send(b.to_string()),
+                    .send(json),
+                _ => self
+                    .agent
+                    .post(url)
+                    .header("Authorization", &auth)
+                    .header("Content-Type", "application/json")
+                    .send(json),
             };
             let mut resp = sent.map_err(|e| (0, Error::Unreachable(e.to_string())))?;
             let status = resp.status().as_u16();
@@ -173,7 +203,10 @@ impl Google {
                     waits += 1;
                     continue;
                 }
-                return Err((status, Error::Unreachable(format!("Gmail says to slow down: {}", why(&text)))));
+                return Err((
+                    status,
+                    Error::Unreachable(format!("Google says to slow down: {}", why(&text))),
+                ));
             }
             match status {
                 200..=299 if text.trim().is_empty() => return Ok(Value::Null),
@@ -184,7 +217,7 @@ impl Google {
                 401 if !refreshed => refreshed = true,
                 404 => return Err((404, Error::NotFound)),
                 500..=599 => {
-                    return Err((status, Error::Unreachable(format!("Gmail is busy ({status})"))));
+                    return Err((status, Error::Unreachable(format!("Google is busy ({status})"))));
                 }
                 _ => return Err((status, Error::Rejected(format!("{status}: {}", why(&text))))),
             }
@@ -197,6 +230,61 @@ impl Google {
 
     fn post(&self, path: &str, body: Value) -> Result<Value> {
         self.call(path, Some(&body)).map_err(|(_, e)| e)
+    }
+}
+
+/// What a refusal from the People API means: an expired sync token or an old
+/// etag get their own errors.
+fn people_error((status, e): (u16, Error)) -> Error {
+    match e {
+        Error::Rejected(why) if matches!(status, 400 | 410) && why.contains("ync token") => {
+            Error::HistoryExpired
+        }
+        Error::Rejected(why) if status == 400 && why.contains("etag") => Error::Conflict,
+        e => e,
+    }
+}
+
+impl People for Google {
+    fn connections(&self, page: Option<&str>, sync: Option<&str>) -> Result<PeoplePage> {
+        let mut url = format!(
+            "{}/people/me/connections?personFields={}&pageSize=1000&requestSyncToken=true",
+            self.people_api,
+            enc(people::PERSON_FIELDS)
+        );
+        if let Some(p) = page {
+            url.push_str(&format!("&pageToken={}", enc(p)));
+        }
+        if let Some(s) = sync {
+            url.push_str(&format!("&syncToken={}", enc(s)));
+        }
+        people::page_from(&self.request("GET", &url, None).map_err(people_error)?)
+    }
+
+    fn person(&self, resource: &str) -> Result<Value> {
+        let url = format!("{}/{resource}?personFields={}", self.people_api, enc(people::PERSON_FIELDS));
+        self.request("GET", &url, None).map_err(people_error)
+    }
+
+    fn create(&self, person: &Value) -> Result<Value> {
+        let url =
+            format!("{}/people:createContact?personFields={}", self.people_api, enc(people::PERSON_FIELDS));
+        self.request("POST", &url, Some(person)).map_err(people_error)
+    }
+
+    fn update(&self, resource: &str, person: &Value) -> Result<Value> {
+        let url = format!(
+            "{}/{resource}:updateContact?updatePersonFields={}&personFields={}",
+            self.people_api,
+            enc(people::UPDATE_FIELDS),
+            enc(people::PERSON_FIELDS)
+        );
+        self.request("PATCH", &url, Some(person)).map_err(people_error)
+    }
+
+    fn delete(&self, resource: &str) -> Result<()> {
+        let url = format!("{}/{resource}:deleteContact", self.people_api);
+        self.request("DELETE", &url, None).map(|_| ()).map_err(people_error)
     }
 }
 

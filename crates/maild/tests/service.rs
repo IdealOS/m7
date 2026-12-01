@@ -1,6 +1,7 @@
 //! maild on a real broker and db, with the pretend account: it syncs at once,
-//! and when an app changes mail by changing documents (as the Mail app does,
-//! needing only the database), maild notices and tells Gmail.
+//! and when an app changes mail or a contact by changing documents (as the Mail
+//! and Contacts apps do, needing only the database), maild notices and tells
+//! Google.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -99,6 +100,25 @@ async fn maild_follows_the_documents_apps_change() {
             let notes = threads(json!({"subject": "Note to self"})).await;
             assert_eq!(notes[0].data["labels"], json!(["INBOX", "SENT", "UNREAD"]));
             assert!(fake.messages().iter().any(|m| m.subject == "Note to self"));
+
+            // Contacts came with the first sync; an app's edit reaches Google.
+            let contacts = docs(json!({"type": "Contact", "orderBy": [["name", "asc"]]})).await;
+            let names: Vec<&str> = contacts.iter().map(|c| c.data["name"].as_str().unwrap()).collect();
+            assert_eq!(names, ["Priya Natarajan", "Rosa Mendes", "Sam Okafor"]);
+            let account = docs(json!({"type": "MailAccount"})).await.remove(0);
+            assert_eq!(account.data["contacts"]["count"], 3);
+            let sam = &contacts[2];
+            let patch = json!({"id": sam.id, "patch": {"title": "Director", "pending": true}});
+            app.request("db", "update", patch).await.unwrap();
+            eventually("the edit reaches Google", async || {
+                fake.contacts().iter().any(|p| p["organizations"][0]["title"] == "Director")
+            })
+            .await;
+            eventually("and is no longer pending", async || {
+                let d = docs(json!({"type": "Contact", "where": {"$id": sam.id.clone()}})).await;
+                d.first().is_some_and(|d| d.data.get("pending").is_none())
+            })
+            .await;
 
             // Its own methods are for tools: no more changing mail through it.
             let e = app.request("mail", "send", json!({})).await.unwrap_err();

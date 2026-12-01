@@ -25,8 +25,9 @@ use serde_json::Value;
 
 const AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
-/// Read, label, archive, trash and send; not delete for good.
-const SCOPE: &str = "https://www.googleapis.com/auth/gmail.modify";
+/// Gmail (read, label, archive, trash, send) and the contacts (read and write),
+/// as maild uses them (`maild::google::SCOPE`).
+const SCOPE: &str = "https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/contacts";
 
 /// What to do.
 #[derive(Debug, PartialEq)]

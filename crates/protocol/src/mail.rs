@@ -1,4 +1,4 @@
-//! Mail: `maild` keeps a Gmail account in sync as documents.
+//! Mail: `maild` keeps a Gmail account (and its contacts) in sync as documents.
 //!
 //! maild runs whether any app is open or not, and apps need only the database.
 //! Mail lives there: an `Email` per message, a `Thread` per conversation (what a
@@ -22,6 +22,21 @@
 //!   (a link to the email answered) and its `threadId`. maild sends it and the
 //!   document becomes Gmail's copy of what was sent. One Gmail refuses gets
 //!   `sendError` (clear it to try again); with no network it waits.
+//!
+//! **Contacts**: maild keeps the Google account's contacts (the People API) as
+//! `Contact` documents (schema `schemas/Contact.json`): `name`, `given`,
+//! `family`, `emails`, `phones`, `addresses` and `urls` (each
+//! `[{value, label?}]`), `organization`, `title`, `birthday` (`1990-04-12`
+//! or `--04-12`), `notes`, and Google's `resourceName` and `etag`. The first
+//! sync reads them all; after that only what changed (People's sync token, kept
+//! in `MailAccount.contacts` with `count`, `synced` and the last `error`).
+//! To change one, an app edits it and sets `pending: true`; to make one, it
+//! creates a Contact (with a `name`) and `pending: true` and no
+//! `resourceName`; to delete one, it sets `deleted` and `pending`. maild writes
+//! it to Google and the document becomes Google's copy. If the contact changed
+//! at Google meanwhile, the app's version is written over it. A change Google
+//! refuses gets `syncError`. Reading contacts needs the contacts scope:
+//! signing in with `osctl mail login` asks for it.
 //!
 //! maild claims `mail` for what tools and Settings need: signing in and out, a
 //! sync now, and its status. Its tokens are kept in `secretsd`; `connect` is how
