@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use protocol::NodeId;
 use serde_json::Value;
 
-use crate::scene::Rgba;
+use crate::scene::{MAX_STOPS, Rgba};
 
 /// How long the colours of a widget changing state (hovered, pressed, focused)
 /// take to fade.
@@ -39,7 +39,7 @@ pub enum Channel {
 }
 
 /// The props a node's `transition` can name.
-pub const PROPS: [&str; 5] = ["x", "y", "color", "text_color", "border_color"];
+pub const PROPS: [&str; 6] = ["x", "y", "color", "text_color", "border_color", "gradient"];
 
 /// A colour a style gives a node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -55,6 +55,18 @@ pub enum StyleColor {
 pub enum Val {
     Num(f32),
     Color(Rgba),
+    /// A gradient's list of colours: the first `.1` of them.
+    Colors([Rgba; MAX_STOPS], usize),
+}
+
+impl Val {
+    /// Up to [`MAX_STOPS`] of `colors`, as a list a gradient's colours move as.
+    pub fn colors(colors: &[Rgba]) -> Val {
+        let len = colors.len().min(MAX_STOPS);
+        let mut list = [Rgba::TRANSPARENT; MAX_STOPS];
+        list[..len].copy_from_slice(&colors[..len]);
+        Val::Colors(list, len)
+    }
 }
 
 /// How a track speeds up and slows down.
@@ -145,6 +157,10 @@ impl Track {
         match (self.from, self.to) {
             (Val::Num(a), Val::Num(b)) => Val::Num(a + (b - a) * k),
             (Val::Color(a), Val::Color(b)) => Val::Color(mix(a, b, k)),
+            // Lists of the same length fade colour by colour; others can't.
+            (Val::Colors(a, n), Val::Colors(b, m)) if n == m => {
+                Val::Colors(std::array::from_fn(|i| mix(a[i], b[i], k)), n)
+            }
             (_, to) => to,
         }
     }
@@ -314,6 +330,28 @@ mod tests {
             assert!(e.at(0.5) > 0.0 && e.at(0.5) < 1.0);
         }
         assert!(Ease::Out.at(0.2) > Ease::In.at(0.2), "ease-out starts fast");
+    }
+
+    #[test]
+    fn colour_lists_fade_colour_by_colour_when_they_are_as_long() {
+        let t0 = Instant::now();
+        let mut a = Animator::default();
+        a.tick(t0);
+        let ms = |n: u64| Duration::from_millis(n);
+        let (black, white) = (hexc("#000000"), hexc("#ffffff"));
+        let from = Val::colors(&[black, white]);
+        a.start(1, Channel::Prop("gradient"), from, Val::colors(&[white, black]), ms(100), Ease::Linear);
+        a.tick(t0 + ms(50));
+        let Some(Val::Colors(mid, 2)) = a.value(1, Channel::Prop("gradient")) else {
+            panic!("a list of two")
+        };
+        assert_eq!(mid[0], mix(black, white, 0.5));
+        assert_eq!(mid[1], mix(white, black, 0.5));
+        // A list of another length can't fade into it, so it's there at once.
+        let three = Val::colors(&[black, white, black]);
+        a.start(2, Channel::Prop("gradient"), from, three, ms(100), Ease::Linear);
+        a.tick(t0 + ms(60));
+        assert_eq!(a.value(2, Channel::Prop("gradient")), Some(three));
     }
 
     #[test]

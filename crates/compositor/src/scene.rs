@@ -104,6 +104,9 @@ const VISUAL: &[&str] = &[
     "border_color",
     "border_width",
     "radius",
+    "gradient",
+    "gradient_angle",
+    "gradient_stops",
     "text_color",
     "_scroll",
     "_focus",
@@ -222,6 +225,60 @@ pub struct QuadItem {
     pub border_width: f32,
     pub radius: f32,
     pub clip: Rect,
+    /// Fill with a gradient from `color` instead of `color` alone.
+    pub gradient: Option<Gradient>,
+}
+
+/// The most colours a gradient can have. Each one travels with its quad to the GPU,
+/// which caps how many there can be.
+pub const MAX_STOPS: usize = 4;
+
+/// One of a gradient's colours, and where along it the colour is: 0 at its start,
+/// 1 at its end.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Stop {
+    pub color: Rgba,
+    pub at: f32,
+}
+
+/// A linear gradient across a quad, through two to [`MAX_STOPS`] colours. `angle`
+/// is in degrees and reads as in CSS: 0 runs towards the top, 90 towards the right,
+/// 180 (a Rect's default) downwards.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Gradient {
+    stops: [Stop; MAX_STOPS],
+    len: usize,
+    pub angle: f32,
+}
+
+impl Gradient {
+    /// Through `colors`, at the positions `at` gives when it gives one for each,
+    /// otherwise spread evenly from start to end. Positions stay within 0 to 1 and
+    /// in order: one before the stop ahead of it moves up to it, as in CSS, which
+    /// makes a hard edge. Colours past [`MAX_STOPS`] are left out. `None` for fewer
+    /// than two colours.
+    pub fn new(colors: &[Rgba], at: Option<&[f32]>, angle: f32) -> Option<Gradient> {
+        let colors = &colors[..colors.len().min(MAX_STOPS)];
+        if colors.len() < 2 {
+            return None;
+        }
+        let at = at.filter(|at| at.len() == colors.len());
+        let mut stops = [Stop { color: Rgba::TRANSPARENT, at: 0.0 }; MAX_STOPS];
+        let mut last = 0.0f32;
+        for (i, &color) in colors.iter().enumerate() {
+            let even = i as f32 / (colors.len() - 1) as f32;
+            let wanted = at.map_or(even, |at| at[i]);
+            let wanted = if wanted.is_finite() { wanted.clamp(0.0, 1.0) } else { even };
+            last = wanted.max(last);
+            stops[i] = Stop { color, at: last };
+        }
+        Some(Gradient { stops, len: colors.len(), angle })
+    }
+
+    /// Its colours, in order along it.
+    pub fn stops(&self) -> &[Stop] {
+        &self.stops[..self.len]
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -365,11 +422,15 @@ impl Scene {
     }
 
     /// A prop's value as a transition moves it: a number for `x` and `y`, a
-    /// colour (in node `id`'s style) for the rest.
+    /// colour (in node `id`'s style) for the rest, or a list of them for a
+    /// gradient's colours.
     fn prop_value(&self, id: NodeId, prop: &str, v: Option<&Value>) -> Option<Val> {
         let v = v?;
-        match prop {
-            "x" | "y" => v.as_f64().map(|n| Val::Num(n as f32)),
+        match (prop, v) {
+            ("x" | "y", _) => v.as_f64().map(|n| Val::Num(n as f32)),
+            ("gradient", Value::Array(_)) => {
+                crate::draw::gradient_colors(v, &self.style(id)).map(|c| Val::colors(&c))
+            }
             _ => self.style(id).resolve(v.as_str()?).map(Val::Color),
         }
     }
@@ -406,6 +467,9 @@ impl Scene {
                 }
                 Some(Val::Color(c)) => {
                     node.props.insert(prop.into(), anim::hex(c).into());
+                }
+                Some(Val::Colors(list, len)) => {
+                    node.props.insert(prop.into(), list[..len].iter().map(|&c| anim::hex(c)).collect());
                 }
                 None => {}
             }
@@ -484,23 +548,23 @@ impl Scene {
         if dark == self.styles.dark {
             return;
         }
-        // Colour props that name a variable ($surface, ...) change with the theme
-        // too: note them as they are, to fade from.
+        // Colour props that name a variable ($surface, ...), or a gradient's list
+        // naming one, change with the theme too: note them as they are, to fade from.
+        let names_var = |v: &Value| v.as_str().is_some_and(|s| s.starts_with('$') || s.starts_with("var("));
         let mut before = Vec::new();
         for (&id, node) in &self.nodes {
-            for prop in ["color", "text_color", "border_color"] {
-                let Some(text) = node.props.get(prop).and_then(Value::as_str) else { continue };
-                if (text.starts_with('$') || text.starts_with("var("))
-                    && let Some(c) = self.style(id).resolve(text)
-                {
-                    before.push((id, prop, c));
+            for prop in ["color", "text_color", "border_color", "gradient"] {
+                let Some(v) = node.props.get(prop) else { continue };
+                let themed = names_var(v) || v.as_array().is_some_and(|list| list.iter().any(names_var));
+                if themed && let Some(was) = self.prop_value(id, prop, Some(v)) {
+                    before.push((id, prop, was));
                 }
             }
         }
         self.rebuild(self.styles.system.clone(), dark);
         self.fade.set(anim::THEME_FADE);
-        for (id, prop, c) in before {
-            self.animate_from(id, prop, Val::Color(c), anim::THEME_FADE, Ease::Out);
+        for (id, prop, was) in before {
+            self.animate_from(id, prop, was, anim::THEME_FADE, Ease::Out);
         }
     }
 
@@ -1101,6 +1165,46 @@ mod tests {
         let n = s.node(1).unwrap();
         assert_eq!(n.props["text"], "b");
         assert_eq!(n.props["size"], 12);
+    }
+
+    #[test]
+    fn a_gradients_stops_stay_in_order_within_its_length() {
+        let (a, b, c) = (Rgba([1, 0, 0, 255]), Rgba([2, 0, 0, 255]), Rgba([3, 0, 0, 255]));
+        let at = |g: Option<Gradient>| g.map(|g| g.stops().iter().map(|s| s.at).collect::<Vec<_>>());
+        assert_eq!(at(Gradient::new(&[a, b, c], None, 180.0)), Some(vec![0.0, 0.5, 1.0]));
+        // Past the ends is held to them; one before the stop ahead of it moves up to it.
+        assert_eq!(at(Gradient::new(&[a, b, c], Some(&[-1.0, 0.6, 0.2]), 180.0)), Some(vec![0.0, 0.6, 0.6]));
+        assert_eq!(at(Gradient::new(&[a, b], Some(&[0.0, 7.0]), 180.0)), Some(vec![0.0, 1.0]));
+        // A position that isn't a number is taken as even.
+        let nan = Gradient::new(&[a, b, c], Some(&[0.0, f32::NAN, 1.0]), 180.0);
+        assert_eq!(at(nan), Some(vec![0.0, 0.5, 1.0]));
+        assert_eq!(Gradient::new(&[a], None, 180.0), None, "one colour is no gradient");
+        assert_eq!(Gradient::new(&[a, b, c, a, b], None, 180.0).map(|g| g.stops().len()), Some(MAX_STOPS));
+    }
+
+    #[test]
+    fn a_gradients_list_of_theme_colours_fades_with_the_theme() {
+        let mut s = Scene::new();
+        let list = json!({"w": 10, "h": 10, "gradient": ["$desktop", "#ff0000", "$desktop-end"]});
+        s.apply_all([create(1, NodeKind::Rect, list), insert(ROOT, 1)]);
+        let colours = |s: &Scene| -> Vec<Rgba> {
+            let g = s.draw_list().layers[0].quads[0].gradient.expect("a gradient");
+            g.stops().iter().map(|st| st.color).collect()
+        };
+        let t0 = std::time::Instant::now();
+        s.tick(t0);
+        let light = colours(&s);
+        s.set_dark(true);
+        assert_eq!(colours(&s), light, "it starts from where it was");
+        s.tick(t0 + anim::THEME_FADE / 2);
+        let mid = colours(&s);
+        s.tick(t0 + anim::THEME_FADE);
+        let dark = colours(&s);
+        assert_ne!(light[0], dark[0]);
+        for i in [0, 2] {
+            assert!(mid[i] != light[i] && mid[i] != dark[i], "colour {i} is on its way: {mid:?}");
+        }
+        assert_eq!(mid[1], Rgba([255, 0, 0, 255]), "a fixed colour stays put");
     }
 
     #[test]

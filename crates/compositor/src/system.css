@@ -4,7 +4,9 @@
  * redefines variables. */
 
 :root {
-  --desktop: #dfe5ec;
+  /* The desktop is a gradient from --desktop (top) to --desktop-end. */
+  --desktop: #e6edf5;
+  --desktop-end: #b3c2d6;
   --surface: #ffffff;
   --surface-alt: #f3f5f8;
   --border: #b8c1cc;
@@ -120,7 +122,8 @@ terminal {
 
 @dark {
   :root {
-    --desktop: #0b1220;
+    --desktop: #1b2a44;
+    --desktop-end: #070b14;
     --surface: #1e293b;
     --surface-alt: #172033;
     --border: #334155;

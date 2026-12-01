@@ -15,7 +15,9 @@ use protocol::{NodeId, NodeKind, Props};
 use serde_json::Value;
 
 use crate::layout::DIVIDER;
-use crate::scene::{Align, ImageItem, Layer, Node, QuadItem, Rect, Rgba, TextItem, color, num};
+use crate::scene::{
+    Align, Gradient, ImageItem, Layer, MAX_STOPS, Node, QuadItem, Rect, Rgba, TextItem, color, num,
+};
 use crate::style::{Font, Style};
 use crate::theme;
 
@@ -55,6 +57,30 @@ pub fn align_of(p: &Props) -> Align {
     }
 }
 
+/// A Rect's gradient, along `gradient_angle` degrees (180, downwards, by default).
+/// Its `gradient` prop names one colour, to shade from the Rect's `color` (`fill`)
+/// to, or a list of up to [`MAX_STOPS`] colours to shade through, placed where its
+/// `gradient_stops` (0 to 1, one per colour) put them or else evenly. A colour
+/// that doesn't resolve means no gradient.
+fn gradient_of(p: &Props, style: &Style, fill: Rgba) -> Option<Gradient> {
+    let colors: Vec<Rgba> = match p.get("gradient")? {
+        Value::String(to) => vec![fill, style.resolve(to)?],
+        list => gradient_colors(list, style)?,
+    };
+    let at: Option<Vec<f32>> = p
+        .get("gradient_stops")
+        .and_then(Value::as_array)
+        .and_then(|a| a.iter().take(MAX_STOPS).map(|v| v.as_f64().map(|n| n as f32)).collect());
+    Gradient::new(&colors, at.as_deref(), num(p, "gradient_angle", 180.0))
+}
+
+/// The colours a `gradient` prop's list names, up to [`MAX_STOPS`] of them, each
+/// resolved in `style`; `None` if it isn't a list or any of them doesn't resolve.
+pub fn gradient_colors(list: &Value, style: &Style) -> Option<Vec<Rgba>> {
+    let list = list.as_array()?;
+    list.iter().take(MAX_STOPS).map(|v| v.as_str().and_then(|s| style.resolve(s))).collect()
+}
+
 /// Padding inside text fields and areas.
 pub const FIELD_PAD: f32 = 8.0;
 
@@ -85,6 +111,7 @@ impl Out<'_> {
             border_width,
             radius,
             clip,
+            gradient: None,
         });
     }
 
@@ -327,13 +354,19 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
     let fill = style.background.unwrap_or(Rgba::TRANSPARENT);
     let border = style.border.unwrap_or(Rgba::TRANSPARENT);
     match node.kind {
-        NodeKind::Rect => o.quad(
-            rect,
-            color(p, "color", style, fill),
-            color(p, "border_color", style, border),
-            num(p, "border_width", style.border_width.unwrap_or(0.0)),
-            radius(p, style, 0.0),
-        ),
+        NodeKind::Rect => {
+            let fill = color(p, "color", style, fill);
+            o.quad(
+                rect,
+                fill,
+                color(p, "border_color", style, border),
+                num(p, "border_width", style.border_width.unwrap_or(0.0)),
+                radius(p, style, 0.0),
+            );
+            if let Some(quad) = o.layer.quads.last_mut() {
+                quad.gradient = gradient_of(p, style, fill);
+            }
+        }
         NodeKind::Text | NodeKind::Label => {
             if style.background.is_some() {
                 o.quad(rect, fill, border, edge(style), radius(p, style, 0.0));
@@ -785,6 +818,7 @@ fn radius(p: &Props, style: &Style, default: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene::Stop;
     use serde_json::json;
 
     fn props(v: Value) -> Props {
@@ -807,6 +841,64 @@ mod tests {
         assert_eq!((width(&style, 1.0), edge(&style)), (3.0, 3.0));
         assert_eq!(radius(&props(json!({})), &style, 6.0), 0.0);
         assert_eq!(radius(&props(json!({"radius": 12})), &style, 6.0), 12.0, "the prop wins");
+    }
+
+    const WHITE: Rgba = Rgba([255, 255, 255, 255]);
+
+    /// The colours and positions of node props `p`'s gradient, over a white fill.
+    fn stops_of(p: Value, style: &Style) -> Option<Vec<(Rgba, f32)>> {
+        let g = gradient_of(&props(p), style, WHITE)?;
+        Some(g.stops().iter().map(|s| (s.color, s.at)).collect())
+    }
+
+    #[test]
+    fn a_rects_gradient_prop_names_its_end_colour_in_either_theme() {
+        let sheet = std::sync::Arc::new(crate::style::Sheet::system());
+        let ends: Vec<Rgba> = [false, true]
+            .into_iter()
+            .map(|dark| {
+                let style = crate::style::Scope::system(sheet.clone(), dark).root(None);
+                let g = gradient_of(&props(json!({"gradient": "$desktop-end"})), &style, WHITE).unwrap();
+                assert_eq!(g.angle, 180.0, "downwards unless told otherwise");
+                assert_eq!(g.stops()[0], Stop { color: WHITE, at: 0.0 }, "from the Rect's colour");
+                assert_eq!(g.stops()[1].at, 1.0);
+                g.stops()[1].color
+            })
+            .collect();
+        assert_ne!(ends[0], ends[1], "each theme has its own");
+
+        let style = crate::style::Scope::system(sheet, false).root(None);
+        let sideways =
+            gradient_of(&props(json!({"gradient": "#102030", "gradient_angle": 90})), &style, WHITE);
+        assert_eq!(sideways.map(|g| g.angle), Some(90.0));
+        assert_eq!(gradient_of(&props(json!({})), &style, WHITE), None);
+        assert_eq!(gradient_of(&props(json!({"gradient": "$no-such-colour"})), &style, WHITE), None);
+    }
+
+    #[test]
+    fn a_list_of_colours_shades_through_them_where_its_stops_say() {
+        let sheet = std::sync::Arc::new(crate::style::Sheet::system());
+        let style = crate::style::Scope::system(sheet, false).root(None);
+        let (r, g, b) = (Rgba([255, 0, 0, 255]), Rgba([0, 255, 0, 255]), Rgba([0, 0, 255, 255]));
+        // Evenly, the Rect's own colour not among them.
+        let even = stops_of(json!({"gradient": ["#ff0000", "#00ff00", "#0000ff"]}), &style);
+        assert_eq!(even, Some(vec![(r, 0.0), (g, 0.5), (b, 1.0)]));
+        // Where `gradient_stops` puts them, one per colour.
+        let placed =
+            json!({"gradient": ["#ff0000", "#00ff00", "#0000ff"], "gradient_stops": [0.1, 0.25, 0.9]});
+        assert_eq!(stops_of(placed, &style), Some(vec![(r, 0.1), (g, 0.25), (b, 0.9)]));
+        // Not one each, or not all numbers: evenly again.
+        let short = json!({"gradient": ["#ff0000", "#00ff00", "#0000ff"], "gradient_stops": [0.1, 0.9]});
+        assert_eq!(stops_of(short, &style), even);
+        let words = json!({"gradient": ["#ff0000", "#00ff00", "#0000ff"], "gradient_stops": ["a", 0.5, 1]});
+        assert_eq!(stops_of(words, &style), even);
+        // Four at most: a fifth is left out.
+        let five = json!({"gradient": ["#ff0000", "#00ff00", "#0000ff", "#ff0000", "#00ff00"]});
+        assert_eq!(stops_of(five, &style).map(|s| s.len()), Some(MAX_STOPS));
+        // Theme variables resolve; one that doesn't means no gradient, as does one colour.
+        assert!(stops_of(json!({"gradient": ["$desktop", "$accent", "$desktop-end"]}), &style).is_some());
+        assert_eq!(stops_of(json!({"gradient": ["#ff0000", "$no-such-colour"]}), &style), None);
+        assert_eq!(stops_of(json!({"gradient": ["#ff0000"]}), &style), None);
     }
 
     #[test]

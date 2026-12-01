@@ -17,7 +17,7 @@ use protocol::NodeId;
 use crate::paragraphs::Paragraphs;
 use wgpu::util::DeviceExt;
 
-use crate::scene::{DrawList, ImageItem, Rect, Rgba, TextItem};
+use crate::scene::{DrawList, ImageItem, MAX_STOPS, QuadItem, Rect, Rgba, TextItem};
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -34,6 +34,60 @@ struct QuadInstance {
     border_color: [f32; 4],
     params: [f32; 4],
     clip: [f32; 4],
+    /// A gradient's direction (a unit vector), its length in physical pixels, and how
+    /// many colours it has: 0 for a plain fill.
+    gradient: [f32; 4],
+    /// A gradient's colours after its first, which is `color`. Past its last
+    /// colour, the last again.
+    colors: [[f32; 4]; MAX_STOPS - 1],
+    /// Where along the gradient each of its colours is, 0 to 1.
+    stops: [f32; MAX_STOPS],
+}
+
+impl QuadInstance {
+    fn of(q: &QuadItem, scale: f32) -> QuadInstance {
+        let rect = phys(q.rect, scale);
+        let mut quad = QuadInstance {
+            rect,
+            params: [q.radius * scale, q.border_width * scale, 0.0, 0.0],
+            clip: phys(q.clip, scale),
+            ..QuadInstance::flat(q.color, (0, 0))
+        };
+        quad.border_color = q.border_color.to_linear();
+        if let Some(g) = q.gradient {
+            let stops = g.stops();
+            let stop = |i: usize| stops[i.min(stops.len() - 1)];
+            let [x, y, len] = gradient_line(g.angle, rect[2], rect[3]);
+            quad.gradient = [x, y, len, stops.len() as f32];
+            quad.color = stop(0).color.to_linear();
+            quad.colors = std::array::from_fn(|i| stop(i + 1).color.to_linear());
+            quad.stops = std::array::from_fn(|i| stop(i).at);
+        }
+        quad
+    }
+
+    /// An opaque, flat fill over a whole `w` by `h` target.
+    fn flat(color: Rgba, (w, h): (u32, u32)) -> QuadInstance {
+        QuadInstance {
+            rect: [0.0, 0.0, w as f32, h as f32],
+            color: color.to_linear(),
+            border_color: color.to_linear(),
+            params: [0.0; 4],
+            clip: phys(Rect::INFINITE, 1.0),
+            gradient: [0.0; 4],
+            colors: [color.to_linear(); MAX_STOPS - 1],
+            stops: [0.0; MAX_STOPS],
+        }
+    }
+}
+
+/// A gradient at `angle` degrees (CSS: 0 up, 90 right) across a `w` by `h` rect: the
+/// direction it runs in, as a unit vector (y down), and its length, which is how far
+/// apart the corners it starts and ends at are along it, so those corners get its
+/// first and last colours exactly.
+fn gradient_line(angle: f32, w: f32, h: f32) -> [f32; 3] {
+    let (sin, cos) = angle.to_radians().sin_cos();
+    [sin, -cos, (w * sin).abs() + (h * cos).abs()]
 }
 
 #[repr(C)]
@@ -66,6 +120,9 @@ struct CachedText {
 pub struct Renderer {
     format: wgpu::TextureFormat,
     pipeline: wgpu::RenderPipeline,
+    /// Draws the backdrop: the quad pipeline's instances, but only their fill,
+    /// opaque, with none of its per-pixel corner and clip work.
+    backdrop_pipeline: wgpu::RenderPipeline,
     globals: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     instances: wgpu::Buffer,
@@ -129,40 +186,46 @@ impl Renderer {
             immediate_size: 0,
         });
         let attributes = wgpu::vertex_attr_array![
-            0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4
+            0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4,
+            5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Float32x4
         ];
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("quad"),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<QuadInstance>() as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &attributes,
-                })],
-            },
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                ..Default::default()
-            },
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        let quad_pipeline = |label, entry_point, blend| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<QuadInstance>() as u64,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &attributes,
+                    })],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    ..Default::default()
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(entry_point),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let pipeline = quad_pipeline("quad", "fs_main", Some(wgpu::BlendState::ALPHA_BLENDING));
+        // Opaque, so it replaces what's there and blends with nothing.
+        let backdrop_pipeline = quad_pipeline("backdrop", "fs_fill", None);
         let instance_capacity = 256;
         let instances = Self::instance_buffer(device, instance_capacity);
 
@@ -245,6 +308,7 @@ impl Renderer {
         Renderer {
             format,
             pipeline,
+            backdrop_pipeline,
             globals,
             bind_group,
             instances,
@@ -360,18 +424,19 @@ impl Renderer {
             bytemuck::bytes_of(&Globals { viewport: [w as f32, h as f32], _pad: [0.0; 2] }),
         );
 
-        // A plain full-screen background becomes the clear colour, which a tiled GPU
-        // applies for free, instead of a quad shaded on every pixel. On a Pi 4 at
-        // 3440x1440 that quad cost ~27 ms a frame.
-        let background = background_fill(list, size, scale);
-        let clear = background.unwrap_or(clear);
+        // A full-screen background isn't drawn as a quad, whose corner and clip work
+        // on every pixel cost ~27 ms a frame on a Pi 4 at 3440x1440. A flat one
+        // becomes the clear colour, which a tiled GPU applies for free; a gradient,
+        // the backdrop, drawn first with only its fill worked out per pixel.
+        let background = backdrop(list, size, scale);
+        let clear = background.map_or(clear, |q| q.color);
         // Scissor rectangles (physical pixels) for a partial frame.
         let scissors: Option<Vec<[u32; 4]>> = damage
             .filter(|_| !list.layers.is_empty())
             .map(|rects| rects.iter().filter_map(|r| scissor(*r, scale, size)).collect());
         // In a partial frame, a layer nowhere near the damage is neither prepared nor
         // drawn: each draw call costs, even where the scissor discards every pixel.
-        // The first layer always draws, since it starts with the background fill.
+        // The first layer always draws, since it holds the background.
         let touches: Vec<Vec<bool>> = match (&scissors, damage) {
             (Some(_), Some(rects)) => list
                 .layers
@@ -390,32 +455,21 @@ impl Renderer {
         let used: Vec<bool> = touches.iter().map(|t| t.iter().any(|&x| x)).collect();
 
         // Quads for every layer go into one instance buffer; each layer draws a range.
-        let mut instances = Vec::new();
-        let mut ranges = Vec::with_capacity(list.layers.len());
-        if scissors.is_some() {
+        // The backdrop, when there is one, is the first instance, drawn before them.
+        let backdrop = match background {
+            Some(q) if q.gradient.is_some() => Some(QuadInstance::of(q, scale)),
             // A partial frame keeps the old contents, so the damage is first filled
-            // with the background, as a clear would: a quad over the whole target,
-            // which the scissors limit to the damage. It starts the first layer.
-            instances.push(QuadInstance {
-                rect: [0.0, 0.0, w as f32, h as f32],
-                color: clear.to_linear(),
-                border_color: clear.to_linear(),
-                params: [0.0; 4],
-                clip: phys(Rect::INFINITE, 1.0),
-            });
-        }
+            // with the background, as a clear would: a fill over the whole target,
+            // which the scissors limit to the damage.
+            _ if scissors.is_some() => Some(QuadInstance::flat(clear, size)),
+            _ => None,
+        };
+        let mut instances: Vec<QuadInstance> = backdrop.into_iter().collect();
+        let mut ranges = Vec::with_capacity(list.layers.len());
         for (i, layer) in list.layers.iter().enumerate() {
-            let start = if i == 0 { 0 } else { instances.len() as u32 };
+            let start = instances.len() as u32;
             let skip = usize::from(i == 0 && background.is_some());
-            for q in &layer.quads[skip..] {
-                instances.push(QuadInstance {
-                    rect: phys(q.rect, scale),
-                    color: q.color.to_linear(),
-                    border_color: q.border_color.to_linear(),
-                    params: [q.radius * scale, q.border_width * scale, 0.0, 0.0],
-                    clip: phys(q.clip, scale),
-                });
-            }
+            instances.extend(layer.quads[skip..].iter().map(|q| QuadInstance::of(q, scale)));
             ranges.push(start..instances.len() as u32);
         }
         if instances.len() > self.instance_capacity {
@@ -558,6 +612,12 @@ impl Renderer {
             let passes = scissors.unwrap_or_else(|| vec![[0, 0, w, h]]);
             for (n, [sx, sy, sw, sh]) in passes.into_iter().enumerate() {
                 pass.set_scissor_rect(sx, sy, sw, sh);
+                if backdrop.is_some() {
+                    pass.set_pipeline(&self.backdrop_pipeline);
+                    pass.set_bind_group(0, &self.bind_group, &[]);
+                    pass.set_vertex_buffer(0, self.instances.slice(..));
+                    pass.draw(0..4, 0..1);
+                }
                 for (i, range) in ranges.iter().enumerate() {
                     if !touches[i].get(n).copied().unwrap_or(true) {
                         continue;
@@ -681,10 +741,11 @@ fn phys(r: Rect, scale: f32) -> [f32; 4] {
     [r.x * scale, r.y * scale, r.w * scale, r.h * scale]
 }
 
-/// The colour of a plain background the frame can be cleared to, in place of its quad:
-/// the very first quad (nothing is drawn beneath it), when it is opaque, square,
-/// borderless and covers the whole target, clip included.
-fn background_fill(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Option<Rgba> {
+/// The background drawn in place of its quad, as the clear colour or (a gradient)
+/// the backdrop: the very first quad (nothing is drawn beneath it), when it is
+/// opaque (every colour of any gradient too), square, borderless and covers the whole
+/// target, clip included.
+fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Option<&QuadItem> {
     let q = list.layers.first()?.quads.first()?;
     let covers = |r: Rect| {
         r.x * scale <= 0.0
@@ -692,30 +753,63 @@ fn background_fill(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Option<Rg
             && (r.x + r.w) * scale >= w as f32
             && (r.y + r.h) * scale >= h as f32
     };
-    let plain = q.color.0[3] == 255 && q.radius <= 0.0 && q.border_width <= 0.0;
-    (plain && covers(q.rect) && covers(q.clip)).then_some(q.color)
+    let opaque =
+        q.color.0[3] == 255 && q.gradient.is_none_or(|g| g.stops().iter().all(|s| s.color.0[3] == 255));
+    let plain = opaque && q.radius <= 0.0 && q.border_width <= 0.0;
+    (plain && covers(q.rect) && covers(q.clip)).then_some(q)
 }
 
 #[cfg(test)]
 mod background_tests {
     use super::*;
-    use crate::scene::{Layer, QuadItem};
+    use crate::headless::{Image, Offscreen};
+    use crate::scene::{Gradient, Layer, QuadItem};
 
     fn quad(rect: Rect, color: Rgba) -> QuadItem {
-        QuadItem { rect, color, border_color: color, border_width: 0.0, radius: 0.0, clip: Rect::INFINITE }
+        QuadItem {
+            rect,
+            color,
+            border_color: color,
+            border_width: 0.0,
+            radius: 0.0,
+            clip: Rect::INFINITE,
+            gradient: None,
+        }
+    }
+    fn gradient(rect: Rect, from: Rgba, to: Rgba, angle: f32) -> QuadItem {
+        stops(rect, &[from, to], None, angle)
+    }
+    fn stops(rect: Rect, colors: &[Rgba], at: Option<&[f32]>, angle: f32) -> QuadItem {
+        QuadItem { gradient: Gradient::new(colors, at, angle), ..quad(rect, colors[0]) }
     }
     fn list(quads: Vec<QuadItem>) -> DrawList {
         DrawList { layers: vec![Layer { quads, ..Layer::default() }] }
     }
     const GREY: Rgba = Rgba([223, 229, 236, 255]);
+    const NAVY: Rgba = Rgba([20, 30, 60, 255]);
+    const RED: Rgba = Rgba([220, 40, 40, 255]);
     const SCREEN: Rect = Rect { x: 0.0, y: 0.0, w: 1720.0, h: 720.0 };
 
     #[test]
     fn a_plain_full_screen_background_becomes_the_clear() {
         // 1720x720 logical at scale 2 is 3440x1440 physical.
-        assert_eq!(background_fill(&list(vec![quad(SCREEN, GREY)]), (3440, 1440), 2.0), Some(GREY));
-        let bigger = Rect { x: -10.0, y: -10.0, w: 2000.0, h: 900.0 };
-        assert_eq!(background_fill(&list(vec![quad(bigger, GREY)]), (3440, 1440), 2.0), Some(GREY));
+        let flat = list(vec![quad(SCREEN, GREY)]);
+        assert_eq!(backdrop(&flat, (3440, 1440), 2.0), flat.layers[0].quads.first());
+        let bigger = list(vec![quad(Rect { x: -10.0, y: -10.0, w: 2000.0, h: 900.0 }, GREY)]);
+        assert_eq!(backdrop(&bigger, (3440, 1440), 2.0).map(|q| q.color), Some(GREY));
+    }
+
+    #[test]
+    fn a_full_screen_gradient_is_the_backdrop_while_it_is_opaque() {
+        let size = (3440, 1440);
+        let opaque = list(vec![gradient(SCREEN, GREY, NAVY, 160.0)]);
+        assert_eq!(backdrop(&opaque, size, 2.0), opaque.layers[0].quads.first());
+        // A see-through end would show what's under it, so it's drawn as a quad.
+        let fading = list(vec![gradient(SCREEN, GREY, Rgba([20, 30, 60, 128]), 160.0)]);
+        assert_eq!(backdrop(&fading, size, 2.0), None);
+        // So would a see-through colour in the middle.
+        let holed = list(vec![stops(SCREEN, &[GREY, Rgba::TRANSPARENT, NAVY], None, 160.0)]);
+        assert_eq!(backdrop(&holed, size, 2.0), None);
     }
 
     #[test]
@@ -727,12 +821,153 @@ mod background_tests {
         let clipped = QuadItem { clip: Rect { x: 0.0, y: 0.0, w: 100.0, h: 100.0 }, ..quad(SCREEN, GREY) };
         let short = quad(Rect { h: 700.0, ..SCREEN }, GREY);
         for q in [translucent, rounded, bordered, clipped, short] {
-            assert_eq!(background_fill(&list(vec![q.clone()]), size, 2.0), None, "{q:?}");
+            assert_eq!(backdrop(&list(vec![q.clone()]), size, 2.0), None, "{q:?}");
         }
         // Only the first quad: one drawn over another can't become the clear.
         let window = quad(Rect { x: 10.0, y: 10.0, w: 100.0, h: 100.0 }, GREY);
-        assert_eq!(background_fill(&list(vec![window, quad(SCREEN, GREY)]), size, 2.0), None);
-        assert_eq!(background_fill(&DrawList::default(), size, 2.0), None);
+        assert_eq!(backdrop(&list(vec![window, quad(SCREEN, GREY)]), size, 2.0), None);
+        assert_eq!(backdrop(&DrawList::default(), size, 2.0), None);
+    }
+
+    #[test]
+    fn a_gradient_runs_corner_to_corner_along_its_angle() {
+        let close = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-4);
+        // Straight down a 400x300 rect, it's as long as the rect is tall.
+        assert!(close(gradient_line(180.0, 400.0, 300.0), [0.0, 1.0, 300.0]));
+        // To the right, as wide.
+        assert!(close(gradient_line(90.0, 400.0, 300.0), [1.0, 0.0, 400.0]));
+        // Diagonally, it reaches from one corner to the opposite one: the far corner
+        // (400, 300) from the centre is half its length along it.
+        let [x, y, len] = gradient_line(135.0, 400.0, 300.0);
+        assert!((200.0 * x + 150.0 * y - len / 2.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_quads_gradient_colours_and_stops_go_to_the_gpu_padded_with_the_last() {
+        let q = stops(SCREEN, &[GREY, RED, NAVY], Some(&[0.0, 0.3, 1.0]), 180.0);
+        let inst = QuadInstance::of(&q, 1.0);
+        assert_eq!(inst.gradient[3], 3.0, "three colours");
+        assert_eq!(inst.color, GREY.to_linear());
+        assert_eq!(inst.colors, [RED.to_linear(), NAVY.to_linear(), NAVY.to_linear()]);
+        assert_eq!(inst.stops, [0.0, 0.3, 1.0, 1.0]);
+        // A plain quad says it has none.
+        assert_eq!(QuadInstance::of(&quad(SCREEN, GREY), 1.0).gradient, [0.0; 4]);
+    }
+
+    /// Render `list` at `w` by `h`, or `None` without a GPU.
+    fn draw(list: &DrawList, w: u32, h: u32) -> Option<Image> {
+        match crate::headless::render(list, w, h, 1.0) {
+            Ok(img) => Some(img),
+            Err(e) => {
+                eprintln!("no GPU adapter: skipped ({e})");
+                None
+            }
+        }
+    }
+    /// Within `by` of `b` in every channel. Colours mix in linear light, where a
+    /// dark colour's sRGB value climbs steeply, so a pixel half a row from a dark
+    /// end is already a few steps off it.
+    fn near(a: [u8; 4], b: Rgba, by: u8) -> bool {
+        a.iter().zip(b.0).all(|(&x, y)| x.abs_diff(y) <= by)
+    }
+
+    #[test]
+    fn the_backdrop_shades_from_one_colour_to_the_other() {
+        let screen = Rect { x: 0.0, y: 0.0, w: 64.0, h: 256.0 };
+        let Some(img) = draw(&list(vec![gradient(screen, GREY, NAVY, 180.0)]), 64, 256) else { return };
+        assert!(near(img.pixel(10, 0), GREY, 2), "top: {:?}", img.pixel(10, 0));
+        assert!(near(img.pixel(10, 255), NAVY, 4), "bottom: {:?}", img.pixel(10, 255));
+        let middle = img.pixel(10, 128);
+        assert!((NAVY.0[0]..GREY.0[0]).contains(&middle[0]), "middle: {middle:?}");
+        // Every row at least as dark as the one above it, but for the dither.
+        let red = |y| (0..64).map(|x| img.pixel(x, y)[0] as u32).sum::<u32>() / 64;
+        assert!((1..256).all(|y| red(y) <= red(y - 1) + 1));
+    }
+
+    #[test]
+    fn a_three_colour_backdrop_passes_through_its_middle_colour_where_its_stop_is() {
+        let screen = Rect { x: 0.0, y: 0.0, w: 64.0, h: 200.0 };
+        let q = stops(screen, &[GREY, RED, NAVY], Some(&[0.0, 0.3, 1.0]), 180.0);
+        let Some(img) = draw(&list(vec![q]), 64, 200) else { return };
+        assert!(near(img.pixel(10, 0), GREY, 2), "top: {:?}", img.pixel(10, 0));
+        // The stop is at 30%, row 60: the red itself.
+        assert!(near(img.pixel(10, 60), RED, 3), "at the stop: {:?}", img.pixel(10, 60));
+        assert!(near(img.pixel(10, 199), NAVY, 4), "bottom: {:?}", img.pixel(10, 199));
+        // Green falls all the way to the red, then turns: red is its low point.
+        let green = |y| img.pixel(10, y)[1];
+        assert!(green(30) < green(0) && green(30) > green(60), "{} {} {}", green(0), green(30), green(60));
+    }
+
+    #[test]
+    fn stops_at_the_same_place_make_a_hard_edge() {
+        let screen = Rect { x: 0.0, y: 0.0, w: 64.0, h: 100.0 };
+        let q = stops(screen, &[GREY, GREY, NAVY, NAVY], Some(&[0.0, 0.5, 0.5, 1.0]), 180.0);
+        let Some(img) = draw(&list(vec![q]), 64, 100) else { return };
+        for x in [0, 31, 63] {
+            assert!((0..49).all(|y| near(img.pixel(x, y), GREY, 2)), "above the edge, column {x}");
+            assert!((51..100).all(|y| near(img.pixel(x, y), NAVY, 2)), "below it, column {x}");
+        }
+    }
+
+    #[test]
+    fn a_gentle_gradient_is_dithered_so_it_shows_no_bands() {
+        // 12 steps of red over 256 rows: undithered, bands 21 rows tall, each one
+        // colour all the way across. Dithered, rows between steps mix the two.
+        let screen = Rect { x: 0.0, y: 0.0, w: 64.0, h: 256.0 };
+        let (from, to) = (Rgba([120, 120, 120, 255]), Rgba([108, 120, 120, 255]));
+        let Some(img) = draw(&list(vec![gradient(screen, from, to, 180.0)]), 64, 256) else { return };
+        let mixed = (0..256)
+            .filter(|&y| {
+                let row: std::collections::HashSet<u8> = (0..64).map(|x| img.pixel(x, y)[0]).collect();
+                row.len() > 1
+            })
+            .count();
+        assert!(mixed > 128, "only {mixed} of 256 rows are dithered");
+    }
+
+    #[test]
+    fn a_gradient_on_any_rect_draws_too() {
+        // A rounded window with a gradient left to right, over a flat backdrop.
+        let window = QuadItem {
+            radius: 8.0,
+            ..gradient(Rect { x: 8.0, y: 8.0, w: 112.0, h: 48.0 }, GREY, NAVY, 90.0)
+        };
+        let screen = Rect { x: 0.0, y: 0.0, w: 128.0, h: 64.0 };
+        let Some(img) = draw(&list(vec![quad(screen, Rgba::BLACK), window]), 128, 64) else { return };
+        // Sampled a pixel in from each end, a little way along the gradient.
+        assert!(near(img.pixel(8, 32), GREY, 3), "left: {:?}", img.pixel(8, 32));
+        assert!(near(img.pixel(119, 32), NAVY, 8), "right: {:?}", img.pixel(119, 32));
+        let red = |x| img.pixel(x, 32)[0];
+        assert!((9..120).all(|x| red(x) <= red(x - 1) + 1), "it darkens left to right");
+        assert_eq!(img.pixel(8, 8), [0, 0, 0, 255], "the rounded corner shows the backdrop");
+    }
+
+    /// A partial frame over a gradient backdrop redraws the damage with the same
+    /// gradient, dither and all, so it can't be told from a full frame.
+    #[test]
+    fn a_partial_frame_redraws_the_gradient_under_the_damage() {
+        let (w, h) = (160, 120);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let at = |x: f32| {
+            let window = QuadItem { radius: 6.0, ..quad(Rect { x, y: 30.0, w: 50.0, h: 40.0 }, Rgba::BLACK) };
+            list(vec![gradient(screen, GREY, NAVY, 160.0), window])
+        };
+        let mut target = match Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb) {
+            Ok(t) => t,
+            Err(e) => return eprintln!("no GPU adapter: skipped ({e})"),
+        };
+        let mut frame = |list: &DrawList, damage: Option<&[Rect]>| {
+            let mut pixels = Vec::new();
+            target.render(list, 1.0, Rgba::BLACK, damage, |row| pixels.extend_from_slice(row)).unwrap();
+            pixels
+        };
+        frame(&at(10.0), None);
+        // The window moves right: where it was, and where it is, are damaged.
+        let damage = [Rect { x: 8.0, y: 28.0, w: 124.0, h: 44.0 }];
+        let partial = frame(&at(80.0), Some(&damage));
+        let full = draw(&at(80.0), w, h).unwrap().pixels;
+        let differ = partial.chunks(4).zip(full.chunks(4)).filter(|(a, b)| a != b).count();
+        assert_eq!(differ, 0, "{differ} pixels differ");
     }
 }
 

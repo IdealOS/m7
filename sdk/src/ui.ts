@@ -167,7 +167,7 @@ export interface Common {
    * in milliseconds and, optionally, an easing: `{ x: 200, color: [150, "ease-in-out"] }`.
    * `x` and `y` (for nodes placed by them, not by a stack) and the colour props.
    */
-  transition?: Prop<Partial<Record<"x" | "y" | "color" | "text_color" | "border_color", Transition>>>;
+  transition?: Prop<Partial<Record<"x" | "y" | "color" | "text_color" | "border_color" | "gradient", Transition>>>;
   /**
    * What a secondary click on the node offers (the right button, a two-finger
    * click, Control-click on a Mac): a menu of these at the pointer. On a
@@ -436,6 +436,18 @@ export interface RectProps extends Common {
   radius?: Prop<number>;
   border_color?: Prop<string>;
   border_width?: Prop<number>;
+  /**
+   * Fill with a linear gradient: from `color` to one colour, or through a list of
+   * two to four colours (any past the fourth are left out).
+   */
+  gradient?: Prop<string | string[]>;
+  /**
+   * Where each colour of a `gradient` list sits along it, 0 (start) to 1 (end), one
+   * number per colour; spread evenly without. Two at the same place make a hard edge.
+   */
+  gradient_stops?: Prop<number[]>;
+  /** The gradient's direction in CSS degrees: 0 up, 90 right, 180 (the default) down. */
+  gradient_angle?: Prop<number>;
 }
 
 export function rect(props: RectProps): UiNode {
