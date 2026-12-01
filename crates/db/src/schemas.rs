@@ -26,6 +26,7 @@ use crate::refs::{BLOB, LINK, valid_hash};
 /// The system schemas, by type name. Each file's name is its type.
 const FILES: &[(&str, &str)] = &[
     ("App", include_str!("../../../schemas/App.json")),
+    ("Bookmark", include_str!("../../../schemas/Bookmark.json")),
     ("Contact", include_str!("../../../schemas/Contact.json")),
     ("Email", include_str!("../../../schemas/Email.json")),
     ("Image", include_str!("../../../schemas/Image.json")),

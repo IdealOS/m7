@@ -1218,7 +1218,7 @@ fn a_query_can_ask_for_only_some_fields() {
 #[test]
 fn system_schemas_load_and_check_writes() {
     let all = schemas::all();
-    assert_eq!(all.len(), 13);
+    assert_eq!(all.len(), 14);
     let mut s = Store::open_in_memory().unwrap();
     // Required fields, types and nested shapes are checked; unknown fields pass.
     let err = |r: Result<Doc>| match r {
@@ -1253,6 +1253,8 @@ fn system_schemas_load_and_check_writes() {
     );
     s.create("Playlist", &obj(json!({"name": "p", "tracks": [link("t1")]})), "t").unwrap();
     assert!(err(s.create("Contact", &obj(json!({"name": ""})), "t")).contains("too short"));
+    assert!(err(s.create("Bookmark", &obj(json!({"title": "Servo"})), "t")).contains("url is required"));
+    s.create("Bookmark", &obj(json!({"url": "https://servo.org/", "title": "Servo"})), "t").unwrap();
     // Types without a schema take anything.
     s.create("Whatever", &obj(json!({"date": "today"})), "t").unwrap();
 

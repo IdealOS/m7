@@ -1,0 +1,18 @@
+/* The Web app's own look. */
+
+/* The bookmarks beside the page. */
+.sidebar { background: var(--surface-alt); }
+
+/* A bookmark in the list: a button without its chrome until it's hovered, so
+   the list reads as text. */
+.flat { background: transparent; border-color: transparent; }
+.flat:hover { background: var(--control-hover); border-color: transparent; }
+.flat:pressed { background: var(--control-pressed); border-color: transparent; }
+
+/* The bookmark for the page shown. */
+.current { color: var(--accent); font-weight: bold; }
+
+/* The star while the page is bookmarked, and the sidebar button while it's open. */
+.on { color: var(--accent); }
+
+.err { color: var(--danger); }
