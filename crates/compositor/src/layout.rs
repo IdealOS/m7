@@ -501,6 +501,11 @@ impl From<Rect4> for taffy::Rect<LengthPercentage> {
     }
 }
 
+/// A `padding` prop as top, right, bottom, left, as layout reads it.
+pub(crate) fn padding_sides(v: Option<&Value>) -> Option<[f32; 4]> {
+    padding(v).map(|p| p.0)
+}
+
 fn padding(v: Option<&Value>) -> Option<Rect4> {
     let n = |v: &Value| v.as_f64().map(|n| n as f32);
     Some(match v? {

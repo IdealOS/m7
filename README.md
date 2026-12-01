@@ -103,6 +103,25 @@ make app-shots THEME=dark               # to target/app-shots/dark/
 cargo run -p app-host --example app-shot -- apps/notes/dist/app.js notes.png --scale 2 --setup apps/notes/screenshot.json
 ```
 
+### Inspecting layout
+
+The compositor lays out every window, so it can show you where everything went,
+on the device or on the Mac:
+
+- **Ctrl+Alt+I** boxes the node under the pointer: padding green, the gaps in a
+  stack purple, content blue, with a label giving its type, id, size and classes.
+- **Ctrl+Alt+O** outlines every node of the frontmost window, coloured by depth.
+- **Ctrl+Alt+P** flashes each part of the screen as it's redrawn.
+
+From a terminal (over ssh to a Pi, or `--socket target/hosted/bus.sock` for `make mac`):
+
+```sh
+osctl inspect windows                 # the app windows, frontmost first
+osctl inspect tree --app org.idealos.music   # a window's nodes, where each is, its layout props
+osctl inspect at 400 300              # the nodes under a point, outermost first
+osctl inspect overlay hover on flash on      # the overlay, as the keys do (overlay off: all off)
+```
+
 ### At 2x on a Retina display
 
 On the Mac the compositor draws at the display's own scale: 2x on a Retina

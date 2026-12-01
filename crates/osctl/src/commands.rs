@@ -82,6 +82,7 @@ pub enum Command {
     /// Drive importd.
     Import(crate::import::Import),
     Audio(crate::audio::Audio),
+    Inspect(crate::inspect::Inspect),
     Mail(crate::mail::Mail),
 }
 
@@ -95,6 +96,7 @@ pub async fn run(bus: &Client, path: &Path, command: Command, out: &mut impl Wri
         }
         Command::Import(what) => crate::import::run(bus, what, out).await,
         Command::Audio(what) => crate::audio::run(bus, what, out).await,
+        Command::Inspect(what) => crate::inspect::run(bus, what, out).await,
         Command::Mail(what) => crate::mail::run(bus, what, out).await,
         Command::Hello => {
             let hello = bus.hello().await.map_err(|e| e.to_string())?;

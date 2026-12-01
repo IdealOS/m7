@@ -1688,6 +1688,326 @@
       ],
       "type": "object"
     },
+    "InspectAtParams": {
+      "description": "Params of `inspect_at`: a point on screen, in logical pixels.",
+      "properties": {
+        "x": {
+          "format": "float",
+          "type": "number"
+        },
+        "y": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "InspectAtResult": {
+      "description": "Result of `inspect_at`: the window under the point, if it's in one, and the\nnodes there from the outermost to the innermost (without their children).",
+      "properties": {
+        "path": {
+          "items": {
+            "$ref": "#/$defs/InspectNode"
+          },
+          "type": "array"
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InspectWindow"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "InspectNode": {
+      "description": "One node of a window, as the inspector shows it.",
+      "properties": {
+        "children": {
+          "items": {
+            "$ref": "#/$defs/InspectNode"
+          },
+          "type": "array"
+        },
+        "clip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InspectRect"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What it's clipped to (a scroll view or split pane around it), if anything."
+        },
+        "id": {
+          "description": "The app's own id for it (1 is the content area), or for a node the\ncompositor made itself (a window's frame, the top bar), its scene id.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "props": {
+          "additionalProperties": true,
+          "description": "Its props as the app set them, plus the compositor's own (`_scroll`,\n`_hover`, ...). Long strings are cut short, and a secret field's text is\nleft out.",
+          "type": "object"
+        },
+        "rect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InspectRect"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where it's drawn on screen; none if it isn't (it's hidden, or inside\nsomething hidden)."
+        },
+        "style": {
+          "$ref": "#/$defs/InspectStyle"
+        },
+        "system": {
+          "description": "The compositor made it, not an app.",
+          "type": "boolean"
+        },
+        "type": {
+          "$ref": "#/$defs/NodeKind"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "props",
+        "style"
+      ],
+      "type": "object"
+    },
+    "InspectOverlayParams": {
+      "description": "Params of `inspect_overlay`: the parts of the overlay to turn on or off;\nthose left out stay as they are.",
+      "properties": {
+        "flash": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "hover": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "outlines": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "InspectOverlayState": {
+      "description": "Result of `inspect_overlay`: which parts of the overlay are on now.\n`hover` boxes the node under the pointer (its padding, gaps and content) with\na label; `outlines` outlines every node of the frontmost window, coloured by\ndepth; `flash` briefly tints each part of the screen that's redrawn.",
+      "properties": {
+        "flash": {
+          "type": "boolean"
+        },
+        "hover": {
+          "type": "boolean"
+        },
+        "outlines": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "hover",
+        "outlines",
+        "flash"
+      ],
+      "type": "object"
+    },
+    "InspectRect": {
+      "description": "A rectangle on screen, in logical pixels.",
+      "properties": {
+        "h": {
+          "format": "float",
+          "type": "number"
+        },
+        "w": {
+          "format": "float",
+          "type": "number"
+        },
+        "x": {
+          "format": "float",
+          "type": "number"
+        },
+        "y": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "type": "object"
+    },
+    "InspectStyle": {
+      "description": "A node's computed style: the colours and font it's drawn with.",
+      "properties": {
+        "background": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "border": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "color": {
+          "description": "Colours as `#rrggbbaa`.",
+          "type": "string"
+        },
+        "font_family": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "font_size": {
+          "format": "float",
+          "type": "number"
+        },
+        "font_weight": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "italic": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "color",
+        "font_family",
+        "font_size",
+        "font_weight"
+      ],
+      "type": "object"
+    },
+    "InspectTreeParams": {
+      "description": "Params of `inspect_tree`: window `window`, or app `app`'s newest window (by\napp id, or `conn:N`), or with neither, the frontmost window.",
+      "properties": {
+        "app": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "InspectTreeResult": {
+      "description": "Result of `inspect_tree`: the window, and its content area's tree. A tree of\nmore than `MAX_INSPECT_NODES` nodes stops there; `omitted` says how many\nmore there were.",
+      "properties": {
+        "omitted": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "root": {
+          "$ref": "#/$defs/InspectNode"
+        },
+        "window": {
+          "$ref": "#/$defs/InspectWindow"
+        }
+      },
+      "required": [
+        "window",
+        "root"
+      ],
+      "type": "object"
+    },
+    "InspectWindow": {
+      "description": "An app window, as the inspector lists it.",
+      "properties": {
+        "active": {
+          "description": "Whether it's the frontmost window.",
+          "type": "boolean"
+        },
+        "owner": {
+          "description": "Who opened it: an app's id, or `conn:N` for a tool's connection (an app\nrun by hand in development). None for a service's window.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rect": {
+          "$ref": "#/$defs/InspectRect",
+          "description": "Its frame, title bar included."
+        },
+        "title": {
+          "type": "string"
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "workspace": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window",
+        "title",
+        "rect",
+        "workspace",
+        "active"
+      ],
+      "type": "object"
+    },
+    "InspectWindowsResult": {
+      "description": "Result of `inspect_windows`: every app window, frontmost first.",
+      "properties": {
+        "windows": {
+          "items": {
+            "$ref": "#/$defs/InspectWindow"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "windows"
+      ],
+      "type": "object"
+    },
     "Kind": {
       "description": "What a file is, by its name, and so what importing it makes.",
       "oneOf": [
@@ -4973,6 +5293,10 @@
     "MAX_GRAPH_VALUES": {
       "description": "Most values a graph node draws; past it, the newest.",
       "value": 600
+    },
+    "MAX_INSPECT_NODES": {
+      "description": "Most nodes inspect_tree describes; past it, it says how many it left out.",
+      "value": 4000
     },
     "MAX_NAMES": {
       "description": "Most service names one connection may claim.",

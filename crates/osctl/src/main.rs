@@ -72,6 +72,10 @@
 //! osctl [--socket PATH] mail connect                  sign in with login --print's JSON, from standard input
 //! osctl [--socket PATH] mail disconnect               forget the sign-in (the mail stays)
 //! osctl [--socket PATH] mail backfill on|off [--since YYYY-MM-DD]   fetch older mail (back to a date), or stop
+//! osctl [--socket PATH] inspect windows               app windows, frontmost first
+//! osctl [--socket PATH] inspect tree [--window N | --app ID]   a window's nodes and where layout put them
+//! osctl [--socket PATH] inspect at X Y                the nodes under a point, outermost first
+//! osctl [--socket PATH] inspect overlay [off | PART on|off ...]   the on-screen overlay: hover, outlines, flash
 //! ```
 //!
 //! Without `--socket`, osctl uses the bus connection session gave it, if it was
@@ -85,6 +89,7 @@ mod audio;
 mod bench;
 mod commands;
 mod import;
+mod inspect;
 mod mail;
 mod style;
 
@@ -111,6 +116,8 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
 | jump N | remove N | seek SECS | volume V | shuffle on|off | repeat off|all|one)
        osctl [--socket PATH] mail (status | sync | login --client FILE [--print yes] | connect | disconnect \
 | backfill on|off [--since YYYY-MM-DD])
+       osctl [--socket PATH] inspect (windows | tree [--window N | --app ID] | at X Y | overlay [off | PART on|off ...]) \
+[--json yes]
        osctl [--socket PATH] screenshot OUT.png [--app ID]";
 
 fn main() {
@@ -175,7 +182,7 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
     }
     let group = match args.next() {
         Some(g)
-            if ["bus", "db", "app", "perm", "backup", "import", "style", "audio", "mail"]
+            if ["bus", "db", "app", "perm", "backup", "import", "style", "audio", "mail", "inspect"]
                 .contains(&g.as_str()) =>
         {
             g
@@ -293,6 +300,9 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
     }
     if group == "mail" {
         return Ok((socket, Command::Mail(mail::parse(&sub, &positional, &flags)?)));
+    }
+    if group == "inspect" {
+        return Ok((socket, Command::Inspect(inspect::parse(&sub, &positional, &flags)?)));
     }
     if group == "audio" {
         return Ok((socket, Command::Audio(audio::parse(&sub, &positional, &flags)?)));

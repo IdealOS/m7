@@ -157,6 +157,11 @@ impl Apps {
     /// with `app-host --bundle` in development). None for a service's window.
     pub fn owner_of(&self, node: NodeId) -> Option<String> {
         let &(window, _) = self.owners.get(&node)?;
+        self.window_owner(window)
+    }
+
+    /// Who opened window `window`, named as [`Apps::owner_of`] names them.
+    pub fn window_owner(&self, window: u64) -> Option<String> {
         match &self.windows.get(&window)?.owner {
             Sender::App { app, .. } => Some(app.clone()),
             Sender::Conn(n) => Some(format!("conn:{n}")),

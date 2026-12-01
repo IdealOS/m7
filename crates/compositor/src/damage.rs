@@ -98,7 +98,7 @@ impl DamageTracker {
 
 /// The rectangles that differ between two draw lists, or `None` if layers can't be
 /// matched (two with the same key).
-fn diff(old: &DrawList, new: &DrawList) -> Option<Vec<Rect>> {
+pub(crate) fn diff(old: &DrawList, new: &DrawList) -> Option<Vec<Rect>> {
     let index = |list: &DrawList| -> Option<HashMap<(NodeId, u32), usize>> {
         let mut map = HashMap::new();
         for (i, layer) in list.layers.iter().enumerate() {

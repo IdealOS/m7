@@ -124,6 +124,13 @@ fn document() -> Value {
     g.subschema_for::<protocol::scene::ScreenInfo>();
     g.subschema_for::<protocol::scene::ScreenshotParams>();
     g.subschema_for::<protocol::scene::ScreenshotResult>();
+    g.subschema_for::<protocol::scene::InspectWindowsResult>();
+    g.subschema_for::<protocol::scene::InspectTreeParams>();
+    g.subschema_for::<protocol::scene::InspectTreeResult>();
+    g.subschema_for::<protocol::scene::InspectAtParams>();
+    g.subschema_for::<protocol::scene::InspectAtResult>();
+    g.subschema_for::<protocol::scene::InspectOverlayParams>();
+    g.subschema_for::<protocol::scene::InspectOverlayState>();
     g.subschema_for::<db::TypesResult>();
     g.subschema_for::<db::StatsResult>();
     g.subschema_for::<db::UsageParams>();
@@ -159,6 +166,7 @@ fn document() -> Value {
         "COMPOSITOR_SERVICE": constant(protocol::scene::SERVICE.into(), "The name the compositor claims."),
         "WINDOW_CONTENT": constant(protocol::scene::CONTENT.into(), "The node id of a window's content area in that window's commits."),
         "MAX_WINDOW_NODES": constant(protocol::scene::MAX_WINDOW_NODES.into(), "Most nodes one window may hold."),
+        "MAX_INSPECT_NODES": constant(protocol::scene::MAX_INSPECT_NODES.into(), "Most nodes inspect_tree describes; past it, it says how many it left out."),
         "SESSION_SERVICE": constant(protocol::session::SERVICE.into(), "The name session claims."),
         "PERM_SERVICE": constant(perm::SERVICE.into(), "The name permd claims."),
         "GRANTS_TOPIC": constant(perm::GRANTS_TOPIC.into(), "Where permd publishes every grant whenever they change."),

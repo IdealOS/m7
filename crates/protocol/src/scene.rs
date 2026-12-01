@@ -151,11 +151,22 @@ pub const SERVICE: &str = "compositor";
 /// | `check_style` | [`CheckStyleParams`] | [`CheckStyleResult`] |
 /// | `system_style` | none                | [`SystemStyleResult`] |
 /// | `screenshot`  | [`ScreenshotParams`] and one descriptor | [`ScreenshotResult`] |
+/// | `inspect_windows` | none             | [`InspectWindowsResult`] |
+/// | `inspect_tree` | [`InspectTreeParams`] | [`InspectTreeResult`] |
+/// | `inspect_at`  | [`InspectAtParams`]  | [`InspectAtResult`] |
+/// | `inspect_overlay` | [`InspectOverlayParams`] | [`InspectOverlayState`] |
 ///
 /// `screenshot` writes a PNG of the screen as it is now (or of one app's window)
 /// into the file descriptor sent with it, rendered offscreen at the screen's pixel
 /// scale. Only tools and system services may ask: an app could otherwise read
 /// every other app's windows.
+///
+/// The `inspect_*` methods are the layout inspector's: the open windows, a
+/// window's node tree with where layout put each node and how it's styled, the
+/// nodes under a point, and the on-screen overlay (the box under the pointer,
+/// outlines of every node, flashes where the screen is redrawn), which
+/// Ctrl+Alt+I, Ctrl+Alt+O and Ctrl+Alt+P also toggle. Like `screenshot`, they
+/// are for tools and system services only.
 ///
 /// The clipboard belongs to the compositor: text fields copy and paste through it
 /// without asking the app. Apps can write it, with text and, optionally, the id of
@@ -174,6 +185,162 @@ pub mod method {
     pub const CHECK_STYLE: &str = "check_style";
     pub const SYSTEM_STYLE: &str = "system_style";
     pub const SCREENSHOT: &str = "screenshot";
+    pub const INSPECT_WINDOWS: &str = "inspect_windows";
+    pub const INSPECT_TREE: &str = "inspect_tree";
+    pub const INSPECT_AT: &str = "inspect_at";
+    pub const INSPECT_OVERLAY: &str = "inspect_overlay";
+}
+
+/// A rectangle on screen, in logical pixels.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectRect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+/// An app window, as the inspector lists it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectWindow {
+    pub window: u64,
+    /// Who opened it: an app's id, or `conn:N` for a tool's connection (an app
+    /// run by hand in development). None for a service's window.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    pub title: String,
+    /// Its frame, title bar included.
+    pub rect: InspectRect,
+    pub workspace: u32,
+    /// Whether it's the frontmost window.
+    pub active: bool,
+}
+
+/// Result of `inspect_windows`: every app window, frontmost first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectWindowsResult {
+    pub windows: Vec<InspectWindow>,
+}
+
+/// Params of `inspect_tree`: window `window`, or app `app`'s newest window (by
+/// app id, or `conn:N`), or with neither, the frontmost window.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectTreeParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+}
+
+/// A node's computed style: the colours and font it's drawn with.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectStyle {
+    /// Colours as `#rrggbbaa`.
+    pub color: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border: Option<String>,
+    pub font_family: Vec<String>,
+    pub font_size: f32,
+    pub font_weight: u16,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub italic: bool,
+}
+
+/// One node of a window, as the inspector shows it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectNode {
+    /// The app's own id for it (1 is the content area), or for a node the
+    /// compositor made itself (a window's frame, the top bar), its scene id.
+    pub id: NodeId,
+    /// The compositor made it, not an app.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub system: bool,
+    #[serde(rename = "type")]
+    pub kind: NodeKind,
+    /// Its props as the app set them, plus the compositor's own (`_scroll`,
+    /// `_hover`, ...). Long strings are cut short, and a secret field's text is
+    /// left out.
+    pub props: Props,
+    /// Where it's drawn on screen; none if it isn't (it's hidden, or inside
+    /// something hidden).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rect: Option<InspectRect>,
+    /// What it's clipped to (a scroll view or split pane around it), if anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip: Option<InspectRect>,
+    pub style: InspectStyle,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<InspectNode>,
+}
+
+/// Result of `inspect_tree`: the window, and its content area's tree. A tree of
+/// more than [`MAX_INSPECT_NODES`] nodes stops there; `omitted` says how many
+/// more there were.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectTreeResult {
+    pub window: InspectWindow,
+    pub root: InspectNode,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub omitted: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+/// Most nodes `inspect_tree` describes, so its answer fits in a bus frame.
+pub const MAX_INSPECT_NODES: usize = 4_000;
+
+/// Params of `inspect_at`: a point on screen, in logical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectAtParams {
+    pub x: f32,
+    pub y: f32,
+}
+
+/// Result of `inspect_at`: the window under the point, if it's in one, and the
+/// nodes there from the outermost to the innermost (without their children).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectAtResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<InspectWindow>,
+    pub path: Vec<InspectNode>,
+}
+
+/// Params of `inspect_overlay`: the parts of the overlay to turn on or off;
+/// those left out stay as they are.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectOverlayParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hover: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outlines: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flash: Option<bool>,
+}
+
+/// Result of `inspect_overlay`: which parts of the overlay are on now.
+/// `hover` boxes the node under the pointer (its padding, gaps and content) with
+/// a label; `outlines` outlines every node of the frontmost window, coloured by
+/// depth; `flash` briefly tints each part of the screen that's redrawn.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectOverlayState {
+    pub hover: bool,
+    pub outlines: bool,
+    pub flash: bool,
 }
 
 /// Params of `screenshot`: the whole screen, or with `app` that app's frontmost
