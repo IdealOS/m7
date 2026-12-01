@@ -1,0 +1,375 @@
+//! `osctl inspect ...`: the layout inspector, from a terminal (over ssh to a
+//! device, say).
+//!
+//! `windows` lists the app windows; `tree` prints a window's nodes, each with
+//! where layout put it on screen and the props that shaped it; `at X Y` prints
+//! the nodes under a point, outermost first; `overlay` turns the on-screen
+//! overlay's parts on and off (as Ctrl+Alt+I, O and P do on the device). Add
+//! `--json yes` to `windows`, `tree` or `at` for the compositor's answer as is.
+
+use std::io::Write;
+
+use bus_client::Client;
+use protocol::scene::{
+    InspectAtParams, InspectAtResult, InspectNode, InspectOverlayParams, InspectOverlayState, InspectRect,
+    InspectTreeParams, InspectTreeResult, InspectWindow, InspectWindowsResult, SERVICE, method,
+};
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+/// What to do.
+#[derive(Debug, PartialEq)]
+pub enum Inspect {
+    Windows {
+        json: bool,
+    },
+    Tree {
+        params: InspectTreeParams,
+        json: bool,
+    },
+    At {
+        x: f32,
+        y: f32,
+        json: bool,
+    },
+    /// Change the overlay (nothing, to print what's on).
+    Overlay(InspectOverlayParams),
+}
+
+/// Props that shape layout, printed with each node.
+const LAYOUT_PROPS: &[&str] = &[
+    "w", "h", "x", "y", "grow", "min_w", "min_h", "max_w", "max_h", "padding", "gap", "align", "justify",
+    "columns", "ratio", "vertical", "clip", "hidden",
+];
+/// Props that say what a node shows, printed quoted.
+const TEXT_PROPS: &[&str] = &["text", "label", "title", "placeholder", "name"];
+/// Longest text printed for a node.
+const MAX_TEXT: usize = 40;
+
+/// `osctl inspect SUB ARGS...`.
+pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Result<Inspect, String> {
+    let flag = |name: &str| flags.iter().find(|(f, _)| f == name).map(|(_, v)| v.as_str());
+    let allowed = |names: &[&str]| match flags.iter().find(|(f, _)| !names.contains(&f.as_str())) {
+        Some((f, _)) => Err(format!("inspect {sub} has no --{f}")),
+        None => Ok(()),
+    };
+    let json = || match flag("json") {
+        None | Some("no") => Ok(false),
+        Some("yes") => Ok(true),
+        Some(other) => Err(format!("--json takes yes or no, not {other}")),
+    };
+    match sub {
+        "windows" => {
+            allowed(&["json"])?;
+            if !positional.is_empty() {
+                return Err("inspect windows takes no arguments".into());
+            }
+            Ok(Inspect::Windows { json: json()? })
+        }
+        "tree" => {
+            allowed(&["window", "app", "json"])?;
+            if !positional.is_empty() {
+                return Err(
+                    "inspect tree takes no arguments; pick a window with --window N or --app ID".into()
+                );
+            }
+            let window = flag("window")
+                .map(|w| w.parse().map_err(|_| format!("--window must be a window number, not {w}")))
+                .transpose()?;
+            let app = flag("app").map(str::to_owned);
+            if window.is_some() && app.is_some() {
+                return Err("give --window or --app, not both".into());
+            }
+            Ok(Inspect::Tree { params: InspectTreeParams { window, app }, json: json()? })
+        }
+        "at" => {
+            allowed(&["json"])?;
+            let [x, y] = positional else { return Err("inspect at takes X and Y".into()) };
+            let n = |s: &String| s.parse::<f32>().map_err(|_| format!("not a number: {s}"));
+            Ok(Inspect::At { x: n(x)?, y: n(y)?, json: json()? })
+        }
+        "overlay" => {
+            allowed(&[])?;
+            overlay_params(positional).map(Inspect::Overlay)
+        }
+        other => Err(format!("unknown inspect subcommand {other}")),
+    }
+}
+
+/// `off`, or pairs of a part (`hover`, `outlines`, `flash`) and `on` or `off`.
+fn overlay_params(args: &[String]) -> Result<InspectOverlayParams, String> {
+    if let [only] = args
+        && only == "off"
+    {
+        return Ok(InspectOverlayParams { hover: Some(false), outlines: Some(false), flash: Some(false) });
+    }
+    if !args.len().is_multiple_of(2) {
+        return Err("inspect overlay takes off, or parts each followed by on or off".into());
+    }
+    let mut p = InspectOverlayParams::default();
+    for pair in args.chunks(2) {
+        let on = match pair[1].as_str() {
+            "on" => true,
+            "off" => false,
+            other => return Err(format!("{} takes on or off, not {other}", pair[0])),
+        };
+        match pair[0].as_str() {
+            "hover" => p.hover = Some(on),
+            "outlines" => p.outlines = Some(on),
+            "flash" => p.flash = Some(on),
+            other => return Err(format!("no overlay part {other}: hover, outlines or flash")),
+        }
+    }
+    Ok(p)
+}
+
+pub async fn run(bus: &Client, what: Inspect, out: &mut impl Write) -> Result<(), String> {
+    let w = |e: std::io::Error| e.to_string();
+    match what {
+        Inspect::Windows { json } => {
+            let v = call(bus, method::INSPECT_WINDOWS, Value::Null).await?;
+            if json {
+                return writeln!(out, "{}", pretty(&v)).map_err(w);
+            }
+            let r: InspectWindowsResult = decode(v)?;
+            if r.windows.is_empty() {
+                writeln!(out, "no windows").map_err(w)?;
+            }
+            for win in &r.windows {
+                writeln!(out, "{}", window_line(win)).map_err(w)?;
+            }
+        }
+        Inspect::Tree { params, json } => {
+            let v =
+                call(bus, method::INSPECT_TREE, serde_json::to_value(params).expect("serializes")).await?;
+            if json {
+                return writeln!(out, "{}", pretty(&v)).map_err(w);
+            }
+            let r: InspectTreeResult = decode(v)?;
+            write!(out, "{}", format_tree(&r)).map_err(w)?;
+        }
+        Inspect::At { x, y, json } => {
+            let v = call(
+                bus,
+                method::INSPECT_AT,
+                serde_json::to_value(InspectAtParams { x, y }).expect("serializes"),
+            )
+            .await?;
+            if json {
+                return writeln!(out, "{}", pretty(&v)).map_err(w);
+            }
+            let r: InspectAtResult = decode(v)?;
+            write!(out, "{}", format_path(&r)).map_err(w)?;
+        }
+        Inspect::Overlay(p) => {
+            let v = call(bus, method::INSPECT_OVERLAY, serde_json::to_value(p).expect("serializes")).await?;
+            let s: InspectOverlayState = decode(v)?;
+            let on = |b: bool| if b { "on" } else { "off" };
+            writeln!(out, "hover {}, outlines {}, flash {}", on(s.hover), on(s.outlines), on(s.flash))
+                .map_err(w)?;
+        }
+    }
+    Ok(())
+}
+
+async fn call(bus: &Client, method: &str, params: Value) -> Result<Value, String> {
+    bus.request(SERVICE, method, params).await.map_err(|e| e.to_string())
+}
+
+fn decode<T: DeserializeOwned>(v: Value) -> Result<T, String> {
+    serde_json::from_value(v).map_err(|e| format!("the compositor answered oddly: {e}"))
+}
+
+fn pretty(v: &Value) -> String {
+    serde_json::to_string_pretty(v).expect("serializes")
+}
+
+/// `window 3 "Music" (org.idealos.music) 0,30 1280×760, workspace 1, active`.
+fn window_line(w: &InspectWindow) -> String {
+    let owner = w.owner.as_deref().map(|o| format!(" ({o})")).unwrap_or_default();
+    let active = if w.active { ", active" } else { "" };
+    format!("window {} {:?}{owner} {}, workspace {}{active}", w.window, w.title, rect(&w.rect), w.workspace)
+}
+
+/// `X,Y W×H`, in whole pixels unless they aren't.
+fn rect(r: &InspectRect) -> String {
+    let n = |v: f32| if v.fract() == 0.0 { format!("{v}") } else { format!("{v:.1}") };
+    format!("{},{} {}×{}", n(r.x), n(r.y), n(r.w), n(r.h))
+}
+
+/// A window's tree, one node a line, drawn as a tree.
+pub fn format_tree(r: &InspectTreeResult) -> String {
+    let mut s = format!("{}\n", window_line(&r.window));
+    s.push_str(&node_line(&r.root));
+    s.push('\n');
+    branches(&r.root.children, "", &mut s);
+    if r.omitted > 0 {
+        s.push_str(&format!("… and {} more nodes not shown\n", r.omitted));
+    }
+    s
+}
+
+fn branches(children: &[InspectNode], prefix: &str, s: &mut String) {
+    for (i, child) in children.iter().enumerate() {
+        let last = i + 1 == children.len();
+        s.push_str(&format!("{prefix}{}{}\n", if last { "└─ " } else { "├─ " }, node_line(child)));
+        let deeper = format!("{prefix}{}", if last { "   " } else { "│  " });
+        branches(&child.children, &deeper, s);
+    }
+}
+
+/// The nodes under a point, outermost first, one a line, indented.
+pub fn format_path(r: &InspectAtResult) -> String {
+    let mut s = match &r.window {
+        Some(w) => format!("{}\n", window_line(w)),
+        None if r.path.is_empty() => "nothing there\n".to_owned(),
+        None => String::new(),
+    };
+    for (depth, node) in r.path.iter().enumerate() {
+        s.push_str(&format!("{}{}\n", "  ".repeat(depth), node_line(node)));
+    }
+    s
+}
+
+/// `button #4 "Play"  8,6 72×32  .primary  grow=1`, and whether it's drawn.
+pub fn node_line(n: &InspectNode) -> String {
+    let kind =
+        serde_json::to_value(n.kind).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default();
+    let id = if n.system { format!("sys {}", n.id) } else { format!("#{}", n.id) };
+    let mut line = format!("{kind} {id}");
+    if let Some(text) = TEXT_PROPS.iter().find_map(|k| n.props.get(*k).and_then(Value::as_str)) {
+        let short: String = text.chars().take(MAX_TEXT).collect();
+        let more = if text.chars().count() > MAX_TEXT { "…" } else { "" };
+        line.push_str(&format!(" {:?}", format!("{short}{more}")));
+    }
+    match &n.rect {
+        Some(r) => line.push_str(&format!("  {}", rect(r))),
+        None => line.push_str("  (not drawn)"),
+    }
+    if let (Some(r), Some(c)) = (&n.rect, &n.clip) {
+        let (x0, y0) = (r.x.max(c.x), r.y.max(c.y));
+        let (x1, y1) = ((r.x + r.w).min(c.x + c.w), (r.y + r.h).min(c.y + c.h));
+        if x1 <= x0 || y1 <= y0 {
+            line.push_str(" (clipped away)");
+        } else if x0 > r.x || y0 > r.y || x1 < r.x + r.w || y1 < r.y + r.h {
+            line.push_str(" (partly clipped)");
+        }
+    }
+    if let Some(class) = n.props.get("class").and_then(Value::as_str) {
+        line.push(' ');
+        for c in class.split_whitespace() {
+            line.push_str(&format!(" .{c}"));
+        }
+    }
+    let layout: Vec<String> =
+        LAYOUT_PROPS.iter().filter_map(|k| n.props.get(*k).map(|v| format!("{k}={}", compact(v)))).collect();
+    if !layout.is_empty() {
+        line.push_str(&format!("  {}", layout.join(" ")));
+    }
+    line
+}
+
+/// A prop's value, short: strings without quotes, the rest as JSON.
+fn compact(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn args(s: &str) -> Vec<String> {
+        s.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn overlay_takes_off_or_parts_with_on_or_off() {
+        assert_eq!(
+            parse("overlay", &args("off"), &[]).unwrap(),
+            Inspect::Overlay(InspectOverlayParams {
+                hover: Some(false),
+                outlines: Some(false),
+                flash: Some(false)
+            })
+        );
+        assert_eq!(
+            parse("overlay", &args("hover on flash off"), &[]).unwrap(),
+            Inspect::Overlay(InspectOverlayParams { hover: Some(true), outlines: None, flash: Some(false) })
+        );
+        assert_eq!(parse("overlay", &[], &[]).unwrap(), Inspect::Overlay(InspectOverlayParams::default()));
+        assert!(parse("overlay", &args("hover"), &[]).is_err());
+        assert!(parse("overlay", &args("hover maybe"), &[]).is_err());
+        assert!(parse("overlay", &args("glow on"), &[]).is_err());
+    }
+
+    #[test]
+    fn tree_picks_a_window_by_number_or_app_and_at_takes_a_point() {
+        let flags = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
+            pairs.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+        };
+        assert_eq!(
+            parse("tree", &[], &flags(&[("window", "3")])).unwrap(),
+            Inspect::Tree { params: InspectTreeParams { window: Some(3), app: None }, json: false }
+        );
+        assert_eq!(
+            parse("tree", &[], &flags(&[("app", "org.idealos.music"), ("json", "yes")])).unwrap(),
+            Inspect::Tree {
+                params: InspectTreeParams { window: None, app: Some("org.idealos.music".into()) },
+                json: true
+            }
+        );
+        assert!(parse("tree", &[], &flags(&[("window", "3"), ("app", "x.y")])).is_err());
+        assert!(parse("tree", &[], &flags(&[("window", "three")])).is_err());
+        assert_eq!(
+            parse("at", &args("10 20.5"), &[]).unwrap(),
+            Inspect::At { x: 10.0, y: 20.5, json: false }
+        );
+        assert!(parse("at", &args("10"), &[]).is_err());
+        assert!(parse("windows", &[], &flags(&[("app", "x")])).is_err());
+    }
+
+    #[test]
+    fn a_tree_prints_as_a_tree_with_sizes_classes_layout_props_and_clipping() {
+        let r: InspectTreeResult = serde_json::from_value(json!({
+            "window": {"window": 2, "owner": "org.idealos.notes", "title": "Notes",
+                       "rect": {"x": 10, "y": 40, "w": 400, "h": 300}, "workspace": 1, "active": true},
+            "root": {
+                "id": 1, "type": "vstack", "props": {"padding": 12, "gap": 8},
+                "rect": {"x": 10, "y": 72, "w": 400, "h": 268},
+                "style": {"color": "#000000ff", "font_family": ["Inter"], "font_size": 14, "font_weight": 400},
+                "children": [
+                    {"id": 2, "type": "button", "props": {"label": "Save", "class": "primary wide"},
+                     "rect": {"x": 22, "y": 84, "w": 72.5, "h": 32},
+                     "style": {"color": "#000000ff", "font_family": ["Inter"], "font_size": 14, "font_weight": 400}},
+                    {"id": 3, "type": "scroll", "props": {"grow": 1},
+                     "rect": {"x": 22, "y": 124, "w": 376, "h": 204},
+                     "style": {"color": "#000000ff", "font_family": ["Inter"], "font_size": 14, "font_weight": 400},
+                     "children": [
+                        {"id": 4, "type": "label", "props": {"text": "far down"},
+                         "rect": {"x": 22, "y": 900, "w": 100, "h": 20},
+                         "clip": {"x": 22, "y": 124, "w": 376, "h": 204},
+                         "style": {"color": "#000000ff", "font_family": ["Inter"], "font_size": 14, "font_weight": 400}},
+                        {"id": 5, "type": "label", "props": {"text": "hidden", "hidden": true},
+                         "style": {"color": "#000000ff", "font_family": ["Inter"], "font_size": 14, "font_weight": 400}}
+                     ]}
+                ]
+            },
+            "omitted": 7
+        }))
+        .unwrap();
+        assert_eq!(
+            format_tree(&r),
+            "window 2 \"Notes\" (org.idealos.notes) 10,40 400×300, workspace 1, active\n\
+             vstack #1  10,72 400×268  padding=12 gap=8\n\
+             ├─ button #2 \"Save\"  22,84 72.5×32  .primary .wide\n\
+             └─ scroll #3  22,124 376×204  grow=1\n\
+             \x20  ├─ label #4 \"far down\"  22,900 100×20 (clipped away)\n\
+             \x20  └─ label #5 \"hidden\"  (not drawn)  hidden=true\n\
+             … and 7 more nodes not shown\n"
+        );
+    }
+}

@@ -27,6 +27,7 @@ pub mod fonts;
 pub mod headless;
 pub mod image;
 pub mod input;
+pub mod inspect;
 pub mod layout;
 pub mod media;
 pub mod paragraphs;

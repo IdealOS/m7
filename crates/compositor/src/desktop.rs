@@ -429,6 +429,8 @@ pub struct Desktop {
     /// Screen pixels per logical pixel (2 on a Retina display), for surfaces'
     /// sizes: a page is drawn at the screen's own resolution.
     pixel_scale: f32,
+    /// The layout inspector's overlay (see [`crate::inspect`]).
+    pub inspector: crate::inspect::Inspector,
 }
 
 impl Desktop {
@@ -492,6 +494,7 @@ impl Desktop {
             surfaces: HashMap::new(),
             surface_press: None,
             pixel_scale: 1.0,
+            inspector: Default::default(),
         }
     }
 
@@ -669,7 +672,43 @@ impl Desktop {
         for item in list.layers.iter_mut().flat_map(|l| l.images.iter_mut()) {
             item.pixels = self.images.get(&item.blob).and_then(|c| c.image.clone());
         }
+        if self.inspector.active() {
+            self.inspector.note_frame(&list, Instant::now());
+            // Layout may have moved things under a pointer that stayed put.
+            self.inspect_hover();
+            let outline =
+                self.top_window().and_then(|f| self.apps.window_of(f)).and_then(|w| self.apps.content_of(w));
+            let layout = &mut self.layout;
+            let layer = self.inspector.layer(
+                &self.scene,
+                &self.apps,
+                outline,
+                self.seat.bounds(),
+                &mut |text, font| layout.text_width(text, font),
+            );
+            list.layers.push(layer);
+        }
         list
+    }
+
+    /// Turn parts of the inspector's overlay on or off, and redraw.
+    pub fn set_inspector(&mut self, p: protocol::scene::InspectOverlayParams) {
+        self.inspector.set(p);
+        self.inspect_hover();
+        self.scene.mark_dirty();
+    }
+
+    /// Point the hover box at the node under the pointer.
+    fn inspect_hover(&mut self) {
+        if !self.inspector.state.hover {
+            return;
+        }
+        let (x, y) = self.seat.cursor();
+        let target = crate::inspect::hover_target(&self.scene, x, y, self.seat.bounds());
+        if target != self.inspector.target {
+            self.inspector.target = target;
+            self.scene.mark_dirty();
+        }
     }
 
     // --- Input -------------------------------------------------------------------
@@ -710,6 +749,7 @@ impl Desktop {
                 let effect = self.seat.handle(input, &mut self.scene, &mut self.wm);
                 self.motion();
                 self.hover();
+                self.inspect_hover();
                 self.surface_motion();
                 effect
             }
@@ -2443,6 +2483,29 @@ impl Desktop {
             return effect;
         }
         if mods.ctrl && mods.alt {
+            // The inspector's overlay. A Mac's Option turns the letter into another
+            // character (ø, π), so those count too.
+            let toggle = |on: bool| Some(!on);
+            let s = self.inspector.state;
+            let p = match key {
+                Key::Char('i' | 'I' | 'ˆ') => Some(protocol::scene::InspectOverlayParams {
+                    hover: toggle(s.hover),
+                    ..Default::default()
+                }),
+                Key::Char('o' | 'O' | 'ø' | 'Ø') => Some(protocol::scene::InspectOverlayParams {
+                    outlines: toggle(s.outlines),
+                    ..Default::default()
+                }),
+                Key::Char('p' | 'P' | 'π' | '∏') => Some(protocol::scene::InspectOverlayParams {
+                    flash: toggle(s.flash),
+                    ..Default::default()
+                }),
+                _ => None,
+            };
+            if let Some(p) = p {
+                self.set_inspector(p);
+                return Effect::default();
+            }
             match key {
                 Key::Left => {
                     self.switch_workspace(if self.workspace > 1 { self.workspace - 1 } else { WORKSPACES })
@@ -2928,6 +2991,9 @@ impl Desktop {
         if self.scene.node(TOP_BAR).is_some() {
             shell::set_clock(&mut self.scene, &shell::clock_text(SystemTime::now()));
         }
+        if self.inspector.tick(now) {
+            self.scene.mark_dirty();
+        }
         moving || !self.coasting.is_empty() || reordering
     }
 
@@ -3023,10 +3089,11 @@ impl Desktop {
         let secs = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
         let minute = now + Duration::from_secs(60 - secs % 60);
         let wake = self.switcher_until.map_or(minute, |t| t.min(minute));
-        match &self.drag {
+        let wake = match &self.drag {
             Some(Drag::Resize { last: Some(_), told: Some(t), .. }) => wake.min(*t + LIVE_RESIZE),
             _ => wake,
-        }
+        };
+        self.inspector.next_wake().map_or(wake, |t| t.min(wake))
     }
 
     // --- The bus ---------------------------------------------------------------------
@@ -3293,6 +3360,10 @@ impl Desktop {
                     Err(e) => self.outbox.push(fail(e)),
                 }
             }
+            method::INSPECT_WINDOWS | method::INSPECT_TREE | method::INSPECT_AT | method::INSPECT_OVERLAY => {
+                let result = self.inspect(&from, method, params);
+                self.outbox.push(Out::Respond { id, result });
+            }
             method::SET_CLIPBOARD => match parse::<Clipboard>(params) {
                 Ok(c) => {
                     self.clipboard = c;
@@ -3302,6 +3373,59 @@ impl Desktop {
             },
             other => self.outbox.push(fail(format!("the compositor has no method {other:?}"))),
         }
+    }
+
+    /// Answer one of the inspector's methods. Apps may not: a window's props hold
+    /// what's in it, and an app could read every other app's windows.
+    fn inspect(&mut self, from: &Sender, method: &str, params: Value) -> Result<Value, BusError> {
+        use crate::inspect;
+        use protocol::scene::*;
+        if matches!(from, Sender::App { .. }) {
+            let message = "apps can't inspect windows".to_owned();
+            return Err(BusError { code: code::PERMISSION_DENIED.into(), message });
+        }
+        let not_found = |message: String| BusError { code: "not_found".into(), message };
+        let active = self.top_window();
+        let value = match method {
+            method::INSPECT_WINDOWS => {
+                json!(InspectWindowsResult { windows: inspect::windows(&self.scene, &self.apps, active) })
+            }
+            method::INSPECT_TREE => {
+                let p = parse::<InspectTreeParams>(params).map_err(bad_request)?;
+                let window = match (p.window, p.app.as_deref()) {
+                    (Some(w), _) => self.apps.frame_of(w).map(|_| w),
+                    (None, Some(app)) => self
+                        .apps
+                        .windows()
+                        .filter(|&w| self.apps.window_owner(w).as_deref() == Some(app))
+                        .max(),
+                    (None, None) => active.and_then(|f| self.apps.window_of(f)),
+                }
+                .ok_or_else(|| not_found("no such window".into()))?;
+                let info = inspect::window_info(&self.scene, &self.apps, window, active)
+                    .ok_or_else(|| not_found(format!("window {window} isn't on screen")))?;
+                let (root, omitted) = inspect::tree(&self.scene, &self.apps, window)
+                    .ok_or_else(|| not_found(format!("window {window} has no content")))?;
+                json!(InspectTreeResult { window: info, root, omitted })
+            }
+            method::INSPECT_AT => {
+                let p = parse::<InspectAtParams>(params).map_err(bad_request)?;
+                let path = inspect::node_at(&self.scene, p.x, p.y)
+                    .map(|n| inspect::path_to(&self.scene, n))
+                    .unwrap_or_default();
+                let window = path
+                    .first()
+                    .and_then(|&top| self.apps.window_of(top))
+                    .and_then(|w| inspect::window_info(&self.scene, &self.apps, w, active));
+                json!(InspectAtResult { window, path: inspect::describe_all(&self.scene, &self.apps, &path) })
+            }
+            _ => {
+                let p = parse::<InspectOverlayParams>(params).map_err(bad_request)?;
+                self.set_inspector(p);
+                json!(self.inspector.state)
+            }
+        };
+        Ok(value)
     }
 
     /// If the app just replaced the focused text widget's text, move the caret
@@ -6503,7 +6627,8 @@ mod tests {
         let corner = (f.x + f.w - 2.0, f.y + f.h - 2.0);
         d.input(Input::MotionTo { x: corner.0, y: corner.1 });
         d.input(Input::Button { pressed: true });
-        let to = |d: &mut Desktop, dx: f32| sizes(d.input(Input::MotionTo { x: corner.0 + dx, y: corner.1 }).1);
+        let to =
+            |d: &mut Desktop, dx: f32| sizes(d.input(Input::MotionTo { x: corner.0 + dx, y: corner.1 }).1);
         // The first change is told at once; the next ones, within 100 ms, wait.
         assert_eq!(to(&mut d, 10.0), [(u64::from(w0) + 10, u64::from(h0))]);
         assert_eq!(to(&mut d, 20.0), []);
@@ -6730,6 +6855,229 @@ mod tests {
         );
         assert_eq!(d.workspace, 3);
         assert_eq!(d.top_window(), Some(frame));
+    }
+
+    // --- The layout inspector ------------------------------------------------------
+
+    fn tool(id: u64, method: &str, params: Value) -> Call {
+        Call::Request { id, from: Some(Sender::Conn(9)), method: method.into(), params, stream: false }
+    }
+
+    fn answer(out: &[Out]) -> Value {
+        match out {
+            [Out::Respond { result: Ok(v), .. }] => v.clone(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// A window with a padded stack of a button, a password field and a long label,
+    /// done rising into place.
+    fn inspected(d: &mut Desktop) -> u64 {
+        let long = "x".repeat(300);
+        let w = open(
+            d,
+            1,
+            json!([
+                {"op": "create", "id": 2, "type": "vstack", "props": {"padding": 10, "gap": 6}},
+                {"op": "create", "id": 3, "type": "button", "props": {"label": "Save", "class": "primary"}},
+                {"op": "create", "id": 4, "type": "text_field", "props": {"secret": true, "value": "hunter2"}},
+                {"op": "create", "id": 5, "type": "label", "props": {"text": long}},
+                {"op": "create", "id": 6, "type": "label", "props": {"text": "gone", "hidden": true}},
+                {"op": "insert", "parent": 1, "child": 2, "index": 0},
+                {"op": "insert", "parent": 2, "child": 3, "index": 0},
+                {"op": "insert", "parent": 2, "child": 4, "index": 1},
+                {"op": "insert", "parent": 2, "child": 5, "index": 2},
+                {"op": "insert", "parent": 2, "child": 6, "index": 3}
+            ]),
+        );
+        // Drawing marks it active, which fades its title bar in; let that finish too.
+        d.draw_list();
+        d.tick(Instant::now() + Duration::from_secs(1));
+        w
+    }
+
+    #[test]
+    fn tools_see_a_windows_tree_with_where_each_node_is_drawn_but_not_secrets() {
+        let mut d = desk();
+        let w = inspected(&mut d);
+        let tree: protocol::scene::InspectTreeResult =
+            serde_json::from_value(answer(&d.call(tool(1, "inspect_tree", json!({"window": w}))))).unwrap();
+        assert_eq!(tree.window.window, w);
+        assert_eq!(tree.window.owner.as_deref(), Some("org.example.test"));
+        assert!(tree.window.active);
+        assert_eq!(tree.omitted, 0);
+        let content = &tree.root;
+        assert_eq!((content.id, content.system, content.kind), (1, false, NodeKind::Group));
+        let stack = &content.children[0];
+        assert_eq!((stack.id, stack.kind), (2, NodeKind::Vstack));
+        let [button, field, label, hidden] = &stack.children[..] else { panic!("{:?}", stack.children) };
+
+        // Where layout put them: inside the stack's padding, a gap of 6 apart.
+        let s = stack.rect.unwrap();
+        let b = button.rect.unwrap();
+        let f = field.rect.unwrap();
+        assert_eq!((b.x, b.y), (s.x + 10.0, s.y + 10.0));
+        assert_eq!(f.y, b.y + b.h + 6.0);
+        assert_eq!(button.props["class"], "primary");
+        assert!(button.style.font_size > 0.0);
+
+        // A password's text never leaves; long strings are cut short.
+        assert!(!field.props.contains_key("value"), "{:?}", field.props);
+        let text = label.props["text"].as_str().unwrap();
+        assert_eq!(text.chars().count(), 201);
+        assert!(text.ends_with('…'));
+        // A hidden node is there, but not drawn.
+        assert_eq!((hidden.id, hidden.rect), (6, None));
+
+        // By app, or the frontmost window.
+        let by_app = answer(&d.call(tool(2, "inspect_tree", json!({"app": "org.example.test"}))));
+        assert_eq!(by_app["window"]["window"], w);
+        let front = answer(&d.call(tool(3, "inspect_tree", json!({}))));
+        assert_eq!(front["window"]["window"], w);
+        let none = d.call(tool(4, "inspect_tree", json!({"window": 99})));
+        assert!(
+            matches!(&none[..], [Out::Respond { result: Err(e), .. }] if e.code == "not_found"),
+            "{none:?}"
+        );
+    }
+
+    #[test]
+    fn apps_may_not_inspect_or_change_the_overlay() {
+        let mut d = desk();
+        inspected(&mut d);
+        for method in ["inspect_windows", "inspect_tree", "inspect_at", "inspect_overlay"] {
+            let out = d.call(request(1, method, json!({"x": 1, "y": 1, "hover": true}), false));
+            assert!(
+                matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == code::PERMISSION_DENIED),
+                "{method}: {out:?}"
+            );
+        }
+        assert!(!d.inspector.active());
+    }
+
+    #[test]
+    fn the_nodes_under_a_point_come_outermost_first() {
+        let mut d = desk();
+        let w = inspected(&mut d);
+        let button = global(&d, w, 3);
+        let (x, y) = center(&mut d, button);
+        let at: protocol::scene::InspectAtResult =
+            serde_json::from_value(answer(&d.call(tool(1, "inspect_at", json!({"x": x, "y": y}))))).unwrap();
+        assert_eq!(at.window.map(|w| w.window), Some(w));
+        let path: Vec<(NodeId, bool)> = at.path.iter().map(|n| (n.id, n.system)).collect();
+        // The frame and content area the compositor made, then the app's own.
+        let (apps_own, frames): (Vec<_>, Vec<_>) = path.iter().partition(|(_, system)| !system);
+        assert_eq!(apps_own.iter().map(|(id, _)| *id).collect::<Vec<_>>(), [1, 2, 3]);
+        assert!(!frames.is_empty());
+        assert!(at.path.iter().all(|n| n.children.is_empty()));
+
+        let windows: protocol::scene::InspectWindowsResult =
+            serde_json::from_value(answer(&d.call(tool(2, "inspect_windows", Value::Null)))).unwrap();
+        assert_eq!(windows.windows.len(), 1);
+        assert_eq!(windows.windows[0].title, "Test");
+    }
+
+    fn overlay(list: &crate::scene::DrawList) -> Option<&crate::scene::Layer> {
+        list.layers.iter().find(|l| l.key == (crate::inspect::OVERLAY, 0))
+    }
+
+    #[test]
+    fn ctrl_alt_i_boxes_the_node_under_the_pointer_and_labels_it() {
+        let mut d = desk();
+        let w = inspected(&mut d);
+        assert!(overlay(&d.draw_list()).is_none());
+        let button = global(&d, w, 3);
+        let at = center(&mut d, button);
+        d.input(Input::MotionTo { x: at.0, y: at.1 });
+
+        let ctrl_alt = Mods { ctrl: true, alt: true, ..Mods::default() };
+        let out = d.input(Input::Key { key: Key::Char('i'), mods: ctrl_alt }).1;
+        assert!(out.is_empty(), "the key goes to no app: {out:?}");
+        assert!(d.inspector.state.hover);
+        assert_eq!(d.inspector.target, Some(global(&d, w, 3)));
+        let list = d.draw_list();
+        let layer = overlay(&list).expect("an overlay layer");
+        // It's drawn last, over everything.
+        assert_eq!(list.layers.last().map(|l| l.key), Some(layer.key));
+        let (button, _) = d.scene.screen_rects()[&global(&d, w, 3)];
+        assert!(layer.quads.iter().any(|q| q.rect == button && q.border_width == 1.0), "the button's edge");
+        let texts: Vec<&str> = layer.texts.iter().map(|t| t.text.as_str()).collect();
+        assert!(texts.iter().any(|t| t.starts_with("button #3 · ") && t.ends_with(".primary")), "{texts:?}");
+
+        // Over the stack, its padding and the gaps between its children show.
+        let stack = global(&d, w, 2);
+        let (s, _) = d.scene.screen_rects()[&stack];
+        d.input(Input::MotionTo { x: s.x + 3.0, y: s.y + 3.0 });
+        assert_eq!(d.inspector.target, Some(stack));
+        let list = d.draw_list();
+        let quads = &overlay(&list).unwrap().quads;
+        let padding_top = Rect { h: 10.0, ..s };
+        assert!(quads.iter().any(|q| q.rect == padding_top), "the top padding band");
+        let gaps = quads.iter().filter(|q| q.rect.h == 6.0 && q.rect.w == s.w - 20.0).count();
+        assert_eq!(gaps, 2, "between the three drawn children");
+
+        // Over the bare desktop, nothing: boxing the backdrop would tint the screen.
+        d.input(Input::MotionTo { x: 1200.0, y: 700.0 });
+        assert_eq!(d.inspector.target, None);
+        let list = d.draw_list();
+        let quads = &overlay(&list).unwrap().quads;
+        assert!(
+            quads.iter().all(|q| q.color != crate::inspect::FLASH_FILL && q.rect.w < 1280.0),
+            "{quads:?}"
+        );
+
+        // Again turns it off.
+        d.input(Input::Key { key: Key::Char('i'), mods: ctrl_alt });
+        assert!(!d.inspector.active());
+        assert!(overlay(&d.draw_list()).is_none());
+    }
+
+    #[test]
+    fn outlines_show_every_node_of_the_frontmost_window() {
+        let mut d = desk();
+        let w = inspected(&mut d);
+        let ctrl_alt = Mods { ctrl: true, alt: true, ..Mods::default() };
+        d.input(Input::Key { key: Key::Char('o'), mods: ctrl_alt });
+        let list = d.draw_list();
+        let layer = overlay(&list).unwrap();
+        let rects = d.scene.screen_rects();
+        for app_id in [2, 3, 4, 5] {
+            let (r, _) = rects[&global(&d, w, app_id)];
+            assert!(layer.quads.iter().any(|q| q.rect == r && q.border_width == 1.0), "node {app_id}");
+        }
+        let texts: Vec<&str> = layer.texts.iter().map(|t| t.text.as_str()).collect();
+        assert_eq!(texts, ["Inspector: outlines — Ctrl+Alt+I / O / P"]);
+    }
+
+    #[test]
+    fn flashing_tints_what_a_frame_redraws_for_a_moment() {
+        let mut d = desk();
+        let w = inspected(&mut d);
+        let out = d.call(tool(1, "inspect_overlay", json!({"flash": true})));
+        assert_eq!(answer(&out), json!({"hover": false, "outlines": false, "flash": true}));
+        let flashes = |d: &mut Desktop| -> Vec<Rect> {
+            let list = d.draw_list();
+            let quads = &overlay(&list).expect("an overlay layer").quads;
+            quads.iter().filter(|q| q.color == crate::inspect::FLASH_FILL).map(|q| q.rect).collect()
+        };
+        assert!(flashes(&mut d).is_empty(), "nothing redrawn yet");
+
+        // The app changes its button's label: that's what flashes.
+        let ops = json!([{"op": "set", "id": 3, "props": {"label": "Saved"}}]);
+        d.call(request(2, "commit", json!({"window": w, "ops": ops}), false));
+        let shown = flashes(&mut d);
+        let (button, _) = d.scene.screen_rects()[&global(&d, w, 3)];
+        assert!(!shown.is_empty());
+        assert!(shown.iter().all(|r| r.intersect(&button.expand(4.0)).area() > 0.0), "{shown:?} {button:?}");
+        // Drawing the flash itself flashes nothing more.
+        assert_eq!(flashes(&mut d), shown);
+
+        let now = Instant::now();
+        assert!(d.next_wake(now) <= now + Duration::from_millis(300));
+        d.tick(now + Duration::from_secs(1));
+        assert!(d.scene.is_dirty());
+        let left = flashes(&mut d);
+        assert!(left.is_empty(), "the flash is over: {left:?}");
     }
 }
 

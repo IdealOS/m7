@@ -63,6 +63,9 @@ export const MAX_FRAME_BYTES = 4194304;
 /** Most values a graph node draws; past it, the newest. */
 export const MAX_GRAPH_VALUES = 600;
 
+/** Most nodes inspect_tree describes; past it, it says how many it left out. */
+export const MAX_INSPECT_NODES = 4000;
+
 /** Most service names one connection may claim. */
 export const MAX_NAMES = 64;
 
@@ -697,6 +700,103 @@ export type InfoResult = {
 
 /** Params of `input`. */
 export type InputParams = { id: string; event: SurfaceInput };
+
+/** Params of `inspect_at`: a point on screen, in logical pixels. */
+export type InspectAtParams = { x: number; y: number };
+
+/**
+ * Result of `inspect_at`: the window under the point, if it's in one, and the
+ * nodes there from the outermost to the innermost (without their children).
+ */
+export type InspectAtResult = { path: InspectNode[]; window?: InspectWindow | null };
+
+/** One node of a window, as the inspector shows it. */
+export type InspectNode = {
+  /**
+   * The app's own id for it (1 is the content area), or for a node the
+   * compositor made itself (a window's frame, the top bar), its scene id.
+   */
+  id: number;
+  type: NodeKind;
+  /**
+   * Its props as the app set them, plus the compositor's own (`_scroll`,
+   * `_hover`, ...). Long strings are cut short, and a secret field's text is
+   * left out.
+   */
+  props: Record<string, unknown>;
+  style: InspectStyle;
+  children?: InspectNode[];
+  /** What it's clipped to (a scroll view or split pane around it), if anything. */
+  clip?: InspectRect | null;
+  /**
+   * Where it's drawn on screen; none if it isn't (it's hidden, or inside
+   * something hidden).
+   */
+  rect?: InspectRect | null;
+  /** The compositor made it, not an app. */
+  system?: boolean;
+};
+
+/**
+ * Params of `inspect_overlay`: the parts of the overlay to turn on or off;
+ * those left out stay as they are.
+ */
+export type InspectOverlayParams = { flash?: boolean | null; hover?: boolean | null; outlines?: boolean | null };
+
+/**
+ * Result of `inspect_overlay`: which parts of the overlay are on now.
+ * `hover` boxes the node under the pointer (its padding, gaps and content) with
+ * a label; `outlines` outlines every node of the frontmost window, coloured by
+ * depth; `flash` briefly tints each part of the screen that's redrawn.
+ */
+export type InspectOverlayState = { hover: boolean; outlines: boolean; flash: boolean };
+
+/** A rectangle on screen, in logical pixels. */
+export type InspectRect = { x: number; y: number; w: number; h: number };
+
+/** A node's computed style: the colours and font it's drawn with. */
+export type InspectStyle = {
+  /** Colours as `#rrggbbaa`. */
+  color: string;
+  font_family: string[];
+  font_size: number;
+  font_weight: number;
+  background?: string | null;
+  border?: string | null;
+  italic?: boolean;
+};
+
+/**
+ * Params of `inspect_tree`: window `window`, or app `app`'s newest window (by
+ * app id, or `conn:N`), or with neither, the frontmost window.
+ */
+export type InspectTreeParams = { app?: string | null; window?: number | null };
+
+/**
+ * Result of `inspect_tree`: the window, and its content area's tree. A tree of
+ * more than `MAX_INSPECT_NODES` nodes stops there; `omitted` says how many
+ * more there were.
+ */
+export type InspectTreeResult = { window: InspectWindow; root: InspectNode; omitted?: number };
+
+/** An app window, as the inspector lists it. */
+export type InspectWindow = {
+  window: number;
+  title: string;
+  /** Its frame, title bar included. */
+  rect: InspectRect;
+  workspace: number;
+  /** Whether it's the frontmost window. */
+  active: boolean;
+  /**
+   * Who opened it: an app's id, or `conn:N` for a tool's connection (an app
+   * run by hand in development). None for a service's window.
+   */
+  owner?: string | null;
+};
+
+/** Result of `inspect_windows`: every app window, frontmost first. */
+export type InspectWindowsResult = { windows: InspectWindow[] };
 
 /** What a file is, by its name, and so what importing it makes. */
 export type Kind =
