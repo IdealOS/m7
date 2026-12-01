@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use crate::scene::{ROOT, Rect};
 use crate::theme;
 
-/// The prompt's scene ids, above every other overlay's.
+/// The prompt's scene ids. It's stacked above every other overlay (`Desktop::restack` raises it last).
 pub const PROMPT: NodeId = (1 << 40) + 20_000;
 
 const CARD_W: f32 = 460.0;
