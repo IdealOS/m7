@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { qmp, screendump } from "./qmp.ts";
+import { runAsync } from "./run-async.ts";
 import {
   type Check,
   FIRST_FRAME,
@@ -217,20 +218,26 @@ async function runDeploy(): Promise<void> {
   const oldShell = shellPids(log)[0] ?? -1;
   // The guest's host key is new on every scratch disk, so use a throwaway known_hosts.
   const env = { ...process.env, NO_BUILD: "1", KNOWN_HOSTS: join(work, "known_hosts") };
-  const deployed = spawnSync(join(REPO, "tools/deploy-to-pi"), ["127.0.0.1", String(sshPort)], {
+  // Never spawnSync while QEMU runs: the serial console must keep being read (see
+  // run-async.ts).
+  const deployed = await runAsync(join(REPO, "tools/deploy-to-pi"), ["127.0.0.1", String(sshPort)], {
     env,
-    stdio: "inherit",
+    inherit: true,
+    timeoutMs: 90_000,
   });
   // A second "started shell" line means init respawned session and it started again.
-  await waitFor(/session: started shell[\s\S]*session: started shell/);
+  // If it never does, the checks below say so.
+  await waitAtMost(/session: started shell[\s\S]*session: started shell/, 30_000);
   await waitAtMost(new RegExp(`${FIRST_FRAME.source}[\\s\\S]*${FIRST_FRAME.source}`), 20_000);
-  const probe = spawnSync("ssh", [...sshArgs(), deployProbe(oldShell)], { encoding: "utf8" });
-  deployResults = evaluateDeploy(log, deployed.status, probe.stdout ?? "");
+  // The probe waits up to 15 s for the apps to start.
+  const probe = await runAsync("ssh", [...sshArgs(), deployProbe(oldShell)], { timeoutMs: 45_000 });
+  deployResults = evaluateDeploy(log, deployed.status, probe.stdout);
 }
 
 function sshArgs(): string[] {
   return [
     ...["-i", join(OUT, "../dev-key"), "-p", String(sshPort), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes"],
+    ...["-o", "ConnectTimeout=10"],
     ...["-o", "StrictHostKeyChecking=accept-new", "-o", `UserKnownHostsFile=${join(work, "known_hosts")}`],
     "root@127.0.0.1",
   ];
@@ -248,9 +255,9 @@ async function runReport(): Promise<void> {
   const exit = await new Promise<number | null>((done) => child.on("exit", done));
   const again = new RegExp(Array(framesBefore + 1).fill(FIRST_FRAME.source).join("[\\s\\S]*"));
   await waitAtMost(again, 20_000);
-  const probe = spawnSync("ssh", [...sshArgs(), REPORT_PROBE], { encoding: "utf8" });
+  const probe = await runAsync("ssh", [...sshArgs(), REPORT_PROBE], { timeoutMs: 30_000 });
   writeFileSync(join(REPO, "image/output/qemu/smoke-report.md"), out);
-  reportResults = evaluateReport(out, exit, log, framesBefore, probe.stdout ?? "");
+  reportResults = evaluateReport(out, exit, log, framesBefore, probe.stdout);
 }
 
 async function connectSerial(): Promise<Socket> {
