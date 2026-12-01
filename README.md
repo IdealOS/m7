@@ -27,6 +27,7 @@ make hosted        # compositor demo in a window: drag title bars, click to rais
 make mac           # the desktop with Music and the gallery in a window, at 2x on Retina (APPS="music notes")
 make bench         # release build, redraws every frame, logs frame times
 make text-bench    # a long document in a text area: ms per keystroke, caret move, scroll
+make drag-bench    # moving and resizing a window of text: ms per frame, share of the screen redrawn
 make bus           # the message bus broker; then, in another terminal:
 make bus-bench     #   round trip and throughput through it (osctl bus bench)
 make spike-db      # Spike C: Loro + SQLite + FTS5 at 10,000 docs

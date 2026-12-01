@@ -531,6 +531,19 @@ At 3440x1440 the Pi 4 moves a window at about 35 fps (a drag's cost, mostly the 
 
 - [ ] **A scale setting for high-density displays**: draw everything at 2× or 3× on a HiDPI screen (a 4K monitor, a laptop panel), so text and widgets stay a readable size and look sharp. The renderer and the layout already work in logical pixels with a scale factor (the hosted backend uses the Mac's), so this is a `display.scale` setting the compositor follows, the KMS backend dividing the mode's size by it, input coordinates scaled to match, and the hardware cursor drawn at that scale. Settings > Display picks 1×, 2× or 3× (and suggests one from the display's size and resolution).
 
+### Smooth dragging
+
+How moving and resizing windows feels: mostly latency and even pacing, then frame rate. At 3440x1440 the Pi 4 drags a window among 20 at about 35 fps (`kms-probe`), nearer 60 on a desktop with a few, and the hardware cursor, which moved the moment input arrived, ran a refresh or two ahead of the window it dragged.
+
+- [x] **Measure it.** The KMS backend logs one `drag (move):` (or `resize`, `slider`, …) line per drag: how many refreshes apart frames reached the screen (a mix of 1 and 2 is judder), draw time, input-to-screen time, and how far the cursor was from where the frame under it was drawn (`stats.rs`). `make drag-bench` times a move and a resize of a window of text per frame, offscreen, at any screen size (`ARGS="--size 3440x1440 --windows 20"`). On an M3 at 1920x1080 a move's frame is about 1.2 ms and a resize's 3 ms, the difference being text reshaped at each new width.
+- [x] **The cursor stays on what it drags.** While the pointer holds something, the hardware cursor moves once a frame, with the frame, instead of with every input (`follow.rs`; `--cursor-sync off` to compare). On the Pi 4 at 3440x1440 with a USB mouse, dragging Counter and Notes: with it on, the cursor was off its grab point by 0 px (at most 0.7) over six drags; with it off, by 3 to 70 px typically and up to 224 px over eight. Both ran at nearly 60 fps (draws of 14 to 17 ms), with input reaching the screen in about 33 ms: two refreshes, which reading input later would cut.
+- [ ] **Read input as late as possible:** wait for the last flip, then read input and draw, or start drawing at the next vblank less the expected frame time, so each frame shows newer input.
+- [ ] **Even pacing:** when drag frames keep missing a refresh, hold to half the refresh rate rather than alternating one and two.
+- [ ] **Resize without reshaping every frame:** lay out the content at a lower rate than the frame follows the pointer, and tell apps the size during the drag (throttled), not only at the end.
+- [ ] **The dragged window on an overlay plane:** with window textures (screen and window effects, below), show the dragged window on a display plane and move the plane, as the cursor is moved, so a drag costs almost no drawing. Needs atomic modesetting; virtio-gpu falls back to drawing.
+
+**Done when:** a drag on the Pi 4 at 1080p logs every frame one refresh apart with the cursor off by under a pixel, and at 3440x1440 holds an even rate.
+
 ### Screen and window effects
 
 Shaders applied to the whole screen (a warm night tint) or to particular windows (dim inactive windows, grey out one that isn't responding, frosted glass, open and minimize animations). Each window is already its own layer in the draw list (`Scene::draw_list`: one layer per child of the root), which is the seam both kinds of window effect use.

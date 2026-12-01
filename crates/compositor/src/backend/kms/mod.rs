@@ -19,7 +19,10 @@
 //!
 //! Input comes from libinput ([`input`]), with keymaps from xkbcommon, and feeds the
 //! same [`crate::input::Seat`] as the hosted backend. The pointer is drawn on the
-//! display's cursor plane, so moving it costs no redraw. While it runs, the text
+//! display's cursor plane, so moving it costs no redraw. While it drags something,
+//! the cursor moves with the frames instead of with input, so it stays on what it
+//! drags ([`crate::follow`]), and each drag is logged as one `drag (…):` line:
+//! refresh pacing, frame cost, input-to-screen time and how far the cursor was off. While it runs, the text
 //! console's keyboard is off and the console doesn't draw ([`console`]), and SIGTERM
 //! ends the frame loop normally so both come back ([`signals`]).
 //!

@@ -27,6 +27,10 @@
 //!                                    # scale them up (text gets fuzzy); "auto"
 //!                                    # means 720 when rendering on the CPU, and
 //!                                    # "native" (the default) never scales
+//! compositor --backend kms --cursor-sync off
+//!                                    # move the cursor with input even during a
+//!                                    # drag (it then runs ahead of what it drags);
+//!                                    # "on" (the default) moves it with the frames
 //! ```
 
 use std::path::{Path, PathBuf};
@@ -70,6 +74,13 @@ fn main() -> ExitCode {
             "--render-height" => {
                 opts.render_height = RenderHeight::parse(&value("--render-height"))
                     .unwrap_or_else(|| usage("--render-height is auto, native or a number of rows"))
+            }
+            "--cursor-sync" => {
+                opts.cursor_sync = match value("--cursor-sync").as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => usage("--cursor-sync is on or off"),
+                }
             }
             "--theme" => {
                 opts.dark = match value("--theme").as_str() {
@@ -337,7 +348,7 @@ fn usage(err: &str) -> ! {
         eprintln!("error: {err}\n");
     }
     eprintln!(
-        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
+        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--cursor-sync on|off] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
     );
     std::process::exit(if err.is_empty() { 0 } else { 2 })
 }

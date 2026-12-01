@@ -238,6 +238,20 @@ impl Offscreen {
         Ok(texture.create_view(&wgpu::TextureViewDescriptor::default()))
     }
 
+    /// Render one frame into the offscreen texture and wait for the GPU, with no
+    /// readback: what drawing alone costs, as on the direct scanout path. `damage`: see
+    /// [`Offscreen::render`].
+    pub fn draw(
+        &mut self,
+        list: &DrawList,
+        scale: f32,
+        clear: Rgba,
+        damage: Option<&[Rect]>,
+    ) -> Result<FrameStats, String> {
+        let view = self.view.clone();
+        self.render_to(&view, (self.width, self.height), list, scale, clear, damage)
+    }
+
     /// Render one frame straight into `view` (an imported scanout buffer of `size`)
     /// and wait until the GPU has finished, so the buffer can be shown. No readback.
     /// `damage`: see [`Renderer::render`]; the buffer must hold the frame it was

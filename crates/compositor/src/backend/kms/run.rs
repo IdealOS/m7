@@ -9,6 +9,11 @@
 //!
 //! Requests from apps arrive on the bus thread, which writes a byte to a socket
 //! pair that's in the same `poll()`, so they're handled as promptly as input.
+//!
+//! The hardware cursor follows input at once, except while the pointer drags
+//! something: then it moves once a frame, with what it drags ([`crate::follow`]).
+//! Each drag is measured from press to release and logged as one `drag (…):` line
+//! ([`DragStats`]).
 
 use std::io::{self, Read, Write};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
@@ -23,10 +28,11 @@ use crate::backend::{Options, Scanout};
 use crate::bus;
 use crate::damage::DamageTracker;
 use crate::desktop::Desktop;
+use crate::follow::CursorFollow;
 use crate::headless::Offscreen;
 use crate::input::{Effect, Seat};
 use crate::scene::{Rgba, Scene};
-use crate::stats::FrameTimer;
+use crate::stats::{DragStats, FrameTimer};
 use crate::{cursor, demo};
 
 /// Scanout buffers. Three let a frame render while the previous flip is pending.
@@ -132,6 +138,13 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // copy path the one offscreen texture, which always holds the last frame.
     let mut damage = DamageTracker::new(if scanout.is_some() { display.buffer_count() } else { 1 });
     let mut first = true;
+    let mut follow = CursorFollow::new(opts.cursor_sync);
+    // Where the hardware cursor was last put, when input was last read, the last page
+    // flip seen, and the drag being measured.
+    let mut cursor_at = desktop.seat.cursor();
+    let mut input_at = Instant::now();
+    let mut seen_vblank = display.last_vblank();
+    let mut drag: Option<DragStats> = None;
 
     loop {
         // Refresh the frame-time readout once a second; while nothing else changes
@@ -175,8 +188,14 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 };
                 damage.drew(buffer);
                 // Drawing, plus readback and copy on the copy path: a frame's cost.
-                timer.record(started.elapsed(), stats.quads, stats.texts);
+                let cost = started.elapsed();
+                timer.record(cost, stats.quads, stats.texts);
+                // This waits for the last frame's flip first, so that one was shown.
                 display.flip()?;
+                note_vblank(&display, &mut seen_vblank, &mut drag, cursor_at);
+                if let Some(d) = &mut drag {
+                    d.queued(cost, desktop.seat.cursor(), input_at);
+                }
                 drew = true;
             }
             desktop.scene.clear_dirty();
@@ -186,10 +205,15 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 first = false;
                 // The cursor needs the CRTC that the first flip set up.
                 match display.show_cursor(&arrow) {
-                    Ok(()) => display.move_cursor(desktop.seat.cursor().0, desktop.seat.cursor().1)?,
+                    Ok(()) => put_cursor(&display, &desktop.seat, &mut cursor_at)?,
                     Err(e) => log::warn!("kms: {e}; the pointer will be invisible"),
                 }
             }
+        }
+        // During a drag the cursor waited for this frame, which shows where the
+        // pointer is now (or there was nothing new to draw).
+        if follow.frame() {
+            put_cursor(&display, &desktop.seat, &mut cursor_at)?;
         }
 
         // Sleep until input, a page flip or the readout, unless there is more to draw.
@@ -209,22 +233,39 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         }
         if ready.display {
             display.dispatch_events()?;
+            note_vblank(&display, &mut seen_vblank, &mut drag, cursor_at);
         }
         if ready.input
             && let Some(d) = &mut devices
         {
             d.read((w, h), &mut inputs)?;
+            input_at = Instant::now();
             for input in inputs.drain(..) {
                 let (effect, outs) = desktop.input(input);
                 if let Some(b) = &bridge {
                     b.send(outs);
                 }
-                report(&effect, &desktop.scene, &display, &desktop.seat)?;
+                let holding = desktop.holding();
+                if follow.input(effect.cursor_moved, holding.is_some()) {
+                    put_cursor(&display, &desktop.seat, &mut cursor_at)?;
+                }
+                match (holding, &drag) {
+                    (Some(what), None) => drag = Some(DragStats::new(what, display.refresh_hz())),
+                    (None, Some(_)) => {
+                        // The drag ended: one line saying how it looked on screen.
+                        if let Some(line) = drag.take().and_then(|d| d.summary()) {
+                            log::info!("{line}");
+                        }
+                    }
+                    _ => {}
+                }
+                report(&effect, &desktop.scene);
             }
             let shape = desktop.cursor_shape();
             if shape != shown_cursor && !first {
                 match display.show_cursor(&cursor::bitmap(shape)) {
-                    Ok(()) => display.move_cursor(desktop.seat.cursor().0, desktop.seat.cursor().1)?,
+                    // Where the cursor is shown, which during a drag waits for the frame.
+                    Ok(()) => display.move_cursor(cursor_at.0, cursor_at.1)?,
                     Err(e) => log::warn!("kms: {e}; keeping the old pointer image"),
                 }
                 shown_cursor = shape;
@@ -242,11 +283,31 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
-/// Act on what one input did: move the hardware cursor and log window actions.
-fn report(effect: &Effect, scene: &Scene, display: &Display, seat: &Seat) -> Result<(), String> {
-    if effect.cursor_moved {
-        display.move_cursor(seat.cursor().0, seat.cursor().1)?;
+/// Move the hardware cursor to the pointer, noting where it went.
+fn put_cursor(display: &Display, seat: &Seat, at: &mut (f32, f32)) -> Result<(), String> {
+    *at = seat.cursor();
+    display.move_cursor(at.0, at.1)
+}
+
+/// If a page flip reached the screen since the last look, tell the drag being
+/// measured, with the cursor where it was then.
+fn note_vblank(
+    display: &Display,
+    seen: &mut Option<Instant>,
+    drag: &mut Option<DragStats>,
+    cursor: (f32, f32),
+) {
+    let now = display.last_vblank();
+    if now != *seen {
+        *seen = now;
+        if let (Some(d), Some(vblank)) = (drag.as_mut(), now) {
+            d.shown(vblank, cursor);
+        }
     }
+}
+
+/// Log the window actions one input finished.
+fn report(effect: &Effect, scene: &Scene) {
     // One line per finished action, not per motion; tools/smoke-checks.ts reads these.
     if let Some(id) = effect.dropped
         && let Some(r) = scene.local_rect(id)
@@ -256,7 +317,6 @@ fn report(effect: &Effect, scene: &Scene, display: &Display, seat: &Seat) -> Res
     if let Some(id) = effect.raised {
         log::info!("wm: raised window {id} from the keyboard");
     }
-    Ok(())
 }
 
 struct Ready {

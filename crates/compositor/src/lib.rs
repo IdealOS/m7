@@ -22,6 +22,7 @@ pub mod damage;
 pub mod demo;
 pub mod desktop;
 pub mod draw;
+pub mod follow;
 pub mod fonts;
 pub mod headless;
 pub mod image;
