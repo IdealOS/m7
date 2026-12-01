@@ -200,21 +200,22 @@ fn rect(r: &InspectRect) -> String {
 /// A window's tree, one node a line, drawn as a tree.
 pub fn format_tree(r: &InspectTreeResult) -> String {
     let mut s = format!("{}\n", window_line(&r.window));
-    s.push_str(&node_line(&r.root));
+    s.push_str(&node_line(&r.root, None));
     s.push('\n');
-    branches(&r.root.children, "", &mut s);
+    branches(&r.root, "", &mut s);
     if r.omitted > 0 {
         s.push_str(&format!("… and {} more nodes not shown\n", r.omitted));
     }
     s
 }
 
-fn branches(children: &[InspectNode], prefix: &str, s: &mut String) {
-    for (i, child) in children.iter().enumerate() {
-        let last = i + 1 == children.len();
-        s.push_str(&format!("{prefix}{}{}\n", if last { "└─ " } else { "├─ " }, node_line(child)));
+fn branches(parent: &InspectNode, prefix: &str, s: &mut String) {
+    for (i, child) in parent.children.iter().enumerate() {
+        let last = i + 1 == parent.children.len();
+        let line = node_line(child, debug_name(parent));
+        s.push_str(&format!("{prefix}{}{line}\n", if last { "└─ " } else { "├─ " }));
         let deeper = format!("{prefix}{}", if last { "   " } else { "│  " });
-        branches(&child.children, &deeper, s);
+        branches(child, &deeper, s);
     }
 }
 
@@ -226,17 +227,28 @@ pub fn format_path(r: &InspectAtResult) -> String {
         None => String::new(),
     };
     for (depth, node) in r.path.iter().enumerate() {
-        s.push_str(&format!("{}{}\n", "  ".repeat(depth), node_line(node)));
+        let parent = depth.checked_sub(1).and_then(|i| debug_name(&r.path[i]));
+        s.push_str(&format!("{}{}\n", "  ".repeat(depth), node_line(node, parent)));
     }
     s
 }
 
-/// `button #4 "Play"  8,6 72×32  .primary  grow=1`, and whether it's drawn.
-pub fn node_line(n: &InspectNode) -> String {
+/// The name the SDK gave a node: the app function that made it (its `debug` prop).
+fn debug_name(n: &InspectNode) -> Option<&str> {
+    n.props.get("debug").and_then(Value::as_str)
+}
+
+/// `button #4 "Play"  8,6 72×32  .primary  grow=1`, and whether it's drawn. A node
+/// whose debug name differs from its parent's starts with it (`threadRow: hstack #9`),
+/// so each name marks where the nodes an app function made begin.
+pub fn node_line(n: &InspectNode, parent_name: Option<&str>) -> String {
     let kind =
         serde_json::to_value(n.kind).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default();
     let id = if n.system { format!("sys {}", n.id) } else { format!("#{}", n.id) };
-    let mut line = format!("{kind} {id}");
+    let mut line = match debug_name(n) {
+        Some(name) if Some(name) != parent_name => format!("{name}: {kind} {id}"),
+        _ => format!("{kind} {id}"),
+    };
     if let Some(text) = TEXT_PROPS.iter().find_map(|k| n.props.get(*k).and_then(Value::as_str)) {
         let short: String = text.chars().take(MAX_TEXT).collect();
         let more = if text.chars().count() > MAX_TEXT { "…" } else { "" };
@@ -370,6 +382,52 @@ mod tests {
              \x20  ├─ label #4 \"far down\"  22,900 100×20 (clipped away)\n\
              \x20  └─ label #5 \"hidden\"  (not drawn)  hidden=true\n\
              … and 7 more nodes not shown\n"
+        );
+    }
+
+    #[test]
+    fn a_debug_name_shows_where_it_changes_from_the_parents() {
+        let node = |id: u64, kind: &str, debug: Option<&str>, children: Vec<Value>| {
+            let mut props = json!({});
+            if let Some(d) = debug {
+                props["debug"] = json!(d);
+            }
+            json!({"id": id, "type": kind, "props": props, "rect": {"x": 0, "y": 0, "w": 10, "h": 10},
+                   "style": {"color": "#000000ff", "font_family": ["Inter"], "font_size": 14, "font_weight": 400},
+                   "children": children})
+        };
+        let row = |id: u64| {
+            node(id, "hstack", Some("noteRow"), vec![node(id + 1, "label", Some("noteRow"), vec![])])
+        };
+        let r: InspectTreeResult = serde_json::from_value(json!({
+            "window": {"window": 2, "title": "Notes", "rect": {"x": 0, "y": 0, "w": 10, "h": 10},
+                       "workspace": 1, "active": false},
+            "root": node(1, "vstack", None, vec![
+                node(2, "vstack", Some("noteList"), vec![row(3), row(5)]),
+                node(7, "button", Some("Footer"), vec![]),
+            ]),
+            "omitted": 0
+        }))
+        .unwrap();
+        assert_eq!(
+            format_tree(&r),
+            "window 2 \"Notes\" 0,0 10×10, workspace 1\n\
+             vstack #1  0,0 10×10\n\
+             ├─ noteList: vstack #2  0,0 10×10\n\
+             │  ├─ noteRow: hstack #3  0,0 10×10\n\
+             │  │  └─ label #4  0,0 10×10\n\
+             │  └─ noteRow: hstack #5  0,0 10×10\n\
+             │     └─ label #6  0,0 10×10\n\
+             └─ Footer: button #7  0,0 10×10\n"
+        );
+        let at: InspectAtResult = serde_json::from_value(json!({
+            "window": null,
+            "path": [node(2, "vstack", Some("noteList"), vec![]), row(3), node(4, "label", Some("noteRow"), vec![])]
+        }))
+        .unwrap();
+        assert_eq!(
+            format_path(&at),
+            "noteList: vstack #2  0,0 10×10\n  noteRow: hstack #3  0,0 10×10\n    label #4  0,0 10×10\n"
         );
     }
 }

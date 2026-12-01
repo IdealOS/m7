@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { applyWatch } from "../src/db.ts";
+import { frames } from "../src/debug.ts";
 import type { Doc, SceneOp } from "../src/protocol.ts";
 import {
   batch,
@@ -15,6 +16,7 @@ import {
   each,
   effect,
   graph,
+  hstack,
   label,
   memo,
   menu,
@@ -600,4 +602,69 @@ test("pty.open streams a session: its id, titles, and how it exited", async () =
   assert.equal(await session.exited, 3);
   session.close();
   assert.equal(s.cancelled, true, "closing hangs up");
+});
+
+test("nodes are named after the app's function that made them, for the inspector", async () => {
+  const host = fresh();
+  const [items] = signal([{ id: "a" }]);
+  const opened = openWindow({ title: "Names" }, () => {
+    const noteRow = (item: () => { id: string }) => hstack({}, label({ text: () => item().id }));
+    const toolbarRow = () => hstack({}, ...["New", "Open"].map((t) => button({ label: t })));
+    return vstack(
+      { padding: 8 },
+      toolbarRow(),
+      each(items, (i) => i.id, noteRow),
+      label({ text: "Named by hand", debug: "Footer" }),
+      label({ text: "No name", debug: false }),
+    );
+  });
+  host.streams[0].part({ kind: "opened", window: 1, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const creates = host
+    .commits()
+    .flat()
+    .map((op) => (op.op === "create" ? [op.type, op.props?.debug] : null))
+    .filter((c) => c !== null);
+  assert.deepEqual(creates, [
+    ["button", "toolbarRow"], // made in a .map callback inside toolbarRow
+    ["button", "toolbarRow"],
+    ["hstack", "toolbarRow"],
+    ["vstack", undefined], // each's own list, made in the anonymous build function
+    ["label", "noteRow"], // each's rows, named after the function each was given
+    ["hstack", "noteRow"],
+    ["label", "Footer"],
+    ["label", undefined],
+    ["vstack", undefined], // the anonymous build function's own nodes have no name
+  ]);
+});
+
+test("stack frames are read in QuickJS's form and in V8's", () => {
+  const quickjs = [
+    "    at widget (/opt/idealos/apps/mail/app.js:1:31)",
+    "    at <anonymous> (/opt/idealos/apps/mail/app.js:2:48)",
+    "    at map (native)",
+    "    at threadRow (app.js:9)",
+  ].join("\n");
+  assert.deepEqual(frames(quickjs), [
+    { name: "widget", file: "/opt/idealos/apps/mail/app.js", line: 1 },
+    { name: null, file: "/opt/idealos/apps/mail/app.js", line: 2 },
+    { name: "map", file: null, line: 0 },
+    { name: "threadRow", file: "app.js", line: 9 },
+  ]);
+  const v8 = [
+    "Error",
+    "    at Object.threadRow [as row] (file:///x/app.js:4:2)",
+    "    at new Row (file:///x/app.js:5:2)",
+    "    at file:///x/app.js:6:2",
+    "    at Array.map (<anonymous>)",
+    "    at async run (node:internal/test:7:9)",
+  ].join("\n");
+  assert.deepEqual(frames(v8), [
+    { name: "threadRow", file: "file:///x/app.js", line: 4 },
+    { name: "Row", file: "file:///x/app.js", line: 5 },
+    { name: null, file: "file:///x/app.js", line: 6 },
+    { name: "map", file: null, line: 0 },
+    { name: "run", file: "node:internal/test", line: 7 },
+  ]);
 });

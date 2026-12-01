@@ -6878,7 +6878,7 @@ mod tests {
             d,
             1,
             json!([
-                {"op": "create", "id": 2, "type": "vstack", "props": {"padding": 10, "gap": 6}},
+                {"op": "create", "id": 2, "type": "vstack", "props": {"padding": 10, "gap": 6, "debug": "saveForm"}},
                 {"op": "create", "id": 3, "type": "button", "props": {"label": "Save", "class": "primary"}},
                 {"op": "create", "id": 4, "type": "text_field", "props": {"secret": true, "value": "hunter2"}},
                 {"op": "create", "id": 5, "type": "label", "props": {"text": long}},
@@ -6920,6 +6920,8 @@ mod tests {
         assert_eq!(f.y, b.y + b.h + 6.0);
         assert_eq!(button.props["class"], "primary");
         assert!(button.style.font_size > 0.0);
+        // The SDK's name for the app function that made a node goes through as it is.
+        assert_eq!(stack.props["debug"], "saveForm");
 
         // A password's text never leaves; long strings are cut short.
         assert!(!field.props.contains_key("value"), "{:?}", field.props);
@@ -7010,6 +7012,9 @@ mod tests {
         d.input(Input::MotionTo { x: s.x + 3.0, y: s.y + 3.0 });
         assert_eq!(d.inspector.target, Some(stack));
         let list = d.draw_list();
+        // Its label starts with the name of the app function that made it.
+        let texts: Vec<&str> = overlay(&list).unwrap().texts.iter().map(|t| t.text.as_str()).collect();
+        assert!(texts.iter().any(|t| t.starts_with("saveForm: vstack #2 · ")), "{texts:?}");
         let quads = &overlay(&list).unwrap().quads;
         let padding_top = Rect { h: 10.0, ..s };
         assert!(quads.iter().any(|q| q.rect == padding_top), "the top padding band");

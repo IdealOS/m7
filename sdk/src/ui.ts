@@ -17,9 +17,13 @@
 // request, and the compositor removes the window when the app goes away.
 
 import { appId, request, stream } from "./bus.ts";
+import { here, madeBy, sdkCode } from "./debug.ts";
 import { logError, queueMicrotask } from "./env.ts";
 import type { NodeKind, SceneOp, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
+
+/** Where this module starts, so debug names pass over its frames. */
+const FROM = here();
 
 /** A prop's value, or a function of signals that gives it (and keeps it current). */
 export type Prop<T> = T | (() => T);
@@ -114,8 +118,11 @@ export function node(kind: NodeKind, props: Record<string, unknown> = {}, childr
   const fixed: Record<string, unknown> = {};
   const reactive: [string, () => unknown][] = [];
   const handlers: [string, Handler][] = [];
+  // Which of the app's functions made the node, for the layout inspector.
+  const debug = props.debug === undefined ? madeBy() : props.debug;
+  if (typeof debug === "string" && debug !== "") fixed.debug = debug;
   for (const [k, v] of Object.entries(props)) {
-    if (v === undefined) continue;
+    if (v === undefined || k === "debug") continue;
     if (k in HANDLERS) {
       if (typeof v === "function") handlers.push([HANDLERS[k], v as Handler]);
       continue;
@@ -177,6 +184,12 @@ export interface Common {
   contextMenu?: Prop<readonly string[]>;
   /** An item of `contextMenu` was chosen. */
   onContextMenu?: (item: string) => void;
+  /**
+   * The name the layout inspector shows for the node. Left out, it's the app's
+   * function that made the node, the nearest named one (`const threadRow = (i) =>
+   * hstack(...)` names its nodes `threadRow`); `false` gives it none.
+   */
+  debug?: string | false;
 }
 
 /** A transition's duration in milliseconds, or that and an easing. */
@@ -897,3 +910,5 @@ export function clipboard(): Promise<{ text: string; doc?: string }> {
 export function setClipboard(text: string, doc?: string): Promise<void> {
   return request("compositor", "set_clipboard", doc ? { text, doc } : { text }).then(() => undefined);
 }
+
+sdkCode(FROM, here());

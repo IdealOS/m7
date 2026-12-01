@@ -122,6 +122,13 @@ osctl inspect at 400 300              # the nodes under a point, outermost first
 osctl inspect overlay hover on flash on      # the overlay, as the keys do (overlay off: all off)
 ```
 
+Nodes from a TypeScript app carry the name of the app function that made them,
+which the SDK reads off the call stack: `const noteRow = (n) => hstack(...)` makes
+nodes labelled `noteRow: hstack #12`, in the overlay and in `osctl inspect`. The
+nearest named function wins, so nodes made right in the anonymous function given
+to `openWindow` have no name. A `debug: "Name"` prop names a node by hand, and
+`debug: false` leaves it unnamed.
+
 ### At 2x on a Retina display
 
 On the Mac the compositor draws at the display's own scale: 2x on a Retina

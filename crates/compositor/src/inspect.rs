@@ -464,14 +464,30 @@ fn gaps(scene: &Scene, node: &Node, content: Rect, rects: &Rects) -> Vec<Rect> {
         .collect()
 }
 
-/// The hover label's text: the node's type and id, its size, and its classes.
+/// The most of a debug name the hover label shows.
+const MAX_NAME: usize = 40;
+
+/// The hover label's text: the app function that made the node (when the SDK said),
+/// the node's type and id, its size, and its classes.
 fn label_text(scene: &Scene, apps: &Apps, target: NodeId, rect: Rect) -> String {
     let Some(node) = scene.node(target) else { return String::new() };
     let kind =
         serde_json::to_value(node.kind).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default();
     let (id, system) = own_id(scene, apps, target);
-    let mut text =
-        format!("{kind} {}{id} · {}×{}", if system { "sys " } else { "#" }, rect.w.round(), rect.h.round());
+    // The app function that made the node, which the SDK sends as `debug`.
+    let name = match node.props.get("debug").and_then(Value::as_str) {
+        Some(name) if name.chars().count() > MAX_NAME => {
+            format!("{}…: ", name.chars().take(MAX_NAME).collect::<String>())
+        }
+        Some(name) => format!("{name}: "),
+        None => String::new(),
+    };
+    let mut text = format!(
+        "{name}{kind} {}{id} · {}×{}",
+        if system { "sys " } else { "#" },
+        rect.w.round(),
+        rect.h.round()
+    );
     if let Some(class) = node.props.get("class").and_then(Value::as_str) {
         for c in class.split_whitespace() {
             text.push_str(&format!(" .{c}"));
