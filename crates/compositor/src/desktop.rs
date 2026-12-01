@@ -6608,7 +6608,8 @@ mod tests {
         let corner = (f.x + f.w - 2.0, f.y + f.h - 2.0);
         d.input(Input::MotionTo { x: corner.0, y: corner.1 });
         d.input(Input::Button { pressed: true });
-        let to = |d: &mut Desktop, dx: f32| sizes(d.input(Input::MotionTo { x: corner.0 + dx, y: corner.1 }).1);
+        let to =
+            |d: &mut Desktop, dx: f32| sizes(d.input(Input::MotionTo { x: corner.0 + dx, y: corner.1 }).1);
         // The first change is told at once; the next ones, within 100 ms, wait.
         assert_eq!(to(&mut d, 10.0), [(u64::from(w0) + 10, u64::from(h0))]);
         assert_eq!(to(&mut d, 20.0), []);
