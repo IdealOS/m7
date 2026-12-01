@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import type { InspectNode, InspectWindow } from "@idealos/sdk";
+import { describe, editable, find, formatValue, others, parseValue, pickWindow, rows, windowName } from "../src/model.ts";
+
+const style = { color: "#000000ff", font_family: ["Inter"], font_size: 14, font_weight: 400 };
+const rect = { x: 0, y: 0, w: 10, h: 10 };
+
+/** A node with just what a test needs. */
+function n(over: Partial<InspectNode> & Pick<InspectNode, "id" | "type">): InspectNode {
+  return { props: {}, style, rect, ...over };
+}
+
+const tree = n({
+  id: 1,
+  type: "group",
+  children: [
+    n({
+      id: 2,
+      type: "vstack",
+      props: { debug: "noteList", padding: 8 },
+      children: [
+        n({ id: 3, type: "label", props: { debug: "noteList", text: "Groceries" } }),
+        n({
+          id: 4,
+          type: "button",
+          props: { debug: "noteRow", label: "Play", icon: "play" },
+          overridden: { label: "Go", icon: null },
+        }),
+        n({ id: 5, type: "label", props: { text: "x".repeat(50), hidden: true }, rect: null }),
+      ],
+    }),
+  ],
+});
+
+test("a tree is rows, parents first, indented, with debug names where they change", () => {
+  const r = rows(tree);
+  assert.deepEqual(
+    r.map((x) => [x.id, x.depth, x.text]),
+    [
+      [1, 0, "group #1"],
+      [2, 1, "noteList: vstack #2"],
+      [3, 2, 'label #3 "Groceries"'],
+      [4, 2, 'noteRow: button #4 "Play"'],
+      [5, 2, `label #5 "${"x".repeat(40)}…"`],
+    ],
+  );
+  assert.deepEqual(
+    r.map((x) => [x.edited, x.hidden]),
+    [
+      [false, false],
+      [false, false],
+      [false, false],
+      [true, false],
+      [false, true],
+    ],
+  );
+  assert.equal(find(tree, 4)?.type, "button");
+  assert.equal(find(tree, 99), undefined);
+  assert.equal(describe(n({ id: 7, type: "rect", system: true })), "rect sys 7");
+});
+
+test("editable props: what the node has, what suits its kind, in the protocol's order", () => {
+  const button = find(tree, 4)!;
+  assert.deepEqual(editable(button), ["label", "icon", "class", "color", "text_color", "size", "w", "h", "grow", "hidden"]);
+  // A stack gets layout; the SDK's debug name isn't editable.
+  assert.deepEqual(editable(find(tree, 2)!), ["class", "align", "justify", "padding", "gap", "w", "h", "grow", "hidden"]);
+  // `name` only on an icon node; nothing on the compositor's own.
+  assert.ok(editable(n({ id: 8, type: "icon", props: { name: "music" } })).includes("name"));
+  assert.ok(!editable(n({ id: 9, type: "label", props: { name: "x" } })).includes("name"));
+  assert.deepEqual(editable(n({ id: 10, type: "label", system: true })), []);
+});
+
+test("typed text: as it is for text props, JSON for numbers, and empty removes", () => {
+  assert.equal(parseValue("text", "42"), "42");
+  assert.equal(parseValue("label", "true"), "true");
+  assert.equal(parseValue("size", "20"), 20);
+  assert.equal(parseValue("hidden", "true"), true);
+  assert.deepEqual(parseValue("padding", "[4, 8]"), [4, 8]);
+  assert.equal(parseValue("w", "fill"), "fill");
+  assert.equal(parseValue("w", "50%"), "50%");
+  assert.equal(parseValue("icon", ""), null);
+  assert.equal(formatValue("Play"), "Play");
+  assert.equal(formatValue(20), "20");
+  assert.equal(formatValue([4, 8]), "[4,8]");
+  assert.equal(formatValue(undefined), "");
+  assert.equal(formatValue(null), "");
+});
+
+test("windows: the Inspector's own left out, and the chosen one kept while it's open", () => {
+  const w = (window: number, title: string, owner?: string): InspectWindow => ({
+    window,
+    title,
+    owner,
+    rect,
+    workspace: 1,
+    active: false,
+  });
+  const all = [w(3, "Inspector", "org.idealos.inspector"), w(1, "Counter", "conn:33"), w(2, "Shell")];
+  const shown = others(all, 3);
+  assert.deepEqual(shown.map((x) => x.window), [1, 2]);
+  assert.equal(windowName(shown[0]), "Counter · conn:33 #1");
+  assert.equal(windowName(shown[1]), "Shell · system #2");
+  assert.equal(pickWindow(shown, 2), 2, "still open: kept");
+  assert.equal(pickWindow(shown, 9), 1, "gone: the frontmost");
+  assert.equal(pickWindow(shown, undefined), 1);
+  assert.equal(pickWindow([], 1), undefined);
+});
