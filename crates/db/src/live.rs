@@ -1,9 +1,12 @@
 //! Live queries: queries whose results are kept up to date as documents change.
 //!
 //! [`Watches`] holds each live query with the result it last reported. After
-//! writes, [`Watches::refresh`] asks the store which documents changed since it
-//! last looked, re-runs the queries those changes could affect, and reports a
-//! [`WatchEvent::Diff`] for each whose result changed. Calling `refresh` once after
+//! writes, [`Watches::refresh`] asks the store which documents have new versions
+//! since it last looked, re-runs the queries those changes could affect, and
+//! reports a [`WatchEvent::Diff`] for each whose result changed. Versions are
+//! followed by `doc_versions.seq`, the order they were written in, not by change
+//! set: an import's documents join its first change set, which may not be the
+//! newest by then. Calling `refresh` once after
 //! a batch of writes, rather than after each, folds them into one diff per query.
 //!
 //! A change can only affect a query's result if the changed document was in the
@@ -32,7 +35,7 @@ struct Watch {
 /// the bus id of the `watch` request).
 pub struct Watches {
     watches: HashMap<u64, Watch>,
-    /// The newest change set `refresh` has looked at.
+    /// The newest version (`doc_versions.seq`) `refresh` has looked at.
     seen: i64,
     /// Live queries refresh has considered, and how many of those it re-ran.
     checked: u64,
@@ -42,7 +45,7 @@ pub struct Watches {
 impl Watches {
     /// No live queries yet; changes already in `store` are taken as seen.
     pub fn new(store: &Store) -> Result<Watches> {
-        Ok(Watches { watches: HashMap::new(), seen: store.newest_change_set()?, checked: 0, reran: 0 })
+        Ok(Watches { watches: HashMap::new(), seen: store.newest_version()?, checked: 0, reran: 0 })
     }
 
     pub fn len(&self) -> usize {
@@ -93,7 +96,7 @@ impl Watches {
     /// and return a diff for each whose result changed. A query that fails is
     /// stopped and returned with its error.
     pub fn refresh(&mut self, store: &Store) -> Result<Vec<(u64, Result<WatchEvent>)>> {
-        let newest = store.newest_change_set()?;
+        let newest = store.newest_version()?;
         if newest == self.seen || self.watches.is_empty() {
             self.seen = newest;
             return Ok(Vec::new());
@@ -119,7 +122,7 @@ impl Watches {
     /// Re-run every live query, as after a restore replaced the database under
     /// them, and take everything now in the store as seen.
     pub fn reset(&mut self, store: &Store) -> Result<Vec<(u64, Result<WatchEvent>)>> {
-        self.seen = store.newest_change_set()?;
+        self.seen = store.newest_version()?;
         let keys = self.watches.keys().copied().collect();
         Ok(self.rerun(store, keys))
     }
@@ -176,12 +179,18 @@ impl Store {
         Ok(self.conn.query_row("SELECT IFNULL(MAX(id), 0) FROM change_sets", [], |r| r.get(0))?)
     }
 
-    /// The documents touched by change sets after `after`, up to and including
-    /// `upto`, by type: their row numbers and ids.
+    /// The newest version written (`doc_versions.seq`), or 0 if there are none.
+    pub fn newest_version(&self) -> Result<i64> {
+        Ok(self.conn.query_row("SELECT value FROM meta WHERE key = 'version_seq'", [], |r| r.get(0))?)
+    }
+
+    /// The documents with versions written after version `after`, up to and
+    /// including `upto` (see [`Store::newest_version`]), by type: their row
+    /// numbers and ids.
     pub fn docs_changed_between(&self, after: i64, upto: i64) -> Result<HashMap<String, Changed>> {
         let mut stmt = self.conn.prepare_cached(
             "SELECT DISTINCT d.type, d.doc, d.id FROM doc_versions v JOIN documents d ON d.doc = v.doc
-             WHERE v.change_set > ?1 AND v.change_set <= ?2",
+             WHERE v.seq > ?1 AND v.seq <= ?2",
         )?;
         let mut out: HashMap<String, Changed> = HashMap::new();
         let rows = stmt.query_map([after, upto], |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?)))?;
@@ -201,12 +210,12 @@ impl Store {
         Ok(stmt.exists(rusqlite::params_from_iter(&probe.params))?)
     }
 
-    /// The types of documents touched by change sets after `after`, up to and
-    /// including `upto`.
+    /// The types of documents with versions written after version `after`, up to
+    /// and including `upto`.
     pub fn types_changed_between(&self, after: i64, upto: i64) -> Result<BTreeSet<String>> {
         let mut stmt = self.conn.prepare_cached(
             "SELECT DISTINCT d.type FROM doc_versions v JOIN documents d ON d.doc = v.doc
-             WHERE v.change_set > ?1 AND v.change_set <= ?2",
+             WHERE v.seq > ?1 AND v.seq <= ?2",
         )?;
         let types = stmt.query_map([after, upto], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         Ok(types)

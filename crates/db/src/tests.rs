@@ -825,11 +825,37 @@ fn live_queries_rerun_only_for_changed_types_and_refuse_bad_queries() {
     s.create("Task", &obj(json!({})), "t").unwrap();
     assert!(w.refresh(&s).unwrap().is_empty());
     assert_eq!(
-        s.types_changed_between(0, s.newest_change_set().unwrap()).unwrap().into_iter().collect::<Vec<_>>(),
+        s.types_changed_between(0, s.newest_version().unwrap()).unwrap().into_iter().collect::<Vec<_>>(),
         ["Task"]
     );
     assert!(matches!(w.add(&s, 2, query("Note", json!({"a": {"$regex": "x"}}))), Err(Error::Invalid(_))));
     assert_eq!(w.len(), 1, "a refused query isn't added");
+}
+
+/// An import puts every document it makes in its first one's change set, so one
+/// undo takes the import back. Each document that joins that set after a refresh
+/// still reaches live queries, even once other writes have made newer sets.
+#[test]
+fn live_queries_see_documents_that_join_an_earlier_change_set() {
+    let mut s = Store::open_in_memory().unwrap();
+    let mut w = Watches::new(&s).unwrap();
+    w.add(&s, 1, Query::all("Song")).unwrap();
+    let mut added = |s: &Store| {
+        let parts = w.refresh(s).unwrap();
+        let [(1, Ok(WatchEvent::Diff { added, .. }))] = &parts[..] else { panic!("{parts:?}") };
+        ids(added)
+    };
+
+    let first = s.create("Song", &obj(json!({"n": 1})), "import").unwrap();
+    let set = s.history(&first.id).unwrap()[0].change_set;
+    assert_eq!(added(&s), [first.id.as_str()]);
+
+    let second = s.create_in("Song", &obj(json!({"n": 2})), "import", Some(set)).unwrap();
+    assert_eq!(added(&s), [second.id.as_str()], "joined the newest change set");
+
+    s.create("Note", &obj(json!({})), "someone").unwrap();
+    let third = s.create_in("Song", &obj(json!({"n": 3})), "import", Some(set)).unwrap();
+    assert_eq!(added(&s), [third.id.as_str()], "joined a change set older than the newest");
 }
 
 /// Random writes to random live queries (filters, orders, limits), refreshing
@@ -1419,11 +1445,12 @@ fn creators_are_recorded_and_backfilled_by_the_migration() {
         let mut s = Store::open(&path).unwrap();
         let d = s.create("Note", &obj(json!({"a": 1})), "org.x.old").unwrap();
         // Make it look like a version 3 database, from before creators (and before
-        // version 5's pins and version blobs).
+        // version 5's pins and version blobs, and version 6's version order).
         s.connection()
             .execute_batch(
                 "DROP INDEX documents_creator; ALTER TABLE documents DROP COLUMN creator;
-                 DROP TABLE version_blobs; ALTER TABLE doc_versions DROP COLUMN pinned;",
+                 DROP TABLE version_blobs; ALTER TABLE doc_versions DROP COLUMN pinned;
+                 DROP INDEX doc_versions_seq; ALTER TABLE doc_versions DROP COLUMN seq; DELETE FROM meta WHERE key = 'version_seq';",
             )
             .unwrap();
         s.connection().pragma_update(None, "user_version", 3).unwrap();
@@ -1669,10 +1696,12 @@ fn upgrading_records_the_blobs_of_existing_versions() {
         s.create("Note", &obj(json!({"none": 1})), "t").unwrap();
         let rows = rows(&s);
         assert_eq!(rows.len(), 1 + 2 + 1 + 1, "create, update, update, delete");
-        // Back to schema version 4, as a database from before compaction.
+        // Back to schema version 4, as a database from before compaction (and
+        // version 6's version order).
         s.conn
             .execute_batch(
-                "DROP TABLE version_blobs; ALTER TABLE doc_versions DROP COLUMN pinned; PRAGMA user_version = 4;",
+                "DROP TABLE version_blobs; ALTER TABLE doc_versions DROP COLUMN pinned;
+                 DROP INDEX doc_versions_seq; ALTER TABLE doc_versions DROP COLUMN seq; DELETE FROM meta WHERE key = 'version_seq'; PRAGMA user_version = 4;",
             )
             .unwrap();
         rows

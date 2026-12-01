@@ -142,6 +142,13 @@ const MIGRATIONS: &[&str] = &[
         FOREIGN KEY (doc, change_set) REFERENCES doc_versions (doc, change_set) ON DELETE CASCADE
     ) STRICT;
     CREATE INDEX version_blobs_hash ON version_blobs (hash);",
+    // 6: the order versions were written in, which live queries follow. Change set
+    // ids can't say it: an import's documents join its first change set, after
+    // newer ones may have been made. `version_seq` counts every version written;
+    // versions from before this have 0.
+    "ALTER TABLE doc_versions ADD COLUMN seq INTEGER NOT NULL DEFAULT 0;
+    CREATE INDEX doc_versions_seq ON doc_versions (seq);
+    INSERT INTO meta (key, value) VALUES ('version_seq', 0);",
 ];
 
 const SCHEMA_VERSION: i64 = 1 + MIGRATIONS.len() as i64;
@@ -710,9 +717,15 @@ fn record_version(
     before: &Frontiers,
     after: &Frontiers,
 ) -> Result<()> {
+    // A counter rather than max(seq) + 1, so thinning history never frees a number.
+    let seq: i64 = tx.query_row(
+        "UPDATE meta SET value = value + 1 WHERE key = 'version_seq' RETURNING value",
+        [],
+        |r| r.get(0),
+    )?;
     tx.execute(
-        "INSERT INTO doc_versions (doc, change_set, kind, before, after) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![row, set, kind.as_str(), before.encode(), after.encode()],
+        "INSERT INTO doc_versions (doc, change_set, kind, before, after, seq) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![row, set, kind.as_str(), before.encode(), after.encode(), seq],
     )?;
     Ok(())
 }
