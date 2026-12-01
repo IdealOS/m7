@@ -91,6 +91,7 @@ function describe(g: Grant): string {
     if (c === "clipboard") return "read what you copy";
     if (c === "permissions") return "change what other apps may do";
     if (c === "storage") return "see how much is stored, and make backups";
+    if (c === "inspect") return "see and change what's in every app's windows";
     if (c === "service:pty") return "run commands with full access to this device";
     if (c === "service:net") return "change your network connections";
     return c.startsWith("service:") ? `use the ${c.slice(8)} service` : c;

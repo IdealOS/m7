@@ -1,0 +1,21 @@
+{
+  "name": "@idealos/app-inspector",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.inspector",
+    "name": "Inspector",
+    "autostart": false,
+    "permissions": [
+      { "capability": "inspect" }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

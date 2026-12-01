@@ -157,6 +157,7 @@ pub const SERVICE: &str = "compositor";
 /// | `inspect_overlay` | [`InspectOverlayParams`] | [`InspectOverlayState`] |
 /// | `inspect_set` | [`InspectSetParams`] | [`InspectNode`] |
 /// | `inspect_reset` | [`InspectResetParams`] | [`InspectResetResult`] |
+/// | `inspect_pick` | none                | streamed [`InspectPicked`] |
 ///
 /// `screenshot` writes a PNG of the screen as it is now (or of one app's window)
 /// into the file descriptor sent with it, rendered offscreen at the screen's pixel
@@ -169,8 +170,12 @@ pub const SERVICE: &str = "compositor";
 /// outlines of every node, flashes where the screen is redrawn), which
 /// Ctrl+Alt+I, Ctrl+Alt+O and Ctrl+Alt+P also toggle. `inspect_set` changes how
 /// one of an app's nodes looks while it runs (a label's text, a button's icon),
-/// and `inspect_reset` puts it back. Like `screenshot`, they are for tools and
-/// system services only.
+/// and `inspect_reset` puts it back. `inspect_pick`, a streamed request, lets
+/// the user point at a node: while it's open the overlay boxes what's under the
+/// pointer, and the next click on an app's node goes to no app but comes back
+/// as an [`InspectPicked`], ending the request; Escape ends it with nothing.
+/// They are for tools, system services and apps granted `inspect` (the
+/// Inspector); `screenshot` only for tools and system services.
 ///
 /// The clipboard belongs to the compositor: text fields copy and paste through it
 /// without asking the app. Apps can write it, with text and, optionally, the id of
@@ -195,6 +200,7 @@ pub mod method {
     pub const INSPECT_OVERLAY: &str = "inspect_overlay";
     pub const INSPECT_SET: &str = "inspect_set";
     pub const INSPECT_RESET: &str = "inspect_reset";
+    pub const INSPECT_PICK: &str = "inspect_pick";
 }
 
 /// A rectangle on screen, in logical pixels.
@@ -377,10 +383,12 @@ pub struct InspectOverlayState {
 /// styled. Not a widget's value (what the user typed or chose), a list's rows, a
 /// secret field's `secret` (which would show a password), nor which pty or
 /// surface session a node shows: the compositor attaches to those as the app.
+/// `name` is an `icon` node's icon, and only those may change it.
 pub const INSPECT_EDITABLE: &[&str] = &[
     "text",
     "label",
     "icon",
+    "name",
     "class",
     "color",
     "text_color",
@@ -444,6 +452,15 @@ pub struct InspectResetParams {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InspectResetResult {
     pub reset: u64,
+}
+
+/// The part `inspect_pick` sends when the user clicks a node: its window and
+/// the app's own id for it (1 is the content area).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectPicked {
+    pub window: u64,
+    pub node: NodeId,
 }
 
 /// Params of `screenshot`: the whole screen, or with `app` that app's frontmost

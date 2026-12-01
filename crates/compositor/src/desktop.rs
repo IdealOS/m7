@@ -119,6 +119,15 @@ pub enum Call {
     Audio(Option<Box<protocol::audio::AudioStatus>>),
 }
 
+/// An open `inspect_pick` request.
+#[derive(Debug, Clone, Copy)]
+struct Picking {
+    /// Its bus id.
+    id: u64,
+    /// Whether the overlay's hover box was on before, to put it back after.
+    hover_was: bool,
+}
+
 /// What to send over the bus.
 #[derive(Debug, PartialEq)]
 pub enum Out {
@@ -431,6 +440,10 @@ pub struct Desktop {
     pixel_scale: f32,
     /// The layout inspector's overlay (see [`crate::inspect`]).
     pub inspector: crate::inspect::Inspector,
+    /// The open `inspect_pick` request, waiting for the user to click a node.
+    picking: Option<Picking>,
+    /// The press a pick took: its release goes nowhere either.
+    swallow_release: bool,
 }
 
 impl Desktop {
@@ -495,6 +508,8 @@ impl Desktop {
             surface_press: None,
             pixel_scale: 1.0,
             inspector: Default::default(),
+            picking: None,
+            swallow_release: false,
         }
     }
 
@@ -763,6 +778,16 @@ impl Desktop {
 
     fn press(&mut self) -> Effect {
         let (x, y) = self.seat.cursor();
+        // Picking for the inspector: a click on an app's node picks it, and the
+        // app never hears it. Anywhere else (a title bar, the desktop) works as
+        // usual, so windows can still be moved out of the way.
+        if self.picking.is_some()
+            && let Some(picked) = self.pick_at(x, y)
+        {
+            self.end_pick(Some(picked), true);
+            self.swallow_release = true;
+            return Effect::default();
+        }
         if self.menu.is_some() {
             self.menu_press(x, y);
             return Effect::default();
@@ -982,6 +1007,9 @@ impl Desktop {
     }
 
     fn release(&mut self) -> Effect {
+        if std::mem::take(&mut self.swallow_release) {
+            return Effect::default();
+        }
         if let Some(node) = self.surface_press.take() {
             self.surface_button(node, false);
             return Effect::default();
@@ -2469,6 +2497,11 @@ impl Desktop {
     // --- Keys --------------------------------------------------------------------
 
     fn key(&mut self, key: Key, mods: Mods) -> Effect {
+        // Escape stops picking for the inspector, and nothing else hears it.
+        if key == Key::Escape && self.picking.is_some() {
+            self.end_pick(None, true);
+            return Effect::default();
+        }
         // Escape drops a dragged row back where it was, and nothing else hears it.
         if key == Key::Escape && matches!(self.drag, Some(Drag::Reorder(_))) {
             self.cancel_reorder();
@@ -3142,6 +3175,7 @@ impl Desktop {
                     }
                 }
             }
+            Call::Cancel { id } if self.picking.is_some_and(|p| p.id == id) => self.end_pick(None, false),
             Call::Cancel { id } => {
                 if self.apps.close_request(&mut self.scene, id) {
                     log::info!("apps: closed a window (request {id} ended)");
@@ -3369,6 +3403,11 @@ impl Desktop {
                 let result = self.inspect(&from, method, params);
                 self.outbox.push(Out::Respond { id, result });
             }
+            method::INSPECT_PICK => match self.may_inspect(&from) {
+                Err(e) => self.outbox.push(Out::Respond { id, result: Err(e) }),
+                Ok(()) if !stream => self.outbox.push(fail("inspect_pick is a streamed request".into())),
+                Ok(()) => self.start_pick(id),
+            },
             method::SET_CLIPBOARD => match parse::<Clipboard>(params) {
                 Ok(c) => {
                     self.clipboard = c;
@@ -3385,10 +3424,7 @@ impl Desktop {
     fn inspect(&mut self, from: &Sender, method: &str, params: Value) -> Result<Value, BusError> {
         use crate::inspect;
         use protocol::scene::*;
-        if matches!(from, Sender::App { .. }) {
-            let message = "apps can't inspect windows".to_owned();
-            return Err(BusError { code: code::PERMISSION_DENIED.into(), message });
-        }
+        self.may_inspect(from)?;
         let not_found = |message: String| BusError { code: "not_found".into(), message };
         // Lay out anything changed since the last frame, so where nodes are drawn
         // and what their text needs agree.
@@ -3426,7 +3462,8 @@ impl Desktop {
                 let window = self.pick_window(p.window, p.app.as_deref(), active)?;
                 let id = (self.apps.scene_node(window, p.node))
                     .ok_or_else(|| not_found(format!("window {window} has no node {}", p.node)))?;
-                inspect::check_edit(&p.props).map_err(bad_request)?;
+                let kind = self.scene.node(id).map_or(NodeKind::Group, |n| n.kind);
+                inspect::check_edit(kind, &p.props).map_err(bad_request)?;
                 self.scene.override_props(id, p.props);
                 self.layout.run(&mut self.scene);
                 let node = inspect::describe_all(&self.scene, &self.apps, &mut self.layout, &[id]).pop();
@@ -3459,6 +3496,63 @@ impl Desktop {
             }
         };
         Ok(value)
+    }
+
+    /// Whether `from` may use the inspector's methods: tools and services may, and
+    /// apps granted `inspect` (the Inspector). Other apps may not: a window's
+    /// props hold what's in it, and an app could read every other app's windows.
+    fn may_inspect(&self, from: &Sender) -> Result<(), BusError> {
+        match from {
+            Sender::App { app, .. } if !self.grants.get(app).is_some_and(|g| g.has(capability::INSPECT)) => {
+                let message = format!("{app} may not inspect windows");
+                Err(BusError { code: code::PERMISSION_DENIED.into(), message })
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Start `inspect_pick` request `id`: box what's under the pointer until the
+    /// user clicks a node. An earlier pick still open ends, unanswered.
+    fn start_pick(&mut self, id: u64) {
+        let hover_was = match self.picking.take() {
+            Some(old) => {
+                self.outbox.push(Out::Respond { id: old.id, result: Ok(Value::Null) });
+                old.hover_was
+            }
+            None => self.inspector.state.hover,
+        };
+        self.picking = Some(Picking { id, hover_was });
+        self.set_inspector(protocol::scene::InspectOverlayParams { hover: Some(true), ..Default::default() });
+    }
+
+    /// End the pick, sending what was picked, if anything, and putting the hover
+    /// box back as it was. `answer` is false when the request was cancelled.
+    fn end_pick(&mut self, picked: Option<protocol::scene::InspectPicked>, answer: bool) {
+        let Some(p) = self.picking.take() else { return };
+        if let Some(picked) = picked {
+            self.outbox.push(Out::Part { id: p.id, data: json!(picked) });
+        }
+        if answer {
+            self.outbox.push(Out::Respond { id: p.id, result: Ok(Value::Null) });
+        }
+        self.set_inspector(protocol::scene::InspectOverlayParams {
+            hover: Some(p.hover_was),
+            ..Default::default()
+        });
+    }
+
+    /// The app node at (`x`, `y`) for a pick: the innermost node there that's an
+    /// app's own (or a window's content area), as its window and the app's id.
+    fn pick_at(&self, x: f32, y: f32) -> Option<protocol::scene::InspectPicked> {
+        let node = crate::inspect::node_at(&self.scene, x, y)?;
+        crate::inspect::path_to(&self.scene, node).into_iter().rev().find_map(|id| {
+            if let Some((window, node)) = self.apps.app_node(id) {
+                return Some(protocol::scene::InspectPicked { window, node });
+            }
+            let window = crate::inspect::window_of(&self.scene, &self.apps, id)?;
+            (self.apps.content_of(window) == Some(id))
+                .then_some(protocol::scene::InspectPicked { window, node: protocol::scene::CONTENT })
+        })
     }
 
     /// The window an inspector method names: window `window`, or app `app`'s
@@ -7056,6 +7150,7 @@ mod tests {
             "inspect_overlay",
             "inspect_set",
             "inspect_reset",
+            "inspect_pick",
         ] {
             let params = json!({"x": 1, "y": 1, "hover": true, "node": 3, "props": {"label": "Mine now"}});
             let out = d.call(request(1, method, params, false));
@@ -7066,6 +7161,112 @@ mod tests {
         }
         assert!(!d.inspector.active());
         assert_eq!(d.prop(label, "label"), Some(&json!("Save")));
+    }
+
+    #[test]
+    fn an_app_granted_inspect_may_inspect_and_change_other_windows() {
+        let mut d = desk();
+        let w = inspected(&mut d);
+        let inspector = || Some(Sender::App { app: "org.idealos.inspector".into(), conn: 8 });
+        let ask = |d: &mut Desktop, id: u64, method: &str, params: Value| {
+            d.call(Call::Request { id, from: inspector(), method: method.into(), params, stream: false })
+        };
+        let denied = ask(&mut d, 1, "inspect_tree", json!({"window": w}));
+        assert!(
+            matches!(&denied[..], [Out::Respond { result: Err(e), .. }] if e.code == code::PERMISSION_DENIED),
+            "{denied:?}"
+        );
+        grant(
+            &mut d,
+            1,
+            json!([{"id": 1, "app": "org.idealos.inspector", "capability": "inspect", "granted": 0, "by": "t"}]),
+        );
+        let tree = answer(&ask(&mut d, 2, "inspect_tree", json!({"window": w})));
+        assert_eq!(tree["window"]["window"], w);
+        answer(&ask(&mut d, 3, "inspect_set", json!({"window": w, "node": 3, "props": {"label": "Mine"}})));
+        assert_eq!(d.prop(global(&d, w, 3), "label"), Some(&json!("Mine")));
+        // Screenshots are still for tools only.
+        let shot = d.call(Call::Screenshot { id: 4, from: inspector(), params: json!({}), fd: None });
+        assert!(
+            matches!(&shot[..], [Out::Respond { result: Err(e), .. }] if e.code == code::PERMISSION_DENIED),
+            "{shot:?}"
+        );
+    }
+
+    fn pick(d: &mut Desktop, id: u64) -> Vec<Out> {
+        d.call(Call::Request {
+            id,
+            from: Some(Sender::Conn(9)),
+            method: "inspect_pick".into(),
+            params: Value::Null,
+            stream: true,
+        })
+    }
+
+    #[test]
+    fn a_pick_takes_the_next_click_on_an_apps_node_instead_of_the_app() {
+        let mut d = desk();
+        let w = inspected(&mut d);
+        let listen = json!([{"op": "listen", "id": 3, "events": ["click"]}]);
+        d.call(request(2, "commit", json!({"window": w, "ops": listen}), false));
+        assert!(pick(&mut d, 50).is_empty(), "nothing yet: it waits for a click");
+        assert!(d.inspector.state.hover, "the hover box shows what a click would pick");
+
+        // A click on the button: picked, and the app hears nothing.
+        let button = global(&d, w, 3);
+        let at = center(&mut d, button);
+        let out = click(&mut d, at);
+        let picked: Vec<&Value> = out
+            .iter()
+            .filter_map(|o| match o {
+                Out::Part { id: 50, data } => Some(data),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(picked, [&json!({"window": w, "node": 3})], "{out:?}");
+        assert!(out.iter().any(|o| matches!(o, Out::Respond { id: 50, result: Ok(Value::Null) })), "it ends");
+        assert!(events(&out).is_empty(), "the app got no click: {out:?}");
+        assert!(!d.inspector.state.hover, "the hover box goes back off");
+        // The next click is the app's again.
+        assert_eq!(events(&click(&mut d, at)), [(3, "click".into(), Value::Null)]);
+
+        // A click in the stack's padding picks the stack.
+        pick(&mut d, 51);
+        let (s, _) = d.scene.screen_rects()[&global(&d, w, 2)];
+        let out = click(&mut d, (s.x + 3.0, s.y + 3.0));
+        assert!(out.contains(&Out::Part { id: 51, data: json!({"window": w, "node": 2}) }), "{out:?}");
+    }
+
+    #[test]
+    fn escape_or_cancelling_ends_a_pick_and_the_hover_box_goes_back_as_it_was() {
+        let mut d = desk();
+        let w = inspected(&mut d);
+        pick(&mut d, 60);
+        let out = key(&mut d, Key::Escape);
+        assert_eq!(out, [Out::Respond { id: 60, result: Ok(Value::Null) }]);
+        assert!(!d.inspector.state.hover);
+
+        // With the hover box on already, it stays on after.
+        d.set_inspector(protocol::scene::InspectOverlayParams { hover: Some(true), ..Default::default() });
+        pick(&mut d, 61);
+        assert!(d.call(Call::Cancel { id: 61 }).is_empty(), "a cancelled pick isn't answered");
+        assert!(d.inspector.state.hover);
+        d.set_inspector(protocol::scene::InspectOverlayParams { hover: Some(false), ..Default::default() });
+        let button = global(&d, w, 3);
+        let at = center(&mut d, button);
+        assert!(click(&mut d, at).iter().all(|o| !matches!(o, Out::Part { id: 61, .. })));
+
+        // A second pick replaces the first, which ends without a node.
+        pick(&mut d, 62);
+        let out = pick(&mut d, 63);
+        assert_eq!(out, [Out::Respond { id: 62, result: Ok(Value::Null) }]);
+        let out = click(&mut d, at);
+        assert!(out.contains(&Out::Part { id: 63, data: json!({"window": w, "node": 3}) }), "{out:?}");
+        assert!(!d.inspector.state.hover, "back as it was before the first");
+
+        // Not streamed: refused.
+        let out = d.call(tool(64, "inspect_pick", Value::Null));
+        assert!(matches!(&out[..], [Out::Respond { result: Err(_), .. }]), "{out:?}");
     }
 
     #[test]
@@ -7137,12 +7338,37 @@ mod tests {
         assert_eq!(code, bad);
         assert!(message.contains("no-such-icon"), "{message}");
         assert_eq!(refused(3, json!({})).0, bad);
+        // `name` is an icon node's icon; on anything else it isn't the inspector's.
+        assert_eq!(refused(5, json!({"name": "play"})).0, bad);
         // Nodes that aren't there.
         assert_eq!(refused(99, json!({"label": "x"})).0, "not_found");
         // One refused prop refuses the lot.
         assert_eq!(refused(3, json!({"label": "Kept?", "secret": false})).0, bad);
         assert_eq!(d.prop(global(&d, w, 3), "label"), Some(&json!("Save")));
         assert!(d.scene.overridden(global(&d, w, 3)).is_none());
+    }
+
+    #[test]
+    fn an_icon_nodes_name_is_its_icon_and_can_change_to_another() {
+        let mut d = desk();
+        let w = open(
+            &mut d,
+            1,
+            json!([
+                {"op": "create", "id": 2, "type": "icon", "props": {"name": "music", "size": 20}},
+                {"op": "insert", "parent": 1, "child": 2, "index": 0}
+            ]),
+        );
+        let set = |d: &mut Desktop, id: u64, name: &str| {
+            d.call(tool(id, "inspect_set", json!({"window": w, "node": 2, "props": {"name": name}})))
+        };
+        answer(&set(&mut d, 1, "play"));
+        assert_eq!(d.prop(global(&d, w, 2), "name"), Some(&json!("play")));
+        let out = set(&mut d, 2, "no-such-icon");
+        assert!(
+            matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == code::BAD_REQUEST),
+            "{out:?}"
+        );
     }
 
     #[test]

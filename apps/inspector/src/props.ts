@@ -1,0 +1,104 @@
+// The chosen node's props, each in a field: typing changes the node on screen a
+// moment later (the app isn't touched), an icon prop shows the icon it names,
+// and a changed prop has a button to put back the app's own value, shown under it.
+
+import { button, each, hstack, icon, label, scroll, textField, vstack, type UiNode } from "@idealos/sdk";
+import { describe, editable, formatValue } from "./model.ts";
+import type { Store } from "./store.ts";
+
+/** How long after the last keystroke an edit is sent. */
+const SEND_AFTER = 300;
+const NAME_WIDTH = 96;
+
+export function propsPane(s: Store): UiNode {
+  const node = s.node;
+  return scroll(
+    { grow: 1, padding: 16, gap: 10 },
+    label({
+      text: () => {
+        const n = node();
+        return n ? describe(n) : "Choose a node in the tree, or Pick one on screen.";
+      },
+      size: 16,
+      weight: "bold",
+    }),
+    label({
+      text: () => {
+        const n = node();
+        if (!n) return "";
+        const r = n.rect;
+        return r ? `${Math.round(r.x)},${Math.round(r.y)}  ${Math.round(r.w)}×${Math.round(r.h)}` : "Not drawn";
+      },
+      size: 12,
+      color: "$muted",
+      hidden: () => node() === undefined,
+    }),
+    label({ text: s.error, color: "$danger", hidden: () => s.error() === "" }),
+    label({
+      text: "The compositor drew this node itself; only an app's nodes can be changed.",
+      color: "$muted",
+      hidden: () => !node()?.system,
+    }),
+    // One row per prop, made afresh for each node so every field starts from its value.
+    each(
+      () => {
+        const n = node();
+        return n ? editable(n).map((k) => `${n.id}:${k}`) : [];
+      },
+      (k) => k,
+      (k) => propRow(s, k().slice(k().indexOf(":") + 1)),
+      { gap: 8 },
+    ),
+  );
+}
+
+/** Prop `key` of the chosen node: its name, its field, and a reset if it's changed. */
+function propRow(s: Store, key: string): UiNode {
+  const value = () => s.node()?.props[key];
+  const overridden = () => s.node()?.overridden ?? {};
+  const changed = () => key in overridden();
+  let timer: number | undefined;
+  const send = (text: string) => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = undefined;
+    void s.setProp(key, text);
+  };
+  return vstack(
+    { gap: 2 },
+    hstack(
+      { gap: 8, align: "center" },
+      label({ text: key, w: NAME_WIDTH, color: () => (changed() ? "$accent" : "$muted"), truncate: true }),
+      icon({
+        name: () => (typeof value() === "string" ? (value() as string) : ""),
+        size: 16,
+        hidden: () => (key !== "icon" && key !== "name") || typeof value() !== "string" || value() === "",
+      }),
+      textField({
+        value: () => formatValue(value()),
+        placeholder: "none",
+        grow: 1,
+        onChange: (text) => {
+          if (timer !== undefined) clearTimeout(timer);
+          timer = setTimeout(() => send(text), SEND_AFTER);
+        },
+        onSubmit: send,
+      }),
+      button({
+        icon: "rotate-ccw",
+        hidden: () => !changed(),
+        onClick: () => void s.reset(key),
+      }),
+    ),
+    vstack(
+      { padding: [0, 0, 0, NAME_WIDTH + 8], hidden: () => !changed() },
+      label({
+        text: () => {
+          const own = overridden()[key];
+          return `app's value: ${own === null || own === undefined ? "none" : JSON.stringify(own)}`;
+        },
+        size: 12,
+        color: "$muted",
+      }),
+    ),
+  );
+}
