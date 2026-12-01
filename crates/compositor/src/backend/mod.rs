@@ -27,6 +27,10 @@ pub struct Options {
     /// the pointer drags something, so it stays on what it drags (see
     /// [`crate::follow`]). On by default; `--cursor-sync off` turns it off to compare.
     pub cursor_sync: bool,
+    /// The KMS backend starts each frame as late as still makes its vblank, so it
+    /// shows newer input (see [`crate::pacing`]). On by default; `--late-input off`
+    /// draws at once, to compare.
+    pub late_input: bool,
 }
 
 impl Default for Options {
@@ -43,6 +47,7 @@ impl Default for Options {
             scanout: Scanout::Auto,
             dark: false,
             cursor_sync: true,
+            late_input: true,
         }
     }
 }

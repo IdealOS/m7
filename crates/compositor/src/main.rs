@@ -31,6 +31,10 @@
 //!                                    # move the cursor with input even during a
 //!                                    # drag (it then runs ahead of what it drags);
 //!                                    # "on" (the default) moves it with the frames
+//! compositor --backend kms --late-input off
+//!                                    # draw as soon as anything changes; "on" (the
+//!                                    # default) starts each frame just in time for
+//!                                    # its vblank, so it shows newer input
 //! ```
 
 use std::path::{Path, PathBuf};
@@ -74,6 +78,13 @@ fn main() -> ExitCode {
             "--render-height" => {
                 opts.render_height = RenderHeight::parse(&value("--render-height"))
                     .unwrap_or_else(|| usage("--render-height is auto, native or a number of rows"))
+            }
+            "--late-input" => {
+                opts.late_input = match value("--late-input").as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => usage("--late-input is on or off"),
+                }
             }
             "--cursor-sync" => {
                 opts.cursor_sync = match value("--cursor-sync").as_str() {
@@ -348,7 +359,7 @@ fn usage(err: &str) -> ! {
         eprintln!("error: {err}\n");
     }
     eprintln!(
-        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--cursor-sync on|off] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
+        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--cursor-sync on|off] [--late-input on|off] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
     );
     std::process::exit(if err.is_empty() { 0 } else { 2 })
 }

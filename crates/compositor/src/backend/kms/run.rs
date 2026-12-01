@@ -12,6 +12,8 @@
 //!
 //! The hardware cursor follows input at once, except while the pointer drags
 //! something: then it moves once a frame, with what it drags ([`crate::follow`]).
+//! A frame starts as late as it can and still make its vblank, so it draws from the
+//! newest input ([`crate::pacing`]).
 //! Each drag is measured from press to release and logged as one `drag (…):` line
 //! ([`DragStats`]).
 
@@ -31,6 +33,7 @@ use crate::desktop::Desktop;
 use crate::follow::CursorFollow;
 use crate::headless::Offscreen;
 use crate::input::{Effect, Seat};
+use crate::pacing::Pacer;
 use crate::scene::{Rgba, Scene};
 use crate::stats::{DragStats, FrameTimer};
 use crate::{cursor, demo};
@@ -145,6 +148,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut input_at = Instant::now();
     let mut seen_vblank = display.last_vblank();
     let mut drag: Option<DragStats> = None;
+    let mut pacer = Pacer::new(opts.late_input);
+    let period = Duration::from_secs_f64(1.0 / f64::from(display.refresh_hz().max(1)));
 
     loop {
         // Refresh the frame-time readout once a second; while nothing else changes
@@ -165,7 +170,16 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         desktop.tick(display.next_vblank());
         desktop.relayout();
         let mut drew = false;
-        if desktop.scene.is_dirty() || opts.continuous {
+        // Something to draw: start it as late as still makes its vblank, reading
+        // input until then (crate::pacing). --continuous measures full redraws as
+        // fast as they go.
+        let hold = if desktop.scene.is_dirty() && !opts.continuous {
+            let vblank = display.last_vblank().map(|_| display.next_vblank());
+            pacer.start_at(Instant::now(), vblank, period, display.flip_pending())
+        } else {
+            None
+        };
+        if hold.is_none() && (desktop.scene.is_dirty() || opts.continuous) {
             let started = Instant::now();
             let list = desktop.draw_list();
             let screen = (w as f32, h as f32);
@@ -190,6 +204,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 // Drawing, plus readback and copy on the copy path: a frame's cost.
                 let cost = started.elapsed();
                 timer.record(cost, stats.quads, stats.texts);
+                pacer.drew(cost);
                 // This waits for the last frame's flip first, so that one was shown.
                 display.flip()?;
                 note_vblank(&display, &mut seen_vblank, &mut drag, cursor_at);
@@ -211,13 +226,16 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         // During a drag the cursor waited for this frame, which shows where the
-        // pointer is now (or there was nothing new to draw).
-        if follow.frame() {
+        // pointer is now (or there was nothing new to draw). Not while a frame waits
+        // to start: it hasn't drawn that position yet.
+        if hold.is_none() && follow.frame() {
             put_cursor(&display, &desktop.seat, &mut cursor_at)?;
         }
 
         // Sleep until input, a page flip or the readout, unless there is more to draw.
-        let timeout = if desktop.scene.is_dirty() || opts.continuous {
+        let timeout = if let Some(start) = hold {
+            start.saturating_duration_since(Instant::now())
+        } else if desktop.scene.is_dirty() || opts.continuous {
             Duration::ZERO
         } else {
             let now = Instant::now();
