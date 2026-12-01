@@ -13,8 +13,11 @@ pub const HUD: NodeId = 3;
 const WINDOW_BASE: NodeId = 1000;
 
 /// The colour a frame is cleared to before anything draws. The desktop itself is
-/// drawn in the theme's `--desktop`, which the renderer folds into the clear.
+/// a gradient from the theme's `--desktop` to its `--desktop-end`, which the
+/// renderer draws first in place of the clear (see `render::backdrop`).
 pub const BACKGROUND: &str = "#dfe5ec";
+/// The direction of the desktop's gradient, in CSS degrees: down and a little right.
+const DESKTOP_ANGLE: f32 = 160.0;
 const ACCENTS: [&str; 6] = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4"];
 const APPS: [&str; 8] = ["Documents", "Mail", "Music", "Editor", "Terminal", "Chat", "Settings", "Browser"];
 
@@ -36,7 +39,18 @@ impl Builder {
 /// Build the demo scene for a screen of `w` by `h` logical pixels.
 pub fn build(w: f32, h: f32, windows: usize) -> Vec<SceneOp> {
     let mut b = Builder { ops: Vec::new() };
-    b.node(DESKTOP, ROOT, NodeKind::Rect, json!({"w": w, "h": h, "color": "$desktop"}));
+    b.node(
+        DESKTOP,
+        ROOT,
+        NodeKind::Rect,
+        json!({
+            "w": w,
+            "h": h,
+            "color": "$desktop",
+            "gradient": "$desktop-end",
+            "gradient_angle": DESKTOP_ANGLE,
+        }),
+    );
 
     for i in 0..windows {
         add_window(&mut b, i, w, h);

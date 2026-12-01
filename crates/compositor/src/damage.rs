@@ -256,6 +256,7 @@ mod tests {
             border_width: 0.0,
             radius: 6.0,
             clip: Rect::INFINITE,
+            gradient: None,
         }
     }
     /// A window: a layer with a body and a title bar at (x, y).

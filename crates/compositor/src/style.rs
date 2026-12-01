@@ -822,9 +822,18 @@ mod tests {
         let sheet = Arc::new(Sheet::system());
         let light = Scope::system(sheet.clone(), false);
         let dark = Scope::system(sheet, true);
-        for name in
-            ["desktop", "surface", "text", "muted", "accent", "accent-text", "control", "focus", "selection"]
-        {
+        for name in [
+            "desktop",
+            "desktop-end",
+            "surface",
+            "text",
+            "muted",
+            "accent",
+            "accent-text",
+            "control",
+            "focus",
+            "selection",
+        ] {
             assert!(light.vars.contains_key(name) && dark.vars.contains_key(name), "--{name}");
         }
         assert_ne!(light.vars["text"], dark.vars["text"]);
