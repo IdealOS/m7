@@ -299,6 +299,9 @@ impl ApplicationHandler<Wake> for App {
         }
         // Coasting scroll views, the window switcher's timeout, the clock.
         let animating = self.desktop.tick(now);
+        if let Some(b) = &self.bridge {
+            b.send(self.desktop.take_outs());
+        }
         if (animating || self.desktop.scene.is_dirty())
             && let Some(gpu) = &self.gpu
         {
