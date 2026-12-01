@@ -28,6 +28,9 @@ log = "0.4"
 env_logger = "0.11"
 loro = "1.18"
 rusqlite = { version = "0.43", features = ["bundled"] }
+# Snapshot pages: lz4 and xxh3, both already used by loro.
+lz4_flex = "0.11"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
 rquickjs = "0.14"
 uuid = { version = "1.29", features = ["v7"] }
 # HTTPS for maild (Gmail) and osctl (signing in): rustls with Mozilla's roots built in.

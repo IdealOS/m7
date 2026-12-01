@@ -1313,7 +1313,9 @@ fn snapshots_restore_and_can_be_undone() {
     let e = s.create("Note", &obj(json!({"v": 3})), "t").unwrap();
     let second = snaps.take(&s).unwrap();
     assert_ne!(second, first);
-    assert_eq!(snaps.list().unwrap(), [second.clone(), first.clone()]);
+    // (An older snapshot's bytes shrink once a newer one shares its pages.)
+    let names = |list: Vec<SnapshotInfo>| list.into_iter().map(|s| s.name).collect::<Vec<_>>();
+    assert_eq!(names(snaps.list().unwrap()), [second.name.clone(), first.name.clone()]);
 
     // Restoring brings the old state back, history included, and saves the state
     // it replaced.
@@ -1379,19 +1381,26 @@ fn snapshots_copy_from_a_connection_of_their_own_while_the_store_writes() {
     assert_eq!(snaps.current(&path).unwrap(), None);
     let second = snaps.take_file(&path).unwrap();
     assert_eq!(second.change_set, s.newest_change_set().unwrap());
-    // Each is one self-contained file, not in WAL mode, that restores normally.
-    let copy = rusqlite::Connection::open(snaps.dir().join(&second.name)).unwrap();
+    // Each writes out as one self-contained file, not in WAL mode.
+    let out = dir.0.join("out.db");
+    let mut file = std::fs::File::create(&out).unwrap();
+    let n = snaps.export(&second.name, &mut file, &mut |_| {}).unwrap();
+    assert_eq!(n, snaps.len(&second.name).unwrap());
+    drop(file);
+    let copy = rusqlite::Connection::open(&out).unwrap();
     let mode: String = copy.pragma_query_value(None, "journal_mode", |r| r.get(0)).unwrap();
     assert_eq!(mode, "delete");
     drop(copy);
+    assert_eq!(snapshot::describe(&out).unwrap().change_set, second.change_set);
     snaps.restore(&mut s, &first.name).unwrap();
     assert_eq!(data(&s, &d.id), json!({"v": 1}));
-    // No temporary files are left beside them.
+    // Nothing but the page store is left beside them: the file a restore wrote
+    // out is gone.
     let names: Vec<String> = std::fs::read_dir(snaps.dir())
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .collect();
-    assert!(names.iter().all(|n| n.starts_with("snapshot-")), "{names:?}");
+    assert!(names.iter().all(|n| n.starts_with("pages.db")), "{names:?}");
 }
 
 #[test]
@@ -1426,7 +1435,8 @@ fn pruning_to_a_budget_deletes_the_oldest_files() {
     let two = list[0].bytes + list[1].bytes;
     let gone = snaps.prune_to(crate::now_ms(), two).unwrap();
     assert_eq!(gone, [list[2].clone()]);
-    assert_eq!(snaps.list().unwrap(), list[..2]);
+    let names = |l: &[SnapshotInfo]| l.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
+    assert_eq!(names(&snaps.list().unwrap()), names(&list[..2]));
 }
 
 #[test]
@@ -1799,4 +1809,125 @@ fn upgrading_records_the_blobs_of_existing_versions() {
     };
     let s = Store::open(&path).unwrap();
     assert_eq!(rows(&s), before);
+}
+
+/// A store with `n` notes of a few hundred bytes each, in `dir`.
+fn notes_store(dir: &Path, n: usize) -> (Store, Vec<String>) {
+    let mut s = Store::open(&dir.join("live.db")).unwrap();
+    let ids = (0..n)
+        .map(|i| {
+            let text = format!("note {i}: {}", "the quick brown fox jumps over the lazy dog ".repeat(8));
+            s.create("Note", &obj(json!({"v": i, "text": text})), "t").unwrap().id
+        })
+        .collect();
+    (s, ids)
+}
+
+#[test]
+fn snapshots_store_only_the_pages_that_changed() {
+    let dir = TempDir::new("snapshot-pages");
+    let (mut s, ids) = notes_store(&dir.0, 2000);
+    let snaps = Snapshots::new(dir.0.join("snapshots")).unwrap();
+    let first = snaps.take(&s).unwrap();
+    let whole = snaps.len(&first.name).unwrap();
+    assert!(whole > 1 << 20, "{whole} bytes");
+    s.update(&ids[7], &obj(json!({"v": -1})), "t").unwrap();
+    let second = snaps.take(&s).unwrap();
+    // The newest carries the database; the older one only the few pages that
+    // changed after it.
+    let list = snaps.list().unwrap();
+    assert_eq!(list.iter().map(|s| &s.name).collect::<Vec<_>>(), [&second.name, &first.name]);
+    assert!(list[0].bytes < whole, "compressed: {} of {whole}", list[0].bytes);
+    assert!(list[1].bytes < whole / 50, "{} of {whole}", list[1].bytes);
+    // The store holds about one copy, not two.
+    assert!(snaps.store_bytes() < whole + whole / 4, "{} for two of {whole}", snaps.store_bytes());
+    // Both restore to what they held.
+    snaps.restore(&mut s, &first.name).unwrap();
+    assert_eq!(data(&s, &ids[7])["v"], json!(7));
+    snaps.restore(&mut s, &second.name).unwrap();
+    assert_eq!(data(&s, &ids[7]), json!({"v": -1, "text": data(&s, &ids[7])["text"]}));
+    assert_eq!(s.types().unwrap()["Note"], 2000);
+}
+
+#[test]
+fn deleting_snapshots_frees_their_pages_for_the_next() {
+    let dir = TempDir::new("snapshot-gc");
+    let (mut s, ids) = notes_store(&dir.0, 1000);
+    let snaps = Snapshots::new(dir.0.join("snapshots")).unwrap();
+    let change_all = |s: &mut Store, round: i64| {
+        for id in &ids {
+            s.update(id, &obj(json!({"v": round, "text": format!("round {round} {id}")})), "t").unwrap();
+        }
+    };
+    let first = snaps.take(&s).unwrap();
+    // Change every note: the next snapshot shares little with the first.
+    change_all(&mut s, 1);
+    let second = snaps.take(&s).unwrap();
+    assert!(snaps.list().unwrap()[1].bytes > snaps.store_bytes() / 5, "the first holds pages of its own");
+    assert_eq!(snaps.prune(1).unwrap(), 1);
+    assert_eq!(snaps.list().unwrap().iter().map(|s| &s.name).collect::<Vec<_>>(), [&second.name]);
+    let after_prune = snaps.store_bytes();
+    // The pages only the first held are free for the next snapshot, which, with
+    // as much changed, fits in about the same file.
+    change_all(&mut s, 2);
+    snaps.prune(0).unwrap();
+    assert_eq!(snaps.list().unwrap(), []);
+    let third = snaps.take(&s).unwrap();
+    assert!(
+        snaps.store_bytes() <= after_prune + after_prune / 4,
+        "{} after {after_prune}",
+        snaps.store_bytes()
+    );
+    snaps.restore(&mut s, &third.name).unwrap();
+    assert_eq!(data(&s, &ids[0])["v"], json!(2));
+    assert!(matches!(snaps.restore(&mut s, &first.name), Err(Error::NotFound(_))));
+    // With none left, the file gives its space back.
+    let full = snaps.store_bytes();
+    assert_eq!(snaps.prune(0).unwrap(), 1, "the third (restoring it saved nothing new)");
+    // (What's left is a page per table and index, 64 KB each.)
+    assert!(snaps.store_bytes() <= 8 * 65536, "{} left of {full}", snaps.store_bytes());
+}
+
+#[test]
+fn a_snapshot_over_its_limit_keeps_nothing() {
+    let dir = TempDir::new("snapshot-limit");
+    let (s, _) = notes_store(&dir.0, 500);
+    let snaps = Snapshots::new(dir.0.join("snapshots")).unwrap();
+    let path = dir.0.join("live.db");
+    let before = snaps.store_bytes();
+    let e = snaps.take_file_within(&path, 64 * 1024).unwrap_err();
+    assert!(e.to_string().contains("no room for a snapshot"), "{e}");
+    assert_eq!(snaps.list().unwrap(), []);
+    assert!(snaps.store_bytes() <= before + 64 * 1024, "{} after {before}", snaps.store_bytes());
+    // With room, it's taken.
+    let taken = snaps.take_file_within(&path, u64::MAX).unwrap();
+    assert_eq!(taken.change_set, s.newest_change_set().unwrap());
+}
+
+#[test]
+fn whole_file_snapshots_list_restore_and_prune_with_the_rest() {
+    let dir = TempDir::new("snapshot-files");
+    let mut s = Store::open(&dir.0.join("live.db")).unwrap();
+    let snaps = Snapshots::new(dir.0.join("snapshots")).unwrap();
+    let d = s.create("Note", &obj(json!({"v": 1})), "t").unwrap();
+    // A whole copy, as a backup being restored (or an older build) leaves one.
+    let cs = s.newest_change_set().unwrap();
+    let file = snapshot::name(1_000, cs);
+    let path = snaps.dir().join(&file);
+    s.connection().execute("VACUUM INTO ?1", [path.to_str().unwrap()]).unwrap();
+    rusqlite::Connection::open(&path).unwrap().pragma_update(None, "journal_mode", "DELETE").unwrap();
+    s.update(&d.id, &obj(json!({"v": 2})), "t").unwrap();
+    let paged = snaps.take(&s).unwrap();
+    let list = snaps.list().unwrap();
+    assert_eq!(list.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), [paged.name.as_str(), &file]);
+    assert_eq!(list[1].bytes, std::fs::metadata(&path).unwrap().len());
+    assert_eq!(snaps.len(&file).unwrap(), list[1].bytes);
+    snaps.restore(&mut s, &file).unwrap();
+    assert_eq!(data(&s, &d.id), json!({"v": 1}));
+    snaps.restore(&mut s, &paged.name).unwrap();
+    assert_eq!(data(&s, &d.id), json!({"v": 2}));
+    // Pruning to the newest two deletes the file, the oldest.
+    snaps.prune(2).unwrap();
+    assert!(!path.exists());
+    assert!(snaps.list().unwrap().iter().all(|s| s.name != file));
 }

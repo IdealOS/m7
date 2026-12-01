@@ -1,58 +1,78 @@
-//! Snapshots: whole copies of the database, taken while it's in use.
+//! Snapshots: the database as it was, kept while it's in use.
 //!
-//! A snapshot is a SQLite file made with `VACUUM INTO`, which reads one consistent
-//! state of the database (in WAL mode, while writes go on) and writes it compactly,
-//! without free pages. It can come from the store's own connection
-//! ([`Snapshots::take`]) or from a connection of its own ([`Snapshots::take_file`]),
-//! which leaves the store free to answer requests while a big database is copied.
+//! A snapshot is the list of the database's pages at one moment, read in one read
+//! transaction (in WAL mode, while writes go on), and each distinct page is stored
+//! once in the snapshot directory's page store ([`crate::pages`]). The live file
+//! changes only a few percent of its pages a day, so a day's snapshot costs those
+//! pages, not another copy of the database. It can be read from the store's own
+//! connection ([`Snapshots::take`]) or from a connection of its own
+//! ([`Snapshots::take_file`]), which leaves the store free to answer requests.
 //! Blobs are immutable files named by their hash, so a snapshot only needs the
 //! database. Snapshots are named `snapshot-<taken ms>-<newest change set>.db`, after
-//! what the copy holds, and live in one directory, by default next to the database.
-//! A copy is written to a hidden `.snapshot-….db.tmp` file and renamed when done;
-//! one that fails is deleted, and [`Snapshots::remove_partial`] clears any left by a
-//! process that was killed mid-copy.
+//! what they hold.
 //!
-//! Each snapshot is a whole copy, so which to keep is decided by age and by bytes
-//! ([`to_prune`]): every one from the last day, then one a day for a week, and of
-//! those only the newest that fit in a budget the caller sets from the disk.
+//! A snapshot can also be a whole database file of that name in the directory: one
+//! a backup put there to be restored, or one from a build before the page store.
+//! Both kinds are listed, pruned and restored alike. Half-written files
+//! (`.snapshot-….db.tmp`) are deleted when they fail, and [`Snapshots::remove_partial`]
+//! clears any left by a process that was killed mid-write; a page snapshot is one
+//! transaction, so one cut short leaves nothing.
+//!
+//! Which to keep is decided by age and by bytes ([`to_prune`]): every one from the
+//! last day, then one a day for a week, and of those only the newest that fit in a
+//! budget the caller sets from the disk. A page snapshot's bytes are what it costs
+//! beyond the newer ones: the newest carries the whole database, older ones only
+//! the pages that changed after them.
 //!
 //! Restoring copies a snapshot back over the live database (SQLite's backup API),
 //! after first taking a snapshot of the current state, so a restore can itself be
-//! undone. A snapshot from an older build is migrated as it's restored; one from a
-//! newer build is refused, and so is another device's, unless the restore adopts it:
-//! a new device restoring a backup takes on the backed-up device's identity.
+//! undone. A page snapshot is first written out as a file beside the others, so a
+//! restore needs room for one copy of the database. A snapshot from an older build
+//! is migrated as it's restored; one from a newer build is refused, and so is
+//! another device's, unless the restore adopts it: a new device restoring a backup
+//! takes on the backed-up device's identity.
 //!
-//! Backups (`backupd`) are snapshots copied to a drive with the blobs they refer
-//! to; [`describe`] reads what a snapshot file holds without opening it as a store.
+//! Backups (`backupd`) are snapshots written out to a drive as database files
+//! ([`Snapshots::export`]) with the blobs they refer to; [`describe`] reads what a
+//! snapshot file holds without opening it as a store.
 
 use std::collections::HashSet;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use rusqlite::{Connection, MAIN_DB, OpenFlags, OptionalExtension};
 
+use crate::pages::PageStore;
 use crate::{Error, Result, SCHEMA_VERSION, Store, migrate, now_ms, read_peer, schema_version, schemas};
+
+/// The page store's file in the snapshot directory (with its `-wal` and `-shm`).
+pub const STORE_FILE: &str = crate::pages::FILE;
 
 /// [`to_prune`] keeps every snapshot taken within this long (milliseconds): a day.
 pub const RECENT_MS: i64 = 24 * 60 * 60 * 1000;
 /// Then the newest of each day, for this many days.
 pub const DAILY_DAYS: i64 = 7;
 
-/// One snapshot on disk.
+/// One snapshot.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SnapshotInfo {
-    /// The file name, which is how a snapshot is restored.
+    /// The name, which is how a snapshot is restored.
     pub name: String,
     /// When it was taken, in milliseconds since the epoch.
     pub taken: i64,
     /// The newest change set it holds.
     pub change_set: i64,
+    /// What keeping it costs on disk: a file's size, or for a page snapshot the
+    /// pages no newer page snapshot holds.
     pub bytes: u64,
 }
 
 /// The snapshot directory.
 pub struct Snapshots {
     dir: PathBuf,
+    pages: Mutex<PageStore>,
 }
 
 impl Snapshots {
@@ -60,25 +80,41 @@ impl Snapshots {
     pub fn new(dir: impl Into<PathBuf>) -> Result<Snapshots> {
         let dir = dir.into();
         std::fs::create_dir_all(&dir).map_err(|e| io(&dir, e))?;
-        Ok(Snapshots { dir })
+        let pages = Mutex::new(PageStore::open(&dir)?);
+        Ok(Snapshots { dir, pages })
     }
 
     pub fn dir(&self) -> &Path {
         &self.dir
     }
 
+    fn pages(&self) -> MutexGuard<'_, PageStore> {
+        self.pages.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Bytes the page store's files take on disk (whole-file snapshots aside).
+    pub fn store_bytes(&self) -> u64 {
+        self.pages().file_bytes()
+    }
+
     /// Take a snapshot of `store`, unless the newest one already holds exactly its
     /// current state; either way, return that snapshot. The store's connection is
-    /// busy until the copy is written; see [`Snapshots::take_file`].
+    /// busy until the pages are read; see [`Snapshots::take_file`].
     pub fn take(&self, store: &Store) -> Result<SnapshotInfo> {
-        self.take_from(&store.conn)
+        self.take_from(&store.conn, u64::MAX)
     }
 
     /// [`Snapshots::take`] from the database file at `db`, on a connection of its
     /// own, so the store's connection stays free: in WAL mode the copy reads one
     /// consistent state while the store goes on writing.
     pub fn take_file(&self, db: &Path) -> Result<SnapshotInfo> {
-        self.take_from(&open_source(db)?)
+        self.take_file_within(db, u64::MAX)
+    }
+
+    /// [`Snapshots::take_file`], refused (with nothing kept) if it would use more
+    /// than `limit` bytes of disk.
+    pub fn take_file_within(&self, db: &Path, limit: u64) -> Result<SnapshotInfo> {
+        self.take_from(&open_source(db)?, limit)
     }
 
     /// The newest snapshot, if it holds exactly the current state of the database
@@ -100,56 +136,30 @@ impl Snapshots {
                 .query_row("SELECT at FROM change_sets WHERE id = ?1", [newest], |r| r.get(0))
                 .optional()?)
         };
-        let snap =
-            Connection::open_with_flags(self.dir.join(&latest.name), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        Ok((at_of(&snap)? == at_of(conn)?).then_some(latest))
+        let at = match self.pages().newest_at(&latest.name)? {
+            Some(at) => at,
+            None => at_of(&Connection::open_with_flags(
+                self.dir.join(&latest.name),
+                OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )?)?,
+        };
+        Ok((at == at_of(conn)?).then_some(latest))
     }
 
-    fn take_from(&self, conn: &Connection) -> Result<SnapshotInfo> {
+    fn take_from(&self, conn: &Connection, limit: u64) -> Result<SnapshotInfo> {
         if let Some(latest) = self.current_of(conn)? {
             return Ok(latest);
         }
-        let mut taken = now_ms();
-        // Two copies started in the same millisecond would share a temporary name.
-        let tmp = loop {
-            let tmp = self.dir.join(format!(".snapshot-{taken}.db.tmp"));
-            if !tmp.exists() {
-                break tmp;
-            }
-            taken += 1;
-        };
-        let copied = (|| -> Result<i64> {
-            let path =
-                tmp.to_str().ok_or_else(|| Error::Invalid("the snapshot directory isn't UTF-8".into()))?;
-            conn.execute("VACUUM INTO ?1", [path])?;
-            // A snapshot is one self-contained file, readable without -wal and -shm
-            // files, whatever mode the live database is in.
-            let copy = Connection::open(&tmp)?;
-            copy.pragma_update(None, "journal_mode", "DELETE")?;
-            // Writes may have landed since the newest change set was read; the
-            // name says what the copy holds.
-            newest_change_set(&copy)
-        })();
-        let change_set = match copied {
-            Ok(c) => c,
-            Err(e) => {
-                remove_tmp(&tmp);
-                return Err(e);
-            }
-        };
-        while self.dir.join(name(taken, change_set)).exists() {
-            taken += 1;
-        }
-        let final_path = self.dir.join(name(taken, change_set));
-        if let Err(e) = std::fs::rename(&tmp, &final_path) {
-            remove_tmp(&tmp);
-            return Err(io(&final_path, e));
-        }
-        info(&final_path)?.ok_or_else(|| Error::Invalid("the snapshot vanished as it was written".into()))
+        let dir = self.dir.clone();
+        let name = self.pages().put(conn, now_ms(), limit, &|name| dir.join(name).exists())?;
+        self.list()?
+            .into_iter()
+            .find(|s| s.name == name)
+            .ok_or_else(|| Error::Invalid("the snapshot vanished as it was written".into()))
     }
 
-    /// Delete copies left half-written (`.snapshot-….db.tmp` and their journals) by a
-    /// process stopped mid-copy. Only for when nothing is taking a snapshot here.
+    /// Delete files left half-written (`.snapshot-….db.tmp` and their journals) by a
+    /// process stopped mid-write. Only for when nothing is writing one here.
     /// Returns the names deleted.
     pub fn remove_partial(&self) -> Result<Vec<String>> {
         let mut removed = Vec::new();
@@ -167,7 +177,12 @@ impl Snapshots {
 
     /// Every snapshot, newest first.
     pub fn list(&self) -> Result<Vec<SnapshotInfo>> {
-        let mut out = Vec::new();
+        let mut out: Vec<SnapshotInfo> = self
+            .pages()
+            .list()?
+            .into_iter()
+            .map(|s| SnapshotInfo { name: s.name, taken: s.taken, change_set: s.change_set, bytes: s.bytes })
+            .collect();
         for entry in std::fs::read_dir(&self.dir).map_err(|e| io(&self.dir, e))? {
             let entry = entry.map_err(|e| io(&self.dir, e))?;
             if let Some(i) = info(&entry.path())? {
@@ -182,21 +197,65 @@ impl Snapshots {
     /// epoch) with `budget` bytes for all of them. Returns those deleted.
     pub fn prune_to(&self, now: i64, budget: u64) -> Result<Vec<SnapshotInfo>> {
         let old = to_prune(&self.list()?, now, budget);
-        for s in &old {
-            let path = self.dir.join(&s.name);
-            std::fs::remove_file(&path).map_err(|e| io(&path, e))?;
-        }
+        self.delete(&old)?;
         Ok(old)
     }
 
     /// Delete all but the newest `keep` snapshots. Returns how many were deleted.
     pub fn prune(&self, keep: usize) -> Result<usize> {
         let old = self.list()?.into_iter().skip(keep).collect::<Vec<_>>();
-        for s in &old {
-            let path = self.dir.join(&s.name);
-            std::fs::remove_file(&path).map_err(|e| io(&path, e))?;
-        }
+        self.delete(&old)?;
         Ok(old.len())
+    }
+
+    fn delete(&self, old: &[SnapshotInfo]) -> Result<()> {
+        let mut in_store = Vec::new();
+        for s in old {
+            let path = self.dir.join(&s.name);
+            match std::fs::remove_file(&path) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => in_store.push(s.name.clone()),
+                Err(e) => return Err(io(&path, e)),
+            }
+        }
+        self.pages().delete(&in_store)
+    }
+
+    /// How many bytes snapshot `name` is as a database file.
+    pub fn len(&self, name: &str) -> Result<u64> {
+        if let Some(i) = self.file(name)? {
+            return Ok(i.bytes);
+        }
+        self.pages().len(name)?.ok_or_else(|| Error::NotFound(format!("snapshot {name}")))
+    }
+
+    /// Write snapshot `name` to `out` as a database file of its own, calling
+    /// `progress` with the bytes written so far. Returns how many.
+    pub fn export(&self, name: &str, out: &mut dyn Write, progress: &mut dyn FnMut(u64)) -> Result<u64> {
+        if self.file(name)?.is_none() {
+            return self.pages().export(name, out, progress);
+        }
+        let path = self.dir.join(name);
+        let mut file = std::fs::File::open(&path).map_err(|e| io(&path, e))?;
+        let mut buf = vec![0u8; 1 << 20];
+        let mut n = 0u64;
+        loop {
+            let got = file.read(&mut buf).map_err(|e| io(&path, e))?;
+            if got == 0 {
+                return Ok(n);
+            }
+            out.write_all(&buf[..got]).map_err(|e| Error::Io(e.to_string()))?;
+            n += got as u64;
+            progress(n);
+        }
+    }
+
+    /// The whole-file snapshot `name`, if there is one (after checking the name).
+    fn file(&self, name: &str) -> Result<Option<SnapshotInfo>> {
+        if parse_name(name).is_none() {
+            return Err(Error::Invalid(format!("not a snapshot name: {name:?}")));
+        }
+        info(&self.dir.join(name))
     }
 
     /// Replace `store`'s contents with snapshot `name`, first taking a snapshot of
@@ -212,13 +271,23 @@ impl Snapshots {
         let Some(snap) = parse_name(name) else {
             return Err(Error::Invalid(format!("not a snapshot name: {name:?}")));
         };
-        let path = self.dir.join(name);
-        if info(&path)?.is_none() {
+        // A page snapshot is written out as a file first, deleted when done.
+        let mut written = None;
+        let path = if self.file(name)?.is_some() {
+            self.dir.join(name)
+        } else if self.pages().has(name)? {
+            let tmp = Tmp(self.dir.join(format!(".snapshot-restore-{}.db.tmp", now_ms())));
+            let mut file = std::fs::File::create(&tmp.0).map_err(|e| io(&tmp.0, e))?;
+            self.pages().export(name, &mut file, &mut |_| {})?;
+            file.sync_all().map_err(|e| io(&tmp.0, e))?;
+            written.insert(tmp).0.clone()
+        } else {
             return Err(Error::NotFound(format!("snapshot {name}")));
-        }
+        };
         check(&path, (!adopt).then_some(store.peer))?;
         let saved = self.take(store)?;
         store.conn.restore(MAIN_DB, &path, rusqlite::backup::NO_PROGRESS)?;
+        drop(written);
         // The restored copy came from a DELETE-mode file; keep the live one in WAL.
         if store.conn.path().is_some_and(|p| !p.is_empty()) {
             store.conn.pragma_update(None, "journal_mode", "WAL")?;
@@ -228,6 +297,15 @@ impl Snapshots {
         store.peer = read_peer(&store.conn)?;
         debug_assert_eq!(snap.1, store.newest_change_set()?);
         Ok(saved)
+    }
+}
+
+/// A file written out for a while, deleted (with any journal) when dropped.
+struct Tmp(PathBuf);
+
+impl Drop for Tmp {
+    fn drop(&mut self) {
+        remove_tmp(&self.0);
     }
 }
 

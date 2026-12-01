@@ -18,6 +18,7 @@ pub mod blobs;
 mod history;
 pub mod live;
 mod loro_json;
+mod pages;
 pub mod query;
 mod refs;
 pub mod retention;
