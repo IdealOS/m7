@@ -21,11 +21,38 @@ vm_sync() {
 # Cargo checks in the VM (tools/lint-device) run from a copy of this checkout of its
 # own, ~/src/<checkout folder name>, so agents working in several worktrees at once
 # don't overwrite each other's source. They all share one target directory,
-# ~/lint-target: the dependencies are built once, and cargo's lock on it makes
-# concurrent runs wait their turn. (Buildroot builds use ~/idealos, which its
-# configuration names, through vm_sync.)
+# ~/lint-target, so the dependencies are built once (see vm_cargo_shared). (Buildroot
+# builds use ~/idealos, which its configuration names, through vm_sync.)
 VM_SRC="src/$(basename "$REPO")"
 VM_TARGET='$HOME/lint-target'
+
+# vm_cargo_shared TARGET_DIR PROFILE COMMANDS: run shell COMMANDS in ~/$VM_SRC with
+# CARGO_TARGET_DIR=TARGET_DIR, a target directory every checkout shares.
+#
+# Cargo decides a workspace crate is up to date by the sources its last build read.
+# Built last from another checkout's copy, whose files haven't changed since, it
+# counts as fresh however this checkout's differ, and what comes out is the other
+# checkout's build: tools/deploy-one once handed back another worktree's compositor,
+# and a clippy run can pass on code it never saw. So the directory remembers which
+# checkout last built in it, and when that changes, the workspace's own crates are
+# cleaned first, in PROFILE ("--release", or "" for dev); dependencies stay built.
+# A lock keeps checkouts from building in it at once, from the cleaning to whatever
+# COMMANDS copy out of it.
+vm_cargo_shared() {
+	vm_run "set -e
+	cd ~/$VM_SRC
+	export CARGO_TARGET_DIR=$1
+	mkdir -p \"\$CARGO_TARGET_DIR\"
+	exec 9>\"\$CARGO_TARGET_DIR/.checkout.lock\"
+	flock 9
+	if [ \"\$(cat \"\$CARGO_TARGET_DIR/.checkout\" 2>/dev/null)\" != '$VM_SRC' ]; then
+		echo 'Last built here from another checkout: rebuilding the workspace crates.'
+		cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[].name' |
+			sed 's/^/-p /' | xargs cargo clean -q $2
+		echo '$VM_SRC' >\"\$CARGO_TARGET_DIR/.checkout\"
+	fi
+	$3"
+}
 
 # Copy the repo to ~/$VM_SRC inside the VM.
 vm_sync_src() {
