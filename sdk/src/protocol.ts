@@ -187,7 +187,14 @@ export type AtResult = { data: Record<string, unknown> };
  * Params of `attach`: the session, the size it's shown at (in pixels), and
  * how many of those pixels make a logical one.
  */
-export type AttachParams = { id: string; width: number; height: number; scale?: number };
+export type AttachParams = {
+  id: string;
+  width: number;
+  height: number;
+  /** The compositor can show dma-bufs (`DmabufLayout`) as well as shared memory. */
+  dmabuf?: boolean;
+  scale?: number;
+};
 
 /**
  * Result of most methods, and each part of `watch`.
@@ -511,6 +518,22 @@ export type Disk = {
   /** Bytes since the device started. */
   read_total: number;
   written_total: number;
+};
+
+/** How a surface's dma-bufs are laid out, as DRM describes buffers: one plane each. */
+export type DmabufLayout = {
+  /**
+   * A DRM fourcc code: `DRM_FORMAT_ABGR8888` (bytes R, G, B, A) is the one
+   * compositors take.
+   */
+  fourcc: number;
+  /**
+   * A DRM format modifier: `DRM_FORMAT_MOD_LINEAR` (rows one after another) is
+   * the one compositors take.
+   */
+  modifier: number;
+  /** Where the pixels start in each buffer, in bytes. */
+  offset?: number;
 };
 
 /** A stored document. */
@@ -1645,10 +1668,18 @@ export type SurfaceInput =
 /** A part of `attach`'s streamed answer. */
 export type SurfacePart =
   /**
-   * New buffers, replacing any before: `count` shared-memory descriptors come
-   * with this part, each `stride * height` bytes of 8-bit RGBA, rows top first.
+   * New buffers, replacing any before: `count` descriptors come with this part,
+   * each `stride * height` bytes of 8-bit RGBA. Shared memory with rows top
+   * first, or with `dmabuf`, dma-bufs laid out as it says, rows bottom first.
    */
-  | { part: "buffers"; width: number; height: number; stride: number; count: number }
+  | {
+    part: "buffers";
+    width: number;
+    height: number;
+    stride: number;
+    count: number;
+    dmabuf?: DmabufLayout | null;
+  }
   /** Buffer `buffer` holds a new frame. `seq` counts frames. */
   | { part: "frame"; buffer: number; seq: number };
 

@@ -9,10 +9,13 @@
 //! which WebRender also speaks (it's what it uses on Android). So this asks EGL
 //! directly for GLES. On the Mac, `gl.rs` (surfman) is used instead.
 //!
-//! There's no swap chain: Servo draws into the framebuffer, and browser-host reads
-//! it back with `read_to_image` after each frame, so one colour buffer is enough.
+//! There's no swap chain. Where the compositor can take dma-bufs, Servo draws into
+//! one of a few framebuffers whose memory the compositor sees (`share.rs`), picked
+//! before each frame ([`GpuContext::draw_into`]), and nothing is copied. Otherwise
+//! it draws into a framebuffer of its own, which browser-host reads back with
+//! `read_to_image` after each frame.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::ptr;
 use std::rc::Rc;
@@ -22,6 +25,9 @@ use dpi::PhysicalSize;
 use gleam::gl::{self, Gl};
 use servo::{DeviceIntRect, RenderingContext, RgbaImage};
 use surfman::Error;
+
+use crate::share::Shared;
+use crate::surface::GpuBuffers;
 
 type EGLDisplay = *mut c_void;
 type EGLConfig = *mut c_void;
@@ -94,6 +100,10 @@ pub struct GpuContext {
     framebuffer: u32,
     colour: u32,
     depth: u32,
+    /// Framebuffers shared with the compositor, once asked for.
+    shared: RefCell<Option<Shared>>,
+    /// The framebuffer the next frame is drawn into.
+    current: Cell<u32>,
 }
 
 impl GpuContext {
@@ -133,6 +143,8 @@ impl GpuContext {
                 framebuffer,
                 colour,
                 depth,
+                shared: RefCell::new(None),
+                current: Cell::new(framebuffer),
             };
             c.storage(size);
             c.gleam.bind_framebuffer(gl::FRAMEBUFFER, framebuffer);
@@ -203,6 +215,46 @@ impl GpuContext {
         }
     }
 
+    /// `count` framebuffers of the context's size whose memory the compositor can
+    /// see, replacing any before: their dma-bufs, to send it. An error means frames
+    /// must be read back instead (no GBM, or a driver that won't share).
+    pub fn share(&self, count: usize) -> Result<GpuBuffers, String> {
+        self.make_current().map_err(|e| format!("{e:?}"))?;
+        let mut shared = self.shared.borrow_mut();
+        if shared.is_none() {
+            *shared = Some(Shared::new(self.display)?);
+        }
+        let size = self.size.get();
+        let buffers =
+            shared.as_mut().expect("made").allocate(&*self.gleam, size.width, size.height, count, self.depth);
+        self.current.set(self.framebuffer);
+        buffers
+    }
+
+    /// Back to drawing into the context's own framebuffer, to be read back.
+    pub fn unshare(&self) {
+        if let Some(shared) = self.shared.borrow_mut().as_mut()
+            && self.make_current().is_ok()
+        {
+            shared.free(&*self.gleam);
+        }
+        self.current.set(self.framebuffer);
+    }
+
+    /// Draw the next frame into shared buffer `buffer`, or with None into the
+    /// context's own framebuffer.
+    pub fn draw_into(&self, buffer: Option<usize>) {
+        let shared = self.shared.borrow();
+        let fb = buffer.and_then(|i| shared.as_ref()?.framebuffer(i));
+        self.current.set(fb.unwrap_or(self.framebuffer));
+    }
+
+    /// Wait until the GPU has finished drawing: then a shared buffer holds the
+    /// whole frame, and the compositor can be told.
+    pub fn finish(&self) {
+        self.gleam.finish();
+    }
+
     /// Gives the colour and depth buffers `size` storage. The context must be current.
     fn storage(&self, size: PhysicalSize<u32>) {
         let (w, h) = (size.width as i32, size.height as i32);
@@ -217,6 +269,9 @@ impl GpuContext {
 impl Drop for GpuContext {
     fn drop(&mut self) {
         if self.make_current().is_ok() {
+            if let Some(shared) = self.shared.borrow_mut().as_mut() {
+                shared.free(&*self.gleam);
+            }
             self.gleam.delete_framebuffers(&[self.framebuffer]);
             self.gleam.delete_renderbuffers(&[self.colour, self.depth]);
         }
@@ -230,7 +285,7 @@ impl Drop for GpuContext {
 
 impl RenderingContext for GpuContext {
     fn prepare_for_rendering(&self) {
-        self.gleam.bind_framebuffer(gl::FRAMEBUFFER, self.framebuffer);
+        self.gleam.bind_framebuffer(gl::FRAMEBUFFER, self.current.get());
     }
 
     fn read_to_image(&self, rect: DeviceIntRect) -> Option<RgbaImage> {
@@ -284,7 +339,9 @@ mod tests {
         c.gleam.clear(gl::COLOR_BUFFER_BIT | gl::DEPTH_BUFFER_BIT | gl::STENCIL_BUFFER_BIT);
         let size = c.size();
         let image = c
-            .read_to_image(DeviceIntRect::from_size(Size2D::new(size.width as i32, size.height as i32).cast_unit()))
+            .read_to_image(DeviceIntRect::from_size(
+                Size2D::new(size.width as i32, size.height as i32).cast_unit(),
+            ))
             .unwrap();
         assert_eq!((image.width(), image.height()), (size.width, size.height));
         let at = |x, y| image.get_pixel(x, y).0;

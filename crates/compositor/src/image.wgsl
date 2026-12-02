@@ -12,7 +12,7 @@ struct Globals {
 
 struct Instance {
     @location(0) rect: vec4<f32>,   // x, y, w, h (physical px)
-    @location(1) params: vec4<f32>, // radius, unused...
+    @location(1) params: vec4<f32>, // radius, flip (1: rows bottom up), unused...
     @location(2) clip: vec4<f32>,   // x, y, w, h (physical px)
 };
 
@@ -55,6 +55,11 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     let radius = min(in.params.x, min(half.x, half.y));
     let d = sd_round_box(in.local - half, half, radius);
     let coverage = clamp(0.5 - d, 0.0, 1.0);
-    let color = textureSample(tex, samp, in.local / in.size);
+    var uv = in.local / in.size;
+    if (in.params.y > 0.5) {
+        // A frame OpenGL drew: its first row is the bottom one.
+        uv.y = 1.0 - uv.y;
+    }
+    let color = textureSample(tex, samp, uv);
     return vec4<f32>(color.rgb, color.a * coverage);
 }

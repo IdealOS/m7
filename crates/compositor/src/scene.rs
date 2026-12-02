@@ -333,6 +333,9 @@ pub struct ImageItem {
     pub blob: String,
     /// The decoded pixels, once loaded (the desktop fills these in).
     pub pixels: Option<std::sync::Arc<crate::image::Image>>,
+    /// Or a surface's frame in a dma-buf on the GPU, drawn in place, rows bottom
+    /// first (the desktop fills this in).
+    pub shared: Option<std::sync::Arc<crate::surface::SharedBuffer>>,
     pub rect: Rect,
     pub clip: Rect,
     pub radius: f32,

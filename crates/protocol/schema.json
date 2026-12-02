@@ -133,6 +133,10 @@
     "AttachParams": {
       "description": "Params of `attach`: the session, the size it's shown at (in pixels), and\nhow many of those pixels make a logical one.",
       "properties": {
+        "dmabuf": {
+          "description": "The compositor can show dma-bufs (`DmabufLayout`) as well as shared memory.",
+          "type": "boolean"
+        },
         "height": {
           "format": "uint32",
           "minimum": 0,
@@ -1107,6 +1111,35 @@
         "write_rate",
         "read_total",
         "written_total"
+      ],
+      "type": "object"
+    },
+    "DmabufLayout": {
+      "description": "How a surface's dma-bufs are laid out, as DRM describes buffers: one plane each.",
+      "properties": {
+        "fourcc": {
+          "description": "A DRM fourcc code: `DRM_FORMAT_ABGR8888` (bytes R, G, B, A) is the one\ncompositors take.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "modifier": {
+          "description": "A DRM format modifier: `DRM_FORMAT_MOD_LINEAR` (rows one after another) is\nthe one compositors take.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "Where the pixels start in each buffer, in bytes.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "fourcc",
+        "modifier"
       ],
       "type": "object"
     },
@@ -4767,12 +4800,22 @@
       "description": "A part of `attach`'s streamed answer.",
       "oneOf": [
         {
-          "description": "New buffers, replacing any before: `count` shared-memory descriptors come\nwith this part, each `stride * height` bytes of 8-bit RGBA, rows top first.",
+          "description": "New buffers, replacing any before: `count` descriptors come with this part,\neach `stride * height` bytes of 8-bit RGBA. Shared memory with rows top\nfirst, or with `dmabuf`, dma-bufs laid out as it says, rows bottom first.",
           "properties": {
             "count": {
               "format": "uint32",
               "minimum": 0,
               "type": "integer"
+            },
+            "dmabuf": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DmabufLayout"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "height": {
               "format": "uint32",
