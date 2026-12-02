@@ -217,6 +217,10 @@ fn desktop(a: &Args) -> (Desktop, u64) {
         open(&mut d, 1, "Bench", (900, 600), (f32::NAN, f32::NAN), content)
     };
     d.relayout();
+    // Windows slide into place as they open: let that finish, so the window is where
+    // its frame says and the drags start from rest.
+    d.tick(Instant::now() + Duration::from_secs(2));
+    d.relayout();
     (d, window)
 }
 
