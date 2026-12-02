@@ -81,7 +81,7 @@ idealos/
 │   ├── browser-host/       # Servo with no window, drawing pages into surfaces (own workspace)
 │   └── osctl/              # CLI: bus tracing, db queries, app install
 ├── sdk/                    # @idealos/sdk: bus, db, signals, widgets, permissions
-├── spikes/                 # kms-probe, db-bench, js-bench, servo-offscreen (Spikes A–E)
+├── spikes/                 # kms-probe, db-bench, js-bench, servo-offscreen, share-probe (Spikes A–E, H)
 ├── apps/                   # counter, notes, gallery, settings, browser (Documents), terminal,
 │                           #   editor, files, styles, music, web, monitor; mail and chat to come
 ├── schemas/                # system schemas: Contact, Email, Message, Track, ...
@@ -468,6 +468,21 @@ Moved out of M8, to come after the Phase 2 apps or when beta testers need them.
 - [ ] RAUC A/B system updates, with automatic rollback if the new slot fails to boot. The image already has both root slots. How releases reach beta testers (GitHub Releases, a release image, signing, database rollback) is planned in [releases.md](releases.md).
 
 **Done when:** an encrypted backup restores with only its recovery code, a device that won't boot restores from USB, and a deliberately broken update rolls back.
+
+### Screen sharing
+
+Share the screen, or one window, with another computer, using the Pi 4's hardware H.264 encoder and ISP so the desktop keeps its frame rate. Spike H ([spikes.md](spikes.md#spike-h-screen-sharing-with-the-pis-video-hardware)) proves the pipeline: scanout dma-buf, then ISP, then encoder, then TCP. These steps follow only if it passes on the board.
+
+- [ ] Run Spike H on a Pi 4 at 1920x1080 and at 3440x1440, and record the numbers in spikes.md.
+- [ ] Move the pipeline into the compositor's KMS backend as a `share` module. It is fed from the frame loop after each flip and gated by `Pipeline::holds` before drawing into a buffer, and it skips frames with no damage.
+- [ ] Draw the pointer: send the cursor position and image to the viewer beside the video, or composite it into the ISP's output.
+- [ ] Start and stop it over the bus (`share.start {target: screen | window, viewer}`), with a permission prompt from permd and a "sharing" indicator in the top bar that can't be hidden.
+- [ ] Share one window: crop the scanout buffer to the window's rectangle (ISP crop, `VIDIOC_S_SELECTION`), following it as it moves.
+- [ ] A viewer: a page that decodes with WebCodecs over a WebSocket, served by the Pi, so any browser can watch with no install. Then WebRTC, for NAT traversal and encryption, if sharing beyond the LAN is wanted.
+- [ ] Remote control (optional): input from the viewer, as a second seat with its own permission.
+- [ ] QEMU and the Mac have no hardware encoder: there, fall back to openh264 on the CPU at a low frame rate, or leave sharing off.
+
+**Done when:** a Mac on the same network watches the Pi's 3440x1440 desktop in a browser at 30 fps with under 100 ms of latency, and the Pi's drag frame rate is unchanged while it does.
 
 ### Pi 3: OpenGL ES 2.0 renderer
 

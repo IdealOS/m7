@@ -73,6 +73,47 @@ struct Scanout {
     fb: framebuffer::Handle,
 }
 
+/// Scanout buffers have a whole number of 16-row macroblocks, even when the frame
+/// shown in them doesn't (1080 rows). The Pi's video codec (`bcm2835-codec`), which
+/// screen sharing hands these buffers to, works in macroblocks and refuses a dma-buf
+/// shorter than that. The rows past the frame are never shown.
+pub const BUFFER_ROW_ALIGN: u32 = 16;
+
+/// A dumb buffer as the framebuffer sees it: only the frame's rows, not the padding.
+struct Shown<'a>(&'a DumbBuffer, (u32, u32));
+
+impl drm::buffer::Buffer for Shown<'_> {
+    fn size(&self) -> (u32, u32) {
+        self.1
+    }
+    fn format(&self) -> DrmFourcc {
+        self.0.format()
+    }
+    fn pitch(&self) -> u32 {
+        self.0.pitch()
+    }
+    fn handle(&self) -> drm::buffer::Handle {
+        self.0.handle()
+    }
+}
+
+impl Scanout {
+    /// A buffer to show `size` frames in, with rows padded to [`BUFFER_ROW_ALIGN`].
+    fn new(card: &Card, size: (u32, u32)) -> Result<Scanout, String> {
+        let (w, h) = size;
+        let buffer = card
+            .create_dumb_buffer((w, h.next_multiple_of(BUFFER_ROW_ALIGN)), DrmFourcc::Xrgb8888, 32)
+            .map_err(|e| format!("create dumb buffer: {e}"))?;
+        match card.add_framebuffer(&Shown(&buffer, size), 24, 32) {
+            Ok(fb) => Ok(Scanout { buffer, fb }),
+            Err(e) => {
+                let _ = card.destroy_dumb_buffer(buffer);
+                Err(format!("add framebuffer: {e}"))
+            }
+        }
+    }
+}
+
 pub struct Display {
     card: Card,
     output: Output,
@@ -208,13 +249,8 @@ impl Display {
         display.render = display.mode_size();
         let (w, h) = display.render;
         for _ in 0..buffers {
-            let buffer = display
-                .card
-                .create_dumb_buffer((w, h), DrmFourcc::Xrgb8888, 32)
-                .map_err(|e| format!("create dumb buffer: {e}"))?;
-            let fb =
-                display.card.add_framebuffer(&buffer, 24, 32).map_err(|e| format!("add framebuffer: {e}"))?;
-            display.buffers.push(Scanout { buffer, fb });
+            let scanout = Scanout::new(&display.card, (w, h))?;
+            display.buffers.push(scanout);
         }
         Ok(display)
     }
@@ -266,18 +302,7 @@ impl Display {
         let mut small = Vec::new();
         let result = (|| {
             for _ in 0..self.buffers.len() {
-                let buffer = self
-                    .card
-                    .create_dumb_buffer((w, h), DrmFourcc::Xrgb8888, 32)
-                    .map_err(|e| format!("create dumb buffer: {e}"))?;
-                let fb = match self.card.add_framebuffer(&buffer, 24, 32) {
-                    Ok(fb) => fb,
-                    Err(e) => {
-                        let _ = self.card.destroy_dumb_buffer(buffer);
-                        return Err(format!("add framebuffer: {e}"));
-                    }
-                };
-                small.push(Scanout { buffer, fb });
+                small.push(Scanout::new(&self.card, (w, h))?);
             }
             // Source coordinates are 16.16 fixed point.
             self.card

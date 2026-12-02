@@ -1,0 +1,19 @@
+[package]
+name = "share-probe"
+description = "Spike H: screen sharing through the Pi 4's hardware ISP and H.264 encoder (V4L2 bcm2835-codec)"
+publish = false
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+compositor = { path = "../../crates/compositor", default-features = false }
+protocol.workspace = true
+serde_json.workspace = true
+wgpu.workspace = true
+libc = "0.2"
+
+# The DRM display code lives in the compositor's KMS backend.
+[target.'cfg(target_os = "linux")'.dependencies]
+compositor = { path = "../../crates/compositor", default-features = false, features = ["kms"] }
