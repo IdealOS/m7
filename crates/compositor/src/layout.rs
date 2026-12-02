@@ -771,6 +771,7 @@ impl Layout {
         let p = match self.paragraphs.entry(node) {
             Entry::Occupied(e) if e.get().fits(font, width, None, highlight.as_ref()) => {
                 let p = e.into_mut();
+                p.set_width(width);
                 p.set_text(fonts, text);
                 p
             }
