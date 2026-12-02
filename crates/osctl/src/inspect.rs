@@ -343,11 +343,46 @@ fn pretty(v: &Value) -> String {
     serde_json::to_string_pretty(v).expect("serializes")
 }
 
-/// `window 3 "Music" (org.idealos.music) 0,30 1280×760, workspace 1, active`.
+/// `window 3 "Music" (org.idealos.music) 0,30 1280×760, workspace 1, active;
+/// 412 nodes, buffer 8.0 MB, images 1.2 MB` (bytes left out where there are none,
+/// and all of it from a compositor that doesn't count: a window has a node at least).
 fn window_line(w: &InspectWindow) -> String {
     let owner = w.owner.as_deref().map(|o| format!(" ({o})")).unwrap_or_default();
     let active = if w.active { ", active" } else { "" };
-    format!("window {} {:?}{owner} {}, workspace {}{active}", w.window, w.title, rect(&w.rect), w.workspace)
+    let line = format!(
+        "window {} {:?}{owner} {}, workspace {}{active}",
+        w.window,
+        w.title,
+        rect(&w.rect),
+        w.workspace
+    );
+    let m = &w.memory;
+    if m.nodes == 0 {
+        return line;
+    }
+    let mut memory = format!("{} nodes", m.nodes);
+    for (name, n) in [("buffer", m.buffer), ("images", m.images), ("surfaces", m.surfaces)] {
+        if n > 0 {
+            memory.push_str(&format!(", {name} {}", bytes(n)));
+        }
+    }
+    format!("{line}; {memory}")
+}
+
+/// `0 B`, `512 B`, `1.5 KB`, `12 MB`: as the Monitor app shows bytes.
+fn bytes(n: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut v = n as f64;
+    let mut i = 0;
+    while v >= 1024.0 && i < UNITS.len() - 1 {
+        v /= 1024.0;
+        i += 1;
+    }
+    match i {
+        0 => format!("{n} B"),
+        _ if v < 10.0 => format!("{v:.1} {}", UNITS[i]),
+        _ => format!("{} {}", v.round(), UNITS[i]),
+    }
 }
 
 /// `X,Y W×H`, in whole pixels unless they aren't.
@@ -496,6 +531,29 @@ mod tests {
 
     fn args(s: &str) -> Vec<String> {
         s.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn a_window_line_says_what_the_window_takes() {
+        let mut w = InspectWindow {
+            window: 3,
+            owner: Some("org.idealos.music".into()),
+            title: "Music".into(),
+            rect: InspectRect { x: 0.0, y: 30.0, w: 1280.0, h: 760.0 },
+            workspace: 1,
+            active: true,
+            memory: protocol::scene::InspectMemory { nodes: 412, buffer: 8 << 20, images: 1536, surfaces: 0 },
+        };
+        assert_eq!(
+            window_line(&w),
+            "window 3 \"Music\" (org.idealos.music) 0,30 1280×760, workspace 1, active; 412 nodes, buffer 8.0 MB, images 1.5 KB"
+        );
+        w.memory = Default::default();
+        assert!(window_line(&w).ends_with("workspace 1, active"), "not counted: nothing said");
+        assert_eq!(
+            [bytes(0), bytes(1023), bytes(10 << 20), bytes(12_345_678)],
+            ["0 B", "1023 B", "10 MB", "12 MB"]
+        );
     }
 
     #[test]

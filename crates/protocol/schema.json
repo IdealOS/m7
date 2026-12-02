@@ -1731,6 +1731,42 @@
       ],
       "type": "object"
     },
+    "InspectMemory": {
+      "description": "What a window takes in the compositor, by the compositor's own count: its\nnodes, and the bytes of what it holds for the window. The GPU's driver may\nkeep more, and the app's own process is counted elsewhere (sysmond).",
+      "properties": {
+        "buffer": {
+          "description": "The window's buffer, when windows are drawn into buffers of their own:\nfour bytes a pixel, at the display's scale, rounded up to whole steps of\n128 pixels a side. 0 when they aren't, and until it's first drawn.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "images": {
+          "description": "The decoded pixels of the pictures it shows, four bytes a pixel. A\npicture in two windows counts in both; the GPU keeps a copy as big.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "nodes": {
+          "description": "Nodes in the window, its frame and title bar included.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "surfaces": {
+          "description": "Its surfaces' frame buffers (a web page's), shared with the service\nthat draws them.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "nodes",
+        "buffer",
+        "images",
+        "surfaces"
+      ],
+      "type": "object"
+    },
     "InspectNode": {
       "description": "One node of a window, as the inspector shows it.",
       "properties": {
@@ -2100,6 +2136,16 @@
         "active": {
           "description": "Whether it's the frontmost window.",
           "type": "boolean"
+        },
+        "memory": {
+          "$ref": "#/$defs/InspectMemory",
+          "default": {
+            "buffer": 0,
+            "images": 0,
+            "nodes": 0,
+            "surfaces": 0
+          },
+          "description": "What it takes in the compositor (see `InspectMemory`)."
         },
         "owner": {
           "description": "Who opened it: an app's id, or `conn:N` for a tool's connection (an app\nrun by hand in development). None for a service's window.",

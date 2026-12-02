@@ -713,6 +713,32 @@ export type InspectAtParams = { x: number; y: number };
  */
 export type InspectAtResult = { path: InspectNode[]; window?: InspectWindow | null };
 
+/**
+ * What a window takes in the compositor, by the compositor's own count: its
+ * nodes, and the bytes of what it holds for the window. The GPU's driver may
+ * keep more, and the app's own process is counted elsewhere (sysmond).
+ */
+export type InspectMemory = {
+  /** Nodes in the window, its frame and title bar included. */
+  nodes: number;
+  /**
+   * The window's buffer, when windows are drawn into buffers of their own:
+   * four bytes a pixel, at the display's scale, rounded up to whole steps of
+   * 128 pixels a side. 0 when they aren't, and until it's first drawn.
+   */
+  buffer: number;
+  /**
+   * The decoded pixels of the pictures it shows, four bytes a pixel. A
+   * picture in two windows counts in both; the GPU keeps a copy as big.
+   */
+  images: number;
+  /**
+   * Its surfaces' frame buffers (a web page's), shared with the service
+   * that draws them.
+   */
+  surfaces: number;
+};
+
 /** One node of a window, as the inspector shows it. */
 export type InspectNode = {
   /**
@@ -845,6 +871,8 @@ export type InspectWindow = {
   workspace: number;
   /** Whether it's the frontmost window. */
   active: boolean;
+  /** What it takes in the compositor (see `InspectMemory`). */
+  memory?: InspectMemory;
   /**
    * Who opened it: an app's id, or `conn:N` for a tool's connection (an app
    * run by hand in development). None for a service's window.

@@ -116,11 +116,21 @@ on the device or on the Mac:
 From a terminal (over ssh to a Pi, or `--socket target/hosted/bus.sock` for `make mac`):
 
 ```sh
-osctl inspect windows                 # the app windows, frontmost first
+osctl inspect windows                 # the app windows, frontmost first, with what each takes
 osctl inspect tree --app org.idealos.music   # a window's nodes, where each is, its layout props
 osctl inspect at 400 300              # the nodes under a point, outermost first
 osctl inspect overlay hover on flash on      # the overlay, as the keys do (overlay off: all off)
 ```
+
+Each window's line ends with what it takes in the compositor, by the
+compositor's own count: `412 nodes, buffer 8.0 MB, images 1.2 MB, surfaces 31 MB`.
+The buffer is the one the window is drawn into when windows are buffered (four
+bytes a pixel at the display's scale, rounded up to 128-pixel steps; none until
+it's first drawn, and none in `--screenshot` mode, which draws only at the end);
+images are the decoded pixels of the pictures it shows (a picture in two windows
+counts in both, and the GPU keeps a copy as big); surfaces are the frame buffers
+a service shares for a surface node (a web page). The GPU's driver may keep more,
+and the app's own process isn't counted here.
 
 Nodes from a TypeScript app carry the name of the app function that made them,
 which the SDK reads off the call stack: `const noteRow = (n) => hstack(...)` makes
@@ -195,7 +205,8 @@ one (or press **Pick** and click it on screen, which the app doesn't hear; Escap
 stops) to see its props in fields, and type to change them on screen a moment
 later. An `icon` or `name` field shows the icon it names. Changed props are
 marked, with the app's own value under them and a button to put it back; **Reset
-all** puts back the whole window. It holds the `inspect` capability, which the
+all** puts back the whole window. A line along the bottom shows what the chosen
+window takes in the compositor, as `osctl inspect windows` does. It holds the `inspect` capability, which the
 compositor's `inspect_*` methods need from an app (tools need nothing), so no
 other app can read what's in your windows.
 

@@ -159,6 +159,7 @@ impl App {
             // A window surface's buffers have no known age: redraw them whole.
             None,
         );
+        self.desktop.set_buffer_bytes(gpu.renderer.buffer_bytes_by_root());
         gpu.queue.submit(Some(encoder.finish()));
         gpu.window.pre_present_notify();
         gpu.queue.present(frame);

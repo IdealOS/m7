@@ -203,6 +203,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     stats
                 };
                 damage.drew(buffer);
+                desktop.set_buffer_bytes(target.buffer_bytes_by_root());
                 // Drawing, plus readback and copy on the copy path: a frame's cost.
                 let cost = started.elapsed();
                 timer.record(cost, stats.quads, stats.texts);

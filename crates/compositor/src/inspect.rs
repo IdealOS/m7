@@ -238,6 +238,8 @@ pub fn window_info(scene: &Scene, apps: &Apps, window: u64, active: Option<NodeI
         rect: inspect_rect(rect),
         workspace: p.get("workspace").and_then(Value::as_u64).unwrap_or(1) as u32,
         active: active == Some(frame),
+        // The desktop fills this in: what it holds for the window isn't in the scene.
+        memory: Default::default(),
     })
 }
 

@@ -447,6 +447,12 @@ impl Renderer {
         self.layers.as_ref().map_or(0, crate::buffered::LayerBuffers::bytes)
     }
 
+    /// [`Self::buffer_bytes`] by the root child each layer is drawn from (a
+    /// window's frame): empty when not buffered.
+    pub fn buffer_bytes_by_root(&self) -> HashMap<NodeId, u64> {
+        self.layers.as_ref().map_or_else(HashMap::new, crate::buffered::LayerBuffers::bytes_by_root)
+    }
+
     pub(crate) fn sampler_layout(&self) -> &wgpu::BindGroupLayout {
         &self.image_layout
     }
