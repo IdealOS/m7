@@ -122,9 +122,9 @@ impl Paragraphs {
         self.icon == icon && self.truncate == truncate
     }
 
-    /// Whether these were laid out for `font`, `width`, `align` and `highlight`.
-    /// Cached rows don't know the width they were wrapped at, so anything else
-    /// needs new ones.
+    /// Whether these can be used for `font`, `width`, `align` and `highlight`:
+    /// made for the same font, alignment and highlight, and either for `width` or
+    /// able to take it ([`Paragraphs::set_width`]). Anything else needs new ones.
     pub fn fits(
         &self,
         font: &Font,
@@ -133,9 +133,28 @@ impl Paragraphs {
         highlight: Option<&Highlight>,
     ) -> bool {
         self.font == *font
-            && self.width == width
             && self.align == align
             && self.highlight.as_ref() == highlight
+            && (self.width == width || (self.icon.is_none() && !self.truncate))
+    }
+
+    /// Wrap at `width` from now on. Each paragraph keeps its shaping (the costly
+    /// part: fonts, glyphs and their advances) and is only wrapped again, as it's
+    /// next laid out, so a window being resized doesn't reshape its text every
+    /// frame. A label with an icon or truncation is shaped for its width, so check
+    /// [`Paragraphs::fits`] first.
+    pub fn set_width(&mut self, width: Option<f32>) {
+        if self.width != width {
+            debug_assert!(self.icon.is_none() && !self.truncate, "a label is shaped for its width");
+            self.width = width;
+            self.buffer.set_size(width, None);
+            // set_size only marks the width as changed, and line_layout (which
+            // Paragraphs lays out with) returns a line's cached layout regardless:
+            // drop the layouts here, keeping the shaping.
+            for line in &mut self.buffer.lines {
+                line.reset_layout();
+            }
+        }
     }
 
     /// Take `text`, replacing only the paragraphs that differ: those between the
@@ -378,6 +397,51 @@ mod tests {
 
     fn texts(p: &Paragraphs) -> Vec<&str> {
         p.buffer.lines.iter().map(|l| l.text()).collect()
+    }
+
+    /// Each row of the paragraphs shown from the top, as (paragraph, text, width).
+    fn wrapped(p: &mut Paragraphs, fonts: &mut FontSystem) -> Vec<(usize, String, u32)> {
+        let last = p.len() - 1;
+        let (_, rows) = p.rows(fonts, 0, last);
+        rows.map(|r| {
+            (r.line_i, r.text[r.glyphs[0].start..r.glyphs.last().unwrap().end].to_owned(), r.line_w as u32)
+        })
+        .collect()
+    }
+
+    #[test]
+    fn a_new_width_wraps_again_as_if_shaped_for_it_keeping_the_shaping() {
+        let mut fonts = crate::fonts::ui_only();
+        let text = "the light over the harbour was thin and grey when she walked down to the boats\n\
+                    a gull cried somewhere beyond the breakwater and nobody answered";
+        let mut p = Paragraphs::new(&mut fonts, text, &font(), Some(400.0), None);
+        let wide = wrapped(&mut p, &mut fonts);
+        assert!(p.fits(&font(), Some(180.0), None, None), "a width alone needs no new paragraphs");
+        p.set_width(Some(180.0));
+        assert!(p.buffer.lines.iter().all(|l| l.shape_opt().is_some()), "the shaping is kept");
+        let narrow = wrapped(&mut p, &mut fonts);
+        let mut fresh = Paragraphs::new(&mut fonts, text, &font(), Some(180.0), None);
+        assert_eq!(narrow, wrapped(&mut fresh, &mut fonts));
+        assert!(
+            narrow.len() > wide.len(),
+            "narrower wraps onto more rows: {} vs {}",
+            narrow.len(),
+            wide.len()
+        );
+        assert!(p.top_of(&mut fonts, 1) > fresh.top_of(&mut fonts, 0), "heights follow the new width");
+        // And back.
+        p.set_width(Some(400.0));
+        assert_eq!(wrapped(&mut p, &mut fonts), wide);
+    }
+
+    #[test]
+    fn a_label_shaped_for_its_width_needs_new_paragraphs() {
+        let mut fonts = crate::fonts::ui_only();
+        let p = Paragraphs::label(&mut fonts, None, "A long title", &font(), Some(80.0), None, true);
+        assert!(p.fits(&font(), Some(80.0), None, None));
+        assert!(!p.fits(&font(), Some(60.0), None, None), "truncation depends on the width");
+        let p = Paragraphs::label(&mut fonts, Some('\u{e000}'), "Open", &font(), Some(80.0), None, false);
+        assert!(!p.fits(&font(), Some(60.0), None, None), "so does an icon's place");
     }
 
     #[test]
