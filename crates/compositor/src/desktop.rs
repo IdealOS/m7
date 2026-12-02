@@ -7288,7 +7288,8 @@ mod tests {
         d.set_buffer_bytes(HashMap::from([(frame, 4_194_304), (frame + 1000, 1)]));
         let hash = "ab".repeat(32);
         let image = crate::image::Image { width: 4, height: 2, rgba: vec![0; 32] };
-        d.images.insert(hash.clone(), Cached { image: Some(std::sync::Arc::new(image)), used: 0 });
+        d.images
+            .insert(hash.clone(), Cached { image: Some(std::sync::Arc::new(image)), shared: None, used: 0 });
         let ops = json!([
             {"op": "create", "id": 20, "type": "image", "props": {"blob": hash}},
             {"op": "create", "id": 21, "type": "image", "props": {"blob": hash}},

@@ -55,6 +55,16 @@ enum Buffers {
     Gpu(Vec<Arc<SharedBuffer>>),
 }
 
+impl Buffers {
+    /// How many there are, of either kind.
+    fn len(&self) -> usize {
+        match self {
+            Buffers::Memory(files) => files.len(),
+            Buffers::Gpu(shared) => shared.len(),
+        }
+    }
+}
+
 /// A dma-buf a service draws frames into, which the renderer samples in place.
 #[derive(Debug)]
 pub struct SharedBuffer {
@@ -325,6 +335,20 @@ mod tests {
         let Ok(Got::Shared { shared: b, .. }) = frame(&mut v, 0, 5) else { panic!() };
         assert_ne!(a.id, b.id);
         assert!(frame(&mut v, 2, 7).is_err(), "no such buffer");
+    }
+
+    #[test]
+    fn its_bytes_count_every_buffer_shared_memory_or_dma_buf() {
+        let mut v = View::new("web".into(), "p1".into(), None);
+        assert_eq!(v.bytes(), 0, "none yet");
+        let part = json!({"part": "buffers", "width": 2, "height": 2, "stride": 12, "count": 2});
+        assert!(matches!(v.take(part, vec![buffer(&[0; 24]), buffer(&[0; 24])]), Ok(Got::Buffers)));
+        assert_eq!(v.bytes(), 2 * 12 * 2, "two shared-memory buffers of 2 rows of 12 bytes");
+        let layout = json!({"fourcc": DRM_FORMAT_ABGR8888, "modifier": DRM_FORMAT_MOD_LINEAR});
+        let part =
+            json!({"part": "buffers", "width": 2, "height": 3, "stride": 8, "count": 3, "dmabuf": layout});
+        assert!(matches!(v.take(part, (0..3).map(|_| buffer(&[0; 24])).collect()), Ok(Got::Buffers)));
+        assert_eq!(v.bytes(), 3 * 8 * 3, "three dma-bufs of 3 rows of 8 bytes");
     }
 
     #[test]
