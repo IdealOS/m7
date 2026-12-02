@@ -18,6 +18,16 @@
 //! pixels make one of the screen's logical pixels (`scale`, 2 on a Retina
 //! display), for content that sizes itself in such units, as a page's CSS does.
 //!
+//! **Buffers on the GPU.** Where the compositor can sample a dma-buf in place, it
+//! says so when it attaches (`dmabuf`). A service that draws on the GPU may then
+//! send dma-bufs instead of shared memory ([`SurfacePart::Buffers`] with a
+//! [`DmabufLayout`]): it draws each frame straight into one and the compositor
+//! shows that buffer, with no copy either side. The frame is finished drawing
+//! before its part is sent, and the compositor holds a dma-buf for as long as it
+//! may still read it: it hands one back (`release`) once a newer frame has been
+//! drawn on screen, so a service wants three. Rows of a dma-buf's frame go bottom
+//! up, as OpenGL draws them.
+//!
 //! The service checks that the session is the app's: an app may only show its own,
 //! and only a system service may act for an app (`"as"`: the app's id, or
 //! `conn:N` for a tool's connection, as an app run with `app-host --bundle` is).
@@ -54,6 +64,9 @@ pub struct AttachParams {
     pub height: u32,
     #[serde(default = "one")]
     pub scale: f32,
+    /// The compositor can show dma-bufs ([`DmabufLayout`]) as well as shared memory.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dmabuf: bool,
 }
 
 fn one() -> f32 {
@@ -79,12 +92,40 @@ pub struct ReleaseParams {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "part", rename_all = "lowercase")]
 pub enum SurfacePart {
-    /// New buffers, replacing any before: `count` shared-memory descriptors come
-    /// with this part, each `stride * height` bytes of 8-bit RGBA, rows top first.
-    Buffers { width: u32, height: u32, stride: u32, count: u32 },
+    /// New buffers, replacing any before: `count` descriptors come with this part,
+    /// each `stride * height` bytes of 8-bit RGBA. Shared memory with rows top
+    /// first, or with `dmabuf`, dma-bufs laid out as it says, rows bottom first.
+    Buffers {
+        width: u32,
+        height: u32,
+        stride: u32,
+        count: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        dmabuf: Option<DmabufLayout>,
+    },
     /// Buffer `buffer` holds a new frame. `seq` counts frames.
     Frame { buffer: u32, seq: u64 },
 }
+
+/// How a surface's dma-bufs are laid out, as DRM describes buffers: one plane each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct DmabufLayout {
+    /// A DRM fourcc code: [`DRM_FORMAT_ABGR8888`] (bytes R, G, B, A) is the one
+    /// compositors take.
+    pub fourcc: u32,
+    /// A DRM format modifier: [`DRM_FORMAT_MOD_LINEAR`] (rows one after another) is
+    /// the one compositors take.
+    pub modifier: u64,
+    /// Where the pixels start in each buffer, in bytes.
+    #[serde(default)]
+    pub offset: u32,
+}
+
+/// `AB24`: 8-bit RGBA, bytes in that order (OpenGL's `GL_RGBA8`).
+pub const DRM_FORMAT_ABGR8888: u32 = u32::from_le_bytes(*b"AB24");
+/// Pixels in rows, one after another, with no tiling.
+pub const DRM_FORMAT_MOD_LINEAR: u64 = 0;
 
 /// Params of `input`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -150,7 +191,27 @@ mod tests {
             json!({"part": "buffers", "width": 4, "height": 2, "stride": 16, "count": 2}),
         )
         .unwrap();
-        assert_eq!(p, SurfacePart::Buffers { width: 4, height: 2, stride: 16, count: 2 });
+        assert_eq!(p, SurfacePart::Buffers { width: 4, height: 2, stride: 16, count: 2, dmabuf: None });
+        // Shared memory goes out as it always has: no `dmabuf` key.
+        assert_eq!(serde_json::to_value(&p).unwrap().get("dmabuf"), None);
+        let gpu = SurfacePart::Buffers {
+            width: 4,
+            height: 2,
+            stride: 64,
+            count: 3,
+            dmabuf: Some(DmabufLayout {
+                fourcc: DRM_FORMAT_ABGR8888,
+                modifier: DRM_FORMAT_MOD_LINEAR,
+                offset: 0,
+            }),
+        };
+        let wire = serde_json::to_value(&gpu).unwrap();
+        assert_eq!(wire["dmabuf"], json!({"fourcc": 0x3432_4241, "modifier": 0, "offset": 0}), "AB24");
+        assert_eq!(serde_json::from_value::<SurfacePart>(wire).unwrap(), gpu);
+        // A compositor that says nothing about dma-bufs doesn't take them.
+        let a: AttachParams = serde_json::from_value(json!({"id": "p1", "width": 4, "height": 2})).unwrap();
+        assert!(!a.dmabuf);
+        assert_eq!(serde_json::to_value(&a).unwrap().get("dmabuf"), None);
         let i: SurfaceInput = serde_json::from_value(
             json!({"kind": "key", "key": "Enter", "pressed": true, "mods": {"shift": true}}),
         )

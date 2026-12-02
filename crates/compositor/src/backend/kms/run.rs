@@ -124,6 +124,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
 
     let background = Rgba::parse(demo::BACKGROUND).expect("valid color");
     let mut desktop = Desktop::new(w as f32, h as f32);
+    // Surfaces drawn on the GPU (web pages) can then share their frames as dma-bufs.
+    desktop.set_dmabuf_import(target.dmabuf_import);
     desktop.scene.set_dark(opts.dark);
     opts.start_buffering(&mut desktop);
     desktop.scene.apply_all(demo::build(w as f32, h as f32, opts.windows));
@@ -231,6 +233,12 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // pointer is now (or there was nothing new to draw).
         if follow.frame() {
             put_cursor(&display, &desktop.seat, &mut cursor_at)?;
+        }
+        // Drawing waits for the GPU, so it reads no dma-buf a surface has replaced:
+        // those go back now, not after the next wake, so the service can draw on.
+        desktop.frames_done();
+        if let Some(b) = &bridge {
+            b.send(desktop.take_outs());
         }
 
         // Sleep until input, a page flip or the readout, unless there is more to draw.

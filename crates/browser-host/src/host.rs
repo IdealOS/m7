@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use dpi::PhysicalSize;
 use euclid::Scale;
@@ -21,7 +22,7 @@ use servo::{
 use url::Url;
 
 use crate::gl::GpuContext;
-use crate::surface::{Surface, checked};
+use crate::surface::{GPU_BUFFERS, Surface, checked};
 use crate::{Out, Waker, error};
 
 /// The size a page is laid out at before anything shows it.
@@ -73,6 +74,50 @@ struct Page {
     rc: Rc<GpuContext>,
     delegate: Rc<Delegate>,
     surface: Option<Surface>,
+    /// What its frames cost lately, for the log.
+    stats: FrameStats,
+}
+
+/// How often a page's frame costs are logged, while it draws.
+const STATS_EVERY: Duration = Duration::from_secs(5);
+
+/// A page's frames since its costs were last logged: drawing each (Servo's paint)
+/// and getting it out (reading it back and copying it into shared memory, or
+/// waiting for the GPU to finish drawing into a dma-buf).
+struct FrameStats {
+    since: Instant,
+    paint: Vec<Duration>,
+    out: Vec<Duration>,
+}
+
+impl FrameStats {
+    fn new() -> FrameStats {
+        FrameStats { since: Instant::now(), paint: Vec::new(), out: Vec::new() }
+    }
+
+    /// One line for the log, if it's time and there were frames; then start again.
+    fn report(&mut self, on_gpu: bool) -> Option<String> {
+        let elapsed = self.since.elapsed();
+        if elapsed < STATS_EVERY {
+            return None;
+        }
+        let line = (!self.paint.is_empty()).then(|| {
+            let median = |v: &mut Vec<Duration>| {
+                v.sort();
+                v[v.len() / 2].as_secs_f64() * 1000.0
+            };
+            format!(
+                "{} frames in {:.1} s: paint {:.1} ms, out {:.1} ms (medians; {})",
+                self.paint.len(),
+                elapsed.as_secs_f32(),
+                median(&mut self.paint),
+                median(&mut self.out),
+                if on_gpu { "drawn into dma-bufs" } else { "read back into shared memory" }
+            )
+        });
+        *self = FrameStats::new();
+        line
+    }
 }
 
 pub struct Host {
@@ -190,7 +235,15 @@ impl Host {
         log::info!("browser-host: page {id} opened for {caller}");
         self.pages.insert(
             id.clone(),
-            Page { owner: caller.to_owned(), open: req, view, rc, delegate, surface: None },
+            Page {
+                owner: caller.to_owned(),
+                open: req,
+                view,
+                rc,
+                delegate,
+                surface: None,
+                stats: FrameStats::new(),
+            },
         );
         self.send(req, PageEvent::Opened { id });
         Ok(())
@@ -201,7 +254,7 @@ impl Host {
         let (w, h, scale) = checked(p.width, p.height, p.scale).map_err(|e| error(code::BAD_REQUEST, e))?;
         let page = self.page(caller, &p.id)?;
         // A page is shown in one place: a new attachment ends the old.
-        let old = page.surface.replace(Surface::new(req)).map(|s| s.req);
+        let old = page.surface.replace(Surface::new(req, p.dmabuf)).map(|s| s.req);
         let sized = size(page, w, h, scale);
         if let Some(old) = old {
             self.respond(old, Ok(Value::Null));
@@ -270,6 +323,10 @@ impl Host {
             {
                 let _ = self.out.send(Out::Part { id: frame.0, data: frame.1, fds: Vec::new() });
             }
+            let on_gpu = page.surface.as_ref().is_some_and(|s| s.on_gpu);
+            if let Some(line) = page.stats.report(on_gpu) {
+                log::info!("browser-host: page {pid}: {line}");
+            }
         }
         for (id, data) in parts {
             let _ = self.out.send(Out::Part { id, data, fds: Vec::new() });
@@ -282,19 +339,30 @@ impl Host {
 }
 
 /// Lay `page` out at `w` by `h` pixels, `scale` of them to a CSS pixel, with new
-/// buffers: the part announcing them, and their descriptors.
+/// buffers: the part announcing them, and their descriptors. Dma-bufs Servo draws
+/// into, where the compositor takes them and the GPU can share them; otherwise
+/// shared memory, which frames are copied into.
 fn size(page: &mut Page, w: u32, h: u32, scale: f32) -> Result<(Value, Vec<std::os::fd::OwnedFd>), BusError> {
     let surface = page.surface.as_mut().expect("attached");
     let changed = (surface.width, surface.height, surface.scale) != (w, h, scale);
-    let sized =
-        surface.resize(w, h, scale).map_err(|e| error("unavailable", format!("no shared memory: {e}")))?;
     if changed {
         // The webview resizes its rendering context, and lays the page out again
         // only if that context's size changed: so not `page.rc.resize` first.
         page.view.resize(PhysicalSize::new(w, h));
         page.view.set_hidpi_scale_factor(Scale::new(scale));
     }
-    Ok(sized)
+    if surface.dmabuf {
+        match page.rc.share(GPU_BUFFERS) {
+            Ok(gpu) => return Ok(surface.resize_gpu(w, h, scale, gpu)),
+            Err(e) => {
+                log::warn!("browser-host: frames go through shared memory: {e}");
+                // Once is enough to know: this page's frames are copied from now on.
+                surface.dmabuf = false;
+                page.rc.unshare();
+            }
+        }
+    }
+    surface.resize(w, h, scale).map_err(|e| error("unavailable", format!("no shared memory: {e}")))
 }
 
 /// Draw `page`'s latest frame into a free buffer of its surface: the attachment
@@ -302,18 +370,37 @@ fn size(page: &mut Page, w: u32, h: u32, scale: f32) -> Result<(Value, Vec<std::
 fn paint(page: &mut Page) -> Option<(u64, Value)> {
     let surface = page.surface.as_mut()?;
     page.rc.make_current().ok()?;
+    if surface.on_gpu {
+        // Straight into a dma-buf the compositor will show as it is.
+        let buffer = surface.free_buffer()?;
+        page.rc.draw_into(Some(buffer));
+        let started = Instant::now();
+        page.view.paint();
+        let painted = Instant::now();
+        page.rc.finish();
+        page.rc.present();
+        page.stats.paint.push(painted - started);
+        page.stats.out.push(painted.elapsed());
+        return Some((surface.req, surface.drawn(buffer)));
+    }
+    page.rc.draw_into(None);
+    let started = Instant::now();
     page.view.paint();
+    let painted = Instant::now();
     let size = page.rc.size2d().to_i32();
     let image = page.rc.read_to_image(DeviceIntRect::from_size(size));
     page.rc.present();
     let image = image?;
-    match surface.put(image.width(), image.height(), image.as_raw()) {
+    let part = match surface.put(image.width(), image.height(), image.as_raw()) {
         Ok(part) => Some((surface.req, part?)),
         Err(e) => {
             log::warn!("browser-host: couldn't write a frame: {e}");
             None
         }
-    }
+    };
+    page.stats.paint.push(painted - started);
+    page.stats.out.push(painted.elapsed());
+    part
 }
 
 /// What a surface's input does to its page.

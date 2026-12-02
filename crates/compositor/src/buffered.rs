@@ -718,13 +718,14 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *text == b.text
         })
         && images.iter().zip(&screen.images).all(|(a, b)| {
-            let ImageItem { node, blob, pixels, rect, clip, radius } = a;
+            let ImageItem { node, blob, pixels, shared, rect, clip, radius } = a;
             near(*rect, b.rect, dx, dy)
                 && near(*clip, b.clip, dx, dy)
                 && *node == b.node
                 && *blob == b.blob
                 && *radius == b.radius
                 && pixels.is_some() == b.pixels.is_some()
+                && *shared == b.shared
         })
 }
 

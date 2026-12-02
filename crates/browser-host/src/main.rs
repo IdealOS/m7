@@ -17,6 +17,8 @@ mod gl;
 mod gl;
 mod host;
 mod readback;
+#[cfg(target_os = "linux")]
+mod share;
 mod shm;
 mod surface;
 

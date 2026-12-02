@@ -526,6 +526,7 @@ mod tests {
             std::sync::Arc::new(crate::image::Image { width: 1, height: 1, rgba: vec![0, 255, 0, 255] });
         let mut layer = crate::scene::Layer::default();
         layer.images.push(crate::scene::ImageItem {
+            shared: None,
             node: 1,
             blob: "ab".repeat(32),
             pixels: Some(pixels),

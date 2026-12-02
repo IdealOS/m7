@@ -175,6 +175,8 @@ pub const IMAGE_CACHE_BYTES: usize = 128 * 1024 * 1024;
 /// A decoded image, and when it was last wanted, for evicting.
 struct Cached {
     image: Option<std::sync::Arc<crate::image::Image>>,
+    /// A surface's frame in a dma-buf, in place of decoded pixels.
+    shared: Option<std::sync::Arc<surface::SharedBuffer>>,
     used: u64,
 }
 
@@ -453,6 +455,11 @@ pub struct Desktop {
     /// Screen pixels per logical pixel (2 on a Retina display), for surfaces'
     /// sizes: a page is drawn at the screen's own resolution.
     pixel_scale: f32,
+    /// The renderer can sample dma-bufs in place, so surfaces may send them.
+    dmabuf: bool,
+    /// Dma-buf frames a newer one replaced, as (node, buffer, seq): handed back to
+    /// their services by [`Desktop::frames_done`], once the GPU can't be reading them.
+    replaced: Vec<(NodeId, u32, u64)>,
     /// The layout inspector's overlay (see [`crate::inspect`]).
     pub inspector: crate::inspect::Inspector,
     /// The open `inspect_pick` request, waiting for the user to click a node.
@@ -533,6 +540,8 @@ impl Desktop {
             buffer_bytes: HashMap::new(),
             surface_press: None,
             pixel_scale: 1.0,
+            dmabuf: false,
+            replaced: Vec::new(),
             inspector: Default::default(),
             picking: None,
             swallow_release: false,
@@ -586,6 +595,26 @@ impl Desktop {
     }
 
     /// Whether windows are drawn into buffers of their own.
+    /// Whether the renderer can sample dma-bufs in place
+    /// ([`crate::headless::Offscreen::dmabuf_import`]): surfaces attached from now
+    /// on are offered them, so a service drawing on the GPU sends its frames
+    /// without a copy.
+    pub fn set_dmabuf_import(&mut self, on: bool) {
+        self.dmabuf = on;
+    }
+
+    /// Every frame drawn so far has finished on the GPU, so it reads no dma-buf a
+    /// surface has since replaced: hand those back to their services, to draw into
+    /// again. A backend calls this after each frame it waits for.
+    pub fn frames_done(&mut self) {
+        for (node, buffer, seq) in std::mem::take(&mut self.replaced) {
+            let Some(view) = self.surfaces.get(&node) else { continue };
+            let params = view.params(json!({"buffer": buffer, "seq": seq}));
+            let service = view.service.clone();
+            self.request(None, &service, protocol::surface::method::RELEASE, params);
+        }
+    }
+
     pub fn buffered_windows(&self) -> bool {
         self.buffered
     }
@@ -792,7 +821,9 @@ impl Desktop {
         self.relayout();
         let mut list = self.scene.draw_list();
         for item in list.layers.iter_mut().flat_map(|l| l.images.iter_mut()) {
-            item.pixels = self.images.get(&item.blob).and_then(|c| c.image.clone());
+            if let Some(c) = self.images.get(&item.blob) {
+                (item.pixels, item.shared) = (c.image.clone(), c.shared.clone());
+            }
         }
         if self.inspector.active() {
             self.inspector.note_frame(&list, Instant::now());
@@ -3810,7 +3841,11 @@ impl Desktop {
             }
             let first = view.asked.is_none();
             view.asked = Some(size);
-            let params = view.params(json!({"width": size.0, "height": size.1, "scale": self.pixel_scale}));
+            let mut params =
+                view.params(json!({"width": size.0, "height": size.1, "scale": self.pixel_scale}));
+            if self.dmabuf {
+                params["dmabuf"] = json!(true);
+            }
             let service = view.service.clone();
             if first {
                 self.outbox.push(Out::AttachSurface { node, service, params });
@@ -3837,7 +3872,26 @@ impl Desktop {
                     self.images.remove(&old);
                 }
                 self.uses += 1;
-                self.images.insert(key.clone(), Cached { image: Some(image), used: self.uses });
+                self.images.insert(key.clone(), Cached { image: Some(image), shared: None, used: self.uses });
+                if self.scene.node(node).is_some() {
+                    self.set(node, json!({"_frame": key, "_iw": w, "_ih": h}));
+                }
+            }
+            Ok(surface::Got::Shared { shared, buffer, seq }) => {
+                let (w, h) = (shared.width, shared.height);
+                let key = format!("surface:{node}:{seq}");
+                let old = view.key.replace(key.clone());
+                // Shown in place: the one shown before goes back once this frame
+                // has been drawn and the GPU is done with it.
+                if let Some((b, s)) = view.shown.replace((buffer, seq)) {
+                    self.replaced.push((node, b, s));
+                }
+                if let Some(old) = old {
+                    self.images.remove(&old);
+                }
+                self.uses += 1;
+                self.images
+                    .insert(key.clone(), Cached { image: None, shared: Some(shared), used: self.uses });
                 if self.scene.node(node).is_some() {
                     self.set(node, json!({"_frame": key, "_iw": w, "_ih": h}));
                 }
@@ -4144,7 +4198,7 @@ impl Desktop {
         };
         let (w, h) = (img.width, img.height);
         self.uses += 1;
-        self.images.insert(hash.clone(), Cached { image: Some(img), used: self.uses });
+        self.images.insert(hash.clone(), Cached { image: Some(img), shared: None, used: self.uses });
         self.blob_ok.insert((app.clone(), hash.clone()));
         let nodes: Vec<NodeId> = self
             .scene
@@ -4169,6 +4223,8 @@ impl Desktop {
             .ids()
             .filter(|&id| self.kind(id) == Some(NodeKind::Image))
             .filter_map(|id| self.prop(id, "blob").and_then(Value::as_str).map(str::to_owned))
+            // Surfaces' frames, shown though no image node names them.
+            .chain(self.surfaces.values().filter_map(|v| v.key.clone()))
             .collect();
         let size = |c: &Cached| c.image.as_ref().map_or(0, |i| i.rgba.len());
         let mut idle: Vec<(u64, String, usize)> = self
@@ -7936,6 +7992,70 @@ mod surface_tests {
         std::fs::remove_file(&path).unwrap();
         f.write_all(bytes).unwrap();
         f.into()
+    }
+
+    #[test]
+    fn a_surface_shows_dma_bufs_in_place_and_hands_each_back_once_the_gpu_is_done() {
+        let mut d = desk();
+        d.set_dmabuf_import(true);
+        let out = call(&mut d, 1, "open_window", json!({"title": "Web", "width": 600, "height": 400}), true);
+        let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+        let window = data["window"].as_u64().unwrap();
+        let ops = json!([
+            {"op": "create", "id": 3, "type": "vstack", "props": {"grow": 1}},
+            {"op": "create", "id": 2, "type": "surface", "props": {"service": "web", "id": "p1", "grow": 1}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0}
+        ]);
+        let out = call(&mut d, 2, "commit", json!({"window": window, "ops": ops}), false);
+        let (node, params) = out
+            .iter()
+            .find_map(|o| match o {
+                Out::AttachSurface { node, params, .. } => Some((*node, params.clone())),
+                _ => None,
+            })
+            .expect("attaches");
+        assert_eq!(params["dmabuf"], true, "offered dma-bufs: {params}");
+
+        // Three dma-bufs (plain files stand in), then frames drawn into them.
+        let layout = json!({"fourcc": protocol::surface::DRM_FORMAT_ABGR8888, "modifier": 0});
+        let part =
+            json!({"part": "buffers", "width": 2, "height": 1, "stride": 8, "count": 3, "dmabuf": layout});
+        d.call(Call::SurfacePart {
+            node,
+            part,
+            fds: vec![buffer(&[0; 8]), buffer(&[0; 8]), buffer(&[0; 8])],
+        });
+        let frame = |d: &mut Desktop, b: u32, seq: u64| {
+            let part = json!({"part": "frame", "buffer": b, "seq": seq});
+            to_web(&d.call(Call::SurfacePart { node, part, fds: vec![] }), "release")
+        };
+        let released = |d: &mut Desktop| {
+            d.frames_done();
+            to_web(&d.drain(), "release")
+                .into_iter()
+                .map(|p| (p["buffer"].clone(), p["seq"].clone()))
+                .collect::<Vec<_>>()
+        };
+        // Shown in place: nothing copied, so nothing handed back yet.
+        assert!(frame(&mut d, 0, 1).is_empty());
+        let list = d.draw_list();
+        let shown: Vec<_> = list.layers.iter().flat_map(|l| &l.images).filter(|i| i.node == node).collect();
+        assert_eq!(shown.len(), 1);
+        assert!(shown[0].pixels.is_none());
+        let first = shown[0].shared.clone().expect("the dma-buf itself");
+        assert!(released(&mut d).is_empty(), "the frame on screen is kept");
+        // A newer frame: the old buffer goes back only once that one's been drawn.
+        assert!(frame(&mut d, 1, 2).is_empty(), "not while the GPU may still read it");
+        let list = d.draw_list();
+        let item = list.layers.iter().flat_map(|l| &l.images).find(|i| i.node == node).unwrap();
+        assert_ne!(item.shared.as_ref().unwrap().id, first.id);
+        assert_eq!(released(&mut d), [(json!(0), json!(1))]);
+        // Frames replaced before they were drawn go back too, all at once.
+        assert!(frame(&mut d, 2, 3).is_empty());
+        assert!(frame(&mut d, 0, 4).is_empty());
+        assert_eq!(released(&mut d), [(json!(1), json!(2)), (json!(2), json!(3))]);
+        assert_eq!(d.images.keys().filter(|k| k.starts_with("surface:")).count(), 1);
     }
 
     #[test]

@@ -109,6 +109,19 @@ impl GpuContext {
         })
     }
 
+    /// Shared framebuffers are Linux's (dma-bufs): on the Mac, frames are always
+    /// read back into shared memory.
+    pub fn share(&self, _count: usize) -> Result<crate::surface::GpuBuffers, String> {
+        Err("frames are shared as dma-bufs on Linux only".into())
+    }
+
+    pub fn unshare(&self) {}
+
+    /// Always the context's own framebuffer here (see [`GpuContext::share`]).
+    pub fn draw_into(&self, _buffer: Option<usize>) {}
+
+    pub fn finish(&self) {}
+
     /// The framebuffer Servo draws into: the bound surface's.
     fn framebuffer(&self) -> u32 {
         let device = self.device.borrow();

@@ -178,6 +178,7 @@ fn same_image(a: &ImageItem, b: &ImageItem) -> bool {
         && a.clip == b.clip
         && a.radius == b.radius
         && a.pixels.is_some() == b.pixels.is_some()
+        && a.shared == b.shared
 }
 
 fn grow(acc: &mut Option<Rect>, r: Rect) {

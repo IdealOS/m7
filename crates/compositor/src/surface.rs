@@ -5,15 +5,23 @@
 //! as the app ([`protocol::surface`]): the service sends shared-memory buffers,
 //! then a part for each frame it draws into one. Each frame is copied out here
 //! into an [`Image`], drawn like an image node's, and the buffer is handed back.
+//!
+//! Where the GPU can sample dma-bufs in place, the service may send those instead
+//! ([`SharedBuffer`]): nothing is copied, the renderer shows the buffer itself, and
+//! the desktop hands a buffer back only once a newer frame has been drawn.
 //! The node's size, in screen pixels, is sent as the surface's size, and the
 //! pointer and keys go to the service in those pixels.
 
 use std::fs::File;
+use std::io::{Seek, SeekFrom};
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::FileExt;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
-use protocol::surface::{MAX_BUFFERS, MAX_SIDE, SurfacePart};
+use protocol::surface::{
+    DRM_FORMAT_ABGR8888, DRM_FORMAT_MOD_LINEAR, DmabufLayout, MAX_BUFFERS, MAX_SIDE, SurfacePart,
+};
 use serde_json::{Value, json};
 
 use crate::image::Image;
@@ -27,7 +35,7 @@ pub struct View {
     /// Who it's shown for, which the compositor acts as: an app's id, or `conn:N`
     /// for an app run as a tool in development (see `Apps::owner_of`).
     pub app: Option<String>,
-    buffers: Vec<File>,
+    buffers: Buffers,
     width: u32,
     height: u32,
     stride: u32,
@@ -36,7 +44,39 @@ pub struct View {
     /// The image-cache key of the frame shown now (a new key per frame, so the
     /// renderer and damage tracking see each frame as new pixels).
     pub key: Option<String>,
+    /// The dma-buf frame shown now, as (buffer, seq): held until a newer one has
+    /// been drawn.
+    pub shown: Option<(u32, u64)>,
 }
+
+#[derive(Debug)]
+enum Buffers {
+    Memory(Vec<File>),
+    Gpu(Vec<Arc<SharedBuffer>>),
+}
+
+/// A dma-buf a service draws frames into, which the renderer samples in place.
+#[derive(Debug)]
+pub struct SharedBuffer {
+    /// Different for every buffer this compositor has been given, so the renderer
+    /// can keep each one imported, and tell when it's gone.
+    pub id: u64,
+    pub fd: OwnedFd,
+    pub width: u32,
+    pub height: u32,
+    pub stride: u32,
+    pub offset: u32,
+    pub modifier: u64,
+}
+
+/// Buffers compare by which buffer, not by what's in them.
+impl PartialEq for SharedBuffer {
+    fn eq(&self, other: &SharedBuffer) -> bool {
+        self.id == other.id
+    }
+}
+
+static NEXT_BUFFER: AtomicU64 = AtomicU64::new(1);
 
 /// What a part from the service amounts to.
 #[derive(Debug)]
@@ -45,6 +85,9 @@ pub enum Got {
     Buffers,
     /// A frame, copied out: show it, then hand buffer `buffer` back.
     Frame { image: Arc<Image>, buffer: u32, seq: u64 },
+    /// A frame in dma-buf `shared`, number `buffer` of the surface's: show it, and
+    /// hand it back once a newer frame has been drawn.
+    Shared { shared: Arc<SharedBuffer>, buffer: u32, seq: u64 },
 }
 
 impl View {
@@ -58,12 +101,13 @@ impl View {
             service,
             session,
             app,
-            buffers: Vec::new(),
+            buffers: Buffers::Memory(Vec::new()),
             width: 0,
             height: 0,
             stride: 0,
             asked: None,
             key: None,
+            shown: None,
         }
     }
 
@@ -79,7 +123,7 @@ impl View {
     /// Take a part of the attachment, and the descriptors that came with it.
     pub fn take(&mut self, part: Value, fds: Vec<OwnedFd>) -> Result<Got, String> {
         match serde_json::from_value::<SurfacePart>(part).map_err(|e| format!("a surface part: {e}"))? {
-            SurfacePart::Buffers { width, height, stride, count } => {
+            SurfacePart::Buffers { width, height, stride, count, dmabuf } => {
                 if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
                     return Err(format!("a {width}x{height} surface"));
                 }
@@ -90,23 +134,36 @@ impl View {
                     return Err(format!("{} descriptors for {count} buffers", fds.len()));
                 }
                 let need = u64::from(stride) * u64::from(height);
-                let mut buffers = Vec::with_capacity(fds.len());
-                for fd in fds {
-                    let file = File::from(fd);
-                    // A buffer shorter than it says would make every read fail.
-                    let len = file.metadata().map_err(|e| e.to_string())?.len();
-                    if len < need {
-                        return Err(format!("a {len}-byte buffer for {need} bytes"));
+                let buffers = match dmabuf {
+                    None => {
+                        let mut buffers = Vec::with_capacity(fds.len());
+                        for fd in fds {
+                            let file = File::from(fd);
+                            // A buffer shorter than it says would make every read fail.
+                            let len = file.metadata().map_err(|e| e.to_string())?.len();
+                            if len < need {
+                                return Err(format!("a {len}-byte buffer for {need} bytes"));
+                            }
+                            buffers.push(file);
+                        }
+                        Buffers::Memory(buffers)
                     }
-                    buffers.push(file);
-                }
+                    Some(layout) => Buffers::Gpu(shared(fds, layout, width, height, stride, need)?),
+                };
                 (self.buffers, self.width, self.height, self.stride) = (buffers, width, height, stride);
+                self.shown = None;
                 Ok(Got::Buffers)
             }
-            SurfacePart::Frame { buffer, seq } => {
-                let file = self.buffers.get(buffer as usize).ok_or(format!("a frame in buffer {buffer}"))?;
-                Ok(Got::Frame { image: Arc::new(self.read(file)?), buffer, seq })
-            }
+            SurfacePart::Frame { buffer, seq } => match &self.buffers {
+                Buffers::Memory(files) => {
+                    let file = files.get(buffer as usize).ok_or(format!("a frame in buffer {buffer}"))?;
+                    Ok(Got::Frame { image: Arc::new(self.read(file)?), buffer, seq })
+                }
+                Buffers::Gpu(shared) => {
+                    let shared = shared.get(buffer as usize).ok_or(format!("a frame in buffer {buffer}"))?;
+                    Ok(Got::Shared { shared: shared.clone(), buffer, seq })
+                }
+            },
         }
     }
 
@@ -123,6 +180,43 @@ impl View {
         }
         Ok(Image { width: self.width, height: self.height, rgba })
     }
+}
+
+/// Dma-bufs `fds`, said to be laid out as `layout`, checked: a format and layout
+/// the renderer can sample, and each big enough for `need` bytes from its offset
+/// (a dma-buf's size is where seeking to its end lands).
+fn shared(
+    fds: Vec<OwnedFd>,
+    layout: DmabufLayout,
+    width: u32,
+    height: u32,
+    stride: u32,
+    need: u64,
+) -> Result<Vec<Arc<SharedBuffer>>, String> {
+    if layout.fourcc != DRM_FORMAT_ABGR8888 {
+        return Err(format!("dma-bufs in format {:#010x}", layout.fourcc));
+    }
+    if layout.modifier != DRM_FORMAT_MOD_LINEAR {
+        return Err(format!("dma-bufs with modifier {:#x}", layout.modifier));
+    }
+    let mut buffers = Vec::with_capacity(fds.len());
+    for fd in fds {
+        let mut file = File::from(fd);
+        let len = file.seek(SeekFrom::End(0)).map_err(|e| format!("a dma-buf's size: {e}"))?;
+        if len < u64::from(layout.offset) + need {
+            return Err(format!("a {len}-byte dma-buf for {need} bytes at {}", layout.offset));
+        }
+        buffers.push(Arc::new(SharedBuffer {
+            id: NEXT_BUFFER.fetch_add(1, Ordering::Relaxed),
+            fd: file.into(),
+            width,
+            height,
+            stride,
+            offset: layout.offset,
+            modifier: layout.modifier,
+        }));
+    }
+    Ok(buffers)
 }
 
 /// A node `w` by `h` (logical pixels) on a screen of `scale` pixels per logical
@@ -210,6 +304,45 @@ mod tests {
         assert!(v.take(json!({"part": "frame", "buffer": 0, "seq": 1}), vec![]).is_err(), "no buffers yet");
         assert!(matches!(v.take(part(1, 1, 4, 1), vec![buffer(&[1, 2, 3, 4])]), Ok(Got::Buffers)));
         assert!(v.take(json!({"part": "frame", "buffer": 1, "seq": 1}), vec![]).is_err(), "no such buffer");
+    }
+
+    #[test]
+    fn dma_bufs_are_shown_in_place_not_copied() {
+        let mut v = View::new("web".into(), "p1".into(), None);
+        let layout = json!({"fourcc": DRM_FORMAT_ABGR8888, "modifier": DRM_FORMAT_MOD_LINEAR});
+        let part =
+            json!({"part": "buffers", "width": 2, "height": 2, "stride": 8, "count": 2, "dmabuf": layout});
+        // Plain files stand in for dma-bufs: both have a size to seek to.
+        assert!(matches!(v.take(part, vec![buffer(&[0; 16]), buffer(&[0; 16])]), Ok(Got::Buffers)));
+        let frame = |v: &mut View, b: u32, seq: u64| {
+            v.take(json!({"part": "frame", "buffer": b, "seq": seq}), vec![])
+        };
+        let Ok(Got::Shared { shared: a, buffer: 1, seq: 4 }) = frame(&mut v, 1, 4) else { panic!() };
+        assert_eq!((a.width, a.height, a.stride, a.offset), (2, 2, 8, 0));
+        // The same buffer again is the same buffer; the other is another.
+        let Ok(Got::Shared { shared: again, .. }) = frame(&mut v, 1, 6) else { panic!() };
+        assert!(Arc::ptr_eq(&a, &again));
+        let Ok(Got::Shared { shared: b, .. }) = frame(&mut v, 0, 5) else { panic!() };
+        assert_ne!(a.id, b.id);
+        assert!(frame(&mut v, 2, 7).is_err(), "no such buffer");
+    }
+
+    #[test]
+    fn dma_bufs_the_renderer_cant_sample_or_too_short_are_refused() {
+        let mut v = View::new("web".into(), "p1".into(), None);
+        let part = |fourcc: u32, modifier: u64, offset: u32| {
+            json!({"part": "buffers", "width": 2, "height": 2, "stride": 8, "count": 1,
+                   "dmabuf": {"fourcc": fourcc, "modifier": modifier, "offset": offset}})
+        };
+        let xr24 = u32::from_le_bytes(*b"XR24");
+        assert!(v.take(part(xr24, 0, 0), vec![buffer(&[0; 16])]).is_err(), "another format");
+        assert!(v.take(part(DRM_FORMAT_ABGR8888, 7, 0), vec![buffer(&[0; 16])]).is_err(), "tiled");
+        assert!(v.take(part(DRM_FORMAT_ABGR8888, 0, 0), vec![buffer(&[0; 15])]).is_err(), "too short");
+        assert!(
+            v.take(part(DRM_FORMAT_ABGR8888, 0, 4), vec![buffer(&[0; 16])]).is_err(),
+            "short past its offset"
+        );
+        assert!(matches!(v.take(part(DRM_FORMAT_ABGR8888, 0, 4), vec![buffer(&[0; 20])]), Ok(Got::Buffers)));
     }
 
     #[test]
