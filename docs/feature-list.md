@@ -215,3 +215,10 @@ Each of these should be prototyped before the plan relies on it.
 - [ ] Which network daemon: NetworkManager or iwd plus systemd-networkd?
 
   **Recommendation: NetworkManager.** One D-Bus API covers Wi-Fi, Ethernet, VPN and hotspot. A small `netd` service wraps it (with the `zbus` crate) and exposes a bus API to Settings. iwd plus networkd is lighter but splits the work across two APIs.
+
+## Backlog
+
+Wanted, not scheduled. Each needs its own go-ahead.
+
+- **GPU memory tracking.** How GPU memory gets used up, per process and over time. sysmond reads each process's DRM `fdinfo` (`drm-total-memory`, `drm-shared-memory`, `drm-resident-memory`), counting each client once and shared buffers once in the device total. The compositor reports its own share: window buffers, images, the glyph atlas, imported surfaces and scanout buffers. A line in the session log every minute, and a GPU memory column and chart in Activity Monitor, so slow growth shows after hours of use. CMA is shown too, noting that the kernel lends free CMA to the page cache, so its "free" figure looks low when nothing is wrong.
+- **Database monitor.** A GUI for what dbd is doing: the request it's running and who asked, how long it has run and what's waiting behind it; slow queries with their filter, rows and query plan (a full table scan stands out), and requests whose caller gave up; documents and bytes per type, the WAL, snapshots, blobs and indexes; dbd's disk reads and writes beside the page cache's size; and background work (snapshots, statistics, index builds) with progress. It needs a read-only stats method on dbd. A slow mail query once held every write on the Pi for over an hour, and this would have shown it at once.
