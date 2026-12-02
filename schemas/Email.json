@@ -170,6 +170,8 @@
     "messageId",
     "gmailId",
     "read",
-    "from.address"
+    "from.address",
+    "pending",
+    "outbox"
   ]
 }

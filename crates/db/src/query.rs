@@ -371,9 +371,17 @@ impl Compiler {
 
     /// `value_sql = v`, also checking `type_sql` so numbers, strings and booleans
     /// never compare equal to each other. NULL when the value is missing.
+    ///
+    /// The value is always compared bare (`json_extract(..) = ?`), booleans too (as
+    /// SQLite's 1 or 0), since that's the form an expression index matches; the
+    /// type check then only sees the rows the index found. Checking a boolean's
+    /// type alone read every document of the type.
     fn typed_match(&mut self, value_sql: &str, type_sql: &str, v: &Value) -> String {
         match v {
-            Value::Bool(b) => format!("{type_sql} = '{}'", if *b { "true" } else { "false" }),
+            Value::Bool(b) => {
+                let p = self.bind(sql_value(v));
+                format!("({value_sql} = {p} AND {type_sql} = '{}')", if *b { "true" } else { "false" })
+            }
             Value::Null => format!("{type_sql} = 'null'"),
             Value::Number(_) => {
                 let p = self.bind(sql_value(v));
