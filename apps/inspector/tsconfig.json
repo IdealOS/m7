@@ -5,7 +5,8 @@
       "@idealos/sdk": [
         "../../sdk/src/index.ts"
       ]
-    }
+    },
+    "resolveJsonModule": true
   },
   "include": [
     "src",

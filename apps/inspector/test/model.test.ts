@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { InspectNode, InspectWindow } from "@idealos/sdk";
-import { describe, editable, find, formatValue, others, parseValue, pickWindow, rows, windowName } from "../src/model.ts";
+import { describe, editable, find, formatValue, matchIcons, others, parseValue, pickWindow, rows, windowName } from "../src/model.ts";
 
 const style = { color: "#000000ff", font_family: ["Inter"], font_size: 14, font_weight: 400 };
 const rect = { x: 0, y: 0, w: 10, h: 10 };
@@ -106,4 +106,12 @@ test("windows: the Inspector's own left out, and the chosen one kept while it's 
   assert.equal(pickWindow(shown, 9), 1, "gone: the frontmost");
   assert.equal(pickWindow(shown, undefined), 1);
   assert.equal(pickWindow([], 1), undefined);
+});
+
+test("icon search: the name itself, then names starting with it, then a later word, then anywhere", () => {
+  const names = ["arrow-down", "arrow-up", "cloud-upload", "cup-soda", "pop-up", "up", "upload"];
+  assert.deepEqual(matchIcons(names, "up"), ["up", "upload", "arrow-up", "cloud-upload", "pop-up", "cup-soda"]);
+  assert.deepEqual(matchIcons(names, "  Arrow UP "), ["arrow-up"], "spaces stand for hyphens, any case");
+  assert.deepEqual(matchIcons(names, ""), names, "nothing typed: all of them, in order");
+  assert.deepEqual(matchIcons(names, "zebra"), []);
 });
