@@ -161,3 +161,19 @@ export function others(windows: InspectWindow[], own: number | undefined): Inspe
 export function pickWindow(windows: InspectWindow[], current: number | undefined): number | undefined {
   return windows.some((w) => w.window === current) ? current : windows[0]?.window;
 }
+
+/**
+ * The icon names (Lucide's, kebab-case) that `query` finds, best first: the name
+ * itself, then names starting with it, then names with a later word starting
+ * with it (`up` finds `arrow-up`), then names with it anywhere; in `names`'
+ * order within each. Spaces in the query stand for hyphens, so `arrow up`
+ * finds `arrow-up`. An empty query finds them all.
+ */
+export function matchIcons(names: readonly string[], query: string): string[] {
+  const q = query.trim().toLowerCase().replace(/\s+/g, "-");
+  if (q === "") return [...names];
+  const rank = (n: string) => (n === q ? 0 : n.startsWith(q) ? 1 : n.includes(`-${q}`) ? 2 : n.includes(q) ? 3 : 4);
+  const ranked = names.map((n) => ({ n, r: rank(n) })).filter((x) => x.r < 4);
+  // sort is stable, so names keep their order within a rank.
+  return ranked.sort((a, b) => a.r - b.r).map((x) => x.n);
+}
