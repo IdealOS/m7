@@ -1,6 +1,7 @@
 // The chosen node's props, each in a field: typing changes the node on screen a
 // moment later (the app isn't touched), an icon prop shows the icon it names,
-// and a changed prop has a button to put back the app's own value, shown under it.
+// with a button to choose one from all of them, and a changed prop has a button
+// to put back the app's own value, shown under it.
 
 import { button, each, hstack, icon, label, scroll, textField, vstack, type UiNode } from "@idealos/sdk";
 import { describe, editable, formatValue } from "./model.ts";
@@ -10,7 +11,8 @@ import type { Store } from "./store.ts";
 const SEND_AFTER = 300;
 const NAME_WIDTH = 96;
 
-export function propsPane(s: Store): UiNode {
+/** `browseIcons(key)` opens the icon picker for prop `key` of the chosen node. */
+export function propsPane(s: Store, browseIcons: (key: string) => void): UiNode {
   const node = s.node;
   return scroll(
     { grow: 1, padding: 16, gap: 10 },
@@ -46,14 +48,15 @@ export function propsPane(s: Store): UiNode {
         return n ? editable(n).map((k) => `${n.id}:${k}`) : [];
       },
       (k) => k,
-      (k) => propRow(s, k().slice(k().indexOf(":") + 1)),
+      (k) => propRow(s, k().slice(k().indexOf(":") + 1), browseIcons),
       { gap: 8 },
     ),
   );
 }
 
 /** Prop `key` of the chosen node: its name, its field, and a reset if it's changed. */
-function propRow(s: Store, key: string): UiNode {
+function propRow(s: Store, key: string, browseIcons: (key: string) => void): UiNode {
+  const isIcon = key === "icon" || key === "name";
   const value = () => s.node()?.props[key];
   const overridden = () => s.node()?.overridden ?? {};
   const changed = () => key in overridden();
@@ -71,7 +74,7 @@ function propRow(s: Store, key: string): UiNode {
       icon({
         name: () => (typeof value() === "string" ? (value() as string) : ""),
         size: 16,
-        hidden: () => (key !== "icon" && key !== "name") || typeof value() !== "string" || value() === "",
+        hidden: () => !isIcon || typeof value() !== "string" || value() === "",
       }),
       textField({
         value: () => formatValue(value()),
@@ -83,6 +86,7 @@ function propRow(s: Store, key: string): UiNode {
         },
         onSubmit: send,
       }),
+      button({ icon: "search", hidden: !isIcon, onClick: () => browseIcons(key) }),
       button({
         icon: "rotate-ccw",
         hidden: () => !changed(),

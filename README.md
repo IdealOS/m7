@@ -203,7 +203,12 @@ The **Inspector** app (`apps/inspector`) does the same in a window: choose a
 window, and its nodes are listed as a tree, followed as the app changes; choose
 one (or press **Pick** and click it on screen, which the app doesn't hear; Escape
 stops) to see its props in fields, and type to change them on screen a moment
-later. An `icon` or `name` field shows the icon it names. Changed props are
+later. An `icon` or `name` field shows the icon it names, and its search button
+opens a picker of every icon the compositor has (the names in
+`crates/compositor/fonts/lucide-codepoints.json`, built into the Inspector),
+narrowed as you type: selecting one, by click or arrow key, puts it on the app
+straight away, **Done** (or Enter, or a double-click) keeps it, and **Cancel**
+(or Escape) puts back what was there. Changed props are
 marked, with the app's own value under them and a button to put it back; **Reset
 all** puts back the whole window. A line along the bottom shows what the chosen
 window takes in the compositor, as `osctl inspect windows` does. It holds the `inspect` capability, which the
