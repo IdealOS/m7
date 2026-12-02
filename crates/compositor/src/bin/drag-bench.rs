@@ -16,6 +16,12 @@
 //! windows' opaque parts without blending and `--direct-resize` draws the window
 //! being resized straight onto the screen, as their settings do.
 //!
+//! To compare: `--no-occlusion` draws every quad whole, the backdrop too, rather than
+//! only what opaque quads in front leave showing (see `compositor::occlusion`), and
+//! `--no-plain` draws single-colour quads with the gradient pipeline. The `shade`
+//! column is how many times the quad and backdrop shaders ran per pixel redrawn
+//! (buffered, the pixels drawn into window buffers, per pixel of the screen redrawn).
+//!
 //! `--desktop real` is a desktop like the Pi's, not a stack of demo windows: three
 //! app windows, large and barely overlapping, laid out as on its 3440x1440 monitor
 //! (scaled to `--size`), the dragged one a style editor with a long CSS sheet,
@@ -47,6 +53,10 @@ struct Args {
     opaque: bool,
     direct_resize: bool,
     real: bool,
+    /// Draw every quad whole, not just what opaque quads leave showing.
+    no_occlusion: bool,
+    /// Draw single-colour quads with the gradient pipeline.
+    no_plain: bool,
     /// Save the desktop as it starts, to see what's dragged on.
     shot: Option<String>,
 }
@@ -54,7 +64,7 @@ struct Args {
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--shot FILE.png]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--shot FILE.png]"
     );
     std::process::exit(2)
 }
@@ -70,6 +80,8 @@ fn args() -> Args {
         opaque: false,
         direct_resize: false,
         real: false,
+        no_occlusion: false,
+        no_plain: false,
         shot: None,
     };
     let mut windows = None;
@@ -89,6 +101,8 @@ fn args() -> Args {
             "--buffered" => a.buffered = true,
             "--opaque" => a.opaque = true,
             "--direct-resize" => a.direct_resize = true,
+            "--no-occlusion" => a.no_occlusion = true,
+            "--no-plain" => a.no_plain = true,
             "--shot" => a.shot = Some(value()),
             "--desktop" => {
                 a.real = match value().as_str() {
@@ -286,6 +300,8 @@ struct Frame {
     gpu: f64,
     /// The fraction of the screen redrawn: 1 for a full redraw.
     area: f64,
+    /// Pixels the quad and backdrop shaders ran on, per pixel redrawn.
+    shade: f64,
     skipped: bool,
 }
 
@@ -355,7 +371,8 @@ impl<'a> Run<'a> {
         });
         if let Some(gpu) = self.gpu.as_mut() {
             gpu.set_buffering(self.d.buffering());
-            gpu.draw(&list, 1.0, Rgba::BLACK, region.as_deref()).expect("draws");
+            let stats = gpu.draw(&list, 1.0, Rgba::BLACK, region.as_deref()).expect("draws");
+            f.shade = stats.shaded as f64 / (f.area * screen_area).max(1.0);
             f.encode = ms(gpu.timing.encode);
             f.gpu = ms(gpu.timing.gpu);
         }
@@ -376,8 +393,9 @@ fn report(name: &str, frames: &[Frame]) {
     let totals: Vec<f64> = drawn.iter().map(Frame::total).collect();
     let area = drawn.iter().map(|f| f.area).sum::<f64>() / drawn.len().max(1) as f64;
     let full = drawn.iter().filter(|f| f.area >= 1.0).count();
+    let shade = drawn.iter().map(|f| f.shade).sum::<f64>() / drawn.len().max(1) as f64;
     println!(
-        "{name:<8} {:>5}  {}  {}  {}  {}  {}  {}  {:>6.2}  {:>5.0}%  {:>4}",
+        "{name:<8} {:>5}  {}  {}  {}  {}  {}  {}  {:>6.2}  {:>5.0}%  {:>4}  {:>5.2}",
         drawn.len(),
         col(|f| f.desktop),
         col(|f| f.draw_list),
@@ -388,6 +406,7 @@ fn report(name: &str, frames: &[Frame]) {
         percentile(&totals, 1.0),
         area * 100.0,
         full,
+        shade,
     );
 }
 
@@ -397,6 +416,8 @@ fn main() {
         Ok(mut o) => {
             println!("renderer: {} ({:?})", o.adapter.name, o.adapter.backend);
             o.set_buffered(a.buffered);
+            o.set_occlusion(!a.no_occlusion);
+            o.set_plain_quads(!a.no_plain);
             Some(o)
         }
         Err(e) => {
@@ -422,8 +443,19 @@ fn main() {
         }
     );
     println!(
-        "{:<8} {:>5}  {:>13}  {:>13}  {:>13}  {:>13}  {:>13}  {:>13}  {:>6}  {:>6}  {:>4}",
-        "drag", "drawn", "desktop", "draw list", "damage", "encode", "gpu", "frame", "max", "redrew", "full"
+        "{:<8} {:>5}  {:>13}  {:>13}  {:>13}  {:>13}  {:>13}  {:>13}  {:>6}  {:>6}  {:>4}  {:>5}",
+        "drag",
+        "drawn",
+        "desktop",
+        "draw list",
+        "damage",
+        "encode",
+        "gpu",
+        "frame",
+        "max",
+        "redrew",
+        "full",
+        "shade"
     );
 
     if let Some(path) = &a.shot {
@@ -505,6 +537,6 @@ fn main() {
     }
 
     println!(
-        "(milliseconds, median and 99th percentile; redrew: mean share of the screen redrawn; full: full redraws)"
+        "(milliseconds, median and 99th percentile; redrew: mean share of the screen redrawn; full: full redraws;\n shade: mean times the quad and backdrop shaders ran per pixel redrawn, beneath the text)"
     );
 }

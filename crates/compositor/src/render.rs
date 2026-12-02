@@ -15,6 +15,7 @@ use glyphon::{
 use protocol::NodeId;
 
 use crate::backdrop;
+use crate::occlusion::{self, Cover, Px};
 use crate::paragraphs::Paragraphs;
 use wgpu::util::DeviceExt;
 
@@ -101,7 +102,11 @@ struct CachedText {
 
 pub struct Renderer {
     format: wgpu::TextureFormat,
+    /// Quads with a gradient.
     pipeline: wgpu::RenderPipeline,
+    /// Quads of a single colour: nearly all of them, with far less to pass from
+    /// vertex to fragment.
+    plain_pipeline: wgpu::RenderPipeline,
     /// Draws the backdrop (see [`crate::backdrop`]): triangles whose corners carry
     /// its colours, opaque, with only the dither worked out per pixel.
     backdrop_pipeline: wgpu::RenderPipeline,
@@ -137,6 +142,12 @@ pub struct Renderer {
     buffering: Buffering,
     /// The layers' buffers while buffered; dropped, with their textures, when not.
     layers: Option<crate::buffered::LayerBuffers>,
+    /// Draw only the parts of quads, and of the backdrop, that no opaque quad in
+    /// front covers (see [`crate::occlusion`]). On unless comparing.
+    occlude: bool,
+    /// Draw single-colour quads with the plain pipeline. On unless comparing: off,
+    /// every quad goes through the gradient one.
+    plain_quads: bool,
 }
 
 /// Choices in how the buffered compositor works (see [`crate::buffered`]), to compare
@@ -161,6 +172,9 @@ pub struct FrameStats {
     pub layers: usize,
     /// Buffered: the layers shown from their buffers without drawing them again.
     pub cached: usize,
+    /// Physical pixels the quad and backdrop shaders ran on: over the pixels
+    /// redrawn, how many times each was shaded beneath the text.
+    pub shaded: u64,
 }
 
 impl Renderer {
@@ -201,13 +215,13 @@ impl Renderer {
             0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4,
             5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Float32x4
         ];
-        let quad_pipeline = |label, entry_point, blend| {
+        let quad_pipeline = |label, vertex_entry, entry_point, blend| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some("vs_main"),
+                    entry_point: Some(vertex_entry),
                     compilation_options: Default::default(),
                     buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<QuadInstance>() as u64,
@@ -235,7 +249,10 @@ impl Renderer {
                 cache: None,
             })
         };
-        let pipeline = quad_pipeline("quad", "fs_main", Some(wgpu::BlendState::ALPHA_BLENDING));
+        let pipeline =
+            quad_pipeline("quad gradient", "vs_main", "fs_main", Some(wgpu::BlendState::ALPHA_BLENDING));
+        let plain_pipeline =
+            quad_pipeline("quad", "vs_plain", "fs_plain", Some(wgpu::BlendState::ALPHA_BLENDING));
 
         let backdrop_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("backdrop"),
@@ -356,6 +373,9 @@ impl Renderer {
         Renderer {
             format,
             pipeline,
+            plain_pipeline,
+            occlude: true,
+            plain_quads: true,
             backdrop_pipeline,
             backdrop_vertices,
             backdrop_capacity,
@@ -395,6 +415,18 @@ impl Renderer {
         if !on {
             self.layers = None;
         }
+    }
+
+    /// Draw only what opaque quads leave showing (the default), or every quad
+    /// whole, to compare.
+    pub fn set_occlusion(&mut self, on: bool) {
+        self.occlude = on;
+    }
+
+    /// Draw single-colour quads with their own, lighter pipeline (the default), or
+    /// with the gradient one, to compare.
+    pub fn set_plain_quads(&mut self, on: bool) {
+        self.plain_quads = on;
     }
 
     pub fn buffered(&self) -> bool {
@@ -686,14 +718,49 @@ impl Renderer {
         };
         let used: Vec<bool> = touches.iter().map(|t| t.iter().any(|&x| x)).collect();
 
-        // Quads for every layer go into one instance buffer; each layer draws a range.
-        let mut instances: Vec<QuadInstance> = Vec::new();
-        let mut ranges = Vec::with_capacity(list.layers.len());
-        for (i, layer) in list.layers.iter().enumerate() {
-            let start = instances.len() as u32;
+        // What each quad shows of itself: walking from the frontmost quad back, the
+        // pieces of it that no opaque quad drawn after it covers (see
+        // crate::occlusion). Layers left undrawn have none.
+        let screen = Px { l: 0.0, t: 0.0, r: w as f32, b: h as f32 };
+        let mut cover = Cover::default();
+        let mut shown: Vec<Vec<Vec<Px>>> = vec![Vec::new(); list.layers.len()];
+        for (i, layer) in list.layers.iter().enumerate().rev() {
+            if !used[i] {
+                continue;
+            }
             let skip = usize::from(i == 0 && background);
-            instances.extend(layer.quads[skip..].iter().map(|q| QuadInstance::of(q, scale)));
-            ranges.push(start..instances.len() as u32);
+            let quads = &layer.quads[skip..];
+            let mut pieces = vec![Vec::new(); quads.len()];
+            for (k, q) in quads.iter().enumerate().rev() {
+                pieces[k] = cover.visible(occlusion::extent(q, scale, &screen));
+                if self.occlude {
+                    cover.add(q, scale, &screen);
+                }
+            }
+            shown[i] = pieces;
+        }
+
+        // Quads for every layer go into one instance buffer, a quad once per piece
+        // that shows, clipped to it. Each layer draws its runs of it, in order, each
+        // run with the pipeline for its quads: plain or gradient.
+        let mut instances: Vec<QuadInstance> = Vec::new();
+        let mut ranges: Vec<Vec<(std::ops::Range<u32>, bool)>> = Vec::with_capacity(list.layers.len());
+        for (i, layer) in list.layers.iter().enumerate() {
+            let skip = usize::from(i == 0 && background);
+            let mut runs: Vec<(std::ops::Range<u32>, bool)> = Vec::new();
+            for (q, pieces) in layer.quads[skip..].iter().zip(&shown[i]) {
+                let quad = QuadInstance::of(q, scale);
+                let gradient = q.gradient.is_some() || !self.plain_quads;
+                for p in pieces {
+                    let at = instances.len() as u32;
+                    instances.push(QuadInstance { clip: p.to_xywh(), ..quad });
+                    match runs.last_mut() {
+                        Some((run, g)) if *g == gradient && run.end == at => run.end = at + 1,
+                        _ => runs.push((at..at + 1, gradient)),
+                    }
+                }
+            }
+            ranges.push(runs);
         }
         if instances.len() > self.instance_capacity {
             self.instance_capacity = instances.len().next_power_of_two();
@@ -796,6 +863,21 @@ impl Renderer {
             }
         }
 
+        // The whole frame once, or every layer once per damaged rectangle; and in
+        // each, the backdrop only where no opaque quad covers it.
+        let partial = scissors.is_some();
+        let passes = scissors.unwrap_or_else(|| vec![[0, 0, w, h]]);
+        let backdrops: Vec<Vec<Px>> = passes
+            .iter()
+            .map(|&[sx, sy, sw, sh]| {
+                if backdrop_count == 0 {
+                    return Vec::new();
+                }
+                cover.visible(Px { l: sx as f32, t: sy as f32, r: (sx + sw) as f32, b: (sy + sh) as f32 })
+            })
+            .collect();
+        let shaded = shaded(&passes, &backdrops, &shown, &touches);
+
         let [r, g, b, a] = clear.to_linear();
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -805,7 +887,7 @@ impl Renderer {
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: if scissors.is_some() || over {
+                        load: if partial || over {
                             wgpu::LoadOp::Load
                         } else {
                             wgpu::LoadOp::Clear(wgpu::Color {
@@ -823,22 +905,25 @@ impl Renderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            // The whole frame once, or every layer once per damaged rectangle.
-            let passes = scissors.unwrap_or_else(|| vec![[0, 0, w, h]]);
             for (n, [sx, sy, sw, sh]) in passes.into_iter().enumerate() {
+                for p in &backdrops[n] {
+                    // Pieces are in whole pixels, within the target.
+                    let (l, t) = (p.l.max(0.0) as u32, p.t.max(0.0) as u32);
+                    pass.set_scissor_rect(l, t, p.r as u32 - l, p.b as u32 - t);
+                    self.draw_backdrop(&mut pass, backdrop_count);
+                }
                 pass.set_scissor_rect(sx, sy, sw, sh);
-                self.draw_backdrop(&mut pass, backdrop_count);
-                for (i, range) in ranges.iter().enumerate() {
+                for (i, runs) in ranges.iter().enumerate() {
                     if !touches[i].get(n).copied().unwrap_or(true) {
                         continue;
                     }
-                    if !range.is_empty() {
+                    for (run, gradient) in runs {
                         // glyphon binds its own pipeline, bind group and vertex buffer
                         // when it draws a layer's text, so rebind ours for every layer.
-                        pass.set_pipeline(&self.pipeline);
+                        pass.set_pipeline(if *gradient { &self.pipeline } else { &self.plain_pipeline });
                         pass.set_bind_group(0, &self.bind_group, &[]);
                         pass.set_vertex_buffer(0, self.instances.slice(..));
-                        pass.draw(0..4, range.clone());
+                        pass.draw(0..4, run.clone());
                     }
                     if !image_ranges[i].is_empty() {
                         pass.set_pipeline(&self.image_pipeline);
@@ -856,7 +941,7 @@ impl Renderer {
             }
         }
 
-        FrameStats { quads: instances.len(), texts: text_count, layers: list.layers.len(), cached: 0 }
+        FrameStats { quads: instances.len(), texts: text_count, layers: list.layers.len(), cached: 0, shaded }
     }
 
     /// Shaping is the expensive part of text, so each text item keeps its
@@ -913,6 +998,23 @@ impl Renderer {
             _ => None,
         };
     }
+}
+
+/// Physical pixels the quad and backdrop shaders run on in a frame drawn in
+/// scissors `passes`: the `backdrops` pieces of each, and each layer's quads'
+/// pieces (`shown`) in the passes the layer `touches`.
+fn shaded(passes: &[[u32; 4]], backdrops: &[Vec<Px>], shown: &[Vec<Vec<Px>>], touches: &[Vec<bool>]) -> u64 {
+    let mut total = 0.0;
+    for (n, &[sx, sy, sw, sh]) in passes.iter().enumerate() {
+        let area = Px { l: sx as f32, t: sy as f32, r: (sx + sw) as f32, b: (sy + sh) as f32 };
+        total += backdrops[n].iter().map(Px::area).sum::<f64>();
+        for (i, quads) in shown.iter().enumerate() {
+            if touches[i].get(n).copied().unwrap_or(true) {
+                total += quads.iter().flatten().map(|p| p.intersect(&area).area()).sum::<f64>();
+            }
+        }
+    }
+    total as u64
 }
 
 /// Where text item `t` may draw: its rect within its clip. A zero width means
@@ -1165,6 +1267,85 @@ mod background_tests {
         let full = draw(&at(80.0), w, h).unwrap().pixels;
         let differ = partial.chunks(4).zip(full.chunks(4)).filter(|(a, b)| a != b).count();
         assert_eq!(differ, 0, "{differ} pixels differ");
+    }
+
+    /// Two overlapping windows on a gradient desktop, each a rounded, bordered
+    /// frame with panes in it, off the pixel grid, the front one at `x`: what the
+    /// occlusion and the plain pipeline have to get right.
+    fn windows(x: f32) -> DrawList {
+        let screen = Rect { x: 0.0, y: 0.0, w: 200.0, h: 150.0 };
+        let window = |x: f32, y: f32, color: Rgba| {
+            let frame = Rect { x, y, w: 90.3, h: 70.7 };
+            vec![
+                QuadItem { radius: 8.0, border_width: 1.0, border_color: NAVY, ..quad(frame, color) },
+                // A title bar, its own corners rounded, and a pane below it.
+                QuadItem { radius: 7.0, ..quad(Rect { x: x + 1.0, y: y + 1.0, w: 88.3, h: 15.5 }, GREY) },
+                quad(Rect { x: x + 4.25, y: y + 20.4, w: 50.0, h: 44.0 }, Rgba([255, 255, 255, 255])),
+                // Clipped by its pane, as a scrolled list's row is.
+                QuadItem {
+                    clip: Rect { x: x + 4.25, y: y + 20.4, w: 50.0, h: 44.0 },
+                    ..quad(Rect { x: x + 30.0, y: y + 50.0, w: 60.0, h: 30.0 }, RED)
+                },
+                gradient(Rect { x: x + 58.0, y: y + 22.0, w: 28.0, h: 40.0 }, RED, NAVY, 30.0),
+                // Translucent: hides nothing, and must show what's beneath.
+                quad(Rect { x: x + 40.0, y: y + 10.0, w: 30.0, h: 30.0 }, Rgba([0, 0, 0, 90])),
+            ]
+        };
+        let mut quads = vec![gradient(screen, GREY, NAVY, 160.0)];
+        quads.extend(window(20.6, 30.2, Rgba([240, 240, 240, 255])));
+        quads.extend(window(x, 52.9, Rgba([250, 245, 235, 255])));
+        list(quads)
+    }
+
+    #[test]
+    fn drawing_only_what_shows_draws_the_same_pixels() {
+        let (w, h, scale) = (300, 225, 1.5);
+        let target = |occlude: bool, plain: bool| {
+            let mut t = Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb).ok()?;
+            t.set_occlusion(occlude);
+            t.set_plain_quads(plain);
+            Some(t)
+        };
+        let frame = |t: &mut Offscreen, list: &DrawList, damage: Option<&[Rect]>| {
+            let mut pixels = Vec::new();
+            t.render(list, scale, Rgba::BLACK, damage, |row| pixels.extend_from_slice(row)).unwrap();
+            pixels
+        };
+        let (Some(mut old), Some(mut new)) = (target(false, false), target(true, true)) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let differ = |a: &[u8], b: &[u8]| a.chunks(4).zip(b.chunks(4)).filter(|(a, b)| a != b).count();
+        // Whole frames.
+        let (want, got) = (frame(&mut old, &windows(70.4), None), frame(&mut new, &windows(70.4), None));
+        assert_eq!(differ(&want, &got), 0, "whole frame");
+        // The front window moves: a partial frame, its damage partly covered.
+        let damage = [Rect { x: 60.0, y: 45.0, w: 120.0, h: 90.0 }];
+        let want = frame(&mut old, &windows(85.1), Some(&damage));
+        let got = frame(&mut new, &windows(85.1), Some(&damage));
+        assert_eq!(differ(&want, &got), 0, "partial frame");
+        // And each change on its own.
+        for (occlude, plain) in [(true, false), (false, true)] {
+            let mut t = target(occlude, plain).unwrap();
+            let got = frame(&mut t, &windows(85.1), None);
+            assert_eq!(differ(&want, &got), 0, "occlude {occlude}, plain {plain}");
+        }
+    }
+
+    #[test]
+    fn hidden_quads_and_backdrop_are_not_shaded() {
+        let (w, h) = (200, 150);
+        let Ok(mut t) = Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let shaded =
+            |t: &mut Offscreen| t.render(&windows(70.0), 1.0, Rgba::BLACK, None, |_| {}).unwrap().shaded;
+        let culled = shaded(&mut t);
+        t.set_occlusion(false);
+        let whole = shaded(&mut t);
+        // Everything once, at least; the windows' backgrounds and the backdrop
+        // under them no more than they show.
+        assert!(culled >= u64::from(w * h), "{culled}");
+        assert!(culled * 10 < whole * 8, "{culled} shaded, {whole} before");
     }
 }
 

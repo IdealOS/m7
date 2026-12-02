@@ -165,6 +165,16 @@ impl Offscreen {
         self.renderer.buffered()
     }
 
+    /// See [`Renderer::set_occlusion`].
+    pub fn set_occlusion(&mut self, on: bool) {
+        self.renderer.set_occlusion(on);
+    }
+
+    /// See [`Renderer::set_plain_quads`].
+    pub fn set_plain_quads(&mut self, on: bool) {
+        self.renderer.set_plain_quads(on);
+    }
+
     /// How to draw while buffered: see [`crate::render::Buffering`].
     pub fn set_buffering(&mut self, b: crate::render::Buffering) {
         self.renderer.set_buffering(b);
