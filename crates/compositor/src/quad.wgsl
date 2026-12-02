@@ -2,6 +2,18 @@
 // distance field. One instance per rect; four vertices per instance as a strip.
 // A rect's fill can be a linear gradient through up to four colours. (A
 // full-screen one is drawn by backdrop.wgsl instead, much more cheaply.)
+//
+// Two pipelines share this file: vs_plain/fs_plain for a single colour, which is
+// nearly every quad, and vs_main/fs_main for a gradient. The Pi 4's GPU
+// interpolates each value passed from vertex to fragment in the fragment shader,
+// per pixel, so nothing is interpolated: what's the same across the quad is
+// flat, and where a pixel is within the quad comes from its screen position. That
+// is exact wherever the quad is clipped, so a quad drawn in pieces (below) shades
+// each pixel exactly as it would whole.
+//
+// Each quad is drawn only within its clip: the vertex shader shrinks it to the
+// clip, so nothing outside is shaded (the renderer draws the parts of a quad
+// that opaque quads in front leave showing, each as the quad clipped to it).
 
 struct Globals {
     viewport: vec2<f32>, // physical pixels
@@ -23,55 +35,102 @@ struct Instance {
     @location(9) stops: vec4<f32>,        // where along it each colour is, 0 to 1
 };
 
+// Where vertex `vi` of the quad goes, physical pixels: its rect and a pixel round
+// it, so the anti-aliased edge isn't cut off, within its clip. A quad wholly
+// outside its clip collapses to nothing.
+fn corner(vi: u32, inst: Instance) -> vec2<f32> {
+    let pad = 1.0;
+    let uv = vec2<f32>(f32(vi & 1u), f32(vi >> 1u));
+    let lo = max(inst.rect.xy - vec2<f32>(pad), inst.clip.xy);
+    let hi = max(min(inst.rect.xy + inst.rect.zw + vec2<f32>(pad), inst.clip.xy + inst.clip.zw), lo);
+    return mix(lo, hi, uv);
+}
+
+fn clip_position(world: vec2<f32>) -> vec4<f32> {
+    let ndc = world / globals.viewport * 2.0 - 1.0;
+    return vec4<f32>(ndc.x, -ndc.y, 0.0, 1.0);
+}
+
+fn sd_round_box(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
+    let q = abs(p) - half + vec2<f32>(r);
+    return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+// The colour at a pixel `local` from the rect's top left, `size` across, its fill
+// `fill`: the border blended in and the edge anti-aliased. `params` is the radius
+// and the border's width.
+fn shade(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, params: vec2<f32>) -> vec4<f32> {
+    let half = size * 0.5;
+    let radius = min(params.x, min(half.x, half.y));
+    let border = params.y;
+    let d = sd_round_box(local - half, half, radius);
+    let coverage = clamp(0.5 - d, 0.0, 1.0);
+    var color = fill;
+    if (border > 0.0) {
+        // Inside the border band the fill fades to the border color.
+        let inner = clamp(0.5 - (d + border), 0.0, 1.0);
+        color = mix(border_color, color, inner);
+    }
+    return vec4<f32>(color.rgb, color.a * coverage);
+}
+
+// --- A single colour --------------------------------------------------------------
+
+struct PlainOut {
+    @builtin(position) pos: vec4<f32>,
+    // The rect: x, y, w, h (physical px).
+    @location(0) @interpolate(flat, either) rect: vec4<f32>,
+    @location(1) @interpolate(flat, either) color: vec4<f32>,
+    @location(2) @interpolate(flat, either) border_color: vec4<f32>,
+    @location(3) @interpolate(flat, either) params: vec2<f32>,
+};
+
+@vertex
+fn vs_plain(@builtin(vertex_index) vi: u32, inst: Instance) -> PlainOut {
+    var out: PlainOut;
+    out.pos = clip_position(corner(vi, inst));
+    out.rect = inst.rect;
+    out.color = inst.color;
+    out.border_color = inst.border_color;
+    out.params = inst.params.xy;
+    return out;
+}
+
+@fragment
+fn fs_plain(in: PlainOut) -> @location(0) vec4<f32> {
+    return shade(in.pos.xy - in.rect.xy, in.rect.zw, in.color, in.border_color, in.params);
+}
+
+// --- A gradient -------------------------------------------------------------------
+
 struct VOut {
     @builtin(position) pos: vec4<f32>,
-    @location(0) local: vec2<f32>,
-    @location(1) world: vec2<f32>,
-    @location(2) size: vec2<f32>,
-    @location(3) color: vec4<f32>,
-    @location(4) border_color: vec4<f32>,
-    @location(5) params: vec4<f32>,
-    @location(6) clip: vec4<f32>,
-    @location(7) color1: vec4<f32>,
-    @location(8) color2: vec4<f32>,
-    @location(9) color3: vec4<f32>,
-    @location(10) stops: vec4<f32>,
-    // How far along the gradient (0 at its start, 1 at its end), and how many
-    // colours it has (0 for none).
-    @location(11) grad: vec2<f32>,
+    @location(0) @interpolate(flat, either) rect: vec4<f32>,
+    // The gradient's direction (a unit vector) and length (px).
+    @location(1) @interpolate(flat, either) line: vec3<f32>,
+    @location(3) @interpolate(flat, either) color: vec4<f32>,
+    @location(4) @interpolate(flat, either) border_color: vec4<f32>,
+    // Radius, border width, and how many colours the gradient has.
+    @location(5) @interpolate(flat, either) params: vec3<f32>,
+    @location(6) @interpolate(flat, either) color1: vec4<f32>,
+    @location(7) @interpolate(flat, either) color2: vec4<f32>,
+    @location(8) @interpolate(flat, either) color3: vec4<f32>,
+    @location(9) @interpolate(flat, either) stops: vec4<f32>,
 };
 
 @vertex
 fn vs_main(@builtin(vertex_index) vi: u32, inst: Instance) -> VOut {
-    // Expand by one pixel so the anti-aliased edge is not cut off.
-    let pad = 1.0;
-    let uv = vec2<f32>(f32(vi & 1u), f32(vi >> 1u));
-    let origin = inst.rect.xy - vec2<f32>(pad);
-    let extent = inst.rect.zw + vec2<f32>(2.0 * pad);
-    let world = origin + uv * extent;
-    let ndc = world / globals.viewport * 2.0 - 1.0;
-
     var out: VOut;
-    out.pos = vec4<f32>(ndc.x, -ndc.y, 0.0, 1.0);
-    out.local = world - inst.rect.xy;
-    out.world = world;
-    out.size = inst.rect.zw;
+    out.pos = clip_position(corner(vi, inst));
+    out.rect = inst.rect;
+    out.line = inst.gradient.xyz;
     out.color = inst.color;
     out.border_color = inst.border_color;
-    out.params = inst.params;
-    out.clip = inst.clip;
+    out.params = vec3<f32>(inst.params.xy, inst.gradient.w);
     out.color1 = inst.color1;
     out.color2 = inst.color2;
     out.color3 = inst.color3;
     out.stops = inst.stops;
-    // Position along a gradient is linear across the rect, so working it out at the
-    // corners and letting the rasteriser interpolate it is exact, and free.
-    let g = inst.gradient;
-    var t = 0.0;
-    if (g.z > 0.0) {
-        t = dot(out.local - inst.rect.zw * 0.5, g.xy) / g.z + 0.5;
-    }
-    out.grad = vec2<f32>(t, g.w);
     return out;
 }
 
@@ -94,11 +153,15 @@ fn between(t: f32, a: f32, b: f32) -> f32 {
 // (roughly) sRGB terms: a square root stands in for the transfer function, which
 // is close enough for noise.
 fn fill(in: VOut) -> vec4<f32> {
-    let n = in.grad.y;
+    let n = in.params.z;
     if (n < 1.5) {
         return in.color;
     }
-    let t = in.grad.x;
+    // How far along the gradient this pixel is: 0 at its start, 1 at its end.
+    var t = 0.0;
+    if (in.line.z > 0.0) {
+        t = dot(in.pos.xy - in.rect.xy - in.rect.zw * 0.5, in.line.xy) / in.line.z + 0.5;
+    }
     let at = in.stops;
     var c = mix(in.color, in.color1, between(t, at.x, at.y));
     if (n > 2.5 && t > at.y) {
@@ -111,28 +174,7 @@ fn fill(in: VOut) -> vec4<f32> {
     return vec4<f32>(s * s, c.a);
 }
 
-fn sd_round_box(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
-    let q = abs(p) - half + vec2<f32>(r);
-    return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
-}
-
 @fragment
 fn fs_main(in: VOut) -> @location(0) vec4<f32> {
-    let c = in.clip;
-    if (in.world.x < c.x || in.world.y < c.y || in.world.x > c.x + c.z || in.world.y > c.y + c.w) {
-        discard;
-    }
-    let half = in.size * 0.5;
-    let radius = min(in.params.x, min(half.x, half.y));
-    let border = in.params.y;
-    let d = sd_round_box(in.local - half, half, radius);
-
-    let coverage = clamp(0.5 - d, 0.0, 1.0);
-    var color = fill(in);
-    if (border > 0.0) {
-        // Inside the border band the fill fades to the border color.
-        let inner = clamp(0.5 - (d + border), 0.0, 1.0);
-        color = mix(in.border_color, color, inner);
-    }
-    return vec4<f32>(color.rgb, color.a * coverage);
+    return shade(in.pos.xy - in.rect.xy, in.rect.zw, fill(in), in.border_color, in.params.xy);
 }

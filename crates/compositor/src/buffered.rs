@@ -235,6 +235,7 @@ impl LayerBuffers {
                 Some(drawn) => {
                     stats.quads += drawn.quads;
                     stats.texts += drawn.texts;
+                    stats.shaded += drawn.shaded;
                 }
                 None => {
                     r.keep(layer);
@@ -248,6 +249,7 @@ impl LayerBuffers {
             self.composite(r, device, queue, encoder, target, size, scale, list, clear, damage, shown);
         stats.quads += drawn.quads;
         stats.texts += drawn.texts;
+        stats.shaded += drawn.shaded;
         stats
     }
 
@@ -441,6 +443,7 @@ impl LayerBuffers {
             let one = DrawList { layers: vec![layer.clone()] };
             let stats = r.draw(device, queue, enc, target, size, scale, &one, clear, damage, true);
             (drawn.quads, drawn.texts) = (drawn.quads + stats.quads, drawn.texts + stats.texts);
+            drawn.shaded += stats.shaded;
             queue.submit(own.take().map(wgpu::CommandEncoder::finish));
             from = k + 1;
         }
