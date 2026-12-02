@@ -438,8 +438,12 @@ impl Store {
     ) -> Result<std::collections::BTreeMap<String, protocol::db::TypeUsage>> {
         let mut out = std::collections::BTreeMap::<String, protocol::db::TypeUsage>::new();
         let mut stmt = self.conn.prepare_cached(
+            // octet_length, not length: the bytes, which SQLite has without reading
+            // each document (length counts a text's characters, reading all of it:
+            // 85 s for the Pi's 1.3 GB of email, against 7 s). maild asks after
+            // every sync.
             "SELECT j.type, count(*),
-                    IFNULL(sum(length(j.json)), 0) + IFNULL(sum(length(s.snapshot)), 0)
+                    IFNULL(sum(octet_length(j.json)), 0) + IFNULL(sum(length(s.snapshot)), 0)
                     + IFNULL(sum((SELECT IFNULL(sum(length(c.bytes)), 0) FROM changes c WHERE c.doc = j.doc)), 0)
              FROM doc_json j JOIN doc_state s ON s.doc = j.doc
              WHERE ?1 IS NULL OR j.type = ?1 GROUP BY j.type",

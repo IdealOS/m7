@@ -289,6 +289,63 @@ fn compiled_paths_match_expression_indexes() {
     assert!(plan.iter().any(|step| step.contains("email_date")), "{plan:?}");
 }
 
+/// The plan SQLite makes for `q`, a step per line.
+fn plan(s: &Store, q: &Query) -> Vec<String> {
+    let compiled = query::compile(q).unwrap();
+    s.connection()
+        .prepare(&format!("EXPLAIN QUERY PLAN {}", compiled.sql))
+        .unwrap()
+        .query_map(rusqlite::params_from_iter(&compiled.params), |r| r.get::<_, String>(3))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+/// maild asks for emails with changes to send Gmail, and for the outbox, before
+/// every sync. Both match almost nothing, so without an index each read every
+/// email: on a Pi with 1.3 GB of them, over two minutes each, every two minutes.
+#[test]
+fn the_mail_push_queries_use_indexes_not_a_scan() {
+    let s = Store::open_in_memory().unwrap();
+    let mut pending = query("Email", json!({"pending": true}));
+    pending.limit = Some(1000);
+    let mut outbox = query("Email", json!({"outbox": true, "sendError": {"$exists": false}}));
+    outbox.limit = Some(4);
+    let pending_plan = plan(&s, &pending);
+    assert!(pending_plan.iter().any(|step| step.contains("schema_pending")), "{pending_plan:?}");
+    let outbox_plan = plan(&s, &outbox);
+    assert!(outbox_plan.iter().any(|step| step.contains("schema_outbox")), "{outbox_plan:?}");
+}
+
+/// With statistics from a store like the Pi's (many documents, a flag set on a
+/// few), a filter on a rare boolean goes through its index, and still matches
+/// only booleans: `true` isn't the number 1.
+#[test]
+fn boolean_filters_use_their_index_and_keep_their_types() {
+    let mut s = Store::open_in_memory().unwrap();
+    // The schema indexes cover every type; Mail has no schema, so a number can go
+    // where Email would only take a boolean.
+    for i in 0..400 {
+        s.create("Mail", &obj(json!({"n": i, "read": i % 3 == 0})), "t").unwrap();
+    }
+    let flagged: Vec<String> =
+        (0..2).map(|_| s.create("Mail", &obj(json!({"pending": true})), "t").unwrap().id).collect();
+    s.create("Mail", &obj(json!({"pending": 1})), "t").unwrap();
+    s.create("Mail", &obj(json!({"pending": false})), "t").unwrap();
+    s.connection().execute_batch("ANALYZE").unwrap();
+    let pending = query("Mail", json!({"pending": true}));
+    let steps = plan(&s, &pending);
+    assert!(steps.iter().any(|step| step.contains("schema_pending")), "{steps:?}");
+    assert_eq!(ids(&s.query(&pending).unwrap()), flagged);
+    assert_eq!(s.query(&query("Mail", json!({"pending": false}))).unwrap().len(), 1);
+    assert_eq!(s.query(&query("Mail", json!({"pending": 1}))).unwrap().len(), 1, "the number, not the trues");
+    // A common value is cheaper read in order than through the index (two in three
+    // are unread here), and the planner knows it; the index is for the rare ones.
+    let mut unread = query("Mail", json!({"read": false}));
+    unread.limit = Some(1000);
+    assert_eq!(s.query(&unread).unwrap().len(), 266);
+}
+
 #[test]
 fn search_finds_words_anywhere_and_treats_syntax_as_text() {
     let mut s = Store::open_in_memory().unwrap();
@@ -1190,6 +1247,14 @@ fn usage_counts_documents_and_their_bytes_by_type() {
     let notes = s.usage(Some("Note")).unwrap();
     assert_eq!(notes.keys().collect::<Vec<_>>(), ["Note"]);
     assert_eq!(notes["Note"], all["Note"]);
+    // Bytes, not characters: 3,000 é's are 6,000 bytes of JSON where 3,000 x's
+    // are 3,000. (Counting characters, the two came out the same, but for the
+    // Loro state, which compresses a repeated character to next to nothing.)
+    s.create("Plain", &obj(json!({"text": "x".repeat(3000)})), "t").unwrap();
+    s.create("Accented", &obj(json!({"text": "é".repeat(3000)})), "t").unwrap();
+    let all = s.usage(None).unwrap();
+    let more = all["Accented"].bytes - all["Plain"].bytes;
+    assert!((3000..3200).contains(&more), "{more} more bytes for the accented text");
 }
 
 #[test]
