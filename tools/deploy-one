@@ -8,7 +8,10 @@
 # copy there (~/src/<checkout>, see vm_sync_src), with the same options Buildroot
 # uses (image/package/idealos-userspace/idealos-userspace.mk; .cargo/config.toml
 # carries LIBSQLITE3_FLAGS). The build is incremental, in ~/deploy-target, which
-# every checkout shares: dependencies are built once.
+# every checkout shares: dependencies are built once, and the workspace's own crates
+# again when another checkout built there last (see vm_cargo_shared). The binary is
+# copied out to ~/deploy-out/<checkout> before another checkout can build, and its
+# checksum is printed with what was pushed.
 #
 # The old binary is kept as /opt/idealos/bin/BIN.prev. Then:
 #   a service (dbd, maild, compositor...)  its process is killed; session restarts it
@@ -47,12 +50,15 @@ esac
 start=$(date +%s)
 vm_require
 vm_sync_src
-vm_run "set -e
-	cd ~/$VM_SRC
-	CARGO_TARGET_DIR=\$HOME/deploy-target cargo build --release --locked -p $pkg --bin $BIN $opts"
+built_in="deploy-out/$(basename "$REPO")"
+vm_cargo_shared '$HOME/deploy-target' --release "
+	cargo build --release --locked -p $pkg --bin $BIN $opts
+	mkdir -p ~/$built_in
+	cp \"\$CARGO_TARGET_DIR/release/$BIN\" ~/$built_in/$BIN"
 OUT="$REPO/target/device-one"
 mkdir -p "$OUT"
-rsync -a -e "ssh -F $SSH_CONFIG" "lima-$VM:deploy-target/release/$BIN" "$OUT/$BIN"
+rsync -a -e "ssh -F $SSH_CONFIG" "lima-$VM:$built_in/$BIN" "$OUT/$BIN"
+sum=$(shasum -a 256 "$OUT/$BIN" | cut -c1-12)
 built=$(date +%s)
 
 # As tools/deploy-to-pi: through BIN.new and a rename (a running executable can't be
@@ -66,7 +72,7 @@ pushed=$(date +%s)
 # What to stop so the new binary runs, and what to wait for to come back.
 case "$BIN" in
 osctl | kms-probe | import-reader)
-	echo "Pushed $BIN to $HOST:$PORT (built in $((built - start)) s, pushed in $((pushed - built)) s); nothing to restart."
+	echo "Pushed $BIN ($sum) to $HOST:$PORT (built in $((built - start)) s, pushed in $((pushed - built)) s); nothing to restart."
 	exit 0
 	;;
 session) proc=session ;;
@@ -84,4 +90,4 @@ remote "old=\$(pidof $proc || true)
 	done
 	echo '$proc did not come back within 30 s: see /data/log/session.log ($BIN.prev is the old binary).'
 	exit 1"
-echo "Deployed $BIN to $HOST:$PORT: built in $((built - start)) s, pushed in $((pushed - built)) s."
+echo "Deployed $BIN ($sum) to $HOST:$PORT: built in $((built - start)) s, pushed in $((pushed - built)) s."
