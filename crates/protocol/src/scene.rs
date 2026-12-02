@@ -236,6 +236,29 @@ pub struct InspectWindow {
     pub workspace: u32,
     /// Whether it's the frontmost window.
     pub active: bool,
+    /// What it takes in the compositor (see [`InspectMemory`]).
+    #[serde(default)]
+    pub memory: InspectMemory,
+}
+
+/// What a window takes in the compositor, by the compositor's own count: its
+/// nodes, and the bytes of what it holds for the window. The GPU's driver may
+/// keep more, and the app's own process is counted elsewhere (sysmond).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectMemory {
+    /// Nodes in the window, its frame and title bar included.
+    pub nodes: u64,
+    /// The window's buffer, when windows are drawn into buffers of their own:
+    /// four bytes a pixel, at the display's scale, rounded up to whole steps of
+    /// 128 pixels a side. 0 when they aren't, and until it's first drawn.
+    pub buffer: u64,
+    /// The decoded pixels of the pictures it shows, four bytes a pixel. A
+    /// picture in two windows counts in both; the GPU keeps a copy as big.
+    pub images: u64,
+    /// Its surfaces' frame buffers (a web page's), shared with the service
+    /// that draws them.
+    pub surfaces: u64,
 }
 
 /// Result of `inspect_windows`: every app window, frontmost first.

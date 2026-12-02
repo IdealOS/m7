@@ -48,6 +48,11 @@ pub enum Got {
 }
 
 impl View {
+    /// The bytes of its frame buffers, as the service shared them.
+    pub fn bytes(&self) -> u64 {
+        u64::from(self.stride) * u64::from(self.height) * self.buffers.len() as u64
+    }
+
     pub fn new(service: String, session: String, app: Option<String>) -> View {
         View {
             service,

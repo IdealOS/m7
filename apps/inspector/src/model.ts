@@ -2,7 +2,7 @@
 // tree as rows to list, a node's props to edit, and the text typed into a field
 // as the value to send. No UI and no bus here, so it's tested on its own.
 
-import { INSPECT_EDITABLE, type InspectNode, type InspectWindow, type NodeKind } from "../../../sdk/src/protocol.ts";
+import { INSPECT_EDITABLE, type InspectMemory, type InspectNode, type InspectWindow, type NodeKind } from "../../../sdk/src/protocol.ts";
 
 /** One line of the tree: a node, how deep it is, and what it says about it. */
 export interface Row {
@@ -176,4 +176,31 @@ export function matchIcons(names: readonly string[], query: string): string[] {
   const ranked = names.map((n) => ({ n, r: rank(n) })).filter((x) => x.r < 4);
   // sort is stable, so names keep their order within a rank.
   return ranked.sort((a, b) => a.r - b.r).map((x) => x.n);
+}
+
+/** `0 B`, `512 B`, `1.5 KB`, `12 MB`: as the Monitor app shows bytes. */
+export function bytes(n: number): string {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let v = Math.max(0, n);
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  if (i === 0) return `${Math.round(v)} B`;
+  return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+}
+
+/**
+ * What a window takes in the compositor, in a line: `412 nodes · buffer 8.0 MB ·
+ * images 1.2 MB`, bytes left out where there are none. "" from a compositor that
+ * doesn't count (a window has a node at least).
+ */
+export function memoryLine(m: InspectMemory | undefined): string {
+  if (!m || m.nodes === 0) return "";
+  const parts = [`${m.nodes} nodes`];
+  for (const [name, n] of [["buffer", m.buffer], ["images", m.images], ["surfaces", m.surfaces]] as const) {
+    if (n > 0) parts.push(`${name} ${bytes(n)}`);
+  }
+  return parts.join(" · ");
 }

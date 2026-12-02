@@ -74,6 +74,13 @@ struct Buffer {
     layer: Layer,
 }
 
+impl Buffer {
+    /// Four bytes a pixel of the texture.
+    fn bytes(&self) -> u64 {
+        u64::from(self.capacity.0) * u64::from(self.capacity.1) * 4
+    }
+}
+
 /// The layers' buffers, and how the frame is put together from them.
 pub(crate) struct LayerBuffers {
     /// Copies a buffer over what's beneath, blending.
@@ -176,7 +183,17 @@ impl LayerBuffers {
 
     /// The memory the buffers take, in bytes (four per pixel).
     pub(crate) fn bytes(&self) -> u64 {
-        self.buffers.values().map(|b| u64::from(b.capacity.0) * u64::from(b.capacity.1) * 4).sum()
+        self.buffers.values().map(Buffer::bytes).sum()
+    }
+
+    /// [`Self::bytes`] by the root child each layer was drawn from (a window's
+    /// frame), its parts (a dialog's) added together.
+    pub(crate) fn bytes_by_root(&self) -> HashMap<NodeId, u64> {
+        let mut by: HashMap<NodeId, u64> = HashMap::new();
+        for (((root, _), _), b) in &self.buffers {
+            *by.entry(*root).or_default() += b.bytes();
+        }
+        by
     }
 
     /// Bring every layer's buffer up to date, then put the frame together from them
@@ -1040,6 +1057,22 @@ mod tests {
         assert_eq!(opaque_box(&small, 1.0, (40, 40)), None);
         // Clipped to what the buffer shows.
         assert_eq!(opaque_box(&body, 1.0, (200, 300)), Some([7, 7, 200, 293]));
+    }
+
+    #[test]
+    fn each_windows_buffer_counts_under_its_frame() {
+        let scene = demo(1200.0, 800.0);
+        let Some(mut t) = target(1200, 800) else { return };
+        t.render(&scene.draw_list(), 1.0, Rgba::BLACK, None, |_| {}).unwrap();
+        let by = t.buffer_bytes_by_root();
+        assert_eq!(by.values().sum::<u64>(), t.buffer_bytes(), "every buffer, once");
+        assert!(by.keys().all(|k| scene.top_level().contains(k)), "by root child: {by:?}");
+        // Four bytes a pixel, in whole steps a side.
+        let front = by[&front(&scene)];
+        assert!(front > 0);
+        assert_eq!(front % u64::from(STEP * STEP * 4), 0);
+        t.set_buffered(false);
+        assert!(t.buffer_bytes_by_root().is_empty());
     }
 
     #[test]

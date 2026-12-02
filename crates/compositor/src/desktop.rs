@@ -16,7 +16,7 @@ use std::time::{Duration, Instant, SystemTime};
 use glyphon::FontSystem;
 use protocol::bus::code;
 use protocol::perm::{AppGrants, GrantsResult, capability};
-use protocol::scene::{PromptParams, method};
+use protocol::scene::{InspectMemory, InspectWindow, PromptParams, method};
 use protocol::{BusError, Clipboard, Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, Sender};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -445,6 +445,9 @@ pub struct Desktop {
     terms: HashMap<NodeId, terminal::View>,
     /// Surface nodes' sessions and buffers.
     surfaces: HashMap<NodeId, surface::View>,
+    /// The bytes of each root child's buffers (a window's frame's) as last drawn,
+    /// which the backend passes on from its renderer: for the inspector.
+    buffer_bytes: HashMap<NodeId, u64>,
     /// The surface a button went down on, which gets the pointer until it's let go.
     surface_press: Option<NodeId>,
     /// Screen pixels per logical pixel (2 on a Retina display), for surfaces'
@@ -527,6 +530,7 @@ impl Desktop {
             allow_focused: false,
             terms: HashMap::new(),
             surfaces: HashMap::new(),
+            buffer_bytes: HashMap::new(),
             surface_press: None,
             pixel_scale: 1.0,
             inspector: Default::default(),
@@ -536,6 +540,49 @@ impl Desktop {
             buffered_opaque: false,
             buffered_direct_resize: false,
         }
+    }
+
+    /// What each root child's buffers take, by its node, as the renderer drew
+    /// them last (`Renderer::buffer_bytes_by_root`): the backend's to pass on
+    /// after drawing, for the inspector.
+    pub fn set_buffer_bytes(&mut self, by_root: HashMap<NodeId, u64>) {
+        self.buffer_bytes = by_root;
+    }
+
+    /// What window `window` takes in the compositor: its nodes, its buffer, its
+    /// pictures' pixels and its surfaces' frames (see [`InspectMemory`]).
+    fn window_memory(&self, window: u64) -> InspectMemory {
+        let Some(frame) = self.apps.frame_of(window) else { return InspectMemory::default() };
+        let mut m = InspectMemory {
+            buffer: self.buffer_bytes.get(&frame).copied().unwrap_or(0),
+            ..Default::default()
+        };
+        let mut blobs = std::collections::HashSet::new();
+        let mut stack = vec![frame];
+        while let Some(id) = stack.pop() {
+            let Some(node) = self.scene.node(id) else { continue };
+            m.nodes += 1;
+            stack.extend(&node.children);
+            match node.kind {
+                NodeKind::Image => {
+                    let blob = node.props.get("blob").and_then(Value::as_str);
+                    if let Some(blob) = blob.filter(|b| blobs.insert(*b)) {
+                        let image = self.images.get(blob).and_then(|c| c.image.as_ref());
+                        m.images += image.map_or(0, |i| i.rgba.len() as u64);
+                    }
+                }
+                NodeKind::Surface => m.surfaces += self.surfaces.get(&id).map_or(0, surface::View::bytes),
+                _ => {}
+            }
+        }
+        m
+    }
+
+    /// [`crate::inspect::window_info`], with what the window takes.
+    fn window_info(&self, window: u64, active: Option<NodeId>) -> Option<InspectWindow> {
+        let mut info = crate::inspect::window_info(&self.scene, &self.apps, window, active)?;
+        info.memory = self.window_memory(window);
+        Some(info)
     }
 
     /// Whether windows are drawn into buffers of their own.
@@ -3510,12 +3557,17 @@ impl Desktop {
         let active = self.top_window();
         let value = match method {
             method::INSPECT_WINDOWS => {
-                json!(InspectWindowsResult { windows: inspect::windows(&self.scene, &self.apps, active) })
+                let mut windows = inspect::windows(&self.scene, &self.apps, active);
+                for w in &mut windows {
+                    w.memory = self.window_memory(w.window);
+                }
+                json!(InspectWindowsResult { windows })
             }
             method::INSPECT_TREE => {
                 let p = parse::<InspectTreeParams>(params).map_err(bad_request)?;
                 let window = self.pick_window(p.window, p.app.as_deref(), active)?;
-                let info = inspect::window_info(&self.scene, &self.apps, window, active)
+                let info = self
+                    .window_info(window, active)
                     .ok_or_else(|| not_found(format!("window {window} isn't on screen")))?;
                 let (root, omitted) = inspect::tree(&self.scene, &self.apps, &mut self.layout, window)
                     .ok_or_else(|| not_found(format!("window {window} has no content")))?;
@@ -3531,7 +3583,7 @@ impl Desktop {
                 let window = path
                     .first()
                     .and_then(|&top| self.apps.window_of(top))
-                    .and_then(|w| inspect::window_info(&self.scene, &self.apps, w, active));
+                    .and_then(|w| self.window_info(w, active));
                 let path = inspect::describe_all(&self.scene, &self.apps, &mut self.layout, &path);
                 json!(InspectAtResult { window, path })
             }
@@ -7158,6 +7210,46 @@ mod tests {
         d.draw_list();
         d.tick(Instant::now() + Duration::from_secs(1));
         w
+    }
+
+    #[test]
+    fn tools_see_what_each_window_takes_in_the_compositor() {
+        let mut d = desk();
+        let w = inspected(&mut d);
+        let frame = d.apps.frame_of(w).unwrap();
+        let memory = |d: &mut Desktop| {
+            let r: protocol::scene::InspectWindowsResult =
+                serde_json::from_value(answer(&d.call(tool(1, "inspect_windows", json!({}))))).unwrap();
+            r.windows.iter().find(|x| x.window == w).unwrap().memory
+        };
+        let before = memory(&mut d);
+        assert_eq!((before.buffer, before.images, before.surfaces), (0, 0, 0), "not drawn buffered yet");
+        assert!(before.nodes >= 6, "its five nodes, its content and its frame: {before:?}");
+
+        // The buffer is the renderer's to say, by the root child it drew a layer
+        // from: the window's frame. A picture shown twice counts once.
+        assert!(d.draw_list().layers.iter().any(|l| l.key.0 == frame), "a layer drawn from its frame");
+        d.set_buffer_bytes(HashMap::from([(frame, 4_194_304), (frame + 1000, 1)]));
+        let hash = "ab".repeat(32);
+        let image = crate::image::Image { width: 4, height: 2, rgba: vec![0; 32] };
+        d.images.insert(hash.clone(), Cached { image: Some(std::sync::Arc::new(image)), used: 0 });
+        let ops = json!([
+            {"op": "create", "id": 20, "type": "image", "props": {"blob": hash}},
+            {"op": "create", "id": 21, "type": "image", "props": {"blob": hash}},
+            {"op": "insert", "parent": 1, "child": 20, "index": 0},
+            {"op": "insert", "parent": 1, "child": 21, "index": 1}
+        ]);
+        let out = d.call(request(2, "commit", json!({"window": w, "ops": ops}), false));
+        assert!(out.iter().any(|o| matches!(o, Out::Respond { result: Ok(_), .. })), "{out:?}");
+        let after = memory(&mut d);
+        assert_eq!(after.buffer, 4_194_304);
+        assert_eq!(after.images, 32);
+        assert_eq!(after.nodes, before.nodes + 2);
+
+        // The window's own answers say the same.
+        let tree: protocol::scene::InspectTreeResult =
+            serde_json::from_value(answer(&d.call(tool(3, "inspect_tree", json!({"window": w}))))).unwrap();
+        assert_eq!(tree.window.memory, after);
     }
 
     #[test]

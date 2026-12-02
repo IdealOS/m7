@@ -185,6 +185,11 @@ impl Offscreen {
         self.renderer.buffer_bytes()
     }
 
+    /// See [`Renderer::buffer_bytes_by_root`].
+    pub fn buffer_bytes_by_root(&self) -> std::collections::HashMap<protocol::NodeId, u64> {
+        self.renderer.buffer_bytes_by_root()
+    }
+
     /// Render at `width` x `height` from now on. Keeps the device, so it costs only
     /// the new texture and readback buffer.
     pub fn resize(&mut self, width: u32, height: u32) {
