@@ -57,6 +57,9 @@ export const MAIL_SERVICE = "mail";
 /** Largest blob `put_blob` takes. */
 export const MAX_BLOB_BYTES = 4294967296;
 
+/** Most documents pdfd keeps open at once. */
+export const MAX_DOCUMENTS = 8;
+
 /** Most file descriptors one message may carry. */
 export const MAX_FDS_PER_MESSAGE = 16;
 
@@ -75,6 +78,9 @@ export const MAX_NAMES = 64;
 /** Most pages browser-host keeps open at once. */
 export const MAX_PAGES = 8;
 
+/** Most pages of one document attached at once. */
+export const MAX_PDF_SURFACES = 16;
+
 /**
  * Most requests one connection may have waiting for an answer at once; past it the broker answers
  * `limit_exceeded`.
@@ -89,6 +95,9 @@ export const MAX_QUERY_LIMIT = 10000;
 
 /** Most tracks audiod's queue holds. */
 export const MAX_QUEUE = 10000;
+
+/** Most runs of page sizes an opened part lists. */
+export const MAX_SIZE_RUNS = 4096;
 
 /**
  * Most streamed requests one connection may have open at once; they don't count against
@@ -113,6 +122,9 @@ export const MAX_WINDOW_NODES = 20000;
 
 /** The name netd claims. */
 export const NET_SERVICE = "net";
+
+/** The name pdfd claims. */
+export const PDF_SERVICE = "pdf";
 
 /** The name permd claims. */
 export const PERM_SERVICE = "perm";
@@ -548,6 +560,18 @@ export type Doc = {
   updated: number;
   data: Record<string, unknown>;
 };
+
+/** A part of `open`'s streamed answer. */
+export type DocEvent =
+  /**
+   * The first part: the session's id, for `surface_id`, and its pages' sizes,
+   * in order, as runs (`MAX_SIZE_RUNS` at most).
+   */
+  | { event: "opened"; id: string; pages: number; sizes: PageSizes[] }
+  /** Page `page` (from 1) couldn't be drawn; its surface gets no frame. */
+  | { event: "failed"; page: number; reason: string }
+  /** The document's worker kept failing; the stream ends after this. */
+  | { event: "crashed"; reason: string };
 
 /** Result of `query` and `search`. */
 export type DocsResult = { docs: Doc[] };
@@ -1197,6 +1221,9 @@ export type NodeKind =
    */
   | "icon";
 
+/** Params of `open`: the `Document` to show. */
+export type OpenDocParams = { doc: string };
+
 /** Params of `open`: the screen's starting size. */
 export type OpenParams = { cols: number; rows: number };
 
@@ -1275,6 +1302,12 @@ export type PageEvent =
 
 /** Params of `back`, `forward` and `reload`. */
 export type PageParams = { id: string };
+
+/**
+ * `count` pages in a row that are `width` by `height` points (1/72 inch), as
+ * they're shown (turned by their rotation).
+ */
+export type PageSizes = { width: number; height: number; count: number };
 
 /**
  * Params of `pin`: pin (or with `pinned` false, unpin) document `id`'s version
@@ -1792,7 +1825,15 @@ export type UndoResult = { change_set: number };
  * to null is removed, an object merges into the object there, and anything else
  * replaces the old value.
  */
-export type UpdateParams = { id: string; patch: Record<string, unknown> };
+export type UpdateParams = {
+  id: string;
+  patch: Record<string, unknown>;
+  /**
+   * Add the change to this change set, one the caller made (and nobody has
+   * undone), as `change_set` does.
+   */
+  change_set?: number | null;
+};
 
 /** Params of `usage`: one type, or every type with documents. */
 export type UsageParams = { type?: string | null };

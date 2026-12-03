@@ -17,6 +17,8 @@ runs hosted on macOS, in QEMU, and on a Raspberry Pi 4 and 3B+.
 
 - **[Architecture](architecture.html)**: an interactive map of every component, what
   each talks to and what's inside it, with placeholders for what's still to come.
+- **Architecture diagrams**: [the overview](architecture-overview.png) (top-level components only)
+  and [the detailed map](architecture-diagram.png) (every service and app, by layer).
 - **[API reference](api.md)**: every service on the bus, windows and widgets,
   style sheets, transitions, and the app SDK.
 - **[Feature list](feature-list.md)**: the vision, and what the system should do.

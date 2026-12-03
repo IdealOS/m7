@@ -1178,6 +1178,81 @@
       ],
       "type": "object"
     },
+    "DocEvent": {
+      "description": "A part of `open`'s streamed answer.",
+      "oneOf": [
+        {
+          "description": "The first part: the session's id, for `surface_id`, and its pages' sizes,\nin order, as runs (`MAX_SIZE_RUNS` at most).",
+          "properties": {
+            "event": {
+              "const": "opened",
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "pages": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sizes": {
+              "items": {
+                "$ref": "#/$defs/PageSizes"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "event",
+            "id",
+            "pages",
+            "sizes"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Page `page` (from 1) couldn't be drawn; its surface gets no frame.",
+          "properties": {
+            "event": {
+              "const": "failed",
+              "type": "string"
+            },
+            "page": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "event",
+            "page",
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The document's worker kept failing; the stream ends after this.",
+          "properties": {
+            "event": {
+              "const": "crashed",
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "event",
+            "reason"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "DocsResult": {
       "description": "Result of `query` and `search`.",
       "properties": {
@@ -3001,6 +3076,18 @@
         }
       ]
     },
+    "OpenDocParams": {
+      "description": "Params of `open`: the `Document` to show.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc"
+      ],
+      "type": "object"
+    },
     "OpenParams": {
       "description": "Params of `open`: the screen's starting size.",
       "properties": {
@@ -3282,6 +3369,30 @@
       },
       "required": [
         "id"
+      ],
+      "type": "object"
+    },
+    "PageSizes": {
+      "description": "`count` pages in a row that are `width` by `height` points (1/72 inch), as\nthey're shown (turned by their rotation).",
+      "properties": {
+        "count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "height": {
+          "format": "float",
+          "type": "number"
+        },
+        "width": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "count"
       ],
       "type": "object"
     },
@@ -5125,6 +5236,14 @@
     "UpdateParams": {
       "description": "Params of `update`: a JSON merge patch (RFC 7396) for document `id`. A key set\nto null is removed, an object merges into the object there, and anything else\nreplaces the old value.",
       "properties": {
+        "change_set": {
+          "description": "Add the change to this change set, one the caller made (and nobody has\nundone), as `change_set` does.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "id": {
           "type": "string"
         },
@@ -5621,6 +5740,10 @@
       "description": "Largest blob `put_blob` takes.",
       "value": 4294967296
     },
+    "MAX_DOCUMENTS": {
+      "description": "Most documents pdfd keeps open at once.",
+      "value": 8
+    },
     "MAX_FDS_PER_MESSAGE": {
       "description": "Most file descriptors one message may carry.",
       "value": 16
@@ -5645,6 +5768,10 @@
       "description": "Most pages browser-host keeps open at once.",
       "value": 8
     },
+    "MAX_PDF_SURFACES": {
+      "description": "Most pages of one document attached at once.",
+      "value": 16
+    },
     "MAX_PENDING_REQUESTS": {
       "description": "Most requests one connection may have waiting for an answer at once; past it the broker answers `limit_exceeded`.",
       "value": 1024
@@ -5660,6 +5787,10 @@
     "MAX_QUEUE": {
       "description": "Most tracks audiod's queue holds.",
       "value": 10000
+    },
+    "MAX_SIZE_RUNS": {
+      "description": "Most runs of page sizes an opened part lists.",
+      "value": 4096
     },
     "MAX_STREAMS": {
       "description": "Most streamed requests one connection may have open at once; they don't count against `MAX_PENDING_REQUESTS`.",
@@ -5688,6 +5819,10 @@
     "NET_SERVICE": {
       "description": "The name netd claims.",
       "value": "net"
+    },
+    "PDF_SERVICE": {
+      "description": "The name pdfd claims.",
+      "value": "pdf"
     },
     "PERM_SERVICE": {
       "description": "The name permd claims.",

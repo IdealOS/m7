@@ -1864,6 +1864,9 @@ dependencies = [
  "dbd",
  "drives",
  "env_logger",
+ "jpeg-decoder",
+ "jpeg-encoder",
+ "kamadak-exif",
  "libc",
  "lofty",
  "log",
@@ -3153,6 +3156,7 @@ dependencies = [
  "bus-client",
  "busd",
  "libc",
+ "png",
  "protocol",
  "serde",
  "serde_json",
@@ -3220,6 +3224,26 @@ dependencies = [
  "hayro",
  "kurbo",
  "png",
+]
+
+[[package]]
+name = "pdfd"
+version = "0.1.0"
+dependencies = [
+ "bus-client",
+ "busd",
+ "db",
+ "dbd",
+ "env_logger",
+ "libc",
+ "log",
+ "pdf",
+ "png",
+ "protocol",
+ "sandbox",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

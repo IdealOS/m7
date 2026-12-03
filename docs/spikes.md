@@ -967,10 +967,15 @@ The binary is [spikes/photo-bench](https://github.com/IdealOS/m7/tree/main/spike
 - `photo-bench grid --thumbs DIR` opens a window holding a `scroll` with a `grid` of
   120 `image` nodes, 180 px square, in the compositor (as a library, offscreen at
   3440x1440, the Pi's monitor). The thumbnails are handed to it as dbd would answer its
-  blob fetches, so it decodes them as it decodes any image. Then the wheel scrolls the
+  blob fetches, so it decodes them as it decodes any image. It draws frames a vblank
+  apart until every thumbnail shows, reporting how long handing them over held up the
+  compositor's thread and each loading frame's time and uploads. Then the wheel scrolls the
   grid 40 px a frame, down and back up, for 240 frames, each frame going through layout,
   the draw list, damage over three buffers and the GPU, waited on, as `drag-bench` does.
   `--placeholders` never loads the thumbnails, so every tile stays a grey box.
+  `--upload-kb N`, `--uploads N` and `--decoders N` set the compositor's upload budget
+  a frame and its decoding threads (added with the stage that moved decoding off the
+  compositor's thread; its numbers are in the Photos section of the plan).
 
 **Running it.** On a Mac, `brew install libheif`, then
 `RUSTFLAGS="-L /opt/homebrew/lib" cargo build --release -p photo-bench --features heic`.
@@ -1126,6 +1131,8 @@ What that shows:
   120 arriving at once stops the compositor for about 1.2 s on the Pi (0.6 s at 128 px),
   and uploading them all to the GPU in one frame takes another 0.4 s. Decoding images off
   that thread, or a few a frame, and spreading the uploads, is needed before Photos.
+  (Done since: the compositor decodes on a worker and shows 2 MB of new pixels a frame;
+  see the Photos stage in the plan.)
 
 ### Findings
 

@@ -358,6 +358,32 @@ y, dx, dy}` (positive `dy` goes down the page), `key {key, pressed, mods}`
 (`key` as the web's `KeyboardEvent.key`) and `focus {on}`. Only a system
 service may act for an app (`as`, an app id or `conn:N` for a tool's connection).
 
+## pdf: documents on screen
+
+`pdfd` draws a `Document`'s pages. Apps will need `service:pdf` (the Reader is
+the first). It reads the document from db as the app that asked, so an app opens
+only a document it may read.
+
+| method | params | result |
+| --- | --- | --- |
+| `open` | `{doc}`, streamed | `{event: "opened", id, pages, sizes}`, then `failed` (`{page, reason}`) and `crashed` (`{reason}`) events; or `locked` or `unreadable` |
+
+`sizes` lists the pages' sizes in points as runs, `{width, height, count}`, in
+order. Each page is a surface of its own: show page `n` (from 1) in a `surface`
+node with `service: "pdf"` and `id: "<id>/<n>"`. A page is drawn to fit the
+surface, centred on white, and drawn again on `resize`; it has one buffer, and
+`input` does nothing yet. Cancelling `open` closes the document and ends its
+pages' attachments. A session belongs to whoever opened it. At most 8 documents
+are open, 16 pages of one attached, and the pages attached share 256 MB of
+buffers (`limit_exceeded` past that).
+
+Each document is read by a `pdf-worker` of its own, sandboxed as importd's
+reader is (384 MB, 20 s a page). A page that crashes it or takes too long fails
+alone (`failed`) and the worker starts again; three in a row close the document
+(`crashed`). Pages drawn are kept (64 MB in all), so scrolling back costs
+nothing. `osctl pdf render DOC PAGE [--width W] [--height H] [--out FILE.png]`
+draws one the same way and says how long it took.
+
 ## session
 
 `session` starts and supervises the services and runs each app in its own

@@ -1,0 +1,494 @@
+//! The worker that reads one document for pdfd, `pdf-worker`, and the thread
+//! in pdfd that drives it.
+//!
+//! pdfd starts the worker sandboxed (another user, no network, nowhere to write,
+//! [`WORKER_MEMORY`] of address space), with one end of a socket pair as its
+//! standard input, and sends it the document's bytes as a descriptor (`o`, then
+//! the descriptor). The worker answers with the page count and sizes, then draws
+//! the pages it's asked for (`r`, the page from 0, the width and the height, each
+//! a big-endian u32), one at a time. Each answer is a length (big-endian u32), a
+//! JSON [`Reply`], and for a page, its pixels.
+//!
+//! Everything the worker says is checked, as anything from a process that read
+//! an untrusted file may be wrong. A page that kills the worker, or takes longer
+//! than [`PAGE_TIME`], fails alone: the worker is started again for the next.
+
+use std::fs::File;
+use std::io::{self, Read, Write};
+use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::fs::FileExt;
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Condvar, Mutex};
+use std::time::Duration;
+
+use protocol::pdf::{MAX_SIZE_RUNS, PageSizes, size_runs};
+use serde::{Deserialize, Serialize};
+
+use crate::surface::Frame;
+
+/// The address space a worker may use. Real documents took 47–157 MB on the
+/// Pi 4 in Spike H; hostile ones asked for more than 1 GB.
+pub const WORKER_MEMORY: u64 = 384 * 1024 * 1024;
+/// The Unix user workers run as, when pdfd runs as root: it owns nothing.
+pub const WORKER_USER: u32 = 61_001;
+/// How long a page may take to draw: the slowest page that drew on the Pi 4 in
+/// Spike H took 11.9 s.
+pub const PAGE_TIME: Duration = Duration::from_secs(20);
+/// How long opening a document may take.
+pub const OPEN_TIME: Duration = Duration::from_secs(30);
+/// The biggest PDF a worker reads.
+pub const MAX_PDF_BYTES: u64 = 128 * 1024 * 1024;
+/// The most pages a document may say it has.
+pub const MAX_PAGES: u32 = 100_000;
+/// The longest reply header.
+const MAX_HEADER: usize = 1024 * 1024;
+/// How many pages in a row may fail before the document is given up on.
+pub const MAX_FAILURES: u32 = 3;
+
+/// What the worker says, before any pixels.
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Reply {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// The PDF needs a password.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pages: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sizes: Option<Vec<PageSizes>>,
+    /// A drawn page's size; its pixels follow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+}
+
+fn failed(error: impl Into<String>) -> Reply {
+    Reply { error: Some(error.into()), ..Reply::default() }
+}
+
+pub fn write_reply(mut out: impl Write, reply: &Reply, tail: &[u8]) -> io::Result<()> {
+    let header = serde_json::to_vec(reply).map_err(io::Error::other)?;
+    out.write_all(&(header.len() as u32).to_be_bytes())?;
+    out.write_all(&header)?;
+    out.write_all(tail)
+}
+
+fn read_header(mut input: impl Read) -> io::Result<Reply> {
+    let mut len = [0; 4];
+    input.read_exact(&mut len)?;
+    let len = u32::from_be_bytes(len) as usize;
+    if len > MAX_HEADER {
+        return Err(io::Error::other(format!("a {len}-byte reply")));
+    }
+    let mut header = vec![0; len];
+    input.read_exact(&mut header)?;
+    serde_json::from_slice(&header).map_err(io::Error::other)
+}
+
+// The worker's side.
+
+/// Serve pdfd on `sock` until it closes it: open the document it sends, then
+/// draw the pages it asks for.
+pub fn serve(sock: &UnixStream) -> io::Result<()> {
+    let mut first = [0u8; 1];
+    let mut fds = Vec::new();
+    if protocol::unix::recv_with_fds(sock.as_fd(), &mut first, &mut fds)? == 0 {
+        return Ok(());
+    }
+    let (Some(fd), b'o') = (fds.pop(), first[0]) else {
+        return Err(io::Error::other("pdfd didn't send a document"));
+    };
+    let (reply, doc) = open(&File::from(fd));
+    write_reply(sock, &reply, &[])?;
+    let Some(doc) = doc else { return Ok(()) };
+    loop {
+        let mut ask = [0u8; 13];
+        match (&*sock).read_exact(&mut ask) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
+            Err(e) => return Err(e),
+        }
+        let word = |i: usize| u32::from_be_bytes(ask[i..i + 4].try_into().expect("4 bytes"));
+        if ask[0] != b'r' {
+            return Err(io::Error::other("pdfd asked for something unknown"));
+        }
+        let (page, width, height) = (word(1), word(5), word(9));
+        match doc.render(page as usize, width, height) {
+            Some((w, h, rgba)) => {
+                write_reply(sock, &Reply { width: Some(w), height: Some(h), ..Reply::default() }, &rgba)?
+            }
+            None => write_reply(sock, &failed(format!("page {} has nothing to draw", page + 1)), &[])?,
+        }
+    }
+}
+
+/// Open the PDF in `file`: the reply saying what it is, and the document.
+fn open(file: &File) -> (Reply, Option<pdf::Document>) {
+    let len = match file.metadata() {
+        Ok(m) => m.len(),
+        Err(e) => return (failed(format!("reading it: {e}")), None),
+    };
+    if len > MAX_PDF_BYTES {
+        return (failed(format!("it's over {} MB", MAX_PDF_BYTES / (1024 * 1024))), None);
+    }
+    let mut bytes = vec![0; len as usize];
+    // From the start whatever the descriptor's offset: an earlier worker read it too.
+    if let Err(e) = file.read_exact_at(&mut bytes, 0) {
+        return (failed(format!("reading it: {e}")), None);
+    }
+    match pdf::Document::open(bytes) {
+        Ok(doc) => {
+            let pages = doc.page_count().min(MAX_PAGES as usize);
+            let sizes = size_runs((0..pages).map(|i| doc.page_size(i).unwrap_or((0.0, 0.0))));
+            let reply = Reply { pages: Some(pages as u32), sizes: Some(sizes), ..Reply::default() };
+            (reply, Some(doc))
+        }
+        Err(pdf::OpenError::Locked) => (Reply { locked: true, ..Reply::default() }, None),
+        Err(pdf::OpenError::Invalid) => (failed("it isn't a PDF that can be read"), None),
+    }
+}
+
+// pdfd's side.
+
+/// What a document has, as its worker said.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Opened {
+    pub pages: u32,
+    pub sizes: Vec<PageSizes>,
+}
+
+/// Why a document didn't open.
+#[derive(Debug, Clone, PartialEq)]
+pub enum OpenFailure {
+    Locked,
+    Unreadable(String),
+}
+
+/// A page as the worker drew it: width, height and RGBA.
+pub type Drawn = (u32, u32, Vec<u8>);
+
+/// The worker for one document, started again whenever it has failed.
+pub struct Worker {
+    program: PathBuf,
+    /// The document's bytes, sent to each worker started.
+    blob: OwnedFd,
+    /// The address space it may use, in bytes.
+    memory: u64,
+    running: Option<(Child, UnixStream)>,
+}
+
+impl Worker {
+    /// A worker that will run `program` (`pdf-worker`) on the PDF in `blob`,
+    /// with `memory` bytes of address space ([`WORKER_MEMORY`] on the device).
+    pub fn new(program: PathBuf, blob: OwnedFd, memory: u64) -> Worker {
+        Worker { program, blob, memory, running: None }
+    }
+
+    /// Start the worker and open the document.
+    pub fn open(&mut self) -> Result<Opened, OpenFailure> {
+        self.stop();
+        let (child, sock) = self.start().map_err(|e| OpenFailure::Unreadable(format!("no worker: {e}")))?;
+        self.running = Some((child, sock));
+        let sock = &self.running.as_ref().expect("started").1;
+        let answer = sock.set_read_timeout(Some(OPEN_TIME)).and_then(|()| {
+            let sent = protocol::unix::send_with_fds(sock.as_fd(), b"o", &[self.blob.as_fd()])?;
+            if sent != 1 {
+                return Err(io::Error::other("a short send"));
+            }
+            read_header(sock)
+        });
+        let reply = match answer {
+            Ok(reply) => reply,
+            Err(e) => return Err(OpenFailure::Unreadable(self.why(e, OPEN_TIME))),
+        };
+        let opened = checked_open(reply);
+        if opened.is_err() {
+            self.stop();
+        }
+        opened
+    }
+
+    /// Draw page `page` (from 0) to fit `width` × `height` pixels, starting the
+    /// worker (and opening the document again) if it isn't running.
+    pub fn render(&mut self, page: u32, width: u32, height: u32) -> Result<Drawn, String> {
+        if self.running.is_none() {
+            self.open().map_err(|e| match e {
+                OpenFailure::Locked => "the document is locked".to_owned(),
+                OpenFailure::Unreadable(why) => why,
+            })?;
+        }
+        let sock = &self.running.as_ref().expect("started").1;
+        let mut ask = vec![b'r'];
+        for word in [page, width, height] {
+            ask.extend(word.to_be_bytes());
+        }
+        let answer = sock.set_read_timeout(Some(PAGE_TIME)).and_then(|()| {
+            (&*sock).write_all(&ask)?;
+            let reply = read_header(sock)?;
+            let (w, h) = match (reply.error, reply.width, reply.height) {
+                (Some(e), ..) => return Ok(Err(clean(&e))),
+                (None, Some(w), Some(h)) => (w, h),
+                _ => return Err(io::Error::other("a reply with no page")),
+            };
+            // hayro may round a side up by a pixel; any more is nonsense.
+            if w == 0 || h == 0 || w > width + 1 || h > height + 1 {
+                return Err(io::Error::other(format!("a {w}x{h} page, asked for {width}x{height}")));
+            }
+            let mut rgba = vec![0; w as usize * h as usize * 4];
+            (&*sock).read_exact(&mut rgba)?;
+            Ok(Ok((w, h, rgba)))
+        });
+        match answer {
+            Ok(drawn) => drawn,
+            Err(e) => Err(self.why(e, PAGE_TIME)),
+        }
+    }
+
+    /// Why the worker's answer broke off, for a person; it's stopped.
+    fn why(&mut self, e: io::Error, limit: Duration) -> String {
+        let ended = self.stop_after_exit();
+        if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) {
+            format!("it took over {} s", limit.as_secs())
+        } else {
+            ended.map_or_else(|| format!("the worker failed ({e})"), |s| why_it_ended(s, self.memory))
+        }
+    }
+
+    fn start(&self) -> io::Result<(Child, UnixStream)> {
+        let (ours, theirs) = UnixStream::pair()?;
+        let mut cmd = Command::new(&self.program);
+        cmd.stdin(Stdio::from(OwnedFd::from(theirs))).stdout(Stdio::null()).current_dir("/");
+        if std::env::var_os("IDEALOS_NO_SANDBOX").is_none() {
+            use sandbox::{Limit, Sandbox, Spec};
+            let limits = vec![
+                (Limit::Memory, self.memory),
+                (Limit::FileSize, 0),
+                (Limit::OpenFiles, 16),
+                (Limit::CoreSize, 0),
+            ];
+            let sb = Sandbox::prepare(&Spec::for_helper(&self.program, WORKER_USER, limits))?;
+            if cfg!(target_os = "linux") && !sb.limits_files() {
+                log::warn!("pdfd: this kernel has no Landlock, so pdf-worker has no file limits");
+            }
+            use std::os::unix::process::CommandExt;
+            // SAFETY: enter only makes system calls, between fork and exec.
+            unsafe { cmd.pre_exec(move || sb.enter()) };
+        } else {
+            log::warn!("pdfd: starting pdf-worker without a sandbox (IDEALOS_NO_SANDBOX)");
+        }
+        Ok((cmd.spawn()?, ours))
+    }
+
+    /// Stop the worker, if it's running.
+    pub fn stop(&mut self) {
+        if let Some((mut child, sock)) = self.running.take() {
+            drop(sock);
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+
+    /// Stop the worker after its answer broke off, and how it ended if it ended by
+    /// itself: its socket closes as it exits, so give it a moment to be gone.
+    fn stop_after_exit(&mut self) -> Option<std::process::ExitStatus> {
+        let (mut child, sock) = self.running.take()?;
+        drop(sock);
+        for _ in 0..20 {
+            if let Ok(Some(status)) = child.try_wait() {
+                return Some(status);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        None
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+/// What an `open` reply says, if it makes sense.
+fn checked_open(reply: Reply) -> Result<Opened, OpenFailure> {
+    if reply.locked {
+        return Err(OpenFailure::Locked);
+    }
+    if let Some(e) = reply.error {
+        return Err(OpenFailure::Unreadable(clean(&e)));
+    }
+    let nonsense = |why: &str| Err(OpenFailure::Unreadable(format!("the worker said {why}")));
+    let (Some(pages), Some(sizes)) = (reply.pages, reply.sizes) else {
+        return nonsense("nothing about the pages");
+    };
+    if pages == 0 {
+        return Err(OpenFailure::Unreadable("it has no pages".into()));
+    }
+    if pages > MAX_PAGES || sizes.len() > MAX_SIZE_RUNS {
+        return nonsense("too much");
+    }
+    if sizes.iter().map(|s| u64::from(s.count)).sum::<u64>() != u64::from(pages) {
+        return nonsense("the sizes of a different number of pages");
+    }
+    // A page with no size (an empty crop box) is drawn as nothing, but laid out
+    // as something: a US Letter page.
+    let sizes = sizes
+        .into_iter()
+        .map(|s| {
+            let ok = |v: f32| v.is_finite() && v > 0.0 && v < 1.0e6;
+            if ok(s.width) && ok(s.height) { s } else { PageSizes { width: 612.0, height: 792.0, ..s } }
+        })
+        .collect();
+    Ok(Opened { pages, sizes })
+}
+
+/// A message from the worker, safe to show: no control characters, not too long.
+fn clean(s: &str) -> String {
+    s.chars().filter(|c| !c.is_control()).take(200).collect()
+}
+
+/// Why the worker ended, for a person: Rust aborts a process (SIGABRT) when an
+/// allocation fails, which in the sandbox means the page asked for more than
+/// the `memory` bytes the worker may have.
+fn why_it_ended(status: std::process::ExitStatus, memory: u64) -> String {
+    use std::os::unix::process::ExitStatusExt;
+    match (status.signal(), status.code()) {
+        (Some(libc::SIGABRT), _) => {
+            format!("it needs more than the {} MB of memory a document may use", memory / (1024 * 1024))
+        }
+        (Some(signal), _) => format!("the worker crashed on it, signal {signal}"),
+        (None, Some(code)) => format!("the worker exited with {code}"),
+        (None, None) => "the worker stopped".into(),
+    }
+}
+
+/// A page to draw at a size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Job {
+    /// From 1.
+    pub page: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// The pages a document's thread is to draw: the newest wanted first, as that's
+/// the one just scrolled to. A page is wanted at one size at a time.
+#[derive(Default)]
+pub struct Jobs {
+    state: Mutex<(Vec<Job>, bool)>,
+    ready: Condvar,
+}
+
+impl Jobs {
+    /// Draw `job` next, instead of its page at any other size.
+    pub fn want(&self, job: Job) {
+        let mut state = self.state.lock().expect("jobs");
+        state.0.retain(|j| j.page != job.page);
+        state.0.push(job);
+        self.ready.notify_one();
+    }
+
+    /// Page `page` isn't wanted any more.
+    pub fn drop_page(&self, page: u32) {
+        self.state.lock().expect("jobs").0.retain(|j| j.page != page);
+    }
+
+    /// The document is closed: the thread stops after the page it's drawing.
+    pub fn close(&self) {
+        self.state.lock().expect("jobs").1 = true;
+        self.ready.notify_one();
+    }
+
+    /// The next page to draw, waiting for one; None once closed.
+    fn next(&self) -> Option<Job> {
+        let mut state = self.state.lock().expect("jobs");
+        loop {
+            if state.1 {
+                return None;
+            }
+            if let Some(job) = state.0.pop() {
+                return Some(job);
+            }
+            state = self.ready.wait(state).expect("jobs");
+        }
+    }
+}
+
+/// What a document's thread tells pdfd.
+#[derive(Debug)]
+pub enum Done {
+    Opened(Result<Opened, OpenFailure>),
+    /// A page drawn and centred on white at the size it was wanted.
+    Rendered {
+        job: Job,
+        result: Result<Frame, String>,
+    },
+    /// [`MAX_FAILURES`] pages in a row failed: the thread has stopped.
+    Crashed(String),
+}
+
+/// A document's thread: open it, then draw the pages wanted until it's closed.
+pub fn run(mut worker: Worker, jobs: &Jobs, done: impl Fn(Done)) {
+    let opened = worker.open();
+    let ok = opened.is_ok();
+    done(Done::Opened(opened));
+    if !ok {
+        return;
+    }
+    let mut failures = 0;
+    while let Some(job) = jobs.next() {
+        let result = worker
+            .render(job.page - 1, job.width, job.height)
+            .map(|(w, h, rgba)| Frame::centred(job.width, job.height, w, h, &rgba));
+        failures = if result.is_ok() { 0 } else { failures + 1 };
+        done(Done::Rendered { job, result });
+        if failures >= MAX_FAILURES {
+            done(Done::Crashed(format!("{MAX_FAILURES} pages in a row failed")));
+            return;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_worker_says_on_opening_is_checked() {
+        let runs = |count| vec![PageSizes { width: 612.0, height: 792.0, count }];
+        let reply = |pages, sizes| Reply { pages: Some(pages), sizes: Some(sizes), ..Reply::default() };
+        assert_eq!(checked_open(reply(3, runs(3))), Ok(Opened { pages: 3, sizes: runs(3) }));
+        assert!(matches!(checked_open(reply(3, runs(2))), Err(OpenFailure::Unreadable(_))));
+        assert!(matches!(checked_open(reply(0, vec![])), Err(OpenFailure::Unreadable(_))));
+        assert!(checked_open(reply(MAX_PAGES + 1, runs(MAX_PAGES + 1))).is_err());
+        assert_eq!(checked_open(Reply { locked: true, ..Reply::default() }), Err(OpenFailure::Locked));
+        assert_eq!(
+            checked_open(failed("bad\u{7}\nfile")),
+            Err(OpenFailure::Unreadable("badfile".into())),
+            "no control characters"
+        );
+        let odd = vec![PageSizes { width: f32::NAN, height: -1.0, count: 1 }];
+        assert_eq!(checked_open(reply(1, odd)).unwrap().sizes, runs(1), "laid out as Letter");
+    }
+
+    #[test]
+    fn the_newest_page_wanted_is_drawn_first_at_its_latest_size() {
+        let jobs = Jobs::default();
+        let job = |page, width| Job { page, width, height: 10 };
+        jobs.want(job(1, 10));
+        jobs.want(job(2, 10));
+        jobs.want(job(1, 20));
+        jobs.want(job(3, 10));
+        jobs.drop_page(3);
+        assert_eq!(jobs.next(), Some(job(1, 20)));
+        assert_eq!(jobs.next(), Some(job(2, 10)));
+        jobs.close();
+        assert_eq!(jobs.next(), None);
+    }
+}

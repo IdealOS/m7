@@ -5,6 +5,9 @@
 //! Besides the types under `$defs`, the document carries the protocol's constants
 //! under `x-constants`, which JSON Schema has no keyword for.
 
+// The constants are one `json!` object, which expands a level per entry.
+#![recursion_limit = "256"]
+
 use protocol::bus::{self, code};
 use protocol::{backup, broker, db, net, perm, pty, secrets};
 use serde_json::{Value, json};
@@ -102,6 +105,9 @@ fn document() -> Value {
     g.subschema_for::<protocol::web::NavigateParams>();
     g.subschema_for::<protocol::web::PageParams>();
     g.subschema_for::<protocol::web::PageEvent>();
+    g.subschema_for::<protocol::pdf::OpenDocParams>();
+    g.subschema_for::<protocol::pdf::PageSizes>();
+    g.subschema_for::<protocol::pdf::DocEvent>();
     g.subschema_for::<backup::BackupStatus>();
     g.subschema_for::<backup::DriveParams>();
     g.subschema_for::<backup::BackedUp>();
@@ -193,6 +199,10 @@ fn document() -> Value {
         "MAX_GRAPH_VALUES": constant(protocol::scene::MAX_GRAPH_VALUES.into(), "Most values a graph node draws; past it, the newest."),
         "WEB_SERVICE": constant(protocol::web::SERVICE.into(), "The name browser-host claims."),
         "MAX_PAGES": constant(protocol::web::MAX_PAGES.into(), "Most pages browser-host keeps open at once."),
+        "PDF_SERVICE": constant(protocol::pdf::SERVICE.into(), "The name pdfd claims."),
+        "MAX_DOCUMENTS": constant(protocol::pdf::MAX_DOCUMENTS.into(), "Most documents pdfd keeps open at once."),
+        "MAX_PDF_SURFACES": constant(protocol::pdf::MAX_SURFACES.into(), "Most pages of one document attached at once."),
+        "MAX_SIZE_RUNS": constant(protocol::pdf::MAX_SIZE_RUNS.into(), "Most runs of page sizes an opened part lists."),
         "MAX_SURFACE_SIDE": constant(protocol::surface::MAX_SIDE.into(), "The largest surface, in pixels on a side."),
         "MAX_FRAME_BYTES": constant(bus::MAX_FRAME_BYTES.into(), "Largest frame the broker accepts, not counting the 4-byte length prefix."),
         "MAX_FDS_PER_MESSAGE": constant(protocol::unix::MAX_FDS_PER_MESSAGE.into(), "Most file descriptors one message may carry."),

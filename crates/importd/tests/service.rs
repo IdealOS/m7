@@ -42,6 +42,8 @@ async fn start_with(dir: &Path, files: &Path, reader: PathBuf) -> Client {
         drives: drives::Drives::Dir(files.join("drive")),
         dir_root: Some(files.to_owned()),
         reader,
+        // The device is in UTC-8, so a photo's time without an offset is read there.
+        zone: importd::photo::Zone::Fixed(-480),
     };
     tokio::spawn(importd::serve(import_bus, config));
     Client::connect(&socket).await.unwrap()
@@ -334,4 +336,107 @@ async fn a_drive_is_listed_browsed_and_imported_from_by_its_serial() {
     let missing = json!({"source": {"drive": {"serial": "DEAD-BEEF"}}});
     let e = call(&c, "browse", missing).await.unwrap_err();
     assert_eq!(e.code(), code::NOT_FOUND, "{e:?}");
+}
+
+/// The bytes of blob `hash`.
+async fn blob(c: &Client, hash: &str) -> Vec<u8> {
+    use std::io::Read;
+    let reply =
+        c.request_with(protocol::db::SERVICE, "get_blob", json!({"hash": hash}), vec![], None).await.unwrap();
+    let mut bytes = Vec::new();
+    std::fs::File::from(reply.fds.into_iter().next().unwrap()).read_to_end(&mut bytes).unwrap();
+    bytes
+}
+
+/// Photos come in with when they were taken (from EXIF, a file's name or its
+/// modification time), their camera, position, orientation and a thumbnail.
+/// Pictures imported before that existed get them from `refresh`, as one change
+/// set, and a second refresh finds nothing new.
+#[tokio::test]
+async fn photos_get_their_metadata_and_thumbnails_and_a_refresh_fills_in_old_ones() {
+    use importd::photo::sample::{self, Spec};
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-photos-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    let full = Spec {
+        taken: Some("2024:06:01 18:30:05"),
+        offset: Some("+02:00"),
+        make: Some("Canon"),
+        model: Some("Canon EOS R5"),
+        location: Some((48.8584, 2.2945)),
+        orientation: Some(6),
+    };
+    std::fs::write(files.join("holiday.jpg"), sample::jpeg(1200, 800, &full)).unwrap();
+    let local = Spec { taken: Some("2024:06:01 18:30:05"), ..Spec::default() };
+    std::fs::write(files.join("local.jpg"), sample::jpeg(800, 600, &local)).unwrap();
+    std::fs::write(files.join("IMG_20240101_120000.jpg"), sample::jpeg(640, 480, &Spec::default())).unwrap();
+    std::fs::write(files.join("cat.png"), sample::png(600, 300, &Spec::default())).unwrap();
+    let modified = std::time::UNIX_EPOCH + Duration::from_secs(1_600_000_000);
+    std::fs::File::options().write(true).open(files.join("cat.png")).unwrap().set_modified(modified).unwrap();
+    let c = start(&dir.0, &files).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    call(&c, "import", json!({"source": source, "paths": [""]})).await.unwrap();
+    let s = finished(&c).await;
+    assert_eq!((s.imported, s.failed), (4, 0), "{:?}", s.errors);
+
+    let images = docs(&c, "Image").await;
+    let image = |name: &str| images.iter().find(|d| d.data["source"]["path"] == name).unwrap().data.clone();
+    let holiday = image("holiday.jpg");
+    assert_eq!(holiday["taken"], 1_717_259_405_000i64, "18:30:05 at UTC+2 is 16:30:05 UTC");
+    assert_eq!(
+        (holiday["camera"].clone(), holiday["orientation"].clone()),
+        (json!("Canon EOS R5"), json!(6))
+    );
+    let (lat, lon) =
+        (holiday["location"]["lat"].as_f64().unwrap(), holiday["location"]["lon"].as_f64().unwrap());
+    assert!((lat - 48.8584).abs() < 1e-5 && (lon - 2.2945).abs() < 1e-5, "{lat} {lon}");
+    assert_eq!((holiday["width"].clone(), holiday["height"].clone()), (json!(1200), json!(800)), "as stored");
+    let thumb = blob(&c, holiday["thumb"]["$blob"].as_str().expect("a thumbnail")).await;
+    let t = importd::thumb::decode_jpeg(&thumb, 1).unwrap();
+    assert_eq!((t.width, t.height), (256, 384), "upright: turned a quarter, so taller than wide");
+    assert_eq!(image("local.jpg")["taken"], 1_717_295_405_000i64, "no offset: the device's UTC-8");
+    assert_eq!(image("IMG_20240101_120000.jpg")["taken"], 1_704_139_200_000i64, "noon in UTC-8, by its name");
+    let cat = image("cat.png");
+    assert_eq!(cat["taken"], 1_600_000_000_000i64, "the file's modification time");
+    assert!(cat.get("camera").is_none() && cat.get("location").is_none() && cat.get("orientation").is_none());
+    let t = importd::thumb::decode_jpeg(&blob(&c, cat["thumb"]["$blob"].as_str().unwrap()).await, 1).unwrap();
+    assert_eq!((t.width, t.height), (512, 256), "a PNG gets a thumbnail too");
+
+    // As if they'd been imported before importd read photos: no photo fields.
+    let strip = json!({"taken": null, "thumb": null, "camera": null, "location": null, "orientation": null});
+    for d in &images {
+        c.request(protocol::db::SERVICE, "update", json!({"id": d.id, "patch": strip})).await.unwrap();
+    }
+    let started = call(&c, "refresh", Value::Null).await.unwrap();
+    assert_eq!(started["total"], 4);
+    let s = finished(&c).await;
+    assert_eq!((s.imported, s.skipped, s.failed), (4, 0, 0), "{:?}", s.errors);
+    let set = s.change_set.expect("the refresh's change set");
+    let refreshed = docs(&c, "Image").await;
+    let image =
+        |name: &str| refreshed.iter().find(|d| d.data["source"]["path"] == name).unwrap().data.clone();
+    let again = image("holiday.jpg");
+    for key in ["taken", "camera", "location", "orientation", "thumb"] {
+        assert_eq!(again[key], holiday[key], "{key} is filled in again");
+    }
+    assert_eq!(image("IMG_20240101_120000.jpg")["taken"], 1_704_139_200_000i64);
+    let cat = image("cat.png");
+    assert!(cat["thumb"]["$blob"].is_string(), "a thumbnail from its stored blob");
+    assert!(cat.get("taken").is_none(), "a stored blob has no modification time, and its name no date");
+    for d in &refreshed {
+        let h = c.request(protocol::db::SERVICE, "history", json!({"id": d.id})).await.unwrap();
+        let last = h["versions"].as_array().unwrap().last().unwrap()["change_set"].clone();
+        assert_eq!(last, set, "{} was filled in in the refresh's change set", d.id);
+    }
+
+    // Again: only cat.png still lacks a date, and reading it finds none.
+    call(&c, "refresh", Value::Null).await.unwrap();
+    let s = finished(&c).await;
+    assert_eq!((s.total, s.imported, s.skipped, s.change_set), (1, 0, 1, None), "{s:?}");
+
+    // Undoing the refresh takes it all back at once.
+    call(&c, "undo", json!({"change_set": set})).await.unwrap();
+    for d in docs(&c, "Image").await {
+        assert!(d.data.get("thumb").is_none() && d.data.get("taken").is_none(), "{:?}", d.data);
+    }
 }
