@@ -339,6 +339,7 @@ fn a_missing_index_is_built_after_opening_without_stopping_queries() {
     // holds the write lock, reads carry on and a write fails fast as busy rather
     // than holding up the store's thread.
     let builder = s.index_builder().unwrap().expect("a file has a builder");
+    s.building_index(true).unwrap();
     builder.conn.execute_batch("BEGIN IMMEDIATE").unwrap();
     let started = std::time::Instant::now();
     let refused = s.create("Mail", &obj(json!({"rank": 7, "n": 9999})), "t");
@@ -348,6 +349,7 @@ fn a_missing_index_is_built_after_opening_without_stopping_queries() {
     builder.conn.execute_batch("ROLLBACK").unwrap();
 
     builder.build(&rank).unwrap();
+    s.building_index(false).unwrap();
     s.index_built(&rank).unwrap();
     assert!(s.missing_indexes().is_empty());
     let after = plan(&s, &q);
@@ -2132,4 +2134,31 @@ fn whole_file_snapshots_list_restore_and_prune_with_the_rest() {
     snaps.prune(2).unwrap();
     assert!(!path.exists());
     assert!(snaps.list().unwrap().iter().all(|s| s.name != file));
+}
+
+/// `optimize` samples a big index rather than reading all of it. On the Pi, an
+/// unlimited ANALYZE (the 0x10 bit missing from the mask) read about 900 MB of
+/// indexes before dbd could serve, whenever a table grew tenfold or had an
+/// index without statistics.
+#[test]
+fn optimize_samples_big_indexes_rather_than_reading_them() {
+    let s = Store::open_in_memory().unwrap();
+    // Shaped like the schema indexes: a leading column with few values (`type`).
+    s.connection()
+        .execute_batch(
+            "CREATE TABLE big (n INTEGER);
+             WITH RECURSIVE r(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM r WHERE i < 50000)
+             INSERT INTO big SELECT i FROM r;
+             CREATE INDEX big_kind ON big (n % 3, n);",
+        )
+        .unwrap();
+    s.optimize().unwrap();
+    let stat: String = s
+        .connection()
+        .query_row("SELECT stat FROM sqlite_stat1 WHERE idx = 'big_kind'", [], |r| r.get(0))
+        .unwrap();
+    // Read in full, the rows per leading value would be exact: "50000 16667 1".
+    // Sampled, it stops counting after the limit (2000 rows).
+    let per_kind: u64 = stat.split(' ').nth(1).unwrap().parse().unwrap();
+    assert!(per_kind < 16667, "{stat}");
 }

@@ -445,6 +445,8 @@ enum Job {
     AddBlob { hash: String, size: u64, reply: Reply },
     /// Look up a blob and open it, to answer `get_blob`.
     GetBlob { hash: String, caller: Caller, reply: oneshot::Sender<Result<(Value, OwnedFd), BusError>> },
+    /// The builder is starting (true) or has finished (false) building an index.
+    BuildingIndex(bool),
     /// A missing schema index has been built on the builder's connection.
     IndexBuilt(db::schemas::Index),
 }
@@ -916,6 +918,11 @@ fn work(
             Job::GetBlob { hash, caller, reply } => {
                 let _ = reply.send(w.get_blob(&hash, &caller, &grants));
             }
+            Job::BuildingIndex(building) => {
+                if let Err(e) = w.store.building_index(building) {
+                    log::error!("dbd: setting the busy timeout: {e}");
+                }
+            }
             Job::IndexBuilt(index) => {
                 if let Err(e) = w.store.index_built(&index) {
                     log::error!("dbd: gathering statistics on index {}: {e}", index.name);
@@ -983,22 +990,31 @@ fn build_indexes(
     missing: Vec<db::schemas::Index>,
     jobs: &mpsc::WeakSender<Job>,
 ) {
+    // Jobs for the store's thread, in order; false once it has gone.
+    let send = |job| jobs.upgrade().is_some_and(|jobs| jobs.blocking_send(job).is_ok());
     for index in missing {
+        // Writes stop waiting long for the lock first, so none holds up the store's
+        // thread for the whole busy timeout while the build has it.
+        if !send(Job::BuildingIndex(true)) {
+            return;
+        }
         log::info!("dbd: building index {} (writes will be refused as busy until it's done)", index.name);
         let started = std::time::Instant::now();
-        loop {
+        let built = loop {
             match builder.build(&index) {
-                Ok(()) => break,
+                Ok(()) => break true,
                 Err(Error::Busy) => std::thread::sleep(BUILD_RETRY),
                 Err(e) => {
                     log::error!("dbd: building index {}: {e}", index.name);
-                    return;
+                    break false;
                 }
             }
+        };
+        if !send(Job::BuildingIndex(false)) || !built {
+            return;
         }
         log::info!("dbd: built index {} in {:.1} s", index.name, started.elapsed().as_secs_f64());
-        let Some(jobs) = jobs.upgrade() else { return };
-        if jobs.blocking_send(Job::IndexBuilt(index)).is_err() {
+        if !send(Job::IndexBuilt(index)) {
             return;
         }
     }

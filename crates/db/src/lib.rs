@@ -224,10 +224,15 @@ fn invalid<T>(why: impl Into<String>) -> Result<T> {
 pub const BUILD_INDEXES_AT_OPEN_BELOW: u64 = 64 * 1024 * 1024;
 
 /// How long a write waits for another connection's write lock before failing as
-/// [`Error::Busy`]. dbd is the only writer, so the lock is only ever held by an
-/// index being built, for minutes: waiting longer would stall the store's thread,
-/// and every read queued behind the write, for nothing.
-const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(250);
+/// [`Error::Busy`]: rusqlite's default, long enough to ride out another
+/// connection's short write (a test's or a tool's).
+const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The same while an index is being built on another connection (see
+/// [`Store::building_index`]), which holds the lock for minutes: waiting longer
+/// would stall the store's thread, and every read queued behind the write, for
+/// nothing.
+const BUILDING_BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(250);
 
 pub struct Store {
     conn: Connection,
@@ -280,8 +285,8 @@ impl Store {
     /// The schema indexes the database was too big to build as it opened. Until
     /// they're built, queries on their fields are still answered, just without
     /// them (a scan of the type's documents). Build each on a connection of its
-    /// own from [`Store::index_builder`], then tell the store with
-    /// [`Store::index_built`].
+    /// own from [`Store::index_builder`], inside [`Store::building_index`], then
+    /// tell the store with [`Store::index_built`].
     pub fn missing_indexes(&self) -> &[schemas::Index] {
         &self.missing_indexes
     }
@@ -294,6 +299,14 @@ impl Store {
         // A store write holds the lock for a fraction of a millisecond; wait those out.
         conn.busy_timeout(std::time::Duration::from_secs(30))?;
         Ok(Some(schemas::IndexBuilder { conn }))
+    }
+
+    /// Say an index is (or is no longer) being built on another connection. While
+    /// one is, writes give up on the lock after 250 ms rather than 5 s, failing
+    /// as [`Error::Busy`].
+    pub fn building_index(&self, building: bool) -> Result<()> {
+        self.conn.busy_timeout(if building { BUILDING_BUSY_TIMEOUT } else { BUSY_TIMEOUT })?;
+        Ok(())
     }
 
     /// `index` has been built on another connection: gather statistics on it, so
@@ -558,9 +571,12 @@ impl Store {
     /// that avoids sorting, even when another would skip almost every row. Cheap
     /// when nothing changed; dbd runs it at startup and hourly.
     pub fn optimize(&self) -> Result<()> {
-        // 0x10002: also analyze tables that have never been analyzed, with a row
-        // limit so a big table can't make this slow.
-        self.conn.execute_batch("PRAGMA optimize = 0x10002")?;
+        // 0x10000: check every table, not only those this connection has queried;
+        // 0x10: sample at most 2000 rows of each index (SQLite's analysis limit);
+        // 0x2: analyze the tables that have grown or shrunk tenfold, or have an
+        // index with no statistics. Without 0x10 that ANALYZE reads every index of
+        // the table: about 900 MB, a minute, for doc_json on the Pi.
+        self.conn.execute_batch("PRAGMA optimize = 0x10012")?;
         Ok(())
     }
 
