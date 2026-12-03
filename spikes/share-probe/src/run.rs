@@ -81,7 +81,7 @@ impl Stats {
 }
 
 pub fn run(o: &Options) -> Result<Vec<String>, String> {
-    let mut display = Display::open(o.card.as_deref(), 3)?;
+    let mut display = Display::open_mode(o.card.as_deref(), 3, o.mode)?;
     let (w, h) = display.size();
     let mut target = Offscreen::new(1, 1, RENDER_FORMAT)?;
     if target.adapter.device_type == wgpu::DeviceType::Cpu {

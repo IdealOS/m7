@@ -11,7 +11,9 @@
 //!
 //! Each file becomes one document: `.txt` and `.md` files a `TextDocument`,
 //! images (PNG, JPEG, GIF, HEIC, WebP) an `Image`, music (MP3, FLAC, AAC/M4A,
-//! Ogg, Opus, WAV, AIFF) a `Track` with what its tags say and its cover art.
+//! Ogg, Opus, WAV, AIFF) a `Track` with what its tags say and its cover art, and
+//! a PDF a `Document` with what it says about itself, its outline and a thumbnail,
+//! plus a `DocumentText` for each page that has text, so search finds the page.
 //! Other files are listed but not imported. Every document records where it came from in
 //! `source` ([`SOURCE_FIELD`]), with the file's SHA-256, so importing the same
 //! file again finds it and skips it: a large import that was interrupted resumes
@@ -254,6 +256,8 @@ pub enum Kind {
     Image,
     /// Music: a `Track`.
     Audio,
+    /// `.pdf`: a `Document`, and a `DocumentText` per page with text.
+    Pdf,
     /// Anything else, not imported.
     Other,
 }

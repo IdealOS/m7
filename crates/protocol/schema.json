@@ -2254,6 +2254,11 @@
           "type": "string"
         },
         {
+          "const": "pdf",
+          "description": "`.pdf`: a `Document`, and a `DocumentText` per page with text.",
+          "type": "string"
+        },
+        {
           "const": "other",
           "description": "Anything else, not imported.",
           "type": "string"

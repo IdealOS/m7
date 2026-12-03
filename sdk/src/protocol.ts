@@ -915,6 +915,8 @@ export type Kind =
   | "image"
   /** Music: a `Track`. */
   | "audio"
+  /** `.pdf`: a `Document`, and a `DocumentText` per page with text. */
+  | "pdf"
   /** Anything else, not imported. */
   | "other";
 

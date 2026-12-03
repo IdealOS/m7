@@ -63,6 +63,7 @@ test("paths go in and up, and read as a trail", () => {
 
 test("entries and progress read plainly", () => {
   assert.equal(describe({ name: "a.mp3", kind: "audio", size: 4_500_000 }), "Music · 4.3 MB");
+  assert.equal(describe({ name: "Manual.pdf", kind: "pdf", size: 2_048 }), "PDF · 2.0 KB");
   assert.equal(describe({ name: "x.zip", kind: "other", size: 10 }), "10 B · not imported");
   const s: ImportStatus = { running: true, total: 30, done: 10, imported: 7, skipped: 3, failed: 0, ignored: 0 };
   assert.equal(progress(s), "Importing 10 of 30 · 7 imported, 3 already here");

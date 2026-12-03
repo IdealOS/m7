@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/Document",
+  "title": "Document",
+  "description": "A document to read, such as a PDF; its bytes are a blob. What the file says about itself is copied out when it's imported, and each page's text is a DocumentText linking here, so search finds the page without the text making this document big.",
+  "type": "object",
+  "required": ["blob", "type"],
+  "properties": {
+    "blob": { "x-kind": "blob" },
+    "type": { "enum": ["application/pdf"], "description": "The file's MIME type." },
+    "title": { "type": "string", "description": "From the file, or its name when it gives none." },
+    "author": { "type": "string" },
+    "subject": { "type": "string" },
+    "keywords": { "type": "string" },
+    "created": { "type": "integer", "description": "When the file says it was made, in milliseconds since the Unix epoch." },
+    "modified": { "type": "integer", "description": "When the file says it was last changed, in milliseconds since the Unix epoch." },
+    "pages": { "type": "integer", "minimum": 1 },
+    "pageSize": {
+      "type": "object",
+      "description": "The first page's size in points (1/72 inch), as it's shown.",
+      "properties": {
+        "width": { "type": "number", "minimum": 0 },
+        "height": { "type": "number", "minimum": 0 }
+      },
+      "required": ["width", "height"],
+      "additionalProperties": false
+    },
+    "thumbnail": { "x-kind": "blob", "description": "The first page as a PNG, 256 pixels tall." },
+    "outline": {
+      "type": "array",
+      "description": "The table of contents, in order.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string" },
+          "page": { "type": "integer", "minimum": 1, "description": "The page it goes to, from 1; missing when it goes nowhere in this file." },
+          "depth": { "type": "integer", "minimum": 0, "description": "0 for a top-level entry." }
+        },
+        "required": ["title", "depth"],
+        "additionalProperties": false
+      }
+    },
+    "textPages": { "type": "integer", "minimum": 0, "description": "How many pages, from the first, had their text read into DocumentTexts (reading stops at 2,000 pages, 4 MB or 15 seconds)." },
+    "locked": { "type": "boolean", "description": "The file needs a password, so nothing but its bytes and name was read." }
+  },
+  "x-indexes": ["title"]
+}
