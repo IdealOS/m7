@@ -15,7 +15,7 @@
 //! and how much CMA memory (which the codec allocates from) is free.
 //!
 //! `share-probe [--frames N] [--windows N] [--fps N] [--bitrate MBPS] [--stream WxH]
-//! [--isp] [--out FILE.h264] [--dump FILE.bgrx] [--serve PORT] [--card PATH] [--list]`
+//! [--isp] [--out FILE.h264] [--dump FILE.bgrx] [--serve PORT] [--card PATH] [--mode WxH] [--list]`
 //!
 //! Watch from another computer with
 //! `ffplay -fflags nobuffer -flags low_delay -framedrop -f h264 tcp://PI:PORT`.
@@ -52,18 +52,21 @@ pub struct Options {
     pub dump: Option<String>,
     pub serve: Option<u16>,
     pub card: Option<String>,
+    /// The display mode to use; `None` takes the monitor's preferred one.
+    pub mode: Option<(u32, u32)>,
     pub list: bool,
 }
 
 const USAGE: &str = "share-probe [--frames N] [--windows N] [--fps N] [--bitrate MBPS] [--stream WxH] [--isp] \
-                     [--out FILE.h264] [--dump FILE.bgrx] [--serve PORT] [--card PATH] [--list]";
+                     [--out FILE.h264] [--dump FILE.bgrx] [--serve PORT] [--card PATH] [--mode WxH] [--list]";
 
-fn parse_size(s: &str) -> Result<(u32, u32), String> {
-    let (w, h) = s.split_once('x').ok_or_else(|| format!("--stream is WxH, not {s}"))?;
-    let w: u32 = w.parse().map_err(|e| format!("--stream width: {e}"))?;
-    let h: u32 = h.parse().map_err(|e| format!("--stream height: {e}"))?;
+/// A `WxH` size given to `flag`.
+fn parse_size(flag: &str, s: &str) -> Result<(u32, u32), String> {
+    let (w, h) = s.split_once('x').ok_or_else(|| format!("{flag} is WxH, not {s}"))?;
+    let w: u32 = w.parse().map_err(|e| format!("{flag} width: {e}"))?;
+    let h: u32 = h.parse().map_err(|e| format!("{flag} height: {e}"))?;
     if w < 32 || h < 16 || w % 2 == 1 || h % 2 == 1 {
-        return Err(format!("--stream {w}x{h}: needs even sizes of at least 32x16"));
+        return Err(format!("{flag} {w}x{h}: needs even sizes of at least 32x16"));
     }
     Ok((w, h))
 }
@@ -81,6 +84,7 @@ impl Options {
             dump: None,
             serve: None,
             card: None,
+            mode: None,
             list: false,
         };
         while let Some(arg) = args.next() {
@@ -100,12 +104,13 @@ impl Options {
                         return Err("--bitrate is in Mbit/s, 0.1 to 25".into());
                     }
                 }
-                "--stream" => o.stream = Some(parse_size(&value()?)?),
+                "--stream" => o.stream = Some(parse_size("--stream", &value()?)?),
                 "--isp" => o.isp = true,
                 "--out" => o.out = Some(value()?),
                 "--dump" => o.dump = Some(value()?),
                 "--serve" => o.serve = Some(value()?.parse().map_err(|e| format!("--serve: {e}"))?),
                 "--card" => o.card = Some(value()?),
+                "--mode" => o.mode = Some(parse_size("--mode", &value()?)?),
                 "--list" => o.list = true,
                 "-h" | "--help" => {
                     println!("{USAGE}");
@@ -162,6 +167,8 @@ mod tests {
             (o.fps, o.bitrate_mbps, o.stream, o.isp, o.serve),
             (60, 4.0, Some((1280, 720)), true, Some(5901))
         );
+        assert_eq!(parse(&[]).unwrap().mode, None);
+        assert_eq!(parse(&["--mode", "1920x1080"]).unwrap().mode, Some((1920, 1080)));
     }
 
     #[test]
@@ -172,6 +179,8 @@ mod tests {
         assert!(parse(&["--stream", "1280"]).is_err());
         assert!(parse(&["--stream", "1281x720"]).is_err());
         assert!(parse(&["--serve", "http"]).is_err());
+        assert!(parse(&["--mode", "1080p"]).is_err());
+        assert_eq!(parse(&["--mode", "1920"]).err().unwrap(), "--mode is WxH, not 1920");
         assert!(parse(&["--bogus"]).is_err());
     }
 

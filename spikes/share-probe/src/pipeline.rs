@@ -323,7 +323,8 @@ impl Pipeline {
             if d.bytesused > 0 && d.flags & v4l2::BUF_FLAG_ERROR == 0 {
                 let data = self.packets[d.index as usize].bytes(d.bytesused as usize);
                 out.push(Packet {
-                    data: vui::signal_full_range(data).unwrap_or_else(|| data.to_vec()),
+                    // Full range from the ISP, limited from the encoder's own conversion.
+                    data: vui::signal_bt601(data, self.isp.is_some()).unwrap_or_else(|| data.to_vec()),
                     keyframe: d.flags & v4l2::BUF_FLAG_KEYFRAME != 0,
                     latency: now - sent,
                     isp: isp_done.map_or(Duration::ZERO, |t| t - sent),

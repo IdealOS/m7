@@ -18,7 +18,7 @@ use crate::cursor::Bitmap;
 
 use drm::buffer::{Buffer as _, DrmFourcc};
 use drm::control::{
-    Device as ControlDevice, Event, Mode, ModeTypeFlags, PageFlipFlags, connector, crtc,
+    Device as ControlDevice, Event, Mode, ModeFlags, ModeTypeFlags, PageFlipFlags, connector, crtc,
     dumbbuffer::DumbBuffer, framebuffer, plane, property,
 };
 use drm::{ClientCapability, Device as _};
@@ -44,25 +44,38 @@ struct Output {
     name: String,
 }
 
-fn find_output(card: &Card) -> Result<Output, String> {
+fn find_output(card: &Card, size: Option<(u32, u32)>) -> Result<Output, String> {
     let res = card.resource_handles().map_err(|e| format!("resource handles: {e}"))?;
     for &handle in res.connectors() {
         let info = card.get_connector(handle, true).map_err(|e| format!("get connector: {e}"))?;
         if info.state() != connector::State::Connected || info.modes().is_empty() {
             continue;
         }
-        let mode = info
-            .modes()
-            .iter()
-            .find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED))
-            .copied()
-            .unwrap_or(info.modes()[0]);
+        let name = format!("{:?}-{}", info.interface(), info.interface_id());
+        let mode = match size {
+            // The first progressive mode of that size: connectors list modes best first.
+            Some((w, h)) => info
+                .modes()
+                .iter()
+                .find(|m| m.size() == (w as u16, h as u16) && !m.flags().contains(ModeFlags::INTERLACE))
+                .copied()
+                .ok_or_else(|| {
+                    let offered: Vec<String> =
+                        info.modes().iter().map(|m| format!("{}x{}", m.size().0, m.size().1)).collect();
+                    format!("{name} has no {w}x{h} mode; it offers {}", offered.join(" "))
+                })?,
+            None => info
+                .modes()
+                .iter()
+                .find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED))
+                .copied()
+                .unwrap_or(info.modes()[0]),
+        };
         let encoder = info.current_encoder().or_else(|| info.encoders().first().copied());
         let crtc = encoder
             .and_then(|e| card.get_encoder(e).ok())
             .and_then(|e| e.crtc().or_else(|| res.filter_crtcs(e.possible_crtcs()).first().copied()))
             .ok_or("no CRTC for the connected connector")?;
-        let name = format!("{:?}-{}", info.interface(), info.interface_id());
         return Ok(Output { connector: handle, crtc, mode, name });
     }
     Err("no connected display".into())
@@ -200,8 +213,19 @@ impl Display {
     /// A Pi 4 has two DRM cards: `v3d` renders but has no outputs, and `vc4` drives
     /// HDMI. Their numbering depends on probe order, so search rather than assume.
     pub fn open(card: Option<&str>, buffers: usize) -> Result<Display, String> {
+        Display::open_mode(card, buffers, None)
+    }
+
+    /// As [`Display::open`], but in the display mode of `size` (the first progressive
+    /// one of that size the display offers) rather than its preferred mode. The
+    /// probes use it to measure a screen size the monitor doesn't prefer.
+    pub fn open_mode(
+        card: Option<&str>,
+        buffers: usize,
+        size: Option<(u32, u32)>,
+    ) -> Result<Display, String> {
         if let Some(card) = card {
-            return Display::open_card(card, buffers);
+            return Display::open_card(card, buffers, size);
         }
         let mut cards: Vec<String> = std::fs::read_dir("/dev/dri")
             .map_err(|e| format!("/dev/dri: {e}"))?
@@ -212,7 +236,7 @@ impl Display {
         cards.sort_by_key(|path| card_number(path));
         let mut errors = Vec::new();
         for card in &cards {
-            match Display::open_card(card, buffers) {
+            match Display::open_card(card, buffers, size) {
                 Ok(display) => return Ok(display),
                 Err(e) => errors.push(e),
             }
@@ -224,7 +248,7 @@ impl Display {
         }
     }
 
-    fn open_card(path: &str, buffers: usize) -> Result<Display, String> {
+    fn open_card(path: &str, buffers: usize, size: Option<(u32, u32)>) -> Result<Display, String> {
         assert!((2..=3).contains(&buffers), "2 or 3 scanout buffers");
         let file =
             OpenOptions::new().read(true).write(true).open(path).map_err(|e| format!("{path}: {e}"))?;
@@ -232,7 +256,7 @@ impl Display {
         let driver = card.get_driver().map_err(|e| format!("{path}: get driver: {e}"))?;
         let driver =
             format!("{} ({})", driver.name().to_string_lossy(), driver.description().to_string_lossy());
-        let output = find_output(&card).map_err(|e| format!("{path} ({driver}): {e}"))?;
+        let output = find_output(&card, size).map_err(|e| format!("{path} ({driver}): {e}"))?;
         let mut display = Display {
             card,
             output,
