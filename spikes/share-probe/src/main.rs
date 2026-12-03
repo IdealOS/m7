@@ -4,8 +4,10 @@
 //! The compositor draws each frame straight into a KMS scanout buffer (direct
 //! scanout, Spike B). This hands the buffer just shown to the Pi's ISP, which scales
 //! it to fit the H.264 encoder and converts it to YUV, and then to the encoder; both
-//! read and write dma-bufs, so no pixel passes through the CPU ([`pipeline`]). The
-//! coded stream goes to a file and/or one viewer over TCP ([`sink`]).
+//! read and write dma-bufs, so no pixel passes through the CPU. The coded stream goes
+//! to a file and/or one viewer over TCP. That pipeline now lives in the compositor
+//! (`compositor::backend::kms::share`), which shares the screen with `--share PORT`;
+//! this probe measures it.
 //!
 //! It renders the demo scene the way `kms-probe --direct --damage` does, and reports,
 //! per frame: render, how long the compositor waited for the hardware to let go of a
@@ -23,19 +25,10 @@
 
 use std::time::Duration;
 
-#[cfg(target_os = "linux")]
-mod pipeline;
+// The pipeline itself (V4L2, the ISP and encoder, the SPS rewrite, the TCP sink and
+// the pacer) is the compositor's: `compositor::backend::kms::share`.
 #[cfg(target_os = "linux")]
 mod run;
-// pace, sink and vui are only used by the Linux frame loop, but their tests run anywhere.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-mod pace;
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-mod sink;
-#[cfg(target_os = "linux")]
-mod v4l2;
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-mod vui;
 
 pub struct Options {
     pub frames: usize,
@@ -140,6 +133,7 @@ fn run(_o: &Options) -> Result<Vec<String>, String> {
 }
 
 fn main() {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     match Options::parse(std::env::args().skip(1)).and_then(|o| run(&o)) {
         Ok(lines) => println!("{}", lines.join("\n")),
         Err(e) => {
