@@ -1,0 +1,502 @@
+//! The `pdf` service: a `Document`'s pages, drawn into surfaces the compositor
+//! shows (see [`protocol::pdf`] for the methods).
+//!
+//! `open` reads the document from dbd as the app that asked (`"as"`), so dbd
+//! decides whether it may, and gets the PDF's bytes as a descriptor. A thread of
+//! its own then drives a sandboxed [`worker`] for it, which reads the bytes and
+//! draws pages; pdfd itself never parses a PDF. A page attached at a size is drawn
+//! once and kept in the [`cache`], so scrolling back to it, or showing it again at
+//! a size it had, costs nothing; the pages wanted most recently are drawn first.
+//!
+//! Each page's surface has one shared-memory buffer ([`surface`]). The compositor
+//! copies a frame out and hands the buffer back; a frame drawn meanwhile waits.
+
+pub mod cache;
+pub mod shm;
+pub mod surface;
+pub mod worker;
+
+use std::collections::HashMap;
+use std::os::fd::OwnedFd;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use bus_client::{CallError, Client, Incoming};
+use protocol::bus::code as bus_code;
+use protocol::bus::valid_app_id;
+use protocol::db::{self, Doc};
+use protocol::pdf::{self, DocEvent, MAX_DOCUMENTS, MAX_SURFACES, OpenDocParams, code};
+use protocol::surface::{self as wire, AttachParams, InputParams, ReleaseParams};
+use protocol::{BusError, Sender};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
+
+use cache::{Cache, Key};
+use surface::{Surface, checked};
+use worker::{Done, Job, Jobs, OpenFailure, Worker};
+
+/// What pdfd needs to know.
+#[derive(Debug, Clone)]
+pub struct Config {
+    /// The `pdf-worker` program.
+    pub worker: PathBuf,
+    /// How many bytes of drawn pages to keep, for every document together.
+    pub cache_bytes: usize,
+    /// The address space each worker may use, in bytes.
+    pub worker_memory: u64,
+    /// How many bytes of shared memory the attached pages' buffers may take, for
+    /// every document together.
+    pub buffer_bytes: u64,
+}
+
+impl Config {
+    /// The device's settings, running `worker`.
+    pub fn new(worker: PathBuf) -> Config {
+        Config {
+            worker,
+            cache_bytes: CACHE_BYTES,
+            worker_memory: worker::WORKER_MEMORY,
+            buffer_bytes: BUFFER_BYTES,
+        }
+    }
+}
+
+/// The cache's size unless told otherwise: three A4 pages 1920 pixels wide.
+pub const CACHE_BYTES: usize = 64 * 1024 * 1024;
+/// The attached pages' buffers' share of memory unless told otherwise: a dozen A4
+/// pages 1920 pixels wide, or four of the biggest surfaces (4096 on a side).
+pub const BUFFER_BYTES: u64 = 256 * 1024 * 1024;
+
+fn error(code: &str, message: impl Into<String>) -> BusError {
+    BusError { code: code.into(), message: message.into() }
+}
+
+fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
+    serde_json::from_value(params).map_err(|e| error(bus_code::BAD_REQUEST, e.to_string()))
+}
+
+/// Who a request is from: `app:ID`, `conn:N` or `service:NAME`. A system service
+/// acting for an app (the compositor) says so with `"as"`, an app's id or
+/// `conn:N` (an app run with `app-host --bundle` is a tool's connection).
+pub fn caller(from: Option<&Sender>, params: &mut Value) -> Result<String, BusError> {
+    let on_behalf = params.as_object_mut().and_then(|p| p.remove("as"));
+    match (from, on_behalf) {
+        (Some(Sender::App { app, .. }), None) => Ok(format!("app:{app}")),
+        (Some(Sender::App { .. }), Some(_)) => {
+            Err(error(bus_code::PERMISSION_DENIED, "apps can't act for other apps"))
+        }
+        (_, Some(Value::String(app))) if valid_app_id(&app) => Ok(format!("app:{app}")),
+        (_, Some(Value::String(conn)))
+            if conn.strip_prefix("conn:").is_some_and(|n| n.parse::<u64>().is_ok()) =>
+        {
+            Ok(conn)
+        }
+        (_, Some(_)) => Err(error(bus_code::BAD_REQUEST, "`as` takes an app id")),
+        (Some(Sender::Service(name)), None) => Ok(format!("service:{name}")),
+        (Some(Sender::Conn(n)), None) => Ok(format!("conn:{n}")),
+        (None, None) => Err(error(bus_code::BAD_REQUEST, "requests need a sender")),
+    }
+}
+
+/// What the request loop hears besides requests.
+enum Event {
+    /// dbd answered for the `open` request `req`: the PDF's bytes.
+    Fetched { req: u64, result: Result<OwnedFd, BusError> },
+    /// A document's thread said something.
+    Doc { session: String, done: Done },
+}
+
+/// An open document (or one opening).
+struct Document {
+    /// Who opened it (`app:ID` or `conn:N`): only they may show it.
+    owner: String,
+    /// The `open` request, whose stream its events go out on.
+    open: u64,
+    /// How many pages it has: 0 until its worker has opened it.
+    pages: u32,
+    jobs: Arc<Jobs>,
+    /// Its pages that are attached, by page (from 1).
+    surfaces: HashMap<u32, Surface>,
+}
+
+struct Pdfd {
+    bus: Client,
+    config: Config,
+    docs: HashMap<String, Document>,
+    /// `open` requests waiting on dbd: who asked.
+    fetching: HashMap<u64, String>,
+    cache: Cache,
+    next: u64,
+    events: mpsc::UnboundedSender<Event>,
+}
+
+/// Serve `pdf` on `bus` (which has claimed it) until the bus closes.
+pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
+    let Some(mut requests) = bus.take_requests() else { return Ok(()) };
+    let (events, mut heard) = mpsc::unbounded_channel();
+    let mut p = Pdfd {
+        bus,
+        cache: Cache::new(config.cache_bytes),
+        config,
+        docs: HashMap::new(),
+        fetching: HashMap::new(),
+        next: 1,
+        events,
+    };
+    loop {
+        tokio::select! {
+            incoming = requests.next() => match incoming {
+                Some(Incoming::Request { id, from, method, mut params, .. }) => {
+                    match caller(from.as_ref(), &mut params) {
+                        Ok(who) => p.request(id, &who, &method, params).await,
+                        Err(e) => p.respond(id, Err(e)).await,
+                    }
+                }
+                Some(Incoming::Cancel { id }) => p.cancel(id).await,
+                None => break,
+            },
+            Some(event) = heard.recv() => p.event(event).await,
+        }
+    }
+    for doc in p.docs.values() {
+        doc.jobs.close();
+    }
+    Ok(())
+}
+
+impl Pdfd {
+    async fn respond(&self, id: u64, result: Result<Value, BusError>) {
+        let _ = self.bus.respond(id, result).await;
+    }
+
+    async fn part(&self, id: u64, data: Value, fds: Vec<OwnedFd>) {
+        let _ = self.bus.stream_with(id, data, fds).await;
+    }
+
+    async fn request(&mut self, id: u64, who: &str, method: &str, params: Value) {
+        let result = match method {
+            pdf::method::OPEN => match self.open(id, who, params) {
+                // Answered with parts until the document closes.
+                Ok(()) => return,
+                Err(e) => Err(e),
+            },
+            wire::method::ATTACH => match self.attach(id, who, params).await {
+                Ok(()) => return,
+                Err(e) => Err(e),
+            },
+            wire::method::RESIZE => self.resize(who, params).await,
+            wire::method::RELEASE => self.release(who, params).await,
+            // Nothing on a page responds to input yet (links will).
+            wire::method::INPUT => {
+                parse::<InputParams>(params).and_then(|p| self.page(who, &p.id).map(|_| Value::Null))
+            }
+            other => Err(error(bus_code::BAD_REQUEST, format!("pdf has no method {other:?}"))),
+        };
+        self.respond(id, result).await;
+    }
+
+    fn open(&mut self, req: u64, who: &str, params: Value) -> Result<(), BusError> {
+        let p: OpenDocParams = parse(params)?;
+        // Apps, and tools (osctl; an app run with `app-host --bundle`): a service
+        // has no window to show a page in.
+        if !(who.starts_with("app:") || who.starts_with("conn:")) {
+            return Err(error(bus_code::PERMISSION_DENIED, "documents are opened by apps"));
+        }
+        if self.docs.len() + self.fetching.len() >= MAX_DOCUMENTS {
+            return Err(error(
+                bus_code::LIMIT_EXCEEDED,
+                format!("{MAX_DOCUMENTS} documents are open already"),
+            ));
+        }
+        self.fetching.insert(req, who.to_owned());
+        let (bus, events, who) = (self.bus.clone(), self.events.clone(), who.to_owned());
+        tokio::spawn(async move {
+            let result = fetch(&bus, &who, &p.doc).await;
+            let _ = events.send(Event::Fetched { req, result });
+        });
+        Ok(())
+    }
+
+    async fn event(&mut self, event: Event) {
+        match event {
+            Event::Fetched { req, result } => {
+                // Gone if the app gave up meanwhile.
+                let Some(who) = self.fetching.remove(&req) else { return };
+                match result {
+                    Ok(blob) => self.start(req, who, blob),
+                    Err(e) => self.respond(req, Err(e)).await,
+                }
+            }
+            Event::Doc { session, done } => self.done(&session, done).await,
+        }
+    }
+
+    /// Start the thread for a document whose bytes are `blob`, for `open` request `req`.
+    fn start(&mut self, req: u64, owner: String, blob: OwnedFd) {
+        let session = self.next.to_string();
+        self.next += 1;
+        let jobs = Arc::new(Jobs::default());
+        let worker = Worker::new(self.config.worker.clone(), blob, self.config.worker_memory);
+        let (thread_jobs, events, id) = (jobs.clone(), self.events.clone(), session.clone());
+        let spawned = std::thread::Builder::new().name(format!("pdf-{session}")).spawn(move || {
+            worker::run(worker, &thread_jobs, |done| {
+                let _ = events.send(Event::Doc { session: id.clone(), done });
+            });
+        });
+        if let Err(e) = spawned {
+            log::error!("pdfd: no thread for a document: {e}");
+            let bus = self.bus.clone();
+            tokio::spawn(async move {
+                let _ = bus.respond(req, Err(error(code::UNREADABLE, "pdfd is out of threads"))).await;
+            });
+            return;
+        }
+        log::info!("pdfd: document {session} opening for {owner}");
+        self.docs.insert(session, Document { owner, open: req, pages: 0, jobs, surfaces: HashMap::new() });
+    }
+
+    async fn done(&mut self, session: &str, done: Done) {
+        let Some(doc) = self.docs.get_mut(session) else { return };
+        match done {
+            Done::Opened(Ok(opened)) => {
+                doc.pages = opened.pages;
+                let part =
+                    DocEvent::Opened { id: session.to_owned(), pages: opened.pages, sizes: opened.sizes };
+                let open = doc.open;
+                self.part(open, serde_json::to_value(part).expect("serializes"), Vec::new()).await;
+            }
+            Done::Opened(Err(why)) => {
+                let open = doc.open;
+                self.close(session);
+                let e = match why {
+                    OpenFailure::Locked => error(code::LOCKED, "the PDF needs a password"),
+                    OpenFailure::Unreadable(why) => error(code::UNREADABLE, why),
+                };
+                self.respond(open, Err(e)).await;
+            }
+            Done::Rendered { job, result: Ok(frame) } => {
+                let frame = Arc::new(frame);
+                let key =
+                    Key { session: session.to_owned(), page: job.page, width: job.width, height: job.height };
+                self.cache.put(key, frame.clone());
+                if let Some(s) = doc.surfaces.get_mut(&job.page) {
+                    match s.show(frame) {
+                        Ok(Some(part)) => {
+                            let req = s.req;
+                            self.part(req, part, Vec::new()).await;
+                        }
+                        Ok(None) => {}
+                        Err(e) => log::warn!("pdfd: page {} of {session}: {e}", job.page),
+                    }
+                }
+            }
+            Done::Rendered { job, result: Err(reason) } => {
+                log::warn!("pdfd: page {} of document {session} failed: {reason}", job.page);
+                let open = doc.open;
+                let part = DocEvent::Failed { page: job.page, reason };
+                self.part(open, serde_json::to_value(part).expect("serializes"), Vec::new()).await;
+            }
+            Done::Crashed(reason) => {
+                log::warn!("pdfd: document {session} closed: {reason}");
+                let open = doc.open;
+                self.part(
+                    open,
+                    serde_json::to_value(DocEvent::Crashed { reason }).expect("serializes"),
+                    Vec::new(),
+                )
+                .await;
+                for req in self.close(session) {
+                    self.respond(req, Ok(Value::Null)).await;
+                }
+                self.respond(open, Ok(Value::Null)).await;
+            }
+        }
+    }
+
+    /// The document and page (from 1) surface `id` names, if they're `who`'s.
+    fn page(&mut self, who: &str, id: &str) -> Result<(&mut Document, u32), BusError> {
+        let (session, page) = pdf::parse_surface_id(id)
+            .ok_or_else(|| error(bus_code::BAD_REQUEST, format!("no page {id:?}")))?;
+        match self.docs.get_mut(session) {
+            Some(d) if d.owner != who => Err(error(bus_code::PERMISSION_DENIED, "that document isn't yours")),
+            Some(d) if page <= d.pages => Ok((d, page)),
+            Some(d) if d.pages == 0 => Err(error(bus_code::BAD_REQUEST, "that document is still opening")),
+            _ => Err(error(bus_code::BAD_REQUEST, format!("no page {id:?}"))),
+        }
+    }
+
+    async fn attach(&mut self, req: u64, who: &str, params: Value) -> Result<(), BusError> {
+        let p: AttachParams = parse(params)?;
+        let (w, h) = checked(p.width, p.height).map_err(|e| error(bus_code::BAD_REQUEST, e))?;
+        self.room_for(who, &p.id, w, h)?;
+        let (doc, page) = self.page(who, &p.id)?;
+        if !doc.surfaces.contains_key(&page) && doc.surfaces.len() >= MAX_SURFACES {
+            return Err(error(
+                bus_code::LIMIT_EXCEEDED,
+                format!("{MAX_SURFACES} pages of this document are attached already"),
+            ));
+        }
+        let (s, part, fd) =
+            Surface::new(req, w, h).map_err(|e| error("unavailable", format!("no shared memory: {e}")))?;
+        // A page is shown in one place: a new attachment ends the old.
+        let old = doc.surfaces.insert(page, s).map(|s| s.req);
+        let session = pdf::parse_surface_id(&p.id).expect("checked").0.to_owned();
+        if let Some(old) = old {
+            self.respond(old, Ok(Value::Null)).await;
+        }
+        self.part(req, part, vec![fd]).await;
+        self.want(&session, page).await;
+        Ok(())
+    }
+
+    async fn resize(&mut self, who: &str, params: Value) -> Result<Value, BusError> {
+        let p: AttachParams = parse(params)?;
+        let (w, h) = checked(p.width, p.height).map_err(|e| error(bus_code::BAD_REQUEST, e))?;
+        self.room_for(who, &p.id, w, h)?;
+        let (doc, page) = self.page(who, &p.id)?;
+        let s = doc
+            .surfaces
+            .get_mut(&page)
+            .ok_or_else(|| error(bus_code::BAD_REQUEST, "that page isn't attached"))?;
+        if (s.width, s.height) == (w, h) {
+            return Ok(Value::Null);
+        }
+        let (part, fd) =
+            s.resize(w, h).map_err(|e| error("unavailable", format!("no shared memory: {e}")))?;
+        let req = s.req;
+        let session = pdf::parse_surface_id(&p.id).expect("checked").0.to_owned();
+        self.part(req, part, vec![fd]).await;
+        self.want(&session, page).await;
+        Ok(Value::Null)
+    }
+
+    /// Whether surface `id` may have a `width` × `height` buffer, instead of the
+    /// one it has (if any), within [`Config::buffer_bytes`].
+    fn room_for(&mut self, who: &str, id: &str, width: u32, height: u32) -> Result<(), BusError> {
+        let bytes = |s: &Surface| u64::from(s.width) * u64::from(s.height) * 4;
+        let in_use: u64 = self.docs.values().flat_map(|d| d.surfaces.values()).map(bytes).sum();
+        let limit = self.config.buffer_bytes;
+        let (doc, page) = self.page(who, id)?;
+        let freed = doc.surfaces.get(&page).map_or(0, bytes);
+        if in_use - freed + u64::from(width) * u64::from(height) * 4 > limit {
+            return Err(error(
+                bus_code::LIMIT_EXCEEDED,
+                format!(
+                    "the pages shown already take most of the {} MB pdfd has for them",
+                    limit / (1024 * 1024)
+                ),
+            ));
+        }
+        Ok(())
+    }
+
+    async fn release(&mut self, who: &str, params: Value) -> Result<Value, BusError> {
+        let p: ReleaseParams = parse(params)?;
+        let (doc, page) = self.page(who, &p.id)?;
+        if let Some(s) = doc.surfaces.get_mut(&page)
+            && let Ok(Some(part)) = s.release(p.buffer, p.seq)
+        {
+            let req = s.req;
+            self.part(req, part, Vec::new()).await;
+        }
+        Ok(Value::Null)
+    }
+
+    /// Show page `page` of `session` at its surface's size: from the cache if it's
+    /// been drawn at that size, else drawn as soon as the worker can.
+    async fn want(&mut self, session: &str, page: u32) {
+        let Some(doc) = self.docs.get_mut(session) else { return };
+        let Some(s) = doc.surfaces.get_mut(&page) else { return };
+        let key = Key { session: session.to_owned(), page, width: s.width, height: s.height };
+        match self.cache.get(&key) {
+            Some(frame) => {
+                if let Ok(Some(part)) = s.show(frame) {
+                    let req = s.req;
+                    self.part(req, part, Vec::new()).await;
+                }
+            }
+            None => doc.jobs.want(Job { page, width: s.width, height: s.height }),
+        }
+    }
+
+    /// Request `id` ended: an `open` closes its document, an `attach` its page.
+    async fn cancel(&mut self, id: u64) {
+        if self.fetching.remove(&id).is_some() {
+            return;
+        }
+        if let Some(session) = self.docs.iter().find(|(_, d)| d.open == id).map(|(k, _)| k.clone()) {
+            for req in self.close(&session) {
+                self.respond(req, Ok(Value::Null)).await;
+            }
+            return;
+        }
+        for doc in self.docs.values_mut() {
+            if let Some(page) = doc.surfaces.iter().find(|(_, s)| s.req == id).map(|(p, _)| *p) {
+                doc.surfaces.remove(&page);
+                doc.jobs.drop_page(page);
+                return;
+            }
+        }
+    }
+
+    /// Close `session`: its thread stops and its pages are forgotten. The
+    /// attachments that were open, to end.
+    fn close(&mut self, session: &str) -> Vec<u64> {
+        let Some(doc) = self.docs.remove(session) else { return Vec::new() };
+        doc.jobs.close();
+        self.cache.forget(session);
+        log::info!("pdfd: document {session} closed");
+        doc.surfaces.values().map(|s| s.req).collect()
+    }
+}
+
+/// Read `Document` `doc` from dbd as `who`, and the PDF's bytes: a descriptor.
+async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<OwnedFd, BusError> {
+    let with_as = |mut params: Value| {
+        if let Some(app) = who.strip_prefix("app:") {
+            params["as"] = json!(app);
+        }
+        params
+    };
+    let from_db = |e: CallError| match e {
+        CallError::Bus(e) => e,
+        CallError::Disconnected => error(bus_code::SERVICE_GONE, "pdfd lost the bus"),
+    };
+    let found =
+        bus.request(db::SERVICE, db::method::GET, with_as(json!({"id": doc}))).await.map_err(from_db)?;
+    let found: Doc = serde_json::from_value(found).map_err(|e| error(code::UNREADABLE, e.to_string()))?;
+    if found.doc_type != "Document" {
+        return Err(error(bus_code::BAD_REQUEST, format!("{doc} is a {}, not a Document", found.doc_type)));
+    }
+    let hash = found
+        .data
+        .get("blob")
+        .and_then(|b| b.get("$blob"))
+        .and_then(Value::as_str)
+        .ok_or_else(|| error(code::UNREADABLE, "the Document has no blob"))?;
+    let mut reply = bus
+        .request_with(db::SERVICE, db::method::GET_BLOB, with_as(json!({"hash": hash})), Vec::new(), None)
+        .await
+        .map_err(from_db)?;
+    reply.fds.pop().ok_or_else(|| error(code::UNREADABLE, "dbd sent no blob"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_service_may_act_for_an_app() {
+        let app = Sender::App { app: "org.idealos.reader".into(), conn: 4 };
+        assert_eq!(caller(Some(&app), &mut json!({"id": "1"})).unwrap(), "app:org.idealos.reader");
+        assert!(caller(Some(&app), &mut json!({"as": "org.other"})).is_err());
+        let compositor = Sender::Service("compositor".into());
+        let mut params = json!({"id": "1/2", "as": "org.idealos.reader"});
+        assert_eq!(caller(Some(&compositor), &mut params).unwrap(), "app:org.idealos.reader");
+        assert_eq!(params, json!({"id": "1/2"}), "`as` is taken out");
+        assert_eq!(caller(Some(&compositor), &mut json!({"as": "conn:12"})).unwrap(), "conn:12");
+        assert!(caller(Some(&compositor), &mut json!({"as": "not an id!"})).is_err());
+        assert_eq!(caller(Some(&Sender::Conn(3)), &mut json!({})).unwrap(), "conn:3");
+    }
+}

@@ -13,6 +13,7 @@ pub mod db;
 pub mod import;
 pub mod mail;
 pub mod net;
+pub mod pdf;
 pub mod perm;
 pub mod pty;
 pub mod scene;
