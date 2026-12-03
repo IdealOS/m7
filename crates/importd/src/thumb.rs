@@ -58,6 +58,16 @@ impl Format {
     }
 }
 
+/// Whether a `width` x `height` picture is small enough to be its own thumbnail:
+/// one made from it would keep more than half its pixels (all of them, when it's
+/// no bigger than a thumbnail, which is never enlarged). Such a thumbnail would
+/// save little memory on screen and cost a second, lossy copy: a 240-pixel tile
+/// re-encoded came to 65–91% of its original's bytes.
+pub fn small_enough(width: u32, height: u32) -> bool {
+    let (w, h) = fitted(width, height, SHORT, MAX_LONG);
+    2 * u64::from(w) * u64::from(h) > u64::from(width) * u64::from(height)
+}
+
 /// The thumbnail of a JPEG or PNG, turned as EXIF `orientation` (1 to 8) says.
 pub fn make(bytes: &[u8], orientation: u16) -> Result<Thumb, String> {
     let img = match Format::of(bytes) {
@@ -340,6 +350,19 @@ mod tests {
         assert_eq!(fitted(200, 100, 256, 2048), (200, 100), "never enlarged");
         assert_eq!(fitted(30_000, 1_000, 256, 2048), (2048, 68), "a panorama keeps to the long side");
         assert_eq!(fitted(100_000, 1, 256, 2048), (2048, 1));
+    }
+
+    #[test]
+    fn a_picture_a_thumbnail_would_barely_shrink_is_its_own() {
+        // No bigger than a thumbnail, or one would keep more than half the pixels.
+        for (w, h) in [(240, 240), (200, 200), (256, 2048), (2048, 100), (1, 1), (257, 257), (362, 362)] {
+            assert!(small_enough(w, h), "{w} x {h}");
+        }
+        // A thumbnail would keep half the pixels or fewer: on the short side, or a
+        // panorama's long one.
+        for (w, h) in [(363, 363), (556, 378), (4032, 3024), (200, 3000), (5000, 100), (100_000, 1)] {
+            assert!(!small_enough(w, h), "{w} x {h}");
+        }
     }
 
     #[test]

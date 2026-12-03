@@ -18,7 +18,8 @@
 //! mounted by the `drives` crate, which backupd shares.
 //!
 //! A picture's `Image` gets what its EXIF says ([`photo`]) and, for a JPEG or
-//! PNG, a thumbnail ([`thumb`]) stored as a blob of its own. `refresh` does the
+//! PNG, a thumbnail ([`thumb`]) stored as a blob of its own; a small picture's
+//! `thumb` is its own blob ([`thumb::small_enough`]). `refresh` does the
 //! same for pictures imported before, from their stored blobs, in one change set.
 //!
 //! importd runs as root (mounting needs it), so it never decodes a file itself:
@@ -421,18 +422,20 @@ impl Service {
             .await
             .map_err(|e| format!("its blob: {}", message(e)))?;
         let fd = reply.fds.into_iter().next().ok_or("dbd sent its blob without a file")?;
+        let blob = std::fs::File::from(fd);
+        let bytes = blob.metadata().map_err(|e| format!("its blob: {e}"))?.len();
         let reader = self.reader.clone();
-        let found = tokio::task::spawn_blocking(move || {
-            reader.lock().expect("reader").read(Ask::Image, &std::fs::File::from(fd), &ext)
-        })
-        .await
-        .map_err(|e| e.to_string())??;
+        let found =
+            tokio::task::spawn_blocking(move || reader.lock().expect("reader").read(Ask::Image, &blob, &ext))
+                .await
+                .map_err(|e| e.to_string())??;
         if let Some(e) = found.problem {
             return Err(e);
         }
         let missing = |key: &str| d.get(key).is_none_or(Value::is_null);
         let mut patch = Map::new();
-        for (key, value) in self.photo_fields(found.photo.as_ref(), &name, None, &name).await {
+        let own = own_thumb(found.photo.as_ref(), found.size, bytes).then_some(hash);
+        for (key, value) in self.photo_fields(found.photo.as_ref(), &name, None, &name, own).await {
             if missing(&key) {
                 patch.insert(key, value);
             }
@@ -459,13 +462,15 @@ impl Service {
     /// An `Image`'s fields from what the reader found in a photo: `taken` (from
     /// its EXIF, else its file `name`, else `modified`), `camera`, `location`,
     /// `orientation`, and `thumb`, the thumbnail stored as a blob (one that
-    /// can't be stored leaves it without). `what` names it in the log.
+    /// can't be stored leaves it without), or `own`, the picture's own blob,
+    /// when it's small enough to be its thumbnail. `what` names it in the log.
     async fn photo_fields(
         &self,
         photo: Option<&PhotoFound>,
         name: &str,
         modified: Option<i64>,
         what: &str,
+        own: Option<&str>,
     ) -> Map<String, Value> {
         let none = PhotoFound::default();
         let p = photo.unwrap_or(&none);
@@ -482,15 +487,18 @@ impl Service {
         if let Some(o) = p.orientation {
             fields.insert("orientation".into(), json!(o));
         }
-        match (&p.thumbnail, &p.no_thumb) {
-            (Some(jpeg), _) => match self.store_bytes(jpeg).await {
+        match (own, &p.thumbnail, &p.no_thumb) {
+            (Some(hash), _, _) => {
+                fields.insert("thumb".into(), json!({"$blob": hash}));
+            }
+            (None, Some(jpeg), _) => match self.store_bytes(jpeg).await {
                 Ok(hash) => {
                     fields.insert("thumb".into(), json!({"$blob": hash}));
                 }
                 Err(e) => log::warn!("importd: {what}: its thumbnail: {e}"),
             },
-            (None, Some(why)) => log::info!("importd: {what}: no thumbnail ({why})"),
-            (None, None) => {}
+            (None, None, Some(why)) => log::info!("importd: {what}: no thumbnail ({why})"),
+            (None, None, None) => {}
         }
         fields
     }
@@ -600,7 +608,8 @@ impl Service {
                     image["width"] = json!(w);
                     image["height"] = json!(h);
                 }
-                let fields = self.photo_fields(found.photo.as_ref(), name, modified, &file.path).await;
+                let own = own_thumb(found.photo.as_ref(), found.size, file.size).then_some(hash.as_str());
+                let fields = self.photo_fields(found.photo.as_ref(), name, modified, &file.path, own).await;
                 image.as_object_mut().expect("an object").extend(fields);
                 image
             }
@@ -765,6 +774,15 @@ fn document(
     }
     d["textPages"] = json!(pdf.text.len());
     d
+}
+
+/// Whether a picture of `bytes` bytes and the `size` the reader found is its own
+/// thumbnail: the reader says so, and its size and bytes say it may be, since a
+/// reader in a bad file's hands could claim it of a 50 MB photo.
+fn own_thumb(photo: Option<&PhotoFound>, size: Option<(u32, u32)>, bytes: u64) -> bool {
+    photo.is_some_and(|p| p.own_thumb)
+        && bytes <= reader::MAX_OWN_THUMB_BYTES
+        && size.is_some_and(|(w, h)| thumb::small_enough(w, h))
 }
 
 /// The fields of an `Image` a photo's EXIF and thumbnail fill in.

@@ -29,7 +29,7 @@
       "maximum": 8,
       "description": "How its pixels are stored, as EXIF numbers it: 1 upright, 3 upside down, 6 and 8 a quarter turn either way, 2, 4, 5 and 7 mirrored."
     },
-    "thumb": { "x-kind": "blob", "description": "A JPEG about 256 pixels on its short side, upright." }
+    "thumb": { "x-kind": "blob", "description": "A JPEG about 256 pixels on its short side, upright. A picture a thumbnail would barely shrink is its own: then this is the same blob as blob, drawn upright by its orientation." }
   },
   "x-indexes": ["taken"]
 }

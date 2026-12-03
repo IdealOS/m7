@@ -351,7 +351,8 @@ async fn blob(c: &Client, hash: &str) -> Vec<u8> {
 /// Photos come in with when they were taken (from EXIF, a file's name or its
 /// modification time), their camera, position, orientation and a thumbnail.
 /// Pictures imported before that existed get them from `refresh`, as one change
-/// set, and a second refresh finds nothing new.
+/// set, and a second refresh finds nothing new. A picture no bigger than a
+/// thumbnail is its own.
 #[tokio::test]
 async fn photos_get_their_metadata_and_thumbnails_and_a_refresh_fills_in_old_ones() {
     use importd::photo::sample::{self, Spec};
@@ -370,14 +371,16 @@ async fn photos_get_their_metadata_and_thumbnails_and_a_refresh_fills_in_old_one
     let local = Spec { taken: Some("2024:06:01 18:30:05"), ..Spec::default() };
     std::fs::write(files.join("local.jpg"), sample::jpeg(800, 600, &local)).unwrap();
     std::fs::write(files.join("IMG_20240101_120000.jpg"), sample::jpeg(640, 480, &Spec::default())).unwrap();
-    std::fs::write(files.join("cat.png"), sample::png(600, 300, &Spec::default())).unwrap();
+    std::fs::write(files.join("cat.png"), sample::png(1200, 600, &Spec::default())).unwrap();
+    // A small tile, dated by its name so that a refresh can date it again.
+    std::fs::write(files.join("IMG_20240102_120000.png"), sample::png(240, 240, &Spec::default())).unwrap();
     let modified = std::time::UNIX_EPOCH + Duration::from_secs(1_600_000_000);
     std::fs::File::options().write(true).open(files.join("cat.png")).unwrap().set_modified(modified).unwrap();
     let c = start(&dir.0, &files).await;
     let source = json!({"dir": {"path": files.to_str().unwrap()}});
     call(&c, "import", json!({"source": source, "paths": [""]})).await.unwrap();
     let s = finished(&c).await;
-    assert_eq!((s.imported, s.failed), (4, 0), "{:?}", s.errors);
+    assert_eq!((s.imported, s.failed), (5, 0), "{:?}", s.errors);
 
     let images = docs(&c, "Image").await;
     let image = |name: &str| images.iter().find(|d| d.data["source"]["path"] == name).unwrap().data.clone();
@@ -401,6 +404,8 @@ async fn photos_get_their_metadata_and_thumbnails_and_a_refresh_fills_in_old_one
     assert!(cat.get("camera").is_none() && cat.get("location").is_none() && cat.get("orientation").is_none());
     let t = importd::thumb::decode_jpeg(&blob(&c, cat["thumb"]["$blob"].as_str().unwrap()).await, 1).unwrap();
     assert_eq!((t.width, t.height), (512, 256), "a PNG gets a thumbnail too");
+    let tile = image("IMG_20240102_120000.png");
+    assert_eq!(tile["thumb"], tile["blob"], "a tile is its own thumbnail, not a copy re-encoded");
 
     // As if they'd been imported before importd read photos: no photo fields.
     let strip = json!({"taken": null, "thumb": null, "camera": null, "location": null, "orientation": null});
@@ -408,9 +413,9 @@ async fn photos_get_their_metadata_and_thumbnails_and_a_refresh_fills_in_old_one
         c.request(protocol::db::SERVICE, "update", json!({"id": d.id, "patch": strip})).await.unwrap();
     }
     let started = call(&c, "refresh", Value::Null).await.unwrap();
-    assert_eq!(started["total"], 4);
+    assert_eq!(started["total"], 5);
     let s = finished(&c).await;
-    assert_eq!((s.imported, s.skipped, s.failed), (4, 0, 0), "{:?}", s.errors);
+    assert_eq!((s.imported, s.skipped, s.failed), (5, 0, 0), "{:?}", s.errors);
     let set = s.change_set.expect("the refresh's change set");
     let refreshed = docs(&c, "Image").await;
     let image =
@@ -423,6 +428,8 @@ async fn photos_get_their_metadata_and_thumbnails_and_a_refresh_fills_in_old_one
     let cat = image("cat.png");
     assert!(cat["thumb"]["$blob"].is_string(), "a thumbnail from its stored blob");
     assert!(cat.get("taken").is_none(), "a stored blob has no modification time, and its name no date");
+    let tile = image("IMG_20240102_120000.png");
+    assert_eq!(tile["thumb"], tile["blob"], "its own thumbnail again, so a refresh won't read it again");
     for d in &refreshed {
         let h = c.request(protocol::db::SERVICE, "history", json!({"id": d.id})).await.unwrap();
         let last = h["versions"].as_array().unwrap().last().unwrap()["change_set"].clone();
