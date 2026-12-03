@@ -1,0 +1,15 @@
+#!/bin/sh
+# Give back this checkout's lease on a shared dev device (see tools/pi-claim).
+# Usage: tools/pi-release HOST [PORT]
+# The owner is this checkout's branch, or PI_LEASE_OWNER. Others' leases stay.
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+HOST="${1:?usage: tools/pi-release HOST [PORT]}"
+PORT="${2:-22}"
+. "$REPO/tools/_device.sh"
+owner="$(lease_owner)"
+out="$(lease release "$owner")"
+case "$out" in
+	released) echo "Released $HOST: $owner holds no lease on it now." ;;
+	*) echo "$owner held no lease on $HOST." ;;
+esac

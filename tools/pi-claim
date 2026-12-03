@@ -1,0 +1,65 @@
+#!/bin/sh
+# Claim a shared dev device (the one Pi 4 every session uses) before disturbing it,
+# so sessions take turns. The lease is kept on the device (tools/pi-lease.sh).
+# Usage: tools/pi-claim HOST "PURPOSE" [--minutes N] [--shared] [--wait N] [--port N]
+#   tools/pi-claim 192.168.86.51 "deploy dbd, time the index build"
+#   tools/pi-claim 192.168.86.51 "look at the log" --shared --minutes 10
+# Exclusive (the default) is for anything that restarts session, reboots, flashes or
+# changes the display, and for any timing or benchmark run; it waits for, or refuses,
+# every other lease. --shared is for read-only looks, and overlaps other shared ones.
+# The lease lasts N minutes (default 30). Claiming again renews it, or changes its
+# kind. --wait N waits up to N minutes for the device to come free instead of
+# refusing. tools/pi-release gives it back; tools/pi-who shows who holds it.
+# The owner is this checkout's branch, or PI_LEASE_OWNER.
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+USAGE='usage: tools/pi-claim HOST "PURPOSE" [--minutes N] [--shared] [--wait N] [--port N]'
+HOST="${1:?$USAGE}"
+PURPOSE="${2:?$USAGE}"
+shift 2
+MINUTES=30
+KIND=exclusive
+WAIT=0
+PORT=22
+number() { case "$2" in "" | *[!0-9]*) echo "pi-claim: $1 needs a whole number"; exit 2 ;; esac; }
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--minutes) number "$1" "${2:-}"; MINUTES="$2"; shift ;;
+		--wait) number "$1" "${2:-}"; WAIT="$2"; shift ;;
+		--port) number "$1" "${2:-}"; PORT="$2"; shift ;;
+		--shared) KIND=shared ;;
+		*) echo "pi-claim: unknown argument $1"; echo "$USAGE"; exit 2 ;;
+	esac
+	shift
+done
+[ "$MINUTES" -ge 1 ] && [ "$MINUTES" -le 720 ] || { echo "pi-claim: --minutes is 1 to 720"; exit 2; }
+. "$REPO/tools/_device.sh"
+
+owner="$(lease_owner)"
+deadline=$(($(date +%s) + WAIT * 60))
+waiting=
+while :; do
+	status=0
+	out="$(lease claim "$owner" "$KIND" "$MINUTES" "$PURPOSE")" || status=$?
+	case "$status" in
+		0)
+			echo "Claimed $HOST for $owner ($KIND, $MINUTES min). Leases now:"
+			printf '%s\n' "$out"
+			echo "Keep your files under /data/$owner/. Renew by claiming again; give it back with tools/pi-release $HOST."
+			exit 0
+			;;
+		3) ;;
+		*) printf '%s\n' "$out" >&2; echo "pi-claim: couldn't reach the lease on $HOST (status $status)" >&2; exit 1 ;;
+	esac
+	if [ "$(date +%s)" -ge "$deadline" ]; then
+		echo "pi-claim: $HOST is $out"
+		[ -n "$waiting" ] || echo "Try later, or wait for it: --wait MINUTES"
+		exit 3
+	fi
+	if [ -z "$waiting" ]; then
+		echo "pi-claim: $HOST is $out"
+		echo "Waiting up to $WAIT min for it…"
+		waiting=1
+	fi
+	sleep "${LEASE_POLL:-15}"
+done

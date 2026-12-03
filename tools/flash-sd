@@ -6,6 +6,9 @@
 # needs its own firmware and device tree, and boots nothing from the other's card.
 # With an SSID, presets that Wi-Fi network afterwards without asking (tools/sd-wifi;
 # it asks for the password if it isn't given). Otherwise it offers to.
+# The card of a Pi other sessions share: set PI_HOST to that Pi's address, and it
+# refuses unless this checkout holds an exclusive lease on it (tools/pi-claim).
+# Claim before powering the Pi off: the lease is checked over the network.
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 DISK="${1:?usage: tools/flash-sd /dev/diskN [rpi4|rpi3 [SSID [PASSWORD]]] (see: diskutil list external)}"
@@ -19,6 +22,11 @@ esac
 [ $# -le 2 ] || { echo "too many arguments: expected SSID [PASSWORD] after the board"; exit 2; }
 IMG="$REPO/image/output/$BOARD/sdcard.img"
 [ -f "$IMG" ] || { echo "No $BOARD image. Run: tools/build-image $BOARD"; exit 1; }
+if [ -n "${PI_HOST:-}" ]; then
+	HOST="$PI_HOST" PORT=22
+	. "$REPO/tools/_device.sh"
+	require_lease exclusive
+fi
 
 INFO="$(diskutil info "$DISK")" || exit 1
 echo "$INFO" | grep -Eq "Device Location: +External|Removable Media: +Removable" \
