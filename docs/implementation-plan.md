@@ -644,6 +644,41 @@ The Pi 4 has four Cortex-A72 cores, no neural accelerator, and 8 GB shared with 
 
 **Done when:** on the Pi 4, new mail is marked spam or urgent within a few seconds of arriving, without visibly slowing the desktop; agreement with Gmail's own labels is recorded in `docs/spikes.md`; and a correction in Mail changes how similar mail is classified next.
 
+### Photos
+
+A Photos app for the pictures already coming in through importd: a library by date, a viewer, albums, and importing from a camera's card. Much of the base is there. The `Image` schema has `blob`, `type`, `width`, `height`, `taken` and `caption`, indexed on `taken`. importd turns PNG, JPEG, GIF, HEIC and WebP files into `Image` documents. The compositor shows PNG and JPEG, turned upright by their EXIF orientation. What's missing: a photo's own metadata (importd sets its size and a caption from the file name, never `taken`), any picture smaller than the original, HEIC, WebP and GIF on screen, and the app.
+
+**Thumbnails decide whether it works on a Pi.** A 12-megapixel photo decoded at half size is 2016 × 1512 × 4 bytes, about 12 MB, so the compositor's 128 MB cache of decoded images holds about ten. A grid of 100 or more photos on a 3440 × 1440 monitor would decode the same files again and again, taking seconds per screenful on the Pi's 1.5 GHz A72. Decoding a JPEG at an eighth of its size skips most of the inverse DCT but still reads every byte of a 3 to 5 MB file, and that's the larger part of the work. So importd makes a small JPEG of each photo once, at import, kept as a blob of its own: about 1% more space, and a 256-pixel thumbnail is about 350 KB of pixels on screen.
+
+**New decoders run in the import sandbox.** `import-reader` already opens untrusted files as its own user, with no network and capped memory (Spike H showed why the cap matters), so EXIF, thumbnails and HEIC conversion happen there, never in the compositor.
+
+**Spike J first.** On the Pi 4, measure:
+
+- [ ] A 12 MP JPEG decoded whole and at 1/8, and a thumbnail made from it. This sets import speed: 10,000 photos at 300 ms each is 50 minutes in the background.
+- [ ] HEIC decoded with libheif and libde265 on the A72: time, memory, and how they build in the Buildroot image.
+- [ ] Frame time scrolling a grid of about 120 thumbnails, and the GPU memory they hold.
+- [ ] Whether `kamadak-exif` reads EXIF from HEIC as well as from JPEG, PNG and WebP.
+- [ ] Record the results in `docs/spikes.md` and update this section.
+
+**Then, in stages:**
+
+- [ ] **importd reads a photo's metadata,** in `import-reader` with `kamadak-exif`: when it was taken, camera make and model, GPS position and orientation. The time uses the offset the camera wrote, where it wrote one, and the device's time zone where it didn't. With no EXIF date, a date from the file name (`IMG_20240101_120000.jpg`, `PXL_…`, `Screenshot 2024-01-01 at …`), or else the file's modification time. New schema fields: `camera`, `location` (`{lat, lon}`), `orientation` and `thumb`.
+- [ ] **importd makes thumbnails:** about 256 pixels on the short side, upright, as JPEG (`jpeg-encoder`, a small pure-Rust encoder; as PNG they'd be about seven times larger), kept as the `thumb` blob.
+- [ ] **A refresh for photos already imported.** `import refresh` reads every `Image` without a `thumb` or `taken` again, from its stored blob, and fills them in as one change set. The 160 pictures imported from the Mac's share need it.
+- [ ] **The compositor's image node** gains `fit` (`cover` fills its box and crops, for square grid cells; `contain` fits inside it) and decodes to the size it's shown at, rather than up to 4096, scaling JPEGs while decoding. A photo shown full-window then takes a few MB of GPU memory, not 50 (4096 × 3072 × 4).
+- [ ] **HEIC.** iPhones save HEIC unless told otherwise. `import-reader` converts each one to a JPEG for showing, and a thumbnail, and the original is kept for export; the compositor still decodes only PNG and JPEG. Each HEIC photo then takes about twice the space. libheif and libde265 are C libraries (LGPL), and HEVC carries patents, so this waits on the spike.
+- [ ] **WebP and still GIFs,** converted at import for showing in the same way, with `image-webp` and `gif` (both pure Rust). An animated GIF shows its first frame.
+- [ ] **The Photos app** (`apps/photos`, `org.idealos.photos`). The library is a virtual grid of thumbnails, newest first, in sections by month, from one live `Image` query on `taken`, laid out like Music's album grid. Opening one shows it full-window: the arrow keys step through, Escape goes back, and an info panel gives the date, camera, size and position. Favourite, caption, and delete as one change set with Undo for 10 seconds. It holds `Image` read and write.
+- [ ] **Albums** as `Album` documents: a name, a cover, and its photos as `$link`s in order, as a `Playlist` holds tracks.
+- [ ] **Importing from a camera's card.** A drive with a `DCIM` folder offers "Import 312 new photos from CAMERA" in Photos. What's already stored is skipped by hash, and Undo takes back the whole import. Photos then holds `service:import`.
+- [ ] **Turning a photo** a quarter at a time, kept as a field and applied when it's drawn; the original bytes never change.
+
+**Albums and grants.** The grant example under Permission grants (`"filter": {"album": "Family"}`) assumes an album is a field on `Image`. With albums as documents of their own, granting an app one album needs filters that follow links, a change to permd for later. Until then, a grant can filter only on `Image`'s own fields.
+
+**Later:** export (planned in M14), a slideshow, a photo as the desktop backdrop, a map of where photos were taken (positions only: naming places needs a gazetteer on the device), search and tags through the on-device classifier (an image embedding model can find "beach" with no labels written), photos straight from a phone over MTP (in M14's list), and video. Live Photos' `.MOV` halves, RAW files and editing pixels are left out.
+
+**Done when:** on the Pi 4, a year of photos imported from a camera's card or a Mac's share shows in Photos by date, the grid scrolls without stalls, a photo opens full-window in under half a second, and an album made on the device survives a backup and restore.
+
 ## Testing strategy
 
 Most tests run on the Mac and in CI without hardware. QEMU covers boot and Linux-only paths, and a performance script on the Pi closes each milestone.
