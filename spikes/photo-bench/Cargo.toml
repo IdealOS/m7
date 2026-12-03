@@ -1,0 +1,24 @@
+[package]
+name = "photo-bench"
+description = "Spike J: photo thumbnails, HEIC and EXIF, and a grid of thumbnails in the compositor"
+publish = false
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+# HEIC through libheif (and libde265), linked from the system: `-L` its directory
+# with RUSTFLAGS where it isn't on the linker's path (see Spike J in docs/spikes.md).
+heic = []
+
+[dependencies]
+jpeg-decoder.workspace = true
+jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
+kamadak-exif = "0.6"
+libc = "0.2"
+serde_json.workspace = true
+protocol.workspace = true
+wgpu.workspace = true
+# The compositor as a library, without its window: the grid is drawn offscreen.
+compositor = { path = "../../crates/compositor", default-features = false }

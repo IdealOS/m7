@@ -16,6 +16,7 @@ device images, and `make pi-report HOST=...` runs B, C and D on a board in one g
 | G | An app drawing 3D with the GPU: WebGL from QuickJS into a surface, frames shared zero-copy (the Snowflakes app) | Defined, not started |
 | H | PDFs with hayro (pure Rust): render speed, memory, fidelity, text with positions | **Done (Linux x86 and Pi 4)**: go for hayro; workers need a memory cap and a time limit |
 | I | Screen sharing through the Pi 4's hardware ISP and H.264 encoder, zero-copy from the scanout buffers | **Done on a Pi 4**: at 1920x1080 the encoder reads the screen itself and 30 fps passes every bar; at 3440x1440 the ISP is needed, and 30 fps costs the desktop 3.3 ms a frame (15 fps is free) |
+| J | Photos on the Pi 4: JPEG thumbnails, HEIC with libheif, EXIF with kamadak-exif, a grid of thumbnails in the compositor | **Done on a Pi 4 and an M3**: thumbnails at 256 px (14 a second on four cores); HEIC is a go for background import (2–3 s a photo per core); the grid scrolls at 30 fps whatever the images; decoding must leave the compositor's thread |
 
 Unless a section says otherwise, numbers are from an Apple M3 on macOS, release build. Expect the Pi 4
 (Cortex-A72 at 1.8 GHz, SD card or USB SSD) to be roughly 5–10× slower on CPU-bound rows
@@ -941,6 +942,223 @@ display kept working.
 - The hardware-alone ISP time was 11–13 ms in runs while another process kept the CPU at
   full clock, and 15–17 ms on an idle board, with the VideoCore clocks reading the same.
   Not investigated.
+
+## Spike J: photos on the Pi 4 (thumbnails, HEIC, EXIF, a grid)
+
+The binary is [spikes/photo-bench](https://github.com/IdealOS/m7/tree/main/spikes/photo-bench):
+
+- `photo-bench jpeg FILE...` decodes each JPEG whole and at 1/8 with `jpeg-decoder`
+  (the compositor's decoder, one thread), then makes a thumbnail: decoded at the
+  smallest scale that still covers 256 px on the short side, shrunk to 256 by area
+  averaging, turned upright from its EXIF orientation, and encoded at quality 80 with
+  `jpeg-encoder` 0.7 (pure Rust). Each file runs in a process of its own, so its peak
+  memory is its own. `--orientation 6` pretends every file is sideways, to time the turn.
+- `photo-bench heic FILE...` (built `--features heic`) decodes each HEIC with libheif
+  1.23.7 and libde265, on one thread and with libheif's tile threads, then makes a
+  thumbnail from it and a full-size JPEG at quality 85 for showing.
+- `photo-bench thumbs [--threads N] FILE...` makes thumbnails of every file on N
+  threads at once, as an import would: photos per second.
+- `photo-bench exif FILE...` reports what `kamadak-exif` 0.6 reads from each file.
+  GPS is reported as present or not, never printed.
+- `photo-bench grid --thumbs DIR` opens a window holding a `scroll` with a `grid` of
+  120 `image` nodes, 180 px square, in the compositor (as a library, offscreen at
+  3440x1440, the Pi's monitor). The thumbnails are handed to it as dbd would answer its
+  blob fetches, so it decodes them as it decodes any image. Then the wheel scrolls the
+  grid 40 px a frame, down and back up, for 240 frames, each frame going through layout,
+  the draw list, damage over three buffers and the GPU, waited on, as `drag-bench` does.
+  `--placeholders` never loads the thumbnails, so every tile stays a grey box.
+
+**Running it.** On a Mac, `brew install libheif`, then
+`RUSTFLAGS="-L /opt/homebrew/lib" cargo build --release -p photo-bench --features heic`.
+For the Pi, libheif and libde265 were built in the build VM with Buildroot in an output
+directory of their own (a defconfig of the rpi4 build's toolchain lines plus the two
+packages, so the shared rpi4 output wasn't touched), and `photo-bench` linked against
+them with the image's toolchain: `cargo build --release --target aarch64-unknown-linux-gnu
+-p photo-bench --features heic` with
+`CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER` set to the toolchain's
+`aarch64-buildroot-linux-gnu-gcc` and `RUSTFLAGS="-C link-arg=--sysroot=OUT/host/aarch64-buildroot-linux-gnu/sysroot"`.
+On the board it runs with `LD_LIBRARY_PATH` pointing at the two libraries. Without
+`--features heic` it needs nothing outside the workspace. Every run is a timing run, so
+claim the Pi exclusively first (`tools/pi-claim 192.168.86.51 "Spike J photo-bench"`),
+keep the binary, libraries and photos under `/data/<branch>/`, and `tools/pi-release`
+when done (see "Using the Pi" in AGENTS.md).
+
+**Files.** Five camera JPEGs: a Panasonic DMC-ZS5 and a Casio EX-Z90 (12 MP, 2010), a
+Nikon D600 (24 MP), and two iPhone 13 Pro Max photos (12 MP). One HEIC straight from
+an iPhone 13 Pro Max (12 MP, 48 tiles of 512x512, stored sideways with an `irot`), and
+the five JPEGs converted to HEIC by macOS (`sips`), and to PNG (`sips`) and WebP
+(`cwebp -metadata exif`) for EXIF. None of those carry GPS, so a phone photo that does
+(a Huawei) was converted to all four as well. None of the files were added to the repo.
+
+**Where.** The Pi 4 is the 1.5 GHz board (2 GB) with the desktop running but idle (the
+compositor at 2% CPU), `ondemand` governor, 44–52 °C. `photo-bench` was built in the
+build VM with the image's toolchain and pushed to `/data/photo-spike` with the two
+libraries beside it, rather than reflashing. The comparison machine is an Apple M3
+(arm64, not x86: there was no x86 machine to hand), with Homebrew's libheif 1.23.7 and
+libde265 1.1.3.
+
+### JPEG: decoding and thumbnails
+
+Five runs of each, median, in ms; the thumbnail columns are its steps.
+
+| File | Size | Whole, Pi | 1/8, Pi | Thumb, Pi | of which decode / shrink / encode | Whole, M3 | 1/8, M3 | Thumb, M3 | Thumb KB | Peak MB, thumb / whole (Pi) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Panasonic DMC-ZS5, 4000x3000 | 4.5 MB | 529 | 200 | 213 | 199 / 11 / 3 | 130 | 62 | 65 | 16 | 14 / 122 |
+| Casio EX-Z90, 3000x4000 | 3.2 MB | 632 | 439 | 470 | 439 / 24 / 8 | 128 | 59 | 61 | 19 | 12 / 115 |
+| Nikon D600, 6016x4016 | 4.6 MB | 1,047 | 318 | 341 | 318 / 20 / 4 | 190 | 77 | 79 | 13 | 16 / 219 |
+| iPhone 13 Pro Max, 4032x3024 | 1.6 MB | 532 | 124 | 139 | 122 / 14 / 4 | 92 | 31 | 32 | 14 | 11 / 116 |
+| iPhone 13 Pro Max, 3024x4032 | 2.6 MB | 534 | 161 | 181 | 164 / 14 / 4 | 99 | 41 | 43 | 13 | 12 / 124 |
+
+Turning a thumbnail a quarter (`--orientation 6`) adds 1.2 ms on the Pi (0.2 on the M3).
+The Pi is 4–6× slower than the M3 on a whole decode and 3–7× at 1/8.
+
+Thumbnails of the five files over and over, as an import makes them (40 each run, the Pi
+warmed up first; its first single-thread run, cores still at 600 MHz, managed 3.7 a second):
+
+| Threads | Pi, photos/s | Pi, p50 each | M3, photos/s |
+| --- | --- | --- | --- |
+| 1 | 4.9 | 196 ms | 16.8 |
+| 2 | 9.1 | 222 ms | |
+| 4 | 13.9 | 261 ms | 54.6 |
+
+Peak memory was 28 MB on one thread and 42 MB on four.
+
+### HEIC with libheif and libde265
+
+Three runs of each, median, in ms. "4 threads" is libheif decoding a file's tiles in
+parallel (`heif_context_set_max_decoding_threads`).
+
+| File | Size | Decode, 1 thread, Pi | Decode, 4 threads, Pi | Peak MB (decode, Pi) | Thumb from the pixels, Pi | Display JPEG (q85), Pi | Display JPEG size | Decode, 1 thread, M3 | Decode, 4 threads, M3 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| iPhone 13 Pro Max (real), 3024x4032 | 2.5 MB | 3,077 | 1,432 | 124 | 243 | 623 | 1.8 MB | 796 | 254 |
+| Panasonic (converted), 4000x3000 | 0.7 MB | 1,610 | 695 | 136 | 238 | 558 | 1.0 MB | 377 | 131 |
+| Casio (converted), 3000x4000 | 1.2 MB | 2,010 | 848 | 137 | 203 | 582 | 1.5 MB | 486 | 157 |
+| iPhone 13 (converted), 4032x3024 | 0.8 MB | 2,093 | 859 | 138 | 239 | 569 | 1.2 MB | 371 | 136 |
+| iPhone 13 (converted), 3024x4032 | 1.3 MB | 2,347 | 1,155 | 139 | 265 | 622 | 1.7 MB | 506 | 191 |
+| Nikon D600 (converted), 6016x4016 | 2.0 MB | 5,234 | 2,069 | 268 | 401 | 955 | 2.1 MB | 992 | 324 |
+
+As an import (`thumbs`, each file decoded on one thread, the files in parallel): 0.3
+photos a second on one core (p50 3.1 s, the Nikon 6.1 s) and 1.1 a second on four (3.6×);
+the M3 did 1.6 and 4.8. Peak memory for the whole process, the decode, a copy for the
+thumbnail and the display JPEG held at once, was 221–237 MB for 12 MP and 472 MB for
+24 MP; four workers at once peaked at 266 MB in one process.
+
+- **Slow, because libde265 is plain C on ARM.** Its only SIMD is SSE on x86 and NEON on
+  32-bit ARM (`arm32/`), so neither the A72 nor the M3 gets any. The Pi is 4–5× slower
+  than the M3 per core. An x86 machine would beat the M3 here.
+- **None of the files has an embedded thumbnail,** the iPhone one included, so there's
+  no shortcut: every HEIC is decoded whole. (libheif can decode one where it's present;
+  `photo-bench heic` reports them.)
+- **libheif turns the picture upright itself** from the file's `irot` and `imir`: the
+  iPhone file decodes to 3024x4032, upright. Its EXIF also says orientation 6, and
+  applying that as well would turn it a second time.
+- **A display JPEG costs about as much space as the HEIC.** At quality 85 they were
+  1.0–2.1 MB against 0.7–2.5 MB, so a HEIC photo with its JPEG takes 1.7–2.5× the
+  original's space, as the plan expected.
+
+**Building them in Buildroot.** Both are packages in Buildroot 2026.08.2
+(`BR2_PACKAGE_LIBHEIF`, libheif 1.23.7; `BR2_PACKAGE_LIBDE265`, libde265 1.1.2), so
+it's two lines in the defconfig. Built on their own in a separate output directory with
+the image's external toolchain (gcc 15, glibc), they took 152 s with the sources
+already downloaded and needed no patches. libheif needs C++ (gcc 10 or newer) and
+threads; the image already has libstdc++. Buildroot's libheif build has libde265 as its
+only HEVC decoder (no x265 encoder, no AOM, no dav1d), with parallel tile decoding on.
+Stripped, libheif is 1.99 MB and libde265 0.34 MB. Both are LGPL-3.0+, linked
+dynamically here; HEVC's patents are the open question, not the build.
+
+### EXIF with kamadak-exif
+
+| Container | Reads EXIF | Date taken | Offset | Make and model | GPS | Orientation | Pi, per file |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| JPEG (5 cameras, the Huawei) | yes | yes | iPhones only | yes | yes (Huawei) | yes | 0.04–0.22 ms |
+| HEIC (iPhone, macOS-made, Huawei) | yes | yes | iPhones only | yes | yes | yes (6 on the iPhone's) | 0.05–0.10 ms |
+| PNG (`eXIf` chunk, from `sips`) | yes | yes | iPhones only | yes | yes | yes | 0.03 ms |
+| WebP (EXIF chunk, from `cwebp`) | yes | yes | iPhones only | yes | yes | yes | 0.08–0.92 ms |
+
+`exif::Reader::read_from_container` found the EXIF in every one of the 24 files and read
+the same 38–55 fields that were in the source. Only the iPhones write `OffsetTimeOriginal`;
+the 2010–2012 cameras give a local time with no zone, so the device's zone fallback
+the plan describes is needed. (These PNGs and WebPs got their EXIF from conversion tools;
+how often real PNGs and WebPs carry any wasn't looked at.)
+
+### A grid of thumbnails in the compositor
+
+120 thumbnails in 180-px tiles, 11 columns, in a 2064x1188 window on a 3440x1440 screen
+(the grid is 892 px taller than the window). The window is about half the screen, and
+scrolling redraws all of it each frame. Times in ms, p50 / p99.
+
+| | Desktop | Draw list | GPU | Frame | Max | Textures |
+| --- | --- | --- | --- | --- | --- | --- |
+| Pi: grey placeholders, no images | 0.9 / 1.3 | 0.9 / 1.3 | 28.0 / 37.2 | 29.7 / 39.8 | 41.8 | 0 |
+| Pi: 256-px thumbnails | 1.2 / 1.6 | 1.3 / 1.7 | 30.7 / 37.2 | 33.3 / 40.3 | 40.8 | 42.8 MB |
+| Pi: 180-px thumbnails | 1.4 / 1.7 | 1.4 / 1.9 | 30.7 / 36.8 | 33.9 / 40.0 | 41.7 | 21.2 MB |
+| Pi: 128-px thumbnails | 1.3 / 1.5 | 1.4 / 1.7 | 30.5 / 37.3 | 33.4 / 40.2 | 43.4 | 10.7 MB |
+| Pi: 30 thumbnails in 360-px tiles | 0.4 / 0.7 | 0.5 / 0.9 | 27.7 / 38.2 | 28.7 / 39.3 | 40.0 | 10.7 MB |
+| M3: 256-px thumbnails | 0.2 / 0.2 | 0.2 / 0.2 | 1.1 / 2.2 | 1.5 / 2.5 | 2.8 | 42.8 MB |
+
+Loading them, before any scrolling:
+
+| Thumbnails | Compositor decoding all 120 (Pi) | Each | First frame on the GPU (Pi) | M3 |
+| --- | --- | --- | --- | --- |
+| 256 px | 1.11–1.27 s | 9–11 ms | 461–492 ms | 146 ms to decode, 67 ms first frame |
+| 180 px | 0.97 s | 8 ms | 365 ms | |
+| 128 px | 0.60 s | 5 ms | 261 ms | |
+| none (placeholders) | | | 72 ms | |
+
+What that shows:
+
+- **Images cost the frame about 3 ms; the window's area costs the rest.** The grid
+  scrolls at 30 fps on the Pi with grey boxes or with photos, and the thumbnails' size
+  (128, 180 or 256 px) makes no difference to the frame. That's the cost of redrawing
+  2.4 megapixels on the V3D every frame, the same limit `drag-bench --desktop real` hits
+  (18–31 ms) and not something photos add.
+- **Every image in the scroll stays in the draw list,** scrolled out of sight or not:
+  120 drawn a frame, though about 66 show. So the renderer keeps every texture, and none
+  is uploaded again while scrolling. In a plain `grid` 10,000 thumbnails would be 3.5 GB
+  of textures, so the library has to be a virtual grid that makes only the rows near the
+  window, as the plan has it. Then GPU memory is about 350 KB per thumbnail made (256 px),
+  some 45 MB for a screenful and a few rows either side.
+- **Decoding happens on the compositor's own thread,** in `blob_loaded`. A screenful of
+  120 arriving at once stops the compositor for about 1.2 s on the Pi (0.6 s at 128 px),
+  and uploading them all to the GPU in one frame takes another 0.4 s. Decoding images off
+  that thread, or a few a frame, and spreading the uploads, is needed before Photos.
+
+### Findings
+
+1. **Thumbnails: as planned, 256 px at quality 80.** A 12 MP JPEG's thumbnail takes
+   140–470 ms on one A72 core (the 24 MP Nikon 340 ms), almost all of it the 1/8 decode;
+   shrinking takes 10–25 ms, turning 1 ms, encoding 3–8 ms. They come out at 13–19 KB,
+   under 1% of the photo. An import makes 4.9 a second on one core and 13.9 on four
+   (2.8×), in 28–42 MB, so 10,000 JPEGs take about 34 minutes on one core or 12 on four.
+   Smaller thumbnails wouldn't make the grid scroll faster (finding 4); they'd halve its
+   GPU memory and decode time, which 256 px can afford.
+2. **Decoding at 1/8 is 2.5–4.3× cheaper than whole, except where it isn't.** It skips most
+   of the inverse DCT but still Huffman-decodes every byte: the iPhone files took 23–30%
+   of a whole decode, the Panasonic and Nikon 30–40%, and the Casio (baseline 4:2:2, no
+   restart markers) 69% on the Pi, against 46% on the M3. Not looked into.
+3. **HEIC: go, in the background.** It builds in Buildroot as two existing packages, in
+   under three minutes, with no patches, and adds 2.3 MB. It's slow: 1.6–3.1 s for a
+   12 MP photo on one A72 core, 0.7–1.4 s with four tile threads, 5.2 s for 24 MP, plus
+   0.2 s for the thumbnail and 0.6 s for the display JPEG. Thumbnails alone came at 0.3
+   photos a second on one core and 1.1 on four; with the display JPEG, about 0.9 on four,
+   so 1,000 iPhone photos take about 18 minutes on four cores and 10,000 about 3 hours. Fine as a background import with progress; too slow to do
+   while someone waits. The decode peaks at 125–140 MB for 12 MP and 270 MB for 24 MP,
+   so `import-reader` needs a memory cap of about 384 MB per HEIC worker, and no more than
+   two HEIC workers on a 2 GB board alongside the desktop. Take the orientation from
+   libheif (it applies `irot` and `imir`), never from a HEIC's EXIF.
+4. **The grid scrolls at 30 fps, and that's the compositor, not the photos.** 120
+   thumbnails cost 3 ms of a 33 ms frame at 3440x1440. Scrolling redraws the whole
+   window; shifting what's already drawn and drawing only the strip that comes into view
+   (with buffered windows, say) would be the fix, and would help every scrolling list.
+   Separately, image decoding and uploads must leave the compositor's main thread before
+   Photos, or opening a library freezes the desktop for over a second.
+5. **EXIF: kamadak-exif reads all four.** Date, offset, camera, GPS and orientation came
+   out of JPEG, HEIC, PNG and WebP alike, in under 1 ms on the Pi. Older cameras write no
+   offset.
+
+Not measured: an x86 machine; a 1.8 GHz Pi; HEICs from newer iPhones (48 MP, 10-bit or
+HDR gain maps); progressive JPEGs; real PNGs and WebPs with EXIF from cameras or phones;
+and scrolling on the KMS backend itself rather than offscreen.
 
 ## What these spikes don't tell us yet
 
