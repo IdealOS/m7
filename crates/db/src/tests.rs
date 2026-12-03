@@ -59,6 +59,23 @@ fn creations_can_join_a_change_set_and_undo_together() {
 }
 
 #[test]
+fn updates_can_join_a_change_set_and_undo_together() {
+    let mut s = Store::open_in_memory().unwrap();
+    let a = s.create("Photo", &obj(json!({"n": 1})), "user").unwrap();
+    let b = s.create("Photo", &obj(json!({"n": 2})), "user").unwrap();
+    let first = s.update(&a.id, &obj(json!({"thumb": "x"})), "import").unwrap();
+    let set = s.history(&first.id).unwrap().last().unwrap().change_set;
+    s.update_in(&b.id, &obj(json!({"thumb": "y"})), "import", Some(set)).unwrap();
+    assert_eq!(s.history(&b.id).unwrap().last().unwrap().change_set, set);
+    assert!(s.update_in(&b.id, &obj(json!({"n": 5})), "someone", Some(set)).is_err(), "not theirs");
+    s.undo(set, "import").unwrap();
+    for (id, n) in [(&a.id, 1), (&b.id, 2)] {
+        let doc = s.get(id).unwrap();
+        assert_eq!(doc.data, obj(json!({"n": n})), "the refresh went back as one");
+    }
+}
+
+#[test]
 fn queries_can_order_by_when_documents_changed_and_were_made() {
     let mut s = Store::open_in_memory().unwrap();
     // Apart in time, so neither creation nor the update ties (ties keep creation order).

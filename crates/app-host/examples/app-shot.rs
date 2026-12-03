@@ -325,6 +325,7 @@ async fn start_services(
         drives: drives::Drives::Dir(dir.join("no-drive")),
         dir_root: None,
         reader: dir.join("no-reader"),
+        zone: importd::photo::Zone::Fixed(0),
     };
     tokio::spawn(importd::serve(claim(protocol::import::SERVICE).await?, import));
     let shell = ptyd::Config { shell: shell(&dir.join("home"))?, dir: dir.join("home") };

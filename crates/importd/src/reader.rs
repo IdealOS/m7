@@ -21,6 +21,9 @@
 //!
 //! A PDF is read with the `pdf` crate (hayro), which has no memory limit of its
 //! own; the reader's [`READER_MEMORY`] is what makes a hostile PDF fail alone.
+//!
+//! A picture's answer is its size and what its EXIF says (see [`crate::photo`]),
+//! with a JPEG thumbnail of a JPEG or PNG ([`crate::thumb`]) as the artwork.
 
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
@@ -33,14 +36,16 @@ use serde::{Deserialize, Serialize};
 
 use crate::audio::{self, Artwork, Tags};
 use crate::kinds::{HEAD_BYTES, image_size};
+use crate::photo::{self, LocalTime};
 use crate::smb::{self, ShareInfo};
+use crate::thumb;
 
 /// What to read from a file.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Ask {
     /// A music file's tags, length and cover.
     Audio,
-    /// A picture's width and height.
+    /// A picture's width and height, its EXIF and a thumbnail.
     Image,
     /// What a PDF says about itself, its outline, its pages' text and a thumbnail.
     Pdf,
@@ -92,6 +97,9 @@ pub struct Reply {
     /// What a PDF says; its thumbnail is the artwork.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pdf: Option<PdfReply>,
+    /// What a photo says; its thumbnail is the artwork.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo: Option<PhotoReply>,
     /// How many bytes of a PDF's page text follow the artwork.
     #[serde(default)]
     pub text: u32,
@@ -130,6 +138,28 @@ pub struct PdfReply {
     /// The bytes of text of the first pages, in order, which follow the reply.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub page_text: Vec<u32>,
+}
+
+/// What the reader found in a photo's EXIF, before importd checks it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PhotoReply {
+    /// The wall-clock time it was taken.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken: Option<LocalTime>,
+    /// Minutes ahead of UTC, where the camera wrote it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera: Option<String>,
+    /// Latitude and longitude, in degrees.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<[f64; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orientation: Option<u16>,
+    /// Why a JPEG or PNG has no thumbnail.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_thumb: Option<String>,
 }
 
 /// One entry of a PDF's outline.
@@ -176,6 +206,13 @@ pub const MAX_PDF_PAGES: u32 = 100_000;
 pub const MAX_PAGE_SIDE: f32 = 14_400.0;
 /// A PDF thumbnail's height in pixels.
 pub const THUMBNAIL_HEIGHT: u32 = 256;
+/// The largest picture the reader reads whole, for its EXIF and thumbnail; a
+/// larger one gives its size and what EXIF is in its first [`HEAD_BYTES`].
+pub const MAX_PHOTO_BYTES: u64 = 64 * 1024 * 1024;
+/// The largest photo thumbnail importd takes (Spike J's are 13–19 KB).
+pub const MAX_THUMB_BYTES: usize = 2 * 1024 * 1024;
+/// The longest camera name kept, in characters.
+pub const MAX_CAMERA: usize = 100;
 
 /// What a checked reply says about a file.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -183,6 +220,7 @@ pub struct Found {
     pub tags: Tags,
     pub size: Option<(u32, u32)>,
     pub pdf: Option<PdfFound>,
+    pub photo: Option<PhotoFound>,
     /// Why the reader could read nothing (the file is still imported, by its name).
     pub problem: Option<String>,
 }
@@ -207,6 +245,21 @@ pub struct PdfFound {
     pub thumbnail: Option<Vec<u8>>,
 }
 
+/// What a checked reply says about a photo.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PhotoFound {
+    pub taken: Option<LocalTime>,
+    pub offset: Option<i32>,
+    pub camera: Option<String>,
+    /// Latitude and longitude, in degrees.
+    pub location: Option<(f64, f64)>,
+    /// 1 to 8, as EXIF numbers them.
+    pub orientation: Option<u16>,
+    /// A JPEG, upright.
+    pub thumbnail: Option<Vec<u8>>,
+    pub no_thumb: Option<String>,
+}
+
 /// Bound everything in `reply` (and its `artwork` and `text`), which came from a
 /// process that may be in a bad file's hands: tags cut to [`MAX_TAG_CHARS`],
 /// numbers kept only when plausible, cover art only with a picture type.
@@ -219,6 +272,13 @@ pub fn check(reply: Reply, artwork: Vec<u8>, text: Vec<u8>) -> Found {
     }
     if let Some(pdf) = reply.pdf {
         return Found { pdf: Some(check_pdf(pdf, artwork, text)), ..Found::default() };
+    }
+    let size = reply
+        .size
+        .map(|[w, h]| (w, h))
+        .filter(|&(w, h)| (1..=1_000_000).contains(&w) && (1..=1_000_000).contains(&h));
+    if let Some(photo) = reply.photo {
+        return Found { size, photo: Some(check_photo(photo, artwork)), ..Found::default() };
     }
     let mut tags = reply.tags.unwrap_or_default();
     for t in [&mut tags.title, &mut tags.artist, &mut tags.album, &mut tags.album_artist, &mut tags.genre] {
@@ -244,11 +304,30 @@ pub fn check(reply: Reply, artwork: Vec<u8>, text: Vec<u8>) -> Found {
         }
         _ => None,
     };
-    let size = reply
-        .size
-        .map(|[w, h]| (w, h))
-        .filter(|&(w, h)| (1..=1_000_000).contains(&w) && (1..=1_000_000).contains(&h));
     Found { tags, size, ..Found::default() }
+}
+
+/// Bound what the reader says about a photo: a real day and time, an offset
+/// within UTC±14:00, a position on the Earth (not 0°, 0°, which is what a
+/// camera without a fix can write), an EXIF orientation, and a thumbnail only
+/// if it's a JPEG of a sensible size.
+fn check_photo(p: PhotoReply, artwork: Vec<u8>) -> PhotoFound {
+    let on_earth = |&(lat, lon): &(f64, f64)| {
+        lat.is_finite()
+            && lon.is_finite()
+            && lat.abs() <= 90.0
+            && lon.abs() <= 180.0
+            && (lat, lon) != (0.0, 0.0)
+    };
+    PhotoFound {
+        taken: p.taken.filter(LocalTime::valid),
+        offset: p.offset.filter(|o| o.abs() <= photo::MAX_OFFSET),
+        camera: clean(p.camera, MAX_CAMERA),
+        location: p.location.map(|[lat, lon]| (lat, lon)).filter(on_earth),
+        orientation: p.orientation.filter(|o| (1..=8).contains(o)),
+        thumbnail: Some(artwork).filter(|a| a.len() <= MAX_THUMB_BYTES && a.starts_with(&[0xff, 0xd8, 0xff])),
+        no_thumb: clean(p.no_thumb, 200),
+    }
 }
 
 /// A line of text from the reader: no control characters, trimmed, at most
@@ -453,19 +532,50 @@ pub fn answer(message: &[u8], file: &mut std::fs::File) -> (Reply, Vec<u8>) {
             }
             Err(e) => failed(e),
         },
-        Some(b'i') => {
-            let mut head = Vec::new();
-            match file.take(HEAD_BYTES as u64).read_to_end(&mut head) {
-                Ok(_) => {
-                    let size = image_size(&head).map(|(w, h)| [w, h]);
-                    (Reply { size, ..Reply::default() }, Vec::new())
-                }
-                Err(e) => failed(e.to_string()),
-            }
-        }
+        Some(b'i') => answer_image(file, ext),
         Some(b'p') => answer_pdf(file),
         _ => failed("nothing to read".into()),
     }
+}
+
+/// Read a picture: its size, its EXIF and, for a JPEG or PNG, a thumbnail. A
+/// thumbnail that can't be made (a picture too big for one, or broken past its
+/// header) leaves the rest; HEIC's orientation is left out, since libheif turns
+/// it upright as it decodes and its EXIF says the same again.
+fn answer_image(file: &mut std::fs::File, ext: &str) -> (Reply, Vec<u8>) {
+    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let whole = len <= MAX_PHOTO_BYTES;
+    let mut bytes = Vec::new();
+    let limit = if whole { MAX_PHOTO_BYTES } else { HEAD_BYTES as u64 };
+    if let Err(e) = file.take(limit).read_to_end(&mut bytes) {
+        return (Reply { error: Some(e.to_string()), ..Reply::default() }, Vec::new());
+    }
+    let size = image_size(&bytes[..bytes.len().min(HEAD_BYTES)]).map(|(w, h)| [w, h]);
+    let exif = photo::read_exif(&bytes).unwrap_or_default();
+    let heic = matches!(ext, "heic" | "heif");
+    let orientation = exif.orientation.filter(|o| !heic && (1..=8).contains(o));
+    let thumb = match thumb::Format::of(&bytes) {
+        Some(_) if !whole => Err(format!("too big to read ({} MB)", len / (1024 * 1024))),
+        Some(_) => thumb::make(&bytes, orientation.unwrap_or(1)),
+        None => Err(String::new()),
+    };
+    let photo = PhotoReply {
+        taken: exif.taken,
+        offset: exif.offset,
+        camera: exif.camera,
+        location: exif.location.filter(|(a, b)| a.is_finite() && b.is_finite()).map(|(a, b)| [a, b]),
+        orientation,
+        no_thumb: thumb.as_ref().err().filter(|e| !e.is_empty()).cloned(),
+    };
+    let jpeg = thumb.ok().map(|t| t.jpeg).filter(|j| j.len() <= MAX_THUMB_BYTES);
+    let reply = Reply {
+        size,
+        artwork: jpeg.as_ref().map_or(0, |j| j.len() as u32),
+        artwork_mime: jpeg.as_ref().map(|_| "image/jpeg".to_owned()),
+        photo: Some(photo),
+        ..Reply::default()
+    };
+    (reply, jpeg.unwrap_or_default())
 }
 
 /// Read a PDF: what it says about itself, its outline, a thumbnail of its first
@@ -870,6 +980,85 @@ mod tests {
         let big = vec![b'x'; MAX_PAGE_TEXT + 10];
         let one = PdfReply { pages: 1, page_text: vec![big.len() as u32], ..PdfReply::default() };
         assert_eq!(check_pdf(one, Vec::new(), big).text[0].len(), MAX_PAGE_TEXT);
+    }
+
+    #[test]
+    fn a_photo_is_read_across_the_wire() {
+        use crate::photo::sample::{self, Spec};
+        let spec = Spec {
+            taken: Some("2024:06:01 18:30:05"),
+            offset: Some("+02:00"),
+            make: Some("Canon"),
+            model: Some("Canon EOS R5"),
+            location: Some((48.8584, 2.2945)),
+            orientation: Some(8),
+        };
+        let (path, mut file) = temp_file("photo", &sample::jpeg(1200, 800, &spec));
+        let (reply, tail) = answer(b"ijpg", &mut file);
+        let mut wire = Vec::new();
+        write_reply(&mut wire, &reply, &tail).unwrap();
+        let (back, art, text) = read_reply(wire.as_slice()).unwrap();
+        let found = check(back, art, text);
+        assert_eq!(found.size, Some((1200, 800)));
+        let p = found.photo.expect("a photo");
+        assert_eq!(p.taken.map(|t| (t.year, t.hour, t.second)), Some((2024, 18, 5)));
+        assert_eq!(
+            (p.offset, p.camera.as_deref(), p.orientation),
+            (Some(120), Some("Canon EOS R5"), Some(8))
+        );
+        let (lat, lon) = p.location.unwrap();
+        assert!((lat - 48.8584).abs() < 1e-5 && (lon - 2.2945).abs() < 1e-5);
+        // Turned a quarter back (orientation 8): 256 wide, 384 tall, and the red
+        // left half of the stored picture is now the bottom.
+        let thumb = crate::thumb::decode_jpeg(&p.thumbnail.expect("a thumbnail"), 1).unwrap();
+        assert_eq!((thumb.width, thumb.height), (256, 384));
+        let px = |x: u32, y: u32| &thumb.data[((y * 256 + x) * 3) as usize..][..3];
+        assert!(px(128, 370)[0] > 150 && px(128, 10)[2] > 150, "red at the bottom, blue at the top");
+
+        // A HEIC's EXIF orientation is libheif's business, not ours.
+        let (heic_path, mut file) = temp_file("heic", &sample::jpeg(64, 64, &spec));
+        let (reply, _) = answer(b"iheic", &mut file);
+        assert_eq!(reply.photo.unwrap().orientation, None);
+        // Something that only claims to be a picture: no size, no EXIF, no thumbnail.
+        let (junk_path, mut file) = temp_file("junk", b"\xff\xd8\xffnot really");
+        let (reply, tail) = answer(b"ijpg", &mut file);
+        let found = check(reply, tail, Vec::new());
+        let p = found.photo.unwrap();
+        assert_eq!((found.size, p.taken, p.thumbnail.is_none()), (None, None, true));
+        assert!(p.no_thumb.is_some(), "and why not");
+        for p in [path, heic_path, junk_path] {
+            std::fs::remove_file(p).unwrap();
+        }
+    }
+
+    #[test]
+    fn what_a_reader_says_about_a_photo_is_bounded() {
+        let lies = PhotoReply {
+            taken: Some(LocalTime {
+                year: 2024,
+                month: 2,
+                day: 30,
+                hour: 0,
+                minute: 0,
+                second: 0,
+                millis: 0,
+            }),
+            offset: Some(24 * 60),
+            camera: Some(format!("{}\u{7}", "c".repeat(500))),
+            location: Some([91.0, 0.0]),
+            orientation: Some(9),
+            no_thumb: None,
+        };
+        let p = check_photo(lies.clone(), b"<html>".to_vec());
+        assert_eq!(
+            (p.taken, p.offset, p.location, p.orientation, p.thumbnail),
+            (None, None, None, None, None)
+        );
+        assert_eq!(p.camera.unwrap().chars().count(), MAX_CAMERA);
+        let null_island = PhotoReply { location: Some([0.0, 0.0]), ..lies.clone() };
+        assert_eq!(check_photo(null_island, Vec::new()).location, None, "no fix");
+        let big = vec![0xff; MAX_THUMB_BYTES + 1];
+        assert_eq!(check_photo(lies, big).thumbnail, None, "too big for a thumbnail");
     }
 
     #[test]

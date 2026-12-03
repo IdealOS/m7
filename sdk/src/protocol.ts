@@ -1767,7 +1767,15 @@ export type UndoResult = { change_set: number };
  * to null is removed, an object merges into the object there, and anything else
  * replaces the old value.
  */
-export type UpdateParams = { id: string; patch: Record<string, unknown> };
+export type UpdateParams = {
+  id: string;
+  patch: Record<string, unknown>;
+  /**
+   * Add the change to this change set, one the caller made (and nobody has
+   * undone), as `change_set` does.
+   */
+  change_set?: number | null;
+};
 
 /** Params of `usage`: one type, or every type with documents. */
 export type UsageParams = { type?: string | null };

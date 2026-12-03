@@ -368,6 +368,19 @@ impl Store {
     /// Apply a JSON merge patch to document `id`. A patch that changes nothing
     /// writes nothing.
     pub fn update(&mut self, id: &str, patch: &Map<String, Value>, origin: &str) -> Result<Doc> {
+        self.update_in(id, patch, origin, None)
+    }
+
+    /// Apply a JSON merge patch to document `id` as part of change set `join` (if
+    /// given), as [`Store::create_in`] joins one: everything one refresh filled in,
+    /// say, undone together.
+    pub fn update_in(
+        &mut self,
+        id: &str,
+        patch: &Map<String, Value>,
+        origin: &str,
+        join: Option<i64>,
+    ) -> Result<Doc> {
         let peer = self.peer;
         let tx = self.conn.transaction()?;
         let Some((row, doc_type, created)) = live_row(&tx, id)? else {
@@ -381,7 +394,10 @@ impl Store {
             tx.query_row("SELECT updated FROM documents WHERE doc = ?1", [row], |r| r.get(0))?;
         if doc.oplog_vv() != before.vv {
             updated = now_ms();
-            let set = change_set(&tx, updated, origin, None)?;
+            let set = match join {
+                Some(set) => joinable(&tx, set, origin)?,
+                None => change_set(&tx, updated, origin, None)?,
+            };
             log_change(&tx, row, &doc_type, &doc, &before, set, updated)?;
             check_guard(&tx, row, &doc_type, self.guard.as_ref())?;
         }

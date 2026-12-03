@@ -1,6 +1,7 @@
 //! `osctl import ...`: drive importd. A source is a USB drive, `usb:SERIAL` (as
 //! `osctl import drives` lists them), `smb://user@host[:port]/share` or, where
-//! importd allows folders, `dir:/path`.
+//! importd allows folders, `dir:/path`. `osctl import refresh` reads the pictures
+//! already imported without a thumbnail or a date again, and fills those in.
 
 use std::io::{BufRead, Write};
 use std::time::Duration;
@@ -37,6 +38,11 @@ pub enum Import {
         detach: bool,
     },
     Status,
+    /// Fill in thumbnails and dates for pictures imported before importd made
+    /// them, then follow it to the end unless `detach`.
+    Refresh {
+        detach: bool,
+    },
     /// Take an import back: its change set.
     Undo {
         change_set: i64,
@@ -50,7 +56,8 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
         Some((_, v)) => v == "yes" || v == "true",
         None => false,
     };
-    if let Some((f, _)) = flags.iter().find(|(f, _)| !(sub == "run" && f == "detach")) {
+    let detachable = matches!(sub, "run" | "refresh");
+    if let Some((f, _)) = flags.iter().find(|(f, _)| !(detachable && f == "detach")) {
         return Err(format!("import {sub} has no --{f}"));
     }
     match (sub, positional) {
@@ -64,13 +71,15 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
             Ok(Import::Run { source: source(s)?, paths: paths.to_vec(), detach })
         }
         ("status", []) => Ok(Import::Status),
+        ("refresh", []) => Ok(Import::Refresh { detach }),
         ("undo", [n]) => n
             .parse()
             .map(|change_set| Import::Undo { change_set })
             .map_err(|_| format!("a change set is a number, not {n}")),
-        ("drives" | "computers" | "shares" | "login" | "browse" | "run" | "status" | "undo", _) => {
-            Err(format!("wrong arguments for import {sub}"))
-        }
+        (
+            "drives" | "computers" | "shares" | "login" | "browse" | "run" | "status" | "refresh" | "undo",
+            _,
+        ) => Err(format!("wrong arguments for import {sub}")),
         (other, _) => Err(format!("unknown import subcommand {other}")),
     }
 }
@@ -143,27 +152,18 @@ pub async fn run(bus: &Client, what: Import, out: &mut impl Write) -> Result<(),
             if detach {
                 return Ok(());
             }
-            let mut last = 0;
-            loop {
-                tokio::time::sleep(Duration::from_millis(500)).await;
-                let s: ImportStatus = serde_json::from_value(call(bus, method::STATUS, Value::Null).await?)
+            follow(bus, out, line).await
+        }
+        Import::Refresh { detach } => {
+            let started: ImportStatus =
+                serde_json::from_value(call(bus, method::REFRESH, Value::Null).await?)
                     .map_err(|e| e.to_string())?;
-                if s.done != last || !s.running {
-                    last = s.done;
-                    writeln!(out, "{}", line(&s)).map_err(w)?;
-                    out.flush().map_err(w)?;
-                }
-                if !s.running {
-                    for e in &s.errors {
-                        writeln!(out, "  failed: {e}").map_err(w)?;
-                    }
-                    if let Some(set) = s.change_set {
-                        writeln!(out, "change set {set} (osctl import undo {set} takes it back)")
-                            .map_err(w)?;
-                    }
-                    return Ok(());
-                }
+            writeln!(out, "refreshing {} pictures without a thumbnail or a date", started.total)
+                .map_err(w)?;
+            if detach {
+                return Ok(());
             }
+            follow(bus, out, refresh_line).await
         }
         Import::Undo { change_set } => {
             let v = call(bus, method::UNDO, json!({"change_set": change_set})).await?;
@@ -173,6 +173,32 @@ pub async fn run(bus: &Client, what: Import, out: &mut impl Write) -> Result<(),
             let s: ImportStatus = serde_json::from_value(call(bus, method::STATUS, Value::Null).await?)
                 .map_err(|e| e.to_string())?;
             writeln!(out, "{}", json!(s)).map_err(w)
+        }
+    }
+}
+
+/// Follow an import or refresh to its end, a progress line (`line`) each time
+/// it moves, then its failures and change set.
+async fn follow(bus: &Client, out: &mut impl Write, line: fn(&ImportStatus) -> String) -> Result<(), String> {
+    let w = |e: std::io::Error| e.to_string();
+    let mut last = 0;
+    loop {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let s: ImportStatus = serde_json::from_value(call(bus, method::STATUS, Value::Null).await?)
+            .map_err(|e| e.to_string())?;
+        if s.done != last || !s.running {
+            last = s.done;
+            writeln!(out, "{}", line(&s)).map_err(w)?;
+            out.flush().map_err(w)?;
+        }
+        if !s.running {
+            for e in &s.errors {
+                writeln!(out, "  failed: {e}").map_err(w)?;
+            }
+            if let Some(set) = s.change_set {
+                writeln!(out, "change set {set} (osctl import undo {set} takes it back)").map_err(w)?;
+            }
+            return Ok(());
         }
     }
 }
@@ -204,6 +230,18 @@ pub fn line(s: &ImportStatus) -> String {
     let mut l = format!(
         "{}/{}: {} imported, {} already there, {} failed, {} not imported",
         s.done, s.total, s.imported, s.skipped, s.failed, s.ignored
+    );
+    if let Some(c) = &s.current {
+        l.push_str(&format!(" ({c})"));
+    }
+    l
+}
+
+/// One progress line of a refresh.
+pub fn refresh_line(s: &ImportStatus) -> String {
+    let mut l = format!(
+        "{}/{}: {} filled in, {} with nothing new, {} failed",
+        s.done, s.total, s.imported, s.skipped, s.failed
     );
     if let Some(c) = &s.current {
         l.push_str(&format!(" ({c})"));
@@ -266,6 +304,14 @@ mod tests {
             Ok(Import::Browse { source: Source::Drive { serial: "1A2B-3C4D".into() }, path: String::new() })
         );
         assert!(parse("undo", &args(&["x"]), &[]).is_err());
+        assert_eq!(parse("refresh", &[], &[]), Ok(Import::Refresh { detach: false }));
+        assert_eq!(
+            parse("refresh", &[], &[("detach".into(), "yes".into())]),
+            Ok(Import::Refresh { detach: true })
+        );
+        assert!(parse("refresh", &args(&["x"]), &[]).is_err());
+        let s = ImportStatus { total: 3, done: 2, imported: 1, skipped: 1, ..ImportStatus::default() };
+        assert_eq!(refresh_line(&s), "2/3: 1 filled in, 1 with nothing new, 0 failed");
         assert_eq!(size(1536), "1.5 KB");
     }
 }
