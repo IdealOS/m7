@@ -1,0 +1,367 @@
+//! pdfd with dbd on a real broker and the real `pdf-worker`, sandboxed: open a
+//! Document, attach to its pages as the compositor would, and compare what's
+//! drawn with golden images; then what's refused, and what a broken PDF or a
+//! broken worker does.
+//!
+//! The golden images are in `testdata/`. `UPDATE_GOLDEN=1 cargo test -p pdfd`
+//! writes them again from what pdfd draws now.
+
+use std::fs::File;
+use std::os::fd::OwnedFd;
+use std::os::unix::fs::FileExt;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use bus_client::{CallError, Client, Incoming, Stream};
+use busd::testing::TestBus;
+use protocol::bus::code::{BAD_REQUEST, PERMISSION_DENIED};
+use protocol::pdf::{DocEvent, PageSizes, SERVICE, code};
+use protocol::surface::SurfacePart;
+use serde_json::{Value, json};
+
+struct Setup {
+    dir: PathBuf,
+    bus: TestBus,
+}
+
+impl Drop for Setup {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl Setup {
+    /// A broker, a stand-in permd granting nothing, dbd, and pdfd running `worker`.
+    async fn start(name: &str, worker: PathBuf) -> Setup {
+        Setup::start_with(name, pdfd::Config::new(worker)).await
+    }
+
+    /// The same, with pdfd configured as `config`.
+    async fn start_with(name: &str, config: pdfd::Config) -> Setup {
+        let dir = std::env::temp_dir().join(format!("pdfd-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bus = TestBus::start(&dir.join("bus.sock"), Box::new(busd::AllowAll)).await;
+        let perm = bus.system().await;
+        perm.claim(protocol::perm::SERVICE).await.unwrap();
+        let mut requests = perm.take_requests().unwrap();
+        tokio::spawn(async move {
+            while let Some(Incoming::Request { id, .. }) = requests.next().await {
+                let table = serde_json::to_value(protocol::perm::GrantsResult::default()).unwrap();
+                let _ = perm.respond(id, Ok(table)).await;
+            }
+        });
+        let db_bus = bus.system().await;
+        db_bus.claim(protocol::db::SERVICE).await.unwrap();
+        let db = dir.join("test.db");
+        tokio::spawn(dbd::serve(db_bus, db::Store::open(&db).unwrap(), dbd::Config::beside(&db)));
+        bus.system().await.request(protocol::db::SERVICE, "schemas", Value::Null).await.unwrap();
+        let pdf_bus = bus.system().await;
+        pdf_bus.claim(SERVICE).await.unwrap();
+        tokio::spawn(pdfd::serve(pdf_bus, config));
+        Setup { dir, bus }
+    }
+
+    /// A Document whose bytes are `bytes`, made by a system tool: its id.
+    async fn document(&self, bytes: &[u8]) -> String {
+        let path = self.dir.join(format!("blob-{}", bytes.len()));
+        std::fs::write(&path, bytes).unwrap();
+        let tool = self.bus.system().await;
+        let fd = OwnedFd::from(File::open(&path).unwrap());
+        let blob =
+            tool.request_with(protocol::db::SERVICE, "put_blob", Value::Null, vec![fd], None).await.unwrap();
+        let hash = blob.result["hash"].as_str().unwrap().to_owned();
+        let data = json!({"blob": {"$blob": hash}, "type": "application/pdf", "title": "Sample"});
+        let doc = tool
+            .request(protocol::db::SERVICE, "create", json!({"type": "Document", "data": data}))
+            .await
+            .unwrap();
+        doc["id"].as_str().unwrap().to_owned()
+    }
+}
+
+fn real_worker() -> PathBuf {
+    env!("CARGO_BIN_EXE_pdf-worker").into()
+}
+
+async fn wait<T>(what: &str, f: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(30), f).await.unwrap_or_else(|_| panic!("no {what} in 30 s"))
+}
+
+async fn event(open: &mut Stream) -> DocEvent {
+    let part = wait("event", open.next()).await.expect("the stream is open").expect("a part");
+    serde_json::from_value(part).unwrap()
+}
+
+/// A page's surface, attached: its buffer, once pdfd has sent one.
+struct Page {
+    stream: Stream,
+    buffer: Option<(File, u32, u32, u32)>,
+}
+
+impl Page {
+    async fn attach(c: &Client, id: &str, width: u32, height: u32) -> Result<Page, CallError> {
+        let params = json!({"id": id, "width": width, "height": height});
+        let stream = c.request_stream(SERVICE, "attach", params).await?;
+        Ok(Page { stream, buffer: None })
+    }
+
+    /// The next frame: (width, height, RGBA, seq).
+    async fn frame(&mut self) -> (u32, u32, Vec<u8>, u64) {
+        loop {
+            let (part, mut fds) =
+                wait("frame", self.stream.next_with_fds()).await.expect("attached").expect("a part");
+            match serde_json::from_value(part).unwrap() {
+                SurfacePart::Buffers { width, height, stride, count, dmabuf } => {
+                    assert_eq!((count, dmabuf), (1, None), "one buffer in shared memory");
+                    assert_eq!(fds.len(), 1);
+                    self.buffer = Some((File::from(fds.pop().unwrap()), width, height, stride));
+                }
+                SurfacePart::Frame { buffer, seq } => {
+                    assert_eq!(buffer, 0);
+                    let (file, w, h, stride) = self.buffer.as_ref().expect("a buffer first");
+                    let mut rgba = vec![0; (*stride * *h) as usize];
+                    file.read_exact_at(&mut rgba, 0).unwrap();
+                    return (*w, *h, rgba, seq);
+                }
+            }
+        }
+    }
+
+    /// Whether the stream has ended (pdfd answered the attach).
+    async fn ended(&mut self) -> bool {
+        matches!(wait("the end", self.stream.next()).await, None | Some(Ok(Value::Null)))
+    }
+}
+
+/// Compare a frame with the golden image `name`, allowing what floating point
+/// does differently on another CPU: each channel within 24 levels, and at most
+/// 1 pixel in 200 off at all.
+fn golden(name: &str, width: u32, height: u32, rgba: &[u8]) {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata").join(name);
+    if std::env::var_os("UPDATE_GOLDEN").is_some() {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let mut enc = png::Encoder::new(File::create(&path).unwrap(), width, height);
+        enc.set_color(png::ColorType::Rgba);
+        enc.write_header().unwrap().write_image_data(rgba).unwrap();
+        return;
+    }
+    let decoder = png::Decoder::new(std::io::BufReader::new(File::open(&path).unwrap()));
+    let mut reader = decoder.read_info().unwrap();
+    let mut want = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut want).unwrap();
+    assert_eq!((info.width, info.height), (width, height), "{name}'s size");
+    let (mut off, mut worst) = (0, 0);
+    for (a, b) in rgba.as_chunks::<4>().0.iter().zip(want.as_chunks::<4>().0) {
+        let d = a.iter().zip(b).map(|(x, y)| x.abs_diff(*y)).max().unwrap();
+        worst = worst.max(d);
+        off += usize::from(d > 0);
+    }
+    let pixels = (width * height) as usize;
+    assert!(worst <= 24 && off * 200 <= pixels, "{name}: {off} of {pixels} pixels differ, by up to {worst}");
+}
+
+fn white(rgba: &[u8], width: u32, x: u32, y: u32) -> bool {
+    let i = ((y * width + x) * 4) as usize;
+    rgba[i..i + 4] == [255, 255, 255, 255]
+}
+
+#[tokio::test]
+async fn pages_are_drawn_into_their_surfaces() {
+    let s = Setup::start("pages", real_worker()).await;
+    let doc = s.document(&pdf::sample::pdf(&pdf::sample::Spec::default())).await;
+    let tool = s.bus.system().await;
+    let mut open = tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+    let DocEvent::Opened { id, pages, sizes } = event(&mut open).await else { panic!("not opened") };
+    assert_eq!(pages, 3);
+    assert_eq!(
+        sizes,
+        [
+            PageSizes { width: 612.0, height: 792.0, count: 2 },
+            PageSizes { width: 792.0, height: 612.0, count: 1 }
+        ],
+        "the last page is turned"
+    );
+
+    // Page 1 at a quarter of its size, and the turned page 3.
+    let mut p1 = Page::attach(&tool, &format!("{id}/1"), 153, 198).await.unwrap();
+    let (w, h, rgba, seq) = p1.frame().await;
+    golden("page-1.png", w, h, &rgba);
+    assert!(rgba.as_chunks::<4>().0.iter().any(|p| p[0] < 128), "some text is drawn");
+    let mut p3 = Page::attach(&tool, &format!("{id}/3"), 198, 153).await.unwrap();
+    let (w, h, rgba, _) = p3.frame().await;
+    golden("page-3.png", w, h, &rgba);
+
+    // A square: the portrait page is centred, white either side.
+    let resized = json!({"id": format!("{id}/1"), "width": 100, "height": 100});
+    tool.request(SERVICE, "resize", resized).await.unwrap();
+    let (w, h, rgba, seq2) = p1.frame().await;
+    assert_eq!((w, h), (100, 100));
+    assert!(seq2 > seq);
+    assert!(white(&rgba, w, 2, 50) && white(&rgba, w, 97, 50), "white margins left and right");
+    tool.request(SERVICE, "release", json!({"id": format!("{id}/1"), "buffer": 0, "seq": seq2}))
+        .await
+        .unwrap();
+
+    // Back at a size it was drawn at: from the cache, the same pixels.
+    let back = json!({"id": format!("{id}/1"), "width": 153, "height": 198});
+    tool.request(SERVICE, "resize", back).await.unwrap();
+    let (_, _, again, _) = p1.frame().await;
+    golden("page-1.png", 153, 198, &again);
+
+    // Attaching page 1 again ends the first attachment: a page shows in one place.
+    let mut p1b = Page::attach(&tool, &format!("{id}/1"), 153, 198).await.unwrap();
+    assert!(p1.ended().await);
+    p1b.frame().await;
+
+    // Pages that aren't there.
+    for bad in [format!("{id}/4"), format!("{id}/0"), "99/1".into()] {
+        let e = Page::attach(&tool, &bad, 10, 10).await;
+        let e = match e {
+            Ok(mut p) => wait("refusal", p.stream.next()).await.unwrap().unwrap_err(),
+            Err(e) => e,
+        };
+        assert_eq!(e.code(), BAD_REQUEST, "{bad}");
+    }
+
+    // Closing the document ends its pages' surfaces.
+    drop(open);
+    assert!(p3.ended().await);
+    assert!(p1b.ended().await);
+}
+
+#[tokio::test]
+async fn an_app_opens_only_what_it_may_read_and_shows_only_its_own() {
+    let s = Setup::start("apps", real_worker()).await;
+    let doc = s.document(&pdf::sample::pdf(&pdf::sample::Spec::default())).await;
+    // dbd decides: the app was granted nothing, and didn't make the document.
+    let app = s.bus.app("org.example.reader").await;
+    let e = app.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+    let e = refused(e).await;
+    assert_eq!(e.code(), PERMISSION_DENIED, "{e}");
+
+    // A tool's document: another app may not attach to it, even through a service.
+    let tool = s.bus.system().await;
+    let mut open = tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+    let DocEvent::Opened { id, .. } = event(&mut open).await else { panic!("not opened") };
+    let e = Page::attach(&app, &format!("{id}/1"), 10, 10).await;
+    assert_eq!(attach_error(e).await.code(), PERMISSION_DENIED);
+    let compositor = s.bus.system().await;
+    let params = json!({"id": format!("{id}/1"), "width": 10, "height": 10, "as": "org.example.reader"});
+    let e = compositor.request_stream(SERVICE, "attach", params).await;
+    let e = match e {
+        Ok(s) => refused(s).await,
+        Err(e) => e,
+    };
+    assert_eq!(e.code(), PERMISSION_DENIED);
+    // An app can't act for anyone.
+    let e = app.request(SERVICE, "release", json!({"id": "1/1", "buffer": 0, "seq": 1, "as": "x.y"})).await;
+    assert_eq!(e.unwrap_err().code(), PERMISSION_DENIED);
+    // Only apps and tools open documents.
+    let not_a_doc =
+        tool.request(protocol::db::SERVICE, "create", json!({"type": "Note", "data": {}})).await.unwrap();
+    let e = tool.request_stream(SERVICE, "open", json!({"doc": not_a_doc["id"]})).await.unwrap();
+    assert_eq!(refused(e).await.code(), BAD_REQUEST, "a Note isn't a Document");
+}
+
+async fn refused(mut s: Stream) -> CallError {
+    match wait("refusal", s.next()).await {
+        Some(Err(e)) => e,
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+async fn attach_error(p: Result<Page, CallError>) -> CallError {
+    match p {
+        Ok(p) => refused(p.stream).await,
+        Err(e) => e,
+    }
+}
+
+#[tokio::test]
+async fn a_locked_or_broken_pdf_or_worker_fails_to_open() {
+    let s = Setup::start("broken", real_worker()).await;
+    let tool = s.bus.system().await;
+    let open = |doc: String| {
+        let tool = tool.clone();
+        async move { refused(tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap()).await }
+    };
+    let locked =
+        s.document(&pdf::sample::pdf(&pdf::sample::Spec { encrypted: true, ..Default::default() })).await;
+    assert_eq!(open(locked).await.code(), code::LOCKED);
+    let junk = s.document(b"%PDF-1.7\nnot really").await;
+    assert_eq!(open(junk).await.code(), code::UNREADABLE);
+
+    // A worker that dies at once: the document fails to open, and says why.
+    let dying = s.dir.join("dying-worker");
+    std::fs::write(&dying, "#!/bin/sh\nexit 3\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&dying, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let s2 = Setup::start("dying", dying).await;
+    let doc = s2.document(&pdf::sample::pdf(&pdf::sample::Spec::default())).await;
+    let tool = s2.bus.system().await;
+    let e = refused(tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap()).await;
+    assert_eq!(e.code(), code::UNREADABLE);
+    assert!(e.to_string().contains("exited with 3"), "{e}");
+}
+
+/// A page that needs more memory than a worker has fails alone: the worker is
+/// started again, and the next page draws. Pages that keep failing close the
+/// document. (Only Linux enforces a process's address space.)
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_page_that_kills_the_worker_fails_alone() {
+    let config = pdfd::Config { worker_memory: 64 * 1024 * 1024, ..pdfd::Config::new(real_worker()) };
+    let s = Setup::start_with("memory", config).await;
+    let doc = s.document(&pdf::sample::pdf(&pdf::sample::Spec::default())).await;
+    let tool = s.bus.system().await;
+    let mut open = tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+    let DocEvent::Opened { id, .. } = event(&mut open).await else { panic!("not opened") };
+    // A page fitted into 4096 x 4096 is 3165 x 4096: 52 MB of pixels, copied
+    // once, which a worker with 64 MB of address space can't have.
+    let _big = Page::attach(&tool, &format!("{id}/2"), 4096, 4096).await.unwrap();
+    match event(&mut open).await {
+        DocEvent::Failed { page: 2, reason } => assert!(reason.contains("64 MB"), "{reason}"),
+        other => panic!("{other:?}"),
+    }
+    let mut small = Page::attach(&tool, &format!("{id}/1"), 153, 198).await.unwrap();
+    let (w, h, rgba, _) = small.frame().await;
+    golden("page-1.png", w, h, &rgba);
+    // Two more in a row, after one: the document closes.
+    let _b1 = Page::attach(&tool, &format!("{id}/3"), 4096, 4096).await.unwrap();
+    assert!(matches!(event(&mut open).await, DocEvent::Failed { page: 3, .. }));
+    let _b2 = Page::attach(&tool, &format!("{id}/2"), 4096, 4095).await.unwrap();
+    assert!(matches!(event(&mut open).await, DocEvent::Failed { page: 2, .. }));
+    let _b3 = Page::attach(&tool, &format!("{id}/3"), 4095, 4096).await.unwrap();
+    assert!(matches!(event(&mut open).await, DocEvent::Failed { page: 3, .. }));
+    assert!(matches!(event(&mut open).await, DocEvent::Crashed { .. }));
+    assert!(matches!(wait("the end", open.next()).await, None | Some(Ok(Value::Null))));
+    assert!(small.ended().await);
+}
+
+#[tokio::test]
+async fn the_pages_shown_share_a_budget_of_memory() {
+    // Room for two 153 x 198 pages (121 KB each), not three.
+    let config = pdfd::Config { buffer_bytes: 300_000, ..pdfd::Config::new(real_worker()) };
+    let s = Setup::start_with("budget", config).await;
+    let doc = s.document(&pdf::sample::pdf(&pdf::sample::Spec::default())).await;
+    let tool = s.bus.system().await;
+    let mut open = tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+    let DocEvent::Opened { id, .. } = event(&mut open).await else { panic!("not opened") };
+    let mut p1 = Page::attach(&tool, &format!("{id}/1"), 153, 198).await.unwrap();
+    p1.frame().await;
+    let mut p2 = Page::attach(&tool, &format!("{id}/2"), 153, 198).await.unwrap();
+    p2.frame().await;
+    let e = attach_error(Page::attach(&tool, &format!("{id}/3"), 153, 198).await).await;
+    assert_eq!(e.code(), protocol::bus::code::LIMIT_EXCEEDED);
+    // Growing one past it is refused too; shrinking one makes room.
+    let grow = json!({"id": format!("{id}/2"), "width": 300, "height": 400});
+    assert_eq!(
+        tool.request(SERVICE, "resize", grow).await.unwrap_err().code(),
+        protocol::bus::code::LIMIT_EXCEEDED
+    );
+    let shrink = json!({"id": format!("{id}/2"), "width": 50, "height": 50});
+    tool.request(SERVICE, "resize", shrink).await.unwrap();
+    let mut p3 = Page::attach(&tool, &format!("{id}/3"), 153, 198).await.unwrap();
+    p3.frame().await;
+}

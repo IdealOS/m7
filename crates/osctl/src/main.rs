@@ -55,6 +55,8 @@
 //! osctl [--socket PATH] import status
 //! osctl [--socket PATH] import refresh               fill in thumbnails and dates for pictures imported before
 //! osctl [--socket PATH] import undo CHANGE_SET        take an import back
+//! osctl [--socket PATH] pdf render DOC PAGE           have pdfd draw a page of a Document, written as page-N.png
+//!                       [--width W] [--height H] [--out FILE.png]   (1200 wide and as tall as the page, unless asked)
 //! osctl [--socket PATH] style reset TARGET            remove TARGET's edits
 //! osctl [--socket PATH] audio status                  what's playing, and the queue
 //! osctl [--socket PATH] audio watch                   a line for each change
@@ -96,6 +98,7 @@ mod import;
 mod inspect;
 mod lint;
 mod mail;
+mod pdf;
 mod style;
 
 use std::io::Write;
@@ -115,6 +118,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] perm (list [APP] | grant APP RULE... | revoke ID... | revoke --app APP | audit [--limit N])
        osctl [--socket PATH] backup (status | setup DRIVE | now DRIVE | list DRIVE | restore DRIVE NAME)
        osctl [--socket PATH] import (drives | computers | shares HOST USER | login HOST USER | browse SOURCE [PATH] | run SOURCE PATH... [--detach yes] | status | refresh [--detach yes] | undo CHANGE_SET)
+       osctl [--socket PATH] pdf render DOC PAGE [--width W] [--height H] [--out FILE.png]
        osctl [--socket PATH] style (get [TARGET] | set TARGET FILE | check FILE | reset TARGET)
        osctl [--socket PATH] audio (status | watch | outputs | play (ID... | --album NAME [--artist NAME]) [--start N] \
 | enqueue (ID... | --album NAME) [--next yes] | pause | resume | toggle | stop | next | previous | clear \
@@ -187,8 +191,10 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
     }
     let group = match args.next() {
         Some(g)
-            if ["bus", "db", "app", "perm", "backup", "import", "style", "audio", "mail", "inspect"]
-                .contains(&g.as_str()) =>
+            if [
+                "bus", "db", "app", "perm", "backup", "import", "pdf", "style", "audio", "mail", "inspect",
+            ]
+            .contains(&g.as_str()) =>
         {
             g
         }
@@ -302,6 +308,9 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
     }
     if group == "import" {
         return Ok((socket, Command::Import(import::parse(&sub, &positional, &flags)?)));
+    }
+    if group == "pdf" {
+        return Ok((socket, Command::Pdf(pdf::parse(&sub, &positional, &flags)?)));
     }
     if group == "mail" {
         return Ok((socket, Command::Mail(mail::parse(&sub, &positional, &flags)?)));
