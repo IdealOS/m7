@@ -236,6 +236,9 @@ enum Pending {
     Splice { node: NodeId, group: u64 },
     /// Undoing one of a bound text field's change sets (Command-Z, or redo).
     Undo { node: NodeId, group: u64 },
+    /// The document behind a bound text field again, after db refused one of
+    /// its edits and the shown text stopped matching it.
+    Resync(NodeId),
     /// The installed apps, for the launcher menu.
     Launcher,
 }
@@ -250,6 +253,11 @@ struct Follow {
     /// The newest text that arrived while it couldn't be shown yet, and the
     /// change set it's as of.
     held: Option<(String, Option<i64>)>,
+    /// db refused one of the field's edits, so the shown text has something the
+    /// document doesn't, and offsets taken from it would land in the wrong
+    /// place. No edits are sent until the document has been read again (once
+    /// the edits in flight are answered) and its text shown.
+    stale: bool,
 }
 
 impl Follow {
@@ -2373,6 +2381,10 @@ impl Desktop {
             if let Some(Value::Object(bind)) = self.prop(node, "bind").cloned()
                 && let (Some(doc), Some(path)) =
                     (bind.get("doc").and_then(Value::as_str), bind.get("path").and_then(Value::as_str))
+                // Out of step with the document, offsets taken from this text
+                // would be wrong: the edit isn't sent, and the document's text,
+                // when it comes, replaces it.
+                && !self.follows.get(&node).is_some_and(|f| f.stale)
             {
                 let mut params =
                     json!({"id": doc, "path": path, "at": s.at, "delete": s.delete, "insert": s.insert});
@@ -4220,6 +4232,28 @@ impl Desktop {
         }
     }
 
+    /// Read bound field `node`'s document again, to show what it really holds.
+    fn resync(&mut self, node: NodeId) {
+        let Some(doc) = self.prop(node, "bind").and_then(|b| b.get("doc")).and_then(Value::as_str) else {
+            return;
+        };
+        let mut params = json!({"id": doc});
+        self.act_for(node, &mut params);
+        self.request(Some(Pending::Resync(node)), "db", "get", params);
+    }
+
+    /// The text at bound field `node`'s path in `doc`, a document as `db get`
+    /// answers it.
+    fn bound_text_in(&self, node: NodeId, doc: &Value) -> String {
+        let path =
+            self.prop(node, "bind").and_then(|b| b.get("path")).and_then(Value::as_str).unwrap_or_default();
+        let mut at = doc.get("data");
+        for key in path.split('.') {
+            at = at.and_then(|v| v.get(key));
+        }
+        at.and_then(Value::as_str).unwrap_or_default().to_owned()
+    }
+
     /// If an app owns `node`, ask `db` to treat the request as that app's: the
     /// compositor reads and writes documents for an app only as the app may.
     fn act_for(&self, node: NodeId, params: &mut Value) {
@@ -4622,17 +4656,7 @@ impl Desktop {
                 if self.scene.node(node).is_none() {
                     return;
                 }
-                let path = self
-                    .prop(node, "bind")
-                    .and_then(|b| b.get("path"))
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned();
-                let mut at = doc.get("data");
-                for key in path.split('.') {
-                    at = at.and_then(|v| v.get(key));
-                }
-                let text = at.and_then(Value::as_str).unwrap_or_default().to_owned();
+                let text = self.bound_text_in(node, &doc);
                 self.set(node, json!({"_value": text.clone()}));
                 if let Some(e) = self.edits.get_mut(&node) {
                     e.set_text(&text);
@@ -4683,12 +4707,48 @@ impl Desktop {
                         }
                     }
                 }
-                let Some(f) = self.follows.get_mut(&node) else { return };
+                let failed = result.is_err();
+                let Some(f) = self.follows.get_mut(&node) else {
+                    if failed {
+                        self.resync(node);
+                    }
+                    return;
+                };
                 f.in_flight = f.in_flight.saturating_sub(1);
+                // A refused edit leaves the field showing text the document
+                // doesn't have. Read the document again once the edits sent
+                // after it (made on that text) are answered too.
+                f.stale |= failed;
+                if f.stale {
+                    if f.in_flight == 0 {
+                        self.resync(node);
+                    }
+                    return;
+                }
                 if f.held.as_ref().is_some_and(|(_, as_of)| f.current(*as_of))
                     && let Some((text, _)) = f.held.take()
                 {
                     self.take_bound_text(node, &text);
+                }
+            }
+            (Pending::Resync(node), result) => {
+                if let Some(f) = self.follows.get_mut(&node) {
+                    // What was held is older than the field's own edits: what
+                    // get says now is newer.
+                    f.stale = false;
+                    f.held = None;
+                }
+                match result {
+                    // Shown like any other writer's change: the caret stays on
+                    // its character, and the app hears the field's real text.
+                    Ok(doc) => {
+                        let text = self.bound_text_in(node, &doc);
+                        self.take_bound_text(node, &text);
+                    }
+                    // Left as it is; the next edit that fails tries again.
+                    Err(e) => {
+                        log::warn!("couldn't read a bound field's document again: {}: {}", e.code, e.message)
+                    }
                 }
             }
             (Pending::Launcher, Ok(found)) => {
@@ -6248,6 +6308,77 @@ mod tests {
             out.iter().any(|o| matches!(o, Out::Request { params, .. } if params["insert"] == "\n")),
             "a newline"
         );
+    }
+
+    /// A refused splice doesn't leave the field out of step with its document.
+    /// Once the edits sent after it are answered (refused too: their offsets
+    /// came from text db never got), the field reads the document again and
+    /// shows it, so the next keystroke's splice lands where db expects.
+    #[test]
+    fn a_refused_splice_brings_the_field_back_to_its_document() {
+        let mut d = desk();
+        let requests = |out: &[Out], m: &str| -> Vec<(u64, Value)> {
+            out.iter()
+                .filter_map(|o| match o {
+                    Out::Request { token, method, params, .. } if method == m => {
+                        Some((*token, params.clone()))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        let busy = || Err(BusError { code: "busy".into(), message: "database is locked".into() });
+        let out = d.call(request(7, "open_window", json!({"title": "Notes"}), true));
+        let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+        let window = data["window"].as_u64().unwrap();
+        let ops = json!([
+            {"op": "create", "id": 2, "type": "text_area", "props": {"bind": {"doc": "d1", "path": "body"}, "w": 300, "h": 120}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0}
+        ]);
+        let out = d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
+        let get = requests(&out, "get")[0].0;
+        let doc = |text: &str| json!({"id": "d1", "type": "Note", "created": 1, "updated": 2, "data": {"body": text}});
+        d.call(Call::Reply { token: get, result: Ok(doc("hello")) });
+        let area = global(&d, window, 2);
+        d.call(Call::Doc {
+            node: area,
+            event: json!({"kind": "initial", "as_of": 4, "docs": [doc("hello")]}),
+        });
+        let at = center(&mut d, area);
+        click(&mut d, at);
+        key(&mut d, Key::End);
+
+        // "!" is refused (busy), and "?", sent before that answer, after it.
+        let bang = requests(&typed(&mut d, "!"), "splice")[0].0;
+        let what = requests(&typed(&mut d, "?"), "splice")[0].clone();
+        assert_eq!(what.1["at"], 6);
+        let out = d.call(Call::Reply { token: bang, result: busy() });
+        assert!(requests(&out, "get").is_empty(), "not read again while \"?\" is in flight");
+        // Typing meanwhile sends nothing: its offsets would be wrong too.
+        assert!(requests(&typed(&mut d, "x"), "splice").is_empty());
+        let past_end =
+            BusError { code: "bad_request".into(), message: "characters 6..6 are past the end".into() };
+        let out = d.call(Call::Reply { token: what.0, result: Err(past_end) });
+        let reread = requests(&out, "get");
+        assert_eq!(reread.len(), 1, "read again once nothing is in flight: {out:?}");
+        assert_eq!(reread[0].1, json!({"id": "d1", "as": "org.example.test"}));
+
+        // db's text shows, the caret where the lost text was, and the app hears.
+        let out = d.call(Call::Reply { token: reread[0].0, result: Ok(doc("hello")) });
+        assert_eq!(prop(&d, area, "_value"), "hello");
+        assert_eq!(d.edits[&area].caret(), 5);
+        assert!(
+            out.iter().any(|o| matches!(o, Out::Part { data, .. } if data["event"] == "change" && data["value"] == "hello")),
+            "the app hears the field's real text: {out:?}"
+        );
+
+        // The next keystroke's splice fits the document.
+        let next = requests(&typed(&mut d, "!"), "splice");
+        assert_eq!(next.len(), 1);
+        assert_eq!((next[0].1["at"].clone(), next[0].1["delete"].clone()), (json!(5), json!(0)));
+        d.call(Call::Reply { token: next[0].0, result: Ok(json!({"change_set": 5})) });
+        d.call(Call::Doc { node: area, event: json!({"kind": "diff", "as_of": 5, "added": [], "changed": [doc("hello!")], "removed": []}) });
+        assert_eq!(prop(&d, area, "_value"), "hello!", "and it follows the document as before");
     }
 
     /// A bound field follows its document: another writer's change shows, with
