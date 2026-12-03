@@ -92,6 +92,13 @@ pub struct Link {
     next_id: u64,
     /// Requests waiting for an answer, described for the log.
     pending: HashMap<u64, String>,
+    /// The broker's end of each connection handed over and not yet adopted, by
+    /// request id. Kept open until busd answers: macOS's Unix-socket garbage
+    /// collector can shut down a socket that is in flight (sent, not yet received)
+    /// with no descriptor left open anywhere, and at boot the adopt requests wait
+    /// in flight until busd starts reading. The service then found its new
+    /// connection already closed ("disconnected from the bus").
+    in_flight: HashMap<u64, OwnedFd>,
     buf: Vec<u8>,
     /// Requests to session, waiting for the main loop.
     incoming: Vec<Request>,
@@ -110,6 +117,7 @@ impl Link {
             stream: ours,
             next_id: 1,
             pending: HashMap::new(),
+            in_flight: HashMap::new(),
             buf: Vec::new(),
             incoming: Vec::new(),
             network: HashSet::new(),
@@ -138,7 +146,8 @@ impl Link {
         };
         let (service_end, broker_end) = UnixStream::pair()?;
         let msg = Message::request(0, BROKER, method::ADOPT, to_value(params)).with_fds(1);
-        self.send(msg, Some(broker_end.as_fd()), &format!("connection for {name}"))?;
+        let id = self.send(msg, Some(broker_end.as_fd()), &format!("connection for {name}"))?;
+        self.in_flight.insert(id, broker_end.into());
         Ok(Inherit { env: BUS_FD_ENV, fd: service_end.into() })
     }
 
@@ -161,7 +170,8 @@ impl Link {
         self.write(&msg, &[])
     }
 
-    fn send(&mut self, mut msg: Message, fd: Option<std::os::fd::BorrowedFd>, what: &str) -> io::Result<()> {
+    /// Send request `msg` with a fresh id, which it returns.
+    fn send(&mut self, mut msg: Message, fd: Option<std::os::fd::BorrowedFd>, what: &str) -> io::Result<u64> {
         let id = self.next_id;
         self.next_id += 1;
         if let Message::Request { id: slot, .. } = &mut msg {
@@ -170,7 +180,7 @@ impl Link {
         let fds: Vec<_> = fd.into_iter().collect();
         self.write(&msg, &fds)?;
         self.pending.insert(id, what.to_owned());
-        Ok(())
+        Ok(id)
     }
 
     fn write(&mut self, msg: &Message, fds: &[std::os::fd::BorrowedFd]) -> io::Result<()> {
@@ -235,6 +245,8 @@ impl Link {
             return;
         }
         let Message::Response { id, ok, error, result, .. } = msg else { return };
+        // busd has the descriptor now (or refused it): ours can close.
+        self.in_flight.remove(&id);
         let what = self.pending.remove(&id).unwrap_or_else(|| format!("request {id}"));
         if ok {
             if let Some(AdoptResult { conn }) = result.and_then(|r| AdoptResult::deserialize(&r).ok()) {
@@ -348,5 +360,26 @@ mod tests {
         assert!(!link.has_network("org.example.notes"));
         drop(broker);
         assert!(!link.poll());
+    }
+
+    /// At boot the adopt requests wait in session's socket until busd starts
+    /// reading. session keeps each broker end open until busd answers, so macOS
+    /// can't collect a socket in flight that nothing holds open.
+    #[test]
+    fn keeps_the_broker_end_open_until_busd_answers() {
+        let (mut link, broker) = Link::new().unwrap();
+        let mut broker = UnixStream::from(broker.fd);
+        let _db = link.connection_for("db", &Role::System).unwrap();
+        let _notes = link.connection_for("notes", &Role::App("org.example.notes".into())).unwrap();
+        // claim is 1 and the grants subscription 2, so the adopts are 3 and 4.
+        assert_eq!(link.in_flight.keys().copied().collect::<HashSet<_>>(), HashSet::from([3, 4]));
+
+        std::io::Write::write_all(&mut broker, &encode_frame(&Message::ok(3, json!({"conn": 2}))).unwrap())
+            .unwrap();
+        let refused = Message::failed(4, BusError { code: "bad_request".into(), message: "no".into() });
+        std::io::Write::write_all(&mut broker, &encode_frame(&refused).unwrap()).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(link.poll());
+        assert!(link.in_flight.is_empty(), "answered or refused, busd has it: ours closed");
     }
 }

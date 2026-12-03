@@ -325,6 +325,7 @@ async fn start_services(
         drives: drives::Drives::Dir(dir.join("no-drive")),
         dir_root: None,
         reader: dir.join("no-reader"),
+        zone: importd::photo::Zone::Fixed(0),
     };
     tokio::spawn(importd::serve(claim(protocol::import::SERVICE).await?, import));
     let shell = ptyd::Config { shell: shell(&dir.join("home"))?, dir: dir.join("home") };
@@ -491,7 +492,8 @@ fn serve_until_quiet(desktop: &mut Desktop, bridge: &bus::Bridge, started: Insta
             bridge.send(desktop.call(call));
         }
         desktop.tick(Instant::now());
-        if !desktop.apps.is_empty() && last.elapsed() >= SETTLE {
+        // Images still decoding would show as placeholders.
+        if !desktop.apps.is_empty() && last.elapsed() >= SETTLE && !desktop.decoding_images() {
             return Ok(());
         }
         if started.elapsed() > TIMEOUT {

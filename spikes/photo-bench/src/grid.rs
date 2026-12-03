@@ -38,6 +38,11 @@ struct Args {
     shot: Option<String>,
     /// Never load the thumbnails: every tile stays a placeholder box.
     placeholders: bool,
+    /// The compositor's upload budget a frame, if not its own: KB and images.
+    upload_kb: Option<usize>,
+    uploads: Option<usize>,
+    /// The compositor's decoding threads, if not its own choice.
+    decoders: Option<usize>,
 }
 
 fn args(mut it: impl Iterator<Item = String>) -> Args {
@@ -51,6 +56,9 @@ fn args(mut it: impl Iterator<Item = String>) -> Args {
         step: 40.0,
         shot: None,
         placeholders: false,
+        upload_kb: None,
+        uploads: None,
+        decoders: None,
     };
     while let Some(flag) = it.next() {
         let mut value = || it.next().unwrap_or_else(|| crate::usage(&format!("{flag} needs a value")));
@@ -62,6 +70,15 @@ fn args(mut it: impl Iterator<Item = String>) -> Args {
             "--step" => a.step = value().parse().unwrap_or_else(|_| crate::usage("bad --step")),
             "--shot" => a.shot = Some(value()),
             "--placeholders" => a.placeholders = true,
+            "--upload-kb" => {
+                a.upload_kb = Some(value().parse().unwrap_or_else(|_| crate::usage("bad --upload-kb")))
+            }
+            "--decoders" => {
+                a.decoders = Some(value().parse().unwrap_or_else(|_| crate::usage("bad --decoders")))
+            }
+            "--uploads" => {
+                a.uploads = Some(value().parse().unwrap_or_else(|_| crate::usage("bad --uploads")))
+            }
             "--size" => {
                 let v = value();
                 let (w, h) = v.split_once('x').unwrap_or_else(|| crate::usage("--size is WxH"));
@@ -81,11 +98,21 @@ const APP: &str = "org.idealos.photobench";
 const GAP: u32 = 4;
 const PAD: u32 = 12;
 
-/// The desktop with the grid's window open and every thumbnail loaded. Returns it,
-/// the window, and how long the compositor took to decode the thumbnails.
+/// The desktop with the grid's window open and every thumbnail handed to it, as dbd
+/// answers the blob fetches. Returns it, the window, and how long handing them over
+/// held up the compositor's thread (all of the decoding, when it decodes there).
 fn desktop(a: &Args, thumbs: &[Vec<u8>]) -> (Desktop, u64, Duration) {
     let mut d = Desktop::with_fonts(a.w, a.h, compositor::fonts::ui_only());
     d.set_screen(a.w, a.h);
+    if let Some(n) = a.decoders {
+        assert!(d.set_decode_threads(n), "before any image");
+    }
+    if a.upload_kb.is_some() || a.uploads.is_some() {
+        d.set_upload_budget(
+            a.upload_kb.map_or(compositor::decode::UPLOAD_BYTES, |kb| kb * 1024),
+            a.uploads.unwrap_or(compositor::decode::MAX_UPLOADS),
+        );
+    }
     // As many columns as fit in most of the screen's width, and a window tall enough
     // for most of its height: a Photos window on the Pi's monitor.
     let columns = ((a.w * 0.6) as u32 - 2 * PAD) / (a.tile + GAP);
@@ -133,18 +160,31 @@ fn desktop(a: &Args, thumbs: &[Vec<u8>]) -> (Desktop, u64, Duration) {
         })
         .collect();
     assert_eq!(fetches.len(), a.count, "the compositor asks for each thumbnail");
+    // The window has finished opening.
+    d.relayout();
+    d.tick(Instant::now() + Duration::from_secs(2));
+    d.relayout();
     // Grant every blob, as dbd answering the fetch means it may read them.
     let started = Instant::now();
     for (hash, app) in fetches.into_iter().filter(|_| !a.placeholders) {
         let i = hashes.iter().position(|h| *h == hash).expect("ours");
         d.call(Call::Blob { hash, app, result: Ok(thumbs[i % thumbs.len()].clone()) });
     }
-    let decoded = started.elapsed();
-    d.relayout();
-    d.tick(Instant::now() + Duration::from_secs(2));
-    d.relayout();
-    (d, window, decoded)
+    let handed = started.elapsed();
+    (d, window, handed)
 }
+
+/// Whether every image node in the scene has its pixels (its size is set).
+fn all_loaded(d: &Desktop) -> bool {
+    d.scene
+        .ids()
+        .filter_map(|id| d.scene.node(id))
+        .filter(|n| n.kind == protocol::NodeKind::Image)
+        .all(|n| n.props.get("_iw").and_then(Value::as_u64).unwrap_or(0) > 0)
+}
+
+/// A frame at 60 Hz, which loading frames are paced to, as the display would.
+const VBLANK: Duration = Duration::from_micros(16_667);
 
 #[derive(Default, Clone, Copy)]
 struct Frame {
@@ -190,7 +230,7 @@ pub fn main(it: impl Iterator<Item = String>) {
             None
         }
     };
-    let (mut d, window, decoded) = desktop(&a, &thumbs);
+    let (mut d, window, handed) = desktop(&a, &thumbs);
     let bytes: usize = thumbs.iter().map(Vec::len).sum::<usize>() / thumbs.len();
     println!(
         "screen {}x{}, {} thumbnails ({} distinct files, mean {:.0} KB) in {}-pixel tiles, {} frames scrolling {} px a frame",
@@ -204,16 +244,11 @@ pub fn main(it: impl Iterator<Item = String>) {
         a.step
     );
     println!(
-        "compositor decoded the {} thumbnails in {:.0} ms ({:.1} ms each)",
+        "handing the compositor the {} thumbnails held its thread for {:.0} ms ({:.2} ms each)",
         a.count,
-        ms_of(decoded),
-        ms_of(decoded) / a.count as f64
+        ms_of(handed),
+        ms_of(handed) / a.count as f64
     );
-    if let Some(path) = &a.shot {
-        let img = compositor::headless::render(&d.draw_list(), a.w as u32, a.h as u32, 1.0).expect("renders");
-        img.save_png(std::path::Path::new(path)).expect("saves");
-        println!("saved the screen to {path}");
-    }
 
     let frame_rect = d.scene.local_rect(d.apps.frame_of(window).expect("frame")).expect("on screen");
     let screen = (a.w, a.h);
@@ -268,15 +303,30 @@ pub fn main(it: impl Iterator<Item = String>) {
         d.scene.clear_dirty();
         f
     };
-    // Fill the buffers (the first frame draws everything, uploading every image
-    // on screen), then move the pointer over the grid.
-    let mut first = None;
-    for _ in 0..3 {
-        d.scene.apply(compositor::demo::hud("warming up"));
-        let f = step(&mut d, None);
-        first.get_or_insert(f);
+    // Draw frames, a vblank apart, until every thumbnail shows, and three more to
+    // fill the buffers: the first frame draws everything, uploading every image
+    // that's ready; any still decoding are uploaded in the frames after.
+    let loading_from = Instant::now();
+    let mut loading: Vec<Frame> = Vec::new();
+    // The frame by which every thumbnail showed, and when that frame was done.
+    let mut done: Option<(usize, Duration)> = None;
+    while loading.len() < done.map_or(2000, |(n, _)| n + 3) {
+        let started = Instant::now();
+        d.scene.apply(compositor::demo::hud("loading"));
+        loading.push(step(&mut d, None));
+        if done.is_none() && (a.placeholders || all_loaded(&d)) {
+            done = Some((loading.len(), loading_from.elapsed()));
+        }
+        if let Some(rest) = VBLANK.checked_sub(started.elapsed()) {
+            std::thread::sleep(rest);
+        }
     }
-    let first = first.expect("drew");
+    let first = loading[0];
+    if let Some(path) = &a.shot {
+        let img = compositor::headless::render(&d.draw_list(), a.w as u32, a.h as u32, 1.0).expect("renders");
+        img.save_png(std::path::Path::new(path)).expect("saves");
+        println!("saved the screen to {path}");
+    }
     let over = Input::MotionTo { x: frame_rect.x + frame_rect.w / 2.0, y: frame_rect.y + frame_rect.h / 2.0 };
     step(&mut d, Some(over));
     // The wheel turns a step a frame, down to the bottom and back up, again and again.
@@ -312,6 +362,23 @@ pub fn main(it: impl Iterator<Item = String>) {
         first.gpu_bytes as f64 / 1e6,
         first.gpu
     );
+    let (shown_in, shown_after) = done.unwrap_or((loading.len(), loading_from.elapsed()));
+    let load: Vec<f64> = loading[..shown_in].iter().filter(|f| !f.skipped).map(Frame::total).collect();
+    // The first frame draws the whole screen for the first time, images or not.
+    let worst =
+        loading[1..].iter().copied().max_by(|x, y| x.total().total_cmp(&y.total())).unwrap_or_default();
+    println!(
+        "loading: every thumbnail showed by frame {shown_in}, {:.0} ms after they arrived (counting the handover); those frames p50 {:.1} ms, max after the first {:.1} ms (that one {} uploads, {:.1} MB, {:.1} ms on the GPU); at most {} uploads a frame",
+        ms_of(handed + shown_after),
+        percentile(&load, 0.5),
+        worst.total(),
+        worst.uploads,
+        worst.upload_bytes as f64 / 1e6,
+        worst.gpu,
+        loading.iter().map(|f| f.uploads).max().unwrap_or(0)
+    );
+    let each: Vec<String> = loading.iter().map(|f| format!("{:.0}/{}", f.total(), f.uploads)).collect();
+    println!("loading frames, ms/uploads: {}", each.join(" "));
     println!(
         "{:>6}  {:>13}  {:>13}  {:>13}  {:>13}  {:>13}  {:>7}  {:>6}",
         "drawn", "desktop", "draw list", "damage", "gpu", "frame", "max", "redrew"

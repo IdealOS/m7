@@ -5,16 +5,22 @@
 # Usage: tools/run-hosted [APP...]               (default: music gallery; names in apps/)
 #        tools/run-hosted --default-bus [APP...]
 #
-# On its own it runs on a private bus: its own busd, dbd, audiod and maild (with a
-# pretend Gmail account, maild --fake), with data in target/hosted, so services on
-# the default bus aren't touched. A fresh data directory gets 25 pretend songs
+# On its own it runs a private desktop under session, as the device does: its own
+# busd, permd, dbd, audiod and maild (with a pretend Gmail account, maild --fake)
+# and the compositor, with data in target/hosted, so services on the default bus
+# aren't touched. Every app in apps/ is installed, so the top bar's app menu lists
+# them all and launches the one chosen; the APPs named start with the desktop
+# (tools/hosted-session.ts sets this up). What they all print goes to
+# target/hosted/session.log. A fresh data directory gets 25 pretend songs
 # (tools/seed-music.ts), which don't play.
 # Start again from nothing: rm -rf target/hosted
 #
 # With --default-bus it joins the bus that `make bus` and `make db` serve, with
 # your own database (music imported with osctl import plays), and starts only
 # what isn't there already: audiod, maild (the real one: `osctl mail login`
-# signs it in, with secretsd running), the compositor, then the apps.
+# signs it in, with secretsd running), the compositor, then the apps. There's no
+# session on that bus (session must start busd itself), so the app menu can't
+# launch apps there: start one with `osctl app install apps/NAME`.
 #
 # Ctrl-C (or closing the window) stops everything it started.
 set -eu
@@ -25,11 +31,8 @@ if [ "${1:-}" = --default-bus ]; then
 	shift
 fi
 APPS="${*:-music gallery}"
-cargo build --manifest-path "$REPO/Cargo.toml" -q -p busd -p dbd -p audiod -p maild -p compositor -p app-host -p osctl
-for a in $APPS; do
-	[ -d "$REPO/apps/$a" ] || { echo "No app apps/$a"; exit 1; }
-	node "$REPO/tools/build-app.ts" "$REPO/apps/$a/"
-done
+cargo build --manifest-path "$REPO/Cargo.toml" -q \
+	-p session -p busd -p permd -p dbd -p audiod -p maild -p compositor -p app-host -p osctl
 
 BIN="$REPO/target/debug"
 DIR="$REPO/target/hosted"
@@ -37,34 +40,54 @@ mkdir -p "$DIR"
 trap 'kill $(jobs -p) 2>/dev/null' EXIT
 trap 'exit 130' INT TERM
 
-if [ -n "$shared" ]; then
-	services="$("$BIN/osctl" bus list 2>/dev/null)" || { echo "No bus on the default socket: run make bus and make db first."; exit 1; }
-	serves() { echo "$services" | grep -q "^$1 "; }
-	serves db || { echo "No db on the bus: run make db first."; exit 1; }
-	cd "$DIR"
-	if ! serves audio; then
-		"$BIN/audiod" 2>audiod.log &
-	fi
-	if ! serves mail; then
-		"$BIN/maild" 2>maild.log &
-	fi
-	where="the default bus"
-else
+if [ -z "$shared" ]; then
+	# Builds what changed, stages every app in target/hosted/apps and writes
+	# target/hosted/session.conf.
+	node "$REPO/tools/hosted-session.ts" "$DIR" $APPS
 	fresh=
 	[ -d "$DIR/data" ] || fresh=1
 	mkdir -p "$DIR/data"
 	cd "$DIR"
 	# A relative socket: a Unix socket's path must be short.
-	export IDEALOS_BUS=bus.sock XDG_DATA_HOME="$DIR/data"
+	export IDEALOS_BUS=bus.sock XDG_DATA_HOME="$DIR/data" IDEALOS_APP_HOST="$BIN/app-host"
 	rm -f bus.sock
-	"$BIN/busd" 2>busd.log &
-	sleep 0.5
-	"$BIN/dbd" 2>dbd.log &
-	sleep 0.5
+	# session copies what everything prints to session.log and to its own output:
+	# keep the terminal quiet.
+	"$BIN/session" "$DIR/session.conf" >/dev/null 2>&1 &
+	session=$!
+	tries=0
+	until "$BIN/osctl" bus list 2>/dev/null | grep -q "^db "; do
+		tries=$((tries + 1))
+		if [ "$tries" -ge 100 ] || ! kill -0 "$session" 2>/dev/null; then
+			echo "run-hosted: no db on the bus; see target/hosted/session.log"
+			exit 1
+		fi
+		sleep 0.1
+	done
 	[ -z "$fresh" ] || node "$REPO/tools/seed-music.ts"
+	# Installs every app (once permd, session and the compositor are up) and asks
+	# session to launch the APPs named.
+	"$BIN/app-host" --install "$DIR/apps" 2>install.log ||
+		echo "run-hosted: installing apps failed; see target/hosted/install.log"
+	echo "run-hosted: $APPS under session on a private bus; the app menu has every app."
+	echo "Logs in target/hosted/session.log. Ctrl-C to stop."
+	wait "$session"
+	exit
+fi
+
+for a in $APPS; do
+	[ -d "$REPO/apps/$a" ] || { echo "No app apps/$a"; exit 1; }
+	node "$REPO/tools/build-app.ts" "$REPO/apps/$a/"
+done
+services="$("$BIN/osctl" bus list 2>/dev/null)" || { echo "No bus on the default socket: run make bus and make db first."; exit 1; }
+serves() { echo "$services" | grep -q "^$1 "; }
+serves db || { echo "No db on the bus: run make db first."; exit 1; }
+cd "$DIR"
+if ! serves audio; then
 	"$BIN/audiod" 2>audiod.log &
-	"$BIN/maild" --fake 2>maild.log &
-	where="a private bus"
+fi
+if ! serves mail; then
+	"$BIN/maild" 2>maild.log &
 fi
 "$BIN/compositor" &
 compositor=$!
@@ -72,5 +95,5 @@ sleep 2
 for a in $APPS; do
 	"$BIN/app-host" --bundle "$REPO/apps/$a/dist/app.js" 2>"app-$a.log" &
 done
-echo "run-hosted: $APPS on $where; logs in target/hosted. Ctrl-C to stop."
+echo "run-hosted: $APPS on the default bus; logs in target/hosted. Ctrl-C to stop."
 wait "$compositor"

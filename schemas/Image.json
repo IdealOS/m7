@@ -8,10 +8,28 @@
   "properties": {
     "blob": { "x-kind": "blob" },
     "type": { "type": "string", "description": "The MIME type." },
-    "width": { "type": "integer", "minimum": 0 },
+    "width": { "type": "integer", "minimum": 0, "description": "As its pixels are stored, before turning it upright." },
     "height": { "type": "integer", "minimum": 0 },
     "taken": { "type": "integer", "description": "When it was taken, in milliseconds since the Unix epoch." },
-    "caption": { "type": "string" }
+    "caption": { "type": "string" },
+    "camera": { "type": "string", "description": "The camera's make and model, as its EXIF says." },
+    "location": {
+      "type": "object",
+      "description": "Where it was taken, in degrees, north and east positive.",
+      "properties": {
+        "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+        "lon": { "type": "number", "minimum": -180, "maximum": 180 }
+      },
+      "required": ["lat", "lon"],
+      "additionalProperties": false
+    },
+    "orientation": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8,
+      "description": "How its pixels are stored, as EXIF numbers it: 1 upright, 3 upside down, 6 and 8 a quarter turn either way, 2, 4, 5 and 7 mirrored."
+    },
+    "thumb": { "x-kind": "blob", "description": "A JPEG about 256 pixels on its short side, upright." }
   },
   "x-indexes": ["taken"]
 }

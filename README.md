@@ -227,24 +227,36 @@ and `make mac` are both at 2x on a Retina screen.
 
 ```sh
 make mac                        # Music and the widget gallery
-make mac APPS="music notes"     # ...or the apps you name (folders in apps/)
+make mac APPS="music notes"     # ...or the apps you start with (folders in apps/)
 rm -rf target/hosted            # start again from an empty database
 make mac-default-bus            # on the bus make bus and make db serve: your own library plays
 ```
 
-It builds what it needs, then runs its own `busd`, `dbd` and `audiod` on a
-private bus (`target/hosted/bus.sock`, data in `target/hosted/data`), the
-compositor in a window, and each app with `app-host --bundle`. Services you have
-running on the default bus aren't touched. A fresh database gets 25 pretend
-songs (`tools/seed-music.ts`) with no real audio, so Music's lists, tables and
-playlists work but playing a song fails. Ctrl-C stops everything; logs are in
-`target/hosted`.
+It builds what it needs, then runs a private desktop under `session`, as the
+device does: its own `busd`, `permd`, `dbd`, `audiod` and `maild --fake` on a
+private bus (`target/hosted/bus.sock`, data in `target/hosted/data`) and the
+compositor in a window. Every app in `apps/` is installed (rebuilt only when its
+sources or the SDK changed), so the top bar's app menu lists them all and
+launches the one you choose; the apps you name start with the desktop
+(`tools/hosted-session.ts` writes `target/hosted/session.conf` and stages the
+apps). As on the device, each app runs in its own `app-host` with an `app:ID`
+connection and the permissions its `package.json` asks for (there's no sandbox
+on macOS), and `osctl --socket target/hosted/bus.sock app install --watch
+apps/NAME` relaunches an app as you edit it. Apps that need services the Mac
+doesn't run (Terminal's `ptyd`, Web's `browser-host`) are listed but can't do
+their work. Services you have running on the default bus aren't touched. A fresh
+database gets 25 pretend songs (`tools/seed-music.ts`) with no real audio, so
+Music's lists, tables and playlists work but playing a song fails. Ctrl-C, or
+closing the window, stops everything; what it all prints is in
+`target/hosted/session.log`.
 
 To play real music, `make mac-default-bus` (`tools/run-hosted --default-bus`)
 joins the default bus instead, with your own database: songs imported with
 `osctl import` play through the Mac's speakers. It starts only what isn't on
 that bus already (audiod if `make audio` isn't running, then the compositor and
-the apps), and stops only those.
+the apps), and stops only those. There's no `session` on that bus (`session`
+has to start `busd` itself), so its app menu can't launch apps: start one with
+`osctl app install apps/NAME`.
 
 QEMU (`make qemu`) and the Pi draw at 1x: the KMS backend has no UI scale yet,
 so the QEMU window shows its 1280x800 screen scaled up, softly, on a Retina

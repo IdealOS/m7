@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { appNames, hostedManifest, sessionConf, stale } from "./hosted-session.ts";
+
+test("session.conf runs the broker, permd before dbd, and the compositor through its wrapper", () => {
+  const conf = sessionConf("/r", "/r/target/hosted");
+  const lines = conf.split("\n").filter((l) => l && !l.startsWith("#"));
+  assert.equal(lines[0], "log /r/target/hosted/session.log");
+  const services = lines.slice(1).map((l) => l.split(/\s+/));
+  assert.deepEqual(
+    services.map((s) => s[0]),
+    ["bus", "perm", "db", "audio", "mail", "compositor"],
+  );
+  assert.deepEqual(services[0], ["bus", "always", "bus=broker", "/r/target/debug/busd"]);
+  for (const s of services.slice(1)) assert.equal(s[2], "bus=system", `${s[0]} gets a system connection`);
+  assert.ok(services.findIndex((s) => s[0] === "perm") < services.findIndex((s) => s[0] === "db"), "grants first");
+  assert.deepEqual(services.at(-1), [
+    "compositor",
+    "never",
+    "bus=system",
+    "/r/tools/hosted-compositor",
+    "/r/target/debug/compositor",
+  ]);
+  assert.deepEqual(services[4].slice(3), ["/r/target/debug/maild", "--fake"]);
+});
+
+test("session.conf refuses paths it can't split", () => {
+  assert.throws(() => sessionConf("/Users/me/my repo", "/tmp/h"), /spaces/);
+  assert.throws(() => sessionConf("/r", "/tmp/my hosted"), /spaces/);
+});
+
+test("only the apps named autostart, whatever their own manifest says", () => {
+  const notes = { id: "org.idealos.notes", name: "Notes", version: "1.0.0", autostart: true };
+  assert.deepEqual(hostedManifest(notes, false), { ...notes, autostart: false });
+  assert.equal(hostedManifest({ id: "a.b", name: "X", autostart: false }, true).autostart, true);
+  assert.equal(notes.autostart, true, "the app's own manifest is left alone");
+});
+
+function fakeRepo(): { root: string; app: string; sdk: string; touch: (path: string, secondsAgo: number) => void } {
+  const root = mkdtempSync(join(tmpdir(), "hosted-session-"));
+  const app = join(root, "apps", "notes");
+  const sdk = join(root, "sdk", "src");
+  mkdirSync(join(app, "src"), { recursive: true });
+  mkdirSync(sdk, { recursive: true });
+  const now = Date.now() / 1000;
+  const touch = (path: string, secondsAgo: number) => {
+    writeFileSync(path, "x");
+    utimesSync(path, now - secondsAgo, now - secondsAgo);
+  };
+  touch(join(app, "package.json"), 100);
+  touch(join(app, "src", "main.ts"), 100);
+  touch(join(sdk, "index.ts"), 100);
+  return { root, app, sdk, touch };
+}
+
+test("an app is stale with no bundle, or sources or the SDK newer than it", () => {
+  const { root, app, sdk, touch } = fakeRepo();
+  try {
+    assert.equal(stale(app, sdk), true, "never built");
+    mkdirSync(join(app, "dist"));
+    touch(join(app, "dist", "app.js"), 50);
+    assert.equal(stale(app, sdk), true, "no manifest yet");
+    touch(join(app, "dist", "manifest.json"), 50);
+    assert.equal(stale(app, sdk), false, "built after its sources");
+    touch(join(app, "src", "main.ts"), 10);
+    assert.equal(stale(app, sdk), true, "a source changed");
+    touch(join(app, "dist", "app.js"), 5);
+    touch(join(app, "dist", "manifest.json"), 5);
+    assert.equal(stale(app, sdk), false);
+    mkdirSync(join(sdk, "widgets"));
+    touch(join(sdk, "widgets", "button.ts"), 1);
+    assert.equal(stale(app, sdk), true, "the SDK changed, in a subfolder");
+  } finally {
+    rmSync(root, { recursive: true });
+  }
+});
+
+test("apps are the folders with a package.json, sorted", () => {
+  const { root, touch } = fakeRepo();
+  try {
+    const apps = join(root, "apps");
+    mkdirSync(join(apps, "counter"));
+    touch(join(apps, "counter", "package.json"), 0);
+    mkdirSync(join(apps, "scratch"));
+    touch(join(apps, "README.md"), 0);
+    assert.deepEqual(appNames(apps), ["counter", "notes"]);
+  } finally {
+    rmSync(root, { recursive: true });
+  }
+});

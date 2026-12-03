@@ -5163,6 +5163,14 @@
     "UpdateParams": {
       "description": "Params of `update`: a JSON merge patch (RFC 7396) for document `id`. A key set\nto null is removed, an object merges into the object there, and anything else\nreplaces the old value.",
       "properties": {
+        "change_set": {
+          "description": "Add the change to this change set, one the caller made (and nobody has\nundone), as `change_set` does.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "id": {
           "type": "string"
         },
