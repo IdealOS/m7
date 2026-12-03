@@ -41,7 +41,7 @@ const GAP: f32 = 24.0;
 pub enum Asked {
     /// Select from `anchor` to `caret` (character indexes) in a text widget.
     Select(usize, usize),
-    /// Take the keyboard focus.
+    /// Take the keyboard focus (a text widget, or a list the keyboard moves).
     Focus,
     /// Change sets the app made to a bound field's document, to undo with the
     /// field's own edits (Command-Z), as one step.
@@ -564,6 +564,12 @@ impl Apps {
                 // selection, and new columns any widths dragged since.
                 if let Some(v) = p.get("selected").cloned() {
                     p.insert("_selected".into(), v);
+                }
+                // A list scrolled to a row, once each time it's asked (so not a
+                // prop that stays): done at the next layout, when the list has
+                // its size.
+                if let Some(v) = p.remove("scroll_to_row") {
+                    p.insert("_scroll_row".into(), v);
                 }
                 if p.contains_key("columns") {
                     p.insert("_widths".into(), Value::Null);

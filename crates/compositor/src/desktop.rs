@@ -367,6 +367,8 @@ const SLIDE: f32 = 48.0;
 const RISE: f32 = 16.0;
 /// How far in from a scroll view's right edge its scrollbar takes the pointer.
 const THUMB_ZONE: f32 = 12.0;
+/// How far an arrow key scrolls a list the keyboard moves.
+const SCROLL_STEP: f32 = 40.0;
 /// How soon a second press on a list's row must follow the first to be a
 /// double-click, which activates the row.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
@@ -765,6 +767,13 @@ impl Desktop {
                     }
                 }
                 _ => {
+                    // A row the app asked to see, at the top.
+                    if let Some(row) = self.prop(id, "_scroll_row").and_then(Value::as_f64) {
+                        self.set(id, json!({"_scroll_row": null}));
+                        let h = num(&self.scene.node(id).expect("exists").props, "row_height", 28.0).max(1.0);
+                        let now = num(&self.scene.node(id).expect("exists").props, "_scroll", 0.0);
+                        self.scroll_by(id, row.max(0.0) as f32 * h - now);
+                    }
                     // Back within its rows, if it got shorter (a search narrowing
                     // a scrolled list): scroll_by clamps, then reports the rows.
                     self.scroll_by(id, 0.0);
@@ -1111,6 +1120,10 @@ impl Desktop {
                 }
                 NodeKind::Scroll | NodeKind::Vlist => {
                     self.coasting.retain(|(n, _)| *n != node);
+                    // A list the keyboard scrolls takes the keys once clicked.
+                    if self.scroll_keys(node) {
+                        self.set_focus(Some(node));
+                    }
                     let p = &self.scene.node(node).expect("exists").props;
                     if x >= rect.x + rect.w - THUMB_ZONE
                         && let Some(t) = crate::draw::scroll_thumb(rect, p)
@@ -2005,6 +2018,9 @@ impl Desktop {
     /// every row, and Enter activates the row the keyboard is on.
     fn list_key(&mut self, list: NodeId, key: Key, mods: Mods) {
         use selection::Nav;
+        if self.scroll_keys(list) {
+            return self.scroll_key(list, key);
+        }
         let Some((s, count, mode)) = self.list_selection(list) else { return };
         let nav = match key {
             // Left and Right scroll a table whose columns don't fit.
@@ -2041,6 +2057,25 @@ impl Desktop {
                 self.scroll_to_row(list, c);
             }
         }
+    }
+
+    /// A key for focused list `list`, which has no selection: arrows scroll a
+    /// little, Page Up and Down (and Space, Shift-Space) a view's height, Home
+    /// and End to either end.
+    fn scroll_key(&mut self, list: NodeId, key: Key) {
+        let Some(view) = self.scene.screen_rects().get(&list).map(|r| r.0) else { return };
+        let page = table::body(view, &self.scene.node(list).expect("has a rect").props).h.max(1.0);
+        let extent = self.scroll_extent(list);
+        let dy = match key {
+            Key::Up => -SCROLL_STEP,
+            Key::Down => SCROLL_STEP,
+            Key::PageUp => -page,
+            Key::PageDown | Key::Char(' ') => page,
+            Key::Home => -extent,
+            Key::End => extent,
+            _ => return,
+        };
+        self.scroll_by(list, dy);
     }
 
     /// Scroll list `list` just enough to show row `row` whole.
@@ -2109,8 +2144,10 @@ impl Desktop {
                 | NodeKind::Menu
                 | NodeKind::TextField
                 | NodeKind::TextArea
-                | NodeKind::Terminal
-                | NodeKind::Surface => return Some((id, kind, rect)),
+                | NodeKind::Terminal => return Some((id, kind, rect)),
+                // A surface that takes no input lets it through to what's under
+                // it: a PDF page, so the list of pages scrolls.
+                NodeKind::Surface if !self.inert(id) => return Some((id, kind, rect)),
                 NodeKind::Split => {
                     let p = &self.scene.node(id).expect("exists").props;
                     let at = num(p, "_divider", -1.0);
@@ -2241,6 +2278,8 @@ impl Desktop {
             .filter(|&id| {
                 self.apps.owns(id)
                     && (self.selectable(id).is_some()
+                        || self.scroll_keys(id)
+                        || (self.kind(id) == Some(NodeKind::Surface) && !self.inert(id))
                         || matches!(
                             self.kind(id),
                             Some(
@@ -2253,11 +2292,23 @@ impl Desktop {
                                     | NodeKind::TextField
                                     | NodeKind::TextArea
                                     | NodeKind::Terminal
-                                    | NodeKind::Surface
                             )
                         ))
             })
             .collect()
+    }
+
+    /// Whether `id` is a surface that takes no input (`input: false`).
+    fn inert(&self, id: NodeId) -> bool {
+        self.kind(id) == Some(NodeKind::Surface) && self.prop(id, "input") == Some(&Value::Bool(false))
+    }
+
+    /// Whether `id` is a list without a selection that the keyboard scrolls
+    /// (`scroll_keys: true`), as a document's pages are.
+    fn scroll_keys(&self, id: NodeId) -> bool {
+        self.kind(id) == Some(NodeKind::Vlist)
+            && self.selectable(id).is_none()
+            && self.prop(id, "scroll_keys") == Some(&Value::Bool(true))
     }
 
     /// The topmost visible window.
@@ -2344,7 +2395,8 @@ impl Desktop {
     /// Focus moves only within the frontmost window, so an app behind can't take
     /// the keyboard.
     fn do_asked(&mut self, node: NodeId, asked: Asked) {
-        if !matches!(self.kind(node), Some(NodeKind::TextField | NodeKind::TextArea)) {
+        let keyed_list = asked == Asked::Focus && (self.scroll_keys(node) || self.selectable(node).is_some());
+        if !matches!(self.kind(node), Some(NodeKind::TextField | NodeKind::TextArea)) && !keyed_list {
             return;
         }
         match asked {
@@ -5030,6 +5082,92 @@ mod tests {
         d.input(Input::MotionTo { x: at.0, y: at.1 });
         let out = d.input(Input::Scroll { dx: 0.0, dy: 210.0 }).1;
         assert_eq!(events(&out), [(2, "range".into(), json!([10, 15]))]);
+    }
+
+    #[test]
+    fn a_list_of_pages_scrolls_to_a_row_asked_for_by_keys_and_over_its_pages() {
+        // A document's pages: a list the keyboard scrolls, with no selection,
+        // whose rows show surfaces that take no input of their own.
+        let mut d = desk();
+        let ops = json!([
+            {"op": "create", "id": 3, "type": "vstack", "props": {}},
+            {"op": "create", "id": 2, "type": "vlist",
+             "props": {"count": 10, "row_height": 200, "h": 300, "scroll_keys": true}},
+            {"op": "create", "id": 4, "type": "hstack", "props": {"index": 0}},
+            {"op": "create", "id": 5, "type": "surface",
+             "props": {"service": "web", "id": "doc/1", "w": 150, "h": 190, "input": false}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 4, "index": 0},
+            {"op": "insert", "parent": 4, "child": 5, "index": 0}
+        ]);
+        let out = d.call(request(7, "open_window", json!({"title": "Reader"}), true));
+        let window = match &out[..] {
+            [Out::Part { data, .. }] => data["window"].as_u64().unwrap(),
+            other => panic!("{other:?}"),
+        };
+        d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
+        let (list, page) = (global(&d, window, 2), global(&d, window, 5));
+        let scrolled = |d: &Desktop| prop(d, list, "_scroll").as_f64().unwrap_or(0.0);
+        let inputs = |out: &[Out]| {
+            out.iter()
+                .filter(|o| matches!(o, Out::Request { to, method, .. } if to == "web" && method == "input"))
+                .count()
+        };
+        let commit = |d: &mut Desktop, id: u64, props: Value| {
+            let ops = json!([{"op": "set", "id": 2, "props": props}]);
+            d.call(request(id, "commit", json!({"window": window, "ops": ops}), false))
+        };
+
+        // Asked for row 3: it's at the top, and the app hears which rows show.
+        let out = commit(&mut d, 9, json!({"scroll_to_row": 3}));
+        d.relayout();
+        assert_eq!(scrolled(&d), 600.0);
+        assert_eq!(events(&out), [(2, "range".into(), json!([3, 4]))]);
+        assert_eq!(prop(&d, list, "scroll_to_row"), Value::Null, "not kept as a prop");
+        // Asked again for the same row, after scrolling away: it goes back.
+        commit(&mut d, 10, json!({"scroll_to_row": 0}));
+        d.relayout();
+        assert_eq!(scrolled(&d), 0.0);
+        commit(&mut d, 11, json!({"scroll_to_row": 3}));
+        d.relayout();
+        assert_eq!(scrolled(&d), 600.0);
+        // Past the end, as far as it goes: 10 rows of 200 in a view of 300.
+        commit(&mut d, 12, json!({"scroll_to_row": 50}));
+        d.relayout();
+        assert_eq!(scrolled(&d), 1700.0);
+        commit(&mut d, 13, json!({"scroll_to_row": 0}));
+        d.relayout();
+
+        // The wheel over a page scrolls the list; the page hears nothing.
+        let (r, _) = d.scene.screen_rects()[&page];
+        d.input(Input::MotionTo { x: r.x + 20.0, y: r.y + 20.0 });
+        let out = d.input(Input::Scroll { dx: 0.0, dy: 50.0 }).1;
+        assert_eq!(scrolled(&d), 50.0);
+        assert_eq!(inputs(&out), 0);
+        // A click on a page gives the list the keys, not the page.
+        let mut out = d.input(Input::Button { pressed: true }).1;
+        out.extend(d.input(Input::Button { pressed: false }).1);
+        assert_eq!(inputs(&out), 0, "{out:?}");
+        assert_eq!(d.focus, Some(list));
+        let key = |d: &mut Desktop, key: Key| {
+            d.input(Input::Key { key, mods: Mods::default() });
+            prop(d, list, "_scroll").as_f64().unwrap_or(0.0)
+        };
+        assert_eq!(key(&mut d, Key::PageDown), 350.0, "a view's height");
+        assert_eq!(key(&mut d, Key::Down), 390.0);
+        assert_eq!(key(&mut d, Key::PageUp), 90.0);
+        assert_eq!(key(&mut d, Key::End), 1700.0);
+        assert_eq!(key(&mut d, Key::Char(' ')), 1700.0, "no further");
+        assert_eq!(key(&mut d, Key::Home), 0.0);
+        assert_eq!(key(&mut d, Key::Up), 0.0);
+        // Tab reaches the list, never the page.
+        let order = d.focusable(d.top_window().unwrap());
+        assert!(order.contains(&list) && !order.contains(&page), "{order:?}");
+        // The app can give it the keys too.
+        d.set_focus(None);
+        commit(&mut d, 14, json!({"focus": true}));
+        assert_eq!(d.focus, Some(list));
     }
 
     #[test]

@@ -17,6 +17,11 @@
       "description": "What the app needs, as permission rules: {\"type\", \"access\", \"filter\"} or {\"capability\"}.",
       "items": { "type": "object" }
     },
+    "opens": {
+      "type": "array",
+      "description": "The document types it shows: session's open shows a document of one of these in it.",
+      "items": { "type": "string" }
+    },
     "signature": { "type": "string", "description": "The developer's ed25519 signature over the manifest." }
   },
   "x-indexes": ["id"]

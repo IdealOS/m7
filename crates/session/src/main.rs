@@ -54,13 +54,15 @@ macro_rules! say {
 
 mod bus;
 mod log;
+mod open;
 
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command};
 
 use protocol::bus::{BusError, Sender, code};
 use protocol::session::{AppParams, AppsResult, InfoResult, method};
-use serde_json::Value;
+use serde_json::{Value, json};
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -249,6 +251,54 @@ fn apply_request(
             }
         }
         other => refuse(code::BAD_REQUEST, format!("session has no method {other:?}")),
+    }
+}
+
+/// Do what opening documents needs: send session's requests, answer and stream
+/// to apps, and start the app a document was opened in if it isn't running.
+fn carry_out(
+    link: &mut bus::Link,
+    opens: &mut open::Opens,
+    services: &mut Vec<Service>,
+    app_host: &[String],
+    mut todo: VecDeque<open::Do>,
+) {
+    while let Some(next) = todo.pop_front() {
+        match next {
+            open::Do::Call { job, to, method, params } => match link.call(to, method, params) {
+                Ok(call) => opens.sent(call, job),
+                Err(e) => todo.extend(opens.failed(job, format!("cannot reach {to}: {e}"))),
+            },
+            open::Do::Respond { id, result } => {
+                if let Err(e) = link.respond(id, result) {
+                    say!("cannot answer an open: {e}");
+                }
+            }
+            open::Do::Part { id, data } => {
+                if let Err(e) = link.part(id, data) {
+                    say!("cannot send an opened document: {e}");
+                }
+            }
+            open::Do::Launch(app) => {
+                let running = services
+                    .iter()
+                    .any(|s| s.spec.bus == bus::Role::App(app.clone()) && !s.removed && s.child.is_some());
+                if !running {
+                    let me = Sender::Service(protocol::session::SERVICE.into());
+                    let (answer, _) = apply_request(
+                        services,
+                        Some(&me),
+                        method::LAUNCH,
+                        json!({"app": app}),
+                        app_host,
+                        Instant::now(),
+                    );
+                    if let Err(e) = answer {
+                        say!("cannot start {app} to open a document: {}", e.message);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -557,6 +607,8 @@ fn main() {
 
     // session's connection to the broker, while the broker runs.
     let mut link: Option<bus::Link> = None;
+    // Documents being opened in apps, and the apps listening for them.
+    let mut opens = open::Opens::default();
     // The broker comes first, so the services after it can get connections.
     services.sort_by_key(|s| s.spec.bus != bus::Role::Broker);
     let has_broker = services.iter().any(|s| s.spec.bus == bus::Role::Broker);
@@ -573,9 +625,26 @@ fn main() {
         }
         if link.as_mut().is_some_and(|l| !l.poll()) {
             link = None;
+            // Every app's stream went with the broker.
+            opens = open::Opens::default();
         }
         if let Some(l) = link.as_mut() {
+            let mut todo = VecDeque::new();
+            for (call, answer) in l.take_replies() {
+                todo.extend(opens.reply(call, answer));
+            }
+            for id in l.take_cancelled() {
+                opens.cancelled(id);
+            }
             for req in l.take_requests() {
+                if req.method == method::OPEN {
+                    todo.extend(opens.open(req.id, req.from.as_ref(), req.params));
+                    continue;
+                }
+                if req.method == method::OPENS {
+                    todo.extend(opens.listen(req.id, req.from.as_ref(), req.stream));
+                    continue;
+                }
                 let (answer, action) = apply_request(
                     &mut services,
                     req.from.as_ref(),
@@ -597,6 +666,7 @@ fn main() {
                     say!("cannot answer {}: {e}", req.method);
                 }
             }
+            carry_out(l, &mut opens, &mut services, &app_host, todo);
         }
         let mut broker_gone = false;
         for svc in &mut services {

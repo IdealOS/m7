@@ -1,0 +1,255 @@
+// One document in a window: its pages in a list that scrolls like any other,
+// each a surface pdfd draws, with a toolbar for the zoom and the page, and the
+// table of contents beside them.
+
+import {
+  button,
+  db,
+  effect,
+  hstack,
+  label,
+  listControl,
+  memo,
+  onCleanup,
+  openWindow,
+  pdf,
+  rect,
+  root,
+  signal,
+  surface,
+  textField,
+  toolbar,
+  untrack,
+  virtualList,
+  vstack,
+  type AppWindow,
+  type UiNode,
+} from "@idealos/sdk";
+import { layout, pageTyped, percent, zoomIn, zoomOut, type Size, type Zoom } from "./layout.ts";
+import { entriesFrom } from "./contents.ts";
+import { outline, SIDEBAR_WIDTH } from "./outline.ts";
+import type { Places } from "./store.ts";
+import style from "./style.css";
+
+/** The toolbar's height, taken from the window's for the pages' view. */
+const TOOLBAR = 44;
+/** How long the page stays put before it's remembered. */
+const REMEMBER_AFTER_MS = 1000;
+const WIDTH = 900;
+const HEIGHT = 1000;
+
+/** Show Document `doc` in a window of its own, at the page and zoom it was
+ * left at. Resolves with the window once it's open. */
+export async function openReader(doc: string, places: Places): Promise<AppWindow> {
+  // Pages pdfd couldn't draw, and why: heard from the moment it opens.
+  const [failed, setFailed] = signal<ReadonlyMap<number, string>>(new Map());
+  const onFailed = (n: number, why: string) => setFailed(new Map([...untrack(failed), [n, why]]));
+  const [info, opened] = await Promise.all([
+    db.get(doc).catch(() => undefined),
+    pdf.open(doc, { onFailed }).then(
+      (d) => ({ ok: true as const, d }),
+      (e: Error & { code?: string }) => ({ ok: false as const, why: whyNot(e) }),
+    ),
+    places.loaded,
+  ]);
+  const title = typeof info?.data.title === "string" && info.data.title.trim() ? info.data.title.trim() : "Document";
+  if (!opened.ok) return problemWindow(title, opened.why);
+  const d = opened.d;
+  const left = places.get(doc);
+  const start = left && left.page <= d.pages ? left.page : 1;
+  const entries = entriesFrom(info?.data.outline, d.pages);
+
+  // Remembered once the page has stayed put a moment, and when the window
+  // closes. (Declared before the window: building it reports the first place.)
+  let timer: number | undefined;
+  let last: { page: number; zoom: Zoom } = { page: start, zoom: left?.zoom ?? { fit: "width" } };
+  const [view, setView] = signal<Size>({ width: WIDTH, height: HEIGHT });
+  const win = await openWindow({ title, width: WIDTH, height: HEIGHT, style }, () =>
+    pagesView({ d, start, startZoom: left?.zoom ?? { fit: "width" }, entries, view, failed, onPlace: (place) => remember(place) }),
+  );
+  root(() => effect(() => setView(win.size())));
+
+  function remember(place: { page: number; zoom: Zoom }) {
+    last = place;
+    if (timer !== undefined) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = undefined;
+      places.save(doc, last);
+    }, REMEMBER_AFTER_MS);
+  }
+  void win.closed.then(() => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      places.save(doc, last);
+    }
+    d.close();
+  });
+  return win;
+}
+
+interface PagesProps {
+  d: pdf.PdfDocument;
+  /** The page to start at, from 1. */
+  start: number;
+  startZoom: Zoom;
+  entries: ReturnType<typeof entriesFrom>;
+  /** The window's content size. */
+  view: () => Size;
+  /** Pages that couldn't be drawn, and why. */
+  failed: () => ReadonlyMap<number, string>;
+  onPlace: (place: { page: number; zoom: Zoom }) => void;
+}
+
+function pagesView(p: PagesProps): UiNode {
+  const { d } = p;
+  const [zoom, setZoom] = signal<Zoom>(p.startZoom);
+  const [page, setPage] = signal(p.start);
+  const [showOutline, setShowOutline] = signal(p.entries.length > 0);
+  // Why pdfd gave up on the document (its worker kept failing), if it did.
+  const [closedWhy, setClosedWhy] = signal<string | undefined>(undefined);
+  const failed = p.failed;
+  const pages = listControl();
+  let shown = true;
+  onCleanup(() => (shown = false));
+  void d.closed.then((why) => {
+    if (shown && why !== undefined) setClosedWhy(why);
+  });
+
+  const pagesView = memo(() => {
+    const v = p.view();
+    return { width: v.width - (showOutline() ? SIDEBAR_WIDTH : 0), height: v.height - TOOLBAR };
+  }, (a, b) => a.width === b.width && a.height === b.height);
+  const shape = memo(() => layout(zoom(), pagesView(), d.sizes));
+
+  // A new row height (a zoom, or a resize when fitting) would leave the list
+  // scrolled by the same pixels, so somewhere else: go back to the page.
+  effect(() => {
+    shape().rowHeight;
+    untrack(() => pages.scrollTo(page() - 1));
+  });
+  effect(() => p.onPlace({ page: page(), zoom: zoom() }));
+
+  const go = (n: number) => {
+    setPage(n);
+    pages.scrollTo(n - 1);
+  };
+  // The page stays: the effect above scrolls back to it at the new size.
+  const keepPage = (z: Zoom) => setZoom(z);
+
+  const list = virtualList(
+    {
+      count: d.pages,
+      rowHeight: () => shape().rowHeight,
+      overscan: 1,
+      scrollKeys: true,
+      control: pages,
+      grow: 1,
+      class: "pages",
+      onVisibleRows: (first) => setPage(first + 1),
+    },
+    (i) => pageRow(i + 1),
+  );
+  pages.focus();
+
+  function pageRow(n: number): UiNode {
+    const size = () => shape().pages[n - 1];
+    return hstack(
+      { w: "fill", h: () => shape().rowHeight, justify: "center", align: "center" },
+      surface({
+        service: "pdf",
+        id: pdf.pageId(d.id, n),
+        w: () => size().width,
+        h: () => size().height,
+        input: false,
+        class: "page",
+        hidden: () => failed().has(n),
+      }),
+      vstack(
+        { w: () => size().width, h: () => size().height, class: "page broken", justify: "center", align: "center", hidden: () => !failed().has(n) },
+        label({ text: `Page ${n} couldn't be drawn`, color: "$muted" }),
+        label({ text: () => failed().get(n) ?? "", color: "$muted", size: 12, max_w: () => size().width - 24 }),
+      ),
+    );
+  }
+
+  return vstack(
+    { grow: 1 },
+    toolbar(
+      {},
+      button({
+        icon: "panel-left",
+        class: () => (showOutline() ? "on" : ""),
+        hidden: p.entries.length === 0,
+        onClick: () => setShowOutline(!showOutline()),
+      }),
+      button({ icon: "zoom-out", onClick: () => keepPage(zoomOut(shape().scale)) }),
+      label({ text: () => `${percent(shape().scale)}%`, w: 48, align: "center" }),
+      button({ icon: "zoom-in", onClick: () => keepPage(zoomIn(shape().scale)) }),
+      button({
+        icon: "move-horizontal",
+        class: () => (isFit(zoom(), "width") ? "on" : ""),
+        onClick: () => keepPage({ fit: "width" }),
+      }),
+      button({
+        icon: "scan",
+        class: () => (isFit(zoom(), "page") ? "on" : ""),
+        onClick: () => keepPage({ fit: "page" }),
+      }),
+      rect({ grow: 1, h: 1 }),
+      textField({
+        value: () => String(page()),
+        w: 56,
+        onSubmit: (typed) => {
+          const n = pageTyped(typed, d.pages);
+          if (n !== undefined) go(n);
+          pages.focus();
+        },
+      }),
+      label({ text: `of ${d.pages}`, color: "$muted" }),
+    ),
+    hstack(
+      { grow: 1, align: "stretch" },
+      outline({ entries: p.entries, shown: showOutline, page, onGo: go }),
+      vstack(
+        { grow: 1 },
+        vstack(
+          { padding: 8, hidden: () => closedWhy() === undefined },
+          label({ text: () => `This document was closed: ${closedWhy() ?? ""}`, class: "err" }),
+        ),
+        list,
+      ),
+    ),
+  );
+}
+
+function isFit(z: Zoom, fit: "width" | "page"): boolean {
+  return "fit" in z && z.fit === fit;
+}
+
+/** A window saying why the document can't be shown. */
+function problemWindow(title: string, why: string): Promise<AppWindow> {
+  return openWindow({ title, width: 420, height: 160, style }, () =>
+    vstack(
+      { grow: 1, padding: 20, gap: 8, justify: "center" },
+      label({ text: title, weight: "bold", size: 16, truncate: true }),
+      label({ text: why, color: "$muted", max_w: 380 }),
+    ),
+  );
+}
+
+/** Why pdf.open refused, for the user. */
+function whyNot(e: Error & { code?: string }): string {
+  switch (e.code) {
+    case "locked":
+      return "This PDF needs a password, which the Reader can't take yet.";
+    case "unreadable":
+      return `This file couldn't be read as a PDF. (${e.message})`;
+    case "not_found":
+    case "permission_denied":
+      return "The Reader may not open this document.";
+    case "limit_exceeded":
+      return "Too many documents are open. Close one and try again.";
+    default:
+      return `The document couldn't be opened: ${e.message}`;
+  }
+}

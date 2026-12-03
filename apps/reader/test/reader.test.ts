@@ -1,0 +1,92 @@
+// The Reader's layout and remembered places, apart from the UI.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { GAP, layout, MAX_SIDE, pageTyped, percent, PX_PER_POINT, zoomIn, zoomOut } from "../src/layout.ts";
+import { entriesFrom, entryAt } from "../src/contents.ts";
+import { MAX_PLACES, placesFrom, withPlace, zoomFrom } from "../src/places.ts";
+
+const LETTER = { width: 612, height: 792 };
+const LANDSCAPE = { width: 792, height: 612 };
+
+test("fitting the width fills the view across, less the gaps and scroll bar", () => {
+  const l = layout({ fit: "width" }, { width: 636, height: 800 }, [LETTER, LETTER]);
+  assert.equal(l.scale, (636 - 2 * GAP - 12) / 612);
+  assert.deepEqual(l.pages[0], { width: 600, height: Math.round(792 * l.scale) });
+  assert.equal(l.rowHeight, l.pages[0].height + GAP);
+});
+
+test("fitting the page shows the tallest whole, and the widest across", () => {
+  const tall = layout({ fit: "page" }, { width: 2000, height: 804 }, [LETTER]);
+  assert.equal(tall.pages[0].height, 792, "the height decides in a wide view");
+  const narrow = layout({ fit: "page" }, { width: 636, height: 5000 }, [LETTER, LANDSCAPE]);
+  assert.equal(narrow.pages[1].width, 600, "the widest page decides in a narrow one");
+  assert.equal(narrow.rowHeight, Math.round(792 * narrow.scale) + GAP, "rows fit the tallest page");
+});
+
+test("a percentage is of the printed size, within what a surface can be and what pdfd keeps attached", () => {
+  assert.equal(layout({ scale: 1 }, { width: 800, height: 800 }, [LETTER]).scale, PX_PER_POINT);
+  assert.equal(percent(layout({ scale: 1.5 }, { width: 800, height: 800 }, [LETTER]).scale), 150);
+  const huge = layout({ scale: 4 }, { width: 800, height: 800 }, [LETTER]);
+  assert.equal(huge.pages[0].height, MAX_SIDE, "never past a surface's side");
+  const tiny = layout({ scale: 0.25 }, { width: 800, height: 1000 }, [LETTER]);
+  assert.ok(1000 / tiny.rowHeight <= 10.01, `at most ten pages on screen, not ${1000 / tiny.rowHeight}`);
+});
+
+test("zoom steps go in and out from wherever the zoom is", () => {
+  assert.deepEqual(zoomIn(PX_PER_POINT), { scale: 1.25 });
+  assert.deepEqual(zoomOut(PX_PER_POINT), { scale: 0.75 });
+  assert.deepEqual(zoomIn(1.1 * PX_PER_POINT), { scale: 1.25 }, "from a fit between steps");
+  assert.deepEqual(zoomOut(1.1 * PX_PER_POINT), { scale: 1 });
+  assert.deepEqual(zoomIn(9 * PX_PER_POINT), { scale: 4 });
+  assert.deepEqual(zoomOut(0.1 * PX_PER_POINT), { scale: 0.25 });
+});
+
+test("the page field takes a page of the document and nothing else", () => {
+  assert.equal(pageTyped(" 12 ", 20), 12);
+  for (const bad of ["0", "21", "1.5", "", "x", "-3"]) assert.equal(pageTyped(bad, 20), undefined, bad);
+});
+
+test("places are checked when read, and the latest kept", () => {
+  assert.deepEqual(zoomFrom({ fit: "page" }), { fit: "page" });
+  assert.deepEqual(zoomFrom({ scale: 2 }), { scale: 2 });
+  for (const bad of [null, {}, { fit: "both" }, { scale: 0 }, { scale: 100 }, "width"]) assert.equal(zoomFrom(bad), undefined);
+  const stored = { a: { page: 3, zoom: { fit: "width" } }, b: { page: 0, zoom: { fit: "width" } }, c: { page: 2, zoom: {} }, d: 7 };
+  assert.deepEqual(placesFrom(stored), { a: { page: 3, zoom: { fit: "width" } } });
+  assert.deepEqual(placesFrom([1, 2]), {});
+
+  let places = {};
+  for (let i = 0; i < MAX_PLACES + 5; i++) places = withPlace(places, `doc${i}`, { page: 1, zoom: { fit: "width" } });
+  places = withPlace(places, "doc10", { page: 9, zoom: { scale: 2 } });
+  const ids = Object.keys(places);
+  assert.equal(ids.length, MAX_PLACES);
+  assert.equal(ids[0], "doc5", "the longest unread went; doc10 moved, so none more");
+  assert.equal(ids.at(-1), "doc10", "the latest goes last");
+});
+
+test("the contents are checked when read, and a page is under the last entry at or before it", () => {
+  const entries = entriesFrom(
+    [
+      { title: "One", page: 1, depth: 0 },
+      { title: "  ", page: 3, depth: 1 },
+      { title: "Nowhere", depth: 0 },
+      { title: "Past the end", page: 99, depth: 9 },
+      { title: 7, page: 2, depth: 0 },
+      { title: "Three", page: 5, depth: 0 },
+    ],
+    10,
+  );
+  assert.deepEqual(entries, [
+    { title: "One", page: 1, depth: 0 },
+    { title: "Untitled", page: 3, depth: 1 },
+    { title: "Nowhere", depth: 0 },
+    { title: "Past the end", depth: 6 },
+    { title: "Three", page: 5, depth: 0 },
+  ]);
+  assert.deepEqual(entriesFrom("x", 10), []);
+  assert.equal(entryAt(entries, 1), 0);
+  assert.equal(entryAt(entries, 4), 1);
+  assert.equal(entryAt(entries, 9), 4);
+  assert.equal(entryAt([{ title: "Late", page: 3, depth: 0 }], 1), undefined);
+});

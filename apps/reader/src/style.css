@@ -1,0 +1,17 @@
+/* The Reader's own look. */
+
+/* The table of contents beside the pages. */
+.sidebar { background: var(--surface-alt); }
+
+/* An entry in the contents that goes nowhere in this file. */
+.nowhere { color: var(--muted); }
+
+/* The sidebar button while the contents show, and the fit in force. */
+.on { color: var(--accent); }
+
+/* The pages sit on a darker ground, like paper on a desk. */
+.pages { background: var(--surface-alt); }
+/* A page that couldn't be drawn. */
+.broken { background: var(--surface); border-color: var(--border); border-width: 1px; }
+
+.err { color: var(--danger); }

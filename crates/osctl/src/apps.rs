@@ -208,3 +208,11 @@ pub async fn list(bus: &Client, out: &mut impl Write) -> Result<(), String> {
 pub async fn control(bus: &Client, method: &str, id: &str) -> Result<(), String> {
     bus.request(session::SERVICE, method, json!({"app": id})).await.map(drop).map_err(|e| e.to_string())
 }
+
+/// Have session show document `doc` in the app that opens its type: the app's id.
+pub async fn open(bus: &Client, doc: &str) -> Result<String, String> {
+    let answer = bus.request(session::SERVICE, session::method::OPEN, json!({"doc": doc})).await;
+    let answer = answer.map_err(|e| e.to_string())?;
+    let session::OpenedIn { app } = serde_json::from_value(answer).map_err(|e| e.to_string())?;
+    Ok(app)
+}

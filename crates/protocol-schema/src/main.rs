@@ -25,6 +25,9 @@ fn document() -> Value {
     g.subschema_for::<db::SpliceParams>();
     g.subschema_for::<protocol::session::AppParams>();
     g.subschema_for::<protocol::session::AppsResult>();
+    g.subschema_for::<protocol::session::OpenInAppParams>();
+    g.subschema_for::<protocol::session::OpenedIn>();
+    g.subschema_for::<protocol::session::OpenedDoc>();
     g.subschema_for::<broker::HelloResult>();
     g.subschema_for::<broker::NameParams>();
     g.subschema_for::<broker::ListResult>();

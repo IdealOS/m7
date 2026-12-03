@@ -9,6 +9,15 @@ test("the manifest comes from package.json's idealos section", () => {
   assert.equal(manifest(JSON.stringify({ idealos: { id: "a.b", name: "X" } })).autostart, false);
 });
 
+test("opens passes through, and must be a list of document types", () => {
+  const m = manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", opens: ["Document"] } }));
+  assert.deepEqual(m.opens, ["Document"]);
+  assert.equal(manifest(JSON.stringify({ idealos: { id: "a.b", name: "X" } })).opens, undefined);
+  for (const bad of ["Document", ["9lives"], ["a b"], [7]]) {
+    assert.throws(() => manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", opens: bad } })), /document types/);
+  }
+});
+
 test("permissions pass through, and must be a list of rules", () => {
   const rules = [{ type: "Note", access: ["read", "create"] }, { capability: "network" }];
   const m = manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", permissions: rules } }));

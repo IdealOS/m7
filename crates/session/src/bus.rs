@@ -13,7 +13,9 @@
 //!
 //! session is synchronous, so this speaks the bus protocol directly over a
 //! non-blocking socket instead of using the async client. Requests to `session`
-//! (launching apps) are collected by [`Link::poll`] for the main loop to answer.
+//! (launching apps) are collected by [`Link::poll`] for the main loop to answer,
+//! as are the answers to session's own requests ([`Link::call`]) and the streams
+//! their requesters cancelled.
 
 use std::collections::HashMap;
 use std::io::{self, Read};
@@ -84,7 +86,12 @@ pub struct Request {
     pub from: Option<Sender>,
     pub method: String,
     pub params: Value,
+    /// Asked for a streamed answer.
+    pub stream: bool,
 }
+
+/// The answer to a request session sent with [`Link::call`].
+pub type Reply = (u64, Result<Value, BusError>);
 
 /// session's end of its connection to the broker.
 pub struct Link {
@@ -102,6 +109,12 @@ pub struct Link {
     buf: Vec<u8>,
     /// Requests to session, waiting for the main loop.
     incoming: Vec<Request>,
+    /// session's own requests ([`Link::call`]) not yet answered.
+    calls: HashSet<u64>,
+    /// Their answers, waiting for the main loop.
+    replies: Vec<Reply>,
+    /// Streamed requests to session their requesters cancelled.
+    cancelled: Vec<u64>,
     /// The apps holding the `network` grant, from permd's newest grant table.
     network: HashSet<String>,
     grants_version: i64,
@@ -120,6 +133,9 @@ impl Link {
             in_flight: HashMap::new(),
             buf: Vec::new(),
             incoming: Vec::new(),
+            calls: HashSet::new(),
+            replies: Vec::new(),
+            cancelled: Vec::new(),
             network: HashSet::new(),
             grants_version: -1,
         };
@@ -159,6 +175,30 @@ impl Link {
     /// Requests to session that arrived since the last call.
     pub fn take_requests(&mut self) -> Vec<Request> {
         std::mem::take(&mut self.incoming)
+    }
+
+    /// Answers to [`Link::call`]s that arrived since the last call.
+    pub fn take_replies(&mut self) -> Vec<Reply> {
+        std::mem::take(&mut self.replies)
+    }
+
+    /// Streamed requests cancelled since the last call.
+    pub fn take_cancelled(&mut self) -> Vec<u64> {
+        std::mem::take(&mut self.cancelled)
+    }
+
+    /// Send `method` to service `to`, returning the request's id; its answer
+    /// comes from [`Link::take_replies`].
+    pub fn call(&mut self, to: &str, method: &str, params: Value) -> io::Result<u64> {
+        let id = self.send(Message::request(0, to, method, params), None, &format!("{method} to {to}"))?;
+        self.pending.remove(&id);
+        self.calls.insert(id);
+        Ok(id)
+    }
+
+    /// Send `data` as a part of the answer to streamed request `id`.
+    pub fn part(&mut self, id: u64, data: Value) -> io::Result<()> {
+        self.write(&Message::Stream { id, data, fds: 0 }, &[])
     }
 
     /// Answer request `id` from [`Link::take_requests`].
@@ -234,8 +274,12 @@ impl Link {
     }
 
     fn answer(&mut self, msg: Message) {
-        if let Message::Request { id, from, method, params, .. } = msg {
-            self.incoming.push(Request { id, from, method, params });
+        if let Message::Request { id, from, method, params, stream, .. } = msg {
+            self.incoming.push(Request { id, from, method, params, stream });
+            return;
+        }
+        if let Message::Cancel { id } = msg {
+            self.cancelled.push(id);
             return;
         }
         if let Message::Publish { topic, data, from, .. } = msg {
@@ -245,6 +289,17 @@ impl Link {
             return;
         }
         let Message::Response { id, ok, error, result, .. } = msg else { return };
+        if self.calls.remove(&id) {
+            let answer = match (ok, result, error) {
+                (true, result, _) => Ok(result.unwrap_or(Value::Null)),
+                (false, _, Some(e)) => Err(e),
+                (false, _, None) => {
+                    Err(BusError { code: "failed".into(), message: "no reason given".into() })
+                }
+            };
+            self.replies.push((id, answer));
+            return;
+        }
         // busd has the descriptor now (or refused it): ours can close.
         self.in_flight.remove(&id);
         let what = self.pending.remove(&id).unwrap_or_else(|| format!("request {id}"));

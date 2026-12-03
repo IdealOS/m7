@@ -10,7 +10,7 @@
 //!                                    # pressing the button labelled "Add one"
 //!                                    # (or showing that icon: --click x closes)
 //!                                    # partway through, then render; --type TEXT
-//!                                    # and --key NAME (tab, enter, down, cmd+z,
+//!                                    # and --key NAME (tab, enter, down, pagedown, cmd+z,
 //!                                    # alt+up, ...) are
 //!                                    # steps too, spread over the time in order;
 //!                                    # --press LABEL, --move DY and --release
@@ -288,7 +288,10 @@ fn named_key(name: &str) -> Option<Key> {
         "up" => Key::Up,
         "down" => Key::Down,
         "space" => Key::Char(' '),
+        "home" => Key::Home,
         "end" => Key::End,
+        "pageup" => Key::PageUp,
+        "pagedown" => Key::PageDown,
         _ => return None,
     })
 }

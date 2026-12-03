@@ -3088,6 +3088,19 @@
       ],
       "type": "object"
     },
+    "OpenInAppParams": {
+      "description": "Params of `open`.",
+      "properties": {
+        "doc": {
+          "description": "The document's id.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc"
+      ],
+      "type": "object"
+    },
     "OpenParams": {
       "description": "Params of `open`: the screen's starting size.",
       "properties": {
@@ -3162,6 +3175,35 @@
       },
       "required": [
         "title"
+      ],
+      "type": "object"
+    },
+    "OpenedDoc": {
+      "description": "A part of an app's `opens` stream: a document to show.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        },
+        "type": {
+          "description": "The document's type, such as `Document`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc",
+        "type"
+      ],
+      "type": "object"
+    },
+    "OpenedIn": {
+      "description": "Result of `open`: the app it was opened in.",
+      "properties": {
+        "app": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "app"
       ],
       "type": "object"
     },

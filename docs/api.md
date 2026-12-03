@@ -357,12 +357,14 @@ first. Input events: `move {x, y}`, `button {x, y, button, pressed}`, `wheel {x,
 y, dx, dy}` (positive `dy` goes down the page), `key {key, pressed, mods}`
 (`key` as the web's `KeyboardEvent.key`) and `focus {on}`. Only a system
 service may act for an app (`as`, an app id or `conn:N` for a tool's connection).
+A `surface` node with `input: false` takes none of this: the pointer, the wheel
+and the keys go to what's under it (a PDF page lets its list scroll).
 
 ## pdf: documents on screen
 
-`pdfd` draws a `Document`'s pages. Apps will need `service:pdf` (the Reader is
-the first). It reads the document from db as the app that asked, so an app opens
-only a document it may read.
+`pdfd` draws a `Document`'s pages. Apps need `service:pdf` (the Reader has
+it). It reads the document from db as the app that asked, so an app opens only
+a document it may read: the Reader may read only those session opened in it.
 
 | method | params | result |
 | --- | --- | --- |
@@ -395,8 +397,18 @@ sandboxed `app-host`.
 | `stop` | `{app}` | null | system |
 | `apps` | none | the running apps | system |
 | `info` | none | version, hostname, kernel, machine, uptime, services | apps with `service:session` |
+| `open` | `{doc}` | `{app}` | system, tools, and apps with `service:session` |
+| `opens` | none, streamed | `{doc, type}` per document opened in the app | apps with `service:session` |
 
-`osctl app install DIR`, `list`, `launch ID` and `stop ID` use these.
+`open` shows a document in the app whose manifest lists its type in `opens`
+(the first by app id, if several do), and starts the app if it isn't running.
+An app may open only a document it can read itself. The app is granted read
+access to that one document (`{"type": T, "access": ["read"], "filter": {"$id":
+DOC}}`, in the audit log like any grant), so the Reader needs no standing grant
+to read every PDF. The app hears of each document on its `opens` stream; those
+opened before it listens wait for it (at most 16).
+
+`osctl app install DIR`, `list`, `launch ID`, `stop ID` and `open DOC` use these.
 
 ## compositor: windows, widgets and styles
 
@@ -569,8 +581,9 @@ sheet can restyle them; an app's own sheet can't reach them.
 Apps are TypeScript, bundled with `@idealos/sdk` into one module and run in
 QuickJS by `app-host`, sandboxed. `node tools/build-app.ts apps/NAME` bundles
 one; `osctl app install apps/NAME` installs and starts it. The manifest is the
-`idealos` section of the app's `package.json`: `id`, `name`, `autostart`, and
-the `permissions` rules it's granted.
+`idealos` section of the app's `package.json`: `id`, `name`, `autostart`, the
+`permissions` rules it's granted, and the document types it `opens` (see
+[session](#session)).
 
 ```ts
 import style from "./style.css";
@@ -606,7 +619,10 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   `onRange`, `onReorder` (a `virtualList`'s row dropped somewhere new, as
   `from, to`) and (text widgets) `onSelect`. A text widget given a `control` from
   `textControl()` can be told to `select(anchor, caret)`, `focus()` and
-  `addUndo(changeSets)` from code.
+  `addUndo(changeSets)` from code. A `virtualList` hears which rows show in
+  `onVisibleRows(first, last)`, may take a signal as its `rowHeight`, scrolls
+  with the keyboard with `scrollKeys` (a list without a selection), and given a
+  `control` from `listControl()` can be told to `scrollTo(row)` and `focus()`.
 - **Permissions** (`permissions.`): `request(rules, reason?)` asks the user;
   `granted()` lists the app's grants.
 - **Terminals** (`pty.`): `open(cols?, rows?, onTitle?)` gives a session to show
@@ -614,3 +630,8 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
 - **Web pages** (`web.`): `open(url?, {onUrl, onTitle, onLoad, onHistory})`
   gives a page to show in a `surface` node, with `navigate(url)`, `back()`,
   `forward()`, `reload()` and `close()`.
+- **PDFs** (`pdf.`): `open(doc, {onFailed})` gives a document's `id`, `pages`
+  and every page's size; show page `n` in a `surface` node with `service:
+  "pdf"`, `id: pageId(doc.id, n)` and `input: false`.
+- **Opened documents** (`opens.`): `onOpen((doc, type) => ...)` hears each
+  document session opens in the app (it needs `service:session`).
