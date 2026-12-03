@@ -14,6 +14,7 @@ struct Instance {
     @location(0) rect: vec4<f32>,   // x, y, w, h (physical px)
     @location(1) params: vec4<f32>, // radius, flip (1: rows bottom up), unused...
     @location(2) clip: vec4<f32>,   // x, y, w, h (physical px)
+    @location(3) uv: vec4<f32>,     // the part of the texture drawn: x, y, w, h in 0..1
 };
 
 struct VOut {
@@ -23,6 +24,7 @@ struct VOut {
     @location(2) size: vec2<f32>,
     @location(3) params: vec4<f32>,
     @location(4) clip: vec4<f32>,
+    @location(5) uv: vec4<f32>,
 };
 
 @vertex
@@ -37,6 +39,7 @@ fn vs_main(@builtin(vertex_index) vi: u32, inst: Instance) -> VOut {
     out.size = inst.rect.zw;
     out.params = inst.params;
     out.clip = inst.clip;
+    out.uv = inst.uv;
     return out;
 }
 
@@ -55,7 +58,8 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     let radius = min(in.params.x, min(half.x, half.y));
     let d = sd_round_box(in.local - half, half, radius);
     let coverage = clamp(0.5 - d, 0.0, 1.0);
-    var uv = in.local / in.size;
+    // A part of the texture when `fit: cover` crops it, else all of it.
+    var uv = in.uv.xy + in.local / in.size * in.uv.zw;
     if (in.params.y > 0.5) {
         // A frame OpenGL drew: its first row is the bottom one.
         uv.y = 1.0 - uv.y;

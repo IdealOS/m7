@@ -533,6 +533,7 @@ mod tests {
             rect: crate::scene::Rect { x: 20.0, y: 10.0, w: 40.0, h: 40.0 },
             clip: crate::scene::Rect { x: 0.0, y: 0.0, w: 100.0, h: 60.0 },
             radius: 0.0,
+            uv: crate::scene::Rect::UNIT,
         });
         let list = DrawList { layers: vec![layer] };
         let Some(img) = render_or_skip(&list) else { return };

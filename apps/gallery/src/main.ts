@@ -243,8 +243,15 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style }, ()
         ),
       ),
       section(
-        "Image",
-        blob ? image({ blob, w: 160, h: 100, radius: 8 }) : label({ text: "Store an Image document to see one here.", color: "$muted" }),
+        "Image (stretched, fit: cover, fit: contain)",
+        blob
+          ? hstack(
+              { gap: 12 },
+              image({ blob, w: 120, h: 100, radius: 8 }),
+              image({ blob, w: 120, h: 100, radius: 8, fit: "cover" }),
+              image({ blob, w: 120, h: 100, radius: 8, fit: "contain" }),
+            )
+          : label({ text: "Store an Image document to see one here.", color: "$muted" }),
       ),
       section(
         "Virtual list (1,000 rows; only the visible ones exist)",

@@ -20,16 +20,91 @@ pub const MAX_SIDE: u32 = 4096;
 /// Largest blob it reads as an image.
 pub const MAX_BYTES: u64 = 32 * 1024 * 1024;
 
-/// Decode a PNG or a JPEG, told apart by their first bytes.
-pub fn decode(bytes: &[u8]) -> Result<Arc<Image>, String> {
-    if bytes.starts_with(&[0xff, 0xd8, 0xff]) { decode_jpeg(bytes) } else { decode_png(bytes) }
+/// Pixels decoded from a blob, and whether the same blob could be decoded bigger
+/// (a JPEG scaled down while decoding to the size it's shown at).
+pub struct Decoded {
+    pub image: Arc<Image>,
+    /// The picture's own size, upright: what it would decode to whole.
+    pub natural: (u32, u32),
+    pub can_grow: bool,
 }
 
-/// Decode a JPEG (baseline or progressive; grey, colour or CMYK) into RGBA. One
-/// bigger than `MAX_SIDE` is scaled down by a power of two while decoding, which
-/// JPEG does cheaply, rather than refused: a camera's photo or an oversized cover
-/// still shows. Orientation from EXIF isn't applied.
+fn is_jpeg(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0xff, 0xd8, 0xff])
+}
+
+/// Decode a PNG or a JPEG, told apart by their first bytes, whole (or as big as
+/// [`MAX_SIDE`] allows).
+pub fn decode(bytes: &[u8]) -> Result<Arc<Image>, String> {
+    decode_for(bytes, None).map(|d| d.image)
+}
+
+/// Decode a PNG or a JPEG to show at `need` pixels (width and height, upright),
+/// or as big as it can be if `None`. A JPEG is scaled down while decoding, by
+/// the most (a half, a quarter or an eighth) that still covers `need`; a PNG
+/// always decodes whole.
+pub fn decode_for(bytes: &[u8], need: Option<(u32, u32)>) -> Result<Decoded, String> {
+    if is_jpeg(bytes) {
+        decode_jpeg_for(bytes, need)
+    } else {
+        let image = decode_png(bytes)?;
+        let natural = (image.width, image.height);
+        Ok(Decoded { image, natural, can_grow: false })
+    }
+}
+
+/// A PNG's or a JPEG's size, upright (a sideways photo's EXIF swaps it), from its
+/// header alone: what layout needs before the pixels are decoded. An error for
+/// one that couldn't be shown.
+pub fn natural_size(bytes: &[u8]) -> Result<(u32, u32), String> {
+    let (w, h) = if is_jpeg(bytes) {
+        let mut decoder = jpeg_decoder::Decoder::new(std::io::Cursor::new(bytes));
+        decoder.read_info().map_err(|e| format!("not a JPEG: {e}"))?;
+        let info = decoder.info().ok_or("the JPEG has no size")?;
+        let (w, h) = (u32::from(info.width), u32::from(info.height));
+        if w.max(h).div_ceil(8) > MAX_SIDE {
+            return Err(format!("{w}x{h} is too big (at most {} on a side)", MAX_SIDE * 8));
+        }
+        if decoder.exif_data().map_or(1, exif_orientation) >= 5 { (h, w) } else { (w, h) }
+    } else {
+        let reader = png::Decoder::new(std::io::Cursor::new(bytes))
+            .read_info()
+            .map_err(|e| format!("not a PNG: {e}"))?;
+        let (w, h) = (reader.info().width, reader.info().height);
+        if w > MAX_SIDE || h > MAX_SIDE {
+            return Err(format!("{w}x{h} is too big (at most {MAX_SIDE} on a side)"));
+        }
+        (w, h)
+    };
+    if w == 0 || h == 0 {
+        return Err("the image is empty".into());
+    }
+    Ok((w, h))
+}
+
+/// Decode a JPEG (baseline or progressive; grey, colour or CMYK) into RGBA, whole
+/// or as big as [`MAX_SIDE`] allows.
 pub fn decode_jpeg(bytes: &[u8]) -> Result<Arc<Image>, String> {
+    decode_jpeg_for(bytes, None).map(|d| d.image)
+}
+
+/// The JPEG scale (1, 2, 4 or 8) to decode a `w` by `h` picture at, to cover
+/// `need` (as stored, not turned): the largest that still covers it, but no
+/// smaller a reduction than [`MAX_SIDE`] needs. Returns it and that least one;
+/// None if even an eighth is too big.
+fn jpeg_factor(w: u32, h: u32, need: Option<(u32, u32)>) -> Option<(u32, u32)> {
+    let fits = [1, 2, 4, 8].into_iter().find(|f| w.max(h).div_ceil(*f) <= MAX_SIDE)?;
+    let covers = need.map_or(fits, |(nw, nh)| {
+        [8, 4, 2, 1].into_iter().find(|f| w.div_ceil(*f) >= nw && h.div_ceil(*f) >= nh).unwrap_or(1)
+    });
+    Some((covers.max(fits), fits))
+}
+
+/// Decode a JPEG to show at `need` (see [`decode_for`]). One bigger than
+/// `MAX_SIDE` is scaled down by a power of two while decoding, which JPEG does
+/// cheaply, rather than refused: a camera's photo or an oversized cover still
+/// shows. It's turned upright as its EXIF orientation says.
+fn decode_jpeg_for(bytes: &[u8], need: Option<(u32, u32)>) -> Result<Decoded, String> {
     use jpeg_decoder::{Decoder, PixelFormat};
     let mut decoder = Decoder::new(std::io::Cursor::new(bytes));
     decoder.read_info().map_err(|e| format!("not a JPEG: {e}"))?;
@@ -39,9 +114,11 @@ pub fn decode_jpeg(bytes: &[u8]) -> Result<Arc<Image>, String> {
     if w == 0 || h == 0 {
         return Err("the JPEG is empty".into());
     }
-    // The smallest power of two (up to 8, as far as JPEG scales) that fits.
-    let factor = [1, 2, 4, 8].into_iter().find(|f| w.max(h).div_ceil(*f) <= MAX_SIDE);
-    let Some(factor) = factor else {
+    let sideways = orientation >= 5;
+    let natural = if sideways { (h, w) } else { (w, h) };
+    // `need` is upright; the decoder scales the picture as stored.
+    let need = need.map(|(nw, nh)| if sideways { (nh, nw) } else { (nw, nh) });
+    let Some((factor, fits)) = jpeg_factor(w, h, need) else {
         return Err(format!("{w}x{h} is too big (at most {} on a side)", MAX_SIDE * 8));
     };
     if factor > 1 {
@@ -72,7 +149,8 @@ pub fn decode_jpeg(bytes: &[u8]) -> Result<Arc<Image>, String> {
     if rgba.len() != (w * h) as usize * 4 {
         return Err("the image's data is the wrong size".into());
     }
-    Ok(Arc::new(orient(Image { width: w, height: h, rgba }, orientation)))
+    let image = Arc::new(orient(Image { width: w, height: h, rgba }, orientation));
+    Ok(Decoded { image, natural, can_grow: factor > fits })
 }
 
 /// The orientation EXIF data (from its TIFF header on) gives a photo: 1 to 8 as
@@ -313,6 +391,48 @@ mod tests {
         assert_eq!((img.width, img.height), (2050, 4));
         assert!(near(at(&img, 10, 2), [255, 0, 0]));
         assert!(near(at(&img, 2040, 2), [0, 0, 255]));
+    }
+
+    #[test]
+    fn a_jpeg_decodes_only_as_big_as_it_is_shown() {
+        let decoded = |need| {
+            let d = decode_for(COLOR, need).unwrap();
+            (d.image.width, d.image.height, d.can_grow)
+        };
+        // COLOR is 32x16: an eighth, a quarter, a half, whole.
+        assert_eq!(decoded(Some((4, 2))), (4, 2, true));
+        assert_eq!(decoded(Some((5, 2))), (8, 4, true), "the smallest that still covers it");
+        assert_eq!(decoded(Some((16, 1))), (16, 8, true));
+        assert_eq!(decoded(Some((17, 8))), (32, 16, false), "whole: it can't get bigger");
+        assert_eq!(decoded(Some((999, 999))), (32, 16, false));
+        assert_eq!(decoded(None), (32, 16, false));
+        let small = decode_for(COLOR, Some((4, 2))).unwrap();
+        assert_eq!(small.natural, (32, 16), "its own size, however small it decoded");
+        assert!(near(at(&small.image, 0, 1), [255, 0, 0]) && near(at(&small.image, 3, 1), [0, 0, 255]));
+        // A sideways photo's need is upright: it shows 16x32.
+        let turned = decode_for(&with_orientation(COLOR, 6, false), Some((2, 4))).unwrap();
+        assert_eq!((turned.image.width, turned.image.height, turned.natural), (2, 4, (16, 32)));
+        // Too big to show whole, it's as big as MAX_SIDE allows, and no bigger.
+        let wide = decode_for(WIDE, None).unwrap();
+        assert_eq!((wide.image.width, wide.can_grow, wide.natural), (2050, false, (8200, 16)));
+        let wide = decode_for(WIDE, Some((1000, 2))).unwrap();
+        assert_eq!((wide.image.width, wide.can_grow), (1025, true));
+        // A PNG decodes whole.
+        let png = decode_for(&encode(3, 2, png::ColorType::Grayscale, &[1; 6]), Some((1, 1))).unwrap();
+        assert_eq!((png.image.width, png.can_grow), (3, false));
+    }
+
+    #[test]
+    fn an_images_size_comes_from_its_header() {
+        assert_eq!(natural_size(COLOR), Ok((32, 16)));
+        assert_eq!(natural_size(&with_orientation(COLOR, 6, false)), Ok((16, 32)), "upright");
+        assert_eq!(natural_size(&with_orientation(COLOR, 3, true)), Ok((32, 16)));
+        assert_eq!(natural_size(WIDE), Ok((8200, 16)));
+        assert_eq!(natural_size(&encode(3, 2, png::ColorType::Rgb, &[0; 18])), Ok((3, 2)));
+        assert!(natural_size(b"junk").is_err());
+        assert!(natural_size(&[0xff, 0xd8, 0xff, 0xe0, 0, 0]).is_err());
+        let big = encode(MAX_SIDE + 1, 1, png::ColorType::Grayscale, &vec![0; MAX_SIDE as usize + 1]);
+        assert!(natural_size(&big).is_err(), "a PNG too big to show");
     }
 
     #[test]

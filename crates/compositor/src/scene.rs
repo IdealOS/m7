@@ -184,6 +184,8 @@ pub struct Rect {
 
 impl Rect {
     pub const INFINITE: Rect = Rect { x: -1e6, y: -1e6, w: 2e6, h: 2e6 };
+    /// From 0 to 1 both ways: the whole of a texture.
+    pub const UNIT: Rect = Rect { x: 0.0, y: 0.0, w: 1.0, h: 1.0 };
 
     pub fn contains(&self, px: f32, py: f32) -> bool {
         px >= self.x && px < self.x + self.w && py >= self.y && py < self.y + self.h
@@ -339,6 +341,9 @@ pub struct ImageItem {
     pub rect: Rect,
     pub clip: Rect,
     pub radius: f32,
+    /// The part of the picture drawn over `rect`, in fractions of its width and
+    /// height: all of it ([`Rect::UNIT`]) unless `fit: cover` crops it.
+    pub uv: Rect,
 }
 
 /// Everything under one child of the root draws as one layer: its rects, then its

@@ -174,13 +174,13 @@ fn desktop(a: &Args, thumbs: &[Vec<u8>]) -> (Desktop, u64, Duration) {
     (d, window, handed)
 }
 
-/// Whether every image node in the scene has its pixels (its size is set).
+/// Whether every image node in the scene shows its pixels.
 fn all_loaded(d: &Desktop) -> bool {
     d.scene
         .ids()
         .filter_map(|id| d.scene.node(id))
         .filter(|n| n.kind == protocol::NodeKind::Image)
-        .all(|n| n.props.get("_iw").and_then(Value::as_u64).unwrap_or(0) > 0)
+        .all(|n| n.props.get("_px").and_then(Value::as_bool) == Some(true))
 }
 
 /// A frame at 60 Hz, which loading frames are paced to, as the display would.
@@ -419,18 +419,8 @@ fn ms_of(d: Duration) -> f64 {
     d.as_secs_f64() * 1000.0
 }
 
-/// Bytes of decoded pixels for every image in the scene (what the compositor's cache
-/// holds for them), from the sizes it set on the nodes.
+/// Bytes of decoded pixels the compositor's cache holds, at the sizes it decoded
+/// them (to the size shown, not each picture's own).
 fn all_decoded(d: &Desktop) -> usize {
-    let mut seen = HashSet::new();
-    d.scene
-        .ids()
-        .filter_map(|id| d.scene.node(id))
-        .filter(|n| n.kind == protocol::NodeKind::Image)
-        .filter(|n| n.props.get("blob").and_then(Value::as_str).is_some_and(|b| seen.insert(b.to_owned())))
-        .map(|n| {
-            let get = |k| n.props.get(k).and_then(Value::as_u64).unwrap_or(0) as usize;
-            get("_iw") * get("_ih") * 4
-        })
-        .sum()
+    d.decoded_image_bytes()
 }
