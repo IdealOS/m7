@@ -26,7 +26,7 @@ use loro::Frontiers;
 use rusqlite::{Transaction, params};
 
 use crate::refs::{self, Ref};
-use crate::{Blobs, Error, Result, Store, load, loro_json};
+use crate::{Blobs, Error, Result, Store, load, loro_json, write_tx};
 
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -113,7 +113,7 @@ impl Store {
     /// Drop the versions `r` doesn't keep as of `now`, then the change sets left
     /// with none. Returns how many of each went.
     pub fn thin_history(&mut self, now: i64, r: &Retention) -> Result<(u64, u64)> {
-        let tx = self.conn.transaction()?;
+        let tx = write_tx(&mut self.conn)?;
         // Each version's bucket: its UTC day while younger than keep_daily, its week
         // (negative, so the two never collide) after. Day 0 of the epoch was a
         // Thursday; shifting by three days starts weeks on Monday.

@@ -6,8 +6,8 @@
 #        tools/run-hosted --default-bus [APP...]
 #
 # On its own it runs a private desktop under session, as the device does: its own
-# busd, permd, dbd, audiod and maild (with a pretend Gmail account, maild --fake)
-# and the compositor, with data in target/hosted, so services on the default bus
+# busd, permd, dbd, audiod, maild (with a pretend Gmail account, maild --fake),
+# pdfd and the compositor, with data in target/hosted, so services on the default bus
 # aren't touched. Every app in apps/ is installed, so the top bar's app menu lists
 # them all and launches the one chosen; the APPs named start with the desktop
 # (tools/hosted-session.ts sets this up). What they all print goes to
@@ -32,7 +32,7 @@ if [ "${1:-}" = --default-bus ]; then
 fi
 APPS="${*:-music gallery}"
 cargo build --manifest-path "$REPO/Cargo.toml" -q \
-	-p session -p busd -p permd -p dbd -p audiod -p maild -p compositor -p app-host -p osctl
+	-p session -p busd -p permd -p dbd -p audiod -p maild -p pdfd -p compositor -p app-host -p osctl
 
 BIN="$REPO/target/debug"
 DIR="$REPO/target/hosted"

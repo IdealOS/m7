@@ -196,6 +196,64 @@ fn reopening_keeps_documents_and_the_peer_id() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Writes take the write lock before they read. A deferred transaction reads,
+/// then takes the lock at its first write; in WAL mode, if another connection
+/// committed in between, SQLite fails that write as busy at once, whatever the
+/// busy timeout (a second `Store::open` committing `PRAGMA optimize` did this to
+/// a splice). Here another connection tries to commit after every SQLite
+/// instruction the store runs, which lands commits inside a write's reads
+/// unless the store already holds the lock.
+#[test]
+fn another_connections_commit_cant_slip_into_a_write() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+    let dir = std::env::temp_dir().join(format!("db-write-lock-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.db");
+    let mut s = Store::open(&path).unwrap();
+    let doc = s.create("Note", &obj(json!({"text": "hello"})), "t").unwrap();
+
+    let other = Connection::open(&path).unwrap();
+    // Don't wait: the store is waiting on this, on the same thread.
+    other.busy_timeout(std::time::Duration::ZERO).unwrap();
+    // Commits that get in land before a write's BEGIN takes the lock, or between writes.
+    let (refused, failed) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let (r, f) = (refused.clone(), failed.clone());
+    let mut tick = 0i64;
+    s.conn
+        .progress_handler(
+            1,
+            Some(move || {
+                tick += 1;
+                let sql = "INSERT OR REPLACE INTO meta (key, value) VALUES ('test-tick', ?1)";
+                match other.execute(sql, [tick]) {
+                    Ok(_) => 0,
+                    Err(e) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy) => {
+                        r.fetch_add(1, Relaxed)
+                    }
+                    Err(_) => f.fetch_add(1, Relaxed),
+                };
+                false
+            }),
+        )
+        .unwrap();
+
+    s.splice(&doc.id, "text", 5, 0, ", world", "t").unwrap();
+    s.update(&doc.id, &obj(json!({"n": 1})), "t").unwrap();
+    let deleted = s.delete(&doc.id, "t").unwrap();
+    s.undo(deleted, "t").unwrap();
+    s.create("Note", &obj(json!({"text": "another"})), "t").unwrap();
+    s.conn.progress_handler(0, None::<fn() -> bool>).unwrap();
+
+    assert_eq!(failed.load(Relaxed), 0);
+    assert!(refused.load(Relaxed) > 0, "the store held the write lock while it read");
+    assert_eq!(s.get(&doc.id).unwrap().data, obj(json!({"text": "hello, world", "n": 1})));
+    drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn origins_are_recorded_per_change_set() {
     let mut s = Store::open_in_memory().unwrap();

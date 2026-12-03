@@ -1,0 +1,24 @@
+{
+  "name": "@idealos/app-reader",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.reader",
+    "name": "Reader",
+    "autostart": false,
+    "opens": ["Document"],
+    "permissions": [
+      { "capability": "service:pdf" },
+      { "capability": "service:session" },
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["reader.places"] } } }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

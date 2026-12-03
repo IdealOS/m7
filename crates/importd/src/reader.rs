@@ -160,6 +160,9 @@ pub struct PhotoReply {
     /// Why a JPEG or PNG has no thumbnail.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub no_thumb: Option<String>,
+    /// A JPEG or PNG small enough to be its own thumbnail, so none was made.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own_thumb: bool,
 }
 
 /// One entry of a PDF's outline.
@@ -211,6 +214,10 @@ pub const THUMBNAIL_HEIGHT: u32 = 256;
 pub const MAX_PHOTO_BYTES: u64 = 64 * 1024 * 1024;
 /// The largest photo thumbnail importd takes (Spike J's are 13–19 KB).
 pub const MAX_THUMB_BYTES: usize = 2 * 1024 * 1024;
+/// The largest picture that may be its own thumbnail ([`thumb::small_enough`]),
+/// in bytes: a 256 x 256 PNG with transparency, stored uncompressed, is 256 KB,
+/// so a file bigger than this holds more than its pixels, and gets a thumbnail.
+pub const MAX_OWN_THUMB_BYTES: u64 = 256 * 1024;
 /// The longest camera name kept, in characters.
 pub const MAX_CAMERA: usize = 100;
 
@@ -258,6 +265,9 @@ pub struct PhotoFound {
     /// A JPEG, upright.
     pub thumbnail: Option<Vec<u8>>,
     pub no_thumb: Option<String>,
+    /// The reader says the picture can be its own thumbnail (importd checks its
+    /// size again before it believes it).
+    pub own_thumb: bool,
 }
 
 /// Bound everything in `reply` (and its `artwork` and `text`), which came from a
@@ -327,6 +337,7 @@ fn check_photo(p: PhotoReply, artwork: Vec<u8>) -> PhotoFound {
         orientation: p.orientation.filter(|o| (1..=8).contains(o)),
         thumbnail: Some(artwork).filter(|a| a.len() <= MAX_THUMB_BYTES && a.starts_with(&[0xff, 0xd8, 0xff])),
         no_thumb: clean(p.no_thumb, 200),
+        own_thumb: p.own_thumb,
     }
 }
 
@@ -554,8 +565,14 @@ fn answer_image(file: &mut std::fs::File, ext: &str) -> (Reply, Vec<u8>) {
     let exif = photo::read_exif(&bytes).unwrap_or_default();
     let heic = matches!(ext, "heic" | "heif");
     let orientation = exif.orientation.filter(|o| !heic && (1..=8).contains(o));
+    // A small JPEG or PNG is its own thumbnail: one made from it would be much
+    // the same pixels again, re-encoded. The compositor turns it upright.
+    let own_thumb = thumb::Format::of(&bytes).is_some()
+        && len <= MAX_OWN_THUMB_BYTES
+        && size.is_some_and(|[w, h]| thumb::small_enough(w, h));
     let thumb = match thumb::Format::of(&bytes) {
         Some(_) if !whole => Err(format!("too big to read ({} MB)", len / (1024 * 1024))),
+        Some(_) if own_thumb => Err(String::new()),
         Some(_) => thumb::make(&bytes, orientation.unwrap_or(1)),
         None => Err(String::new()),
     };
@@ -566,6 +583,7 @@ fn answer_image(file: &mut std::fs::File, ext: &str) -> (Reply, Vec<u8>) {
         location: exif.location.filter(|(a, b)| a.is_finite() && b.is_finite()).map(|(a, b)| [a, b]),
         orientation,
         no_thumb: thumb.as_ref().err().filter(|e| !e.is_empty()).cloned(),
+        own_thumb,
     };
     let jpeg = thumb.ok().map(|t| t.jpeg).filter(|j| j.len() <= MAX_THUMB_BYTES);
     let reply = Reply {
@@ -1015,6 +1033,22 @@ mod tests {
         let px = |x: u32, y: u32| &thumb.data[((y * 256 + x) * 3) as usize..][..3];
         assert!(px(128, 370)[0] > 150 && px(128, 10)[2] > 150, "red at the bottom, blue at the top");
 
+        // A tile no bigger than a thumbnail is its own: none is made, and the
+        // reply says so across the wire. Nor is one made for a picture that would
+        // keep more than half its pixels (257 x 257 shrinks only to 256 x 256).
+        for (w, h) in [(240, 240), (257, 257)] {
+            let (tile_path, mut file) = temp_file("tile", &sample::png(w, h, &Spec::default()));
+            let (reply, tail) = answer(b"ipng", &mut file);
+            let mut wire = Vec::new();
+            write_reply(&mut wire, &reply, &tail).unwrap();
+            let (back, art, text) = read_reply(wire.as_slice()).unwrap();
+            let p = check(back, art, text).photo.unwrap();
+            assert_eq!((p.own_thumb, p.thumbnail, p.no_thumb), (true, None, None), "{w} x {h}");
+            std::fs::remove_file(tile_path).unwrap();
+        }
+        // A bigger one gets a thumbnail and isn't its own.
+        assert!(!p.own_thumb, "1200 x 800 gets a thumbnail");
+
         // A HEIC's EXIF orientation is libheif's business, not ours.
         let (heic_path, mut file) = temp_file("heic", &sample::jpeg(64, 64, &spec));
         let (reply, _) = answer(b"iheic", &mut file);
@@ -1048,6 +1082,7 @@ mod tests {
             location: Some([91.0, 0.0]),
             orientation: Some(9),
             no_thumb: None,
+            own_thumb: true,
         };
         let p = check_photo(lies.clone(), b"<html>".to_vec());
         assert_eq!(

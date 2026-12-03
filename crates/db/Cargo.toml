@@ -15,3 +15,7 @@ serde_json.workspace = true
 uuid.workspace = true
 lz4_flex.workspace = true
 xxhash-rust.workspace = true
+
+[dev-dependencies]
+# hooks: a progress handler, to land another connection's commits inside a write.
+rusqlite = { workspace = true, features = ["backup", "hooks"] }

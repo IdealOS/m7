@@ -39,7 +39,7 @@ use std::path::Path;
 
 use loro::{ExportMode, Frontiers, LoroDoc};
 use protocol::db::{Doc, Query, valid_type};
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde_json::{Map, Value};
 
 /// Updates logged per document before they're folded into its snapshot.
@@ -167,8 +167,9 @@ pub enum Error {
     Io(String),
     /// The caller may not do this (see [`access`]).
     Denied(String),
-    /// Another connection holds the write lock (an index being built after
-    /// opening, see [`Store::missing_indexes`]); the same write will work later.
+    /// Another connection held the write lock for the whole busy timeout: a
+    /// tool's or a snapshot's write, or an index being built after opening (see
+    /// [`Store::missing_indexes`]). The same write will work later.
     Busy,
 }
 
@@ -183,7 +184,9 @@ impl std::fmt::Display for Error {
             Error::Loro(e) => write!(f, "document state: {e}"),
             Error::Io(e) => write!(f, "file: {e}"),
             Error::Denied(why) => f.write_str(why),
-            Error::Busy => f.write_str("the database is busy (an index is being built); try again shortly"),
+            Error::Busy => {
+                f.write_str("the database is busy (another connection is writing); try again shortly")
+            }
         }
     }
 }
@@ -341,7 +344,7 @@ impl Store {
         doc.commit();
         let json = checked_json(&doc)?;
 
-        let tx = self.conn.transaction()?;
+        let tx = write_tx(&mut self.conn)?;
         let now = now_ms();
         let id = uuid::Uuid::now_v7().to_string();
         tx.execute(
@@ -382,7 +385,7 @@ impl Store {
         join: Option<i64>,
     ) -> Result<Doc> {
         let peer = self.peer;
-        let tx = self.conn.transaction()?;
+        let tx = write_tx(&mut self.conn)?;
         let Some((row, doc_type, created)) = live_row(&tx, id)? else {
             return Err(Error::NotFound(id.into()));
         };
@@ -422,7 +425,7 @@ impl Store {
             return invalid(format!("not a field path: {path:?}"));
         }
         let peer = self.peer;
-        let tx = self.conn.transaction()?;
+        let tx = write_tx(&mut self.conn)?;
         let Some((row, doc_type, _)) = live_row(&tx, id)? else {
             return Err(Error::NotFound(id.into()));
         };
@@ -457,7 +460,7 @@ impl Store {
     /// Delete document `id`. Its state and history stay; it leaves queries and
     /// search. Returns the change set, which [`Store::undo`] takes to bring it back.
     pub fn delete(&mut self, id: &str, origin: &str) -> Result<i64> {
-        let tx = self.conn.transaction()?;
+        let tx = write_tx(&mut self.conn)?;
         let Some((row, _, _)) = live_row(&tx, id)? else { return Err(Error::NotFound(id.into())) };
         let now = now_ms();
         let set = change_set(&tx, now, origin, None)?;
@@ -654,6 +657,15 @@ impl Store {
         doc.set_peer_id(self.peer)?;
         Ok(doc)
     }
+}
+
+/// Begin a transaction that writes, taking the write lock before it reads
+/// (`BEGIN IMMEDIATE`). A deferred transaction reads first and takes the lock at
+/// its first write; in WAL mode, if another connection committed in between,
+/// what it read is stale and SQLite fails the write as busy at once, without
+/// waiting out the busy timeout. Taken up front, the lock is waited for.
+pub(crate) fn write_tx(conn: &mut Connection) -> rusqlite::Result<Transaction<'_>> {
+    conn.transaction_with_behavior(TransactionBehavior::Immediate)
 }
 
 /// A live document's row number, type and creation time.

@@ -17,7 +17,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     Before, Error, Kind, Result, Store, change_set, delete_row, invalid, load, log_change, loro_json, now_ms,
-    restore_row,
+    restore_row, write_tx,
 };
 
 /// One change set's effect on one document.
@@ -136,7 +136,7 @@ impl Store {
     /// new change set's id.
     pub fn undo(&mut self, target: i64, origin: &str) -> Result<i64> {
         let peer = self.peer;
-        let tx = self.conn.transaction()?;
+        let tx = write_tx(&mut self.conn)?;
         let versions: Vec<Touched> = tx
             .prepare(
                 "SELECT d.doc, d.id, d.type, d.deleted, v.kind, v.before, v.after

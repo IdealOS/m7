@@ -74,6 +74,10 @@ pub enum Command {
         method: &'static str,
         id: String,
     },
+    /// Show a document in the app that opens its type, through session.
+    AppOpen {
+        doc: String,
+    },
     /// Write a blob to a file, or standard output.
     GetBlob {
         hash: String,
@@ -170,6 +174,10 @@ pub async fn run(bus: &Client, path: &Path, command: Command, out: &mut impl Wri
             }
         }
         Command::AppControl { method, id } => crate::apps::control(bus, method, &id).await,
+        Command::AppOpen { doc } => {
+            let app = crate::apps::open(bus, &doc).await?;
+            writeln!(out, "opened in {app}").map_err(w)
+        }
         Command::Screenshot { out: path, app } => {
             let f = std::fs::File::create(&path).map_err(|e| format!("{}: {e}", path.display()))?;
             let params = serde_json::to_value(protocol::scene::ScreenshotParams { app }).expect("serializes");

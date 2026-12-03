@@ -236,6 +236,9 @@ enum Pending {
     Splice { node: NodeId, group: u64 },
     /// Undoing one of a bound text field's change sets (Command-Z, or redo).
     Undo { node: NodeId, group: u64 },
+    /// The document behind a bound text field again, after db refused one of
+    /// its edits and the shown text stopped matching it.
+    Resync(NodeId),
     /// The installed apps, for the launcher menu.
     Launcher,
 }
@@ -250,6 +253,11 @@ struct Follow {
     /// The newest text that arrived while it couldn't be shown yet, and the
     /// change set it's as of.
     held: Option<(String, Option<i64>)>,
+    /// db refused one of the field's edits, so the shown text has something the
+    /// document doesn't, and offsets taken from it would land in the wrong
+    /// place. No edits are sent until the document has been read again (once
+    /// the edits in flight are answered) and its text shown.
+    stale: bool,
 }
 
 impl Follow {
@@ -415,6 +423,8 @@ const SLIDE: f32 = 48.0;
 const RISE: f32 = 16.0;
 /// How far in from a scroll view's right edge its scrollbar takes the pointer.
 const THUMB_ZONE: f32 = 12.0;
+/// How far an arrow key scrolls a list the keyboard moves.
+const SCROLL_STEP: f32 = 40.0;
 /// How soon a second press on a list's row must follow the first to be a
 /// double-click, which activates the row.
 const DOUBLE_CLICK: Duration = Duration::from_millis(400);
@@ -824,6 +834,13 @@ impl Desktop {
                     }
                 }
                 _ => {
+                    // A row the app asked to see, at the top.
+                    if let Some(row) = self.prop(id, "_scroll_row").and_then(Value::as_f64) {
+                        self.set(id, json!({"_scroll_row": null}));
+                        let h = num(&self.scene.node(id).expect("exists").props, "row_height", 28.0).max(1.0);
+                        let now = num(&self.scene.node(id).expect("exists").props, "_scroll", 0.0);
+                        self.scroll_by(id, row.max(0.0) as f32 * h - now);
+                    }
                     // Back within its rows, if it got shorter (a search narrowing
                     // a scrolled list): scroll_by clamps, then reports the rows.
                     self.scroll_by(id, 0.0);
@@ -1171,6 +1188,10 @@ impl Desktop {
                 }
                 NodeKind::Scroll | NodeKind::Vlist => {
                     self.coasting.retain(|(n, _)| *n != node);
+                    // A list the keyboard scrolls takes the keys once clicked.
+                    if self.scroll_keys(node) {
+                        self.set_focus(Some(node));
+                    }
                     let p = &self.scene.node(node).expect("exists").props;
                     if x >= rect.x + rect.w - THUMB_ZONE
                         && let Some(t) = crate::draw::scroll_thumb(rect, p)
@@ -2065,6 +2086,9 @@ impl Desktop {
     /// every row, and Enter activates the row the keyboard is on.
     fn list_key(&mut self, list: NodeId, key: Key, mods: Mods) {
         use selection::Nav;
+        if self.scroll_keys(list) {
+            return self.scroll_key(list, key);
+        }
         let Some((s, count, mode)) = self.list_selection(list) else { return };
         let nav = match key {
             // Left and Right scroll a table whose columns don't fit.
@@ -2101,6 +2125,25 @@ impl Desktop {
                 self.scroll_to_row(list, c);
             }
         }
+    }
+
+    /// A key for focused list `list`, which has no selection: arrows scroll a
+    /// little, Page Up and Down (and Space, Shift-Space) a view's height, Home
+    /// and End to either end.
+    fn scroll_key(&mut self, list: NodeId, key: Key) {
+        let Some(view) = self.scene.screen_rects().get(&list).map(|r| r.0) else { return };
+        let page = table::body(view, &self.scene.node(list).expect("has a rect").props).h.max(1.0);
+        let extent = self.scroll_extent(list);
+        let dy = match key {
+            Key::Up => -SCROLL_STEP,
+            Key::Down => SCROLL_STEP,
+            Key::PageUp => -page,
+            Key::PageDown | Key::Char(' ') => page,
+            Key::Home => -extent,
+            Key::End => extent,
+            _ => return,
+        };
+        self.scroll_by(list, dy);
     }
 
     /// Scroll list `list` just enough to show row `row` whole.
@@ -2169,8 +2212,10 @@ impl Desktop {
                 | NodeKind::Menu
                 | NodeKind::TextField
                 | NodeKind::TextArea
-                | NodeKind::Terminal
-                | NodeKind::Surface => return Some((id, kind, rect)),
+                | NodeKind::Terminal => return Some((id, kind, rect)),
+                // A surface that takes no input lets it through to what's under
+                // it: a PDF page, so the list of pages scrolls.
+                NodeKind::Surface if !self.inert(id) => return Some((id, kind, rect)),
                 NodeKind::Split => {
                     let p = &self.scene.node(id).expect("exists").props;
                     let at = num(p, "_divider", -1.0);
@@ -2301,6 +2346,8 @@ impl Desktop {
             .filter(|&id| {
                 self.apps.owns(id)
                     && (self.selectable(id).is_some()
+                        || self.scroll_keys(id)
+                        || (self.kind(id) == Some(NodeKind::Surface) && !self.inert(id))
                         || matches!(
                             self.kind(id),
                             Some(
@@ -2313,11 +2360,23 @@ impl Desktop {
                                     | NodeKind::TextField
                                     | NodeKind::TextArea
                                     | NodeKind::Terminal
-                                    | NodeKind::Surface
                             )
                         ))
             })
             .collect()
+    }
+
+    /// Whether `id` is a surface that takes no input (`input: false`).
+    fn inert(&self, id: NodeId) -> bool {
+        self.kind(id) == Some(NodeKind::Surface) && self.prop(id, "input") == Some(&Value::Bool(false))
+    }
+
+    /// Whether `id` is a list without a selection that the keyboard scrolls
+    /// (`scroll_keys: true`), as a document's pages are.
+    fn scroll_keys(&self, id: NodeId) -> bool {
+        self.kind(id) == Some(NodeKind::Vlist)
+            && self.selectable(id).is_none()
+            && self.prop(id, "scroll_keys") == Some(&Value::Bool(true))
     }
 
     /// The topmost visible window.
@@ -2373,6 +2432,10 @@ impl Desktop {
             if let Some(Value::Object(bind)) = self.prop(node, "bind").cloned()
                 && let (Some(doc), Some(path)) =
                     (bind.get("doc").and_then(Value::as_str), bind.get("path").and_then(Value::as_str))
+                // Out of step with the document, offsets taken from this text
+                // would be wrong: the edit isn't sent, and the document's text,
+                // when it comes, replaces it.
+                && !self.follows.get(&node).is_some_and(|f| f.stale)
             {
                 let mut params =
                     json!({"id": doc, "path": path, "at": s.at, "delete": s.delete, "insert": s.insert});
@@ -2404,7 +2467,8 @@ impl Desktop {
     /// Focus moves only within the frontmost window, so an app behind can't take
     /// the keyboard.
     fn do_asked(&mut self, node: NodeId, asked: Asked) {
-        if !matches!(self.kind(node), Some(NodeKind::TextField | NodeKind::TextArea)) {
+        let keyed_list = asked == Asked::Focus && (self.scroll_keys(node) || self.selectable(node).is_some());
+        if !matches!(self.kind(node), Some(NodeKind::TextField | NodeKind::TextArea)) && !keyed_list {
             return;
         }
         match asked {
@@ -4220,6 +4284,28 @@ impl Desktop {
         }
     }
 
+    /// Read bound field `node`'s document again, to show what it really holds.
+    fn resync(&mut self, node: NodeId) {
+        let Some(doc) = self.prop(node, "bind").and_then(|b| b.get("doc")).and_then(Value::as_str) else {
+            return;
+        };
+        let mut params = json!({"id": doc});
+        self.act_for(node, &mut params);
+        self.request(Some(Pending::Resync(node)), "db", "get", params);
+    }
+
+    /// The text at bound field `node`'s path in `doc`, a document as `db get`
+    /// answers it.
+    fn bound_text_in(&self, node: NodeId, doc: &Value) -> String {
+        let path =
+            self.prop(node, "bind").and_then(|b| b.get("path")).and_then(Value::as_str).unwrap_or_default();
+        let mut at = doc.get("data");
+        for key in path.split('.') {
+            at = at.and_then(|v| v.get(key));
+        }
+        at.and_then(Value::as_str).unwrap_or_default().to_owned()
+    }
+
     /// If an app owns `node`, ask `db` to treat the request as that app's: the
     /// compositor reads and writes documents for an app only as the app may.
     fn act_for(&self, node: NodeId, params: &mut Value) {
@@ -4622,17 +4708,7 @@ impl Desktop {
                 if self.scene.node(node).is_none() {
                     return;
                 }
-                let path = self
-                    .prop(node, "bind")
-                    .and_then(|b| b.get("path"))
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned();
-                let mut at = doc.get("data");
-                for key in path.split('.') {
-                    at = at.and_then(|v| v.get(key));
-                }
-                let text = at.and_then(Value::as_str).unwrap_or_default().to_owned();
+                let text = self.bound_text_in(node, &doc);
                 self.set(node, json!({"_value": text.clone()}));
                 if let Some(e) = self.edits.get_mut(&node) {
                     e.set_text(&text);
@@ -4683,12 +4759,48 @@ impl Desktop {
                         }
                     }
                 }
-                let Some(f) = self.follows.get_mut(&node) else { return };
+                let failed = result.is_err();
+                let Some(f) = self.follows.get_mut(&node) else {
+                    if failed {
+                        self.resync(node);
+                    }
+                    return;
+                };
                 f.in_flight = f.in_flight.saturating_sub(1);
+                // A refused edit leaves the field showing text the document
+                // doesn't have. Read the document again once the edits sent
+                // after it (made on that text) are answered too.
+                f.stale |= failed;
+                if f.stale {
+                    if f.in_flight == 0 {
+                        self.resync(node);
+                    }
+                    return;
+                }
                 if f.held.as_ref().is_some_and(|(_, as_of)| f.current(*as_of))
                     && let Some((text, _)) = f.held.take()
                 {
                     self.take_bound_text(node, &text);
+                }
+            }
+            (Pending::Resync(node), result) => {
+                if let Some(f) = self.follows.get_mut(&node) {
+                    // What was held is older than the field's own edits: what
+                    // get says now is newer.
+                    f.stale = false;
+                    f.held = None;
+                }
+                match result {
+                    // Shown like any other writer's change: the caret stays on
+                    // its character, and the app hears the field's real text.
+                    Ok(doc) => {
+                        let text = self.bound_text_in(node, &doc);
+                        self.take_bound_text(node, &text);
+                    }
+                    // Left as it is; the next edit that fails tries again.
+                    Err(e) => {
+                        log::warn!("couldn't read a bound field's document again: {}: {}", e.code, e.message)
+                    }
                 }
             }
             (Pending::Launcher, Ok(found)) => {
@@ -5319,6 +5431,92 @@ mod tests {
         d.input(Input::MotionTo { x: at.0, y: at.1 });
         let out = d.input(Input::Scroll { dx: 0.0, dy: 210.0 }).1;
         assert_eq!(events(&out), [(2, "range".into(), json!([10, 15]))]);
+    }
+
+    #[test]
+    fn a_list_of_pages_scrolls_to_a_row_asked_for_by_keys_and_over_its_pages() {
+        // A document's pages: a list the keyboard scrolls, with no selection,
+        // whose rows show surfaces that take no input of their own.
+        let mut d = desk();
+        let ops = json!([
+            {"op": "create", "id": 3, "type": "vstack", "props": {}},
+            {"op": "create", "id": 2, "type": "vlist",
+             "props": {"count": 10, "row_height": 200, "h": 300, "scroll_keys": true}},
+            {"op": "create", "id": 4, "type": "hstack", "props": {"index": 0}},
+            {"op": "create", "id": 5, "type": "surface",
+             "props": {"service": "web", "id": "doc/1", "w": 150, "h": 190, "input": false}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 4, "index": 0},
+            {"op": "insert", "parent": 4, "child": 5, "index": 0}
+        ]);
+        let out = d.call(request(7, "open_window", json!({"title": "Reader"}), true));
+        let window = match &out[..] {
+            [Out::Part { data, .. }] => data["window"].as_u64().unwrap(),
+            other => panic!("{other:?}"),
+        };
+        d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
+        let (list, page) = (global(&d, window, 2), global(&d, window, 5));
+        let scrolled = |d: &Desktop| prop(d, list, "_scroll").as_f64().unwrap_or(0.0);
+        let inputs = |out: &[Out]| {
+            out.iter()
+                .filter(|o| matches!(o, Out::Request { to, method, .. } if to == "web" && method == "input"))
+                .count()
+        };
+        let commit = |d: &mut Desktop, id: u64, props: Value| {
+            let ops = json!([{"op": "set", "id": 2, "props": props}]);
+            d.call(request(id, "commit", json!({"window": window, "ops": ops}), false))
+        };
+
+        // Asked for row 3: it's at the top, and the app hears which rows show.
+        let out = commit(&mut d, 9, json!({"scroll_to_row": 3}));
+        d.relayout();
+        assert_eq!(scrolled(&d), 600.0);
+        assert_eq!(events(&out), [(2, "range".into(), json!([3, 4]))]);
+        assert_eq!(prop(&d, list, "scroll_to_row"), Value::Null, "not kept as a prop");
+        // Asked again for the same row, after scrolling away: it goes back.
+        commit(&mut d, 10, json!({"scroll_to_row": 0}));
+        d.relayout();
+        assert_eq!(scrolled(&d), 0.0);
+        commit(&mut d, 11, json!({"scroll_to_row": 3}));
+        d.relayout();
+        assert_eq!(scrolled(&d), 600.0);
+        // Past the end, as far as it goes: 10 rows of 200 in a view of 300.
+        commit(&mut d, 12, json!({"scroll_to_row": 50}));
+        d.relayout();
+        assert_eq!(scrolled(&d), 1700.0);
+        commit(&mut d, 13, json!({"scroll_to_row": 0}));
+        d.relayout();
+
+        // The wheel over a page scrolls the list; the page hears nothing.
+        let (r, _) = d.scene.screen_rects()[&page];
+        d.input(Input::MotionTo { x: r.x + 20.0, y: r.y + 20.0 });
+        let out = d.input(Input::Scroll { dx: 0.0, dy: 50.0 }).1;
+        assert_eq!(scrolled(&d), 50.0);
+        assert_eq!(inputs(&out), 0);
+        // A click on a page gives the list the keys, not the page.
+        let mut out = d.input(Input::Button { pressed: true }).1;
+        out.extend(d.input(Input::Button { pressed: false }).1);
+        assert_eq!(inputs(&out), 0, "{out:?}");
+        assert_eq!(d.focus, Some(list));
+        let key = |d: &mut Desktop, key: Key| {
+            d.input(Input::Key { key, mods: Mods::default() });
+            prop(d, list, "_scroll").as_f64().unwrap_or(0.0)
+        };
+        assert_eq!(key(&mut d, Key::PageDown), 350.0, "a view's height");
+        assert_eq!(key(&mut d, Key::Down), 390.0);
+        assert_eq!(key(&mut d, Key::PageUp), 90.0);
+        assert_eq!(key(&mut d, Key::End), 1700.0);
+        assert_eq!(key(&mut d, Key::Char(' ')), 1700.0, "no further");
+        assert_eq!(key(&mut d, Key::Home), 0.0);
+        assert_eq!(key(&mut d, Key::Up), 0.0);
+        // Tab reaches the list, never the page.
+        let order = d.focusable(d.top_window().unwrap());
+        assert!(order.contains(&list) && !order.contains(&page), "{order:?}");
+        // The app can give it the keys too.
+        d.set_focus(None);
+        commit(&mut d, 14, json!({"focus": true}));
+        assert_eq!(d.focus, Some(list));
     }
 
     #[test]
@@ -6248,6 +6446,77 @@ mod tests {
             out.iter().any(|o| matches!(o, Out::Request { params, .. } if params["insert"] == "\n")),
             "a newline"
         );
+    }
+
+    /// A refused splice doesn't leave the field out of step with its document.
+    /// Once the edits sent after it are answered (refused too: their offsets
+    /// came from text db never got), the field reads the document again and
+    /// shows it, so the next keystroke's splice lands where db expects.
+    #[test]
+    fn a_refused_splice_brings_the_field_back_to_its_document() {
+        let mut d = desk();
+        let requests = |out: &[Out], m: &str| -> Vec<(u64, Value)> {
+            out.iter()
+                .filter_map(|o| match o {
+                    Out::Request { token, method, params, .. } if method == m => {
+                        Some((*token, params.clone()))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        let busy = || Err(BusError { code: "busy".into(), message: "database is locked".into() });
+        let out = d.call(request(7, "open_window", json!({"title": "Notes"}), true));
+        let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+        let window = data["window"].as_u64().unwrap();
+        let ops = json!([
+            {"op": "create", "id": 2, "type": "text_area", "props": {"bind": {"doc": "d1", "path": "body"}, "w": 300, "h": 120}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0}
+        ]);
+        let out = d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
+        let get = requests(&out, "get")[0].0;
+        let doc = |text: &str| json!({"id": "d1", "type": "Note", "created": 1, "updated": 2, "data": {"body": text}});
+        d.call(Call::Reply { token: get, result: Ok(doc("hello")) });
+        let area = global(&d, window, 2);
+        d.call(Call::Doc {
+            node: area,
+            event: json!({"kind": "initial", "as_of": 4, "docs": [doc("hello")]}),
+        });
+        let at = center(&mut d, area);
+        click(&mut d, at);
+        key(&mut d, Key::End);
+
+        // "!" is refused (busy), and "?", sent before that answer, after it.
+        let bang = requests(&typed(&mut d, "!"), "splice")[0].0;
+        let what = requests(&typed(&mut d, "?"), "splice")[0].clone();
+        assert_eq!(what.1["at"], 6);
+        let out = d.call(Call::Reply { token: bang, result: busy() });
+        assert!(requests(&out, "get").is_empty(), "not read again while \"?\" is in flight");
+        // Typing meanwhile sends nothing: its offsets would be wrong too.
+        assert!(requests(&typed(&mut d, "x"), "splice").is_empty());
+        let past_end =
+            BusError { code: "bad_request".into(), message: "characters 6..6 are past the end".into() };
+        let out = d.call(Call::Reply { token: what.0, result: Err(past_end) });
+        let reread = requests(&out, "get");
+        assert_eq!(reread.len(), 1, "read again once nothing is in flight: {out:?}");
+        assert_eq!(reread[0].1, json!({"id": "d1", "as": "org.example.test"}));
+
+        // db's text shows, the caret where the lost text was, and the app hears.
+        let out = d.call(Call::Reply { token: reread[0].0, result: Ok(doc("hello")) });
+        assert_eq!(prop(&d, area, "_value"), "hello");
+        assert_eq!(d.edits[&area].caret(), 5);
+        assert!(
+            out.iter().any(|o| matches!(o, Out::Part { data, .. } if data["event"] == "change" && data["value"] == "hello")),
+            "the app hears the field's real text: {out:?}"
+        );
+
+        // The next keystroke's splice fits the document.
+        let next = requests(&typed(&mut d, "!"), "splice");
+        assert_eq!(next.len(), 1);
+        assert_eq!((next[0].1["at"].clone(), next[0].1["delete"].clone()), (json!(5), json!(0)));
+        d.call(Call::Reply { token: next[0].0, result: Ok(json!({"change_set": 5})) });
+        d.call(Call::Doc { node: area, event: json!({"kind": "diff", "as_of": 5, "added": [], "changed": [doc("hello!")], "removed": []}) });
+        assert_eq!(prop(&d, area, "_value"), "hello!", "and it follows the document as before");
     }
 
     /// A bound field follows its document: another writer's change shows, with

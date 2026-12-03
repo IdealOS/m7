@@ -58,7 +58,7 @@ const HANDLERS: Record<string, string> = {
 };
 
 /** SDK prop names the compositor spells differently. */
-const RENAMED: Record<string, string> = { contextMenu: "context_menu", dragOut: "drag_out" };
+const RENAMED: Record<string, string> = { contextMenu: "context_menu", dragOut: "drag_out", scrollKeys: "scroll_keys" };
 
 /** Events the compositor sends only to apps that ask (`listen`). */
 const LISTENED = new Set(["click", "select"]);
@@ -523,6 +523,12 @@ export interface SurfaceProps extends Common {
   service: string;
   /** The app's session there (a page's id, from `web.open`). */
   id: string;
+  /**
+   * `false` for pixels to look at only, such as a PDF page: the pointer, the
+   * wheel and the keys go to what's under it (the list of pages, which then
+   * scrolls) instead of to the service, and Tab passes it by.
+   */
+  input?: boolean;
 }
 
 /**
@@ -536,7 +542,19 @@ export function surface(props: SurfaceProps): UiNode {
 
 export interface VirtualListProps extends Common {
   count: Prop<number>;
-  rowHeight: number;
+  /** Every row's height. Changing it keeps the list scrolled by the same
+   * pixels; scroll to a row with `control` to stay on it. */
+  rowHeight: Prop<number>;
+  /** The rows on screen changed: the first and last, partly shown or not. */
+  onVisibleRows?: (first: number, last: number) => void;
+  /**
+   * For a list without a selection, such as a document's pages: clicking it
+   * gives it the keyboard, and the arrows, Page Up and Down, Space, Home and End
+   * scroll it.
+   */
+  scrollKeys?: boolean;
+  /** Scrolls the list and focuses it from code (see `listControl`). */
+  control?: ListControl;
   /**
    * Lets the user select rows: one, or several (Shift-click for a range,
    * Command-click to add or take away one, Shift-arrows, Command-A). The
@@ -672,9 +690,52 @@ function dropped(value: unknown, onDrop: (row: number, source: number) => void) 
  * which rows are visible as the user scrolls, and `render(index)` makes each one
  * as it appears; rows that scroll away are destroyed.
  */
+/**
+ * Scrolls, and focuses, the virtual list it's given to as `control`:
+ * `const pages = listControl(); virtualList({ control: pages, ... }); ... pages.scrollTo(4)`.
+ * Each call is sent, even when it repeats the last one. Calls made before the
+ * list exists are kept (the last scroll, and focus) and sent once it does.
+ */
+export interface ListControl {
+  /** Scroll so that row `row` is at the top, or as near as the list's length
+   * allows. It's done once the list is laid out, so a list just made, or given a
+   * new row height, scrolls to it too. */
+  scrollTo(row: number): void;
+  /** Take the keyboard focus (a list with a selection or `scrollKeys`, in the
+   * frontmost window). */
+  focus(): void;
+}
+
+class ListCtl implements ListControl {
+  private target: { w: Win; id: number } | null = null;
+  // Asked for before the list existed (an effect above it in the same view,
+  // say): the latest scroll and focus, sent when it's attached.
+  private early: Record<string, unknown> = {};
+  scrollTo(row: number) {
+    if (Number.isInteger(row) && row >= 0) this.send({ scroll_to_row: row });
+  }
+  focus() {
+    this.send({ focus: true });
+  }
+  [ATTACH](w: Win, id: number) {
+    this.target = { w, id };
+    const early = this.early;
+    this.early = {};
+    if (Object.keys(early).length > 0) this.send(early);
+  }
+  private send(props: Record<string, unknown>) {
+    if (this.target) this.target.w.send({ op: "set", id: this.target.id, props });
+    else Object.assign(this.early, props);
+  }
+}
+
+export function listControl(): ListControl {
+  return new ListCtl();
+}
+
 export function virtualList(props: VirtualListProps, render: (index: number) => UiNode): UiNode {
   const w = win();
-  const { rowHeight, overscan = 3, onReorder, reorderable = true, selected, onSelectionChange, onActivate, onDrop, dropRows, ...rest } = props;
+  const { rowHeight, overscan = 3, onReorder, reorderable = true, selected, onSelectionChange, onActivate, onDrop, dropRows, onVisibleRows, control, ...rest } = props;
   const { columns, onColumnsChange, onSort, ...others } = rest as Partial<TableProps>;
   type Row = { node: UiNode; dispose: () => void };
   const rows = new Map<number, Row>();
@@ -714,6 +775,7 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
       : {}),
     onRange: (value: unknown) => {
       const [first, last] = value as [number, number];
+      onVisibleRows?.(first, last);
       const count = untrack(() => (typeof props.count === "function" ? props.count() : props.count));
       const from = Math.max(0, first - overscan);
       const to = Math.min(count - 1, last + overscan);
@@ -751,6 +813,7 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
       w.send({ op: "set", id: list.id, props: { selected: ranges } });
     });
   }
+  if (control instanceof ListCtl) control[ATTACH](w, list.id);
   // Rows are roots of their own, so they go with the list: their effects would
   // otherwise go on updating nodes destroyed along with it.
   onCleanup(() => {

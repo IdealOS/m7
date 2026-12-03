@@ -22,6 +22,8 @@ use serde_json::{Value, json};
 struct Setup {
     dir: PathBuf,
     bus: TestBus,
+    /// The stand-in permd's connection, to publish grants from.
+    perm: Client,
 }
 
 impl Drop for Setup {
@@ -45,6 +47,7 @@ impl Setup {
         let perm = bus.system().await;
         perm.claim(protocol::perm::SERVICE).await.unwrap();
         let mut requests = perm.take_requests().unwrap();
+        let publisher = perm.clone();
         tokio::spawn(async move {
             while let Some(Incoming::Request { id, .. }) = requests.next().await {
                 let table = serde_json::to_value(protocol::perm::GrantsResult::default()).unwrap();
@@ -59,7 +62,24 @@ impl Setup {
         let pdf_bus = bus.system().await;
         pdf_bus.claim(SERVICE).await.unwrap();
         tokio::spawn(pdfd::serve(pdf_bus, config));
-        Setup { dir, bus }
+        Setup { dir, bus, perm: publisher }
+    }
+
+    /// Publish a grant table giving app `app` these rules, as permd would.
+    async fn grant(&self, app: &str, rules: Value) {
+        let grants: Vec<Value> = rules
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .map(|(i, r)| {
+                let mut g = json!({"id": i + 1, "app": app, "granted": 0, "by": "session"});
+                g.as_object_mut().unwrap().extend(r.as_object().unwrap().clone());
+                g
+            })
+            .collect();
+        let table = json!({"version": 1, "grants": grants});
+        self.perm.publish(protocol::perm::GRANTS_TOPIC, table).await.unwrap();
     }
 
     /// A Document whose bytes are `bytes`, made by a system tool: its id.
@@ -262,6 +282,43 @@ async fn an_app_opens_only_what_it_may_read_and_shows_only_its_own() {
         tool.request(protocol::db::SERVICE, "create", json!({"type": "Note", "data": {}})).await.unwrap();
     let e = tool.request_stream(SERVICE, "open", json!({"doc": not_a_doc["id"]})).await.unwrap();
     assert_eq!(refused(e).await.code(), BAD_REQUEST, "a Note isn't a Document");
+}
+
+/// What session's `open` grants: read access to one document. The app may open
+/// that one, and not another, even one with the same bytes.
+#[tokio::test]
+async fn a_grant_of_one_document_opens_that_one_alone() {
+    let s = Setup::start("one", real_worker()).await;
+    let bytes = pdf::sample::pdf(&pdf::sample::Spec::default());
+    let (granted, other) = (s.document(&bytes).await, s.document(&bytes).await);
+    s.grant(
+        "org.example.reader",
+        json!([{"type": "Document", "access": ["read"], "filter": {"$id": granted}}]),
+    )
+    .await;
+    let app = s.bus.app("org.example.reader").await;
+    // dbd takes the table from the topic, so try until it has.
+    let mut tries = 0;
+    let (open, id) = loop {
+        let mut open = app.request_stream(SERVICE, "open", json!({"doc": granted})).await.unwrap();
+        match wait("answer", open.next()).await {
+            Some(Ok(part)) => {
+                let DocEvent::Opened { id, .. } = serde_json::from_value(part).unwrap() else { panic!() };
+                break (open, id);
+            }
+            Some(Err(e)) if e.code() == PERMISSION_DENIED && tries < 50 => {
+                tries += 1;
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            other => panic!("not opened: {other:?}"),
+        }
+    };
+    let mut page = Page::attach(&app, &format!("{id}/1"), 200, 260).await.unwrap();
+    let (w, h, _, _) = page.frame().await;
+    assert_eq!((w, h), (200, 260), "drawn for the app");
+    let e = app.request_stream(SERVICE, "open", json!({"doc": other})).await.unwrap();
+    assert_eq!(refused(e).await.code(), PERMISSION_DENIED, "the other document");
+    drop(open);
 }
 
 async fn refused(mut s: Stream) -> CallError {
