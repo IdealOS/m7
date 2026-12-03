@@ -12,7 +12,7 @@ use compositor::scene::{Rgba, Scene};
 use crate::{Options, Timings, animate};
 
 pub fn run(o: &Options) -> Result<Vec<String>, String> {
-    let mut display = Display::open(o.card.as_deref(), o.buffers)?;
+    let mut display = Display::open_mode(o.card.as_deref(), o.buffers, o.mode)?;
     if o.planes {
         return planes(&display);
     }

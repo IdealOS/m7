@@ -471,11 +471,11 @@ Moved out of M8, to come after the Phase 2 apps or when beta testers need them.
 
 ### Screen sharing
 
-Share the screen, or one window, with another computer, using the Pi 4's hardware H.264 encoder and ISP so the desktop keeps its frame rate. Spike I ([spikes.md](spikes.md#spike-i-screen-sharing-with-the-pis-video-hardware)) proves the pipeline: scanout dma-buf, then ISP, then encoder, then TCP. On a Pi 4 at 3440x1440 it works zero-copy and costs the desktop nothing at 15 fps, but 3.3 ms a frame at 30 (39 fps drops to 34).
+Share the screen, or one window, with another computer, using the Pi 4's hardware H.264 encoder and ISP so the desktop keeps its frame rate. Spike I ([spikes.md](spikes.md#spike-i-screen-sharing-with-the-pis-video-hardware)) proves the pipeline: scanout dma-buf, then ISP, then encoder, then TCP. On a Pi 4 it works zero-copy. At 1920x1080 the encoder reads the screen itself, and 30 fps costs the desktop 0.8 ms a frame. At 3440x1440 the ISP has to scale it first: 15 fps costs nothing, but 30 costs 3.3 ms a frame (39 fps drops to 34).
 
 - [x] Run Spike I on a Pi 4 at 3440x1440, and record the numbers in spikes.md.
-- [ ] Run it at 1920x1080, where the encoder reads the scanout buffers without the ISP (and the 16-row padding matters).
-- [ ] Move the pipeline into the compositor's KMS backend as a `share` module. It is fed from the frame loop after each flip and gated by `Pipeline::holds` before drawing into a buffer, and it skips frames with no damage. Its V4L2 fds go in the event loop, so packets leave when the hardware finishes, not a frame later. It keeps the spike's `AB24` input and SPS rewrite, without which colours are wrong. On large screens it shares at 15 fps by default.
+- [x] Run it at 1920x1080, where the encoder reads the scanout buffers without the ISP: 30 fps passes every bar (0.8 ms a frame, 27 ms to a packet).
+- [ ] Move the pipeline into the compositor's KMS backend as a `share` module. It is fed from the frame loop after each flip and gated by `Pipeline::holds` before drawing into a buffer, and it skips frames with no damage. Its V4L2 fds go in the event loop, so packets leave when the hardware finishes, not a frame later. It keeps the spike's `AB24` input and SPS rewrite, without which colours are wrong. It shares at 30 fps on screens that fit the encoder and 15 fps on larger ones by default.
 - [ ] Draw the pointer: send the cursor position and image to the viewer beside the video, or composite it into the ISP's output.
 - [ ] Start and stop it over the bus (`share.start {target: screen | window, viewer}`), with a permission prompt from permd and a "sharing" indicator in the top bar that can't be hidden.
 - [ ] Share one window: crop the scanout buffer to the window's rectangle (ISP crop, `VIDIOC_S_SELECTION`), following it as it moves.

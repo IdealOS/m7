@@ -19,7 +19,7 @@
 //! `--planes` lists the card's planes and their properties instead of drawing.
 //!
 //! `kms-probe [--frames N] [--windows N] [--hold SECS] [--buffers 2|3] [--direct] [--damage]
-//! [--render-height ROWS [--filter default|nearest]] [--planes] [--card /dev/dri/cardN]`
+//! [--render-height ROWS [--filter default|nearest]] [--planes] [--card /dev/dri/cardN] [--mode WxH]`
 //! prints a Markdown report. It needs DRM master: run it from a text console with no
 //! display server, as root or a member of the `video` group.
 
@@ -35,6 +35,8 @@ pub struct Options {
     pub buffers: usize,
     /// `None` picks the first card with a connected display.
     pub card: Option<String>,
+    /// The display mode to use (`WxH`); `None` takes the monitor's preferred one.
+    pub mode: Option<(u32, u32)>,
     /// Render straight into the scanout buffers (Spike B) instead of copying.
     pub direct: bool,
     /// Redraw only what changed each frame (region damage), not the whole screen.
@@ -48,7 +50,7 @@ pub struct Options {
 }
 
 const USAGE: &str = "kms-probe [--frames N] [--windows N] [--hold SECS] [--buffers 2|3] [--direct] [--damage] \
-                     [--render-height ROWS [--filter default|nearest]] [--planes] [--card PATH]";
+                     [--render-height ROWS [--filter default|nearest]] [--planes] [--card PATH] [--mode WxH]";
 
 impl Options {
     fn from_args() -> Result<Options, String> {
@@ -62,6 +64,7 @@ impl Options {
             hold: Duration::ZERO,
             buffers: 3,
             card: None,
+            mode: None,
             direct: false,
             damage: false,
             render_height: None,
@@ -77,6 +80,14 @@ impl Options {
                     o.hold = Duration::from_secs(value()?.parse().map_err(|e| format!("--hold: {e}"))?)
                 }
                 "--card" => o.card = Some(value()?),
+                "--mode" => {
+                    let v = value()?;
+                    let size = v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+                    o.mode = Some(
+                        size.filter(|&(w, h): &(u32, u32)| w > 0 && h > 0)
+                            .ok_or_else(|| format!("--mode is WxH, not {v}"))?,
+                    );
+                }
                 "--direct" => o.direct = true,
                 "--damage" => o.damage = true,
                 "--buffers" => {
@@ -248,6 +259,16 @@ mod tests {
             Some("Default")
         );
         assert!(parse(&["--planes"]).unwrap().planes);
+    }
+
+    #[test]
+    fn parses_a_mode() {
+        assert_eq!(parse(&[]).unwrap().mode, None);
+        assert_eq!(parse(&["--mode", "1920x1080"]).unwrap().mode, Some((1920, 1080)));
+        for bad in ["1080p", "1920", "0x1080", "1920x", "x1080"] {
+            assert!(parse(&["--mode", bad]).is_err(), "{bad}");
+        }
+        assert!(parse(&["--mode"]).is_err());
     }
 
     #[test]
