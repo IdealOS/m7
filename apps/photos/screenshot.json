@@ -1,0 +1,375 @@
+{
+  "docs": [
+    {
+      "type": "Image",
+      "data": {
+        "blob": {
+          "$blob": {
+            "file": "screenshot/photo-01.png"
+          }
+        },
+        "thumb": {
+          "$blob": {
+            "file": "screenshot/photo-01.png"
+          }
+        },
+        "type": "image/png",
+        "width": 320,
+        "height": 240,
+        "taken": 1796050800000,
+        "caption": "Harbour at dusk",
+        "source": {
+          "from": "smb://Mac/Pictures",
+          "path": "2026/photo-01.png",
+          "hash": "01",
+          "imported": 1796050800000
+        },
+        "camera": "Fujifilm X100V",
+        "location": {
+          "lat": 38.6916,
+          "lon": -9.216
+        },
+        "favorite": true
+      }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "blob": {
+          "$blob": {
+            "file": "screenshot/photo-02.png"
+          }
+        },
+        "thumb": {
+          "$blob": {
+            "file": "screenshot/photo-02.png"
+          }
+        },
+        "type": "image/png",
+        "width": 240,
+        "height": 320,
+        "taken": 1795874400000,
+        "caption": "Lighthouse path",
+        "source": {
+          "from": "smb://Mac/Pictures",
+          "path": "2026/photo-02.png",
+          "hash": "02",
+          "imported": 1796050800000
+        }
+      }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "blob": {
+          "$blob": {
+            "file": "screenshot/photo-03.png"
+          }
+        },
+        "thumb": {
+          "$blob": {
+            "file": "screenshot/photo-03.png"
+          }
+        },
+        "type": "image/png",
+        "width": 320,
+        "height": 213,
+        "taken": 1795784400000,
+        "caption": "Morning fog",
+        "source": {
+          "from": "smb://Mac/Pictures",
+          "path": "2026/photo-03.png",
+          "hash": "03",
+          "imported": 1796050800000
+        }
+      }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "blob": {
+          "$blob": {
+            "file": "screenshot/photo-04.png"
+          }
+        },
+        "thumb": {
+          "$blob": {
+            "file": "screenshot/photo-04.png"
+          }
+        },
+        "type": "image/png",
+        "width": 300,
+        "height": 300,
+        "taken": 1795521600000,
+        "caption": "The long beach",
+        "source": {
+          "from": "smb://Mac/Pictures",
+          "path": "2026/photo-04.png",
+          "hash": "04",
+          "imported": 1796050800000
+        }
+      }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "blob": {
+          "$blob": {
+            "file": "screenshot/photo-05.png"
+          }
+        },
+        "thumb": {
+          "$blob": {
+            "file": "screenshot/photo-05.png"
+          }
+        },
+        "type": "image/png",
+        "width": 320,
+        "height": 240,
+        "taken": 1795258800000,
+        "caption": "Ridge walk",
+        "source": {
+          "from": "smb://Mac/Pictures",
+          "path": "2026/photo-05.png",
+          "hash": "05",
+          "imported": 1796050800000
+        }
+      }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "blob": {
+          "$blob": {
+            "file": "screenshot/photo-06.png"
+          }
+        },
+        "thumb": {
+          "$blob": {
+            "file": "screenshot/photo-06.png"
+          }
+        },
+        "type": "image/png",
+        "width": 240,
+        "height": 320,
+        "taken": 1794736800000,
+        "caption": "Orchard",
+        "source": {
+          "from": "smb://Mac/Pictures",
+          "path": "2026/photo-06.png",
+          "hash": "06",
+          "imported": 1796050800000
+        }
+      }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "blob": {
+          "$blob": {
+            "file": "screenshot/photo-07.png"
+          }
+        },
+        "thumb": {
+          "$blob": {
+            "file": "screenshot/photo-07.png"
+          }
+        },
+        "type": "image/png",
+        "width": 320,
+        "height": 213,
+        "taken": 1794214800000,
+        "caption": "Allotment",
+        "source": {
+          "from": "smb://Mac/Pictures",
+          "path": "2026/photo-07.png",
+          "hash": "07",
+          "imported": 1796050800000
+        }
+      }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "blob": {
+          "$blob": {
+            "file": "screenshot/photo-08.png"
+          }
+        },
+        "thumb": {
+          "$blob": {
+            "file": "screenshot/photo-08.png"
+          }
+        },
+        "type": "image/png",
+        "width": 300,
+        "height": 300,
+        "taken": 1793174400000,
+        "caption": "First frost",
+        "source": {
+          "from": "smb://Mac/Pictures",
+          "path": "2026/photo-08.png",
+          "hash": "08",
+          "imported": 1796050800000
+        }
+      }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "blob": {
+          "$blob": {
+            "file": "screenshot/photo-09.png"
+          }
+        },
+        "thumb": {
+          "$blob": {
+            "file": "screenshot/photo-09.png"
+          }
+        },
+        "type": "image/png",
+        "width": 320,
+        "height": 240,
+        "taken": 1792911600000,
+        "caption": "Market day",
+        "source": {
+          "from": "smb://Mac/Pictures",
+          "path": "2026/photo-09.png",
+          "hash": "09",
+          "imported": 1796050800000
+        }
+      }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "blob": {
+          "$blob": {
+            "file": "screenshot/photo-10.png"
+          }
+        },
+        "thumb": {
+          "$blob": {
+            "file": "screenshot/photo-10.png"
+          }
+        },
+        "type": "image/png",
+        "width": 240,
+        "height": 320,
+        "taken": 1792562400000,
+        "caption": "Bridge",
+        "source": {
+          "from": "smb://Mac/Pictures",
+          "path": "2026/photo-10.png",
+          "hash": "10",
+          "imported": 1796050800000
+        }
+      }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "blob": {
+          "$blob": {
+            "file": "screenshot/photo-11.png"
+          }
+        },
+        "thumb": {
+          "$blob": {
+            "file": "screenshot/photo-11.png"
+          }
+        },
+        "type": "image/png",
+        "width": 320,
+        "height": 213,
+        "taken": 1791522000000,
+        "caption": "Old town",
+        "source": {
+          "from": "smb://Mac/Pictures",
+          "path": "2026/photo-11.png",
+          "hash": "11",
+          "imported": 1796050800000
+        }
+      }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "blob": {
+          "$blob": {
+            "file": "screenshot/photo-12.png"
+          }
+        },
+        "thumb": {
+          "$blob": {
+            "file": "screenshot/photo-12.png"
+          }
+        },
+        "type": "image/png",
+        "width": 300,
+        "height": 300,
+        "taken": 1787284800000,
+        "caption": "Summer hills",
+        "source": {
+          "from": "smb://Mac/Pictures",
+          "path": "2026/photo-12.png",
+          "hash": "12",
+          "imported": 1796050800000
+        }
+      }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "blob": {
+          "$blob": {
+            "file": "screenshot/photo-13.png"
+          }
+        },
+        "thumb": {
+          "$blob": {
+            "file": "screenshot/photo-13.png"
+          }
+        },
+        "type": "image/png",
+        "width": 320,
+        "height": 240,
+        "taken": 1787022000000,
+        "caption": "Lake swim",
+        "source": {
+          "from": "smb://Mac/Pictures",
+          "path": "2026/photo-13.png",
+          "hash": "13",
+          "imported": 1796050800000
+        }
+      }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "blob": {
+          "$blob": {
+            "file": "screenshot/photo-14.png"
+          }
+        },
+        "thumb": {
+          "$blob": {
+            "file": "screenshot/photo-14.png"
+          }
+        },
+        "type": "image/png",
+        "width": 240,
+        "height": 320,
+        "taken": 1786586400000,
+        "caption": "Campfire",
+        "source": {
+          "from": "smb://Mac/Pictures",
+          "path": "2026/photo-14.png",
+          "hash": "14",
+          "imported": 1796050800000
+        }
+      }
+    }
+  ],
+  "steps": []
+}

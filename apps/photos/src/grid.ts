@@ -1,0 +1,76 @@
+// The library: a virtual grid of thumbnails, newest first, each month starting
+// a row of its own with its name beside it. Only the rows near the window
+// exist, since every image in a scroll view stays on the GPU whether it shows
+// or not (10,000 thumbnails would be 3.5 GB).
+
+import { each, hstack, image, label, memo, virtualList, type ListControl, type UiNode } from "@idealos/sdk";
+import type { Library } from "./library.ts";
+import { columnsFor, rowOf, rowsByMonth } from "./photos.ts";
+
+/** A tile's side, in pixels. */
+export const TILE = 180;
+export const GAP = 6;
+/** The month's name beside its first row. */
+export const GUTTER = 140;
+export const PADDING = 16;
+
+/** How many tiles fit across a window `width` wide. */
+export const columns = (width: number) => columnsFor(width, TILE, GAP, GUTTER, PADDING);
+
+/**
+ * The grid, `cols` tiles across (make it again when that changes). `control`
+ * scrolls it; `onFirst` hears the first photo shown as it scrolls, so a grid
+ * made again at another width can scroll back to it.
+ */
+export function photoGrid(lib: Library, cols: number, control: ListControl, onFirst: (index: number) => void): UiNode {
+  const rows = memo(() => rowsByMonth(lib.photos(), cols));
+  return virtualList(
+    {
+      count: () => rows().length,
+      rowHeight: TILE + GAP,
+      grow: 1,
+      scrollKeys: true,
+      control,
+      onVisibleRows: (first) => onFirst(rows()[first]?.start ?? 0),
+    },
+    (r) => {
+      const row = () => rows()[r];
+      return hstack(
+        { gap: GAP, padding: [GAP / 2, PADDING, GAP / 2, PADDING], align: "start" },
+        label({ text: () => row()?.heading ?? "", w: GUTTER - GAP, class: "month", truncate: true }),
+        ...Array.from({ length: cols }, (_, c) => {
+          /** This slot's place in the library, or -1 past the row's end. */
+          const at = () => {
+            const rw = row();
+            return rw && c < rw.count ? rw.start + c : -1;
+          };
+          const photo = () => lib.photos()[at()];
+          return each(
+            () => {
+              const p = photo();
+              return p ? [p.thumb ?? p.blob] : [];
+            },
+            (hash) => hash,
+            (hash) =>
+              image({
+                blob: hash(),
+                w: TILE,
+                h: TILE,
+                fit: "cover",
+                radius: 4,
+                onClick: () => {
+                  if (at() >= 0) lib.open(at());
+                },
+              }),
+            { w: TILE, h: TILE, hidden: () => at() < 0 },
+          );
+        }),
+      );
+    },
+  );
+}
+
+/** The row to scroll to so that photo `index` shows, in a grid `cols` across. */
+export function rowFor(lib: Library, cols: number, index: number): number {
+  return Math.max(0, rowOf(rowsByMonth(lib.photos(), cols), index));
+}

@@ -1,0 +1,21 @@
+{
+  "name": "@idealos/app-photos",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.photos",
+    "name": "Photos",
+    "autostart": false,
+    "permissions": [
+      { "type": "Image", "access": ["read", "write"] }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

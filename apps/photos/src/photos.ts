@@ -1,0 +1,162 @@
+// What the Photos app knows about pictures, without any UI: an `Image`
+// document as a photo, the library's order and its rows by month, and the
+// words the info panel shows. Kept apart so it can be tested on its own.
+
+import type { Doc } from "@idealos/sdk";
+
+/** One `Image` document, as the app reads it. */
+export interface Photo {
+  id: string;
+  /** The picture's own blob. */
+  blob: string;
+  /** Its thumbnail's blob: about 256 px, upright (sometimes the picture itself). */
+  thumb?: string;
+  /** When it was taken, in milliseconds since the Unix epoch. */
+  taken?: number;
+  /** As its pixels are stored, before turning it upright. */
+  width?: number;
+  height?: number;
+  /** EXIF's 1 to 8; 5 to 8 turn it a quarter, so it's shown on its side. */
+  orientation?: number;
+  camera?: string;
+  location?: { lat: number; lon: number };
+  caption?: string;
+  favorite?: boolean;
+  /** The file it was imported from. */
+  file?: string;
+}
+
+/** The fields a library query needs (not the source's hash and the rest). */
+export const FIELDS = ["blob", "thumb", "taken", "width", "height", "orientation", "camera", "location", "caption", "favorite", "source"];
+
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isStr = (v: unknown): v is string => typeof v === "string";
+const blobOf = (v: unknown): string | undefined => {
+  const hash = (v as { $blob?: unknown } | null)?.$blob;
+  return isStr(hash) && hash !== "" ? hash : undefined;
+};
+
+/** A document as a photo; null if it has no picture to show. */
+export function photoOf(d: Doc): Photo | null {
+  const data = d.data as Record<string, unknown>;
+  const blob = blobOf(data.blob);
+  if (!blob) return null;
+  const p: Photo = { id: d.id, blob };
+  const thumb = blobOf(data.thumb);
+  if (thumb) p.thumb = thumb;
+  if (isNum(data.taken)) p.taken = data.taken;
+  if (isNum(data.width) && isNum(data.height)) {
+    p.width = data.width;
+    p.height = data.height;
+  }
+  if (isNum(data.orientation)) p.orientation = data.orientation;
+  if (isStr(data.camera)) p.camera = data.camera;
+  const loc = data.location as { lat?: unknown; lon?: unknown } | null | undefined;
+  if (loc && isNum(loc.lat) && isNum(loc.lon)) p.location = { lat: loc.lat, lon: loc.lon };
+  if (isStr(data.caption)) p.caption = data.caption;
+  if (data.favorite === true) p.favorite = true;
+  const path = (data.source as { path?: unknown } | null | undefined)?.path;
+  if (isStr(path)) p.file = path;
+  return p;
+}
+
+/** Newest first; undated ones last, in the order they came. */
+export function newestFirst(photos: readonly Photo[]): Photo[] {
+  return photos
+    .map((p, i) => [p, i] as const)
+    .sort(([a, i], [b, j]) => (b.taken ?? -Infinity) - (a.taken ?? -Infinity) || i - j)
+    .map(([p]) => p);
+}
+
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const SHORT_MONTHS = MONTHS.map((m) => m.slice(0, 3));
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const two = (n: number) => String(n).padStart(2, "0");
+
+/** Which month a photo is in, as "2024-06"; undated ones together. */
+export function monthKey(taken: number | undefined): string {
+  if (taken === undefined) return "undated";
+  const d = new Date(taken);
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}`;
+}
+
+/** A month's heading: "June 2024", or "No date". */
+export function monthTitle(taken: number | undefined): string {
+  if (taken === undefined) return "No date";
+  const d = new Date(taken);
+  return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/** One row of the grid: up to `cols` photos of one month, from `start` in the library. */
+export interface Row {
+  /** The month's heading, on its first row only. */
+  heading?: string;
+  /** Where its first photo is in the library (newest first). */
+  start: number;
+  count: number;
+}
+
+/** The library (newest first) as rows of `cols`, each month starting a row of its own. */
+export function rowsByMonth(photos: readonly Photo[], cols: number): Row[] {
+  const n = Math.max(1, Math.floor(cols));
+  const rows: Row[] = [];
+  let month: string | null = null;
+  photos.forEach((p, i) => {
+    const key = monthKey(p.taken);
+    const last = rows[rows.length - 1];
+    if (key !== month) {
+      month = key;
+      rows.push({ heading: monthTitle(p.taken), start: i, count: 1 });
+    } else if (last.count < n) {
+      last.count++;
+    } else {
+      rows.push({ start: i, count: 1 });
+    }
+  });
+  return rows;
+}
+
+/** The row holding the photo at `index`, or -1. */
+export function rowOf(rows: readonly Row[], index: number): number {
+  return rows.findIndex((r) => index >= r.start && index < r.start + r.count);
+}
+
+/** How many tiles of `tile` px, `gap` apart, fit in `width` past a `gutter` and padding. */
+export function columnsFor(width: number, tile: number, gap: number, gutter: number, padding: number): number {
+  const room = width - gutter - 2 * padding + gap;
+  return Math.max(1, Math.floor(room / (tile + gap)));
+}
+
+/** `index` moved `by`, kept within `count` photos. */
+export function stepped(index: number, by: number, count: number): number {
+  if (count <= 0) return 0;
+  return Math.min(count - 1, Math.max(0, index + by));
+}
+
+/** When it was taken, in full: "Sun 2 Jun 2024, 18:30", or "No date". */
+export function takenText(taken: number | undefined): string {
+  if (taken === undefined) return "No date";
+  const d = new Date(taken);
+  return `${DAYS[d.getDay()]} ${d.getDate()} ${SHORT_MONTHS[d.getMonth()]} ${d.getFullYear()}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/** Its size as it's shown, upright: "4032 × 3024 (12.2 MP)". */
+export function sizeText(p: Photo): string {
+  if (p.width === undefined || p.height === undefined) return "Unknown";
+  const sideways = p.orientation !== undefined && p.orientation >= 5 && p.orientation <= 8;
+  const [w, h] = sideways ? [p.height, p.width] : [p.width, p.height];
+  const mp = (w * h) / 1e6;
+  return mp >= 1 ? `${w} × ${h} (${mp.toFixed(1)} MP)` : `${w} × ${h}`;
+}
+
+/** Where it was taken: "48.8584° N, 2.2945° E". */
+export function positionText(loc: { lat: number; lon: number } | undefined): string {
+  if (!loc) return "Unknown";
+  const deg = (v: number, pos: string, neg: string) => `${Math.abs(v).toFixed(4)}° ${v >= 0 ? pos : neg}`;
+  return `${deg(loc.lat, "N", "S")}, ${deg(loc.lon, "E", "W")}`;
+}
+
+/** "1 photo", "12 photos". */
+export function countText(n: number): string {
+  return n === 1 ? "1 photo" : `${n} photos`;
+}
