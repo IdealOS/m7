@@ -362,9 +362,11 @@ const N = [
     facts: [["Bus name", "sysmon"], ["Grant", "service:sysmon (Activity Monitor has it)"]],
     gaps: ["No per-process GPU time or GPU memory yet", "No temperature or CPU frequency yet"],
     rel: ["busd", "monitor-app", "image"] },
-  { id: "maild", name: "maild", sub: "M10", layer: "services", status: "planned", ms: ["M10"],
-    summary: "Gmail API sync: a full sync, then incremental from the history ID, mapped to Email, Thread and Label documents; attachments become blobs. Writes back read, archive, label, delete and send.",
-    rel: ["dbd", "secretsd", "mail-app"] },
+  { id: "maild", name: "maild", sub: "crates/maild", layer: "services", status: "built", ms: ["M10"],
+    summary: "Keeps a Gmail account and its Google contacts in sync as documents, whether any app is open or not. Apps need only the database: they read mail from it, and change it by changing documents, which maild tells Gmail.",
+    points: ["Syncs when it starts, on a timer and when asked; pushes as soon as an app changes something (an email's labels, a new Email with outbox set, a contact), and before each sync", "One sync or push at a time, on one thread", "The account's sign-in is kept in secretsd; its own methods (sign in and out, sync now, status) are for tools and Settings", "What it's doing is in the MailAccount document; --fake serves a pretend account for development"],
+    facts: [["Bus name", "mail"], ["HTTPS", "ureq with rustls"]],
+    rel: ["busd", "dbd", "secretsd", "mail-app"] },
   { id: "audiod", name: "audiod", sub: "crates/audiod", layer: "services", status: "built", ms: ["M11"],
     summary: "Plays Track documents and owns the queue, so music keeps playing with no app open. The only thing that makes sound: ALSA directly, no PipeWire, with its own mixing.",
     points: ["Decodes with symphonia (MP3, AAC, ALAC, FLAC, Vorbis, WAV, AIFF) and resamples with its own windowed-sinc resampler", "Gapless and sample-exact, across sample rates too", "Follows two Settings live: the output (one per sound card) and levelling by each track's or album's ReplayGain, never past clipping", "watch streams what's playing to the Music app, the top bar and osctl audio"],
@@ -386,6 +388,12 @@ const N = [
     facts: [["Bus name", "import"], ["Grant", "service:import (the Files app has it)"]],
     gaps: ["Runs as root, to mount", "No export yet", "NTFS and Mac-formatted drives aren't read"],
     rel: ["busd", "dbd", "secretsd", "files-app"] },
+  { id: "pdfd", name: "pdfd", sub: "crates/pdfd", layer: "services", status: "built", ms: ["M14"],
+    summary: "Draws a PDF Document's pages into surfaces the compositor shows. pdfd never reads a PDF itself: each open document gets a sandboxed pdf-worker, handed the document's bytes as a descriptor.",
+    points: ["Opens a document as the app that asked, so dbd decides whether it may", "The worker runs as its own user, with no network, nowhere to write and a memory cap; a page that crashes it or takes too long fails alone, and the worker starts again", "Each page is a surface of its own, drawn to fit its size and kept in a cache, so scrolling stays in the compositor and only pages on screen hold buffers", "Pages are drawn with hayro (crates/pdf)"],
+    facts: [["Bus name", "pdf"], ["Defaults", "64 MB page cache, 384 MB per worker, 256 MB of page buffers"]],
+    gaps: ["No app shows PDFs yet"],
+    rel: ["busd", "dbd", "compositor", "importd", "image"] },
 
   // ----- Bus -----
   { id: "busd", name: "busd", sub: "crates/busd", layer: "bus", status: "built", ms: ["M2", "M6"],
@@ -407,7 +415,7 @@ const N = [
     summary: "Starts every service from session.conf, restarts what exits, makes each service's bus connection, launches apps in sandboxes, and keeps the system log.",
     points: ["Hands each service a connection the broker already trusts (identity by construction)", "Launches each app as app-host --app ID inside a network namespace, Landlock and seccomp", "Keeps everything printed in /data/log/session.log, stamped like dmesg"],
     facts: [["Config", "/etc/idealos/session.conf (dev images: /data/session.conf if present)"], ["Bus name", "session (launch, stop, apps, info)"]],
-    rel: ["busd", "app-host", "compositor", "dbd", "permd", "secretsd", "ptyd", "netd", "sysmond", "backupd", "importd", "audiod", "browser-host", "image"] },
+    rel: ["busd", "app-host", "compositor", "dbd", "permd", "secretsd", "ptyd", "netd", "sysmond", "backupd", "importd", "pdfd", "maild", "audiod", "browser-host", "image"] },
 
   // ----- Platform -----
   { id: "image", name: "Buildroot image", sub: "image/", layer: "platform", status: "built", ms: ["M0", "M7"],
