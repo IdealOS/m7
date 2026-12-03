@@ -90,10 +90,11 @@ struct GpuImage {
 }
 
 /// A surface's dma-buf, imported once and sampled in place for as long as the
-/// surface keeps it.
+/// surface keeps it. Each frame drawn into it gets a bind group of its own
+/// ([`Renderer::upload`]), never this import's alone: see there.
 struct SharedImage {
     buffer: std::sync::Weak<crate::surface::SharedBuffer>,
-    bind_group: wgpu::BindGroup,
+    view: wgpu::TextureView,
 }
 
 /// A text item's paragraphs, kept across frames: a new text reshapes only the
@@ -492,7 +493,15 @@ impl Renderer {
             return true;
         }
         if let Some(buffer) = &item.shared {
-            let Some(bind_group) = self.import_shared(device, buffer) else { return false };
+            // A new bind group for every frame, though the dma-buf is one it has
+            // shown before. The Pi 4's GPU can't sample a linear image, so its
+            // Vulkan driver (Mesa's v3dv) copies the buffer into a tiled one the
+            // first time a bind group sampling it is bound, then points that bind
+            // group at the copy: bound again, it shows that first frame for good.
+            // Each surface's buffers take turns, so reusing one bind group per
+            // buffer cycled the window through stale frames.
+            let Some(view) = self.import_shared(device, buffer) else { return false };
+            let bind_group = self.image_bind_group("shared image", &view, device);
             self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip: true });
             return true;
         }
@@ -524,27 +533,37 @@ impl Renderer {
             size,
         );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("image"),
-            layout: &self.image_layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-            ],
-        });
+        let bind_group = self.image_bind_group("image", &view, device);
         self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip: false });
         true
     }
 
-    /// The bind group sampling dma-buf `buffer` in place, importing it the first
-    /// time it's seen. None if it can't be imported (said once in the log).
+    /// A bind group sampling `view` with the image pipeline's sampler.
+    fn image_bind_group(
+        &self,
+        label: &str,
+        view: &wgpu::TextureView,
+        device: &wgpu::Device,
+    ) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some(label),
+            layout: &self.image_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(view) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+            ],
+        })
+    }
+
+    /// Dma-buf `buffer` as a texture to sample in place, imported the first time
+    /// it's seen. None if it can't be imported (said once in the log).
     fn import_shared(
         &mut self,
         device: &wgpu::Device,
         buffer: &std::sync::Arc<crate::surface::SharedBuffer>,
-    ) -> Option<wgpu::BindGroup> {
+    ) -> Option<wgpu::TextureView> {
         if let Some(s) = self.shared.get(&buffer.id) {
-            return Some(s.bind_group.clone());
+            return Some(s.view.clone());
         }
         let view = match shared_texture(device, buffer) {
             Ok(view) => view,
@@ -555,17 +574,9 @@ impl Renderer {
                 return None;
             }
         };
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("shared image"),
-            layout: &self.image_layout,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-            ],
-        });
         let buffer = std::sync::Arc::downgrade(buffer);
-        self.shared.insert(buffer.upgrade()?.id, SharedImage { buffer, bind_group: bind_group.clone() });
-        Some(bind_group)
+        self.shared.insert(buffer.upgrade()?.id, SharedImage { buffer, view: view.clone() });
+        Some(view)
     }
 
     fn backdrop_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
