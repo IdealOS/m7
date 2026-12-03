@@ -7,7 +7,9 @@
 //! a prompt is up, it takes all input.
 //!
 //! The app's own words (its name and its reason) are shown as quotes beside its
-//! id, never as the prompt's own text. "Don't allow" has the focus, so a stray
+//! id, never as the prompt's own text. The compositor asks its own questions the
+//! same way: whether a computer that connected to screen sharing may watch
+//! ([`Text::viewer`]). "Don't allow" has the focus, so a stray
 //! Enter or Space, typed into a window just as the prompt appeared, refuses.
 
 use protocol::scene::PromptParams;
@@ -70,11 +72,46 @@ fn clip(s: &str, max: usize) -> String {
     }
 }
 
-/// The ops that show prompt `p` on a `w` by `h` screen, with `allow_focused`
+/// What a prompt says: a title, a line under it saying who asks, what would be
+/// allowed (one line each), and a note.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Text {
+    pub title: String,
+    pub who: String,
+    pub asks: Vec<String>,
+    pub note: Option<String>,
+}
+
+impl Text {
+    /// permd asking for an app, in the app's own (quoted) words.
+    pub fn app(p: &PromptParams) -> Text {
+        Text {
+            title: format!("“{}” would like to", clip(&p.name, 40)),
+            who: format!("App id {}", clip(&p.app, 60)),
+            asks: p.asks.iter().take(8).map(|a| format!("•  {}", clip(a, 80))).collect(),
+            note: p.reason.as_deref().map(|r| format!("It says: “{}”", clip(r, 140))),
+        }
+    }
+
+    /// A computer that connected to screen sharing from `address`, asking to watch.
+    pub fn viewer(address: &str) -> Text {
+        Text {
+            title: "Let another computer watch your screen?".into(),
+            who: format!("Connected to screen sharing from {}", clip(address, 60)),
+            asks: vec![
+                "•  see everything on your screen while sharing is on".into(),
+                "•  until you stop sharing from the top bar".into(),
+            ],
+            note: Some("If you don't know this computer, don't allow it.".into()),
+        }
+    }
+}
+
+/// The ops that show prompt `t` on a `w` by `h` screen, with `allow_focused`
 /// saying which button has the focus, and where its buttons are.
-pub fn ops(p: &PromptParams, w: f32, h: f32, allow_focused: bool) -> (Vec<SceneOp>, Shown) {
-    let asks: Vec<String> = p.asks.iter().take(8).map(|a| format!("•  {}", clip(a, 80))).collect();
-    let reason = p.reason.as_deref().map(|r| format!("It says: “{}”", clip(r, 140)));
+pub fn ops(t: &Text, w: f32, h: f32, allow_focused: bool) -> (Vec<SceneOp>, Shown) {
+    let asks = &t.asks;
+    let reason = &t.note;
     let reason_lines = if reason.is_some() { 2.0 } else { 0.0 };
     let card_h = PAD
         + 26.0
@@ -112,16 +149,16 @@ pub fn ops(p: &PromptParams, w: f32, h: f32, allow_focused: bool) -> (Vec<SceneO
         ops.push(insert(PROMPT, next));
         next += 1;
     };
-    text(&mut ops, y, &format!("“{}” would like to", clip(&p.name, 40)), 18.0, "$text");
+    text(&mut ops, y, &t.title, 18.0, "$text");
     y += 26.0;
-    text(&mut ops, y, &format!("App id {}", clip(&p.app, 60)), 13.0, "$muted");
+    text(&mut ops, y, &t.who, 13.0, "$muted");
     y += 20.0 + 12.0;
-    for a in &asks {
+    for a in asks {
         text(&mut ops, y, a, 15.0, "$text");
         y += LINE;
     }
     y += 8.0;
-    if let Some(r) = &reason {
+    if let Some(r) = reason {
         text(&mut ops, y, r, 13.0, "$muted");
         y += LINE * reason_lines;
     }
@@ -158,7 +195,7 @@ mod tests {
 
     #[test]
     fn buttons_sit_inside_the_card_and_presses_find_them() {
-        let (ops, shown) = ops(&params(Some("to show them")), 1280.0, 800.0, false);
+        let (ops, shown) = ops(&Text::app(&params(Some("to show them"))), 1280.0, 800.0, false);
         assert!(matches!(&ops[0], SceneOp::Create { id: PROMPT, .. }));
         let mid = |r: Rect| (r.x + r.w / 2.0, r.y + r.h / 2.0);
         let (ax, ay) = mid(shown.allow);
@@ -172,7 +209,7 @@ mod tests {
     #[test]
     fn the_apps_words_are_quoted_and_cut_short() {
         let long = "x".repeat(500);
-        let (ops, _) = ops(&params(Some(&long)), 1280.0, 800.0, false);
+        let (ops, _) = ops(&Text::app(&params(Some(&long))), 1280.0, 800.0, false);
         let texts: Vec<String> = ops
             .iter()
             .filter_map(|o| match o {
@@ -183,5 +220,14 @@ mod tests {
         assert_eq!(texts[0], "“Photos” would like to");
         assert_eq!(texts[1], "App id org.x.photos");
         assert!(texts.iter().any(|t| t.starts_with("It says: “") && t.chars().count() < 160));
+    }
+
+    #[test]
+    fn a_viewer_is_asked_about_by_its_address() {
+        let t = Text::viewer("192.168.1.30:51234");
+        assert_eq!(t.who, "Connected to screen sharing from 192.168.1.30:51234");
+        let (ops, shown) = ops(&t, 1280.0, 800.0, false);
+        assert!(matches!(&ops[0], SceneOp::Create { id: PROMPT, .. }));
+        assert!(shown.deny.x < shown.allow.x, "Don't allow comes first, and has the focus");
     }
 }

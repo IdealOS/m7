@@ -488,12 +488,17 @@ export function graph(props: GraphProps): UiNode {
 }
 
 export interface ImageProps extends Common {
-  /** The blob holding the image (a PNG), by its SHA-256. */
+  /** The blob holding the image (a PNG or JPEG), by its SHA-256. */
   blob: Prop<string>;
   radius?: Prop<number>;
+  /** How the picture fills a box of another shape (given `w` and `h`):
+   * `cover` fills the box and crops what overflows, `contain` fits all of it
+   * inside, centred. Left out, it's stretched to the box. */
+  fit?: Prop<"cover" | "contain">;
 }
 
-/** An image from a blob; its natural size unless given `w` and `h`. */
+/** An image from a blob; its natural size unless given `w` and `h`. The
+ * compositor decodes it no bigger than it's shown. */
 export function image(props: ImageProps): UiNode {
   return node("image", { ...props });
 }

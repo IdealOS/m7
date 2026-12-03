@@ -158,6 +158,9 @@ pub const SERVICE: &str = "compositor";
 /// | `inspect_set` | [`InspectSetParams`] | [`InspectNode`] |
 /// | `inspect_reset` | [`InspectResetParams`] | [`InspectResetResult`] |
 /// | `inspect_pick` | none                | streamed [`InspectPicked`] |
+/// | `share_start` | none                 | [`ShareStatus`] |
+/// | `share_stop`  | none                 | [`ShareStatus`] |
+/// | `share_watch` | none                 | streamed [`ShareStatus`] |
 ///
 /// `screenshot` writes a PNG of the screen as it is now (or of one app's window)
 /// into the file descriptor sent with it, rendered offscreen at the screen's pixel
@@ -181,6 +184,17 @@ pub const SERVICE: &str = "compositor";
 /// without asking the app. Apps can write it, with text and, optionally, the id of
 /// a document it refers to; reading it takes the `clipboard` capability.
 ///
+/// `share_start` turns screen sharing on: the screen, coded to H.264 by the
+/// device's video hardware, for one viewer on a TCP port. It answers once sharing
+/// is running, or with an error where there's no hardware to code it with (the
+/// hosted backend, QEMU). Sharing is always off when the compositor starts. Each
+/// viewer that connects waits, getting nothing, until the user allows it in a
+/// prompt drawn like `prompt`'s; one turned down can't ask again for a minute.
+/// While sharing is on, the top bar says so, and pressing that stops it.
+/// `share_stop` turns it off. `share_watch` sends the status now and after every
+/// change, until cancelled. They are for tools, system services and apps
+/// granted `share` (Settings).
+///
 /// `prompt` is for `perm` alone: it asks the user whether an app may have what it
 /// asked for, in a dialog drawn above every window and the top bar, which apps
 /// can't draw over or imitate. Prompts queue; each waits for an answer.
@@ -201,6 +215,9 @@ pub mod method {
     pub const INSPECT_SET: &str = "inspect_set";
     pub const INSPECT_RESET: &str = "inspect_reset";
     pub const INSPECT_PICK: &str = "inspect_pick";
+    pub const SHARE_START: &str = "share_start";
+    pub const SHARE_STOP: &str = "share_stop";
+    pub const SHARE_WATCH: &str = "share_watch";
 }
 
 /// A rectangle on screen, in logical pixels.
@@ -550,6 +567,42 @@ pub struct ScreenInfo {
     pub workspaces: u32,
     /// The workspace showing now, from 1.
     pub workspace: u32,
+}
+
+/// Whether screen sharing is on (see the compositor's `share_*` methods).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ShareState {
+    /// This device can't share its screen (no video hardware to code it with).
+    Unavailable,
+    Off,
+    On,
+}
+
+/// Someone connected to screen sharing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ShareViewer {
+    /// Where it connected from, e.g. `192.168.1.30:51234`.
+    pub address: String,
+    /// The user let it watch. Until then it waits, and gets nothing.
+    pub allowed: bool,
+}
+
+/// Result of `share_start` and `share_stop`, and each part of `share_watch`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ShareStatus {
+    pub state: ShareState,
+    /// The TCP port viewers connect to.
+    pub port: u16,
+    /// Who is watching, or waiting to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub viewer: Option<ShareViewer>,
+    /// Why sharing stopped or couldn't start, if it did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 /// Params of `prompt`: app `app` (called `name`) asks for these things, each in

@@ -14,6 +14,7 @@
       { "capability": "service:audio" },
       { "capability": "permissions" },
       { "capability": "storage" },
+      { "capability": "share" },
       { "type": "App", "access": ["read"] },
       { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["appearance.theme", "appearance.reduce_motion", "display.buffered_windows", "display.buffered_opaque", "display.buffered_direct_resize","audio.output", "audio.leveling"] } } }
     ]

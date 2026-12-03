@@ -24,8 +24,9 @@ use super::console::{self, Console};
 use super::display::{Display, RENDER_FORMAT};
 use super::input::Devices;
 use super::share::Share;
+use super::share::sink::SinkEvent;
 use super::signals::Signals;
-use crate::backend::{Options, Scanout};
+use crate::backend::{Options, Scanout, ShareOptions};
 use crate::bus;
 use crate::damage::DamageTracker;
 use crate::desktop::Desktop;
@@ -38,6 +39,46 @@ use crate::{cursor, demo};
 
 /// Scanout buffers. Three let a frame render while the previous flip is pending.
 const BUFFERS: usize = 3;
+
+/// Start or stop sharing to match what the user wants, tell the desktop of viewers
+/// connecting (it asks the user) and leaving, and carry out the user's answers.
+fn sync_share(share: &mut Option<Share>, desktop: &mut Desktop, display: &Display, opts: &ShareOptions) {
+    match (desktop.share_wanted(), share.is_some()) {
+        (true, false) => match Share::start(display, opts) {
+            Ok(s) => {
+                *share = Some(s);
+                desktop.share_started(Ok(()));
+            }
+            Err(e) => desktop.share_started(Err(e)),
+        },
+        // Dropping it stops the video hardware and closes every viewer's socket.
+        (false, true) => *share = None,
+        _ => {}
+    }
+    let verdicts = desktop.take_share_verdicts();
+    let Some(s) = share else { return };
+    for e in s.take_events() {
+        match e {
+            SinkEvent::Joined { id, address } => {
+                if !desktop.share_viewer_joined(id, &address) {
+                    s.reject(id);
+                }
+            }
+            SinkEvent::Left { id } => desktop.share_viewer_left(id),
+        }
+    }
+    let now = Instant::now();
+    for (id, allow) in verdicts {
+        if !allow {
+            s.reject(id);
+        } else if let Err(e) = s.admit(id, now) {
+            log::warn!("share: {e}; sharing stopped");
+            *share = None;
+            desktop.share_stopped(e);
+            return;
+        }
+    }
+}
 
 pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // First, before wgpu starts any threads; see Signals::block.
@@ -86,21 +127,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         target.adapter.name,
         target.adapter.backend,
     );
-    // Screen sharing reads the scanout buffers, so only with direct scanout.
-    let mut share = match (&opts.share, &scanout) {
-        (Some(sharing), Some(_)) => match Share::start(&display, sharing) {
-            Ok(share) => Some(share),
-            Err(e) => {
-                log::warn!("share: {e}; not sharing the screen");
-                None
-            }
-        },
-        (Some(_), None) => {
-            log::warn!("share: needs direct scanout; not sharing the screen");
-            None
-        }
-        (None, _) => None,
-    };
+    // Screen sharing: off until the user turns it on (see `sync_share`).
+    let mut share: Option<Share> = None;
     // The scanout buffer drawn last, which sharing hands to the video hardware.
     let mut front: Option<usize> = None;
 
@@ -149,6 +177,12 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     opts.start_buffering(&mut desktop);
     desktop.scene.apply_all(demo::build(w as f32, h as f32, opts.windows));
     desktop.set_screen(w as f32, h as f32);
+    // Sharing reads the scanout buffers, so it needs direct scanout.
+    if scanout.is_some() {
+        desktop.share_available(opts.share.port);
+    } else {
+        log::info!("share: unavailable without direct scanout");
+    }
     let arrow = cursor::arrow();
     // The cursor image on screen; it changes to resize arrows at window edges.
     let mut shown_cursor = cursor::Shape::Arrow;
@@ -220,6 +254,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 {
                     log::warn!("share: {e}; sharing stopped");
                     share = None;
+                    desktop.share_stopped(e);
                 }
                 let stats = if let Some(views) = &scanout {
                     // Three buffers: the back one is never on screen or pending.
@@ -265,19 +300,24 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         if follow.frame() {
             put_cursor(&display, &desktop.seat, &mut cursor_at)?;
         }
-        // Drawing waits for the GPU, so it reads no dma-buf a surface has replaced:
-        // those go back now, not after the next wake, so the service can draw on.
-        desktop.frames_done();
-        if let Some(b) = &bridge {
-            b.send(desktop.take_outs());
-        }
-
         // Hand the frame just drawn to the video hardware, and send on what it coded.
         if let Some(s) = &mut share
             && let Err(e) = s.service(front, Instant::now())
         {
             log::warn!("share: {e}; sharing stopped");
             share = None;
+            desktop.share_stopped(e);
+        }
+        // Start or stop sharing as the user asked, and pass viewers to the prompt.
+        if scanout.is_some() {
+            sync_share(&mut share, &mut desktop, &display, &opts.share);
+        }
+
+        // Drawing waits for the GPU, so it reads no dma-buf a surface has replaced:
+        // those go back now, not after the next wake, so the service can draw on.
+        desktop.frames_done();
+        if let Some(b) = &bridge {
+            b.send(desktop.take_outs());
         }
 
         // Sleep until input, a page flip, the readout, the video hardware or a frame

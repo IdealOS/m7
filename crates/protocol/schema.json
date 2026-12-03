@@ -4547,6 +4547,79 @@
         }
       ]
     },
+    "ShareState": {
+      "description": "Whether screen sharing is on (see the compositor's `share_*` methods).",
+      "oneOf": [
+        {
+          "enum": [
+            "off",
+            "on"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "unavailable",
+          "description": "This device can't share its screen (no video hardware to code it with).",
+          "type": "string"
+        }
+      ]
+    },
+    "ShareStatus": {
+      "description": "Result of `share_start` and `share_stop`, and each part of `share_watch`.",
+      "properties": {
+        "error": {
+          "description": "Why sharing stopped or couldn't start, if it did.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "port": {
+          "description": "The TCP port viewers connect to.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "$ref": "#/$defs/ShareState"
+        },
+        "viewer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShareViewer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Who is watching, or waiting to."
+        }
+      },
+      "required": [
+        "state",
+        "port"
+      ],
+      "type": "object"
+    },
+    "ShareViewer": {
+      "description": "Someone connected to screen sharing.",
+      "properties": {
+        "address": {
+          "description": "Where it connected from, e.g. `192.168.1.30:51234`.",
+          "type": "string"
+        },
+        "allowed": {
+          "description": "The user let it watch. Until then it waits, and gets nothing.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "address",
+        "allowed"
+      ],
+      "type": "object"
+    },
     "SharesParams": {
       "description": "Params of `shares`: list the shares computer `host` offers `user`. With a\n`password`, importd signs in with it and, if that works, keeps it (as\n`login` does); without one it uses the password it kept.",
       "properties": {

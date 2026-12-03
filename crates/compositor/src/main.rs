@@ -47,19 +47,21 @@
 //!                                    # display.buffered_opaque and
 //!                                    # display.buffered_direct_resize settings,
 //!                                    # once read, decide
-//! compositor --backend kms --share 5901
-//!                                    # share the screen as H.264 from the Pi 4's
-//!                                    # video hardware with one viewer on TCP port
-//!                                    # 5901 (ffplay -f h264 tcp://PI:5901), open to
-//!                                    # anyone on the network; --share-fps N caps the
-//!                                    # rate (30 by default where the encoder reads
-//!                                    # the screen itself, 15 where it's scaled)
+//! compositor --backend kms --share-port 5901 --share-fps 15
+//!                                    # where viewers connect, and how fast frames
+//!                                    # go, once the user turns screen sharing on
+//!                                    # (Settings, or share_start on the bus; it's
+//!                                    # off at every start): H.264 from the Pi 4's
+//!                                    # video hardware, one viewer at a time, each
+//!                                    # allowed in a prompt first. 5901 by default;
+//!                                    # the rate is 30 by default where the encoder
+//!                                    # reads the screen itself, 15 where it's scaled
 //! ```
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use compositor::backend::{Options, RenderHeight, Scanout, Sharing};
+use compositor::backend::{Options, RenderHeight, Scanout};
 use compositor::desktop::Desktop;
 use compositor::input::{Input, Key, MediaKey, Mods};
 use compositor::{bus, demo, headless};
@@ -140,9 +142,12 @@ fn main() -> ExitCode {
                     _ => usage("--theme is light or dark"),
                 }
             }
-            "--share" => {
+            "--share" => usage(
+                "--share is gone: sharing is off until turned on in Settings; --share-port PORT sets its port",
+            ),
+            "--share-port" => {
                 share_port =
-                    Some(value("--share").parse::<u16>().unwrap_or_else(|_| usage("bad --share port")))
+                    Some(value("--share-port").parse::<u16>().unwrap_or_else(|_| usage("bad --share-port")))
             }
             "--share-fps" => {
                 let fps = value("--share-fps").parse::<u32>().ok().filter(|&n| n > 0);
@@ -185,14 +190,10 @@ fn main() -> ExitCode {
         }
     }
 
-    match (share_port, share_fps) {
-        (Some(port), fps) => opts.share = Some(Sharing { port, fps }),
-        (None, Some(_)) => usage("--share-fps needs --share PORT"),
-        (None, None) => {}
+    if let Some(port) = share_port {
+        opts.share.port = port;
     }
-    if opts.share.is_some() && (backend != "kms" || screenshot.is_some()) {
-        usage("--share needs --backend kms");
-    }
+    opts.share.fps = share_fps;
 
     let result = if let Some(path) = screenshot {
         take_screenshot(&opts, scale, &path, serve_for, &steps)
@@ -421,7 +422,7 @@ fn usage(err: &str) -> ! {
         eprintln!("error: {err}\n");
     }
     eprintln!(
-        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--mode WxH] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--cursor-sync on|off] [--buffered on|off] [--buffered-opaque on|off] [--buffered-resize direct|buffered] [--share PORT [--share-fps N]] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
+        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--mode WxH] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--cursor-sync on|off] [--buffered on|off] [--buffered-opaque on|off] [--buffered-resize direct|buffered] [--share-port PORT] [--share-fps N] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
     );
     std::process::exit(if err.is_empty() { 0 } else { 2 })
 }

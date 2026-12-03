@@ -79,6 +79,8 @@ struct ImageInstance {
     rect: [f32; 4],
     params: [f32; 4],
     clip: [f32; 4],
+    /// The part of the texture drawn (x, y, w, h in 0..1).
+    uv: [f32; 4],
 }
 
 /// An image uploaded to the GPU, kept while it's drawn.
@@ -87,6 +89,9 @@ struct GpuImage {
     used: bool,
     /// Rows go bottom up (a frame OpenGL drew), so it's sampled upside down.
     flip: bool,
+    /// The pixels' size: a blob decoded again bigger (shown larger than before)
+    /// is uploaded again.
+    size: (u32, u32),
 }
 
 /// A surface's dma-buf, imported once and sampled in place for as long as the
@@ -338,7 +343,8 @@ impl Renderer {
             bind_group_layouts: &[Some(&bgl), Some(&image_layout)],
             immediate_size: 0,
         });
-        let image_attributes = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
+        let image_attributes =
+            wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4];
         let image_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("image"),
             layout: Some(&image_pipeline_layout),
@@ -488,7 +494,10 @@ impl Renderer {
 
     /// Upload `item`'s pixels unless they're already on the GPU. False if it has none.
     fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, item: &ImageItem) -> bool {
-        if let Some(gpu) = self.images.get_mut(&item.blob) {
+        let size = item.pixels.as_ref().map(|p| (p.width, p.height));
+        if let Some(gpu) = self.images.get_mut(&item.blob)
+            && (item.shared.is_some() || size.is_none_or(|s| s == gpu.size))
+        {
             gpu.used = true;
             return true;
         }
@@ -502,7 +511,8 @@ impl Renderer {
             // buffer cycled the window through stale frames.
             let Some(view) = self.import_shared(device, buffer) else { return false };
             let bind_group = self.image_bind_group("shared image", &view, device);
-            self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip: true });
+            let size = (buffer.width, buffer.height);
+            self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip: true, size });
             return true;
         }
         let Some(img) = &item.pixels else { return false };
@@ -534,7 +544,8 @@ impl Renderer {
         );
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let bind_group = self.image_bind_group("image", &view, device);
-        self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip: false });
+        let size = (img.width, img.height);
+        self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip: false, size });
         true
     }
 
@@ -857,6 +868,7 @@ impl Renderer {
                         rect: phys(item.rect, scale),
                         params: [item.radius * scale, flip, 0.0, 0.0],
                         clip: phys(item.clip, scale),
+                        uv: [item.uv.x, item.uv.y, item.uv.w, item.uv.h],
                     });
                 }
             }
