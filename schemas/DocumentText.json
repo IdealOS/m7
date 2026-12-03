@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/DocumentText",
+  "title": "DocumentText",
+  "description": "The text of one page of a Document, so search finds the page. Pages with no text have none.",
+  "type": "object",
+  "required": ["document", "page", "text"],
+  "properties": {
+    "document": { "x-kind": "link", "description": "The Document this is a page of." },
+    "page": { "type": "integer", "minimum": 1, "description": "From 1." },
+    "text": { "type": "string", "maxLength": 65536, "description": "The page's words in reading order, a line to a line." }
+  }
+}

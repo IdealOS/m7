@@ -217,6 +217,7 @@ fn kind(k: Kind) -> &'static str {
         Kind::Text => "text",
         Kind::Image => "image",
         Kind::Audio => "audio",
+        Kind::Pdf => "pdf",
         Kind::Other => "other",
     }
 }

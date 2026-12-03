@@ -1,6 +1,6 @@
 //! importd with dbd and secretsd on a real broker, a folder standing in for a
-//! share: browse it, import text, a picture, music and a file it doesn't import,
-//! then import again and find nothing new.
+//! share: browse it, import text, a picture, music, PDFs and a file it doesn't
+//! import, then import again and find nothing new.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -123,7 +123,13 @@ async fn files_come_in_once_as_documents_and_blobs() {
     std::fs::write(files.join("Notes/latin1.txt"), [0x63, 0x61, 0x66, 0xe9]).unwrap();
     std::fs::write(files.join("cat.png"), png()).unwrap();
     std::fs::write(files.join("song.mp3"), b"ID3").unwrap(); // no tags lofty can read
-    std::fs::write(files.join("readme.pdf"), b"%PDF").unwrap();
+    std::fs::write(files.join("readme.pdf"), pdf::sample::pdf(&pdf::sample::Spec::default())).unwrap();
+    std::fs::write(files.join("archive.zip"), b"PK\x03\x04").unwrap();
+    std::fs::create_dir_all(files.join("Papers")).unwrap();
+    std::fs::write(files.join("Papers/broken.pdf"), b"%PDF-1.4\nno objects here").unwrap();
+    std::fs::write(files.join("Papers/renamed.pdf"), b"just text, named .pdf").unwrap();
+    let locked = pdf::sample::pdf(&pdf::sample::Spec { encrypted: true, ..pdf::sample::Spec::default() });
+    std::fs::write(files.join("Papers/locked.pdf"), locked).unwrap();
     std::fs::create_dir_all(files.join("Album")).unwrap();
     tagged_wav(&files.join("Album/1.wav"), "First", 1, &png());
     tagged_wav(&files.join("Album/2.wav"), "Second", 2, &png());
@@ -138,8 +144,10 @@ async fn files_come_in_once_as_documents_and_blobs() {
         [
             ("Album", Kind::Folder),
             ("Notes", Kind::Folder),
+            ("Papers", Kind::Folder),
+            ("archive.zip", Kind::Other),
             ("cat.png", Kind::Image),
-            ("readme.pdf", Kind::Other),
+            ("readme.pdf", Kind::Pdf),
             ("song.mp3", Kind::Audio)
         ]
     );
@@ -150,12 +158,15 @@ async fn files_come_in_once_as_documents_and_blobs() {
     let elsewhere = call(&c, "browse", json!({"source": {"dir": {"path": "/"}}})).await.unwrap_err();
     assert_eq!(elsewhere.code(), code::NOT_FOUND, "only folders under importd's root");
 
-    let paths = ["Notes", "cat.png", "song.mp3", "readme.pdf", "Album"];
+    let paths = ["Notes", "cat.png", "song.mp3", "readme.pdf", "archive.zip", "Album", "Papers"];
     let started = call(&c, "import", json!({"source": source, "paths": paths})).await;
-    assert_eq!(started.unwrap()["total"], 8);
+    assert_eq!(started.unwrap()["total"], 12);
     let s = finished(&c).await;
-    assert_eq!((s.imported, s.skipped, s.failed, s.ignored), (6, 0, 1, 1), "{s:?}");
-    assert!(s.errors[0].contains("latin1.txt: not UTF-8"), "{:?}", s.errors);
+    assert_eq!((s.imported, s.skipped, s.failed, s.ignored), (8, 0, 3, 1), "{s:?}");
+    let failed = |what: &str| s.errors.iter().any(|e| e.contains(what));
+    assert!(failed("latin1.txt: not UTF-8"), "{:?}", s.errors);
+    assert!(failed("Papers/broken.pdf: not a PDF that can be read"), "{:?}", s.errors);
+    assert!(failed("Papers/renamed.pdf: not a PDF (it doesn't start with %PDF-)"), "{:?}", s.errors);
 
     let texts = docs(&c, "TextDocument").await;
     let plan = texts.iter().find(|d| d.data["title"] == "Garden plan").expect("the Markdown file");
@@ -192,9 +203,50 @@ async fn files_come_in_once_as_documents_and_blobs() {
     let untagged = &tracks.iter().find(|t| t.data["title"] == "song").expect("imported by its name").data;
     assert!(untagged.get("artist").is_none() && untagged.get("artwork").is_none(), "{untagged:?}");
 
+    // A PDF: what it says about itself, its blob and thumbnail, and a
+    // DocumentText for each page, which search finds.
+    let documents = docs(&c, "Document").await;
+    assert_eq!(documents.len(), 2, "readme.pdf, and locked.pdf by its name");
+    let readme = documents.iter().find(|d| d.data["source"]["path"] == "readme.pdf").expect("readme.pdf");
+    let r = &readme.data;
+    assert_eq!(r["title"], "Garden Notes — Spring", "its own title, not its name");
+    assert_eq!((r["author"].clone(), r["pages"].clone()), (json!("Ann Gärtner"), json!(3)));
+    assert_eq!(r["pageSize"], json!({"width": 612.0, "height": 792.0}));
+    assert_eq!((r["type"].clone(), r["textPages"].clone()), (json!("application/pdf"), json!(3)));
+    assert_eq!(r["created"], 1_709_294_400_000i64);
+    assert_eq!(r["blob"]["$blob"], r["source"]["hash"], "the blob is the file");
+    let thumb = r["thumbnail"]["$blob"].as_str().expect("a thumbnail");
+    let info = c.request(protocol::db::SERVICE, "blob_info", json!({"hash": thumb})).await.unwrap();
+    assert!(info["size"].as_u64().unwrap() > 100, "{info}");
+    let outline: Vec<(Value, Value)> =
+        r["outline"].as_array().unwrap().iter().map(|o| (o["title"].clone(), o["page"].clone())).collect();
+    assert_eq!(outline[1], (json!("Tomatoes"), json!(2)));
+    assert_eq!(outline[3], (json!("Nowhere"), Value::Null), "an entry that goes nowhere has no page");
+    let mut pages = docs(&c, "DocumentText").await;
+    pages.sort_by_key(|p| p.data["page"].as_u64());
+    let texts: Vec<(u64, &str)> =
+        pages.iter().map(|p| (p.data["page"].as_u64().unwrap(), p.data["text"].as_str().unwrap())).collect();
+    assert_eq!(texts, [(1, "Beans and peas\nSow in March"), (2, "Tomatoes"), (3, "Peppers")]);
+    assert!(
+        pages.iter().all(|p| p.data["document"]["$link"] == readme.id.as_str()),
+        "each links to its Document"
+    );
+    let found =
+        c.request(protocol::db::SERVICE, "search", json!({"text": "tomatoes", "type": "DocumentText"}));
+    let found: Vec<Doc> = serde_json::from_value(found.await.unwrap()["docs"].clone()).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].data["page"], 2, "search finds the page");
+    let locked = documents.iter().find(|d| d.data["source"]["path"] == "Papers/locked.pdf").unwrap();
+    assert_eq!((locked.data["locked"].clone(), locked.data["title"].clone()), (json!(true), json!("locked")));
+    assert!(
+        locked.data.get("pages").is_none() && locked.data.get("thumbnail").is_none(),
+        "{:?}",
+        locked.data
+    );
+
     // The import is one change set; undoing it takes every document back.
     let set = s.change_set.expect("the import's change set");
-    for t in ["TextDocument", "Image", "Track"] {
+    for t in ["TextDocument", "Image", "Track", "Document", "DocumentText"] {
         for d in docs(&c, t).await {
             let h = c.request(protocol::db::SERVICE, "history", json!({"id": d.id})).await.unwrap();
             assert_eq!(h["versions"][0]["change_set"], set, "{} is in the import's change set", d.id);
@@ -204,11 +256,12 @@ async fn files_come_in_once_as_documents_and_blobs() {
     // Again: everything's there already.
     call(&c, "import", json!({"source": source, "paths": [""]})).await.unwrap();
     let s = finished(&c).await;
-    assert_eq!((s.imported, s.skipped, s.failed, s.ignored), (0, 6, 1, 1), "{s:?}");
+    assert_eq!((s.imported, s.skipped, s.failed, s.ignored), (0, 8, 3, 1), "{s:?}");
     assert_eq!(s.change_set, None, "nothing new, no change set");
     assert_eq!(docs(&c, "TextDocument").await.len(), 2);
+    assert_eq!(docs(&c, "DocumentText").await.len(), 3, "the pages weren't written twice");
     call(&c, "undo", json!({"change_set": set})).await.unwrap();
-    for t in ["TextDocument", "Image", "Track"] {
+    for t in ["TextDocument", "Image", "Track", "Document", "DocumentText"] {
         assert!(docs(&c, t).await.is_empty(), "undoing the import took its {t}s back");
     }
 

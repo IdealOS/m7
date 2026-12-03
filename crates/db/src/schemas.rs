@@ -28,6 +28,8 @@ const FILES: &[(&str, &str)] = &[
     ("App", include_str!("../../../schemas/App.json")),
     ("Bookmark", include_str!("../../../schemas/Bookmark.json")),
     ("Contact", include_str!("../../../schemas/Contact.json")),
+    ("Document", include_str!("../../../schemas/Document.json")),
+    ("DocumentText", include_str!("../../../schemas/DocumentText.json")),
     ("Email", include_str!("../../../schemas/Email.json")),
     ("Image", include_str!("../../../schemas/Image.json")),
     ("Label", include_str!("../../../schemas/Label.json")),
