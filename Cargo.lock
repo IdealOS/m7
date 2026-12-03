@@ -4136,6 +4136,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "share-probe"
+version = "0.1.0"
+dependencies = [
+ "compositor",
+ "libc",
+ "protocol",
+ "serde_json",
+ "wgpu",
+]
+
+[[package]]
 name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

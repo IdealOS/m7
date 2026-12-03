@@ -1,0 +1,16 @@
+# Pi 4 only.
+
+# Screen sharing (Spike I): the VideoCore's H.264 encoder and ISP as V4L2
+# memory-to-memory devices (bcm2835-codec), reached through VCHIQ/MMAL, with
+# vc-sm-cma importing dma-bufs so frames are never copied. bcm2711_defconfig
+# already builds these as modules, and their dependencies (STAGING, MEDIA_SUPPORT,
+# VIDEO_DEV); listing them here keeps a kernel update from dropping them unnoticed,
+# since tools/check-defconfigs only checks Buildroot's options. They also need the
+# full firmware (start4.elf, not the cut-down start4cd.elf), which
+# BR2_PACKAGE_RPI_FIRMWARE_VARIANT_PI4 installs. VCHIQ itself is built in, as
+# bcm2711_defconfig has it (checked against the rpi4 build's .config): audio and
+# the firmware interfaces use it too.
+CONFIG_BCM2835_VCHIQ=y
+CONFIG_BCM2835_VCHIQ_MMAL=m
+CONFIG_BCM_VC_SM_CMA=m
+CONFIG_VIDEO_CODEC_BCM2835=m

@@ -18,7 +18,8 @@
 #   busd                                   killed; session restarts the services on it
 #   session                                killed; init restarts everything
 #   app-host                               every app's is killed; session restarts them
-#   osctl, kms-probe, import-reader        nothing to restart: the next run uses it
+#   osctl, kms-probe, share-probe,         nothing to restart: the next run uses it
+#   import-reader
 # browser-host builds with tools/build-browser-host and goes with make deploy.
 #
 # Usage: tools/deploy-one BIN HOST [PORT]
@@ -71,7 +72,7 @@ pushed=$(date +%s)
 
 # What to stop so the new binary runs, and what to wait for to come back.
 case "$BIN" in
-osctl | kms-probe | import-reader)
+osctl | kms-probe | share-probe | import-reader)
 	echo "Pushed $BIN ($sum) to $HOST:$PORT (built in $((built - start)) s, pushed in $((pushed - built)) s); nothing to restart."
 	exit 0
 	;;
