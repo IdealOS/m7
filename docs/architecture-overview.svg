@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="820" viewBox="0 0 1400 820">
+<defs>
+<marker id="head-5A6574" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5A6574"/></marker>
+<marker id="tail-5A6574" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#5A6574"/></marker>
+<marker id="head-1C6A85" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1C6A85"/></marker>
+<marker id="tail-1C6A85" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#1C6A85"/></marker>
+<marker id="head-B4761A" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#B4761A"/></marker>
+<marker id="tail-B4761A" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#B4761A"/></marker>
+</defs>
+<rect x="0" y="0" width="1400" height="820" rx="0" fill="#F2F4F6" stroke="none" stroke-width="0"/>
+<text x="40" y="54" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#17202B" text-anchor="start">IdealOS — architecture overview</text>
+<rect x="300" y="96" width="1060" height="90" rx="12" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<text x="830" y="137" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#17202B" text-anchor="middle">Apps</text>
+<text x="830" y="167" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="400" fill="#5A6574" text-anchor="middle">TypeScript apps: Notes, Mail, Music, Web, Files, Terminal, Settings …</text>
+<line x1="830" y1="188" x2="830" y2="224" stroke="#5A6574" stroke-width="1.8" marker-end="url(#head-5A6574)"/>
+<rect x="300" y="226" width="1060" height="90" rx="12" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<text x="830" y="267" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#17202B" text-anchor="middle">App runtime</text>
+<text x="830" y="297" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="400" fill="#5A6574" text-anchor="middle">One sandboxed QuickJS process per app (app-host + SDK)</text>
+<line x1="830" y1="318" x2="830" y2="354" stroke="#B4761A" stroke-width="1.8" marker-end="url(#head-B4761A)" marker-start="url(#tail-B4761A)"/>
+<rect x="300" y="356" width="1060" height="80" rx="12" fill="#F6EAD7" stroke="#B4761A" stroke-width="1.8"/>
+<text x="830" y="392" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#17202B" text-anchor="middle">Message bus  ·  busd</text>
+<text x="830" y="422" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="400" fill="#5A6574" text-anchor="middle">Every request and event between apps and services goes through it</text>
+<line x1="470" y1="438" x2="470" y2="474" stroke="#B4761A" stroke-width="1.8" marker-end="url(#head-B4761A)" marker-start="url(#tail-B4761A)"/>
+<rect x="300" y="476" width="340" height="130" rx="12" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<text x="470" y="526" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#17202B" text-anchor="middle">Compositor</text>
+<text x="470" y="556" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="400" fill="#5A6574" text-anchor="middle">Draws the screen, handles input,</text>
+<text x="470" y="577" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="400" fill="#5A6574" text-anchor="middle">manages windows</text>
+<line x1="830" y1="438" x2="830" y2="474" stroke="#B4761A" stroke-width="1.8" marker-end="url(#head-B4761A)" marker-start="url(#tail-B4761A)"/>
+<rect x="660" y="476" width="340" height="130" rx="12" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<text x="830" y="526" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#17202B" text-anchor="middle">Database  ·  dbd</text>
+<text x="830" y="556" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="400" fill="#5A6574" text-anchor="middle">Stores every app's documents,</text>
+<text x="830" y="577" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="400" fill="#5A6574" text-anchor="middle">history and files</text>
+<line x1="1190" y1="438" x2="1190" y2="474" stroke="#B4761A" stroke-width="1.8" marker-end="url(#head-B4761A)" marker-start="url(#tail-B4761A)"/>
+<rect x="1020" y="476" width="340" height="130" rx="12" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<text x="1190" y="526" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#17202B" text-anchor="middle">Other services</text>
+<text x="1190" y="556" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="400" fill="#5A6574" text-anchor="middle">Audio, mail, network, import, PDFs,</text>
+<text x="1190" y="577" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="400" fill="#5A6574" text-anchor="middle">backup, secrets, web pages …</text>
+<rect x="40" y="96" width="210" height="510" rx="12" fill="#DFEDF2" stroke="#1C6A85" stroke-width="1.8"/>
+<text x="145" y="329" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#17202B" text-anchor="middle">Supervisor</text>
+<text x="145" y="355" font-family="Menlo, 'SF Mono', monospace" font-size="14" font-weight="400" fill="#1C6A85" text-anchor="middle">session</text>
+<text x="145" y="385" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="400" fill="#5A6574" text-anchor="middle">Starts, restarts and</text>
+<text x="145" y="405" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="400" fill="#5A6574" text-anchor="middle">sandboxes everything</text>
+<text x="145" y="425" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="400" fill="#5A6574" text-anchor="middle">to its right</text>
+<line x1="252" y1="271" x2="298" y2="271" stroke="#5A6574" stroke-width="1.8" marker-end="url(#head-5A6574)"/>
+<line x1="252" y1="396" x2="298" y2="396" stroke="#5A6574" stroke-width="1.8" marker-end="url(#head-5A6574)"/>
+<line x1="252" y1="541" x2="298" y2="541" stroke="#5A6574" stroke-width="1.8" marker-end="url(#head-5A6574)"/>
+<rect x="40" y="656" width="1320" height="90" rx="12" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<text x="700" y="697" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#17202B" text-anchor="middle">Linux  ·  hardware</text>
+<text x="700" y="727" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14.5" font-weight="400" fill="#5A6574" text-anchor="middle">A small Buildroot image: GPU, input, sound, network, storage, USB</text>
+<text x="700" y="790" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="400" fill="#5A6574" text-anchor="middle">Runs on macOS (hosted, for development), QEMU, Raspberry Pi 4 and Raspberry Pi 3B+</text>
+</svg>

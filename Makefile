@@ -1,5 +1,5 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: hosted mac mac-default-bus bench text-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf screenshot gallery-shot app-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check style-watch style-export
+.PHONY: hosted mac mac-default-bus bench text-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf screenshot gallery-shot app-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check style-watch style-export arch-diagrams
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
@@ -143,3 +143,6 @@ pi-report:         ## make pi-report HOST=idealos.local: hardware report and Spi
 
 style-export:      ## Write the system style into a gallery page to edit in a browser (EDITS=file OUT=file)
 	node tools/style-export.ts $(EDITS) -o $(or $(OUT),style.html)
+
+arch-diagrams:     ## Redraw docs/architecture-{overview,diagram}.{svg,png} (needs Chrome)
+	node tools/arch-diagrams.ts

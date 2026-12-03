@@ -11,6 +11,7 @@ Targets: Raspberry Pi 4 (8 GB) and an aarch64 QEMU VM on Apple Silicon.
 - [docs/implementation-plan.md](docs/implementation-plan.md): milestones M0–M14
 - [docs/spikes.md](docs/spikes.md): spike results (KMS, the database, QuickJS and Servo)
 - [docs/architecture.html](docs/architecture.html): an interactive map of every component and milestone
+- [docs/architecture-overview.png](docs/architecture-overview.png) and [docs/architecture-diagram.png](docs/architecture-diagram.png): the architecture at a glance, and in detail (`make arch-diagrams` redraws them)
 
 ![Phase 0 compositor demo](docs/screenshots/phase0.png)
 
