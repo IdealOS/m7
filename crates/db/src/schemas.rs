@@ -302,32 +302,81 @@ fn join(at: &str, key: &str) -> String {
     if at.is_empty() { key.to_owned() } else { format!("{at}.{key}") }
 }
 
-/// Make `doc_json`'s expression indexes match the schemas' `x-indexes`: create the
-/// missing ones and drop ones no schema lists any more. Each is on `(type, field)`,
-/// the shape the query compiler's SQL can use, over every document, so one index
-/// per field serves every schema listing it (`Email` and `Thread` both list
-/// `date`): it's named for the field alone.
-pub fn sync_indexes(conn: &Connection) -> Result<()> {
-    let mut wanted = BTreeMap::new();
-    for schema in all().values() {
-        for field in &schema.indexes {
-            let name = format!("schema_{}", field.replace('.', "_"));
-            wanted.insert(name, json_path(field)?);
-        }
+/// An expression index on `doc_json` for one `x-indexes` field. Each is on
+/// `(type, field)`, the shape the query compiler's SQL can use, over every
+/// document, so one index per field serves every schema listing it (`Email` and
+/// `Thread` both list `date`): it's named for the field alone.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Index {
+    /// `schema_<field>`, dots made underscores.
+    pub name: String,
+    /// The field's JSON path, as the query compiler writes it.
+    path: String,
+}
+
+impl Index {
+    /// The index for `field`, a path `x-indexes` may list.
+    pub fn for_field(field: &str) -> Result<Index> {
+        Ok(Index { name: format!("schema_{}", field.replace('.', "_")), path: json_path(field)? })
     }
+}
+
+/// The indexes the system schemas ask for, one per field, in name order.
+pub fn wanted() -> Result<Vec<Index>> {
+    let mut indexes: Vec<Index> =
+        all().values().flat_map(|s| &s.indexes).map(|f| Index::for_field(f)).collect::<Result<_>>()?;
+    indexes.sort();
+    indexes.dedup();
+    Ok(indexes)
+}
+
+/// Drop the schema indexes `wanted` doesn't list (cheap), and return the ones it
+/// lists that don't exist yet. Building those reads every document, so the caller
+/// decides when (see [`build_index`]).
+pub fn prune_indexes(conn: &Connection, wanted: &[Index]) -> Result<Vec<Index>> {
     let existing: Vec<String> = conn
         .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'doc_json' AND name LIKE 'schema\\_%' ESCAPE '\\'")?
         .query_map([], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
-    for name in existing.iter().filter(|n| !wanted.contains_key(*n)) {
+    for name in existing.iter().filter(|n| !wanted.iter().any(|i| &i.name == *n)) {
         conn.execute_batch(&format!("DROP INDEX \"{name}\""))?;
     }
+    Ok(wanted.iter().filter(|i| !existing.contains(&i.name)).cloned().collect())
+}
+
+/// Build `index` if it doesn't exist. This is one statement, so one write
+/// transaction: it holds the database's write lock until every document has been
+/// read (minutes, for a big mail database on an SD card). Readers on other
+/// connections carry on meanwhile (WAL), but writers wait or fail as busy.
+pub fn build_index(conn: &Connection, index: &Index) -> Result<()> {
     // Names and paths are checked identifiers (type names and json_path segments),
     // so they're safe to place in SQL.
-    for (name, path) in wanted {
-        conn.execute_batch(&format!(
-            "CREATE INDEX IF NOT EXISTS \"{name}\" ON doc_json (type, json_extract(json, '{path}'))"
-        ))?;
+    conn.execute_batch(&format!(
+        "CREATE INDEX IF NOT EXISTS \"{}\" ON doc_json (type, json_extract(json, '{}'))",
+        index.name, index.path
+    ))?;
+    Ok(())
+}
+
+/// A connection of its own to a store's file, to build its missing indexes on
+/// while the store keeps answering (see [`crate::Store::index_builder`]).
+pub struct IndexBuilder {
+    pub(crate) conn: Connection,
+}
+
+impl IndexBuilder {
+    /// [`build_index`] on this connection. [`crate::Error::Busy`] if the store
+    /// kept the write lock for the whole busy timeout.
+    pub fn build(&self, index: &Index) -> Result<()> {
+        build_index(&self.conn, index)
+    }
+}
+
+/// Make `doc_json`'s expression indexes match the schemas' `x-indexes` now: drop
+/// the ones no schema lists and build the missing ones, however long that takes.
+pub fn sync_indexes(conn: &Connection) -> Result<()> {
+    for index in prune_indexes(conn, &wanted()?)? {
+        build_index(conn, &index)?;
     }
     Ok(())
 }

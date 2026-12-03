@@ -167,6 +167,9 @@ pub enum Error {
     Io(String),
     /// The caller may not do this (see [`access`]).
     Denied(String),
+    /// Another connection holds the write lock (an index being built after
+    /// opening, see [`Store::missing_indexes`]); the same write will work later.
+    Busy,
 }
 
 impl std::fmt::Display for Error {
@@ -180,6 +183,7 @@ impl std::fmt::Display for Error {
             Error::Loro(e) => write!(f, "document state: {e}"),
             Error::Io(e) => write!(f, "file: {e}"),
             Error::Denied(why) => f.write_str(why),
+            Error::Busy => f.write_str("the database is busy (an index is being built); try again shortly"),
         }
     }
 }
@@ -188,7 +192,10 @@ impl std::error::Error for Error {}
 
 impl From<rusqlite::Error> for Error {
     fn from(e: rusqlite::Error) -> Error {
-        Error::Sqlite(e)
+        match e.sqlite_error_code() {
+            Some(rusqlite::ErrorCode::DatabaseBusy) => Error::Busy,
+            _ => Error::Sqlite(e),
+        }
     }
 }
 
@@ -210,36 +217,92 @@ fn invalid<T>(why: impl Into<String>) -> Result<T> {
     Err(Error::Invalid(why.into()))
 }
 
+/// A database file smaller than this builds its missing schema indexes as it
+/// opens. Building one reads every document, so a bigger database builds them
+/// after it's serving (see [`Store::missing_indexes`]): 64 MiB is about five
+/// seconds at the 12 MB/s a Pi 4 reads its SD card at.
+pub const BUILD_INDEXES_AT_OPEN_BELOW: u64 = 64 * 1024 * 1024;
+
+/// How long a write waits for another connection's write lock before failing as
+/// [`Error::Busy`]. dbd is the only writer, so the lock is only ever held by an
+/// index being built, for minutes: waiting longer would stall the store's thread,
+/// and every read queued behind the write, for nothing.
+const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(250);
+
 pub struct Store {
     conn: Connection,
     /// This device's Loro peer id, chosen when the database was created.
     peer: u64,
     /// While [`Store::guarded`] runs: what written documents must match.
     guard: Option<Map<String, Value>>,
+    /// Schema indexes left to build after opening (see [`Store::missing_indexes`]).
+    missing_indexes: Vec<schemas::Index>,
 }
 
 impl Store {
     /// Open the database at `path`, creating it if needed.
     pub fn open(path: &Path) -> Result<Store> {
+        Store::open_with(path, &schemas::wanted()?, BUILD_INDEXES_AT_OPEN_BELOW)
+    }
+
+    /// [`Store::open`], with these schema indexes (rather than [`schemas::wanted`]),
+    /// built as it opens only if the file is smaller than `build_below` bytes. For
+    /// tests: [`Store::open`] drops any index the system schemas don't list.
+    pub fn open_with(path: &Path, indexes: &[schemas::Index], build_below: u64) -> Result<Store> {
         let conn = Connection::open(path)?;
+        conn.busy_timeout(BUSY_TIMEOUT)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
-        Store::init(conn)
+        Store::init(conn, indexes, build_below)
     }
 
-    /// A database that lives only as long as this value, for tests.
+    /// A database that lives only as long as this value, for tests. Its indexes are
+    /// always built as it opens: nothing else can reach it to build them later.
     pub fn open_in_memory() -> Result<Store> {
-        Store::init(Connection::open_in_memory()?)
+        Store::init(Connection::open_in_memory()?, &schemas::wanted()?, u64::MAX)
     }
 
-    fn init(conn: Connection) -> Result<Store> {
+    fn init(conn: Connection, indexes: &[schemas::Index], build_below: u64) -> Result<Store> {
         conn.pragma_update(None, "foreign_keys", true)?;
         migrate(&conn)?;
-        schemas::sync_indexes(&conn)?;
+        let mut missing = schemas::prune_indexes(&conn, indexes)?;
+        if !missing.is_empty() && file_bytes(&conn)? < build_below {
+            for index in missing.drain(..) {
+                schemas::build_index(&conn, &index)?;
+            }
+        }
         let peer = read_peer(&conn)?;
-        let store = Store { conn, peer, guard: None };
+        let store = Store { conn, peer, guard: None, missing_indexes: missing };
         store.optimize()?;
         Ok(store)
+    }
+
+    /// The schema indexes the database was too big to build as it opened. Until
+    /// they're built, queries on their fields are still answered, just without
+    /// them (a scan of the type's documents). Build each on a connection of its
+    /// own from [`Store::index_builder`], then tell the store with
+    /// [`Store::index_built`].
+    pub fn missing_indexes(&self) -> &[schemas::Index] {
+        &self.missing_indexes
+    }
+
+    /// A connection of its own to this store's file, to build missing indexes on
+    /// while the store keeps answering. None for an in-memory store.
+    pub fn index_builder(&self) -> Result<Option<schemas::IndexBuilder>> {
+        let Some(path) = self.conn.path().filter(|p| !p.is_empty()) else { return Ok(None) };
+        let conn = Connection::open(path)?;
+        // A store write holds the lock for a fraction of a millisecond; wait those out.
+        conn.busy_timeout(std::time::Duration::from_secs(30))?;
+        Ok(Some(schemas::IndexBuilder { conn }))
+    }
+
+    /// `index` has been built on another connection: gather statistics on it, so
+    /// the query planner knows when it's worth using, and stop listing it missing.
+    pub fn index_built(&mut self, index: &schemas::Index) -> Result<()> {
+        // Sampled, so it reads a few pages of the index, not all of it.
+        self.conn.execute_batch(&format!("PRAGMA analysis_limit = 1000; ANALYZE \"{}\";", index.name))?;
+        self.missing_indexes.retain(|i| i != index);
+        Ok(())
     }
 
     /// Create a document of `doc_type` holding `data`.
@@ -413,14 +476,7 @@ impl Store {
 
     /// The database file's size, with its write-ahead log (0 in memory).
     pub fn file_bytes(&self) -> Result<u64> {
-        let path: String =
-            self.conn
-                .query_row("SELECT file FROM pragma_database_list WHERE name = 'main'", [], |r| r.get(0))?;
-        if path.is_empty() {
-            return Ok(0);
-        }
-        let size = |p: String| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
-        Ok(size(path.clone()) + size(format!("{path}-wal")))
+        file_bytes(&self.conn)
     }
 
     /// Every type with live documents, and how many.
@@ -733,6 +789,17 @@ fn record_version(
         params![row, set, kind.as_str(), before.encode(), after.encode(), seq],
     )?;
     Ok(())
+}
+
+/// The size of `conn`'s database file, with its write-ahead log (0 in memory).
+fn file_bytes(conn: &Connection) -> Result<u64> {
+    let path: String =
+        conn.query_row("SELECT file FROM pragma_database_list WHERE name = 'main'", [], |r| r.get(0))?;
+    if path.is_empty() {
+        return Ok(0);
+    }
+    let size = |p: String| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+    Ok(size(path.clone()) + size(format!("{path}-wal")))
 }
 
 /// A document's version before an edit, to log the edit's update and record it.

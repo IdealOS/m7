@@ -386,6 +386,7 @@ fn reply<T: Serialize>(result: db::Result<T>) -> Result<Value, BusError> {
         Err(e @ Error::NotFound(_)) => Err(error(code::NOT_FOUND, e.to_string())),
         Err(Error::Denied(why)) => Err(denied(why)),
         Err(Error::Invalid(why)) => Err(error(bus_code::BAD_REQUEST, why)),
+        Err(e @ Error::Busy) => Err(error(code::BUSY, e.to_string())),
         Err(e) => {
             log::error!("dbd: {e}");
             Err(error(code::INTERNAL, e.to_string()))
@@ -444,6 +445,8 @@ enum Job {
     AddBlob { hash: String, size: u64, reply: Reply },
     /// Look up a blob and open it, to answer `get_blob`.
     GetBlob { hash: String, caller: Caller, reply: oneshot::Sender<Result<(Value, OwnedFd), BusError>> },
+    /// A missing schema index has been built on the builder's connection.
+    IndexBuilt(db::schemas::Index),
 }
 
 /// What the store's thread sends back for a live query.
@@ -474,6 +477,16 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
         None => None,
     };
     let blobs = Arc::new(Blobs::new(&config.blobs).map_err(|e| e.to_string())?);
+    let missing = store.missing_indexes().to_vec();
+    // Without one, queries go on without the missing indexes until the next start.
+    let builder = if missing.is_empty() {
+        None
+    } else {
+        store.index_builder().unwrap_or_else(|e| {
+            log::error!("dbd: cannot open a connection to build indexes: {e}");
+            None
+        })
+    };
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let (jobs, queue) = mpsc::channel::<Job>(256);
     let (parts_tx, mut parts) = mpsc::unbounded_channel::<(u64, Part)>();
@@ -485,6 +498,12 @@ pub async fn serve(bus: Client, store: Store, config: Config) -> Result<(), Stri
             work(Worker { store, snapshots, snapshotter, blobs }, queue, parts_tx, &flush)
         })
     };
+
+    // Indexes too slow to build before serving are built now, one at a time.
+    if let Some(builder) = builder {
+        let jobs = jobs.downgrade();
+        std::thread::spawn(move || build_indexes(&builder, missing, &jobs));
+    }
 
     // The hourly check for a snapshot, first a while after starting.
     let weak_jobs = jobs.downgrade();
@@ -897,6 +916,11 @@ fn work(
             Job::GetBlob { hash, caller, reply } => {
                 let _ = reply.send(w.get_blob(&hash, &caller, &grants));
             }
+            Job::IndexBuilt(index) => {
+                if let Err(e) = w.store.index_built(&index) {
+                    log::error!("dbd: gathering statistics on index {}: {e}", index.name);
+                }
+            }
             Job::Grants(table) => {
                 // Re-run the live queries of every app whose grants changed.
                 let changed: Vec<(u64, Query)> = app_watches
@@ -939,6 +963,43 @@ fn work(
                 app_watches.remove(&id);
             }
             Job::Flush => send_parts(&parts, watches.refresh(&w.store)),
+        }
+    }
+}
+
+/// How long the index builder waits before trying again when it can't get the
+/// write lock (a burst of writes kept it out for its whole busy timeout).
+const BUILD_RETRY: Duration = Duration::from_secs(10);
+
+/// Build the schema indexes the store was too big to build as it opened, on
+/// its own connection, one at a time, telling the store's thread as each is done.
+///
+/// Each build is one write transaction that reads every document, so for as long
+/// as it takes the store can't write: writes fail fast as `busy`. Reads and live
+/// queries carry on (WAL readers don't wait for the writer), answered without the
+/// index until it's done.
+fn build_indexes(
+    builder: &db::schemas::IndexBuilder,
+    missing: Vec<db::schemas::Index>,
+    jobs: &mpsc::WeakSender<Job>,
+) {
+    for index in missing {
+        log::info!("dbd: building index {} (writes will be refused as busy until it's done)", index.name);
+        let started = std::time::Instant::now();
+        loop {
+            match builder.build(&index) {
+                Ok(()) => break,
+                Err(Error::Busy) => std::thread::sleep(BUILD_RETRY),
+                Err(e) => {
+                    log::error!("dbd: building index {}: {e}", index.name);
+                    return;
+                }
+            }
+        }
+        log::info!("dbd: built index {} in {:.1} s", index.name, started.elapsed().as_secs_f64());
+        let Some(jobs) = jobs.upgrade() else { return };
+        if jobs.blocking_send(Job::IndexBuilt(index)).is_err() {
+            return;
         }
     }
 }

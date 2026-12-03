@@ -301,6 +301,71 @@ fn plan(s: &Store, q: &Query) -> Vec<String> {
         .unwrap()
 }
 
+/// A schema index too slow to build as the store opens (a schema started listing
+/// a field, and the database is big) is built afterwards on a connection of its
+/// own. Until then queries on the field are answered without it; while it's
+/// being built, reads go on and writes fail fast as busy; once built, it's used.
+#[test]
+fn a_missing_index_is_built_after_opening_without_stopping_queries() {
+    let dir = std::env::temp_dir().join(format!("db-late-index-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.db");
+    {
+        let mut s = Store::open(&path).unwrap();
+        for n in 0..2000 {
+            s.create("Mail", &obj(json!({"rank": n % 100, "n": n})), "t").unwrap();
+        }
+    }
+    let rank = schemas::Index::for_field("rank").unwrap();
+    let mut wanted = schemas::wanted().unwrap();
+    wanted.push(rank.clone());
+    // Every file counts as too big to build it while opening.
+    let mut s = Store::open_with(&path, &wanted, 0).unwrap();
+    assert_eq!(s.missing_indexes(), std::slice::from_ref(&rank));
+
+    let q = query("Mail", json!({"rank": 7}));
+    let expected: Vec<i64> = (0..2000).filter(|n| n % 100 == 7).collect();
+    let ns = |s: &Store| -> Vec<i64> {
+        let mut ns: Vec<i64> = s.query(&q).unwrap().iter().map(|d| d.data["n"].as_i64().unwrap()).collect();
+        ns.sort();
+        ns
+    };
+    assert_eq!(ns(&s), expected);
+    let before = plan(&s, &q);
+    assert!(!before.iter().any(|step| step.contains("schema_rank")), "{before:?}");
+
+    // The build is one write transaction on the builder's connection. While one
+    // holds the write lock, reads carry on and a write fails fast as busy rather
+    // than holding up the store's thread.
+    let builder = s.index_builder().unwrap().expect("a file has a builder");
+    builder.conn.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let started = std::time::Instant::now();
+    let refused = s.create("Mail", &obj(json!({"rank": 7, "n": 9999})), "t");
+    assert!(matches!(refused, Err(Error::Busy)), "{refused:?}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+    assert_eq!(ns(&s), expected);
+    builder.conn.execute_batch("ROLLBACK").unwrap();
+
+    builder.build(&rank).unwrap();
+    s.index_built(&rank).unwrap();
+    assert!(s.missing_indexes().is_empty());
+    let after = plan(&s, &q);
+    assert!(after.iter().any(|step| step.contains("schema_rank")), "{after:?}");
+    assert_eq!(ns(&s), expected);
+    s.create("Mail", &obj(json!({"rank": 7, "n": 9999})), "t").unwrap();
+    drop(s);
+
+    // A small enough file builds its missing indexes as it opens, as before.
+    let mut more = wanted.clone();
+    more.push(schemas::Index::for_field("n").unwrap());
+    let s = Store::open_with(&path, &more, BUILD_INDEXES_AT_OPEN_BELOW).unwrap();
+    assert!(s.missing_indexes().is_empty());
+    assert!(plan(&s, &query("Mail", json!({"n": 5}))).iter().any(|step| step.contains("schema_n")));
+    drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// maild asks for emails with changes to send Gmail, and for the outbox, before
 /// every sync. Both match almost nothing, so without an index each read every
 /// email: on a Pi with 1.3 GB of them, over two minutes each, every two minutes.
