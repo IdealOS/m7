@@ -10,20 +10,24 @@
 //! starts another for the rest.
 //!
 //! On the wire, importd sends one message per file: a byte saying what to read
-//! (`a` music, `i` a picture) and the file's extension, with the descriptor
-//! attached. Or, to list a computer's shares, `s` and JSON saying who to sign in
+//! (`a` music, `i` a picture, `p` a PDF) and the file's extension, with the
+//! descriptor attached. Or, to list a computer's shares, `s` and JSON saying who to sign in
 //! as ([`ShareLogin`]), with a TCP connection to the computer attached: the
 //! reader speaks SMB on it (see [`crate::smb`]), since what a computer sends is
 //! as untrusted as a file. The reader answers with a little-endian `u32` length, that many
-//! bytes of JSON (a [`Reply`]), then `artwork` bytes of cover art. importd
-//! trusts none of it: [`check`] bounds every field.
+//! bytes of JSON (a [`Reply`]), then `artwork` bytes of cover art (a PDF's
+//! thumbnail), then `text` bytes of a PDF's page text. importd trusts none of it:
+//! [`check`] bounds every field.
+//!
+//! A PDF is read with the `pdf` crate (hayro), which has no memory limit of its
+//! own; the reader's [`READER_MEMORY`] is what makes a hostile PDF fail alone.
 
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +42,8 @@ pub enum Ask {
     Audio,
     /// A picture's width and height.
     Image,
+    /// What a PDF says about itself, its outline, its pages' text and a thumbnail.
+    Pdf,
 }
 
 impl Ask {
@@ -45,6 +51,7 @@ impl Ask {
         match self {
             Ask::Audio => b'a',
             Ask::Image => b'i',
+            Ask::Pdf => b'p',
         }
     }
 }
@@ -82,13 +89,62 @@ pub struct Reply {
     /// A computer's shares.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shares: Option<Vec<ShareInfo>>,
+    /// What a PDF says; its thumbnail is the artwork.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pdf: Option<PdfReply>,
+    /// How many bytes of a PDF's page text follow the artwork.
+    #[serde(default)]
+    pub text: u32,
     /// Why nothing could be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
 
-/// The longest reply header importd reads.
-pub const MAX_HEADER: u32 = 64 * 1024;
+/// What the reader found in a PDF, before importd checks it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PdfReply {
+    /// It needs a password, so nothing else could be read.
+    #[serde(default)]
+    pub locked: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keywords: Option<String>,
+    /// Milliseconds since the Unix epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified: Option<i64>,
+    #[serde(default)]
+    pub pages: u32,
+    /// The first page's width and height in points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_size: Option<[f32; 2]>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outline: Vec<OutlineEntry>,
+    /// The bytes of text of the first pages, in order, which follow the reply.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub page_text: Vec<u32>,
+}
+
+/// One entry of a PDF's outline.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutlineEntry {
+    pub title: String,
+    /// From 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<u32>,
+    pub depth: u32,
+}
+
+/// The longest reply header importd reads (a PDF's outline can be long).
+pub const MAX_HEADER: u32 = 1024 * 1024;
 /// The largest cover importd takes.
 pub const MAX_ARTWORK: u32 = 16 * 1024 * 1024;
 /// The longest a tag may be, in characters; longer ones are cut.
@@ -98,27 +154,71 @@ pub const PER_FILE: Duration = Duration::from_secs(30);
 /// The Unix user the reader runs as (when importd is root): one nothing else
 /// uses, which owns no files and can't log in.
 pub const READER_USER: u32 = 61_000;
-/// How much memory the reader may map.
-pub const READER_MEMORY: u64 = 256 * 1024 * 1024;
+/// How much memory the reader may map. Spike H: real PDFs peaked at 47–157 MB on
+/// a Pi 4 (230–280 MB on x86), while hostile ones ask for gigabytes.
+pub const READER_MEMORY: u64 = 384 * 1024 * 1024;
+
+/// The largest PDF the reader reads (it holds the whole file).
+pub const MAX_PDF_BYTES: u64 = 128 * 1024 * 1024;
+/// How many pages' text is read from a PDF, and how much text in all and per page.
+pub const MAX_PDF_TEXT_PAGES: usize = 2_000;
+pub const MAX_PDF_TEXT: u32 = 4 * 1024 * 1024;
+pub const MAX_PAGE_TEXT: usize = 64 * 1024;
+/// How long reading a PDF's text may take; pages after that have none.
+pub const PDF_TEXT_TIME: Duration = Duration::from_secs(15);
+/// The most outline entries kept, the longest title and the deepest level.
+pub const MAX_OUTLINE: usize = 500;
+pub const MAX_OUTLINE_TITLE: usize = 200;
+pub const MAX_OUTLINE_DEPTH: u32 = 16;
+/// The most pages a PDF is believed to have, and its largest side in points
+/// (PDF's own limit, 200 inches).
+pub const MAX_PDF_PAGES: u32 = 100_000;
+pub const MAX_PAGE_SIDE: f32 = 14_400.0;
+/// A PDF thumbnail's height in pixels.
+pub const THUMBNAIL_HEIGHT: u32 = 256;
 
 /// What a checked reply says about a file.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Found {
     pub tags: Tags,
     pub size: Option<(u32, u32)>,
+    pub pdf: Option<PdfFound>,
     /// Why the reader could read nothing (the file is still imported, by its name).
     pub problem: Option<String>,
 }
 
-/// Bound everything in `reply` (and its `artwork`), which came from a process
-/// that may be in a bad file's hands: tags cut to [`MAX_TAG_CHARS`], numbers kept
-/// only when plausible, cover art only with a picture type.
-pub fn check(reply: Reply, artwork: Vec<u8>) -> Found {
+/// What a checked reply says about a PDF.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PdfFound {
+    pub locked: bool,
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub keywords: Option<String>,
+    pub created: Option<i64>,
+    pub modified: Option<i64>,
+    /// None when the reader couldn't tell (a locked PDF).
+    pub pages: Option<u32>,
+    pub page_size: Option<(f32, f32)>,
+    pub outline: Vec<OutlineEntry>,
+    /// The text of pages 1, 2, … as far as it was read; a page may have none.
+    pub text: Vec<String>,
+    /// The first page as a PNG.
+    pub thumbnail: Option<Vec<u8>>,
+}
+
+/// Bound everything in `reply` (and its `artwork` and `text`), which came from a
+/// process that may be in a bad file's hands: tags cut to [`MAX_TAG_CHARS`],
+/// numbers kept only when plausible, cover art only with a picture type.
+pub fn check(reply: Reply, artwork: Vec<u8>, text: Vec<u8>) -> Found {
     if let Some(e) = reply.error {
         return Found {
             problem: Some(e.chars().filter(|c| !c.is_control()).take(200).collect()),
             ..Found::default()
         };
+    }
+    if let Some(pdf) = reply.pdf {
+        return Found { pdf: Some(check_pdf(pdf, artwork, text)), ..Found::default() };
     }
     let mut tags = reply.tags.unwrap_or_default();
     for t in [&mut tags.title, &mut tags.artist, &mut tags.album, &mut tags.album_artist, &mut tags.genre] {
@@ -148,7 +248,82 @@ pub fn check(reply: Reply, artwork: Vec<u8>) -> Found {
         .size
         .map(|[w, h]| (w, h))
         .filter(|&(w, h)| (1..=1_000_000).contains(&w) && (1..=1_000_000).contains(&h));
-    Found { tags, size, problem: None }
+    Found { tags, size, ..Found::default() }
+}
+
+/// A line of text from the reader: no control characters, trimmed, at most
+/// `max` characters; None if nothing's left.
+fn clean(s: Option<String>, max: usize) -> Option<String> {
+    let s: String = s?.chars().filter(|c| !c.is_control()).collect();
+    let s: String = s.trim().chars().take(max).collect();
+    let s = s.trim_end();
+    (!s.is_empty()).then(|| s.to_owned())
+}
+
+/// Bound what the reader says about a PDF: text fields as tags are, dates from
+/// year 1 to 9999, pages and sizes plausible, outline entries on pages that
+/// exist, page text only if its lengths add up, and the thumbnail only if it's a
+/// PNG.
+fn check_pdf(r: PdfReply, artwork: Vec<u8>, text: Vec<u8>) -> PdfFound {
+    if r.locked {
+        return PdfFound { locked: true, ..PdfFound::default() };
+    }
+    const DATES: std::ops::RangeInclusive<i64> = -62_135_596_800_000..=253_402_300_799_999;
+    let pages = Some(r.pages).filter(|n| (1..=MAX_PDF_PAGES).contains(n));
+    let page_size = r
+        .page_size
+        .map(|[w, h]| (w, h))
+        .filter(|&(w, h)| [w, h].iter().all(|v| v.is_finite() && (1.0..=MAX_PAGE_SIDE).contains(v)));
+    let outline = r
+        .outline
+        .into_iter()
+        .take(MAX_OUTLINE)
+        .filter_map(|e| {
+            Some(OutlineEntry {
+                title: clean(Some(e.title), MAX_OUTLINE_TITLE)?,
+                page: e.page.filter(|p| *p >= 1 && pages.is_some_and(|n| *p <= n)),
+                depth: e.depth.min(MAX_OUTLINE_DEPTH),
+            })
+        })
+        .collect();
+    // Page text: only if there are no more lengths than pages, and they add up
+    // to the bytes sent. Newlines stay; other control characters go.
+    let lengths = &r.page_text;
+    let fits = lengths.len() <= MAX_PDF_TEXT_PAGES
+        && pages.is_some_and(|n| lengths.len() <= n as usize)
+        && lengths.iter().map(|&l| l as u64).sum::<u64>() == text.len() as u64;
+    let mut pages_text = Vec::new();
+    if fits {
+        let mut at = 0;
+        for &l in lengths {
+            let chunk = String::from_utf8_lossy(&text[at..at + l as usize]);
+            at += l as usize;
+            let mut t: String = chunk.chars().filter(|&c| c == '\n' || !c.is_control()).collect();
+            if t.len() > MAX_PAGE_TEXT {
+                let mut cut = MAX_PAGE_TEXT;
+                while !t.is_char_boundary(cut) {
+                    cut -= 1;
+                }
+                t.truncate(cut);
+            }
+            pages_text.push(t);
+        }
+    }
+    let thumbnail = Some(artwork).filter(|a| a.starts_with(b"\x89PNG\r\n\x1a\n"));
+    PdfFound {
+        locked: false,
+        title: clean(r.title, MAX_TAG_CHARS),
+        author: clean(r.author, MAX_TAG_CHARS),
+        subject: clean(r.subject, MAX_TAG_CHARS),
+        keywords: clean(r.keywords, MAX_TAG_CHARS),
+        created: r.created.filter(|d| DATES.contains(d)),
+        modified: r.modified.filter(|d| DATES.contains(d)),
+        pages,
+        page_size,
+        outline,
+        text: pages_text,
+        thumbnail,
+    }
 }
 
 /// Keep the shares in a list from the reader whose names could be a share's
@@ -256,7 +431,8 @@ pub fn recv_fd(sock: &UnixStream, buf: &mut [u8]) -> io::Result<Option<(usize, O
 }
 
 /// The reader's side: answer one request, `message` (what to read and the
-/// file's extension), about `file`.
+/// file's extension), about `file`: the reply, and the bytes that follow it (its
+/// artwork, then its text).
 pub fn answer(message: &[u8], file: &mut std::fs::File) -> (Reply, Vec<u8>) {
     let ext = std::str::from_utf8(message.get(1..).unwrap_or_default()).unwrap_or_default();
     let failed = |e: String| (Reply { error: Some(e), ..Reply::default() }, Vec::new());
@@ -287,21 +463,94 @@ pub fn answer(message: &[u8], file: &mut std::fs::File) -> (Reply, Vec<u8>) {
                 Err(e) => failed(e.to_string()),
             }
         }
+        Some(b'p') => answer_pdf(file),
         _ => failed("nothing to read".into()),
     }
 }
 
-/// Write `reply` and its `artwork` to `out`.
-pub fn write_reply(mut out: impl Write, reply: &Reply, artwork: &[u8]) -> io::Result<()> {
+/// Read a PDF: what it says about itself, its outline, a thumbnail of its first
+/// page and its first pages' text, within [`MAX_PDF_TEXT`] and [`PDF_TEXT_TIME`].
+fn answer_pdf(file: &mut std::fs::File) -> (Reply, Vec<u8>) {
+    let failed = |e: String| (Reply { error: Some(e), ..Reply::default() }, Vec::new());
+    let size = file.metadata().map(|m| m.len()).unwrap_or(0);
+    if size > MAX_PDF_BYTES {
+        let mb = |b: u64| b / (1024 * 1024);
+        return failed(format!("too big to read ({} MB, at most {} MB)", mb(size), mb(MAX_PDF_BYTES)));
+    }
+    let mut bytes = Vec::with_capacity(size as usize);
+    if let Err(e) = file.take(MAX_PDF_BYTES).read_to_end(&mut bytes) {
+        return failed(e.to_string());
+    }
+    let doc = match pdf::Document::open(bytes) {
+        Ok(d) => d,
+        Err(pdf::OpenError::Locked) => {
+            let pdf = PdfReply { locked: true, ..PdfReply::default() };
+            return (Reply { pdf: Some(pdf), ..Reply::default() }, Vec::new());
+        }
+        Err(pdf::OpenError::Invalid) => return failed("not a PDF that can be read".into()),
+    };
+    let info = doc.info();
+    let pages = doc.page_count();
+    let outline = doc
+        .outline(MAX_OUTLINE)
+        .into_iter()
+        .map(|o| OutlineEntry { title: o.title, page: o.page, depth: o.depth })
+        .collect();
+    // The thumbnail first: it's the most likely to run out of memory, and then
+    // nothing's been spent on the text.
+    let thumbnail = doc.thumbnail_png(0, THUMBNAIL_HEIGHT).filter(|p| p.len() <= MAX_ARTWORK as usize);
+    let started = Instant::now();
+    let (mut text, mut lengths) = (Vec::new(), Vec::new());
+    for i in 0..pages.min(MAX_PDF_TEXT_PAGES) {
+        let room = (MAX_PDF_TEXT as usize).saturating_sub(text.len());
+        if room == 0 || started.elapsed() > PDF_TEXT_TIME {
+            break;
+        }
+        let mut t = doc.page_text(i).unwrap_or_default();
+        let mut cut = t.len().min(MAX_PAGE_TEXT).min(room);
+        while !t.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        t.truncate(cut);
+        lengths.push(t.len() as u32);
+        text.extend_from_slice(t.as_bytes());
+    }
+    let pdf = PdfReply {
+        locked: false,
+        title: info.title,
+        author: info.author,
+        subject: info.subject,
+        keywords: info.keywords,
+        created: info.created,
+        modified: info.modified,
+        pages: u32::try_from(pages).unwrap_or(u32::MAX),
+        page_size: doc.page_size(0).map(|(w, h)| [w, h]),
+        outline,
+        page_text: lengths,
+    };
+    let reply = Reply {
+        artwork: thumbnail.as_ref().map_or(0, |t| t.len() as u32),
+        artwork_mime: thumbnail.as_ref().map(|_| "image/png".to_owned()),
+        text: text.len() as u32,
+        pdf: Some(pdf),
+        ..Reply::default()
+    };
+    let mut tail = thumbnail.unwrap_or_default();
+    tail.extend(text);
+    (reply, tail)
+}
+
+/// Write `reply` and the bytes that follow it (its artwork, then its text) to `out`.
+pub fn write_reply(mut out: impl Write, reply: &Reply, tail: &[u8]) -> io::Result<()> {
     let header = serde_json::to_vec(reply).map_err(io::Error::other)?;
     out.write_all(&(header.len() as u32).to_le_bytes())?;
     out.write_all(&header)?;
-    out.write_all(artwork)?;
+    out.write_all(tail)?;
     out.flush()
 }
 
-/// Read a reply and its cover art from `input`, refusing anything too big.
-pub fn read_reply(mut input: impl Read) -> io::Result<(Reply, Vec<u8>)> {
+/// Read a reply, its cover art and its text from `input`, refusing anything too big.
+pub fn read_reply(mut input: impl Read) -> io::Result<(Reply, Vec<u8>, Vec<u8>)> {
     let mut len = [0u8; 4];
     input.read_exact(&mut len)?;
     let len = u32::from_le_bytes(len);
@@ -314,9 +563,14 @@ pub fn read_reply(mut input: impl Read) -> io::Result<(Reply, Vec<u8>)> {
     if reply.artwork > MAX_ARTWORK {
         return Err(io::Error::other(format!("a {}-byte cover", reply.artwork)));
     }
+    if reply.text > MAX_PDF_TEXT {
+        return Err(io::Error::other(format!("{} bytes of text", reply.text)));
+    }
     let mut artwork = vec![0u8; reply.artwork as usize];
     input.read_exact(&mut artwork)?;
-    Ok((reply, artwork))
+    let mut text = vec![0u8; reply.text as usize];
+    input.read_exact(&mut text)?;
+    Ok((reply, artwork, text))
 }
 
 /// importd's side: the reader process, started when first needed.
@@ -352,13 +606,13 @@ impl Reader {
         use std::os::fd::AsFd;
         let answer = send_fd(sock, &message, file.as_fd()).and_then(|()| read_reply(sock));
         match answer {
-            Ok((reply, artwork)) => Ok(check(reply, artwork)),
+            Ok((reply, artwork, text)) => Ok(check(reply, artwork, text)),
             Err(e) => {
-                self.stop();
+                let ended = self.stop_after_exit();
                 let e = if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) {
                     format!("reading it took over {:.1} s", self.timeout.as_secs_f64())
                 } else {
-                    format!("reading it failed ({e})")
+                    format!("reading it failed ({})", ended.map_or_else(|| e.to_string(), why_it_ended))
                 };
                 Err(e)
             }
@@ -384,7 +638,7 @@ impl Reader {
         }
         use std::os::fd::AsFd;
         match send_fd(sock, &message, stream.as_fd()).and_then(|()| read_reply(sock)) {
-            Ok((reply, _)) => match (reply.error, reply.shares) {
+            Ok((reply, ..)) => match (reply.error, reply.shares) {
                 (Some(e), _) => Err(e.chars().filter(|c| !c.is_control()).take(200).collect()),
                 (None, Some(shares)) => Ok(check_shares(shares)),
                 (None, None) => Err("import-reader listed no shares".into()),
@@ -403,6 +657,22 @@ impl Reader {
             let _ = child.kill();
             let _ = child.wait();
         }
+    }
+
+    /// Stop the reader after its answer broke off, and how it ended if it ended by
+    /// itself: its socket closes as it exits, so give it a moment to be gone.
+    fn stop_after_exit(&mut self) -> Option<std::process::ExitStatus> {
+        let (mut child, sock) = self.running.take()?;
+        drop(sock);
+        for _ in 0..20 {
+            if let Ok(Some(status)) = child.try_wait() {
+                return Some(status);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        None
     }
 
     fn start(&self) -> io::Result<(Child, UnixStream)> {
@@ -431,6 +701,21 @@ impl Reader {
         }
         let child = cmd.spawn()?;
         Ok((child, ours))
+    }
+}
+
+/// Why the reader ended, for a person: Rust aborts a process (SIGABRT) when an
+/// allocation fails, which in the sandbox means the file asked for more than
+/// [`READER_MEMORY`] (in Spike H, 0.5–3.4 GB).
+fn why_it_ended(status: std::process::ExitStatus) -> String {
+    use std::os::unix::process::ExitStatusExt;
+    match (status.signal(), status.code()) {
+        (Some(libc::SIGABRT), _) => {
+            format!("it needs more than the {} MB of memory a file may use", READER_MEMORY / (1024 * 1024))
+        }
+        (Some(signal), _) => format!("import-reader crashed on it, signal {signal}"),
+        (None, Some(code)) => format!("import-reader exited with {code}"),
+        (None, None) => "import-reader stopped".into(),
     }
 }
 
@@ -466,9 +751,9 @@ mod tests {
         };
         let mut wire = Vec::new();
         write_reply(&mut wire, &reply, b"png").unwrap();
-        let (back, art) = read_reply(wire.as_slice()).unwrap();
+        let (back, art, text) = read_reply(wire.as_slice()).unwrap();
         assert_eq!(back, reply);
-        let found = check(back, art);
+        let found = check(back, art, text);
         let t = &found.tags;
         assert_eq!(
             (t.track_gain, t.album_gain, t.track_peak, t.album_peak),
@@ -482,9 +767,9 @@ mod tests {
 
         // Cover art that isn't a picture is dropped; an error is the error.
         let odd = Reply { artwork: 1, artwork_mime: Some("text/html".into()), ..Reply::default() };
-        assert_eq!(check(odd, b"<".to_vec()).tags.artwork, None);
+        assert_eq!(check(odd, b"<".to_vec(), Vec::new()).tags.artwork, None);
         let bad = Reply { error: Some("no tags".into()), ..Reply::default() };
-        assert_eq!(check(bad, Vec::new()).problem.as_deref(), Some("no tags"));
+        assert_eq!(check(bad, Vec::new(), Vec::new()).problem.as_deref(), Some("no tags"));
     }
 
     #[test]
@@ -507,8 +792,92 @@ mod tests {
         assert_eq!(kept[0].comment.len(), MAX_SHARE_COMMENT);
     }
 
+    /// `bytes` in a file of its own under the temp directory, opened.
+    fn temp_file(name: &str, bytes: &[u8]) -> (PathBuf, std::fs::File) {
+        let path = std::env::temp_dir().join(format!("reader-{name}-{}", std::process::id()));
+        std::fs::write(&path, bytes).unwrap();
+        let file = std::fs::File::open(&path).unwrap();
+        (path, file)
+    }
+
+    #[test]
+    fn a_pdf_is_read_across_the_wire() {
+        let (path, mut file) = temp_file("pdf", &pdf::sample::pdf(&pdf::sample::Spec::default()));
+        let (reply, tail) = answer(b"ppdf", &mut file);
+        let mut wire = Vec::new();
+        write_reply(&mut wire, &reply, &tail).unwrap();
+        let (back, art, text) = read_reply(wire.as_slice()).unwrap();
+        let found = check(back, art, text).pdf.expect("a PDF");
+        assert_eq!(found.title.as_deref(), Some("Garden Notes — Spring"));
+        assert_eq!(found.author.as_deref(), Some("Ann Gärtner"));
+        assert_eq!((found.pages, found.page_size), (Some(3), Some((612.0, 792.0))));
+        assert_eq!(found.text, ["Beans and peas\nSow in March", "Tomatoes", "Peppers"]);
+        let pages: Vec<Option<u32>> = found.outline.iter().map(|o| o.page).collect();
+        assert_eq!(pages, [Some(1), Some(2), Some(3), None]);
+        assert!(found.thumbnail.unwrap().starts_with(b"\x89PNG"), "a PNG thumbnail");
+        assert!(!found.locked);
+
+        let locked = pdf::sample::pdf(&pdf::sample::Spec { encrypted: true, ..pdf::sample::Spec::default() });
+        let (locked_path, mut file) = temp_file("locked", &locked);
+        let (reply, tail) = answer(b"ppdf", &mut file);
+        let found = check(reply, tail, Vec::new()).pdf.expect("a PDF");
+        assert!(found.locked && found.pages.is_none() && found.text.is_empty());
+
+        let (broken_path, mut file) = temp_file("broken", b"%PDF-1.4\nnothing here");
+        let (reply, tail) = answer(b"ppdf", &mut file);
+        assert_eq!(check(reply, tail, Vec::new()).problem.as_deref(), Some("not a PDF that can be read"));
+        for p in [path, locked_path, broken_path] {
+            std::fs::remove_file(p).unwrap();
+        }
+    }
+
+    #[test]
+    fn what_a_reader_says_about_a_pdf_is_bounded() {
+        let entry = |title: &str, page, depth| OutlineEntry { title: title.into(), page, depth };
+        let lies = PdfReply {
+            title: Some(format!("  {}\u{7}", "t".repeat(2000))),
+            author: Some("\u{0}\u{1}".into()),
+            created: Some(i64::MAX),
+            modified: Some(1_709_294_400_000),
+            pages: 2,
+            page_size: Some([f32::NAN, 792.0]),
+            outline: vec![
+                entry("One", Some(1), 0),
+                entry("Past the end", Some(9), 99),
+                entry(" \u{7} ", None, 0),
+            ],
+            page_text: vec![3, 4],
+            ..PdfReply::default()
+        };
+        let found = check_pdf(lies.clone(), b"GIF89a".to_vec(), b"abc\x07d\ne".to_vec());
+        assert_eq!(found.title.as_ref().map(|t| t.chars().count()), Some(MAX_TAG_CHARS));
+        assert_eq!((found.author, found.created, found.modified), (None, None, Some(1_709_294_400_000)));
+        assert_eq!((found.pages, found.page_size), (Some(2), None));
+        assert_eq!(found.outline, [entry("One", Some(1), 0), entry("Past the end", None, MAX_OUTLINE_DEPTH)]);
+        assert_eq!(found.text, ["abc", "d\ne"], "control characters but newlines go");
+        assert_eq!(found.thumbnail, None, "not a PNG");
+
+        let short = check_pdf(lies.clone(), Vec::new(), b"abc".to_vec());
+        assert!(short.text.is_empty(), "lengths that don't add up give no text");
+        let more = PdfReply { page_text: vec![1, 1, 1], ..lies.clone() };
+        assert!(
+            check_pdf(more, Vec::new(), b"abc".to_vec()).text.is_empty(),
+            "more pages of text than pages"
+        );
+        let none = PdfReply { pages: 0, ..lies };
+        assert_eq!(check_pdf(none, Vec::new(), b"abcd\ne".to_vec()).pages, None);
+
+        let big = vec![b'x'; MAX_PAGE_TEXT + 10];
+        let one = PdfReply { pages: 1, page_text: vec![big.len() as u32], ..PdfReply::default() };
+        assert_eq!(check_pdf(one, Vec::new(), big).text[0].len(), MAX_PAGE_TEXT);
+    }
+
     #[test]
     fn oversized_or_unknown_replies_are_refused() {
+        let text = format!("{{\"text\":{}}}", MAX_PDF_TEXT + 1);
+        let mut wire = (text.len() as u32).to_le_bytes().to_vec();
+        wire.extend(text.as_bytes());
+        assert!(read_reply(wire.as_slice()).is_err(), "too much text");
         let mut wire = (MAX_HEADER + 1).to_le_bytes().to_vec();
         wire.resize(wire.len() + 8, b' ');
         assert!(read_reply(wire.as_slice()).is_err());
@@ -547,11 +916,16 @@ mod tests {
         let die = script("die", "exit 1");
         let mut r = Reader::new(die.clone());
         let e = r.read(Ask::Image, &file, "png").unwrap_err();
-        assert!(e.contains("reading it failed"), "{e}");
+        assert_eq!(e, "reading it failed (import-reader exited with 1)");
         assert!(r.running.is_none());
         let e = r.read(Ask::Image, &file, "png").unwrap_err();
         assert!(e.contains("reading it failed"), "a fresh one is started, and fails the same: {e}");
-        for p in [hang, die] {
+
+        // A reader that aborts, as Rust does when an allocation fails.
+        let abort = script("abort", "kill -ABRT $$");
+        let e = Reader::new(abort.clone()).read(Ask::Pdf, &file, "pdf").unwrap_err();
+        assert_eq!(e, "reading it failed (it needs more than the 384 MB of memory a file may use)");
+        for p in [hang, die, abort] {
             std::fs::remove_dir_all(p.parent().unwrap()).unwrap();
         }
     }

@@ -7,7 +7,9 @@
 //! ([`source::walk`]), and then, in the background, makes a document of each one
 //! it knows how to: a `TextDocument` for text, an `Image` (its bytes stored as a
 //! blob) for a picture, a `Track` for music (its tags read by [`audio`], its
-//! cover art stored as a blob of its own, shared by tracks with the same picture). Each file's SHA-256 goes in its document's `source`, so a
+//! cover art stored as a blob of its own, shared by tracks with the same picture),
+//! a `Document` for a PDF (its bytes and a thumbnail as blobs) with a
+//! `DocumentText` for each page that has text. Each file's SHA-256 goes in its document's `source`, so a
 //! file imported before is found and skipped, and a blob already stored isn't sent
 //! again. A file that can't be read or stored fails alone; the import carries on.
 //! Every document one import makes goes in one change set (the first one's), so
@@ -16,7 +18,7 @@
 //! mounted by the `drives` crate, which backupd shares.
 //!
 //! importd runs as root (mounting needs it), so it never decodes a file itself:
-//! music tags and picture sizes are read by `import-reader`, sandboxed, from
+//! music tags, picture sizes and PDFs are read by `import-reader`, sandboxed, from
 //! descriptors importd opens ([`reader`]). Files are opened with openat2, so no
 //! symbolic link on the share can lead importd anywhere else.
 
@@ -47,7 +49,7 @@ use protocol::secrets;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use kinds::{image_type, stem, text_format};
+use kinds::{image_type, is_pdf, stem, text_format};
 use reader::{Ask, Reader};
 use source::{File, Opened, Share};
 
@@ -319,6 +321,7 @@ impl Service {
             Kind::Text => "TextDocument",
             Kind::Image => "Image",
             Kind::Audio => "Track",
+            Kind::Pdf => "Document",
             _ => return Ok(Outcome::Ignored),
         };
         if file.kind == Kind::Text && file.size > MAX_TEXT_BYTES {
@@ -335,6 +338,9 @@ impl Service {
         })
         .await
         .map_err(|e| e.to_string())??;
+        if file.kind == Kind::Pdf && !is_pdf(&head) {
+            return Err("not a PDF (it doesn't start with %PDF-)".into());
+        }
         let existing: DocsResult = self
             .db(
                 db::method::QUERY,
@@ -347,6 +353,8 @@ impl Service {
         let name = file.path.rsplit('/').next().unwrap_or(&file.path);
         let origin =
             Origin { from: from.into(), path: file.path.clone(), hash: hash.clone(), imported: now_ms() };
+        // A PDF's page text, written as DocumentTexts once its Document exists.
+        let mut page_text = Vec::new();
         let data = match file.kind {
             Kind::Text => {
                 // The whole file was read for its hash; it's small.
@@ -373,6 +381,27 @@ impl Service {
                 track.insert(SOURCE_FIELD.into(), json!(origin));
                 Value::Object(track)
             }
+            Kind::Pdf => {
+                let found = self.read(opened, file, Ask::Pdf).await?;
+                // A PDF the reader can't open fails; a locked one comes in by its name.
+                if let Some(e) = found.problem {
+                    return Err(e);
+                }
+                let pdf = found.pdf.ok_or("import-reader read no PDF")?;
+                self.store_blob(opened, file, &hash).await?;
+                // A thumbnail that can't be stored leaves the document without one.
+                let thumbnail = match &pdf.thumbnail {
+                    Some(png) => self
+                        .store_bytes(png)
+                        .await
+                        .map_err(|e| log::warn!("importd: {}: its thumbnail: {e}", file.path))
+                        .ok(),
+                    None => None,
+                };
+                let data = document(&pdf, stem(name), &hash, thumbnail.as_deref(), &origin);
+                page_text = pdf.text;
+                data
+            }
             _ => {
                 let found = self.read(opened, file, Ask::Image).await?;
                 self.store_blob(opened, file, &hash).await?;
@@ -395,6 +424,22 @@ impl Service {
         if set.is_none() {
             let versions: HistoryResult = self.db(db::method::HISTORY, json!({"id": doc.id})).await?;
             *set = versions.versions.first().map(|v| v.change_set);
+        }
+        // Each page with text in a DocumentText of its own, in the same change set.
+        // One that can't be written fails the file; what was written stays in the
+        // change set, so undoing the import still takes it all back.
+        for (i, text) in page_text.iter().enumerate() {
+            if text.trim().is_empty() {
+                continue;
+            }
+            let page = json!({"document": {"$link": doc.id}, "page": i + 1, "text": text});
+            let mut create = json!({"type": "DocumentText", "data": page});
+            if let Some(s) = *set {
+                create["change_set"] = json!(s);
+            }
+            self.db::<Doc>(db::method::CREATE, create)
+                .await
+                .map_err(|e| format!("page {}'s text: {e}", i + 1))?;
         }
         Ok(Outcome::Imported)
     }
@@ -474,6 +519,63 @@ fn message(e: CallError) -> String {
         CallError::Bus(e) => e.message,
         CallError::Disconnected => "the bus closed the connection".into(),
     }
+}
+
+/// A PDF's `Document`: what the reader found (checked), with its blob, its
+/// thumbnail's blob and where it came from. Its title is the file's own, else
+/// the file's name (`stem`).
+fn document(
+    pdf: &reader::PdfFound,
+    stem: &str,
+    hash: &str,
+    thumbnail: Option<&str>,
+    origin: &Origin,
+) -> Value {
+    let mut d = json!({
+        "blob": {"$blob": hash},
+        "type": "application/pdf",
+        "title": pdf.title.as_deref().unwrap_or(stem),
+        SOURCE_FIELD: origin,
+    });
+    if pdf.locked {
+        d["locked"] = json!(true);
+        return d;
+    }
+    for (key, value) in [("author", &pdf.author), ("subject", &pdf.subject), ("keywords", &pdf.keywords)] {
+        if let Some(v) = value {
+            d[key] = json!(v);
+        }
+    }
+    for (key, value) in [("created", pdf.created), ("modified", pdf.modified)] {
+        if let Some(v) = value {
+            d[key] = json!(v);
+        }
+    }
+    if let Some(n) = pdf.pages {
+        d["pages"] = json!(n);
+    }
+    if let Some((w, h)) = pdf.page_size {
+        d["pageSize"] = json!({"width": w, "height": h});
+    }
+    if let Some(t) = thumbnail {
+        d["thumbnail"] = json!({"$blob": t});
+    }
+    if !pdf.outline.is_empty() {
+        let outline: Vec<Value> = pdf
+            .outline
+            .iter()
+            .map(|o| {
+                let mut e = json!({"title": o.title, "depth": o.depth});
+                if let Some(p) = o.page {
+                    e["page"] = json!(p);
+                }
+                e
+            })
+            .collect();
+        d["outline"] = json!(outline);
+    }
+    d["textPages"] = json!(pdf.text.len());
+    d
 }
 
 /// What importing one file did.

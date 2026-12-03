@@ -1,0 +1,13 @@
+[package]
+name = "pdf"
+description = "Reading PDFs with hayro: what a PDF says about itself, its outline, each page's text, and a page as pixels."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+hayro = "0.7"
+kurbo = "0.13"
+png.workspace = true

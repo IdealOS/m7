@@ -1,4 +1,5 @@
-//! What a file is, by its name, and what can be read from an image's first bytes.
+//! What a file is, by its name, and what can be read from its first bytes: an
+//! image's size, and whether a PDF is one.
 
 use protocol::import::Kind;
 
@@ -10,8 +11,15 @@ pub fn kind_of(name: &str) -> Kind {
         "mp3" | "flac" | "m4a" | "aac" | "ogg" | "oga" | "opus" | "wav" | "aiff" | "aif" | "alac" => {
             Kind::Audio
         }
+        "pdf" => Kind::Pdf,
         _ => Kind::Other,
     }
+}
+
+/// Whether a file starting with `head` is a PDF: `%PDF-` in its first 1,024
+/// bytes, where readers look for it (some writers put junk before it).
+pub fn is_pdf(head: &[u8]) -> bool {
+    head[..head.len().min(1024)].windows(5).any(|w| w == b"%PDF-")
 }
 
 /// A text file's format: Markdown for `.md`, plain otherwise.
@@ -104,6 +112,7 @@ mod tests {
         assert_eq!(kind_of("a.txt"), Kind::Text);
         assert_eq!(kind_of("IMG_0001.JPG"), Kind::Image);
         assert_eq!(kind_of("song.flac"), Kind::Audio);
+        assert_eq!(kind_of("Manual.PDF"), Kind::Pdf);
         assert_eq!(kind_of("archive.zip"), Kind::Other);
         assert_eq!(kind_of("README"), Kind::Other);
         assert_eq!(text_format("x.markdown"), "markdown");
@@ -111,6 +120,16 @@ mod tests {
         assert_eq!(image_type("x.jpeg"), Some("image/jpeg"));
         assert_eq!(stem("holiday.photo.png"), "holiday.photo");
         assert_eq!(stem(".hidden"), ".hidden");
+    }
+
+    #[test]
+    fn a_pdf_is_known_by_its_header() {
+        assert!(is_pdf(b"%PDF-1.7\n"));
+        assert!(is_pdf(b"\xef\xbb\xbf junk first %PDF-1.4"));
+        assert!(!is_pdf(b"%PDF"), "cut short");
+        assert!(!is_pdf(b"PK\x03\x04 a zip"));
+        let late = [vec![b' '; 1020], b"%PDF-1.4".to_vec()].concat();
+        assert!(!is_pdf(&late), "past the first 1,024 bytes");
     }
 
     #[test]
