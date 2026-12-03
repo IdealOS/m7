@@ -1,0 +1,33 @@
+#!/bin/sh
+# Fetch Spike H's PDFs into DIR (default target/pdf-corpus): pdf.js's test suite at a
+# fixed commit (1,111 PDFs, ~150 MB, for `pdf-bench sweep`), with the named
+# picks copied to DIR/picks for `pdf-bench bench`. A slide deck is made too when
+# LibreOffice and python-pptx are installed. Safe to rerun.
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+DIR="${1:-$REPO/target/pdf-corpus}"
+PDFJS_COMMIT=99b87c5d5def9240e31daa1b9c18a1e85b9f2bb9
+PICKS="tracemonkey freeculture file_pdfjs_form perf_images_scan_bilevel perf_codecs_jbig2
+perf_codecs_ccitt perf_images_scan_gray perf_images_jpeg_large images perf_codecs_jpx
+22060_A1_01_Plans issue17069 secHandler"
+
+mkdir -p "$DIR"
+if [ ! -d "$DIR/pdfjs/.git" ]; then
+	git clone -q --filter=blob:none --no-checkout https://github.com/mozilla/pdf.js "$DIR/pdfjs"
+fi
+git -C "$DIR/pdfjs" sparse-checkout set --no-cone 'test/pdfs/*.pdf'
+git -C "$DIR/pdfjs" fetch -q --depth 1 origin "$PDFJS_COMMIT"
+git -C "$DIR/pdfjs" checkout -q "$PDFJS_COMMIT"
+
+mkdir -p "$DIR/picks"
+for p in $PICKS; do cp "$DIR/pdfjs/test/pdfs/$p.pdf" "$DIR/picks/"; done
+
+if [ ! -f "$DIR/picks/slides.pdf" ] && command -v libreoffice >/dev/null && command -v pdftoppm >/dev/null &&
+	python3 -c 'import pptx' 2>/dev/null; then
+	tmp="$(mktemp -d)"
+	pdftoppm -r 100 -f 1 -l 1 -singlefile -png "$DIR/picks/perf_images_jpeg_large.pdf" "$tmp/photo"
+	python3 "$REPO/spikes/pdf-bench/slides.py" "$tmp/slides.pptx" "$tmp/photo.png"
+	(cd "$tmp" && libreoffice --headless --convert-to pdf slides.pptx >/dev/null 2>&1) && cp "$tmp/slides.pdf" "$DIR/picks/"
+	rm -rf "$tmp"
+fi
+echo "$(ls "$DIR/picks" | wc -l | tr -d ' ') picks in $DIR/picks; $(ls "$DIR/pdfjs/test/pdfs" | wc -l | tr -d ' ') PDFs in $DIR/pdfjs/test/pdfs"

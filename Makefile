@@ -1,5 +1,5 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: hosted mac mac-default-bus bench text-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms screenshot gallery-shot app-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check style-watch style-export
+.PHONY: hosted mac mac-default-bus bench text-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf screenshot gallery-shot app-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check style-watch style-export
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
@@ -39,6 +39,12 @@ spike-db:          ## Spike C: Loro + SQLite + FTS5 at 10,000 docs
 
 spike-js:          ## Spike D: memory and startup of 8 QuickJS app processes
 	cargo run --release -p js-bench
+
+spike-pdf:         ## Spike H: hayro renders and reads PDFs (fetches pdf.js's test PDFs once)
+	tools/spike-pdf-corpus
+	cargo build --release -p pdf-bench
+	target/release/pdf-bench bench target/pdf-corpus/picks/*.pdf
+	target/release/pdf-bench sweep 10 target/pdf-corpus/pdfjs/test/pdfs/*.pdf
 
 spike-kms:         ## Spike A: wgpu -> KMS inside a QEMU VM (needs: brew install lima qemu)
 	tools/spike-kms

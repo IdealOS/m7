@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/protocol", "crates/protocol-schema", "crates/db", "crates/dbd", "crates/permd", "crates/secretsd", "crates/ptyd", "crates/netd", "crates/sysmond", "crates/drives", "crates/backupd", "crates/importd", "crates/maild", "crates/audiod", "crates/app-host", "crates/busd", "crates/bus-client", "crates/osctl", "crates/compositor", "crates/session", "crates/sandbox", "spikes/db-bench", "spikes/js-bench", "spikes/kms-probe"]
+members = ["crates/protocol", "crates/protocol-schema", "crates/db", "crates/dbd", "crates/permd", "crates/secretsd", "crates/ptyd", "crates/netd", "crates/sysmond", "crates/drives", "crates/backupd", "crates/importd", "crates/maild", "crates/audiod", "crates/app-host", "crates/busd", "crates/bus-client", "crates/osctl", "crates/compositor", "crates/session", "crates/sandbox", "spikes/db-bench", "spikes/js-bench", "spikes/kms-probe", "spikes/pdf-bench"]
 # These build on their own: Servo is hundreds of crates only they need.
 exclude = ["spikes/servo-offscreen", "crates/browser-host"]
 

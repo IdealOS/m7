@@ -1,0 +1,22 @@
+#!/bin/sh
+# Spike H on a running dev image: copy the corpus to /data/pdf-corpus (once) and run
+# pdf-bench there, saving the report under image/output/reports.
+# Usage: tools/spike-pdf HOST [PORT]     (QEMU: tools/spike-pdf localhost 2222)
+# Needs tools/spike-pdf-corpus first, and an image with pdf-bench in it.
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+HOST="${1:?usage: tools/spike-pdf HOST [PORT]}"
+PORT="${2:-22}"
+. "$REPO/tools/_device.sh"
+CORPUS="$REPO/target/pdf-corpus"
+[ -d "$CORPUS/picks" ] || { echo "No corpus: run tools/spike-pdf-corpus first."; exit 1; }
+
+if ! remote "test -d /data/pdf-corpus/sweep"; then
+	echo "Copying the corpus (~150 MB)…"
+	tar -C "$CORPUS" -cf - picks -C "$CORPUS/pdfjs/test" pdfs |
+		remote "mkdir -p /data/pdf-corpus && tar -C /data/pdf-corpus -xf - && mv /data/pdf-corpus/pdfs /data/pdf-corpus/sweep"
+fi
+mkdir -p "$REPO/image/output/reports"
+OUT="$REPO/image/output/reports/spike-pdf-$(printf %s "$HOST" | tr -c 'A-Za-z0-9.-' _)-$(date +%Y%m%d-%H%M%S).md"
+remote "cd /data/pdf-corpus && pdf-bench bench --threads 4 picks/*.pdf && echo && pdf-bench sweep 30 sweep/*.pdf" | tee "$OUT"
+echo "Saved $OUT"
