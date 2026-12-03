@@ -24,6 +24,7 @@ fn main() {
         drives: drives::Drives::Dir(PathBuf::new()),
         dir_root: None,
         reader: beside.unwrap_or_else(|| "import-reader".into()),
+        zone: importd::photo::Zone::Device,
     };
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {

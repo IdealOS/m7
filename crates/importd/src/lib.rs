@@ -17,17 +17,23 @@
 //! The drive or share stays mounted until the import ends. Drives are found and
 //! mounted by the `drives` crate, which backupd shares.
 //!
+//! A picture's `Image` gets what its EXIF says ([`photo`]) and, for a JPEG or
+//! PNG, a thumbnail ([`thumb`]) stored as a blob of its own. `refresh` does the
+//! same for pictures imported before, from their stored blobs, in one change set.
+//!
 //! importd runs as root (mounting needs it), so it never decodes a file itself:
-//! music tags, picture sizes and PDFs are read by `import-reader`, sandboxed, from
+//! music tags, pictures and PDFs are read by `import-reader`, sandboxed, from
 //! descriptors importd opens ([`reader`]). Files are opened with openat2, so no
 //! symbolic link on the share can lead importd anywhere else.
 
 pub mod audio;
 pub mod kinds;
 pub mod mdns;
+pub mod photo;
 pub mod reader;
 pub mod smb;
 pub mod source;
+pub mod thumb;
 
 use std::io::Read;
 use std::os::fd::OwnedFd;
@@ -47,10 +53,11 @@ use protocol::import::{
 };
 use protocol::secrets;
 use serde::de::DeserializeOwned;
+use serde_json::Map;
 use serde_json::{Value, json};
 
 use kinds::{image_type, is_pdf, stem, text_format};
-use reader::{Ask, Reader};
+use reader::{Ask, PhotoFound, Reader};
 use source::{File, Opened, Share};
 
 /// How long connecting to a computer to list its shares may take, and then
@@ -74,6 +81,8 @@ pub struct Config {
     pub dir_root: Option<PathBuf>,
     /// The `import-reader` program, which reads music and pictures for importd.
     pub reader: PathBuf,
+    /// The time zone a photo's time is in when it doesn't say: the device's.
+    pub zone: photo::Zone,
 }
 
 struct Service {
@@ -174,6 +183,7 @@ impl Service {
                 Ok(v)
             }
             method::STATUS => Ok(to_value(self.status.lock().expect("status").clone())),
+            method::REFRESH => self.refresh().await.map(to_value),
             other => Err(fail(bus_code::BAD_REQUEST, format!("import has no method {other:?}"))),
         }
     }
@@ -231,13 +241,7 @@ impl Service {
 
     /// Start importing: find the files now, import them in the background.
     async fn start(self: &Arc<Self>, p: ImportParams) -> Result<ImportStatus, BusError> {
-        {
-            let mut s = self.status.lock().expect("status");
-            if s.running {
-                return Err(fail(code::BUSY, "an import is already running"));
-            }
-            *s = ImportStatus { running: true, source: Some(p.source.name()), ..ImportStatus::default() };
-        }
+        self.claim(Some(p.source.name()))?;
         let found = async {
             let opened = self.open(&p.source).await?;
             let paths = p.paths.clone();
@@ -269,21 +273,7 @@ impl Service {
                 if set.is_some() {
                     this.update(|s| s.change_set = set);
                 }
-                this.update(|s| {
-                    s.done += 1;
-                    match outcome {
-                        Ok(Outcome::Imported) => s.imported += 1,
-                        Ok(Outcome::Skipped) => s.skipped += 1,
-                        Ok(Outcome::Ignored) => s.ignored += 1,
-                        Err(e) => {
-                            s.failed += 1;
-                            s.errors.push(format!("{}: {e}", file.path));
-                            if s.errors.len() > MAX_ERRORS {
-                                s.errors.remove(0);
-                            }
-                        }
-                    }
-                });
+                this.count(&file.path, outcome);
             }
             drop(opened); // unmounts a share
             // A fresh reader for the next import: nothing a file did carries over.
@@ -306,6 +296,203 @@ impl Service {
 
     fn update(&self, f: impl FnOnce(&mut ImportStatus)) {
         f(&mut self.status.lock().expect("status"));
+    }
+
+    /// Mark an import (from `source`) or a refresh as running, unless one is.
+    fn claim(&self, source: Option<String>) -> Result<(), BusError> {
+        let mut s = self.status.lock().expect("status");
+        if s.running {
+            return Err(fail(code::BUSY, "an import is already running"));
+        }
+        *s = ImportStatus { running: true, source, ..ImportStatus::default() };
+        Ok(())
+    }
+
+    /// Count what happened to one file (or picture) of an import (or refresh).
+    fn count(&self, what: &str, outcome: Result<Outcome, String>) {
+        self.update(|s| {
+            s.done += 1;
+            match outcome {
+                Ok(Outcome::Imported) => s.imported += 1,
+                Ok(Outcome::Skipped) => s.skipped += 1,
+                Ok(Outcome::Ignored) => s.ignored += 1,
+                Err(e) => {
+                    s.failed += 1;
+                    s.errors.push(format!("{what}: {e}"));
+                    if s.errors.len() > MAX_ERRORS {
+                        s.errors.remove(0);
+                    }
+                }
+            }
+        });
+    }
+
+    /// Start a refresh: find the pictures without a `thumb` or `taken` now, read
+    /// them again in the background.
+    async fn refresh(self: &Arc<Self>) -> Result<ImportStatus, BusError> {
+        self.claim(None)?;
+        let images = match self.stale_images().await {
+            Ok(i) => i,
+            Err(e) => {
+                self.status.lock().expect("status").running = false;
+                return Err(fail(code::UNREACHABLE, e));
+            }
+        };
+        let status = {
+            let mut s = self.status.lock().expect("status");
+            s.total = images.len() as u64;
+            s.clone()
+        };
+        let this = self.clone();
+        tokio::spawn(async move {
+            log::info!("importd: refreshing {} pictures", images.len());
+            let mut set = None;
+            for image in images {
+                let what = image.data[SOURCE_FIELD]["path"].as_str().unwrap_or(&image.id).to_owned();
+                this.update(|s| s.current = Some(what.clone()));
+                let outcome = this.refresh_one(&image, &mut set).await;
+                if set.is_some() {
+                    this.update(|s| s.change_set = set);
+                }
+                this.count(&what, outcome);
+            }
+            let reader = this.reader.clone();
+            let _ = tokio::task::spawn_blocking(move || reader.lock().expect("reader").stop()).await;
+            this.update(|s| {
+                s.running = false;
+                s.current = None;
+                log::info!(
+                    "importd: refreshed: {} filled in, {} with nothing new, {} failed",
+                    s.imported,
+                    s.skipped,
+                    s.failed
+                );
+            });
+        });
+        Ok(status)
+    }
+
+    /// Every `Image` without a `thumb` or a `taken`, with the fields a refresh reads.
+    async fn stale_images(&self) -> Result<Vec<Doc>, String> {
+        const PAGE: usize = 1000;
+        let fields = ["blob", "type", "caption", SOURCE_FIELD, "width", "height"];
+        let fields: Vec<&str> = fields.into_iter().chain(PHOTO_FIELDS).collect();
+        let mut found = Vec::new();
+        loop {
+            let query = json!({
+                "type": "Image",
+                "where": {"$or": [{"thumb": null}, {"taken": null}]},
+                "fields": fields,
+                "limit": PAGE,
+                "offset": found.len(),
+            });
+            let page: DocsResult = self.db(db::method::QUERY, query).await?;
+            let n = page.docs.len();
+            found.extend(page.docs);
+            if n < PAGE {
+                return Ok(found);
+            }
+        }
+    }
+
+    /// Read one `Image` again from its blob and fill in the photo fields it
+    /// lacks (and its size), in the refresh's change set `set`.
+    async fn refresh_one(&self, image: &Doc, set: &mut Option<i64>) -> Result<Outcome, String> {
+        let d = &image.data;
+        let hash = d["blob"]["$blob"].as_str().ok_or("it has no blob")?;
+        // Its file's name, for a date in it (and the extension, for HEIC).
+        let name = match d[SOURCE_FIELD]["path"].as_str() {
+            Some(path) => path.rsplit('/').next().unwrap_or(path).to_owned(),
+            None => d["caption"].as_str().unwrap_or_default().to_owned(),
+        };
+        let ext = match d["type"].as_str() {
+            Some("image/heic") => "heic".to_owned(),
+            _ => name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default(),
+        };
+        let reply = self
+            .bus
+            .request_with(
+                db::SERVICE,
+                db::method::GET_BLOB,
+                json!({"hash": hash}),
+                vec![],
+                Some(BLOB_TIMEOUT),
+            )
+            .await
+            .map_err(|e| format!("its blob: {}", message(e)))?;
+        let fd = reply.fds.into_iter().next().ok_or("dbd sent its blob without a file")?;
+        let reader = self.reader.clone();
+        let found = tokio::task::spawn_blocking(move || {
+            reader.lock().expect("reader").read(Ask::Image, &std::fs::File::from(fd), &ext)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        if let Some(e) = found.problem {
+            return Err(e);
+        }
+        let missing = |key: &str| d.get(key).is_none_or(Value::is_null);
+        let mut patch = Map::new();
+        for (key, value) in self.photo_fields(found.photo.as_ref(), &name, None, &name).await {
+            if missing(&key) {
+                patch.insert(key, value);
+            }
+        }
+        if let Some((w, h)) = found.size.filter(|_| missing("width") || missing("height")) {
+            patch.insert("width".into(), json!(w));
+            patch.insert("height".into(), json!(h));
+        }
+        if patch.is_empty() {
+            return Ok(Outcome::Skipped);
+        }
+        let mut update = json!({"id": image.id, "patch": patch});
+        if let Some(s) = *set {
+            update["change_set"] = json!(s);
+        }
+        let _: Doc = self.db(db::method::UPDATE, update).await?;
+        if set.is_none() {
+            let versions: HistoryResult = self.db(db::method::HISTORY, json!({"id": image.id})).await?;
+            *set = versions.versions.last().map(|v| v.change_set);
+        }
+        Ok(Outcome::Imported)
+    }
+
+    /// An `Image`'s fields from what the reader found in a photo: `taken` (from
+    /// its EXIF, else its file `name`, else `modified`), `camera`, `location`,
+    /// `orientation`, and `thumb`, the thumbnail stored as a blob (one that
+    /// can't be stored leaves it without). `what` names it in the log.
+    async fn photo_fields(
+        &self,
+        photo: Option<&PhotoFound>,
+        name: &str,
+        modified: Option<i64>,
+        what: &str,
+    ) -> Map<String, Value> {
+        let none = PhotoFound::default();
+        let p = photo.unwrap_or(&none);
+        let mut fields = Map::new();
+        if let Some(t) = photo::taken(p.taken, p.offset, name, modified, self.config.zone) {
+            fields.insert("taken".into(), json!(t));
+        }
+        if let Some(c) = &p.camera {
+            fields.insert("camera".into(), json!(c));
+        }
+        if let Some((lat, lon)) = p.location {
+            fields.insert("location".into(), json!({"lat": lat, "lon": lon}));
+        }
+        if let Some(o) = p.orientation {
+            fields.insert("orientation".into(), json!(o));
+        }
+        match (&p.thumbnail, &p.no_thumb) {
+            (Some(jpeg), _) => match self.store_bytes(jpeg).await {
+                Ok(hash) => {
+                    fields.insert("thumb".into(), json!({"$blob": hash}));
+                }
+                Err(e) => log::warn!("importd: {what}: its thumbnail: {e}"),
+            },
+            (None, Some(why)) => log::info!("importd: {what}: no thumbnail ({why})"),
+            (None, None) => {}
+        }
+        fields
     }
 
     /// Make a document of one file, unless it's there already.
@@ -332,7 +519,7 @@ impl Service {
             ));
         }
         let (root, path) = (opened.root.clone(), file.path.clone());
-        let (hash, head) = tokio::task::spawn_blocking(move || {
+        let (hash, head, modified) = tokio::task::spawn_blocking(move || {
             let f = source::open_in(&root, &path)?;
             hash_file(f).map_err(|e| format!("reading it: {e}"))
         })
@@ -413,6 +600,8 @@ impl Service {
                     image["width"] = json!(w);
                     image["height"] = json!(h);
                 }
+                let fields = self.photo_fields(found.photo.as_ref(), name, modified, &file.path).await;
+                image.as_object_mut().expect("an object").extend(fields);
                 image
             }
         };
@@ -578,15 +767,16 @@ fn document(
     d
 }
 
-/// What importing one file did.
+/// The fields of an `Image` a photo's EXIF and thumbnail fill in.
+const PHOTO_FIELDS: [&str; 5] = ["taken", "thumb", "camera", "location", "orientation"];
+
+/// What importing one file (or refreshing one picture) did.
 enum Outcome {
     Imported,
     Skipped,
     Ignored,
 }
 
-/// A file's SHA-256 in hex, and its first bytes (all of a text file small
-/// enough to be a document).
 /// A TCP connection to `host`'s `port`, with timeouts on everything done on it
 /// (they stay with the socket when it's passed to import-reader).
 fn connect(host: &str, port: u16) -> Result<std::net::TcpStream, String> {
@@ -603,7 +793,16 @@ fn connect(host: &str, port: u16) -> Result<std::net::TcpStream, String> {
     Ok(stream)
 }
 
-fn hash_file(mut f: std::fs::File) -> std::io::Result<(String, Vec<u8>)> {
+/// A file's SHA-256 in hex, its first bytes (all of a text file small enough to
+/// be a document), and when it was last changed, in milliseconds since the
+/// Unix epoch.
+fn hash_file(mut f: std::fs::File) -> std::io::Result<(String, Vec<u8>, Option<i64>)> {
+    let modified = f
+        .metadata()
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as i64);
     let mut hash = ::db::sha256::Sha256::default();
     let mut head = Vec::new();
     let mut buf = vec![0u8; 64 * 1024];
@@ -616,7 +815,7 @@ fn hash_file(mut f: std::fs::File) -> std::io::Result<(String, Vec<u8>)> {
         let room = (MAX_TEXT_BYTES as usize).saturating_sub(head.len());
         head.extend_from_slice(&buf[..n.min(room)]);
     }
-    Ok((hash.hex(), head))
+    Ok((hash.hex(), head, modified))
 }
 
 fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {

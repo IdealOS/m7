@@ -151,7 +151,7 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
             let p: UpdateParams = parse(params)?;
             check(store, scope, &p.id, true)?;
             let filter = scope.write(&store.get(&p.id).map_err(err)?.doc_type);
-            reply(store.guarded(filter, |s| s.update(&p.id, &p.patch, app)))
+            reply(store.guarded(filter, |s| s.update_in(&p.id, &p.patch, app, p.change_set)))
         }
         method::SPLICE => {
             let p: SpliceParams = parse(params)?;
@@ -266,7 +266,7 @@ fn handle_system(store: &mut Store, origin: &str, method: &str, params: Value) -
         method::GET => reply(store.get(&parse::<IdParams>(params)?.id)),
         method::UPDATE => {
             let p: UpdateParams = parse(params)?;
-            reply(store.update(&p.id, &p.patch, origin))
+            reply(store.update_in(&p.id, &p.patch, origin, p.change_set))
         }
         method::DELETE => {
             let set = store.delete(&parse::<IdParams>(params)?.id, origin);

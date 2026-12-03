@@ -48,7 +48,7 @@ impl Docs for BusDocs {
     }
 
     async fn update(&self, id: &str, patch: Map<String, Value>) -> Result<Doc> {
-        self.ask(db::method::UPDATE, to_value(UpdateParams { id: id.into(), patch })).await
+        self.ask(db::method::UPDATE, to_value(UpdateParams { id: id.into(), patch, change_set: None })).await
     }
 
     async fn delete(&self, id: &str) -> Result<()> {

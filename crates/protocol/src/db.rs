@@ -152,6 +152,10 @@ pub struct IdParams {
 pub struct UpdateParams {
     pub id: String,
     pub patch: Map<String, Value>,
+    /// Add the change to this change set, one the caller made (and nobody has
+    /// undone), as [`CreateParams::change_set`] does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_set: Option<i64>,
 }
 
 /// Params of `search`: documents containing every word of `text`, best first.
