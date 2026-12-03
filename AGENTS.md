@@ -21,3 +21,31 @@ request.
 Everything else about git still applies: ask before committing, pushing,
 opening a PR or merging one unless told otherwise, and never discard
 uncommitted changes.
+
+## Using the Pi
+
+There is one physical Raspberry Pi 4 (192.168.86.51), and every session shares
+it. Take turns on it with a lease, which is kept on the Pi itself:
+
+    tools/pi-who 192.168.86.51                     # who holds it, for what, how long
+    tools/pi-claim 192.168.86.51 "deploy dbd, time the index build"
+    tools/pi-claim 192.168.86.51 "read the log" --shared --minutes 10
+    tools/pi-release 192.168.86.51
+
+1. Claim the Pi before you use it, and release it when you're done. Claim it
+   **exclusively** (the default) for anything that restarts `session`,
+   reboots, flashes or changes the display, and for any timing or benchmark
+   run. Claim it `--shared` for read-only looks such as `tools/pi-state` and
+   `tools/pi-shot`. An exclusive claim refuses while anyone else holds a
+   lease (`--wait N` waits up to N minutes instead). Shared claims overlap. A
+   lease lasts 30 minutes unless you pass `--minutes N`. Claiming again renews
+   it, and an expired lease counts as free. `tools/deploy-to-pi`,
+   `tools/deploy-one`, `tools/pi-report`, `tools/spike-pdf` and
+   `PI_HOST=… tools/flash-sd` refuse to run without your exclusive lease. The
+   owner is your branch, or `PI_LEASE_OWNER` if you set it.
+2. Keep your files under `/data/<branch>/`, not loose in `/data`.
+3. Don't overwrite another session's binaries in `/opt/idealos/bin` without an
+   exclusive lease.
+4. Say in your notes what you left on the Pi: binaries pushed to
+   `/opt/idealos`, files under `/data`, a changed `/data/session.conf`, and
+   anything still running.

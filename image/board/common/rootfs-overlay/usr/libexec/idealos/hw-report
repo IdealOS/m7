@@ -62,6 +62,11 @@ board() {
 		echo "kernel:   $(uname -r)"
 		khz=$(cat /sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq 2>/dev/null)
 		echo "cpus:     $(grep -c ^processor /proc/cpuinfo), max ${khz:+$((khz / 1000)) MHz}${khz:-clock unknown}"
+		# The policy the benchmarks below ran under: a lower cap or another governor
+		# changes their numbers.
+		f=/sys/devices/system/cpu/cpu0/cpufreq
+		[ -r $f/scaling_governor ] &&
+			echo "cpufreq:  $(cat $f/scaling_governor) governor, max $(($(cat $f/scaling_max_freq) / 1000)) MHz"
 		echo "memory:   $(awk '/MemTotal/ {printf "%d MiB", $2 / 1024}' /proc/meminfo)"
 		t=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null) && echo "temp:     $((t / 1000)) C"
 		# Raspberry Pi firmware: nonzero means under-voltage or throttling happened.

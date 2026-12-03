@@ -2,7 +2,9 @@
 # Spike H on a running dev image: copy the corpus to /data/pdf-corpus (once) and run
 # pdf-bench there, saving the report under image/output/reports.
 # Usage: tools/spike-pdf HOST [PORT]     (QEMU: tools/spike-pdf localhost 2222)
-# Needs tools/spike-pdf-corpus first, and an image with pdf-bench in it.
+# Needs tools/spike-pdf-corpus first, and an image with pdf-bench in it. It times
+# renders, so on a real device it needs this checkout's exclusive lease first
+# (tools/pi-claim). The report starts with the CPU governor and its top frequency.
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 HOST="${1:?usage: tools/spike-pdf HOST [PORT]}"
@@ -10,6 +12,7 @@ PORT="${2:-22}"
 . "$REPO/tools/_device.sh"
 CORPUS="$REPO/target/pdf-corpus"
 [ -d "$CORPUS/picks" ] || { echo "No corpus: run tools/spike-pdf-corpus first."; exit 1; }
+require_lease exclusive
 
 if ! remote "test -d /data/pdf-corpus/sweep"; then
 	echo "Copying the corpus (~150 MB)…"
@@ -24,6 +27,9 @@ OUT="$REPO/image/output/reports/spike-pdf-$(printf %s "$HOST" | tr -c 'A-Za-z0-9
 # limit: a few corpus files grow past 1 GB or ask for up to 3.4 GB, which on a 2 GB
 # Pi otherwise wakes the kernel's OOM killer, and it may pick something else
 # running on the board.
-remote "export PATH=/opt/idealos/bin:\$PATH && cd /data/pdf-corpus && pdf-bench bench --threads 4 picks/*.pdf && echo &&
-	(ulimit -v 1048576 && pdf-bench sweep 30 sweep/*.pdf)" | tee "$OUT"
+{
+	cpu_policy && echo &&
+		remote "export PATH=/opt/idealos/bin:\$PATH && cd /data/pdf-corpus && pdf-bench bench --threads 4 picks/*.pdf && echo &&
+	(ulimit -v 1048576 && pdf-bench sweep 30 sweep/*.pdf)"
+} | tee "$OUT"
 echo "Saved $OUT"
