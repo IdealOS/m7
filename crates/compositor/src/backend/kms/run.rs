@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 use super::console::{self, Console};
 use super::display::{Display, RENDER_FORMAT};
 use super::input::Devices;
+use super::share::Share;
 use super::signals::Signals;
 use crate::backend::{Options, Scanout};
 use crate::bus;
@@ -41,7 +42,7 @@ const BUFFERS: usize = 3;
 pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // First, before wgpu starts any threads; see Signals::block.
     let signals = Signals::block()?;
-    let mut display = Display::open(opts.card.as_deref(), BUFFERS)?;
+    let mut display = Display::open_mode(opts.card.as_deref(), BUFFERS, opts.mode)?;
     let mode = display.size();
     let mut target = Offscreen::new(mode.0, mode.1, RENDER_FORMAT)?;
     // Render fewer pixels and let the display scale them up, if asked.
@@ -85,6 +86,24 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         target.adapter.name,
         target.adapter.backend,
     );
+    // Screen sharing reads the scanout buffers, so only with direct scanout.
+    let mut share = match (&opts.share, &scanout) {
+        (Some(sharing), Some(_)) => match Share::start(&display, sharing) {
+            Ok(share) => Some(share),
+            Err(e) => {
+                log::warn!("share: {e}; not sharing the screen");
+                None
+            }
+        },
+        (Some(_), None) => {
+            log::warn!("share: needs direct scanout; not sharing the screen");
+            None
+        }
+        (None, _) => None,
+    };
+    // The scanout buffer drawn last, which sharing hands to the video hardware.
+    let mut front: Option<usize> = None;
+
     // Declared after the GPU, so it is dropped (and the console restored) before the
     // GPU is torn down: a driver that crashes in teardown (Venus under UTM did) must
     // not leave the console's keyboard off. The kernel releases the display and its
@@ -194,6 +213,14 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 let buffer = if scanout.is_some() { display.back_index() } else { 0 };
                 let region = if opts.continuous { None } else { damage.region_for(buffer, screen) };
                 let region = region.as_deref();
+                // The video hardware may still be reading this buffer from an
+                // earlier frame.
+                if let Some(s) = &mut share
+                    && let Err(e) = s.release(buffer)
+                {
+                    log::warn!("share: {e}; sharing stopped");
+                    share = None;
+                }
                 let stats = if let Some(views) = &scanout {
                     // Three buffers: the back one is never on screen or pending.
                     target.render_to(&views[buffer], (w, h), &list, 1.0, background, region)?
@@ -211,6 +238,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 timer.record(cost, stats.quads, stats.texts);
                 // This waits for the last frame's flip first, so that one was shown.
                 display.flip()?;
+                front = Some(buffer);
+                if let Some(s) = &mut share {
+                    s.drew();
+                }
                 note_vblank(&display, &mut seen_vblank, &mut drag, cursor_at);
                 if let Some(d) = &mut drag {
                     d.queued(cost, desktop.seat.cursor(), input_at);
@@ -241,15 +272,36 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             b.send(desktop.take_outs());
         }
 
-        // Sleep until input, a page flip or the readout, unless there is more to draw.
+        // Hand the frame just drawn to the video hardware, and send on what it coded.
+        if let Some(s) = &mut share
+            && let Err(e) = s.service(front, Instant::now())
+        {
+            log::warn!("share: {e}; sharing stopped");
+            share = None;
+        }
+
+        // Sleep until input, a page flip, the readout, the video hardware or a frame
+        // due to be shared, unless there is more to draw.
         let timeout = if desktop.scene.is_dirty() || opts.continuous {
             Duration::ZERO
         } else {
             let now = Instant::now();
-            next_hud.min(desktop.next_wake(now)).saturating_duration_since(now)
+            let mut wake = next_hud.min(desktop.next_wake(now));
+            if let Some(at) = share.as_ref().and_then(|s| s.next_wake(front, now)) {
+                wake = wake.min(at);
+            }
+            wake.saturating_duration_since(now)
         };
         let flip_fd = display.flip_pending().then(|| display.fd());
-        let ready = wait(devices.as_ref().map(Devices::fd), flip_fd, signals.fd(), woken.as_fd(), timeout)?;
+        let share_fds = share.as_ref().map(Share::poll_fds).unwrap_or_default();
+        let ready = wait(
+            devices.as_ref().map(Devices::fd),
+            flip_fd,
+            signals.fd(),
+            woken.as_fd(),
+            share_fds,
+            timeout,
+        )?;
         if ready.stop
             && let Some(name) = signals.take()
         {
@@ -351,13 +403,15 @@ struct Ready {
     wake: bool,
 }
 
-/// `poll()` the input and DRM fds (either may be absent), the stop-signal fd and
-/// the bus thread's wake-up socket for up to `timeout`.
+/// `poll()` the input and DRM fds (either may be absent), the stop-signal fd, the
+/// bus thread's wake-up socket and screen sharing's fds for up to `timeout`.
+/// Sharing looks at its own devices on every pass, so only waking for them matters.
 fn wait(
     input: Option<BorrowedFd>,
     display: Option<BorrowedFd>,
     stop: BorrowedFd,
     wake: BorrowedFd,
+    share: Vec<libc::pollfd>,
     timeout: Duration,
 ) -> Result<Ready, String> {
     // poll() skips entries with a negative fd.
@@ -366,7 +420,8 @@ fn wait(
         events: libc::POLLIN,
         revents: 0,
     };
-    let mut fds = [entry(input), entry(display), entry(Some(stop)), entry(Some(wake))];
+    let mut fds = vec![entry(input), entry(display), entry(Some(stop)), entry(Some(wake))];
+    fds.extend(share);
     // Round up, so a wait shorter than a millisecond doesn't spin.
     let ms = timeout.as_micros().div_ceil(1000).min(i32::MAX as u128) as i32;
     // SAFETY: `fds` is a valid array of pollfd structs for the whole call.

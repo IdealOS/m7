@@ -1,0 +1,12 @@
+#!/bin/sh
+# Show who holds a lease on a shared dev device, for what and for how long (see
+# tools/pi-claim). Changes nothing. Leases past their time aren't shown: they count
+# as free.
+# Usage: tools/pi-who HOST [PORT]
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+HOST="${1:?usage: tools/pi-who HOST [PORT]}"
+PORT="${2:-22}"
+. "$REPO/tools/_device.sh"
+echo "Leases on $HOST:"
+lease who "$(lease_owner)"

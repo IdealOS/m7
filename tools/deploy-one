@@ -21,6 +21,8 @@
 #   osctl, kms-probe, share-probe,         nothing to restart: the next run uses it
 #   import-reader
 # browser-host builds with tools/build-browser-host and goes with make deploy.
+# On a real device it needs this checkout's exclusive lease first (tools/pi-claim):
+# it replaces a binary in /opt/idealos/bin that other sessions may be running.
 #
 # Usage: tools/deploy-one BIN HOST [PORT]
 #   tools/deploy-one dbd 192.168.1.50
@@ -47,6 +49,7 @@ case "$BIN" in
 compositor) opts="--no-default-features --features kms" ;; # the device has no window system
 import-reader) pkg=importd ;;
 esac
+require_lease exclusive
 
 start=$(date +%s)
 vm_require
