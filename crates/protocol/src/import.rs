@@ -18,6 +18,12 @@
 //! `source` ([`SOURCE_FIELD`]), with the file's SHA-256, so importing the same
 //! file again finds it and skips it: a large import that was interrupted resumes
 //! cheaply.
+//!
+//! A picture's `Image` also gets what its EXIF says: `taken` (else a date in the
+//! file's name, else the file's modification time), `camera`, `location` and
+//! `orientation`, and a JPEG or PNG a `thumb`, a JPEG about 256 pixels on its
+//! short side, upright. `refresh` reads the pictures already imported without a
+//! `thumb` or `taken` again, from their stored blobs, and fills those in.
 
 use serde::{Deserialize, Serialize};
 
@@ -43,11 +49,14 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | `browse` | [`BrowseParams`]  | [`BrowseResult`] |
 /// | `import` | [`ImportParams`]  | [`ImportStatus`]: the import has started |
 /// | `status` | none              | [`ImportStatus`] |
+/// | `refresh` | none             | [`ImportStatus`]: the refresh has started |
 /// | `undo`   | [`crate::db::UndoParams`] | [`crate::db::UndoResult`]: an import taken back |
 ///
-/// One import runs at a time; `status` follows it. Everything one import makes is
-/// one change set ([`ImportStatus::change_set`]), which `undo` takes back (an
-/// app can't undo importd's change sets through db itself).
+/// One import (or refresh) runs at a time; `status` follows it. Everything one
+/// import makes is one change set ([`ImportStatus::change_set`]), which `undo`
+/// takes back (an app can't undo importd's change sets through db itself). A
+/// refresh's `total` is the pictures it reads again, `imported` those it filled
+/// something in for (all in one change set), and `skipped` those with nothing new.
 pub mod method {
     pub const DRIVES: &str = "drives";
     pub const COMPUTERS: &str = "computers";
@@ -57,6 +66,7 @@ pub mod method {
     pub const IMPORT: &str = "import";
     pub const STATUS: &str = "status";
     pub const UNDO: &str = "undo";
+    pub const REFRESH: &str = "refresh";
 }
 
 /// Error codes importd sends, besides the broker's.
