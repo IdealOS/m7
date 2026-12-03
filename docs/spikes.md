@@ -14,7 +14,7 @@ device images, and `make pi-report HOST=...` runs B, C and D on a board in one g
 | E | Servo on aarch64, rendering offscreen | **Done in the build VM and the idealos QEMU image**; dmabuf export and Pi numbers pending (need a GPU) |
 | F | Gmail OAuth sign-in and one mailbox sync | Not started: needs a Google Cloud OAuth client |
 | G | An app drawing 3D with the GPU: WebGL from QuickJS into a surface, frames shared zero-copy (the Snowflakes app) | Defined, not started |
-| H | Screen sharing through the Pi 4's hardware ISP and H.264 encoder, zero-copy from the scanout buffers | **Written, builds and unit-tested**; needs a Pi run |
+| H | Screen sharing through the Pi 4's hardware ISP and H.264 encoder, zero-copy from the scanout buffers | **Done on a Pi 4 at 3440x1440**: works zero-copy; free at 15 fps, but 30 fps costs the desktop 3.3 ms a frame (39 → 34 fps); ISP and latency bars missed. 1920x1080 untested |
 
 Unless a section says otherwise, numbers are from an Apple M3 on macOS, release build. Expect the Pi 4
 (Cortex-A72 at 1.8 GHz, SD card or USB SSD) to be roughly 5–10× slower on CPU-bound rows
@@ -431,7 +431,7 @@ driver), and zero-copy on the Mac and in QEMU (they use the readback fallback).
 
 ## Spike H: screen sharing with the Pi's video hardware
 
-`share-probe [--frames N] [--fps N] [--bitrate MBPS] [--stream WxH] [--isp] [--out FILE.h264] [--serve PORT]`,
+`share-probe [--frames N] [--fps N] [--bitrate MBPS] [--stream WxH] [--isp] [--out FILE.h264] [--dump FILE.bgrx] [--serve PORT]`,
 and `share-probe --list` for what the board offers. Branch `spike/screen-share`.
 
 **Question.** Can the Pi 4 stream its own screen while the desktop keeps its frame rate?
@@ -442,17 +442,25 @@ exposes both through `bcm2835-codec` as V4L2 memory-to-memory devices (on a stoc
 `/dev/video11` encode and `/dev/video12` ISP). The Pi 5 has no H.264 encoder, so this
 only works on the Pi 4.
 
+**Answer, from a Pi 4 at 3440x1440.** Yes at 15 fps, not at 30. The pipeline works
+zero-copy, with no copy and no stall. Sharing 15 frames a second costs the desktop
+nothing measurable. Sharing 30 costs 3.3 ms a frame (39 fps drops to 34) and 1.7 ms of
+CPU, because the ISP reads the whole 20 MB screen each time and competes with the GPU
+and the display for memory. The ISP (15–17 ms) and the latency (about 40 ms with the
+hardware to itself) both miss their bars. Details and every bar are in
+[Results on a Pi 4](#results-on-a-pi-4).
+
 **Pipeline** ([pipeline.rs](https://github.com/IdealOS/m7/blob/spike/screen-share/spikes/share-probe/src/pipeline.rs)):
 
 ```text
 compositor --(direct scanout, Spike B)--> KMS dumb buffer (XRGB8888, e.g. 3440x1440)
                                              | same dma-buf, no copy
                                              v
-                       ISP: scale to fit 1920x1080, XRGB -> YUV420 (BT.709)
+                       ISP: scale to fit 1920x1080, RGB -> YUV420 (full-range BT.601)
                                              | ISP buffers exported as dma-bufs
                                              v
                        H.264 encoder: High profile, level 4.2, VBR, SPS/PPS on every keyframe
-                                             | Annex B
+                                             | Annex B, SPS rewritten to say full range (vui.rs)
                                              v
                        file, and/or one viewer over TCP (ffplay, VLC, GStreamer)
 ```
@@ -462,20 +470,29 @@ compositor --(direct scanout, Spike B)--> KMS dumb buffer (XRGB8888, e.g. 3440x1
   encoder. The CPU only touches the coded bytes.
 - **No ISP when it isn't needed.** If the screen already fits the encoder (1920x1080 or
   smaller) and the encoder reads XRGB, the scanout buffers go straight to the encoder.
-  `--isp` forces the ISP step, for comparison.
-- **Pacing.** A frame is handed over right after its flip, at most `--fps` times a second.
-  The compositor doesn't draw into a buffer the hardware still holds. The time it waits
-  for one is the stall row in the report, and it should be zero. If the encoder falls
-  behind, the frame is dropped, not queued.
+  `--isp` forces the ISP step, for comparison. Not tried on the board yet: the monitor
+  there only offers 3440x1440 and 4K.
+- **Pacing** ([pace.rs](https://github.com/IdealOS/m7/blob/spike/screen-share/spikes/share-probe/src/pace.rs)).
+  A frame is handed over right after its flip, at most `--fps` times a second, on a
+  deadline that moves on by one interval each time. The compositor doesn't draw into a
+  buffer the hardware still holds. The time it waits for one is the stall row in the
+  report, and it should be zero. If the encoder falls behind, the frame is dropped, not
+  queued.
 - **Late joiners.** SPS and PPS go out with every keyframe, and a keyframe every 2 s
   (`H264_I_PERIOD`). When a viewer connects, the encoder is asked for a keyframe at once
   (`FORCE_KEY_FRAME`). A viewer that falls 512 KB behind loses its backlog and waits for
   the next keyframe, so a slow network costs frames, not latency.
 - **V4L2 without a crate** ([v4l2.rs](https://github.com/IdealOS/m7/blob/spike/screen-share/spikes/share-probe/src/v4l2.rs)).
-  About 15 ioctls through libc, single-planar (what `bcm2835-codec` speaks). The tests
-  check every structure size, field offset, ioctl number and control ID against
+  About 15 ioctls through libc, in either API: the Raspberry Pi kernel's
+  `bcm2835-codec` has been multi-planar only since 6.1, and older kernels are
+  single-planar. Callers see one plane per frame either way. The tests check every
+  structure size, field offset, ioctl number and control ID against
   `<linux/videodev2.h>`. `v4l2r` and `v4l` would have brought bindgen into the
   Buildroot build.
+- **Colour** ([vui.rs](https://github.com/IdealOS/m7/blob/spike/screen-share/spikes/share-probe/src/vui.rs)).
+  The ISP always writes full-range BT.601 (JFIF's), and the encoder's SPS says nothing
+  about colour, so players would assume limited range. Each SPS is rewritten to say full
+  range, BT.601 matrix, sRGB primaries and transfer.
 
 **Changes outside the spike:**
 
@@ -484,57 +501,181 @@ compositor --(direct scanout, Spike B)--> KMS dumb buffer (XRGB8888, e.g. 3440x1
   The codec works in 16-row macroblocks and computes a frame's size from rows rounded up
   to 16. On a 1080-row screen it would refuse a 1080-row dma-buf as too small. The
   framebuffer still covers only the shown rows. The cost is 8 rows a buffer at 1080p.
+  1440 rows is already a multiple of 16, so the board run didn't exercise this.
 - **The Pi 4 kernel fragment** (`image/board/rpi4/linux.fragment`) names the codec
-  modules (`VIDEO_CODEC_BCM2835`, `BCM2835_VCHIQ_MMAL`, `BCM_VC_SM_CMA`).
-  `bcm2711_defconfig` already builds them. The fragment keeps a kernel update from
-  dropping them unnoticed.
-- `share-probe` ships in the image beside `kms-probe`, and `tools/lint-device` checks it.
+  options with the values `bcm2711_defconfig` already gives them (VCHIQ built in; MMAL,
+  `VC_SM_CMA` and `VIDEO_CODEC_BCM2835` as modules), checked against the rpi4 build's
+  `.config`. The fragment keeps a kernel update from dropping them unnoticed. The image
+  on the board predates the fragment and loads all three modules.
+- `share-probe` ships in the image beside `kms-probe`, `tools/lint-device` checks it,
+  and `tools/deploy-one share-probe HOST` pushes it.
 
 **To run on the Pi** (stop the session first, as for kms-probe):
 
 ```sh
 share-probe --list                         # is bcm2835-codec there, and which formats?
 share-probe --frames 600                   # the numbers
+share-probe --frames 600 --fps 15          # the rate that leaves the desktop alone
 share-probe --frames 600 --isp             # on a screen that fits: ISP vs straight in
+share-probe --frames 60 --out s.h264 --dump s.bgrx   # check colours: s.bgrx is the last frame in s.h264
 share-probe --frames 100000 --serve 5901   # then, on the Mac:
 ffplay -fflags nobuffer -flags low_delay -framedrop -f h264 tcp://PI:5901
 ```
 
-**What it should answer, with its pass bars:**
+### Results on a Pi 4
 
-| Question | Report row | Pass |
+Pi 4 Model B (2 GB) at 192.168.86.51 on Wi-Fi, a 3440x1440 monitor at 60 Hz, kernel
+6.12.47-v8, Mesa 26.1.8 V3DV, VideoCore core clock 550 MHz (`hdmi_enable_4kp60`). The
+session ran with only a shell. The stream is 1920x800, the screen scaled by 0.56.
+
+**What broke, and the fixes:**
+
+1. **`bcm2835-codec` is multi-planar only** (caps `0x4204000`,
+   `V4L2_CAP_VIDEO_M2M_MPLANE`). The spike was written for the single-planar API, so it
+   found no device it could drive. v4l2.rs now speaks both: a `Device` maps CAPTURE and
+   OUTPUT to the `_MPLANE` types and sends formats and buffers through one-plane
+   `v4l2_pix_format_mplane` and `v4l2_plane` arrays.
+2. **Red and blue were swapped.** The codec lists `BGR4` as "32-bit BGRA/X", which by
+   V4L2's naming is XRGB8888's bytes, but the firmware reads it as R, G, B, X: the
+   blue-grey desktop came out peach. It reads `AB24` (V4L2's RGBA) as B, G, R, A, so the
+   probe asks for that. Found by converting a dump of the scanout buffer (`--dump`) and
+   comparing it with the decoded stream: as BGRX, full-range BT.601, the mean error is
+   0.9 in Y and 0.2 in U and V (out of 255). `AB24` and `BGR4` cost the same.
+3. **Full-range colour with nothing in the stream to say so.** The ISP writes full-range
+   BT.601 whatever it is asked for. Neither the colour space on either side nor
+   `V4L2_PIX_FMT_FLAG_SET_CSC` with limited range changed a pixel. The driver echoes the
+   request back, but the output stays the same. The SPS has a VUI, with
+   `video_signal_type_present_flag` 0, so players assumed limited range: darker darks,
+   brighter lights. vui.rs adds the video signal type, and ffprobe now reads
+   `color_range=pc`, `smpte170m`, `bt709`, `iec61966-2-1`.
+4. **The stream ran at 18 fps, not 30.** The pacing counted the interval from the last
+   frame shared, which at 36 fps drawn shares every other frame. pace.rs keeps a deadline
+   instead. Every number below is from after this fix.
+5. **The ISP and latency rows measured the frame loop.** A finished buffer is only
+   noticed once a frame, after the flip, so those rows counted whole frame times. The
+   report now also times 60 frames with the hardware to itself, each waited for in
+   `poll()`.
+6. The fragment had `CONFIG_BCM2835_VCHIQ=m`; the defconfig builds it in (`=y`).
+7. `make lint` failed on macOS: sink.rs was dead code where the Linux-only frame loop
+   isn't built.
+
+What didn't break: importing the scanout dma-bufs (vc-sm-cma) worked first time, the
+driver kept the 13,760-byte pitch and sizes asked for, the encoder accepted every
+control, and `S_FMT` capture-then-output was fine.
+
+**The report**, `share-probe --frames 600` (30 fps), on an otherwise idle board:
+
+```text
+Pipeline: scanout buffers -> bcm2835-codec-isp (/dev/video12) -> bcm2835-codec-encode (/dev/video11), AB24 in, set up in 36 ms
+Stream: H.264 1920x800 at up to 30 fps, 8 Mbit/s VBR, keyframe every 60 frames
+CMA: 420 MB free of 512 MB
+
+| Stage | p50 | p99 |
 | --- | --- | --- |
-| Does the encoder accept the scanout dma-bufs (format, pitch, size)? | Pipeline line, or the error | Starts at all |
-| Does sharing slow the desktop? | Render p50 vs `kms-probe --direct --damage`; stall row | Within 1 ms; stall p99 under 1 ms |
-| ISP cost at 3440x1440 to 1920x800 | ISP p50 / p99 | Under 10 ms |
-| Latency, handover to coded bytes | Handover-to-packet p50 / p99 | Under 33 ms at 30 fps |
-| Bitrate for desktop text | Packet sizes, Mbit/s | Text readable at 8 Mbit/s |
-| CPU cost | CPU per frame vs kms-probe | Under 1 ms more |
-| CMA headroom | CMA line | Enough left for 3 ISP and 4 packet buffers |
+| Render into the scanout buffer | 27.66 ms | 37.47 ms |
+| Wait for the hardware to release a buffer | 0.00 ms | 0.00 ms |
+| ISP: scale and convert | 28.88 ms | 39.13 ms |
+| Encode | 57.77 ms | 73.90 ms |
+| Handed over to packet out (ISP + encode) | 85.85 ms | 113.76 ms |
 
-**Known gaps and risks to check on the board:**
+The hardware alone (60 frames, each waited for in poll()):
+
+| Stage | p50 | p99 |
+| --- | --- | --- |
+| ISP: scale and convert | 17.09 ms | 17.37 ms |
+| Encode | 22.19 ms | 23.11 ms |
+| Handed over to packet out (ISP + encode) | 39.28 ms | 40.22 ms |
+
+600 frames drawn in 17.77 s = 33.8 fps; 515 handed to the encoder, 0 dropped (no room), 515 coded
+Packets: 5.3 KB average, keyframes 32.4 KB (9); 1.37 Mbit/s over the run
+First packet carries SPS, PPS and an IDR slice: yes
+CPU: 14.8 ms per drawn frame (10.7 user, 4.1 system; 50% of one core), drawing included
+```
+
+**Against `kms-probe --direct --damage --buffers 3`**: three rounds, each probe 600
+frames, run in turn so drift hits them all alike. CPU is the process's whole run,
+setup included.
+
+| | kms-probe | share 30 fps | share 15 fps | share 1 fps |
+| --- | --- | --- | --- | --- |
+| Render p50 | 24.52 / 24.33 / 25.37 ms | 28.21 / 27.77 / 27.96 ms | 25.50 / 25.57 / 25.21 ms | 25.06 / 25.02 / 25.05 ms |
+| Desktop frame rate | 38.5–39.9 fps | 34.0–34.6 fps | 37.9–38.4 fps | 38.9–39.2 fps |
+| CPU for 600 frames | 7.86 / 7.62 / 8.02 s | 9.07 / 8.65 / 8.87 s | 8.02 / 7.82 / 7.67 s | 7.91 / 7.75 / 7.80 s |
+| Stall p50 / p99 | | 0.00 / 0.00 ms | 0.00 / 0.00 ms | 0.00 / 0.00 ms |
+| Handover to packet, in the loop | | 86 ms | 54 ms | 58 ms |
+
+The cost isn't proportional to the frames shared. At 15 fps it's in the noise. At 30
+the hardware never rests: about 40 ms of ISP and encoder work arrives every 33 ms.
+Frames queue (86 ms in the loop), and render and CPU time grow. Memory bandwidth is
+the likely shared limit. Scanout refresh alone reads 1.2 GB/s at this size, and the
+ISP adds 20 MB a shared frame.
+
+Earlier runs looked worse (+3 ms at "30 fps", which was really 18). Another session's
+`pdf-bench --threads 4` was running on the same Pi then. All the figures here come
+from runs with nothing else on the board.
+
+**The stream to a Mac** (`--serve 5901`, and a test viewer that times what arrives and
+saves it for ffmpeg). The viewer connected 6 s into the run, over Wi-Fi with a 10 ms
+round trip:
+
+- First byte, an IDR with its SPS and PPS, 100–122 ms after connecting.
+- 598 frames in 20 s (29.9 fps), 1.4 Mbit/s. Gap between frames p50 30 ms, p99 92 ms.
+- No decode errors (`ffmpeg -v error`), no resyncs.
+
+**Text and colour.** Text is readable but soft. Body text about 13 px high on the
+screen is about 7 px in a 1920-wide stream, and the 0.56 scale limits it, not the
+bitrate: VBR used 1.4 of the 8 Mbit/s it was allowed. Colours match the screen (see
+fix 2).
+
+**Pass bars:**
+
+| Question | Pass | Result |
+| --- | --- | --- |
+| Does the encoder accept the scanout dma-bufs (format, pitch, size)? | Starts at all | **Pass**, after the multi-planar and `AB24` fixes |
+| Does sharing slow the desktop? | Within 1 ms; stall p99 under 1 ms | Stall **pass** (0.00 ms). Render **fails at 30 fps** (+3.3 ms, 39 → 34 fps) and **passes at 15** (+0.7 ms) |
+| ISP cost at 3440x1440 to 1920x800 | Under 10 ms | **Fail**: 14.5–17.1 ms p50 |
+| Latency, handover to coded bytes | Under 33 ms at 30 fps | **Fail**: 33–40 ms p50 with the hardware to itself; 86 ms in the frame loop at 30 fps |
+| Bitrate for desktop text | Text readable at 8 Mbit/s | **Pass**: readable at 1.4 Mbit/s; the downscale, not the bitrate, softens it |
+| CPU cost | Under 1 ms more | **Fails at 30 fps** (+1.7 ms a drawn frame), **passes at 15** (none measurable) |
+| CMA headroom | Enough left for 3 ISP and 4 packet buffers | **Pass**: 420 MB free while sharing (70 MB while page cache had borrowed it) |
+
+**What this means for the plan:**
+
+- Share at 15 fps by default on large screens, and skip frames with no damage. An idle
+  desktop then costs nothing, and dragging costs less than a millisecond a frame.
+- Put the V4L2 fds in the compositor's event loop. Packets then come out at the
+  hardware's ~40 ms, not a frame later.
+- Sharing one window (an ISP crop) reads less than the whole screen and keeps small
+  text at full size. At 3440 wide that matters more than the bitrate does.
+- Keep the `AB24` choice and the SPS rewrite when the pipeline moves into the
+  compositor. Without them colours are wrong and nothing else says so.
+
+**Not tested on the board:**
+
+- A 1920x1080 screen: the encoder reading scanout buffers directly (no ISP), `--isp`
+  against it, and the 16-row padding. The monitor offers only 3440x1440 and 4K, and
+  `Display` always takes the preferred mode. On that path the encoder converts RGB to
+  YUV itself, and the SPS rewrite still says full range: check it with `--dump`.
+- Glass-to-glass latency. It needs a camera filming both screens. The parts measured:
+  about 40 ms in the hardware, 86 ms in the loop at 30 fps, and a 10 ms network round
+  trip, plus whatever ffplay adds.
+- The image built with the new kernel fragment.
+
+**Still open:**
 
 - **The pointer isn't in the stream.** The pointer is on the hardware cursor plane, not in
   the scanout buffers. The viewer will need the cursor position and image sent alongside,
   or the compositor will need to draw it into a copy.
-- **Format names.** Depending on the kernel, `bcm2835-codec` may list XRGB as `BGR4` or
-  as `XR24`, and may not list `RGBX`-style formats for the encoder at all. The probe
-  accepts any of `XR24`, `BGR4` and `AR24`, and otherwise uses the ISP. `--list` shows
-  what this kernel offers.
-- **vc-sm-cma import.** Importing a dma-buf needs contiguous memory. vc4's dumb buffers are
-  CMA, so this should hold. If `VIDIOC_QBUF` fails with `EINVAL`/`EFAULT`, this is the
-  first suspect.
-- **Damage.** Each shared frame is a full frame for the encoder to look at. H.264's
-  inter-frame coding keeps an unchanged desktop to a few hundred bytes a frame, but the ISP
-  still reads the whole screen. A later step could skip the handover when nothing was
-  damaged.
-- **Colour.** The ISP is asked for BT.709 limited range. If text looks washed out or too
-  dark in ffplay, the VUI or the ISP's range is wrong.
+- **Damage.** Each shared frame is a full frame for the ISP to read, even when nothing
+  changed. Skipping undamaged frames is the first thing the compositor version should do.
+- The hardware-alone ISP time was 11–13 ms in runs while another process kept the CPU at
+  full clock, and 15–17 ms on an idle board, with the VideoCore clocks reading the same.
+  Not investigated.
 
 ## What these spikes don't tell us yet
 
-- Spike H's numbers, and whether `bcm2835-codec` takes the scanout dma-bufs at all.
-  `share-probe` needs a Pi 4 with a display.
+- Spike H on a 1920x1080 screen, where the encoder can read the scanout buffers
+  without the ISP, and its glass-to-glass latency.
 - Pi 4 numbers for both spikes. Build both binaries for the image (or deploy them with
   `tools/deploy-to-pi`) and rerun them.
 - SD card versus USB SSD fsync behaviour on the Pi, which sets the write p99.

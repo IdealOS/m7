@@ -8,6 +8,7 @@ use compositor::headless::Offscreen;
 use compositor::scene::{Rgba, Scene};
 use protocol::SceneOp;
 
+use crate::pace::Pacer;
 use crate::pipeline::{self, Config, Packet, Pipeline};
 use crate::sink::{self, Sink};
 use crate::v4l2;
@@ -26,14 +27,17 @@ fn animate(scene: &mut Scene, frame: usize, hud: &str) {
     scene.apply(compositor::demo::hud(hud));
 }
 
-/// User plus system CPU time this process has used.
-fn cpu_time() -> Duration {
+/// Frames timed with the hardware to itself, after the run.
+const ALONE_FRAMES: usize = 60;
+
+/// The user and system CPU time this process has used.
+fn cpu_time() -> (Duration, Duration) {
     // SAFETY: a zeroed rusage for getrusage to fill.
     let mut u: libc::rusage = unsafe { std::mem::zeroed() };
     // SAFETY: as above.
     unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut u) };
     let tv = |t: libc::timeval| Duration::new(t.tv_sec as u64, t.tv_usec as u32 * 1000);
-    tv(u.ru_utime) + tv(u.ru_stime)
+    (tv(u.ru_utime), tv(u.ru_stime))
 }
 
 /// CMA (contiguous memory, which the codec and the display allocate from) from
@@ -54,6 +58,8 @@ struct Stats {
     render: Vec<Duration>,
     stall: Vec<Duration>,
     isp: Vec<Duration>,
+    /// The encoder's part of `latency` (with the ISP; without it, all of it).
+    encode: Vec<Duration>,
     latency: Vec<Duration>,
     sizes: Vec<usize>,
     key_sizes: Vec<usize>,
@@ -69,6 +75,7 @@ impl Stats {
         if !p.isp.is_zero() {
             self.isp.push(p.isp);
         }
+        self.encode.push(p.latency.saturating_sub(p.isp));
         if p.keyframe { &mut self.key_sizes } else { &mut self.sizes }.push(p.data.len());
     }
 }
@@ -114,8 +121,7 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
     let mut damage = DamageTracker::new(display.buffer_count());
     let mut s = Stats::default();
     let mut packets = Vec::new();
-    let interval = Duration::from_secs_f64(1.0 / o.fps as f64);
-    let mut last_submit: Option<Instant> = None;
+    let mut pacer = Pacer::new(o.fps);
     let mut seq = 0u64;
     let mut hud = String::from("share-probe");
     let cpu_start = cpu_time();
@@ -135,14 +141,13 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
         display.flip()?;
 
         // The frame is finished (render_to waited for the GPU): encode it while it shows.
-        if last_submit.is_none_or(|t| t.elapsed() >= interval) {
+        if pacer.take(Instant::now()) {
             if pipe.submit(back, seq)? {
                 s.submitted += 1;
                 seq += 1;
             } else {
                 s.dropped += 1;
             }
-            last_submit = Some(Instant::now());
         }
         if sink.accept() {
             pipe.force_keyframe()?;
@@ -163,8 +168,46 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
         sink.send(&p.data, p.keyframe)?;
     }
     let elapsed = started.elapsed();
-    let cpu = cpu_time() - cpu_start;
+    let (user, system) = cpu_time();
+    let (user, system) = (user - cpu_start.0, system - cpu_start.1);
+    let cpu = user + system;
     display.wait_for_flip()?;
+
+    // The hardware alone: the screen holds still and one frame at a time goes
+    // through, each waited for in poll(). In the loop above a finished buffer is
+    // only noticed once a frame, after the flip, so its ISP and latency rows count
+    // whole frame times; these are the ISP's and encoder's own. The three scanout
+    // buffers hold slightly different frames, so the encoder still sees motion.
+    // Its packets go to the sink too, so --out ends with the frame --dump writes.
+    let mut alone = Stats::default();
+    for i in 0..ALONE_FRAMES {
+        if pipe.submit(i % display.buffer_count(), seq)? {
+            seq += 1;
+        }
+        for p in pipe.drain(Duration::from_secs(1))? {
+            alone.take(&p);
+            sink.send(&p.data, p.keyframe)?;
+        }
+    }
+    // --dump: the last frame encoded, as the display has it, to check the stream's
+    // colours against (the last packet in the --out file is this frame).
+    if let Some(path) = &o.dump {
+        let index = (ALONE_FRAMES - 1) % display.buffer_count();
+        let len = pitch as usize * h as usize;
+        // SAFETY: mapping `len` bytes of a dma-buf at least that large, read-only.
+        let ptr = unsafe {
+            libc::mmap(std::ptr::null_mut(), len, libc::PROT_READ, libc::MAP_SHARED, pipe.source_fd(index), 0)
+        };
+        if ptr == libc::MAP_FAILED {
+            return Err(format!("mmap scanout buffer: {}", std::io::Error::last_os_error()));
+        }
+        // SAFETY: `ptr` maps `len` readable bytes until the munmap below.
+        let bytes = unsafe { std::slice::from_raw_parts(ptr as *const u8, len) }.to_vec();
+        // SAFETY: unmapping what mmap returned.
+        unsafe { libc::munmap(ptr, len) };
+        std::fs::write(path, bytes).map_err(|e| format!("{path}: {e}"))?;
+        eprintln!("share-probe: wrote scanout buffer {index} ({w}x{h}, pitch {pitch}) to {path}");
+    }
 
     let coded = s.sizes.len() + s.key_sizes.len();
     let bytes: usize = s.sizes.iter().chain(&s.key_sizes).sum();
@@ -176,9 +219,8 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
         format!("Output: {} at {w}x{h} @ {} Hz", display.output_name(), display.refresh_hz()),
         format!("wgpu adapter: {} ({:?})", target.adapter.name, target.adapter.backend),
         format!(
-            "Pipeline: {}{} -> {}, {} in, set up in {:.0} ms",
+            "Pipeline: scanout buffers -> {}{}, {} in, set up in {:.0} ms",
             pipe.isp_card.as_ref().map_or(String::new(), |c| format!("{c} -> ")),
-            if pipe.isp_card.is_some() { "" } else { "scanout buffers" },
             pipe.encoder_card,
             v4l2::fourcc_name(pipe.input_format),
             pipe_setup.as_secs_f64() * 1000.0
@@ -197,7 +239,16 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
         row("Render into the scanout buffer", &s.render),
         row("Wait for the hardware to release a buffer", &s.stall),
         row("ISP: scale and convert", &s.isp),
+        row("Encode", &s.encode),
         row("Handed over to packet out (ISP + encode)", &s.latency),
+        String::new(),
+        format!("The hardware alone ({} frames, each waited for in poll()):", alone.latency.len()),
+        String::new(),
+        "| Stage | p50 | p99 |".into(),
+        "| --- | --- | --- |".into(),
+        row("ISP: scale and convert", &alone.isp),
+        row("Encode", &alone.encode),
+        row("Handed over to packet out (ISP + encode)", &alone.latency),
         String::new(),
         format!(
             "{} frames drawn in {:.2} s = {:.1} fps; {} handed to the encoder, {} dropped (no room), {} coded",
@@ -220,8 +271,10 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
             s.first_self_contained.map_or("no packets".into(), |b| if b { "yes".into() } else { "no".to_string() })
         ),
         format!(
-            "CPU: {:.1} ms per drawn frame ({:.0}% of one core), drawing included",
+            "CPU: {:.1} ms per drawn frame ({:.1} user, {:.1} system; {:.0}% of one core), drawing included",
             cpu.as_secs_f64() * 1000.0 / o.frames.max(1) as f64,
+            user.as_secs_f64() * 1000.0 / o.frames.max(1) as f64,
+            system.as_secs_f64() * 1000.0 / o.frames.max(1) as f64,
             100.0 * cpu.as_secs_f64() / elapsed.as_secs_f64()
         ),
     ]);
@@ -256,16 +309,14 @@ pub fn list() -> Result<Vec<String>, String> {
             }
         };
         out.push(format!(
-            "**{}: {}** (driver {}, caps {:#x}{})",
+            "**{}: {}** (driver {}, caps {:#x}{}{})",
             d.path,
             d.card,
             d.driver,
             d.caps,
-            if d.is_m2m() { ", memory-to-memory" } else { "" }
+            if d.is_m2m() { ", memory-to-memory" } else { "" },
+            if d.mplane { ", multi-planar" } else { "" }
         ));
-        if d.caps & v4l2::CAP_VIDEO_M2M_MPLANE != 0 {
-            out.push("- multi-planar only: share-probe doesn't drive these".into());
-        }
         for (name, t) in [("reads", v4l2::BUF_TYPE_VIDEO_OUTPUT), ("writes", v4l2::BUF_TYPE_VIDEO_CAPTURE)] {
             let f = d.formats(t);
             if !f.is_empty() {

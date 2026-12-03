@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 use crate::v4l2::{
     self, BUF_TYPE_VIDEO_CAPTURE as CAPTURE, BUF_TYPE_VIDEO_OUTPUT as OUTPUT, Device, PixFormat,
 };
+use crate::vui;
 
 /// The encoder's largest frame (H.264 level 4.2 at 1080p: 8,160 macroblocks).
 pub const ENCODER_MAX: (u32, u32) = (1920, 1080);
@@ -157,12 +158,16 @@ impl Pipeline {
                 let got = isp.set_format(OUTPUT, raw(w, h, format, config.pitch, v4l2::COLORSPACE_SRGB))?;
                 check_source(&got, config.pitch, source_length, &isp)?;
                 let source_bytes = got.sizeimage;
-                let out = isp.set_format(CAPTURE, raw(sw, sh, mid, 0, v4l2::COLORSPACE_REC709))?;
+                // The ISP writes full-range BT.601 (JFIF's) whatever is asked for here:
+                // on the Pi 4 neither the colour space nor V4L2_PIX_FMT_FLAG_SET_CSC with
+                // limited range changed a pixel. So say JPEG, which is what it is, and
+                // let the stream say so too (vui.rs).
+                let out = isp.set_format(CAPTURE, raw(sw, sh, mid, 0, v4l2::COLORSPACE_JPEG))?;
                 if (out.width, out.height) != (sw, sh) {
                     return Err(format!("the ISP made {}x{}, not {sw}x{sh}", out.width, out.height));
                 }
                 let enc_in =
-                    enc.set_format(OUTPUT, raw(sw, sh, mid, out.bytesperline, v4l2::COLORSPACE_REC709))?;
+                    enc.set_format(OUTPUT, raw(sw, sh, mid, out.bytesperline, v4l2::COLORSPACE_JPEG))?;
                 if enc_in.bytesperline != out.bytesperline || enc_in.sizeimage > out.sizeimage {
                     return Err(format!(
                         "ISP and encoder disagree on the frame: ISP {} bytes/row, {} bytes; encoder {} and {}",
@@ -316,8 +321,9 @@ impl Pipeline {
             let now = Instant::now();
             let (sent, isp_done) = self.submitted.remove(&d.stamp).unwrap_or((now, None));
             if d.bytesused > 0 && d.flags & v4l2::BUF_FLAG_ERROR == 0 {
+                let data = self.packets[d.index as usize].bytes(d.bytesused as usize);
                 out.push(Packet {
-                    data: self.packets[d.index as usize].bytes(d.bytesused as usize).to_vec(),
+                    data: vui::signal_full_range(data).unwrap_or_else(|| data.to_vec()),
                     keyframe: d.flags & v4l2::BUF_FLAG_KEYFRAME != 0,
                     latency: now - sent,
                     isp: isp_done.map_or(Duration::ZERO, |t| t - sent),
@@ -326,6 +332,11 @@ impl Pipeline {
             self.enc.queue_mmap(CAPTURE, d.index, 0, 0)?;
         }
         Ok(out)
+    }
+
+    /// Scanout buffer `index`'s dma-buf.
+    pub fn source_fd(&self, index: usize) -> std::os::fd::RawFd {
+        self.sources[index].as_raw_fd()
     }
 
     /// Frames handed over that haven't come out coded yet.
@@ -416,8 +427,8 @@ mod tests {
 
     #[test]
     fn picks_the_first_wanted_format_offered() {
-        let offered = [v4l2::PIX_FMT_YUV420, v4l2::PIX_FMT_BGR32];
-        assert_eq!(pick(&offered, &v4l2::SCANOUT_FORMATS), Some(v4l2::PIX_FMT_BGR32));
+        let offered = [v4l2::PIX_FMT_YUV420, v4l2::PIX_FMT_RGBA32];
+        assert_eq!(pick(&offered, &v4l2::SCANOUT_FORMATS), Some(v4l2::PIX_FMT_RGBA32));
         assert_eq!(pick(&[v4l2::PIX_FMT_NV12], &v4l2::SCANOUT_FORMATS), None);
     }
 }

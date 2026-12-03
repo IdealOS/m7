@@ -15,7 +15,7 @@
 //! and how much CMA memory (which the codec allocates from) is free.
 //!
 //! `share-probe [--frames N] [--windows N] [--fps N] [--bitrate MBPS] [--stream WxH]
-//! [--isp] [--out FILE.h264] [--serve PORT] [--card PATH] [--list]`
+//! [--isp] [--out FILE.h264] [--dump FILE.bgrx] [--serve PORT] [--card PATH] [--list]`
 //!
 //! Watch from another computer with
 //! `ffplay -fflags nobuffer -flags low_delay -framedrop -f h264 tcp://PI:PORT`.
@@ -27,9 +27,15 @@ use std::time::Duration;
 mod pipeline;
 #[cfg(target_os = "linux")]
 mod run;
+// pace, sink and vui are only used by the Linux frame loop, but their tests run anywhere.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod pace;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod sink;
 #[cfg(target_os = "linux")]
 mod v4l2;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod vui;
 
 pub struct Options {
     pub frames: usize,
@@ -42,13 +48,15 @@ pub struct Options {
     /// Go through the ISP even when the encoder could read scanout buffers itself.
     pub isp: bool,
     pub out: Option<String>,
+    /// Write the last frame encoded here as raw BGRX, to check the stream's colours.
+    pub dump: Option<String>,
     pub serve: Option<u16>,
     pub card: Option<String>,
     pub list: bool,
 }
 
 const USAGE: &str = "share-probe [--frames N] [--windows N] [--fps N] [--bitrate MBPS] [--stream WxH] [--isp] \
-                     [--out FILE.h264] [--serve PORT] [--card PATH] [--list]";
+                     [--out FILE.h264] [--dump FILE.bgrx] [--serve PORT] [--card PATH] [--list]";
 
 fn parse_size(s: &str) -> Result<(u32, u32), String> {
     let (w, h) = s.split_once('x').ok_or_else(|| format!("--stream is WxH, not {s}"))?;
@@ -70,6 +78,7 @@ impl Options {
             stream: None,
             isp: false,
             out: None,
+            dump: None,
             serve: None,
             card: None,
             list: false,
@@ -94,6 +103,7 @@ impl Options {
                 "--stream" => o.stream = Some(parse_size(&value()?)?),
                 "--isp" => o.isp = true,
                 "--out" => o.out = Some(value()?),
+                "--dump" => o.dump = Some(value()?),
                 "--serve" => o.serve = Some(value()?.parse().map_err(|e| format!("--serve: {e}"))?),
                 "--card" => o.card = Some(value()?),
                 "--list" => o.list = true,

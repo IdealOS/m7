@@ -1,10 +1,15 @@
 //! Just enough of V4L2 to drive a memory-to-memory device (the Pi's ISP and H.264
 //! encoder in `bcm2835-codec`), with plain ioctls through libc.
 //!
-//! Only the single-planar API: `bcm2835-codec` reports `V4L2_CAP_VIDEO_M2M`, not the
-//! multi-planar variant. Structure layouts are the 64-bit ones (aarch64 and x86_64
-//! agree); the tests check every size, offset and ioctl number against values taken
-//! from `<linux/videodev2.h>`.
+//! Callers speak of a device's two queues as [`BUF_TYPE_VIDEO_OUTPUT`] (the frames it
+//! reads) and [`BUF_TYPE_VIDEO_CAPTURE`] (what it writes), with one plane per frame.
+//! A [`Device`] maps them to the API its node speaks: the Raspberry Pi kernel's
+//! `bcm2835-codec` has been multi-planar only since 6.1 (`V4L2_CAP_VIDEO_M2M_MPLANE`),
+//! older ones single-planar. The formats used here (XRGB, YU12, NV12, H.264) are one
+//! contiguous plane either way, so a frame is still one dma-buf.
+//!
+//! Structure layouts are the 64-bit ones (aarch64 and x86_64 agree); the tests check
+//! every size, offset and ioctl number against values taken from `<linux/videodev2.h>`.
 
 use std::fs::{File, OpenOptions};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
@@ -14,6 +19,8 @@ use std::os::unix::fs::OpenOptionsExt;
 
 pub const BUF_TYPE_VIDEO_CAPTURE: u32 = 1;
 pub const BUF_TYPE_VIDEO_OUTPUT: u32 = 2;
+const BUF_TYPE_VIDEO_CAPTURE_MPLANE: u32 = 9;
+const BUF_TYPE_VIDEO_OUTPUT_MPLANE: u32 = 10;
 
 pub const MEMORY_MMAP: u32 = 1;
 pub const MEMORY_DMABUF: u32 = 4;
@@ -27,7 +34,7 @@ pub const BUF_FLAG_KEYFRAME: u32 = 0x0008;
 pub const BUF_FLAG_ERROR: u32 = 0x0040;
 
 pub const FIELD_NONE: u32 = 1;
-pub const COLORSPACE_REC709: u32 = 3;
+pub const COLORSPACE_JPEG: u32 = 7;
 pub const COLORSPACE_SRGB: u32 = 8;
 
 /// A fourcc code from its four characters, as `v4l2_fourcc` makes them.
@@ -38,14 +45,15 @@ pub const fn fourcc(code: &[u8; 4]) -> u32 {
 pub const PIX_FMT_H264: u32 = fourcc(b"H264");
 pub const PIX_FMT_YUV420: u32 = fourcc(b"YU12");
 pub const PIX_FMT_NV12: u32 = fourcc(b"NV12");
-/// B, G, R, X bytes in memory: DRM's XRGB8888, the scanout buffers' format.
-pub const PIX_FMT_BGR32: u32 = fourcc(b"BGR4");
-/// The same bytes under its newer name.
-pub const PIX_FMT_XBGR32: u32 = fourcc(b"XR24");
-pub const PIX_FMT_ABGR32: u32 = fourcc(b"AR24");
+/// R, G, B, A bytes in memory, by V4L2's naming (`V4L2_PIX_FMT_RGBA32`).
+pub const PIX_FMT_RGBA32: u32 = fourcc(b"AB24");
 
-/// Formats whose bytes are the same as a scanout buffer's (XRGB8888), best first.
-pub const SCANOUT_FORMATS: [u32; 3] = [PIX_FMT_XBGR32, PIX_FMT_BGR32, PIX_FMT_ABGR32];
+/// The formats `bcm2835-codec` reads a scanout buffer (DRM's XRGB8888: B, G, R, X
+/// bytes in memory) as, best first. Only `AB24`: the firmware reads the bytes of what
+/// V4L2 calls RGBA as B, G, R, A, and those of `BGR4` ("BGRA/X", which by V4L2's
+/// naming would be right) as R, G, B, X, swapping red and blue. Checked on a Pi 4
+/// with the 6.12 kernel against the scanout buffer's own pixels.
+pub const SCANOUT_FORMATS: [u32; 1] = [PIX_FMT_RGBA32];
 
 pub fn fourcc_name(code: u32) -> String {
     code.to_le_bytes().iter().map(|&b| if b.is_ascii_graphic() { b as char } else { '?' }).collect()
@@ -107,14 +115,88 @@ pub struct PixFormat {
     pub xfer_func: u32,
 }
 
-/// `v4l2_format`: the union is 200 bytes and 8-aligned (some members hold pointers).
-#[repr(C, align(8))]
+/// `v4l2_plane_pix_format`.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct PlanePixFormat {
+    pub sizeimage: u32,
+    pub bytesperline: u32,
+    pub reserved: [u16; 6],
+}
+
+/// `v4l2_pix_format_mplane`. Packed in C, but every field already sits at its
+/// natural alignment, so `repr(C)` gives the same layout (the tests check).
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct PixFormatMplane {
+    pub width: u32,
+    pub height: u32,
+    pub pixelformat: u32,
+    pub field: u32,
+    pub colorspace: u32,
+    pub plane_fmt: [PlanePixFormat; 8],
+    pub num_planes: u8,
+    pub flags: u8,
+    pub ycbcr_enc: u8,
+    pub quantization: u8,
+    pub xfer_func: u8,
+    pub reserved: [u8; 7],
+}
+
+impl PixFormatMplane {
+    fn from_single(p: PixFormat) -> PixFormatMplane {
+        let mut plane_fmt = [PlanePixFormat::default(); 8];
+        plane_fmt[0] =
+            PlanePixFormat { sizeimage: p.sizeimage, bytesperline: p.bytesperline, reserved: [0; 6] };
+        PixFormatMplane {
+            width: p.width,
+            height: p.height,
+            pixelformat: p.pixelformat,
+            field: p.field,
+            colorspace: p.colorspace,
+            plane_fmt,
+            num_planes: 1,
+            flags: p.flags as u8,
+            ycbcr_enc: p.ycbcr_enc as u8,
+            quantization: p.quantization as u8,
+            xfer_func: p.xfer_func as u8,
+            reserved: [0; 7],
+        }
+    }
+
+    fn to_single(self) -> PixFormat {
+        PixFormat {
+            width: self.width,
+            height: self.height,
+            pixelformat: self.pixelformat,
+            field: self.field,
+            bytesperline: self.plane_fmt[0].bytesperline,
+            sizeimage: self.plane_fmt[0].sizeimage,
+            colorspace: self.colorspace,
+            priv_: 0,
+            flags: self.flags as u32,
+            ycbcr_enc: self.ycbcr_enc as u32,
+            quantization: self.quantization as u32,
+            xfer_func: self.xfer_func as u32,
+        }
+    }
+}
+
+/// The `fmt` union of `v4l2_format`: 200 bytes, 8-aligned (some members hold pointers).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union FormatUnion {
+    pub pix: PixFormat,
+    pub pix_mp: PixFormatMplane,
+    _raw: [u64; 25],
+}
+
+/// `v4l2_format`.
+#[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Format {
     pub type_: u32,
-    _pad: u32,
-    pub pix: PixFormat,
-    _rest: [u8; 200 - 48],
+    pub fmt: FormatUnion,
 }
 
 #[repr(C)]
@@ -160,12 +242,26 @@ pub struct Buffer {
     pub timecode: Timecode,
     pub sequence: u32,
     pub memory: u32,
-    /// The `m` union: `offset` for MMAP (low 32 bits), `fd` for DMABUF (low 32 bits).
+    /// The `m` union: `offset` for MMAP (low 32 bits), `fd` for DMABUF (low 32 bits);
+    /// in the multi-planar API, a pointer to the planes.
     pub m: u64,
+    /// Bytes; in the multi-planar API, how many planes `m` points to.
     pub length: u32,
     pub reserved2: u32,
     pub request_fd: i32,
     _pad2: u32,
+}
+
+/// `v4l2_plane`: one plane of a multi-planar buffer.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct Plane {
+    pub bytesused: u32,
+    pub length: u32,
+    /// `mem_offset` for MMAP, `fd` for DMABUF (low 32 bits).
+    pub m: u64,
+    pub data_offset: u32,
+    pub reserved: [u32; 11],
 }
 
 #[repr(C)]
@@ -261,6 +357,8 @@ pub struct Device {
     pub card: String,
     /// The node's own capabilities (`device_caps` where the driver reports them).
     pub caps: u32,
+    /// It speaks the multi-planar API.
+    pub mplane: bool,
 }
 
 /// A buffer taken back from a queue with [`Device::dqbuf`].
@@ -311,15 +409,23 @@ impl Device {
             .open(path)
             .map_err(|e| format!("{path}: {e}"))?;
         let mut cap = zeroed!(Capability);
-        let mut dev = Device { file, path: path.into(), driver: String::new(), card: String::new(), caps: 0 };
+        let mut dev = Device {
+            file,
+            path: path.into(),
+            driver: String::new(),
+            card: String::new(),
+            caps: 0,
+            mplane: false,
+        };
         dev.ioctl(VIDIOC_QUERYCAP, &mut cap, "VIDIOC_QUERYCAP")?;
         dev.driver = c_str(&cap.driver);
         dev.card = c_str(&cap.card);
         dev.caps = if cap.capabilities & CAP_DEVICE_CAPS != 0 { cap.device_caps } else { cap.capabilities };
+        dev.mplane = dev.caps & CAP_VIDEO_M2M_MPLANE != 0 && dev.caps & CAP_VIDEO_M2M == 0;
         Ok(dev)
     }
 
-    fn ioctl<T>(&self, request: u64, arg: &mut T, name: &str) -> Result<(), String> {
+    fn raw_ioctl<T>(&self, request: u64, arg: &mut T) -> std::io::Result<()> {
         loop {
             // SAFETY: `request` encodes `size_of::<T>()`, and `arg` is a live `T`.
             let r = unsafe { libc::ioctl(self.file.as_raw_fd(), request as _, arg as *mut T) };
@@ -328,18 +434,54 @@ impl Device {
             }
             let e = std::io::Error::last_os_error();
             if e.kind() != std::io::ErrorKind::Interrupted {
-                return Err(format!("{}: {name}: {e}", self.path));
+                return Err(e);
             }
         }
+    }
+
+    fn ioctl<T>(&self, request: u64, arg: &mut T, name: &str) -> Result<(), String> {
+        self.raw_ioctl(request, arg).map_err(|e| format!("{}: {name}: {e}", self.path))
+    }
+
+    /// The buffer type this node uses for a queue (`BUF_TYPE_VIDEO_OUTPUT` or
+    /// `BUF_TYPE_VIDEO_CAPTURE`).
+    fn queue_type(&self, type_: u32) -> u32 {
+        match (self.mplane, type_) {
+            (true, BUF_TYPE_VIDEO_CAPTURE) => BUF_TYPE_VIDEO_CAPTURE_MPLANE,
+            (true, BUF_TYPE_VIDEO_OUTPUT) => BUF_TYPE_VIDEO_OUTPUT_MPLANE,
+            _ => type_,
+        }
+    }
+
+    /// A buffer ioctl (QUERYBUF, QBUF, DQBUF) with `b` in the single-planar form:
+    /// on a multi-planar node, its `bytesused`, `length` and `m` go through a
+    /// one-plane array and come back the same way.
+    fn buffer_ioctl(&self, request: u64, b: &mut Buffer) -> std::io::Result<()> {
+        let type_ = b.type_;
+        b.type_ = self.queue_type(type_);
+        if !self.mplane {
+            let r = self.raw_ioctl(request, b);
+            b.type_ = type_;
+            return r;
+        }
+        let mut plane = Plane { bytesused: b.bytesused, length: b.length, m: b.m, ..Default::default() };
+        let mut mb = Buffer { m: &raw mut plane as u64, length: 1, ..*b };
+        let r = self.raw_ioctl(request, &mut mb);
+        *b = Buffer { type_, bytesused: plane.bytesused, length: plane.length, m: plane.m, ..mb };
+        r
+    }
+
+    fn buffer(&self, request: u64, b: &mut Buffer, name: &str) -> Result<(), String> {
+        self.buffer_ioctl(request, b).map_err(|e| format!("{}: {name}: {e}", self.path))
     }
 
     pub fn raw_fd(&self) -> RawFd {
         self.file.as_raw_fd()
     }
 
-    /// The node is a single-planar memory-to-memory device with streaming I/O.
+    /// The node is a memory-to-memory device with streaming I/O.
     pub fn is_m2m(&self) -> bool {
-        self.caps & CAP_VIDEO_M2M != 0 && self.caps & CAP_STREAMING != 0
+        self.caps & (CAP_VIDEO_M2M | CAP_VIDEO_M2M_MPLANE) != 0 && self.caps & CAP_STREAMING != 0
     }
 
     /// The pixel formats a queue takes, with the driver's description of each.
@@ -348,7 +490,7 @@ impl Device {
         for index in 0..64 {
             let mut d = zeroed!(FmtDesc);
             d.index = index;
-            d.type_ = type_;
+            d.type_ = self.queue_type(type_);
             if self.ioctl(VIDIOC_ENUM_FMT, &mut d, "VIDIOC_ENUM_FMT").is_err() {
                 break;
             }
@@ -360,10 +502,28 @@ impl Device {
     /// Set a queue's format. The driver may change any field, so check what comes back.
     pub fn set_format(&self, type_: u32, want: PixFormat) -> Result<PixFormat, String> {
         let mut f = zeroed!(Format);
-        f.type_ = type_;
-        f.pix = want;
+        f.type_ = self.queue_type(type_);
+        if self.mplane {
+            f.fmt.pix_mp = PixFormatMplane::from_single(want);
+        } else {
+            f.fmt.pix = want;
+        }
         self.ioctl(VIDIOC_S_FMT, &mut f, "VIDIOC_S_FMT")?;
-        Ok(f.pix)
+        if !self.mplane {
+            // SAFETY: the driver filled in the member for this buffer type.
+            return Ok(unsafe { f.fmt.pix });
+        }
+        // SAFETY: as above.
+        let mp = unsafe { f.fmt.pix_mp };
+        if mp.num_planes != 1 {
+            return Err(format!(
+                "{}: {} in {} planes; only one-plane formats are handled",
+                self.path,
+                fourcc_name(mp.pixelformat),
+                mp.num_planes
+            ));
+        }
+        Ok(mp.to_single())
     }
 
     pub fn set_ctrl(&self, id: u32, value: i32) -> Result<(), String> {
@@ -374,14 +534,14 @@ impl Device {
     /// The frame rate an encoder's rate control assumes (on its OUTPUT queue).
     pub fn set_frame_rate(&self, fps: u32) -> Result<(), String> {
         let mut p = zeroed!(StreamParm);
-        p.type_ = BUF_TYPE_VIDEO_OUTPUT;
+        p.type_ = self.queue_type(BUF_TYPE_VIDEO_OUTPUT);
         p.timeperframe = Fract { numerator: 1, denominator: fps };
         self.ioctl(VIDIOC_S_PARM, &mut p, "VIDIOC_S_PARM")
     }
 
     /// Ask for `count` buffers; returns how many the driver gave.
     pub fn request_buffers(&self, type_: u32, memory: u32, count: u32) -> Result<u32, String> {
-        let mut r = RequestBuffers { count, type_, memory, ..Default::default() };
+        let mut r = RequestBuffers { count, type_: self.queue_type(type_), memory, ..Default::default() };
         self.ioctl(VIDIOC_REQBUFS, &mut r, "VIDIOC_REQBUFS")?;
         Ok(r.count)
     }
@@ -389,7 +549,7 @@ impl Device {
     /// Map an MMAP buffer of this device.
     pub fn map(&self, type_: u32, index: u32) -> Result<Mapped, String> {
         let mut b = Buffer { index, type_, memory: MEMORY_MMAP, ..Default::default() };
-        self.ioctl(VIDIOC_QUERYBUF, &mut b, "VIDIOC_QUERYBUF")?;
+        self.buffer(VIDIOC_QUERYBUF, &mut b, "VIDIOC_QUERYBUF")?;
         let len = b.length as usize;
         // SAFETY: mapping a buffer the driver just described, at its offset.
         let ptr = unsafe {
@@ -411,14 +571,14 @@ impl Device {
     /// The length in bytes of an MMAP buffer.
     pub fn buffer_length(&self, type_: u32, index: u32) -> Result<u32, String> {
         let mut b = Buffer { index, type_, memory: MEMORY_MMAP, ..Default::default() };
-        self.ioctl(VIDIOC_QUERYBUF, &mut b, "VIDIOC_QUERYBUF")?;
+        self.buffer(VIDIOC_QUERYBUF, &mut b, "VIDIOC_QUERYBUF")?;
         Ok(b.length)
     }
 
     /// Export an MMAP buffer as a dma-buf, for another device to read.
     pub fn export(&self, type_: u32, index: u32) -> Result<OwnedFd, String> {
         let mut e = ExportBuffer {
-            type_,
+            type_: self.queue_type(type_),
             index,
             flags: (libc::O_CLOEXEC | libc::O_RDWR) as u32,
             ..Default::default()
@@ -439,7 +599,7 @@ impl Device {
             timestamp: stamp_to_timeval(stamp),
             ..Default::default()
         };
-        self.ioctl(VIDIOC_QBUF, &mut b, "VIDIOC_QBUF")
+        self.buffer(VIDIOC_QBUF, &mut b, "VIDIOC_QBUF")
     }
 
     /// Queue a dma-buf of `length` bytes holding `bytesused` bytes of a frame.
@@ -463,39 +623,31 @@ impl Device {
             timestamp: stamp_to_timeval(stamp),
             ..Default::default()
         };
-        self.ioctl(VIDIOC_QBUF, &mut b, "VIDIOC_QBUF")
+        self.buffer(VIDIOC_QBUF, &mut b, "VIDIOC_QBUF")
     }
 
     /// Take back a finished buffer, or `None` if none is ready.
     pub fn dequeue(&self, type_: u32, memory: u32) -> Result<Option<Dequeued>, String> {
         let mut b = Buffer { type_, memory, ..Default::default() };
-        loop {
-            // SAFETY: as in `ioctl`.
-            let r = unsafe { libc::ioctl(self.file.as_raw_fd(), VIDIOC_DQBUF as _, &mut b as *mut Buffer) };
-            if r >= 0 {
-                return Ok(Some(Dequeued {
-                    index: b.index,
-                    bytesused: b.bytesused,
-                    flags: b.flags,
-                    stamp: timeval_to_stamp(b.timestamp),
-                }));
-            }
-            let e = std::io::Error::last_os_error();
-            match e.raw_os_error() {
-                Some(libc::EINTR) => continue,
-                Some(libc::EAGAIN) => return Ok(None),
-                _ => return Err(format!("{}: VIDIOC_DQBUF: {e}", self.path)),
-            }
+        match self.buffer_ioctl(VIDIOC_DQBUF, &mut b) {
+            Ok(()) => Ok(Some(Dequeued {
+                index: b.index,
+                bytesused: b.bytesused,
+                flags: b.flags,
+                stamp: timeval_to_stamp(b.timestamp),
+            })),
+            Err(e) if e.raw_os_error() == Some(libc::EAGAIN) => Ok(None),
+            Err(e) => Err(format!("{}: VIDIOC_DQBUF: {e}", self.path)),
         }
     }
 
     pub fn stream_on(&self, type_: u32) -> Result<(), String> {
-        let mut t = type_ as i32;
+        let mut t = self.queue_type(type_) as i32;
         self.ioctl(VIDIOC_STREAMON, &mut t, "VIDIOC_STREAMON")
     }
 
     pub fn stream_off(&self, type_: u32) -> Result<(), String> {
-        let mut t = type_ as i32;
+        let mut t = self.queue_type(type_) as i32;
         self.ioctl(VIDIOC_STREAMOFF, &mut t, "VIDIOC_STREAMOFF")
     }
 }
@@ -560,8 +712,16 @@ mod tests {
         assert_eq!(size_of::<Capability>(), 0x68);
         assert_eq!(size_of::<FmtDesc>(), 0x40);
         assert_eq!(size_of::<Format>(), 0xd0);
-        assert_eq!(offset_of!(Format, pix), 8);
+        assert_eq!(offset_of!(Format, fmt), 8);
         assert_eq!(size_of::<PixFormat>(), 0x30);
+        assert_eq!(size_of::<PlanePixFormat>(), 20);
+        assert_eq!(size_of::<PixFormatMplane>(), 192);
+        assert_eq!(offset_of!(PixFormatMplane, plane_fmt), 20);
+        assert_eq!(offset_of!(PixFormatMplane, num_planes), 180);
+        assert_eq!(offset_of!(PixFormatMplane, xfer_func), 184);
+        assert_eq!(size_of::<Plane>(), 64);
+        assert_eq!(offset_of!(Plane, m), 8);
+        assert_eq!(offset_of!(Plane, data_offset), 16);
         assert_eq!(size_of::<RequestBuffers>(), 0x14);
         assert_eq!(size_of::<Buffer>(), 0x58);
         assert_eq!(offset_of!(Buffer, timestamp), 0x18);
@@ -586,9 +746,7 @@ mod tests {
         assert_eq!(PIX_FMT_H264, 0x3436_3248);
         assert_eq!(PIX_FMT_YUV420, 0x3231_5559);
         assert_eq!(PIX_FMT_NV12, 0x3231_564e);
-        assert_eq!(PIX_FMT_BGR32, 0x3452_4742);
-        assert_eq!(PIX_FMT_XBGR32, 0x3432_5258);
-        assert_eq!(PIX_FMT_ABGR32, 0x3432_5241);
+        assert_eq!(PIX_FMT_RGBA32, 0x3432_4241);
         assert_eq!(fourcc_name(PIX_FMT_H264), "H264");
     }
 
