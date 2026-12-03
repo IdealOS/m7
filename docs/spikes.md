@@ -978,7 +978,10 @@ them with the image's toolchain: `cargo build --release --target aarch64-unknown
 `CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER` set to the toolchain's
 `aarch64-buildroot-linux-gnu-gcc` and `RUSTFLAGS="-C link-arg=--sysroot=OUT/host/aarch64-buildroot-linux-gnu/sysroot"`.
 On the board it runs with `LD_LIBRARY_PATH` pointing at the two libraries. Without
-`--features heic` it needs nothing outside the workspace.
+`--features heic` it needs nothing outside the workspace. Every run is a timing run, so
+claim the Pi exclusively first (`tools/pi-claim 192.168.86.51 "Spike J photo-bench"`),
+keep the binary, libraries and photos under `/data/<branch>/`, and `tools/pi-release`
+when done (see "Using the Pi" in AGENTS.md).
 
 **Files.** Five camera JPEGs: a Panasonic DMC-ZS5 and a Casio EX-Z90 (12 MP, 2010), a
 Nikon D600 (24 MP), and two iPhone 13 Pro Max photos (12 MP). One HEIC straight from
