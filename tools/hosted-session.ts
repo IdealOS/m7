@@ -6,7 +6,7 @@
 // It builds every app in apps/ whose bundle is older than its sources or the SDK,
 // links each into DIR/apps for `app-host --install` (installed apps are what the
 // menu lists), with autostart on for the APPs named and off for the rest, and
-// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake and the
+// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, pdfd and the
 // compositor, each with the bus connection session makes for it. session then
 // answers the menu's `launch` by running `app-host --app ID`.
 
@@ -37,6 +37,8 @@ export function sessionConf(repo: string, dir: string): string {
     `db          always  bus=system  ${bin}/dbd`,
     `audio       always  bus=system  ${bin}/audiod`,
     `mail        always  bus=system  ${bin}/maild --fake`,
+    // Its worker, pdf-worker, is beside it.
+    `pdf         always  bus=system  ${bin}/pdfd`,
     `compositor  never   bus=system  ${repo}/tools/hosted-compositor ${bin}/compositor`,
     "",
   ].join("\n");

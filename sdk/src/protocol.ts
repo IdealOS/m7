@@ -1224,6 +1224,12 @@ export type NodeKind =
 /** Params of `open`: the `Document` to show. */
 export type OpenDocParams = { doc: string };
 
+/** Params of `open`. */
+export type OpenInAppParams = {
+  /** The document's id. */
+  doc: string;
+};
+
 /** Params of `open`: the screen's starting size. */
 export type OpenParams = { cols: number; rows: number };
 
@@ -1249,6 +1255,16 @@ export type OpenWindowParams = {
   /** Size of the content area in logical pixels (default 360 by 240). */
   width?: number | null;
 };
+
+/** A part of an app's `opens` stream: a document to show. */
+export type OpenedDoc = {
+  doc: string;
+  /** The document's type, such as `Document`. */
+  type: string;
+};
+
+/** Result of `open`: the app it was opened in. */
+export type OpenedIn = { app: string };
 
 /**
  * A sort key: a field path (or `$updated`, `$created`) and a direction,

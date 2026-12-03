@@ -20,12 +20,16 @@ import {
   graph,
   hstack,
   label,
+  listControl,
   memo,
   menu,
   openWindow,
+  opens,
+  pdf,
   permissions,
   pty,
   root,
+  surface,
   web,
   setClipboard,
   signal,
@@ -593,6 +597,88 @@ test("web.open streams a page: its id, where it goes, and steering it", async ()
   assert.equal(await page.closed, "out of memory");
   page.close();
   assert.equal(s.cancelled, true, "closing ends the stream");
+});
+
+test("pdf.open streams a document: its pages and sizes, failed pages, and closing", async () => {
+  const host = fresh();
+  const failed: [number, string][] = [];
+  const opening = pdf.open("d1", { onFailed: (page, reason) => failed.push([page, reason]) });
+  const s = host.streams[0];
+  assert.deepEqual([s.to, s.method, s.params], ["pdf", "open", { doc: "d1" }]);
+  s.part({ event: "opened", id: "4", pages: 3, sizes: [{ width: 612, height: 792, count: 2 }, { width: 792, height: 612, count: 1 }] });
+  const doc = await opening;
+  assert.deepEqual([doc.id, doc.pages, pdf.pageId(doc.id, 2)], ["4", 3, "4/2"]);
+  assert.deepEqual(doc.sizes, [{ width: 612, height: 792 }, { width: 612, height: 792 }, { width: 792, height: 612 }]);
+  s.part({ event: "failed", page: 2, reason: "took too long" });
+  assert.deepEqual(failed, [[2, "took too long"]]);
+  s.part({ event: "crashed", reason: "the worker kept failing" });
+  assert.equal(await doc.closed, "the worker kept failing");
+  doc.close();
+  assert.equal(s.cancelled, true, "closing ends the stream");
+
+  // A refusal before it opens rejects, with its code.
+  const refused = pdf.open("d2");
+  host.streams[1].end(Object.assign(new Error("it needs a password"), { code: "locked" }));
+  await assert.rejects(refused, (e: Error & { code?: string }) => e.code === "locked");
+});
+
+test("page sizes come as runs: one per page, never more, and every page has one", () => {
+  assert.deepEqual(pdf.expandSizes([{ width: 1, height: 2, count: 5 }], 2), [{ width: 1, height: 2 }, { width: 1, height: 2 }]);
+  assert.deepEqual(pdf.expandSizes([{ width: 1, height: 2, count: 1 }], 2), [{ width: 1, height: 2 }, { width: 1, height: 2 }]);
+  assert.deepEqual(pdf.expandSizes([], 1), [{ width: 612, height: 792 }]);
+});
+
+test("opens.onOpen hears each document opened in the app, from session", () => {
+  const host = fresh();
+  const heard: [string, string][] = [];
+  const stop = opens.onOpen((doc, type) => heard.push([doc, type]));
+  const s = host.streams[0];
+  assert.deepEqual([s.to, s.method, s.params], ["session", "opens", null]);
+  s.part({ doc: "d1", type: "Document" });
+  s.part({ doc: "d2", type: "Document" });
+  assert.deepEqual(heard, [["d1", "Document"], ["d2", "Document"]]);
+  stop();
+  assert.equal(s.cancelled, true);
+});
+
+test("a list of pages: row height follows a signal, rows on screen are told, and a control scrolls and focuses", async () => {
+  const host = fresh();
+  const [height, setHeight] = signal(100);
+  const seen: [number, number][] = [];
+  const pages = listControl();
+  pages.scrollTo(2); // before the list exists: kept, and only the last
+  pages.scrollTo(3);
+  const opened = openWindow({ title: "Reader" }, () =>
+    virtualList(
+      { count: 10, rowHeight: height, scrollKeys: true, control: pages, onVisibleRows: (a, b) => seen.push([a, b]) },
+      (i) => surface({ service: "pdf", id: `4/${i + 1}`, input: false }),
+    ),
+  );
+  host.streams[0].part({ kind: "opened", window: 3, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const ops = host.commits().flat();
+  const vlist = ops.find((op) => op.op === "create" && op.type === "vlist") as { id: number; props: Record<string, unknown> };
+  assert.equal(vlist.props.scroll_keys, true);
+  assert.equal(vlist.props.scroll_to_row, undefined);
+  const early = ops.filter((op) => op.op === "set" && op.id === vlist.id && "scroll_to_row" in op.props);
+  assert.deepEqual(early.map((op) => (op as { props: unknown }).props), [{ scroll_to_row: 3 }], "asked before the list existed, sent once it does");
+  assert.ok(ops.some((op) => op.op === "set" && op.id === vlist.id && op.props.row_height === 100));
+  host.streams[0].part({ kind: "event", node: vlist.id, event: "range", value: [2, 3] });
+  assert.deepEqual(seen, [[2, 3]]);
+  await tick();
+  const page = host.commits().flat().find((op) => op.op === "create" && op.type === "surface") as { props: Record<string, unknown> };
+  assert.equal(page.props.input, false);
+
+  host.requests.length = 0;
+  setHeight(200);
+  pages.scrollTo(4);
+  pages.scrollTo(4);
+  pages.scrollTo(-1);
+  pages.focus();
+  await tick();
+  const sets = host.commits().flat().filter((op) => op.op === "set" && op.id === vlist.id).map((op) => (op as { props: unknown }).props);
+  assert.deepEqual(sets, [{ row_height: 200 }, { scroll_to_row: 4 }, { scroll_to_row: 4 }, { focus: true }], "in one commit, each scroll sent");
 });
 
 test("pty.open streams a session: its id, titles, and how it exited", async () => {

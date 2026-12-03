@@ -20,6 +20,8 @@ export interface Manifest {
   autostart?: boolean;
   /** Permission rules, granted when the app is installed (see protocol::perm). */
   permissions?: object[];
+  /** Document types the app shows: session's `open` opens one of these in it. */
+  opens?: string[];
 }
 
 /** The manifest from a package.json's text, checked. */
@@ -39,6 +41,12 @@ export function manifest(packageJson: string): Manifest {
       throw new Error('"permissions" is a list of rules such as {"type": "Note", "access": ["read"]}');
     }
     m.permissions = app.permissions;
+  }
+  if (app.opens !== undefined) {
+    if (!Array.isArray(app.opens) || !app.opens.every((t) => typeof t === "string" && t.length <= 128 && /^[A-Za-z][A-Za-z0-9_.]*$/.test(t))) {
+      throw new Error('"opens" is a list of document types such as "Document"');
+    }
+    m.opens = app.opens;
   }
   return m;
 }

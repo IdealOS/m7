@@ -30,6 +30,10 @@ pub struct Manifest {
     /// What the app needs, granted when it's installed (see [`grant`]).
     #[serde(default)]
     pub permissions: Vec<Rule>,
+    /// The document types it shows: session's `open` opens a document of one
+    /// of these in it, granting it read access to that document alone.
+    #[serde(default)]
+    pub opens: Vec<String>,
 }
 
 impl Manifest {
@@ -45,6 +49,9 @@ impl Manifest {
         }
         if !valid_app_id(&m.id) {
             return Err(format!("{}: {:?} is not a reverse-DNS app id", path.display(), m.id));
+        }
+        if let Some(bad) = m.opens.iter().find(|t| !protocol::db::valid_type(t)) {
+            return Err(format!("{}: opens {bad:?}, which is not a document type", path.display()));
         }
         Ok(m)
     }
@@ -83,6 +90,7 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
         "bundle": {"$blob": hash},
         "autostart": manifest.autostart,
         "permissions": manifest.permissions,
+        "opens": manifest.opens,
     });
     match find(bus, &manifest.id).await? {
         Some(doc) => {
