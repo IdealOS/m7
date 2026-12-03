@@ -164,7 +164,7 @@ footer { font-size: 12px; color: var(--muted); }
 <body>
 <div class="wrap">
   <header>
-    <div class="eyebrow">idealos · architecture as of 28 Nov 2026 · M0–M8 built · M9, M11, M13, M14 started</div>
+    <div class="eyebrow">idealos · architecture as of 3 Dec 2026 · M0–M8 and M10 built · M9, M11, M13, M14 started</div>
     <h1>IdealOS Architecture</h1>
     <p class="lede">A desktop OS for the Raspberry Pi where every piece of data is a document in one database, and every process talks through one message bus. Pick a component to see what it does and what it talks to; components with parts open into their own diagram.</p>
     <div class="legend" aria-label="Legend">
@@ -207,10 +207,10 @@ const MILESTONES = [
   { id: "M7", name: "First apps", status: "built", phase: 1, text: "ptyd and the Terminal, netd and Settings, and the Documents browser. Ends Phase 1. Joining Wi-Fi from Settings is untested on a Pi; a Pi 3B+ joined from a preset." },
   { id: "M8", name: "Backup and restore", status: "built", phase: 2, text: "History compaction, backups to a USB drive and restoring them (onto a new device too), and the Backup page. Encrypted backups, a recovery boot and RAUC A/B updates moved to later work." },
   { id: "M9", name: "Text editor", status: "partial", phase: 2, text: "Built: the Editor app, with no Save (every keystroke is stored, with history), a document list with search and filters, find and replace, counts, a version history to scrub, restore and pin, a Markdown preview, and writing modes. Still to do: styled text while editing, syntax highlighting, and export." },
-  { id: "M10", name: "Email", status: "planned", phase: 2, text: "maild syncs Gmail into Email, Thread and Label documents; a Mail app reads, archives, labels and sends." },
+  { id: "M10", name: "Email", status: "built", phase: 2, text: "maild syncs Gmail into Email, Thread and Label documents, and the account's Google contacts into Contact documents; the Mail app reads, archives, labels, replies and sends, and the Contacts app edits contacts. HTML mail shows as plain text, and attachments can't be opened yet." },
   { id: "M11", name: "Music", status: "partial", phase: 2, text: "Built: audiod (ALSA directly, its own resampler and mixer, gapless, output choice and ReplayGain levelling), the Music app (browsing, playlists, ratings, smart playlists, Now Playing), the top bar's media control and the media keys, and music imported from shares and USB drives. Plays on a Pi 4 through the headphone jack. Still to do: a USB DAC, and switching to a device plugged in while it runs." },
   { id: "M12", name: "Chat", status: "planned", phase: 2, text: "A chat service interface, a dummy service that replies, and a chat app built against the interface." },
-  { id: "M13", name: "Browser", status: "partial", phase: 2, text: "Built: browser-host runs Servo (Spike E) and draws pages on the GPU into surface nodes the compositor shows, with the pointer and keys sent back; the Web app; and the browser in the device images. Tried on a Pi 4 (V3D, GLES 3.1). Still to do: tabs, history and bookmarks, zero-copy frames on the Pi, and a sandbox." },
+  { id: "M13", name: "Browser", status: "partial", phase: 2, text: "Built: browser-host runs Servo (Spike E) and draws pages on the GPU into surface nodes the compositor shows, with the pointer and keys sent back, with no copy on the Pi 4 (dma-bufs); the Web app, with bookmarks; and the browser in the device images. Tried on a Pi 4 (V3D, GLES 3.1). Still to do: tabs, history, and a sandbox." },
   { id: "M14", name: "DB shell", status: "partial", phase: 2, text: "Started: importd brings files in from USB drives and SMB shares (text, pictures, music) through a sandboxed reader, with the Files app. Still to do: export, the pipeline shell and the history viewer. Ends Phase 2." },
 ];
 
@@ -271,9 +271,22 @@ const N = [
     points: ["Documents most recently changed first, with full-text search and filters by format and tag", "Find and replace; word and character counts; the caret's line and column", "A history panel: every version, what each change did, restoring one (undoably), and pinning versions by name", "Markdown with a preview beside it, links between documents (so backlinks show), and images as blobs", "Monospace or serif, a focus mode, and the macOS and Emacs text keys"],
     gaps: ["Markdown's emphasis shows as plain text while editing (no styled runs yet)", "No export to files yet"],
     rel: ["app-host", "dbd", "compositor"] },
-  { id: "mail-app", name: "Mail", sub: "M10", layer: "apps", status: "planned", ms: ["M10"],
-    summary: "Thread list (a live query), reader and composer over the documents maild syncs. Plain text and simple HTML first; full HTML through a Servo surface after M13.",
-    rel: ["maild", "dbd", "compositor"] },
+  { id: "mail-app", name: "Mail", sub: "apps/mail", layer: "apps", status: "built", ms: ["M10"],
+    summary: "The account maild keeps in sync, read from the database: mailboxes down the left (Gmail's own and the user's labels, with unread counts), the chosen one's threads in the middle, live and newest first, and the open thread on the right.",
+    points: ["Reading, archiving, starring, trashing and labelling set a thread's emails' labels, marked pending; maild tells Gmail, so the lists follow at once, network or not", "New messages, replies, reply-alls and forwards are written in a dialog; Send puts the draft in the outbox, and the thread shows it as sending until Gmail has it", "Label as and Move to, with a search for accounts with many labels", "Shows what maild is doing, from the MailAccount document"],
+    facts: [["Grants", "Email read, write and create; Thread, Label and MailAccount read"]],
+    gaps: ["HTML mail shows as plain text", "Attachments are listed but can't be opened"],
+    rel: ["app-host", "sdk", "maild", "dbd", "compositor"] },
+  { id: "contacts-app", name: "Contacts", sub: "apps/contacts", layer: "apps", status: "built", ms: ["M10"],
+    summary: "The Google account's contacts, which maild keeps in sync: a searchable list sorted by family name, and the chosen contact as a card that Edit turns into a form.",
+    points: ["Saving changes the Contact document and marks it pending; maild writes it to Google, making new ones there and deleting deleted ones", "A contact waiting to sync shows a sync icon; one Google refused says why"],
+    facts: [["Grants", "Contact read, write and create; MailAccount read"]],
+    rel: ["app-host", "sdk", "maild", "dbd", "compositor"] },
+  { id: "tasks-app", name: "Tasks", sub: "apps/todo", layer: "apps", status: "built", ms: [],
+    summary: "To-dos sorted into lists (Inbox, Today, Upcoming, Anytime, Someday, Logbook) and projects in areas. Everything is a Todo, Project or Area document, so the lists follow the database as it changes, from here or anywhere else.",
+    points: ["A quick entry at the top of each list files a new to-do where it was typed", "An open to-do has notes, a checklist, tags, a day to start and a deadline (typed as \"fri\" or \"4 dec\", or picked from a menu)", "Rows drag to new places and onto the sidebar; their menus do the same from the keyboard", "Projects and areas drag to new places in the sidebar's tree"],
+    facts: [["Grants", "Todo, Project and Area read, write and create"]],
+    rel: ["app-host", "sdk", "dbd", "compositor"] },
   { id: "music-app", name: "Music", sub: "apps/music", layer: "apps", status: "built", ms: ["M11"],
     summary: "Browses Track documents by album, artist, genre, year and song, with search; plays through audiod, so music carries on with the app closed.",
     points: ["A bar along the bottom and a Now Playing page follow audiod (position, shuffle, repeat, volume, Up Next)", "Ratings from one to five stars", "Playlists are Playlist documents: the listener's own (drag rows to reorder) and smart ones, whose rule is a live query; five come built in"],
@@ -283,9 +296,10 @@ const N = [
     summary: "Built against the chat service interface, not the dummy service, so real services can plug in later.",
     rel: ["chatd", "dbd"] },
   { id: "browser-app", name: "Web", sub: "apps/web", layer: "apps", status: "partial", ms: ["M13"],
-    summary: "An address bar, back, forward and reload over one page. The app opens the page with browser-host and shows it in a surface node: the page's pixels and the pointer and keys go between browser-host and the compositor, never through the app.",
-    facts: [["Grant", "service:web (no network grant: browser-host fetches pages)"]],
-    gaps: ["One page: no tabs yet", "History and bookmarks aren't documents yet"],
+    summary: "An address bar, back, forward and reload over one page, with bookmarks beside it. The app opens the page with browser-host and shows it in a surface node: the page's pixels and the pointer and keys go between browser-host and the compositor, never through the app.",
+    points: ["Bookmarks are Bookmark documents (an address and a name), renamed or deleted from their menu"],
+    facts: [["Grants", "service:web (no network grant: browser-host fetches pages); Bookmark read, write and create"]],
+    gaps: ["One page: no tabs yet", "History isn't kept as documents yet"],
     rel: ["app-host", "browser-host", "compositor"] },
   { id: "dbshell-app", name: "DB shell and history", sub: "M14", layer: "apps", status: "planned", ms: ["M14"],
     summary: "A Nushell-style pipeline language in the terminal (emails | where from.name == \"Bob\" | first 10), and a history viewer with a timeline per document and global undo.",
@@ -361,10 +375,10 @@ const N = [
     summary: "Simulated contacts who reply after a delay and change presence, behind the chat service interface.",
     rel: ["chat-app", "dbd"] },
   { id: "browser-host", name: "browser-host", sub: "crates/browser-host", layer: "services", status: "partial", ms: ["M13"],
-    summary: "Runs Servo with no window and keeps the pages apps open. Each page is drawn offscreen on the GPU and copied into shared memory; the compositor shows it in a surface node and sends back the pointer and keys.",
-    points: ["Servo 0.8.0 from crates.io, without GStreamer, the clipboard or devtools: a 104 MB binary needing libstdc++, zlib and fontconfig", "Its own rendering context: GLES 3 through Mesa's surfaceless EGL on a render node (V3D on a Pi 4, the CPU renderer in QEMU); surfman on the Mac", "Two memfd buffers per page, handed to the compositor once per size; a part per frame says which, and the compositor hands it back", "A page belongs to the app that opened it; only a system service may act for it", "Built natively in the build VM (tools/build-browser-host), outside the Cargo workspace"],
+    summary: "Runs Servo with no window and keeps the pages apps open. Each page is drawn offscreen on the GPU, on Linux into dma-bufs the compositor samples in place, with no copy; the compositor shows it in a surface node and sends back the pointer and keys.",
+    points: ["Servo 0.8.0 from crates.io, without GStreamer, the clipboard or devtools: a 104 MB binary needing libstdc++, zlib and fontconfig", "Its own rendering context: GLES 3 through Mesa's surfaceless EGL on a render node (V3D on a Pi 4, the CPU renderer in QEMU); surfman on the Mac", "A page's buffers go to the compositor once per size: a few GBM dma-bufs on Linux, or, where there's no GBM and on the Mac, two shared-memory buffers each frame is read back into; a part per frame says which buffer, and the compositor hands it back", "A page belongs to the app that opened it; only a system service may act for it", "Built natively in the build VM (tools/build-browser-host), outside the Cargo workspace"],
     facts: [["Bus name", "web"], ["Memory", "270-480 MB per page (Spike E)"], ["Limit", "8 pages"]],
-    gaps: ["Not sandboxed yet: it runs pages and their JavaScript with full rights", "Frames are copied, not handed over as dmabufs", "No WebGL on the device yet"],
+    gaps: ["Not sandboxed yet: it runs pages and their JavaScript with full rights", "The dma-bufs are linear; V3D's own tiled layout, which samples faster, is a later step", "No WebGL on the device yet"],
     rel: ["busd", "compositor", "browser-app", "image"] },
   { id: "importd", name: "importd", sub: "crates/importd", layer: "services", status: "partial", ms: ["M11", "M14"],
     summary: "The border between files and the database: brings files in from USB drives and SMB shares as typed documents (text, pictures, music with tags, covers and ReplayGain), their bytes as blobs.",
