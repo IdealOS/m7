@@ -675,13 +675,18 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                     rect,
                     clip,
                     radius: 0.0,
+                    uv: Rect::UNIT,
                 }),
                 _ => o.quad(rect, fill, Rgba::TRANSPARENT, 0.0, 0.0),
             }
         }
         NodeKind::Image => {
+            // `_px` once the desktop has its pixels; `_iw` and `_ih` (its own size)
+            // may be known before that, from the blob's header.
             match p.get("blob").and_then(Value::as_str) {
-                Some(blob) if num(p, "_iw", 0.0) > 0.0 => {
+                Some(blob) if p.get("_px").and_then(Value::as_bool) == Some(true) => {
+                    let natural = (num(p, "_iw", 0.0), num(p, "_ih", 0.0));
+                    let (rect, uv) = fitted(rect, natural, Fit::of(p));
                     o.layer.images.push(ImageItem {
                         node: id,
                         blob: blob.to_owned(),
@@ -690,6 +695,7 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                         rect,
                         clip,
                         radius: radius(p, style, 0.0),
+                        uv,
                     });
                 }
                 // Not loaded (yet): a placeholder box.
@@ -817,6 +823,82 @@ fn radius(p: &Props, style: &Style, default: f32) -> f32 {
     num(p, "radius", style.radius.unwrap_or(default))
 }
 
+/// How an image fills its node's box when their shapes differ (the `fit` prop).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Fit {
+    /// Stretched to the box (the default).
+    Fill,
+    /// Fills the box, cropping what's over: square cells of a photo grid.
+    Cover,
+    /// Fits inside the box, whole, centred: a photo shown full-window.
+    Contain,
+}
+
+impl Fit {
+    pub(crate) fn of(p: &Props) -> Fit {
+        match p.get("fit").and_then(Value::as_str) {
+            Some("cover") => Fit::Cover,
+            Some("contain") => Fit::Contain,
+            _ => Fit::Fill,
+        }
+    }
+}
+
+/// Where a picture of size `natural` draws in box `rect` with `fit`, and the
+/// part of it that shows there (in fractions of its size).
+pub(crate) fn fitted(rect: Rect, natural: (f32, f32), fit: Fit) -> (Rect, Rect) {
+    let (iw, ih) = natural;
+    if fit == Fit::Fill || iw <= 0.0 || ih <= 0.0 || rect.w <= 0.0 || rect.h <= 0.0 {
+        return (rect, Rect::UNIT);
+    }
+    let (box_shape, shape) = (rect.w / rect.h, iw / ih);
+    match fit {
+        Fit::Cover if shape > box_shape => {
+            // Wider than the box: the middle of it, full height.
+            let w = box_shape / shape;
+            (rect, Rect { x: (1.0 - w) / 2.0, y: 0.0, w, h: 1.0 })
+        }
+        Fit::Cover => {
+            let h = shape / box_shape;
+            (rect, Rect { x: 0.0, y: (1.0 - h) / 2.0, w: 1.0, h })
+        }
+        Fit::Contain if shape > box_shape => {
+            let h = rect.w / shape;
+            (Rect { y: rect.y + (rect.h - h) / 2.0, h, ..rect }, Rect::UNIT)
+        }
+        Fit::Contain => {
+            let w = rect.h * shape;
+            (Rect { x: rect.x + (rect.w - w) / 2.0, w, ..rect }, Rect::UNIT)
+        }
+        Fit::Fill => unreachable!("returned above"),
+    }
+}
+
+/// The pixels (upright) a picture of size `natural` needs to look sharp shown in
+/// a box `w` by `h` screen pixels with `fit`: the size it's drawn at whole,
+/// cropped parts included.
+pub(crate) fn shown_size(w: f32, h: f32, natural: (f32, f32), fit: Fit) -> (u32, u32) {
+    let (iw, ih) = natural;
+    let (w, h) = if iw <= 0.0 || ih <= 0.0 {
+        (w, h)
+    } else {
+        match fit {
+            Fit::Fill => (w, h),
+            Fit::Cover => {
+                let s = (w / iw).max(h / ih);
+                (iw * s, ih * s)
+            }
+            Fit::Contain => {
+                let s = (w / iw).min(h / ih);
+                (iw * s, ih * s)
+            }
+        }
+    };
+    // Whole pixels, not rounding 900.0000001 up to 901.
+    let px = |v: f32| (v - 0.01).ceil().max(1.0) as u32;
+    (px(w), px(h))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -843,6 +925,45 @@ mod tests {
         assert_eq!((width(&style, 1.0), edge(&style)), (3.0, 3.0));
         assert_eq!(radius(&props(json!({})), &style, 6.0), 0.0);
         assert_eq!(radius(&props(json!({"radius": 12})), &style, 6.0), 12.0, "the prop wins");
+    }
+
+    #[test]
+    fn images_cover_or_fit_inside_their_box() {
+        let square = Rect { x: 10.0, y: 20.0, w: 100.0, h: 100.0 };
+        let wide = (400.0, 200.0);
+        let tall = (200.0, 400.0);
+        assert_eq!(fitted(square, wide, Fit::Fill), (square, Rect::UNIT), "stretched, as before");
+        // Cover keeps the box and shows the middle of the picture.
+        assert_eq!(fitted(square, wide, Fit::Cover), (square, Rect { x: 0.25, y: 0.0, w: 0.5, h: 1.0 }));
+        assert_eq!(fitted(square, tall, Fit::Cover), (square, Rect { x: 0.0, y: 0.25, w: 1.0, h: 0.5 }));
+        // Contain shows all of it, centred in the box.
+        assert_eq!(
+            fitted(square, wide, Fit::Contain),
+            (Rect { x: 10.0, y: 45.0, w: 100.0, h: 50.0 }, Rect::UNIT)
+        );
+        assert_eq!(
+            fitted(square, tall, Fit::Contain),
+            (Rect { x: 35.0, y: 20.0, w: 50.0, h: 100.0 }, Rect::UNIT)
+        );
+        // The same shape, or a size not known yet: the box, all of it.
+        assert_eq!(
+            fitted(square, (50.0, 50.0), Fit::Cover),
+            (square, Rect { x: 0.0, y: 0.0, w: 1.0, h: 1.0 })
+        );
+        assert_eq!(fitted(square, (0.0, 0.0), Fit::Contain), (square, Rect::UNIT));
+        assert_eq!(Fit::of(&props(json!({"fit": "cover"}))), Fit::Cover);
+        assert_eq!(Fit::of(&props(json!({"fit": "contain"}))), Fit::Contain);
+        assert_eq!(Fit::of(&props(json!({"fit": "sideways"}))), Fit::Fill);
+        assert_eq!(Fit::of(&props(json!({}))), Fit::Fill);
+    }
+
+    #[test]
+    fn an_image_needs_the_pixels_it_is_drawn_at() {
+        let photo = (4000.0, 3000.0);
+        assert_eq!(shown_size(180.0, 180.0, photo, Fit::Fill), (180, 180));
+        assert_eq!(shown_size(180.0, 180.0, photo, Fit::Cover), (240, 180), "cropped at the sides");
+        assert_eq!(shown_size(1600.0, 900.0, photo, Fit::Contain), (1200, 900));
+        assert_eq!(shown_size(0.4, 0.4, (0.0, 0.0), Fit::Cover), (1, 1));
     }
 
     const WHITE: Rgba = Rgba([255, 255, 255, 255]);

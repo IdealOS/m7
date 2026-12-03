@@ -171,14 +171,21 @@ pub(crate) fn layer_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
 }
 
 /// Images compare by what they show, without comparing their pixels: the blob names
-/// them, and the pixels arrive once (loading counts as a change).
+/// them, and the pixels arrive once (loading counts as a change), or again bigger
+/// (a different size).
 fn same_image(a: &ImageItem, b: &ImageItem) -> bool {
     a.blob == b.blob
         && a.rect == b.rect
         && a.clip == b.clip
         && a.radius == b.radius
-        && a.pixels.is_some() == b.pixels.is_some()
+        && a.uv == b.uv
+        && pixel_size(a) == pixel_size(b)
         && a.shared == b.shared
+}
+
+/// The size of an image's pixels, if it has them.
+pub(crate) fn pixel_size(i: &ImageItem) -> Option<(u32, u32)> {
+    i.pixels.as_ref().map(|p| (p.width, p.height))
 }
 
 fn grow(acc: &mut Option<Rect>, r: Rect) {

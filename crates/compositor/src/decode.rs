@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use crate::image::Image;
+use crate::image::{Decoded, Image};
 
 /// Most bytes of newly decoded pixels handed out a frame (and so uploaded to the
 /// GPU in one frame): five 256-pixel thumbnails. A bigger image still goes, alone.
@@ -39,6 +39,10 @@ pub type Apps = Vec<Option<String>>;
 pub struct Ready {
     pub hash: String,
     pub image: Arc<Image>,
+    /// The picture's own size, upright, however big `image` is.
+    pub natural: (u32, u32),
+    /// Whether it could be decoded bigger (shown bigger later).
+    pub can_grow: bool,
     pub apps: Apps,
 }
 
@@ -46,7 +50,7 @@ pub struct Ready {
 struct Pending {
     apps: Apps,
     cancel: Arc<AtomicBool>,
-    image: Option<Arc<Image>>,
+    image: Option<Decoded>,
 }
 
 /// Images being decoded for the desktop, by blob hash.
@@ -78,16 +82,18 @@ impl Decodes {
         Decodes { pool: Pool::new(threads), pending: HashMap::new(), ready: VecDeque::new() }
     }
 
-    /// Decode blob `hash`'s `bytes` for `app`. If it's being decoded already (for
-    /// another app, or this one again), `app` waits for the same pixels.
-    pub fn start(&mut self, hash: &str, app: Option<String>, bytes: Vec<u8>) {
+    /// Decode blob `hash`'s `bytes` for `app`, to show at `need` pixels (or as big
+    /// as it can be: see [`crate::image::decode_for`]). If it's being decoded
+    /// already (for another app, or this one again), `app` waits for the same
+    /// pixels.
+    pub fn start(&mut self, hash: &str, app: Option<String>, bytes: Vec<u8>, need: Option<(u32, u32)>) {
         if let Some(p) = self.pending.get_mut(hash) {
             if !p.apps.contains(&app) {
                 p.apps.push(app);
             }
             return;
         }
-        let cancel = self.pool.decode(hash.to_owned(), bytes);
+        let cancel = self.pool.decode(hash.to_owned(), bytes, need);
         self.pending.insert(hash.to_owned(), Pending { apps: vec![app], cancel, image: None });
     }
 
@@ -158,14 +164,15 @@ impl Decodes {
         while out.len() < count
             && let Some(hash) = self.ready.front()
         {
-            let size = self.pending.get(hash).and_then(|p| p.image.as_ref()).map_or(0, |i| i.rgba.len());
+            let size =
+                self.pending.get(hash).and_then(|p| p.image.as_ref()).map_or(0, |d| d.image.rgba.len());
             if !out.is_empty() && size > bytes {
                 break;
             }
             bytes = bytes.saturating_sub(size);
             let hash = self.ready.pop_front().expect("looked at");
-            if let Some(Pending { apps, image: Some(image), .. }) = self.pending.remove(&hash) {
-                out.push(Ready { hash, image, apps });
+            if let Some(Pending { apps, image: Some(d), .. }) = self.pending.remove(&hash) {
+                out.push(Ready { hash, image: d.image, natural: d.natural, can_grow: d.can_grow, apps });
             }
         }
         out
@@ -194,13 +201,14 @@ impl Decodes {
 struct Job {
     hash: String,
     bytes: Vec<u8>,
+    need: Option<(u32, u32)>,
     cancel: Arc<AtomicBool>,
 }
 
 /// A worker's answer.
 struct Done {
     hash: String,
-    result: Result<Arc<Image>, String>,
+    result: Result<Decoded, String>,
 }
 
 /// Worker threads sharing one queue of jobs. They start with the first job, and
@@ -216,12 +224,12 @@ impl Pool {
     }
 
     /// Queue `bytes` for decoding. Returns the flag that cancels it.
-    fn decode(&mut self, hash: String, bytes: Vec<u8>) -> Arc<AtomicBool> {
+    fn decode(&mut self, hash: String, bytes: Vec<u8>, need: Option<(u32, u32)>) -> Arc<AtomicBool> {
         let cancel = Arc::new(AtomicBool::new(false));
         let (jobs, _) = self.workers.get_or_insert_with(|| spawn(self.threads));
         // The workers outlive the pool's end of the queue, so this can't fail
         // unless every one of them has gone, which `spawn` logs.
-        let _ = jobs.send(Job { hash, bytes, cancel: cancel.clone() });
+        let _ = jobs.send(Job { hash, bytes, need, cancel: cancel.clone() });
         cancel
     }
 
@@ -252,8 +260,10 @@ fn spawn(n: usize) -> (mpsc::Sender<Job>, mpsc::Receiver<Done>) {
                     continue;
                 }
                 // A decoder bug in a bad file costs that image, not the worker.
-                let result = std::panic::catch_unwind(AssertUnwindSafe(|| crate::image::decode(&job.bytes)))
-                    .unwrap_or_else(|_| Err("the decoder panicked".into()));
+                let result = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                    crate::image::decode_for(&job.bytes, job.need)
+                }))
+                .unwrap_or_else(|_| Err("the decoder panicked".into()));
                 drop(job.bytes);
                 if done_tx.send(Done { hash: job.hash, result }).is_err() {
                     return;
@@ -290,9 +300,9 @@ mod tests {
     #[test]
     fn images_decode_on_workers_and_come_back_with_their_apps() {
         let mut d = Decodes::new(2);
-        d.start(&hash(1), Some("a".into()), png(4, 2));
-        d.start(&hash(1), Some("b".into()), png(4, 2));
-        d.start(&hash(1), Some("a".into()), png(4, 2));
+        d.start(&hash(1), Some("a".into()), png(4, 2), None);
+        d.start(&hash(1), Some("b".into()), png(4, 2), None);
+        d.start(&hash(1), Some("a".into()), png(4, 2), None);
         assert!(d.busy() && d.has(&hash(1)));
         assert!(d.wait(WAIT));
         let ready = d.take_all();
@@ -307,7 +317,7 @@ mod tests {
         let mut d = Decodes::new(3);
         // 64x64 RGBA is 16 KB; 20 of them is 320 KB.
         for i in 0..20 {
-            d.start(&hash(i), None, png(64, 64));
+            d.start(&hash(i), None, png(64, 64), None);
         }
         assert!(d.wait(WAIT));
         let per = 64 * 64 * 4;
@@ -330,7 +340,7 @@ mod tests {
     fn cancelled_decodes_are_skipped_or_thrown_away() {
         let mut d = Decodes::new(1);
         for i in 0..50 {
-            d.start(&hash(i), None, png(256, 256));
+            d.start(&hash(i), None, png(256, 256), None);
         }
         // Cancel all but two, most likely before the one worker gets to them.
         d.retain(|h| h == hash(0) || h == hash(49));
@@ -348,9 +358,9 @@ mod tests {
     #[test]
     fn a_decode_cancelled_and_started_again_counts_once() {
         let mut d = Decodes::new(1);
-        d.start(&hash(7), None, png(8, 8));
+        d.start(&hash(7), None, png(8, 8), None);
         d.retain(|_| false);
-        d.start(&hash(7), Some("a".into()), png(8, 8));
+        d.start(&hash(7), Some("a".into()), png(8, 8), None);
         assert!(d.wait(WAIT));
         let ready = d.take_all();
         assert_eq!(ready.len(), 1);
@@ -363,7 +373,7 @@ mod tests {
     #[test]
     fn a_failed_decode_is_dropped() {
         let mut d = Decodes::new(1);
-        d.start(&hash(2), None, b"not an image".to_vec());
+        d.start(&hash(2), None, b"not an image".to_vec(), None);
         assert!(d.wait(WAIT));
         assert!(!d.busy() && d.take_all().is_empty());
     }
