@@ -14,7 +14,7 @@ device images, and `make pi-report HOST=...` runs B, C and D on a board in one g
 | E | Servo on aarch64, rendering offscreen | **Done in the build VM and the idealos QEMU image**; dmabuf export and Pi numbers pending (need a GPU) |
 | F | Gmail OAuth sign-in and one mailbox sync | Not started: needs a Google Cloud OAuth client |
 | G | An app drawing 3D with the GPU: WebGL from QuickJS into a surface, frames shared zero-copy (the Snowflakes app) | Defined, not started |
-| H | PDFs with hayro (pure Rust): render speed, memory, fidelity, text with positions | **Linux x86 done**: go for hayro; Pi pending |
+| H | PDFs with hayro (pure Rust): render speed, memory, fidelity, text with positions | **Done (Linux x86 and Pi 4)**: go for hayro; workers need a memory cap and a time limit |
 
 Unless a section says otherwise, numbers are from an Apple M3 on macOS, release build. Expect the Pi 4
 (Cortex-A72 at 1.8 GHz, SD card or USB SSD) to be roughly 5–10× slower on CPU-bound rows
@@ -432,7 +432,8 @@ driver), and zero-copy on the Mac and in QEMU (they use the readback fallback).
 ## Spike H: PDFs with hayro
 
 `make spike-pdf` on a computer, or `tools/spike-pdf HOST [PORT]` on a running dev
-image (after `tools/spike-pdf-corpus`, and with an image that has `pdf-bench` in it).
+image (after `tools/spike-pdf-corpus`, and with `pdf-bench` in the image or pushed to
+`/opt/idealos/bin`).
 The binary is [spikes/pdf-bench](https://github.com/IdealOS/m7/tree/main/spikes/pdf-bench).
 
 The question: is [hayro](https://github.com/LaurenzV/hayro) 0.7, a PDF renderer in pure
@@ -526,32 +527,112 @@ Text, words found in poppler's text (ligatures such as ﬁ written as letters):
 Lines come out in reading order on both columns of the paper, with boxes that match the
 page; rotated text is the gap, because the line joiner assumes horizontal lines.
 
+### On the Pi 4
+
+`tools/spike-pdf` on a Raspberry Pi 4 Model B with 2 GB of RAM, booted from an SD card.
+This board's cores top out at 1.5 GHz (an early Pi 4; later ones run at 1.8 GHz, so
+expect those to be about 15% faster). The image was the Buildroot rpi4 build from
+this branch; `pdf-bench` (5.7 MB stripped) was pushed to `/opt/idealos/bin` instead
+of reflashing. The desktop wasn't running (session had been stopped), so nothing else
+was competing for the cores: this is the best case. 47 °C afterwards, well short of
+throttling. The corpus was fetched on a Mac without LibreOffice, so there's no slide
+deck here.
+
+| File | Pages | Open ms | 1x p50 ms | 1x max ms | 2x p50 ms | 2x max ms | 4 threads, pages/s at 1x | Text ms/page | Peak MB | 1x p50, × x86 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 22060_A1_01_Plans.pdf (A3 vector plan) | 1 | 16.4 | 4,895 | 4,895 | 3,949 | 3,949 | 0.4 | 4.8 | 157 | 9.2 |
+| file_pdfjs_form.pdf | 1 | 0.3 | 24 | 24 | 89 | 89 | 40.7 | 1.3 | 51 | 3.4 |
+| freeculture.pdf (book) | 352 | 11.2 | 61 | 258 | 174 | 343 | 33.5 | 5.2 | 91 | 4.1 |
+| images.pdf | 1 | 3.0 | 714 | 714 | 841 | 841 | 1.4 | 1.0 | 100 | 4.5 |
+| issue17069.pdf (AES, empty password) | 1 | 2.3 | 147 | 147 | 337 | 337 | 7.2 | 74.5 | 57 | 4.9 |
+| perf_codecs_ccitt.pdf | 1 | 0.3 | 125 | 125 | 299 | 299 | 8.5 | 0.1 | 61 | 5.4 |
+| perf_codecs_jbig2.pdf | 1 | 0.3 | 337 | 337 | 511 | 511 | 3.1 | 0.1 | 63 | 4.0 |
+| perf_codecs_jpx.pdf (JPEG 2000) | 1 | 1.1 | 1,274 | 1,274 | 1,403 | 1,403 | 0.7 | 0.1 | 142 | 4.5 |
+| perf_images_jpeg_large.pdf | 1 | 2.9 | 640 | 640 | 888 | 888 | 1.6 | 0.1 | 97 | 6.5 |
+| perf_images_scan_bilevel.pdf (scan with OCR text) | 1 | 0.5 | 622 | 622 | 829 | 829 | 1.6 | 13.2 | 125 | 4.7 |
+| perf_images_scan_gray.pdf | 1 | 3.2 | 181 | 181 | 392 | 392 | 6.0 | 13.9 | 51 | 4.4 |
+| secHandler.pdf (AES-256) | 1 | 52.1 | 26 | 26 | 94 | 94 | 38.5 | 0.9 | 47 | 4.3 |
+| tracemonkey.pdf (paper) | 14 | 2.7 | 176 | 359 | 288 | 538 | 22.0 | 22.8 | 71 | 5.9 |
+
+That's one of four runs. The others agree to within about 20% on single-page files
+(the plan took 4.8–5.9 s at 1x) and closer on the multi-page ones. Two cautions about
+the columns. Open times swung between runs, up to 200× slower in the first two (cold
+caches, or the cores still clocked down to 600 MHz, most likely), so treat them as
+noisy. And on single-page files the 2x render can beat the 1x one, because 1x runs
+first and pays for parsing the page's objects.
+
+More threads help. Pages per second at 1x, the same files with `--threads 1`, `2` and `4`:
+
+| File | 1 thread | 2 threads | 4 threads |
+| --- | --- | --- | --- |
+| freeculture.pdf (20 pages) | 12.0 | 21.6 (1.8×) | 33.5 (2.8×) |
+| tracemonkey.pdf (14 pages) | 7.2 | 13.4 (1.9×) | 22.0 (3.1×) |
+
+Sweep of all 1,111 (30 s limit, 800 px wide, each render capped at 1 GB of address
+space with `ulimit -v`, as a sandboxed worker would be):
+
+| Outcome | Files |
+| --- | --- |
+| Rendered | 1,088 |
+| Refused to open | 18 (the same number as on x86) |
+| Out of memory (1 GB cap) | 4 |
+| Over 30 s | 1 (`bug1978317.pdf`) |
+
+Per rendered file, process start included: p50 87 ms, p95 899 ms, max 11.9 s.
+
+The four out of memory are allocation failures, not bugs in hayro's code: Rust aborts
+the process when an allocation fails, and the abort counts as a crash.
+
+- `issue19517.pdf` (6 MB) asks for 3.4 GB at once.
+- `tiling-pattern-large-steps.pdf` (983 bytes) asks for 1.3 GB.
+- `tiling-pattern-box.pdf` (60 KB) grows past 1 GB.
+- `issue16263.pdf` (58 KB) grows until it asks for 512 MB at 7 s. That's the file that
+  "ran past 120 s" on x86: it wasn't slow, it was eating memory the VM had to spare.
+
+On x86 these rendered or ran on, because nothing capped them. The first Pi run had no
+cap either. There `tiling-pattern-box.pdf` grew to 1.7 GB on a 2 GB board and woke
+the kernel's OOM killer: once in the sweep, and twice more while reproducing it. It
+chose `pdf-bench` each time, but it could have chosen anything (another program on the
+board was running at the time), so `tools/spike-pdf` now sets the cap.
+
 ### Findings
 
-1. **Go for hayro.** It opened 98% of a deliberately hostile corpus, never crashed, drew
-   what poppler draws or better on nearly all of it, opened all 13 encrypted files that
-   need no password (RC4, AES and AES-256), and has a usable interpreter for text.
-   It's one more crate in the workspace that cross-builds like the rest, where pdfium
-   would be a prebuilt C++ library from outside Buildroot. Keep the `Renderer` trait
-   so pdfium stays possible.
-2. **Speed is fine for documents and slow for heavy pages.** Text pages render in 10–30
-   ms here, so 50–250 ms on a Pi core: fine one page at a time, with pages near the
-   screen rendered ahead on the other cores (two threads here gave roughly 1.5–1.9×). Big
-   vector plans, JPEG 2000 and large images take 0.1–0.6 s here, so seconds on the Pi.
-   pdfd should show a quick low-resolution render (or the last one, stretched) first,
-   render several pages at once, and never hold the list up for one slow page.
+1. **Go for hayro, now on the Pi too.** It opened 98% of a deliberately hostile corpus,
+   drew what poppler draws or better on nearly all of it, opened all 13 encrypted files
+   that need no password (RC4, AES and AES-256), and has a usable interpreter for text.
+   On the Pi 4 it rendered the same files with no crash of its own; every failure was
+   a hostile file running out of memory (finding 4). It's one more crate in the
+   workspace that cross-builds like the rest (it built in the Buildroot image with no
+   changes), where pdfium would be a prebuilt C++ library from outside Buildroot. Keep
+   the `Renderer` trait so pdfium stays possible.
+2. **On the Pi, documents are fine and heavy pages are slow.** Per core the Pi 4 at
+   1.5 GHz is 4–6× slower than the x86 VM, and 9× on the vector plan. Text pages take
+   25–180 ms at 1x (the form 24 ms, the book 61, the paper 176) and 90–290 ms at 2x,
+   the worst page 360 ms at 1x. Four cores give about 3× (the book at 33 pages a
+   second), so a screenful of two or three pages comes in about 0.1–0.2 s. Images,
+   scans and JPEG 2000 take 0.1–1.3 s a page, and the A3 plan 4–6 s. So, as planned: pdfd shows a quick
+   low-resolution render (or the last one, stretched) first, renders the pages near the
+   screen at once on all four cores, and never holds the list up for one slow page.
    hayro itself renders each page on one thread (its vello_cpu threads are set to 0)
    and its author says no performance work has been done yet, so this should improve.
-3. **Every worker needs a time limit.** One 58 KB file ran past 120 s. pdfd must kill a
-   worker that overruns (say 10 s a page on the Pi) and show that page as failed,
-   as the plan has it. Crashes weren't seen, but the sandbox stays.
-4. **Memory: plan on 384 MB per worker, not 256.** Peaks of 230–280 MB came from
-   pages with big images or a big plan, with two pages in flight. import-reader's
-   256 MB limit would kill those. Either raise the worker limit or render one page at
-   a time per worker; images could also be decoded smaller than full size.
+3. **Every worker needs a time limit, and 10 s a page is too tight on the Pi.** The
+   slowest page that did render took 11.9 s, and one file (`bug1978317.pdf`) ran past
+   30 s. A limit of 20 s a page covers everything that finished. pdfd kills a worker
+   that overruns and shows that page as failed, as the plan has it.
+4. **Every worker needs a hard memory cap, set per process.** Four corpus files need
+   more than 1 GB; one asks for 3.4 GB at once, and another is 983 bytes long. Rust
+   aborts when an allocation fails, so there's no panic to catch: the cap has to be on
+   the worker process (`RLIMIT_AS` or a cgroup), pdfd treats SIGABRT as "page failed",
+   and the cap must be well below the board's RAM, so the worker fails before the
+   kernel's OOM killer picks a victim. Real
+   documents peaked at 47–157 MB on the Pi, lower than x86's 230–280 MB for the same
+   heavy files (not looked into). 384 MB per worker still covers both with room to
+   spare; 256 MB would hold on the Pi alone.
 5. **Text is good enough for search and highlights.** 98–100% of words, in reading
-   order, with boxes, at 1–15 ms a page. To do: rotated text, and NFKC rather than a
-   ligature table. Fonts without a Unicode mapping give no text, as in any viewer.
+   order, with boxes, at 1–15 ms a page on x86 and 0.1–23 ms on the Pi (75 ms for the
+   encrypted page with the rotated watermark). A 352-page book's text takes about 2 s
+   on the Pi, so import can read every page. To do: rotated text, and NFKC rather than
+   a ligature table. Fonts without a Unicode mapping give no text, as in any viewer.
 6. **Missing in hayro, wanted later:** annotations and form fields without an
    appearance stream; two files it takes for password-protected that poppler opens;
    the outline (table of contents) isn't parsed, but the catalog is reachable through
@@ -560,8 +641,8 @@ page; rotated text is the gap, because the line joiner assumes horizontal lines.
 7. **Size:** `pdf-bench` is 9 MB with hayro's embedded fallback fonts and CMaps, and
    hayro brings in 85 crates (the `image` crate among them).
 
-Still to measure on the Pi 4: the same table and sweep through `tools/spike-pdf`, and
-how many pages a second four cores give.
+Not measured on the Pi 4: the slide deck (no LibreOffice where the corpus was
+fetched), rendering with the desktop running alongside, and a board at 1.8 GHz.
 
 ## What these spikes don't tell us yet
 
