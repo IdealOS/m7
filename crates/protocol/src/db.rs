@@ -121,6 +121,9 @@ pub mod code {
     pub const NOT_FOUND: &str = "not_found";
     /// The database itself failed (disk, corruption); the request may be fine.
     pub const INTERNAL: &str = "internal";
+    /// The database can't take writes for now (an index is being built after
+    /// dbd started); reads still work, and the same write will work later.
+    pub const BUSY: &str = "busy";
 }
 
 /// Params of `create`.
