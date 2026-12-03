@@ -34,7 +34,7 @@ fn usage(why: &str) -> ! {
     );
     eprintln!("       photo-bench exif FILE...");
     eprintln!(
-        "       photo-bench grid --thumbs DIR [--count N] [--size WxH] [--tile PX] [--frames N] [--step PX] [--placeholders] [--shot FILE.png]"
+        "       photo-bench grid --thumbs DIR [--count N] [--size WxH] [--tile PX] [--frames N] [--step PX] [--placeholders] [--upload-kb N] [--uploads N] [--decoders N] [--shot FILE.png]"
     );
     std::process::exit(2)
 }
