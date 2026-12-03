@@ -4185,6 +4185,7 @@ name = "share-probe"
 version = "0.1.0"
 dependencies = [
  "compositor",
+ "env_logger",
  "libc",
  "protocol",
  "serde_json",

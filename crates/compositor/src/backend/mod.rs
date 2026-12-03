@@ -17,6 +17,9 @@ pub struct Options {
     pub continuous: bool,
     /// DRM device for the KMS backend; `None` picks the first with a connected display.
     pub card: Option<String>,
+    /// The KMS backend's display mode (`--mode WxH`); `None` takes the display's
+    /// preferred one.
+    pub mode: Option<(u32, u32)>,
     /// How many rows the KMS backend renders.
     pub render_height: RenderHeight,
     /// How finished frames reach the KMS backend's scanout buffers.
@@ -37,6 +40,9 @@ pub struct Options {
     /// (`--buffered-resize direct`); the `display.buffered_direct_resize` setting,
     /// once read, decides.
     pub buffered_direct_resize: bool,
+    /// Share the screen with a viewer over TCP (`--share PORT`); KMS backend only,
+    /// with direct scanout. See `kms::share`.
+    pub share: Option<Sharing>,
 }
 
 impl Options {
@@ -58,6 +64,7 @@ impl Default for Options {
             windows: 0,
             continuous: false,
             card: None,
+            mode: None,
             render_height: RenderHeight::Native,
             scanout: Scanout::Auto,
             dark: false,
@@ -65,8 +72,19 @@ impl Default for Options {
             buffered: false,
             buffered_opaque: false,
             buffered_direct_resize: false,
+            share: None,
         }
     }
+}
+
+/// Screen sharing, as asked for on the command line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Sharing {
+    /// The TCP port a viewer connects to for the H.264 stream.
+    pub port: u16,
+    /// Frames shared a second, at most; `None` picks by screen size (30 where the
+    /// encoder reads the screen itself, 15 where the ISP has to scale it first).
+    pub fps: Option<u32>,
 }
 
 /// How finished frames reach the display in the KMS backend.

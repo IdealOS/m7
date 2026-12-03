@@ -475,7 +475,19 @@ Share the screen, or one window, with another computer, using the Pi 4's hardwar
 
 - [x] Run Spike I on a Pi 4 at 3440x1440, and record the numbers in spikes.md.
 - [x] Run it at 1920x1080, where the encoder reads the scanout buffers without the ISP: 30 fps passes every bar (0.8 ms a frame, 27 ms to a packet).
-- [ ] Move the pipeline into the compositor's KMS backend as a `share` module. It is fed from the frame loop after each flip and gated by `Pipeline::holds` before drawing into a buffer, and it skips frames with no damage. Its V4L2 fds go in the event loop, so packets leave when the hardware finishes, not a frame later. It keeps the spike's `AB24` input and SPS rewrite, without which colours are wrong. It shares at 30 fps on screens that fit the encoder and 15 fps on larger ones by default.
+- [x] Move the pipeline into the compositor's KMS backend as a `share` module (`compositor --backend kms --share PORT [--share-fps N]`, in `backend/kms/share/`, which `share-probe` now uses too). It is fed from the frame loop after each flip and gated by `Pipeline::holds` before drawing into a buffer, and only frames that changed are drawn, so a still screen sends almost nothing. Its V4L2 and socket fds are in the frame loop's `poll()`, so packets leave when the hardware finishes, not a frame later. Nothing is encoded while no one watches, and a viewer joining gets a keyframe of the screen as it is. It keeps the spike's `AB24` input and SPS rewrite, and shares at 30 fps on screens that fit the encoder and 15 fps on larger ones by default. `--mode WxH` picks a display mode other than the preferred one.
+
+  On the Pi 4, with the compositor redrawing every frame (`--continuous --windows 20`, plus the session's apps), two interleaved rounds:
+
+  | | Frame | Desktop | CPU | Viewer gets | Handed over to packet out, p50 / p99 |
+  | --- | --- | --- | --- | --- | --- |
+  | 3440x1440, not sharing | 20.5 ms | 47.7 fps | 24% of a core | | |
+  | 3440x1440, 15 fps (the default, through the ISP) | 21.9 ms (+1.3) | 44.7 fps | 26% | 15.0 fps | 46–66 ms / 87–90 ms |
+  | 3440x1440, `--share-fps 30` | 23.5 ms (+3.0) | 41.3 fps | 25% | 29.9 fps | 72 ms / 104 ms |
+  | 1920x1080, not sharing | 12.5 ms | 60.7 fps | 29% | | |
+  | 1920x1080, 30 fps (the default, encoder reads the screen) | 13.7 ms (+1.2) | 60.4 fps | 33% | 30.0 fps | 33 ms / 50 ms |
+
+  A viewer's first keyframe arrives 60–100 ms after it connects. On the real desktop sitting still it gets 1 frame a second (the clock), at 0.03 Mbit/s. Both streams decode with no errors and are labelled with the right colour range. With every frame redrawn whole, 15 fps at 3440x1440 costs 1.3 ms a frame, where Spike I, drawing only damage, measured nothing; at 1080p the desktop holds 60 fps.
 - [ ] Draw the pointer: send the cursor position and image to the viewer beside the video, or composite it into the ISP's output.
 - [ ] Start and stop it over the bus (`share.start {target: screen | window, viewer}`), with a permission prompt from permd and a "sharing" indicator in the top bar that can't be hidden.
 - [ ] Share one window: crop the scanout buffer to the window's rectangle (ISP crop, `VIDIOC_S_SELECTION`), following it as it moves.

@@ -13,6 +13,7 @@ protocol.workspace = true
 serde_json.workspace = true
 wgpu.workspace = true
 libc = "0.2"
+env_logger.workspace = true
 
 # The DRM display code lives in the compositor's KMS backend.
 [target.'cfg(target_os = "linux")'.dependencies]

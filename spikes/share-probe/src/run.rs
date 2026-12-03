@@ -8,11 +8,11 @@ use compositor::headless::Offscreen;
 use compositor::scene::{Rgba, Scene};
 use protocol::SceneOp;
 
-use crate::pace::Pacer;
-use crate::pipeline::{self, Config, Packet, Pipeline};
-use crate::sink::{self, Sink};
-use crate::v4l2;
 use crate::{Options, pct};
+use compositor::backend::kms::share::pace::Pacer;
+use compositor::backend::kms::share::pipeline::{self, Config, Packet, Pipeline};
+use compositor::backend::kms::share::sink::{self, Sink};
+use compositor::backend::kms::share::v4l2;
 
 /// Slide the frontmost window and update the HUD, as kms-probe does, so every
 /// frame changes and the encoder has motion and text to code.
