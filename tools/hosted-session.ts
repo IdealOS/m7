@@ -1,0 +1,114 @@
+// Sets up the private desktop tools/run-hosted runs under session, as the device
+// does, so the top bar's app menu can list and launch apps:
+//
+//   node tools/hosted-session.ts DIR [APP...]
+//
+// It builds every app in apps/ whose bundle is older than its sources or the SDK,
+// links each into DIR/apps for `app-host --install` (installed apps are what the
+// menu lists), with autostart on for the APPs named and off for the rest, and
+// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake and the
+// compositor, each with the bus connection session makes for it. session then
+// answers the menu's `launch` by running `app-host --app ID`.
+
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { build, type Manifest } from "./build-app.ts";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+/**
+ * session.conf for the private desktop. session splits lines on whitespace, so
+ * no path may contain any. The compositor runs through tools/hosted-compositor,
+ * which stops session when the window closes, and so everything it started.
+ */
+export function sessionConf(repo: string, dir: string): string {
+  const bin = join(repo, "target", "debug");
+  for (const path of [bin, dir]) {
+    if (/\s/.test(path)) throw new Error(`session.conf can't hold a path with spaces: ${path}`);
+  }
+  return [
+    "# Written by tools/hosted-session.ts for tools/run-hosted.",
+    `log ${join(dir, "session.log")}`,
+    `bus         always  bus=broker  ${bin}/busd`,
+    // Grants before the services that enforce them, as on the device.
+    `perm        always  bus=system  ${bin}/permd`,
+    `db          always  bus=system  ${bin}/dbd`,
+    `audio       always  bus=system  ${bin}/audiod`,
+    `mail        always  bus=system  ${bin}/maild --fake`,
+    `compositor  never   bus=system  ${repo}/tools/hosted-compositor ${bin}/compositor`,
+    "",
+  ].join("\n");
+}
+
+/** The manifest app-host installs: the app's own, with autostart as asked. */
+export function hostedManifest(m: Manifest, autostart: boolean): Manifest {
+  return { ...m, autostart };
+}
+
+/** The newest modification time of a file, or of any file under a directory (0: none). */
+function newest(path: string): number {
+  const s = statSync(path, { throwIfNoEntry: false });
+  if (!s) return 0;
+  if (!s.isDirectory()) return s.mtimeMs;
+  let latest = 0;
+  for (const name of readdirSync(path)) {
+    if (name === "node_modules" || name === "dist") continue;
+    latest = Math.max(latest, newest(join(path, name)));
+  }
+  return latest;
+}
+
+/** Whether the app in `dir` needs building: no bundle, or sources newer than it. */
+export function stale(dir: string, sdk: string): boolean {
+  const built = Math.min(newest(join(dir, "dist", "app.js")), newest(join(dir, "dist", "manifest.json")));
+  if (built === 0) return true;
+  return Math.max(newest(join(dir, "src")), newest(join(dir, "package.json")), newest(sdk)) > built;
+}
+
+/** Every app folder in `apps` (one with a package.json), sorted. */
+export function appNames(apps: string): string[] {
+  return readdirSync(apps)
+    .filter((name) => statSync(join(apps, name, "package.json"), { throwIfNoEntry: false })?.isFile())
+    .sort();
+}
+
+/** Builds what's stale and stages every app under `dir/apps`, autostarting those `named`. */
+function stageApps(dir: string, named: string[]): void {
+  const apps = join(REPO, "apps");
+  const all = appNames(apps);
+  const missing = named.filter((n) => !all.includes(n));
+  if (missing.length > 0) throw new Error(`No app ${missing.map((n) => `apps/${n}`).join(", ")}`);
+  const sdk = join(REPO, "sdk", "src");
+  const out = join(dir, "apps");
+  rmSync(out, { recursive: true, force: true });
+  for (const name of all) {
+    const src = join(apps, name);
+    if (stale(src, sdk)) {
+      build(src);
+      console.log(`built apps/${name}`);
+    }
+    const m = JSON.parse(readFileSync(join(src, "dist", "manifest.json"), "utf8")) as Manifest;
+    mkdirSync(join(out, name), { recursive: true });
+    writeFileSync(join(out, name, "manifest.json"), JSON.stringify(hostedManifest(m, named.includes(name)), null, 2) + "\n");
+    symlinkSync(join(src, "dist", "app.js"), join(out, name, "app.js"));
+  }
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const [dir, ...named] = process.argv.slice(2);
+  if (!dir) {
+    console.error("usage: node tools/hosted-session.ts DIR [APP...]");
+    process.exit(2);
+  }
+  try {
+    const out = resolve(dir);
+    mkdirSync(out, { recursive: true });
+    writeFileSync(join(out, "session.conf"), sessionConf(REPO, out));
+    stageApps(out, named);
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  }
+}

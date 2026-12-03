@@ -1,0 +1,18 @@
+#!/bin/sh
+# The compositor as tools/run-hosted's session runs it: when its window closes
+# (the compositor exits), stop session, which then stops everything it started.
+# session runs this directly, so the parent process is session, and session's
+# SIGTERM (when it stops) comes here: pass it on to the compositor.
+#
+# Usage (from session.conf): tools/hosted-compositor /path/to/compositor [ARGS...]
+"$@" &
+child=$!
+trap 'kill -TERM "$child" 2>/dev/null' TERM
+# A trapped signal ends `wait` early: wait again until the compositor has exited.
+while :; do
+	wait "$child"
+	status=$?
+	kill -0 "$child" 2>/dev/null || break
+done
+kill -TERM "$PPID" 2>/dev/null
+exit "$status"
