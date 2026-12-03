@@ -5,7 +5,8 @@
 //! demo scene's top bar: an "Apps" button that opens a menu of installed apps,
 //! one button per workspace with the current one highlighted, the media control
 //! (previous, play or pause, next, and what's playing; see [`crate::media`]), the
-//! frame-time readout, and a clock.
+//! frame-time readout, the screen-sharing indicator (shown only while sharing is
+//! on; a press stops it; see [`crate::sharing`]), and a clock.
 
 use protocol::{NodeId, NodeKind, SceneOp};
 use serde_json::{Value, json};
@@ -27,6 +28,9 @@ const PREVIOUS: NodeId = 21;
 const PLAY: NodeId = 22;
 const NEXT: NodeId = 23;
 const PLAYING: NodeId = 24;
+const SHARING: NodeId = 25;
+/// The sharing indicator's width; it sits left of the frame-time readout.
+const SHARING_W: f32 = 150.0;
 /// The media control's nodes, in order along the bar.
 const MEDIA: [NodeId; 4] = [PREVIOUS, PLAY, NEXT, PLAYING];
 /// Where the media control starts: after the workspace buttons.
@@ -38,6 +42,7 @@ pub enum Action {
     Launcher,
     Workspace(u32),
     Media(media::Action),
+    StopSharing,
 }
 
 fn props(v: Value) -> protocol::Props {
@@ -95,6 +100,12 @@ pub fn install(scene: &mut Scene, w: f32, workspace: u32) {
     );
     add(
         scene,
+        SHARING,
+        NodeKind::Button,
+        json!({"x": w - 400.0 - SHARING_W, "y": 3, "w": SHARING_W, "h": 24, "label": "", "size": 12, "class": "primary", "hidden": true}),
+    );
+    add(
+        scene,
         CLOCK,
         NodeKind::Text,
         json!({"x": w - 62.0, "y": 7, "w": 54, "h": 18, "text": "", "size": 13, "weight": "bold", "color": "$text", "align": "center"}),
@@ -140,6 +151,17 @@ pub fn set_media(scene: &mut Scene, shown: Option<&Shown>) {
     }
 }
 
+/// Show the sharing indicator with `label`, or hide it with `None`.
+pub fn set_sharing(scene: &mut Scene, label: Option<&str>) {
+    let p = match label {
+        Some(l) => json!({"hidden": false, "label": l}),
+        None => json!({"hidden": true}),
+    };
+    if scene.node(SHARING).is_some() {
+        scene.apply(SceneOp::Set { id: SHARING, props: props(p) });
+    }
+}
+
 /// What a press at (`x`, `y`) on the bar asks for, if anything.
 pub fn press(scene: &Scene, x: f32, y: f32) -> Option<Action> {
     if y >= BAR_HEIGHT {
@@ -152,6 +174,9 @@ pub fn press(scene: &Scene, x: f32, y: f32) -> Option<Action> {
     let shown = |id: NodeId| {
         scene.node(id).is_some_and(|n| n.props.get("hidden").and_then(Value::as_bool) != Some(true))
     };
+    if shown(SHARING) && hit(SHARING) {
+        return Some(Action::StopSharing);
+    }
     for (id, action) in [
         (PREVIOUS, media::Action::Previous),
         (PLAY, media::Action::Toggle),
@@ -231,5 +256,19 @@ mod tests {
         set_media(&mut scene, None);
         assert_eq!(press(&scene, MEDIA_X + 45.0, 15.0), None, "hidden again");
         assert_eq!(scene.node(PLAYING).unwrap().props["hidden"], true);
+    }
+
+    #[test]
+    fn the_sharing_indicator_shows_only_while_sharing_and_stops_it() {
+        let mut scene = Scene::new();
+        scene.apply_all(demo::build(1280.0, 800.0, 0));
+        install(&mut scene, 1280.0, 1);
+        let mid = 1280.0 - 400.0 - SHARING_W / 2.0;
+        assert_eq!(press(&scene, mid, 15.0), None, "hidden while off");
+        set_sharing(&mut scene, Some("● Sharing"));
+        assert_eq!(scene.node(SHARING).unwrap().props["label"], "● Sharing");
+        assert_eq!(press(&scene, mid, 15.0), Some(Action::StopSharing));
+        set_sharing(&mut scene, None);
+        assert_eq!(press(&scene, mid, 15.0), None);
     }
 }

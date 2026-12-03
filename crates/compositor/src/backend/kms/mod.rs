@@ -39,8 +39,8 @@
 //! - **Fences instead of waiting:** a direct frame blocks until the GPU finishes before
 //!   the flip; a fence the display waits on would let the next frame start sooner.
 //!
-//! With `--share PORT` it also shares the screen, coded to H.264 by the Pi 4's video
-//! hardware straight from the scanout buffers ([`share`]).
+//! While the user has screen sharing on, it also shares the screen, coded to H.264 by
+//! the Pi 4's video hardware straight from the scanout buffers ([`share`]).
 //!
 //! [`display`] is shared with `spikes/kms-probe`, which measures the same path, and
 //! [`share`] with `spikes/share-probe`.

@@ -1,5 +1,5 @@
 // Settings: the network (through netd), what apps may do (through permd),
-// the display, sound (through audiod), storage (the database and its snapshots), backups to a USB drive
+// the display and screen sharing (through the compositor), sound (through audiod), storage (the database and its snapshots), backups to a USB drive
 // (through backupd) and about.
 //
 // Each section loads when it's shown. The network and backup sections follow
@@ -42,6 +42,7 @@ import {
   type OutputDevice,
   type OutputsResult,
   type ScreenInfo,
+  type ShareStatus,
   type SnapshotInfo,
   type StatsResult,
   type UiNode,
@@ -92,6 +93,7 @@ function describe(g: Grant): string {
     if (c === "permissions") return "change what other apps may do";
     if (c === "storage") return "see how much is stored, and make backups";
     if (c === "inspect") return "see and change what's in every app's windows";
+    if (c === "share") return "share your screen with other computers";
     if (c === "service:pty") return "run commands with full access to this device";
     if (c === "service:net") return "change your network connections";
     return c.startsWith("service:") ? `use the ${c.slice(8)} service` : c;
@@ -342,6 +344,50 @@ function displaySection(shown: () => boolean): UiNode {
       size: 13,
       hidden: () => !buffered(),
     }),
+    label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
+    screenSharing(),
+  );
+}
+
+/**
+ * Screen sharing: on or off, and who is watching. The compositor keeps it (it's
+ * off whenever the device starts) and asks the user, in its own prompt, before
+ * anyone who connects sees anything.
+ */
+function screenSharing(): UiNode {
+  const [status, setStatus] = signal<ShareStatus | null>(null);
+  const [message, setMessage] = signal("");
+  stream<ShareStatus>("compositor", "share_watch", null, setStatus, (e) => e && setMessage(errorText(e)));
+  const on = () => status()?.state === "on";
+  const turn = async (want: boolean) => {
+    setMessage("");
+    try {
+      setStatus(await request<ShareStatus>("compositor", want ? "share_start" : "share_stop", null));
+      setMessage("");
+    } catch (e) {
+      setMessage(errorText(e));
+    }
+  };
+  const summary = () => {
+    const s = status();
+    if (!s) return "";
+    if (s.state === "unavailable") return "This device can't share its screen: it needs a Raspberry Pi 4's video hardware.";
+    if (s.state === "off") return s.error ? `Sharing stopped: ${s.error}` : "Off. Nothing is sent until you turn it on.";
+    const v = s.viewer;
+    if (v?.allowed) return `Watched from ${v.address}.`;
+    if (v) return `Asking whether ${v.address} may watch…`;
+    return `On. Viewers connect to port ${s.port}; you're asked about each one before it sees anything.`;
+  };
+  return vstack(
+    { gap: 10 },
+    toggle({
+      label: "Share screen",
+      checked: on,
+      onChange: (want) => void turn(want),
+      hidden: () => status()?.state === "unavailable",
+    }),
+    muted(summary),
+    muted(() => (on() ? "Stop sharing here or with the Sharing button in the top bar." : "")),
     label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
   );
 }

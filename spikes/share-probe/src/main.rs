@@ -6,8 +6,8 @@
 //! it to fit the H.264 encoder and converts it to YUV, and then to the encoder; both
 //! read and write dma-bufs, so no pixel passes through the CPU. The coded stream goes
 //! to a file and/or one viewer over TCP. That pipeline now lives in the compositor
-//! (`compositor::backend::kms::share`), which shares the screen with `--share PORT`;
-//! this probe measures it.
+//! (`compositor::backend::kms::share`), which shares the screen while the user has
+//! sharing on; this probe measures it, and lets every viewer in without asking.
 //!
 //! It renders the demo scene the way `kms-probe --direct --damage` does, and reports,
 //! per frame: render, how long the compositor waited for the hardware to let go of a
@@ -20,7 +20,7 @@
 //! [--isp] [--out FILE.h264] [--dump FILE.bgrx] [--serve PORT] [--card PATH] [--mode WxH] [--list]`
 //!
 //! Watch from another computer with
-//! `ffplay -fflags nobuffer -flags low_delay -framedrop -f h264 tcp://PI:PORT`.
+//! `ffplay -probesize 32 -analyzeduration 0 -flags low_delay -framedrop -f h264 tcp://PI:PORT`.
 //! Like kms-probe it needs DRM master: stop the session first.
 
 use std::time::Duration;

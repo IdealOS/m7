@@ -40,9 +40,9 @@ pub struct Options {
     /// (`--buffered-resize direct`); the `display.buffered_direct_resize` setting,
     /// once read, decides.
     pub buffered_direct_resize: bool,
-    /// Share the screen with a viewer over TCP (`--share PORT`); KMS backend only,
-    /// with direct scanout. See `kms::share`.
-    pub share: Option<Sharing>,
+    /// How to share the screen once the user turns sharing on (`--share-port`,
+    /// `--share-fps`); KMS backend only, with direct scanout. See `kms::share`.
+    pub share: ShareOptions,
 }
 
 impl Options {
@@ -72,14 +72,15 @@ impl Default for Options {
             buffered: false,
             buffered_opaque: false,
             buffered_direct_resize: false,
-            share: None,
+            share: ShareOptions { port: crate::sharing::DEFAULT_PORT, fps: None },
         }
     }
 }
 
-/// Screen sharing, as asked for on the command line.
+/// How to share the screen, as the command line says. Sharing itself is off
+/// until the user turns it on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Sharing {
+pub struct ShareOptions {
     /// The TCP port a viewer connects to for the H.264 stream.
     pub port: u16,
     /// Frames shared a second, at most; `None` picks by screen size (30 where the

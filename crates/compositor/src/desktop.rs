@@ -32,6 +32,7 @@ use crate::prompt;
 use crate::reorder::{self, Reorder};
 use crate::scene::{ROOT, Rect, Scene, num};
 use crate::selection::{self, Selection};
+use crate::sharing::Sharing;
 use crate::shell::{self, BAR_HEIGHT, WORKSPACES};
 use crate::surface;
 use crate::table;
@@ -138,6 +139,26 @@ struct Picking {
     id: u64,
     /// Whether the overlay's hover box was on before, to put it back after.
     hover_was: bool,
+}
+
+/// A question in the compositor's trusted prompt layer.
+#[derive(Debug, Clone)]
+enum Ask {
+    /// permd's `prompt` request `id`: may an app have what it asked for?
+    Perm { id: u64, params: PromptParams },
+    /// May the computer that connected to screen sharing from `address` watch?
+    /// `id` is the backend's for the connection.
+    Viewer { id: u64, address: String },
+}
+
+impl Ask {
+    /// The `prompt` request this answers, if it's permd's.
+    fn perm_id(&self) -> Option<u64> {
+        match self {
+            Ask::Perm { id, .. } => Some(*id),
+            Ask::Viewer { .. } => None,
+        }
+    }
 }
 
 /// What to send over the bus.
@@ -443,8 +464,10 @@ pub struct Desktop {
     /// Every app's grants, as permd last published them.
     pub grants: HashMap<String, AppGrants>,
     grants_version: i64,
-    /// Permission prompts waiting, by request id; the first is shown.
-    prompts: std::collections::VecDeque<(u64, PromptParams)>,
+    /// Prompts waiting; the first is shown.
+    prompts: std::collections::VecDeque<Ask>,
+    /// Screen sharing: on or off, who watches, who waits to (see [`crate::sharing`]).
+    sharing: Sharing,
     shown_prompt: Option<prompt::Shown>,
     allow_focused: bool,
     /// Terminal nodes' screens and sessions.
@@ -539,6 +562,7 @@ impl Desktop {
             grants: HashMap::new(),
             grants_version: -1,
             prompts: Default::default(),
+            sharing: Sharing::new(crate::sharing::DEFAULT_PORT),
             shown_prompt: None,
             allow_focused: false,
             terms: HashMap::new(),
@@ -674,6 +698,9 @@ impl Desktop {
     }
 
     fn drain(&mut self) -> Vec<Out> {
+        if self.sharing.take_changed() {
+            shell::set_sharing(&mut self.scene, self.sharing.indicator());
+        }
         std::mem::take(&mut self.outbox)
     }
 
@@ -947,6 +974,7 @@ impl Desktop {
                     );
                 }
                 shell::Action::Workspace(n) => self.switch_workspace(n),
+                shell::Action::StopSharing => self.stop_sharing(None),
                 shell::Action::Media(media::Action::Open) => self.open_music(),
                 shell::Action::Media(action) => {
                     if let Some((method, params)) = media::request_for(action) {
@@ -3281,14 +3309,11 @@ impl Desktop {
     pub fn call(&mut self, call: Call) -> Vec<Out> {
         self.relayout();
         match call {
-            Call::Cancel { id } if self.prompts.iter().any(|(p, _)| *p == id) => {
+            Call::Cancel { id } if self.prompts.iter().any(|a| a.perm_id() == Some(id)) => {
                 // permd gave up waiting (it timed out).
-                let first = self.prompts.front().is_some_and(|(p, _)| *p == id);
-                self.prompts.retain(|(p, _)| *p != id);
-                if first {
-                    self.show_prompt();
-                }
+                self.withdraw_prompt(|a| a.perm_id() == Some(id));
             }
+            Call::Cancel { id } if self.sharing.cancel(id) => {}
             Call::Grants(table) => self.take_grants(table),
             Call::Screenshot { id, from, params, fd } => {
                 let result = self.screenshot(from.as_ref(), params, fd);
@@ -3549,12 +3574,7 @@ impl Desktop {
                     return self.outbox.push(Out::Respond { id, result: Err(e) });
                 }
                 match parse::<PromptParams>(params) {
-                    Ok(p) => {
-                        self.prompts.push_back((id, p));
-                        if self.prompts.len() == 1 {
-                            self.show_prompt();
-                        }
-                    }
+                    Ok(p) => self.ask(Ask::Perm { id, params: p }),
                     Err(e) => self.outbox.push(fail(e)),
                 }
             }
@@ -3572,6 +3592,17 @@ impl Desktop {
                 Ok(()) if !stream => self.outbox.push(fail("inspect_pick is a streamed request".into())),
                 Ok(()) => self.start_pick(id),
             },
+            method::SHARE_START | method::SHARE_STOP | method::SHARE_WATCH => {
+                if let Err(e) = self.may_share(&from) {
+                    return self.outbox.push(Out::Respond { id, result: Err(e) });
+                }
+                match method {
+                    method::SHARE_START => self.sharing.start(id, &mut self.outbox),
+                    method::SHARE_STOP => self.stop_sharing(Some(id)),
+                    _ if !stream => self.outbox.push(fail("share_watch is a streamed request".into())),
+                    _ => self.sharing.watch(id, &mut self.outbox),
+                }
+            }
             method::SET_CLIPBOARD => match parse::<Clipboard>(params) {
                 Ok(c) => {
                     self.clipboard = c;
@@ -3678,6 +3709,77 @@ impl Desktop {
             }
             _ => Ok(()),
         }
+    }
+
+    /// Whether `from` may turn screen sharing on and off and see who watches: tools
+    /// and services may, and apps granted `share` (Settings).
+    fn may_share(&self, from: &Sender) -> Result<(), BusError> {
+        match from {
+            Sender::App { app, .. } if !self.grants.get(app).is_some_and(|g| g.has(capability::SHARE)) => {
+                let message = format!("{app} may not share the screen");
+                Err(BusError { code: code::PERMISSION_DENIED.into(), message })
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Turn sharing off: `share_stop` request `id`, or the top bar with none. A
+    /// viewer still being asked about goes with it.
+    fn stop_sharing(&mut self, id: Option<u64>) {
+        self.sharing.stop(id, &mut self.outbox);
+        self.withdraw_prompt(|a| matches!(a, Ask::Viewer { .. }));
+    }
+
+    // --- Screen sharing, for the backend ------------------------------------------
+
+    /// The backend can share the screen, with viewers on `port`.
+    pub fn share_available(&mut self, port: u16) {
+        self.sharing.set_available(port);
+    }
+
+    /// Whether the user wants sharing on; the backend starts or stops it to match.
+    pub fn share_wanted(&self) -> bool {
+        self.sharing.wanted()
+    }
+
+    /// The port viewers connect to.
+    pub fn share_port(&self) -> u16 {
+        self.sharing.port()
+    }
+
+    /// The backend tried to start sharing.
+    pub fn share_started(&mut self, result: Result<(), String>) {
+        self.sharing.started(result, &mut self.outbox);
+    }
+
+    /// Sharing stopped on its own, for `error`.
+    pub fn share_stopped(&mut self, error: String) {
+        self.sharing.stopped(error, &mut self.outbox);
+        self.withdraw_prompt(|a| matches!(a, Ask::Viewer { .. }));
+    }
+
+    /// Viewer `id` connected from `address`. Returns whether it waits for the user
+    /// (who is asked now); if not, the backend drops it.
+    pub fn share_viewer_joined(&mut self, id: u64, address: &str) -> bool {
+        if !self.sharing.viewer_joined(id, address, Instant::now(), &mut self.outbox) {
+            return false;
+        }
+        // A newer viewer replaces one still waiting to be asked about.
+        self.withdraw_prompt(|a| matches!(a, Ask::Viewer { .. }));
+        self.ask(Ask::Viewer { id, address: address.to_owned() });
+        true
+    }
+
+    /// Viewer `id` disconnected (or was dropped).
+    pub fn share_viewer_left(&mut self, id: u64) {
+        self.sharing.viewer_left(id, &mut self.outbox);
+        self.withdraw_prompt(|a| matches!(a, Ask::Viewer { id: v, .. } if *v == id));
+    }
+
+    /// The user's answers about viewers since the last call: viewer id, and whether
+    /// it may watch.
+    pub fn take_share_verdicts(&mut self) -> Vec<(u64, bool)> {
+        self.sharing.take_verdicts()
     }
 
     /// Start `inspect_pick` request `id`: box what's under the pointer until the
@@ -4126,9 +4228,13 @@ impl Desktop {
     fn show_prompt(&mut self) {
         self.scene.apply(SceneOp::Destroy { id: prompt::PROMPT });
         self.shown_prompt = None;
-        let Some((_, p)) = self.prompts.front() else { return };
+        let Some(ask) = self.prompts.front() else { return };
+        let text = match ask {
+            Ask::Perm { params, .. } => prompt::Text::app(params),
+            Ask::Viewer { address, .. } => prompt::Text::viewer(address),
+        };
         let (w, h) = self.seat.bounds();
-        let (ops, shown) = prompt::ops(p, w, h, self.allow_focused);
+        let (ops, shown) = prompt::ops(&text, w, h, self.allow_focused);
         self.close_menu();
         self.drag = None;
         self.wm.pointer_up();
@@ -4139,12 +4245,40 @@ impl Desktop {
 
     /// Answer the shown prompt and move on to the next.
     fn answer_prompt(&mut self, choice: prompt::Choice) {
-        let Some((id, p)) = self.prompts.pop_front() else { return };
+        let Some(ask) = self.prompts.pop_front() else { return };
         let allow = choice == prompt::Choice::Allow;
-        log::info!("prompt: the user {} {}", if allow { "allowed" } else { "turned down" }, p.app);
-        self.outbox.push(Out::Respond { id, result: Ok(json!({"allow": allow})) });
+        match ask {
+            Ask::Perm { id, params } => {
+                log::info!(
+                    "prompt: the user {} {}",
+                    if allow { "allowed" } else { "turned down" },
+                    params.app
+                );
+                self.outbox.push(Out::Respond { id, result: Ok(json!({"allow": allow})) });
+            }
+            Ask::Viewer { id, .. } => self.sharing.answer(id, allow, Instant::now(), &mut self.outbox),
+        }
         self.allow_focused = false;
         self.show_prompt();
+    }
+
+    /// Queue a prompt, showing it if nothing else is up.
+    fn ask(&mut self, ask: Ask) {
+        self.prompts.push_back(ask);
+        if self.prompts.len() == 1 {
+            self.show_prompt();
+        }
+    }
+
+    /// Take back the prompts `which` picks, unanswered; if one was showing, show
+    /// the next.
+    fn withdraw_prompt(&mut self, which: impl Fn(&Ask) -> bool) {
+        let first = self.prompts.front().is_some_and(&which);
+        self.prompts.retain(|a| !which(a));
+        if first {
+            self.allow_focused = false;
+            self.show_prompt();
+        }
     }
 
     /// Input while a prompt is up: it goes to the prompt alone.
@@ -6642,6 +6776,111 @@ mod tests {
         assert_eq!(out, [Out::Respond { id: 7, result: Ok(json!({"allow": false})) }]);
     }
 
+    fn share_call(id: u64, from: Option<Sender>, method: &str, stream: bool) -> Call {
+        Call::Request { id, from, method: method.into(), params: Value::Null, stream }
+    }
+
+    fn settings() -> Option<Sender> {
+        Some(Sender::App { app: "org.idealos.settings".into(), conn: 4 })
+    }
+
+    #[test]
+    fn only_tools_and_apps_granted_share_may_turn_sharing_on() {
+        let mut d = desk();
+        d.share_available(5901);
+        let denied = d.call(share_call(1, settings(), "share_start", false));
+        assert!(
+            matches!(&denied[..], [Out::Respond { result: Err(e), .. }] if e.code == code::PERMISSION_DENIED),
+            "{denied:?}"
+        );
+        assert!(!d.share_wanted());
+        grant(
+            &mut d,
+            1,
+            json!([{"id": 1, "app": "org.idealos.settings", "capability": "share", "granted": 0, "by": "t"}]),
+        );
+        assert!(d.call(share_call(2, settings(), "share_start", false)).is_empty(), "waits for the backend");
+        assert!(d.share_wanted());
+        let not_streamed = d.call(share_call(3, settings(), "share_watch", false));
+        assert!(matches!(&not_streamed[..], [Out::Respond { result: Err(_), .. }]), "{not_streamed:?}");
+        // A tool may too.
+        let watch = d.call(share_call(4, Some(Sender::Conn(9)), "share_watch", true));
+        assert_eq!(watch, [Out::Part { id: 4, data: json!({"state": "off", "port": 5901}) }]);
+    }
+
+    #[test]
+    fn sharing_is_unavailable_until_the_backend_says_it_can() {
+        let mut d = desk();
+        let out = d.call(share_call(1, Some(Sender::Conn(9)), "share_start", false));
+        assert!(
+            matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == "unavailable"),
+            "{out:?}"
+        );
+        assert!(!d.share_wanted());
+    }
+
+    #[test]
+    fn a_viewer_is_asked_about_and_the_top_bar_stops_sharing() {
+        let mut d = desk();
+        d.share_available(5901);
+        let tool = || Some(Sender::Conn(9));
+        d.call(share_call(1, tool(), "share_start", false));
+        d.share_started(Ok(()));
+        let out = d.take_outs();
+        assert!(matches!(&out[..], [Out::Respond { id: 1, result: Ok(_) }]), "{out:?}");
+        assert_eq!(prop(&d, 25, "label"), "● Sharing");
+        assert_eq!(prop(&d, 25, "hidden"), false);
+
+        // A viewer connects: the trusted prompt asks, and it gets nothing yet.
+        assert!(d.share_viewer_joined(7, "192.168.1.30:51234"));
+        let list = d.draw_list();
+        let top = list.layers.last().unwrap();
+        assert!(top.texts.iter().any(|t| t.text == "Let another computer watch your screen?"));
+        assert!(top.texts.iter().any(|t| t.text == "Connected to screen sharing from 192.168.1.30:51234"));
+        assert!(d.take_share_verdicts().is_empty());
+        // Enter refuses (Don't allow has the focus), and the address can't ask again soon.
+        d.input(Input::Key { key: Key::Enter, mods: Mods::default() });
+        assert_eq!(d.take_share_verdicts(), [(7, false)]);
+        assert!(d.scene.node(prompt::PROMPT).is_none());
+        assert!(!d.share_viewer_joined(8, "192.168.1.30:51300"), "turned down a moment ago");
+        assert!(d.scene.node(prompt::PROMPT).is_none());
+
+        // Another computer, allowed.
+        assert!(d.share_viewer_joined(9, "192.168.1.40:40000"));
+        d.input(Input::Key { key: Key::Tab, mods: Mods::default() });
+        d.input(Input::Key { key: Key::Enter, mods: Mods::default() });
+        assert_eq!(d.take_share_verdicts(), [(9, true)]);
+        d.take_outs();
+        assert_eq!(prop(&d, 25, "label"), "● Sharing, watched");
+
+        // A viewer that leaves while being asked about takes its prompt with it.
+        assert!(d.share_viewer_joined(10, "192.168.1.50:1"));
+        d.share_viewer_left(10);
+        assert!(d.scene.node(prompt::PROMPT).is_none());
+
+        // The indicator stops sharing.
+        let at = center(&mut d, 25);
+        click(&mut d, at);
+        assert!(!d.share_wanted());
+        d.take_outs();
+        assert_eq!(prop(&d, 25, "hidden"), true);
+    }
+
+    #[test]
+    fn stopping_sharing_takes_down_the_viewer_prompt_but_not_permds() {
+        let mut d = desk();
+        d.share_available(5901);
+        d.call(share_call(1, Some(Sender::Conn(9)), "share_start", false));
+        d.share_started(Ok(()));
+        d.call(prompt_call(2, perm()));
+        assert!(d.share_viewer_joined(7, "10.0.0.2:5"));
+        d.call(share_call(3, Some(Sender::Conn(9)), "share_stop", false));
+        assert_eq!(d.prompts.len(), 1, "permd's prompt stays");
+        let (_, out) = d.input(Input::Key { key: Key::Escape, mods: Mods::default() });
+        assert_eq!(out, [Out::Respond { id: 2, result: Ok(json!({"allow": false})) }]);
+        assert!(d.scene.node(prompt::PROMPT).is_none(), "nothing left to ask");
+    }
+
     #[test]
     fn the_clipboard_is_shared_with_apps_and_bad_requests_get_errors() {
         let mut d = desk();
@@ -7374,8 +7613,10 @@ mod tests {
     fn media_keys_work_while_a_prompt_asks() {
         use crate::input::MediaKey;
         let mut d = desk();
-        d.prompts
-            .push_back((9, serde_json::from_value(json!({"app": "x", "name": "X", "asks": ["a"]})).unwrap()));
+        d.prompts.push_back(Ask::Perm {
+            id: 9,
+            params: serde_json::from_value(json!({"app": "x", "name": "X", "asks": ["a"]})).unwrap(),
+        });
         let out = d.input(Input::Media(MediaKey::Next)).1;
         assert_eq!(audio_requests(&out), [("next".to_owned(), json!({}))]);
         assert_eq!(d.prompts.len(), 1, "the prompt is still waiting for its answer");

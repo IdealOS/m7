@@ -149,8 +149,14 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
                 s.dropped += 1;
             }
         }
-        if sink.accept() {
-            pipe.force_keyframe()?;
+        // A measuring tool, not the desktop: every viewer is let in without asking.
+        sink.accept();
+        for e in sink.take_events() {
+            if let sink::SinkEvent::Joined { id, .. } = e
+                && sink.admit(id)
+            {
+                pipe.force_keyframe()?;
+            }
         }
         packets.extend(pipe.pump(Duration::ZERO)?);
         for p in packets.drain(..) {

@@ -40,6 +40,7 @@ pub mod render;
 pub mod reorder;
 pub mod scene;
 pub mod selection;
+pub mod sharing;
 pub mod shell;
 pub mod stats;
 pub mod style;
