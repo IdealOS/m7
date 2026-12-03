@@ -492,7 +492,8 @@ fn serve_until_quiet(desktop: &mut Desktop, bridge: &bus::Bridge, started: Insta
             bridge.send(desktop.call(call));
         }
         desktop.tick(Instant::now());
-        if !desktop.apps.is_empty() && last.elapsed() >= SETTLE {
+        // Images still decoding would show as placeholders.
+        if !desktop.apps.is_empty() && last.elapsed() >= SETTLE && !desktop.decoding_images() {
             return Ok(());
         }
         if started.elapsed() > TIMEOUT {

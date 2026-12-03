@@ -435,6 +435,10 @@ pub struct Desktop {
     blob_ok: std::collections::HashSet<(Option<String>, String)>,
     /// Blob fetches in flight, by who they're for.
     fetching: std::collections::HashSet<(Option<String>, String)>,
+    /// Blobs being decoded off this thread, until each is shown.
+    decodes: crate::decode::Decodes,
+    /// Most bytes and images of new pixels shown (so uploaded) a frame.
+    upload_budget: (usize, usize),
     uses: u64,
     /// Every app's grants, as permd last published them.
     pub grants: HashMap<String, AppGrants>,
@@ -529,6 +533,8 @@ impl Desktop {
             images: HashMap::new(),
             blob_ok: Default::default(),
             fetching: Default::default(),
+            decodes: Default::default(),
+            upload_budget: (crate::decode::UPLOAD_BYTES, crate::decode::MAX_UPLOADS),
             uses: 0,
             grants: HashMap::new(),
             grants_version: -1,
@@ -3116,6 +3122,7 @@ impl Desktop {
     /// switcher's timeout, the clock. Returns whether something is still animating.
     /// The KMS backend passes when the frame will reach the screen (the next vblank).
     pub fn tick(&mut self, now: Instant) -> bool {
+        self.take_decoded();
         // A size the resizing app hasn't heard yet, held back by LIVE_RESIZE: the
         // pointer may have stopped, so send it now it's due ([`Desktop::take_outs`]).
         if let Some(Drag::Resize { last, told, .. }) = &mut self.drag
@@ -3254,7 +3261,8 @@ impl Desktop {
     /// When [`Desktop::tick`] next has something to do.
     pub fn next_wake(&self, now: Instant) -> Instant {
         let reordering = matches!(self.drag, Some(Drag::Reorder(r)) if r.active && r.speed != 0.0);
-        if !self.coasting.is_empty() || self.scene.animating() || reordering {
+        // Images being decoded are looked for each frame until they're all shown.
+        if !self.coasting.is_empty() || self.scene.animating() || reordering || self.decodes.busy() {
             return now + Duration::from_millis(16);
         }
         let secs = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
@@ -4179,37 +4187,105 @@ impl Desktop {
         }
     }
 
-    /// Blob `hash` arrived for `app`: decode it (unless it's cached already)
-    /// and size every image of that app showing it.
+    /// Blob `hash` arrived for `app`: show the pixels if they're cached already,
+    /// or start decoding it on the decoding workers ([`Desktop::take_decoded`]
+    /// shows it when it's done).
     fn blob_loaded(&mut self, hash: String, app: Option<String>, result: Result<Vec<u8>, String>) {
         self.fetching.remove(&(app.clone(), hash.clone()));
         // A failed fetch (db refused this app) never falls back to pixels cached
         // for someone else; a good one reuses them rather than decoding again.
-        let img = result.and_then(|bytes| match self.images.get(&hash).and_then(|c| c.image.clone()) {
-            Some(img) => Ok(img),
-            None => crate::image::decode(&bytes),
-        });
-        let img = match img {
-            Ok(img) => img,
+        let bytes = match result {
+            Ok(bytes) => bytes,
             Err(e) => {
                 log::warn!("image {}: {e}", hash.get(..12).unwrap_or(&hash));
                 return;
             }
         };
-        let (w, h) = (img.width, img.height);
-        self.uses += 1;
-        self.images.insert(hash.clone(), Cached { image: Some(img), shared: None, used: self.uses });
-        self.blob_ok.insert((app.clone(), hash.clone()));
-        let nodes: Vec<NodeId> = self
+        match self.images.get(&hash).and_then(|c| c.image.clone()) {
+            Some(image) => self.show_images(vec![crate::decode::Ready { hash, image, apps: vec![app] }]),
+            None => self.decodes.start(&hash, app, bytes),
+        }
+    }
+
+    /// Show what the decoding workers have finished, as much as one frame should
+    /// upload ([`Desktop::set_upload_budget`]); cancel the decodes of blobs no
+    /// image node shows any more.
+    fn take_decoded(&mut self) {
+        if !self.decodes.busy() {
+            return;
+        }
+        self.decodes.poll();
+        let shown = self.image_blobs();
+        self.decodes.retain(|hash| shown.contains(hash));
+        let ready = self.decodes.take(self.upload_budget.0, self.upload_budget.1);
+        self.show_images(ready);
+    }
+
+    /// Decode images on `n` worker threads rather than the default for this
+    /// machine's cores. Only before the first image is decoded (the workers start
+    /// then); returns whether it took.
+    pub fn set_decode_threads(&mut self, n: usize) -> bool {
+        self.decodes.set_threads(n)
+    }
+
+    /// Show at most `bytes` of newly decoded pixels a frame (always at least one
+    /// image), and at most `count` images: what the renderer uploads in a frame.
+    pub fn set_upload_budget(&mut self, bytes: usize, count: usize) {
+        self.upload_budget = (bytes, count.max(1));
+    }
+
+    /// Whether images are still being decoded or waiting to be shown.
+    pub fn decoding_images(&self) -> bool {
+        self.decodes.busy()
+    }
+
+    /// Wait up to `timeout` for every image being decoded, and show them all at
+    /// once, for tools and tests that want a settled screen. Returns whether
+    /// they all finished.
+    pub fn finish_decoding(&mut self, timeout: Duration) -> bool {
+        let done = self.decodes.wait(timeout);
+        let shown = self.image_blobs();
+        self.decodes.retain(|hash| shown.contains(hash));
+        let ready = self.decodes.take_all();
+        self.show_images(ready);
+        done
+    }
+
+    /// The blobs image nodes name.
+    fn image_blobs(&self) -> std::collections::HashSet<String> {
+        self.scene
+            .ids()
+            .filter(|&id| self.kind(id) == Some(NodeKind::Image))
+            .filter_map(|id| self.prop(id, "blob").and_then(Value::as_str).map(str::to_owned))
+            .collect()
+    }
+
+    /// Cache decoded images and size every image node showing each, of the apps
+    /// it was fetched for.
+    fn show_images(&mut self, ready: Vec<crate::decode::Ready>) {
+        if ready.is_empty() {
+            return;
+        }
+        let mut by_hash = HashMap::new();
+        for r in ready {
+            self.uses += 1;
+            for app in &r.apps {
+                self.blob_ok.insert((app.clone(), r.hash.clone()));
+            }
+            by_hash.insert(r.hash.clone(), ((r.image.width, r.image.height), r.apps));
+            self.images.insert(r.hash, Cached { image: Some(r.image), shared: None, used: self.uses });
+        }
+        let nodes: Vec<(NodeId, (u32, u32))> = self
             .scene
             .ids()
-            .filter(|&id| {
-                self.kind(id) == Some(NodeKind::Image)
-                    && self.prop(id, "blob").and_then(Value::as_str) == Some(hash.as_str())
-                    && self.apps.app_of(id) == app.as_deref()
+            .filter(|&id| self.kind(id) == Some(NodeKind::Image))
+            .filter_map(|id| {
+                let (size, apps) = by_hash.get(self.prop(id, "blob").and_then(Value::as_str)?)?;
+                let app = self.apps.app_of(id);
+                apps.iter().any(|a| a.as_deref() == app).then_some((id, *size))
             })
             .collect();
-        for id in nodes {
+        for (id, (w, h)) in nodes {
             self.set(id, json!({"_iw": w, "_ih": h}));
         }
         self.evict_images();
@@ -6172,6 +6248,8 @@ mod tests {
         assert!(d.draw_list().layers.iter().all(|l| l.images.is_empty()), "a placeholder until it loads");
         d.call(Call::Blob { hash: hash.clone(), app: me.clone(), result: Ok(png) });
         let img = global(&d, window, 3);
+        assert!(d.prop(img, "_iw").is_none(), "still a placeholder while it decodes");
+        assert!(d.finish_decoding(DECODE_WAIT));
         assert_eq!((prop(&d, img, "_iw"), prop(&d, img, "_ih")), (json!(3), json!(2)));
         let list = d.draw_list();
         let drawn: Vec<_> = list.layers.iter().flat_map(|l| &l.images).collect();
@@ -6180,6 +6258,8 @@ mod tests {
         // A bad blob is logged and leaves the placeholder.
         d.call(Call::Blob { hash: "cd".repeat(32), app: me.clone(), result: Ok(b"junk".to_vec()) });
         d.call(Call::Blob { hash: "é".repeat(40), app: me.clone(), result: Err("gone".into()) });
+        assert!(d.finish_decoding(DECODE_WAIT));
+        assert!(!d.decoding_images());
         // A name that isn't a hash (here, one a byte-slicing log line would have
         // cut mid-character) is never fetched.
         let ops = json!([
@@ -6214,6 +6294,7 @@ mod tests {
             app: Some("org.example.test".into()),
             result: Ok(png.clone()),
         });
+        assert!(d.finish_decoding(DECODE_WAIT));
         assert_eq!(prop(&d, global(&d, a, 2), "_iw"), json!(1));
         // Another app showing the same blob is checked on its own: the cached
         // pixels aren't shown until db says it may read it.
@@ -6253,6 +6334,136 @@ mod tests {
             json!([{"id": 1, "app": "org.example.test", "capability": "network", "granted": 0, "by": "t"}]),
         );
         assert_eq!(prop(&d, global(&d, a, 2), "_iw"), json!(0));
+    }
+
+    /// Long enough for a worker to decode a few small PNGs on a loaded machine.
+    const DECODE_WAIT: Duration = Duration::from_secs(20);
+
+    /// A grey PNG `w` by `h`.
+    fn grey_png(w: u32, h: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut enc = png::Encoder::new(&mut out, w, h);
+        enc.set_color(png::ColorType::Grayscale);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(&vec![99; (w * h) as usize]).unwrap();
+        out
+    }
+
+    /// A window of `n` image nodes (ids 10 on), each its own blob, and the blobs.
+    fn image_grid(d: &mut Desktop, request_id: u64, n: usize) -> (u64, Vec<String>) {
+        let hashes: Vec<String> = (0..n).map(|i| format!("{request_id:032x}{:032x}", i + 1)).collect();
+        let mut ops = vec![json!({"op": "create", "id": 2, "type": "grid", "props": {"columns": 8}})];
+        ops.push(json!({"op": "insert", "parent": 1, "child": 2, "index": 0}));
+        for (i, hash) in hashes.iter().enumerate() {
+            let id = 10 + i as u64;
+            ops.push(
+                json!({"op": "create", "id": id, "type": "image", "props": {"blob": hash, "w": 40, "h": 40}}),
+            );
+            ops.push(json!({"op": "insert", "parent": 2, "child": id, "index": i}));
+        }
+        (open(d, request_id, Value::Array(ops)), hashes)
+    }
+
+    /// How many of the window's image nodes show their pixels.
+    fn images_shown(d: &mut Desktop) -> usize {
+        d.draw_list().layers.iter().flat_map(|l| &l.images).filter(|i| i.pixels.is_some()).count()
+    }
+
+    #[test]
+    fn images_decode_off_the_frame_loop_and_show_placeholders_until_then() {
+        let mut d = desk();
+        let (w, hashes) = image_grid(&mut d, 30, 3);
+        let me = Some("org.example.test".to_owned());
+        let placeholders = |d: &mut Desktop| {
+            let list = d.draw_list();
+            let quads =
+                list.layers.iter().flat_map(|l| &l.quads).filter(|q| q.rect.w == 40.0 && q.rect.h == 40.0);
+            quads.count()
+        };
+        assert_eq!(placeholders(&mut d), 3, "grey boxes until the blobs come");
+        for hash in &hashes {
+            d.call(Call::Blob { hash: hash.clone(), app: me.clone(), result: Ok(grey_png(40, 40)) });
+        }
+        // Arriving decodes nothing here: the tiles are still boxes, however long
+        // the workers take, until a frame picks the pixels up.
+        assert!(d.decoding_images());
+        assert_eq!(images_shown(&mut d), 0);
+        assert_eq!(placeholders(&mut d), 3);
+        let now = Instant::now();
+        assert!(d.next_wake(now) <= now + Duration::from_millis(16), "frames come while images decode");
+        assert!(d.decodes.wait(DECODE_WAIT));
+        assert_eq!(images_shown(&mut d), 0, "decoded, but not until the next frame");
+        d.tick(Instant::now());
+        assert_eq!(images_shown(&mut d), 3);
+        assert_eq!(placeholders(&mut d), 0);
+        assert_eq!(prop(&d, global(&d, w, 10), "_iw"), json!(40));
+        assert!(!d.decoding_images());
+        // (Once the window has finished opening.)
+        let later = Instant::now() + Duration::from_secs(5);
+        d.tick(later);
+        assert!(d.next_wake(later) > later + Duration::from_millis(16), "and no more frames for them");
+        // Shown again, they come from the cache, at once.
+        let ops = json!([
+            {"op": "create", "id": 50, "type": "image", "props": {"blob": hashes[0]}},
+            {"op": "insert", "parent": 2, "child": 50, "index": 3}
+        ]);
+        let out = d.call(request(31, "commit", json!({"window": w, "ops": ops}), false));
+        assert!(!out.iter().any(|o| matches!(o, Out::FetchBlob { .. })), "{out:?}");
+        assert_eq!(prop(&d, global(&d, w, 50), "_iw"), json!(40));
+        assert!(!d.decoding_images());
+    }
+
+    #[test]
+    fn a_frame_uploads_only_a_few_new_images() {
+        let mut d = desk();
+        // 256x256 is 256 KB of pixels: four fit in a megabyte.
+        d.set_upload_budget(1024 * 1024, 16);
+        let (_, hashes) = image_grid(&mut d, 30, 18);
+        let me = Some("org.example.test".to_owned());
+        for hash in &hashes {
+            d.call(Call::Blob { hash: hash.clone(), app: me.clone(), result: Ok(grey_png(256, 256)) });
+        }
+        assert!(d.decodes.wait(DECODE_WAIT));
+        let mut shown = Vec::new();
+        while d.decoding_images() {
+            d.tick(Instant::now());
+            shown.push(images_shown(&mut d));
+        }
+        assert_eq!(shown, [4, 8, 12, 16, 18], "four a frame");
+    }
+
+    #[test]
+    fn decodes_for_images_gone_are_cancelled() {
+        let mut d = desk();
+        let (w, hashes) = image_grid(&mut d, 30, 40);
+        let me = Some("org.example.test".to_owned());
+        for hash in &hashes {
+            d.call(Call::Blob { hash: hash.clone(), app: me.clone(), result: Ok(grey_png(256, 256)) });
+        }
+        // All but the first two go, before (most likely) the workers reach them.
+        let ops: Vec<Value> = (12..50).map(|id| json!({"op": "destroy", "id": id})).collect();
+        let out = d.call(request(31, "commit", json!({"window": w, "ops": ops}), false));
+        assert!(out.iter().any(|o| matches!(o, Out::Respond { result: Ok(_), .. })), "{out:?}");
+        d.tick(Instant::now());
+        assert!(d.decodes.has(&hashes[0]) || d.images.contains_key(&hashes[0]));
+        assert!(hashes[2..].iter().all(|h| !d.decodes.has(h)), "cancelled");
+        assert!(d.finish_decoding(DECODE_WAIT));
+        assert_eq!(images_shown(&mut d), 2);
+        // What the workers had finished of the rest is thrown away, not cached.
+        std::thread::sleep(Duration::from_millis(100));
+        d.tick(Instant::now());
+        assert!(!d.decoding_images());
+        assert!(hashes[2..].iter().all(|h| !d.images.contains_key(h)), "none of the rest cached");
+        // A window closed with its decodes under way leaves nothing behind either.
+        let (_, more) = image_grid(&mut d, 33, 5);
+        for hash in &more {
+            d.call(Call::Blob { hash: hash.clone(), app: me.clone(), result: Ok(grey_png(64, 64)) });
+        }
+        d.call(Call::Cancel { id: 33 });
+        d.tick(Instant::now());
+        assert!(!d.decoding_images(), "cancelled with the window");
+        assert!(d.finish_decoding(DECODE_WAIT));
+        assert!(more.iter().all(|h| !d.images.contains_key(h)));
     }
 
     #[test]
