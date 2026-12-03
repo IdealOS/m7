@@ -293,7 +293,9 @@ impl Snapshots {
             store.conn.pragma_update(None, "journal_mode", "WAL")?;
         }
         migrate(&store.conn)?;
+        // A restore is already a long wait on the store's thread; build them now.
         schemas::sync_indexes(&store.conn)?;
+        store.missing_indexes.clear();
         store.peer = read_peer(&store.conn)?;
         debug_assert_eq!(snap.1, store.newest_change_set()?);
         Ok(saved)

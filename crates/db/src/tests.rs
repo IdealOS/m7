@@ -301,6 +301,73 @@ fn plan(s: &Store, q: &Query) -> Vec<String> {
         .unwrap()
 }
 
+/// A schema index too slow to build as the store opens (a schema started listing
+/// a field, and the database is big) is built afterwards on a connection of its
+/// own. Until then queries on the field are answered without it; while it's
+/// being built, reads go on and writes fail fast as busy; once built, it's used.
+#[test]
+fn a_missing_index_is_built_after_opening_without_stopping_queries() {
+    let dir = std::env::temp_dir().join(format!("db-late-index-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.db");
+    {
+        let mut s = Store::open(&path).unwrap();
+        for n in 0..2000 {
+            s.create("Mail", &obj(json!({"rank": n % 100, "n": n})), "t").unwrap();
+        }
+    }
+    let rank = schemas::Index::for_field("rank").unwrap();
+    let mut wanted = schemas::wanted().unwrap();
+    wanted.push(rank.clone());
+    // Every file counts as too big to build it while opening.
+    let mut s = Store::open_with(&path, &wanted, 0).unwrap();
+    assert_eq!(s.missing_indexes(), std::slice::from_ref(&rank));
+
+    let q = query("Mail", json!({"rank": 7}));
+    let expected: Vec<i64> = (0..2000).filter(|n| n % 100 == 7).collect();
+    let ns = |s: &Store| -> Vec<i64> {
+        let mut ns: Vec<i64> = s.query(&q).unwrap().iter().map(|d| d.data["n"].as_i64().unwrap()).collect();
+        ns.sort();
+        ns
+    };
+    assert_eq!(ns(&s), expected);
+    let before = plan(&s, &q);
+    assert!(!before.iter().any(|step| step.contains("schema_rank")), "{before:?}");
+
+    // The build is one write transaction on the builder's connection. While one
+    // holds the write lock, reads carry on and a write fails fast as busy rather
+    // than holding up the store's thread.
+    let builder = s.index_builder().unwrap().expect("a file has a builder");
+    s.building_index(true).unwrap();
+    builder.conn.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let started = std::time::Instant::now();
+    let refused = s.create("Mail", &obj(json!({"rank": 7, "n": 9999})), "t");
+    assert!(matches!(refused, Err(Error::Busy)), "{refused:?}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+    assert_eq!(ns(&s), expected);
+    builder.conn.execute_batch("ROLLBACK").unwrap();
+
+    builder.build(&rank).unwrap();
+    s.building_index(false).unwrap();
+    s.index_built(&rank).unwrap();
+    assert!(s.missing_indexes().is_empty());
+    let after = plan(&s, &q);
+    assert!(after.iter().any(|step| step.contains("schema_rank")), "{after:?}");
+    assert_eq!(ns(&s), expected);
+    s.create("Mail", &obj(json!({"rank": 7, "n": 9999})), "t").unwrap();
+    drop(s);
+
+    // A small enough file builds its missing indexes as it opens, as before.
+    let mut more = wanted.clone();
+    more.push(schemas::Index::for_field("n").unwrap());
+    let s = Store::open_with(&path, &more, BUILD_INDEXES_AT_OPEN_BELOW).unwrap();
+    assert!(s.missing_indexes().is_empty());
+    assert!(plan(&s, &query("Mail", json!({"n": 5}))).iter().any(|step| step.contains("schema_n")));
+    drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// maild asks for emails with changes to send Gmail, and for the outbox, before
 /// every sync. Both match almost nothing, so without an index each read every
 /// email: on a Pi with 1.3 GB of them, over two minutes each, every two minutes.
@@ -2067,4 +2134,31 @@ fn whole_file_snapshots_list_restore_and_prune_with_the_rest() {
     snaps.prune(2).unwrap();
     assert!(!path.exists());
     assert!(snaps.list().unwrap().iter().all(|s| s.name != file));
+}
+
+/// `optimize` samples a big index rather than reading all of it. On the Pi, an
+/// unlimited ANALYZE (the 0x10 bit missing from the mask) read about 900 MB of
+/// indexes before dbd could serve, whenever a table grew tenfold or had an
+/// index without statistics.
+#[test]
+fn optimize_samples_big_indexes_rather_than_reading_them() {
+    let s = Store::open_in_memory().unwrap();
+    // Shaped like the schema indexes: a leading column with few values (`type`).
+    s.connection()
+        .execute_batch(
+            "CREATE TABLE big (n INTEGER);
+             WITH RECURSIVE r(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM r WHERE i < 50000)
+             INSERT INTO big SELECT i FROM r;
+             CREATE INDEX big_kind ON big (n % 3, n);",
+        )
+        .unwrap();
+    s.optimize().unwrap();
+    let stat: String = s
+        .connection()
+        .query_row("SELECT stat FROM sqlite_stat1 WHERE idx = 'big_kind'", [], |r| r.get(0))
+        .unwrap();
+    // Read in full, the rows per leading value would be exact: "50000 16667 1".
+    // Sampled, it stops counting after the limit (2000 rows).
+    let per_kind: u64 = stat.split(' ').nth(1).unwrap().parse().unwrap();
+    assert!(per_kind < 16667, "{stat}");
 }

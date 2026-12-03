@@ -16,6 +16,11 @@ struct Setup {
 
 impl Setup {
     async fn start(name: &str) -> Setup {
+        Setup::start_with(name, |db| db::Store::open(db).unwrap()).await
+    }
+
+    /// Serve the store `open` makes of the database file it's given.
+    async fn start_with(name: &str, open: impl FnOnce(&std::path::Path) -> db::Store) -> Setup {
         let dir = std::env::temp_dir().join(format!("dbd-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -25,7 +30,7 @@ impl Setup {
         let service = Client::connect(&socket).await.unwrap();
         service.claim(SERVICE).await.unwrap();
         let config = dbd::Config::beside(&db);
-        tokio::spawn(dbd::serve(service, db::Store::open(&db).unwrap(), config));
+        tokio::spawn(dbd::serve(service, open(&db), config));
         Setup { dir, socket, db }
     }
 
@@ -96,6 +101,44 @@ async fn bad_requests_get_error_codes() {
         call(&c, "update", json!({"id": "nope", "patch": {}})).await.unwrap_err().code(),
         code::NOT_FOUND
     );
+}
+
+/// A schema index the database was too big to build as it opened: dbd serves
+/// queries on the field straight away, without it, and builds it in the background.
+#[tokio::test]
+async fn missing_indexes_are_built_after_serving_starts() {
+    let rank = db::schemas::Index::for_field("rank").unwrap();
+    let mut wanted = db::schemas::wanted().unwrap();
+    wanted.push(rank.clone());
+    let s = Setup::start_with("late-index", |path| {
+        let mut store = db::Store::open(path).unwrap();
+        for n in 0..500 {
+            store.create("Item", &json!({"rank": n % 50}).as_object().unwrap().clone(), "t").unwrap();
+        }
+        drop(store);
+        // As if the file were too big to build it while opening.
+        let store = db::Store::open_with(path, &wanted, 0).unwrap();
+        assert_eq!(store.missing_indexes(), std::slice::from_ref(&rank));
+        store
+    })
+    .await;
+    let c = s.client().await;
+    let found: DocsResult = serde_json::from_value(
+        call(&c, "query", json!({"type": "Item", "where": {"rank": 7}})).await.unwrap(),
+    )
+    .unwrap();
+    assert_eq!(found.docs.len(), 10);
+    // The builder made it: opening the file again finds nothing missing.
+    let mut built = false;
+    for _ in 0..100 {
+        if db::Store::open_with(&s.db, &wanted, 0).unwrap().missing_indexes().is_empty() {
+            built = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(built, "the index was never built");
+    call(&c, "create", json!({"type": "Item", "data": {"rank": 7}})).await.unwrap();
 }
 
 /// The origin comes from the broker's stamp, so a service is recorded by its name.
