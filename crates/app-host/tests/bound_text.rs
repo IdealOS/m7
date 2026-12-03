@@ -107,6 +107,8 @@ async fn start_db(socket: &Path, db_path: &Path) -> tokio::task::JoinHandle<()> 
 
 #[tokio::test]
 async fn bound_text_survives_restarting_everything() {
+    // Warnings (a bound field's edit that db refused, say) show when it fails.
+    let _ = env_logger::builder().is_test(true).filter_level(log::LevelFilter::Warn).try_init();
     let dir = Dir(std::env::temp_dir().join(format!("ah-bound-{}", std::process::id())));
     let _ = std::fs::remove_dir_all(&dir.0);
     std::fs::create_dir_all(&dir.0).unwrap();
@@ -143,15 +145,19 @@ async fn bound_text_survives_restarting_everything() {
             bridge.send(outs);
         }
     }
-    until("the edits to reach the database", || {
-        let path = db_path.clone();
-        let note = note.clone();
-        std::thread::spawn(move || db::Store::open(&path).unwrap().get(&note).unwrap().data["body"].clone())
-            .join()
-            .unwrap()
-            == "Hi there"
-    })
-    .await;
+    // Asked of dbd, as any client would. Not by opening the file beside it: a
+    // second Store writes as it opens (`PRAGMA optimize`), and a commit landing
+    // between a splice's read and its write fails the splice as busy, which
+    // loses that keystroke and every one after it.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let doc = client.request("db", "get", json!({"id": note})).await.unwrap();
+        if doc["data"]["body"] == "Hi there" {
+            break;
+        }
+        assert!(Instant::now() < deadline, "timed out waiting for the edits to reach the database: {doc}");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 
     // Restart everything: the database service (reopening the file), the
     // compositor and the app.
