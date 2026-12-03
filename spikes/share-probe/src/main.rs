@@ -1,4 +1,4 @@
-//! Spike H: can the Pi 4 share its screen with its own video hardware, leaving the
+//! Spike I: can the Pi 4 share its screen with its own video hardware, leaving the
 //! CPU and GPU to the desktop?
 //!
 //! The compositor draws each frame straight into a KMS scanout buffer (direct

@@ -81,7 +81,7 @@ idealos/
 │   ├── browser-host/       # Servo with no window, drawing pages into surfaces (own workspace)
 │   └── osctl/              # CLI: bus tracing, db queries, app install
 ├── sdk/                    # @idealos/sdk: bus, db, signals, widgets, permissions
-├── spikes/                 # kms-probe, db-bench, js-bench, servo-offscreen, share-probe (Spikes A–E, H)
+├── spikes/                 # kms-probe, db-bench, js-bench, servo-offscreen, pdf-bench, share-probe (Spikes A–E, H, I)
 ├── apps/                   # counter, notes, gallery, settings, browser (Documents), terminal,
 │                           #   editor, files, styles, music, web, monitor; mail and chat to come
 ├── schemas/                # system schemas: Contact, Email, Message, Track, ...
@@ -471,9 +471,9 @@ Moved out of M8, to come after the Phase 2 apps or when beta testers need them.
 
 ### Screen sharing
 
-Share the screen, or one window, with another computer, using the Pi 4's hardware H.264 encoder and ISP so the desktop keeps its frame rate. Spike H ([spikes.md](spikes.md#spike-h-screen-sharing-with-the-pis-video-hardware)) proves the pipeline: scanout dma-buf, then ISP, then encoder, then TCP. On a Pi 4 at 3440x1440 it works zero-copy and costs the desktop nothing at 15 fps, but 3.3 ms a frame at 30 (39 fps drops to 34).
+Share the screen, or one window, with another computer, using the Pi 4's hardware H.264 encoder and ISP so the desktop keeps its frame rate. Spike I ([spikes.md](spikes.md#spike-i-screen-sharing-with-the-pis-video-hardware)) proves the pipeline: scanout dma-buf, then ISP, then encoder, then TCP. On a Pi 4 at 3440x1440 it works zero-copy and costs the desktop nothing at 15 fps, but 3.3 ms a frame at 30 (39 fps drops to 34).
 
-- [x] Run Spike H on a Pi 4 at 3440x1440, and record the numbers in spikes.md.
+- [x] Run Spike I on a Pi 4 at 3440x1440, and record the numbers in spikes.md.
 - [ ] Run it at 1920x1080, where the encoder reads the scanout buffers without the ISP (and the 16-row padding matters).
 - [ ] Move the pipeline into the compositor's KMS backend as a `share` module. It is fed from the frame loop after each flip and gated by `Pipeline::holds` before drawing into a buffer, and it skips frames with no damage. Its V4L2 fds go in the event loop, so packets leave when the hardware finishes, not a frame later. It keeps the spike's `AB24` input and SPS rewrite, without which colours are wrong. On large screens it shares at 15 fps by default.
 - [ ] Draw the pointer: send the cursor position and image to the viewer beside the video, or composite it into the ISP's output.

@@ -1,6 +1,6 @@
 [package]
 name = "share-probe"
-description = "Spike H: screen sharing through the Pi 4's hardware ISP and H.264 encoder (V4L2 bcm2835-codec)"
+description = "Spike I: screen sharing through the Pi 4's hardware ISP and H.264 encoder (V4L2 bcm2835-codec)"
 publish = false
 version.workspace = true
 edition.workspace = true
