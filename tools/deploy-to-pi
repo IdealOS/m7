@@ -7,6 +7,8 @@
 # Builds first with tools/build-device-bins; NO_BUILD=1 pushes target/device and
 # apps/*/dist as they are.
 # Logs in as root with image/output/dev-key, which tools/build-image bakes in.
+# Restarting session disturbs whoever else uses the device, so on a real device it
+# needs this checkout's exclusive lease first (tools/pi-claim).
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 HOST="${1:?usage: tools/deploy-to-pi HOST [PORT]}"
@@ -14,6 +16,7 @@ PORT="${2:-22}"
 BIN="$REPO/target/device"
 . "$REPO/tools/_device.sh"
 . "$REPO/tools/_bins.sh"
+require_lease exclusive
 
 [ -n "${NO_BUILD:-}" ] || "$REPO/tools/build-device-bins"
 

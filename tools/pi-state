@@ -27,3 +27,6 @@ SCRIPT="$REPO/image/board/common/rootfs-overlay/usr/libexec/idealos/system-state
 # Copy the script over first, so nothing it runs can read the rest of it from stdin.
 # This checkout's copy, so a change needs no reflash.
 remote "cat > /tmp/system-state && sh /tmp/system-state $LINES" <"$SCRIPT"
+echo
+echo "Leases (tools/pi-who):"
+lease who "$(lease_owner)"

@@ -6,6 +6,9 @@
 # Takes about a minute (--quick: ~30 s, without the database and JavaScript
 # benchmarks). The display goes dark while kms-probe runs, then the desktop returns.
 #
+# It restarts session and times benchmarks, so on a real device it needs this
+# checkout's exclusive lease first (tools/pi-claim).
+#
 # Runs this checkout's image/.../hw-report rather than the image's copy, so a fix to
 # the script needs no reflash. It still uses the binaries on the device.
 set -eu
@@ -22,6 +25,7 @@ for arg in "$@"; do
 	esac
 done
 . "$REPO/tools/_device.sh"
+require_lease exclusive
 
 SCRIPT="$REPO/image/board/common/rootfs-overlay/usr/libexec/idealos/hw-report"
 mkdir -p "$REPO/image/output/reports"
