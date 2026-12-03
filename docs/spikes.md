@@ -669,7 +669,7 @@ with no copy and no stall, at both sizes tried.
   the display for memory. The ISP (15–17 ms) and the latency (about 40 ms with the
   hardware to itself) both miss their bars. See [Results on a Pi 4 at 3440x1440](#results-on-a-pi-4-at-3440x1440).
 
-**Pipeline** ([pipeline.rs](https://github.com/IdealOS/m7/blob/main/spikes/share-probe/src/pipeline.rs)):
+**Pipeline** ([pipeline.rs](https://github.com/IdealOS/m7/blob/main/crates/compositor/src/backend/kms/share/pipeline.rs)):
 
 ```text
 compositor --(direct scanout, Spike B)--> KMS dumb buffer (XRGB8888, e.g. 3440x1440)
@@ -692,7 +692,7 @@ compositor --(direct scanout, Spike B)--> KMS dumb buffer (XRGB8888, e.g. 3440x1
   `--isp` forces the ISP step, for comparison. At 1080p the direct path costs half what
   the ISP does. `--mode WxH` picks a display mode other than the monitor's preferred
   one, in share-probe and kms-probe both.
-- **Pacing** ([pace.rs](https://github.com/IdealOS/m7/blob/main/spikes/share-probe/src/pace.rs)).
+- **Pacing** ([pace.rs](https://github.com/IdealOS/m7/blob/main/crates/compositor/src/backend/kms/share/pace.rs)).
   A frame is handed over right after its flip, at most `--fps` times a second, on a
   deadline that moves on by one interval each time. The compositor doesn't draw into a
   buffer the hardware still holds. The time it waits for one is the stall row in the
@@ -702,14 +702,14 @@ compositor --(direct scanout, Spike B)--> KMS dumb buffer (XRGB8888, e.g. 3440x1
   (`H264_I_PERIOD`). When a viewer connects, the encoder is asked for a keyframe at once
   (`FORCE_KEY_FRAME`). A viewer that falls 512 KB behind loses its backlog and waits for
   the next keyframe, so a slow network costs frames, not latency.
-- **V4L2 without a crate** ([v4l2.rs](https://github.com/IdealOS/m7/blob/main/spikes/share-probe/src/v4l2.rs)).
+- **V4L2 without a crate** ([v4l2.rs](https://github.com/IdealOS/m7/blob/main/crates/compositor/src/backend/kms/share/v4l2.rs)).
   About 15 ioctls through libc, in either API: the Raspberry Pi kernel's
   `bcm2835-codec` has been multi-planar only since 6.1, and older kernels are
   single-planar. Callers see one plane per frame either way. The tests check every
   structure size, field offset, ioctl number and control ID against
   `<linux/videodev2.h>`. `v4l2r` and `v4l` would have brought bindgen into the
   Buildroot build.
-- **Colour** ([vui.rs](https://github.com/IdealOS/m7/blob/main/spikes/share-probe/src/vui.rs)).
+- **Colour** ([vui.rs](https://github.com/IdealOS/m7/blob/main/crates/compositor/src/backend/kms/share/vui.rs)).
   The codec makes BT.601 either way, but says otherwise or nothing. The ISP writes full
   range and the SPS says nothing, so players would assume limited range. The encoder's
   own conversion is limited range, but its SPS says BT.709. Each SPS is rewritten to say

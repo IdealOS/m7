@@ -20,6 +20,11 @@ impl Pacer {
         Pacer { interval: Duration::from_secs_f64(1.0 / fps.max(1) as f64), due: None }
     }
 
+    /// When the next frame may be shared: `None` means now.
+    pub fn due(&self) -> Option<Instant> {
+        self.due
+    }
+
     /// Whether to share the frame drawn at `now`.
     pub fn take(&mut self, now: Instant) -> bool {
         match self.due {
@@ -75,5 +80,16 @@ mod tests {
         let after = start + Duration::from_secs(1);
         let taken: Vec<bool> = (0..5).map(|i| p.take(after + Duration::from_millis(10 * i))).collect();
         assert_eq!(taken, [true, false, false, false, true]);
+    }
+
+    #[test]
+    fn says_when_the_next_frame_is_due() {
+        let start = Instant::now();
+        let mut p = Pacer::new(10);
+        assert_eq!(p.due(), None);
+        assert!(p.take(start));
+        assert_eq!(p.due(), Some(start + Duration::from_millis(100)));
+        assert!(!p.take(start + Duration::from_millis(50)));
+        assert!(p.take(p.due().unwrap()));
     }
 }

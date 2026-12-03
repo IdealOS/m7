@@ -23,10 +23,10 @@ use std::collections::HashMap;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::time::{Duration, Instant};
 
-use crate::v4l2::{
+use super::v4l2::{
     self, BUF_TYPE_VIDEO_CAPTURE as CAPTURE, BUF_TYPE_VIDEO_OUTPUT as OUTPUT, Device, PixFormat,
 };
-use crate::vui;
+use super::vui;
 
 /// The encoder's largest frame (H.264 level 4.2 at 1080p: 8,160 macroblocks).
 pub const ENCODER_MAX: (u32, u32) = (1920, 1080);
@@ -245,22 +245,28 @@ impl Pipeline {
         self.held[index].is_some()
     }
 
+    /// Scanout buffer `index` could be handed over now: the pipeline isn't reading it
+    /// already, and the first stage has somewhere to put the result.
+    pub fn has_room(&self, index: usize) -> bool {
+        if self.holds(index) {
+            return false;
+        }
+        // An ISP input with no output buffer to go to would sit in the queue,
+        // keeping the scanout buffer from the compositor.
+        let in_isp = self.held.iter().filter(|h| h.is_some()).count();
+        self.isp.as_ref().is_none_or(|s| s.queued > in_isp)
+    }
+
     /// Hand over scanout buffer `index`, holding frame `seq`. Returns false, and
     /// drops the frame, if the next stage has no room (the encoder is behind).
     pub fn submit(&mut self, index: usize, seq: u64) -> Result<bool, String> {
-        if self.holds(index) {
+        if !self.has_room(index) {
             return Ok(false);
         }
-        let in_isp = self.held.iter().filter(|h| h.is_some()).count();
         let fd = self.sources[index].as_raw_fd();
         match &self.isp {
             Some(s) => {
-                // An ISP input with no output buffer to go to would sit in the queue,
-                // keeping the scanout buffer from the compositor.
-                if s.queued <= in_isp {
-                    return Ok(false);
-                }
-                s.dev.queue_dmabuf(OUTPUT, index as u32, fd, self.source_bytes, self.source_length, seq)?;
+                s.dev.queue_dmabuf(OUTPUT, index as u32, fd, self.source_bytes, self.source_length, seq)?
             }
             None => {
                 self.enc.queue_dmabuf(OUTPUT, index as u32, fd, self.source_bytes, self.source_length, seq)?
@@ -333,6 +339,25 @@ impl Pipeline {
             self.enc.queue_mmap(CAPTURE, d.index, 0, 0)?;
         }
         Ok(out)
+    }
+
+    /// The devices to `poll()` for finished buffers, each only while it has work:
+    /// a memory-to-memory device with nothing queued on either side reports an error
+    /// at once, which would spin a poll loop. The encoder always has packet buffers
+    /// queued, so it's safe whenever frames are in flight; the ISP only while it
+    /// reads a scanout buffer. Readable or writable both mean "call [`Pipeline::pump`]".
+    pub fn poll_fds(&self) -> Vec<libc::pollfd> {
+        let entry = |fd| libc::pollfd { fd, events: libc::POLLIN | libc::POLLOUT, revents: 0 };
+        let mut fds = Vec::new();
+        if self.in_flight() {
+            fds.push(entry(self.enc.raw_fd()));
+        }
+        if let Some(s) = &self.isp
+            && self.held.iter().any(Option::is_some)
+        {
+            fds.push(entry(s.dev.raw_fd()));
+        }
+        fds
     }
 
     /// Scanout buffer `index`'s dma-buf.
