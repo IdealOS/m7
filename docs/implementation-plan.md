@@ -489,13 +489,20 @@ Share the screen, or one window, with another computer, using the Pi 4's hardwar
 
   A viewer's first keyframe arrives 60–100 ms after it connects. On the real desktop sitting still it gets 1 frame a second (the clock), at 0.03 Mbit/s. Both streams decode with no errors and are labelled with the right colour range. With every frame redrawn whole, 15 fps at 3440x1440 costs 1.3 ms a frame, where Spike I, drawing only damage, measured nothing; at 1080p the desktop holds 60 fps.
 - [ ] Draw the pointer: send the cursor position and image to the viewer beside the video, or composite it into the ISP's output.
-- [ ] Start and stop it over the bus (`share.start {target: screen | window, viewer}`), with a permission prompt from permd and a "sharing" indicator in the top bar that can't be hidden.
+- [x] A toggle to turn sharing on and off, instead of editing `/data/session.conf` and restarting the session. Off whenever the compositor starts; on and off with `share_start` and `share_stop` on the compositor (for tools, system services and apps granted `share`), followed with `share_watch`. Settings has a "Share screen" switch in Display, showing who watches. While it's on, the top bar shows "● Sharing" (", watched" or ", asking"), which no app can cover, and a click on it stops sharing. `--share PORT` became `--share-port PORT` (5901 by default), which only says where viewers connect. The KMS backend starts the pipeline when sharing is turned on and drops it when turned off (`sync_share` in `run.rs`); the hosted backend reports sharing unavailable. The state lives in `compositor/src/sharing.rs`.
+- [ ] Levels of security. Before the toggle anyone on the network who connected saw the screen, unauthenticated and unencrypted, and a new connection replaced the viewer. From least to most:
+  - [x] **Ask each time:** a viewer who connects gets no frames until someone at the Pi allows it, in the compositor's trusted prompt ("Let another computer watch your screen?", with the viewer's address; "Don't allow" has the focus). A viewer waiting doesn't disturb the one watching; it replaces it only once allowed. An address turned down can't ask again for a minute, so a device on the network can't keep the prompt up. Checked on the Pi 4: the viewer got 0 bytes while asked about, then a stream starting at a keyframe once allowed. Left: the prompt has no timeout, so a viewer can wait until someone answers.
+  - [ ] **Pairing code:** the Pi shows a short code, and a viewer must send it before it gets frames.
+  - [ ] **Known viewers only:** devices paired once and remembered (their keys in secretsd), each of which can be revoked.
+  - [ ] **Encrypted:** the stream over TLS, or WebRTC's DTLS-SRTP, which anything beyond the LAN needs.
+
+  Whatever the level: listen only on the LAN, view only unless remote control is granted separately, stop after a time limit or when no one has watched for a while, and log who watched and when.
 - [ ] Share one window: crop the scanout buffer to the window's rectangle (ISP crop, `VIDIOC_S_SELECTION`), following it as it moves.
 - [ ] A viewer: a page that decodes with WebCodecs over a WebSocket, served by the Pi, so any browser can watch with no install. Then WebRTC, for NAT traversal and encryption, if sharing beyond the LAN is wanted.
 - [ ] Remote control (optional): input from the viewer, as a second seat with its own permission.
 - [ ] QEMU and the Mac have no hardware encoder: there, fall back to openh264 on the CPU at a low frame rate, or leave sharing off.
 
-**Done when:** a Mac on the same network watches the Pi's 3440x1440 desktop in a browser at 30 fps with under 100 ms of latency, and the Pi's drag frame rate is unchanged while it does.
+**Done when:** a Mac on the same network watches the Pi's 3440x1440 desktop in a browser at 30 fps with under 100 ms of latency, and the Pi's drag frame rate is unchanged while it does; sharing is off until someone turns it on, and only a viewer the chosen security level lets in can watch.
 
 ### Pi 3: OpenGL ES 2.0 renderer
 

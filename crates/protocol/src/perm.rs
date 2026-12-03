@@ -68,6 +68,10 @@ pub mod capability {
     /// Seeing what's in every app's windows, and changing how it looks while it
     /// runs, with the compositor's `inspect_*` methods: the Inspector.
     pub const INSPECT: &str = "inspect";
+    /// Turning screen sharing on and off, and seeing who watches, with the
+    /// compositor's `share_*` methods: Settings. Each viewer still needs the user's
+    /// say-so.
+    pub const SHARE: &str = "share";
     /// `service:NAME`: sending requests to the system service `NAME`. Apps may
     /// always use `db`, `compositor`, `perm` and `secrets`, which check requests
     /// themselves.
@@ -148,6 +152,7 @@ impl Rule {
                     capability::PERMISSIONS,
                     capability::STORAGE,
                     capability::INSPECT,
+                    capability::SHARE,
                 ];
                 let service = c
                     .capability
@@ -169,6 +174,7 @@ impl Rule {
                 capability::PERMISSIONS => "change what other apps may do".into(),
                 capability::STORAGE => "see how much is stored, and make backups".into(),
                 capability::INSPECT => "see and change what's in every app's windows".into(),
+                capability::SHARE => "share your screen with other computers".into(),
                 other => match other.strip_prefix(capability::SERVICE_PREFIX) {
                     // A shell is outside every sandbox: say what that means.
                     Some("pty") => "run commands with full access to this device".into(),

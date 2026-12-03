@@ -1578,6 +1578,31 @@ export type SessionEvent =
    */
   | { event: "exited"; code: number };
 
+/** Whether screen sharing is on (see the compositor's `share_*` methods). */
+export type ShareState =
+  | "off" | "on"
+  /** This device can't share its screen (no video hardware to code it with). */
+  | "unavailable";
+
+/** Result of `share_start` and `share_stop`, and each part of `share_watch`. */
+export type ShareStatus = {
+  state: ShareState;
+  /** The TCP port viewers connect to. */
+  port: number;
+  /** Why sharing stopped or couldn't start, if it did. */
+  error?: string | null;
+  /** Who is watching, or waiting to. */
+  viewer?: ShareViewer | null;
+};
+
+/** Someone connected to screen sharing. */
+export type ShareViewer = {
+  /** Where it connected from, e.g. `192.168.1.30:51234`. */
+  address: string;
+  /** The user let it watch. Until then it waits, and gets nothing. */
+  allowed: boolean;
+};
+
 /**
  * Params of `shares`: list the shares computer `host` offers `user`. With a
  * `password`, importd signs in with it and, if that works, keeps it (as

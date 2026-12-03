@@ -1,5 +1,11 @@
 //! Screen sharing: the frames on screen, coded to H.264 by the Pi 4's video
-//! hardware and sent to one viewer over TCP (`--share PORT`).
+//! hardware and sent to one viewer over TCP (on `--share-port`, 5901 unless set).
+//!
+//! It runs only while the user has it on: the frame loop starts a [`Share`] when
+//! the desktop's sharing state wants one (`crate::sharing`) and drops it when not.
+//! A viewer that connects gets nothing until the user allows it in the trusted
+//! prompt: [`Share::take_events`] reports it, and [`Share::admit`] or
+//! [`Share::reject`] carries out the answer.
 //!
 //! It needs direct scanout. Each scanout buffer is exported a second time as a dma-buf
 //! for the video hardware ([`pipeline`]), so after a flip the frame just drawn goes
@@ -22,12 +28,11 @@
 //!   last frame drawn.
 //!
 //! Nothing is encoded while no one watches. A viewer starts at a keyframe, which is
-//! forced on joining, along with the frame on screen.
+//! forced once it's allowed in, along with the frame on screen.
 //!
-//! The stream is raw H.264 Annex B on a plain socket, open to anyone on the network
-//! who connects, which is why it is off unless asked for. Starting it over the bus
-//! with a permission prompt, the pointer, and a browser viewer come later (see
-//! docs/implementation-plan.md).
+//! The stream is raw H.264 Annex B on a plain socket, unencrypted: anyone on the
+//! network can see it once the user lets them watch. Encryption, the pointer, and
+//! a browser viewer come later (see docs/implementation-plan.md).
 
 pub mod pace;
 pub mod pipeline;
@@ -38,10 +43,10 @@ pub mod vui;
 use std::time::{Duration, Instant};
 
 use super::display::Display;
-use crate::backend::Sharing;
+use crate::backend::ShareOptions;
 use pace::Pacer;
 use pipeline::{Config, Packet, Pipeline};
-use sink::Sink;
+use sink::{Sink, SinkEvent};
 
 /// The stream's bitrate ceiling. 8 Mbit/s keeps text sharp at 1080p.
 const BITRATE: u32 = 8_000_000;
@@ -105,7 +110,7 @@ pub struct Share {
 impl Share {
     /// Set up the video hardware for `display`'s scanout buffers and listen for a
     /// viewer. Call after the buffers are final (after [`Display::scale_from`]).
-    pub fn start(display: &Display, opts: &Sharing) -> Result<Share, String> {
+    pub fn start(display: &Display, opts: &ShareOptions) -> Result<Share, String> {
         let (w, h) = display.size();
         let exported = display.export_buffers()?;
         let pitch = exported.first().ok_or("no scanout buffers")?.1;
@@ -163,17 +168,32 @@ impl Share {
         fds
     }
 
+    /// Viewers connecting (to ask the user about) and leaving, since the last call.
+    pub fn take_events(&mut self) -> Vec<SinkEvent> {
+        self.sink.take_events()
+    }
+
+    /// The user let viewer `id` watch: it replaces any viewer watching, starting at
+    /// a keyframe of what's on screen now.
+    pub fn admit(&mut self, id: u64, now: Instant) -> Result<(), String> {
+        if !self.sink.admit(id) {
+            return Ok(()); // it left while the user was deciding
+        }
+        self.end_watch(now);
+        self.watch = Some(Watch::new(now));
+        self.pending = true;
+        self.pipe.force_keyframe()
+    }
+
+    /// The user turned viewer `id` away (or it may not ask yet): close it.
+    pub fn reject(&mut self, id: u64) {
+        self.sink.reject(id);
+    }
+
     /// Take viewers in, collect coded frames and send them, and hand over the last
     /// frame drawn (scanout buffer `front`) if one is due.
     pub fn service(&mut self, front: Option<usize>, now: Instant) -> Result<(), String> {
-        if self.sink.accept() {
-            // A new viewer replaces any old one.
-            self.end_watch(now);
-            self.watch = Some(Watch::new(now));
-            // It starts at a keyframe, of what's on screen now.
-            self.pipe.force_keyframe()?;
-            self.pending = true;
-        }
+        self.sink.accept();
         self.sink.read();
         let packets = self.pipe.pump(Duration::ZERO)?;
         self.send(packets)?;

@@ -122,6 +122,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::mail::BackfillParams>();
     g.subschema_for::<protocol::session::InfoResult>();
     g.subschema_for::<protocol::scene::ScreenInfo>();
+    g.subschema_for::<protocol::scene::ShareStatus>();
     g.subschema_for::<protocol::scene::ScreenshotParams>();
     g.subschema_for::<protocol::scene::ScreenshotResult>();
     g.subschema_for::<protocol::scene::InspectWindowsResult>();

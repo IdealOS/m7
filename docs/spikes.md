@@ -743,8 +743,12 @@ share-probe --frames 600 --mode 1920x1080  # a screen the encoder reads itself
 share-probe --frames 600 --mode 1920x1080 --isp   # the same through the ISP
 share-probe --frames 60 --out s.h264 --dump s.bgrx   # check colours: s.bgrx is the last frame in s.h264
 share-probe --frames 100000 --serve 5901   # then, on the Mac:
-ffplay -fflags nobuffer -flags low_delay -framedrop -f h264 tcp://PI:5901
+ffplay -probesize 32 -analyzeduration 0 -flags low_delay -framedrop -f h264 tcp://PI:5901
 ```
+
+(Not `-fflags nobuffer`, as first written here: it throws away the keyframe ffplay
+read while probing, and a still screen sends the next one many seconds later, so
+nothing shows. mpv needs `--vd-lavc-threads=1` as well, or it holds frames back.)
 
 ### Results on a Pi 4 at 3440x1440
 
