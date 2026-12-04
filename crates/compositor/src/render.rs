@@ -946,20 +946,48 @@ impl Renderer {
         // What each quad shows of itself: walking from the frontmost quad back, the
         // pieces of it that no opaque quad drawn after it covers (see
         // crate::occlusion). Layers left undrawn have none.
+        //
+        // In a partial frame only the damage is drawn, so each piece is cut to it,
+        // and a quad wholly outside it is neither drawn nor an occluder: what it
+        // would hide is outside the damage too.
         let screen = Px { l: 0.0, t: 0.0, r: w as f32, b: h as f32 };
+        let areas: Vec<Px> = match &scissors {
+            Some(s) => {
+                s.iter().map(|&[x, y, sw, sh]| Px::xywh([x as f32, y as f32, sw as f32, sh as f32])).collect()
+            }
+            None => vec![screen],
+        };
+        let hull = hull(&areas);
         let mut cover = Cover::default();
         let mut shown: Vec<Vec<Vec<Px>>> = vec![Vec::new(); list.layers.len()];
+        // Likewise whether each text and image shows: a layer's are drawn over its
+        // quads, so only the layers in front can hide them.
+        let mut texts_shown: Vec<Vec<bool>> = vec![Vec::new(); list.layers.len()];
+        let mut images_shown: Vec<Vec<bool>> = vec![Vec::new(); list.layers.len()];
         for (i, layer) in list.layers.iter().enumerate().rev() {
             if !used[i] {
                 continue;
             }
+            let shows =
+                |r: Px| overlaps(&r, &areas) && !cut(cover.visible(r.intersect(&hull)), &areas).is_empty();
+            texts_shown[i] =
+                layer.texts.iter().map(|t| shows(Px::xywh(phys(text_bounds(t), scale)))).collect();
+            images_shown[i] = layer
+                .images
+                .iter()
+                .map(|m| shows(Px::xywh(phys(m.rect, scale)).intersect(&Px::xywh(phys(m.clip, scale)))))
+                .collect();
             let skip = usize::from(i == 0 && background);
             let quads = &layer.quads[skip..];
             let mut pieces = vec![Vec::new(); quads.len()];
             for (k, q) in quads.iter().enumerate().rev() {
-                pieces[k] = cover.visible(occlusion::extent(q, scale, &screen));
+                let extent = occlusion::extent(q, scale, &hull);
+                if !overlaps(&extent, &areas) {
+                    continue;
+                }
+                pieces[k] = cut(cover.visible(extent), &areas);
                 if self.occlude {
-                    cover.add(q, scale, &screen);
+                    cover.add(q, scale, &hull);
                 }
             }
             shown[i] = pieces;
@@ -998,9 +1026,16 @@ impl Renderer {
         // Images likewise: one instance each, drawn after each layer's quads.
         let mut image_instances = Vec::new();
         let mut image_ranges: Vec<Vec<(u32, String)>> = Vec::with_capacity(list.layers.len());
-        for layer in &list.layers {
+        for (i, layer) in list.layers.iter().enumerate() {
             let mut drawn = Vec::new();
-            for item in &layer.images {
+            for (j, item) in layer.images.iter().enumerate() {
+                // Hidden, or outside the damage: kept for the next frame that draws it.
+                if !images_shown[i].get(j).copied().unwrap_or(false) {
+                    if let Some(gpu) = self.images.get_mut(&item.blob) {
+                        gpu.used = true;
+                    }
+                    continue;
+                }
                 if self.upload(device, queue, item) {
                     let flip = if self.images[&item.blob].flip { 1.0 } else { 0.0 };
                     drawn.push((image_instances.len() as u32, item.blob.clone()));
@@ -1043,18 +1078,28 @@ impl Renderer {
                 }
                 continue;
             }
-            for t in &layer.texts {
-                self.shape(t);
+            // Only text that shows in the damage, and isn't hidden, is shaped and
+            // prepared; the rest
+            // keeps what it shaped for the next frame that draws it.
+            let mut drawn: Vec<&TextItem> = Vec::with_capacity(layer.texts.len());
+            for (j, t) in layer.texts.iter().enumerate() {
+                if texts_shown[i].get(j).copied().unwrap_or(false) {
+                    self.shape(t);
+                    drawn.push(t);
+                } else if let Some(c) = self.texts.get_mut(&(t.node, t.slot)) {
+                    c.used = true;
+                }
             }
-            text_count += layer.texts.len();
-            let areas = layer.texts.iter().flat_map(|t| {
+            text_count += drawn.len();
+            let text_areas = drawn.into_iter().flat_map(|t| {
                 let clip = phys(text_bounds(t), scale);
                 let cached = &self.texts[&(t.node, t.slot)];
+                // Cut to the damage too, so glyphon lays out only the lines in it.
                 let bounds = TextBounds {
-                    left: clip[0].floor() as i32,
-                    top: clip[1].floor() as i32,
-                    right: (clip[0] + clip[2]).ceil() as i32,
-                    bottom: (clip[1] + clip[3]).ceil() as i32,
+                    left: (clip[0].floor() as i32).max(hull.l as i32),
+                    top: (clip[1].floor() as i32).max(hull.t as i32),
+                    right: ((clip[0] + clip[2]).ceil() as i32).min(hull.r as i32),
+                    bottom: ((clip[1] + clip[3]).ceil() as i32).min(hull.b as i32),
                 };
                 let color = Color::rgba(t.color.0[0], t.color.0[1], t.color.0[2], t.color.0[3]);
                 let text = TextArea {
@@ -1083,7 +1128,7 @@ impl Renderer {
                 &mut self.font_system,
                 &mut self.atlas,
                 &self.viewport,
-                areas,
+                text_areas,
                 &mut self.swash_cache,
             ) {
                 log::error!("text prepare failed: {e}");
@@ -1364,6 +1409,28 @@ pub(crate) fn layer_bounds(l: &crate::scene::Layer) -> Option<Rect> {
 pub struct Alias<'a> {
     pub rect: PxRect,
     pub view: &'a wgpu::TextureView,
+}
+
+/// Whether `r` overlaps any of `areas`.
+fn overlaps(r: &Px, areas: &[Px]) -> bool {
+    !r.is_empty() && areas.iter().any(|a| !r.intersect(a).is_empty())
+}
+
+/// `pieces` cut to `areas`: each piece's part in each area it overlaps.
+fn cut(pieces: Vec<Px>, areas: &[Px]) -> Vec<Px> {
+    if let [one] = areas {
+        return pieces.iter().map(|p| p.intersect(one)).filter(|p| !p.is_empty()).collect();
+    }
+    pieces.iter().flat_map(|p| areas.iter().map(|a| p.intersect(a))).filter(|p| !p.is_empty()).collect()
+}
+
+/// The smallest rectangle holding all of `areas` (empty for none).
+fn hull(areas: &[Px]) -> Px {
+    areas
+        .iter()
+        .copied()
+        .reduce(|a, b| Px { l: a.l.min(b.l), t: a.t.min(b.t), r: a.r.max(b.r), b: a.b.max(b.b) })
+        .unwrap_or(Px { l: 0.0, t: 0.0, r: 0.0, b: 0.0 })
 }
 
 /// An alias's origin on the frame and the frame's size, physical pixels.
@@ -1882,6 +1949,157 @@ mod text_tests {
         assert!(inked > 1000, "text is drawn: {inked} pixels");
         let differ =
             scrolled.pixels.chunks(4).zip(from_there.pixels.chunks(4)).filter(|(a, b)| a != b).count();
+        assert_eq!(differ, 0, "{differ} pixels differ");
+    }
+}
+
+#[cfg(test)]
+mod culling_tests {
+    use super::*;
+    use crate::headless::Offscreen;
+    use crate::scene::Layer;
+
+    fn quad(rect: Rect, color: Rgba) -> QuadItem {
+        QuadItem {
+            rect,
+            color,
+            border_color: color,
+            border_width: 0.0,
+            radius: 0.0,
+            clip: Rect::INFINITE,
+            gradient: None,
+        }
+    }
+
+    fn text(node: NodeId, rect: Rect, s: String) -> TextItem {
+        TextItem {
+            node,
+            slot: 0,
+            text: s,
+            font: crate::style::Font::default(),
+            color: Rgba([20, 20, 20, 255]),
+            align: crate::scene::Align::Left,
+            icon: None,
+            truncate: false,
+            highlight: None,
+            rect,
+            clip: rect,
+        }
+    }
+
+    /// A grid of `n` small cards on one layer, each a quad with a label: a busy
+    /// window, as damage culling sees it.
+    fn cards(n: usize) -> DrawList {
+        let mut quads = vec![quad(Rect { x: 0.0, y: 0.0, w: 400.0, h: 300.0 }, Rgba([230, 235, 240, 255]))];
+        let mut texts = Vec::new();
+        for i in 0..n {
+            let r =
+                Rect { x: 10.0 + (i % 8) as f32 * 48.0, y: 10.0 + (i / 8) as f32 * 36.0, w: 44.0, h: 32.0 };
+            quads.push(QuadItem { radius: 4.0, ..quad(r, Rgba([255, 255, 255, 255])) });
+            texts.push(text(
+                i as NodeId + 10,
+                Rect { x: r.x + 4.0, y: r.y + 8.0, w: 36.0, h: 16.0 },
+                format!("C{i}"),
+            ));
+        }
+        DrawList { layers: vec![Layer { key: (1, 0), quads, texts, ..Layer::default() }] }
+    }
+
+    fn frame(t: &mut Offscreen, list: &DrawList, damage: Option<&[Rect]>) -> (Vec<u8>, FrameStats) {
+        let mut pixels = Vec::new();
+        let stats = t.render(list, 1.0, Rgba::BLACK, damage, |row| pixels.extend_from_slice(row)).unwrap();
+        (pixels, stats)
+    }
+
+    /// A small damage over a busy layer draws only what overlaps it, and the
+    /// same pixels as a whole frame.
+    #[test]
+    fn a_small_damage_draws_only_what_it_overlaps() {
+        let Ok(mut t) = Offscreen::new(400, 300, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let list = cards(64);
+        let (_, whole) = frame(&mut t, &list, None);
+        assert_eq!((whole.quads, whole.texts), (64, 64));
+        // Over one card, partly over its neighbour to the right.
+        let damage = [Rect { x: 60.0, y: 50.0, w: 20.0, h: 10.0 }];
+        let (got, stats) = frame(&mut t, &list, Some(&damage));
+        assert!(stats.quads <= 3 && stats.texts <= 2, "{stats:?}");
+        let mut fresh = Offscreen::new(400, 300, wgpu::TextureFormat::Rgba8UnormSrgb).unwrap();
+        let (want, _) = frame(&mut fresh, &list, None);
+        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
+        assert_eq!(differ, 0, "{differ} pixels differ");
+    }
+
+    /// Text under an opaque window in front isn't prepared; text only partly under
+    /// it is, and the frame is the same either way.
+    #[test]
+    fn text_hidden_by_a_window_in_front_is_not_drawn() {
+        let Ok(mut t) = Offscreen::new(300, 200, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let back = |node: NodeId, x: f32| text(node, Rect { x, y: 50.0, w: 80.0, h: 20.0 }, "Behind".into());
+        let list = DrawList {
+            layers: vec![
+                Layer {
+                    key: (1, 0),
+                    quads: vec![quad(
+                        Rect { x: 0.0, y: 0.0, w: 300.0, h: 200.0 },
+                        Rgba([240, 240, 240, 255]),
+                    )],
+                    // Wholly under the window in front, and half out from under it.
+                    texts: vec![back(1, 40.0), back(2, 170.0)],
+                    ..Layer::default()
+                },
+                Layer {
+                    key: (2, 0),
+                    quads: vec![quad(
+                        Rect { x: 20.0, y: 30.0, w: 170.0, h: 100.0 },
+                        Rgba([200, 210, 230, 255]),
+                    )],
+                    ..Layer::default()
+                },
+            ],
+        };
+        let (want, whole) = frame(&mut t, &list, None);
+        assert_eq!(whole.texts, 1, "only the text half out from under the window");
+        let damage = [Rect { x: 30.0, y: 40.0, w: 200.0, h: 40.0 }];
+        let (got, partial) = frame(&mut t, &list, Some(&damage));
+        assert_eq!(partial.texts, 1);
+        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
+        assert_eq!(differ, 0, "{differ} pixels differ");
+        let inked = want.chunks(4).filter(|p| p[0] < 128).count();
+        assert!(inked > 20, "the uncovered text shows: {inked}");
+    }
+
+    /// A long wrapped text, part of it damaged: the damage, laid out on its own,
+    /// draws what the whole frame has there.
+    #[test]
+    fn damage_across_a_long_text_draws_what_a_whole_frame_has() {
+        let Ok(mut t) = Offscreen::new(320, 240, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let words: Vec<String> = (0..300).map(|i| format!("word{i}")).collect();
+        let body = Rect { x: 8.0, y: 8.0, w: 300.0, h: 224.0 };
+        let list = |s: &str| DrawList {
+            layers: vec![Layer {
+                key: (1, 0),
+                quads: vec![quad(Rect { x: 0.0, y: 0.0, w: 320.0, h: 240.0 }, Rgba([250, 250, 250, 255]))],
+                texts: vec![text(1, body, s.into())],
+                ..Layer::default()
+            }],
+        };
+        let all = words.join(" ");
+        frame(&mut t, &list(&all), None);
+        // Two bands through the middle of the paragraph, one cutting lines in half.
+        let damage =
+            [Rect { x: 40.0, y: 70.0, w: 200.0, h: 25.0 }, Rect { x: 0.0, y: 151.5, w: 320.0, h: 9.0 }];
+        let (got, _) = frame(&mut t, &list(&all), Some(&damage));
+        let mut fresh = Offscreen::new(320, 240, wgpu::TextureFormat::Rgba8UnormSrgb).unwrap();
+        let (want, _) = frame(&mut fresh, &list(&all), None);
+        let inked = want.chunks(4).filter(|p| p[0] < 128).count();
+        assert!(inked > 1000, "the text is drawn: {inked}");
+        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
         assert_eq!(differ, 0, "{differ} pixels differ");
     }
 }

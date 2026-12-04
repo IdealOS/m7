@@ -212,3 +212,29 @@ for the once-a-second clock and readout repaint: 5.8–8.3 ms a frame with alias
 17.8–19.4 ms with `--damage-alias off`. A dump of the scanout buffer after aliased
 frames matched `tools/pi-shot` everywhere but the readout's own text, to within
 ±1 per channel (the screenshot renders RGBA offscreen, the display BGRA).
+
+## After: culling to the damage
+
+Step 2, on branch `damage-culling` (2026-12-04). A partial frame used to cull whole
+layers: a layer touching the damage prepared all its quads, images and texts. Now
+`Renderer::draw_to` culls each item against the frame's damage rectangles (each
+alias's, through aliases). A quad outside them is neither drawn nor an occluder (what
+it would hide is outside them too). Quad pieces are cut to them. Texts and images
+are skipped when outside them or wholly under opaque quads of layers in front; a
+skipped text keeps its shaping cached. A drawn text's glyphon bounds are cut to the
+damage, so glyphon lays out only the lines in it. Full frames skip hidden text too.
+
+Scene section, 20 windows, through aliases (report
+`image/output/reports/draw-bench-192.168.86.51-20261204-023812.md`, against the
+alias-only run above):
+
+| Damage | Quads | Texts | Encode | GPU | Whole |
+|---|---|---|---|---|---|
+| 64x64 | 189 → 7 | 35 → 3 | 3.50 → 1.87 ms | 1.40 → 0.77 ms | 6.72 → 4.39 ms |
+| 256x256 | 409 → 108 | 77 → 15 | 5.71 → 3.76 ms | 2.69 → 1.81 ms | 9.99 → 7.46 ms |
+| 512x512 | 729 → 388 | 133 → 63 | 9.64 → 8.10 ms | 5.49 → 4.35 ms | 16.73 → 14.22 ms |
+| full frame | 771 | 142 → 106 | 10.11 → 9.59 ms | 22.96 → 22.36 ms | 34.67 → 33.36 ms |
+
+What's left of a small repaint: building the draw list (1.7 ms with 20 windows,
+not culled: the scene builds it whole) and encode's floor (0.65 ms with nothing
+drawn). Overlapping encode with the GPU (step 3) is next.
