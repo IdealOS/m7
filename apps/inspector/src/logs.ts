@@ -20,6 +20,14 @@ export function noLogsReason(w: InspectWindow | undefined): string {
   return "This window is a system service's; session keeps logs only for apps.";
 }
 
+/** Why a window has no data to show, or "" when it has (an app's). */
+export function noDataReason(w: InspectWindow | undefined): string {
+  if (!w) return "No other windows are open.";
+  if (appOf(w)) return "";
+  if (w.owner) return "This app was run by hand, so the database treats it as a tool, not as an app with documents of its own.";
+  return "This window is a system service's, which may read everything.";
+}
+
 /** `old`, then `incoming`, keeping the newest `MAX_RECORDS`. */
 export function append(old: LogRecord[], incoming: LogRecord[]): LogRecord[] {
   const all = incoming.length === 0 ? old : old.concat(incoming);

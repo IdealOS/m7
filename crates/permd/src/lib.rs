@@ -106,6 +106,11 @@ fn who(store: &Shared, from: Option<&Sender>) -> rusqlite::Result<Who> {
     })
 }
 
+/// Whether `app` holds `inspect_data`, which shows it other apps' grants.
+fn inspects_data(s: &store::Store, app: &str) -> bool {
+    s.of(app).is_ok_and(|t| t.grants.iter().any(|g| g.rule == Rule::capability(capability::INSPECT_DATA)))
+}
+
 /// Answer one request other than `request`; also says whether grants changed.
 fn handle(store: &Shared, who: &Who, method: &str, params: Value) -> (Result<Value, BusError>, bool) {
     let mut s = store.lock().unwrap();
@@ -118,6 +123,8 @@ fn handle(store: &Shared, who: &Who, method: &str, params: Value) -> (Result<Val
         (method::GRANTS, _) => {
             let answer = parse::<GrantsParams>(params).and_then(|p| {
                 let table = match (who, p.app) {
+                    // The Inspector shows the grants of the app it looks at.
+                    (Who::App(app), Some(other)) if other != *app && inspects_data(&s, app) => s.of(&other),
                     (Who::App(app), _) => s.of(app),
                     (_, Some(app)) => s.of(&app),
                     (_, None) => s.all(),

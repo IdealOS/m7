@@ -37,7 +37,7 @@ pub const GRANTS_TOPIC: &str = "perm.grants";
 ///
 /// | method    | params            | result           | who |
 /// |-----------|-------------------|------------------|-----|
-/// | `grants`  | [`GrantsParams`]  | [`GrantsResult`] | anyone; an app sees only its own |
+/// | `grants`  | [`GrantsParams`]  | [`GrantsResult`] | anyone; an app sees only its own, unless it holds `inspect_data` |
 /// | `request` | [`RequestParams`] | [`RequestResult`] | apps: prompts the user |
 /// | `grant`   | [`GrantParams`]   | [`GrantsResult`] (the new grants) | managers |
 /// | `revoke`  | [`RevokeParams`]  | [`RevokeResult`] | managers |
@@ -72,6 +72,10 @@ pub mod capability {
     /// print whatever they like, tokens included, so it's kept apart from
     /// `inspect`.
     pub const INSPECT_LOGS: &str = "inspect_logs";
+    /// Reading the database as any app sees it (`view_as`), and seeing any
+    /// app's grants: the Inspector. It reads every document an app may, which
+    /// for an app that reads every type is every document.
+    pub const INSPECT_DATA: &str = "inspect_data";
     /// Turning screen sharing on and off, and seeing who watches, with the
     /// compositor's `share_*` methods: Settings. Each viewer still needs the user's
     /// say-so.
@@ -157,6 +161,7 @@ impl Rule {
                     capability::STORAGE,
                     capability::INSPECT,
                     capability::INSPECT_LOGS,
+                    capability::INSPECT_DATA,
                     capability::SHARE,
                 ];
                 let service = c
@@ -180,6 +185,7 @@ impl Rule {
                 capability::STORAGE => "see how much is stored, and make backups".into(),
                 capability::INSPECT => "see and change what's in every app's windows".into(),
                 capability::INSPECT_LOGS => "read what every app prints to its logs".into(),
+                capability::INSPECT_DATA => "read every app's documents, as each app sees them".into(),
                 capability::SHARE => "share your screen with other computers".into(),
                 other => match other.strip_prefix(capability::SERVICE_PREFIX) {
                     // A shell is outside every sandbox: say what that means.
@@ -239,7 +245,8 @@ pub struct Grant {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GrantsParams {
-    /// Only this app's grants. (An app always gets only its own.)
+    /// Only this app's grants. (An app gets only its own, unless it holds
+    /// `inspect_data`.)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
 }

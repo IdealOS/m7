@@ -277,3 +277,104 @@ async fn types_counts_only_what_an_app_may_read_and_stats_need_storage() {
     );
     assert!(denied(browser.request(SERVICE, "restore", json!({"name": "x"})).await), "never restore");
 }
+
+#[tokio::test]
+async fn view_as_reads_what_an_app_sees_and_nothing_more_for_inspect_data_holders() {
+    let s = Setup::start("view-as").await;
+    let tool = s.bus.system().await;
+    let notes = s.bus.app("org.example.notes").await;
+    let inspector = s.bus.app("org.example.inspector").await;
+    let nosy = s.bus.app("org.example.nosy").await;
+    let inspect = || ("org.example.inspector", Rule::capability(perm::capability::INSPECT_DATA));
+    let read_family = Rule::Data(perm::DataRule {
+        doc_type: "Photo".into(),
+        access: vec![Access::Read],
+        filter: json!({"album": "Family"}).as_object().unwrap().clone(),
+    });
+    s.grant(&[
+        ("org.example.notes", Rule::data("Note", &[Access::Create])),
+        ("org.example.notes", read_family.clone()),
+        inspect(),
+    ])
+    .await;
+    let own = create(&notes, "Note", json!({"title": "mine"})).await.unwrap();
+    let family = create(&tool, "Photo", json!({"album": "Family"})).await.unwrap();
+    let work = create(&tool, "Photo", json!({"album": "Work"})).await.unwrap();
+    let as_notes = |mut p: Value| {
+        p["view_as"] = json!("org.example.notes");
+        p
+    };
+
+    // Exactly what notes sees: what it made, and what its grant covers.
+    assert_eq!(query(&inspector, as_notes(json!({"type": "Note"}))).await, std::slice::from_ref(&own.id));
+    assert_eq!(query(&inspector, as_notes(json!({"type": "Photo"}))).await, std::slice::from_ref(&family.id));
+    let types = call(&inspector, "types", as_notes(json!({}))).await.unwrap();
+    assert_eq!(types["types"], json!({"Note": 1, "Photo": 1}));
+    assert!(call(&inspector, "get", as_notes(json!({"id": family.id}))).await.is_ok());
+    assert!(denied(call(&inspector, "get", as_notes(json!({"id": work.id}))).await), "outside notes' grant");
+    assert!(call(&inspector, "history", as_notes(json!({"id": own.id}))).await.is_ok());
+    // Created by it, with the filter dbd already has.
+    let made =
+        query(&inspector, as_notes(json!({"type": "Note", "where": {"$createdBy": "org.example.notes"}})));
+    assert_eq!(made.await, std::slice::from_ref(&own.id));
+    // Its own view is unchanged: the inspector can't read notes' document itself.
+    assert!(denied(call(&inspector, "get", json!({"id": own.id})).await));
+
+    // Only reading: nothing changes, and nothing is done as notes.
+    for (method, params) in [
+        ("update", json!({"id": own.id, "patch": {"x": 1}})),
+        ("delete", json!({"id": own.id})),
+        ("create", json!({"type": "Note", "data": {}})),
+        ("changes", json!({})),
+        ("get_blob", json!({"hash": "0".repeat(64)})),
+    ] {
+        let e = call(&inspector, method, as_notes(params)).await.unwrap_err();
+        assert_eq!(e.code(), "bad_request", "{method}: {e}");
+    }
+    let history = call(&tool, "history", json!({"id": own.id})).await.unwrap();
+    assert_eq!(history["versions"].as_array().unwrap().len(), 1, "unchanged");
+
+    // Without inspect_data, no; and view_as doesn't mix with `as` or take a non-id.
+    assert!(denied(call(&nosy, "query", as_notes(json!({"type": "Note"}))).await));
+    let both = json!({"type": "Note", "as": "org.example.notes", "view_as": "org.example.notes"});
+    assert_eq!(call(&tool, "query", both).await.unwrap_err().code(), "bad_request");
+    let bad = json!({"type": "Note", "view_as": "nope"});
+    assert_eq!(call(&tool, "query", bad).await.unwrap_err().code(), "bad_request");
+    // A tool may look as any app.
+    assert_eq!(query(&tool, as_notes(json!({"type": "Note"}))).await, std::slice::from_ref(&own.id));
+}
+
+#[tokio::test]
+async fn a_view_as_live_query_follows_the_app_and_ends_without_inspect_data() {
+    let s = Setup::start("view-as-watch").await;
+    let tool = s.bus.system().await;
+    let inspector = s.bus.app("org.example.inspector").await;
+    let inspect = ("org.example.inspector", Rule::capability(perm::capability::INSPECT_DATA));
+    let read_notes = ("org.example.notes", Rule::data("Note", &[Access::Read]));
+    s.grant(&[inspect.clone(), read_notes.clone()]).await;
+    let note = create(&tool, "Note", json!({"title": "a"})).await.unwrap();
+
+    let q = json!({"type": "Note", "view_as": "org.example.notes"});
+    let mut live = inspector.request_stream(SERVICE, "watch", q).await.unwrap();
+    let first: WatchEvent = serde_json::from_value(live.next().await.unwrap().unwrap()).unwrap();
+    assert!(matches!(&first, WatchEvent::Initial { docs, .. } if docs.len() == 1), "{first:?}");
+
+    // notes loses its grant: the view follows it.
+    s.grant(std::slice::from_ref(&inspect)).await;
+    let part = tokio::time::timeout(Duration::from_secs(2), live.next()).await.unwrap().unwrap().unwrap();
+    let diff: WatchEvent = serde_json::from_value(part).unwrap();
+    assert!(
+        matches!(&diff, WatchEvent::Diff { removed, .. } if removed == std::slice::from_ref(&note.id)),
+        "{diff:?}"
+    );
+
+    // The inspector loses inspect_data: the live query ends.
+    s.grant(&[read_notes]).await;
+    let end = tokio::time::timeout(Duration::from_secs(2), live.next()).await.unwrap();
+    assert!(matches!(&end, Some(Err(e)) if e.code() == PERMISSION_DENIED), "{end:?}");
+
+    // And a new one is refused.
+    let q = json!({"type": "Note", "view_as": "org.example.notes"});
+    let mut again = inspector.request_stream(SERVICE, "watch", q).await.unwrap();
+    assert!(matches!(again.next().await, Some(Err(e)) if e.code() == PERMISSION_DENIED));
+}

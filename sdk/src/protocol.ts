@@ -673,7 +673,10 @@ export type GrantParams = { app: string; rules: Rule[] };
 
 /** Params of `grants`. */
 export type GrantsParams = {
-  /** Only this app's grants. (An app always gets only its own.) */
+  /**
+   * Only this app's grants. (An app gets only its own, unless it holds
+   * `inspect_data`.)
+   */
   app?: string | null;
 };
 

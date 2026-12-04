@@ -37,6 +37,13 @@
 //! reach. A system service acting for an app (the compositor, for a field bound
 //! in the app's window) adds `"as": "<app id>"` to the params, and is then
 //! treated, and recorded, as that app.
+//!
+//! `"view_as": "<app id>"` reads the database as that app sees it, without
+//! acting for it: only [`VIEW_AS_METHODS`] (and `watch`) take it, answered from
+//! the app's documents and grants alone, and nothing is recorded as the app.
+//! It's for the Inspector, which holds the `inspect_data` capability; system
+//! services and tools may use it too. A live query with it ends if the caller
+//! loses the capability.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -114,6 +121,19 @@ pub mod method {
     pub const PIN: &str = "pin";
     pub const COMPACT: &str = "compact";
 }
+
+/// The methods that take `view_as`, besides `watch`: reading, never changing.
+pub const VIEW_AS_METHODS: &[&str] = &[
+    method::TYPES,
+    method::QUERY,
+    method::GET,
+    method::SEARCH,
+    method::HISTORY,
+    method::AT,
+    method::DIFF,
+    method::LINKS,
+    method::SCHEMAS,
+];
 
 /// Error codes the `db` service sends, besides the broker's `bad_request`.
 pub mod code {
