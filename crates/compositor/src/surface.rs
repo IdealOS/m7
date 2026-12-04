@@ -318,9 +318,13 @@ mod tests {
 
     /// An unnamed file holding `bytes`, as a service's shared buffer would.
     fn buffer(bytes: &[u8]) -> OwnedFd {
+        // Numbered: tests run side by side, and the clock alone (microseconds on
+        // macOS) gave two of them the same name.
+        static NEXT: AtomicU64 = AtomicU64::new(0);
         let path = std::env::temp_dir().join(format!(
-            "surface-test-{}-{}",
+            "surface-test-{}-{}-{}",
             std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed),
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
         ));
         let mut f = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&path).unwrap();
