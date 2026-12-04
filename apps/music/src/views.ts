@@ -6,10 +6,12 @@ import {
   batch,
   button,
   each,
+  effect,
   hstack,
   icon,
   image,
   label,
+  listControl,
   MAX_QUEUE,
   memo,
   menu,
@@ -19,6 +21,7 @@ import {
   slider,
   table,
   toolbar,
+  untrack,
   virtualList,
   vstack,
   type Column,
@@ -112,26 +115,53 @@ function cover(album: () => Album | undefined, size: number, open?: () => void):
   );
 }
 
-/** Albums in a grid of `cols` columns, made as they scroll into view. */
-export function albumGrid(albums: () => Album[], cols: number, open: (a: Album) => void): UiNode {
+/**
+ * Albums in a grid of `cols` columns, made as they scroll into view. The list
+ * stays when the number of columns changes, as the window is resized: only its
+ * rows' tiles are made again, in the same commit, so no frame goes without
+ * them. (A new list has no rows until the compositor says which are in view.)
+ * It scrolls to keep the album that was first in view on top.
+ */
+export function albumGrid(albums: () => Album[], cols: () => number, open: (a: Album) => void): UiNode {
+  const control = listControl();
+  /** The first album in view, as the compositor last said. */
+  let first = 0;
+  let across = untrack(cols);
+  effect(() => {
+    const n = cols();
+    if (n === across) return;
+    across = n;
+    untrack(() => control.scrollTo(Math.floor(first / n)));
+  });
   return virtualList(
-    { count: () => Math.ceil(albums().length / cols), rowHeight: TILE + 64, grow: 1 },
+    {
+      count: () => Math.ceil(albums().length / cols()),
+      rowHeight: TILE + 64,
+      grow: 1,
+      control,
+      onVisibleRows: (row) => (first = row * untrack(cols)),
+    },
     (row) =>
-      hstack(
-        { gap: GAP, padding: [8, 16, 0, 16] },
-        ...Array.from({ length: cols }, (_, col) => {
-          const album = () => albums()[row * cols + col];
-          const go = () => {
-            const a = album();
-            if (a) open(a);
-          };
-          return vstack(
-            { w: TILE, gap: 2, hidden: () => album() === undefined },
-            cover(album, TILE, go),
-            button({ label: () => album()?.title ?? "", class: "flat", max_w: TILE, size: 13, onClick: go }),
-            label({ text: () => album()?.artist ?? "", color: "$muted", size: 12, w: TILE, align: "center" }),
-          );
-        }),
+      each(
+        () => [cols()],
+        String,
+        (n) =>
+          hstack(
+            { gap: GAP, padding: [8, 16, 0, 16] },
+            ...Array.from({ length: n() }, (_, col) => {
+              const album = () => albums()[row * n() + col];
+              const go = () => {
+                const a = album();
+                if (a) open(a);
+              };
+              return vstack(
+                { w: TILE, gap: 2, hidden: () => album() === undefined },
+                cover(album, TILE, go),
+                button({ label: () => album()?.title ?? "", class: "flat", max_w: TILE, size: 13, onClick: go }),
+                label({ text: () => album()?.artist ?? "", color: "$muted", size: 12, w: TILE, align: "center" }),
+              );
+            }),
+          ),
       ),
   );
 }

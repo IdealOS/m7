@@ -4,8 +4,12 @@ import { test } from "node:test";
 import type { InspectNode, InspectWindow } from "@idealos/sdk";
 import {
   bytes,
+  choiceOf,
   describe,
   editable,
+  editorFor,
+  NO_CHOICE,
+  stepped,
   find,
   formatValue,
   matchIcons,
@@ -159,4 +163,33 @@ test("a save's report: a sentence for the whole, a line for each change", () => 
     saveSummary({ app: "apps/notes", dry_run: false, items: [] }),
     "Nothing to save: no props in this window were changed.",
   );
+});
+
+test("each prop gets the editor that suits it", () => {
+  assert.deepEqual(editorFor("label", "hidden"), { kind: "check" });
+  assert.deepEqual(editorFor("label", "truncate"), { kind: "check" });
+  assert.deepEqual(editorFor("vstack", "gap"), { kind: "number", step: 1 });
+  assert.deepEqual(editorFor("label", "size"), { kind: "number", step: 1 });
+  assert.deepEqual(editorFor("vstack", "align"), { kind: "choice", options: [NO_CHOICE, "start", "center", "end", "stretch"] });
+  assert.deepEqual(editorFor("label", "align"), { kind: "choice", options: [NO_CHOICE, "left", "center", "right"] });
+  assert.deepEqual(editorFor("hstack", "justify"), { kind: "choice", options: [NO_CHOICE, "start", "center", "end", "between", "around"] });
+  assert.deepEqual(editorFor("label", "weight"), { kind: "choice", options: [NO_CHOICE, "normal", "bold"] });
+  // w and h may be "fill" or "50%", and padding a list: those stay fields.
+  for (const k of ["w", "h", "padding", "text", "color"]) assert.deepEqual(editorFor("vstack", k), { kind: "text" }, k);
+});
+
+test("steppers go by their step and stop at 0", () => {
+  assert.equal(stepped(8, 1), 9);
+  assert.equal(stepped(8, -1), 7);
+  assert.equal(stepped(0, -1), 0);
+  assert.equal(stepped(undefined, 1), 1, "unset counts from 0");
+  assert.equal(stepped("fill", 1), 1);
+  assert.equal(stepped(0.1, 0.2), 0.3, "no float dust");
+});
+
+test("a menu shows the prop's value, or the default for anything else", () => {
+  const options = [NO_CHOICE, "start", "center"];
+  assert.equal(choiceOf("center", options), "center");
+  assert.equal(choiceOf(undefined, options), NO_CHOICE);
+  assert.equal(choiceOf("sideways", options), NO_CHOICE);
 });

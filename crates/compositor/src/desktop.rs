@@ -106,6 +106,10 @@ pub enum Call {
     WindowShadows {
         on: bool,
     },
+    /// The `input.reverse_scroll` setting changed.
+    ReverseScroll {
+        on: bool,
+    },
     /// The `StyleSheet` documents now: each target (`system`, `app:<id>`) and its
     /// edits, newest per target.
     StyleSheets {
@@ -159,6 +163,8 @@ enum Ask {
     /// May the computer that connected to screen sharing from `address` watch?
     /// `id` is the backend's for the connection.
     Viewer { id: u64, address: String },
+    /// The Apps menu's Shut Down: shut the system down?
+    ShutDown,
 }
 
 impl Ask {
@@ -166,7 +172,7 @@ impl Ask {
     fn perm_id(&self) -> Option<u64> {
         match self {
             Ask::Perm { id, .. } => Some(*id),
-            Ask::Viewer { .. } => None,
+            Ask::Viewer { .. } | Ask::ShutDown => None,
         }
     }
 }
@@ -249,8 +255,9 @@ enum Pending {
     /// The document behind a bound text field again, after db refused one of
     /// its edits and the shown text stopped matching it.
     Resync(NodeId),
-    /// The installed apps, for the launcher menu.
-    Launcher,
+    /// The installed apps, for the launcher menu: under the Apps button, or at
+    /// this point (a secondary click on the desktop).
+    Launcher { at: Option<(f32, f32)> },
 }
 
 /// A bound text field following its document (see `Desktop::follows`).
@@ -408,6 +415,8 @@ enum MenuFor {
 /// The Apps menu's "Sleep" item's value. App ids are reverse domain names, so
 /// none can be this.
 const SLEEP_ITEM: &str = ":sleep";
+/// The Apps menu's "Shut Down" item's value.
+const SHUT_DOWN_ITEM: &str = ":shutdown";
 
 /// Whether `s` looks like a blob's name: 64 lowercase hex digits (SHA-256).
 fn is_blob_hash(s: &str) -> bool {
@@ -549,6 +558,8 @@ pub struct Desktop {
     sharing: Sharing,
     /// Whether the display sleeps (see [`crate::sleep`]); the backends follow it.
     sleep: Sleep,
+    /// The scroll wheel turned around (`input.reverse_scroll`).
+    reverse_scroll: bool,
     shown_prompt: Option<prompt::Shown>,
     allow_focused: bool,
     /// Terminal nodes' screens and sessions.
@@ -660,6 +671,7 @@ impl Desktop {
             prompts: Default::default(),
             sharing: Sharing::new(crate::sharing::DEFAULT_PORT),
             sleep: Sleep::default(),
+            reverse_scroll: false,
             shown_prompt: None,
             allow_focused: false,
             terms: HashMap::new(),
@@ -916,6 +928,12 @@ impl Desktop {
                         let now = num(&self.scene.node(id).expect("exists").props, "_scroll", 0.0);
                         self.scroll_by(id, row.max(0.0) as f32 * h - now);
                     }
+                    // A selection the app chose: scrolled just enough to show
+                    // its first row, as the keyboard moving to it would.
+                    if let Some(row) = self.prop(id, "_reveal_row").and_then(Value::as_u64) {
+                        self.set(id, json!({"_reveal_row": null}));
+                        self.scroll_to_row(id, row as usize);
+                    }
                     // Back within its rows, if it got shorter (a search narrowing
                     // a scrolled list): scroll_by clamps, then reports the rows.
                     self.scroll_by(id, 0.0);
@@ -1088,6 +1106,7 @@ impl Desktop {
         let effect = match input {
             Input::Key { key, mods } => self.key(key, mods),
             Input::Scroll { dx, dy } => {
+                let (dx, dy) = if self.reverse_scroll { (-dx, -dy) } else { (dx, dy) };
                 if !self.surface_wheel(dx, dy) {
                     self.wheel(dx, dy);
                 }
@@ -1136,12 +1155,7 @@ impl Desktop {
         if let Some(action) = shell::press(&self.scene, x, y) {
             match action {
                 shell::Action::Launcher => {
-                    self.request(
-                        Some(Pending::Launcher),
-                        "db",
-                        "query",
-                        json!({"type": "App", "limit": 100}),
-                    );
+                    self.list_apps(None);
                 }
                 shell::Action::Workspace(n) => self.switch_workspace(n),
                 shell::Action::StopSharing => self.stop_sharing(None),
@@ -3103,7 +3117,13 @@ impl Desktop {
     fn secondary_press(&mut self) -> Effect {
         let (x, y) = self.seat.cursor();
         self.close_menu();
-        let Some(window) = self.wm.window_at(&self.scene, x, y) else { return Effect::default() };
+        let Some(window) = self.wm.window_at(&self.scene, x, y) else {
+            // On the desktop (below the top bar): the Apps menu, at the pointer.
+            if y >= shell::BAR_HEIGHT {
+                self.list_apps(Some((x, y)));
+            }
+            return Effect::default();
+        };
         self.scene.raise(window);
         self.restack();
         let root = self.dialog_in(window).unwrap_or(window);
@@ -3256,8 +3276,15 @@ impl Desktop {
             MenuFor::Menu(node) => self.event(node, "choose", json!(value)),
             MenuFor::Context(node) => self.event(node, "context", json!(value)),
             MenuFor::Launcher if value == SLEEP_ITEM => self.sleep(),
+            MenuFor::Launcher if value == SHUT_DOWN_ITEM => self.ask(Ask::ShutDown),
             MenuFor::Launcher => self.request(None, "session", "launch", json!({"app": value})),
         }
+    }
+
+    /// Ask db for the installed apps, to show the Apps menu under the Apps button
+    /// (`at` none) or at a point.
+    fn list_apps(&mut self, at: Option<(f32, f32)>) {
+        self.request(Some(Pending::Launcher { at }), "db", "query", json!({"type": "App", "limit": 100}));
     }
 
     // --- Workspaces and windows ----------------------------------------------------
@@ -3831,6 +3858,10 @@ impl Desktop {
             Call::WindowShadows { on } => {
                 log::info!("desktop: window shadows {}", if on { "on" } else { "off" });
                 self.scene.set_shadows(on);
+            }
+            Call::ReverseScroll { on } => {
+                log::info!("desktop: the scroll wheel {}", if on { "reversed" } else { "as it comes" });
+                self.reverse_scroll = on;
             }
             Call::Screen { node, frame } => self.screen_frame(node, frame),
             Call::ScreenEnd { node } => {
@@ -4838,6 +4869,8 @@ impl Desktop {
         let text = match ask {
             Ask::Perm { params, .. } => prompt::Text::app(params),
             Ask::Viewer { address, .. } => prompt::Text::viewer(address),
+            // session turns the power off on a device (Linux), not on a Mac.
+            Ask::ShutDown => prompt::Text::shut_down(cfg!(target_os = "linux")),
         };
         let (w, h) = self.seat.bounds();
         let (ops, shown) = prompt::ops(&text, w, h, self.allow_focused);
@@ -4863,6 +4896,16 @@ impl Desktop {
                 self.outbox.push(Out::Respond { id, result: Ok(json!({"allow": allow})) });
             }
             Ask::Viewer { id, .. } => self.sharing.answer(id, allow, Instant::now(), &mut self.outbox),
+            Ask::ShutDown if allow => {
+                log::info!("desktop: shutting down, from the Apps menu");
+                self.request(
+                    None,
+                    protocol::session::SERVICE,
+                    protocol::session::method::SHUTDOWN,
+                    Value::Null,
+                );
+            }
+            Ask::ShutDown => {}
         }
         self.allow_focused = false;
         self.show_prompt();
@@ -5291,7 +5334,7 @@ impl Desktop {
                     }
                 }
             }
-            (Pending::Launcher, Ok(found)) => {
+            (Pending::Launcher { at }, Ok(found)) => {
                 let docs = found.get("docs").and_then(Value::as_array).cloned().unwrap_or_default();
                 let mut apps: Vec<(String, String)> = docs
                     .iter()
@@ -5301,12 +5344,17 @@ impl Desktop {
                     })
                     .collect();
                 apps.sort();
-                let at = shell::launcher_rect(&self.scene);
-                let rect = Rect { x: at.x, y: at.y + at.h + 4.0, w: 200.0, h: 0.0 };
+                let rect = match at {
+                    Some((x, y)) => Rect { x, y, w: 200.0, h: 0.0 },
+                    None => {
+                        let at = shell::launcher_rect(&self.scene);
+                        Rect { x: at.x, y: at.y + at.h + 4.0, w: 200.0, h: 0.0 }
+                    }
+                };
                 let (mut labels, mut values): (Vec<String>, Vec<String>) = apps.into_iter().unzip();
-                // Last, after the apps: put the display to sleep.
-                labels.push("Sleep".into());
-                values.push(SLEEP_ITEM.into());
+                // Last, after the apps: put the display to sleep, or shut down.
+                labels.extend(["Sleep".into(), "Shut Down".into()]);
+                values.extend([SLEEP_ITEM.into(), SHUT_DOWN_ITEM.into()]);
                 self.open_menu(labels, values, 0, rect, MenuFor::Launcher);
             }
             (_, Err(e)) => log::warn!("a compositor request failed: {}: {}", e.code, e.message),
@@ -6398,6 +6446,23 @@ mod tests {
     }
 
     #[test]
+    fn the_reverse_scroll_setting_turns_the_wheel_around() {
+        let mut d = desk();
+        let (_, list) = song_table(&mut d);
+        let r = list_rect(&mut d, list);
+        d.input(Input::MotionTo { x: r.x + 20.0, y: r.y + 60.0 });
+        let scrolled = |d: &Desktop| prop(d, list, "_scroll").as_f64().unwrap_or(0.0);
+        d.input(Input::Scroll { dx: 0.0, dy: 100.0 });
+        assert_eq!(scrolled(&d), 100.0);
+        d.call(Call::ReverseScroll { on: true });
+        d.input(Input::Scroll { dx: 0.0, dy: 60.0 });
+        assert_eq!(scrolled(&d), 40.0, "the same way down now scrolls up");
+        d.call(Call::ReverseScroll { on: false });
+        d.input(Input::Scroll { dx: 0.0, dy: 60.0 });
+        assert_eq!(scrolled(&d), 100.0);
+    }
+
+    #[test]
     fn a_list_of_pages_scrolls_to_a_row_asked_for_by_keys_and_over_its_pages() {
         // A document's pages: a list the keyboard scrolls, with no selection,
         // whose rows show surfaces that take no input of their own.
@@ -7058,6 +7123,55 @@ mod tests {
         assert_eq!(prop(&d, list, "_selected"), json!([[3, 3]]));
         set(&mut d, json!([[10, 12]]));
         assert_eq!(prop(&d, list, "_selected"), json!([[10, 12]]), "the app's own selection");
+    }
+
+    #[test]
+    fn a_selection_the_app_chooses_is_scrolled_into_view() {
+        let mut d = desk();
+        let (w, list) = song_table(&mut d);
+        let set = |d: &mut Desktop, props: Value| {
+            let ops = json!({"window": w, "ops": [{"op": "set", "id": 2, "props": props}]});
+            d.call(request(9, "commit", ops, false));
+            d.relayout();
+        };
+        let scrolled = |d: &Desktop| prop(d, list, "_scroll").as_f64().unwrap_or(0.0);
+        let view = table::body(list_rect(&mut d, list), &d.scene.node(list).unwrap().props).h as f64;
+        // Row 30 is far below: it's scrolled to, just enough to show it at the bottom.
+        set(&mut d, json!({"selected": [[30, 30]]}));
+        assert_eq!(scrolled(&d), 31.0 * 20.0 - view);
+        assert_eq!(prop(&d, list, "_reveal_row"), Value::Null, "done once, not kept");
+        // A row already showing doesn't move the list.
+        let before = scrolled(&d);
+        set(&mut d, json!({"selected": [[28, 28]]}));
+        assert_eq!(scrolled(&d), before);
+        // One above it: scrolled up, to show it at the top.
+        set(&mut d, json!({"selected": [[2, 4]]}));
+        assert_eq!(scrolled(&d), 40.0);
+        // Scrolled to a row the app asks for, that one wins.
+        set(&mut d, json!({"selected": [[45, 45]], "scroll_to_row": 10}));
+        assert_eq!(scrolled(&d), 200.0);
+        // No selection: nothing to show.
+        set(&mut d, json!({"selected": []}));
+        assert_eq!(scrolled(&d), 200.0);
+    }
+
+    #[test]
+    fn a_selection_the_user_made_isnt_scrolled_back_to_by_the_apps_echo() {
+        let mut d = desk();
+        let (w, list) = song_table(&mut d);
+        let r = list_rect(&mut d, list);
+        click(&mut d, row_at(r, 1));
+        // The user scrolls the selected row out of view, then the app repeats
+        // the selection it heard: the list stays where the user put it.
+        d.input(Input::MotionTo { x: r.x + 20.0, y: r.y + 60.0 });
+        d.input(Input::Scroll { dx: 0.0, dy: 300.0 });
+        d.relayout();
+        let scrolled = prop(&d, list, "_scroll");
+        assert!(scrolled.as_f64().unwrap_or(0.0) > 100.0, "{scrolled}");
+        let ops = json!({"window": w, "ops": [{"op": "set", "id": 2, "props": {"selected": [[1, 1]]}}]});
+        d.call(request(9, "commit", ops, false));
+        d.relayout();
+        assert_eq!(prop(&d, list, "_scroll"), scrolled);
     }
 
     #[test]
@@ -8637,21 +8751,80 @@ mod tests {
         assert!(d.asleep(), "media keys don't wake it");
     }
 
-    #[test]
-    fn the_apps_menu_ends_with_sleep() {
-        let mut d = desk();
-        let out = click(&mut d, (20.0, 15.0));
-        let [Out::Request { token, .. }] = &out[..] else { panic!("{out:?}") };
+    /// Answer the Apps menu's request for the installed apps: one, Notes.
+    fn answer_apps(d: &mut Desktop, out: &[Out]) {
+        let [Out::Request { token, .. }] = out else { panic!("{out:?}") };
         let docs = json!({"docs": [
             {"id": "a", "type": "App", "created": 1, "updated": 1, "data": {"id": "org.idealos.notes", "name": "Notes"}}
         ]});
         d.call(Call::Reply { token: *token, result: Ok(docs) });
-        assert_eq!(d.menu.as_ref().unwrap().labels, ["Notes", "Sleep"]);
+    }
+
+    #[test]
+    fn the_apps_menu_ends_with_sleep_and_shut_down() {
+        let mut d = desk();
+        let out = click(&mut d, (20.0, 15.0));
+        answer_apps(&mut d, &out);
+        assert_eq!(d.menu.as_ref().unwrap().labels, ["Notes", "Sleep", "Shut Down"]);
         key(&mut d, Key::Down);
         let out = key(&mut d, Key::Enter);
         assert!(out.is_empty(), "launches nothing: {out:?}");
         assert!(d.asleep());
         assert!(d.scene.node(MENU).is_none());
+    }
+
+    #[test]
+    fn shut_down_asks_first_and_then_asks_session() {
+        let shutdowns = |out: &[Out]| {
+            out.iter()
+                .filter(|o| matches!(o, Out::Request { to, method, .. } if to == "session" && method == "shutdown"))
+                .count()
+        };
+        let mut d = desk();
+        let choose_shut_down = |d: &mut Desktop| {
+            let out = click(d, (20.0, 15.0));
+            answer_apps(d, &out);
+            key(d, Key::End);
+            key(d, Key::Up);
+            key(d, Key::Down);
+            key(d, Key::Down);
+            key(d, Key::Enter)
+        };
+        // Chosen: nothing stops yet; a prompt asks, with Cancel focused.
+        let out = choose_shut_down(&mut d);
+        assert_eq!(shutdowns(&out), 0);
+        assert!(d.scene.node(prompt::PROMPT).is_some(), "asks first");
+        let out = key(&mut d, Key::Enter);
+        assert_eq!(shutdowns(&out), 0, "Enter is Cancel");
+        assert!(d.scene.node(prompt::PROMPT).is_none());
+        // Chosen again and Shut Down pressed: session is asked to shut down.
+        choose_shut_down(&mut d);
+        let shown = d.shown_prompt.unwrap();
+        let (x, y) = (shown.allow.x + 10.0, shown.allow.y + 10.0);
+        d.input(Input::MotionTo { x, y });
+        let mut out = d.input(Input::Button { pressed: true }).1;
+        out.extend(d.input(Input::Button { pressed: false }).1);
+        assert_eq!(shutdowns(&out), 1, "{out:?}");
+        assert!(d.scene.node(prompt::PROMPT).is_none());
+    }
+
+    #[test]
+    fn a_right_click_on_the_desktop_opens_the_apps_menu_there() {
+        let mut d = desk();
+        let out = right_click(&mut d, (600.0, 500.0));
+        answer_apps(&mut d, &out);
+        let m = d.menu.as_ref().expect("the menu is open");
+        assert_eq!(m.labels, ["Notes", "Sleep", "Shut Down"]);
+        assert_eq!((m.rect.x, m.rect.y), (600.0, 500.0), "at the pointer");
+        let out = key(&mut d, Key::Enter);
+        assert!(
+            out.iter().any(
+                |o| matches!(o, Out::Request { to, method, .. } if to == "session" && method == "launch")
+            ),
+            "{out:?}"
+        );
+        // Not on the top bar.
+        assert!(right_click(&mut d, (600.0, 10.0)).is_empty());
     }
 
     fn settings() -> Option<Sender> {

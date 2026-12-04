@@ -480,10 +480,17 @@ impl Apps {
                             // A selection the app chose puts the keyboard on its
                             // first row, so the arrows go on from there (a tree
                             // moving to a row's parent on Left, say).
+                            // It's also scrolled into view, once laid out, unless the
+                            // app asked for a row to scroll to itself.
                             if let Some(v) = props.get("_selected") {
                                 let first = selection::ranges_from(Some(v)).first().map(|r| r.0);
                                 props.insert("_cursor_row".into(), json!(first));
                                 props.insert("_anchor_row".into(), json!(first));
+                                if let Some(row) = first
+                                    && !props.contains_key("_scroll_row")
+                                {
+                                    props.insert("_reveal_row".into(), json!(row));
+                                }
                             }
                             if let Some(v) = props.remove("selection") {
                                 let at = |i: usize| v.get(i).and_then(Value::as_u64).map(|n| n as usize);
