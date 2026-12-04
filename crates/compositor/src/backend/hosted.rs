@@ -34,6 +34,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut desktop = Desktop::new(0.0, 0.0);
     desktop.scene.set_dark(opts.dark);
     opts.start_buffering(&mut desktop);
+    desktop.allow_injected_input(opts.inject);
     let mut app = App {
         opts,
         gpu: None,

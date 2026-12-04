@@ -760,6 +760,52 @@ export type InfoResult = {
   services: string[];
 };
 
+/** A mouse button `inspect_input` presses. */
+export type InputButton = "primary" | "secondary";
+
+/** One event of `inspect_input`. Points are on screen, in logical pixels. */
+export type InputEvent =
+  /** The pointer moves to a point. */
+  | { kind: "move"; x: number; y: number }
+  /** A button goes down where the pointer is. */
+  | { kind: "down"; button?: InputButton }
+  /** A button comes up where the pointer is. */
+  | { kind: "up"; button?: InputButton }
+  /**
+   * The pointer moves to a point and the button is pressed and let go there,
+   * `count` times (2 for a double click).
+   */
+  | {
+    kind: "click";
+    x: number;
+    y: number;
+    button?: InputButton;
+    count?: number | null;
+    mods?: InputMods | null;
+  }
+  /**
+   * A key: one character (`a`, `A`, `!`), or a named one: `enter`, `tab`,
+   * `escape`, `backspace`, `delete`, `left`, `right`, `up`, `down`, `home`,
+   * `end`, `pageup`, `pagedown`, `space`.
+   */
+  | { kind: "key"; key: string; mods?: InputMods | null }
+  /** Typing: each character a key press. */
+  | { kind: "text"; text: string }
+  /**
+   * Scrolling, in pixels, at a point if one's given (else where the pointer
+   * is): positive `dy` moves content up.
+   */
+  | { kind: "scroll"; dx: number; dy: number; x?: number | null; y?: number | null };
+
+/** Modifier keys held for an `inspect_input` key or click. */
+export type InputMods = {
+  alt?: boolean;
+  ctrl?: boolean;
+  /** Command on a Mac keyboard, Super elsewhere. */
+  logo?: boolean;
+  shift?: boolean;
+};
+
 /** Params of `input`. */
 export type InputParams = { id: string; event: SurfaceInput };
 
@@ -771,6 +817,12 @@ export type InspectAtParams = { x: number; y: number };
  * nodes there from the outermost to the innermost (without their children).
  */
 export type InspectAtResult = { path: InspectNode[]; window?: InspectWindow | null };
+
+/** Params of `inspect_input`: the events, in the order they're handled. */
+export type InspectInputParams = { events: InputEvent[] };
+
+/** Result of `inspect_input`: how many events were handled. */
+export type InspectInputResult = { applied: number };
 
 /**
  * What a window takes in the compositor, by the compositor's own count: its

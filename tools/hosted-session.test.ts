@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 import { appNames, hostedManifest, sessionConf, stale } from "./hosted-session.ts";
 
-test("session.conf runs the broker, permd before dbd, pdfd, devd, and the compositor through its wrapper", () => {
+test("session.conf runs the broker, permd before dbd, pdfd, devd, and the compositor through its wrapper, taking injected input", () => {
   const conf = sessionConf("/r", "/r/target/hosted", "/n/node");
   const lines = conf.split("\n").filter((l) => l && !l.startsWith("#"));
   assert.equal(lines[0], "log /r/target/hosted/session.log");
@@ -24,6 +24,7 @@ test("session.conf runs the broker, permd before dbd, pdfd, devd, and the compos
     "bus=system",
     "/r/tools/hosted-compositor",
     "/r/target/debug/compositor",
+    "--inject",
   ]);
   assert.deepEqual(services[4].slice(3), ["/r/target/debug/maild", "--fake"]);
   assert.deepEqual(services[5].slice(3), ["/r/target/debug/pdfd"]);

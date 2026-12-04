@@ -543,6 +543,9 @@ pub struct Desktop {
     /// While buffered, draw a window being resized straight onto the screen: the
     /// `display.buffered_direct_resize` setting, or `--buffered-resize direct`.
     buffered_direct_resize: bool,
+    /// Whether `inspect_input` may feed input in: off unless a backend that can
+    /// allow it does (only the hosted one, with `--inject`).
+    injected_input: bool,
 }
 
 impl Desktop {
@@ -619,6 +622,7 @@ impl Desktop {
             buffered: false,
             buffered_opaque: false,
             buffered_direct_resize: false,
+            injected_input: false,
         }
     }
 
@@ -692,6 +696,12 @@ impl Desktop {
 
     /// Draw windows into buffers of their own, or not, from the next frame: redrawn
     /// whole, so it shows at once.
+    /// Let tools feed pointer and keyboard input in with `inspect_input`. Only the
+    /// hosted backend calls this, and only when started with `--inject`.
+    pub fn allow_injected_input(&mut self, on: bool) {
+        self.injected_input = on;
+    }
+
     pub fn set_buffered_windows(&mut self, on: bool) {
         if on != self.buffered {
             self.buffered = on;
@@ -3683,6 +3693,10 @@ impl Desktop {
                 let result = self.inspect(&from, method, params);
                 self.outbox.push(Out::Respond { id, result });
             }
+            method::INSPECT_INPUT => {
+                let result = self.inspect_input(&from, params);
+                self.outbox.push(Out::Respond { id, result });
+            }
             method::INSPECT_PICK => match self.may_inspect(&from) {
                 Err(e) => self.outbox.push(Out::Respond { id, result: Err(e) }),
                 Ok(()) if !stream => self.outbox.push(fail("inspect_pick is a streamed request".into())),
@@ -3797,6 +3811,42 @@ impl Desktop {
     /// Whether `from` may use the inspector's methods: tools and services may, and
     /// apps granted `inspect` (the Inspector). Other apps may not: a window's
     /// props hold what's in it, and an app could read every other app's windows.
+    /// `inspect_input`: the events, handled as if a person had made them, while
+    /// the three gates hold: this compositor allows it, the sender is no app, and
+    /// no prompt waits for the person (checked before every event, as one may
+    /// open part way through).
+    fn inspect_input(&mut self, from: &Sender, params: Value) -> Result<Value, BusError> {
+        use protocol::scene::{InspectInputParams, InspectInputResult, MAX_INPUT_EVENTS};
+        let refuse = |code: &str, message: String| BusError { code: code.into(), message };
+        if !self.injected_input {
+            return Err(refuse(code::PERMISSION_DENIED, "this compositor doesn't take injected input (only the hosted one started with --inject does)".into()));
+        }
+        if let Sender::App { app, .. } = from {
+            return Err(refuse(code::PERMISSION_DENIED, format!("{app} may not inject input")));
+        }
+        let p: InspectInputParams = serde_json::from_value(params)
+            .map_err(|e| refuse(code::BAD_REQUEST, format!("bad params: {e}")))?;
+        if p.events.len() > MAX_INPUT_EVENTS {
+            return Err(refuse(code::BAD_REQUEST, format!("at most {MAX_INPUT_EVENTS} events a request")));
+        }
+        let inputs = crate::injected::inputs(&p.events).map_err(|e| refuse(code::BAD_REQUEST, e))?;
+        // What the inputs send is held here and put back after, so it goes out
+        // ahead of this answer, as the backends' own input would.
+        let mut sent = std::mem::take(&mut self.outbox);
+        for (n, input) in inputs.into_iter().enumerate() {
+            if !self.prompts.is_empty() {
+                self.outbox.splice(0..0, sent);
+                let message =
+                    format!("a prompt is waiting for the person; {n} inputs were handled before it");
+                return Err(refuse(code::PERMISSION_DENIED, message));
+            }
+            let (_, outs) = self.input(input);
+            sent.extend(outs);
+        }
+        self.outbox.splice(0..0, sent);
+        Ok(serde_json::to_value(InspectInputResult { applied: p.events.len() as u32 }).unwrap())
+    }
+
     fn may_inspect(&self, from: &Sender) -> Result<(), BusError> {
         match from {
             Sender::App { app, .. } if !self.grants.get(app).is_some_and(|g| g.has(capability::INSPECT)) => {
@@ -7282,6 +7332,83 @@ mod tests {
         assert_eq!(out, [Out::Respond { id: 3, result: Ok(json!({"allow": true})) }]);
         assert!(d.scene.node(prompt::PROMPT).is_none());
         assert!(!click(&mut d, at).is_empty(), "windows hear presses again");
+    }
+
+    fn inject(id: u64, from: Option<Sender>, events: Value) -> Call {
+        Call::Request {
+            id,
+            from,
+            method: "inspect_input".into(),
+            params: json!({ "events": events }),
+            stream: false,
+        }
+    }
+
+    fn refused(out: &[Out], id: u64) -> String {
+        match out.last() {
+            Some(Out::Respond { id: i, result: Err(e) }) if *i == id && e.code == "permission_denied" => {
+                e.message.clone()
+            }
+            _ => panic!("expected a refusal of {id}: {out:?}"),
+        }
+    }
+
+    #[test]
+    fn injected_clicks_reach_apps_as_a_persons_do() {
+        let mut d = desk();
+        d.allow_injected_input(true);
+        let w = open(&mut d, 7, widgets());
+        let button = global(&d, w, 3);
+        let (x, y) = center(&mut d, button);
+        let out = d.call(inject(1, Some(Sender::Conn(9)), json!([{"kind": "click", "x": x, "y": y}])));
+        let (answer, sent) = out.split_last().unwrap();
+        assert_eq!(answer, &Out::Respond { id: 1, result: Ok(json!({"applied": 1})) });
+        // What the click sent the app goes out ahead of the answer, as a real click's would.
+        let mut real = desk();
+        let rw = open(&mut real, 7, widgets());
+        let rb = global(&real, rw, 3);
+        let at = center(&mut real, rb);
+        assert_eq!(sent, &click(&mut real, at)[..]);
+        assert!(!sent.is_empty());
+        // Unreadable events are refused before any is handled.
+        let out = d.call(inject(2, Some(Sender::Conn(9)), json!([{"kind": "key", "key": "hyper"}])));
+        assert!(
+            matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == "bad_request"),
+            "{out:?}"
+        );
+    }
+
+    #[test]
+    fn injected_input_is_refused_unless_allowed_and_never_from_apps() {
+        let mut d = desk();
+        let w = open(&mut d, 7, widgets());
+        let b = global(&d, w, 3);
+        let at = center(&mut d, b);
+        let click_at = json!([{"kind": "click", "x": at.0, "y": at.1}]);
+        // Off unless the backend allows it (the Pi's never does).
+        assert!(refused(&d.call(inject(1, Some(Sender::Conn(9)), click_at.clone())), 1).contains("--inject"));
+        d.allow_injected_input(true);
+        // No app may, whatever it's granted.
+        assert!(refused(&d.call(inject(2, app(), click_at.clone())), 2).contains("may not inject"));
+        assert!(matches!(
+            d.call(inject(3, perm(), click_at)).last(),
+            Some(Out::Respond { result: Ok(_), .. })
+        ));
+    }
+
+    #[test]
+    fn injected_input_never_answers_a_prompt() {
+        let mut d = desk();
+        d.allow_injected_input(true);
+        assert!(d.call(prompt_call(2, perm())).is_empty(), "waits for the person");
+        let out = d.call(inject(
+            1,
+            Some(Sender::Conn(9)),
+            json!([{"kind": "key", "key": "tab"}, {"kind": "key", "key": "enter"}]),
+        ));
+        assert!(refused(&out, 1).contains("prompt"));
+        assert_eq!(out.len(), 1, "nothing answered the prompt: {out:?}");
+        assert!(d.scene.node(prompt::PROMPT).is_some(), "still asking");
     }
 
     #[test]

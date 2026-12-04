@@ -1780,6 +1780,221 @@
       ],
       "type": "object"
     },
+    "InputButton": {
+      "description": "A mouse button `inspect_input` presses.",
+      "enum": [
+        "primary",
+        "secondary"
+      ],
+      "type": "string"
+    },
+    "InputEvent": {
+      "description": "One event of `inspect_input`. Points are on screen, in logical pixels.",
+      "oneOf": [
+        {
+          "description": "The pointer moves to a point.",
+          "properties": {
+            "kind": {
+              "const": "move",
+              "type": "string"
+            },
+            "x": {
+              "format": "float",
+              "type": "number"
+            },
+            "y": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A button goes down where the pointer is.",
+          "properties": {
+            "button": {
+              "$ref": "#/$defs/InputButton",
+              "default": "primary"
+            },
+            "kind": {
+              "const": "down",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A button comes up where the pointer is.",
+          "properties": {
+            "button": {
+              "$ref": "#/$defs/InputButton",
+              "default": "primary"
+            },
+            "kind": {
+              "const": "up",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The pointer moves to a point and the button is pressed and let go there,\n`count` times (2 for a double click).",
+          "properties": {
+            "button": {
+              "$ref": "#/$defs/InputButton",
+              "default": "primary"
+            },
+            "count": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "click",
+              "type": "string"
+            },
+            "mods": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/InputMods"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "x": {
+              "format": "float",
+              "type": "number"
+            },
+            "y": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A key: one character (`a`, `A`, `!`), or a named one: `enter`, `tab`,\n`escape`, `backspace`, `delete`, `left`, `right`, `up`, `down`, `home`,\n`end`, `pageup`, `pagedown`, `space`.",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "key",
+              "type": "string"
+            },
+            "mods": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/InputMods"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "key"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Typing: each character a key press.",
+          "properties": {
+            "kind": {
+              "const": "text",
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Scrolling, in pixels, at a point if one's given (else where the pointer\nis): positive `dy` moves content up.",
+          "properties": {
+            "dx": {
+              "format": "float",
+              "type": "number"
+            },
+            "dy": {
+              "format": "float",
+              "type": "number"
+            },
+            "kind": {
+              "const": "scroll",
+              "type": "string"
+            },
+            "x": {
+              "format": "float",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "y": {
+              "format": "float",
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "dx",
+            "dy"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "InputMods": {
+      "description": "Modifier keys held for an `inspect_input` key or click.",
+      "properties": {
+        "alt": {
+          "type": "boolean"
+        },
+        "ctrl": {
+          "type": "boolean"
+        },
+        "logo": {
+          "description": "Command on a Mac keyboard, Super elsewhere.",
+          "type": "boolean"
+        },
+        "shift": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "InputParams": {
       "description": "Params of `input`.",
       "properties": {
@@ -1836,6 +2051,35 @@
       },
       "required": [
         "path"
+      ],
+      "type": "object"
+    },
+    "InspectInputParams": {
+      "description": "Params of `inspect_input`: the events, in the order they're handled.",
+      "properties": {
+        "events": {
+          "items": {
+            "$ref": "#/$defs/InputEvent"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "type": "object"
+    },
+    "InspectInputResult": {
+      "description": "Result of `inspect_input`: how many events were handled.",
+      "properties": {
+        "applied": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "applied"
       ],
       "type": "object"
     },
