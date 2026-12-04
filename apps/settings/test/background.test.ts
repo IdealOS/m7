@@ -1,0 +1,122 @@
+// The Desktop section's model: reading the background setting as the compositor
+// does (crates/compositor/src/background.rs), and editing a gradient.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  BACKGROUND_KEY,
+  MAX_COLORS,
+  addStop,
+  backgroundOf,
+  moveStop,
+  photoOf,
+  previewOf,
+  recolor,
+  removeStop,
+  rowsOf,
+  switchKind,
+  type GradientValue,
+} from "../src/background.ts";
+
+const doc = (value: unknown) => ({ data: { value } });
+const HASH = "ab".repeat(32);
+
+test("the key is the one the compositor follows", () => {
+  assert.equal(BACKGROUND_KEY, "desktop.background");
+});
+
+test("no setting, or one the compositor can't use, is the theme", () => {
+  assert.deepEqual(backgroundOf(undefined), { kind: "theme" });
+  assert.deepEqual(backgroundOf(doc(true)), { kind: "theme" });
+  assert.deepEqual(backgroundOf(doc({ kind: "lava" })), { kind: "theme" });
+  assert.deepEqual(backgroundOf(doc({ kind: "color", color: "blue" })), { kind: "theme" });
+  assert.deepEqual(backgroundOf(doc({ kind: "gradient", colors: ["#ffffff"] })), { kind: "theme" });
+  assert.deepEqual(backgroundOf(doc({ kind: "photo", blob: "../etc" })), { kind: "theme" });
+});
+
+test("each kind reads with its choices, filled in as the compositor fills them", () => {
+  assert.deepEqual(backgroundOf(doc({ kind: "color", color: "#336699" })), { kind: "color", color: "#336699" });
+  assert.deepEqual(backgroundOf(doc({ kind: "gradient", colors: ["#000000", "#ffffff"], angle: -90 })), {
+    kind: "gradient",
+    colors: ["#000000", "#ffffff"],
+    stops: [0, 1],
+    angle: 270,
+  });
+  assert.deepEqual(backgroundOf(doc({ kind: "drift", palette: "nowhere", speed: "warp" })), {
+    kind: "drift",
+    palette: "sunset",
+    speed: "medium",
+  });
+  assert.deepEqual(backgroundOf(doc({ kind: "snow", density: "heavy" })), { kind: "snow", density: "heavy", speed: "medium" });
+  assert.deepEqual(backgroundOf(doc({ kind: "photo", blob: HASH.toUpperCase(), fit: "contain" })), {
+    kind: "photo",
+    blob: HASH,
+    fit: "contain",
+    fill: "#000000",
+  });
+});
+
+test("a gradient keeps at most four colours", () => {
+  const colors = ["#000000", "#111111", "#222222", "#333333", "#444444"];
+  const g = backgroundOf(doc({ kind: "gradient", colors }));
+  assert.equal(g.kind === "gradient" && g.colors.length, MAX_COLORS);
+});
+
+test("switching kinds carries a colour over, and a photo waits for one to be picked", () => {
+  const color = { kind: "color", color: "#ff0000" } as const;
+  const g = switchKind(color, "gradient");
+  assert.equal(g?.kind === "gradient" && g.colors[0], "#ff0000");
+  assert.deepEqual(switchKind(g!, "color"), color);
+  assert.equal(switchKind(color, "photo"), null);
+  assert.deepEqual(switchKind(color, "photo", HASH), { kind: "photo", blob: HASH, fit: "cover", fill: "#000000" });
+  assert.deepEqual(switchKind(color, "theme"), { kind: "theme" });
+});
+
+const g3: GradientValue = { kind: "gradient", colors: ["#000000", "#ff0000", "#ffffff"], stops: [0, 0.5, 1], angle: 180 };
+
+test("a stop moves only between its neighbours", () => {
+  assert.deepEqual(moveStop(g3, 1, 0.2).stops, [0, 0.2, 1]);
+  assert.deepEqual(moveStop(g3, 1, 1.5).stops, [0, 1, 1]);
+  assert.deepEqual(moveStop(g3, 0, 0.9).stops, [0.5, 0.5, 1], "up to the next one");
+  assert.deepEqual(g3.stops, [0, 0.5, 1], "the old one is left as it was");
+});
+
+test("colours are added in the widest gap, up to four, and removed down to two", () => {
+  const four = addStop({ ...g3, stops: [0, 0.2, 1] });
+  assert.deepEqual(four.stops, [0, 0.2, 0.6, 1]);
+  assert.deepEqual(four.colors, ["#000000", "#ff0000", "#ff0000", "#ffffff"]);
+  assert.equal(addStop(four), four, "no fifth");
+  const two = removeStop(removeStop(four, 1), 1);
+  assert.deepEqual(two.colors, ["#000000", "#ffffff"]);
+  assert.equal(removeStop(two, 0), two, "a gradient keeps two");
+  assert.deepEqual(recolor(g3, 2, "#00ff00").colors, ["#000000", "#ff0000", "#00ff00"]);
+});
+
+test("a preview always gives every gradient prop, so none is left from before", () => {
+  for (const b of [
+    { kind: "theme" } as const,
+    { kind: "color", color: "#123456" } as const,
+    g3,
+    { kind: "drift", palette: "ocean", speed: "slow" } as const,
+    { kind: "snow", density: "light", speed: "fast" } as const,
+    { kind: "photo", blob: HASH, fit: "contain", fill: "#101010" } as const,
+  ]) {
+    const p = previewOf(b);
+    assert.equal(p.gradient.length, p.gradient_stops.length, b.kind);
+    assert.ok(p.gradient.length >= 2 && Number.isFinite(p.gradient_angle), b.kind);
+  }
+  assert.deepEqual(previewOf({ kind: "color", color: "#123456" }).gradient, ["#123456", "#123456"]);
+});
+
+test("photos go in rows", () => {
+  assert.deepEqual(rowsOf([1, 2, 3, 4, 5, 6, 7], 3), [[1, 2, 3], [4, 5, 6], [7]]);
+  assert.deepEqual(rowsOf([], 5), []);
+});
+
+test("a photo's blobs are read from the database's blob fields", () => {
+  const thumb = "cd".repeat(32);
+  assert.deepEqual(photoOf({ id: "p", data: { blob: { $blob: HASH }, thumb: { $blob: thumb } } }), { id: "p", blob: HASH, thumb });
+  assert.deepEqual(photoOf({ id: "p", data: { blob: { $blob: HASH } } }), { id: "p", blob: HASH, thumb: HASH });
+  assert.equal(photoOf({ id: "p", data: { blob: HASH } }), null, "a bare string isn't a blob field");
+});

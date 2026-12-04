@@ -1,0 +1,410 @@
+// The Desktop section: what the desktop shows behind the windows. A preview at
+// the top, a menu of kinds, and each kind's choices below it. Every change is saved
+// to the `desktop.background` setting as it's made, and the compositor shows it at
+// once (sliders are saved a moment after they stop, not at every step).
+
+import {
+  button,
+  db,
+  each,
+  effect,
+  hstack,
+  image,
+  label,
+  onCleanup,
+  rect,
+  select,
+  signal,
+  slider,
+  textField,
+  untrack,
+  vstack,
+  type UiNode,
+} from "@idealos/sdk";
+import {
+  BACKGROUND_KEY,
+  DENSITIES,
+  FITS,
+  KINDS,
+  MAX_COLORS,
+  PALETTES,
+  SPEEDS,
+  SWATCHES,
+  addStop,
+  backgroundOf,
+  isColor,
+  moveStop,
+  photoOf,
+  previewOf,
+  rowsOf,
+  recolor,
+  removeStop,
+  switchKind,
+  type Background,
+  type GradientValue,
+  type Kind,
+  type Photo,
+} from "./background.ts";
+
+/** How long after the last change a slider's value is saved. */
+const SAVE_AFTER_MS = 150;
+/** How many of the newest photos the picker offers, in rows of how many. */
+const PHOTOS = 45;
+const PHOTO_COLUMNS = 5;
+
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function muted(text: string | (() => string)): UiNode {
+  return label({ text, color: "$muted", size: 13 });
+}
+
+/** A label and its value's control, side by side. */
+function row(name: string, ...controls: UiNode[]): UiNode {
+  return hstack({ gap: 10, align: "center" }, label({ text: name, w: 110 }), ...controls);
+}
+
+/** Pick `values` by label in a select. */
+function choose<T extends string>(
+  values: readonly { value: T; label: string }[],
+  value: () => T,
+  onChange: (v: T) => void,
+): UiNode {
+  return select({
+    options: values.map((v) => v.label),
+    value: () => values.find((v) => v.value === value())?.label ?? values[0]!.label,
+    onChange: (l) => {
+      const v = values.find((x) => x.label === l);
+      if (v) onChange(v.value);
+    },
+  });
+}
+
+/**
+ * A colour: its swatch, its hex text (saved once it's a colour), and a row of
+ * colours to pick from.
+ */
+function colorPicker(value: () => string, onChange: (c: string) => void): UiNode {
+  return vstack(
+    { gap: 6 },
+    hstack(
+      { gap: 8, align: "center" },
+      rect({ w: 28, h: 28, radius: 6, color: value, border_color: "$border", border_width: 1 }),
+      textField({
+        w: 110,
+        value,
+        placeholder: "#rrggbb",
+        onChange: (s) => {
+          const c = s.trim();
+          if (isColor(c)) onChange(c.toLowerCase());
+        },
+      }),
+    ),
+    hstack(
+      { gap: 4 },
+      ...SWATCHES.map((c) => button({ label: "", color: c, w: 22, h: 22, onClick: () => onChange(c) })),
+    ),
+  );
+}
+
+export function desktopSection(shown: () => boolean): UiNode {
+  const settings = db.live({ type: "Setting", where: { key: BACKGROUND_KEY } });
+  const [message, setMessage] = signal("");
+  // What's shown and edited: the setting, or a change not saved yet.
+  const [bg, setBg] = signal<Background>({ kind: "theme" });
+  let pending: ReturnType<typeof setTimeout> | null = null;
+  effect(() => {
+    const saved = backgroundOf(settings()[0]);
+    untrack(() => {
+      if (pending === null) setBg(saved);
+    });
+  });
+  onCleanup(() => {
+    if (pending !== null) clearTimeout(pending);
+  });
+
+  const save = async (value: Background) => {
+    try {
+      const doc = settings()[0];
+      if (doc) await db.update(doc.id, { value });
+      else await db.put("Setting", { key: BACKGROUND_KEY, value });
+      setMessage("");
+    } catch (e) {
+      setMessage(errorText(e));
+    }
+  };
+  /** Show `b` and save it, now or, `later`, once changes stop. */
+  const change = (b: Background, later = false) => {
+    setBg(b);
+    if (pending !== null) clearTimeout(pending);
+    pending = null;
+    if (!later) {
+      void save(b);
+      return;
+    }
+    pending = setTimeout(() => {
+      pending = null;
+      void save(bg());
+    }, SAVE_AFTER_MS);
+  };
+
+  const kind = () => bg().kind;
+  const is = (k: Kind) => () => kind() !== k;
+  const gradient = () => {
+    const b = bg();
+    return b.kind === "gradient" ? b : null;
+  };
+  const editGradient = (f: (g: GradientValue) => GradientValue, later = false) => {
+    const g = gradient();
+    if (g) change(f(g), later);
+  };
+
+  // The photo picker: the newest photos' thumbnails, from the library.
+  const photos = db.live({ type: "Image", fields: ["blob", "thumb", "taken"], orderBy: [["taken", "desc"]], limit: PHOTOS });
+  const [picking, setPicking] = signal(false);
+  const pick = (blob: string) => {
+    const b = bg();
+    change(b.kind === "photo" ? { ...b, blob } : switchKind(b, "photo", blob)!);
+    setPicking(false);
+  };
+  const pickAt = (p: Photo | undefined) => {
+    if (p) pick(p.blob);
+  };
+
+  return vstack(
+    { gap: 12, hidden: () => !shown() },
+    label({ text: "Desktop", size: 18, weight: "bold" }),
+    // The preview, at the screen's shape.
+    vstack(
+      { gap: 0 },
+      rect({
+        w: 320,
+        h: 160,
+        radius: 8,
+        color: () => previewOf(bg()).gradient[0]!,
+        gradient: () => previewOf(bg()).gradient,
+        gradient_stops: () => previewOf(bg()).gradient_stops,
+        gradient_angle: () => previewOf(bg()).gradient_angle,
+        hidden: () => kind() === "photo",
+      }),
+      each(
+        () => {
+          const b = bg();
+          return b.kind === "photo" ? [b] : [];
+        },
+        (b) => b.blob + b.fit,
+        (b) => image({ blob: b().blob, w: 320, h: 160, radius: 8, fit: b().fit }),
+      ),
+    ),
+    row(
+      "Background",
+      select({
+        options: KINDS.map((k) => k.label),
+        value: () => KINDS.find((k) => k.kind === kind())!.label,
+        onChange: (l) => {
+          const k = KINDS.find((x) => x.label === l)?.kind;
+          if (!k || k === kind()) return;
+          const next = switchKind(bg(), k);
+          // A photo waits until one is picked.
+          if (next) change(next);
+          else setPicking(true);
+        },
+      }),
+    ),
+
+    // Theme
+    vstack({ hidden: is("theme") }, muted("The light or dark theme's own gradient, which follows it.")),
+
+    // Colour
+    vstack(
+      { gap: 8, hidden: is("color") },
+      colorPicker(
+        () => {
+          const b = bg();
+          return b.kind === "color" ? b.color : "#000000";
+        },
+        (color) => change({ kind: "color", color }),
+      ),
+    ),
+
+    // Gradient: each colour with its place along it, then the angle.
+    vstack(
+      { gap: 10, hidden: is("gradient") },
+      each(
+        () => (gradient()?.colors ?? []).map((_, i) => i),
+        (i) => String(i),
+        (i) =>
+          vstack(
+            { gap: 4 },
+            hstack(
+              { gap: 8, align: "center" },
+              label({ text: () => `Colour ${i() + 1}`, w: 70 }),
+              slider({
+                w: 160,
+                min: 0,
+                max: 100,
+                step: 1,
+                value: () => Math.round((gradient()?.stops[i()] ?? 0) * 100),
+                onChange: (v) => editGradient((g) => moveStop(g, i(), v / 100), true),
+              }),
+              label({ text: () => `${Math.round((gradient()?.stops[i()] ?? 0) * 100)}%`, w: 44, color: "$muted" }),
+              button({
+                icon: "x",
+                class: "flat",
+                hidden: () => (gradient()?.colors.length ?? 0) <= 2,
+                onClick: () => editGradient((g) => removeStop(g, i())),
+              }),
+            ),
+            colorPicker(
+              () => gradient()?.colors[i()] ?? "#000000",
+              (c) => editGradient((g) => recolor(g, i(), c)),
+            ),
+          ),
+        { gap: 12 },
+      ),
+      button({
+        icon: "plus",
+        label: "Add a colour",
+        hidden: () => (gradient()?.colors.length ?? MAX_COLORS) >= MAX_COLORS,
+        onClick: () => editGradient(addStop),
+      }),
+      row(
+        "Angle",
+        slider({
+          w: 200,
+          min: 0,
+          max: 359,
+          step: 1,
+          value: () => Math.round(gradient()?.angle ?? 180),
+          onChange: (v) => editGradient((g) => ({ ...g, angle: v }), true),
+        }),
+        label({ text: () => `${Math.round(gradient()?.angle ?? 180)}°`, color: "$muted" }),
+      ),
+    ),
+
+    // Animated gradient
+    vstack(
+      { gap: 10, hidden: is("drift") },
+      row(
+        "Colours",
+        choose(
+          PALETTES.map((p) => ({ value: p.name, label: p.label })),
+          () => {
+            const b = bg();
+            return b.kind === "drift" ? b.palette : PALETTES[0]!.name;
+          },
+          (palette) => {
+            const b = bg();
+            if (b.kind === "drift") change({ ...b, palette });
+          },
+        ),
+      ),
+      row(
+        "Speed",
+        choose(SPEEDS, () => {
+          const b = bg();
+          return b.kind === "drift" ? b.speed : "medium";
+        }, (speed) => {
+          const b = bg();
+          if (b.kind === "drift") change({ ...b, speed });
+        }),
+      ),
+      muted("Changes a few times a second. It stops while windows cover the desktop or one is being moved."),
+    ),
+
+    // Snow
+    vstack(
+      { gap: 10, hidden: is("snow") },
+      row(
+        "Amount",
+        choose(DENSITIES, () => {
+          const b = bg();
+          return b.kind === "snow" ? b.density : "medium";
+        }, (density) => {
+          const b = bg();
+          if (b.kind === "snow") change({ ...b, density });
+        }),
+      ),
+      row(
+        "Speed",
+        choose(SPEEDS, () => {
+          const b = bg();
+          return b.kind === "snow" ? b.speed : "medium";
+        }, (speed) => {
+          const b = bg();
+          if (b.kind === "snow") change({ ...b, speed });
+        }),
+      ),
+      muted("Snow falling over a night sky. It stops while windows cover the desktop or one is being moved."),
+    ),
+
+    // Photo
+    vstack(
+      { gap: 10, hidden: () => kind() !== "photo" && !picking() },
+      row(
+        "Fit",
+        choose(FITS, () => {
+          const b = bg();
+          return b.kind === "photo" ? b.fit : "cover";
+        }, (fit) => {
+          const b = bg();
+          if (b.kind === "photo") change({ ...b, fit });
+        }),
+      ),
+      vstack(
+        {
+          gap: 6,
+          hidden: () => {
+            const b = bg();
+            return b.kind !== "photo" || b.fit !== "contain";
+          },
+        },
+        label({ text: "Around it" }),
+        colorPicker(
+          () => {
+            const b = bg();
+            return b.kind === "photo" ? b.fill : "#000000";
+          },
+          (fill) => {
+            const b = bg();
+            if (b.kind === "photo") change({ ...b, fill });
+          },
+        ),
+      ),
+      label({ text: "Choose a photo", weight: "bold" }),
+      muted(() => (photos().length === 0 ? "There are no photos in the library yet." : "Your newest photos. Photos can also set any photo as the background.")),
+      // In rows of PHOTO_COLUMNS, each a thumbnail and a button to use it.
+      each(
+        () => rowsOf(photos().flatMap((d) => photoOf(d) ?? []), PHOTO_COLUMNS),
+        (r) => r.map((p) => p.id).join(","),
+        (r) =>
+          hstack(
+            { gap: 8 },
+            ...Array.from({ length: PHOTO_COLUMNS }, (_, i) =>
+              vstack(
+                { gap: 4, hidden: () => r()[i] === undefined },
+                image({
+                  blob: () => r()[i]?.thumb ?? r()[0]!.thumb,
+                  w: 96,
+                  h: 72,
+                  radius: 4,
+                  fit: "cover",
+                  onClick: () => pickAt(r()[i]),
+                }),
+                button({
+                  label: () => {
+                    const b = bg();
+                    return b.kind === "photo" && b.blob === r()[i]?.blob ? "Chosen" : "Use";
+                  },
+                  class: "flat",
+                  w: 96,
+                  onClick: () => pickAt(r()[i]),
+                }),
+              ),
+            ),
+          ),
+        { gap: 8 },
+      ),
+    ),
+    label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
+  );
+}
