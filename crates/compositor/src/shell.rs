@@ -6,7 +6,8 @@
 //! one button per workspace with the current one highlighted, the media control
 //! (previous, play or pause, next, and what's playing; see [`crate::media`]), the
 //! frame-time readout, the screen-sharing indicator (shown only while sharing is
-//! on; a press stops it; see [`crate::sharing`]), and a clock.
+//! on; a press stops it; see [`crate::sharing`]), an entry for each window
+//! minimized on the workspace shown (a press restores it), and a clock.
 
 use protocol::{NodeId, NodeKind, SceneOp};
 use serde_json::{Value, json};
@@ -35,6 +36,13 @@ const SHARING_W: f32 = 150.0;
 const MEDIA: [NodeId; 4] = [PREVIOUS, PLAY, NEXT, PLAYING];
 /// Where the media control starts: after the workspace buttons.
 const MEDIA_X: f32 = 220.0;
+/// The first minimized window's entry; the rest follow.
+const FIRST_MINIMIZED: NodeId = 26;
+/// The most minimized windows with entries.
+pub const MAX_MINIMIZED: usize = 6;
+/// A minimized window's entry's width, and the gap between entries.
+const MINIMIZED_W: f32 = 120.0;
+const MINIMIZED_GAP: f32 = 4.0;
 
 /// What a press on the bar asks for.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -43,6 +51,8 @@ pub enum Action {
     Workspace(u32),
     Media(media::Action),
     StopSharing,
+    /// Restore this minimized window (a root child).
+    Restore(NodeId),
 }
 
 fn props(v: Value) -> protocol::Props {
@@ -162,6 +172,39 @@ pub fn set_sharing(scene: &mut Scene, label: Option<&str>) {
     }
 }
 
+/// Show an entry for each of `windows` (minimized windows' frames, and titles),
+/// up to [`MAX_MINIMIZED`], in a row ending left of the sharing indicator, on a bar
+/// `w` wide. Entries for windows no longer given go.
+pub fn set_minimized(scene: &mut Scene, w: f32, windows: &[(NodeId, String)]) {
+    if scene.node(TOP_BAR).is_none() {
+        return;
+    }
+    let shown = windows.len().min(MAX_MINIMIZED);
+    let right = w - 404.0 - SHARING_W;
+    for (i, (frame, title)) in windows.iter().take(shown).enumerate() {
+        let x = right - (shown - i) as f32 * (MINIMIZED_W + MINIMIZED_GAP);
+        add(
+            scene,
+            FIRST_MINIMIZED + i as NodeId,
+            NodeKind::Button,
+            json!({"x": x, "y": 3, "w": MINIMIZED_W, "h": 24, "label": title, "size": 12, "_window": frame}),
+        );
+    }
+    for i in shown..MAX_MINIMIZED {
+        scene.apply(SceneOp::Destroy { id: FIRST_MINIMIZED + i as NodeId });
+    }
+}
+
+/// Where minimized window `frame`'s entry is on screen, if it has one.
+pub fn minimized_rect(scene: &Scene, frame: NodeId) -> Option<Rect> {
+    (0..MAX_MINIMIZED as NodeId).map(|i| FIRST_MINIMIZED + i).find_map(|id| {
+        let n = scene.node(id)?;
+        (n.props.get("_window").and_then(Value::as_u64) == Some(frame))
+            .then(|| scene.local_rect(id))
+            .flatten()
+    })
+}
+
 /// What a press at (`x`, `y`) on the bar asks for, if anything.
 pub fn press(scene: &Scene, x: f32, y: f32) -> Option<Action> {
     if y >= BAR_HEIGHT {
@@ -176,6 +219,13 @@ pub fn press(scene: &Scene, x: f32, y: f32) -> Option<Action> {
     };
     if shown(SHARING) && hit(SHARING) {
         return Some(Action::StopSharing);
+    }
+    for id in (0..MAX_MINIMIZED as NodeId).map(|i| FIRST_MINIMIZED + i) {
+        if hit(id)
+            && let Some(frame) = scene.node(id).and_then(|n| n.props.get("_window")).and_then(Value::as_u64)
+        {
+            return Some(Action::Restore(frame));
+        }
     }
     for (id, action) in [
         (PREVIOUS, media::Action::Previous),
@@ -256,6 +306,23 @@ mod tests {
         set_media(&mut scene, None);
         assert_eq!(press(&scene, MEDIA_X + 45.0, 15.0), None, "hidden again");
         assert_eq!(scene.node(PLAYING).unwrap().props["hidden"], true);
+    }
+
+    #[test]
+    fn minimized_windows_have_entries_that_restore_them() {
+        let mut scene = Scene::new();
+        scene.apply_all(demo::build(1280.0, 800.0, 0));
+        install(&mut scene, 1280.0, 1);
+        set_minimized(&mut scene, 1280.0, &[(7, "Notes".into()), (9, "Music".into())]);
+        let notes = minimized_rect(&scene, 7).expect("an entry");
+        let music = minimized_rect(&scene, 9).expect("an entry");
+        assert!(notes.x + notes.w <= music.x, "in the order minimized");
+        assert!(music.x + music.w <= 1280.0 - 400.0 - SHARING_W, "left of the indicator");
+        let (cx, cy) = (notes.x + 5.0, notes.y + 5.0);
+        assert_eq!(press(&scene, cx, cy), Some(Action::Restore(7)));
+        set_minimized(&mut scene, 1280.0, &[(9, "Music".into())]);
+        assert_eq!(minimized_rect(&scene, 7), None, "gone with its window");
+        assert!(minimized_rect(&scene, 9).is_some());
     }
 
     #[test]

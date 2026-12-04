@@ -30,6 +30,13 @@
 //! highlighted, beside a preview, the others a contact list and a settings page.
 //! `--windows` adds demo windows behind them.
 //!
+//! `--animate` times whole-window animations instead of drags (see
+//! `compositor::winanim`): the front window minimized into the top bar, restored from
+//! its entry, closed (its ghost fading out) and opened again, `--cycles` times, every
+//! frame of each animation drawn and timed as a drag's are. Drawn onto the screen, an
+//! animating window is drawn into a temporary texture first; the peak size of those is
+//! reported.
+//!
 //! This times the work, not the display: refresh pacing, input latency and where the
 //! cursor is are in the KMS backend's `drag (…)` log lines.
 
@@ -39,7 +46,7 @@ use std::time::{Duration, Instant};
 use compositor::damage::DamageTracker;
 use compositor::desktop::{Call, Desktop, Out};
 use compositor::headless::Offscreen;
-use compositor::input::Input;
+use compositor::input::{Input, Key, Mods};
 use compositor::scene::Rgba;
 use compositor::stats::percentile;
 use protocol::{NodeKind, Sender};
@@ -63,12 +70,14 @@ struct Args {
     no_shadows: bool,
     /// Save the desktop as it starts, to see what's dragged on.
     shot: Option<String>,
+    /// Time window animations rather than drags, this many rounds.
+    animate: Option<usize>,
 }
 
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]]"
     );
     std::process::exit(2)
 }
@@ -88,8 +97,10 @@ fn args() -> Args {
         no_plain: false,
         no_shadows: false,
         shot: None,
+        animate: None,
     };
     let mut windows = None;
+    let mut cycles = 8;
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         let mut value = || it.next().unwrap_or_else(|| usage(&format!("{flag} needs a value")));
@@ -110,6 +121,8 @@ fn args() -> Args {
             "--no-plain" => a.no_plain = true,
             "--no-shadows" => a.no_shadows = true,
             "--shot" => a.shot = Some(value()),
+            "--animate" => a.animate = Some(0),
+            "--cycles" => cycles = value().parse().unwrap_or_else(|_| usage("bad --cycles")),
             "--desktop" => {
                 a.real = match value().as_str() {
                     "real" => true,
@@ -126,6 +139,10 @@ fn args() -> Args {
     if (a.opaque || a.direct_resize) && !a.buffered {
         usage("--opaque and --direct-resize choose how --buffered draws");
     }
+    if cycles == 0 {
+        usage("--cycles is at least 1");
+    }
+    a.animate = a.animate.map(|_| cycles);
     // The real desktop has no demo windows unless asked for.
     a.windows = windows.unwrap_or(if a.real { 0 } else { 12 });
     a
@@ -203,9 +220,9 @@ fn desktop(a: &Args) -> (Desktop, u64) {
     d.set_buffered_opaque(a.opaque);
     d.set_buffered_direct_resize(a.direct_resize);
     d.scene.set_shadows(!a.no_shadows);
-    let window = if a.real {
+    if a.real {
         // As the Pi's monitor had them (3440x1440): Contacts, Settings, then the
-        // Style Editor, opened last so it's in front.
+        // Style Editor (`front_window`), opened last so it's in front.
         let (sx, sy) = (a.w / 3440.0, a.h / 1440.0);
         let at = |x: f32, y: f32| (x * sx, y * sy);
         let size = |w: f32, h: f32| ((w * sx) as u32, (h * sy) as u32);
@@ -222,28 +239,43 @@ fn desktop(a: &Args) -> (Desktop, u64) {
             })
             .collect();
         open(&mut d, 2, "Settings", size(760.0, 556.0), at(1988.0, 60.0), vstack(settings));
+    }
+    let window = front_window(&mut d, a);
+    d.relayout();
+    // Windows fade in as they open: let that finish, so the drags start from rest. A
+    // window animation starts at the first tick after it's asked for, so tick now
+    // first, or it would start two seconds from now.
+    d.tick(Instant::now());
+    d.tick(Instant::now() + Duration::from_secs(2));
+    d.relayout();
+    (d, window)
+}
+
+/// Open the window that's dragged (or animated), in front: the style editor of the
+/// real desktop, or a window whose text area fills it.
+fn front_window(d: &mut Desktop, a: &Args) -> u64 {
+    if a.real {
+        let (sx, sy) = (a.w / 3440.0, a.h / 1440.0);
         let preview: Vec<Value> =
             (0..16).map(|i| json!({"type": "button", "props": {"label": format!("Button {i}")}})).collect();
         let editor = json!({"type": "hstack", "props": {"padding": 8, "gap": 8, "align": "start"}, "children": [
             {"type": "text_area", "props": {"value": css(12_000), "syntax": "css", "grow": 1, "h": "fill"}},
             {"type": "vstack", "props": {"gap": 6, "w": 260}, "children": preview}
         ]});
-        open(&mut d, 3, "Style Editor", size(1148.0, 1007.0), at(1499.0, 104.0), editor)
+        let at = (1499.0 * sx, 104.0 * sy);
+        open(d, FRONT, "Style Editor", ((1148.0 * sx) as u32, (1007.0 * sy) as u32), at, editor)
     } else {
         // A stack at the top of a window fills it (see `layout`), and the text area
         // fills the stack, as an app's window is built.
         let content = json!({"type": "vstack", "props": {"padding": 8}, "children": [
             {"type": "text_area", "props": {"value": prose(6_000), "w": "fill", "grow": 1}}
         ]});
-        open(&mut d, 1, "Bench", (900, 600), (f32::NAN, f32::NAN), content)
-    };
-    d.relayout();
-    // Windows slide into place as they open: let that finish, so the window is where
-    // its frame says and the drags start from rest.
-    d.tick(Instant::now() + Duration::from_secs(2));
-    d.relayout();
-    (d, window)
+        open(d, FRONT, "Bench", (900, 600), (f32::NAN, f32::NAN), content)
+    }
 }
+
+/// The app number of the front window (its `open_window` request is `FRONT * 10`).
+const FRONT: u64 = 3;
 
 /// A vertical stack of `children`, padded, as an app's window content.
 fn vstack(children: Vec<Value>) -> Value {
@@ -433,6 +465,60 @@ fn report(name: &str, frames: &[Frame]) {
     );
 }
 
+/// Draw frames, the first after `input`, until window `frame`'s animation and any
+/// ghost it left are over. Returns them and the most the temporary textures for
+/// animating windows held, in bytes.
+fn settle(run: &mut Run, frame: u64, input: Option<Input>) -> (Vec<Frame>, u64) {
+    let effects = |run: &Run| run.gpu.as_ref().map_or(0, Offscreen::effect_bytes);
+    let mut frames = vec![run.frame(input)];
+    let mut peak = effects(run);
+    while run.d.scene.window_animating(frame) || run.d.scene.has_ghost(frame) {
+        assert!(frames.len() < 1000, "window {frame}'s animation never ends");
+        frames.push(run.frame(None));
+        peak = peak.max(effects(run));
+    }
+    (frames, peak)
+}
+
+/// `--animate`: minimize the front window, restore it from the top bar, close it and
+/// open it again, `cycles` times, and report each animation's frames.
+fn animate(a: &Args, gpu: &mut Option<Offscreen>, cycles: usize) {
+    let (d, mut window) = desktop(a);
+    let mut run = Run::new(d, gpu, a);
+    let names = ["minimize", "restore", "close", "open"];
+    let mut frames: [Vec<Frame>; 4] = Default::default();
+    let mut peak = 0;
+    let mut take = |i: usize, (f, p): (Vec<Frame>, u64)| {
+        frames[i].extend(f);
+        peak = peak.max(p);
+    };
+    for _ in 0..cycles {
+        let frame = run.d.apps.frame_of(window).expect("the window's frame");
+        let cmd_m = Input::Key { key: Key::Char('m'), mods: Mods { logo: true, ..Mods::default() } };
+        take(0, settle(&mut run, frame, Some(cmd_m)));
+        assert!(run.d.wm.is_minimized(frame), "Command-M minimized the front window");
+        let entry = compositor::shell::minimized_rect(&run.d.scene, frame).expect("its entry in the top bar");
+        run.frame(Some(Input::MotionTo { x: entry.x + entry.w / 2.0, y: entry.y + entry.h / 2.0 }));
+        take(1, settle(&mut run, frame, Some(Input::Button { pressed: true })));
+        run.frame(Some(Input::Button { pressed: false }));
+        assert!(!run.d.wm.is_minimized(frame), "its entry restored it");
+        // The app ending its `open_window` request closes the window, as quitting
+        // or crashing does.
+        run.d.call(Call::Cancel { id: FRONT * 10 });
+        take(2, settle(&mut run, frame, None));
+        assert!(run.d.apps.frame_of(window).is_none(), "closed");
+        window = front_window(&mut run.d, a);
+        let frame = run.d.apps.frame_of(window).expect("the window's frame");
+        take(3, settle(&mut run, frame, None));
+    }
+    for (name, f) in names.iter().zip(&frames) {
+        report(name, f);
+    }
+    if !a.buffered {
+        println!("temporary textures for animating windows: at most {:.1} MB", peak as f64 / 1e6);
+    }
+}
+
 fn main() {
     let a = args();
     let mut gpu = match Offscreen::new(a.w as u32, a.h as u32, wgpu::TextureFormat::Rgba8UnormSrgb) {
@@ -485,6 +571,14 @@ fn main() {
         "full",
         "shade"
     );
+
+    if let Some(cycles) = a.animate {
+        animate(&a, &mut gpu, cycles);
+        println!(
+            "(milliseconds, median and 99th percentile of each animation's frames; redrew: mean share of the screen redrawn)"
+        );
+        return;
+    }
 
     if let Some(path) = &a.shot {
         let (mut d, _) = desktop(&a);
