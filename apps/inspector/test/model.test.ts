@@ -2,7 +2,22 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { InspectNode, InspectWindow } from "@idealos/sdk";
-import { bytes, describe, editable, find, formatValue, matchIcons, memoryLine, others, parseValue, pickWindow, rows, windowName } from "../src/model.ts";
+import {
+  bytes,
+  describe,
+  editable,
+  find,
+  formatValue,
+  matchIcons,
+  memoryLine,
+  others,
+  parseValue,
+  pickWindow,
+  rows,
+  saveLine,
+  saveSummary,
+  windowName,
+} from "../src/model.ts";
 
 const style = { color: "#000000ff", font_family: ["Inter"], font_size: 14, font_weight: 400 };
 const rect = { x: 0, y: 0, w: 10, h: 10 };
@@ -122,4 +137,26 @@ test("a window's memory: its nodes, then the bytes it has, as Monitor shows byte
   assert.equal(memoryLine({ nodes: 0, buffer: 0, images: 0, surfaces: 0 }), "", "not counted");
   assert.equal(memoryLine(undefined), "");
   assert.deepEqual([bytes(0), bytes(1023), bytes(10 * 2 ** 20), bytes(12_345_678)], ["0 B", "1023 B", "10 MB", "12 MB"]);
+});
+
+test("a save's report: a sentence for the whole, a line for each change", () => {
+  const saved = { saved: true, what: 'label #2 text = "Hi"', where: "src/main.ts:7" };
+  const computed = { saved: false, what: 'label #3 text = "Total"', where: "src/main.ts:8", error: "computed by a function" };
+  const untried = { saved: false, what: "label #8 text", error: "no SDK place" };
+  assert.equal(saveLine(saved), 'src/main.ts:7  label #2 text = "Hi"');
+  assert.equal(saveLine(computed), 'src/main.ts:8  label #3 text = "Total": computed by a function');
+  assert.equal(saveLine(untried), "label #8 text: no SDK place");
+
+  const items = [saved, computed, untried];
+  assert.equal(
+    saveSummary({ app: "apps/notes", dry_run: false, items }),
+    "Saved 1 of 3 changes to apps/notes. Rebuild the app to run it from the source.",
+  );
+  assert.equal(saveSummary({ app: "apps/notes", dry_run: true, items }), "Would save 1 of 3 changes to apps/notes.");
+  assert.equal(saveSummary({ app: "apps/notes", dry_run: true, items: [saved] }), "Would save 1 of 1 change to apps/notes.");
+  assert.equal(saveSummary({ app: "apps/notes", dry_run: false, items: [computed] }), "Saved none of 1 to apps/notes.");
+  assert.equal(
+    saveSummary({ app: "apps/notes", dry_run: false, items: [] }),
+    "Nothing to save: no props in this window were changed.",
+  );
 });

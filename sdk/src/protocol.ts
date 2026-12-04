@@ -39,6 +39,9 @@ export const DEFAULT_QUERY_LIMIT = 100;
  */
 export const DEFAULT_TIMEOUT_MS = 30000;
 
+/** The name devd claims (only in the desktop run-hosted starts on a Mac). */
+export const DEV_SERVICE = "dev";
+
 /** Where permd publishes every grant whenever they change. */
 export const GRANTS_TOPIC = "perm.grants";
 
@@ -71,6 +74,9 @@ export const MAX_GRAPH_VALUES = 600;
 
 /** Most nodes inspect_tree describes; past it, it says how many it left out. */
 export const MAX_INSPECT_NODES = 4000;
+
+/** Most log records session keeps for one app; the oldest go first. */
+export const MAX_LOG_RECORDS = 500;
 
 /** Most service names one connection may claim. */
 export const MAX_NAMES = 64;
@@ -991,8 +997,49 @@ export type Load =
   /** It and everything on it have loaded. */
   | "complete";
 
+/** How a record came to be. */
+export type LogLevel =
+  | "error" | "warn" | "info" | "debug" | "trace"
+  /**
+   * Output that isn't a log call: a line printed straight to stdout or
+   * stderr, such as a crash's message.
+   */
+  | "print"
+  /** session's own note about the app: started, exited. */
+  | "session";
+
+/**
+ * One thing an app printed: a log call (`console.log`, with a stack trace's
+ * lines joined to it), a line of other output, or session's note that it
+ * started or exited.
+ */
+export type LogRecord = {
+  /**
+   * Counts up by one for each record of the app since session started, so a
+   * gap means records were dropped in between.
+   */
+  seq: number;
+  /**
+   * When session read it, in milliseconds since the Unix epoch (on a Pi
+   * whose clock isn't set yet, since 1970 plus the time since boot).
+   */
+  at_ms: number;
+  level: LogLevel;
+  /** Without a trailing newline. Several lines for a stack trace. */
+  text: string;
+};
+
 /** Params of `login`: keep `password` for `user` on computer `host`. */
 export type LoginParams = { host: string; user: string; password: string };
+
+/** Params of `logs`. */
+export type LogsParams = {
+  /** The app id, such as `org.idealos.notes`. */
+  app: string;
+};
+
+/** Result of `logs`, and each part of its stream: records, oldest first. */
+export type LogsResult = { records: LogRecord[] };
 
 /** What maild is doing. */
 export type MailState =
@@ -1826,6 +1873,40 @@ export type TypeUsage = {
  * read, and how many, by name.
  */
 export type TypesResult = { types: Record<string, number> };
+
+/** What became of one changed prop. */
+export type UiSaveItem = {
+  /** Written into the source (or, with `dry_run`, would be). */
+  saved: boolean;
+  /**
+   * The node, prop and value: `label #2 text = "Hi"`; just the node and prop
+   * if it never got as far as the source.
+   */
+  what: string;
+  /** Why it wasn't saved. */
+  error?: string | null;
+  /** Where in the source, from the app's folder: `src/main.ts:7`. */
+  where?: string | null;
+};
+
+/** Params of `ui_save`: save the inspector's edits in window `window`. */
+export type UiSaveParams = {
+  window: number;
+  /** Say what would be saved without changing any file. */
+  dry_run?: boolean;
+};
+
+/** Result of `ui_save`. */
+export type UiSaveResult = {
+  /** The app's folder, from the repository: `apps/notes`. */
+  app: string;
+  dry_run: boolean;
+  /**
+   * One for each changed prop, saved or not. None: nothing in the window was
+   * changed.
+   */
+  items: UiSaveItem[];
+};
 
 /**
  * Params of `undo`: revert change set `change_set` with a new change set. Undoing

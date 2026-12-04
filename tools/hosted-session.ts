@@ -7,7 +7,8 @@
 // links each into DIR/apps for `app-host --install` (installed apps are what the
 // menu lists), with autostart on for the APPs named and off for the rest, and
 // writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, pdfd and the
-// compositor, each with the bus connection session makes for it. session then
+// compositor, each with the bus connection session makes for it, and devd, which
+// saves the Inspector's edits into this repository's apps. session then
 // answers the menu's `launch` by running `app-host --app ID`.
 
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -22,10 +23,12 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
  * session.conf for the private desktop. session splits lines on whitespace, so
  * no path may contain any. The compositor runs through tools/hosted-compositor,
  * which stops session when the window closes, and so everything it started.
+ * devd runs ui-save with `node`, this Node unless told otherwise, since session's
+ * PATH may not find one.
  */
-export function sessionConf(repo: string, dir: string): string {
+export function sessionConf(repo: string, dir: string, node: string = process.execPath): string {
   const bin = join(repo, "target", "debug");
-  for (const path of [bin, dir]) {
+  for (const path of [bin, dir, node]) {
     if (/\s/.test(path)) throw new Error(`session.conf can't hold a path with spaces: ${path}`);
   }
   return [
@@ -39,6 +42,8 @@ export function sessionConf(repo: string, dir: string): string {
     `mail        always  bus=system  ${bin}/maild --fake`,
     // Its worker, pdf-worker, is beside it.
     `pdf         always  bus=system  ${bin}/pdfd`,
+    // Only here, never on the device: it writes into the repository's apps.
+    `dev         always  bus=system  ${bin}/devd --repo ${repo} --node ${node}`,
     `compositor  never   bus=system  ${repo}/tools/hosted-compositor ${bin}/compositor`,
     "",
   ].join("\n");

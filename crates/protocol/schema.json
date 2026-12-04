@@ -2466,6 +2466,62 @@
         }
       ]
     },
+    "LogLevel": {
+      "description": "How a record came to be.",
+      "oneOf": [
+        {
+          "enum": [
+            "error",
+            "warn",
+            "info",
+            "debug",
+            "trace"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "print",
+          "description": "Output that isn't a log call: a line printed straight to stdout or\nstderr, such as a crash's message.",
+          "type": "string"
+        },
+        {
+          "const": "session",
+          "description": "session's own note about the app: started, exited.",
+          "type": "string"
+        }
+      ]
+    },
+    "LogRecord": {
+      "description": "One thing an app printed: a log call (`console.log`, with a stack trace's\nlines joined to it), a line of other output, or session's note that it\nstarted or exited.",
+      "properties": {
+        "at_ms": {
+          "description": "When session read it, in milliseconds since the Unix epoch (on a Pi\nwhose clock isn't set yet, since 1970 plus the time since boot).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "level": {
+          "$ref": "#/$defs/LogLevel"
+        },
+        "seq": {
+          "description": "Counts up by one for each record of the app since session started, so a\ngap means records were dropped in between.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text": {
+          "description": "Without a trailing newline. Several lines for a stack trace.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "at_ms",
+        "level",
+        "text"
+      ],
+      "type": "object"
+    },
     "LoginParams": {
       "description": "Params of `login`: keep `password` for `user` on computer `host`.",
       "properties": {
@@ -2483,6 +2539,34 @@
         "host",
         "user",
         "password"
+      ],
+      "type": "object"
+    },
+    "LogsParams": {
+      "description": "Params of `logs`.",
+      "properties": {
+        "app": {
+          "description": "The app id, such as `org.idealos.notes`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "app"
+      ],
+      "type": "object"
+    },
+    "LogsResult": {
+      "description": "Result of `logs`, and each part of its stream: records, oldest first.",
+      "properties": {
+        "records": {
+          "items": {
+            "$ref": "#/$defs/LogRecord"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "records"
       ],
       "type": "object"
     },
@@ -5249,6 +5333,82 @@
       ],
       "type": "object"
     },
+    "UiSaveItem": {
+      "description": "What became of one changed prop.",
+      "properties": {
+        "error": {
+          "description": "Why it wasn't saved.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "saved": {
+          "description": "Written into the source (or, with `dry_run`, would be).",
+          "type": "boolean"
+        },
+        "what": {
+          "description": "The node, prop and value: `label #2 text = \"Hi\"`; just the node and prop\nif it never got as far as the source.",
+          "type": "string"
+        },
+        "where": {
+          "description": "Where in the source, from the app's folder: `src/main.ts:7`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "saved",
+        "what"
+      ],
+      "type": "object"
+    },
+    "UiSaveParams": {
+      "description": "Params of `ui_save`: save the inspector's edits in window `window`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Say what would be saved without changing any file.",
+          "type": "boolean"
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window"
+      ],
+      "type": "object"
+    },
+    "UiSaveResult": {
+      "description": "Result of `ui_save`.",
+      "properties": {
+        "app": {
+          "description": "The app's folder, from the repository: `apps/notes`.",
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "items": {
+          "description": "One for each changed prop, saved or not. None: nothing in the window was\nchanged.",
+          "items": {
+            "$ref": "#/$defs/UiSaveItem"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "app",
+        "dry_run",
+        "items"
+      ],
+      "type": "object"
+    },
     "UndoParams": {
       "description": "Params of `undo`: revert change set `change_set` with a new change set. Undoing\nan undo redoes.",
       "properties": {
@@ -5740,6 +5900,10 @@
       "description": "How long the broker waits for a response before answering `timeout` itself, unless the request sets `timeout_ms`.",
       "value": 30000
     },
+    "DEV_SERVICE": {
+      "description": "The name devd claims (only in the desktop run-hosted starts on a Mac).",
+      "value": "dev"
+    },
     "GRANTS_TOPIC": {
       "description": "Where permd publishes every grant whenever they change.",
       "value": "perm.grants"
@@ -5809,6 +5973,10 @@
     "MAX_INSPECT_NODES": {
       "description": "Most nodes inspect_tree describes; past it, it says how many it left out.",
       "value": 4000
+    },
+    "MAX_LOG_RECORDS": {
+      "description": "Most log records session keeps for one app; the oldest go first.",
+      "value": 500
     },
     "MAX_NAMES": {
       "description": "Most service names one connection may claim.",

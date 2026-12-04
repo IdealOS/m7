@@ -68,6 +68,10 @@ pub mod capability {
     /// Seeing what's in every app's windows, and changing how it looks while it
     /// runs, with the compositor's `inspect_*` methods: the Inspector.
     pub const INSPECT: &str = "inspect";
+    /// Reading what other apps print (session's `logs`): the Inspector. Apps
+    /// print whatever they like, tokens included, so it's kept apart from
+    /// `inspect`.
+    pub const INSPECT_LOGS: &str = "inspect_logs";
     /// Turning screen sharing on and off, and seeing who watches, with the
     /// compositor's `share_*` methods: Settings. Each viewer still needs the user's
     /// say-so.
@@ -152,6 +156,7 @@ impl Rule {
                     capability::PERMISSIONS,
                     capability::STORAGE,
                     capability::INSPECT,
+                    capability::INSPECT_LOGS,
                     capability::SHARE,
                 ];
                 let service = c
@@ -174,6 +179,7 @@ impl Rule {
                 capability::PERMISSIONS => "change what other apps may do".into(),
                 capability::STORAGE => "see how much is stored, and make backups".into(),
                 capability::INSPECT => "see and change what's in every app's windows".into(),
+                capability::INSPECT_LOGS => "read what every app prints to its logs".into(),
                 capability::SHARE => "share your screen with other computers".into(),
                 other => match other.strip_prefix(capability::SERVICE_PREFIX) {
                     // A shell is outside every sandbox: say what that means.

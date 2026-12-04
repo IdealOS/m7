@@ -10,6 +10,7 @@ pub mod backup;
 pub mod broker;
 pub mod bus;
 pub mod db;
+pub mod dev;
 pub mod import;
 pub mod mail;
 pub mod net;

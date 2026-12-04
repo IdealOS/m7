@@ -78,6 +78,12 @@ pub enum Command {
     AppOpen {
         doc: String,
     },
+    /// Print what an app printed, as session kept it; with `follow`, then what
+    /// it prints next, until interrupted.
+    AppLogs {
+        id: String,
+        follow: bool,
+    },
     /// Write a blob to a file, or standard output.
     GetBlob {
         hash: String,
@@ -174,6 +180,7 @@ pub async fn run(bus: &Client, path: &Path, command: Command, out: &mut impl Wri
             }
         }
         Command::AppControl { method, id } => crate::apps::control(bus, method, &id).await,
+        Command::AppLogs { id, follow } => crate::apps::logs(bus, &id, follow, out).await,
         Command::AppOpen { doc } => {
             let app = crate::apps::open(bus, &doc).await?;
             writeln!(out, "opened in {app}").map_err(w)

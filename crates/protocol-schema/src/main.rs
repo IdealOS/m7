@@ -28,6 +28,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::session::OpenInAppParams>();
     g.subschema_for::<protocol::session::OpenedIn>();
     g.subschema_for::<protocol::session::OpenedDoc>();
+    g.subschema_for::<protocol::session::LogsParams>();
+    g.subschema_for::<protocol::session::LogsResult>();
     g.subschema_for::<broker::HelloResult>();
     g.subschema_for::<broker::NameParams>();
     g.subschema_for::<broker::ListResult>();
@@ -111,6 +113,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::pdf::OpenDocParams>();
     g.subschema_for::<protocol::pdf::PageSizes>();
     g.subschema_for::<protocol::pdf::DocEvent>();
+    g.subschema_for::<protocol::dev::UiSaveParams>();
+    g.subschema_for::<protocol::dev::UiSaveResult>();
     g.subschema_for::<backup::BackupStatus>();
     g.subschema_for::<backup::DriveParams>();
     g.subschema_for::<backup::BackedUp>();
@@ -183,6 +187,7 @@ fn document() -> Value {
         "MAX_INSPECT_NODES": constant(protocol::scene::MAX_INSPECT_NODES.into(), "Most nodes inspect_tree describes; past it, it says how many it left out."),
         "INSPECT_EDITABLE": constant(json!(protocol::scene::INSPECT_EDITABLE), "Props inspect_set may change on an app's node."),
         "SESSION_SERVICE": constant(protocol::session::SERVICE.into(), "The name session claims."),
+        "MAX_LOG_RECORDS": constant(protocol::session::MAX_LOG_RECORDS.into(), "Most log records session keeps for one app; the oldest go first."),
         "PERM_SERVICE": constant(perm::SERVICE.into(), "The name permd claims."),
         "GRANTS_TOPIC": constant(perm::GRANTS_TOPIC.into(), "Where permd publishes every grant whenever they change."),
         "SECRETS_SERVICE": constant(secrets::SERVICE.into(), "The name secretsd claims."),
@@ -206,6 +211,7 @@ fn document() -> Value {
         "MAX_DOCUMENTS": constant(protocol::pdf::MAX_DOCUMENTS.into(), "Most documents pdfd keeps open at once."),
         "MAX_PDF_SURFACES": constant(protocol::pdf::MAX_SURFACES.into(), "Most pages of one document attached at once."),
         "MAX_SIZE_RUNS": constant(protocol::pdf::MAX_SIZE_RUNS.into(), "Most runs of page sizes an opened part lists."),
+        "DEV_SERVICE": constant(protocol::dev::SERVICE.into(), "The name devd claims (only in the desktop run-hosted starts on a Mac)."),
         "MAX_SURFACE_SIDE": constant(protocol::surface::MAX_SIDE.into(), "The largest surface, in pixels on a side."),
         "MAX_FRAME_BYTES": constant(bus::MAX_FRAME_BYTES.into(), "Largest frame the broker accepts, not counting the 4-byte length prefix."),
         "MAX_FDS_PER_MESSAGE": constant(protocol::unix::MAX_FDS_PER_MESSAGE.into(), "Most file descriptors one message may carry."),
