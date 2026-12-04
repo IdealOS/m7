@@ -256,11 +256,39 @@ fn desktop(a: &Args) -> (Desktop, u64) {
 fn front_window(d: &mut Desktop, a: &Args) -> u64 {
     if a.real {
         let (sx, sy) = (a.w / 3440.0, a.h / 1440.0);
-        let preview: Vec<Value> =
-            (0..16).map(|i| json!({"type": "button", "props": {"label": format!("Button {i}")}})).collect();
-        let editor = json!({"type": "hstack", "props": {"padding": 8, "gap": 8, "align": "start"}, "children": [
-            {"type": "text_area", "props": {"value": css(12_000), "syntax": "css", "grow": 1, "h": "fill"}},
-            {"type": "vstack", "props": {"gap": 6, "w": 260}, "children": preview}
+        // Built as apps/styles builds it: the sheet beside a preview whose labels
+        // wrap to the split's panes, so a resize reflows them. The built-in sheet
+        // is hidden, as it starts.
+        let editor = json!({"type": "split", "props": {"ratio": 0.62, "grow": 1}, "children": [
+            {"type": "vstack", "props": {"gap": 8, "padding": 12, "grow": 1}, "children": [
+                {"type": "hstack", "props": {"gap": 8, "align": "center"}, "children": [
+                    {"type": "label", "props": {"text": "Sheet"}},
+                    {"type": "select", "props": {"options": ["System", "Contacts", "Settings"], "value": "System"}},
+                    {"type": "button", "props": {"label": "Reset"}},
+                    {"type": "button", "props": {"label": "Show built-in"}}
+                ]},
+                {"type": "vstack", "props": {"grow": 1}, "children": [
+                    {"type": "text_area", "props": {"value": css(12_000), "class": "code", "syntax": "css", "h": "fill"}}
+                ]},
+                {"type": "label", "props": {"text": "Applied", "class": "ok", "size": 13}},
+                {"type": "scroll", "props": {"h": 160, "hidden": true}, "children": [
+                    {"type": "label", "props": {"text": css(12_000), "class": "code"}}
+                ]}
+            ]},
+            {"type": "scroll", "props": {"padding": 16, "gap": 12}, "children": [
+                {"type": "label", "props": {"text": "Preview", "size": 16, "weight": "bold"}},
+                {"type": "label", "props": {"text": "Body text, and a muted line below it."}},
+                {"type": "label", "props": {"text": "Secondary text", "color": "$muted"}},
+                {"type": "hstack", "props": {"gap": 8}, "children": [
+                    {"type": "button", "props": {"label": "Button"}},
+                    {"type": "button", "props": {"label": "Primary", "class": "primary"}}
+                ]},
+                {"type": "checkbox", "props": {"label": "Checkbox", "checked": true}},
+                {"type": "toggle", "props": {"label": "Toggle", "checked": true}},
+                {"type": "slider", "props": {"value": 60, "min": 0, "max": 100, "w": 200}},
+                {"type": "select", "props": {"options": ["One", "Two", "Three"], "value": "One"}},
+                {"type": "text_field", "props": {"placeholder": "A text field"}}
+            ]}
         ]});
         let at = (1499.0 * sx, 104.0 * sy);
         open(d, FRONT, "Style Editor", ((1148.0 * sx) as u32, (1007.0 * sy) as u32), at, editor)
@@ -643,8 +671,10 @@ fn main() {
             f
         })
         .collect();
+    // The style editor's sheet is in the split's first pane, which keeps its share.
+    let narrower = if a.real { 300.0 * 0.62 } else { 300.0 };
     assert!(
-        (before - narrowest - 300.0).abs() < 2.0,
+        (before - narrowest - narrower).abs() < 2.0,
         "the text reflowed to the window: {before} -> {narrowest}"
     );
     let end = run.d.apps.size_of(window).expect("a size");
