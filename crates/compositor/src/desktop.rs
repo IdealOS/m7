@@ -3097,7 +3097,12 @@ impl Desktop {
         let labels = m.labels.clone();
         self.scene.apply(SceneOp::Destroy { id: MENU });
         let mut ops = vec![
-            create(MENU, NodeKind::Group, json!({"x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h})),
+            // `_menu`: it casts a shadow (`Scene::cast_shadow`); apps can't set `_` props.
+            create(
+                MENU,
+                NodeKind::Group,
+                json!({"x": rect.x, "y": rect.y, "w": rect.w, "h": rect.h, "_menu": true}),
+            ),
             create(
                 MENU + 1,
                 NodeKind::Rect,
@@ -8090,6 +8095,41 @@ mod tests {
         // The dark theme's is darker.
         d.call(Call::Theme { dark: true });
         assert_eq!(shadow_of(&mut d, frame).unwrap().color, shadow::DARK);
+    }
+
+    #[test]
+    fn a_menu_casts_a_tighter_shadow_that_fades_in_with_it() {
+        use crate::theme::{radius, shadow};
+        let mut d = desk();
+        let (_, list) = song_table(&mut d);
+        d.set(list, json!({"context_menu": ["Play next", "Remove"]}));
+        let at = row_at(list_rect(&mut d, list), 1);
+        d.scene.set_reduce_motion(false); // the table turns it on
+        right_click(&mut d, at);
+        let m = d.menu.as_ref().expect("the menu opens").rect;
+        // Just opened, it and its shadow are still clear; once faded in, the shadow
+        // is the theme's, nearer and tighter than a window's.
+        let t0 = Instant::now();
+        d.tick(t0);
+        let start = shadow_of(&mut d, MENU).expect("a menu casts one");
+        assert!(start.color.0[3] < shadow::LIGHT.0[3] / 2, "fading in: {:?}", start.color);
+        d.tick(t0 + Duration::from_millis(60));
+        let mid = shadow_of(&mut d, MENU).unwrap().color.0[3];
+        assert!(mid > start.color.0[3] && mid < shadow::LIGHT.0[3], "part way: {mid}");
+        d.tick(t0 + Duration::from_millis(400));
+        let q = shadow_of(&mut d, MENU).unwrap();
+        assert_eq!(q.color, shadow::LIGHT);
+        assert_eq!((q.radius, q.blur), (radius::M, shadow::MENU_BLUR));
+        const { assert!(shadow::MENU_BLUR < shadow::BLUR && shadow::MENU_OFFSET_Y < shadow::OFFSET_Y) };
+        assert_eq!(q.rect, Rect { y: m.y + shadow::MENU_OFFSET_Y, ..m }.expand(shadow::MENU_BLUR));
+        assert!(q.is_shadow(), "so occlusion and buffering never count it opaque");
+        // The same setting as windows' turns it off.
+        d.call(Call::WindowShadows { on: false });
+        assert_eq!(shadow_of(&mut d, MENU), None);
+        d.call(Call::WindowShadows { on: true });
+        assert!(shadow_of(&mut d, MENU).is_some());
+        key(&mut d, Key::Escape);
+        assert_eq!(shadow_of(&mut d, MENU), None, "gone with it");
     }
 
     #[test]

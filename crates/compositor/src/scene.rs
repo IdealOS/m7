@@ -67,7 +67,7 @@ pub struct Scene {
     shadowed: HashMap<NodeId, Props>,
     /// Style computing since [`Scene::take_style_work`] last took it.
     style_work: Cell<crate::stats::Work>,
-    /// App windows cast a soft shadow (the `display.window_shadows` setting).
+    /// App windows and menus cast a soft shadow (the `display.window_shadows` setting).
     shadows: bool,
 }
 
@@ -485,22 +485,36 @@ impl Scene {
     /// (`"window": true`), and not while it's maximized (`_maximized`), where it
     /// would only darken the shell's edges. Shell chrome (the top bar, the dock,
     /// menus) isn't a window, so it has none. It isn't a node, so it's never hit.
-    fn window_shadow(&self, node: &Node, rect: Rect) -> Option<QuadItem> {
+    fn cast_shadow(&self, node: &Node, rect: Rect) -> Option<QuadItem> {
+        use crate::theme::{radius, shadow};
         let flag = |key: &str| node.props.get(key).and_then(Value::as_bool) == Some(true);
-        if !self.shadows || !flag("window") || flag("_maximized") || rect.is_empty() {
+        if !self.shadows || rect.is_empty() {
             return None;
         }
-        use crate::theme::shadow;
-        let shape = Rect { y: rect.y + shadow::OFFSET_Y, ..rect };
+        let mut color = shadow::color(self.styles.dark);
+        let (blur, offset, radius) = if flag("window") && !flag("_maximized") {
+            (shadow::BLUR, shadow::OFFSET_Y, radius::L)
+        } else if flag("_menu") {
+            // A menu fades in by its colours; its shadow follows its background's.
+            if let Some(&back) = node.children.first()
+                && let Some(Val::Color(c)) = self.anim.borrow().value(back, Channel::Prop("color"))
+            {
+                color.0[3] = (color.0[3] as u32 * c.0[3] as u32 / 255) as u8;
+            }
+            (shadow::MENU_BLUR, shadow::MENU_OFFSET_Y, radius::M)
+        } else {
+            return None;
+        };
+        let shape = Rect { y: rect.y + offset, ..rect };
         Some(QuadItem {
-            rect: shape.expand(shadow::BLUR),
-            color: shadow::color(self.styles.dark),
+            rect: shape.expand(blur),
+            color,
             border_color: Rgba::TRANSPARENT,
             border_width: 0.0,
-            radius: crate::theme::radius::L,
+            radius,
             clip: Rect::INFINITE,
             gradient: None,
-            blur: shadow::BLUR,
+            blur,
         })
     }
 
@@ -1361,11 +1375,11 @@ impl Scene {
         for &child in self.top_level() {
             let mut layer = Layer { key: (child, 0), ..Layer::default() };
             self.walk(child, SCREEN, None, Rect::INFINITE, &mut |id, node, rect, clip| {
-                // A window's shadow goes under everything in it: its layer's first
+                // A window's or menu's shadow goes under everything in it: its layer's first
                 // quad. Its rect takes the layer's extent out past the frame, so
                 // damage and buffers cover it with no more said.
                 if id == child
-                    && let Some(shadow) = self.window_shadow(node, rect)
+                    && let Some(shadow) = self.cast_shadow(node, rect)
                 {
                     layer.quads.push(shadow);
                 }
