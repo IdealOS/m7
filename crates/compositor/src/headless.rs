@@ -240,6 +240,26 @@ impl Offscreen {
         height: u32,
         stride: u32,
     ) -> Result<wgpu::TextureView, String> {
+        let texture =
+            self.import_dmabuf_texture(fd, width, height, stride, 0, wgpu::TextureUsages::RENDER_ATTACHMENT)?;
+        Ok(texture.create_view(&wgpu::TextureViewDescriptor::default()))
+    }
+
+    /// [`Offscreen::import_dmabuf`] with more say: the image starts `offset` bytes
+    /// into the buffer, so a `width` x `height` texture can alias a rectangle of a
+    /// bigger buffer (rows still `stride` bytes apart), and `usage` may add
+    /// `COPY_DST` to `RENDER_ATTACHMENT`. Whether the driver takes an offset that
+    /// isn't the buffer's start is up to it: kms-probe's bench finds out.
+    #[cfg(target_os = "linux")]
+    pub fn import_dmabuf_texture(
+        &self,
+        fd: std::os::fd::OwnedFd,
+        width: u32,
+        height: u32,
+        stride: u32,
+        offset: u64,
+        usage: wgpu::TextureUsages,
+    ) -> Result<wgpu::Texture, String> {
         use wgpu::hal;
         if !self.dmabuf_import {
             return Err("this GPU's driver can't import dma-bufs (VK_EXT_external_memory_dma_buf)".into());
@@ -255,16 +275,16 @@ impl Offscreen {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format,
-            usage: wgpu::TextureUses::COLOR_TARGET,
+            usage: hal_uses(usage),
             memory_flags: hal::MemoryFlags::empty(),
             view_formats: Vec::new(),
         };
         // SAFETY: the device was opened with VULKAN_EXTERNAL_MEMORY_DMA_BUF (checked
         // above), and the fd is a single-plane linear buffer of `stride` bytes per row,
-        // big enough for `width` x `height` pixels of `format`.
+        // big enough for `width` x `height` pixels of `format` from `offset` on.
         let hal_texture = unsafe {
             let device = self.device.as_hal::<hal::api::Vulkan>().ok_or("not a Vulkan device")?;
-            device.texture_from_dmabuf_fd(fd, &hal_desc, LINEAR, u64::from(stride), 0)
+            device.texture_from_dmabuf_fd(fd, &hal_desc, LINEAR, u64::from(stride), offset)
         }
         .map_err(|e| format!("import dma-buf as a {width}x{height} {format:?} texture: {e}"))?;
         let desc = wgpu::TextureDescriptor {
@@ -274,19 +294,28 @@ impl Offscreen {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            usage,
             view_formats: &[],
         };
         // SAFETY: `hal_texture` came from this device and matches `desc`; its
         // contents are undefined, which UNINITIALIZED states.
-        let texture = unsafe {
+        Ok(unsafe {
             self.device.create_texture_from_hal::<hal::api::Vulkan>(
                 hal_texture,
                 &desc,
                 wgpu::TextureUses::UNINITIALIZED,
             )
-        };
-        Ok(texture.create_view(&wgpu::TextureViewDescriptor::default()))
+        })
+    }
+
+    /// The GPU device and queue, for tools (kms-probe's bench) that record their own
+    /// passes alongside the renderer's.
+    pub fn device(&self) -> &wgpu::Device {
+        &self.device
+    }
+
+    pub fn queue(&self) -> &wgpu::Queue {
+        &self.queue
     }
 
     /// Render one frame into the offscreen texture and wait for the GPU, with no
@@ -317,6 +346,25 @@ impl Offscreen {
         damage: Option<&[Rect]>,
     ) -> Result<FrameStats, String> {
         let started = Instant::now();
+        let (stats, index) = self.submit_to(view, size, list, scale, clear, damage);
+        let encoded = Instant::now();
+        self.wait(index)?;
+        self.timing = FrameTiming { encode: encoded - started, gpu: encoded.elapsed(), read: Duration::ZERO };
+        Ok(stats)
+    }
+
+    /// The first half of [`Offscreen::render_to`]: record the frame and submit it,
+    /// without waiting for the GPU. Pass the index to [`Offscreen::wait`] before the
+    /// buffer is shown. Sets no [`Offscreen::timing`].
+    pub fn submit_to(
+        &mut self,
+        view: &wgpu::TextureView,
+        size: (u32, u32),
+        list: &DrawList,
+        scale: f32,
+        clear: Rgba,
+        damage: Option<&[Rect]>,
+    ) -> (FrameStats, wgpu::SubmissionIndex) {
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         let stats = self.renderer.render(
             &self.device,
@@ -329,13 +377,15 @@ impl Offscreen {
             clear,
             damage,
         );
-        let encoded = Instant::now();
-        let index = self.queue.submit(Some(encoder.finish()));
+        (stats, self.queue.submit(Some(encoder.finish())))
+    }
+
+    /// Wait until the GPU has finished the submission `index` and all before it.
+    pub fn wait(&self, index: wgpu::SubmissionIndex) -> Result<(), String> {
         self.device
             .poll(wgpu::PollType::Wait { submission_index: Some(index), timeout: None })
-            .map_err(|e| format!("poll: {e}"))?;
-        self.timing = FrameTiming { encode: encoded - started, gpu: encoded.elapsed(), read: Duration::ZERO };
-        Ok(stats)
+            .map(|_| ())
+            .map_err(|e| format!("poll: {e}"))
     }
 
     /// Render one frame and hand each row of tightly packed pixels to `row`, top to bottom.
@@ -403,6 +453,22 @@ impl Offscreen {
         self.timing = FrameTiming { encode: encoded - started, gpu: drawn - encoded, read: drawn.elapsed() };
         Ok(stats)
     }
+}
+
+/// The HAL usage a dma-buf texture is created with, for the wgpu usage it's wrapped in.
+#[cfg(target_os = "linux")]
+fn hal_uses(usage: wgpu::TextureUsages) -> wgpu::TextureUses {
+    let mut uses = wgpu::TextureUses::empty();
+    if usage.contains(wgpu::TextureUsages::RENDER_ATTACHMENT) {
+        uses |= wgpu::TextureUses::COLOR_TARGET;
+    }
+    if usage.contains(wgpu::TextureUsages::COPY_DST) {
+        uses |= wgpu::TextureUses::COPY_DST;
+    }
+    if usage.contains(wgpu::TextureUsages::COPY_SRC) {
+        uses |= wgpu::TextureUses::COPY_SRC;
+    }
+    uses
 }
 
 /// The wgpu backends to try: `WGPU_BACKEND` if set, otherwise Vulkan, Metal and DX12.
