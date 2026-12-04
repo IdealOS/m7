@@ -519,7 +519,7 @@ own, sent with `open_window`. Layout stays in props.
   windows' opaque parts without blending) and `display.buffered_direct_resize`
   (draw a window being resized straight onto the screen), both off unless chosen,
   and `display.window_shadows` (a soft shadow under each app window that isn't
-  maximized; on without the document, `false` turns it off), all of
+  maximized, and a tighter one under menus; on without the document, `false` turns it off), all of
   which Settings > Display writes. An app's sheet
   applies inside its windows only, never to the frame, title bar or prompts.
 

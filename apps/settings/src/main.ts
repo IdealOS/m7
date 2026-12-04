@@ -334,7 +334,7 @@ function displaySection(shown: () => boolean): UiNode {
       checked: () => shadowsOn(setting(WINDOW_SHADOWS_KEY)),
       onChange: (on) => void save(WINDOW_SHADOWS_KEY, on),
     }),
-    muted("A soft shadow under each window that isn't maximized."),
+    muted("A soft shadow under menus and each window that isn't maximized."),
     toggle({ label: "Buffered windows", checked: buffered, onChange: (on) => void save(BUFFERED_KEY, on) }),
     muted("Each window is drawn into a buffer of its own and the screen put together from them, so moving a window doesn't draw it again. Uses more graphics memory."),
     toggle({
