@@ -18,7 +18,9 @@
 //!
 //! To compare: `--no-occlusion` draws every quad whole, the backdrop too, rather than
 //! only what opaque quads in front leave showing (see `compositor::occlusion`), and
-//! `--no-plain` draws single-colour quads with the gradient pipeline. The `shade`
+//! `--no-plain` draws single-colour quads with the gradient pipeline, and
+//! `--no-shadows` draws windows without their soft shadows (the
+//! `display.window_shadows` setting off). The `shade`
 //! column is how many times the quad and backdrop shaders ran per pixel redrawn
 //! (buffered, the pixels drawn into window buffers, per pixel of the screen redrawn).
 //!
@@ -57,6 +59,8 @@ struct Args {
     no_occlusion: bool,
     /// Draw single-colour quads with the gradient pipeline.
     no_plain: bool,
+    /// Draw windows without their shadows.
+    no_shadows: bool,
     /// Save the desktop as it starts, to see what's dragged on.
     shot: Option<String>,
 }
@@ -64,7 +68,7 @@ struct Args {
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--shot FILE.png]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png]"
     );
     std::process::exit(2)
 }
@@ -82,6 +86,7 @@ fn args() -> Args {
         real: false,
         no_occlusion: false,
         no_plain: false,
+        no_shadows: false,
         shot: None,
     };
     let mut windows = None;
@@ -103,6 +108,7 @@ fn args() -> Args {
             "--direct-resize" => a.direct_resize = true,
             "--no-occlusion" => a.no_occlusion = true,
             "--no-plain" => a.no_plain = true,
+            "--no-shadows" => a.no_shadows = true,
             "--shot" => a.shot = Some(value()),
             "--desktop" => {
                 a.real = match value().as_str() {
@@ -196,6 +202,7 @@ fn desktop(a: &Args) -> (Desktop, u64) {
     d.set_buffered_windows(a.buffered);
     d.set_buffered_opaque(a.opaque);
     d.set_buffered_direct_resize(a.direct_resize);
+    d.scene.set_shadows(!a.no_shadows);
     let window = if a.real {
         // As the Pi's monitor had them (3440x1440): Contacts, Settings, then the
         // Style Editor, opened last so it's in front.
@@ -426,7 +433,7 @@ fn main() {
         }
     };
     println!(
-        "screen {}x{}, {} desktop, {} demo windows, {} frames, {} buffers, windows {}",
+        "screen {}x{}, {} desktop, {} demo windows, {} frames, {} buffers, windows {}, shadows {}",
         a.w,
         a.h,
         if a.real { "real" } else { "demo" },
@@ -440,7 +447,8 @@ fn main() {
                 if o { ", opaque parts unblended" } else { "" },
                 if r { ", drawn directly while resized" } else { "" }
             ),
-        }
+        },
+        if a.no_shadows { "off" } else { "on" }
     );
     println!(
         "{:<8} {:>5}  {:>13}  {:>13}  {:>13}  {:>13}  {:>13}  {:>13}  {:>6}  {:>6}  {:>4}  {:>5}",

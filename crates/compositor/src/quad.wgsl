@@ -32,7 +32,7 @@ struct Instance {
     @location(0) rect: vec4<f32>,         // x, y, w, h (physical px)
     @location(1) color: vec4<f32>,        // linear rgba; a gradient's first colour
     @location(2) border_color: vec4<f32>, // linear rgba
-    @location(3) params: vec4<f32>,       // radius, border width, unused, unused
+    @location(3) params: vec4<f32>,       // radius, border width, blur (a shadow), unused
     @location(4) clip: vec4<f32>,         // x, y, w, h (physical px)
     @location(5) gradient: vec4<f32>,     // direction x, y, length (px), how many colours
     @location(6) color1: vec4<f32>,       // linear rgba; a gradient's second colour,
@@ -63,9 +63,22 @@ fn sd_round_box(p: vec2<f32>, half: vec2<f32>, r: f32) -> f32 {
 }
 
 // The colour at a pixel `local` from the rect's top left, `size` across, its fill
-// `fill`: the border blended in and the edge anti-aliased. `params` is the radius
-// and the border's width.
-fn shade(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, params: vec2<f32>) -> vec4<f32> {
+// `fill`: the border blended in and the edge anti-aliased. `params` is the radius,
+// the border's width and the blur.
+//
+// A blur above 0 makes a soft shadow: the shape is the rect inset by the blur, and
+// its edge, instead of a pixel wide, fades over the blur either side of it. The
+// rect already reaches that far out, so the falloff ends at its edge. There's no
+// border. This is an approximation of a Gaussian blur of the shape (smoothstep of
+// the distance), which is close for a rounded box and needs no blur pass.
+fn shade(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<f32>, params: vec3<f32>) -> vec4<f32> {
+    let blur = params.z;
+    if (blur > 0.0) {
+        let half = max(size * 0.5 - vec2<f32>(blur), vec2<f32>(0.0));
+        let radius = min(params.x, min(half.x, half.y));
+        let d = sd_round_box(local - size * 0.5, half, radius);
+        return vec4<f32>(fill.rgb, fill.a * (1.0 - smoothstep(-blur, blur, d)));
+    }
     let half = size * 0.5;
     let radius = min(params.x, min(half.x, half.y));
     let border = params.y;
@@ -88,7 +101,8 @@ struct PlainOut {
     @location(0) @interpolate(flat, either) rect: vec4<f32>,
     @location(1) @interpolate(flat, either) color: vec4<f32>,
     @location(2) @interpolate(flat, either) border_color: vec4<f32>,
-    @location(3) @interpolate(flat, either) params: vec2<f32>,
+    // Radius, border width and blur.
+    @location(3) @interpolate(flat, either) params: vec3<f32>,
 };
 
 @vertex
@@ -98,7 +112,7 @@ fn vs_plain(@builtin(vertex_index) vi: u32, inst: Instance) -> PlainOut {
     out.rect = inst.rect;
     out.color = inst.color;
     out.border_color = inst.border_color;
-    out.params = inst.params.xy;
+    out.params = inst.params.xyz;
     return out;
 }
 
@@ -116,8 +130,8 @@ struct VOut {
     @location(1) @interpolate(flat, either) line: vec3<f32>,
     @location(3) @interpolate(flat, either) color: vec4<f32>,
     @location(4) @interpolate(flat, either) border_color: vec4<f32>,
-    // Radius, border width, and how many colours the gradient has.
-    @location(5) @interpolate(flat, either) params: vec3<f32>,
+    // Radius, border width, how many colours the gradient has, and blur.
+    @location(5) @interpolate(flat, either) params: vec4<f32>,
     @location(6) @interpolate(flat, either) color1: vec4<f32>,
     @location(7) @interpolate(flat, either) color2: vec4<f32>,
     @location(8) @interpolate(flat, either) color3: vec4<f32>,
@@ -132,7 +146,7 @@ fn vs_main(@builtin(vertex_index) vi: u32, inst: Instance) -> VOut {
     out.line = inst.gradient.xyz;
     out.color = inst.color;
     out.border_color = inst.border_color;
-    out.params = vec3<f32>(inst.params.xy, inst.gradient.w);
+    out.params = vec4<f32>(inst.params.xy, inst.gradient.w, inst.params.z);
     out.color1 = inst.color1;
     out.color2 = inst.color2;
     out.color3 = inst.color3;
@@ -182,5 +196,5 @@ fn fill(in: VOut) -> vec4<f32> {
 
 @fragment
 fn fs_main(in: VOut) -> @location(0) vec4<f32> {
-    return shade(frame_pos(in.pos) - in.rect.xy, in.rect.zw, fill(in), in.border_color, in.params.xy);
+    return shade(frame_pos(in.pos) - in.rect.xy, in.rect.zw, fill(in), in.border_color, in.params.xyw);
 }

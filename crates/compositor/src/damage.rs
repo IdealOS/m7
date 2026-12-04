@@ -273,6 +273,7 @@ mod tests {
             radius: 6.0,
             clip: Rect::INFINITE,
             gradient: None,
+            blur: 0.0,
         }
     }
     /// A window: a layer with a body and a title bar at (x, y).

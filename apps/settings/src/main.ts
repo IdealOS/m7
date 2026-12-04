@@ -48,6 +48,7 @@ import {
   type UiNode,
   type WifiNetwork,
 } from "@idealos/sdk";
+import { shadowsOn, WINDOW_SHADOWS_KEY } from "./display.ts";
 import { AUTOMATIC, chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
 
 const SECTIONS = ["Network", "Permissions", "Display", "Sound", "Storage", "Backup", "About"] as const;
@@ -284,8 +285,9 @@ function permissionsSection(shown: () => boolean): UiNode {
 
 // --- Display, Storage, About ---------------------------------------------------
 
-/** The settings the compositor follows: the light or dark theme, reduce motion, and
- * whether windows are drawn into buffers of their own. */
+/** The settings the compositor follows: the light or dark theme, reduce motion,
+ * window shadows (`WINDOW_SHADOWS_KEY`), and whether windows are drawn into buffers
+ * of their own. */
 const THEME_KEY = "appearance.theme";
 const MOTION_KEY = "appearance.reduce_motion";
 const BUFFERED_KEY = "display.buffered_windows";
@@ -301,7 +303,7 @@ function displaySection(shown: () => boolean): UiNode {
   // The appearance settings, followed live (the compositor follows the same documents).
   const settings = db.live({
     type: "Setting",
-    where: { key: { $in: [THEME_KEY, MOTION_KEY, BUFFERED_KEY, OPAQUE_KEY, DIRECT_RESIZE_KEY] } },
+    where: { key: { $in: [THEME_KEY, MOTION_KEY, WINDOW_SHADOWS_KEY, BUFFERED_KEY, OPAQUE_KEY, DIRECT_RESIZE_KEY] } },
   });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const dark = () => setting(THEME_KEY)?.data.value === "dark";
@@ -327,6 +329,12 @@ function displaySection(shown: () => boolean): UiNode {
     muted("Every app follows the theme, apart from colours an app sets itself."),
     toggle({ label: "Reduce motion", checked: still, onChange: (on) => void save(MOTION_KEY, on) }),
     muted("Things change at once instead of sliding and fading."),
+    toggle({
+      label: "Window shadows",
+      checked: () => shadowsOn(setting(WINDOW_SHADOWS_KEY)),
+      onChange: (on) => void save(WINDOW_SHADOWS_KEY, on),
+    }),
+    muted("A soft shadow under each window that isn't maximized."),
     toggle({ label: "Buffered windows", checked: buffered, onChange: (on) => void save(BUFFERED_KEY, on) }),
     muted("Each window is drawn into a buffer of its own and the screen put together from them, so moving a window doesn't draw it again. Uses more graphics memory."),
     toggle({

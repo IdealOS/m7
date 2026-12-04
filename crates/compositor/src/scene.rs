@@ -57,6 +57,8 @@ pub struct Scene {
     /// Props the layout inspector set on nodes, by node: each with the node's own
     /// value (null if it had none), kept here while the inspector's is shown.
     shadowed: HashMap<NodeId, Props>,
+    /// App windows cast a soft shadow (the `display.window_shadows` setting).
+    shadows: bool,
 }
 
 /// The style sheets in force, and the styles computed from them.
@@ -232,6 +234,19 @@ pub struct QuadItem {
     pub clip: Rect,
     /// Fill with a gradient from `color` instead of `color` alone.
     pub gradient: Option<Gradient>,
+    /// A soft shadow when above 0: the shape is `rect` inset by `blur` on every
+    /// side, and its edge fades out over `blur` either side of that (logical px).
+    /// `rect` is the whole of what it draws on. A shadow is never opaque, whatever
+    /// its colour: see [`QuadItem::is_shadow`].
+    pub blur: f32,
+}
+
+impl QuadItem {
+    /// A soft shadow: never opaque anywhere, so occlusion and buffers' opaque
+    /// parts must skip it however solid its colour.
+    pub fn is_shadow(&self) -> bool {
+        self.blur > 0.0
+    }
 }
 
 /// The most colours a gradient can have. Each one travels with its quad to the GPU,
@@ -392,7 +407,46 @@ impl Scene {
             fade: Cell::new(anim::STATE_FADE),
             anim: RefCell::new(Animator::default()),
             shadowed: HashMap::new(),
+            shadows: true,
         }
+    }
+
+    // --- Window shadows ------------------------------------------------------------
+
+    /// Whether app windows cast shadows.
+    pub fn shadows(&self) -> bool {
+        self.shadows
+    }
+
+    /// Draw app windows' shadows, or not, from the next frame.
+    pub fn set_shadows(&mut self, on: bool) {
+        if on != self.shadows {
+            self.shadows = on;
+            self.dirty = true;
+        }
+    }
+
+    /// The shadow root child `node`, drawn at `rect`, casts: only an app window's
+    /// (`"window": true`), and not while it's maximized (`_maximized`), where it
+    /// would only darken the shell's edges. Shell chrome (the top bar, the dock,
+    /// menus) isn't a window, so it has none. It isn't a node, so it's never hit.
+    fn window_shadow(&self, node: &Node, rect: Rect) -> Option<QuadItem> {
+        let flag = |key: &str| node.props.get(key).and_then(Value::as_bool) == Some(true);
+        if !self.shadows || !flag("window") || flag("_maximized") || rect.is_empty() {
+            return None;
+        }
+        use crate::theme::shadow;
+        let shape = Rect { y: rect.y + shadow::OFFSET_Y, ..rect };
+        Some(QuadItem {
+            rect: shape.expand(shadow::BLUR),
+            color: shadow::color(self.styles.dark),
+            border_color: Rgba::TRANSPARENT,
+            border_width: 0.0,
+            radius: crate::theme::radius::L,
+            clip: Rect::INFINITE,
+            gradient: None,
+            blur: shadow::BLUR,
+        })
     }
 
     // --- Transitions ---------------------------------------------------------------
@@ -1008,6 +1062,14 @@ impl Scene {
         for &child in self.top_level() {
             let mut layer = Layer { key: (child, 0), ..Layer::default() };
             self.walk(child, SCREEN, None, Rect::INFINITE, &mut |id, node, rect, clip| {
+                // A window's shadow goes under everything in it: its layer's first
+                // quad. Its rect takes the layer's extent out past the frame, so
+                // damage and buffers cover it with no more said.
+                if id == child
+                    && let Some(shadow) = self.window_shadow(node, rect)
+                {
+                    layer.quads.push(shadow);
+                }
                 // A layer's text draws over all its quads, so a dialog, which must
                 // cover its window's text too, starts a layer of its own.
                 if node.kind == NodeKind::Dialog {
