@@ -481,6 +481,36 @@ impl Display {
         Ok(())
     }
 
+    /// Set every pixel of scanout buffer `index` (its padding rows too) to `pixel`
+    /// with the CPU, through the buffer's mapping. For kms-probe's bench, which fills
+    /// a buffer before drawing part of it to see which pixels the GPU wrote.
+    pub fn fill_buffer(&mut self, index: usize, pixel: u32) -> Result<(), String> {
+        let b = self.buffers.get_mut(index).ok_or("no such buffer")?;
+        let mut map =
+            self.card.map_dumb_buffer(&mut b.buffer).map_err(|e| format!("map dumb buffer: {e}"))?;
+        let bytes = pixel.to_le_bytes();
+        for px in map.as_mut().as_chunks_mut::<4>().0 {
+            *px = bytes;
+        }
+        Ok(())
+    }
+
+    /// The pixels of scanout buffer `index` at `points` (x, y), read by the CPU.
+    pub fn read_pixels(&mut self, index: usize, points: &[(u32, u32)]) -> Result<Vec<u32>, String> {
+        let b = self.buffers.get_mut(index).ok_or("no such buffer")?;
+        let pitch = b.buffer.pitch() as usize;
+        let map = self.card.map_dumb_buffer(&mut b.buffer).map_err(|e| format!("map dumb buffer: {e}"))?;
+        let data = map.as_ref();
+        points
+            .iter()
+            .map(|&(x, y)| {
+                let at = y as usize * pitch + x as usize * 4;
+                let px = data.get(at..at + 4).ok_or_else(|| format!("({x}, {y}) is outside the buffer"))?;
+                Ok(u32::from_le_bytes([px[0], px[1], px[2], px[3]]))
+            })
+            .collect()
+    }
+
     /// The DRM device, to poll for page-flip events alongside other input.
     pub fn fd(&self) -> BorrowedFd<'_> {
         self.card.as_fd()

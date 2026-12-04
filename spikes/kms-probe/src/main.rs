@@ -18,6 +18,13 @@
 //!
 //! `--planes` lists the card's planes and their properties instead of drawing.
 //!
+//! `--bench` runs a set of drawing benchmarks instead (see `bench.rs`): what a pass
+//! costs before anything is drawn, repainting a rectangle three ways, the renderer
+//! with each size of damage, scene size, CPU/GPU overlap and memory bandwidth.
+//! `--frames` is then per case (default 60), `--only a,b` runs some sections,
+//! `--json PATH` also writes the numbers as JSON, and `--no-display` draws into
+//! GPU-owned textures without taking the display (any OS; not Pi numbers).
+//!
 //! `kms-probe [--frames N] [--windows N] [--hold SECS] [--buffers 2|3] [--direct] [--damage]
 //! [--render-height ROWS [--filter default|nearest]] [--planes] [--card /dev/dri/cardN] [--mode WxH]`
 //! prints a Markdown report. It needs DRM master: run it from a text console with no
@@ -25,6 +32,7 @@
 
 use std::time::{Duration, Instant};
 
+mod bench;
 #[cfg(target_os = "linux")]
 mod kms;
 
@@ -47,10 +55,21 @@ pub struct Options {
     pub filter: Option<&'static str>,
     /// List the card's planes instead of drawing.
     pub planes: bool,
+    /// Run the drawing benchmarks (`bench.rs`) instead of the frame loop.
+    pub bench: bool,
+    /// Bench without taking the display: GPU-owned textures, no scanout buffers.
+    pub no_display: bool,
+    /// Also write the bench's numbers here, as JSON.
+    pub json: Option<String>,
+    /// Bench sections to run (all when empty).
+    pub only: Vec<String>,
+    /// `--frames` was given, rather than left at its default.
+    pub frames_given: bool,
 }
 
 const USAGE: &str = "kms-probe [--frames N] [--windows N] [--hold SECS] [--buffers 2|3] [--direct] [--damage] \
-                     [--render-height ROWS [--filter default|nearest]] [--planes] [--card PATH] [--mode WxH]";
+                     [--render-height ROWS [--filter default|nearest]] [--planes] [--card PATH] [--mode WxH]\n\
+                     kms-probe --bench [--frames N] [--only SECTION,...] [--json PATH] [--no-display] [--card PATH] [--mode WxH]";
 
 impl Options {
     fn from_args() -> Result<Options, String> {
@@ -70,11 +89,23 @@ impl Options {
             render_height: None,
             filter: None,
             planes: false,
+            bench: false,
+            no_display: false,
+            json: None,
+            only: Vec::new(),
+            frames_given: false,
         };
         while let Some(arg) = args.next() {
             let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
             match arg.as_str() {
-                "--frames" => o.frames = value()?.parse().map_err(|e| format!("--frames: {e}"))?,
+                "--frames" => {
+                    o.frames = value()?.parse().map_err(|e| format!("--frames: {e}"))?;
+                    o.frames_given = true;
+                }
+                "--bench" => o.bench = true,
+                "--no-display" => o.no_display = true,
+                "--json" => o.json = Some(value()?),
+                "--only" => o.only.extend(value()?.split(',').filter(|s| !s.is_empty()).map(String::from)),
                 "--windows" => o.windows = value()?.parse().map_err(|e| format!("--windows: {e}"))?,
                 "--hold" => {
                     o.hold = Duration::from_secs(value()?.parse().map_err(|e| format!("--hold: {e}"))?)
@@ -121,7 +152,15 @@ impl Options {
         if o.filter.is_some() && o.render_height.is_none() {
             return Err("--filter needs --render-height: a filter only matters while scaling".into());
         }
+        if !o.bench && (o.no_display || o.json.is_some() || !o.only.is_empty()) {
+            return Err("--no-display, --json and --only are for --bench".into());
+        }
         Ok(o)
+    }
+
+    /// Frames timed per bench case: `--frames`, or 60.
+    pub fn bench_frames(&self) -> usize {
+        if self.frames_given { self.frames.max(1) } else { 60 }
     }
 }
 
@@ -206,12 +245,15 @@ pub fn animate(scene: &mut compositor::scene::Scene, frame: usize, hud: &str) {
 
 #[cfg(target_os = "linux")]
 fn run(o: &Options) -> Result<Vec<String>, String> {
-    kms::run(o)
+    if o.bench { bench::run(o) } else { kms::run(o) }
 }
 
 #[cfg(not(target_os = "linux"))]
-fn run(_o: &Options) -> Result<Vec<String>, String> {
-    Err("kms-probe drives DRM/KMS and only runs on Linux".into())
+fn run(o: &Options) -> Result<Vec<String>, String> {
+    if o.bench && o.no_display {
+        return bench::run(o);
+    }
+    Err("kms-probe drives DRM/KMS and only runs on Linux (except --bench --no-display)".into())
 }
 
 fn main() {
@@ -279,6 +321,19 @@ mod tests {
         assert!(parse(&["--render-height", "1080", "--filter", "bilinear"]).is_err());
         // A filter without scaling would do nothing, so it's a mistake.
         assert!(parse(&["--filter", "nearest"]).is_err());
+    }
+
+    #[test]
+    fn parses_bench_options() {
+        let o = parse(&["--bench", "--only", "floor,rect", "--json", "out.json", "--no-display"]).unwrap();
+        assert!(o.bench && o.no_display);
+        assert_eq!(o.only, ["floor", "rect"]);
+        assert_eq!(o.json.as_deref(), Some("out.json"));
+        assert_eq!(o.bench_frames(), 60, "the bench's own default, not the frame loop's");
+        assert_eq!(parse(&["--bench", "--frames", "10"]).unwrap().bench_frames(), 10);
+        // Bench-only options without --bench are a mistake.
+        assert!(parse(&["--only", "floor"]).is_err());
+        assert!(parse(&["--no-display"]).is_err());
     }
 
     #[test]

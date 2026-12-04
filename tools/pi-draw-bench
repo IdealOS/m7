@@ -1,0 +1,87 @@
+#!/bin/sh
+# Run kms-probe's drawing benchmarks (kms-probe --bench, see spikes/kms-probe/src/
+# bench.rs) on a dev image, and save the report and its JSON under
+# image/output/reports. What it measures: docs/pi4-draw-bench.md.
+#
+# Usage: tools/pi-draw-bench HOST [PORT] [--runs N] [--frames N] [--only SECTIONS] [--no-build]
+#   tools/pi-draw-bench 192.168.86.51
+#   tools/pi-draw-bench 192.168.86.51 --only floor,rect --runs 1
+#   tools/pi-draw-bench localhost 2222          (QEMU: checks it runs; not Pi numbers)
+#
+# It builds this checkout's kms-probe in the build VM (as tools/deploy-one does) and
+# pushes it to /data/<branch>/bin, not /opt/idealos/bin, so it replaces nobody's
+# binary. Then it restarts session without the compositor (the display goes dark),
+# runs the bench --runs times (default 2, to see how much runs differ), puts the
+# session config back and restarts session, and copies the results here. It leaves
+# /data/<branch>/bin/kms-probe and the results under /data/<branch>/draw-bench.
+#
+# It restarts session and times benchmarks, so on a real device it needs this
+# checkout's exclusive lease first (tools/pi-claim). A run takes a few minutes.
+set -eu
+. "$(dirname "$0")/_vm.sh"
+HOST="${1:?usage: tools/pi-draw-bench HOST [PORT] [--runs N] [--frames N] [--only SECTIONS] [--no-build]}"
+shift
+PORT=22
+RUNS=2
+FRAMES=
+ONLY=
+BUILD=1
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--runs) RUNS="${2:?--runs needs a number}"; shift ;;
+	--frames) FRAMES="${2:?--frames needs a number}"; shift ;;
+	--only) ONLY="${2:?--only needs sections}"; shift ;;
+	--no-build) BUILD= ;;
+	*[!0-9]* | "") echo "unknown argument $1"; exit 2 ;;
+	*) PORT="$1" ;;
+	esac
+	shift
+done
+case "$RUNS" in "" | *[!0-9]* | 0) echo "--runs must be a positive number"; exit 2 ;; esac
+. "$REPO/tools/_device.sh"
+require_lease exclusive
+
+# Files on the device go under /data/<branch> (AGENTS.md: "Using the Pi").
+OWNER="$(lease_owner)"
+DIR="/data/$(printf %s "$OWNER" | tr '/' '-')"
+BIN="$REPO/target/device-one/kms-probe"
+
+if [ -n "$BUILD" ]; then
+	vm_require
+	vm_sync_src
+	built_in="deploy-out/$(basename "$REPO")"
+	# As tools/deploy-one builds it, but kept to itself.
+	vm_cargo_shared '$HOME/deploy-target' --release "
+		cargo build --release --locked -p kms-probe --bin kms-probe
+		mkdir -p ~/$built_in
+		cp \"\$CARGO_TARGET_DIR/release/kms-probe\" ~/$built_in/kms-probe"
+	mkdir -p "$(dirname "$BIN")"
+	rsync -a -e "ssh -F $SSH_CONFIG" "lima-$VM:$built_in/kms-probe" "$BIN"
+fi
+[ -f "$BIN" ] || { echo "No $BIN: run without --no-build first."; exit 1; }
+sum=$(shasum -a 256 "$BIN" | cut -c1-12)
+remote "mkdir -p '$DIR/bin' '$DIR/draw-bench' && cat > '$DIR/bin/kms-probe.new' && chmod 755 '$DIR/bin/kms-probe.new' &&
+	mv '$DIR/bin/kms-probe.new' '$DIR/bin/kms-probe'" <"$BIN"
+echo "Pushed kms-probe ($sum) to $HOST:$DIR/bin."
+
+STAMP="$(date +%Y%m%d-%H%M%S)"
+ARGS="--bench"
+[ -n "$FRAMES" ] && ARGS="$ARGS --frames $FRAMES"
+[ -n "$ONLY" ] && ARGS="$ARGS --only $ONLY"
+
+mkdir -p "$REPO/image/output/reports"
+OUT="$REPO/image/output/reports/draw-bench-$(printf %s "$HOST" | tr -c 'A-Za-z0-9.-' _)-$STAMP"
+# Copy the device half over first, then run it: piped into sh, what it starts could
+# read the rest of it from stdin.
+{ remote "cat > /tmp/draw-bench.sh && sh /tmp/draw-bench.sh '$DIR' '$STAMP' '$RUNS' '$sum' $ARGS" \
+	<"$REPO/tools/pi-draw-bench.remote.sh"; echo $? >"$OUT.status"; } |
+	tee "$OUT.md"
+status=$(cat "$OUT.status")
+rm -f "$OUT.status"
+remote "cp /dev/stdin '$DIR/draw-bench/$STAMP.md'" <"$OUT.md" || true
+mkdir -p "$OUT"
+# The JSON for each run, for comparing runs and builds.
+remote "cd '$DIR/draw-bench' && tar cf - $STAMP-run*.json 2>/dev/null" | tar xf - -C "$OUT" || true
+echo "Saved $OUT.md and the JSON in $OUT/ (also on the device in $DIR/draw-bench)."
+echo "Left on $HOST: $DIR/bin/kms-probe and $DIR/draw-bench/."
+exit "$status"
