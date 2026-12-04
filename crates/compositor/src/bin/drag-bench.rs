@@ -37,6 +37,12 @@
 //! animating window is drawn into a temporary texture first; the peak size of those is
 //! reported.
 //!
+//! `--background KIND` (or a JSON value of the `desktop.background` setting) puts
+//! that background on the desktop: `snow`, `drift`, `color`... For an animated one,
+//! an `anim` scenario first times its updates with no input, one frame per update
+//! at its own rate, as the desktop shows it at rest. Animated backgrounds pause
+//! during drags; `--keep-animating` keeps them going, to see what that costs.
+//!
 //! This times the work, not the display: refresh pacing, input latency and where the
 //! cursor is are in the KMS backend's `drag (…)` log lines.
 
@@ -72,12 +78,20 @@ struct Args {
     shot: Option<String>,
     /// Time window animations rather than drags, this many rounds.
     animate: Option<usize>,
+    /// The `desktop.background` setting's value.
+    background: Option<Value>,
+    /// Keep an animated background going during drags.
+    keep_animating: bool,
+    /// Animated backgrounds' pixel budget: the GPU's own (see
+    /// background::budget_for) unless --no-budget.
+    no_budget: bool,
+    budget: Option<f64>,
 }
 
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--background KIND|JSON [--keep-animating] [--no-budget]]"
     );
     std::process::exit(2)
 }
@@ -98,6 +112,10 @@ fn args() -> Args {
         no_shadows: false,
         shot: None,
         animate: None,
+        background: None,
+        keep_animating: false,
+        no_budget: false,
+        budget: None,
     };
     let mut windows = None;
     let mut cycles = 8;
@@ -123,6 +141,16 @@ fn args() -> Args {
             "--shot" => a.shot = Some(value()),
             "--animate" => a.animate = Some(0),
             "--cycles" => cycles = value().parse().unwrap_or_else(|_| usage("bad --cycles")),
+            "--background" => {
+                let v = value();
+                a.background = Some(if v.starts_with('{') {
+                    serde_json::from_str(&v).unwrap_or_else(|_| usage("--background's JSON doesn't parse"))
+                } else {
+                    json!({ "kind": v })
+                });
+            }
+            "--keep-animating" => a.keep_animating = true,
+            "--no-budget" => a.no_budget = true,
             "--desktop" => {
                 a.real = match value().as_str() {
                     "real" => true,
@@ -220,6 +248,11 @@ fn desktop(a: &Args) -> (Desktop, u64) {
     d.set_buffered_opaque(a.opaque);
     d.set_buffered_direct_resize(a.direct_resize);
     d.scene.set_shadows(!a.no_shadows);
+    if let Some(value) = &a.background {
+        d.call(Call::Background { value: Some(value.clone()) });
+    }
+    d.set_background_drag_pause(!a.keep_animating);
+    d.set_animation_budget(a.budget);
     if a.real {
         // As the Pi's monitor had them (3440x1440): Contacts, Settings, then the
         // Style Editor (`front_window`), opened last so it's in front.
@@ -422,12 +455,17 @@ impl<'a> Run<'a> {
 
     /// Apply `input` (if any) and draw the frame, as the KMS loop does.
     fn frame(&mut self, input: Option<Input>) -> Frame {
+        self.frame_at(input, Instant::now())
+    }
+
+    /// [`Run::frame`], its tick at `now`.
+    fn frame_at(&mut self, input: Option<Input>, now: Instant) -> Frame {
         let mut f = Frame::default();
         let started = Instant::now();
         if let Some(input) = input {
             self.d.input(input);
         }
-        self.d.tick(Instant::now());
+        self.d.tick(now);
         self.d.relayout();
         f.desktop = ms(started.elapsed());
         let started = Instant::now();
@@ -551,10 +589,13 @@ fn animate(a: &Args, gpu: &mut Option<Offscreen>, cycles: usize) {
 }
 
 fn main() {
-    let a = args();
+    let mut a = args();
     let mut gpu = match Offscreen::new(a.w as u32, a.h as u32, wgpu::TextureFormat::Rgba8UnormSrgb) {
         Ok(mut o) => {
             println!("renderer: {} ({:?})", o.adapter.name, o.adapter.backend);
+            if !a.no_budget {
+                a.budget = compositor::background::budget_for(&o.adapter.name);
+            }
             o.set_buffered(a.buffered);
             o.set_occlusion(!a.no_occlusion);
             o.set_plain_quads(!a.no_plain);
@@ -618,6 +659,34 @@ fn main() {
             .expect("renders");
         img.save_png(std::path::Path::new(path)).expect("saves");
         println!("saved the desktop to {path}");
+    }
+
+    // An animated background at rest: one frame per update, at the rate the
+    // desktop gives it (within the GPU's budget, if it has one).
+    if a.background
+        .as_ref()
+        .is_some_and(|v| compositor::background::Background::parse(Some(v)).rate().is_some())
+    {
+        let (d, _) = desktop(&a);
+        let mut run = Run::new(d, &mut gpu, &a);
+        let t0 = Instant::now();
+        let mut t = t0;
+        run.frame_at(None, t);
+        let frames: Vec<Frame> = (0..a.frames)
+            .map(|_| {
+                t += run.d.background_rate().expect("an animated background");
+                run.frame_at(None, t)
+            })
+            .collect();
+        report("anim", &frames);
+        let gpu_ms: Vec<f64> = frames.iter().filter(|f| !f.skipped).map(|f| f.gpu).collect();
+        let per_second = a.frames as f64 / (t - t0).as_secs_f64();
+        println!("anim: budget {:?} pixels a second", a.budget);
+        println!(
+            "anim: {per_second:.0} updates a second, median GPU {:.2} ms each: {:.1}% of the GPU's time",
+            percentile(&gpu_ms, 0.5),
+            percentile(&gpu_ms, 0.5) * per_second / 10.0
+        );
     }
 
     // Move: grab the title bar, bring the window to the middle, then trace a figure

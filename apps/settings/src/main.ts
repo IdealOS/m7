@@ -1,7 +1,8 @@
 // Settings: the network (through netd) and screen sharing (through the
-// compositor), what apps may do (through permd), the display (through the
-// compositor), sound (through audiod), storage (the database and its snapshots),
-// the mouse and keyboard (through the compositor), backups to a USB drive
+// compositor), what apps may do (through permd), the display and the desktop's
+// background (through the compositor), sound (through audiod), storage (the
+// database and its snapshots), the mouse and keyboard (through the compositor),
+// backups to a USB drive
 // (through backupd) and about.
 //
 // Each section loads when it's shown. The network and backup sections follow
@@ -53,12 +54,13 @@ import {
   type UiNode,
   type WifiNetwork,
 } from "@idealos/sdk";
+import { desktopSection } from "./desktop.ts";
 import { shadowsOn, WINDOW_SHADOWS_KEY } from "./display.ts";
 import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "./format.ts";
 import { latestOnly } from "./latest.ts";
 import { AUTOMATIC, chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
 
-const SECTIONS = ["Network", "Permissions", "Display", "Sound", "Input", "Storage", "Backup", "About"] as const;
+const SECTIONS = ["Network", "Permissions", "Display", "Desktop", "Sound", "Input", "Storage", "Backup", "About"] as const;
 type Section = (typeof SECTIONS)[number];
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -768,6 +770,7 @@ await openWindow({ title: "Settings", width: 760, height: 520 }, () => {
     vstack({ hidden: () => section() !== "Network" }, network()),
     permissionsSection(pane("Permissions")),
     displaySection(pane("Display")),
+    desktopSection(pane("Desktop")),
     soundSection(pane("Sound")),
     inputSection(pane("Input")),
     storageSection(pane("Storage")),

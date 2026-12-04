@@ -636,7 +636,7 @@ mod tests {
             radius: 0.0,
             uv: crate::scene::Rect::UNIT,
         });
-        let list = DrawList { layers: vec![layer] };
+        let list = DrawList { layers: vec![layer], ..DrawList::default() };
         let Some(img) = render_or_skip(&list) else { return };
         assert_eq!(img.pixel(40, 30), [0, 255, 0, 255], "the image");
         assert_eq!(img.pixel(80, 30), [0, 0, 0, 255], "beside it, the clear color");

@@ -1,0 +1,632 @@
+//! The desktop background, as the `desktop.background` setting chooses it: the
+//! theme's gradient (with no setting), a colour, a gradient, a photo, a gradient
+//! that slowly drifts through a palette, or snow falling over a night sky.
+//!
+//! The still kinds are props on the desktop's rect (and, for a photo, an image node
+//! over it): once drawn they cost nothing, as damage leaves them alone. The animated
+//! kinds have a [`Clock`] that ticks at their own rate, far below the refresh rate,
+//! and stops while it's paused (the desktop decides when: asleep, covered, during a
+//! window drag or resize, with reduce motion on) and carries on without a jump. What
+//! they change damages only where the desktop shows
+//! ([`crate::scene::DrawList::backdrop_damage`]).
+//!
+//! Snow is drawn by `particles.wgsl`: each flake's place is a formula of the time and
+//! its number, worked out in the vertex shader, so nothing but the time is uploaded
+//! per frame and there is no state to keep.
+
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use crate::anim::{hex, mix};
+use crate::scene::{MAX_STOPS, Rgba};
+
+/// The setting's key. Its value is an object with a `kind` and that kind's choices
+/// (see [`Background::parse`]).
+pub const KEY: &str = "desktop.background";
+
+/// How often a drifting gradient changes: slow enough to cost little, often enough
+/// that, with the backdrop's dither, its steps don't show.
+pub const DRIFT_RATE: Duration = Duration::from_millis(250);
+/// How often snow moves.
+pub const SNOW_RATE: Duration = Duration::from_millis(33);
+/// The slowest a budget (see [`within_budget`]) makes an animated background go:
+/// slower, falling snow stops looking like it falls.
+pub const SLOWEST: Duration = Duration::from_millis(100);
+/// How many pixels a second a Raspberry Pi 4's GPU (V3D) may spend redrawing an
+/// animated background. Redrawing a 3440x1440 desktop (5 megapixels, the gradient
+/// and the snow over it) takes it 26 to 31 ms, so snow at 30 fps kept it 80% busy
+/// or more; within this budget it's 15 fps there, about 40% busy, and still 30 at
+/// 1080p (14 ms a frame).
+pub const V3D_BUDGET: f64 = 75_000_000.0;
+
+/// The pixel budget for animated backgrounds on the GPU named `adapter`: the Pi's
+/// V3D has one, faster GPUs none.
+pub fn budget_for(adapter: &str) -> Option<f64> {
+    adapter.contains("V3D").then_some(V3D_BUDGET)
+}
+
+/// How often a background that changes every `rate` changes when each change
+/// redraws `pixels`, at most `budget` pixels a second: every `rate` if that's
+/// within it, else as often as is, but no less often than [`SLOWEST`] (nor more
+/// often than `rate`).
+pub fn within_budget(rate: Duration, pixels: f64, budget: Option<f64>) -> Duration {
+    let Some(budget) = budget.filter(|b| *b > 0.0) else { return rate };
+    let need = Duration::from_secs_f64((pixels / budget).max(0.0)).min(SLOWEST);
+    rate.max(need)
+}
+
+/// The direction of the theme's gradient, in CSS degrees: down and a little right.
+pub const THEME_ANGLE: f32 = 160.0;
+
+/// How fast an animated background moves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Speed {
+    Slow,
+    #[default]
+    Medium,
+    Fast,
+}
+
+impl Speed {
+    fn parse(v: Option<&Value>) -> Speed {
+        match v.and_then(Value::as_str) {
+            Some("slow") => Speed::Slow,
+            Some("fast") => Speed::Fast,
+            _ => Speed::Medium,
+        }
+    }
+
+    /// Animation time passes this many times as fast as real time.
+    pub fn factor(self) -> f32 {
+        match self {
+            Speed::Slow => 0.5,
+            Speed::Medium => 1.0,
+            Speed::Fast => 2.0,
+        }
+    }
+}
+
+/// How much snow falls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Density {
+    Light,
+    #[default]
+    Medium,
+    Heavy,
+}
+
+impl Density {
+    fn parse(v: Option<&Value>) -> Density {
+        match v.and_then(Value::as_str) {
+            Some("light") => Density::Light,
+            Some("heavy") => Density::Heavy,
+            _ => Density::Medium,
+        }
+    }
+
+    /// Flakes per million logical pixels of screen.
+    pub fn per_megapixel(self) -> f32 {
+        match self {
+            Density::Light => 120.0,
+            Density::Medium => 260.0,
+            Density::Heavy => 520.0,
+        }
+    }
+}
+
+/// How a photo fills a screen of another shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Fit {
+    /// Fills the screen, cropping what overflows.
+    #[default]
+    Cover,
+    /// All of it shows, centred, on the fill colour.
+    Contain,
+}
+
+impl Fit {
+    pub fn name(self) -> &'static str {
+        match self {
+            Fit::Cover => "cover",
+            Fit::Contain => "contain",
+        }
+    }
+}
+
+/// One moment of a drifting palette: three colours from top to bottom (turned by
+/// `angle`, in CSS degrees).
+#[derive(Debug, Clone, Copy)]
+struct Frame {
+    colors: [&'static str; 3],
+    angle: f32,
+}
+
+/// A drifting gradient's palette: the frames it moves through in a loop.
+#[derive(Debug, Clone, Copy)]
+struct Palette {
+    name: &'static str,
+    frames: &'static [Frame],
+}
+
+const fn frame(colors: [&'static str; 3], angle: f32) -> Frame {
+    Frame { colors, angle }
+}
+
+/// The palettes a drifting gradient can choose, the first by default.
+const PALETTES: [Palette; 4] = [
+    Palette {
+        name: "sunset",
+        frames: &[
+            frame(["#2b1055", "#d53369", "#f8b26a"], 170.0),
+            frame(["#3a1c71", "#d76d77", "#ffaf7b"], 180.0),
+            frame(["#0f2027", "#c0392b", "#f39c12"], 195.0),
+            frame(["#41295a", "#e96443", "#fbd786"], 160.0),
+        ],
+    },
+    Palette {
+        name: "ocean",
+        frames: &[
+            frame(["#0f2027", "#203a43", "#2c5364"], 160.0),
+            frame(["#1a2980", "#26d0ce", "#a8edea"], 175.0),
+            frame(["#000428", "#004e92", "#1cb5e0"], 190.0),
+            frame(["#02344f", "#0f6c8c", "#5fc3e4"], 150.0),
+        ],
+    },
+    Palette {
+        name: "aurora",
+        frames: &[
+            frame(["#0b1d2a", "#1d976c", "#93f9b9"], 160.0),
+            frame(["#141e30", "#5b2a86", "#2ce0a6"], 200.0),
+            frame(["#0f0c29", "#302b63", "#24c6dc"], 180.0),
+            frame(["#06141b", "#11998e", "#a3e9a4"], 145.0),
+        ],
+    },
+    Palette {
+        name: "meadow",
+        frames: &[
+            frame(["#a8e063", "#56ab2f", "#2f5d1c"], 180.0),
+            frame(["#f0f2c3", "#9bc53d", "#3e7b27"], 165.0),
+            frame(["#e3ffe7", "#a1c4fd", "#5e8f5b"], 195.0),
+            frame(["#fdfc47", "#8bc34a", "#24693d"], 175.0),
+        ],
+    },
+];
+
+/// The names of the drifting palettes, as the setting gives them.
+pub fn palette_names() -> impl Iterator<Item = &'static str> {
+    PALETTES.iter().map(|p| p.name)
+}
+
+/// How long a drifting gradient takes from one frame of its palette to the next,
+/// at [`Speed::Medium`], in seconds.
+const DRIFT_FRAME_SECS: f32 = 30.0;
+
+/// The colours under the snow: a night sky, darkest at the top.
+const NIGHT: [&str; 3] = ["#070b1a", "#16244a", "#3b4f78"];
+
+/// What the desktop shows.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum Background {
+    /// The theme's gradient, from `--desktop` to `--desktop-end`.
+    #[default]
+    Theme,
+    Color(Rgba),
+    Gradient {
+        /// Two to [`MAX_STOPS`] colours, in order along it.
+        colors: Vec<Rgba>,
+        /// Where each colour sits, 0 to 1; spread evenly without.
+        stops: Option<Vec<f32>>,
+        /// CSS degrees: 0 up, 90 right, 180 down.
+        angle: f32,
+    },
+    /// A gradient moving through palette [`PALETTES`]`[palette]`.
+    Drift {
+        palette: usize,
+        speed: Speed,
+    },
+    /// Snow falling over a night sky.
+    Snow {
+        density: Density,
+        speed: Speed,
+    },
+    /// A photo from the library, by its blob's SHA-256.
+    Photo {
+        blob: String,
+        fit: Fit,
+        fill: Rgba,
+    },
+}
+
+impl Background {
+    /// The background a setting's `value` describes, or the theme's for no value or
+    /// one that doesn't make sense (an unknown kind, a colour that isn't one).
+    ///
+    /// ```json
+    /// {"kind": "color", "color": "#336699"}
+    /// {"kind": "gradient", "colors": ["#ff7e5f", "#feb47b"], "stops": [0, 1], "angle": 160}
+    /// {"kind": "drift", "palette": "sunset", "speed": "slow"}
+    /// {"kind": "snow", "density": "medium", "speed": "medium"}
+    /// {"kind": "photo", "blob": "<sha-256>", "fit": "cover", "fill": "#000000"}
+    /// ```
+    pub fn parse(value: Option<&Value>) -> Background {
+        let Some(v) = value.filter(|v| v.is_object()) else { return Background::Theme };
+        let color = |key: &str| v.get(key).and_then(Value::as_str).and_then(Rgba::parse);
+        match v.get("kind").and_then(Value::as_str) {
+            Some("color") => color("color").map_or(Background::Theme, Background::Color),
+            Some("gradient") => {
+                let colors: Option<Vec<Rgba>> = v.get("colors").and_then(Value::as_array).map(|a| {
+                    a.iter().filter_map(|c| c.as_str().and_then(Rgba::parse)).take(MAX_STOPS).collect()
+                });
+                let Some(colors) = colors.filter(|c| c.len() >= 2) else { return Background::Theme };
+                let stops: Option<Vec<f32>> = v
+                    .get("stops")
+                    .and_then(Value::as_array)
+                    .map(|a| a.iter().filter_map(Value::as_f64).map(|s| s.clamp(0.0, 1.0) as f32).collect())
+                    .filter(|s: &Vec<f32>| s.len() == colors.len());
+                let angle = v.get("angle").and_then(Value::as_f64).filter(|a| a.is_finite()).unwrap_or(180.0);
+                Background::Gradient { colors, stops, angle: angle.rem_euclid(360.0) as f32 }
+            }
+            Some("drift") => {
+                let name = v.get("palette").and_then(Value::as_str);
+                let palette = PALETTES.iter().position(|p| Some(p.name) == name).unwrap_or(0);
+                Background::Drift { palette, speed: Speed::parse(v.get("speed")) }
+            }
+            Some("snow") => Background::Snow {
+                density: Density::parse(v.get("density")),
+                speed: Speed::parse(v.get("speed")),
+            },
+            Some("photo") => {
+                let blob = v.get("blob").and_then(Value::as_str).unwrap_or("");
+                let is_hash = blob.len() == 64 && blob.bytes().all(|b| b.is_ascii_hexdigit());
+                if !is_hash {
+                    return Background::Theme;
+                }
+                let fit = match v.get("fit").and_then(Value::as_str) {
+                    Some("contain") => Fit::Contain,
+                    _ => Fit::Cover,
+                };
+                let fill = color("fill").unwrap_or(Rgba::BLACK);
+                Background::Photo { blob: blob.to_ascii_lowercase(), fit, fill }
+            }
+            _ => Background::Theme,
+        }
+    }
+
+    /// How often it changes, for the animated kinds.
+    pub fn rate(&self) -> Option<Duration> {
+        match self {
+            Background::Drift { .. } => Some(DRIFT_RATE),
+            Background::Snow { .. } => Some(SNOW_RATE),
+            _ => None,
+        }
+    }
+
+    /// The desktop rect's props for it, `t` seconds of animation in. Every prop the
+    /// kinds use is given, `null` where unused, so switching kinds leaves nothing of
+    /// the last one behind.
+    pub fn desktop_props(&self, t: f32) -> Value {
+        let gradient = |colors: &[Rgba], stops: Option<&[f32]>, angle: f32| {
+            json!({
+                "color": hex(colors[0]),
+                "gradient": colors.iter().map(|&c| hex(c)).collect::<Vec<_>>(),
+                "gradient_stops": stops,
+                "gradient_angle": angle,
+            })
+        };
+        let flat = |c: Rgba| json!({"color": hex(c), "gradient": null, "gradient_stops": null, "gradient_angle": null});
+        match self {
+            Background::Theme => json!({
+                "color": "$desktop",
+                "gradient": "$desktop-end",
+                "gradient_stops": null,
+                "gradient_angle": THEME_ANGLE,
+            }),
+            Background::Color(c) => flat(*c),
+            Background::Gradient { colors, stops, angle } => gradient(colors, stops.as_deref(), *angle),
+            Background::Drift { palette, speed } => {
+                let (colors, angle) = drift(&PALETTES[*palette], t * speed.factor());
+                gradient(&colors, None, angle)
+            }
+            Background::Snow { .. } => {
+                let colors = NIGHT.map(|c| Rgba::parse(c).expect("a colour"));
+                gradient(&colors, None, 180.0)
+            }
+            Background::Photo { fill, .. } => flat(*fill),
+        }
+    }
+
+    /// The snow to draw over the desktop, `t` seconds of animation in.
+    pub fn particles(&self, t: f32) -> Option<Particles> {
+        match self {
+            Background::Snow { density, speed } => {
+                Some(Particles { time: t * speed.factor(), per_megapixel: density.per_megapixel() })
+            }
+            _ => None,
+        }
+    }
+
+    /// The photo to show over the desktop rect, and how it fits.
+    pub fn photo(&self) -> Option<(&str, Fit)> {
+        match self {
+            Background::Photo { blob, fit, .. } => Some((blob, *fit)),
+            _ => None,
+        }
+    }
+}
+
+/// Snow over the desktop, for the renderer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Particles {
+    /// Animation seconds, already scaled by the speed.
+    pub time: f32,
+    /// Flakes per million logical pixels.
+    pub per_megapixel: f32,
+}
+
+impl Particles {
+    /// How many flakes cover a screen of `w` by `h` logical pixels.
+    pub fn count(&self, w: f32, h: f32) -> u32 {
+        (self.per_megapixel * w * h / 1e6).round().clamp(0.0, 20_000.0) as u32
+    }
+}
+
+/// Palette `p`'s colours and angle `t` seconds in: frame to frame, eased so it
+/// lingers at each, in Oklab so the blend between colours stays even.
+fn drift(p: &Palette, t: f32) -> ([Rgba; 3], f32) {
+    let n = p.frames.len();
+    let pos = (t / DRIFT_FRAME_SECS).rem_euclid(n as f32);
+    let i = (pos.floor() as usize) % n;
+    let (a, b) = (p.frames[i], p.frames[(i + 1) % n]);
+    let k = pos.fract();
+    // Smoothstep: no sudden change of pace at a frame.
+    let k = k * k * (3.0 - 2.0 * k);
+    let parse = |c: &str| Rgba::parse(c).expect("palettes are colours");
+    let colors = std::array::from_fn(|j| mix(parse(a.colors[j]), parse(b.colors[j]), k));
+    (colors, a.angle + (b.angle - a.angle) * k)
+}
+
+/// Animation time for a background: it passes only while running, so a pause
+/// (and the time asleep) is skipped, not caught up on.
+#[derive(Debug, Default, Clone)]
+pub struct Clock {
+    /// Animation time so far.
+    elapsed: Duration,
+    /// When it was last moved on, while running.
+    last: Option<Instant>,
+    /// When it's next due, while running.
+    next: Option<Instant>,
+}
+
+/// The most one tick moves the clock: a frame loop held up (a slow frame, the
+/// debugger) shows a small step, not a leap.
+const MAX_STEP: Duration = Duration::from_millis(250);
+
+impl Clock {
+    /// Move the clock to `now` if it's `running` and due at `rate`. Returns whether
+    /// it moved, so the background is to be drawn again.
+    pub fn tick(&mut self, now: Instant, running: bool, rate: Duration) -> bool {
+        if !running {
+            self.last = None;
+            self.next = None;
+            return false;
+        }
+        let Some(last) = self.last else {
+            // Starting, or carrying on after a pause, from where it stopped.
+            self.last = Some(now);
+            self.next = Some(now + rate);
+            return false;
+        };
+        if self.next.is_some_and(|n| now < n) {
+            return false;
+        }
+        self.elapsed += now.saturating_duration_since(last).min(MAX_STEP);
+        self.last = Some(now);
+        // Due again a period on, or now if it fell a period behind.
+        let next = self.next.map_or(now, |n| n + rate);
+        self.next = Some(if next <= now { now + rate } else { next });
+        true
+    }
+
+    /// When it's next due, while running.
+    pub fn next_wake(&self) -> Option<Instant> {
+        self.next
+    }
+
+    /// Animation seconds so far.
+    pub fn seconds(&self) -> f32 {
+        self.elapsed.as_secs_f32()
+    }
+
+    /// Back to the start: for a new background.
+    pub fn reset(&mut self) {
+        *self = Clock::default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ms(n: u64) -> Duration {
+        Duration::from_millis(n)
+    }
+
+    #[test]
+    fn no_setting_or_nonsense_is_the_theme() {
+        assert_eq!(Background::parse(None), Background::Theme);
+        assert_eq!(Background::parse(Some(&json!(true))), Background::Theme);
+        assert_eq!(Background::parse(Some(&json!({"kind": "lava"}))), Background::Theme);
+        assert_eq!(Background::parse(Some(&json!({"kind": "color", "color": "blue"}))), Background::Theme);
+        assert_eq!(
+            Background::parse(Some(&json!({"kind": "gradient", "colors": ["#ffffff"]}))),
+            Background::Theme,
+            "one colour isn't a gradient"
+        );
+        assert_eq!(
+            Background::parse(Some(&json!({"kind": "photo", "blob": "../../etc/passwd"}))),
+            Background::Theme,
+            "a blob is a hash"
+        );
+    }
+
+    #[test]
+    fn each_kind_parses_with_its_choices() {
+        assert_eq!(
+            Background::parse(Some(&json!({"kind": "color", "color": "#336699"}))),
+            Background::Color(Rgba([0x33, 0x66, 0x99, 255]))
+        );
+        let g = Background::parse(Some(&json!({
+            "kind": "gradient", "colors": ["#000000", "#ff0000", "#ffffff"], "stops": [0, 0.25, 2], "angle": -90
+        })));
+        assert_eq!(
+            g,
+            Background::Gradient {
+                colors: vec![Rgba::BLACK, Rgba([255, 0, 0, 255]), Rgba([255, 255, 255, 255])],
+                stops: Some(vec![0.0, 0.25, 1.0]),
+                angle: 270.0,
+            }
+        );
+        assert_eq!(
+            Background::parse(Some(&json!({"kind": "drift", "palette": "ocean", "speed": "fast"}))),
+            Background::Drift { palette: 1, speed: Speed::Fast }
+        );
+        assert_eq!(
+            Background::parse(Some(&json!({"kind": "snow", "density": "heavy"}))),
+            Background::Snow { density: Density::Heavy, speed: Speed::Medium }
+        );
+        let hash = "AB".repeat(32);
+        assert_eq!(
+            Background::parse(Some(
+                &json!({"kind": "photo", "blob": hash, "fit": "contain", "fill": "#112233"})
+            )),
+            Background::Photo {
+                blob: "ab".repeat(32),
+                fit: Fit::Contain,
+                fill: Rgba([0x11, 0x22, 0x33, 255])
+            }
+        );
+    }
+
+    #[test]
+    fn stops_that_dont_match_the_colours_are_dropped() {
+        let g = Background::parse(Some(
+            &json!({"kind": "gradient", "colors": ["#000000", "#ffffff"], "stops": [0.5]}),
+        ));
+        assert!(matches!(g, Background::Gradient { stops: None, .. }), "{g:?}");
+    }
+
+    #[test]
+    fn only_the_animated_kinds_have_a_rate() {
+        assert_eq!(Background::Theme.rate(), None);
+        assert_eq!(Background::Color(Rgba::BLACK).rate(), None);
+        assert_eq!(Background::Drift { palette: 0, speed: Speed::Slow }.rate(), Some(DRIFT_RATE));
+        assert_eq!(Background::Snow { density: Density::Light, speed: Speed::Slow }.rate(), Some(SNOW_RATE));
+    }
+
+    #[test]
+    fn a_budget_slows_an_animation_on_a_big_screen_only() {
+        const MP: f64 = 1_000_000.0;
+        assert_eq!(budget_for("V3D 4.2.14.0"), Some(V3D_BUDGET));
+        assert_eq!(budget_for("Apple M2"), None);
+        // No budget, or one it's within: as fast as it goes.
+        assert_eq!(within_budget(SNOW_RATE, 5.0 * MP, None), SNOW_RATE);
+        assert_eq!(within_budget(SNOW_RATE, 1920.0 * 1080.0, Some(V3D_BUDGET)), SNOW_RATE, "1080p");
+        // 3440x1440 on a Pi: half as often.
+        let wide = within_budget(SNOW_RATE, 3440.0 * 1440.0, Some(V3D_BUDGET));
+        assert!((Duration::from_millis(60)..Duration::from_millis(70)).contains(&wide), "{wide:?}");
+        // Never slower than SLOWEST, and a slow one (drift) as it was.
+        assert_eq!(within_budget(SNOW_RATE, 100.0 * MP, Some(V3D_BUDGET)), SLOWEST);
+        assert_eq!(within_budget(DRIFT_RATE, 5.0 * MP, Some(V3D_BUDGET)), DRIFT_RATE);
+    }
+
+    #[test]
+    fn every_kind_sets_every_desktop_prop() {
+        let kinds = [
+            Background::Theme,
+            Background::Color(Rgba::BLACK),
+            Background::Gradient { colors: vec![Rgba::BLACK, Rgba::BLACK], stops: None, angle: 0.0 },
+            Background::Drift { palette: 2, speed: Speed::Medium },
+            Background::Snow { density: Density::Medium, speed: Speed::Medium },
+            Background::Photo { blob: "0".repeat(64), fit: Fit::Cover, fill: Rgba::BLACK },
+        ];
+        for k in kinds {
+            let p = k.desktop_props(3.0);
+            for key in ["color", "gradient", "gradient_stops", "gradient_angle"] {
+                assert!(p.get(key).is_some(), "{k:?} leaves {key} as it was");
+            }
+        }
+    }
+
+    #[test]
+    fn a_drift_starts_on_its_first_frame_and_moves_smoothly() {
+        let p = &PALETTES[0];
+        let (at0, angle0) = drift(p, 0.0);
+        assert_eq!(at0[0], Rgba::parse(p.frames[0].colors[0]).unwrap());
+        assert_eq!(angle0, p.frames[0].angle);
+        // A frame's length on, the next frame exactly.
+        let (at1, _) = drift(p, DRIFT_FRAME_SECS);
+        assert_eq!(at1[2], Rgba::parse(p.frames[1].colors[2]).unwrap());
+        // And round to the start again after the last.
+        let (wrapped, _) = drift(p, DRIFT_FRAME_SECS * p.frames.len() as f32);
+        assert_eq!(wrapped, at0);
+        // A tick at the drift rate changes each channel by a step or two at most.
+        let step = DRIFT_RATE.as_secs_f32();
+        let mut t = 0.0;
+        while t < DRIFT_FRAME_SECS * p.frames.len() as f32 {
+            let (a, _) = drift(p, t);
+            let (b, _) = drift(p, t + step);
+            for (x, y) in a.iter().zip(&b) {
+                for c in 0..3 {
+                    assert!((x.0[c] as i32 - y.0[c] as i32).abs() <= 3, "at {t}: {x:?} to {y:?}");
+                }
+            }
+            t += step;
+        }
+    }
+
+    #[test]
+    fn the_clock_ticks_at_its_rate() {
+        let t0 = Instant::now();
+        let mut c = Clock::default();
+        assert!(!c.tick(t0, true, ms(250)), "starting draws nothing new");
+        assert_eq!(c.next_wake(), Some(t0 + ms(250)));
+        assert!(!c.tick(t0 + ms(100), true, ms(250)), "not due yet");
+        assert!(c.tick(t0 + ms(250), true, ms(250)));
+        assert_eq!(c.seconds(), 0.25);
+        assert_eq!(c.next_wake(), Some(t0 + ms(500)));
+    }
+
+    #[test]
+    fn a_paused_clock_carries_on_without_a_jump() {
+        let t0 = Instant::now();
+        let mut c = Clock::default();
+        c.tick(t0, true, ms(100));
+        c.tick(t0 + ms(100), true, ms(100));
+        assert!(!c.tick(t0 + ms(150), false, ms(100)));
+        assert_eq!(c.next_wake(), None, "paused, it wants no frames");
+        // Ten seconds later it starts again where it stopped.
+        let later = t0 + Duration::from_secs(10);
+        assert!(!c.tick(later, true, ms(100)));
+        assert!(c.tick(later + ms(100), true, ms(100)));
+        assert!((c.seconds() - 0.2).abs() < 1e-6, "{}", c.seconds());
+    }
+
+    #[test]
+    fn a_held_up_loop_steps_the_clock_a_little() {
+        let t0 = Instant::now();
+        let mut c = Clock::default();
+        c.tick(t0, true, ms(33));
+        assert!(c.tick(t0 + Duration::from_secs(5), true, ms(33)));
+        assert_eq!(c.seconds(), MAX_STEP.as_secs_f32());
+        assert!(c.next_wake().unwrap() > t0 + Duration::from_secs(5), "and isn't left behind");
+    }
+
+    #[test]
+    fn snow_scales_with_the_screen() {
+        let p = Background::Snow { density: Density::Medium, speed: Speed::Fast }.particles(2.0).unwrap();
+        assert_eq!(p.time, 4.0);
+        assert_eq!(p.count(1000.0, 1000.0), 260);
+        assert_eq!(p.count(3440.0, 1440.0), (260.0f32 * 3440.0 * 1440.0 / 1e6).round() as u32);
+    }
+}

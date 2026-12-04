@@ -522,6 +522,23 @@ own, sent with `open_window`. Layout stays in props.
   maximized, and a tighter one under menus; on without the document, `false` turns it off), all of
   which Settings > Display writes. An app's sheet
   applies inside its windows only, never to the frame, title bar or prompts.
+- **Desktop background**: the `Setting` with key `desktop.background` picks what
+  the desktop shows, which Settings > Desktop and Photos' "Set as background"
+  write. Its value is an object with a `kind`:
+  `{"kind": "color", "color": "#336699"}`;
+  `{"kind": "gradient", "colors": [...2 to 4 colours], "stops": [0, ..., 1], "angle": 160}`
+  (CSS degrees; stops optional, one per colour);
+  `{"kind": "drift", "palette": "sunset" | "ocean" | "aurora" | "meadow", "speed": "slow" | "medium" | "fast"}`
+  (a gradient moving through a palette, a few changes a second);
+  `{"kind": "snow", "density": "light" | "medium" | "heavy", "speed": ...}`
+  (snow over a night sky, 30 times a second); or
+  `{"kind": "photo", "blob": "<sha-256>", "fit": "cover" | "contain", "fill": "#000000"}`
+  (a photo the compositor fetches itself, decoded at the screen's size). Without
+  the document, or with a value it can't use, the desktop is the theme's
+  `--desktop` to `--desktop-end` gradient. The animated kinds pause while the
+  screen sleeps, while windows cover the desktop, while a window is moved or
+  resized, and with reduce motion on, and carry on from where they stopped; what
+  they change redraws only where the desktop shows.
 
 ### Editing style sheets live
 

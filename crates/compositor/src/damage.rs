@@ -120,8 +120,22 @@ pub(crate) fn diff(old: &DrawList, new: &DrawList) -> Option<Vec<Rect>> {
     };
     let (was, now) = (index(old)?, index(new)?);
     let mut out = Vec::new();
+    // An animated background: its changes show only where the desktop does.
+    let backdrop = new.backdrop_damage.as_ref().zip(new.layers.first()).map(|(r, l)| (r, l.key));
+    if let Some((shows, _)) = backdrop
+        && old.particles != new.particles
+    {
+        out.extend(shows.iter().copied());
+    }
     for (key, &n) in &now {
         match was.get(key) {
+            Some(&0) if n == 0 && backdrop.is_some_and(|(_, k)| k == *key) => {
+                let mut changed = Vec::new();
+                layer_diff(&old.layers[0], &new.layers[0], &mut changed);
+                if !changed.is_empty() {
+                    out.extend(backdrop.map_or(&[][..], |(r, _)| r.as_slice()).iter().copied());
+                }
+            }
             None => out.extend(layer_bounds(&new.layers[n])),
             // Another place in the stacking order: what it covers, and is covered by,
             // changed everywhere it is and was.
@@ -307,7 +321,7 @@ mod tests {
         Layer { key: (1, 0), quads: vec![quad(rect(0.0, 0.0, 1000.0, 800.0))], ..Layer::default() }
     }
     fn list(layers: Vec<Layer>) -> DrawList {
-        DrawList { layers }
+        DrawList { layers, ..DrawList::default() }
     }
     fn tracker_after(first: &DrawList) -> DamageTracker {
         let mut t = DamageTracker::new(3);
@@ -503,5 +517,56 @@ mod tests {
         let rects = diff(&a, &gone).unwrap();
         assert_eq!(rects.len(), 1);
         assert!(rects[0].contains(151.0, 126.0) && !rects[0].contains(120.0, 110.0), "{rects:?}");
+    }
+
+    /// The desktop under a window at (300, 200), its gradient `colour` of the way
+    /// along, as an animated background draws it: where it shows is the four strips
+    /// around the window.
+    fn animated(colour: u8, particles: Option<f32>) -> DrawList {
+        let mut d = desktop();
+        d.quads[0].color = Rgba([colour, 0, 0, 255]);
+        DrawList {
+            layers: vec![d, window(5, 300.0, 200.0)],
+            particles: particles.map(|time| crate::background::Particles { time, per_megapixel: 100.0 }),
+            backdrop_damage: Some(vec![
+                rect(0.0, 0.0, 1000.0, 200.0),
+                rect(0.0, 280.0, 1000.0, 520.0),
+                rect(0.0, 200.0, 300.0, 80.0),
+                rect(400.0, 200.0, 600.0, 80.0),
+            ]),
+        }
+    }
+
+    #[test]
+    fn an_animated_desktop_damages_only_where_it_shows() {
+        let damage = diff(&animated(10, None), &animated(11, None)).unwrap();
+        assert_eq!(damage, animated(11, None).backdrop_damage.unwrap());
+        // Not the window's body.
+        assert!(damage.iter().all(|r| r.intersect(&rect(301.0, 201.0, 98.0, 78.0)).is_empty()), "{damage:?}");
+    }
+
+    #[test]
+    fn snow_moving_damages_only_where_the_desktop_shows() {
+        let damage = diff(&animated(10, Some(1.0)), &animated(10, Some(1.1))).unwrap();
+        assert_eq!(damage, animated(10, None).backdrop_damage.unwrap());
+        assert_eq!(diff(&animated(10, Some(1.0)), &animated(10, Some(1.0))).unwrap(), vec![]);
+    }
+
+    #[test]
+    fn a_window_moving_over_an_animated_desktop_damages_as_ever() {
+        let before = animated(10, None);
+        let mut after = animated(10, None);
+        after.layers[1] = window(5, 320.0, 200.0);
+        let damage = diff(&before, &after).unwrap();
+        assert!(damage.iter().any(|r| r.x <= 300.0 && r.x + r.w >= 400.0), "where it was: {damage:?}");
+        assert!(damage.iter().any(|r| r.x <= 320.0 && r.x + r.w >= 420.0), "and is: {damage:?}");
+    }
+
+    #[test]
+    fn without_backdrop_damage_the_desktop_changing_damages_all_of_it() {
+        let (mut a, mut b) = (animated(10, None), animated(11, None));
+        (a.backdrop_damage, b.backdrop_damage) = (None, None);
+        let whole = quad_bounds(&quad(rect(0.0, 0.0, 1000.0, 800.0)));
+        assert_eq!(diff(&a, &b).unwrap(), vec![whole, whole]);
     }
 }

@@ -16,7 +16,8 @@
       { "capability": "storage" },
       { "capability": "share" },
       { "type": "App", "access": ["read"] },
-      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["appearance.theme", "appearance.reduce_motion", "display.buffered_windows", "display.buffered_opaque", "display.buffered_direct_resize", "display.window_shadows", "audio.output", "audio.leveling", "input.reverse_scroll"] } } }
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["appearance.theme", "appearance.reduce_motion", "display.buffered_windows", "display.buffered_opaque", "display.buffered_direct_resize", "display.window_shadows", "desktop.background", "audio.output", "audio.leveling", "input.reverse_scroll"] } } },
+      { "type": "Image", "access": ["read"] }
     ]
   },
   "scripts": {

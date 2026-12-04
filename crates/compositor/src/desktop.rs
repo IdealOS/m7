@@ -22,8 +22,9 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::apps::{Apps, Asked, Reply};
+use crate::background::{self, Background};
 use crate::cursor::Shape;
-use crate::demo::TOP_BAR;
+use crate::demo::{DESKTOP, DESKTOP_PHOTO, TOP_BAR};
 use crate::draw::FIELD_PAD;
 use crate::input::{Effect, Input, Key, Mods, Seat, Shortcut};
 use crate::layout::{DIVIDER, Layout};
@@ -96,6 +97,10 @@ pub enum Call {
     /// The `display.buffered_direct_resize` setting changed.
     BufferedDirectResize {
         on: bool,
+    },
+    /// The `desktop.background` setting changed: its value, `None` without one.
+    Background {
+        value: Option<Value>,
     },
     /// The `display.window_shadows` setting changed.
     WindowShadows {
@@ -432,6 +437,8 @@ const SWITCHER_SHOWS: Duration = Duration::from_millis(1200);
 /// that depends on the size follows the drag rather than jumping at the end,
 /// without its script redoing it for every pointer move.
 pub const LIVE_RESIZE: Duration = Duration::from_millis(100);
+/// An animated background pauses while less than this share of the desktop shows.
+const COVERED: f32 = 0.05;
 /// How long the window manager's own motion takes: windows sliding in on a
 /// workspace switch.
 const MOVE: Duration = Duration::from_millis(180);
@@ -498,6 +505,26 @@ pub struct Desktop {
     /// Scroll views still moving after a drag, with their speed.
     coasting: Vec<(NodeId, f32)>,
     last_tick: Option<Instant>,
+    /// What the desktop shows (the `desktop.background` setting).
+    background: Background,
+    /// Its animation time, for the animated kinds.
+    background_clock: background::Clock,
+    /// It changed and isn't on the desktop's nodes yet (the desktop may not exist).
+    background_pending: bool,
+    /// Windows hide all of the desktop, as of the last draw list: an animated
+    /// background pauses.
+    desktop_covered: bool,
+    /// An animated background pauses while a window is moved or resized. On but to
+    /// measure what it costs (drag-bench --keep-animating).
+    background_drag_pause: bool,
+    /// How many pixels a second an animated background may redraw, on a slow
+    /// GPU (see [`background::within_budget`]); `None`, as often as it changes.
+    animation_budget: Option<f64>,
+    /// The screen's physical pixels, as of the last draw list: what an animated
+    /// background's change costs about as much as redrawing, however much of the
+    /// desktop shows (where little shows, the windows over it are redrawn too, as
+    /// damage is a few rects).
+    background_pixels: f64,
     menu: Option<Menu>,
     switcher_until: Option<Instant>,
     pending: HashMap<u64, Pending>,
@@ -618,6 +645,13 @@ impl Desktop {
             style_edits: HashMap::new(),
             coasting: Vec::new(),
             last_tick: None,
+            background: Background::Theme,
+            background_clock: background::Clock::default(),
+            background_pending: false,
+            desktop_covered: false,
+            background_drag_pause: true,
+            animation_budget: None,
+            background_pixels: 0.0,
             menu: None,
             switcher_until: None,
             pending: HashMap::new(),
@@ -963,6 +997,18 @@ impl Desktop {
         let started = Instant::now();
         let styles_before = self.scene.style_work().time;
         let mut list = self.scene.draw_list();
+        if self.background.rate().is_some() {
+            list.particles = self.background.particles(self.background_clock.seconds());
+            let shows = Self::desktop_shows(&list);
+            // Slivers (a translucent bar, a maximized window's corners) don't count:
+            // they'd keep it going for next to nothing.
+            let screen = list.layers.first().and_then(|l| l.quads.first()).map_or(0.0, |q| q.rect.area());
+            self.desktop_covered = shows.iter().map(Rect::area).sum::<f32>() < COVERED * screen;
+            self.background_pixels = f64::from(screen * self.pixel_scale * self.pixel_scale);
+            list.backdrop_damage = Some(shows);
+        } else {
+            self.desktop_covered = false;
+        }
         let styles = self.scene.style_work().time.saturating_sub(styles_before);
         self.draw_work.add(started.elapsed().saturating_sub(styles), self.scene.drawn());
         for item in list.layers.iter_mut().flat_map(|l| l.images.iter_mut()) {
@@ -3530,6 +3576,7 @@ impl Desktop {
         if self.inspector.tick(now) {
             self.scene.mark_dirty();
         }
+        self.tick_background(now);
         moving || !self.coasting.is_empty() || reordering
     }
 
@@ -3631,7 +3678,137 @@ impl Desktop {
             Some(Drag::Resize { last: Some(_), told: Some(t), .. }) => wake.min(*t + LIVE_RESIZE),
             _ => wake,
         };
+        let wake = match self.background_rate() {
+            Some(_) if self.background_running() => {
+                wake.min(self.background_clock.next_wake().unwrap_or(now))
+            }
+            _ => wake,
+        };
         self.inspector.next_wake().map_or(wake, |t| t.min(wake))
+    }
+
+    // --- The desktop background ------------------------------------------------------
+
+    /// Show `bg` on the desktop from now on.
+    fn set_background(&mut self, bg: Background) {
+        if bg == self.background {
+            return;
+        }
+        log::info!("desktop: background {bg:?}");
+        self.background = bg;
+        self.background_clock.reset();
+        self.background_pending = true;
+        self.apply_background();
+    }
+
+    /// Put the background on the desktop's nodes: its rect's props and, for a
+    /// photo, an image node over the rect (made, changed or taken away). Waits, still
+    /// pending, while there's no desktop rect yet.
+    fn apply_background(&mut self) {
+        let Some(desktop) = self.scene.node(DESKTOP) else { return };
+        let (w, h) = (num(&desktop.props, "w", 0.0), num(&desktop.props, "h", 0.0));
+        self.background_pending = false;
+        let props = self.background.desktop_props(self.background_clock.seconds());
+        self.set(DESKTOP, props);
+        let photo = self.background.photo().map(|(blob, fit)| (blob.to_owned(), fit));
+        // A new node for each photo, so it's fetched (as the compositor) and decoded
+        // for the screen like any new image.
+        if self.scene.node(DESKTOP_PHOTO).is_some() {
+            self.scene.apply(SceneOp::Destroy { id: DESKTOP_PHOTO });
+        }
+        if let Some((blob, fit)) = photo {
+            let props = json!({"x": 0, "y": 0, "w": w, "h": h, "blob": blob, "fit": fit.name()});
+            let props = props.as_object().cloned().unwrap_or_default();
+            self.scene.apply(SceneOp::Create { id: DESKTOP_PHOTO, kind: NodeKind::Image, props });
+            // Just over the desktop's rect, under everything else.
+            let index = self.scene.top_level().iter().position(|&c| c == DESKTOP).map_or(0, |i| i + 1);
+            self.scene.apply(SceneOp::Insert { parent: ROOT, child: DESKTOP_PHOTO, index });
+            self.load_bound(&[DESKTOP_PHOTO]);
+        }
+    }
+
+    /// Whether an animated background moves now. It pauses while the screen
+    /// sleeps, while windows hide the whole desktop, while a window is moved or
+    /// resized (so the drag has the GPU), and with reduce motion on.
+    fn background_running(&self) -> bool {
+        !self.asleep()
+            && !self.scene.reduce_motion()
+            && !self.desktop_covered
+            && !(self.background_drag_pause
+                && (self.wm.is_dragging() || matches!(self.drag, Some(Drag::Resize { .. }))))
+    }
+
+    /// Whether an animated background pauses while a window is moved or resized:
+    /// on unless turned off to measure what that saves.
+    pub fn set_background_drag_pause(&mut self, on: bool) {
+        self.background_drag_pause = on;
+    }
+
+    /// Give animated backgrounds a budget of pixels a second to redraw in, on a
+    /// slow GPU (see [`background::budget_for`]); `None` takes it away.
+    pub fn set_animation_budget(&mut self, pixels_per_second: Option<f64>) {
+        self.animation_budget = pixels_per_second;
+    }
+
+    /// How often the background changes: as often as its kind does, unless that
+    /// would redraw more than the budget allows. `None` for one that doesn't.
+    pub fn background_rate(&self) -> Option<Duration> {
+        let rate = self.background.rate()?;
+        Some(background::within_budget(rate, self.background_pixels, self.animation_budget))
+    }
+
+    /// Move an animated background on, when it's due; and keep a photo the
+    /// desktop's size.
+    fn tick_background(&mut self, now: Instant) {
+        if self.background_pending {
+            self.apply_background();
+        }
+        if self.background.photo().is_some()
+            && let (Some(d), Some(p)) = (self.scene.node(DESKTOP), self.scene.node(DESKTOP_PHOTO))
+        {
+            let size = |props: &Props| (num(props, "w", 0.0), num(props, "h", 0.0));
+            let (w, h) = size(&d.props);
+            if size(&p.props) != (w, h) {
+                self.set(DESKTOP_PHOTO, json!({"w": w, "h": h}));
+            }
+        }
+        let Some(rate) = self.background_rate() else { return };
+        let running = self.background_running();
+        if self.background_clock.tick(now, running, rate) {
+            if self.background.particles(0.0).is_some() {
+                // The time is in the draw list (see Desktop::draw_list).
+                self.scene.mark_dirty();
+            } else {
+                let props = self.background.desktop_props(self.background_clock.seconds());
+                self.set(DESKTOP, props);
+            }
+        }
+    }
+
+    /// Where the desktop shows in `list`: the desktop's layer (the first) less the
+    /// opaque parts of what's over it. Only big quads are looked at (window bodies,
+    /// bars, panes): small ones hide little and there are many.
+    fn desktop_shows(list: &crate::scene::DrawList) -> Vec<Rect> {
+        use crate::occlusion::{Cover, Px};
+        const BIG: f32 = 48.0 * 48.0;
+        let Some(screen) = list.layers.first().and_then(|l| l.quads.first()).map(|q| q.rect) else {
+            return Vec::new();
+        };
+        let extent = Px::xywh([screen.x, screen.y, screen.w, screen.h]);
+        let mut cover = Cover::default();
+        for layer in list.layers.iter().skip(1).filter(|l| l.effect.is_none()) {
+            for q in layer.quads.iter().filter(|q| q.rect.area() >= BIG) {
+                cover.add(q, 1.0, &extent);
+            }
+        }
+        cover
+            .visible(extent)
+            .into_iter()
+            .map(|p| {
+                let [x, y, w, h] = p.to_xywh();
+                Rect { x, y, w, h }
+            })
+            .collect()
     }
 
     // --- The bus ---------------------------------------------------------------------
@@ -3677,6 +3854,7 @@ impl Desktop {
                 );
                 self.set_buffered_direct_resize(on);
             }
+            Call::Background { value } => self.set_background(Background::parse(value.as_ref())),
             Call::WindowShadows { on } => {
                 log::info!("desktop: window shadows {}", if on { "on" } else { "off" });
                 self.scene.set_shadows(on);
@@ -9016,6 +9194,219 @@ mod tests {
         assert!(!d.scene.is_dirty(), "the same again draws nothing");
         d.call(Call::WindowShadows { on: true });
         assert!(d.scene.is_dirty() && shadow_of(&mut d, frame).is_some());
+    }
+
+    /// The desktop's rect as drawn: the first quad of the first layer.
+    fn desktop_quad(d: &mut Desktop) -> crate::scene::QuadItem {
+        d.draw_list().layers[0].quads[0].clone()
+    }
+
+    fn background(d: &mut Desktop, value: Value) {
+        d.call(Call::Background { value: Some(value) });
+    }
+
+    #[test]
+    fn choosing_a_colour_or_a_gradient_changes_the_desktop_at_once() {
+        let mut d = desk();
+        d.scene.clear_dirty();
+        background(&mut d, json!({"kind": "color", "color": "#336699"}));
+        assert!(d.scene.is_dirty());
+        let q = desktop_quad(&mut d);
+        assert_eq!((q.color, q.gradient), (crate::scene::Rgba([0x33, 0x66, 0x99, 255]), None));
+
+        background(
+            &mut d,
+            json!({"kind": "gradient", "colors": ["#000000", "#ff0000", "#ffffff"], "stops": [0, 0.2, 1], "angle": 90}),
+        );
+        let g = desktop_quad(&mut d).gradient.expect("a gradient");
+        assert_eq!(g.stops().len(), 3);
+        assert_eq!(g.stops()[1].at, 0.2);
+        let [x, y] = g.line(10.0, 10.0).0;
+        assert!((x - 1.0).abs() < 1e-6 && y.abs() < 1e-6, "to the right: {x}, {y}");
+
+        // No setting: the theme's gradient, as before.
+        d.call(Call::Background { value: None });
+        let theme = desktop_quad(&mut d);
+        assert!(theme.gradient.is_some());
+        assert_eq!(theme.color, d.scene.style(DESKTOP).resolve("$desktop").unwrap());
+        let list = d.draw_list();
+        assert_eq!((list.particles, list.backdrop_damage), (None, None), "a still background is still");
+        assert!(d.next_wake(Instant::now()) > Instant::now() + Duration::from_secs(1), "and wants no frames");
+    }
+
+    #[test]
+    fn a_photo_background_is_an_image_over_the_desktop_the_compositor_fetches() {
+        let mut d = desk();
+        let hash = "ab".repeat(32);
+        let mut out = d.call(Call::Background {
+            value: Some(json!({"kind": "photo", "blob": hash, "fit": "contain", "fill": "#102030"})),
+        });
+        let node = d.scene.node(DESKTOP_PHOTO).expect("an image node");
+        assert_eq!(node.kind, NodeKind::Image);
+        assert_eq!(node.props.get("fit"), Some(&json!("contain")));
+        assert_eq!((num(&node.props, "w", 0.0), num(&node.props, "h", 0.0)), (1280.0, 800.0));
+        assert_eq!(d.scene.top_level()[..2], [DESKTOP, DESKTOP_PHOTO], "just over the desktop");
+        assert_eq!(desktop_quad(&mut d).color, crate::scene::Rgba([0x10, 0x20, 0x30, 255]), "on the fill");
+        d.relayout();
+        out.extend(d.take_outs());
+        assert!(out.contains(&Out::FetchBlob { hash: hash.clone(), app: None }), "{out:?}");
+
+        // The screen growing grows it.
+        d.scene.apply_all(demo::resize(1600.0, 900.0));
+        d.tick(Instant::now());
+        let p = &d.scene.node(DESKTOP_PHOTO).unwrap().props;
+        assert_eq!((num(p, "w", 0.0), num(p, "h", 0.0)), (1600.0, 900.0));
+
+        background(&mut d, json!({"kind": "color", "color": "#000000"}));
+        assert!(d.scene.node(DESKTOP_PHOTO).is_none(), "another kind takes it away");
+    }
+
+    #[test]
+    fn a_background_set_before_the_desktop_exists_waits_for_it() {
+        let mut d = Desktop::with_fonts(1280.0, 800.0, crate::fonts::ui_only());
+        background(&mut d, json!({"kind": "color", "color": "#336699"}));
+        d.scene.apply_all(demo::build(1280.0, 800.0, 0));
+        d.set_screen(1280.0, 800.0);
+        d.tick(Instant::now());
+        assert_eq!(desktop_quad(&mut d).color, crate::scene::Rgba([0x33, 0x66, 0x99, 255]));
+    }
+
+    #[test]
+    fn a_drifting_gradient_changes_at_its_rate_and_damages_only_the_desktop() {
+        let mut d = desk();
+        background(&mut d, json!({"kind": "drift", "palette": "ocean", "speed": "fast"}));
+        let window = open(&mut d, 1, json!([]));
+        let frame = d.apps.frame_of(window).unwrap();
+        let list = d.draw_list();
+        let shows = list.backdrop_damage.clone().expect("where the desktop shows");
+        let layer = list.layers.iter().find(|l| l.key.0 == frame).expect("the window's layer");
+        let body = layer
+            .quads
+            .iter()
+            .filter(|q| !q.is_shadow())
+            .map(|q| q.rect)
+            .max_by(|a, b| a.area().total_cmp(&b.area()))
+            .unwrap();
+        let middle = Rect { x: body.x + 20.0, y: body.y + 40.0, w: body.w - 40.0, h: body.h - 60.0 };
+        assert!(shows.iter().all(|r| r.intersect(&middle).is_empty()), "not under the window: {shows:?}");
+        assert!(!shows.is_empty());
+
+        let t0 = Instant::now();
+        d.tick(t0);
+        assert!(d.next_wake(t0) <= t0 + background::DRIFT_RATE);
+        let before = desktop_quad(&mut d).gradient;
+        d.scene.clear_dirty();
+        d.tick(t0 + background::DRIFT_RATE / 2);
+        assert!(!d.scene.is_dirty(), "not due yet");
+        d.tick(t0 + background::DRIFT_RATE);
+        assert!(d.scene.is_dirty());
+        assert_ne!(desktop_quad(&mut d).gradient, before, "it moved on");
+
+        // What that change damages: the desktop that shows, not the window.
+        let before = d.draw_list();
+        d.tick(t0 + background::DRIFT_RATE * 2);
+        let rects = crate::damage::diff(&before, &d.draw_list()).unwrap();
+        assert!(!rects.is_empty());
+        assert!(rects.iter().all(|r| r.intersect(&middle).is_empty()), "{rects:?}");
+    }
+
+    #[test]
+    fn an_animated_background_pauses_with_reduce_motion_asleep_and_covered() {
+        let mut d = desk();
+        background(&mut d, json!({"kind": "drift"}));
+        d.draw_list();
+        let t0 = Instant::now();
+        d.tick(t0);
+        let soon = |d: &Desktop, at: Instant| d.next_wake(at) <= at + background::DRIFT_RATE;
+        assert!(soon(&d, t0));
+        let moves = |d: &mut Desktop, at: Instant| {
+            let before = desktop_quad(d).gradient;
+            d.tick(at);
+            desktop_quad(d).gradient != before
+        };
+        let mut t = t0;
+        let mut step = || {
+            t += background::DRIFT_RATE;
+            t
+        };
+
+        d.call(Call::ReduceMotion { on: true });
+        let at = step();
+        assert!(!moves(&mut d, at), "reduce motion stops it");
+        assert!(!soon(&d, at), "and its frames");
+        d.call(Call::ReduceMotion { on: false });
+        let at = step();
+        d.tick(at);
+        let at = step();
+        assert!(moves(&mut d, at), "and it carries on");
+
+        // A maximized window hides the whole desktop.
+        open(&mut d, 1, json!([]));
+        d.maximize_top();
+        d.tick(step());
+        let shows: f32 = d.draw_list().backdrop_damage.unwrap().iter().map(Rect::area).sum();
+        assert!(shows < COVERED * 1280.0 * 800.0, "next to nothing of it shows: {shows}");
+        let at = step();
+        assert!(!moves(&mut d, at));
+        assert!(!soon(&d, at));
+        d.maximize_top();
+        d.draw_list();
+        let at = step();
+        d.tick(at);
+        let at = step();
+        assert!(moves(&mut d, at), "restored, it moves again");
+
+        d.take_outs();
+        sleep_past_grace(&mut d);
+        let at = step();
+        assert!(!moves(&mut d, at), "asleep, it stops");
+    }
+
+    #[test]
+    fn snow_falls_in_the_draw_list_at_its_rate() {
+        let mut d = desk();
+        background(&mut d, json!({"kind": "snow", "density": "heavy", "speed": "slow"}));
+        let list = d.draw_list();
+        let p = list.particles.expect("snow");
+        assert_eq!((p.time, p.per_megapixel), (0.0, background::Density::Heavy.per_megapixel()));
+        assert!(desktop_quad(&mut d).gradient.is_some(), "over a night sky");
+        let t0 = Instant::now();
+        d.tick(t0);
+        assert!(d.next_wake(t0) <= t0 + background::SNOW_RATE);
+        d.scene.clear_dirty();
+        d.tick(t0 + background::SNOW_RATE);
+        assert!(d.scene.is_dirty(), "a frame follows");
+        let p = d.draw_list().particles.unwrap();
+        assert!(
+            (p.time - background::SNOW_RATE.as_secs_f32() * 0.5).abs() < 1e-4,
+            "slow is half speed: {p:?}"
+        );
+    }
+
+    #[test]
+    fn a_budget_slows_snow_on_a_big_screen() {
+        let rate_at = |w: f32, h: f32, budget: Option<f64>| {
+            let mut d = Desktop::with_fonts(w, h, crate::fonts::ui_only());
+            d.scene.apply_all(demo::build(w, h, 0));
+            d.set_screen(w, h);
+            d.set_animation_budget(budget);
+            background(&mut d, json!({"kind": "snow"}));
+            d.draw_list();
+            let rate = d.background_rate().unwrap();
+            // And it wakes for it.
+            let t0 = Instant::now();
+            d.tick(t0);
+            assert_eq!(d.next_wake(t0), t0 + rate);
+            rate
+        };
+        let budget = Some(background::V3D_BUDGET);
+        let wide = rate_at(3440.0, 1440.0, budget);
+        assert!(
+            wide > background::SNOW_RATE + Duration::from_millis(20) && wide <= background::SLOWEST,
+            "{wide:?}"
+        );
+        assert_eq!(rate_at(1920.0, 1080.0, budget), background::SNOW_RATE, "1080p");
+        assert_eq!(rate_at(3440.0, 1440.0, None), background::SNOW_RATE, "no budget");
     }
 
     #[test]

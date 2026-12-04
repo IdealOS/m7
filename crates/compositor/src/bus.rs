@@ -338,7 +338,8 @@ const SWITCHES: [Switch; 6] = [
 /// `--buffered`...). If dbd isn't there (yet, or any more), try again a little later.
 async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
     use protocol::db::{Doc, WatchEvent};
-    let keys: Vec<&str> = std::iter::once(THEME_KEY).chain(SWITCHES.iter().map(|(k, _)| *k)).collect();
+    let keys: Vec<&str> =
+        [THEME_KEY, crate::background::KEY].into_iter().chain(SWITCHES.iter().map(|(k, _)| *k)).collect();
     let query = serde_json::json!({"type": "Setting", "where": {"key": {"$in": keys}}});
     let mut warned = false;
     loop {
@@ -356,6 +357,8 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         // The setting's documents, by id (there should be one).
         let mut docs: std::collections::HashMap<String, Doc> = std::collections::HashMap::new();
         let mut last_dark: Option<bool> = None;
+        // The background's value as last passed on; `Some(None)` for none.
+        let mut last_background: Option<Option<serde_json::Value>> = None;
         let mut last: std::collections::HashMap<&str, bool> = std::collections::HashMap::new();
         while let Some(Ok(part)) = stream.next().await {
             match serde_json::from_value::<WatchEvent>(part) {
@@ -385,6 +388,11 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             {
                 last_dark = Some(dark);
                 sent.push(Call::Theme { dark });
+            }
+            let background = latest(crate::background::KEY).and_then(|d| d.data.get("value").cloned());
+            if last_background.as_ref() != Some(&background) {
+                last_background = Some(background.clone());
+                sent.push(Call::Background { value: background });
             }
             for (key, call) in SWITCHES {
                 if let Some(on) = latest(key).map(|d| d.data.get("value") == Some(&serde_json::json!(true)))
