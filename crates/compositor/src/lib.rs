@@ -44,6 +44,7 @@ pub mod scene;
 pub mod selection;
 pub mod sharing;
 pub mod shell;
+pub mod sleep;
 pub mod stats;
 pub mod style;
 pub mod surface;

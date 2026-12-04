@@ -141,7 +141,13 @@ impl App {
         let started = Instant::now();
         let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let list = self.desktop.draw_list();
+        // Asleep (see crate::sleep): a black window, as a turned-off display looks.
+        let asleep = self.desktop.asleep();
+        let (list, background) = if asleep {
+            (crate::scene::DrawList::default(), Rgba::parse("#000000").expect("valid color"))
+        } else {
+            (self.desktop.draw_list(), Rgba::parse(demo::BACKGROUND).expect("valid color"))
+        };
         // Buffered or not (--buffered, then the setting). Each frame is drawn whole
         // here, so a switch needs nothing more.
         if gpu.renderer.buffered() != self.desktop.buffered_windows() {
@@ -156,11 +162,13 @@ impl App {
             (gpu.config.width, gpu.config.height),
             gpu.window.scale_factor() as f32,
             &list,
-            Rgba::parse(demo::BACKGROUND).expect("valid color"),
+            background,
             // A window surface's buffers have no known age: redraw them whole.
             None,
         );
-        self.desktop.set_buffer_bytes(gpu.renderer.buffer_bytes_by_root());
+        if !asleep {
+            self.desktop.set_buffer_bytes(gpu.renderer.buffer_bytes_by_root());
+        }
         gpu.queue.submit(Some(encoder.finish()));
         gpu.window.pre_present_notify();
         gpu.queue.present(frame);
