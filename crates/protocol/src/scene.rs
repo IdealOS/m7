@@ -197,7 +197,7 @@ pub const SERVICE: &str = "compositor";
 /// person had moved, clicked and typed, so tools can drive apps' windows (to
 /// check a UI change, say). It answers once every event has been handled, in
 /// order. Since such input could do anything a person can, it's refused unless
-/// the compositor was started allowing it (only the hosted one can be), refused
+/// the compositor was started allowing it (`--inject`, off unless given), refused
 /// to apps whatever they're granted, and refused while a prompt waits for the
 /// person, so it can never answer one.
 ///

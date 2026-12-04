@@ -15,8 +15,8 @@ pub struct Options {
     pub windows: usize,
     /// Redraw every vsync even when nothing changed, to measure frame time.
     pub continuous: bool,
-    /// Let tools feed input in with `inspect_input` (`--inject`). Only the hosted
-    /// backend reads it; the KMS backend never takes injected input.
+    /// Let tools feed input in with `inspect_input` (`--inject`). Off by default
+    /// in both backends; on a device only a dev `/data/session.conf` turns it on.
     pub inject: bool,
     /// DRM device for the KMS backend; `None` picks the first with a connected display.
     pub card: Option<String>,
