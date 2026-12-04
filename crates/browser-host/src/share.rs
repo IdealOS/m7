@@ -335,7 +335,7 @@ fn target_layout(gbm: &Gbm, bo: *mut c_void) -> (u32, DmabufLayout) {
         unsafe { ((gbm.bo_get_stride)(bo), (gbm.bo_get_offset)(bo, 0), (gbm.bo_get_modifier)(bo)) };
     // Asked for linear, an unnamed modifier is linear.
     let modifier = if modifier == DRM_FORMAT_MOD_INVALID { DRM_FORMAT_MOD_LINEAR } else { modifier };
-    (stride, DmabufLayout { fourcc: DRM_FORMAT_ABGR8888, modifier, offset })
+    (stride, DmabufLayout { fourcc: DRM_FORMAT_ABGR8888, modifier, offset, ..DmabufLayout::default() })
 }
 
 /// The render node EGL's `display` draws with (`EGL_EXT_device_query` and

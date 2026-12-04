@@ -103,7 +103,18 @@ struct GpuImage {
 /// ([`Renderer::upload`]), never this import's alone: see there.
 struct SharedImage {
     buffer: std::sync::Weak<crate::surface::SharedBuffer>,
-    view: wgpu::TextureView,
+    /// Which surface's buffers it's one of ([`crate::surface::SharedBuffer::set`]).
+    set: u64,
+    planes: Planes,
+}
+
+/// A dma-buf's planes as textures.
+#[derive(Clone)]
+enum Planes {
+    /// RGBA, drawn as it is.
+    Rgba(wgpu::TextureView),
+    /// Video, converted to RGBA ([`crate::yuv`]) before it's drawn.
+    Nv12 { luma: wgpu::TextureView, chroma: wgpu::TextureView, colour: protocol::surface::Colour },
 }
 
 /// A text item's paragraphs, kept across frames: a new text reshapes only the
@@ -151,6 +162,12 @@ pub struct Renderer {
     shared: HashMap<u64, SharedImage>,
     /// Dma-bufs that wouldn't import, so it's said once each.
     unshareable: std::collections::HashSet<u64>,
+    /// Each video surface's latest frame as RGBA, by buffer set: one target per
+    /// surface rather than one per buffer, as the Pi's GPU memory is scarce.
+    /// Converting the next frame into it is safe, as the queue runs in order.
+    video_targets: HashMap<u64, wgpu::TextureView>,
+    /// Converts video frames, made when the first one arrives.
+    nv12: Option<crate::yuv::Nv12Converter>,
 
     font_system: FontSystem,
     swash_cache: SwashCache,
@@ -423,6 +440,8 @@ impl Renderer {
             images: HashMap::new(),
             shared: HashMap::new(),
             unshareable: Default::default(),
+            video_targets: HashMap::new(),
+            nv12: None,
             font_system: crate::fonts::system(),
             swash_cache: SwashCache::new(),
             viewport,
@@ -553,10 +572,28 @@ impl Renderer {
             // group at the copy: bound again, it shows that first frame for good.
             // Each surface's buffers take turns, so reusing one bind group per
             // buffer cycled the window through stale frames.
-            let Some(view) = self.import_shared(device, buffer) else { return false };
-            let bind_group = self.image_bind_group("shared image", &view, device);
+            let Some(planes) = self.import_shared(device, buffer) else { return false };
             let size = (buffer.width, buffer.height);
-            self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip: true, size });
+            let (view, flip) = match planes {
+                Planes::Rgba(view) => (view, true),
+                // Video is converted as each frame arrives (a new blob), into the
+                // surface's target, then drawn as any image is; its rows go top down.
+                Planes::Nv12 { luma, chroma, colour } => {
+                    let target = self
+                        .video_targets
+                        .entry(buffer.set)
+                        .or_insert_with(|| {
+                            crate::yuv::Nv12Converter::target(device, size.0, size.1)
+                                .create_view(&wgpu::TextureViewDescriptor::default())
+                        })
+                        .clone();
+                    let converter = self.nv12.get_or_insert_with(|| crate::yuv::Nv12Converter::new(device));
+                    converter.convert(device, queue, &luma, &chroma, colour, &target);
+                    (target, false)
+                }
+            };
+            let bind_group = self.image_bind_group("shared image", &view, device);
+            self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip, size });
             return true;
         }
         let Some(img) = &item.pixels else { return false };
@@ -610,18 +647,18 @@ impl Renderer {
         })
     }
 
-    /// Dma-buf `buffer` as a texture to sample in place, imported the first time
-    /// it's seen. None if it can't be imported (said once in the log).
+    /// Dma-buf `buffer`'s planes as textures to sample in place, imported the first
+    /// time it's seen. None if it can't be imported (said once in the log).
     fn import_shared(
         &mut self,
         device: &wgpu::Device,
         buffer: &std::sync::Arc<crate::surface::SharedBuffer>,
-    ) -> Option<wgpu::TextureView> {
+    ) -> Option<Planes> {
         if let Some(s) = self.shared.get(&buffer.id) {
-            return Some(s.view.clone());
+            return Some(s.planes.clone());
         }
-        let view = match shared_texture(device, buffer) {
-            Ok(view) => view,
+        let planes = match shared_planes(device, buffer) {
+            Ok(planes) => planes,
             Err(e) => {
                 if self.unshareable.insert(buffer.id) {
                     log::warn!("render: can't show a surface's dma-buf: {e}");
@@ -629,9 +666,13 @@ impl Renderer {
                 return None;
             }
         };
-        let buffer = std::sync::Arc::downgrade(buffer);
-        self.shared.insert(buffer.upgrade()?.id, SharedImage { buffer, view: view.clone() });
-        Some(view)
+        let image = SharedImage {
+            buffer: std::sync::Arc::downgrade(buffer),
+            set: buffer.set,
+            planes: planes.clone(),
+        };
+        self.shared.insert(buffer.id, image);
+        Some(planes)
     }
 
     fn backdrop_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
@@ -775,6 +816,7 @@ impl Renderer {
         self.shared.retain(|_, s| s.buffer.strong_count() > 0);
         let shared = &self.shared;
         self.unshareable.retain(|id| shared.contains_key(id));
+        self.video_targets.retain(|set, _| shared.values().any(|s| s.set == *set));
         self.texts.retain(|_, c| c.used);
         self.atlas.trim();
     }
@@ -1363,22 +1405,43 @@ fn shaded(passes: &[[u32; 4]], backdrops: &[Vec<Px>], shown: &[Vec<Vec<Px>>], to
     total as u64
 }
 
-/// Dma-buf `buffer` as a texture to sample, in place: imported into the GPU's
-/// Vulkan driver, which reads the memory the service drew into. Linux and Vulkan
-/// only; the desktop offers dma-bufs only where the device can import them.
+/// Dma-buf `buffer`'s planes as textures to sample, in place: imported into the
+/// GPU's Vulkan driver, which reads the memory the service drew into. Linux and
+/// Vulkan only; the desktop offers dma-bufs only where the device can import them.
+fn shared_planes(device: &wgpu::Device, buffer: &crate::surface::SharedBuffer) -> Result<Planes, String> {
+    use crate::surface::SharedFormat;
+    use wgpu::TextureFormat as F;
+    let (w, h) = (buffer.width, buffer.height);
+    Ok(match buffer.format {
+        // The same format image uploads use, so a frame looks the same either way.
+        SharedFormat::Rgba => {
+            Planes::Rgba(import_plane(device, buffer, F::Rgba8UnormSrgb, w, h, buffer.offset)?)
+        }
+        SharedFormat::Nv12 { chroma_offset, colour } => Planes::Nv12 {
+            luma: import_plane(device, buffer, F::R8Unorm, w, h, buffer.offset)?,
+            chroma: import_plane(device, buffer, F::Rg8Unorm, w / 2, h / 2, chroma_offset)?,
+            colour,
+        },
+    })
+}
+
+/// One plane of dma-buf `buffer`: `width` x `height` texels of `format` from
+/// `offset`, `buffer.stride` bytes a row.
 #[cfg(target_os = "linux")]
-fn shared_texture(
+fn import_plane(
     device: &wgpu::Device,
     buffer: &crate::surface::SharedBuffer,
+    format: wgpu::TextureFormat,
+    width: u32,
+    height: u32,
+    offset: u32,
 ) -> Result<wgpu::TextureView, String> {
     use wgpu::hal;
     if !device.features().contains(wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF) {
         return Err("the GPU's driver can't import dma-bufs".into());
     }
     let fd = buffer.fd.try_clone().map_err(|e| format!("its descriptor: {e}"))?;
-    let size = wgpu::Extent3d { width: buffer.width, height: buffer.height, depth_or_array_layers: 1 };
-    // The same format image uploads use, so a frame looks the same either way.
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
     let hal_desc = hal::TextureDescriptor {
         label: Some("surface"),
         size,
@@ -1391,8 +1454,8 @@ fn shared_texture(
         view_formats: Vec::new(),
     };
     // SAFETY: the device has VULKAN_EXTERNAL_MEMORY_DMA_BUF (checked above), and the
-    // surface checked the buffer: one plane in AB24 (8-bit RGBA), the layout its
-    // modifier names, `stride` bytes a row from `offset`, big enough for its size.
+    // surface checked the buffer: linear, in AB24 (8-bit RGBA) or NV12, `stride`
+    // bytes a row, big enough for every plane at its offset.
     let hal_texture = unsafe {
         let device = device.as_hal::<hal::api::Vulkan>().ok_or("not a Vulkan device")?;
         device.texture_from_dmabuf_fd(
@@ -1400,10 +1463,10 @@ fn shared_texture(
             &hal_desc,
             buffer.modifier,
             u64::from(buffer.stride),
-            u64::from(buffer.offset),
+            u64::from(offset),
         )
     }
-    .map_err(|e| format!("import a {}x{} dma-buf: {e}", buffer.width, buffer.height))?;
+    .map_err(|e| format!("import a {width}x{height} {format:?} dma-buf plane: {e}"))?;
     let desc = wgpu::TextureDescriptor {
         label: Some("surface"),
         size,
@@ -1427,9 +1490,13 @@ fn shared_texture(
 }
 
 #[cfg(not(target_os = "linux"))]
-fn shared_texture(
+fn import_plane(
     _device: &wgpu::Device,
     _buffer: &crate::surface::SharedBuffer,
+    _format: wgpu::TextureFormat,
+    _width: u32,
+    _height: u32,
+    _offset: u32,
 ) -> Result<wgpu::TextureView, String> {
     Err("dma-bufs are Linux only".into())
 }

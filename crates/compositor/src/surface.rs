@@ -8,7 +8,9 @@
 //!
 //! Where the GPU can sample dma-bufs in place, the service may send those instead
 //! ([`SharedBuffer`]): nothing is copied, the renderer shows the buffer itself, and
-//! the desktop hands a buffer back only once a newer frame has been drawn.
+//! the desktop hands a buffer back only once a newer frame has been drawn. Video
+//! comes this way as NV12 ([`SharedFormat::Nv12`]), which the renderer converts to
+//! RGB on the GPU.
 //! The node's size, in screen pixels, is sent as the surface's size, and the
 //! pointer and keys go to the service in those pixels.
 
@@ -20,7 +22,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use protocol::surface::{
-    DRM_FORMAT_ABGR8888, DRM_FORMAT_MOD_LINEAR, DmabufLayout, MAX_BUFFERS, MAX_SIDE, SurfacePart,
+    Colour, DRM_FORMAT_ABGR8888, DRM_FORMAT_MOD_LINEAR, DRM_FORMAT_NV12, DmabufLayout, MAX_BUFFERS, MAX_SIDE,
+    SurfacePart,
 };
 use serde_json::{Value, json};
 
@@ -39,6 +42,8 @@ pub struct View {
     width: u32,
     height: u32,
     stride: u32,
+    /// The bytes one frame takes in a buffer (both planes of an NV12 frame).
+    frame_bytes: u64,
     /// The size last asked of the service, in pixels.
     pub asked: Option<(u32, u32)>,
     /// The image-cache key of the frame shown now (a new key per frame, so the
@@ -71,12 +76,26 @@ pub struct SharedBuffer {
     /// Different for every buffer this compositor has been given, so the renderer
     /// can keep each one imported, and tell when it's gone.
     pub id: u64,
+    /// The id of the first buffer given with this one: a surface's buffers take
+    /// turns showing its frames, so the renderer can keep one thing per surface.
+    pub set: u64,
     pub fd: OwnedFd,
     pub width: u32,
     pub height: u32,
     pub stride: u32,
     pub offset: u32,
     pub modifier: u64,
+    pub format: SharedFormat,
+}
+
+/// What's in a [`SharedBuffer`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SharedFormat {
+    /// 8-bit RGBA, rows bottom first (a frame OpenGL drew).
+    Rgba,
+    /// Video: an 8-bit luma plane at `offset`, then interleaved Cb and Cr at half
+    /// size each way at `chroma_offset`, both `stride` bytes a row, top row first.
+    Nv12 { chroma_offset: u32, colour: Colour },
 }
 
 /// Buffers compare by which buffer, not by what's in them.
@@ -103,7 +122,7 @@ pub enum Got {
 impl View {
     /// The bytes of its frame buffers, as the service shared them.
     pub fn bytes(&self) -> u64 {
-        u64::from(self.stride) * u64::from(self.height) * self.buffers.len() as u64
+        self.frame_bytes * self.buffers.len() as u64
     }
 
     pub fn new(service: String, session: String, app: Option<String>) -> View {
@@ -115,6 +134,7 @@ impl View {
             width: 0,
             height: 0,
             stride: 0,
+            frame_bytes: 0,
             asked: None,
             key: None,
             shown: None,
@@ -137,13 +157,19 @@ impl View {
                 if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
                     return Err(format!("a {width}x{height} surface"));
                 }
-                if stride < width * 4 || stride > MAX_SIDE * 4 {
+                let nv12 = dmabuf.is_some_and(|l| l.fourcc == DRM_FORMAT_NV12);
+                // A luma row takes a byte a pixel; an RGBA row, four.
+                let min_stride = if nv12 { width } else { width * 4 };
+                if stride < min_stride || stride > MAX_SIDE * 4 {
                     return Err(format!("stride {stride} for {width} pixels"));
                 }
                 if count == 0 || count > MAX_BUFFERS || fds.len() != count as usize {
                     return Err(format!("{} descriptors for {count} buffers", fds.len()));
                 }
-                let need = u64::from(stride) * u64::from(height);
+                let need = match dmabuf {
+                    Some(l) if nv12 => nv12_bytes(&l, width, height, stride)?,
+                    _ => u64::from(stride) * u64::from(height),
+                };
                 let buffers = match dmabuf {
                     None => {
                         let mut buffers = Vec::with_capacity(fds.len());
@@ -161,6 +187,7 @@ impl View {
                     Some(layout) => Buffers::Gpu(shared(fds, layout, width, height, stride, need)?),
                 };
                 (self.buffers, self.width, self.height, self.stride) = (buffers, width, height, stride);
+                self.frame_bytes = need;
                 self.shown = None;
                 Ok(Got::Buffers)
             }
@@ -203,30 +230,53 @@ fn shared(
     stride: u32,
     need: u64,
 ) -> Result<Vec<Arc<SharedBuffer>>, String> {
-    if layout.fourcc != DRM_FORMAT_ABGR8888 {
-        return Err(format!("dma-bufs in format {:#010x}", layout.fourcc));
-    }
+    let format = match layout.fourcc {
+        DRM_FORMAT_ABGR8888 => SharedFormat::Rgba,
+        DRM_FORMAT_NV12 => SharedFormat::Nv12 { chroma_offset: layout.chroma_offset, colour: layout.colour },
+        other => return Err(format!("dma-bufs in format {other:#010x}")),
+    };
     if layout.modifier != DRM_FORMAT_MOD_LINEAR {
         return Err(format!("dma-bufs with modifier {:#x}", layout.modifier));
     }
-    let mut buffers = Vec::with_capacity(fds.len());
+    let mut buffers: Vec<Arc<SharedBuffer>> = Vec::with_capacity(fds.len());
     for fd in fds {
         let mut file = File::from(fd);
         let len = file.seek(SeekFrom::End(0)).map_err(|e| format!("a dma-buf's size: {e}"))?;
         if len < u64::from(layout.offset) + need {
             return Err(format!("a {len}-byte dma-buf for {need} bytes at {}", layout.offset));
         }
+        let id = NEXT_BUFFER.fetch_add(1, Ordering::Relaxed);
         buffers.push(Arc::new(SharedBuffer {
-            id: NEXT_BUFFER.fetch_add(1, Ordering::Relaxed),
+            id,
+            set: buffers.first().map_or(id, |b| b.id),
             fd: file.into(),
             width,
             height,
             stride,
             offset: layout.offset,
             modifier: layout.modifier,
+            format,
         }));
     }
     Ok(buffers)
+}
+
+/// The bytes from the start of an NV12 buffer to the end of its chroma plane,
+/// checked: even sizes (chroma is half each way), and the chroma plane after the
+/// luma plane rather than over it.
+fn nv12_bytes(layout: &DmabufLayout, width: u32, height: u32, stride: u32) -> Result<u64, String> {
+    if width % 2 == 1 || height % 2 == 1 {
+        return Err(format!("an NV12 frame of {width}x{height}: its sides must be even"));
+    }
+    let luma_end = u64::from(layout.offset) + u64::from(stride) * u64::from(height);
+    if u64::from(layout.chroma_offset) < luma_end {
+        return Err(format!(
+            "NV12 chroma at {} overlaps the luma plane, which ends at {luma_end}",
+            layout.chroma_offset
+        ));
+    }
+    // From the buffer's start, as `shared` measures it after adding `offset`.
+    Ok(u64::from(layout.chroma_offset) - u64::from(layout.offset) + u64::from(stride) * u64::from(height / 2))
 }
 
 /// A node `w` by `h` (logical pixels) on a screen of `scale` pixels per logical
@@ -367,6 +417,33 @@ mod tests {
             "short past its offset"
         );
         assert!(matches!(v.take(part(DRM_FORMAT_ABGR8888, 0, 4), vec![buffer(&[0; 20])]), Ok(Got::Buffers)));
+    }
+
+    #[test]
+    fn video_frames_come_as_nv12_planes_checked_to_fit() {
+        let mut v = View::new("video".into(), "p1".into(), None);
+        let part = |w: u32, h: u32, stride: u32, chroma: u32, count: u32| {
+            json!({"part": "buffers", "width": w, "height": h, "stride": stride, "count": count,
+                   "dmabuf": {"fourcc": DRM_FORMAT_NV12, "modifier": 0, "chroma_offset": chroma,
+                              "colour": {"matrix": "bt601", "full_range": true}}})
+        };
+        // 4x2: two luma rows of 4 bytes, then one row of 2 Cb,Cr pairs.
+        assert!(v.take(part(4, 2, 4, 8, 1), vec![buffer(&[0; 11])]).is_err(), "too short for the chroma");
+        assert!(v.take(part(4, 2, 4, 6, 1), vec![buffer(&[0; 16])]).is_err(), "chroma over the luma");
+        assert!(v.take(part(3, 2, 4, 8, 1), vec![buffer(&[0; 16])]).is_err(), "an odd width");
+        assert!(v.take(part(4, 3, 4, 12, 1), vec![buffer(&[0; 16])]).is_err(), "an odd height");
+        assert!(v.take(part(4, 2, 3, 8, 1), vec![buffer(&[0; 16])]).is_err(), "stride under a row");
+        assert!(matches!(
+            v.take(part(4, 2, 4, 8, 2), vec![buffer(&[0; 12]), buffer(&[0; 12])]),
+            Ok(Got::Buffers)
+        ));
+        assert_eq!(v.bytes(), 2 * 12, "luma, a gap of none, and chroma, twice");
+        let frame = |v: &mut View, b: u32| v.take(json!({"part": "frame", "buffer": b, "seq": 1}), vec![]);
+        let Ok(Got::Shared { shared: a, .. }) = frame(&mut v, 0) else { panic!() };
+        let Ok(Got::Shared { shared: b, .. }) = frame(&mut v, 1) else { panic!() };
+        let colour = Colour { matrix: protocol::surface::Matrix::Bt601, full_range: true };
+        assert_eq!(a.format, SharedFormat::Nv12 { chroma_offset: 8, colour });
+        assert_eq!((a.set, b.set), (a.id, a.id), "one surface's buffers are one set");
     }
 
     #[test]

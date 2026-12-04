@@ -56,3 +56,4 @@ pub mod texthistory;
 pub mod theme;
 pub mod winanim;
 pub mod wm;
+pub mod yuv;
