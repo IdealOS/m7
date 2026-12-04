@@ -4238,7 +4238,7 @@ impl Desktop {
     fn doc_changed(&mut self, node: NodeId, event: Value) {
         use protocol::db::{Doc, WatchEvent};
         let (doc, as_of): (Option<Doc>, _) = match serde_json::from_value::<WatchEvent>(event) {
-            Ok(WatchEvent::Initial { docs, as_of }) => (docs.into_iter().next(), as_of),
+            Ok(WatchEvent::Initial { docs, as_of, .. }) => (docs.into_iter().next(), as_of),
             Ok(WatchEvent::Diff { added, changed, as_of, .. }) => {
                 (added.into_iter().chain(changed).next(), as_of)
             }

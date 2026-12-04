@@ -3,7 +3,7 @@
 
 import { request, stream } from "./bus.ts";
 import type { AtResult, Doc, DocsResult, HistoryResult, LinksResult, Query, UndoResult, VersionInfo, WatchEvent } from "./protocol.ts";
-import { signal } from "./signals.ts";
+import { signal, untrack } from "./signals.ts";
 
 export type Data = Record<string, unknown>;
 
@@ -78,17 +78,24 @@ export interface Live {
   close(): void;
 }
 
-/** Follow `q`: the result updates as matching documents change. */
+/** Follow `q`: the result updates as matching documents change. A result or
+ * change too big for one message comes in parts marked `more`; the result changes
+ * once, when the last has arrived. */
 export function live(q: Query): Live {
   const [docs, setDocs] = signal<Doc[]>([]);
   const [ready, setReady] = signal(false);
   const [error, setError] = signal<Error | undefined>(undefined);
+  // The result with the parts so far applied, while more are to come.
+  let pending: Doc[] | undefined;
   const close = stream<WatchEvent>(
     "db",
     "watch",
     q,
     (part) => {
-      setDocs((current) => applyWatch(current, part));
+      pending = applyWatch(pending ?? untrack(docs), part);
+      if (part.more) return;
+      setDocs(pending);
+      pending = undefined;
       setReady(true);
     },
     (e) => e && setError(e),
