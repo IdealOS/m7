@@ -395,7 +395,7 @@ impl LayerBuffers {
         let mut encoder =
             device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("layer") });
         // The renderer takes a draw list; lend it the layer for the draw.
-        let list = DrawList { layers: vec![std::mem::take(&mut b.layer)] };
+        let list = DrawList { layers: vec![std::mem::take(&mut b.layer)], ..DrawList::default() };
         let stats = r.draw(
             device,
             queue,
@@ -493,6 +493,7 @@ impl LayerBuffers {
             clear,
             scissors.is_some() && alias.is_none(),
         );
+        r.prepare_particles(queue, list, size, scale);
         let origin = alias.map(|a| (a.rect[0], a.rect[1]));
         // Each buffer as pieces to copy: all of it blended or, copying opaque parts
         // apart, its opaque middle unblended and the strips around it blended.
@@ -555,7 +556,8 @@ impl LayerBuffers {
             } else if !under.0.is_empty() || backdrop.is_some() || !matches!(load, wgpu::LoadOp::Load) {
                 self.pass(r, enc, target, origin, size, load, &scissors, backdrop.take(), under.0, under.1);
             }
-            let one = DrawList { layers: layers.clone() };
+            // Drawing the background (first), it draws the snow over it too.
+            let one = DrawList { layers: layers.clone(), particles: list.particles, ..DrawList::default() };
             let to = match alias {
                 Some(a) => Target::Aliases(std::slice::from_ref(a)),
                 None => Target::Whole(target),
@@ -628,6 +630,7 @@ impl LayerBuffers {
             pass.set_scissor_rect(sx - ox, sy - oy, sw, sh);
             if let Some(count) = backdrop {
                 r.draw_backdrop_at(&mut pass, count, origin, size);
+                r.draw_particles_at(&mut pass, origin, size);
             }
             let mut bound: Option<(bool, bool)> = None;
             for (s, pieces) in shown.iter().zip(pieces) {
@@ -1274,7 +1277,7 @@ mod tests {
             effect,
             ..Layer::default()
         };
-        DrawList { layers: vec![desktop, window] }
+        DrawList { layers: vec![desktop, window], ..DrawList::default() }
     }
 
     /// Half faded, at 80% about its centre.
@@ -1353,7 +1356,7 @@ mod tests {
                     let e = Effect { opacity: 0.5 + 0.5 * k, to, ..HALF };
                     faded((!e.is_identity()).then_some(e))
                 })
-                .chain([DrawList { layers: faded(None).layers[..1].to_vec() }]);
+                .chain([DrawList { layers: faded(None).layers[..1].to_vec(), ..DrawList::default() }]);
             for (n, list) in lists.enumerate() {
                 tracker.next_frame(&list, (400.0, 300.0));
                 let region = tracker.region_for(0, (400.0, 300.0));

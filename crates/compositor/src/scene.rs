@@ -569,6 +569,13 @@ pub struct Layer {
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct DrawList {
     pub layers: Vec<Layer>,
+    /// Snow over the desktop (see [`crate::background`]), drawn over the backdrop and
+    /// under every layer.
+    pub particles: Option<crate::background::Particles>,
+    /// While the background animates: where the desktop shows, logical pixels. A
+    /// change to the first layer (the desktop's own) or to `particles` damages only
+    /// these, not the screen under the windows ([`crate::damage`]).
+    pub backdrop_damage: Option<Vec<Rect>>,
 }
 
 impl Default for Scene {

@@ -22,6 +22,18 @@ use wgpu::util::DeviceExt;
 
 use crate::scene::{DrawList, ImageItem, MAX_STOPS, QuadItem, Rect, Rgba, TextItem};
 
+/// What `particles.wgsl` needs besides the globals.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+struct ParticleUniform {
+    time: f32,
+    scale: f32,
+    _pad: [f32; 2],
+}
+
+/// Snow's time wraps round at this many seconds (see [`Renderer::prepare_particles`]).
+const PARTICLE_PERIOD: f32 = 2048.0;
+
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Globals {
@@ -131,6 +143,13 @@ pub struct Renderer {
     backdrop_pipeline: wgpu::RenderPipeline,
     backdrop_vertices: wgpu::Buffer,
     backdrop_capacity: usize,
+    /// Draws snow over the backdrop (see [`crate::background`] and `particles.wgsl`):
+    /// no vertex buffer, only the time and scale in `particles_uniform`.
+    particles_pipeline: wgpu::RenderPipeline,
+    particles_uniform: wgpu::Buffer,
+    particles_bind_group: wgpu::BindGroup,
+    /// How many flakes this frame draws: 0 for none ([`Renderer::prepare_particles`]).
+    particle_count: u32,
     globals: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     /// The globals for an alias at each origin (and frame size), and whether this
@@ -321,6 +340,65 @@ impl Renderer {
         });
         let backdrop_capacity = 64;
         let backdrop_vertices = Self::backdrop_buffer(device, backdrop_capacity);
+
+        let particles_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("particles"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("particles.wgsl").into()),
+        });
+        let particles_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("particles"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+        let particles_uniform = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("particles"),
+            size: std::mem::size_of::<ParticleUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let particles_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("particles"),
+            layout: &particles_layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: particles_uniform.as_entire_binding() }],
+        });
+        let particles_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("particles"),
+            bind_group_layouts: &[Some(&bgl), Some(&particles_layout)],
+            immediate_size: 0,
+        });
+        let particles_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("particles"),
+            layout: Some(&particles_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &particles_shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &particles_shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
         let instance_capacity = 256;
         let instances = Self::instance_buffer(device, instance_capacity);
 
@@ -410,6 +488,10 @@ impl Renderer {
             backdrop_pipeline,
             backdrop_vertices,
             backdrop_capacity,
+            particles_pipeline,
+            particles_uniform,
+            particles_bind_group,
+            particle_count: 0,
             globals,
             alias_globals: HashMap::new(),
             bind_group,
@@ -903,6 +985,45 @@ impl Renderer {
         );
     }
 
+    /// Get `list`'s snow ready to draw on a target of `size` at `scale`: the time,
+    /// and how many flakes (none without snow).
+    pub(crate) fn prepare_particles(
+        &mut self,
+        queue: &wgpu::Queue,
+        list: &DrawList,
+        size: (u32, u32),
+        scale: f32,
+    ) {
+        self.particle_count = 0;
+        let Some(p) = list.particles else { return };
+        let (w, h) = (size.0 as f32 / scale, size.1 as f32 / scale);
+        self.particle_count = p.count(w, h);
+        // Wrapped, so the shader's f32 sums keep their precision: the flakes take
+        // new places once every PARTICLE_PERIOD, which in falling snow doesn't show.
+        let time = p.time.rem_euclid(PARTICLE_PERIOD);
+        queue.write_buffer(
+            &self.particles_uniform,
+            0,
+            bytemuck::bytes_of(&ParticleUniform { time, scale, _pad: [0.0; 2] }),
+        );
+    }
+
+    /// Draw the snow [`Renderer::prepare_particles`] got ready, in a pass on an alias at
+    /// `origin`, or the frame.
+    pub(crate) fn draw_particles_at(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        origin: Option<(u32, u32)>,
+        size: (u32, u32),
+    ) {
+        if self.particle_count > 0 {
+            pass.set_pipeline(&self.particles_pipeline);
+            pass.set_bind_group(0, self.globals_at(origin, size), &[]);
+            pass.set_bind_group(1, &self.particles_bind_group, &[]);
+            pass.draw(0..6, 0..self.particle_count);
+        }
+    }
+
     /// Draw the backdrop [`Renderer::prepare_backdrop`] filled, `count` vertices,
     /// with the globals in `globals`.
     fn draw_backdrop_with(&self, pass: &mut wgpu::RenderPass<'_>, count: u32, globals: &wgpu::BindGroup) {
@@ -975,6 +1096,11 @@ impl Renderer {
             // background.
             self.prepare_backdrop(device, queue, list, size, scale, clear, scissors.is_some() && !aliased)
         };
+        if over {
+            self.particle_count = 0;
+        } else {
+            self.prepare_particles(queue, list, size, scale);
+        }
         // In a partial frame, a layer nowhere near the damage is neither prepared nor
         // drawn: each draw call costs, even where the scissor discards every pixel.
         // The first layer always draws, since it holds the background.
@@ -1194,7 +1320,7 @@ impl Renderer {
         let backdrops: Vec<Vec<Px>> = passes
             .iter()
             .map(|&[sx, sy, sw, sh]| {
-                if backdrop_count == 0 {
+                if backdrop_count == 0 && self.particle_count == 0 {
                     return Vec::new();
                 }
                 cover.visible(Px { l: sx as f32, t: sy as f32, r: (sx + sw) as f32, b: (sy + sh) as f32 })
@@ -1257,6 +1383,8 @@ impl Renderer {
                     let (l, t) = (p.l.max(0.0) as u32, p.t.max(0.0) as u32);
                     pass.set_scissor_rect(l - ox, t - oy, p.r as u32 - l, p.b as u32 - t);
                     self.draw_backdrop_with(&mut pass, backdrop_count, globals);
+                    // Snow over it, where it shows: none under opaque windows.
+                    self.draw_particles_at(&mut pass, origin, size);
                 }
                 pass.set_scissor_rect(sx - ox, sy - oy, sw, sh);
                 for (i, runs) in ranges.iter().enumerate() {
@@ -1552,7 +1680,7 @@ mod background_tests {
         QuadItem { gradient: Gradient::new(colors, at, angle), ..quad(rect, colors[0]) }
     }
     fn list(quads: Vec<QuadItem>) -> DrawList {
-        DrawList { layers: vec![Layer { quads, ..Layer::default() }] }
+        DrawList { layers: vec![Layer { quads, ..Layer::default() }], ..DrawList::default() }
     }
     const GREY: Rgba = Rgba([223, 229, 236, 255]);
     const NAVY: Rgba = Rgba([20, 30, 60, 255]);
@@ -1886,6 +2014,7 @@ mod background_tests {
                     Layer { key: (2, 0), quads: front, texts: vec![text], ..Layer::default() },
                     Layer { key: (3, 0), quads: vec![panel], ..Layer::default() },
                 ],
+                ..DrawList::default()
             }
         };
         let target = |buffered: bool, direct: bool| {
@@ -1945,6 +2074,76 @@ mod background_tests {
                 assert!(colours.contains(&[RED.0[0], RED.0[1], RED.0[2], 255]), "{name}: the panel shows");
             }
         }
+    }
+
+    /// A night-sky backdrop with snow at `time`, and an opaque window over the
+    /// middle third of the screen when `window`.
+    fn snowy(time: f32, window: bool) -> DrawList {
+        let screen = Rect { x: 0.0, y: 0.0, w: 300.0, h: 200.0 };
+        let mut layers = vec![Layer {
+            key: (1, 0),
+            quads: vec![gradient(screen, NAVY, Rgba([10, 12, 30, 255]), 180.0)],
+            ..Layer::default()
+        }];
+        if window {
+            layers.push(Layer {
+                key: (2, 0),
+                quads: vec![quad(Rect { x: 100.0, y: 0.0, w: 100.0, h: 200.0 }, RED)],
+                ..Layer::default()
+            });
+        }
+        DrawList {
+            layers,
+            particles: Some(crate::background::Particles { time, per_megapixel: 20_000.0 }),
+            ..DrawList::default()
+        }
+    }
+    /// How many of `img`'s pixels in columns `xs` are much brighter than the sky.
+    fn flakes(img: &Image, xs: std::ops::Range<u32>) -> usize {
+        xs.flat_map(|x| (0..img.height).map(move |y| (x, y)))
+            .filter(|&(x, y)| {
+                let [r, g, b, _] = img.pixel(x, y);
+                r > 90 && g > 90 && b > 110
+            })
+            .count()
+    }
+
+    #[test]
+    fn snow_falls_over_the_backdrop_and_moves_with_time() {
+        let Ok(a) = crate::headless::render(&snowy(1.0, false), 300, 200, 1.0) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let without =
+            crate::headless::render(&DrawList { particles: None, ..snowy(1.0, false) }, 300, 200, 1.0)
+                .unwrap();
+        assert_eq!(flakes(&without, 0..300), 0, "the sky alone is dark");
+        assert!(flakes(&a, 0..300) > 100, "{} flake pixels", flakes(&a, 0..300));
+        let b = crate::headless::render(&snowy(2.0, false), 300, 200, 1.0).unwrap();
+        assert_ne!(a.pixels, b.pixels, "a second on, it has moved");
+    }
+
+    #[test]
+    fn snow_is_hidden_by_windows_over_it() {
+        let Ok(img) = crate::headless::render(&snowy(1.0, true), 300, 200, 1.0) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        assert!(flakes(&img, 0..100) > 0);
+        for y in 0..200 {
+            for x in 100..200 {
+                assert_eq!(img.pixel(x, y), [RED.0[0], RED.0[1], RED.0[2], 255], "at {x}, {y}");
+            }
+        }
+    }
+
+    #[test]
+    fn buffered_snow_looks_the_same() {
+        let list = snowy(3.0, true);
+        let Ok(direct) = crate::headless::render_as(&list, 300, 200, 2.0, false) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let buffered = crate::headless::render_as(&list, 300, 200, 2.0, true).unwrap();
+        let off = direct.pixels.iter().zip(&buffered.pixels).filter(|(a, b)| a.abs_diff(**b) > 2).count();
+        assert_eq!(off, 0, "{off} channels differ");
     }
 
     #[test]
@@ -2016,8 +2215,10 @@ mod text_tests {
                 rect: Rect { x: 10.0, y: 10.0 - scrolled, w: 300.0, h: 200.0 + scrolled },
                 ..item(clip, clip)
             };
-            let list =
-                DrawList { layers: vec![Layer { key: (1, 0), texts: vec![item], ..Layer::default() }] };
+            let list = DrawList {
+                layers: vec![Layer { key: (1, 0), texts: vec![item], ..Layer::default() }],
+                ..DrawList::default()
+            };
             crate::headless::render(&list, 320, 220, 1.0)
         };
         let Ok(scrolled) = draw(1, paras.join("\n"), 250.0 * row) else {
@@ -2083,7 +2284,10 @@ mod culling_tests {
                 format!("C{i}"),
             ));
         }
-        DrawList { layers: vec![Layer { key: (1, 0), quads, texts, ..Layer::default() }] }
+        DrawList {
+            layers: vec![Layer { key: (1, 0), quads, texts, ..Layer::default() }],
+            ..DrawList::default()
+        }
     }
 
     fn frame(t: &mut Offscreen, list: &DrawList, damage: Option<&[Rect]>) -> (Vec<u8>, FrameStats) {
@@ -2141,6 +2345,7 @@ mod culling_tests {
                     ..Layer::default()
                 },
             ],
+            ..DrawList::default()
         };
         let (want, whole) = frame(&mut t, &list, None);
         assert_eq!(whole.texts, 1, "only the text half out from under the window");
@@ -2169,6 +2374,7 @@ mod culling_tests {
                 texts: vec![text(1, body, s.into())],
                 ..Layer::default()
             }],
+            ..DrawList::default()
         };
         let all = words.join(" ");
         frame(&mut t, &list(&all), None);
