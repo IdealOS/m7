@@ -803,6 +803,11 @@ pub enum WindowEvent {
     /// The user asked to close the window. It stays until the app cancels the
     /// request (or answers it).
     Close,
+    /// The window was minimized: it's off the screen until it's shown again, so the
+    /// app may stop drawing into it.
+    Hidden,
+    /// The window was restored after being hidden.
+    Shown,
 }
 
 /// Params of a `compositor.commit` request.

@@ -2,16 +2,18 @@
 //! of jumping. Apps never animate anything themselves: they set the end value, and
 //! the compositor draws the frames in between, so motion never waits on an app.
 //!
-//! What moves (this phase, without window textures): positions (`x`, `y`) and
-//! colours, both props and the colours a node's style gives it. Colours move in
-//! Oklab, so a fade looks even, alpha included. Size, scale and whole-window
-//! opacity wait for window textures.
+//! What moves: positions (`x`, `y`) and colours, both props and the colours a
+//! node's style gives it, and whole windows' opacity and shape ([`Channel::Opacity`]
+//! and [`Channel::Morph`], drawn through window textures: see
+//! [`crate::scene::Effect`]). Colours move in Oklab, so a fade looks even, alpha
+//! included.
 //!
 //! A track is one node's channel moving from one value to another over a duration
 //! with an easing. Setting a new target while a track runs starts the new one from
 //! where the value is now, so nothing jumps. Time comes from [`Animator::tick`]:
 //! the frame loop passes when the frame will reach the screen. With reduce motion
-//! on, nothing animates: every change takes effect at once.
+//! on, nothing animates: every change takes effect at once, except windows'
+//! crossfades ([`Animator::start_window`]), which the window animations keep.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -26,6 +28,15 @@ use crate::scene::{MAX_STOPS, Rgba};
 pub const STATE_FADE: Duration = Duration::from_millis(120);
 /// How long switching between the light and dark themes takes to fade.
 pub const THEME_FADE: Duration = Duration::from_millis(250);
+/// How long a window takes to fade and grow in when it opens.
+pub const WINDOW_OPEN: Duration = Duration::from_millis(200);
+/// How long a closed window's ghost takes to fade and shrink away.
+pub const WINDOW_CLOSE: Duration = Duration::from_millis(150);
+/// How long minimizing and restoring a window take.
+pub const WINDOW_MINIMIZE: Duration = Duration::from_millis(250);
+/// How long a window's crossfade takes with reduce motion on, in place of any of
+/// the above.
+pub const WINDOW_FADE: Duration = Duration::from_millis(150);
 
 /// What's moving on a node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -36,6 +47,12 @@ pub enum Channel {
     Style(StyleColor),
     /// A dialog's backdrop fading in, from 0 to 1.
     Appear,
+    /// A whole window's opacity, 0 to 1, on a root child (or a closed window's
+    /// ghost).
+    Opacity,
+    /// How far a whole window is drawn from its own frame toward another
+    /// rectangle, 0 (its frame) to 1 (see [`crate::scene::Toward`]).
+    Morph,
 }
 
 /// The props a node's `transition` can name.
@@ -144,15 +161,17 @@ pub fn spec(p: &protocol::Props, prop: &str) -> Option<Spec> {
 struct Track {
     from: Val,
     to: Val,
-    start: Instant,
+    /// When it started; `None` until the next tick, which starts it (a window's
+    /// track, so its first frame shows where it starts).
+    start: Option<Instant>,
     duration: Duration,
     ease: Ease,
 }
 
 impl Track {
     fn at(&self, now: Instant) -> Val {
-        let t =
-            now.saturating_duration_since(self.start).as_secs_f32() / self.duration.as_secs_f32().max(1e-6);
+        let Some(start) = self.start else { return self.from };
+        let t = now.saturating_duration_since(start).as_secs_f32() / self.duration.as_secs_f32().max(1e-6);
         let k = self.ease.at(t);
         match (self.from, self.to) {
             (Val::Num(a), Val::Num(b)) => Val::Num(a + (b - a) * k),
@@ -199,13 +218,45 @@ impl Animator {
             self.stop(node, channel);
             return;
         }
-        let track = Track { from, to, start: self.now(), duration, ease };
+        self.insert(node, channel, Track { from, to, start: Some(self.now()), duration, ease });
+    }
+
+    /// Move a window's `channel` ([`Channel::Opacity`] or [`Channel::Morph`]) from
+    /// `from` to `to`, starting at the next tick: its first frame shows `from`.
+    /// Reduce motion doesn't stop it (the window animations make their own
+    /// crossfades instead). If it's already moving, it starts from where it is.
+    pub fn start_window(
+        &mut self,
+        node: NodeId,
+        channel: Channel,
+        from: f32,
+        to: f32,
+        duration: Duration,
+        ease: Ease,
+    ) {
+        let from = match self.value(node, channel) {
+            Some(Val::Num(n)) => n,
+            _ => from,
+        };
+        if duration.is_zero() || from == to {
+            self.stop(node, channel);
+            return;
+        }
+        self.insert(
+            node,
+            channel,
+            Track { from: Val::Num(from), to: Val::Num(to), start: None, duration, ease },
+        );
+    }
+
+    fn insert(&mut self, node: NodeId, channel: Channel, track: Track) {
         if self.tracks.insert((node, channel), track).is_none() {
             *self.nodes.entry(node).or_default() += 1;
         }
     }
 
-    fn stop(&mut self, node: NodeId, channel: Channel) {
+    /// Stop `node`'s `channel` where it ends.
+    pub fn stop(&mut self, node: NodeId, channel: Channel) {
         if self.tracks.remove(&(node, channel)).is_some() {
             self.dec(node);
         }
@@ -233,8 +284,15 @@ impl Animator {
     /// Advance to `now`, dropping finished tracks. Returns whether any still run.
     pub fn tick(&mut self, now: Instant) -> bool {
         self.now = Some(now);
-        let done: Vec<(NodeId, Channel)> =
-            self.tracks.iter().filter(|(_, t)| now >= t.start + t.duration).map(|(k, _)| *k).collect();
+        for t in self.tracks.values_mut() {
+            t.start.get_or_insert(now);
+        }
+        let done: Vec<(NodeId, Channel)> = self
+            .tracks
+            .iter()
+            .filter(|(_, t)| t.start.is_some_and(|s| now >= s + t.duration))
+            .map(|(k, _)| *k)
+            .collect();
         for (node, channel) in done {
             self.stop(node, channel);
         }

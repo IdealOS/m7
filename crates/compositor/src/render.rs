@@ -169,6 +169,9 @@ pub struct Renderer {
     buffering: Buffering,
     /// The layers' buffers while buffered; dropped, with their textures, when not.
     layers: Option<crate::buffered::LayerBuffers>,
+    /// Not buffered, the buffers of layers with an effect (windows animating), while
+    /// any has one: temporary textures, dropped when the effects end.
+    effects: Option<crate::buffered::LayerBuffers>,
     /// Draw only the parts of quads, and of the backdrop, that no opaque quad in
     /// front covers (see [`crate::occlusion`]). On unless comparing.
     occlude: bool,
@@ -430,6 +433,7 @@ impl Renderer {
             buffered: false,
             buffering: Buffering::default(),
             layers: None,
+            effects: None,
         }
     }
 
@@ -476,6 +480,37 @@ impl Renderer {
     /// The memory the layers' buffers take, in bytes: 0 when not buffered.
     pub fn buffer_bytes(&self) -> u64 {
         self.layers.as_ref().map_or(0, crate::buffered::LayerBuffers::bytes)
+    }
+
+    /// The memory the temporary textures of animating windows take while not
+    /// buffered, in bytes: 0 once no layer has an effect.
+    pub fn effect_bytes(&self) -> u64 {
+        self.effects.as_ref().map_or(0, crate::buffered::LayerBuffers::bytes)
+    }
+
+    /// Put the frame together with [`crate::buffered`] for its layers with effects,
+    /// when not buffered: returns `None` (and frees their textures) if none has one.
+    #[allow(clippy::too_many_arguments)]
+    fn render_effects(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        target: Target<'_>,
+        frame: (u32, u32, f32),
+        list: &DrawList,
+        clear: Rgba,
+        damage: Option<&[Rect]>,
+    ) -> Option<FrameStats> {
+        if !list.layers.iter().any(|l| l.effect.is_some()) {
+            self.effects = None;
+            return None;
+        }
+        let (w, h, scale) = frame;
+        let mut fx = self.effects.take().unwrap_or_else(|| crate::buffered::LayerBuffers::new(device, self));
+        let stats = fx.render(true, self, device, queue, encoder, target, (w, h), scale, list, clear, damage);
+        self.effects = Some(fx);
+        Some(stats)
     }
 
     /// [`Self::buffer_bytes`] by the root child each layer is drawn from (a
@@ -647,6 +682,7 @@ impl Renderer {
             let mut layers =
                 self.layers.take().unwrap_or_else(|| crate::buffered::LayerBuffers::new(device, self));
             let stats = layers.render(
+                false,
                 self,
                 device,
                 queue,
@@ -659,6 +695,17 @@ impl Renderer {
                 damage,
             );
             self.layers = Some(layers);
+            stats
+        } else if let Some(stats) = self.render_effects(
+            device,
+            queue,
+            encoder,
+            Target::Whole(target),
+            (size.0, size.1, scale),
+            list,
+            clear,
+            damage,
+        ) {
             stats
         } else {
             self.draw(device, queue, encoder, target, size, scale, list, clear, damage, false)
@@ -691,8 +738,13 @@ impl Renderer {
         let stats = if self.buffered {
             let mut layers =
                 self.layers.take().unwrap_or_else(|| crate::buffered::LayerBuffers::new(device, self));
-            let stats = layers.render(self, device, queue, encoder, target, size, scale, list, clear, None);
+            let stats =
+                layers.render(false, self, device, queue, encoder, target, size, scale, list, clear, None);
             self.layers = Some(layers);
+            stats
+        } else if let Some(stats) =
+            self.render_effects(device, queue, encoder, target, (size.0, size.1, scale), list, clear, None)
+        {
             stats
         } else {
             self.draw_to(device, queue, encoder, target, size, scale, list, clear, None, false)
@@ -1964,9 +2016,8 @@ mod text_tests {
                 rect: Rect { x: 10.0, y: 10.0 - scrolled, w: 300.0, h: 200.0 + scrolled },
                 ..item(clip, clip)
             };
-            let list = DrawList {
-                layers: vec![Layer { key: (1, 0), quads: vec![], texts: vec![item], images: vec![] }],
-            };
+            let list =
+                DrawList { layers: vec![Layer { key: (1, 0), texts: vec![item], ..Layer::default() }] };
             crate::headless::render(&list, 320, 220, 1.0)
         };
         let Ok(scrolled) = draw(1, paras.join("\n"), 250.0 * row) else {
