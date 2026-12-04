@@ -73,13 +73,15 @@ fn clip(s: &str, max: usize) -> String {
 }
 
 /// What a prompt says: a title, a line under it saying who asks, what would be
-/// allowed (one line each), and a note.
+/// allowed (one line each), a note, and its two buttons' labels.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Text {
     pub title: String,
     pub who: String,
     pub asks: Vec<String>,
     pub note: Option<String>,
+    pub allow: &'static str,
+    pub deny: &'static str,
 }
 
 impl Text {
@@ -90,6 +92,8 @@ impl Text {
             who: format!("App id {}", clip(&p.app, 60)),
             asks: p.asks.iter().take(8).map(|a| format!("•  {}", clip(a, 80))).collect(),
             note: p.reason.as_deref().map(|r| format!("It says: “{}”", clip(r, 140))),
+            allow: "Allow",
+            deny: "Don't allow",
         }
     }
 
@@ -103,6 +107,28 @@ impl Text {
                 "•  until you stop sharing from the top bar".into(),
             ],
             note: Some("If you don't know this computer, don't allow it.".into()),
+            allow: "Allow",
+            deny: "Don't allow",
+        }
+    }
+
+    /// The Apps menu's Shut Down, making sure. `powers_off`: the device turns
+    /// itself off after (a Raspberry Pi), rather than only idealos stopping (on a Mac).
+    pub fn shut_down(powers_off: bool) -> Text {
+        Text {
+            title: "Shut down?".into(),
+            who: "From the Apps menu".into(),
+            asks: vec![
+                "•  every app quits, and every service stops".into(),
+                if powers_off {
+                    "•  then the device turns off".into()
+                } else {
+                    "•  then idealos closes".into()
+                },
+            ],
+            note: powers_off.then(|| "To start it again, unplug its power and plug it back in.".into()),
+            allow: "Shut Down",
+            deny: "Cancel",
         }
     }
 }
@@ -166,7 +192,7 @@ pub fn ops(t: &Text, w: f32, h: f32, allow_focused: bool) -> (Vec<SceneOp>, Show
     let allow = Rect { x: cx + CARD_W - PAD - BUTTON_W, y, w: BUTTON_W, h: BUTTON_H };
     let deny = Rect { x: allow.x - 12.0 - BUTTON_W, y, w: BUTTON_W, h: BUTTON_H };
     for (r, label, primary, focused) in
-        [(deny, "Don't allow", false, !allow_focused), (allow, "Allow", true, allow_focused)]
+        [(deny, t.deny, false, !allow_focused), (allow, t.allow, true, allow_focused)]
     {
         let (fill, ink) = if primary { ("$accent", "$accent-text") } else { ("$control", "$text") };
         let border = if focused { "$focus" } else { "$control-border" };

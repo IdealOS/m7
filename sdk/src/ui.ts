@@ -566,7 +566,9 @@ export interface VirtualListProps extends Common {
    * the app hears each change in `onSelectionChange`.
    */
   selectable?: "single" | "multiple";
-  /** The rows selected, by index. Setting it replaces the user's selection. */
+  /** The rows selected, by index. Setting it replaces the user's selection, and
+   * scrolls the list just enough to show its first row (unless `control` scrolls
+   * it to a row at the same time). */
   selected?: Prop<readonly number[]>;
   /** The selected rows changed, by click or key: every selected index, in order. */
   onSelectionChange?: (rows: number[]) => void;
@@ -719,7 +721,8 @@ function dropped(value: unknown, onDrop: (row: number, source: number) => void) 
 export interface ListControl {
   /** Scroll so that row `row` is at the top, or as near as the list's length
    * allows. It's done once the list is laid out, so a list just made, or given a
-   * new row height, scrolls to it too. */
+   * new row height, scrolls to it too. The rows it shows are made in the same
+   * commit, so the list doesn't show blank while the compositor says which. */
   scrollTo(row: number): void;
   /** Take the keyboard focus (a list with a selection or `scrollKeys`, in the
    * frontmost window). */
@@ -727,18 +730,20 @@ export interface ListControl {
 }
 
 class ListCtl implements ListControl {
-  private target: { w: Win; id: number } | null = null;
+  private target: { w: Win; id: number; ahead: (row: number) => void } | null = null;
   // Asked for before the list existed (an effect above it in the same view,
   // say): the latest scroll and focus, sent when it's attached.
   private early: Record<string, unknown> = {};
   scrollTo(row: number) {
-    if (Number.isInteger(row) && row >= 0) this.send({ scroll_to_row: row });
+    if (!Number.isInteger(row) || row < 0) return;
+    this.send({ scroll_to_row: row });
+    this.target?.ahead(row);
   }
   focus() {
     this.send({ focus: true });
   }
-  [ATTACH](w: Win, id: number) {
-    this.target = { w, id };
+  [ATTACH](w: Win, id: number, ahead: (row: number) => void) {
+    this.target = { w, id, ahead };
     const early = this.early;
     this.early = {};
     if (Object.keys(early).length > 0) this.send(early);
@@ -796,13 +801,22 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
       : {}),
     onRange: (value: unknown) => {
       const [first, last] = value as [number, number];
+      shows = last - first;
       onVisibleRows?.(first, last);
-      const count = untrack(() => (typeof props.count === "function" ? props.count() : props.count));
-      const from = Math.max(0, first - overscan);
-      const to = Math.min(count - 1, last + overscan);
-      const previous = building;
-      building = w;
-      try {
+      make(first - overscan, last + overscan, true);
+    },
+  });
+  /** How many rows past the first the list last showed, or -1 before it said. */
+  let shows = -1;
+  /** Make rows `from` to `to` that aren't made yet, and with `drop`, destroy the rest. */
+  function make(from: number, to: number, drop: boolean) {
+    const count = untrack(() => (typeof props.count === "function" ? props.count() : props.count));
+    from = Math.max(0, from);
+    to = Math.min(count - 1, to);
+    const previous = building;
+    building = w;
+    try {
+      if (drop) {
         for (const [i, row] of rows) {
           if (i < from || i > to) {
             row.dispose();
@@ -810,18 +824,27 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
             rows.delete(i);
           }
         }
-        for (let i = from; i <= to; i++) {
-          if (rows.has(i)) continue;
-          const row = root((dispose) => ({ node: render(i), dispose }));
-          w.send({ op: "set", id: row.node.id, props: { index: i } });
-          w.send({ op: "insert", parent: list.id, child: row.node.id, index: 0 });
-          rows.set(i, row);
-        }
-      } finally {
-        building = previous;
       }
-    },
-  });
+      for (let i = from; i <= to; i++) {
+        if (rows.has(i)) continue;
+        const row = root((dispose) => ({ node: render(i), dispose }));
+        w.send({ op: "set", id: row.node.id, props: { index: i } });
+        w.send({ op: "insert", parent: list.id, child: row.node.id, index: 0 });
+        rows.set(i, row);
+      }
+    } finally {
+      building = previous;
+    }
+  }
+  /** Scrolled to `row` from code: make the rows it will show (as many as last
+   * showed; near the end, the list stops short of putting `row` at the top).
+   * Rows that leave the view go when the compositor says which show. */
+  const ahead = (row: number) => {
+    if (shows < 0) return;
+    const count = untrack(() => (typeof props.count === "function" ? props.count() : props.count));
+    const top = Math.max(0, Math.min(row, count - 1 - shows));
+    make(top - overscan, top + shows + overscan, false);
+  };
   // The app's selection goes to the compositor when it differs from what's
   // shown there: an app setting the rows it was just told sends nothing, and
   // one that puts the selection back to what it was sends it again.
@@ -834,7 +857,7 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
       w.send({ op: "set", id: list.id, props: { selected: ranges } });
     });
   }
-  if (control instanceof ListCtl) control[ATTACH](w, list.id);
+  if (control instanceof ListCtl) control[ATTACH](w, list.id, ahead);
   // Rows are roots of their own, so they go with the list: their effects would
   // otherwise go on updating nodes destroyed along with it.
   onCleanup(() => {

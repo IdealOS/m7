@@ -41,6 +41,11 @@
 //! On SIGTERM it stops every service (SIGTERM, then SIGKILL after a grace period)
 //! and exits, so init can respawn a fresh session without leaving old services
 //! running. `tools/deploy-to-pi` relies on this.
+//!
+//! `shutdown` (the Apps menu's Shut Down) stops every service the same way, then,
+//! if init started session (its parent is pid 1: a device), runs `poweroff`, which
+//! has init unmount the disks and turn the device off. Otherwise (a Mac) it only
+//! exits.
 
 /// Log one line to stderr as `session: ...`, in a single write. Stderr is
 /// unbuffered, so `eprintln!` with arguments can take several writes, and on the
@@ -84,6 +89,14 @@ const GIVE_UP_AFTER: u32 = 5;
 const STOP_GRACE: Duration = Duration::from_secs(2);
 
 static STOP: AtomicBool = AtomicBool::new(false);
+
+/// Whether init started session, so that it's running a device (and not on a Mac,
+/// under `tools/hosted-session`): `start-session` execs session from init's
+/// inittab, which makes init its parent.
+fn started_by_init() -> bool {
+    // SAFETY: getppid has no preconditions.
+    unsafe { libc::getppid() == 1 }
+}
 
 extern "C" fn on_sigterm(_: libc::c_int) {
     STOP.store(true, Ordering::Relaxed);
@@ -176,6 +189,9 @@ enum Action {
     None,
     /// Signal this running service's process to exit.
     Terminate(usize),
+    /// Stop everything and end session, then turn the device off if init
+    /// started it (`shutdown`).
+    ShutDown,
 }
 
 /// Apply request `method` with `params` from `from` to the services: add an app
@@ -254,6 +270,7 @@ fn apply_request(
                 (_, None) => refuse("not_found", format!("app {app} isn't running")),
             }
         }
+        method::SHUTDOWN => (Ok(Value::Null), Action::ShutDown),
         other => refuse(code::BAD_REQUEST, format!("session has no method {other:?}")),
     }
 }
@@ -329,7 +346,101 @@ fn info(services: Vec<String>) -> InfoResult {
         machine,
         uptime_secs: t.tv_sec as u64,
         services,
+        model: model(),
+        memory: memory(),
+        disk: disk(),
     }
+}
+
+/// The hardware's model: the device tree's on Linux (a Raspberry Pi's), the
+/// `hw.model` sysctl on a Mac.
+fn model() -> Option<String> {
+    let text = if cfg!(target_os = "linux") {
+        std::fs::read_to_string("/proc/device-tree/model").ok()?
+    } else {
+        sysctl_string("hw.model")?
+    };
+    let text = text.trim_end_matches('\0').trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+/// All the memory there is and how much is free for more: from /proc/meminfo
+/// (`MemTotal` and `MemAvailable`) on Linux. Only the total on a Mac (the
+/// `hw.memsize` sysctl), where what's free takes more than a sysctl to tell.
+fn memory() -> Option<protocol::session::Space> {
+    if cfg!(target_os = "linux") {
+        meminfo(&std::fs::read_to_string("/proc/meminfo").ok()?)
+    } else {
+        let total = sysctl_u64("hw.memsize")?;
+        Some(protocol::session::Space { total, free: 0 })
+    }
+}
+
+/// `MemTotal` and `MemAvailable` from /proc/meminfo's text, in bytes.
+fn meminfo(text: &str) -> Option<protocol::session::Space> {
+    let field = |name: &str| {
+        text.lines()
+            .find_map(|l| l.strip_prefix(name)?.strip_prefix(':'))
+            .and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok())
+            .map(|kb| kb * 1024)
+    };
+    Some(protocol::session::Space { total: field("MemTotal")?, free: field("MemAvailable").unwrap_or(0) })
+}
+
+/// The size of the disk documents are kept on, and what's free on it: /data on
+/// a device, else the home directory's.
+fn disk() -> Option<protocol::session::Space> {
+    let path = if std::path::Path::new("/data").is_dir() {
+        "/data".to_owned()
+    } else {
+        std::env::var("HOME").ok()?
+    };
+    let c = std::ffi::CString::new(path).ok()?;
+    // SAFETY: statvfs fills in a zeroed struct for a NUL-terminated path.
+    let st = unsafe {
+        let mut st: libc::statvfs = std::mem::zeroed();
+        if libc::statvfs(c.as_ptr(), &mut st) != 0 {
+            return None;
+        }
+        st
+    };
+    let block = st.f_frsize;
+    // The block counts are u32 on macOS and u64 on Linux: From takes either, and
+    // is a no-op on Linux.
+    #[allow(clippy::useless_conversion)]
+    let (blocks, free) = (u64::from(st.f_blocks), u64::from(st.f_bavail));
+    Some(protocol::session::Space { total: blocks * block, free: free * block })
+}
+
+#[cfg(target_os = "macos")]
+fn sysctl_raw(name: &str) -> Option<Vec<u8>> {
+    let c = std::ffi::CString::new(name).ok()?;
+    let mut len: libc::size_t = 0;
+    // SAFETY: the first call only asks for the length; the second fills a buffer that long.
+    unsafe {
+        if libc::sysctlbyname(c.as_ptr(), std::ptr::null_mut(), &mut len, std::ptr::null_mut(), 0) != 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; len];
+        if libc::sysctlbyname(c.as_ptr(), buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) != 0 {
+            return None;
+        }
+        buf.truncate(len);
+        Some(buf)
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn sysctl_raw(_name: &str) -> Option<Vec<u8>> {
+    None
+}
+
+fn sysctl_string(name: &str) -> Option<String> {
+    Some(String::from_utf8_lossy(&sysctl_raw(name)?).into_owned())
+}
+
+fn sysctl_u64(name: &str) -> Option<u64> {
+    Some(u64::from_ne_bytes(sysctl_raw(name)?.get(..8)?.try_into().ok()?))
 }
 
 /// Reverse-DNS app ids, as the broker checks them.
@@ -671,13 +782,24 @@ fn main() {
     services.sort_by_key(|s| s.spec.bus != bus::Role::Broker);
     let has_broker = services.iter().any(|s| s.spec.bus == bus::Role::Broker);
 
+    // Set by a `shutdown` request: stop as for SIGTERM, then turn the device off.
+    let mut shutting_down = false;
     // A polling loop is enough for a handful of services.
     loop {
-        if STOP.load(Ordering::Relaxed) {
-            say!("SIGTERM, stopping services");
+        if shutting_down || STOP.load(Ordering::Relaxed) {
+            say!("{}, stopping services", if shutting_down { "shutting down" } else { "SIGTERM" });
             stop_all(&mut services);
             if let Some(log) = log {
                 log.finish();
+            }
+            if shutting_down && started_by_init() {
+                say!("turning the device off");
+                // BusyBox's poweroff signals init, which runs the inittab's
+                // shutdown lines (unmounting the disks), then turns the power off.
+                // It returns at once, before init respawns session.
+                if let Err(e) = Command::new("poweroff").status() {
+                    say!("cannot run poweroff: {e}");
+                }
             }
             return;
         }
@@ -732,6 +854,9 @@ fn main() {
                     &app_host,
                     Instant::now(),
                 );
+                if action == Action::ShutDown {
+                    shutting_down = true;
+                }
                 if let Action::Terminate(i) = action
                     && let Some(child) = &services[i].child
                 {
@@ -961,6 +1086,12 @@ mod tests {
         }
         let (r, _) = apply_request(&mut services, tool().as_ref(), "reboot", Value::Null, &host, now);
         assert_eq!(r.unwrap_err().code, code::BAD_REQUEST);
+        // Only system services and tools may shut the system down.
+        let (r, a) = apply_request(&mut services, app.as_ref(), "shutdown", Value::Null, &host, now);
+        assert_eq!((r.unwrap_err().code.as_str(), a), (code::PERMISSION_DENIED, Action::None));
+        let compositor = Some(Sender::Service("compositor".into()));
+        let (r, a) = apply_request(&mut services, compositor.as_ref(), "shutdown", Value::Null, &host, now);
+        assert_eq!((r, a), (Ok(Value::Null), Action::ShutDown));
         assert!(services.is_empty());
         // Anyone that reaches session may ask what it's running.
         let (r, _) = apply_request(&mut services, app.as_ref(), "info", Value::Null, &host, now);
@@ -968,6 +1099,30 @@ mod tests {
         assert!(
             !info.kernel.is_empty() && !info.machine.is_empty() && info.version == env!("CARGO_PKG_VERSION")
         );
+    }
+
+    #[test]
+    fn memory_is_read_from_meminfo_in_bytes() {
+        let text = "MemTotal:        3884108 kB\nMemFree:          912000 kB\nMemAvailable:    2500000 kB\n";
+        let m = meminfo(text).unwrap();
+        assert_eq!((m.total, m.free), (3_884_108 * 1024, 2_500_000 * 1024));
+        assert_eq!(meminfo("nothing here"), None);
+    }
+
+    #[test]
+    fn info_says_what_hardware_this_is() {
+        let info = info(Vec::new());
+        // A Mac and a Pi say what they are; a Linux PC or VM (CI) has no device tree.
+        let says = cfg!(target_os = "macos") || std::path::Path::new("/proc/device-tree/model").exists();
+        if says {
+            assert!(
+                info.model.as_deref().is_some_and(|m| !m.is_empty() && !m.contains('\0')),
+                "{:?}",
+                info.model
+            );
+        }
+        assert!(info.memory.is_some_and(|m| m.total > 0));
+        assert!(info.disk.is_some_and(|d| d.total > 0 && d.free <= d.total));
     }
 
     #[test]

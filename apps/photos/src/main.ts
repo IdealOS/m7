@@ -7,7 +7,7 @@
 // be made a favourite, captioned or deleted, with Undo for ten seconds.
 
 import style from "./style.css";
-import { button, each, effect, hstack, label, listControl, memo, openWindow, signal, toolbar, vstack } from "@idealos/sdk";
+import { button, effect, hstack, label, listControl, memo, openWindow, signal, toolbar, untrack, vstack } from "@idealos/sdk";
 import { columns, photoGrid, rowFor } from "./grid.ts";
 import { createLibrary } from "./library.ts";
 import { countText } from "./photos.ts";
@@ -19,7 +19,7 @@ const win = await openWindow({ title: "Photos", width: 1180, height: 760, style 
   const lib = createLibrary();
   const grid = listControl();
   const cols = memo(() => columns(size().width));
-  // The first photo shown, so a grid made again at a new width keeps to it.
+  // The first photo shown, so the grid keeps to it at a new width.
   let first = 0;
   const open = () => {
     if (lib.photos().length > 0) lib.open(0);
@@ -30,6 +30,13 @@ const win = await openWindow({ title: "Photos", width: 1180, height: 760, style 
     const at = lib.viewing();
     if (at < 0 && wasOpen >= 0) grid.scrollTo(rowFor(lib, cols(), Math.min(wasOpen, lib.photos().length - 1)));
     wasOpen = at;
+  });
+  const photos = photoGrid(lib, cols, grid, (index) => (first = index));
+  // At a new number of columns the photo that was first moves to another row:
+  // scroll to it, in the same commit as the rows change.
+  effect(() => {
+    const c = cols();
+    untrack(() => grid.scrollTo(rowFor(lib, c, first)));
   });
   return vstack(
     { grow: 1, gap: 0 },
@@ -42,18 +49,7 @@ const win = await openWindow({ title: "Photos", width: 1180, height: 760, style 
       { padding: 40, hidden: () => !lib.ready() || lib.photos().length > 0 },
       label({ text: "No photos yet. Import some with Files: they'll show here by the date they were taken.", color: "$muted", align: "center" }),
     ),
-    // Made again when the number of columns changes, scrolled to where it was.
-    each(
-      () => [cols()],
-      (c) => String(c),
-      (c) => {
-        const made = photoGrid(lib, c(), grid, (index) => (first = index));
-        // After making it, so that the control scrolls the new grid, not the old.
-        grid.scrollTo(rowFor(lib, c(), first));
-        return made;
-      },
-      { grow: 1, hidden: () => lib.photos().length === 0 },
-    ),
+    vstack({ grow: 1, hidden: () => lib.photos().length === 0 }, photos),
     hstack(
       { gap: 8, padding: [6, 16], align: "center", hidden: () => lib.undoable() === null && lib.problem() === "" },
       label({ text: () => lib.problem() || lib.undoable() || "", class: () => (lib.problem() ? "err" : ""), grow: 1, truncate: true }),

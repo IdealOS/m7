@@ -136,6 +136,54 @@ const JSON_PROPS = new Set([
   "h",
 ]);
 
+/**
+ * How a prop is edited: a field for text (and for `w`, `h` and `padding`, which
+ * may be `fill`, `50%` or `[4, 8]`), a checkbox for true or false, a number
+ * with buttons to step it, or a menu of the values the compositor knows.
+ */
+export type Editor =
+  | { kind: "text" }
+  | { kind: "check" }
+  | { kind: "number"; step: number }
+  | { kind: "choice"; options: readonly string[] };
+
+/** The menu's choice that takes a prop away, so the node goes back to its default. */
+export const NO_CHOICE = "(default)";
+
+const CHECKS = new Set(["hidden", "truncate"]);
+const NUMBERS = new Set(["size", "gap", "grow", "border_width", "radius", "min_w", "min_h", "max_w", "max_h"]);
+/** A stack's `align` (across it) and `justify` (along it), as the compositor's layout reads them. */
+const STACK_ALIGN = ["start", "center", "end", "stretch"];
+const JUSTIFY = ["start", "center", "end", "between", "around"];
+/** Text's `align`. */
+const TEXT_ALIGN = ["left", "center", "right"];
+const WEIGHTS = ["normal", "bold"];
+
+/** How prop `key` of a `type` node is edited. */
+export function editorFor(type: NodeKind, key: string): Editor {
+  if (CHECKS.has(key)) return { kind: "check" };
+  if (NUMBERS.has(key)) return { kind: "number", step: 1 };
+  const text = type === "label" || type === "text";
+  if (key === "align") return { kind: "choice", options: [NO_CHOICE, ...(text ? TEXT_ALIGN : STACK_ALIGN)] };
+  if (key === "justify") return { kind: "choice", options: [NO_CHOICE, ...JUSTIFY] };
+  if (key === "weight") return { kind: "choice", options: [NO_CHOICE, ...WEIGHTS] };
+  return { kind: "text" };
+}
+
+/**
+ * The number a stepper makes from `value` going `by` (a step up or down): not
+ * below 0 (no prop it edits can be negative), and from 0 when it isn't a number.
+ */
+export function stepped(value: unknown, by: number): number {
+  const n = typeof value === "number" && Number.isFinite(value) ? value : 0;
+  return Math.max(0, Math.round((n + by) * 100) / 100);
+}
+
+/** The menu's choice for `value`: the value, or NO_CHOICE when it's unset or not one of `options`. */
+export function choiceOf(value: unknown, options: readonly string[]): string {
+  return typeof value === "string" && options.includes(value) ? value : NO_CHOICE;
+}
+
 /** A prop's value as it's shown in its field: text as it is, the rest as JSON, nothing as "". */
 export function formatValue(v: unknown): string {
   if (v === undefined || v === null) return "";
