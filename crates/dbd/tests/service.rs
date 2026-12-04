@@ -471,3 +471,51 @@ async fn pinning_and_compacting_over_the_bus() {
     let done = call(&c, "compact", Value::Null).await.unwrap();
     assert_eq!(done, json!({"versions": 0, "change_sets": 0, "blobs": 0, "blob_bytes": 0}));
 }
+
+#[tokio::test]
+async fn trimming_and_vacuuming_over_the_bus() {
+    let s = Setup::start("trim").await;
+    let c = s.client().await;
+    let body = "<p class=\"x\">bulky</p>".repeat(4000);
+    let mut ids = Vec::new();
+    for n in 0..5 {
+        let data = json!({"n": n, "text": "small", "html": body});
+        ids.push(doc(call(&c, "create", json!({"type": "Mail", "data": data})).await.unwrap()).id);
+    }
+    // Two at a time, going on from where the last call got to.
+    let (mut after, mut trimmed, mut freed) = (Value::Null, 0, 0);
+    loop {
+        let params = json!({"type": "Mail", "where": {"n": {"$lt": 3}}, "unset": ["html"], "limit": 2, "after": after});
+        let t = call(&c, "trim", params).await.unwrap();
+        trimmed += t["trimmed"].as_u64().unwrap();
+        freed += t["bytes_before"].as_u64().unwrap() - t["bytes_after"].as_u64().unwrap();
+        after = t["next"].clone();
+        if after.is_null() {
+            break;
+        }
+    }
+    assert_eq!(trimmed, 3);
+    assert!(freed > 3 * 20_000, "{freed}");
+    let got = doc(call(&c, "get", json!({"id": ids[0]})).await.unwrap());
+    assert_eq!(Value::Object(got.data), json!({"n": 0, "text": "small"}));
+    assert!(doc(call(&c, "get", json!({"id": ids[4]})).await.unwrap()).data.contains_key("html"));
+    let history = call(&c, "history", json!({"id": ids[0]})).await.unwrap();
+    assert_eq!(history["versions"].as_array().unwrap().len(), 1);
+    let bad = call(&c, "trim", json!({"type": "Mail", "unset": [""]})).await.unwrap_err();
+    assert_eq!(bad.code(), "bad_request");
+
+    let v = call(&c, "vacuum", Value::Null).await.unwrap();
+    let (before, after) = (v["bytes_before"].as_u64().unwrap(), v["bytes_after"].as_u64().unwrap());
+    assert!(after < before, "{v}");
+    assert_eq!(after, std::fs::metadata(&s.db).unwrap().len() + wal_len(&s.db));
+    // dbd goes on, on the new file.
+    let more = doc(call(&c, "create", json!({"type": "Mail", "data": {"n": 9}})).await.unwrap());
+    assert_eq!(doc(call(&c, "get", json!({"id": more.id})).await.unwrap()).data["n"], 9);
+    assert_eq!(doc(call(&c, "get", json!({"id": ids[4]})).await.unwrap()).data["text"], "small");
+}
+
+fn wal_len(db: &std::path::Path) -> u64 {
+    let mut wal = db.as_os_str().to_owned();
+    wal.push("-wal");
+    std::fs::metadata(std::path::PathBuf::from(wal)).map(|m| m.len()).unwrap_or(0)
+}

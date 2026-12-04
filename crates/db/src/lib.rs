@@ -20,6 +20,7 @@ pub mod live;
 mod loro_json;
 mod pages;
 pub mod query;
+mod reclaim;
 mod refs;
 pub mod retention;
 pub mod schemas;
@@ -31,6 +32,7 @@ pub use blobs::{BlobInfo, Blobs};
 pub use history::FieldChange;
 pub use history::{ChangeSet, Version};
 pub use live::Watches;
+pub use reclaim::{MAX_TRIM_BATCH, Trimmed, Vacuumed};
 pub use refs::{Backlink, Link};
 pub use retention::{Compacted, Retention, compact_history};
 pub use snapshot::{SnapshotInfo, Snapshots};
@@ -257,11 +259,7 @@ impl Store {
     /// built as it opens only if the file is smaller than `build_below` bytes. For
     /// tests: [`Store::open`] drops any index the system schemas don't list.
     pub fn open_with(path: &Path, indexes: &[schemas::Index], build_below: u64) -> Result<Store> {
-        let conn = Connection::open(path)?;
-        conn.busy_timeout(BUSY_TIMEOUT)?;
-        conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.pragma_update(None, "synchronous", "NORMAL")?;
-        Store::init(conn, indexes, build_below)
+        Store::init(connect(path)?, indexes, build_below)
     }
 
     /// A database that lives only as long as this value, for tests. Its indexes are
@@ -657,6 +655,27 @@ impl Store {
         doc.set_peer_id(self.peer)?;
         Ok(doc)
     }
+}
+
+/// A connection to the database file at `path`, set up as the store uses it.
+fn connect(path: &Path) -> Result<Connection> {
+    let conn = Connection::open(path)?;
+    conn.busy_timeout(BUSY_TIMEOUT)?;
+    conn.pragma_update(None, "journal_mode", "WAL")?;
+    conn.pragma_update(None, "synchronous", "NORMAL")?;
+    conn.pragma_update(None, "foreign_keys", true)?;
+    Ok(conn)
+}
+
+/// Document `doc`'s data as it was at `version`. A trimmed document (a shallow
+/// one, see `reclaim`) can't be forked at a version, only forked and checked out.
+fn data_at(doc: &LoroDoc, version: &Frontiers) -> Result<Map<String, Value>> {
+    if doc.shallow_since_frontiers().is_empty() {
+        return Ok(loro_json::read(&doc.fork_at(version)?));
+    }
+    let fork = doc.fork();
+    fork.checkout(version)?;
+    Ok(loro_json::read(&fork))
 }
 
 /// Begin a transaction that writes, taking the write lock before it reads

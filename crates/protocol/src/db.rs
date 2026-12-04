@@ -81,10 +81,19 @@ pub const SERVICE: &str = "db";
 /// | `splice`  | [`SpliceParams`] | [`UndoResult`] (the change set) |
 /// | `pin`     | [`PinParams`]  | null |
 /// | `compact` | none            | [`CompactResult`] |
+/// | `trim`    | [`TrimParams`]  | [`TrimResult`] |
+/// | `vacuum`  | none            | [`VacuumResult`] |
 ///
-/// `compact` is for system services and tools only; an app may `pin` versions
-/// of documents it may change. dbd compacts history once a day by itself;
-/// `compact` runs it now.
+/// `compact`, `trim` and `vacuum` are for system services and tools only; an app
+/// may `pin` versions of documents it may change. dbd compacts history once a day
+/// by itself; `compact` runs it now.
+///
+/// Neither frees the space documents take: Loro keeps every value a document
+/// ever held, and a deleted document keeps its state. `trim` does, for the
+/// documents it matches: it drops their history (and any fields it's told to),
+/// keeping only their current state, a batch at a time. Then `vacuum` gives the
+/// freed space back to the file system by rewriting the database file, which
+/// stops every other request until it's done (minutes, for gigabytes).
 ///
 /// `put_blob` stores the contents of a regular file (or memfd) passed with the
 /// request, and `get_blob` answers with a read-only descriptor for the blob.
@@ -120,6 +129,8 @@ pub mod method {
     pub const SPLICE: &str = "splice";
     pub const PIN: &str = "pin";
     pub const COMPACT: &str = "compact";
+    pub const TRIM: &str = "trim";
+    pub const VACUUM: &str = "vacuum";
 }
 
 /// The methods that take `view_as`, besides `watch`: reading, never changing.
@@ -642,6 +653,58 @@ pub struct CompactResult {
     pub change_sets: u64,
     pub blobs: u64,
     pub blob_bytes: u64,
+}
+
+/// Params of `trim`: which documents, and which of their top-level fields to
+/// remove. It looks at up to `limit` documents of the type, in creation order
+/// from just after `after`, and trims those matching `where`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TrimParams {
+    #[serde(rename = "type")]
+    pub doc_type: String,
+    /// A filter as [`Query`] takes one; empty for every document of the type.
+    #[serde(default, rename = "where", skip_serializing_if = "Map::is_empty")]
+    pub filter: Map<String, Value>,
+    /// Top-level fields to remove, leaving no trace in history.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unset: Vec<String>,
+    /// The `next` of the call before, to go on from there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<i64>,
+    /// How many documents to look at (default 100, at most 1,000). dbd answers
+    /// nothing else while it trims them: on a Pi 4, a few seconds for 100 emails.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+}
+
+/// How many documents `trim` looks at when its params don't say.
+pub const TRIM_BATCH: u32 = 100;
+
+/// Result of `trim`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TrimResult {
+    /// Documents of the type it looked at.
+    pub looked_at: u64,
+    /// Those it trimmed: they matched, and had history or fields to remove.
+    pub trimmed: u64,
+    /// The bytes the trimmed documents took before and take now (their state and
+    /// JSON copy). The file keeps its size until `vacuum`.
+    pub bytes_before: u64,
+    pub bytes_after: u64,
+    /// Where to go on from, as `after`; none when it has looked at them all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<i64>,
+}
+
+/// Result of `vacuum`: the database file's size, with its write-ahead log,
+/// before and after.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct VacuumResult {
+    pub bytes_before: u64,
+    pub bytes_after: u64,
 }
 
 /// Params of `get_blob` and `blob_info`.

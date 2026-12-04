@@ -26,7 +26,7 @@ use loro::Frontiers;
 use rusqlite::{Transaction, params};
 
 use crate::refs::{self, Ref};
-use crate::{Blobs, Error, Result, Store, load, loro_json, write_tx};
+use crate::{Blobs, Error, Result, Store, load, write_tx};
 
 pub const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
@@ -201,7 +201,7 @@ pub(crate) fn backfill(tx: &Transaction, peer: u64) -> Result<()> {
             current = Some((row, load(tx, row, peer)?));
         }
         let (_, doc) = current.as_ref().expect("just loaded");
-        let data = serde_json::Value::Object(loro_json::read(&doc.fork_at(&Frontiers::decode(&after)?)?));
+        let data = serde_json::Value::Object(crate::data_at(doc, &Frontiers::decode(&after)?)?);
         for r in refs::find(&data).unwrap_or_default() {
             if let Ref::Blob { hash, .. } = r {
                 tx.execute(
