@@ -1112,7 +1112,15 @@ mod tests {
     #[test]
     fn info_says_what_hardware_this_is() {
         let info = info(Vec::new());
-        assert!(info.model.is_some_and(|m| !m.is_empty() && !m.contains('\0')), "a model on a Mac and a Pi");
+        // A Mac and a Pi say what they are; a Linux PC or VM (CI) has no device tree.
+        let says = cfg!(target_os = "macos") || std::path::Path::new("/proc/device-tree/model").exists();
+        if says {
+            assert!(
+                info.model.as_deref().is_some_and(|m| !m.is_empty() && !m.contains('\0')),
+                "{:?}",
+                info.model
+            );
+        }
         assert!(info.memory.is_some_and(|m| m.total > 0));
         assert!(info.disk.is_some_and(|d| d.total > 0 && d.free <= d.total));
     }
