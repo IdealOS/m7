@@ -34,6 +34,7 @@ use crate::scene::{ROOT, Rect, Scene, num};
 use crate::selection::{self, Selection};
 use crate::sharing::Sharing;
 use crate::shell::{self, BAR_HEIGHT, WORKSPACES};
+use crate::sleep::{self, Sleep};
 use crate::surface;
 use crate::table;
 use crate::terminal;
@@ -399,6 +400,10 @@ enum MenuFor {
     Launcher,
 }
 
+/// The Apps menu's "Sleep" item's value. App ids are reverse domain names, so
+/// none can be this.
+const SLEEP_ITEM: &str = ":sleep";
+
 /// Whether `s` looks like a blob's name: 64 lowercase hex digits (SHA-256).
 fn is_blob_hash(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
@@ -514,6 +519,8 @@ pub struct Desktop {
     prompts: std::collections::VecDeque<Ask>,
     /// Screen sharing: on or off, who watches, who waits to (see [`crate::sharing`]).
     sharing: Sharing,
+    /// Whether the display sleeps (see [`crate::sleep`]); the backends follow it.
+    sleep: Sleep,
     shown_prompt: Option<prompt::Shown>,
     allow_focused: bool,
     /// Terminal nodes' screens and sessions.
@@ -614,6 +621,7 @@ impl Desktop {
             grants_version: -1,
             prompts: Default::default(),
             sharing: Sharing::new(crate::sharing::DEFAULT_PORT),
+            sleep: Sleep::default(),
             shown_prompt: None,
             allow_focused: false,
             terms: HashMap::new(),
@@ -1000,6 +1008,25 @@ impl Desktop {
         if let Input::Media(key) = input {
             self.media_key(key);
             return (Effect::default(), self.drain());
+        }
+        // Asleep, the input that wakes the display goes nowhere else (see crate::sleep).
+        match self.sleep.judge(&input, Instant::now()) {
+            sleep::Verdict::Handle => {}
+            verdict => {
+                if verdict == sleep::Verdict::Wake {
+                    log::info!("desktop: awake");
+                    self.scene.mark_dirty();
+                    // The release of a press that woke it lands nowhere either.
+                    if matches!(input, Input::Button { pressed: true }) {
+                        self.swallow_release = true;
+                    }
+                }
+                // The seat still follows the modifier keys, so none seems held after.
+                if let Input::Modifiers(_) = input {
+                    self.seat.handle(input, &mut self.scene, &mut self.wm);
+                }
+                return (Effect::default(), self.drain());
+            }
         }
         // The seat follows the modifier keys whatever's showing.
         if let Input::Modifiers(_) = input {
@@ -3165,6 +3192,7 @@ impl Desktop {
             MenuFor::Select(node) => self.choose_option(node, value),
             MenuFor::Menu(node) => self.event(node, "choose", json!(value)),
             MenuFor::Context(node) => self.event(node, "context", json!(value)),
+            MenuFor::Launcher if value == SLEEP_ITEM => self.sleep(),
             MenuFor::Launcher => self.request(None, "session", "launch", json!({"app": value})),
         }
     }
@@ -3766,6 +3794,20 @@ impl Desktop {
                     _ => self.sharing.watch(id, &mut self.outbox),
                 }
             }
+            method::SLEEP | method::WAKE => {
+                // Apps may not: one could keep the screen dark.
+                if let Sender::App { app, .. } = &from {
+                    let message = format!("{app} may not put the display to sleep or wake it");
+                    let e = BusError { code: code::PERMISSION_DENIED.into(), message };
+                    return self.outbox.push(Out::Respond { id, result: Err(e) });
+                }
+                if method == method::SLEEP {
+                    self.sleep();
+                } else {
+                    self.wake();
+                }
+                self.outbox.push(Out::Respond { id, result: Ok(Value::Null) });
+            }
             method::SET_CLIPBOARD => match parse::<Clipboard>(params) {
                 Ok(c) => {
                     self.clipboard = c;
@@ -3927,6 +3969,32 @@ impl Desktop {
     fn stop_sharing(&mut self, id: Option<u64>) {
         self.sharing.stop(id, &mut self.outbox);
         self.withdraw_prompt(|a| matches!(a, Ask::Viewer { .. }));
+    }
+
+    // --- Sleep ---------------------------------------------------------------------
+
+    /// Whether the display sleeps: the backends draw nothing and turn it off.
+    pub fn asleep(&self) -> bool {
+        self.sleep.is_asleep()
+    }
+
+    /// Put the display to sleep, from the Apps menu or the bus. The next key,
+    /// press or pointer motion (after [`sleep::GRACE`]) wakes it.
+    pub fn sleep(&mut self) {
+        self.close_menu();
+        if self.sleep.sleep(Instant::now()) {
+            log::info!("desktop: asleep");
+            // So the hosted backend draws its black frame.
+            self.scene.mark_dirty();
+        }
+    }
+
+    /// Wake the display without input (the bus's `wake`).
+    pub fn wake(&mut self) {
+        if self.sleep.wake() {
+            log::info!("desktop: awake");
+            self.scene.mark_dirty();
+        }
     }
 
     // --- Screen sharing, for the backend ------------------------------------------
@@ -4918,7 +4986,10 @@ impl Desktop {
                 apps.sort();
                 let at = shell::launcher_rect(&self.scene);
                 let rect = Rect { x: at.x, y: at.y + at.h + 4.0, w: 200.0, h: 0.0 };
-                let (labels, values) = apps.into_iter().unzip();
+                let (mut labels, mut values): (Vec<String>, Vec<String>) = apps.into_iter().unzip();
+                // Last, after the apps: put the display to sleep.
+                labels.push("Sleep".into());
+                values.push(SLEEP_ITEM.into());
                 self.open_menu(labels, values, 0, rect, MenuFor::Launcher);
             }
             (_, Err(e)) => log::warn!("a compositor request failed: {}: {}", e.code, e.message),
@@ -7780,6 +7851,100 @@ mod tests {
 
     fn share_call(id: u64, from: Option<Sender>, method: &str, stream: bool) -> Call {
         Call::Request { id, from, method: method.into(), params: Value::Null, stream }
+    }
+
+    /// Put `d` to sleep as a tool would, then pretend the grace period has passed.
+    fn sleep_past_grace(d: &mut Desktop) {
+        let out = d.call(share_call(50, Some(Sender::Conn(9)), "sleep", false));
+        assert_eq!(out, [Out::Respond { id: 50, result: Ok(Value::Null) }]);
+        assert!(d.asleep());
+        d.sleep.wake();
+        d.sleep.sleep(Instant::now() - crate::sleep::GRACE);
+    }
+
+    #[test]
+    fn apps_may_not_put_the_display_to_sleep() {
+        let mut d = desk();
+        for method in ["sleep", "wake"] {
+            let out = d.call(share_call(1, settings(), method, false));
+            assert!(
+                matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == code::PERMISSION_DENIED),
+                "{out:?}"
+            );
+        }
+        assert!(!d.asleep());
+        // A tool may, and may wake it too.
+        d.call(share_call(2, Some(Sender::Conn(9)), "sleep", false));
+        assert!(d.asleep());
+        let out = d.call(share_call(3, Some(Sender::Conn(9)), "wake", false));
+        assert_eq!(out, [Out::Respond { id: 3, result: Ok(Value::Null) }]);
+        assert!(!d.asleep());
+    }
+
+    #[test]
+    fn the_click_that_wakes_the_display_lands_nowhere() {
+        let mut d = desk();
+        let w = open(&mut d, 7, widgets());
+        let go = global(&d, w, 8);
+        let at = center(&mut d, go);
+        d.input(Input::MotionTo { x: at.0, y: at.1 });
+        sleep_past_grace(&mut d);
+        // Pressed and let go on the button, but the display was dark.
+        let mut out = d.input(Input::Button { pressed: true }).1;
+        out.extend(d.input(Input::Button { pressed: false }).1);
+        assert!(events(&out).is_empty(), "{out:?}");
+        assert!(!d.asleep());
+        assert!(d.scene.is_dirty(), "waking redraws");
+        // Awake, the next click is the button's.
+        let out = click(&mut d, at);
+        assert_eq!(events(&out), [(8, "click".into(), Value::Null)]);
+    }
+
+    #[test]
+    fn the_key_that_wakes_the_display_types_nothing() {
+        let mut d = desk();
+        let w = open(&mut d, 7, widgets());
+        let field = global(&d, w, 7);
+        let at = center(&mut d, field);
+        click(&mut d, at);
+        sleep_past_grace(&mut d);
+        assert!(typed(&mut d, "x").is_empty());
+        assert!(!d.asleep());
+        assert_eq!(prop(&d, field, "_value"), Value::Null, "the waking key typed nothing");
+        let out = typed(&mut d, "y");
+        assert!(events(&out).iter().any(|(_, e, v)| e == "change" && v == "y"), "{out:?}");
+    }
+
+    #[test]
+    fn asleep_media_keys_work_and_input_in_the_grace_period_is_ignored() {
+        let mut d = desk();
+        d.call(share_call(1, Some(Sender::Conn(9)), "sleep", false));
+        // Just gone to sleep: the hand leaving the mouse doesn't wake it.
+        d.input(Input::Motion { dx: 3.0, dy: 1.0 });
+        assert!(d.asleep());
+        let (_, out) = d.input(Input::Media(crate::input::MediaKey::PlayPause));
+        assert!(
+            out.iter().any(|o| matches!(o, Out::Request { to, .. } if to == protocol::audio::SERVICE)),
+            "{out:?}"
+        );
+        assert!(d.asleep(), "media keys don't wake it");
+    }
+
+    #[test]
+    fn the_apps_menu_ends_with_sleep() {
+        let mut d = desk();
+        let out = click(&mut d, (20.0, 15.0));
+        let [Out::Request { token, .. }] = &out[..] else { panic!("{out:?}") };
+        let docs = json!({"docs": [
+            {"id": "a", "type": "App", "created": 1, "updated": 1, "data": {"id": "org.idealos.notes", "name": "Notes"}}
+        ]});
+        d.call(Call::Reply { token: *token, result: Ok(docs) });
+        assert_eq!(d.menu.as_ref().unwrap().labels, ["Notes", "Sleep"]);
+        key(&mut d, Key::Down);
+        let out = key(&mut d, Key::Enter);
+        assert!(out.is_empty(), "launches nothing: {out:?}");
+        assert!(d.asleep());
+        assert!(d.scene.node(MENU).is_none());
     }
 
     fn settings() -> Option<Sender> {
