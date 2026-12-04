@@ -281,6 +281,21 @@ impl Animator {
         self.nodes.contains_key(&node)
     }
 
+    /// The nodes with anything moving, in no particular order.
+    pub fn nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.nodes.keys().copied()
+    }
+
+    /// Whether all that's moving on `node` is it as a whole: its place (`x` and
+    /// `y`) or, for a window, its opacity and shape, none of which change what's
+    /// drawn in it.
+    pub fn only_whole(&self, node: NodeId) -> bool {
+        self.tracks
+            .keys()
+            .filter(|(n, _)| *n == node)
+            .all(|(_, c)| matches!(c, Channel::Prop("x" | "y") | Channel::Opacity | Channel::Morph))
+    }
+
     /// Advance to `now`, dropping finished tracks. Returns whether any still run.
     pub fn tick(&mut self, now: Instant) -> bool {
         self.now = Some(now);

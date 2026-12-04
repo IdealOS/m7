@@ -83,6 +83,54 @@ pub struct Scene {
     /// Closed and minimized windows' last layers, bottom to top, until their
     /// animations end.
     ghosts: Vec<Ghost>,
+    /// Each root child's layers from the last draw list, and what changed since.
+    draw_cache: RefCell<DrawCache>,
+}
+
+/// The draw list's layers kept from frame to frame, so a frame draws again only
+/// the root children something changed in (see [`Scene::draw_list`]).
+///
+/// A layer is everything under one root child, so a change to any node in it
+/// marks just that root child: a restyle starting at a node stays under the node,
+/// and a layout tree stays under its root. Each kept layer is drawn as if its root
+/// child were at (0, 0), and shifted to where it is now, so moving a window draws
+/// nothing again.
+#[derive(Debug)]
+struct DrawCache {
+    /// Each root child's layers, at (0, 0).
+    layers: HashMap<NodeId, Kept>,
+    /// Nodes changed in a way that changes what they or what's under them draw:
+    /// the root child each is under draws again.
+    touched: HashSet<NodeId>,
+    /// Everything draws again: nothing drawn yet, or the sheets, the theme or the
+    /// shadows changed.
+    all: bool,
+    /// The nodes moving (other than a root child's place) when the last draw list
+    /// was made: drawn again in the next too, which shows where they end up.
+    moving: HashSet<NodeId>,
+    /// Items the last draw list drew, rather than kept.
+    drawn: usize,
+}
+
+/// A root child's layers (more than one if it holds a dialog) and its frame, drawn
+/// as if it were at (0, 0).
+#[derive(Debug)]
+struct Kept {
+    layers: Vec<Layer>,
+    /// Its rectangle, if it's shown: where a window animation's [`Effect`] maps from.
+    frame: Option<Rect>,
+}
+
+impl Default for DrawCache {
+    fn default() -> Self {
+        DrawCache {
+            layers: HashMap::new(),
+            touched: HashSet::new(),
+            all: true,
+            moving: HashSet::new(),
+            drawn: 0,
+        }
+    }
 }
 
 /// What a whole window's layers are drawn with while it animates: `opacity`, and
@@ -555,6 +603,7 @@ impl Scene {
             shadowed: HashMap::new(),
             style_work: Cell::new(crate::stats::Work::default()),
             shadows: true,
+            draw_cache: RefCell::new(DrawCache::default()),
             toward: HashMap::new(),
             held: HashSet::new(),
             ghosts: Vec::new(),
@@ -573,6 +622,7 @@ impl Scene {
         if on != self.shadows {
             self.shadows = on;
             self.dirty = true;
+            self.draw_cache.get_mut().all = true;
         }
     }
 
@@ -647,6 +697,7 @@ impl Scene {
             self.toward.clear();
         }
         self.dirty = true;
+        self.draw_cache.get_mut().all = true;
     }
 
     /// Whether reduce motion is on.
@@ -712,7 +763,7 @@ impl Scene {
         }
         let styles = self.styles();
         let mut layers = Vec::new();
-        let frame = self.child_layers(id, &styles, &mut layers);
+        let frame = self.child_layers(id, (0.0, 0.0), &styles, &mut layers);
         let Some(frame) = frame.filter(|_| layers.iter().any(|l| !l.quads.is_empty())) else {
             return false;
         };
@@ -983,6 +1034,7 @@ impl Scene {
     fn restyled_under(&mut self, id: NodeId) {
         self.style_marks.get_mut().nodes.insert(id);
         self.layout_marks.deep.insert(id);
+        self.touch(id);
         self.dirty = true;
     }
 
@@ -991,6 +1043,7 @@ impl Scene {
     fn restyled(&mut self) {
         self.dirty = true;
         self.layout_marks.all = true;
+        self.draw_cache.get_mut().all = true;
     }
 
     /// Every node's computed style (nodes in the tree under the root).
@@ -1211,6 +1264,10 @@ impl Scene {
         let again: HashSet<NodeId> = laid.iter().map(|(root, _)| *root).collect();
         let stale: Vec<NodeId> =
             self.laid.keys().copied().filter(|r| again.contains(r) || !roots.contains(r)).collect();
+        // Each tree laid out, or forgotten, is under one root child, which draws again.
+        let cache = self.draw_cache.get_mut();
+        cache.all |= all;
+        cache.touched.extend(again.iter().chain(&stale).copied());
         // Forget them all before keeping any: a node can move from one tree to another.
         for root in stale {
             for id in self.laid.remove(&root).unwrap_or_default() {
@@ -1389,6 +1446,7 @@ impl Scene {
                 node.props.remove(k);
             }
             self.layout_marks.deep.insert(id);
+            self.touch(id);
             if gone.keys().any(|k| crate::style::styles_with(k)) {
                 self.style_marks.get_mut().nodes.insert(id);
             }
@@ -1427,6 +1485,7 @@ impl Scene {
             }
         }
         self.mark_styles(&op);
+        self.mark_drawing(&op);
         let visual = match &op {
             SceneOp::Set { id, props } => {
                 let kind = self.nodes.get(id).map(|n| n.kind);
@@ -1480,6 +1539,58 @@ impl Scene {
                 marks.nodes.insert(*id);
             }
             _ => {}
+        }
+    }
+
+    /// Note what `op`, about to be applied, changes what's drawn under (see
+    /// [`DrawCache`]). Setting a root child's place alone changes nothing drawn in
+    /// it: its layer just moves.
+    fn mark_drawing(&mut self, op: &SceneOp) {
+        let parent_of = |id: &NodeId| self.nodes.get(id).and_then(|n| n.parent);
+        let mut touched = Vec::new();
+        match op {
+            SceneOp::Set { id, props } => {
+                let placed = parent_of(id) == Some(ROOT) && props.keys().all(|k| k == "x" || k == "y");
+                if !placed {
+                    touched.push(*id);
+                }
+            }
+            // The root's children are the layers themselves: which there are and
+            // their order come from the root each frame, so it isn't touched.
+            SceneOp::Insert { parent, child, .. } => {
+                touched.push(*child);
+                touched.extend(parent_of(child));
+                touched.push(*parent);
+            }
+            SceneOp::Remove { parent, .. } => touched.push(*parent),
+            SceneOp::Destroy { id } | SceneOp::Create { id, .. } => touched.extend(parent_of(id)),
+            SceneOp::Listen { .. } => {}
+        }
+        for id in touched.into_iter().filter(|&id| id != ROOT) {
+            self.draw_cache.get_mut().touched.insert(id);
+        }
+        if let SceneOp::Set { id: ROOT, .. } = op {
+            self.draw_cache.get_mut().all = true;
+        }
+    }
+
+    /// Draw again what's under the root child `id` is under (everything, for the root).
+    fn touch(&mut self, id: NodeId) {
+        let cache = self.draw_cache.get_mut();
+        if id == ROOT {
+            cache.all = true;
+        } else {
+            cache.touched.insert(id);
+        }
+    }
+
+    /// The root child `id` is under (or is), if it's in the tree under the root.
+    fn root_child_of(&self, mut id: NodeId) -> Option<NodeId> {
+        loop {
+            match self.parent(id)? {
+                ROOT => return Some(id),
+                p => id = p,
+            }
         }
     }
 
@@ -1580,16 +1691,73 @@ impl Scene {
         self.nodes.get(&id).map(|n| rect_of(&n.props))
     }
 
+    /// Everything drawn, as one layer per root child (and per dialog in one), and
+    /// the ghosts of windows animating away, bottom to top. Layers whose root child
+    /// nothing changed in since the last call are kept from it, moved to where their
+    /// root child is now (see [`DrawCache`]); a window's [`Effect`] is worked out
+    /// afresh each frame. [`Scene::drawn`] says how many items were drawn again.
     pub fn draw_list(&self) -> DrawList {
         let styles = self.styles();
+        let mut cache = self.draw_cache.borrow_mut();
+        let cache = &mut *cache;
+        // What's moving draws again each frame, and once more when it stops; a
+        // root child sliding into place, fading or morphing as a whole only moves
+        // or takes a new effect.
+        let moving: HashSet<NodeId> = {
+            let anim = self.anim.borrow();
+            anim.nodes().filter(|&id| self.parent(id) != Some(ROOT) || !anim.only_whole(id)).collect()
+        };
+        let mut touched = std::mem::take(&mut cache.touched);
+        touched.extend(std::mem::replace(&mut cache.moving, moving));
+        touched.extend(cache.moving.iter().copied());
+        let top = self.top_level();
+        if std::mem::take(&mut cache.all) {
+            cache.layers.clear();
+        } else {
+            for id in touched {
+                if let Some(child) = self.root_child_of(id) {
+                    cache.layers.remove(&child);
+                }
+            }
+            cache.layers.retain(|id, _| top.contains(id));
+        }
+        cache.drawn = 0;
+        self.compose(&mut |child, out| {
+            let (x, y) = self.origin(child);
+            let kept = cache.layers.entry(child).or_insert_with(|| {
+                let mut layers = Vec::new();
+                let frame = self.child_layers(child, (x, y), &styles, &mut layers);
+                cache.drawn += layers.iter().map(Layer::items).sum::<usize>();
+                Kept { layers, frame }
+            });
+            out.extend(kept.layers.iter().map(|l| l.shifted(x, y)));
+            kept.frame.map(|f| Rect { x: f.x + x, y: f.y + y, ..f })
+        })
+    }
+
+    /// The draw list drawn whole, each layer in place, keeping nothing and
+    /// leaving what's kept alone: what [`Scene::draw_list`] must come to.
+    #[cfg(test)]
+    pub(crate) fn draw_list_from_scratch(&self) -> DrawList {
+        let styles = self.styles();
+        self.compose(&mut |child, out| self.child_layers(child, (0.0, 0.0), &styles, out))
+    }
+
+    /// How many items the last [`Scene::draw_list`] drew, rather than kept.
+    pub fn drawn(&self) -> usize {
+        self.draw_cache.borrow().drawn
+    }
+
+    /// Stack the draw list: ghosts at the bottom, then each root child, drawn by
+    /// `layers_of` (which returns its frame on screen, if it's shown) and given its
+    /// effect, with the ghosts just above it, then ghosts whose neighbour is gone too.
+    fn compose(&self, layers_of: &mut dyn FnMut(NodeId, &mut Vec<Layer>) -> Option<Rect>) -> DrawList {
         let mut list = DrawList::default();
         let top = self.top_level();
         let ghost = |g: &Ghost, list: &mut DrawList| {
             let effect = self.effect_of(g.id, g.frame);
             list.layers.extend(g.layers.iter().map(|l| Layer { effect, ..l.clone() }));
         };
-        // Ghosts at the bottom of the stack, then each root child with the ghosts
-        // just above it, then those whose neighbour is gone too.
         for g in self.ghosts.iter().filter(|g| g.below.is_none()) {
             ghost(g, &mut list);
         }
@@ -1599,7 +1767,7 @@ impl Scene {
             // two layers with one key apart: it would redraw the whole screen.
             if !self.held.contains(&child) && !self.has_ghost(child) {
                 let from = list.layers.len();
-                if let Some(frame) = self.child_layers(child, &styles, &mut list.layers)
+                if let Some(frame) = layers_of(child, &mut list.layers)
                     && let Some(effect) = self.effect_of(child, frame)
                 {
                     list.layers[from..].iter_mut().for_each(|l| l.effect = Some(effect));
@@ -1615,18 +1783,36 @@ impl Scene {
         list
     }
 
-    /// Draw root child `child` as layers onto `out`. Returns its rectangle on screen,
-    /// if it's shown.
+    /// Where root child `id` is drawn: its own place, or a floating dialog's.
+    fn origin(&self, id: NodeId) -> (f32, f32) {
+        let Some(node) = self.nodes.get(&id) else { return (0.0, 0.0) };
+        let moving;
+        let node = if self.anim.borrow().moving(id) {
+            moving = self.moving_node(id, node);
+            &moving
+        } else {
+            node
+        };
+        let local = self.place(id, node, SCREEN, None);
+        (SCREEN.x + local.x, SCREEN.y + local.y)
+    }
+
+    /// Draw root child `child` as layers onto `out`, as if it were at (0, 0) rather
+    /// than at `origin`, where it is ((0, 0) draws it in place). Returns its
+    /// rectangle so drawn, if it's shown.
     fn child_layers(
         &self,
         child: NodeId,
+        origin: (f32, f32),
         styles: &HashMap<NodeId, Style>,
         out: &mut Vec<Layer>,
     ) -> Option<Rect> {
         let root = &styles[&ROOT];
+        // The screen, moved so the child's place lands on (0, 0).
+        let screen = Rect { x: SCREEN.x - origin.0, y: SCREEN.y - origin.1, ..SCREEN };
         let mut frame = None;
         let mut layer = Layer { key: (child, 0), ..Layer::default() };
-        self.walk(child, SCREEN, None, Rect::INFINITE, &mut |id, node, rect, clip| {
+        self.walk(child, screen, None, Rect::INFINITE, &mut |id, node, rect, clip| {
             if id == child {
                 frame = Some(rect);
                 // A window's or menu's shadow goes under everything in it: its
@@ -1691,24 +1877,7 @@ impl Scene {
         if p.get("hidden").and_then(Value::as_bool) == Some(true) {
             return;
         }
-        let own = rect_of(p);
-        let in_flow = node
-            .parent
-            .and_then(|p| self.nodes.get(&p))
-            .is_some_and(|p| crate::layout::container_kind(p.kind));
-        let mut local = match (forced, self.layout.get(&id)) {
-            (Some(f), _) => f,
-            // Laid out by its parent container.
-            (None, Some(l)) if in_flow && node.kind != NodeKind::Dialog => *l,
-            // A layout root: its own position, the computed size.
-            (None, Some(l)) => Rect { x: own.x, y: own.y, w: l.w, h: l.h },
-            (None, None) => own,
-        };
-        if node.kind == NodeKind::Dialog {
-            // A dialog floats over its parent: centered across, a third of the way down.
-            local.x = ((parent.w - local.w) / 2.0).max(0.0);
-            local.y = ((parent.h - local.h) / 3.0).max(0.0);
-        }
+        let local = self.place(id, node, parent, forced);
         let rect = Rect { x: parent.x + local.x, y: parent.y + local.y, ..local };
         visit(id, node, rect, clip);
         // Groups with `clip: true` clip their children; scrolling views always do,
@@ -1738,6 +1907,70 @@ impl Scene {
             });
             self.walk(c, inner, forced, child_clip, visit);
         }
+    }
+}
+
+impl Scene {
+    /// Where node `id` (as drawn now: `node`) goes, relative to its parent's
+    /// rectangle on screen, `parent`. `forced` places it (a virtual list's rows).
+    fn place(&self, id: NodeId, node: &Node, parent: Rect, forced: Option<Rect>) -> Rect {
+        let own = rect_of(&node.props);
+        let in_flow = node
+            .parent
+            .and_then(|p| self.nodes.get(&p))
+            .is_some_and(|p| crate::layout::container_kind(p.kind));
+        let mut local = match (forced, self.layout.get(&id)) {
+            (Some(f), _) => f,
+            // Laid out by its parent container.
+            (None, Some(l)) if in_flow && node.kind != NodeKind::Dialog => *l,
+            // A layout root: its own position, the computed size.
+            (None, Some(l)) => Rect { x: own.x, y: own.y, w: l.w, h: l.h },
+            (None, None) => own,
+        };
+        if node.kind == NodeKind::Dialog {
+            // A dialog floats over its parent: centered across, a third of the way down.
+            local.x = ((parent.w - local.w) / 2.0).max(0.0);
+            local.y = ((parent.h - local.h) / 3.0).max(0.0);
+        }
+        local
+    }
+}
+
+impl Layer {
+    /// How many quads, texts and images it draws.
+    pub fn items(&self) -> usize {
+        self.quads.len() + self.texts.len() + self.images.len()
+    }
+
+    /// A copy moved by (`dx`, `dy`). Clips that clip nothing ([`Rect::INFINITE`])
+    /// stay as they are.
+    fn shifted(&self, dx: f32, dy: f32) -> Layer {
+        let mut out = self.clone();
+        if dx == 0.0 && dy == 0.0 {
+            return out;
+        }
+        let shift = |r: &mut Rect| {
+            r.x += dx;
+            r.y += dy;
+        };
+        let shift_clip = |r: &mut Rect| {
+            if *r != Rect::INFINITE {
+                shift(r);
+            }
+        };
+        for q in &mut out.quads {
+            shift(&mut q.rect);
+            shift_clip(&mut q.clip);
+        }
+        for t in &mut out.texts {
+            shift(&mut t.rect);
+            shift_clip(&mut t.clip);
+        }
+        for i in &mut out.images {
+            shift(&mut i.rect);
+            shift_clip(&mut i.clip);
+        }
+        out
     }
 }
 
@@ -2021,6 +2254,34 @@ mod tests {
         assert!(!scene.tick(t0 + ms(200)));
         assert_eq!(effect(&scene, 10), None);
         assert_eq!(effect(&scene, 20), None);
+    }
+
+    #[test]
+    fn a_window_fading_and_growing_keeps_its_layers() {
+        let mut scene = windowed();
+        let ms = |n: u64| std::time::Duration::from_millis(n);
+        let t0 = std::time::Instant::now();
+        scene.tick(t0);
+        scene.draw_list();
+        scene.animate_window(10, crate::winanim::open(false));
+        scene.tick(t0 + ms(16));
+        scene.tick(t0 + ms(100));
+        let list = scene.draw_list();
+        let window = list.layers.iter().find(|l| l.key == (10, 0)).expect("a layer");
+        assert!(window.effect.is_some(), "animating");
+        assert_eq!(scene.drawn(), 0, "only its effect changes: nothing in it draws again");
+        // Moving it as it animates draws nothing again either.
+        scene.apply(SceneOp::Set { id: 10, props: props(json!({"x": 140})) });
+        scene.tick(t0 + ms(150));
+        let list = scene.draw_list();
+        assert_eq!(scene.drawn(), 0);
+        let window = list.layers.iter().find(|l| l.key == (10, 0)).expect("a layer");
+        assert_eq!(
+            window.effect.expect("animating").from,
+            Rect { x: 140.0, ..FRAME },
+            "its effect follows it"
+        );
+        assert_eq!(list, scene.draw_list_from_scratch());
     }
 
     #[test]
