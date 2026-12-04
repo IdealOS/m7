@@ -1,0 +1,85 @@
+#!/bin/sh
+# The device half of tools/pi-draw-bench, which copies it over and runs it as
+#   sh draw-bench.sh DIR STAMP RUNS SUM KMS-PROBE-ARGS...
+# Takes the display from the compositor, runs the bench RUNS times, writing each
+# run's JSON to DIR/draw-bench/STAMP-runN.json, then gives the display back.
+set -u
+DIR="$1"
+STAMP="$2"
+RUNS="$3"
+SUM="$4"
+shift 4
+ARGS="$*"
+export XDG_CACHE_HOME=/data/cache
+SAVED=
+SWITCHED=
+restart_session() {
+	old=$(pidof session)
+	[ -n "$old" ] && kill "$old"
+	for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+		sleep 0.5
+		new=$(pidof session)
+		[ -n "$new" ] && [ "$new" != "$old" ] && return 0
+	done
+	echo "warning: session did not restart" >&2
+}
+restore() {
+	[ -n "$SWITCHED" ] || return 0
+	if [ -n "$SAVED" ]; then mv "$SAVED" /data/session.conf; else rm -f /data/session.conf; fi
+	SWITCHED=
+	restart_session
+}
+trap 'restore' EXIT
+trap 'exit 130' INT TERM HUP
+
+# The device as the numbers were taken: clocks, temperature and throttling all move them.
+# The image has no vcgencmd: the clocks come from debugfs, under-voltage from the
+# Pi's hwmon alarm. Whatever a board lacks is left out.
+state() {
+	line="- $1:"
+	t=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null) && line="$line $((t / 1000)).$((t % 1000 / 100)) C,"
+	f=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null) && line="$line cpu $((f / 1000)) MHz,"
+	mount | grep -q debugfs || mount -t debugfs none /sys/kernel/debug 2>/dev/null
+	for c in v3d core; do
+		r=$(cat /sys/kernel/debug/clk/$c/clk_rate 2>/dev/null) && line="$line $c $((r / 1000000)) MHz,"
+	done
+	for a in /sys/class/hwmon/hwmon*/in0_lcrit_alarm; do
+		[ -r "$a" ] && line="$line under-voltage alarm $(cat "$a"),"
+	done
+	echo "$line load $(cut -d' ' -f1-3 /proc/loadavg)"
+}
+
+echo "# Drawing benchmarks"
+echo
+echo "- $(date -u '+%Y-%m-%d %H:%M UTC'); kms-probe $SUM; $(uname -r); args: $ARGS"
+f=/sys/devices/system/cpu/cpu0/cpufreq
+[ -r $f/scaling_governor ] && echo "- cpu policy: $(cat $f/scaling_governor) governor, max $(($(cat $f/scaling_max_freq) / 1000)) MHz"
+echo "- memory: $(grep -E '^(MemAvailable|CmaFree)' /proc/meminfo | tr -s ' ' | tr '\n' ' ')"
+state "before"
+
+if [ -f /data/session.conf ]; then
+	SAVED="/data/session.conf.draw-bench"
+	mv /data/session.conf "$SAVED"
+fi
+echo "shell always /bin/sh -l" >/data/session.conf
+SWITCHED=1
+restart_session
+for _ in 1 2 3 4 5 6; do pidof compositor >/dev/null || break; sleep 0.5; done
+pidof compositor >/dev/null && echo "warning: the compositor is still running; the bench can't take the display" >&2
+# Anything else busy skews the numbers: say what's using the CPU.
+echo "- busiest processes with the compositor stopped (%CPU, command):" \
+	"$(top -bn1 2>/dev/null | sed -n '5,7p' | awk '{printf "%s %s; ", $7, $8}')"
+echo
+
+status=0
+run=1
+while [ "$run" -le "$RUNS" ]; do
+	echo "# Run $run of $RUNS"
+	echo
+	"$DIR/bin/kms-probe" "$@" --json "$DIR/draw-bench/$STAMP-run$run.json" 2>&1 || status=$?
+	echo
+	state "after run $run"
+	echo
+	run=$((run + 1))
+done
+exit "$status"
