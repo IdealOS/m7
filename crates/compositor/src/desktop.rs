@@ -508,6 +508,14 @@ pub struct Desktop {
     /// An animated background pauses while a window is moved or resized. On but to
     /// measure what it costs (drag-bench --keep-animating).
     background_drag_pause: bool,
+    /// How many pixels a second an animated background may redraw, on a slow
+    /// GPU (see [`background::within_budget`]); `None`, as often as it changes.
+    animation_budget: Option<f64>,
+    /// The screen's physical pixels, as of the last draw list: what an animated
+    /// background's change costs about as much as redrawing, however much of the
+    /// desktop shows (where little shows, the windows over it are redrawn too, as
+    /// damage is a few rects).
+    background_pixels: f64,
     menu: Option<Menu>,
     switcher_until: Option<Instant>,
     pending: HashMap<u64, Pending>,
@@ -631,6 +639,8 @@ impl Desktop {
             background_pending: false,
             desktop_covered: false,
             background_drag_pause: true,
+            animation_budget: None,
+            background_pixels: 0.0,
             menu: None,
             switcher_until: None,
             pending: HashMap::new(),
@@ -976,6 +986,7 @@ impl Desktop {
             // they'd keep it going for next to nothing.
             let screen = list.layers.first().and_then(|l| l.quads.first()).map_or(0.0, |q| q.rect.area());
             self.desktop_covered = shows.iter().map(Rect::area).sum::<f32>() < COVERED * screen;
+            self.background_pixels = f64::from(screen * self.pixel_scale * self.pixel_scale);
             list.backdrop_damage = Some(shows);
         } else {
             self.desktop_covered = false;
@@ -3640,7 +3651,7 @@ impl Desktop {
             Some(Drag::Resize { last: Some(_), told: Some(t), .. }) => wake.min(*t + LIVE_RESIZE),
             _ => wake,
         };
-        let wake = match self.background.rate() {
+        let wake = match self.background_rate() {
             Some(_) if self.background_running() => {
                 wake.min(self.background_clock.next_wake().unwrap_or(now))
             }
@@ -3706,6 +3717,19 @@ impl Desktop {
         self.background_drag_pause = on;
     }
 
+    /// Give animated backgrounds a budget of pixels a second to redraw in, on a
+    /// slow GPU (see [`background::budget_for`]); `None` takes it away.
+    pub fn set_animation_budget(&mut self, pixels_per_second: Option<f64>) {
+        self.animation_budget = pixels_per_second;
+    }
+
+    /// How often the background changes: as often as its kind does, unless that
+    /// would redraw more than the budget allows. `None` for one that doesn't.
+    pub fn background_rate(&self) -> Option<Duration> {
+        let rate = self.background.rate()?;
+        Some(background::within_budget(rate, self.background_pixels, self.animation_budget))
+    }
+
     /// Move an animated background on, when it's due; and keep a photo the
     /// desktop's size.
     fn tick_background(&mut self, now: Instant) {
@@ -3721,7 +3745,7 @@ impl Desktop {
                 self.set(DESKTOP_PHOTO, json!({"w": w, "h": h}));
             }
         }
-        let Some(rate) = self.background.rate() else { return };
+        let Some(rate) = self.background_rate() else { return };
         let running = self.background_running();
         if self.background_clock.tick(now, running, rate) {
             if self.background.particles(0.0).is_some() {
@@ -9184,6 +9208,32 @@ mod tests {
             (p.time - background::SNOW_RATE.as_secs_f32() * 0.5).abs() < 1e-4,
             "slow is half speed: {p:?}"
         );
+    }
+
+    #[test]
+    fn a_budget_slows_snow_on_a_big_screen() {
+        let rate_at = |w: f32, h: f32, budget: Option<f64>| {
+            let mut d = Desktop::with_fonts(w, h, crate::fonts::ui_only());
+            d.scene.apply_all(demo::build(w, h, 0));
+            d.set_screen(w, h);
+            d.set_animation_budget(budget);
+            background(&mut d, json!({"kind": "snow"}));
+            d.draw_list();
+            let rate = d.background_rate().unwrap();
+            // And it wakes for it.
+            let t0 = Instant::now();
+            d.tick(t0);
+            assert_eq!(d.next_wake(t0), t0 + rate);
+            rate
+        };
+        let budget = Some(background::V3D_BUDGET);
+        let wide = rate_at(3440.0, 1440.0, budget);
+        assert!(
+            wide > background::SNOW_RATE + Duration::from_millis(20) && wide <= background::SLOWEST,
+            "{wide:?}"
+        );
+        assert_eq!(rate_at(1920.0, 1080.0, budget), background::SNOW_RATE, "1080p");
+        assert_eq!(rate_at(3440.0, 1440.0, None), background::SNOW_RATE, "no budget");
     }
 
     #[test]

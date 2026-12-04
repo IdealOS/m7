@@ -82,12 +82,16 @@ struct Args {
     background: Option<Value>,
     /// Keep an animated background going during drags.
     keep_animating: bool,
+    /// Animated backgrounds' pixel budget: the GPU's own (see
+    /// background::budget_for) unless --no-budget.
+    no_budget: bool,
+    budget: Option<f64>,
 }
 
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--background KIND|JSON [--keep-animating]]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--background KIND|JSON [--keep-animating] [--no-budget]]"
     );
     std::process::exit(2)
 }
@@ -110,6 +114,8 @@ fn args() -> Args {
         animate: None,
         background: None,
         keep_animating: false,
+        no_budget: false,
+        budget: None,
     };
     let mut windows = None;
     let mut cycles = 8;
@@ -144,6 +150,7 @@ fn args() -> Args {
                 });
             }
             "--keep-animating" => a.keep_animating = true,
+            "--no-budget" => a.no_budget = true,
             "--desktop" => {
                 a.real = match value().as_str() {
                     "real" => true,
@@ -245,6 +252,7 @@ fn desktop(a: &Args) -> (Desktop, u64) {
         d.call(Call::Background { value: Some(value.clone()) });
     }
     d.set_background_drag_pause(!a.keep_animating);
+    d.set_animation_budget(a.budget);
     if a.real {
         // As the Pi's monitor had them (3440x1440): Contacts, Settings, then the
         // Style Editor (`front_window`), opened last so it's in front.
@@ -581,10 +589,13 @@ fn animate(a: &Args, gpu: &mut Option<Offscreen>, cycles: usize) {
 }
 
 fn main() {
-    let a = args();
+    let mut a = args();
     let mut gpu = match Offscreen::new(a.w as u32, a.h as u32, wgpu::TextureFormat::Rgba8UnormSrgb) {
         Ok(mut o) => {
             println!("renderer: {} ({:?})", o.adapter.name, o.adapter.backend);
+            if !a.no_budget {
+                a.budget = compositor::background::budget_for(&o.adapter.name);
+            }
             o.set_buffered(a.buffered);
             o.set_occlusion(!a.no_occlusion);
             o.set_plain_quads(!a.no_plain);
@@ -650,17 +661,27 @@ fn main() {
         println!("saved the desktop to {path}");
     }
 
-    // An animated background at rest: one frame per update, at its own rate.
-    if let Some(rate) =
-        a.background.as_ref().and_then(|v| compositor::background::Background::parse(Some(v)).rate())
+    // An animated background at rest: one frame per update, at the rate the
+    // desktop gives it (within the GPU's budget, if it has one).
+    if a.background
+        .as_ref()
+        .is_some_and(|v| compositor::background::Background::parse(Some(v)).rate().is_some())
     {
         let (d, _) = desktop(&a);
         let mut run = Run::new(d, &mut gpu, &a);
         let t0 = Instant::now();
-        let frames: Vec<Frame> = (1..=a.frames as u32).map(|i| run.frame_at(None, t0 + rate * i)).collect();
+        let mut t = t0;
+        run.frame_at(None, t);
+        let frames: Vec<Frame> = (0..a.frames)
+            .map(|_| {
+                t += run.d.background_rate().expect("an animated background");
+                run.frame_at(None, t)
+            })
+            .collect();
         report("anim", &frames);
         let gpu_ms: Vec<f64> = frames.iter().filter(|f| !f.skipped).map(|f| f.gpu).collect();
-        let per_second = 1.0 / rate.as_secs_f64();
+        let per_second = a.frames as f64 / (t - t0).as_secs_f64();
+        println!("anim: budget {:?} pixels a second", a.budget);
         println!(
             "anim: {per_second:.0} updates a second, median GPU {:.2} ms each: {:.1}% of the GPU's time",
             percentile(&gpu_ms, 0.5),

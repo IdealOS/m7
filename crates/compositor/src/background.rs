@@ -30,6 +30,32 @@ pub const KEY: &str = "desktop.background";
 pub const DRIFT_RATE: Duration = Duration::from_millis(250);
 /// How often snow moves.
 pub const SNOW_RATE: Duration = Duration::from_millis(33);
+/// The slowest a budget (see [`within_budget`]) makes an animated background go:
+/// slower, falling snow stops looking like it falls.
+pub const SLOWEST: Duration = Duration::from_millis(100);
+/// How many pixels a second a Raspberry Pi 4's GPU (V3D) may spend redrawing an
+/// animated background. Redrawing a 3440x1440 desktop (5 megapixels, the gradient
+/// and the snow over it) takes it 26 to 31 ms, so snow at 30 fps kept it 80% busy
+/// or more; within this budget it's 15 fps there, about 40% busy, and still 30 at
+/// 1080p (14 ms a frame).
+pub const V3D_BUDGET: f64 = 75_000_000.0;
+
+/// The pixel budget for animated backgrounds on the GPU named `adapter`: the Pi's
+/// V3D has one, faster GPUs none.
+pub fn budget_for(adapter: &str) -> Option<f64> {
+    adapter.contains("V3D").then_some(V3D_BUDGET)
+}
+
+/// How often a background that changes every `rate` changes when each change
+/// redraws `pixels`, at most `budget` pixels a second: every `rate` if that's
+/// within it, else as often as is, but no less often than [`SLOWEST`] (nor more
+/// often than `rate`).
+pub fn within_budget(rate: Duration, pixels: f64, budget: Option<f64>) -> Duration {
+    let Some(budget) = budget.filter(|b| *b > 0.0) else { return rate };
+    let need = Duration::from_secs_f64((pixels / budget).max(0.0)).min(SLOWEST);
+    rate.max(need)
+}
+
 /// The direction of the theme's gradient, in CSS degrees: down and a little right.
 pub const THEME_ANGLE: f32 = 160.0;
 
@@ -496,6 +522,22 @@ mod tests {
         assert_eq!(Background::Color(Rgba::BLACK).rate(), None);
         assert_eq!(Background::Drift { palette: 0, speed: Speed::Slow }.rate(), Some(DRIFT_RATE));
         assert_eq!(Background::Snow { density: Density::Light, speed: Speed::Slow }.rate(), Some(SNOW_RATE));
+    }
+
+    #[test]
+    fn a_budget_slows_an_animation_on_a_big_screen_only() {
+        const MP: f64 = 1_000_000.0;
+        assert_eq!(budget_for("V3D 4.2.14.0"), Some(V3D_BUDGET));
+        assert_eq!(budget_for("Apple M2"), None);
+        // No budget, or one it's within: as fast as it goes.
+        assert_eq!(within_budget(SNOW_RATE, 5.0 * MP, None), SNOW_RATE);
+        assert_eq!(within_budget(SNOW_RATE, 1920.0 * 1080.0, Some(V3D_BUDGET)), SNOW_RATE, "1080p");
+        // 3440x1440 on a Pi: half as often.
+        let wide = within_budget(SNOW_RATE, 3440.0 * 1440.0, Some(V3D_BUDGET));
+        assert!((Duration::from_millis(60)..Duration::from_millis(70)).contains(&wide), "{wide:?}");
+        // Never slower than SLOWEST, and a slow one (drift) as it was.
+        assert_eq!(within_budget(SNOW_RATE, 100.0 * MP, Some(V3D_BUDGET)), SLOWEST);
+        assert_eq!(within_budget(DRIFT_RATE, 5.0 * MP, Some(V3D_BUDGET)), DRIFT_RATE);
     }
 
     #[test]

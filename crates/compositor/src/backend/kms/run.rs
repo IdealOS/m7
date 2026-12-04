@@ -200,6 +200,13 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut desktop = Desktop::new(w as f32, h as f32);
     // Surfaces drawn on the GPU (web pages) can then share their frames as dma-bufs.
     desktop.set_dmabuf_import(target.dmabuf_import);
+    // A slow GPU (the Pi's) redraws an animated background less often on a big
+    // screen, to leave itself time for everything else.
+    let budget = crate::background::budget_for(&target.adapter.name);
+    if let Some(b) = budget {
+        log::info!("kms: animated backgrounds redraw at most {:.0} megapixels a second", b / 1e6);
+    }
+    desktop.set_animation_budget(budget);
     desktop.scene.set_dark(opts.dark);
     opts.start_buffering(&mut desktop);
     // Off unless asked for: a dev /data/session.conf adds --inject to drive the Pi
