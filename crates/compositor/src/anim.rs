@@ -230,6 +230,16 @@ impl Animator {
         self.nodes.contains_key(&node)
     }
 
+    /// The nodes with anything moving, in no particular order.
+    pub fn nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.nodes.keys().copied()
+    }
+
+    /// Whether all that's moving on `node` is its place (`x` and `y`).
+    pub fn only_placed(&self, node: NodeId) -> bool {
+        self.tracks.keys().filter(|(n, _)| *n == node).all(|(_, c)| matches!(c, Channel::Prop("x" | "y")))
+    }
+
     /// Advance to `now`, dropping finished tracks. Returns whether any still run.
     pub fn tick(&mut self, now: Instant) -> bool {
         self.now = Some(now);

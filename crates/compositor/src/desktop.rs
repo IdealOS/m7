@@ -933,8 +933,7 @@ impl Desktop {
         let styles_before = self.scene.style_work().time;
         let mut list = self.scene.draw_list();
         let styles = self.scene.style_work().time.saturating_sub(styles_before);
-        let items = list.layers.iter().map(|l| l.quads.len() + l.texts.len() + l.images.len()).sum();
-        self.draw_work.add(started.elapsed().saturating_sub(styles), items);
+        self.draw_work.add(started.elapsed().saturating_sub(styles), self.scene.drawn());
         for item in list.layers.iter_mut().flat_map(|l| l.images.iter_mut()) {
             if let Some(c) = self.images.get(&item.blob) {
                 (item.pixels, item.shared) = (c.image.clone(), c.shared.clone());
@@ -961,7 +960,7 @@ impl Desktop {
 
     /// The CPU work of getting frames ready since this was last called: computing
     /// styles, laying out and building draw lists (for draw lists, `nodes` counts
-    /// the items drawn).
+    /// the items drawn again, not those kept from the frame before).
     pub fn take_phases(&mut self) -> crate::stats::Phases {
         crate::stats::Phases {
             styles: self.scene.take_style_work(),
@@ -5229,6 +5228,183 @@ mod tests {
         same_as_from_scratch(&mut d, "the label beside a list growing");
         d.scene.set_dark(!d.scene.dark());
         same_as_from_scratch(&mut d, "a theme switch");
+    }
+
+    /// `kept`'s rectangles and clips put where `fresh`'s are when they're within a
+    /// thousandth of a pixel: a kept layer is drawn at (0, 0) and moved, which can
+    /// round its fractions differently from drawing it in place.
+    fn snapped(kept: &crate::scene::Layer, fresh: &crate::scene::Layer) -> crate::scene::Layer {
+        let snap = |k: &mut Rect, f: &Rect| {
+            let close = |a: f32, b: f32| (a - b).abs() < 1e-3;
+            if close(k.x, f.x) && close(k.y, f.y) && close(k.w, f.w) && close(k.h, f.h) {
+                *k = *f;
+            }
+        };
+        let mut out = kept.clone();
+        for (k, f) in out.quads.iter_mut().zip(&fresh.quads) {
+            snap(&mut k.rect, &f.rect);
+            snap(&mut k.clip, &f.clip);
+        }
+        for (k, f) in out.texts.iter_mut().zip(&fresh.texts) {
+            snap(&mut k.rect, &f.rect);
+            snap(&mut k.clip, &f.clip);
+        }
+        for (k, f) in out.images.iter_mut().zip(&fresh.images) {
+            snap(&mut k.rect, &f.rect);
+            snap(&mut k.clip, &f.clip);
+        }
+        out
+    }
+
+    /// Make the draw list, keeping the layers nothing changed in, then draw it all
+    /// from scratch, each layer in place, and check they're the same. Returns how many items the first
+    /// drew again.
+    fn drawn_as_from_scratch(d: &mut Desktop, after: &str) -> usize {
+        d.take_phases();
+        let kept = d.draw_list();
+        let drawn = d.take_phases().draw_list.nodes;
+        let fresh = d.scene.draw_list_from_scratch();
+        let keys = |l: &crate::scene::DrawList| l.layers.iter().map(|l| l.key).collect::<Vec<_>>();
+        assert_eq!(keys(&kept), keys(&fresh), "after {after}, the layers");
+        for (k, f) in kept.layers.iter().zip(&fresh.layers) {
+            assert_eq!(&snapped(k, f), f, "after {after}, drawn from scratch, layer {:?} differs", f.key);
+        }
+        drawn
+    }
+
+    #[test]
+    fn kept_layers_match_drawing_from_scratch() {
+        let mut d = desk();
+        let mut clock = Instant::now();
+        let mut tick = |d: &mut Desktop, ms: u64| {
+            clock += Duration::from_millis(ms);
+            d.tick(clock);
+        };
+        let a = open(&mut d, 7, widgets());
+        let b = open(&mut d, 8, widgets());
+        // Windows slide into place: halfway, then there.
+        tick(&mut d, 60);
+        drawn_as_from_scratch(&mut d, "windows sliding in");
+        tick(&mut d, 5000);
+        drawn_as_from_scratch(&mut d, "opening two windows");
+        let (fa, fb) = (d.apps.frame_of(a).unwrap(), d.apps.frame_of(b).unwrap());
+        let set = |d: &mut Desktop, id: NodeId, props: Value| {
+            d.scene.apply(SceneOp::Set { id, props: props.as_object().unwrap().clone() });
+        };
+        set(&mut d, fa, json!({"x": 100.3, "y": 77.7}));
+        assert_eq!(drawn_as_from_scratch(&mut d, "moving a window"), 0, "a move draws nothing again");
+        commit(
+            &mut d,
+            20,
+            a,
+            json!([{"op": "set", "id": 8, "props": {"label": "A much longer label than before"}}]),
+        );
+        drawn_as_from_scratch(&mut d, "a label grows");
+        commit(&mut d, 21, a, json!([{"op": "set", "id": 2, "props": {"hidden": true}}]));
+        drawn_as_from_scratch(&mut d, "hiding a stack");
+        commit(&mut d, 22, a, json!([{"op": "set", "id": 2, "props": {"hidden": false}}]));
+        drawn_as_from_scratch(&mut d, "showing it again");
+        commit(
+            &mut d,
+            23,
+            a,
+            json!([
+                {"op": "remove", "parent": 2, "child": 8},
+                {"op": "set", "id": 8, "props": {"x": 10, "y": 10}},
+                {"op": "insert", "parent": 1, "child": 8, "index": 1}
+            ]),
+        );
+        drawn_as_from_scratch(&mut d, "moving a button out of its stack");
+        commit(&mut d, 24, a, json!([{"op": "destroy", "id": 4}]));
+        drawn_as_from_scratch(&mut d, "destroying a toggle");
+        // A hover fades the button's colours: partway, then done.
+        let button = global(&d, b, 8);
+        set(&mut d, button, json!({"_hover": true}));
+        drawn_as_from_scratch(&mut d, "hovering a button");
+        tick(&mut d, 60);
+        drawn_as_from_scratch(&mut d, "the hover fading in");
+        tick(&mut d, 5000);
+        drawn_as_from_scratch(&mut d, "the hover faded in");
+        // A colour fading in that nothing set: the desktop started it.
+        commit(
+            &mut d,
+            26,
+            b,
+            json!([
+                {"op": "create", "id": 50, "type": "rect", "props": {"w": 40, "h": 20, "color": "#336699"}},
+                {"op": "insert", "parent": 1, "child": 50, "index": 0}
+            ]),
+        );
+        drawn_as_from_scratch(&mut d, "a rect");
+        let rect = global(&d, b, 50);
+        let clear = crate::anim::Val::Color(crate::scene::Rgba([0x33, 0x66, 0x99, 0]));
+        d.scene.animate_from(rect, "color", clear, crate::anim::STATE_FADE, crate::anim::Ease::Out);
+        drawn_as_from_scratch(&mut d, "a fade starting");
+        tick(&mut d, 60);
+        drawn_as_from_scratch(&mut d, "the fade going on");
+        tick(&mut d, 5000);
+        drawn_as_from_scratch(&mut d, "the fade done");
+        // A root child that draws something itself, coloured and placed.
+        d.scene.apply_all([
+            SceneOp::Create {
+                id: 9000,
+                kind: NodeKind::Rect,
+                props: props(json!({"x": 5, "y": 600, "w": 50, "h": 50, "color": "#ff0000"})),
+            },
+            SceneOp::Insert { parent: crate::scene::ROOT, child: 9000, index: usize::MAX },
+        ]);
+        drawn_as_from_scratch(&mut d, "a rect on the root");
+        set(&mut d, 9000, json!({"x": 9, "color": "#00ff00"}));
+        drawn_as_from_scratch(&mut d, "recolouring and moving it");
+        set(&mut d, 9000, json!({"y": 610.5}));
+        assert_eq!(drawn_as_from_scratch(&mut d, "moving it"), 0);
+        // Raising and resizing.
+        d.scene.raise(fa);
+        drawn_as_from_scratch(&mut d, "raising a window");
+        d.apps.resize(&mut d.scene, b, 600, 420);
+        drawn_as_from_scratch(&mut d, "resizing a window");
+        // A dialog starts a layer of its own; moving its window moves both.
+        commit(
+            &mut d,
+            25,
+            a,
+            json!([
+                {"op": "create", "id": 40, "type": "dialog", "props": {"w": 200}},
+                {"op": "create", "id": 41, "type": "label", "props": {"text": "Sure?"}},
+                {"op": "insert", "parent": 40, "child": 41, "index": 0},
+                {"op": "insert", "parent": 1, "child": 40, "index": 9}
+            ]),
+        );
+        drawn_as_from_scratch(&mut d, "a dialog");
+        tick(&mut d, 5000);
+        drawn_as_from_scratch(&mut d, "the title bars' fades ending");
+        set(&mut d, fa, json!({"x": 240, "y": 31.5}));
+        assert_eq!(drawn_as_from_scratch(&mut d, "moving the dialog's window"), 0);
+        // A node moved from one window to the other.
+        let (stack_a, checkbox_b) = (global(&d, a, 2), global(&d, b, 3));
+        d.scene.apply(SceneOp::Insert { parent: stack_a, child: checkbox_b, index: 0 });
+        drawn_as_from_scratch(&mut d, "moving a checkbox between windows");
+        // Taken out of its window and kept aside.
+        commit(&mut d, 27, b, json!([{"op": "remove", "parent": 2, "child": 5}]));
+        drawn_as_from_scratch(&mut d, "taking a slider out");
+        // A system sheet edit restyles everything at once, with no fade.
+        let edits = crate::style::Sheet::parse("button { color: #ff00ff }").unwrap();
+        d.scene.set_system_edits(Some(std::sync::Arc::new(edits)));
+        drawn_as_from_scratch(&mut d, "editing the system sheet");
+        // The theme fading over: partway, then done; then shadows off.
+        d.scene.set_dark(!d.scene.dark());
+        tick(&mut d, 100);
+        drawn_as_from_scratch(&mut d, "the theme fading over");
+        tick(&mut d, 5000);
+        drawn_as_from_scratch(&mut d, "a theme switch");
+        d.scene.set_shadows(false);
+        drawn_as_from_scratch(&mut d, "shadows off");
+        tick(&mut d, 5000);
+        drawn_as_from_scratch(&mut d, "the fades ending");
+        set(&mut d, fb, json!({"x": 20, "y": 40}));
+        assert_eq!(drawn_as_from_scratch(&mut d, "moving the other window"), 0);
+        d.scene.apply(SceneOp::Destroy { id: fa });
+        drawn_as_from_scratch(&mut d, "a window gone");
     }
 
     /// Compute every style from scratch, and check each is what computing only what
