@@ -1019,12 +1019,12 @@ fn work(
                             first.map_err(end_err)
                         }
                         Caller::ViewAs { by, app } => may_view(by, &grants).and_then(|()| {
-                            let first = reply(watches.add(&w.store, id, scope(app, &grants).query(&q)));
+                            let first = watches.add(&w.store, id, scope(app, &grants).query(&q));
                             if first.is_ok() {
                                 app_watches.insert(id, (app.clone(), q));
                                 viewers.insert(id, (**by).clone());
                             }
-                            first
+                            first.map_err(end_err)
                         }),
                     });
                     match added {
