@@ -22,6 +22,11 @@
 //! may read its own logs; another app's need the `inspect_logs` capability (the
 //! Inspector), and system services and tools may read any. Apps run by hand print
 //! to their own terminal, so session has nothing of theirs.
+//!
+//! `shutdown` stops every app and service and ends session. On a device, where
+//! init started session, it then turns the device off; anywhere else (a Mac,
+//! where `tools/hosted-session` started it) only idealos stops. Only system
+//! services (the compositor's Apps menu) and tools may ask.
 
 use serde::{Deserialize, Serialize};
 
@@ -39,6 +44,7 @@ pub const SERVICE: &str = "session";
 /// | `open`   | [`OpenInAppParams`] | [`OpenedIn`] |
 /// | `opens`  | none, streamed (apps) | an [`OpenedDoc`] part per document |
 /// | `logs`   | [`LogsParams`] | [`LogsResult`]; streamed, a [`LogsResult`] part per batch |
+/// | `shutdown` | none        | null, then everything stops |
 pub mod method {
     pub const LAUNCH: &str = "launch";
     pub const STOP: &str = "stop";
@@ -47,6 +53,7 @@ pub mod method {
     pub const OPEN: &str = "open";
     pub const OPENS: &str = "opens";
     pub const LOGS: &str = "logs";
+    pub const SHUTDOWN: &str = "shutdown";
 }
 
 /// Most log records session keeps for one app; the oldest go first.
