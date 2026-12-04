@@ -18,8 +18,8 @@
 //! `between`, `around`); `grid` takes `columns` (a count); `split` takes `ratio`
 //! and `vertical`.
 
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 
 use glyphon::{Buffer, FontSystem, Metrics, Shaping};
 use protocol::{NodeId, NodeKind, Props};
@@ -55,6 +55,8 @@ pub struct Layout {
     /// Text areas' syntaxes (`syntax`), as of the last layout pass, so their
     /// paragraphs are styled, and sized, as the renderer draws them.
     syntaxes: HashMap<NodeId, crate::syntax::Syntax>,
+    /// Layout passes since [`Layout::take_work`] last took them, styles left out.
+    work: crate::stats::Work,
 }
 
 /// What a layout pass found, for the scene to keep.
@@ -64,11 +66,23 @@ pub struct Computed {
     pub rects: HashMap<NodeId, Rect>,
     /// Each scroll view's content size, for scrolling limits.
     pub content: HashMap<NodeId, (f32, f32)>,
+    /// Every layout root in the scene now, laid out this pass or not.
+    pub roots: HashSet<NodeId>,
+    /// The roots laid out this pass, each with the nodes it placed.
+    pub laid: Vec<(NodeId, Vec<NodeId>)>,
+    /// Whether every root was laid out, so nothing earlier passes found still holds.
+    pub all: bool,
 }
 
 impl Layout {
     pub fn new(fonts: FontSystem) -> Layout {
-        Layout { fonts, measured: HashMap::new(), paragraphs: HashMap::new(), syntaxes: HashMap::new() }
+        Layout {
+            fonts,
+            measured: HashMap::new(),
+            paragraphs: HashMap::new(),
+            syntaxes: HashMap::new(),
+            work: crate::stats::Work::default(),
+        }
     }
 
     /// Lay out `scene` if anything layout depends on changed since last time.
@@ -76,25 +90,35 @@ impl Layout {
         if !scene.needs_layout() {
             return;
         }
+        let started = std::time::Instant::now();
+        let styles_before = scene.style_work().time;
         let computed = self.compute(scene);
+        let nodes = computed.rects.len();
         scene.set_layout(computed);
-        self.syntaxes = scene
-            .ids()
-            .filter_map(|id| {
-                let node = scene.node(id)?;
-                (node.kind == NodeKind::TextArea)
-                    .then(|| crate::syntax::Syntax::of(&node.props))
-                    .flatten()
-                    .map(|s| (id, s))
-            })
-            .collect();
+        // Text areas' syntaxes, for those just laid out; the rest haven't changed.
+        self.syntaxes.retain(|id, _| scene.node(*id).is_some_and(|n| n.kind == NodeKind::TextArea));
+        for &id in scene.last_laid() {
+            let Some(node) = scene.node(id).filter(|n| n.kind == NodeKind::TextArea) else { continue };
+            match crate::syntax::Syntax::of(&node.props) {
+                Some(s) => self.syntaxes.insert(id, s),
+                None => self.syntaxes.remove(&id),
+            };
+        }
         // Keep the cache from growing without bound as text changes.
         if self.measured.len() > 4096 {
             self.measured.clear();
         }
+        let styles = scene.style_work().time.saturating_sub(styles_before);
+        self.work.add(started.elapsed().saturating_sub(styles), nodes);
     }
 
-    /// Lay out every layout root in `scene`.
+    /// The layout passes since this was last called (see [`crate::stats::Work`]).
+    pub fn take_work(&mut self) -> crate::stats::Work {
+        std::mem::take(&mut self.work)
+    }
+
+    /// Lay out the layout roots in `scene` that what changed since the last pass
+    /// touches (see [`crate::scene::LayoutMarks`]): all of them the first time.
     pub fn compute(&mut self, scene: &Scene) -> Computed {
         let mut out = Computed::default();
         let roots: Vec<NodeId> = scene
@@ -108,12 +132,25 @@ impl Layout {
                     && !hidden(scene, id)
             })
             .collect();
+        out.roots = roots.iter().copied().collect();
+        let marks = scene.layout_marks();
+        out.all = marks.all;
+        let mut dirty = if marks.all { out.roots.clone() } else { touched(scene, &out.roots, marks) };
         // A virtual list's rows are roots sized by the list, so lay them out after
-        // the trees that size the lists.
-        let (rows, others): (Vec<NodeId>, Vec<NodeId>) =
+        // the trees that size the lists, and again whenever a list's tree is. A row
+        // can hold a list too, so the outer rows go first.
+        let (mut rows, others): (Vec<NodeId>, Vec<NodeId>) =
             roots.into_iter().partition(|&id| in_vlist(scene, id));
-        for root in others.into_iter().chain(rows) {
-            self.lay_out_root(scene, root, &mut out, None);
+        rows.sort_by_key(|&id| depth(scene, id));
+        for &row in &rows {
+            let list = scene.parent(row).expect("in a list");
+            if root_of(scene, &out.roots, list).is_some_and(|r| dirty.contains(&r)) {
+                dirty.insert(row);
+            }
+        }
+        for root in others.into_iter().chain(rows).filter(|r| dirty.contains(r)) {
+            let ids = self.lay_out_root(scene, root, &mut out, None);
+            out.laid.push((root, ids));
         }
         out
     }
@@ -137,7 +174,7 @@ impl Layout {
         let mut out = Computed::default();
         let taller = Rect { h: area.h + extra, ..area };
         for &root in &roots {
-            self.lay_out_root(scene, root, &mut out, Some(taller));
+            let _ = self.lay_out_root(scene, root, &mut out, Some(taller));
         }
         let changed = |id: &NodeId, after: &Rect| {
             !roots.contains(id)
@@ -149,11 +186,17 @@ impl Layout {
     }
 
     /// Lay out the tree under `root`, a layout root, into `out`: in its parent's
-    /// area, or in `area` if given.
-    fn lay_out_root(&mut self, scene: &Scene, root: NodeId, out: &mut Computed, area: Option<Rect>) {
+    /// area, or in `area` if given. Returns the nodes it placed.
+    fn lay_out_root(
+        &mut self,
+        scene: &Scene,
+        root: NodeId,
+        out: &mut Computed,
+        area: Option<Rect>,
+    ) -> Vec<NodeId> {
         let mut tree: TaffyTree<Leaf> = TaffyTree::new();
         let mut ids: Vec<(taffy::NodeId, NodeId)> = Vec::new();
-        let Some(top) = build(scene, &mut tree, root, &mut ids, true) else { return };
+        let Some(top) = build(scene, &mut tree, root, &mut ids, true) else { return Vec::new() };
         let props = &scene.node(root).expect("root exists").props;
         // A root fills its parent (a window's content area) unless it has a size; a
         // dialog keeps its own size, since it floats over its parent.
@@ -221,7 +264,7 @@ impl Layout {
         });
         if let Err(e) = result {
             log::warn!("layout: {e}");
-            return;
+            return Vec::new();
         }
         for &(tid, id) in &ids {
             let l = tree.layout(tid).expect("computed");
@@ -249,7 +292,50 @@ impl Layout {
             }
             out.content.insert(id, (w, h + pad));
         }
+        ids.into_iter().map(|(_, id)| id).collect()
     }
+}
+
+/// The layout roots in `roots` whose trees `marks` touch: the tree each marked node
+/// is in, and for a deep mark every tree under the node as well.
+fn touched(scene: &Scene, roots: &HashSet<NodeId>, marks: &crate::scene::LayoutMarks) -> HashSet<NodeId> {
+    let mut out = HashSet::new();
+    for &id in marks.deep.iter().chain(&marks.shallow) {
+        out.extend(root_of(scene, roots, id));
+    }
+    // Each node under a deep mark is visited once, from the nearest mark above it.
+    for &id in &marks.deep {
+        let mut stack = vec![id];
+        while let Some(n) = stack.pop() {
+            let Some(node) = scene.node(n) else { continue };
+            if roots.contains(&n) {
+                out.insert(n);
+            }
+            stack.extend(node.children.iter().filter(|c| !marks.deep.contains(c)));
+        }
+    }
+    out
+}
+
+/// The layout root of the tree `id` is in: `id` itself or its nearest ancestor in
+/// `roots`. None for a node in no tree.
+fn root_of(scene: &Scene, roots: &HashSet<NodeId>, mut id: NodeId) -> Option<NodeId> {
+    loop {
+        if roots.contains(&id) {
+            return Some(id);
+        }
+        id = scene.parent(id)?;
+    }
+}
+
+/// How many ancestors `id` has.
+fn depth(scene: &Scene, mut id: NodeId) -> usize {
+    let mut n = 0;
+    while let Some(p) = scene.parent(id) {
+        n += 1;
+        id = p;
+    }
+    n
 }
 
 /// Size table row `row`'s children to the column `spans` (left edges and
