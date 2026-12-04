@@ -493,22 +493,24 @@ own, sent with `open_window`. Layout stays in props.
   shaded by `--accent-hover` and `--accent-pressed` when hovered and pressed.
   The system sheet defines all three; an app can override any of them.
 - **Selectors**: a widget kind (`button`), a class (`.primary`) or both
-  (`button.primary`), each with at most one state: `:hover`, `:pressed`,
-  `:focus`, `:disabled`, `:checked`. `:root` holds variables and the starting
+  (`button.primary`), each with at most one state: `:hover`, `:pressed` (or
+  `:active`), `:focus`, `:disabled`, `:checked`. `:root` holds variables and the starting
   colour and font. Commas share a rule. No combinators.
-- **Properties**: `color`, `background`, `border-color`, `accent-color`,
+- **Properties**: `color`, `background` (or `background-color`), `border-color`, `accent-color`,
   `caret-color`, `selection-color`, `placeholder-color`, `font-family`,
   `font-size` (px), `font-weight` (`normal`, `bold`, 100–900), `font-style`
   (`normal`, `italic`), `border-width` and `border-radius` (px). A rule with a
   state sets colours and borders only (a border is drawn inside the widget, so
   it never changes a size). A node's own `radius` prop beats `border-radius`.
-- **Values**: colours are `#rgb`, `#rrggbb`, `#rrggbbaa`, `transparent` or
-  `var(--name)`; variables (set in `:root`) hold colours. `font-family` is a list
+- **Values**: colours are `#rgb`, `#rrggbb`, `#rrggbbaa`, `transparent`,
+  `var(--name)` or `var(--name, fallback)` (any colour, used when the variable
+  isn't set); variables (set in `:root`) hold colours. `font-family` is a list
   of installed families ending in `sans-serif`, `serif` or `monospace`.
 - **Cascade**: the more specific rule wins (1 for a kind, 10 for a class or a
   state), then the app's over the system's, then the later one. A node's own
   colour props beat both. `color`, `accent-color` and fonts inherit.
-- **Themes**: the system sheet's `@dark` section applies in the dark theme.
+- **Themes**: a sheet's `@dark` section applies in the dark theme;
+  `@media (prefers-color-scheme: dark)` is the same, spelled as on the web.
   The compositor follows the `Setting` documents with keys `appearance.theme`
   (value `"dark"` or `"light"`), `appearance.reduce_motion` and
   `display.buffered_windows` (`true` draws each window into a buffer of its own

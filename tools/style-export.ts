@@ -8,7 +8,8 @@
 // EDITS if given (`osctl style get system` prints the device's). Both are in
 // editable boxes on the page: the preview restyles as you type, translating the
 // idealos dialect to browser CSS (kind selectors become classes, `:pressed` is
-// `:active`, `@dark` is the Dark switch). Copy your edits back with
+// `:active`, `@dark` or
+// `@media (prefers-color-scheme: dark)` is the Dark switch). Copy your edits back with
 // `osctl style set system FILE` or `make style-watch`.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -131,7 +132,7 @@ h3 { margin: 6px 0 0; font-size: 13px; color: var(--muted); font-weight: 600; }
 // Translate the idealos style dialect to browser CSS. Kinds become .w-<kind>
 // classes, states become pseudo-classes or is-<state> classes (for widgets drawn
 // as plain elements), and a few properties become variables the structure reads.
-const STATE = { hover: ":is(:hover,.is-hover)", pressed: ":is(:active,.is-pressed)", focus: ":is(:focus,.is-focus)", disabled: ":is(:disabled,.is-disabled)", checked: ".is-checked" };
+const STATE = { hover: ":is(:hover,.is-hover)", pressed: ":is(:active,.is-pressed)", active: ":is(:active,.is-pressed)", focus: ":is(:focus,.is-focus)", disabled: ":is(:disabled,.is-disabled)", checked: ".is-checked" };
 const PROPS = { "selection-color": "--w-selection", "placeholder-color": "--w-placeholder", "accent-color": "--w-accent" };
 function selector(sel, dark) {
   return sel.split(",").map((s) => {
@@ -147,7 +148,7 @@ function declarations(body) {
   return body.split(";").map((d) => d.trim()).filter(Boolean).map((d) => {
     const i = d.indexOf(":"); const k = d.slice(0, i).trim(); const v = d.slice(i + 1).trim();
     const extra = [];
-    if (k === "background") extra.push("--w-bg: " + v);
+    if (k === "background" || k === "background-color") extra.push("--w-bg: " + v);
     if (k === "border-color") extra.push("--w-border: " + v);
     if (k === "caret-color") extra.push("--w-caret: " + v);
     if (k === "accent-color") extra.push("accent-color: " + v);
@@ -165,7 +166,10 @@ function translate(css) {
     return r;
   };
   while (i < css.length) {
-    const at = css.indexOf("@dark", i);
+    // @dark, or its web spelling @media (prefers-color-scheme: dark).
+    const darkAt = /@(dark\\b|media\\s*\\(\\s*prefers-color-scheme\\s*:\\s*dark\\s*\\))/g;
+    darkAt.lastIndex = i;
+    const at = darkAt.exec(css)?.index ?? -1;
     if (at < 0) { out += rules(css.slice(i), false); break; }
     out += rules(css.slice(i, at), false);
     let j = css.indexOf("{", at) + 1, depth = 1;
