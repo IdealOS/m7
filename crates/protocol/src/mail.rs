@@ -67,7 +67,7 @@ pub const BACKFILL_BATCH: usize = 100;
 /// How often maild asks Gmail what changed, in seconds.
 pub const POLL_SECS: u64 = 60;
 
-/// Largest body kept in an `Email`'s `text` or `html`, in bytes; longer ones are
+/// Largest body kept in an `Email`'s `text`, in bytes; longer ones are
 /// cut and the email marked `truncated` (a document's data is at most 1 MiB).
 pub const MAX_BODY_BYTES: usize = 256 * 1024;
 

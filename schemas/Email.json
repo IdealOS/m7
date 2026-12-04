@@ -62,11 +62,11 @@
     },
     "html": {
       "type": "string",
-      "description": "The HTML body, if any."
+      "description": "The HTML body. No longer written: maild keeps only the text, so only emails synced before that may have it."
     },
     "truncated": {
       "type": "boolean",
-      "description": "The text or HTML was too long to keep in full and was cut."
+      "description": "The text was too long to keep in full and was cut."
     },
     "labels": {
       "type": "array",
