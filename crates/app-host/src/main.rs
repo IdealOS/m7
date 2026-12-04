@@ -13,7 +13,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use app_host::install::{self, Manifest};
+use app_host::install;
 use app_host::runtime::{self, Exit};
 use bus_client::Client;
 
@@ -125,20 +125,11 @@ async fn install_all(bus: &Client, dir: &Path) -> Result<(), String> {
         ],
     )
     .await;
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
-        .map_err(|e| format!("{}: {e}", dir.display()))?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| p.join("manifest.json").is_file() && p.join("app.js").is_file())
-        .collect();
-    entries.sort();
-    for app in entries {
-        let manifest = match Manifest::read(&app.join("manifest.json")) {
-            Ok(m) => m,
-            Err(e) => {
-                log::error!("app-host: {e}");
-                continue;
-            }
-        };
+    let scan = install::scan(dir)?;
+    for why in &scan.skipped {
+        log::error!("app-host: {why}");
+    }
+    for (app, manifest) in scan.apps {
         match install::install(bus, &manifest, &app.join("app.js")).await {
             Ok(done) => log::info!(
                 "app-host: {} {}",
