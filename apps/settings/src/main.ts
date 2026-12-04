@@ -1,5 +1,7 @@
-// Settings: the network (through netd), what apps may do (through permd),
-// the display and screen sharing (through the compositor), sound (through audiod), storage (the database and its snapshots), backups to a USB drive
+// Settings: the network (through netd) and screen sharing (through the
+// compositor), what apps may do (through permd), the display (through the
+// compositor), sound (through audiod), storage (the database and its snapshots),
+// the mouse and keyboard (through the compositor), backups to a USB drive
 // (through backupd) and about.
 //
 // Each section loads when it's shown. The network and backup sections follow
@@ -21,7 +23,9 @@ import {
   request,
   scroll,
   select,
+  setClipboard,
   signal,
+  slider,
   split,
   stream,
   textField,
@@ -44,14 +48,17 @@ import {
   type ScreenInfo,
   type ShareStatus,
   type SnapshotInfo,
+  type Space,
   type StatsResult,
   type UiNode,
   type WifiNetwork,
 } from "@idealos/sdk";
 import { shadowsOn, WINDOW_SHADOWS_KEY } from "./display.ts";
+import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "./format.ts";
+import { latestOnly } from "./latest.ts";
 import { AUTOMATIC, chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
 
-const SECTIONS = ["Network", "Permissions", "Display", "Sound", "Storage", "Backup", "About"] as const;
+const SECTIONS = ["Network", "Permissions", "Display", "Sound", "Input", "Storage", "Backup", "About"] as const;
 type Section = (typeof SECTIONS)[number];
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -79,6 +86,11 @@ function bytes(n: number): string {
     i++;
   }
   return i === 0 ? `${n} bytes` : `${n.toFixed(1)} ${units[i]}`;
+}
+
+/** `Memory: 3.7 GB, 2.4 GB free`; no free part where it isn't known (0). */
+function spaceLine(what: string, s: Space): string {
+  return `${what}: ${bytes(s.total)}${s.free > 0 ? `, ${bytes(s.free)} free` : ""}`;
 }
 
 function since(ms: number): string {
@@ -163,8 +175,8 @@ function network(): UiNode {
     each(
       () => status()?.connections ?? [],
       (c) => `${c.device}/${c.name}`,
-      (c) => muted(() => `${c().kind === "wifi" ? "Wi-Fi" : "Wired"}: ${c().name} on ${c().device}${c().ip4 ? `, ${c().ip4}` : ""}`),
-      { gap: 4 },
+      (c) => vstack({ gap: 2 }, label({ text: () => connectionLine(c(), networks()) }), muted(() => addressLine(c()))),
+      { gap: 8 },
     ),
     hstack(
       { gap: 12, align: "center", hidden: () => !status()?.wifi_present },
@@ -223,6 +235,10 @@ function network(): UiNode {
         }),
       ),
     ),
+    screenSharing(() => {
+      const ip = status()?.connections.find((c) => c.ip4)?.ip4;
+      return ip ? hostAddress(ip) : null;
+    }),
   );
 }
 
@@ -356,16 +372,16 @@ function displaySection(shown: () => boolean): UiNode {
       hidden: () => !buffered(),
     }),
     label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
-    screenSharing(),
   );
 }
 
 /**
- * Screen sharing: on or off, and who is watching. The compositor keeps it (it's
- * off whenever the device starts) and asks the user, in its own prompt, before
- * anyone who connects sees anything.
+ * Screen sharing: on or off, who is watching, and while it's on, the command to
+ * watch from another computer, to this computer's `address` (none while it has
+ * no network). The compositor keeps it (it's off whenever the device starts) and
+ * asks the user, in its own prompt, before anyone who connects sees anything.
  */
-function screenSharing(): UiNode {
+function screenSharing(address: () => string | null): UiNode {
   const [status, setStatus] = signal<ShareStatus | null>(null);
   const [message, setMessage] = signal("");
   stream<ShareStatus>("compositor", "share_watch", null, setStatus, (e) => e && setMessage(errorText(e)));
@@ -389,8 +405,14 @@ function screenSharing(): UiNode {
     if (v) return `Asking whether ${v.address} may watch…`;
     return `On. Viewers connect to port ${s.port}; you're asked about each one before it sees anything.`;
   };
+  const command = () => {
+    const s = status();
+    const a = address();
+    return s && a ? ffplayCommand(a, s.port) : "";
+  };
   return vstack(
-    { gap: 10 },
+    { gap: 10, padding: [12, 0, 0, 0] },
+    label({ text: "Screen sharing", weight: "bold", size: 14, hidden: () => status()?.state === "unavailable" }),
     toggle({
       label: "Share screen",
       checked: on,
@@ -399,6 +421,18 @@ function screenSharing(): UiNode {
     }),
     muted(summary),
     muted(() => (on() ? "Stop sharing here or with the Sharing button in the top bar." : "")),
+    vstack(
+      { gap: 6, hidden: () => !on() || command() === "" },
+      muted("To watch from another computer, run this there (ffplay comes with FFmpeg):"),
+      hstack(
+        { gap: 8, align: "center" },
+        label({ text: command, size: 12, grow: 1, debug: "ffplayCommand" }),
+        button({
+          label: "Copy",
+          onClick: () => void setClipboard(command()).then(() => setMessage(""), (e: unknown) => setMessage(errorText(e))),
+        }),
+      ),
+    ),
     label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
   );
 }
@@ -407,7 +441,14 @@ function screenSharing(): UiNode {
 function soundSection(shown: () => boolean): UiNode {
   const [outputs, setOutputs] = signal<OutputDevice[]>([]);
   const [playingTo, setPlayingTo] = signal<string | null>(null);
+  const [volume, setVolume] = signal<number | null>(null);
+  // The slider's value while it's dragged, until audiod reports it.
+  const [dragged, setDragged] = signal<number | null>(null);
   const [message, setMessage] = signal("");
+  // A drag changes faster than audiod answers: one request at a time, ending on the last value.
+  const sendVolume = latestOnly((v: number) =>
+    request(AUDIO_SERVICE, "volume", { volume: v }).catch((e: unknown) => setMessage(errorText(e))),
+  );
   const load = () =>
     request<OutputsResult>(AUDIO_SERVICE, "outputs", null).then(
       (r) => setOutputs(r.outputs),
@@ -415,7 +456,18 @@ function soundSection(shown: () => boolean): UiNode {
     );
   whenShown(shown, load);
   // What audiod plays to now, as it changes (after a choice, or a device going away).
-  const stop = stream<AudioStatus>(AUDIO_SERVICE, "watch", {}, (s) => setPlayingTo(s.output ?? null), () => {});
+  const stop = stream<AudioStatus>(
+    AUDIO_SERVICE,
+    "watch",
+    {},
+    (s) => {
+      setPlayingTo(s.output ?? null);
+      setVolume(s.volume);
+      const d = dragged();
+      if (d !== null && Math.abs(d - s.volume) < 0.001) setDragged(null);
+    },
+    () => {},
+  );
   onCleanup(stop);
   const settings = db.live({ type: "Setting", where: { key: { $in: [AUDIO_OUTPUT_KEY, AUDIO_LEVELING_KEY] } } });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
@@ -450,6 +502,23 @@ function soundSection(shown: () => boolean): UiNode {
     muted(() => (playingTo() ? `Playing to ${playingTo()}.` : "No sound output: music plays silently.")),
     muted("Automatic plays to the system's default. A USB device plugged in later shows after Look again."),
     hstack(
+      { gap: 10, align: "center", padding: [8, 0, 0, 0], hidden: () => volume() === null },
+      label({ text: "Volume", w: 90 }),
+      slider({
+        min: 0,
+        max: 1,
+        step: 0.01,
+        w: 220,
+        value: () => dragged() ?? volume() ?? 0,
+        onChange: (v) => {
+          setDragged(v);
+          sendVolume(v);
+        },
+      }),
+      muted(() => `${Math.round((dragged() ?? volume() ?? 0) * 100)}%`),
+    ),
+    muted("How loud everything idealos plays is, as the volume keys and Music set it."),
+    hstack(
       { gap: 10, align: "center", padding: [8, 0, 0, 0] },
       label({ text: "Levelling", w: 90 }),
       select({
@@ -462,6 +531,38 @@ function soundSection(shown: () => boolean): UiNode {
       }),
     ),
     muted("Plays songs at an even loudness, from the ReplayGain their files are tagged with. Each album alike keeps an album's quiet and loud songs as the album has them. Songs without it play as they are."),
+    label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
+  );
+}
+
+/** The setting the compositor follows to turn the scroll wheel around. */
+const REVERSE_SCROLL_KEY = "input.reverse_scroll";
+
+/** The mouse and keyboard: for now, which way the scroll wheel scrolls. */
+function inputSection(shown: () => boolean): UiNode {
+  const [message, setMessage] = signal("");
+  const settings = db.live({ type: "Setting", where: { key: REVERSE_SCROLL_KEY } });
+  const setting = () => settings()[0];
+  const save = async (value: boolean) => {
+    try {
+      const doc = setting();
+      if (doc) await db.update(doc.id, { value });
+      else await db.put("Setting", { key: REVERSE_SCROLL_KEY, value });
+      setMessage("");
+    } catch (e) {
+      setMessage(errorText(e));
+    }
+  };
+  return vstack(
+    { gap: 10, hidden: () => !shown() },
+    heading("Input"),
+    label({ text: "Mouse", weight: "bold", size: 14 }),
+    toggle({
+      label: "Reverse scrolling direction",
+      checked: () => setting()?.data.value === true,
+      onChange: (on) => void save(on),
+    }),
+    muted("Rolling the wheel down moves what's shown down, as dragging it would, rather than moving down the page."),
     label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
   );
 }
@@ -483,8 +584,8 @@ function storageSection(shown: () => boolean): UiNode {
   return vstack(
     { gap: 10, hidden: () => !shown() },
     heading("Storage"),
-    label({ text: () => (s() ? `Database: ${bytes(s()!.db_bytes)}, ${s()!.docs} documents of ${s()!.types} types` : "…") }),
-    muted(() => (s() ? `${s()!.blobs} blobs (${bytes(s()!.blob_bytes)}), ${s()!.change_sets} changes in history` : "")),
+    label({ text: () => (s() ? `Database: ${bytes(s()!.db_bytes)}, ${count(s()!.docs)} documents of ${count(s()!.types)} types` : "…") }),
+    muted(() => (s() ? `${count(s()!.blobs)} blobs (${bytes(s()!.blob_bytes)}), ${count(s()!.change_sets)} changes in history` : "")),
     muted(() => (s() ? `Snapshots: ${bytes(s()!.snapshot_bytes)}` : "")),
     button({
       label: "Take a snapshot now",
@@ -626,7 +727,11 @@ function backupSection(shown: () => boolean): UiNode {
 
 function aboutSection(shown: () => boolean): UiNode {
   const [info, setInfo] = signal<InfoResult | null>(null);
-  const load = () => request<InfoResult>("session", "info", null).then(setInfo, () => {});
+  const [screen, setScreen] = signal<ScreenInfo | null>(null);
+  const load = () => {
+    void request<InfoResult>("session", "info", null).then(setInfo, () => {});
+    void request<ScreenInfo>("compositor", "screen", null).then(setScreen, () => {});
+  };
   const i = () => info();
   whenShown(shown, load);
   return vstack(
@@ -635,6 +740,11 @@ function aboutSection(shown: () => boolean): UiNode {
     label({ text: () => (i() ? `idealos ${i()!.version}` : "…"), size: 15 }),
     muted(() => (i() ? `${i()!.hostname} · ${i()!.kernel} · ${i()!.machine}` : "")),
     muted(() => (i() ? `Up ${Math.floor(i()!.uptime_secs / 3600)} h ${Math.floor((i()!.uptime_secs % 3600) / 60)} min` : "")),
+    label({ text: "Hardware", weight: "bold", size: 14 }),
+    muted(() => i()?.model ?? "Model unknown"),
+    muted(() => (i()?.memory ? spaceLine("Memory", i()!.memory!) : "")),
+    muted(() => (i()?.disk ? spaceLine("Storage", i()!.disk!) : "")),
+    muted(() => (screen() ? `Display: ${screen()!.width} × ${screen()!.height} (logical pixels)` : "")),
     muted(() => (i() ? `Services: ${i()!.services.join(", ")}` : "")),
   );
 }
@@ -659,6 +769,7 @@ await openWindow({ title: "Settings", width: 760, height: 520 }, () => {
     permissionsSection(pane("Permissions")),
     displaySection(pane("Display")),
     soundSection(pane("Sound")),
+    inputSection(pane("Input")),
     storageSection(pane("Storage")),
     backupSection(pane("Backup")),
     aboutSection(pane("About")),

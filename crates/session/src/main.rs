@@ -346,7 +346,101 @@ fn info(services: Vec<String>) -> InfoResult {
         machine,
         uptime_secs: t.tv_sec as u64,
         services,
+        model: model(),
+        memory: memory(),
+        disk: disk(),
     }
+}
+
+/// The hardware's model: the device tree's on Linux (a Raspberry Pi's), the
+/// `hw.model` sysctl on a Mac.
+fn model() -> Option<String> {
+    let text = if cfg!(target_os = "linux") {
+        std::fs::read_to_string("/proc/device-tree/model").ok()?
+    } else {
+        sysctl_string("hw.model")?
+    };
+    let text = text.trim_end_matches('\0').trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+/// All the memory there is and how much is free for more: from /proc/meminfo
+/// (`MemTotal` and `MemAvailable`) on Linux. Only the total on a Mac (the
+/// `hw.memsize` sysctl), where what's free takes more than a sysctl to tell.
+fn memory() -> Option<protocol::session::Space> {
+    if cfg!(target_os = "linux") {
+        meminfo(&std::fs::read_to_string("/proc/meminfo").ok()?)
+    } else {
+        let total = sysctl_u64("hw.memsize")?;
+        Some(protocol::session::Space { total, free: 0 })
+    }
+}
+
+/// `MemTotal` and `MemAvailable` from /proc/meminfo's text, in bytes.
+fn meminfo(text: &str) -> Option<protocol::session::Space> {
+    let field = |name: &str| {
+        text.lines()
+            .find_map(|l| l.strip_prefix(name)?.strip_prefix(':'))
+            .and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok())
+            .map(|kb| kb * 1024)
+    };
+    Some(protocol::session::Space { total: field("MemTotal")?, free: field("MemAvailable").unwrap_or(0) })
+}
+
+/// The size of the disk documents are kept on, and what's free on it: /data on
+/// a device, else the home directory's.
+fn disk() -> Option<protocol::session::Space> {
+    let path = if std::path::Path::new("/data").is_dir() {
+        "/data".to_owned()
+    } else {
+        std::env::var("HOME").ok()?
+    };
+    let c = std::ffi::CString::new(path).ok()?;
+    // SAFETY: statvfs fills in a zeroed struct for a NUL-terminated path.
+    let st = unsafe {
+        let mut st: libc::statvfs = std::mem::zeroed();
+        if libc::statvfs(c.as_ptr(), &mut st) != 0 {
+            return None;
+        }
+        st
+    };
+    let block = st.f_frsize;
+    // The block counts are u32 on macOS and u64 on Linux: From takes either, and
+    // is a no-op on Linux.
+    #[allow(clippy::useless_conversion)]
+    let (blocks, free) = (u64::from(st.f_blocks), u64::from(st.f_bavail));
+    Some(protocol::session::Space { total: blocks * block, free: free * block })
+}
+
+#[cfg(target_os = "macos")]
+fn sysctl_raw(name: &str) -> Option<Vec<u8>> {
+    let c = std::ffi::CString::new(name).ok()?;
+    let mut len: libc::size_t = 0;
+    // SAFETY: the first call only asks for the length; the second fills a buffer that long.
+    unsafe {
+        if libc::sysctlbyname(c.as_ptr(), std::ptr::null_mut(), &mut len, std::ptr::null_mut(), 0) != 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; len];
+        if libc::sysctlbyname(c.as_ptr(), buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) != 0 {
+            return None;
+        }
+        buf.truncate(len);
+        Some(buf)
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn sysctl_raw(_name: &str) -> Option<Vec<u8>> {
+    None
+}
+
+fn sysctl_string(name: &str) -> Option<String> {
+    Some(String::from_utf8_lossy(&sysctl_raw(name)?).into_owned())
+}
+
+fn sysctl_u64(name: &str) -> Option<u64> {
+    Some(u64::from_ne_bytes(sysctl_raw(name)?.get(..8)?.try_into().ok()?))
 }
 
 /// Reverse-DNS app ids, as the broker checks them.
@@ -1005,6 +1099,30 @@ mod tests {
         assert!(
             !info.kernel.is_empty() && !info.machine.is_empty() && info.version == env!("CARGO_PKG_VERSION")
         );
+    }
+
+    #[test]
+    fn memory_is_read_from_meminfo_in_bytes() {
+        let text = "MemTotal:        3884108 kB\nMemFree:          912000 kB\nMemAvailable:    2500000 kB\n";
+        let m = meminfo(text).unwrap();
+        assert_eq!((m.total, m.free), (3_884_108 * 1024, 2_500_000 * 1024));
+        assert_eq!(meminfo("nothing here"), None);
+    }
+
+    #[test]
+    fn info_says_what_hardware_this_is() {
+        let info = info(Vec::new());
+        // A Mac and a Pi say what they are; a Linux PC or VM (CI) has no device tree.
+        let says = cfg!(target_os = "macos") || std::path::Path::new("/proc/device-tree/model").exists();
+        if says {
+            assert!(
+                info.model.as_deref().is_some_and(|m| !m.is_empty() && !m.contains('\0')),
+                "{:?}",
+                info.model
+            );
+        }
+        assert!(info.memory.is_some_and(|m| m.total > 0));
+        assert!(info.disk.is_some_and(|d| d.total > 0 && d.free <= d.total));
     }
 
     #[test]

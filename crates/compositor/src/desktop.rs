@@ -101,6 +101,10 @@ pub enum Call {
     WindowShadows {
         on: bool,
     },
+    /// The `input.reverse_scroll` setting changed.
+    ReverseScroll {
+        on: bool,
+    },
     /// The `StyleSheet` documents now: each target (`system`, `app:<id>`) and its
     /// edits, newest per target.
     StyleSheets {
@@ -527,6 +531,8 @@ pub struct Desktop {
     sharing: Sharing,
     /// Whether the display sleeps (see [`crate::sleep`]); the backends follow it.
     sleep: Sleep,
+    /// The scroll wheel turned around (`input.reverse_scroll`).
+    reverse_scroll: bool,
     shown_prompt: Option<prompt::Shown>,
     allow_focused: bool,
     /// Terminal nodes' screens and sessions.
@@ -631,6 +637,7 @@ impl Desktop {
             prompts: Default::default(),
             sharing: Sharing::new(crate::sharing::DEFAULT_PORT),
             sleep: Sleep::default(),
+            reverse_scroll: false,
             shown_prompt: None,
             allow_focused: false,
             terms: HashMap::new(),
@@ -1053,6 +1060,7 @@ impl Desktop {
         let effect = match input {
             Input::Key { key, mods } => self.key(key, mods),
             Input::Scroll { dx, dy } => {
+                let (dx, dy) = if self.reverse_scroll { (-dx, -dy) } else { (dx, dy) };
                 if !self.surface_wheel(dx, dy) {
                     self.wheel(dx, dy);
                 }
@@ -3673,6 +3681,10 @@ impl Desktop {
                 log::info!("desktop: window shadows {}", if on { "on" } else { "off" });
                 self.scene.set_shadows(on);
             }
+            Call::ReverseScroll { on } => {
+                log::info!("desktop: the scroll wheel {}", if on { "reversed" } else { "as it comes" });
+                self.reverse_scroll = on;
+            }
             Call::Screen { node, frame } => self.screen_frame(node, frame),
             Call::ScreenEnd { node } => {
                 if self.terms.remove(&node).is_some() && self.scene.node(node).is_some() {
@@ -6253,6 +6265,23 @@ mod tests {
         d.input(Input::MotionTo { x: at.0, y: at.1 });
         let out = d.input(Input::Scroll { dx: 0.0, dy: 210.0 }).1;
         assert_eq!(events(&out), [(2, "range".into(), json!([10, 15]))]);
+    }
+
+    #[test]
+    fn the_reverse_scroll_setting_turns_the_wheel_around() {
+        let mut d = desk();
+        let (_, list) = song_table(&mut d);
+        let r = list_rect(&mut d, list);
+        d.input(Input::MotionTo { x: r.x + 20.0, y: r.y + 60.0 });
+        let scrolled = |d: &Desktop| prop(d, list, "_scroll").as_f64().unwrap_or(0.0);
+        d.input(Input::Scroll { dx: 0.0, dy: 100.0 });
+        assert_eq!(scrolled(&d), 100.0);
+        d.call(Call::ReverseScroll { on: true });
+        d.input(Input::Scroll { dx: 0.0, dy: 60.0 });
+        assert_eq!(scrolled(&d), 40.0, "the same way down now scrolls up");
+        d.call(Call::ReverseScroll { on: false });
+        d.input(Input::Scroll { dx: 0.0, dy: 60.0 });
+        assert_eq!(scrolled(&d), 100.0);
     }
 
     #[test]

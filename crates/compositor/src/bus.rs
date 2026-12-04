@@ -315,17 +315,21 @@ pub const BUFFERED_DIRECT_RESIZE_KEY: &str = "display.buffered_direct_resize";
 /// The setting that draws a soft shadow under app windows: `true` or `false`. On
 /// without it.
 pub const WINDOW_SHADOWS_KEY: &str = "display.window_shadows";
+/// The setting that turns the scroll wheel around (scrolling down moves the
+/// content down, as on a touchpad): `true` or `false`. Off without it.
+pub const REVERSE_SCROLL_KEY: &str = "input.reverse_scroll";
 
 /// A setting that's on or off, and the call each change to it makes.
 type Switch = (&'static str, fn(bool) -> Call);
 
 /// The settings that are on or off.
-const SWITCHES: [Switch; 5] = [
+const SWITCHES: [Switch; 6] = [
     (MOTION_KEY, |on| Call::ReduceMotion { on }),
     (BUFFERED_KEY, |on| Call::BufferedWindows { on }),
     (BUFFERED_OPAQUE_KEY, |on| Call::BufferedOpaque { on }),
     (BUFFERED_DIRECT_RESIZE_KEY, |on| Call::BufferedDirectResize { on }),
     (WINDOW_SHADOWS_KEY, |on| Call::WindowShadows { on }),
+    (REVERSE_SCROLL_KEY, |on| Call::ReverseScroll { on }),
 ];
 
 /// Follow the appearance and display settings (the theme, reduce motion, buffered

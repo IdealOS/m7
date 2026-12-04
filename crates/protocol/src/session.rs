@@ -84,6 +84,25 @@ pub struct InfoResult {
     pub uptime_secs: u64,
     /// Services session is running, by name.
     pub services: Vec<String>,
+    /// The hardware, such as `Raspberry Pi 4 Model B Rev 1.4` (from the device
+    /// tree) or `Mac15,3`, if it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// Memory: all there is and how much is free for more, in bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<Space>,
+    /// The disk documents and files are kept on (`/data` on a device): its size
+    /// and how much is free, in bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk: Option<Space>,
+}
+
+/// How much of something there is, and how much of it is free, in bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Space {
+    pub total: u64,
+    pub free: u64,
 }
 
 /// Params of `launch` and `stop`.

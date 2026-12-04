@@ -1,0 +1,50 @@
+// Words and numbers the Settings sections show, apart from the widgets so they
+// can be tested: counts with their thousands grouped, a connection in a line,
+// this computer's address, and the command another computer watches a shared
+// screen with.
+
+import type { Connection as NetConnection, WifiNetwork } from "@idealos/sdk";
+
+/**
+ * `12,345,678`: a count with its thousands grouped. The app runtime (QuickJS)
+ * has no `Intl` and no locale data to follow, so this groups with commas, as
+ * English does.
+ */
+export function count(n: number): string {
+  if (!Number.isFinite(n)) return String(n);
+  const sign = n < 0 ? "-" : "";
+  const [whole, fraction] = String(Math.abs(n)).split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${sign}${grouped}${fraction === undefined ? "" : `.${fraction}`}`;
+}
+
+/** An IPv4 address without its prefix length: `192.168.86.51/24` is `192.168.86.51`. */
+export function hostAddress(ip4: string): string {
+  return ip4.split("/")[0];
+}
+
+/**
+ * A connection in a line: `Wi-Fi “Home” on wlan0 · signal 72%`, the signal from
+ * the Wi-Fi network list (the network the device is on), when it's there.
+ */
+export function connectionLine(c: NetConnection, networks: readonly WifiNetwork[]): string {
+  const wifi = c.kind === "wifi";
+  const kind = wifi ? "Wi-Fi" : c.kind === "ethernet" ? "Wired" : c.kind;
+  const on = networks.find((n) => n.active && n.ssid === c.name) ?? (wifi ? networks.find((n) => n.active) : undefined);
+  const signal = wifi && on ? ` · signal ${on.strength}%` : "";
+  return `${kind} “${c.name}” on ${c.device}${signal}`;
+}
+
+/** What a connection's address is, said so it isn't taken for the router's. */
+export function addressLine(c: NetConnection): string {
+  return c.ip4 ? `This computer's address: ${hostAddress(c.ip4)}` : "No address yet";
+}
+
+/**
+ * The command to watch this screen from another computer, with ffplay (part of
+ * FFmpeg): the stream is raw H.264 over TCP. The flags keep its delay low; see
+ * docs/spikes.md (spike F) for why each is there.
+ */
+export function ffplayCommand(address: string, port: number): string {
+  return `ffplay -probesize 32 -analyzeduration 0 -flags low_delay -framedrop -f h264 tcp://${address}:${port}`;
+}
