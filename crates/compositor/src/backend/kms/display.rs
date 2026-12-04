@@ -27,7 +27,9 @@ use drm::{ClientCapability, Device as _};
 /// little-endian, so a `Bgra8UnormSrgb` texture's rows copy straight over.
 pub const RENDER_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8UnormSrgb;
 
-struct Card(File);
+/// The open DRM device. Public so a probe can drive planes the display doesn't
+/// (decode-probe's video overlay) through the `drm` crate's traits.
+pub struct Card(File);
 
 impl AsFd for Card {
     fn as_fd(&self) -> BorrowedFd<'_> {
@@ -419,6 +421,11 @@ impl Display {
         self.card
             .set_property(plane, prop.handle(), choice.value())
             .map_err(|e| format!("set SCALING_FILTER to {name}: {e}"))
+    }
+
+    /// The DRM device and the CRTC this display drives, for planes of a probe's own.
+    pub fn card(&self) -> (&Card, crtc::Handle) {
+        (&self.card, self.output.crtc)
     }
 
     pub fn refresh_hz(&self) -> u32 {
