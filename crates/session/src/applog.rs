@@ -9,6 +9,12 @@
 //! a tab (see `app_host::logline`), so a stack trace stays one record. Any other
 //! line is a record of its own, of level `print`.
 //!
+//! A record's further lines can come in a later read than its first: a shell's
+//! printf flushes at each newline, a write past `PIPE_BUF` may land in pieces,
+//! and a read takes at most 8 KiB. So the reader holds back the newest record
+//! until its next line, the end of the pipe, or [`HOLD`] with nothing more to
+//! read, and only then keeps it; what's kept is never changed after.
+//!
 //! A `logs` request answers with what's kept; streamed, it sends that first and
 //! then whatever arrives, from the main loop's [`Followers::poll`], until
 //! cancelled. An app may read its own logs, an app with `inspect_logs` any app's,
@@ -16,6 +22,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, Read, Write};
+use std::os::fd::AsRawFd;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use protocol::bus::{BusError, Sender, code};
@@ -26,6 +33,9 @@ use serde_json::Value;
 
 /// Most `logs` streams open at once, across every caller.
 pub const MAX_FOLLOWERS: usize = 16;
+
+/// How long the reader waits for more of the newest record before keeping it.
+pub const HOLD: std::time::Duration = std::time::Duration::from_millis(50);
 
 /// The store, shared by the main loop and the threads reading apps' pipes.
 pub type Shared = Arc<Mutex<Store>>;
@@ -98,8 +108,10 @@ fn cut(mut text: String) -> String {
 pub struct Parser {
     /// The start of a line whose newline hasn't arrived yet.
     partial: Vec<u8>,
-    /// The level of the last record, for a further line that arrives in a later
-    /// read than its record's first.
+    /// The newest record, held back while further lines of it may yet arrive.
+    held: Option<(LogLevel, String)>,
+    /// The level of the last record, for a further line that arrives after its
+    /// record was let go (see [`Parser::flush`]).
     last: Option<LogLevel>,
 }
 
@@ -112,8 +124,8 @@ pub struct Parsed {
 }
 
 impl Parser {
-    /// Take the next bytes read. A record ends with its read: app-host writes each
-    /// whole, so its further lines come in the same read.
+    /// Take the next bytes read. Every line comes back at once, but the newest
+    /// record waits for its next line, [`Parser::flush`] or [`Parser::finish`].
     pub fn feed(&mut self, bytes: &[u8]) -> Parsed {
         self.partial.extend_from_slice(bytes);
         let Some(end) = self.partial.iter().rposition(|&b| b == b'\n') else {
@@ -123,10 +135,23 @@ impl Parser {
         self.lines(&whole[..end])
     }
 
-    /// The pipe closed: whatever's left is a last line.
+    /// Whether a record is held back, waiting to see if more of it comes.
+    pub fn holding(&self) -> bool {
+        self.held.is_some()
+    }
+
+    /// Nothing more came in time: let the held record go. A further line of it
+    /// that arrives later becomes a record of its own, at its level.
+    pub fn flush(&mut self) -> Parsed {
+        Parsed { records: self.held.take().into_iter().collect(), lines: Vec::new() }
+    }
+
+    /// The pipe closed: whatever's left is a last line, and nothing is held.
     pub fn finish(&mut self) -> Parsed {
         let rest = std::mem::take(&mut self.partial);
-        if rest.is_empty() { Parsed::default() } else { self.lines(&rest) }
+        let mut read = if rest.is_empty() { Parsed::default() } else { self.lines(&rest) };
+        read.records.extend(self.held.take());
+        read
     }
 
     fn lines(&mut self, bytes: &[u8]) -> Parsed {
@@ -134,17 +159,17 @@ impl Parser {
         for line in bytes.split(|&b| b == b'\n') {
             let line = String::from_utf8_lossy(line.strip_suffix(b"\r").unwrap_or(line)).into_owned();
             if let Some(rest) = line.strip_prefix('\t') {
-                match read.records.last_mut() {
+                match &mut self.held {
                     Some((_, text)) => {
                         text.push('\n');
                         text.push_str(rest);
                     }
-                    None => read.records.push((self.last.unwrap_or(LogLevel::Print), rest.to_owned())),
+                    None => self.held = Some((self.last.unwrap_or(LogLevel::Print), rest.to_owned())),
                 }
             } else {
                 let (level, text) = level_of(&line);
                 self.last = Some(level);
-                read.records.push((level, text.to_owned()));
+                read.records.extend(self.held.replace((level, text.to_owned())));
             }
             read.lines.push(line);
         }
@@ -178,6 +203,9 @@ fn read(app: &str, mut pipe: io::PipeReader, store: &Shared) {
     let mut parser = Parser::default();
     let mut buf = [0u8; 8192];
     loop {
+        if parser.holding() && !readable(&pipe, HOLD) {
+            keep(app, store, parser.flush());
+        }
         let n = match pipe.read(&mut buf) {
             Ok(0) => break,
             Ok(n) => n,
@@ -187,6 +215,15 @@ fn read(app: &str, mut pipe: io::PipeReader, store: &Shared) {
         keep(app, store, parser.feed(&buf[..n]));
     }
     keep(app, store, parser.finish());
+}
+
+/// Whether `pipe` has something to read (or has closed) within `wait`. An error
+/// says yes, so the read that follows reports it.
+fn readable(pipe: &io::PipeReader, wait: std::time::Duration) -> bool {
+    let mut fd = libc::pollfd { fd: pipe.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+    let ms = wait.as_millis().try_into().unwrap_or(libc::c_int::MAX);
+    // SAFETY: poll(2) on one pollfd we own, for the length of the call.
+    unsafe { libc::poll(&mut fd, 1, ms) != 0 }
 }
 
 fn keep(app: &str, store: &Shared, read: Parsed) {
@@ -330,10 +367,18 @@ mod tests {
         read.records.iter().map(|(l, t)| (*l, t.as_str())).collect()
     }
 
+    /// Feed `bytes` and let the held record go, as the reader does once nothing
+    /// more comes.
+    fn feed_all(p: &mut Parser, bytes: &[u8]) -> Parsed {
+        let mut read = p.feed(bytes);
+        read.records.extend(p.flush().records);
+        read
+    }
+
     #[test]
     fn reads_app_host_records_and_other_lines() {
         let mut p = Parser::default();
-        let read = p.feed(b"INFO app-host: running x\nWARN low\nthread 'main' panicked\n");
+        let read = feed_all(&mut p, b"INFO app-host: running x\nWARN low\nthread 'main' panicked\n");
         assert_eq!(
             records(&read),
             [
@@ -348,7 +393,10 @@ mod tests {
     #[test]
     fn a_stack_trace_stays_one_record() {
         let mut p = Parser::default();
-        let read = p.feed(b"ERROR TypeError: no\n\t    at f (app.js:3)\n\t    at g (app.js:9)\nINFO next\n");
+        let read = feed_all(
+            &mut p,
+            b"ERROR TypeError: no\n\t    at f (app.js:3)\n\t    at g (app.js:9)\nINFO next\n",
+        );
         assert_eq!(
             records(&read),
             [
@@ -362,22 +410,68 @@ mod tests {
     fn a_line_split_across_reads_waits_for_its_newline() {
         let mut p = Parser::default();
         assert_eq!(p.feed(b"INFO hel"), Parsed::default());
-        assert_eq!(records(&p.feed(b"lo\nINFO wo")), [(LogLevel::Info, "hello")]);
-        assert_eq!(records(&p.finish()), [(LogLevel::Info, "wo")], "the last line, without its newline");
+        let read = p.feed(b"lo\nINFO wo");
+        assert_eq!(read.lines, ["INFO hello"], "lines go to the system log at once");
+        assert!(read.records.is_empty() && p.holding(), "the record waits for more of it");
+        assert_eq!(
+            records(&p.finish()),
+            [(LogLevel::Info, "hello"), (LogLevel::Info, "wo")],
+            "the held record, then the last line without its newline"
+        );
+        assert!(!p.holding());
         assert_eq!(p.finish(), Parsed::default());
     }
 
     #[test]
-    fn a_further_line_in_a_later_read_keeps_its_records_level() {
+    fn a_further_line_in_a_later_read_joins_its_record() {
         let mut p = Parser::default();
-        p.feed(b"ERROR boom\n");
-        assert_eq!(records(&p.feed(b"\tat f\n")), [(LogLevel::Error, "at f")]);
+        let first = p.feed(b"ERROR TypeError: boom\n");
+        assert!(first.records.is_empty() && p.holding());
+        let second = p.feed(b"\t    at f (app.js:3)\n");
+        assert_eq!(second.lines, ["\t    at f (app.js:3)"]);
+        assert!(second.records.is_empty(), "still held: more of it may come");
+        assert_eq!(
+            records(&p.feed(b"INFO next\n")),
+            [(LogLevel::Error, "TypeError: boom\n    at f (app.js:3)")]
+        );
+        assert_eq!(records(&p.flush()), [(LogLevel::Info, "next")]);
+        assert_eq!(p.flush(), Parsed::default());
+    }
+
+    #[test]
+    fn a_further_line_after_its_record_was_let_go_keeps_its_level() {
+        let mut p = Parser::default();
+        assert_eq!(records(&feed_all(&mut p, b"ERROR boom\n")), [(LogLevel::Error, "boom")]);
+        assert_eq!(records(&feed_all(&mut p, b"\tat f\n")), [(LogLevel::Error, "at f")]);
+    }
+
+    #[test]
+    fn the_reader_joins_a_further_line_written_apart_and_keeps_an_idle_record() {
+        use std::time::Duration;
+        let (pipe, mut w) = io::pipe().unwrap();
+        let store = Shared::default();
+        let reader = {
+            let store = store.clone();
+            std::thread::spawn(move || read("a.b", pipe, &store))
+        };
+        let texts = || lock(&store).since("a.b", 0).into_iter().map(|r| r.text).collect::<Vec<_>>();
+        // Two writes, as a shell's printf makes, well inside HOLD of each other.
+        w.write_all(b"ERROR TypeError: boom\n").unwrap();
+        std::thread::sleep(Duration::from_millis(5));
+        w.write_all(b"\t    at f (app.js:3)\n").unwrap();
+        // Then quiet: the record is kept without waiting for another line.
+        std::thread::sleep(HOLD * 4);
+        assert_eq!(texts(), ["TypeError: boom\n    at f (app.js:3)"]);
+        w.write_all(b"INFO last").unwrap();
+        drop(w);
+        reader.join().unwrap();
+        assert_eq!(texts(), ["TypeError: boom\n    at f (app.js:3)", "last"]);
     }
 
     #[test]
     fn bad_utf8_and_carriage_returns_are_tidied() {
         let mut p = Parser::default();
-        assert_eq!(records(&p.feed(b"INFO a\xffb\r\n")), [(LogLevel::Info, "a\u{fffd}b")]);
+        assert_eq!(records(&feed_all(&mut p, b"INFO a\xffb\r\n")), [(LogLevel::Info, "a\u{fffd}b")]);
     }
 
     #[test]
