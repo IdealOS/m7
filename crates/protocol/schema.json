@@ -781,6 +781,20 @@
       ],
       "type": "object"
     },
+    "Colour": {
+      "description": "How a video frame's YCbCr values map to RGB: the matrix and the range of values.",
+      "properties": {
+        "full_range": {
+          "description": "Full range (0–255) rather than limited (16–235 for luma, 16–240 for chroma).",
+          "type": "boolean"
+        },
+        "matrix": {
+          "$ref": "#/$defs/Matrix",
+          "default": "bt709"
+        }
+      },
+      "type": "object"
+    },
     "Commit": {
       "description": "Params of a `compositor.commit` request.",
       "properties": {
@@ -1115,10 +1129,20 @@
       "type": "object"
     },
     "DmabufLayout": {
-      "description": "How a surface's dma-bufs are laid out, as DRM describes buffers: one plane each.",
+      "description": "How a surface's dma-bufs are laid out, as DRM describes buffers. `Default` is\nonly for filling in the optional fields: a fourcc of 0 is no format.",
       "properties": {
+        "chroma_offset": {
+          "description": "NV12 only: where the chroma plane starts in each buffer, in bytes. A decoder\npads frames to whole macroblocks, so this is `stride` times the padded height\n(1088 rows for 1080p), not the shown one.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "colour": {
+          "$ref": "#/$defs/Colour",
+          "description": "NV12 only: how its YCbCr values map to RGB."
+        },
         "fourcc": {
-          "description": "A DRM fourcc code: `DRM_FORMAT_ABGR8888` (bytes R, G, B, A) is the one\ncompositors take.",
+          "description": "A DRM fourcc code: `DRM_FORMAT_ABGR8888` (bytes R, G, B, A, one plane) or\n`DRM_FORMAT_NV12` (video: luma, then interleaved chroma at `chroma_offset`).",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -2913,6 +2937,14 @@
         "state"
       ],
       "type": "object"
+    },
+    "Matrix": {
+      "description": "The YCbCr matrix: BT.709 for HD video, BT.601 for SD.",
+      "enum": [
+        "bt709",
+        "bt601"
+      ],
+      "type": "string"
     },
     "Memory": {
       "description": "Memory, in bytes.",
@@ -5454,7 +5486,7 @@
       "description": "A part of `attach`'s streamed answer.",
       "oneOf": [
         {
-          "description": "New buffers, replacing any before: `count` descriptors come with this part,\neach `stride * height` bytes of 8-bit RGBA. Shared memory with rows top\nfirst, or with `dmabuf`, dma-bufs laid out as it says, rows bottom first.",
+          "description": "New buffers, replacing any before: `count` descriptors come with this part,\neach `stride * height` bytes of 8-bit RGBA. Shared memory with rows top\nfirst, or with `dmabuf`, dma-bufs laid out as it says: RGBA rows bottom\nfirst, or NV12 (`stride` bytes a luma row) top first.",
           "properties": {
             "count": {
               "format": "uint32",

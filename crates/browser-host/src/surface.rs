@@ -211,7 +211,7 @@ mod tests {
     #[test]
     fn frames_drawn_into_dma_bufs_are_held_until_handed_back() {
         let mut s = Surface::new(4, true);
-        let layout = DmabufLayout { fourcc: protocol::surface::DRM_FORMAT_ABGR8888, modifier: 0, offset: 0 };
+        let layout = DmabufLayout { fourcc: protocol::surface::DRM_FORMAT_ABGR8888, modifier: 0, offset: 0, ..DmabufLayout::default() };
         let fds: Vec<OwnedFd> = (0..GPU_BUFFERS).map(|_| crate::shm::buffer(64).unwrap().into()).collect();
         let (part, sent) = s.resize_gpu(4, 2, 1.0, GpuBuffers { fds, stride: 32, layout });
         assert_eq!(

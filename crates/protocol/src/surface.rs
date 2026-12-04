@@ -25,8 +25,14 @@
 //! shows that buffer, with no copy either side. The frame is finished drawing
 //! before its part is sent, and the compositor holds a dma-buf for as long as it
 //! may still read it: it hands one back (`release`) once a newer frame has been
-//! drawn on screen, so a service wants three. Rows of a dma-buf's frame go bottom
-//! up, as OpenGL draws them.
+//! drawn on screen, so a service wants three. Rows of an RGBA dma-buf's frame go
+//! bottom up, as OpenGL draws them.
+//!
+//! **Video.** A decoder's frames come as [`DRM_FORMAT_NV12`] dma-bufs: a full-size
+//! luma plane, then a half-size plane of interleaved Cb and Cr at `chroma_offset`,
+//! both with rows of `stride` bytes, top row first. The compositor converts them
+//! with the colour matrix and range the layout names (BT.709, limited range, unless
+//! it says otherwise).
 //!
 //! The service checks that the session is the app's: an app may only show its own,
 //! and only a system service may act for an app (`"as"`: the app's id, or
@@ -94,7 +100,8 @@ pub struct ReleaseParams {
 pub enum SurfacePart {
     /// New buffers, replacing any before: `count` descriptors come with this part,
     /// each `stride * height` bytes of 8-bit RGBA. Shared memory with rows top
-    /// first, or with `dmabuf`, dma-bufs laid out as it says, rows bottom first.
+    /// first, or with `dmabuf`, dma-bufs laid out as it says: RGBA rows bottom
+    /// first, or NV12 (`stride` bytes a luma row) top first.
     Buffers {
         width: u32,
         height: u32,
@@ -107,12 +114,13 @@ pub enum SurfacePart {
     Frame { buffer: u32, seq: u64 },
 }
 
-/// How a surface's dma-bufs are laid out, as DRM describes buffers: one plane each.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// How a surface's dma-bufs are laid out, as DRM describes buffers. `Default` is
+/// only for filling in the optional fields: a fourcc of 0 is no format.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DmabufLayout {
-    /// A DRM fourcc code: [`DRM_FORMAT_ABGR8888`] (bytes R, G, B, A) is the one
-    /// compositors take.
+    /// A DRM fourcc code: [`DRM_FORMAT_ABGR8888`] (bytes R, G, B, A, one plane) or
+    /// [`DRM_FORMAT_NV12`] (video: luma, then interleaved chroma at `chroma_offset`).
     pub fourcc: u32,
     /// A DRM format modifier: [`DRM_FORMAT_MOD_LINEAR`] (rows one after another) is
     /// the one compositors take.
@@ -120,10 +128,51 @@ pub struct DmabufLayout {
     /// Where the pixels start in each buffer, in bytes.
     #[serde(default)]
     pub offset: u32,
+    /// NV12 only: where the chroma plane starts in each buffer, in bytes. A decoder
+    /// pads frames to whole macroblocks, so this is `stride` times the padded height
+    /// (1088 rows for 1080p), not the shown one.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub chroma_offset: u32,
+    /// NV12 only: how its YCbCr values map to RGB.
+    #[serde(default, skip_serializing_if = "Colour::is_default")]
+    pub colour: Colour,
+}
+
+fn is_zero(v: &u32) -> bool {
+    *v == 0
+}
+
+/// How a video frame's YCbCr values map to RGB: the matrix and the range of values.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Colour {
+    #[serde(default)]
+    pub matrix: Matrix,
+    /// Full range (0–255) rather than limited (16–235 for luma, 16–240 for chroma).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub full_range: bool,
+}
+
+impl Colour {
+    fn is_default(&self) -> bool {
+        *self == Colour::default()
+    }
+}
+
+/// The YCbCr matrix: BT.709 for HD video, BT.601 for SD.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum Matrix {
+    #[default]
+    Bt709,
+    Bt601,
 }
 
 /// `AB24`: 8-bit RGBA, bytes in that order (OpenGL's `GL_RGBA8`).
 pub const DRM_FORMAT_ABGR8888: u32 = u32::from_le_bytes(*b"AB24");
+/// `NV12`: 8-bit luma, then 8-bit Cb and Cr interleaved at half size each way.
+pub const DRM_FORMAT_NV12: u32 = u32::from_le_bytes(*b"NV12");
 /// Pixels in rows, one after another, with no tiling.
 pub const DRM_FORMAT_MOD_LINEAR: u64 = 0;
 
@@ -203,11 +252,24 @@ mod tests {
                 fourcc: DRM_FORMAT_ABGR8888,
                 modifier: DRM_FORMAT_MOD_LINEAR,
                 offset: 0,
+                chroma_offset: 0,
+                colour: Colour::default(),
             }),
         };
         let wire = serde_json::to_value(&gpu).unwrap();
         assert_eq!(wire["dmabuf"], json!({"fourcc": 0x3432_4241, "modifier": 0, "offset": 0}), "AB24");
         assert_eq!(serde_json::from_value::<SurfacePart>(wire).unwrap(), gpu);
+        // Video: NV12 with its chroma plane and colours; BT.709 limited is unsaid.
+        let video: DmabufLayout = serde_json::from_value(json!({
+            "fourcc": DRM_FORMAT_NV12, "modifier": 0, "chroma_offset": 1920 * 1088,
+            "colour": {"matrix": "bt601", "full_range": true}
+        }))
+        .unwrap();
+        assert_eq!(video.chroma_offset, 2_088_960);
+        assert_eq!(video.colour, Colour { matrix: Matrix::Bt601, full_range: true });
+        assert_eq!(DRM_FORMAT_NV12, 0x3231_564e);
+        let hd = DmabufLayout { colour: Colour::default(), ..video };
+        assert_eq!(serde_json::to_value(hd).unwrap().get("colour"), None);
         // A compositor that says nothing about dma-bufs doesn't take them.
         let a: AttachParams = serde_json::from_value(json!({"id": "p1", "width": 4, "height": 2})).unwrap();
         assert!(!a.dmabuf);

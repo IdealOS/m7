@@ -191,6 +191,8 @@ struct Setup {
     buffers: usize,
     memory: &'static str,
     cma: String,
+    /// The codec's buffers exported, decoding only (for `--gpu`).
+    fds: Vec<std::os::fd::OwnedFd>,
 }
 
 /// After the source change: pick the raw format, start the raw side, and import each
@@ -202,7 +204,7 @@ fn setup(o: &Options, dec: &mut Decoder, screen: Option<&mut Screen>) -> Result<
     let count = geometry.min_buffers + EXTRA_BUFFERS;
     let Some(screen) = screen else {
         let fds = dec.start_capture_mmap(count)?;
-        return Ok(Setup { geometry, format, buffers: fds.len(), memory: "decode only", cma: cma() });
+        return Ok(Setup { geometry, format, buffers: fds.len(), memory: "decode only", cma: cma(), fds });
     };
     let v = geometry.visible;
     let mode = screen.display.mode_size();
@@ -255,7 +257,7 @@ fn setup(o: &Options, dec: &mut Decoder, screen: Option<&mut Screen>) -> Result<
         }
         "the codec's buffers, exported and imported by DRM (MMAP + EXPBUF)"
     };
-    Ok(Setup { geometry, format, buffers: screen.fbs.len(), memory, cma: cma() })
+    Ok(Setup { geometry, format, buffers: screen.fbs.len(), memory, cma: cma(), fds: Vec::new() })
 }
 
 #[derive(Default)]
@@ -312,6 +314,7 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
     let started = Instant::now();
     let cpu_start = cpu_time();
     let mut progress = Instant::now();
+    let mut gpu_report: Vec<String> = Vec::new();
 
     let result = (|| -> Result<(), String> {
         loop {
@@ -347,6 +350,16 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
                     let map = dec.dev.map(CAPTURE, f.index)?;
                     std::fs::write(path, map.bytes(s.format.sizeimage as usize))
                         .map_err(|e| format!("{path}: {e}"))?;
+                }
+                if let (Some(path), Some(s), 30) = (&o.gpu, &setup_done, stats.decoded) {
+                    let fd = s.fds.get(f.index as usize).ok_or("no exported buffer for the frame")?;
+                    let v = s.geometry.visible;
+                    if (v.left, v.top) != (0, 0) {
+                        return Err(format!("--gpu: a picture at ({}, {}), not the corner", v.left, v.top));
+                    }
+                    let chroma = s.format.bytesperline * s.format.height;
+                    gpu_report =
+                        crate::gpu::check(fd, (v.width, v.height), s.format.bytesperline, chroma, path)?;
                 }
                 if let Some(t) = queued.remove(&f.stamp) {
                     stats.latency.push(t.elapsed());
@@ -501,6 +514,10 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
         ms(user + sys) / n,
         100.0 * (user + sys).as_secs_f64() / elapsed.as_secs_f64()
     ));
+    if o.gpu.is_some() && gpu_report.is_empty() {
+        out.push("- GPU: fewer than 30 frames, so nothing was converted".into());
+    }
+    out.extend(gpu_report);
     Ok(out)
 }
 

@@ -14,3 +14,5 @@ libc = "0.2"
 [target.'cfg(target_os = "linux")'.dependencies]
 compositor = { path = "../../crates/compositor", default-features = false, features = ["kms"] }
 drm = "0.15"
+protocol = { path = "../../crates/protocol" }
+wgpu.workspace = true
