@@ -18,6 +18,7 @@
 # must still be there when it comes back.
 #
 # Exit status: 0 done (or held), 3 busy (or not held), 2 bad arguments.
+# shellcheck shell=sh
 set -eu
 DIR="${LEASE_DIR:-/data/pi-lease}"
 FILE="$DIR/lease"

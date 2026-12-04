@@ -43,6 +43,7 @@ trap 'exit 130' INT TERM
 if [ -z "$shared" ]; then
 	# Builds what changed, stages every app in target/hosted/apps and writes
 	# target/hosted/session.conf.
+	# shellcheck disable=SC2086 # one argument per app
 	node "$REPO/tools/hosted-session.ts" "$DIR" $APPS
 	fresh=
 	[ -d "$DIR/data" ] || fresh=1

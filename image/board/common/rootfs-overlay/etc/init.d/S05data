@@ -14,8 +14,10 @@ start)
 	# before anything stamps files with it. ntpd (in session.conf) corrects it.
 	/usr/libexec/idealos/clock restore
 	# SSH host keys (/etc/dropbear links here; dropbear makes them on first boot).
+	# shellcheck disable=SC2174 # only the last directory holds secrets
 	mkdir -p -m 0700 /data/etc/dropbear
 	# NetworkManager's saved networks (passwords included) and state.
+	# shellcheck disable=SC2174 # likewise
 	mkdir -p -m 0700 /data/etc/NetworkManager/system-connections
 	mkdir -p /data/var/lib/NetworkManager
 	# A Wi-Fi preset written to the Pi's boot partition from another computer
