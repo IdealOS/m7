@@ -1,10 +1,12 @@
-// The chosen node's props, each in a field: typing changes the node on screen a
-// moment later (the app isn't touched), an icon prop shows the icon it names,
-// with a button to choose one from all of them, and a changed prop has a button
-// to put back the app's own value, shown under it.
+// The chosen node's props, each in an editor that suits it: a checkbox for true
+// or false, a number with buttons to step it, a menu of the values a prop can
+// take (align, justify, weight), or a field. Typing changes the node on screen a
+// moment later (the app isn't touched); the others change it at once. An icon
+// prop shows the icon it names, with a button to choose one from all of them,
+// and a changed prop has a button to put back the app's own value, shown under it.
 
-import { button, each, hstack, icon, label, scroll, textField, vstack, type UiNode } from "@idealos/sdk";
-import { describe, editable, formatValue } from "./model.ts";
+import { button, checkbox, each, hstack, icon, label, scroll, select, textField, vstack, type UiNode } from "@idealos/sdk";
+import { choiceOf, describe, editable, editorFor, formatValue, NO_CHOICE, stepped } from "./model.ts";
 import type { Store } from "./store.ts";
 
 /** How long after the last keystroke an edit is sent. */
@@ -66,6 +68,37 @@ function propRow(s: Store, key: string, browseIcons: (key: string) => void): UiN
     timer = undefined;
     void s.setProp(key, text);
   };
+  // Each row is made for one node (see propsPane), so its kind doesn't change.
+  const editor = editorFor(s.node()?.type ?? "vstack", key);
+  const field = textField({
+    value: () => formatValue(value()),
+    placeholder: "none",
+    grow: 1,
+    onChange: (text) => {
+      if (timer !== undefined) clearTimeout(timer);
+      timer = setTimeout(() => send(text), SEND_AFTER);
+    },
+    onSubmit: send,
+  });
+  const edit: UiNode[] =
+    editor.kind === "check"
+      ? [checkbox({ checked: () => value() === true, onChange: (on) => send(String(on)) }), hstack({ grow: 1 })]
+      : editor.kind === "number"
+        ? [
+            field,
+            button({ icon: "minus", onClick: () => send(String(stepped(value(), -editor.step))) }),
+            button({ icon: "plus", onClick: () => send(String(stepped(value(), editor.step))) }),
+          ]
+        : editor.kind === "choice"
+          ? [
+              select({
+                options: [...editor.options],
+                value: () => choiceOf(value(), editor.options),
+                onChange: (v) => send(v === NO_CHOICE ? "" : v),
+              }),
+              hstack({ grow: 1 }),
+            ]
+          : [field];
   return vstack(
     { gap: 2 },
     hstack(
@@ -76,16 +109,7 @@ function propRow(s: Store, key: string, browseIcons: (key: string) => void): UiN
         size: 16,
         hidden: () => !isIcon || typeof value() !== "string" || value() === "",
       }),
-      textField({
-        value: () => formatValue(value()),
-        placeholder: "none",
-        grow: 1,
-        onChange: (text) => {
-          if (timer !== undefined) clearTimeout(timer);
-          timer = setTimeout(() => send(text), SEND_AFTER);
-        },
-        onSubmit: send,
-      }),
+      ...edit,
       button({ icon: "search", hidden: !isIcon, onClick: () => browseIcons(key) }),
       button({
         icon: "rotate-ccw",
