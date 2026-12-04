@@ -1,11 +1,12 @@
 // Sets up the private desktop tools/run-hosted runs under session, as the device
 // does, so the top bar's app menu can list and launch apps:
 //
-//   node tools/hosted-session.ts DIR [APP...]
+//   node tools/hosted-session.ts DIR [--no-autostart] [APP...]
 //
 // It builds every app in apps/ whose bundle is older than its sources or the SDK,
 // links each into DIR/apps for `app-host --install` (installed apps are what the
-// menu lists), with autostart on for the APPs named and off for the rest, and
+// menu lists), with autostart on for the APPs named and off for the rest (off for
+// all with --no-autostart: run-hosted's watchers launch the APPs instead), and
 // writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, pdfd and the
 // compositor, each with the bus connection session makes for it, and devd, which
 // saves the Inspector's edits into this repository's apps. session then
@@ -81,8 +82,24 @@ export function appNames(apps: string): string[] {
     .sort();
 }
 
-/** Builds what's stale and stages every app under `dir/apps`, autostarting those `named`. */
-function stageApps(dir: string, named: string[]): void {
+/** What the command line asks for. */
+export interface Args {
+  dir: string;
+  named: string[];
+  /** Whether the APPs named autostart; false when something else launches them. */
+  autostart: boolean;
+}
+
+/** `DIR [--no-autostart] [APP...]`, or undefined for a bad command line. */
+export function parseArgs(argv: string[]): Args | undefined {
+  const autostart = !argv.includes("--no-autostart");
+  const [dir, ...named] = argv.filter((a) => a !== "--no-autostart");
+  if (!dir || named.some((a) => a.startsWith("-"))) return undefined;
+  return { dir, named, autostart };
+}
+
+/** Builds what's stale and stages every app under `dir/apps`, autostarting those `named` if `autostart`. */
+function stageApps(dir: string, named: string[], autostart: boolean): void {
   const apps = join(REPO, "apps");
   const all = appNames(apps);
   const missing = named.filter((n) => !all.includes(n));
@@ -98,22 +115,22 @@ function stageApps(dir: string, named: string[]): void {
     }
     const m = JSON.parse(readFileSync(join(src, "dist", "manifest.json"), "utf8")) as Manifest;
     mkdirSync(join(out, name), { recursive: true });
-    writeFileSync(join(out, name, "manifest.json"), JSON.stringify(hostedManifest(m, named.includes(name)), null, 2) + "\n");
+    writeFileSync(join(out, name, "manifest.json"), JSON.stringify(hostedManifest(m, autostart && named.includes(name)), null, 2) + "\n");
     symlinkSync(join(src, "dist", "app.js"), join(out, name, "app.js"));
   }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const [dir, ...named] = process.argv.slice(2);
-  if (!dir) {
-    console.error("usage: node tools/hosted-session.ts DIR [APP...]");
+  const args = parseArgs(process.argv.slice(2));
+  if (!args) {
+    console.error("usage: node tools/hosted-session.ts DIR [--no-autostart] [APP...]");
     process.exit(2);
   }
   try {
-    const out = resolve(dir);
+    const out = resolve(args.dir);
     mkdirSync(out, { recursive: true });
     writeFileSync(join(out, "session.conf"), sessionConf(REPO, out));
-    stageApps(out, named);
+    stageApps(out, args.named, args.autostart);
   } catch (e) {
     console.error(e instanceof Error ? e.message : e);
     process.exit(1);
