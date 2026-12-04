@@ -36,6 +36,8 @@ fn document() -> Value {
     g.subschema_for::<broker::AdoptParams>();
     g.subschema_for::<broker::AdoptResult>();
     g.subschema_for::<broker::TapEvent>();
+    g.subschema_for::<broker::TapAppParams>();
+    g.subschema_for::<broker::TapAppEvent>();
     g.subschema_for::<db::Doc>();
     g.subschema_for::<db::Query>();
     g.subschema_for::<db::CreateParams>();
@@ -175,6 +177,7 @@ fn document() -> Value {
     let constants = json!({
         "BROKER": constant(bus::BROKER.into(), "The broker's own name: `hello`, `claim`, `release` and `list` go to it, and `adopt`, with which session hands it connections for services and apps."),
         "TAP_TOPIC": constant(bus::TAP_TOPIC.into(), "The broker's trace of every message; only trusted connections may subscribe."),
+        "TAP_BODY_BYTES": constant(broker::TAP_BODY_BYTES.into(), "How much of each message's body (as JSON) a `tap_app` part carries."),
         "DEFAULT_TIMEOUT_MS": constant(bus::DEFAULT_TIMEOUT_MS.into(), "How long the broker waits for a response before answering `timeout` itself, unless the request sets `timeout_ms`."),
         "MAX_TIMEOUT_MS": constant(bus::MAX_TIMEOUT_MS.into(), "Longest `timeout_ms` the broker honors; longer ones are shortened to this."),
         "MAX_PENDING_REQUESTS": constant(bus::MAX_PENDING_REQUESTS.into(), "Most requests one connection may have waiting for an answer at once; past it the broker answers `limit_exceeded`."),
@@ -324,6 +327,8 @@ mod tests {
             "AdoptParams",
             "AdoptResult",
             "TapEvent",
+            "TapAppParams",
+            "TapAppEvent",
             "Doc",
             "Query",
             "OrderBy",

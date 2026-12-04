@@ -95,6 +95,7 @@ function describe(g: Grant): string {
     if (c === "inspect") return "see and change what's in every app's windows";
     if (c === "inspect_logs") return "read what every app prints to its logs";
     if (c === "inspect_data") return "read every app's documents, as each app sees them";
+    if (c === "inspect_bus") return "see the messages every app sends and gets";
     if (c === "share") return "share your screen with other computers";
     if (c === "service:pty") return "run commands with full access to this device";
     if (c === "service:net") return "change your network connections";

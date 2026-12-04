@@ -9,14 +9,19 @@
 // change first); on the device there's no devd, and no Save. The Logs tab shows
 // what the window's app printed, as session keeps it, following it as it prints
 // more. The Data tab shows the database as that app sees it, and its grants.
+// The Bus tab shows the messages that app sends and gets, as the broker taps them.
 //
 // It takes the `inspect` capability: the compositor's inspect_* methods show
 // what's in every window, so other apps may not use them. Reading other apps'
 // logs takes `inspect_logs` (and `service:session`, to ask session for them),
-// reading the database as another app does, and its grants, `inspect_data`, and
-// saving takes `service:dev`, for devd's ui_save.
+// reading the database as another app does, and its grants, `inspect_data`,
+// following another app's bus traffic `inspect_bus`, and saving takes
+// `service:dev`, for devd's ui_save.
 
 import { button, effect, hstack, label, memo, onCleanup, openWindow, select, signal, split, toolbar, vstack } from "@idealos/sdk";
+import { noBusReason } from "./bus.ts";
+import { busPane } from "./busPane.ts";
+import { createBusStore } from "./busStore.ts";
 import { dataPane } from "./dataPane.ts";
 import { createDataStore } from "./dataStore.ts";
 import { iconPicker } from "./iconPicker.ts";
@@ -33,16 +38,18 @@ import { treePane } from "./tree.ts";
 /** How often the tree is fetched again, to follow the app as it changes. */
 const REFRESH_EVERY = 1000;
 
-type Tab = "Layout" | "Logs" | "Data";
+type Tab = "Layout" | "Logs" | "Data" | "Bus";
 const TABS: { tab: Tab; icon: string }[] = [
   { tab: "Layout", icon: "list-tree" },
   { tab: "Logs", icon: "scroll-text" },
   { tab: "Data", icon: "database" },
+  { tab: "Bus", icon: "arrow-left-right" },
 ];
 
 const s = createStore();
 const logs = createLogStore();
 const data = createDataStore();
+const bus = createBusStore();
 
 const win = await openWindow({ title: "Inspector", width: 900, height: 600, style }, () => {
   const [tab, setTab] = signal<Tab>("Layout");
@@ -59,11 +66,15 @@ const win = await openWindow({ title: "Inspector", width: 900, height: 600, styl
   // And the database, while the Data tab shows.
   const dataApp = memo(() => (tab() === "Data" ? appOf(chosen()) : undefined));
   effect(() => data.watch(dataApp()));
+  // And its bus traffic, while the Bus tab shows.
+  const busApp = memo(() => (tab() === "Bus" ? appOf(chosen()) : undefined));
+  effect(() => bus.watch(busApp()));
   // Fetching stops when the window closes, with its effects.
   onCleanup(() => {
     clearInterval(timer);
     logs.watch(undefined);
     data.watch(undefined);
+    bus.watch(undefined);
   });
   const icons = iconPicker(s);
   const memory = () => memoryLine(chosen()?.memory);
@@ -94,12 +105,10 @@ const win = await openWindow({ title: "Inspector", width: 900, height: 600, styl
           // A logs stream that ended (session restarted, say) starts again.
           logs.watch(logApp());
           data.refresh();
+          bus.watch(busApp());
         },
       }),
       hstack({ grow: 1 }),
-      ...TABS.map(({ tab: t, icon }) =>
-        button({ icon, label: t, text_color: () => (tab() === t ? "$accent" : "$text"), onClick: () => setTab(t) }),
-      ),
       // Only with devd there to save through; a click while one runs is ignored.
       button({
         icon: "file-search",
@@ -115,10 +124,19 @@ const win = await openWindow({ title: "Inspector", width: 900, height: 600, styl
       }),
       button({ icon: "undo-2", label: "Reset all", hidden: () => tab() !== "Layout", onClick: () => void s.resetAll() }),
     ),
+    // The tabs get a row of their own: with the window's tools beside them the
+    // toolbar was wider than the window.
+    hstack(
+      { gap: 8, padding: [6, 10] },
+      ...TABS.map(({ tab: t, icon }) =>
+        button({ icon, label: t, text_color: () => (tab() === t ? "$accent" : "$text"), onClick: () => setTab(t) }),
+      ),
+    ),
     split({ ratio: 0.45, grow: 1, hidden: () => tab() !== "Layout" }, treePane(s), propsPane(s, icons.open)),
     vstack({ hidden: () => tab() !== "Layout" }, saveReport(s)),
     vstack({ grow: 1, hidden: () => tab() !== "Logs" }, logsPane(logs, () => noLogsReason(chosen()))),
     vstack({ grow: 1, hidden: () => tab() !== "Data" }, dataPane(data, () => noDataReason(chosen()))),
+    vstack({ grow: 1, hidden: () => tab() !== "Bus" }, busPane(bus, () => noBusReason(chosen()))),
     // What the chosen window takes in the compositor, fetched with the tree.
     hstack(
       { padding: [4, 10], hidden: () => memory() === "" },

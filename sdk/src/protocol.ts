@@ -150,6 +150,9 @@ export const SYSMON_INTERVAL_MS = 1000;
 /** The name sysmond claims. */
 export const SYSMON_SERVICE = "sysmon";
 
+/** How much of each message's body (as JSON) a `tap_app` part carries. */
+export const TAP_BODY_BYTES = 2048;
+
 /** The broker's trace of every message; only trusted connections may subscribe. */
 export const TAP_TOPIC = "bus.tap";
 
@@ -1894,6 +1897,58 @@ export type SystemStyleResult = { css: string };
 
 /** The one trust level `adopt` names explicitly. */
 export type SystemTrust = "system";
+
+/** One part of a `tap_app` stream: one message, summarized. */
+export type TapAppEvent = {
+  dir: TapDir;
+  /** The app's connection it went through. */
+  conn: number;
+  /**
+   * The message's kind: request, response, stream, cancel, publish,
+   * subscribe or unsubscribe.
+   */
+  kind: string;
+  /**
+   * Who's at the other end: a service name, an app id, `conn:N`, or `bus`
+   * for the broker itself.
+   */
+  peer: string;
+  /** The whole body's size as JSON. */
+  bytes: number;
+  /**
+   * The body as JSON, cut to `TAP_BODY_BYTES`; none when it was null or
+   * redacted.
+   */
+  body?: string | null;
+  error?: BusError | null;
+  /** Descriptors that went with it. */
+  fds?: number;
+  /** The app's own id for the request (or subscription) it belongs to. */
+  id?: number | null;
+  method?: string | null;
+  /** A response's outcome. */
+  ok?: boolean | null;
+  /** Traffic with one of the `REDACTED_SERVICES`: no body. */
+  redacted?: boolean;
+  /** A streamed request. */
+  stream?: boolean;
+  topic?: string | null;
+  /** The body was cut. */
+  truncated?: boolean;
+};
+
+/** Params of `tap_app`. */
+export type TapAppParams = {
+  /** The app to follow: every connection with this app id, now or later. */
+  app: string;
+};
+
+/** Which way a tapped message went. */
+export type TapDir =
+  /** The app sent it. */
+  | "out"
+  /** The broker delivered it to the app. */
+  | "in";
 
 /** The data of each publish on the tap topic: one message the broker received. */
 export type TapEvent = {

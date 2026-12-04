@@ -1753,10 +1753,12 @@ fn creators_are_recorded_and_backfilled_by_the_migration() {
         let mut s = Store::open(&path).unwrap();
         let d = s.create("Note", &obj(json!({"a": 1})), "org.x.old").unwrap();
         // Make it look like a version 3 database, from before creators (and before
-        // version 5's pins and version blobs, and version 6's version order).
+        // version 5's pins and version blobs, version 6's version order and version
+        // 7's change set indexes).
         s.connection()
             .execute_batch(
-                "DROP INDEX documents_creator; ALTER TABLE documents DROP COLUMN creator;
+                "DROP INDEX changes_set; DROP INDEX change_sets_undoes;
+                 DROP INDEX documents_creator; ALTER TABLE documents DROP COLUMN creator;
                  DROP TABLE version_blobs; ALTER TABLE doc_versions DROP COLUMN pinned;
                  DROP INDEX doc_versions_seq; ALTER TABLE doc_versions DROP COLUMN seq; DELETE FROM meta WHERE key = 'version_seq';",
             )
@@ -2005,10 +2007,11 @@ fn upgrading_records_the_blobs_of_existing_versions() {
         let rows = rows(&s);
         assert_eq!(rows.len(), 1 + 2 + 1 + 1, "create, update, update, delete");
         // Back to schema version 4, as a database from before compaction (and
-        // version 6's version order).
+        // version 6's version order and version 7's change set indexes).
         s.conn
             .execute_batch(
-                "DROP TABLE version_blobs; ALTER TABLE doc_versions DROP COLUMN pinned;
+                "DROP INDEX changes_set; DROP INDEX change_sets_undoes;
+                 DROP TABLE version_blobs; ALTER TABLE doc_versions DROP COLUMN pinned;
                  DROP INDEX doc_versions_seq; ALTER TABLE doc_versions DROP COLUMN seq; DELETE FROM meta WHERE key = 'version_seq'; PRAGMA user_version = 4;",
             )
             .unwrap();
@@ -2402,4 +2405,28 @@ fn vacuuming_shrinks_the_file_and_the_store_goes_on() {
     let _ = std::fs::remove_dir_all(&dir);
 
     assert!(matches!(Store::open_in_memory().unwrap().vacuum(), Err(Error::Invalid(_))));
+}
+
+/// Deleting a change set (history compaction drops those with no versions left)
+/// checks what still refers to it through indexes, not by reading every row of
+/// `changes` and `change_sets`. Without them, the Pi's compaction after trimming
+/// 18,000 emails took 9 minutes, time growing with the square of the count.
+#[test]
+fn deleting_a_change_set_looks_up_what_refers_to_it_by_index() {
+    let s = Store::open_in_memory().unwrap();
+    let conn = s.connection();
+    let root = |name: &str| -> i64 {
+        conn.query_row("SELECT rootpage FROM sqlite_master WHERE name = ?1", [name], |r| r.get(0)).unwrap()
+    };
+    // The tables and indexes the delete's program opens to read, by root page.
+    let mut stmt = conn.prepare("EXPLAIN DELETE FROM change_sets WHERE id = ?1").unwrap();
+    let opened: Vec<i64> = stmt
+        .query_map([1], |r| Ok((r.get::<_, String>(1)?, r.get::<_, i64>(3)?)))
+        .unwrap()
+        .filter_map(|r| r.ok().filter(|(op, _)| op == "OpenRead").map(|(_, page)| page))
+        .collect();
+    for index in ["changes_set", "change_sets_undoes", "doc_versions_set"] {
+        assert!(opened.contains(&root(index)), "{index} isn't used: {opened:?}");
+    }
+    assert!(!opened.contains(&root("changes")), "it reads all of changes: {opened:?}");
 }
