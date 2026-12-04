@@ -42,8 +42,9 @@ use protocol::db::{
     CompactResult, CreateParams, DEFAULT_QUERY_LIMIT, DiffParams, DiffResult, DocsResult, FieldChangeInfo,
     HashParams, HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES, MAX_WATCHES, PinParams,
     Query, RestoreParams, RestoreResult, SchemasResult, SearchParams, SnapshotInfo, SnapshotsResult,
-    SpliceParams, StatsResult, TypesResult, UndoParams, UndoResult, UpdateParams, UsageParams, UsageResult,
-    VIEW_AS_METHODS, VersionInfo, WatchEvent, code, method,
+    SpliceParams, StatsResult, TRIM_BATCH, TrimParams, TrimResult, TypesResult, UndoParams, UndoResult,
+    UpdateParams, UsageParams, UsageResult, VIEW_AS_METHODS, VacuumResult, VersionInfo, WatchEvent, code,
+    method,
 };
 use protocol::perm::{self, AppGrants, GrantsResult};
 use serde::Serialize;
@@ -282,6 +283,7 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
             Err(denied(format!("{app} needs the storage capability for {method}")))
         }
         method::RESTORE => Err(denied("only system services may restore a snapshot")),
+        method::TRIM | method::VACUUM => Err(denied(format!("only system services may {method}"))),
         other => Err(error(bus_code::BAD_REQUEST, format!("db has no method {other:?}"))),
     }
 }
@@ -449,6 +451,9 @@ pub const BATCH: Duration = Duration::from_millis(16);
 /// it isn't part of booting.
 pub const COMPACT_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 pub const COMPACT_FIRST: Duration = Duration::from_secs(10 * 60);
+
+/// Free space `vacuum` leaves on the disk beyond its copy, in bytes.
+pub const VACUUM_MARGIN: u64 = 64 << 20;
 
 /// Where dbd keeps the files beside its database.
 #[derive(Debug, Clone)]
@@ -864,6 +869,53 @@ impl Worker {
         Ok(done)
     }
 
+    /// One batch of `trim`.
+    fn trim(&mut self, origin: &str, params: Value) -> Result<Value, BusError> {
+        let p: TrimParams = parse(params)?;
+        let q = Query { filter: p.filter, ..Query::all(p.doc_type) };
+        let after = p.after.unwrap_or(0);
+        let done = self.store.trim(&q, &p.unset, after, p.limit.unwrap_or(TRIM_BATCH), origin);
+        reply(done.map(|t| TrimResult {
+            looked_at: t.looked_at,
+            trimmed: t.trimmed,
+            bytes_before: t.bytes_before,
+            bytes_after: t.bytes_after,
+            next: t.next,
+        }))
+    }
+
+    /// Rewrite the database file without its free pages, if there's room for the
+    /// copy: not while a snapshot is being taken from it.
+    fn vacuum(&mut self) -> Result<Value, BusError> {
+        let s = self.snapshotter.clone();
+        let _busy = s.as_deref().map(Snapshotter::hold);
+        let path = self.store.connection().path().filter(|p| !p.is_empty()).map(std::path::PathBuf::from);
+        if let Some(dir) = path.as_deref().and_then(std::path::Path::parent) {
+            let need = self.store.vacuumed_bytes().map_err(err)?;
+            let (_, free) = snapshotter::disk_space(dir).map_err(|e| error(code::INTERNAL, e.to_string()))?;
+            // The copy, and a margin for everything else still writing to the disk.
+            let wanted = need + need / 20 + VACUUM_MARGIN;
+            if free < wanted {
+                return Err(err(Error::Io(format!(
+                    "no room to vacuum: the copy needs about {} MB, and {} MB is free",
+                    wanted >> 20,
+                    free >> 20
+                ))));
+            }
+        }
+        let started = std::time::Instant::now();
+        let done = self.store.vacuum();
+        if let Ok(v) = &done {
+            log::info!(
+                "dbd: vacuumed the database from {} to {} MB in {:.0?}",
+                v.bytes_before >> 20,
+                v.bytes_after >> 20,
+                started.elapsed()
+            );
+        }
+        reply(done.map(|v| VacuumResult { bytes_before: v.bytes_before, bytes_after: v.bytes_after }))
+    }
+
     fn get_blob(&self, hash: &str, caller: &Caller, grants: &Grants) -> Result<(Value, OwnedFd), BusError> {
         match caller {
             Caller::App(app) => check_blob(&self.store, &scope(app, grants), hash)?,
@@ -924,6 +976,11 @@ fn work(
                             blob_bytes: c.blob_bytes,
                         }))
                     }
+                    method::TRIM if matches!(caller, Caller::System(_)) => {
+                        let Caller::System(origin) = &caller else { unreachable!("matched") };
+                        w.trim(origin, params)
+                    }
+                    method::VACUUM if matches!(caller, Caller::System(_)) => w.vacuum(),
                     method::RESTORE if matches!(caller, Caller::System(_)) => {
                         // Not while a snapshot is being copied from the database.
                         let s = w.snapshotter.clone();

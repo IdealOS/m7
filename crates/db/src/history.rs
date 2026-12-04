@@ -3,7 +3,7 @@
 //! Every write is a change set; `doc_versions` keeps, for each document it touched,
 //! the Loro version before and after. Loro keeps every operation (compaction folds
 //! updates into the snapshot without dropping any), so any recorded version can be
-//! read back with `fork_at`.
+//! read back (see `data_at`).
 //!
 //! Undoing a change set writes a new change set (marked `undoes`), so the undo is in
 //! history too and can itself be undone. For an update it applies the Loro diff
@@ -89,7 +89,7 @@ impl Store {
             .optional()?
             .ok_or_else(|| Error::Invalid(format!("change set {change_set} didn't touch document {id}")))?;
         let doc = self.loro(id)?;
-        Ok(loro_json::read(&doc.fork_at(&Frontiers::decode(&after)?)?))
+        crate::data_at(&doc, &Frontiers::decode(&after)?)
     }
 
     /// The most recent change sets, newest first.

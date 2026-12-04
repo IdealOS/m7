@@ -1913,6 +1913,42 @@ export type TapEvent = {
   bus_id?: number | null;
 };
 
+/**
+ * Params of `trim`: which documents, and which of their top-level fields to
+ * remove. It looks at up to `limit` documents of the type, in creation order
+ * from just after `after`, and trims those matching `where`.
+ */
+export type TrimParams = {
+  type: string;
+  /** The `next` of the call before, to go on from there. */
+  after?: number | null;
+  /**
+   * How many documents to look at (default 100, at most 1,000). dbd answers
+   * nothing else while it trims them: on a Pi 4, a few seconds for 100 emails.
+   */
+  limit?: number | null;
+  /** Top-level fields to remove, leaving no trace in history. */
+  unset?: string[];
+  /** A filter as `Query` takes one; empty for every document of the type. */
+  where?: Record<string, unknown>;
+};
+
+/** Result of `trim`. */
+export type TrimResult = {
+  /** Documents of the type it looked at. */
+  looked_at: number;
+  /** Those it trimmed: they matched, and had history or fields to remove. */
+  trimmed: number;
+  /**
+   * The bytes the trimmed documents took before and take now (their state and
+   * JSON copy). The file keeps its size until `vacuum`.
+   */
+  bytes_before: number;
+  bytes_after: number;
+  /** Where to go on from, as `after`; none when it has looked at them all. */
+  next?: number | null;
+};
+
 /** How much one type's documents take. */
 export type TypeUsage = {
   /** Live documents. */
@@ -2011,6 +2047,12 @@ export type UsbDrive = {
   /** Its name, if it has one importd can read (FAT drives usually do). */
   label?: string | null;
 };
+
+/**
+ * Result of `vacuum`: the database file's size, with its write-ahead log,
+ * before and after.
+ */
+export type VacuumResult = { bytes_before: number; bytes_after: number };
 
 /** One change set's effect on one document. */
 export type VersionInfo = {

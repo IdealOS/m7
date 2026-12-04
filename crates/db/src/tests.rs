@@ -2237,3 +2237,169 @@ fn optimize_samples_big_indexes_rather_than_reading_them() {
     let per_kind: u64 = stat.split(' ').nth(1).unwrap().parse().unwrap();
     assert!(per_kind < 16667, "{stat}");
 }
+
+/// An email-like document: a big HTML body (unlike the rest, compressible only
+/// so far) and its text.
+fn mail_data(i: usize) -> Map<String, Value> {
+    let html: String = (0..1500)
+        .map(|n| {
+            format!(
+                "<td style=\"padding:{}px;color:#{:06x}\">htmlword{} </td>\n",
+                n % 9,
+                (n + i) * 7919 % 0xff_ffff,
+                n
+            )
+        })
+        .collect();
+    obj(json!({"subject": format!("mail {i}"), "text": format!("textword {i}"), "html": html, "n": i}))
+}
+
+fn state_bytes(s: &Store, id: &str) -> i64 {
+    s.connection()
+        .query_row(
+            "SELECT length(snapshot) + (SELECT IFNULL(sum(length(bytes)), 0) FROM changes c WHERE c.doc = s.doc)
+             FROM doc_state s JOIN documents d ON d.doc = s.doc WHERE d.id = ?1",
+            [id],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+
+#[test]
+fn trimming_drops_history_and_unset_fields_for_good() {
+    let mut s = Store::open_in_memory().unwrap();
+    let mail = s.create("Mail", &mail_data(1), "maild").unwrap();
+    for read in [true, false, true] {
+        s.update(&mail.id, &obj(json!({"read": read})), "maild").unwrap();
+    }
+    // Removing the field by an update leaves it in the state: Loro keeps it.
+    let other = s.create("Mail", &mail_data(2), "maild").unwrap();
+    let full = state_bytes(&s, &other.id);
+    s.update(&other.id, &obj(json!({"html": null})), "maild").unwrap();
+    assert!(state_bytes(&s, &other.id) > full / 2, "an update frees little");
+
+    let before = state_bytes(&s, &mail.id);
+    let t = s.trim(&Query::all("Mail"), &["html".into()], 0, 100, "osctl").unwrap();
+    assert_eq!((t.looked_at, t.trimmed, t.next), (2, 2, None));
+    assert!(t.bytes_after * 5 < t.bytes_before, "{t:?}");
+    assert!(state_bytes(&s, &mail.id) * 5 < before);
+    let data = s.get(&mail.id).unwrap().data;
+    assert_eq!(
+        Value::Object(data.clone()),
+        json!({"subject": "mail 1", "text": "textword 1", "n": 1, "read": true})
+    );
+    assert!(s.verify(&mail.id).unwrap());
+    // The HTML's words are out of search too; the rest are still found.
+    assert!(s.search("htmlword7", None, 10).unwrap().is_empty());
+    assert_eq!(ids(&s.search("textword", None, 10).unwrap()).len(), 2);
+
+    // One version is left, of the state as it is now; undoing it does nothing.
+    let history = s.history(&mail.id).unwrap();
+    assert_eq!(history.len(), 1);
+    let trim_set = history[0].change_set;
+    assert_eq!((history[0].origin.as_str(), history[0].kind), ("osctl", Kind::Update));
+    assert_eq!(s.at(&mail.id, trim_set).unwrap(), data);
+    assert!(s.undo(trim_set, "test").is_err());
+
+    // Later edits are recorded, read back and undone as before.
+    let set = s.update(&mail.id, &obj(json!({"read": false, "flag": 1})), "maild").unwrap();
+    let edit = s.history(&mail.id).unwrap()[1].change_set;
+    assert_eq!(s.at(&mail.id, edit).unwrap(), set.data);
+    assert_eq!(s.diff(&mail.id, trim_set, edit).unwrap().len(), 2);
+    s.undo(edit, "test").unwrap();
+    assert_eq!(s.get(&mail.id).unwrap().data, data);
+    assert!(s.verify(&mail.id).unwrap());
+    // And folding logged updates into the snapshot keeps it trimmed.
+    for i in 0..COMPACT_AFTER {
+        s.update(&mail.id, &obj(json!({"n": i})), "maild").unwrap();
+    }
+    assert!(state_bytes(&s, &mail.id) * 5 < before);
+    assert!(s.verify(&mail.id).unwrap());
+}
+
+#[test]
+fn trimming_goes_through_matching_documents_a_batch_at_a_time() {
+    let mut s = Store::open_in_memory().unwrap();
+    let mut made = Vec::new();
+    for i in 0..7 {
+        made.push(s.create("Mail", &mail_data(i), "maild").unwrap().id);
+    }
+    let note = s.create("Note", &obj(json!({"html": "keep"})), "t").unwrap();
+    let gone = s.create("Mail", &mail_data(9), "maild").unwrap();
+    s.delete(&gone.id, "t").unwrap();
+
+    let old = Query { filter: obj(json!({"n": {"$lt": 4}})), ..Query::all("Mail") };
+    let (mut after, mut trimmed, mut calls) = (0, 0, 0);
+    loop {
+        let t = s.trim(&old, &["html".into()], after, 3, "osctl").unwrap();
+        trimmed += t.trimmed;
+        calls += 1;
+        match t.next {
+            Some(n) => after = n,
+            None => break,
+        }
+    }
+    assert_eq!((trimmed, calls), (4, 3));
+    for (i, id) in made.iter().enumerate() {
+        assert_eq!(s.get(id).unwrap().data.contains_key("html"), i >= 4, "mail {i}");
+    }
+    assert_eq!(s.get(&note.id).unwrap().data["html"], "keep", "other types are left alone");
+    assert!(loro_json::read(&s.loro(&gone.id).unwrap()).contains_key("html"), "deleted ones too");
+
+    // Trimmed already, they're left as they are; without `unset`, the rest
+    // just lose their history.
+    let t = s.trim(&old, &["html".into()], 0, 100, "osctl").unwrap();
+    assert_eq!((t.looked_at, t.trimmed), (7, 0));
+    let t = s.trim(&Query::all("Mail"), &[], 0, 100, "osctl").unwrap();
+    assert_eq!(t.trimmed, 3);
+    assert!(s.get(&made[6]).unwrap().data.contains_key("html"));
+    assert_eq!(s.history(&made[6]).unwrap().len(), 1);
+
+    assert!(matches!(s.trim(&Query::all("Mail"), &["$id".into()], 0, 10, "t"), Err(Error::Invalid(_))));
+    assert!(matches!(s.trim(&Query::all("not a type"), &[], 0, 10, "t"), Err(Error::Invalid(_))));
+}
+
+#[test]
+fn vacuuming_shrinks_the_file_and_the_store_goes_on() {
+    let dir = std::env::temp_dir().join(format!("db-vacuum-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("test.db");
+    let mut s = Store::open(&path).unwrap();
+    let ids: Vec<String> = (0..60).map(|i| s.create("Mail", &mail_data(i), "maild").unwrap().id).collect();
+    s.trim(&Query::all("Mail"), &["html".into()], 0, 100, "osctl").unwrap();
+    s.connection().execute_batch("PRAGMA wal_checkpoint(TRUNCATE)").unwrap();
+    let full = s.file_bytes().unwrap();
+    let expected = s.vacuumed_bytes().unwrap();
+    assert!(expected * 3 < full, "{expected} of {full}");
+
+    // Not while another connection has the file open; nothing changes.
+    let other = rusqlite::Connection::open(&path).unwrap();
+    other.query_row("SELECT count(*) FROM documents", [], |r| r.get::<_, i64>(0)).unwrap();
+    s.create("Mail", &obj(json!({"n": 100})), "maild").unwrap();
+    assert!(matches!(s.vacuum(), Err(Error::Invalid(_))));
+    assert_eq!(s.query(&Query::all("Mail")).unwrap().len(), 61);
+    drop(other);
+
+    let v = s.vacuum().unwrap();
+    assert!(v.bytes_after * 3 < v.bytes_before, "{v:?}");
+    assert!(v.bytes_after <= expected + 64 * 1024, "{v:?} against {expected}");
+    assert!(!dir.join("test.db.vacuum.tmp").exists());
+    let mode: String = s.connection().pragma_query_value(None, "journal_mode", |r| r.get(0)).unwrap();
+    assert_eq!(mode, "wal");
+    // The store goes on: reads, writes and undo, and so does the file reopened.
+    assert_eq!(s.get(&ids[3]).unwrap().data["n"], 3);
+    let set = s.delete(&ids[3], "t").unwrap();
+    s.undo(set, "t").unwrap();
+    s.update(&ids[4], &obj(json!({"read": true})), "maild").unwrap();
+    // The 60 trimmed mails have text; the one added later has none.
+    assert_eq!(s.search("textword", None, 100).unwrap().len(), 60);
+    drop(s);
+    let s = Store::open(&path).unwrap();
+    assert_eq!(s.get(&ids[4]).unwrap().data["read"], true);
+    assert_eq!(s.query(&Query::all("Mail")).unwrap().len(), 61);
+    drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert!(matches!(Store::open_in_memory().unwrap().vacuum(), Err(Error::Invalid(_))));
+}

@@ -54,6 +54,12 @@ pub enum Command {
     PutBlob {
         file: std::path::PathBuf,
     },
+    /// `trim` (params as [`protocol::db::TrimParams`] takes them, but `after`),
+    /// a batch at a time until it has looked at every document of the type:
+    /// a line of progress for each, then the totals as JSON.
+    DbTrim {
+        params: Value,
+    },
     /// Build if needed, install and launch the app in `dir`; with `watch`, again on every change.
     AppInstall {
         dir: std::path::PathBuf,
@@ -95,6 +101,42 @@ pub enum Command {
     Audio(crate::audio::Audio),
     Inspect(crate::inspect::Inspect),
     Mail(crate::mail::Mail),
+}
+
+/// How long one batch of `trim` may take. A batch is a few seconds even on a Pi.
+const TRIM_BATCH_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+
+async fn trim(bus: &Client, mut params: Value, out: &mut impl Write) -> Result<(), String> {
+    use protocol::db::{SERVICE, TrimResult, method};
+    let w = |e: std::io::Error| e.to_string();
+    let mb = |b: u64| b as f64 / 1e6;
+    let mut total = TrimResult { looked_at: 0, trimmed: 0, bytes_before: 0, bytes_after: 0, next: None };
+    loop {
+        let answer = bus
+            .request_timeout(SERVICE, method::TRIM, params.clone(), TRIM_BATCH_TIMEOUT)
+            .await
+            .map_err(|e| e.to_string())?;
+        let t: TrimResult = serde_json::from_value(answer).map_err(|e| format!("db answered oddly: {e}"))?;
+        total.looked_at += t.looked_at;
+        total.trimmed += t.trimmed;
+        total.bytes_before += t.bytes_before;
+        total.bytes_after += t.bytes_after;
+        writeln!(
+            out,
+            "looked at {}, trimmed {}: {:.1} MB to {:.1} MB",
+            total.looked_at,
+            total.trimmed,
+            mb(total.bytes_before),
+            mb(total.bytes_after)
+        )
+        .map_err(w)?;
+        out.flush().map_err(w)?;
+        match t.next {
+            Some(next) => params["after"] = json!(next),
+            None => break,
+        }
+    }
+    writeln!(out, "{}", json!(total)).map_err(w)
 }
 
 /// `path` is the broker's socket, for commands that open a second connection.
@@ -206,6 +248,7 @@ pub async fn run(bus: &Client, path: &Path, command: Command, out: &mut impl Wri
                 }
             }
         }
+        Command::DbTrim { params } => trim(bus, params, out).await,
         Command::PutBlob { file } => {
             let f = std::fs::File::open(&file).map_err(|e| format!("{}: {e}", file.display()))?;
             let reply = bus
@@ -367,6 +410,39 @@ mod tests {
             Command::Call { to: "nobody".into(), method: "x".into(), params: Value::Null, timeout: None };
         let err = output(&me, call).await.unwrap_err();
         assert!(err.starts_with("no_such_service:"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn trim_goes_on_from_each_batch_until_there_are_no_more() {
+        let bus = Bus::start("trim");
+        let server = bus.client().await;
+        server.claim(protocol::db::SERVICE).await.unwrap();
+        let mut requests = server.take_requests().unwrap();
+        let (seen_tx, mut seen) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(async move {
+            while let Some(Incoming::Request { id, method, params, .. }) = requests.next().await {
+                assert_eq!(method, "trim");
+                let after = params["after"].as_i64().unwrap_or(0);
+                seen_tx.send(params).unwrap();
+                let next = if after < 20 { json!(after + 10) } else { Value::Null };
+                let batch = json!({"looked_at": 10, "trimmed": 4, "bytes_before": 4_000_000, "bytes_after": 500_000, "next": next});
+                server.respond(id, Ok(batch)).await.unwrap();
+            }
+        });
+        let me = bus.client().await;
+        let params = json!({"type": "Email", "unset": ["html"]});
+        let text = output(&me, Command::DbTrim { params }).await.unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines[0], "looked at 10, trimmed 4: 4.0 MB to 0.5 MB");
+        assert_eq!(lines[2], "looked at 30, trimmed 12: 12.0 MB to 1.5 MB");
+        let total: Value = serde_json::from_str(lines[3]).unwrap();
+        assert_eq!(
+            total,
+            json!({"looked_at": 30, "trimmed": 12, "bytes_before": 12_000_000, "bytes_after": 1_500_000})
+        );
+        let afters: Vec<Value> =
+            std::iter::from_fn(|| seen.try_recv().ok()).map(|p| p["after"].clone()).collect();
+        assert_eq!(afters, [Value::Null, json!(10), json!(20)]);
     }
 
     #[tokio::test]
