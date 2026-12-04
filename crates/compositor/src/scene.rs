@@ -1281,7 +1281,10 @@ impl Scene {
             ghost(g, &mut list);
         }
         for &child in top {
-            if !self.held.contains(&child) {
+            // A window with a ghost is hidden or gone and draws nothing, but would
+            // still give an empty layer under its ghost's key, and damage can't tell
+            // two layers with one key apart: it would redraw the whole screen.
+            if !self.held.contains(&child) && !self.has_ghost(child) {
                 let from = list.layers.len();
                 if let Some(frame) = self.child_layers(child, &styles, &mut list.layers)
                     && let Some(effect) = self.effect_of(child, frame)
@@ -1753,7 +1756,13 @@ mod tests {
         scene.apply(SceneOp::Set { id: 10, props: props(json!({"hidden": true})) });
         scene.animate_window(10, crate::winanim::minimize(false, Some(entry)));
         scene.tick(t0 + std::time::Duration::from_millis(1));
+        let before = scene.draw_list();
         scene.tick(t0 + std::time::Duration::from_millis(126));
+        // Only the ghost has the window's key, so frames redraw only where it moved.
+        let now = scene.draw_list();
+        assert_eq!(now.layers.iter().filter(|l| l.key == (10, 0)).count(), 1);
+        let damage = crate::damage::diff(&before, &now).expect("layers matched up");
+        assert!(damage.iter().all(|r| r.w <= 300.0 && r.h <= 200.0), "{damage:?}");
         let e = effect(&scene, 10).expect("the ghost");
         let k = Ease::InOut.at(0.5);
         assert!((e.to.x - (100.0 + 500.0 * k)).abs() < 1e-3, "halfway to the entry: {e:?}");
