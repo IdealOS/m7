@@ -1,7 +1,7 @@
 // The Logs tab's state: the app followed, its records as session streams them
 // (session's `logs`), and the filter, search and selection over them.
 
-import { memo, signal, stream, type LogRecord, type LogsResult } from "@idealos/sdk";
+import { memo, signal, stream, untrack, type LogRecord, type LogsResult } from "@idealos/sdk";
 import { append, kept, type Filter } from "./logs.ts";
 
 export interface LogStore {
@@ -50,7 +50,14 @@ export function createLogStore(): LogStore {
     cancel = null;
   }
 
+  // Untracked: called from an effect, reading app() would subscribe that effect,
+  // and setApp below would run it again at once, before `cancel` is set, opening
+  // a second stream that nothing ever cancels (each line then shown twice).
   function watch(next: string | undefined) {
+    untrack(() => start(next));
+  }
+
+  function start(next: string | undefined) {
     if (next === app() && (cancel !== null || next === undefined)) return;
     stop();
     setApp(next);
