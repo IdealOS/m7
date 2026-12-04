@@ -10,21 +10,25 @@
 //!
 //! A selector is a widget kind (`button`), a class (`.primary`, from a node's
 //! `class` prop, which may hold several separated by spaces), or both, each with at
-//! most one state: `:hover`, `:pressed`, `:focus`, `:disabled` or `:checked`. A
-//! rule with a state sets colours and borders only, so a state never changes a
-//! widget's size (a border is drawn inside it).
+//! most one state: `:hover`, `:pressed` (or `:active`, as on the web), `:focus`,
+//! `:disabled` or `:checked`. A rule with a state sets colours and borders only,
+//! so a state never changes a widget's size (a border is drawn inside it).
 //! `:root` holds variables and the starting colour and font. There are no
 //! combinators, so a rule never depends on where a node sits. Selectors separated
 //! by commas share a rule. `@dark { ... }` holds rules that apply only in the dark
-//! theme.
+//! theme; `@media (prefers-color-scheme: dark) { ... }` is the same thing, spelled
+//! as on the web.
 //!
-//! Properties: `color`, `background`, `border-color`, `accent-color`,
-//! `caret-color`, `selection-color`, `placeholder-color`; `font-family` (a list,
+//! Properties: `color`, `background` (or `background-color`), `border-color`,
+//! `accent-color`, `caret-color`, `selection-color`, `placeholder-color`;
+//! `font-family` (a list,
 //! best ending in `sans-serif`, `serif` or `monospace`), `font-size` (px),
 //! `font-weight` (`normal`, `bold` or 100 to 900) and `font-style` (`normal` or
-//! `italic`). Colours are `#rgb`, `#rrggbb`, `#rrggbbaa`, `transparent` or
-//! `var(--name)`; variables, which hold colours, are set in `:root` only. `color`,
-//! `accent-color` and the font properties inherit down the node tree, as in CSS.
+//! `italic`). Colours are `#rgb`, `#rrggbb`, `#rrggbbaa`, `transparent`,
+//! `var(--name)` or `var(--name, fallback)`, the fallback being any colour and
+//! used when the variable isn't set; variables, which hold colours, are set in
+//! `:root` only. `color`, `accent-color` and the font properties inherit down the
+//! node tree, as in CSS.
 //!
 //! The cascade: the system sheet ([`SYSTEM`]), then the app's own sheet for nodes
 //! in its windows. A rule's specificity is 1 for a kind and 10 for a class or a
@@ -78,12 +82,17 @@ impl Selector {
     }
 }
 
-/// A colour as written: a value, or a variable to look up.
+/// A colour as written: a value, or a variable to look up, with the colour to use
+/// if it isn't set.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ColorRef {
     Value(Rgba),
-    Var(String),
+    Var(String, Option<Box<ColorRef>>),
 }
+
+/// How many variables deep a colour may go before it counts as unset, so a loop
+/// (`--a: var(--b); --b: var(--a)`) ends.
+const MAX_VAR_DEPTH: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Prop {
@@ -232,18 +241,14 @@ impl Parser<'_> {
                 break;
             }
             if self.rest().starts_with('@') {
-                self.pos += 1;
-                let at = self.ident()?.to_owned();
-                if at != "dark" {
-                    return self.error(format!("unknown at-rule @{at}: only @dark"));
-                }
+                self.dark_at_rule()?;
                 self.expect('{')?;
                 while !self.eat('}')? {
                     if self.rest().is_empty() {
                         return self.error("@dark never closes with `}`");
                     }
                     if self.rest().starts_with('@') {
-                        return self.error("@dark can't hold another at-rule");
+                        return self.error("@dark (or its @media) can't hold another at-rule");
                     }
                     rules.push(self.rule(true)?);
                 }
@@ -255,6 +260,34 @@ impl Parser<'_> {
             }
         }
         Ok(Sheet { rules })
+    }
+
+    /// After the `@`: `dark`, or the web's `media (prefers-color-scheme: dark)`.
+    fn dark_at_rule(&mut self) -> Result<(), ParseError> {
+        const ONLY: &str = "only @dark or @media (prefers-color-scheme: dark)";
+        let start = self.pos;
+        self.pos += 1;
+        match self.ident()? {
+            "dark" => return Ok(()),
+            "media" => {}
+            at => {
+                let at = at.to_owned();
+                self.pos = start;
+                return self.error(format!("unknown at-rule @{at}: {ONLY}"));
+            }
+        }
+        let query = self.pos;
+        let ok = self.eat('(')?
+            && self.ident()? == "prefers-color-scheme"
+            && self.eat(':')?
+            && self.ident()? == "dark"
+            && self.eat(')')?;
+        if !ok {
+            self.pos = query;
+            self.skip()?;
+            return self.error(format!("unsupported media query: {ONLY}"));
+        }
+        Ok(())
     }
 
     fn rule(&mut self, dark: bool) -> Result<Rule, ParseError> {
@@ -333,7 +366,7 @@ impl Parser<'_> {
             let state = self.ident()?.to_owned();
             s.state = Some(match state.as_str() {
                 "hover" => State::Hover,
-                "pressed" => State::Pressed,
+                "pressed" | "active" => State::Pressed,
                 "focus" => State::Focus,
                 "disabled" => State::Disabled,
                 "checked" => State::Checked,
@@ -374,7 +407,7 @@ impl Parser<'_> {
                 self.pos = start;
                 self.skip()?;
                 self.error(format!(
-                    "{text:?} isn't a colour: #rgb, #rrggbb, #rrggbbaa, transparent or var(--name)"
+                    "{text:?} isn't a colour: #rgb, #rrggbb, #rrggbbaa, transparent or var(--name[, fallback])"
                 ))
             }
         }
@@ -383,7 +416,7 @@ impl Parser<'_> {
     fn decl(&mut self, name: &str, at: usize) -> Result<Decl, ParseError> {
         let prop = match name {
             "color" => Prop::Color,
-            "background" => Prop::Background,
+            "background" | "background-color" => Prop::Background,
             "border-color" => Prop::BorderColor,
             "accent-color" => Prop::AccentColor,
             "caret-color" => Prop::CaretColor,
@@ -465,15 +498,28 @@ impl Parser<'_> {
     }
 }
 
-/// `#rgb`, `#rrggbb`, `#rrggbbaa`, `transparent` or `var(--name)`.
+/// `#rgb`, `#rrggbb`, `#rrggbbaa`, `transparent`, `var(--name)` or
+/// `var(--name, fallback)`.
 fn parse_color_ref(text: &str) -> Option<ColorRef> {
+    parse_color_ref_at(text, 0)
+}
+
+fn parse_color_ref_at(text: &str, depth: usize) -> Option<ColorRef> {
+    let text = text.trim();
     if text == "transparent" {
         return Some(ColorRef::Value(Rgba::TRANSPARENT));
     }
     if let Some(inner) = text.strip_prefix("var(").and_then(|t| t.strip_suffix(')')) {
-        let name = inner.trim().strip_prefix("--")?;
+        let (name, fallback) = match inner.split_once(',') {
+            Some((name, fallback)) if depth < MAX_VAR_DEPTH => {
+                (name, Some(Box::new(parse_color_ref_at(fallback, depth + 1)?)))
+            }
+            Some(_) => return None,
+            None => (inner, None),
+        };
+        let name = name.trim().strip_prefix("--")?;
         let ok = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
-        return ok.then(|| ColorRef::Var(name.to_owned()));
+        return ok.then(|| ColorRef::Var(name.to_owned(), fallback));
     }
     if let Some(hex) = text.strip_prefix('#')
         && hex.len() == 3
@@ -544,10 +590,7 @@ impl Style {
         if let Some(name) = text.strip_prefix('$') {
             return self.vars.get(name).copied();
         }
-        match parse_color_ref(text)? {
-            ColorRef::Value(c) => Some(c),
-            ColorRef::Var(name) => self.vars.get(&name).copied(),
-        }
+        resolve(&parse_color_ref(text)?, &self.vars)
     }
 }
 
@@ -713,15 +756,34 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars) {
     }
 }
 
+/// A colour, its variables looked up in `vars`, falling back where one is unset.
 fn resolve(c: &ColorRef, vars: &Vars) -> Option<Rgba> {
     match c {
         ColorRef::Value(v) => Some(*v),
-        ColorRef::Var(name) => vars.get(name).copied(),
+        ColorRef::Var(name, fallback) => {
+            vars.get(name).copied().or_else(|| fallback.as_deref().and_then(|f| resolve(f, vars)))
+        }
+    }
+}
+
+/// A variable's colour as written, following variables that name others (and
+/// their fallbacks) up to [`MAX_VAR_DEPTH`] steps.
+fn resolve_raw(c: &ColorRef, raw: &HashMap<String, ColorRef>, depth: usize) -> Option<Rgba> {
+    if depth > MAX_VAR_DEPTH {
+        return None;
+    }
+    match c {
+        ColorRef::Value(v) => Some(*v),
+        ColorRef::Var(name, fallback) => raw
+            .get(name)
+            .and_then(|next| resolve_raw(next, raw, depth + 1))
+            .or_else(|| fallback.as_deref().and_then(|f| resolve_raw(f, raw, depth + 1))),
     }
 }
 
 /// Every variable the sheets set, later sheets (and `@dark`, when dark) winning,
-/// with variables that name other variables followed (up to a few steps).
+/// with variables that name other variables followed (up to a few steps), and
+/// their fallbacks where those aren't set.
 fn collect_vars(sheets: &[Arc<Sheet>], dark: bool) -> Vars {
     let mut raw: HashMap<String, ColorRef> = HashMap::new();
     for sheet in sheets {
@@ -736,21 +798,7 @@ fn collect_vars(sheets: &[Arc<Sheet>], dark: bool) -> Vars {
             }
         }
     }
-    let mut out = Vars::new();
-    for name in raw.keys() {
-        let mut at = name;
-        for _ in 0..8 {
-            match &raw[at] {
-                ColorRef::Value(v) => {
-                    out.insert(name.clone(), *v);
-                    break;
-                }
-                ColorRef::Var(next) if raw.contains_key(next) => at = next,
-                ColorRef::Var(_) => break,
-            }
-        }
-    }
-    out
+    raw.iter().filter_map(|(name, value)| Some((name.clone(), resolve_raw(value, &raw, 0)?))).collect()
 }
 
 #[cfg(test)]
@@ -955,6 +1003,54 @@ mod tests {
         assert_eq!(l.resolve("$nope"), None);
     }
 
+    /// The web's spellings mean the same as ours: `:active` is `:pressed`,
+    /// `background-color` is `background`, and `@media (prefers-color-scheme:
+    /// dark)` is `@dark`.
+    #[test]
+    fn web_spellings_mean_the_same_as_ours() {
+        let ours = Sheet::parse(
+            ":root { --t: #000000 } button:pressed { background: #111111 } @dark { :root { --t: #ffffff } }",
+        )
+        .unwrap();
+        let web = Sheet::parse(
+            ":root { --t: #000000 }
+             button:active { background-color: #111111 }
+             @media ( prefers-color-scheme : dark ) { :root { --t: #ffffff } }",
+        )
+        .unwrap();
+        assert_eq!(ours, web);
+        let dark = Scope::system(Arc::new(web), true);
+        assert_eq!(dark.vars["t"], hex("#ffffff"));
+        assert_eq!(
+            style_of(&dark, NodeKind::Button, json!({"pressed": true})).background,
+            Some(hex("#111111"))
+        );
+    }
+
+    /// `var(--name, fallback)` uses the fallback only when the variable isn't set,
+    /// in rules, in variables, nested, and in a node's own colour props.
+    #[test]
+    fn var_fallbacks_apply_when_the_variable_is_unset() {
+        let sheet = Arc::new(
+            Sheet::parse(
+                ":root { --set: #111111; --chain: var(--missing, var(--set)); --loop: var(--loop, #222222) }
+                 label { color: var(--set, #ff0000); background: var(--missing, #333333) }
+                 .nested { color: var(--missing, var(--also-missing, #444444)) }
+                 .none { background: var(--missing) }",
+            )
+            .unwrap(),
+        );
+        let s = Scope::system(sheet, false);
+        assert_eq!(s.vars["chain"], hex("#111111"), "a variable's fallback names another");
+        assert_eq!(s.vars["loop"], hex("#222222"), "a loop ends in its fallback");
+        let l = style_of(&s, NodeKind::Label, json!({}));
+        assert_eq!((l.color, l.background), (hex("#111111"), Some(hex("#333333"))));
+        assert_eq!(style_of(&s, NodeKind::Label, json!({"class": "nested"})).color, hex("#444444"));
+        assert_eq!(style_of(&s, NodeKind::Button, json!({"class": "none"})).background, None);
+        assert_eq!(l.resolve("var(--missing, #555555)"), Some(hex("#555555")));
+        assert_eq!(l.resolve("var(--set, #555555)"), Some(hex("#111111")));
+    }
+
     #[test]
     fn mistakes_are_reported_with_where_they_are() {
         let err = |src: &str| Sheet::parse(src).unwrap_err();
@@ -970,6 +1066,10 @@ mod tests {
         assert!(err("button { margin: 4px }").message.contains("colours, fonts and borders only"));
         assert!(err("button { color: #fff").message.contains("never closes"));
         assert!(err("@media x { }").message.contains("only @dark"));
+        assert!(err("@media (prefers-color-scheme: light) { }").message.contains("unsupported media query"));
+        assert!(err("@supports (color: red) { }").message.contains("only @dark"));
+        assert!(err("button { color: var(--a,) }").message.contains("isn't a colour"));
+        assert!(err("button { color: var(--a, red) }").message.contains("isn't a colour"));
         assert!(err("button:hover { font-weight: bold }").message.contains("colours and borders only"));
         assert!(
             Sheet::parse("button:focus { border-width: 2px; border-radius: 0 }").is_ok(),
