@@ -242,8 +242,10 @@ fn desktop(a: &Args) -> (Desktop, u64) {
     }
     let window = front_window(&mut d, a);
     d.relayout();
-    // Windows slide into place as they open: let that finish, so the window is where
-    // its frame says and the drags start from rest.
+    // Windows fade in as they open: let that finish, so the drags start from rest. A
+    // window animation starts at the first tick after it's asked for, so tick now
+    // first, or it would start two seconds from now.
+    d.tick(Instant::now());
     d.tick(Instant::now() + Duration::from_secs(2));
     d.relayout();
     (d, window)

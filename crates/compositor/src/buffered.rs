@@ -69,6 +69,8 @@ type LayerId = ((NodeId, u32), usize);
 struct Buffer {
     view: wgpu::TextureView,
     bind_group: wgpu::BindGroup,
+    /// The same, sampling linearly, for drawing it scaled.
+    smooth_group: wgpu::BindGroup,
     /// The texture's size, physical pixels.
     capacity: (u32, u32),
     /// The display scale it was drawn at.
@@ -94,7 +96,13 @@ pub(crate) struct LayerBuffers {
     blended: wgpu::RenderPipeline,
     /// Copies a buffer's opaque middle over what's beneath without reading it.
     opaque: wgpu::RenderPipeline,
+    /// Copies a buffer drawn scaled, blending.
+    scaled: wgpu::RenderPipeline,
+    /// Nearest, for buffers shown pixel for pixel: the cheapest sampling, which the
+    /// Pi's GPU feels in every frame.
     sampler: wgpu::Sampler,
+    /// Linear, for buffers drawn scaled (a window animating).
+    smooth: wgpu::Sampler,
     instances: wgpu::Buffer,
     capacity: usize,
     buffers: HashMap<LayerId, Buffer>,
@@ -132,13 +140,13 @@ impl LayerBuffers {
             immediate_size: 0,
         });
         let attributes = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
-        let pipeline = |label, blend| {
+        let pipeline = |label, blend, (vs, fs): (&str, &str)| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some("vs_main"),
+                    entry_point: Some(vs),
                     compilation_options: Default::default(),
                     buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<Instance>() as u64,
@@ -154,7 +162,7 @@ impl LayerBuffers {
                 multisample: wgpu::MultisampleState::default(),
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some("fs_main"),
+                    entry_point: Some(fs),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: r.format(),
@@ -166,15 +174,21 @@ impl LayerBuffers {
                 cache: None,
             })
         };
-        let blended = pipeline("composite", Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING));
+        let plain = ("vs_main", "fs_main");
+        let blend = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
+        let blended = pipeline("composite", blend, plain);
+        let scaled = pipeline("composite scaled", blend, ("vs_scaled", "fs_scaled"));
         // Where the buffer is opaque, blending gives the buffer's pixel exactly
         // (alpha 1 keeps none of what's beneath), so replacing gives the same.
-        let opaque = pipeline("composite opaque", None);
-        // Linear, for buffers drawn scaled (a window animating). Shown pixel for
-        // pixel, at whole pixels, every sample is at a texel's centre, so it's that
-        // texel exactly, as the nearest would be.
+        let opaque = pipeline("composite opaque", None, plain);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("composite"),
+            mag_filter: wgpu::FilterMode::Nearest,
+            min_filter: wgpu::FilterMode::Nearest,
+            ..Default::default()
+        });
+        let smooth = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("composite scaled"),
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
@@ -183,7 +197,9 @@ impl LayerBuffers {
         LayerBuffers {
             blended,
             opaque,
+            scaled,
             sampler,
+            smooth,
             instances: instance_buffer(device, capacity),
             capacity,
             buffers: HashMap::new(),
@@ -411,15 +427,27 @@ impl LayerBuffers {
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("layer"),
-            layout: r.sampler_layout(),
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-            ],
-        });
-        Buffer { view, bind_group, capacity, scale, origin: (0, 0), size: (0, 0), layer: Layer::default() }
+        let group = |sampler| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("layer"),
+                layout: r.sampler_layout(),
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(sampler) },
+                ],
+            })
+        };
+        let (bind_group, smooth_group) = (group(&self.sampler), group(&self.smooth));
+        Buffer {
+            view,
+            bind_group,
+            smooth_group,
+            capacity,
+            scale,
+            origin: (0, 0),
+            size: (0, 0),
+            layer: Layer::default(),
+        }
     }
 
     /// Put the frame together on `target`: the background, then each shown layer in
@@ -517,14 +545,23 @@ impl LayerBuffers {
             // The buffers beneath this layer, then the layer, on an encoder of our own.
             let enc = own.get_or_insert_with(|| device.create_command_encoder(&Default::default()));
             let under = (&shown[from..k], &pieces[from..k]);
-            self.pass(r, enc, target, origin, size, load, &scissors, backdrop.take(), under.0, under.1);
-            load = wgpu::LoadOp::Load;
+            // Every pass loads and stores the whole frame, which on a tiled GPU (the
+            // Pi's) costs more than most drawing. So with no buffers beneath, the
+            // layer's own pass clears and draws the background, and a pass that would
+            // draw nothing is left out.
+            let first = backdrop.is_some() && under.0.is_empty();
+            if first {
+                backdrop = None;
+            } else if !under.0.is_empty() || backdrop.is_some() || !matches!(load, wgpu::LoadOp::Load) {
+                self.pass(r, enc, target, origin, size, load, &scissors, backdrop.take(), under.0, under.1);
+            }
             let one = DrawList { layers: layers.clone() };
             let to = match alias {
                 Some(a) => Target::Aliases(std::slice::from_ref(a)),
                 None => Target::Whole(target),
             };
-            let stats = r.draw_to(device, queue, enc, to, size, scale, &one, clear, damage, true);
+            let stats = r.draw_to(device, queue, enc, to, size, scale, &one, clear, damage, !first);
+            load = wgpu::LoadOp::Load;
             (drawn.quads, drawn.texts) = (drawn.quads + stats.quads, drawn.texts + stats.texts);
             drawn.shaded += stats.shaded;
             queue.submit(own.take().map(wgpu::CommandEncoder::finish));
@@ -532,6 +569,9 @@ impl LayerBuffers {
         }
         // The rest, above the last layer drawn straight on (or all of them).
         let from = last_direct.map_or(0, |k| k + 1);
+        if from == shown.len() && backdrop.is_none() && matches!(load, wgpu::LoadOp::Load) {
+            return drawn;
+        }
         self.pass(
             r,
             encoder,
@@ -589,9 +629,12 @@ impl LayerBuffers {
             if let Some(count) = backdrop {
                 r.draw_backdrop_at(&mut pass, count, origin, size);
             }
-            let mut bound: Option<bool> = None;
+            let mut bound: Option<(bool, bool)> = None;
             for (s, pieces) in shown.iter().zip(pieces) {
-                let Shown::Buffer(id, _) = s else { continue };
+                let Shown::Buffer(id, effect) = s else { continue };
+                let b = &self.buffers[id];
+                let scaled = effect.is_some_and(|e| e.to != e.from);
+                let group = if scaled { &b.smooth_group } else { &b.bind_group };
                 let mut grouped = false;
                 for p in pieces {
                     // A piece away from this rectangle costs a draw call and no pixels.
@@ -603,15 +646,21 @@ impl LayerBuffers {
                     {
                         continue;
                     }
-                    if bound != Some(p.opaque) {
-                        pass.set_pipeline(if p.opaque { &self.opaque } else { &self.blended });
+                    // A buffer drawn scaled has no opaque part (see `pieces`).
+                    let kind = (scaled, p.opaque && !scaled);
+                    if bound != Some(kind) {
+                        pass.set_pipeline(match kind {
+                            (true, _) => &self.scaled,
+                            (false, true) => &self.opaque,
+                            (false, false) => &self.blended,
+                        });
                         pass.set_bind_group(0, globals, &[]);
                         pass.set_vertex_buffer(0, self.instances.slice(..));
-                        bound = Some(p.opaque);
+                        bound = Some(kind);
                         grouped = false;
                     }
                     if !grouped {
-                        pass.set_bind_group(1, &self.buffers[id].bind_group, &[]);
+                        pass.set_bind_group(1, group, &[]);
                         grouped = true;
                     }
                     pass.draw(0..4, p.at..p.at + 1);
