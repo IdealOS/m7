@@ -5,6 +5,7 @@
 // at once.
 
 import { batch, db, memo, onCleanup, signal } from "@idealos/sdk";
+import { BACKGROUND_KEY, photoBackground } from "./background.ts";
 import { FIELDS, newestFirst, photoOf, stepped, type Photo } from "./photos.ts";
 
 /** How long Undo is offered after a delete, in milliseconds. */
@@ -96,4 +97,12 @@ export function createLibrary(): Library {
       db.undo(u.changeSet).catch(fail);
     },
   };
+}
+
+/** Make the photo in blob `blob` the desktop's background. */
+export async function setAsBackground(blob: string): Promise<void> {
+  const value = photoBackground(blob);
+  const [doc] = await db.query({ type: "Setting", where: { key: BACKGROUND_KEY }, limit: 1 });
+  if (doc) await db.update(doc.id, { value });
+  else await db.put("Setting", { key: BACKGROUND_KEY, value });
 }
