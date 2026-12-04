@@ -790,6 +790,7 @@ mod tests {
             "{}",
             e["text"]
         );
+        assert_eq!(e.get("html"), None, "an HTML-only email keeps its text, not its HTML");
     }
 
     #[test]
