@@ -10,7 +10,8 @@
     "permissions": [
       { "capability": "inspect" },
       { "capability": "inspect_logs" },
-      { "capability": "service:session" }
+      { "capability": "service:session" },
+      { "capability": "service:dev" }
     ]
   },
   "scripts": {

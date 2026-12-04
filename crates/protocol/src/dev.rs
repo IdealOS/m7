@@ -1,0 +1,102 @@
+//! Development on a computer: `devd` does for the Inspector what an app can't,
+//! such as writing the inspector's edits into an app's TypeScript source.
+//!
+//! devd claims `dev`. It runs only in the desktop `tools/run-hosted` (`make mac`)
+//! starts on a Mac, next to the repository it was given with `--repo`; it isn't
+//! on the device, so there the Inspector's Save has nothing to reach and isn't
+//! shown. Apps reach it with the `service:dev` grant (the Inspector has it).
+//!
+//! `ui_save` saves the edits `inspect_set` made in one window: devd asks the
+//! compositor whose window it is and for its tree, finds that app's folder in
+//! the repository by its id (never by a path it's sent), and runs
+//! `tools/ui-save.ts` on it. What was saved and what wasn't, and why, comes back
+//! line by line. The edits stay on screen: the running app is the old build until
+//! it's built again.
+
+use serde::{Deserialize, Serialize};
+
+/// The name devd claims.
+pub const SERVICE: &str = "dev";
+
+/// devd's methods.
+///
+/// | method    | params             | result |
+/// |-----------|--------------------|--------|
+/// | `ui_save` | [`UiSaveParams`]   | [`UiSaveResult`] |
+pub mod method {
+    pub const UI_SAVE: &str = "ui_save";
+}
+
+/// Error codes of devd's methods, beside the bus's own.
+pub mod code {
+    /// No window has that id, or no app in the repository has the window's
+    /// owner's id (a service's window, an app run by hand, or one installed from
+    /// elsewhere).
+    pub const NOT_FOUND: &str = "not_found";
+    /// `tools/ui-save.ts` couldn't run, or stopped short (an app built without a
+    /// source map); the message says why.
+    pub const FAILED: &str = "failed";
+}
+
+/// Params of `ui_save`: save the inspector's edits in window `window`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct UiSaveParams {
+    pub window: u64,
+    /// Say what would be saved without changing any file.
+    #[serde(default)]
+    pub dry_run: bool,
+}
+
+/// Result of `ui_save`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct UiSaveResult {
+    /// The app's folder, from the repository: `apps/notes`.
+    pub app: String,
+    pub dry_run: bool,
+    /// One for each changed prop, saved or not. None: nothing in the window was
+    /// changed.
+    pub items: Vec<UiSaveItem>,
+}
+
+/// What became of one changed prop.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct UiSaveItem {
+    /// Written into the source (or, with `dry_run`, would be).
+    pub saved: bool,
+    /// The node, prop and value: `label #2 text = "Hi"`; just the node and prop
+    /// if it never got as far as the source.
+    pub what: String,
+    /// Where in the source, from the app's folder: `src/main.ts:7`.
+    #[serde(default, rename = "where", skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
+    /// Why it wasn't saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn an_item_reads_what_ui_save_json_prints() {
+        let item: UiSaveItem = serde_json::from_value(
+            json!({"saved": false, "what": "label #3 text = \"Total\"", "where": "src/main.ts:8", "error": "computed"}),
+        )
+        .unwrap();
+        assert_eq!(item.place.as_deref(), Some("src/main.ts:8"));
+        let bare: UiSaveItem =
+            serde_json::from_value(json!({"saved": true, "what": "label #2 text"})).unwrap();
+        assert_eq!(serde_json::to_value(&bare).unwrap(), json!({"saved": true, "what": "label #2 text"}));
+    }
+
+    #[test]
+    fn dry_run_is_optional() {
+        let p: UiSaveParams = serde_json::from_value(json!({"window": 7})).unwrap();
+        assert_eq!(p, UiSaveParams { window: 7, dry_run: false });
+    }
+}

@@ -3,6 +3,9 @@
 //   node tools/ui-save.ts apps/counter [--window N | --app ID] [--socket PATH] [--dry-run]
 //   ssh pi osctl inspect tree --app ID --json yes | node tools/ui-save.ts apps/x --tree -
 //
+// With --json it prints what it did as `{ dry_run, items: [Item] }` and exits 0
+// even if some edits weren't saved (devd answers the Inspector's Save with it).
+//
 // What `osctl inspect set` or the Inspector app changed lives in the compositor
 // and is lost when the app restarts. This reads the window's tree (from osctl, or
 // a saved `inspect tree --json yes`), and for each changed prop finds the call
@@ -334,26 +337,33 @@ export interface Edit {
 /** Longest string inspect_tree gives whole; past it, the text is cut with "…". */
 const MAX_STRING = 200;
 
+/** A changed prop that can't be saved: `what` (`label #2 text`) and why. */
+export interface Problem {
+  what: string;
+  error: string;
+}
+
 /** The edits in a window's tree, and what can't be saved and why. */
-export function editsFrom(root: TreeNode): { edits: Edit[]; problems: string[] } {
+export function editsFrom(root: TreeNode): { edits: Edit[]; problems: Problem[] } {
   const edits = new Map<string, Edit>();
-  const problems: string[] = [];
+  const problems: Problem[] = [];
   const walk = (n: TreeNode) => {
     const name = `${n.type} #${n.id}`;
     for (const prop of Object.keys(n.overridden ?? {})) {
       const src = n.props.debug_src;
       const value = n.props[prop] ?? null;
       if (typeof src !== "string") {
-        problems.push(`${name} ${prop}: the app wasn't built with an SDK that says where nodes are made`);
+        problems.push({ what: `${name} ${prop}`, error: "the app wasn't built with an SDK that says where nodes are made" });
       } else if (typeof value === "string" && [...value].length > MAX_STRING && value.endsWith("…")) {
-        problems.push(`${name} ${prop}: over ${MAX_STRING} characters, too long to read back from the inspector`);
+        problems.push({ what: `${name} ${prop}`, error: `over ${MAX_STRING} characters, too long to read back from the inspector` });
       } else {
         const key = `${src} ${prop}`;
         const before = edits.get(key);
         if (before && JSON.stringify(before.value) !== JSON.stringify(value)) {
-          problems.push(
-            `${name} ${prop}: made by the same call as ${before.node}, which was changed to ${literal(before.value)}, not ${literal(value)}`,
-          );
+          problems.push({
+            what: `${name} ${prop}`,
+            error: `made by the same call as ${before.node}, which was changed to ${literal(before.value)}, not ${literal(value)}`,
+          });
         } else if (!before) {
           edits.set(key, { src, prop, value, node: name });
         }
@@ -418,11 +428,40 @@ export function save(appDir: string, edits: Edit[], dryRun: boolean): { outcomes
   return { outcomes, files };
 }
 
+/**
+ * One line of the report, as `--json` prints it (and devd answers the Inspector):
+ * `what` is the node, prop and value (`label #2 text = "Hi"`), or just the node
+ * and prop when it never got as far as the source; `where` is the file and line,
+ * relative to the app, or the bundle's `LINE:COL` if the source map had nothing.
+ */
+export interface Item {
+  saved: boolean;
+  what: string;
+  where?: string;
+  error?: string;
+}
+
+/** What became of each edit, then what couldn't be tried, as report lines. */
+export function report(outcomes: Outcome[], problems: Problem[]): Item[] {
+  const items: Item[] = outcomes.map((o) => {
+    const what = `${o.edit.node} ${o.edit.prop} = ${literal(o.edit.value)}`;
+    return o.error ? { saved: false, what, where: o.where ?? o.edit.src, error: o.error } : { saved: true, what, where: o.where };
+  });
+  for (const p of problems) items.push({ saved: false, what: p.what, error: p.error });
+  return items;
+}
+
+/** A report line as the command prints it. */
+export function line(item: Item, dryRun: boolean): string {
+  if (item.saved) return `${dryRun ? "would save" : "saved"}  ${item.where}  ${item.what}`;
+  return item.where ? `not saved  ${item.where}  ${item.what}: ${item.error}` : `not saved  ${item.what}: ${item.error}`;
+}
+
 // --- The command ---------------------------------------------------------------------------
 
 function usage(message: string): never {
   console.error(`ui-save: ${message}
-usage: node tools/ui-save.ts APP_DIR [--window N | --app ID] [--socket PATH] [--tree FILE|-] [--dry-run]`);
+usage: node tools/ui-save.ts APP_DIR [--window N | --app ID] [--socket PATH] [--tree FILE|-] [--dry-run] [--json]`);
   process.exit(2);
 }
 
@@ -460,31 +499,34 @@ function main(argv: string[]) {
   const flags = new Map<string, string>();
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
-    if (a === "--dry-run") flags.set("dry-run", "yes");
+    if (a === "--dry-run" || a === "--json") flags.set(a.slice(2), "yes");
     else if (["--window", "--app", "--socket", "--tree"].includes(a) && i + 1 < rest.length) flags.set(a.slice(2), rest[++i]);
     else usage(`unknown argument ${a}`);
   }
   const dryRun = flags.has("dry-run");
-  const { edits, problems } = editsFrom(readTree(appDir, flags));
-  if (edits.length === 0 && problems.length === 0) {
+  const json = flags.has("json");
+  let items: Item[];
+  try {
+    const { edits, problems } = editsFrom(readTree(appDir, flags));
+    items = edits.length === 0 ? report([], problems) : report(save(appDir, edits, dryRun).outcomes, problems);
+  } catch (e) {
+    if (!json) throw e;
+    // devd passes this on to the Inspector: one line, not a stack.
+    console.error(`ui-save: ${e instanceof Error ? e.message : String(e)}`);
+    process.exit(1);
+  }
+  // With --json, what was and wasn't saved is in the answer, not the exit status.
+  if (json) {
+    console.log(JSON.stringify({ dry_run: dryRun, items }));
+    return;
+  }
+  if (items.length === 0) {
     console.log("nothing to save: the inspector hasn't changed anything in that window");
     return;
   }
-  const { outcomes } = save(appDir, edits, dryRun);
-  let failed = problems.length;
-  for (const o of outcomes) {
-    const what = `${o.edit.node} ${o.edit.prop} = ${literal(o.edit.value)}`;
-    if (o.error) {
-      failed++;
-      console.log(`not saved  ${o.where ?? o.edit.src}  ${what}: ${o.error}`);
-    } else {
-      console.log(`${dryRun ? "would save" : "saved"}  ${o.where}  ${what}`);
-    }
-  }
-  for (const p of problems) console.log(`not saved  ${p}`);
-  const saved = outcomes.length - outcomes.filter((o) => o.error).length;
-  if (saved > 0 && !dryRun) console.log("rebuild the app to run it from the source (osctl app install --watch does)");
-  if (failed > 0) process.exit(1);
+  for (const item of items) console.log(line(item, dryRun));
+  if (items.some((i) => i.saved) && !dryRun) console.log("rebuild the app to run it from the source (osctl app install --watch does)");
+  if (items.some((i) => !i.saved)) process.exit(1);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main(process.argv.slice(2));

@@ -39,6 +39,9 @@ export const DEFAULT_QUERY_LIMIT = 100;
  */
 export const DEFAULT_TIMEOUT_MS = 30000;
 
+/** The name devd claims (only in the desktop run-hosted starts on a Mac). */
+export const DEV_SERVICE = "dev";
+
 /** Where permd publishes every grant whenever they change. */
 export const GRANTS_TOPIC = "perm.grants";
 
@@ -1870,6 +1873,40 @@ export type TypeUsage = {
  * read, and how many, by name.
  */
 export type TypesResult = { types: Record<string, number> };
+
+/** What became of one changed prop. */
+export type UiSaveItem = {
+  /** Written into the source (or, with `dry_run`, would be). */
+  saved: boolean;
+  /**
+   * The node, prop and value: `label #2 text = "Hi"`; just the node and prop
+   * if it never got as far as the source.
+   */
+  what: string;
+  /** Why it wasn't saved. */
+  error?: string | null;
+  /** Where in the source, from the app's folder: `src/main.ts:7`. */
+  where?: string | null;
+};
+
+/** Params of `ui_save`: save the inspector's edits in window `window`. */
+export type UiSaveParams = {
+  window: number;
+  /** Say what would be saved without changing any file. */
+  dry_run?: boolean;
+};
+
+/** Result of `ui_save`. */
+export type UiSaveResult = {
+  /** The app's folder, from the repository: `apps/notes`. */
+  app: string;
+  dry_run: boolean;
+  /**
+   * One for each changed prop, saved or not. None: nothing in the window was
+   * changed.
+   */
+  items: UiSaveItem[];
+};
 
 /**
  * Params of `undo`: revert change set `change_set` with a new change set. Undoing

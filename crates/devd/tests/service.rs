@@ -1,0 +1,117 @@
+//! devd on a real broker, with a pretend compositor and, in a scratch repository,
+//! a stand-in `tools/ui-save.ts` that says what it was given: the app's folder
+//! comes from the window's owner, the tree goes in, the report comes back.
+
+use busd::testing::TestBus;
+use protocol::dev::UiSaveResult;
+use serde_json::{Value, json};
+
+/// Answers `inspect_windows` and `inspect_tree` as the compositor would.
+async fn fake_compositor(bus: &TestBus) {
+    let c = bus.system().await;
+    c.claim("compositor").await.unwrap();
+    let mut requests = c.take_requests().unwrap();
+    tokio::spawn(async move {
+        while let Some(bus_client::Incoming::Request { id, method, params, .. }) = requests.next().await {
+            let answer = match method.as_str() {
+                "inspect_windows" => Ok(json!({"windows": [
+                    {"window": 3, "owner": "org.idealos.notes", "title": "Notes",
+                     "rect": {"x": 0, "y": 0, "w": 100, "h": 100}, "workspace": 1, "active": true},
+                    {"window": 4, "owner": "conn:9", "title": "By hand",
+                     "rect": {"x": 0, "y": 0, "w": 100, "h": 100}, "workspace": 1, "active": false},
+                    {"window": 5, "title": "Top bar",
+                     "rect": {"x": 0, "y": 0, "w": 100, "h": 100}, "workspace": 1, "active": false},
+                ]})),
+                "inspect_tree" => {
+                    Ok(json!({"window": params["window"], "root": {"id": 1, "type": "group", "props": {}}}))
+                }
+                _ => Err(protocol::BusError { code: "bad_request".into(), message: method }),
+            };
+            let _ = c.respond(id, answer).await;
+        }
+    });
+}
+
+/// A scratch repository: apps/notes, and a ui-save that reports its arguments
+/// and the tree's root type, or fails when told to.
+fn scratch_repo(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("devd-svc-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("apps/notes")).unwrap();
+    std::fs::create_dir_all(dir.join("tools")).unwrap();
+    std::fs::write(dir.join("apps/notes/package.json"), r#"{"idealos": {"id": "org.idealos.notes"}}"#)
+        .unwrap();
+    std::fs::write(
+        dir.join("tools/ui-save.ts"),
+        r#"import { readFileSync } from "node:fs";
+const args = process.argv.slice(2);
+const tree = JSON.parse(readFileSync(0, "utf8"));
+if (process.env.DEVD_TEST_FAIL) { console.error("ui-save: dist/app.js.map is missing"); process.exit(1); }
+console.log(JSON.stringify({ dry_run: args.includes("--dry-run"), items: [
+  { saved: true, what: args.join(" "), where: tree.root.type },
+] }));
+"#,
+    )
+    .unwrap();
+    dir
+}
+
+async fn start(name: &str) -> (TestBus, std::path::PathBuf, bus_client::Client) {
+    let repo = scratch_repo(name);
+    let bus = TestBus::start(&repo.join("bus.sock"), Box::new(busd::AllowAll)).await;
+    fake_compositor(&bus).await;
+    let svc = bus.system().await;
+    svc.claim("dev").await.unwrap();
+    tokio::spawn(devd::serve(svc, devd::Dev { repo: repo.clone(), node: "node".into() }));
+    let app = bus.app("org.idealos.inspector").await;
+    (bus, repo, app)
+}
+
+#[tokio::test]
+async fn the_windows_app_is_saved_with_its_tree() {
+    let (_bus, repo, app) = start("save").await;
+    let r: UiSaveResult =
+        serde_json::from_value(app.request("dev", "ui_save", json!({"window": 3})).await.unwrap()).unwrap();
+    assert_eq!(r.app, "apps/notes");
+    assert!(!r.dry_run);
+    assert_eq!(r.items.len(), 1);
+    assert_eq!(r.items[0].what, "apps/notes --tree - --json", "the folder from the owner's id");
+    assert_eq!(r.items[0].place.as_deref(), Some("group"), "the compositor's tree went in");
+
+    let dry: UiSaveResult = serde_json::from_value(
+        app.request("dev", "ui_save", json!({"window": 3, "dry_run": true})).await.unwrap(),
+    )
+    .unwrap();
+    assert!(dry.dry_run);
+    assert!(dry.items[0].what.ends_with("--dry-run"));
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[tokio::test]
+async fn windows_with_no_app_folder_are_refused() {
+    let (_bus, repo, app) = start("refuse").await;
+    for (window, says) in [(4, "no app"), (5, "service's"), (99, "no window 99")] {
+        let e = app.request("dev", "ui_save", json!({"window": window})).await.unwrap_err();
+        assert_eq!(e.code(), "not_found", "window {window}");
+        assert!(e.to_string().contains(says), "window {window}: {e}");
+    }
+    let e = app.request("dev", "ui_save", json!({"window": "3"})).await.unwrap_err();
+    assert_eq!(e.code(), "bad_request");
+    let e = app.request("dev", "explode", Value::Null).await.unwrap_err();
+    assert_eq!(e.code(), "bad_request");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[tokio::test]
+async fn a_failing_ui_save_says_why() {
+    let (_bus, repo, app) = start("fail").await;
+    // The stand-in fails when told to, as ui-save does without a source map.
+    let script = repo.join("tools/ui-save.ts");
+    let text = std::fs::read_to_string(&script).unwrap().replace("process.env.DEVD_TEST_FAIL", "true");
+    std::fs::write(&script, text).unwrap();
+    let e = app.request("dev", "ui_save", json!({"window": 3})).await.unwrap_err();
+    assert_eq!(e.code(), "failed");
+    assert!(e.to_string().contains("dist/app.js.map is missing"), "{e}");
+    assert!(!e.to_string().contains("ui-save: ui-save"), "{e}");
+    let _ = std::fs::remove_dir_all(&repo);
+}
