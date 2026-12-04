@@ -1,0 +1,263 @@
+// The desktop background setting, apart from the widgets so it can be tested. The
+// compositor reads the same document (crates/compositor/src/background.rs): a
+// `kind` and that kind's choices. Anything it can't make sense of is the theme's
+// gradient, so this reads the value the same way.
+
+/** The setting's key. */
+export const BACKGROUND_KEY = "desktop.background";
+
+/** The most colours a gradient has (the compositor's MAX_STOPS). */
+export const MAX_COLORS = 4;
+
+export type Speed = "slow" | "medium" | "fast";
+export type Density = "light" | "medium" | "heavy";
+export type Fit = "cover" | "contain";
+
+export interface GradientValue {
+  kind: "gradient";
+  colors: string[];
+  /** Where each colour sits, 0 to 1, one per colour. */
+  stops: number[];
+  /** CSS degrees: 0 up, 90 right, 180 down. */
+  angle: number;
+}
+
+export type Background =
+  | { kind: "theme" }
+  | { kind: "color"; color: string }
+  | GradientValue
+  | { kind: "drift"; palette: string; speed: Speed }
+  | { kind: "snow"; density: Density; speed: Speed }
+  | { kind: "photo"; blob: string; fit: Fit; fill: string };
+
+export type Kind = Background["kind"];
+
+/** The kinds, in the order the menu offers them, with their names there. */
+export const KINDS: readonly { kind: Kind; label: string }[] = [
+  { kind: "theme", label: "Theme" },
+  { kind: "color", label: "Colour" },
+  { kind: "gradient", label: "Gradient" },
+  { kind: "drift", label: "Animated gradient" },
+  { kind: "snow", label: "Snow" },
+  { kind: "photo", label: "Photo" },
+];
+
+/**
+ * The animated gradients' palettes: their names, and the colours each starts on
+ * (for previews; the compositor has the rest of each).
+ */
+export const PALETTES: readonly { name: string; label: string; colors: string[] }[] = [
+  { name: "sunset", label: "Sunset", colors: ["#2b1055", "#d53369", "#f8b26a"] },
+  { name: "ocean", label: "Ocean", colors: ["#0f2027", "#203a43", "#2c5364"] },
+  { name: "aurora", label: "Aurora", colors: ["#0b1d2a", "#1d976c", "#93f9b9"] },
+  { name: "meadow", label: "Meadow", colors: ["#a8e063", "#56ab2f", "#2f5d1c"] },
+];
+
+export const SPEEDS: readonly { value: Speed; label: string }[] = [
+  { value: "slow", label: "Slow" },
+  { value: "medium", label: "Medium" },
+  { value: "fast", label: "Fast" },
+];
+
+export const DENSITIES: readonly { value: Density; label: string }[] = [
+  { value: "light", label: "Light" },
+  { value: "medium", label: "Medium" },
+  { value: "heavy", label: "Heavy" },
+];
+
+export const FITS: readonly { value: Fit; label: string }[] = [
+  { value: "cover", label: "Fill the screen" },
+  { value: "contain", label: "Show the whole photo" },
+];
+
+/** The sky under the snow, as the compositor draws it. */
+export const NIGHT = ["#070b1a", "#16244a", "#3b4f78"];
+
+/** Colours offered as swatches beside each colour field. */
+export const SWATCHES = [
+  "#0f172a", "#1e3a8a", "#2563eb", "#0ea5e9", "#14b8a6", "#16a34a",
+  "#facc15", "#f97316", "#dc2626", "#db2777", "#7c3aed", "#e2e8f0",
+];
+
+/** Whether `s` is a colour the compositor takes: `#rrggbb` or `#rrggbbaa`. */
+export function isColor(s: string): boolean {
+  return /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(s);
+}
+
+/** Whether `s` names a blob: a SHA-256 in hex. */
+export function isBlob(s: string): boolean {
+  return /^[0-9a-fA-F]{64}$/.test(s);
+}
+
+const THEME: Background = { kind: "theme" };
+
+/** Colours spread evenly from 0 to 1. */
+export function evenStops(n: number): number[] {
+  return Array.from({ length: n }, (_, i) => (n === 1 ? 0 : i / (n - 1)));
+}
+
+const oneOf = <T extends string>(v: unknown, values: readonly { value: T }[], fallback: T): T =>
+  values.some((x) => x.value === v) ? (v as T) : fallback;
+
+/**
+ * The background a setting document holds, read as the compositor reads it: the
+ * theme's for none, or for a value it couldn't use.
+ */
+export function backgroundOf(doc: { data: { value?: unknown } } | undefined): Background {
+  const v = doc?.data.value;
+  if (typeof v !== "object" || v === null) return THEME;
+  const o = v as Record<string, unknown>;
+  const str = (k: string) => (typeof o[k] === "string" ? (o[k] as string) : "");
+  switch (o.kind) {
+    case "color":
+      return isColor(str("color")) ? { kind: "color", color: str("color") } : THEME;
+    case "gradient": {
+      const colors = (Array.isArray(o.colors) ? o.colors : [])
+        .filter((c): c is string => typeof c === "string" && isColor(c))
+        .slice(0, MAX_COLORS);
+      if (colors.length < 2) return THEME;
+      const raw = Array.isArray(o.stops) ? o.stops.filter((s): s is number => typeof s === "number") : [];
+      const stops = raw.length === colors.length ? raw.map((s) => Math.min(1, Math.max(0, s))) : evenStops(colors.length);
+      const angle = typeof o.angle === "number" && Number.isFinite(o.angle) ? ((o.angle % 360) + 360) % 360 : 180;
+      return { kind: "gradient", colors, stops, angle };
+    }
+    case "drift": {
+      const palette = PALETTES.some((p) => p.name === o.palette) ? str("palette") : PALETTES[0]!.name;
+      return { kind: "drift", palette, speed: oneOf(o.speed, SPEEDS, "medium") };
+    }
+    case "snow":
+      return { kind: "snow", density: oneOf(o.density, DENSITIES, "medium"), speed: oneOf(o.speed, SPEEDS, "medium") };
+    case "photo": {
+      if (!isBlob(str("blob"))) return THEME;
+      const fill = isColor(str("fill")) ? str("fill") : "#000000";
+      return { kind: "photo", blob: str("blob").toLowerCase(), fit: oneOf(o.fit, FITS, "cover"), fill };
+    }
+    default:
+      return THEME;
+  }
+}
+
+/**
+ * A background of kind `kind`, starting from `from` where they share something
+ * (a colour becomes a gradient's first colour), else from defaults. A photo needs
+ * a blob: `null` until one is picked.
+ */
+export function switchKind(from: Background, kind: Kind, blob?: string): Background | null {
+  const first = from.kind === "color" ? from.color : from.kind === "gradient" ? from.colors[0]! : "#1e3a8a";
+  switch (kind) {
+    case "theme":
+      return THEME;
+    case "color":
+      return { kind: "color", color: first };
+    case "gradient":
+      return from.kind === "gradient"
+        ? from
+        : { kind: "gradient", colors: [first, "#0f172a"], stops: [0, 1], angle: 160 };
+    case "drift":
+      return { kind: "drift", palette: PALETTES[0]!.name, speed: "medium" };
+    case "snow":
+      return { kind: "snow", density: "medium", speed: "medium" };
+    case "photo":
+      return blob && isBlob(blob) ? { kind: "photo", blob, fit: "cover", fill: "#000000" } : null;
+  }
+}
+
+// --- Editing a gradient ----------------------------------------------------------
+
+/** `g` with stop `i` moved to `at`, kept between its neighbours. */
+export function moveStop(g: GradientValue, i: number, at: number): GradientValue {
+  const lo = i > 0 ? g.stops[i - 1]! : 0;
+  const hi = i < g.stops.length - 1 ? g.stops[i + 1]! : 1;
+  const stops = g.stops.slice();
+  stops[i] = Math.min(hi, Math.max(lo, at));
+  return { ...g, stops };
+}
+
+/** `g` with stop `i`'s colour `color`. */
+export function recolor(g: GradientValue, i: number, color: string): GradientValue {
+  const colors = g.colors.slice();
+  colors[i] = color;
+  return { ...g, colors };
+}
+
+/**
+ * `g` with one more colour, up to [MAX_COLORS]: halfway between the two stops
+ * furthest apart, in the first's colour.
+ */
+export function addStop(g: GradientValue): GradientValue {
+  if (g.colors.length >= MAX_COLORS) return g;
+  let at = 0;
+  for (let i = 1; i < g.stops.length; i++) {
+    if (g.stops[i]! - g.stops[i - 1]! > g.stops[at + 1]! - g.stops[at]!) at = i - 1;
+  }
+  const colors = [...g.colors.slice(0, at + 1), g.colors[at]!, ...g.colors.slice(at + 1)];
+  const stops = [...g.stops.slice(0, at + 1), (g.stops[at]! + g.stops[at + 1]!) / 2, ...g.stops.slice(at + 1)];
+  return { ...g, colors, stops };
+}
+
+/** `g` without stop `i`, keeping two at least. */
+export function removeStop(g: GradientValue, i: number): GradientValue {
+  if (g.colors.length <= 2) return g;
+  return { ...g, colors: g.colors.filter((_, j) => j !== i), stops: g.stops.filter((_, j) => j !== i) };
+}
+
+/** A rect's gradient props, all of them, so a preview never keeps one from before. */
+export interface Preview {
+  gradient: string[];
+  gradient_stops: number[];
+  gradient_angle: number;
+}
+
+const through = (colors: string[], angle: number, stops = evenStops(colors.length)): Preview => ({
+  gradient: colors,
+  gradient_stops: stops,
+  gradient_angle: angle,
+});
+
+/**
+ * The gradient that shows `b` as a small preview, as the compositor draws it. A
+ * flat colour is a gradient from it to itself; a photo previews as its fill, with
+ * the image over it.
+ */
+export function previewOf(b: Background): Preview {
+  switch (b.kind) {
+    case "theme":
+      return through(["$desktop", "$desktop-end"], 160);
+    case "color":
+      return through([b.color, b.color], 180);
+    case "gradient":
+      return through(b.colors, b.angle, b.stops);
+    case "drift":
+      return through((PALETTES.find((x) => x.name === b.palette) ?? PALETTES[0]!).colors, 170);
+    case "snow":
+      return through(NIGHT, 180);
+    case "photo":
+      return through([b.fill, b.fill], 180);
+  }
+}
+
+/** `items` in rows of `n`, the last row shorter. */
+export function rowsOf<T>(items: readonly T[], n: number): T[][] {
+  const rows: T[][] = [];
+  for (let i = 0; i < items.length; i += n) rows.push(items.slice(i, i + n));
+  return rows;
+}
+
+/** A photo the picker offers: its document, its blob, and its thumbnail's. */
+export interface Photo {
+  id: string;
+  blob: string;
+  thumb: string;
+}
+
+/** A blob field's hash: the database gives them as `{"$blob": hash}`. */
+function blobOf(v: unknown): string | undefined {
+  const hash = typeof v === "object" && v !== null ? (v as { $blob?: unknown }).$blob : undefined;
+  return typeof hash === "string" && isBlob(hash) ? hash : undefined;
+}
+
+/** An `Image` document as the picker offers it; `null` without a blob. */
+export function photoOf(d: { id: string; data: Record<string, unknown> }): Photo | null {
+  const blob = blobOf(d.data.blob);
+  return blob ? { id: d.id, blob, thumb: blobOf(d.data.thumb) ?? blob } : null;
+}
