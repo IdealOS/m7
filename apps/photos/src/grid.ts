@@ -18,12 +18,14 @@ export const PADDING = 16;
 export const columns = (width: number) => columnsFor(width, TILE, GAP, GUTTER, PADDING);
 
 /**
- * The grid, `cols` tiles across (make it again when that changes). `control`
- * scrolls it; `onFirst` hears the first photo shown as it scrolls, so a grid
- * made again at another width can scroll back to it.
+ * The grid, `cols` tiles across. When that changes, as the window is resized,
+ * the list stays and only its rows' tiles are made again, in the same commit,
+ * so no frame goes without them. `control` scrolls it; `onFirst` hears the
+ * first photo shown as it scrolls, so the grid can scroll back to it at another
+ * width.
  */
-export function photoGrid(lib: Library, cols: number, control: ListControl, onFirst: (index: number) => void): UiNode {
-  const rows = memo(() => rowsByMonth(lib.photos(), cols));
+export function photoGrid(lib: Library, cols: () => number, control: ListControl, onFirst: (index: number) => void): UiNode {
+  const rows = memo(() => rowsByMonth(lib.photos(), cols()));
   return virtualList(
     {
       count: () => rows().length,
@@ -35,36 +37,38 @@ export function photoGrid(lib: Library, cols: number, control: ListControl, onFi
     },
     (r) => {
       const row = () => rows()[r];
-      return hstack(
-        { gap: GAP, padding: [GAP / 2, PADDING, GAP / 2, PADDING], align: "start" },
-        label({ text: () => row()?.heading ?? "", w: GUTTER - GAP, class: "month", truncate: true }),
-        ...Array.from({ length: cols }, (_, c) => {
-          /** This slot's place in the library, or -1 past the row's end. */
-          const at = () => {
-            const rw = row();
-            return rw && c < rw.count ? rw.start + c : -1;
-          };
-          const photo = () => lib.photos()[at()];
-          return each(
-            () => {
-              const p = photo();
-              return p ? [p.thumb ?? p.blob] : [];
-            },
-            (hash) => hash,
-            (hash) =>
-              image({
-                blob: hash(),
-                w: TILE,
-                h: TILE,
-                fit: "cover",
-                radius: 4,
-                onClick: () => {
-                  if (at() >= 0) lib.open(at());
-                },
-              }),
-            { w: TILE, h: TILE, hidden: () => at() < 0 },
-          );
-        }),
+      return each(() => [cols()], String, (n) =>
+        hstack(
+          { gap: GAP, padding: [GAP / 2, PADDING, GAP / 2, PADDING], align: "start" },
+          label({ text: () => row()?.heading ?? "", w: GUTTER - GAP, class: "month", truncate: true }),
+          ...Array.from({ length: n() }, (_, c) => {
+            /** This slot's place in the library, or -1 past the row's end. */
+            const at = () => {
+              const rw = row();
+              return rw && c < rw.count ? rw.start + c : -1;
+            };
+            const photo = () => lib.photos()[at()];
+            return each(
+              () => {
+                const p = photo();
+                return p ? [p.thumb ?? p.blob] : [];
+              },
+              (hash) => hash,
+              (hash) =>
+                image({
+                  blob: hash(),
+                  w: TILE,
+                  h: TILE,
+                  fit: "cover",
+                  radius: 4,
+                  onClick: () => {
+                    if (at() >= 0) lib.open(at());
+                  },
+                }),
+              { w: TILE, h: TILE, hidden: () => at() < 0 },
+            );
+          }),
+        ),
       );
     },
   );

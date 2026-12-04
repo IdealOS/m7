@@ -285,7 +285,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
     }
   };
 
-  // Rebuilt when the route (or, for grids, the number of columns) changes.
+  // Rebuilt when the route changes (grids follow the number of columns themselves).
   const viewKey = () => {
     const r = route();
     if (r.kind === "playlist") {
@@ -294,8 +294,8 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
       return `playlist:${r.id}${rule ? JSON.stringify(rule) : ""}`;
     }
     if (r.kind === "album") return `album:${r.key}`;
-    if (r.kind === "artist" || r.kind === "genre" || r.kind === "year") return `${r.kind}:${r.name}@${cols()}`;
-    return r.kind === "albums" ? `albums@${cols()}` : r.kind;
+    if (r.kind === "artist" || r.kind === "genre" || r.kind === "year") return `${r.kind}:${r.name}`;
+    return r.kind;
   };
 
   const main = vstack(
@@ -323,7 +323,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
         const r = route();
         switch (r.kind) {
           case "albums":
-            return albumGrid(shownAlbums, cols(), openAlbum);
+            return albumGrid(shownAlbums, cols, openAlbum);
           case "album":
             return albumPage(p, c, () => albumAt(r.key));
           case "artists":
@@ -335,7 +335,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
           case "artist":
           case "genre":
           case "year":
-            return albumGrid(() => shelfAt(r.kind, r.name)?.albums ?? [], cols(), openAlbum);
+            return albumGrid(() => shelfAt(r.kind, r.name)?.albums ?? [], cols, openAlbum);
           case "songs":
             return songList(p, c, songs);
           case "playing":
