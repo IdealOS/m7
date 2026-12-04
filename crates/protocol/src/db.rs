@@ -187,6 +187,12 @@ pub struct DocsResult {
 /// To keep a list up to date: drop the `removed` ids, replace the `changed`
 /// documents, append the `added` ones, and then, if `order` is present, sort the
 /// list to match it.
+///
+/// A result or change too big for one bus message comes as several parts, each
+/// but the last with `more` set ([`WatchEvent::split`]). Applying them one by one
+/// gives the same list as applying the whole, so a caller may ignore `more`; it
+/// tells one that waits for the full result (to show a list only once it's all
+/// there) to wait for the part without it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -197,6 +203,9 @@ pub enum WatchEvent {
         /// The newest change set the result reflects (see `Diff`).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         as_of: Option<i64>,
+        /// The rest of the result follows, as `Diff`s that add to it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        more: bool,
     },
     /// What changed since the previous part.
     Diff {
@@ -218,7 +227,94 @@ pub enum WatchEvent {
         /// something was added or moved).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         order: Option<Vec<String>>,
+        /// The rest of this change follows in further parts.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        more: bool,
     },
+}
+
+impl WatchEvent {
+    /// This part as parts whose documents add up to about `budget` bytes of JSON
+    /// each (a document bigger than that goes alone), each but the last marked
+    /// `more`. Applied in order, they give the same list as `self`.
+    ///
+    /// An `Initial` becomes an `Initial` of the first documents and `Diff`s adding
+    /// the rest. A `Diff` becomes `Diff`s of its changed, then added, documents:
+    /// the first also drops the `removed` ids, and only the last carries `order`,
+    /// so the list is sorted once everything is in it. Ids aren't counted: a full
+    /// `order` of 10,000 ids is about 400 KB.
+    pub fn split(self, budget: usize) -> Vec<WatchEvent> {
+        match self {
+            WatchEvent::Initial { docs, as_of, more } => {
+                let mut chunks = chunks(docs, budget).into_iter();
+                let first = chunks.next().unwrap_or_default();
+                let rest: Vec<Vec<Doc>> = chunks.collect();
+                let last = rest.len();
+                let mut parts = vec![WatchEvent::Initial { docs: first, as_of, more: more || last > 0 }];
+                parts.extend(rest.into_iter().enumerate().map(|(i, added)| WatchEvent::Diff {
+                    as_of,
+                    added,
+                    changed: Vec::new(),
+                    removed: Vec::new(),
+                    order: None,
+                    more: more || i + 1 < last,
+                }));
+                parts
+            }
+            WatchEvent::Diff { as_of, added, changed, removed, order, more } => {
+                let n_changed = changed.len();
+                let items: Vec<Doc> = changed.into_iter().chain(added).collect();
+                let chunks = chunks_marked(items, n_changed, budget);
+                let last = chunks.len() - 1;
+                let (mut removed, mut order) = (Some(removed), order);
+                chunks
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (changed, added))| WatchEvent::Diff {
+                        as_of,
+                        added,
+                        changed,
+                        removed: removed.take().unwrap_or_default(),
+                        order: if i == last { order.take() } else { None },
+                        more: more || i < last,
+                    })
+                    .collect()
+            }
+        }
+    }
+}
+
+/// The size of `doc` as JSON, in bytes.
+fn json_len(doc: &Doc) -> usize {
+    serde_json::to_vec(doc).map_or(0, |v| v.len())
+}
+
+/// `docs` in order, in runs of about `budget` bytes of JSON; always at least one
+/// run, which is empty when `docs` is.
+fn chunks(docs: Vec<Doc>, budget: usize) -> Vec<Vec<Doc>> {
+    chunks_marked(docs, 0, budget).into_iter().map(|(_, d)| d).collect()
+}
+
+/// [`chunks`] for documents of which the first `n_first` are of one kind and the
+/// rest another: each run as (those of the first kind, the rest).
+fn chunks_marked(docs: Vec<Doc>, n_first: usize, budget: usize) -> Vec<(Vec<Doc>, Vec<Doc>)> {
+    let mut runs: Vec<(Vec<Doc>, Vec<Doc>)> = vec![(Vec::new(), Vec::new())];
+    let mut used = 0;
+    for (i, doc) in docs.into_iter().enumerate() {
+        let len = json_len(&doc);
+        if used > 0 && used + len > budget {
+            runs.push((Vec::new(), Vec::new()));
+            used = 0;
+        }
+        let run = runs.last_mut().expect("never empty");
+        if i < n_first {
+            run.0.push(doc)
+        } else {
+            run.1.push(doc)
+        }
+        used += len;
+    }
+    runs
 }
 
 /// What a change set did to a document.
@@ -646,6 +742,131 @@ pub fn valid_type(name: &str) -> bool {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// A document of about `bytes` bytes of JSON.
+    fn sized(id: &str, bytes: usize) -> Doc {
+        let mut data = Map::new();
+        data.insert("text".into(), Value::String("x".repeat(bytes)));
+        Doc { id: id.into(), doc_type: "Note".into(), created: 1, updated: 1, data }
+    }
+
+    /// Apply `part` to `list` as [`WatchEvent`]'s docs say to.
+    fn apply(list: &mut Vec<Doc>, part: WatchEvent) {
+        match part {
+            WatchEvent::Initial { docs, .. } => *list = docs,
+            WatchEvent::Diff { added, changed, removed, order, .. } => {
+                list.retain(|d| !removed.contains(&d.id));
+                for d in changed {
+                    let slot = list.iter_mut().find(|x| x.id == d.id).expect("changed is in the list");
+                    *slot = d;
+                }
+                list.extend(added);
+                if let Some(order) = order {
+                    list.sort_by_key(|d| order.iter().position(|id| *id == d.id).expect("ordered"));
+                }
+            }
+        }
+    }
+
+    fn more(part: &WatchEvent) -> bool {
+        match part {
+            WatchEvent::Initial { more, .. } | WatchEvent::Diff { more, .. } => *more,
+        }
+    }
+
+    #[test]
+    fn a_small_part_is_not_split() {
+        let part =
+            WatchEvent::Initial { docs: vec![sized("a", 10), sized("b", 10)], as_of: Some(3), more: false };
+        assert_eq!(part.clone().split(1000), vec![part]);
+        let empty = WatchEvent::Initial { docs: vec![], as_of: None, more: false };
+        assert_eq!(empty.clone().split(1000), vec![empty]);
+    }
+
+    #[test]
+    fn a_big_initial_result_becomes_an_initial_and_diffs_that_add_the_rest() {
+        let docs: Vec<Doc> = (0..10).map(|i| sized(&format!("d{i}"), 300)).collect();
+        let parts = WatchEvent::Initial { docs: docs.clone(), as_of: Some(7), more: false }.split(1000);
+        assert!(parts.len() > 1, "{parts:?}");
+        assert!(matches!(parts[0], WatchEvent::Initial { as_of: Some(7), more: true, .. }));
+        for p in &parts[1..] {
+            let WatchEvent::Diff { as_of, changed, removed, order, .. } = p else { panic!("{p:?}") };
+            assert_eq!((*as_of, changed.len(), removed.len(), order), (Some(7), 0, 0, &None));
+        }
+        // Only the last says there's no more; each part stays within the budget.
+        let flags: Vec<bool> = parts.iter().map(more).collect();
+        assert_eq!(flags.iter().filter(|m| !**m).count(), 1);
+        assert!(!flags.last().unwrap());
+        for p in &parts {
+            assert!(
+                serde_json::to_vec(p).unwrap().len() < 1200,
+                "{} bytes",
+                serde_json::to_vec(p).unwrap().len()
+            );
+        }
+        let mut list = vec![sized("old", 5)];
+        for p in parts {
+            apply(&mut list, p);
+        }
+        assert_eq!(list, docs);
+    }
+
+    #[test]
+    fn a_document_bigger_than_the_budget_goes_alone() {
+        let docs = vec![sized("a", 50), sized("big", 5000), sized("c", 50)];
+        let parts = WatchEvent::Initial { docs: docs.clone(), as_of: None, more: false }.split(1000);
+        let sizes: Vec<usize> = parts
+            .iter()
+            .map(|p| match p {
+                WatchEvent::Initial { docs, .. } => docs.len(),
+                WatchEvent::Diff { added, .. } => added.len(),
+            })
+            .collect();
+        assert_eq!(sizes, vec![1, 1, 1]);
+    }
+
+    #[test]
+    fn a_big_diff_drops_first_and_sorts_last() {
+        let before: Vec<Doc> = (0..6).map(|i| sized(&format!("d{i}"), 300)).collect();
+        let changed: Vec<Doc> = ["d1", "d3"].iter().map(|id| sized(id, 400)).collect();
+        let added: Vec<Doc> = (0..5).map(|i| sized(&format!("n{i}"), 300)).collect();
+        let order: Vec<String> =
+            ["n4", "d3", "n0", "d1", "n1", "d5", "n2", "n3", "d4"].iter().map(|s| s.to_string()).collect();
+        let diff = WatchEvent::Diff {
+            as_of: Some(9),
+            added,
+            changed,
+            removed: vec!["d0".into(), "d2".into()],
+            order: Some(order.clone()),
+            more: false,
+        };
+        let mut whole = before.clone();
+        apply(&mut whole, diff.clone());
+        let parts = diff.split(1000);
+        assert!(parts.len() > 2, "{parts:?}");
+        for (i, p) in parts.iter().enumerate() {
+            let WatchEvent::Diff { removed, order, more, .. } = p else { panic!() };
+            assert_eq!(!removed.is_empty(), i == 0);
+            assert_eq!(order.is_some(), i == parts.len() - 1);
+            assert_eq!(*more, i < parts.len() - 1);
+        }
+        let mut list = before;
+        for p in parts {
+            apply(&mut list, p);
+        }
+        assert_eq!(list, whole);
+        assert_eq!(list.iter().map(|d| d.id.clone()).collect::<Vec<_>>(), order);
+    }
+
+    #[test]
+    fn more_is_left_out_of_the_json_when_false() {
+        let part = WatchEvent::Initial { docs: vec![], as_of: None, more: false };
+        assert_eq!(serde_json::to_value(&part).unwrap(), json!({"kind": "initial", "docs": []}));
+        let old: WatchEvent =
+            serde_json::from_value(json!({"kind": "diff", "added": [], "changed": [], "removed": []}))
+                .unwrap();
+        assert!(!more(&old));
+    }
 
     #[test]
     fn the_plans_query_parses() {

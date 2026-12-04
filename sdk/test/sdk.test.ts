@@ -153,6 +153,25 @@ test("a live query follows its watch stream", () => {
   assert.ok(s.cancelled);
 });
 
+test("a live query sent in parts changes once, when the last part arrives", () => {
+  const host = fresh();
+  const notes = db.live({ type: "Note" });
+  const seen: string[][] = [];
+  effect(() => seen.push(notes().map((d) => d.id)));
+  const s = host.streams[0];
+  s.part({ kind: "initial", docs: [doc("a")], more: true });
+  s.part({ kind: "diff", added: [doc("b")], changed: [], removed: [], more: true });
+  assert.equal(notes.ready(), false, "not ready while more is to come");
+  s.part({ kind: "diff", added: [doc("c")], changed: [], removed: [] });
+  assert.equal(notes.ready(), true);
+  // A later change in parts: dropped first, sorted last.
+  s.part({ kind: "diff", added: [doc("d")], changed: [], removed: ["a"], more: true });
+  s.part({ kind: "diff", added: [doc("e")], changed: [doc("b", { v: 2 })], removed: [], order: ["e", "d", "c", "b"] });
+  assert.deepEqual(seen, [[], ["a", "b", "c"], ["e", "d", "c", "b"]]);
+  assert.deepEqual(notes()[3].data, { v: 2 });
+  notes.close();
+});
+
 test("a window is built once, committed per microtask, and clicks reach handlers", async () => {
   const host = fresh();
   const opened = openWindow({ title: "Counter", width: 300 }, () => {

@@ -1909,6 +1909,12 @@ export type VolumeParams = {
  * To keep a list up to date: drop the `removed` ids, replace the `changed`
  * documents, append the `added` ones, and then, if `order` is present, sort the
  * list to match it.
+ *
+ * A result or change too big for one bus message comes as several parts, each
+ * but the last with `more` set (`split`). Applying them one by one
+ * gives the same list as applying the whole, so a caller may ignore `more`; it
+ * tells one that waits for the full result (to show a list only once it's all
+ * there) to wait for the part without it.
  */
 export type WatchEvent =
   /** The first part: every matching document, in order. */
@@ -1917,6 +1923,8 @@ export type WatchEvent =
     docs: Doc[];
     /** The newest change set the result reflects (see `Diff`). */
     as_of?: number | null;
+    /** The rest of the result follows, as `Diff`s that add to it. */
+    more?: boolean;
   }
   /** What changed since the previous part. */
   | {
@@ -1937,6 +1945,8 @@ export type WatchEvent =
      * parts and answers to writes can arrive in either order.
      */
     as_of?: number | null;
+    /** The rest of this change follows in further parts. */
+    more?: boolean;
     /**
      * Every id in the result, in order. Present whenever the order isn't
      * just the previous one with the removed ids taken out (so whenever

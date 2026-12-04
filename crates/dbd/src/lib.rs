@@ -949,17 +949,20 @@ fn work(
                     ))
                 } else {
                     let added = parse::<Query>(params).and_then(|q| match &caller {
-                        Caller::System(_) => reply(watches.add(&w.store, id, q)),
+                        Caller::System(_) => watches.add(&w.store, id, q).map_err(end_err),
                         Caller::App(app) => {
-                            let first = reply(watches.add(&w.store, id, scope(app, &grants).query(&q)));
+                            let first = watches.add(&w.store, id, scope(app, &grants).query(&q));
                             if first.is_ok() {
                                 app_watches.insert(id, (app.clone(), q));
                             }
-                            first
+                            first.map_err(end_err)
                         }
                     });
                     match added {
-                        Ok(first) => Part::Frame(first),
+                        Ok(first) => {
+                            send_event(&parts, id, first);
+                            continue;
+                        }
                         Err(e) => Part::End(e),
                     }
                 };
@@ -1020,6 +1023,24 @@ fn build_indexes(
     }
 }
 
+/// About how many bytes of documents one live query part holds: a result or change
+/// bigger than this goes as several parts ([`WatchEvent::split`]), well inside the
+/// bus's [`MAX_FRAME_BYTES`](protocol::bus::MAX_FRAME_BYTES) with the message around
+/// them. A mailbox's 10,000 threads are about 6 MB.
+pub const PART_BYTES: usize = protocol::bus::MAX_FRAME_BYTES as usize / 4;
+
+/// The error a live query ends with, for a store error.
+fn end_err(e: Error) -> BusError {
+    reply_err(e).expect_err("an error")
+}
+
+/// Send one live query part back to the bus side, as several if it's big.
+fn send_event(parts: &mpsc::UnboundedSender<(u64, Part)>, id: u64, event: WatchEvent) {
+    for part in event.split(PART_BYTES) {
+        let _ = parts.send((id, Part::Frame(serde_json::to_value(part).expect("db results serialize"))));
+    }
+}
+
 /// Send live query parts (or the errors that ended them) back to the bus side.
 fn send_parts(
     parts: &mpsc::UnboundedSender<(u64, Part)>,
@@ -1028,11 +1049,12 @@ fn send_parts(
     match changed {
         Ok(changed) => {
             for (id, result) in changed {
-                let part = match result {
-                    Ok(event) => Part::Frame(serde_json::to_value(event).expect("db results serialize")),
-                    Err(e) => Part::End(reply_err(e).expect_err("an error")),
-                };
-                let _ = parts.send((id, part));
+                match result {
+                    Ok(event) => send_event(parts, id, event),
+                    Err(e) => {
+                        let _ = parts.send((id, Part::End(end_err(e))));
+                    }
+                }
             }
         }
         Err(e) => log::error!("dbd: refreshing live queries: {e}"),

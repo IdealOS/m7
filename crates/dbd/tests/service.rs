@@ -274,6 +274,51 @@ async fn live_queries_over_the_bus() {
     assert_eq!(doc(call(&c, "get", json!({"id": first.id})).await.unwrap()).data["done"], true);
 }
 
+/// A live query whose result is bigger than a bus message used to end with
+/// `limit_exceeded` before its first part (the Mail app on a real mailbox: 10,000
+/// threads are about 6 MB). It now comes in parts, all but the last marked `more`.
+#[tokio::test]
+async fn a_live_query_bigger_than_a_bus_message_comes_in_parts() {
+    use protocol::db::WatchEvent;
+    let s = Setup::start("bigwatch").await;
+    let c = s.client().await;
+    // About 5 MB in all, over the bus's 4 MB.
+    let text = "x".repeat(100_000);
+    let mut made = Vec::new();
+    for n in 0..50 {
+        made.push(doc(call(&c, "create", json!({"type": "Note", "data": {"n": n, "text": text}}))
+            .await
+            .unwrap()));
+    }
+    let mut live = c
+        .request_stream(SERVICE, "watch", json!({"type": "Note", "orderBy": [["n", "asc"]], "limit": 1000}))
+        .await
+        .unwrap();
+    let WatchEvent::Initial { docs, more: true, .. } = next_part(&mut live).await else {
+        panic!("the first part should say more follows")
+    };
+    let mut list = docs;
+    let mut parts = 1;
+    loop {
+        let WatchEvent::Diff { added, changed, removed, order, more, .. } = next_part(&mut live).await else {
+            panic!("the rest should be diffs")
+        };
+        assert!(changed.is_empty() && removed.is_empty() && order.is_none());
+        list.extend(added);
+        parts += 1;
+        if !more {
+            break;
+        }
+    }
+    assert!(parts >= 5, "{parts} parts");
+    assert_eq!(list, made);
+
+    // It goes on following changes.
+    let last = doc(call(&c, "create", json!({"type": "Note", "data": {"n": 99}})).await.unwrap());
+    let WatchEvent::Diff { added, more: false, .. } = next_part(&mut live).await else { panic!() };
+    assert_eq!(added, vec![last]);
+}
+
 #[tokio::test]
 async fn snapshots_restore_over_the_bus_and_live_queries_follow() {
     use protocol::db::{RestoreResult, SnapshotInfo, SnapshotsResult, WatchEvent};
