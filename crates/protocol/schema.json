@@ -3379,7 +3379,7 @@
         },
         {
           "const": "vlist",
-          "description": "A virtual list: `count` rows of `row_height`, of which the app creates only\nthe visible ones (it hears which, as `range` events), each with an `index`.\nWith `reorder: true` its rows can be dragged to new places: the compositor\nruns the drag and sends one `reorder` event when a row is dropped. With\n`drag_out: true` its selection can be dragged onto a row of another list\nin the window that takes drops (`drop_rows`: `true`, or the rows that\ndo), which hears a `drop` event, `{row, source}`: the row, and the\ndragged list's id.",
+          "description": "A virtual list: `count` rows of `row_height`, of which the app creates only\nthe visible ones (it hears which, as `range` events), each with an `index`.\nWith `reorder: true` its rows can be dragged to new places: the compositor\nruns the drag and sends one `reorder` event when a row is dropped. With\n`drag_out: true` its selection can be dragged onto a row of another list\nin the window that takes drops (`drop_rows`: `true`, or the rows that\ndo), which hears a `drop` event, `{row, source}`: the row, and the\ndragged list's id. With `tree: true`, Left and Right on the row the\nkeyboard is on send an `expand` event, `[row, open]` (`open` true for\nRight), instead of scrolling sideways: the app opens or closes the row.",
           "type": "string"
         },
         {

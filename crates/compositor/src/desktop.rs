@@ -2093,7 +2093,8 @@ impl Desktop {
 
     /// A key for focused list `list`: arrows, Page Up and Down, Home and End
     /// move through it (with Shift, selecting as they go), Command-A selects
-    /// every row, and Enter activates the row the keyboard is on.
+    /// every row, and Enter activates the row the keyboard is on. In a `tree`
+    /// list, Left and Right ask the app to close or open that row.
     fn list_key(&mut self, list: NodeId, key: Key, mods: Mods) {
         use selection::Nav;
         if self.scroll_keys(list) {
@@ -2101,6 +2102,15 @@ impl Desktop {
         }
         let Some((s, count, mode)) = self.list_selection(list) else { return };
         let nav = match key {
+            // In a tree, Right opens the row the keyboard is on and Left closes
+            // it: the app knows the tree, so it hears `[row, open]` and decides
+            // (opening it, or going to its first child or to its parent).
+            Key::Left | Key::Right if self.prop(list, "tree") == Some(&Value::Bool(true)) => {
+                if let Some(c) = s.cursor.filter(|&c| c < count) {
+                    self.event(list, "expand", json!([c, key == Key::Right]));
+                }
+                return;
+            }
             // Left and Right scroll a table whose columns don't fit.
             Key::Left | Key::Right => {
                 self.scroll_x_by(list, if key == Key::Right { 48.0 } else { -48.0 });
@@ -6144,6 +6154,30 @@ mod tests {
         assert_eq!(prop(&d, list, "_selected"), json!([[3, 3]]));
         set(&mut d, json!([[10, 12]]));
         assert_eq!(prop(&d, list, "_selected"), json!([[10, 12]]), "the app's own selection");
+    }
+
+    #[test]
+    fn a_tree_hears_left_and_right_and_its_apps_selection_moves_the_keyboard() {
+        let mut d = desk();
+        let (w, list) = song_table(&mut d);
+        let set = |d: &mut Desktop, props: Value| {
+            let ops = json!({"window": w, "ops": [{"op": "set", "id": 2, "props": props}]});
+            d.call(request(9, "commit", ops, false));
+        };
+        set(&mut d, json!({"tree": true}));
+        let r = list_rect(&mut d, list);
+        click(&mut d, row_at(r, 3));
+        let expands = |out: &[Out]| -> Vec<Value> {
+            events(out).into_iter().filter(|(_, e, _)| e == "expand").map(|(_, _, v)| v).collect()
+        };
+        assert_eq!(expands(&key(&mut d, Key::Right)), vec![json!([3, true])]);
+        assert_eq!(expands(&key(&mut d, Key::Left)), vec![json!([3, false])]);
+        assert_eq!(prop(&d, list, "_scroll_x"), Value::Null, "a tree doesn't scroll sideways on them");
+        // The app moves to the row's parent: the arrows go on from there.
+        set(&mut d, json!({"selected": [[1, 1]]}));
+        assert_eq!(prop(&d, list, "_cursor_row"), json!(1));
+        assert_eq!(selections(&key(&mut d, Key::Down)), vec![json!([[2, 2]])]);
+        assert_eq!(expands(&key(&mut d, Key::Right)), vec![json!([2, true])]);
     }
 
     #[test]

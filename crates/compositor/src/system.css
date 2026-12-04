@@ -75,6 +75,11 @@ button:pressed, select:pressed, menu:pressed { background: var(--control-pressed
 .primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .primary:pressed { background: var(--accent-pressed); border-color: var(--accent-pressed); }
 
+/* A tree row's open-and-close button (the SDK's treeTable): just its chevron. */
+.disclosure { background: transparent; border-color: transparent; color: var(--muted); }
+.disclosure:hover { background: var(--control-hover); border-color: transparent; }
+.disclosure:pressed { background: var(--control-pressed); border-color: transparent; }
+
 checkbox { background: var(--surface); border-color: var(--control-border); border-width: 1.5px; border-radius: 4px; }
 /* A checked box and a toggle that's on show the accent, hovered or not. */
 checkbox:hover { background: var(--control-hover); }
