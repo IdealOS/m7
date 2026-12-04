@@ -426,6 +426,13 @@ export type CheckStyleResult = { error?: StyleError | null };
 /** What's on the clipboard: text, and the document it came from, if any. */
 export type Clipboard = { text: string; doc?: string | null };
 
+/** How a video frame's YCbCr values map to RGB: the matrix and the range of values. */
+export type Colour = {
+  /** Full range (0–255) rather than limited (16–235 for luma, 16–240 for chroma). */
+  full_range?: boolean;
+  matrix?: Matrix;
+};
+
 /** Params of a `compositor.commit` request. */
 export type Commit = { window: number; ops: SceneOp[] };
 
@@ -541,11 +548,14 @@ export type Disk = {
   written_total: number;
 };
 
-/** How a surface's dma-bufs are laid out, as DRM describes buffers: one plane each. */
+/**
+ * How a surface's dma-bufs are laid out, as DRM describes buffers. `Default` is
+ * only for filling in the optional fields: a fourcc of 0 is no format.
+ */
 export type DmabufLayout = {
   /**
-   * A DRM fourcc code: `DRM_FORMAT_ABGR8888` (bytes R, G, B, A) is the one
-   * compositors take.
+   * A DRM fourcc code: `DRM_FORMAT_ABGR8888` (bytes R, G, B, A, one plane) or
+   * `DRM_FORMAT_NV12` (video: luma, then interleaved chroma at `chroma_offset`).
    */
   fourcc: number;
   /**
@@ -553,6 +563,14 @@ export type DmabufLayout = {
    * the one compositors take.
    */
   modifier: number;
+  /**
+   * NV12 only: where the chroma plane starts in each buffer, in bytes. A decoder
+   * pads frames to whole macroblocks, so this is `stride` times the padded height
+   * (1088 rows for 1080p), not the shown one.
+   */
+  chroma_offset?: number;
+  /** NV12 only: how its YCbCr values map to RGB. */
+  colour?: Colour;
   /** Where the pixels start in each buffer, in bytes. */
   offset?: number;
 };
@@ -1133,6 +1151,9 @@ export type MailStatus = {
   /** A full sync's progress, while one runs. */
   progress?: Progress | null;
 };
+
+/** The YCbCr matrix: BT.709 for HD video, BT.601 for SD. */
+export type Matrix = "bt709" | "bt601";
 
 /** Memory, in bytes. */
 export type Memory = {
@@ -1896,7 +1917,8 @@ export type SurfacePart =
   /**
    * New buffers, replacing any before: `count` descriptors come with this part,
    * each `stride * height` bytes of 8-bit RGBA. Shared memory with rows top
-   * first, or with `dmabuf`, dma-bufs laid out as it says, rows bottom first.
+   * first, or with `dmabuf`, dma-bufs laid out as it says: RGBA rows bottom
+   * first, or NV12 (`stride` bytes a luma row) top first.
    */
   | {
     part: "buffers";
