@@ -24,6 +24,7 @@ use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
 use super::aliases::Aliases;
+use super::cec::Cec;
 use super::console::{self, Console};
 use super::display::{Display, RENDER_FORMAT};
 use super::input::Devices;
@@ -222,6 +223,11 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut first = true;
     // The display is off because the desktop sleeps.
     let mut dark = false;
+    // A TV on the HDMI port follows sleep over CEC (see super::cec).
+    let cec = opts.cec.then(|| {
+        let (card, connector) = display.connector_ids();
+        Cec::start(card, connector)
+    });
     let mut follow = CursorFollow::new(opts.cursor_sync);
     // Where the hardware cursor was last put, when input was last read, the last page
     // flip seen, and the drag being measured.
@@ -278,6 +284,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             match display.set_power(!dark) {
                 Ok(()) => log::info!("kms: display {}", if dark { "off" } else { "on" }),
                 Err(e) => log::warn!("kms: {e}; drawing {} anyway", if dark { "stops" } else { "starts" }),
+            }
+            // A TV follows over HDMI-CEC: standby, or on and switched to us.
+            if let Some(c) = &cec {
+                if dark { c.standby() } else { c.wake() }
             }
         }
         let mut drew = false;
