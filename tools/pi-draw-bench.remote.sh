@@ -23,6 +23,7 @@ restart_session() {
 	done
 	echo "warning: session did not restart" >&2
 }
+# shellcheck disable=SC2329 # run by the EXIT trap
 restore() {
 	[ -n "$SWITCHED" ] || return 0
 	if [ -n "$SAVED" ]; then mv "$SAVED" /data/session.conf; else rm -f /data/session.conf; fi

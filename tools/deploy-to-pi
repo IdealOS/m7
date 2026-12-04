@@ -48,5 +48,7 @@ done
 
 # session stops its services on SIGTERM; init then respawns it from /opt/idealos/bin,
 # and its `apps` service installs the pushed bundles.
+# shellcheck disable=SC2016 # expanded on the device
 remote 'kill $(pidof session)'
+# shellcheck disable=SC2086 # split into words to count them
 echo "Deployed $(echo $DEVICE_BINS $NATIVE_BINS | wc -w | tr -d ' ') binaries and $apps apps to $HOST:$PORT"

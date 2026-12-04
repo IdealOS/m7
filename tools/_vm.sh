@@ -1,4 +1,5 @@
 # Shared helpers for scripts that drive the idealos-build VM. Source, do not run.
+# shellcheck shell=sh
 VM=idealos-build
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 SSH_CONFIG="$HOME/.lima/$VM/ssh.config"
@@ -24,6 +25,7 @@ vm_sync() {
 # ~/lint-target, so the dependencies are built once (see vm_cargo_shared). (Buildroot
 # builds use ~/idealos, which its configuration names, through vm_sync.)
 VM_SRC="src/$(basename "$REPO")"
+# shellcheck disable=SC2034,SC2016 # used by the scripts that source this; expanded in the VM
 VM_TARGET='$HOME/lint-target'
 
 # vm_cargo_shared TARGET_DIR PROFILE COMMANDS: run shell COMMANDS in ~/$VM_SRC with

@@ -53,6 +53,7 @@ if [ -z "$shared" ]; then
 	# Builds what changed, stages every app in target/hosted/apps and writes
 	# target/hosted/session.conf.
 	# With watchers, they launch the APPs: autostart too would start each twice.
+	# shellcheck disable=SC2086 # one argument per app
 	node "$REPO/tools/hosted-session.ts" "$DIR" ${watch:+--no-autostart} $APPS
 	fresh=
 	[ -d "$DIR/data" ] || fresh=1

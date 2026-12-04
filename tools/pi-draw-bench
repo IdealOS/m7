@@ -51,6 +51,7 @@ if [ -n "$BUILD" ]; then
 	vm_sync_src
 	built_in="deploy-out/$(basename "$REPO")"
 	# As tools/deploy-one builds it, but kept to itself.
+	# shellcheck disable=SC2016 # expanded in the VM
 	vm_cargo_shared '$HOME/deploy-target' --release "
 		cargo build --release --locked -p kms-probe --bin kms-probe
 		mkdir -p ~/$built_in

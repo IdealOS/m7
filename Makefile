@@ -1,5 +1,5 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: hosted mac mac-default-bus bench text-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf screenshot gallery-shot app-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check style-watch style-export arch-diagrams
+.PHONY: hosted mac mac-default-bus bench text-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf screenshot gallery-shot app-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
@@ -91,6 +91,9 @@ app-host:          ## Build app-host, which session (or osctl app install) runs 
 
 tools-check:       ## Type-check and unit-test the TypeScript tools in tools/
 	tools/check-tools
+
+lint-sh:           ## Lint the shell scripts with shellcheck (needs: brew install shellcheck)
+	tools/check-shell
 
 vm:                ## Create the aarch64 build VM (needs: brew install lima)
 	tools/setup-build-vm

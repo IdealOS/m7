@@ -1,0 +1,5 @@
+# shellcheck settings for tools/check-shell (make lint-sh) and editors.
+# Follow `. "$(dirname "$0")/_vm.sh"` and the like into the file sourced, so the
+# variables and functions a script gets from it are known.
+source-path=SCRIPTDIR
+external-sources=true

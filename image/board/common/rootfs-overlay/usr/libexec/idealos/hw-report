@@ -116,6 +116,7 @@ display() {
 			echo "$(basename "$conn"): $(cat "$conn/status"), modes: $(head -3 "$conn/modes" | tr '\n' ' ')"
 		done
 		echo
+		# shellcheck disable=SC2012 # names to show, not to use
 		echo "Vulkan drivers: $(ls /usr/share/vulkan/icd.d 2>/dev/null | tr '\n' ' ')"
 	} | fenced
 }
