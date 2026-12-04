@@ -1522,7 +1522,7 @@
       "description": "Params of `grants`.",
       "properties": {
         "app": {
-          "description": "Only this app's grants. (An app always gets only its own.)",
+          "description": "Only this app's grants. (An app gets only its own, unless it holds\n`inspect_data`.)",
           "type": [
             "string",
             "null"

@@ -6,15 +6,19 @@
 // its pictures). Changes live in the compositor, over the app's own values,
 // until they're reset; the app's source isn't touched. The Logs tab shows what
 // the window's app printed, as session keeps it, following it as it prints more.
+// The Data tab shows the database as that app sees it, and its grants.
 //
 // It takes the `inspect` capability: the compositor's inspect_* methods show
 // what's in every window, so other apps may not use them. Reading other apps'
-// logs takes `inspect_logs` (and `service:session`, to ask session for them).
+// logs takes `inspect_logs` (and `service:session`, to ask session for them);
+// reading the database as another app does, and its grants, `inspect_data`.
 
 import { button, effect, hstack, label, memo, onCleanup, openWindow, select, signal, split, toolbar, vstack } from "@idealos/sdk";
+import { dataPane } from "./dataPane.ts";
+import { createDataStore } from "./dataStore.ts";
 import { iconPicker } from "./iconPicker.ts";
 import { createLogStore } from "./logStore.ts";
-import { appOf, noLogsReason } from "./logs.ts";
+import { appOf, noDataReason, noLogsReason } from "./logs.ts";
 import { logsPane } from "./logsPane.ts";
 import { memoryLine, windowName } from "./model.ts";
 import { propsPane } from "./props.ts";
@@ -25,27 +29,37 @@ import { treePane } from "./tree.ts";
 /** How often the tree is fetched again, to follow the app as it changes. */
 const REFRESH_EVERY = 1000;
 
-type Tab = "Layout" | "Logs";
+type Tab = "Layout" | "Logs" | "Data";
 const TABS: { tab: Tab; icon: string }[] = [
   { tab: "Layout", icon: "list-tree" },
   { tab: "Logs", icon: "scroll-text" },
+  { tab: "Data", icon: "database" },
 ];
 
 const s = createStore();
 const logs = createLogStore();
+const data = createDataStore();
 
 const win = await openWindow({ title: "Inspector", width: 900, height: 600, style }, () => {
   const [tab, setTab] = signal<Tab>("Layout");
-  const timer = setInterval(() => void s.refresh(), REFRESH_EVERY);
+  const timer = setInterval(() => {
+    void s.refresh();
+    // Counts change as any type's documents come and go.
+    if (tab() === "Data") data.reload();
+  }, REFRESH_EVERY);
   void s.refresh();
   const chosen = () => s.windows().find((w) => w.window === s.window());
   // Logs are followed while their tab shows, for the chosen window's app.
   const logApp = memo(() => (tab() === "Logs" ? appOf(chosen()) : undefined));
   effect(() => logs.watch(logApp()));
+  // And the database, while the Data tab shows.
+  const dataApp = memo(() => (tab() === "Data" ? appOf(chosen()) : undefined));
+  effect(() => data.watch(dataApp()));
   // Fetching stops when the window closes, with its effects.
   onCleanup(() => {
     clearInterval(timer);
     logs.watch(undefined);
+    data.watch(undefined);
   });
   const icons = iconPicker(s);
   const memory = () => memoryLine(chosen()?.memory);
@@ -75,6 +89,7 @@ const win = await openWindow({ title: "Inspector", width: 900, height: 600, styl
           void s.refresh();
           // A logs stream that ended (session restarted, say) starts again.
           logs.watch(logApp());
+          data.refresh();
         },
       }),
       hstack({ grow: 1 }),
@@ -85,6 +100,7 @@ const win = await openWindow({ title: "Inspector", width: 900, height: 600, styl
     ),
     split({ ratio: 0.45, grow: 1, hidden: () => tab() !== "Layout" }, treePane(s), propsPane(s, icons.open)),
     vstack({ grow: 1, hidden: () => tab() !== "Logs" }, logsPane(logs, () => noLogsReason(chosen()))),
+    vstack({ grow: 1, hidden: () => tab() !== "Data" }, dataPane(data, () => noDataReason(chosen()))),
     // What the chosen window takes in the compositor, fetched with the tree.
     hstack(
       { padding: [4, 10], hidden: () => memory() === "" },

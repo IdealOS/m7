@@ -123,6 +123,16 @@ async fn apps_see_their_own_grants_and_cant_manage() {
     let mine = call(&a, "grants", json!({"app": "org.x.b"})).await.unwrap();
     assert_eq!(mine["grants"].as_array().unwrap().len(), 1);
     assert_eq!(mine["grants"][0]["app"], "org.x.a", "only its own, whatever it asks");
+    // The Inspector, with inspect_data, sees the app it looks at; still can't manage.
+    call(&tool, "grant", json!({"app": "org.x.inspector", "rules": [{"capability": "inspect_data"}]}))
+        .await
+        .unwrap();
+    let inspector = s.bus.app("org.x.inspector").await;
+    let b = call(&inspector, "grants", json!({"app": "org.x.b"})).await.unwrap();
+    assert_eq!(b["grants"][0]["capability"], "clipboard");
+    let own = call(&inspector, "grants", json!({})).await.unwrap();
+    assert_eq!(own["grants"][0]["app"], "org.x.inspector", "with no app, its own");
+    assert_eq!(code_of(call(&inspector, "revoke", json!({"app": "org.x.b"})).await), code::PERMISSION_DENIED);
     for (method, params) in [
         ("grant", json!({"app": "org.x.a", "rules": [{"capability": "clipboard"}]})),
         ("revoke", json!({"app": "org.x.b"})),

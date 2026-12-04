@@ -43,7 +43,7 @@ use protocol::db::{
     HashParams, HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES, MAX_WATCHES, PinParams,
     Query, RestoreParams, RestoreResult, SchemasResult, SearchParams, SnapshotInfo, SnapshotsResult,
     SpliceParams, StatsResult, TypesResult, UndoParams, UndoResult, UpdateParams, UsageParams, UsageResult,
-    VersionInfo, WatchEvent, code, method,
+    VIEW_AS_METHODS, VersionInfo, WatchEvent, code, method,
 };
 use protocol::perm::{self, AppGrants, GrantsResult};
 use serde::Serialize;
@@ -74,12 +74,45 @@ pub enum Caller {
     System(String),
     /// An app: only what it may.
     App(String),
+    /// `by` (a system service or tool, or an app holding `inspect_data`)
+    /// reading as `app` sees it: `app`'s scope, and only the methods in
+    /// [`VIEW_AS_METHODS`] and `watch`.
+    ViewAs { by: Box<Caller>, app: String },
+}
+
+/// Refuse unless `by` may read as other apps do (`view_as`).
+fn may_view(by: &Caller, grants: &Grants) -> Result<(), BusError> {
+    match by {
+        Caller::System(_) => Ok(()),
+        Caller::App(app) if scope(app, grants).has(perm::capability::INSPECT_DATA) => Ok(()),
+        Caller::App(app) => Err(denied(format!("{app} needs the inspect_data capability for view_as"))),
+        Caller::ViewAs { .. } => Err(denied("view_as can't be nested")),
+    }
 }
 
 /// Who `params` from `from` is for. A system service acting for an app sends
-/// `"as": "<app id>"`, which is taken out of the params.
+/// `"as": "<app id>"`, and a reader looking as an app does `"view_as": "<app
+/// id>"`; either is taken out of the params. Whether a reader may look is
+/// decided later, with the grants ([`handle`]).
 pub fn caller(from: Option<&Sender>, params: &mut Value) -> Result<Caller, BusError> {
     let on_behalf = params.as_object_mut().and_then(|p| p.remove("as"));
+    let view_as = params.as_object_mut().and_then(|p| p.remove("view_as"));
+    if let Some(view_as) = view_as {
+        let Value::String(app) = view_as else {
+            return Err(error(bus_code::BAD_REQUEST, "`view_as` takes an app id"));
+        };
+        if !valid_app_id(&app) {
+            return Err(error(bus_code::BAD_REQUEST, "`view_as` takes an app id"));
+        }
+        if on_behalf.is_some() {
+            return Err(error(bus_code::BAD_REQUEST, "`as` and `view_as` don't go together"));
+        }
+        let by = match from {
+            Some(Sender::App { app, .. }) => Caller::App(app.clone()),
+            from => Caller::System(origin(from)),
+        };
+        return Ok(Caller::ViewAs { by: Box::new(by), app });
+    }
     match (from, on_behalf) {
         (Some(Sender::App { app, .. }), None) => Ok(Caller::App(app.clone())),
         (Some(Sender::App { .. }), Some(_)) => {
@@ -102,6 +135,16 @@ pub fn handle(
     match caller {
         Caller::System(origin) => handle_system(store, origin, method, params),
         Caller::App(app) => handle_app(store, &scope(app, grants), method, params),
+        Caller::ViewAs { by, app } => {
+            may_view(by, grants)?;
+            if !VIEW_AS_METHODS.contains(&method) {
+                return Err(error(
+                    bus_code::BAD_REQUEST,
+                    format!("{method} doesn't take view_as: it only reads"),
+                ));
+            }
+            handle_app(store, &scope(app, grants), method, params)
+        }
     }
 }
 
@@ -641,6 +684,7 @@ fn may_store(caller: &Caller, grants: &Grants) -> bool {
     match caller {
         Caller::System(_) => true,
         Caller::App(app) => scope(app, grants).has(perm::capability::STORAGE),
+        Caller::ViewAs { .. } => false,
     }
 }
 
@@ -821,8 +865,12 @@ impl Worker {
     }
 
     fn get_blob(&self, hash: &str, caller: &Caller, grants: &Grants) -> Result<(Value, OwnedFd), BusError> {
-        if let Caller::App(app) = caller {
-            check_blob(&self.store, &scope(app, grants), hash)?;
+        match caller {
+            Caller::App(app) => check_blob(&self.store, &scope(app, grants), hash)?,
+            Caller::ViewAs { .. } => {
+                return Err(error(bus_code::BAD_REQUEST, "get_blob doesn't take view_as"));
+            }
+            Caller::System(_) => {}
         }
         let info = reply(self.store.blob_info(hash).map(blob_info))?;
         let file = self.blobs.open(hash).map_err(|e| reply_err(e).expect_err("an error"))?;
@@ -840,6 +888,8 @@ fn work(
     let mut grants = Grants::new();
     // The app behind each of its live queries, and the query it asked for.
     let mut app_watches: HashMap<u64, (String, Query)> = HashMap::new();
+    // Who's reading through each `view_as` live query.
+    let mut viewers: HashMap<u64, Caller> = HashMap::new();
     let mut watches = match Watches::new(&w.store) {
         Ok(w) => w,
         Err(e) => {
@@ -936,6 +986,17 @@ fn work(
                     .map(|(&id, (app, q))| (id, scope(app, &table).query(q)))
                     .collect();
                 grants = table;
+                // A reader that may no longer look stops.
+                viewers.retain(|&id, by| match may_view(by, &grants) {
+                    Ok(()) => true,
+                    Err(e) => {
+                        watches.remove(id);
+                        let _ = parts.send((id, Part::End(e)));
+                        false
+                    }
+                });
+                let changed: Vec<(u64, Query)> =
+                    changed.into_iter().filter(|(id, _)| watches.contains(*id)).collect();
                 if !changed.is_empty() {
                     send_parts(&parts, Ok(watches.requery(&w.store, changed)));
                 }
@@ -957,6 +1018,14 @@ fn work(
                             }
                             first
                         }
+                        Caller::ViewAs { by, app } => may_view(by, &grants).and_then(|()| {
+                            let first = reply(watches.add(&w.store, id, scope(app, &grants).query(&q)));
+                            if first.is_ok() {
+                                app_watches.insert(id, (app.clone(), q));
+                                viewers.insert(id, (**by).clone());
+                            }
+                            first
+                        }),
                     });
                     match added {
                         Ok(first) => Part::Frame(first),
@@ -968,6 +1037,7 @@ fn work(
             Job::Unwatch { id } => {
                 watches.remove(id);
                 app_watches.remove(&id);
+                viewers.remove(&id);
             }
             Job::Flush => send_parts(&parts, watches.refresh(&w.store)),
         }
