@@ -51,6 +51,7 @@ const HANDLERS: Record<string, string> = {
   onReorder: "reorder",
   onSelectionChange: "selection",
   onActivate: "activate",
+  onExpand: "expand",
   onSort: "sort",
   onColumnsChange: "columns",
   onContextMenu: "context",
@@ -571,6 +572,13 @@ export interface VirtualListProps extends Common {
   onSelectionChange?: (rows: number[]) => void;
   /** A row was double-clicked, or Enter pressed on it (a song to play). */
   onActivate?: (row: number) => void;
+  /**
+   * Makes it a tree's list: Left and Right on the row the keyboard is on call
+   * `onExpand` instead of scrolling sideways (`treeTable` is built on it).
+   */
+  tree?: Prop<boolean>;
+  /** Left (`open` false) or Right (`open` true) was pressed on row `row` of a `tree` list. */
+  onExpand?: (row: number, open: boolean) => void;
   /** Every other row shaded, as a table's are. */
   striped?: Prop<boolean>;
   /** Rows to keep beyond the visible ones, so scrolling doesn't show gaps. */
@@ -678,6 +686,15 @@ function reordered(value: unknown, onReorder: (from: number, to: number) => void
   onReorder(value[0] as number, value[1] as number);
 }
 
+/** An `expand` event's `[row, open]`, passed on if it's that. */
+function expanded(value: unknown, onExpand: (row: number, open: boolean) => void) {
+  if (!Array.isArray(value) || value.length !== 2 || !Number.isInteger(value[0]) || value[0] < 0 || typeof value[1] !== "boolean") {
+    logError("an expand event without [row, open]:", value);
+    return;
+  }
+  onExpand(value[0] as number, value[1]);
+}
+
 /** A `drop` event's `{row, source}`, passed on if it's that. */
 function dropped(value: unknown, onDrop: (row: number, source: number) => void) {
   const v = value as { row?: unknown; source?: unknown } | null;
@@ -738,7 +755,7 @@ export function listControl(): ListControl {
 
 export function virtualList(props: VirtualListProps, render: (index: number) => UiNode): UiNode {
   const w = win();
-  const { rowHeight, overscan = 3, onReorder, reorderable = true, selected, onSelectionChange, onActivate, onDrop, dropRows, onVisibleRows, control, ...rest } = props;
+  const { rowHeight, overscan = 3, onReorder, reorderable = true, selected, onSelectionChange, onActivate, onExpand, onDrop, dropRows, onVisibleRows, control, ...rest } = props;
   const { columns, onColumnsChange, onSort, ...others } = rest as Partial<TableProps>;
   type Row = { node: UiNode; dispose: () => void };
   const rows = new Map<number, Row>();
@@ -758,6 +775,7 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
     ...(onActivate
       ? { onActivate: (value: unknown) => (Number.isInteger(value) && (value as number) >= 0 ? onActivate(value as number) : logError("an activate event without a row:", value)) }
       : {}),
+    ...(onExpand ? { onExpand: (value: unknown) => expanded(value, onExpand) } : {}),
     ...(columns !== undefined
       ? {
           columns: () =>
