@@ -503,10 +503,13 @@ impl Service {
             }
         }
         // Our copy of the child's end closes when `inherit` drops after the spawn.
-        match cmd.spawn() {
+        let app = match &self.spec.bus {
+            bus::Role::App(app) => Some(app.as_str()),
+            _ => None,
+        };
+        match spawn_noted(logs, app, || cmd.spawn()) {
             Ok(child) => {
                 say!("started {} (pid {})", self.spec.name, child.id());
-                self.note(logs, format!("started (pid {})", child.id()));
                 self.child = Some(child);
                 self.started = Instant::now();
                 if new_link.is_some() {
@@ -562,6 +565,23 @@ impl Service {
     fn running(&mut self) -> bool {
         self.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)))
     }
+}
+
+/// Start a process with `spawn` and, for app `app`, add "started (pid N)" to its
+/// logs. The app may print the moment it runs, and the thread reading its pipe
+/// would keep that before the note if the note came after the spawn, so the
+/// logs stay locked from before the spawn until the note is in.
+fn spawn_noted(
+    logs: &applog::Shared,
+    app: Option<&str>,
+    spawn: impl FnOnce() -> std::io::Result<std::process::Child>,
+) -> std::io::Result<std::process::Child> {
+    let Some(app) = app else { return spawn() };
+    let mut store = applog::lock(logs);
+    let child = spawn()?;
+    let text = format!("started (pid {})", child.id());
+    store.push(app, protocol::session::LogLevel::Session, text, applog::now_ms());
+    Ok(child)
 }
 
 /// A pipe for app `app` to print into, as its stdout and stderr, with a thread
@@ -1008,5 +1028,35 @@ mod tests {
         assert!(!services[0].given_up);
         assert_eq!(services[0].failures, 0);
         assert_eq!(services[0].next_start, now);
+    }
+
+    #[test]
+    fn an_apps_logs_start_with_session_saying_it_started_even_if_it_prints_at_once() {
+        let logs = applog::Shared::default();
+        let app = "org.example.quick";
+        let (out, err) = app_output(app, &logs).unwrap();
+        let mut cmd = Command::new("/bin/sh");
+        cmd.args(["-c", "echo hello"]).stdout(out).stderr(err);
+        // The app has printed and gone, and the reader has had time to keep that,
+        // before session gets to its note: the worst case for the order.
+        let spawn = || {
+            let mut child = cmd.spawn()?;
+            child.wait()?;
+            std::thread::sleep(Duration::from_millis(200));
+            Ok(child)
+        };
+        let mut child = spawn_noted(&logs, Some(app), spawn).unwrap();
+        child.wait().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let records = loop {
+            let records = applog::lock(&logs).since(app, 0);
+            if records.len() >= 2 || Instant::now() > deadline {
+                break records;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        let texts: Vec<&str> = records.iter().map(|r| r.text.as_str()).collect();
+        assert_eq!(texts, [format!("started (pid {})", child.id()).as_str(), "hello"]);
+        assert_eq!(records[0].level, protocol::session::LogLevel::Session);
     }
 }
