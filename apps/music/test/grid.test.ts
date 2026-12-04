@@ -1,6 +1,7 @@
 // The album grid against a fake app-host: when the number of columns changes, as
 // the window is resized, the list stays and its rows' tiles are made again in
-// one commit, so no frame shows the grid without its covers.
+// one commit, so no frame shows the grid without its covers, and it scrolls to
+// keep the album that was first in view on top.
 
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
@@ -81,6 +82,35 @@ test("the album grid keeps its list and its rows when the columns change", async
   assert.ok(!ops.some((op) => op.op === "create" && op.type === "vlist"), "no new list");
   assert.ok(destroyed.size > 0, "the old tiles go");
   const made = ops.filter((op) => op.op === "create" && op.type === "hstack").length;
-  assert.equal(made, 3, "each row's tiles are made again, in the same commit");
+  assert.equal(made, 4, "each row's tiles are made again, and the fourth row, all in the same commit");
   assert.deepEqual(counts(), [4], "four rows of three, in the same commit");
+  assert.ok(ops.some((op) => op.op === "set" && op.id === list.id && op.props?.scroll_to_row === 0), "still at the top");
+});
+
+test("the album grid keeps the album first in view on top when the columns change", async () => {
+  const host = new FakeHost();
+  (globalThis as { __idealos?: unknown }).__idealos = host;
+  const albums = Array.from({ length: 40 }, (_, i) => ({ key: `k${i}`, title: `Album ${i}`, artist: "Someone", tracks: [] }));
+  const [cols, setCols] = signal(4);
+  const opened = openWindow({ title: "Music" }, () => albumGrid(() => albums, cols, () => {}));
+  host.streams[0].part({ kind: "opened", window: 3, width: 800, height: 600 });
+  await opened;
+  await tick();
+  const list = host.commits.flat().find((op) => op.op === "create" && op.type === "vlist");
+  assert.ok(list?.id !== undefined);
+  // Scrolled down: rows 5 to 7 show, so album 20 is first.
+  host.streams[0].part({ kind: "event", node: list.id, event: "range", value: [5, 7] });
+  await tick();
+
+  // Two across: album 20 is on row 10 now. The grid scrolls there and makes
+  // the rows it will show (10 to 12, and three either side; rows 2 to 9, the
+  // last of ten, were made), in the same commit as the columns change.
+  host.commits.length = 0;
+  setCols(2);
+  await tick();
+  assert.equal(host.commits.length, 1, "one commit");
+  const ops = host.commits[0];
+  assert.ok(ops.some((op) => op.op === "set" && op.id === list.id && op.props?.scroll_to_row === 10));
+  const rowsMade = ops.filter((op) => op.op === "set" && typeof op.props?.index === "number").map((op) => op.props?.index);
+  assert.deepEqual(rowsMade, [10, 11, 12, 13, 14, 15]);
 });
