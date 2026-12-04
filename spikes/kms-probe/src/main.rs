@@ -65,10 +65,27 @@ pub struct Options {
     pub only: Vec<String>,
     /// `--frames` was given, rather than left at its default.
     pub frames_given: bool,
+    /// `--bg-plane KIND|JSON`: the background-plane spike (#108) instead.
+    pub bg_plane: Option<BgPlane>,
+}
+
+/// The background-plane spike's choices (see `kms::bg_plane`).
+pub struct BgPlane {
+    /// The `desktop.background` setting's value.
+    pub value: serde_json::Value,
+    /// The windows on an overlay plane (not `--no-overlay`).
+    pub overlay: bool,
+    /// The background at the display's size, not half (`--full-background`).
+    pub full: bool,
+    /// Save the overlay's pixels here as PNG (`--save-overlay PATH`).
+    pub save: Option<String>,
+    /// Capture what the display composites, through writeback, as PNG (`--writeback PATH`).
+    pub writeback: Option<String>,
 }
 
 const USAGE: &str = "kms-probe [--frames N] [--windows N] [--hold SECS] [--buffers 2|3] [--direct] [--damage] \
                      [--render-height ROWS [--filter default|nearest]] [--planes] [--card PATH] [--mode WxH]\n\
+                     kms-probe --bg-plane KIND|JSON [--no-overlay] [--full-background] [--save-overlay PATH] [--writeback PATH] [--frames N] [--windows N] [--hold SECS]\n\
                      kms-probe --bench [--frames N] [--only SECTION,...] [--json PATH] [--no-display] [--card PATH] [--mode WxH]";
 
 impl Options {
@@ -94,7 +111,12 @@ impl Options {
             json: None,
             only: Vec::new(),
             frames_given: false,
+            bg_plane: None,
         };
+        let mut overlay = true;
+        let mut full = false;
+        let mut save = None;
+        let mut writeback = None;
         while let Some(arg) = args.next() {
             let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
             match arg.as_str() {
@@ -142,12 +164,33 @@ impl Options {
                     })
                 }
                 "--planes" => o.planes = true,
+                "--bg-plane" => {
+                    let v = value()?;
+                    let value = if v.starts_with('{') {
+                        serde_json::from_str(&v).map_err(|e| format!("--bg-plane: {e}"))?
+                    } else {
+                        serde_json::json!({ "kind": v })
+                    };
+                    o.bg_plane =
+                        Some(BgPlane { value, overlay: true, full: false, save: None, writeback: None });
+                }
+                "--no-overlay" => overlay = false,
+                "--full-background" => full = true,
+                "--save-overlay" => save = Some(value()?),
+                "--writeback" => writeback = Some(value()?),
                 "-h" | "--help" => {
                     println!("{USAGE}");
                     std::process::exit(0);
                 }
                 other => return Err(format!("unknown argument {other}")),
             }
+        }
+        if let Some(bg) = &mut o.bg_plane {
+            (bg.overlay, bg.full, bg.save, bg.writeback) = (overlay, full, save, writeback);
+        } else if !overlay || full || save.is_some() || writeback.is_some() {
+            return Err(
+                "--no-overlay, --full-background, --save-overlay and --writeback are for --bg-plane".into()
+            );
         }
         if o.filter.is_some() && o.render_height.is_none() {
             return Err("--filter needs --render-height: a filter only matters while scaling".into());

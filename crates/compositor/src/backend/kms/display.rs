@@ -149,6 +149,8 @@ pub struct Display {
     render: (u32, u32),
     /// The primary plane, once [`Display::scale_from`] has made it scale.
     scaled_plane: Option<plane::Handle>,
+    /// The overlay plane's buffer, once [`Display::show_overlay`] has shown it.
+    overlay: Option<Scanout>,
 }
 
 /// One KMS plane, from [`Display::planes`].
@@ -272,6 +274,7 @@ impl Display {
             cursor: None,
             render: (0, 0),
             scaled_plane: None,
+            overlay: None,
         };
         display.render = display.mode_size();
         let (w, h) = display.render;
@@ -391,6 +394,226 @@ impl Display {
             });
         }
         Ok(planes)
+    }
+
+    /// Spike for #108 (kms-probe --bg-plane): show `rows` (tightly packed,
+    /// [`RENDER_FORMAT`] bytes with premultiplied alpha, the mode's size) on a free
+    /// overlay plane over the primary one, for the whole screen, as ARGB8888: the
+    /// windows over a desktop the primary plane shows through. The buffer stays on
+    /// screen until the display is dropped. Returns the plane's id.
+    pub fn show_overlay(&mut self, rows: &[u8]) -> Result<u32, String> {
+        assert!(self.shown, "show a frame on the primary plane first");
+        let (w, h) = self.mode_size();
+        self.card
+            .set_client_capability(ClientCapability::UniversalPlanes, true)
+            .map_err(|e| format!("can't list planes: {e}"))?;
+        let ids: Vec<u32> = self
+            .planes()?
+            .into_iter()
+            .filter(|p| p.kind == "overlay" && p.this_display && p.formats.iter().any(|f| f == "AR24"))
+            .map(|p| p.id)
+            .collect();
+        let plane = self
+            .card
+            .plane_handles()
+            .map_err(|e| format!("list planes: {e}"))?
+            .into_iter()
+            .filter(|&p| ids.contains(&u32::from(p)) && Some(p) != self.scaled_plane)
+            .find(|&p| self.card.get_plane(p).is_ok_and(|i| i.crtc().is_none() && i.framebuffer().is_none()))
+            .ok_or("no free ARGB8888 overlay plane for this display")?;
+        let mut buffer = self
+            .card
+            .create_dumb_buffer((w, h), DrmFourcc::Argb8888, 32)
+            .map_err(|e| format!("create dumb buffer: {e}"))?;
+        {
+            let row_bytes = (w * 4) as usize;
+            let pitch = buffer.pitch() as usize;
+            let mut map =
+                self.card.map_dumb_buffer(&mut buffer).map_err(|e| format!("map dumb buffer: {e}"))?;
+            let dst = map.as_mut();
+            for (y, src) in rows.chunks(row_bytes).enumerate().take(h as usize) {
+                dst[y * pitch..y * pitch + row_bytes].copy_from_slice(src);
+            }
+        }
+        // Depth 32: the alpha byte counts (ARGB8888, not XRGB8888).
+        let fb = self.card.add_framebuffer(&buffer, 32, 32).map_err(|e| format!("add framebuffer: {e}"))?;
+        self.card
+            .set_plane(plane, self.output.crtc, Some(fb), 0, (0, 0, w, h), (0, 0, w << 16, h << 16))
+            .map_err(|e| format!("show the overlay plane: {e}"))?;
+        self.overlay = Some(Scanout { buffer, fb });
+        Ok(u32::from(plane))
+    }
+
+    /// A resource's properties by name: their handles and current values.
+    fn props_of<H: drm::control::ResourceHandle>(
+        &self,
+        h: H,
+    ) -> Result<std::collections::HashMap<String, (property::Handle, property::RawValue)>, String> {
+        let values = self.card.get_properties(h).map_err(|e| format!("properties: {e}"))?;
+        let mut out = std::collections::HashMap::new();
+        for (&prop, &raw) in &values {
+            if let Ok(info) = self.card.get_property(prop) {
+                out.insert(info.name().to_string_lossy().into_owned(), (prop, raw));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Spike for #108 (kms-probe --bg-plane --writeback): what the display hardware
+    /// makes of the planes on this display now, composited by it and written to
+    /// memory through the card's writeback connector (vc4's TXP). The planes are
+    /// copied onto free planes of the writeback CRTC, sharing their framebuffers, for
+    /// one frame. Returns tightly packed RGBA rows at the mode's size.
+    pub fn writeback_capture(&mut self) -> Result<Vec<u8>, String> {
+        use drm::control::{AtomicCommitFlags, atomic::AtomicModeReq, connector::Interface};
+        use property::Value;
+        for cap in [
+            ClientCapability::UniversalPlanes,
+            ClientCapability::Atomic,
+            ClientCapability::WritebackConnectors,
+        ] {
+            self.card
+                .set_client_capability(cap, true)
+                .map_err(|e| format!("client capability {cap:?}: {e}"))?;
+        }
+        let res = self.card.resource_handles().map_err(|e| format!("resource handles: {e}"))?;
+        let (wb, wb_crtc) = res
+            .connectors()
+            .iter()
+            .filter_map(|&c| self.card.get_connector(c, false).ok().map(|i| (c, i)))
+            .filter(|(_, i)| i.interface() == Interface::Writeback)
+            .find_map(|(c, i)| {
+                let enc = self.card.get_encoder(*i.encoders().first()?).ok()?;
+                let crtc =
+                    res.filter_crtcs(enc.possible_crtcs()).into_iter().find(|&k| k != self.output.crtc)?;
+                Some((c, crtc))
+            })
+            .ok_or("no writeback connector with a free CRTC")?;
+
+        // Each plane on this display, and a free one of the same type for the
+        // writeback CRTC.
+        let kind = |p: plane::Handle| -> String {
+            self.props_of(p)
+                .ok()
+                .and_then(|m| m.get("type").map(|&(h, raw)| (h, raw)))
+                .and_then(|(h, raw)| {
+                    let info = self.card.get_property(h).ok()?;
+                    match info.value_type() {
+                        property::ValueType::Enum(e) => e
+                            .values()
+                            .1
+                            .iter()
+                            .find(|c| c.value() == raw)
+                            .map(|c| c.name().to_string_lossy().into_owned()),
+                        _ => None,
+                    }
+                })
+                .unwrap_or_default()
+        };
+        let planes = self.card.plane_handles().map_err(|e| format!("list planes: {e}"))?;
+        let shown: Vec<plane::Handle> = planes
+            .iter()
+            .copied()
+            .filter(|&p| self.card.get_plane(p).is_ok_and(|i| i.crtc() == Some(self.output.crtc)))
+            .collect();
+        let mut used = Vec::new();
+        let mut pairs = Vec::new();
+        for &from in &shown {
+            let want = kind(from);
+            let to = planes
+                .iter()
+                .copied()
+                .filter(|p| !used.contains(p) && !shown.contains(p))
+                .filter(|&p| {
+                    self.card.get_plane(p).is_ok_and(|i| {
+                        i.crtc().is_none()
+                            && i.framebuffer().is_none()
+                            && res.filter_crtcs(i.possible_crtcs()).contains(&wb_crtc)
+                    })
+                })
+                .find(|&p| kind(p) == want)
+                .ok_or_else(|| format!("no free {want} plane for the writeback CRTC"))?;
+            used.push(to);
+            pairs.push((from, to));
+        }
+
+        // Where the composited frame goes.
+        let (w, h) = self.mode_size();
+        let out = Scanout::new(&self.card, (w, h))?;
+        let blob =
+            self.card.create_property_blob(&self.output.mode).map_err(|e| format!("mode blob: {e}"))?;
+        let blob_id = match blob {
+            Value::Blob(id) => id,
+            _ => return Err("the mode blob isn't a blob".into()),
+        };
+        let crtc_props = self.props_of(wb_crtc)?;
+        let conn_props = self.props_of(wb)?;
+        let prop = |m: &std::collections::HashMap<String, (property::Handle, property::RawValue)>,
+                    name: &str| {
+            m.get(name).map(|&(h, _)| h).ok_or_else(|| format!("no {name} property"))
+        };
+        let mut req = AtomicModeReq::new();
+        req.add_property(wb, prop(&conn_props, "CRTC_ID")?, Value::CRTC(Some(wb_crtc)));
+        req.add_property(wb, prop(&conn_props, "WRITEBACK_FB_ID")?, Value::Framebuffer(Some(out.fb)));
+        req.add_property(wb_crtc, prop(&crtc_props, "ACTIVE")?, Value::Boolean(true));
+        req.add_property(wb_crtc, prop(&crtc_props, "MODE_ID")?, Value::Blob(blob_id));
+        const COPIED: [&str; 10] =
+            ["FB_ID", "SRC_X", "SRC_Y", "SRC_W", "SRC_H", "CRTC_X", "CRTC_Y", "CRTC_W", "CRTC_H", "zpos"];
+        for &(from, to) in &pairs {
+            let (src, dst) = (self.props_of(from)?, self.props_of(to)?);
+            req.add_property(to, prop(&dst, "CRTC_ID")?, Value::CRTC(Some(wb_crtc)));
+            for name in COPIED {
+                // Only what can be set: a primary plane's zpos is fixed.
+                if let (Some(&(_, raw)), Some(&(h, _))) = (src.get(name), dst.get(name))
+                    && self.card.get_property(h).is_ok_and(|i| i.mutable())
+                {
+                    req.add_property(to, h, Value::Unknown(raw));
+                }
+            }
+        }
+        let commit = self.card.atomic_commit(AtomicCommitFlags::ALLOW_MODESET, req);
+        let result = commit.map_err(|e| format!("writeback commit: {e}")).map(|()| {
+            // The frame is written in the next frame time; there's no hurry.
+            std::thread::sleep(Duration::from_millis(250));
+        });
+
+        // Back as it was: the writeback CRTC and its planes off.
+        let mut off = AtomicModeReq::new();
+        if let (Ok(c), Ok(a), Ok(m)) =
+            (prop(&conn_props, "CRTC_ID"), prop(&crtc_props, "ACTIVE"), prop(&crtc_props, "MODE_ID"))
+        {
+            off.add_property(wb, c, Value::CRTC(None));
+            off.add_property(wb_crtc, a, Value::Boolean(false));
+            off.add_property(wb_crtc, m, Value::Blob(0));
+        }
+        for &(_, to) in &pairs {
+            if let Ok(dst) = self.props_of(to)
+                && let (Ok(fb), Ok(c)) = (prop(&dst, "FB_ID"), prop(&dst, "CRTC_ID"))
+            {
+                off.add_property(to, fb, Value::Framebuffer(None));
+                off.add_property(to, c, Value::CRTC(None));
+            }
+        }
+        let undone = self.card.atomic_commit(AtomicCommitFlags::ALLOW_MODESET, off);
+        let _ = self.card.destroy_property_blob(blob_id);
+
+        let mut out = out;
+        let pixels = result.and_then(|()| {
+            let pitch = out.buffer.pitch() as usize;
+            let map = self.card.map_dumb_buffer(&mut out.buffer).map_err(|e| format!("map: {e}"))?;
+            let data = map.as_ref();
+            let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+            for y in 0..h as usize {
+                for px in data[y * pitch..y * pitch + w as usize * 4].as_chunks::<4>().0 {
+                    rgba.extend_from_slice(&[px[2], px[1], px[0], 255]);
+                }
+            }
+            Ok(rgba)
+        });
+        let _ = self.card.destroy_framebuffer(out.fb);
+        let _ = self.card.destroy_dumb_buffer(out.buffer);
+        undone.map_err(|e| format!("turning writeback off: {e}"))?;
+        pixels
     }
 
     /// Set the scaling plane's `SCALING_FILTER` property to the choice called `name`
@@ -697,7 +920,7 @@ impl Drop for Display {
             let _ = self.card.set_cursor2(self.output.crtc, None::<&DumbBuffer>, (0, 0));
             let _ = self.card.destroy_dumb_buffer(cursor.buffer);
         }
-        for b in std::mem::take(&mut self.buffers) {
+        for b in std::mem::take(&mut self.buffers).into_iter().chain(self.overlay.take()) {
             let _ = self.card.destroy_framebuffer(b.fb);
             let _ = self.card.destroy_dumb_buffer(b.buffer);
         }

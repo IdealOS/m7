@@ -9,12 +9,15 @@ use compositor::damage::DamageTracker;
 use compositor::headless::Offscreen;
 use compositor::scene::{Rgba, Scene};
 
-use crate::{Options, Timings, animate};
+use crate::{BgPlane, Options, Timings, animate};
 
 pub fn run(o: &Options) -> Result<Vec<String>, String> {
     let mut display = Display::open_mode(o.card.as_deref(), o.buffers, o.mode)?;
     if o.planes {
         return planes(&display);
+    }
+    if let Some(bg) = &o.bg_plane {
+        return bg_plane(display, o, bg);
     }
     let mode = display.mode_size();
     let scaling = o.render_height.map(|rows| scale(&mut display, rows, o.filter));
@@ -186,4 +189,154 @@ fn planes(display: &Display) -> Result<Vec<String>, String> {
         out.extend(plane.properties.iter().map(|(name, value)| format!("- {name}: {value}")));
     }
     Ok(out)
+}
+
+/// The underrun count the display hardware (vc4's HVS) keeps, if it's readable.
+fn hvs_underruns() -> Option<u64> {
+    ["/sys/kernel/debug/dri/1/hvs_underrun", "/sys/kernel/debug/dri/0/hvs_underrun"]
+        .iter()
+        .find_map(|p| std::fs::read_to_string(p).ok()?.trim().parse().ok())
+}
+
+/// Spike for #108 (`--bg-plane`): the desktop's animated background on the primary
+/// plane, at half size (scaled up by the display) unless `--full-background`, and
+/// the windows over it on an overlay plane, drawn once, unless `--no-overlay`. Each
+/// frame redraws only the background, as an animated one would on its own plane.
+fn bg_plane(mut display: Display, o: &Options, bg: &BgPlane) -> Result<Vec<String>, String> {
+    use compositor::background::Background;
+    let mode = display.mode_size();
+    let (lw, lh) = (mode.0 as f32, mode.1 as f32);
+    let mut out = vec![
+        format!("DRM driver: {}", display.driver()),
+        format!("Output: {} at {}x{} @ {} Hz", display.output_name(), mode.0, mode.1, display.refresh_hz()),
+    ];
+    let underruns_before = hvs_underruns();
+
+    // The background's size: half the mode's, or all of it.
+    let small = (mode.0 / 2, mode.1 / 2);
+    let scale = if bg.full {
+        // Set the mode with the first buffer, as scale_from does for the small ones.
+        out.push(format!("Background on the primary plane at {}x{}, the display's own size", mode.0, mode.1));
+        1.0
+    } else {
+        display.scale_from(small)?;
+        out.push(format!(
+            "Background on the primary plane at {}x{}, scaled up to {}x{} by the display",
+            small.0, small.1, mode.0, mode.1
+        ));
+        0.5
+    };
+    let (w, h) = display.size();
+    let mut target = Offscreen::new(mode.0, mode.1, RENDER_FORMAT)?;
+    out.push(format!("wgpu adapter: {} ({:?})", target.adapter.name, target.adapter.backend));
+
+    let background = Background::parse(Some(&bg.value));
+    let mut scene = Scene::new();
+    scene.apply_all(compositor::demo::build(lw, lh, 0));
+    let set = |scene: &mut Scene, t: f32| {
+        if let serde_json::Value::Object(props) = background.desktop_props(t) {
+            scene.apply(protocol::SceneOp::Set { id: compositor::demo::DESKTOP, props });
+        }
+    };
+    set(&mut scene, 0.0);
+
+    // The first frame must be on screen before an overlay plane can join it.
+    let background_list = |scene: &mut Scene, t: f32| {
+        let mut list = scene.draw_list();
+        list.layers.truncate(1);
+        list.particles = background.particles(t);
+        list
+    };
+    let first = background_list(&mut scene, 0.0);
+    target.resize(w, h);
+    let mut rows: Vec<u8> = Vec::with_capacity((w * h * 4) as usize);
+    target.render(&first, scale, Rgba::BLACK, None, |r| rows.extend_from_slice(r))?;
+    display.copy_into_back(&rows)?;
+    display.flip()?;
+    display.wait_for_flip()?;
+
+    if bg.overlay {
+        // The windows, over a see-through desktop: the demo scene less its first
+        // layer's quads, onto transparent.
+        let mut windows = Scene::new();
+        windows.apply_all(compositor::demo::build(lw, lh, o.windows));
+        let mut list = windows.draw_list();
+        if let Some(desktop) = list.layers.first_mut() {
+            desktop.quads.clear();
+        }
+        target.resize(mode.0, mode.1);
+        let mut over: Vec<u8> = Vec::with_capacity((mode.0 * mode.1 * 4) as usize);
+        target.render(&list, 1.0, Rgba([0, 0, 0, 0]), None, |r| over.extend_from_slice(r))?;
+        if let Some(path) = &bg.save {
+            let img =
+                compositor::headless::Image { width: mode.0, height: mode.1, pixels: bgra_to_rgba(&over) };
+            img.save_png(std::path::Path::new(path)).map_err(|e| format!("save {path}: {e}"))?;
+        }
+        let plane = display.show_overlay(&over)?;
+        out.push(format!(
+            "Windows ({}) on overlay plane {plane}, {}x{} ARGB8888, drawn once",
+            o.windows, mode.0, mode.1
+        ));
+        target.resize(w, h);
+    } else {
+        out.push("No overlay plane: the background alone".into());
+    }
+
+    // Frames: the background moves on 1/30 s each, as fast as flips allow.
+    let mut t = Timings::default();
+    let started = Instant::now();
+    for frame in 1..=o.frames.max(1) {
+        let frame_start = Instant::now();
+        let time = frame as f32 / 30.0;
+        set(&mut scene, time);
+        let list = background_list(&mut scene, time);
+        let render_start = Instant::now();
+        rows.clear();
+        target.render(&list, scale, Rgba::BLACK, None, |r| rows.extend_from_slice(r))?;
+        t.render.push(render_start.elapsed());
+        let copy_start = Instant::now();
+        display.copy_into_back(&rows)?;
+        t.copy.push(copy_start.elapsed());
+        t.encode.push(target.timing.encode);
+        t.gpu.push(target.timing.gpu);
+        t.read.push(target.timing.read);
+        t.damaged.push(1.0);
+        let wait = display.flip()?;
+        t.flip_wait.push(wait);
+        t.frame.push(frame_start.elapsed());
+    }
+    display.wait_for_flip()?;
+    if let Some(path) = &bg.writeback {
+        match display.writeback_capture() {
+            Ok(rgba) => {
+                let img = compositor::headless::Image { width: mode.0, height: mode.1, pixels: rgba };
+                img.save_png(std::path::Path::new(path)).map_err(|e| format!("save {path}: {e}"))?;
+                out.push(format!("Writeback: what the display composited, saved to {path}"));
+            }
+            Err(e) => out.push(format!("Writeback: not captured: {e}")),
+        }
+    }
+    out.push(String::new());
+    out.extend(t.report(started, false));
+    let elapsed = started.elapsed().as_secs_f64();
+    out.push(format!("{} frames in {elapsed:.1} s: {:.1} fps", o.frames, o.frames as f64 / elapsed));
+    match (underruns_before, hvs_underruns()) {
+        (Some(a), Some(b)) => {
+            out.push(format!("HVS underruns: {} during the run ({a} before, {b} after)", b - a))
+        }
+        _ => out.push("HVS underruns: not readable".into()),
+    }
+    if !o.hold.is_zero() {
+        eprintln!("kms-probe: holding the last frame for {} s", o.hold.as_secs());
+        std::thread::sleep(o.hold);
+        if let (Some(a), Some(b)) = (underruns_before, hvs_underruns()) {
+            out.push(format!("HVS underruns after holding {} s: {} in all", o.hold.as_secs(), b - a));
+        }
+    }
+    Ok(out)
+}
+
+/// BGRA rows as RGBA, to save as PNG.
+fn bgra_to_rgba(bgra: &[u8]) -> Vec<u8> {
+    bgra.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0], p[3]]).collect()
 }
