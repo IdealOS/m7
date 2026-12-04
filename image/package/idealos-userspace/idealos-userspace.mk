@@ -22,14 +22,14 @@ IDEALOS_USERSPACE_CARGO_ENV = PKG_CONFIG_ALLOW_CROSS=1 LIBSQLITE3_FLAGS=-DSQLITE
 
 # The device has no window system, so build the compositor with only the KMS
 # backend. `session`, `busd` and `osctl` have no features. kms-probe, db-bench,
-# js-bench and share-probe (Spikes A/B, C, D and I) and store-bench (the db crate's
+# js-bench, share-probe and decode-probe (Spikes A/B, C, D, I and #221) and store-bench (the db crate's
 # benchmark) are dev tools that hw-report runs to measure new hardware; pdf-bench
 # (Spike H) is run by tools/spike-pdf.
-IDEALOS_USERSPACE_BINS = session busd dbd permd secretsd ptyd netd sysmond backupd importd import-reader pdfd pdf-worker audiod maild osctl app-host compositor kms-probe share-probe db-bench js-bench store-bench pdf-bench
+IDEALOS_USERSPACE_BINS = session busd dbd permd secretsd ptyd netd sysmond backupd importd import-reader pdfd pdf-worker audiod maild osctl app-host compositor kms-probe share-probe decode-probe db-bench js-bench store-bench pdf-bench
 IDEALOS_USERSPACE_CARGO_BUILD_OPTS = \
 	-p session -p busd -p dbd -p permd -p secretsd -p ptyd -p netd -p sysmond -p backupd -p importd -p pdfd -p audiod -p maild -p osctl -p db -p app-host \
 	-p compositor --no-default-features --features kms \
-	-p kms-probe -p share-probe -p db-bench -p js-bench -p pdf-bench
+	-p kms-probe -p share-probe -p decode-probe -p db-bench -p js-bench -p pdf-bench
 
 # Buildroot vendors crates in its download step, which local packages skip, and
 # then builds with --offline. Vendor here instead, using Cargo.lock, before the

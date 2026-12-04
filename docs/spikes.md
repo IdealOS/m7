@@ -18,6 +18,7 @@ device images, and `make pi-report HOST=...` runs B, C and D on a board in one g
 | I | Screen sharing through the Pi 4's hardware ISP and H.264 encoder, zero-copy from the scanout buffers | **Done on a Pi 4**: at 1920x1080 the encoder reads the screen itself and 30 fps passes every bar; at 3440x1440 the ISP is needed, and 30 fps costs the desktop 3.3 ms a frame (15 fps is free) |
 | J | Photos on the Pi 4: JPEG thumbnails, HEIC with libheif, EXIF with kamadak-exif, a grid of thumbnails in the compositor | **Done on a Pi 4 and an M3**: thumbnails at 256 px (14 a second on four cores); HEIC is a go for background import (2–3 s a photo per core); the grid scrolls at 30 fps whatever the images; decoding must leave the compositor's thread |
 | K | Offsite backup to our own server, then sync between devices and real-time collaboration (design) | **Designed, not started**: our own Rust `backup-server` under pm2 first; keep Loro over Automerge; epic IdealOS/m7#142 |
+| L | H.264 decoded by the Pi 4's hardware onto a KMS overlay plane, zero-copy (#221) | **Done on a Pi 4**: 1080p30/24 and 720p60 play at their own rate on an overlay plane for about 1 ms of CPU a frame; the decoder alone runs 1080p at 1.7x real time; CMA is the limit with the desktop running |
 
 Unless a section says otherwise, numbers are from an Apple M3 on macOS, release build. Expect the Pi 4
 (Cortex-A72 at 1.8 GHz, SD card or USB SSD) to be roughly 5–10× slower on CPU-bound rows
@@ -1309,6 +1310,128 @@ measures both on the Pi 4 and records the decision.
    `syncd` (#150), photos on demand (#151).
 3. **Collaboration:** real-time rooms and presence (#152), sharing with others (#153),
    the web client (#154).
+
+## Spike L: H.264 hardware decode onto an overlay plane
+
+`decode-probe FILE.h264 [--fps N] [--repeat N] [--format nv12|yu12] [--drm-buffers] [--window WxH] [--null] [--dump FILE.yuv] [--card PATH] [--mode WxH]`,
+and `decode-probe --list` for the decoder's formats and the display's planes. Branch
+`spike/h264-decode`, issue IdealOS/m7#221 (the first step of #168, for the Jellyfin client #220).
+
+**Question.** Can the Pi 4's H.264 decoder (`bcm2835-codec-decode`, a stateful V4L2
+memory-to-memory device, `/dev/video10`) decode 1080p into dma-bufs that a vc4 overlay
+plane shows as they are, at the clip's frame rate, with no copy?
+
+**Answer, from a Pi 4: yes.** Every 1080p30, 1080p24 and 720p60 clip tried played at its
+own rate, frames going straight from the decoder to an overlay plane, for about 1 ms of
+CPU a frame. Both ways of sharing the memory work. The decoded pixels match ffmpeg's
+decode of the same frame (PSNR 95 dB, which is rounding in the RGB conversion used to
+compare them).
+
+**Pipeline** ([decoder.rs](https://github.com/IdealOS/m7/blob/main/spikes/decode-probe/src/decoder.rs),
+[run.rs](https://github.com/IdealOS/m7/blob/main/spikes/decode-probe/src/run.rs)):
+
+```text
+file.h264 --(split into access units on the CPU, annexb.rs)--> decoder OUTPUT queue (MMAP, 8 x 2 MB)
+                                                                  | the VPU decodes
+                                                                  v
+                     decoder CAPTURE queue: NV12 or YU12, 1920x1088 coded, pitch 1920
+                                                                  | one dma-buf per frame
+                                                                  v
+                     KMS framebuffer (AddFB2, two or three planes in the one buffer)
+                                                                  | SETPLANE, scaled by the HVS
+                                                                  v
+                     vc4 overlay plane over a plain primary plane
+```
+
+- **Access units.** The file is split on the CPU into one coded picture per input
+  buffer (H.264 7.4.1.2.3: delimiters, SEI, SPS, PPS and first slices start one), so a
+  buffer's timestamp names a frame. The split matches ffprobe's frame count on every
+  clip, B-frames and four slices a picture included.
+- **Memory, either way.** By default the codec allocates the frames (MMAP), exports each
+  (`VIDIOC_EXPBUF`) and DRM imports it (`PRIME_FD_TO_HANDLE`). With `--drm-buffers` DRM
+  allocates dumb buffers and the decoder writes into them (`V4L2_MEMORY_DMABUF`). Both
+  give the same numbers. DRM's dumb-buffer pitch for 8-bit rows matched the decoder's
+  (1920), so frames aren't sheared.
+- **Pacing.** Frames come out in display order and are shown one per frame period.
+  Legacy SETPLANE on vc4 returns once the frame is latched at vblank, so when it returns
+  the frame before is off screen and its buffer goes back to the decoder.
+- **Buffers.** The decoder asks for 1 CAPTURE buffer at least (it keeps reference frames
+  inside the VPU); the probe uses 5: one on screen, one being latched, the rest ahead.
+
+**Results on a Pi 4** (the board, kernel and display of Spike I: 6.12.47-v8, a 3440x1440
+monitor at 60 Hz). Session stopped, video scaled to 2560x1440 (pillarboxed). Clips made
+with x264 from ffmpeg's `testsrc2`, 20 s each.
+
+| Clip | Memory | Shown | Dropped | Late on plane, p99 | CPU a frame |
+| --- | --- | --- | --- | --- | --- |
+| 1080p30 High, B-frames, 8 Mbit/s, NV12 | codec's | 597 of 600 | 3 (while writing a 3 MB dump to the SD card) | 0 ms | 1.11 ms |
+| the same | DRM's (`--drm-buffers`) | 600 of 600 | 0 | 0 ms | 1.06 ms |
+| the same in YU12 | codec's | 600 of 600 | 0 | 0 ms | 1.05 ms |
+| 1080p24 Main, 4 slices a picture, 6 Mbit/s | codec's | 480 of 480 | 0 | 0 ms | 1.17 ms |
+| 720p60 High, 5 Mbit/s | codec's | 1200 of 1200 | 0 | 10.5 ms | 0.73 ms |
+
+- **Decoding alone** (`--null`): 1080p30 High at **51.6 frames a second** with the
+  session stopped and **54.8 with the desktop running** (the decoder is the VPU's, so the
+  desktop barely touches it): 1.7–1.8x real time. 0.4 ms of CPU a frame.
+- **Startup**: the first frame is out 63–67 ms after the first access unit goes in at
+  1080p, 33 ms at 720p. That is what a player's start and seek wait on.
+- **"Access unit to frame" is not decode time.** It reads 1.4–3.4 s because the VPU
+  takes in about 80 access units ahead of its output, whatever V4L2 has queued. A player
+  can't measure decode time from it and shouldn't need to.
+- **CPU** is mostly system time, in the V4L2 and DRM ioctls; the wait in SETPLANE is
+  sleep, not CPU.
+- **720p60** reaches the plane up to 10.5 ms late: at 60 fps on a 60 Hz display every
+  frame needs its own vblank, and a blocking SETPLANE can't be issued ahead of it. None
+  was dropped. Atomic commits with the plane, non-blocking with a flip event, would fix
+  this; the compositor already flips that way.
+
+**What broke, and the fixes:**
+
+1. **No source change, ever.** Given the stream's size on its coded side (1920x1080 for
+   a 1080p clip), `bcm2835-codec` copies it to the raw side and then raises
+   `V4L2_EVENT_SOURCE_CHANGE` only if the stream turns out different, which the
+   kernel's decoder interface doesn't allow; its source says so on purpose. The decoder
+   took 84 access units and stopped. With 0x0 ("unknown") on the coded side the raw side
+   stays at the driver's 32x32 default and every real stream raises the event.
+2. **`VIDIOC_DQBUF: Broken pipe`** once the decoder had drained: after the buffer
+   flagged LAST, further dequeues fail with EPIPE. The decoder now stops asking.
+
+**Changes outside the spike:**
+
+- `v4l2.rs` gains what a decoder needs: `G_FMT`, `G_CTRL`, `SUBSCRIBE_EVENT`, `DQEVENT`,
+  `G_SELECTION`, `DECODER_CMD`, writable MMAP buffers, and the LAST flag. The tests
+  check the new ioctl numbers, layouts and constants against `<linux/videodev2.h>`
+  (printed in the aarch64 build VM).
+- `Display::card` hands out the DRM device and CRTC, for planes a probe drives itself.
+- `decode-probe` ships beside `share-probe` (Buildroot package, `tools/lint-device`,
+  `tools/deploy-one decode-probe HOST`).
+
+**What it found for #168 and #220:**
+
+- **CMA is the scarce thing.** With the desktop running, 38 MB of the 512 MB CMA was
+  free, and five 1080p frames (3.1 MB each) plus the decoder's own left 7 MB. Once,
+  during `--list`, it read 0 MB free. A player in the session needs its frame budget
+  checked against CMA, or more CMA (`cma=` on the kernel command line).
+- **The planes take the decoder's output as is**: 16 overlay planes, each reading NV12
+  and YU12, with `COLOR_ENCODING` (BT.601, 709, 2020) and `COLOR_RANGE` (limited, full)
+  properties. They default to BT.709 limited range, the usual for HD video; a stream whose VUI
+  says otherwise (BT.601 for SD, full range) needs them set.
+- **Still to check by eye**: colours and placement on the monitor. A compositor
+  screenshot can't see an overlay plane; the writeback connector (#171) could.
+- **Not measured**: the desktop drawing on the primary plane while video plays (the
+  probe's primary plane is still), audio, containers, HEVC (`rpivid`, #169).
+
+**To run on the Pi** (stop the session first for anything but `--list` and `--null`):
+
+```sh
+decode-probe --list                                  # decoder formats, overlay planes
+decode-probe clip.h264 --null                        # the decoder alone
+decode-probe clip.h264                               # on an overlay plane, full screen
+decode-probe clip.h264 --drm-buffers                 # DRM's memory instead of the codec's
+decode-probe clip.h264 --window 1280x720 --fps 24    # in a window-sized rectangle
+decode-probe clip.h264 --dump f.yuv                  # the 30th frame, raw, then on the Mac:
+ffmpeg -f rawvideo -pix_fmt nv12 -s 1920x1088 -i f.yuv -vf crop=1920:1080:0:0 f.png
+```
 
 ## What these spikes don't tell us yet
 

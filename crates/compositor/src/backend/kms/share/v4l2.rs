@@ -1,5 +1,5 @@
-//! Just enough of V4L2 to drive a memory-to-memory device (the Pi's ISP and H.264
-//! encoder in `bcm2835-codec`), with plain ioctls through libc.
+//! Just enough of V4L2 to drive a memory-to-memory device (the Pi's ISP, H.264
+//! encoder and H.264 decoder in `bcm2835-codec`), with plain ioctls through libc.
 //!
 //! Callers speak of a device's two queues as [`BUF_TYPE_VIDEO_OUTPUT`] (the frames it
 //! reads) and [`BUF_TYPE_VIDEO_CAPTURE`] (what it writes), with one plane per frame.
@@ -32,6 +32,21 @@ pub const CAP_DEVICE_CAPS: u32 = 0x8000_0000;
 
 pub const BUF_FLAG_KEYFRAME: u32 = 0x0008;
 pub const BUF_FLAG_ERROR: u32 = 0x0040;
+/// The last buffer a decoder fills after a stop command (`V4L2_BUF_FLAG_LAST`).
+pub const BUF_FLAG_LAST: u32 = 0x0010_0000;
+
+/// Events a decoder raises: the end of the stream after a stop, and a new coded
+/// size or format, which the CAPTURE queue then has to be set up for.
+pub const EVENT_EOS: u32 = 2;
+pub const EVENT_SOURCE_CHANGE: u32 = 5;
+/// In a source change's `changes`: the resolution changed.
+pub const SRC_CH_RESOLUTION: u32 = 1;
+
+/// The selection target for the part of a decoded frame that holds the picture
+/// (the rest is padding to whole macroblocks).
+pub const SEL_TGT_COMPOSE: u32 = 0x0100;
+
+pub const DEC_CMD_STOP: u32 = 1;
 
 pub const FIELD_NONE: u32 = 1;
 pub const COLORSPACE_JPEG: u32 = 7;
@@ -67,6 +82,8 @@ pub const CID_FORCE_KEY_FRAME: u32 = CID_CODEC_BASE + 229;
 pub const CID_H264_I_PERIOD: u32 = CID_CODEC_BASE + 358;
 pub const CID_H264_LEVEL: u32 = CID_CODEC_BASE + 359;
 pub const CID_H264_PROFILE: u32 = CID_CODEC_BASE + 363;
+/// How many CAPTURE buffers a decoder needs at least (its reference frames).
+pub const CID_MIN_BUFFERS_FOR_CAPTURE: u32 = 0x0098_0900 + 39;
 
 pub const BITRATE_MODE_VBR: i32 = 0;
 pub const H264_PROFILE_HIGH: i32 = 4;
@@ -303,6 +320,80 @@ pub struct Control {
     pub value: i32,
 }
 
+/// `v4l2_event_subscription`.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct EventSubscription {
+    pub type_: u32,
+    pub id: u32,
+    pub flags: u32,
+    pub reserved: [u32; 5],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct Timespec {
+    pub tv_sec: i64,
+    pub tv_nsec: i64,
+}
+
+/// `v4l2_event`. Its `u` union holds an `__s64` in one member, so it is 8-aligned;
+/// a source change puts its `changes` bitmask in the first four bytes.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Event {
+    pub type_: u32,
+    _pad: u32,
+    pub u: [u64; 8],
+    pub pending: u32,
+    pub sequence: u32,
+    pub timestamp: Timespec,
+    pub id: u32,
+    pub reserved: [u32; 8],
+    _pad2: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Rect {
+    pub left: i32,
+    pub top: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// `v4l2_selection`.
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct Selection {
+    pub type_: u32,
+    pub target: u32,
+    pub flags: u32,
+    pub r: Rect,
+    pub reserved: [u32; 9],
+}
+
+/// `v4l2_decoder_cmd`, with its union as raw words (stop and start take no
+/// arguments the decoders here use).
+#[repr(C)]
+#[derive(Clone, Copy, Default)]
+pub struct DecoderCmd {
+    pub cmd: u32,
+    pub flags: u32,
+    pub raw: [u32; 16],
+}
+
+/// What [`Device::dequeue_event`] took off the event queue.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DeviceEvent {
+    /// The coded stream's size or format changed (`changes` from the event).
+    SourceChange {
+        changes: u32,
+    },
+    Eos,
+    Other(u32),
+}
+
 macro_rules! zeroed {
     ($t:ty) => {
         // SAFETY: plain C structs of integers and byte arrays: all zeroes is valid.
@@ -331,6 +422,7 @@ const fn iowr<T>(nr: u64) -> u64 {
 
 pub const VIDIOC_QUERYCAP: u64 = ior::<Capability>(0);
 pub const VIDIOC_ENUM_FMT: u64 = iowr::<FmtDesc>(2);
+pub const VIDIOC_G_FMT: u64 = iowr::<Format>(4);
 pub const VIDIOC_S_FMT: u64 = iowr::<Format>(5);
 pub const VIDIOC_REQBUFS: u64 = iowr::<RequestBuffers>(8);
 pub const VIDIOC_QUERYBUF: u64 = iowr::<Buffer>(9);
@@ -340,7 +432,12 @@ pub const VIDIOC_DQBUF: u64 = iowr::<Buffer>(17);
 pub const VIDIOC_STREAMON: u64 = iow::<i32>(18);
 pub const VIDIOC_STREAMOFF: u64 = iow::<i32>(19);
 pub const VIDIOC_S_PARM: u64 = iowr::<StreamParm>(22);
+pub const VIDIOC_G_CTRL: u64 = iowr::<Control>(27);
 pub const VIDIOC_S_CTRL: u64 = iowr::<Control>(28);
+pub const VIDIOC_DQEVENT: u64 = ior::<Event>(89);
+pub const VIDIOC_SUBSCRIBE_EVENT: u64 = iow::<EventSubscription>(90);
+pub const VIDIOC_G_SELECTION: u64 = iowr::<Selection>(94);
+pub const VIDIOC_DECODER_CMD: u64 = iowr::<DecoderCmd>(96);
 
 // --- Device ------------------------------------------------------------------------
 
@@ -381,6 +478,14 @@ impl Mapped {
     pub fn bytes(&self, n: usize) -> &[u8] {
         // SAFETY: `ptr` maps `len` readable bytes for as long as `self` lives.
         unsafe { std::slice::from_raw_parts(self.ptr as *const u8, n.min(self.len)) }
+    }
+
+    /// The whole buffer, to write into (a decoder's coded input, say). Only while the
+    /// buffer isn't queued: the device owns it then.
+    pub fn bytes_mut(&mut self) -> &mut [u8] {
+        // SAFETY: `ptr` maps `len` writable bytes (PROT_WRITE) for as long as `self`
+        // lives, and `&mut self` keeps this the only slice of it.
+        unsafe { std::slice::from_raw_parts_mut(self.ptr as *mut u8, self.len) }
     }
 }
 
@@ -524,6 +629,72 @@ impl Device {
             ));
         }
         Ok(mp.to_single())
+    }
+
+    /// A queue's current format (a decoder's CAPTURE side after a source change).
+    pub fn get_format(&self, type_: u32) -> Result<PixFormat, String> {
+        let mut f = zeroed!(Format);
+        f.type_ = self.queue_type(type_);
+        self.ioctl(VIDIOC_G_FMT, &mut f, "VIDIOC_G_FMT")?;
+        if !self.mplane {
+            // SAFETY: the driver filled in the member for this buffer type.
+            return Ok(unsafe { f.fmt.pix });
+        }
+        // SAFETY: as above.
+        let mp = unsafe { f.fmt.pix_mp };
+        if mp.num_planes != 1 {
+            return Err(format!(
+                "{}: {} in {} planes; only one-plane formats are handled",
+                self.path,
+                fourcc_name(mp.pixelformat),
+                mp.num_planes
+            ));
+        }
+        Ok(mp.to_single())
+    }
+
+    /// A selection rectangle of a queue, e.g. [`SEL_TGT_COMPOSE`] on a decoder's
+    /// CAPTURE queue for the visible picture. The selection API takes the
+    /// single-planar buffer types on either kind of node.
+    pub fn selection(&self, type_: u32, target: u32) -> Result<Rect, String> {
+        let mut s = Selection { type_, target, ..Default::default() };
+        self.ioctl(VIDIOC_G_SELECTION, &mut s, "VIDIOC_G_SELECTION")?;
+        Ok(s.r)
+    }
+
+    pub fn get_ctrl(&self, id: u32) -> Result<i32, String> {
+        let mut c = Control { id, value: 0 };
+        self.ioctl(VIDIOC_G_CTRL, &mut c, &format!("VIDIOC_G_CTRL {id:#x}"))?;
+        Ok(c.value)
+    }
+
+    /// Have events of `type_` ([`EVENT_SOURCE_CHANGE`], [`EVENT_EOS`]) queued for
+    /// [`Device::dequeue_event`]; `poll()` reports them as `POLLPRI`.
+    pub fn subscribe_event(&self, type_: u32) -> Result<(), String> {
+        let mut s = EventSubscription { type_, ..Default::default() };
+        self.ioctl(VIDIOC_SUBSCRIBE_EVENT, &mut s, &format!("VIDIOC_SUBSCRIBE_EVENT {type_}"))
+    }
+
+    /// The next queued event, or `None` if there is none.
+    pub fn dequeue_event(&self) -> Result<Option<DeviceEvent>, String> {
+        let mut e = zeroed!(Event);
+        match self.raw_ioctl(VIDIOC_DQEVENT, &mut e) {
+            Ok(()) => Ok(Some(match e.type_ {
+                EVENT_SOURCE_CHANGE => DeviceEvent::SourceChange { changes: e.u[0] as u32 },
+                EVENT_EOS => DeviceEvent::Eos,
+                other => DeviceEvent::Other(other),
+            })),
+            // No event waiting is ENOENT, not EAGAIN.
+            Err(err) if err.raw_os_error() == Some(libc::ENOENT) => Ok(None),
+            Err(err) => Err(format!("{}: VIDIOC_DQEVENT: {err}", self.path)),
+        }
+    }
+
+    /// A decoder command such as [`DEC_CMD_STOP`]: finish the frames already queued,
+    /// then mark the last CAPTURE buffer with [`BUF_FLAG_LAST`].
+    pub fn decoder_cmd(&self, cmd: u32) -> Result<(), String> {
+        let mut c = DecoderCmd { cmd, ..Default::default() };
+        self.ioctl(VIDIOC_DECODER_CMD, &mut c, &format!("VIDIOC_DECODER_CMD {cmd}"))
     }
 
     pub fn set_ctrl(&self, id: u32, value: i32) -> Result<(), String> {
@@ -705,6 +876,12 @@ mod tests {
         assert_eq!(VIDIOC_STREAMOFF, 0x4004_5613);
         assert_eq!(VIDIOC_S_PARM, 0xc0cc_5616);
         assert_eq!(VIDIOC_S_CTRL, 0xc008_561c);
+        assert_eq!(VIDIOC_G_FMT, 0xc0d0_5604);
+        assert_eq!(VIDIOC_G_CTRL, 0xc008_561b);
+        assert_eq!(VIDIOC_DQEVENT, 0x8088_5659);
+        assert_eq!(VIDIOC_SUBSCRIBE_EVENT, 0x4020_565a);
+        assert_eq!(VIDIOC_G_SELECTION, 0xc040_565e);
+        assert_eq!(VIDIOC_DECODER_CMD, 0xc048_5660);
     }
 
     #[test]
@@ -732,6 +909,15 @@ mod tests {
         assert_eq!(size_of::<ExportBuffer>(), 0x40);
         assert_eq!(size_of::<StreamParm>(), 0xcc);
         assert_eq!(size_of::<Control>(), 8);
+        assert_eq!(size_of::<EventSubscription>(), 0x20);
+        assert_eq!(size_of::<Event>(), 0x88);
+        assert_eq!(offset_of!(Event, u), 8);
+        assert_eq!(offset_of!(Event, pending), 0x48);
+        assert_eq!(offset_of!(Event, timestamp), 0x50);
+        assert_eq!(offset_of!(Event, id), 0x60);
+        assert_eq!(size_of::<Selection>(), 0x40);
+        assert_eq!(offset_of!(Selection, r), 12);
+        assert_eq!(size_of::<DecoderCmd>(), 0x48);
     }
 
     #[test]
@@ -748,6 +934,10 @@ mod tests {
         assert_eq!(PIX_FMT_NV12, 0x3231_564e);
         assert_eq!(PIX_FMT_RGBA32, 0x3432_4241);
         assert_eq!(fourcc_name(PIX_FMT_H264), "H264");
+        assert_eq!(CID_MIN_BUFFERS_FOR_CAPTURE, 0x980927);
+        assert_eq!(BUF_FLAG_LAST, 0x0010_0000);
+        assert_eq!((EVENT_EOS, EVENT_SOURCE_CHANGE, SRC_CH_RESOLUTION), (2, 5, 1));
+        assert_eq!((SEL_TGT_COMPOSE, DEC_CMD_STOP), (0x100, 1));
     }
 
     #[test]
