@@ -96,6 +96,10 @@ pub enum Call {
     BufferedDirectResize {
         on: bool,
     },
+    /// The `display.window_shadows` setting changed.
+    WindowShadows {
+        on: bool,
+    },
     /// The `StyleSheet` documents now: each target (`system`, `app:<id>`) and its
     /// edits, newest per target.
     StyleSheets {
@@ -2123,7 +2127,8 @@ impl Desktop {
 
     /// A key for focused list `list`: arrows, Page Up and Down, Home and End
     /// move through it (with Shift, selecting as they go), Command-A selects
-    /// every row, and Enter activates the row the keyboard is on.
+    /// every row, and Enter activates the row the keyboard is on. In a `tree`
+    /// list, Left and Right ask the app to close or open that row.
     fn list_key(&mut self, list: NodeId, key: Key, mods: Mods) {
         use selection::Nav;
         if self.scroll_keys(list) {
@@ -2131,6 +2136,15 @@ impl Desktop {
         }
         let Some((s, count, mode)) = self.list_selection(list) else { return };
         let nav = match key {
+            // In a tree, Right opens the row the keyboard is on and Left closes
+            // it: the app knows the tree, so it hears `[row, open]` and decides
+            // (opening it, or going to its first child or to its parent).
+            Key::Left | Key::Right if self.prop(list, "tree") == Some(&Value::Bool(true)) => {
+                if let Some(c) = s.cursor.filter(|&c| c < count) {
+                    self.event(list, "expand", json!([c, key == Key::Right]));
+                }
+                return;
+            }
             // Left and Right scroll a table whose columns don't fit.
             Key::Left | Key::Right => {
                 self.scroll_x_by(list, if key == Key::Right { 48.0 } else { -48.0 });
@@ -3481,6 +3495,10 @@ impl Desktop {
                     if on { "directly" } else { "buffered" }
                 );
                 self.set_buffered_direct_resize(on);
+            }
+            Call::WindowShadows { on } => {
+                log::info!("desktop: window shadows {}", if on { "on" } else { "off" });
+                self.scene.set_shadows(on);
             }
             Call::Screen { node, frame } => self.screen_frame(node, frame),
             Call::ScreenEnd { node } => {
@@ -6432,6 +6450,30 @@ mod tests {
     }
 
     #[test]
+    fn a_tree_hears_left_and_right_and_its_apps_selection_moves_the_keyboard() {
+        let mut d = desk();
+        let (w, list) = song_table(&mut d);
+        let set = |d: &mut Desktop, props: Value| {
+            let ops = json!({"window": w, "ops": [{"op": "set", "id": 2, "props": props}]});
+            d.call(request(9, "commit", ops, false));
+        };
+        set(&mut d, json!({"tree": true}));
+        let r = list_rect(&mut d, list);
+        click(&mut d, row_at(r, 3));
+        let expands = |out: &[Out]| -> Vec<Value> {
+            events(out).into_iter().filter(|(_, e, _)| e == "expand").map(|(_, _, v)| v).collect()
+        };
+        assert_eq!(expands(&key(&mut d, Key::Right)), vec![json!([3, true])]);
+        assert_eq!(expands(&key(&mut d, Key::Left)), vec![json!([3, false])]);
+        assert_eq!(prop(&d, list, "_scroll_x"), Value::Null, "a tree doesn't scroll sideways on them");
+        // The app moves to the row's parent: the arrows go on from there.
+        set(&mut d, json!({"selected": [[1, 1]]}));
+        assert_eq!(prop(&d, list, "_cursor_row"), json!(1));
+        assert_eq!(selections(&key(&mut d, Key::Down)), vec![json!([[2, 2]])]);
+        assert_eq!(expands(&key(&mut d, Key::Right)), vec![json!([2, true])]);
+    }
+
+    #[test]
     fn a_table_narrower_than_its_columns_scrolls_sideways() {
         let mut d = desk();
         d.scene.set_reduce_motion(true);
@@ -7998,6 +8040,103 @@ mod tests {
         assert!(!d.scene.is_dirty(), "the same again draws nothing");
         d.call(Call::BufferedWindows { on: false });
         assert!(!d.buffered_windows() && d.scene.is_dirty());
+    }
+
+    /// The shadow window `frame` casts in `d`'s draw list now: its layer's first
+    /// quad, if that's a shadow. Panics if any other quad anywhere is one.
+    fn shadow_of(d: &mut Desktop, frame: NodeId) -> Option<crate::scene::QuadItem> {
+        d.relayout();
+        let list = d.draw_list();
+        for l in &list.layers {
+            let stray = l.quads.iter().skip(usize::from(l.key.0 == frame && l.key.1 == 0));
+            assert!(stray.clone().all(|q| !q.is_shadow() || l.key.0 != frame), "only first in its layer");
+        }
+        let layer = list.layers.iter().find(|l| l.key == (frame, 0))?;
+        layer.quads.first().filter(|q| q.is_shadow()).cloned()
+    }
+
+    #[test]
+    fn a_window_casts_a_shadow_under_its_frame_but_not_maximized() {
+        use crate::theme::shadow;
+        let mut d = desk();
+        // Opened at once, not sliding in, so the frame is where it'll stay.
+        d.call(Call::ReduceMotion { on: true });
+        let window = open(&mut d, 1, json!([]));
+        let frame = d.apps.frame_of(window).unwrap();
+        let q = shadow_of(&mut d, frame).expect("a shadow");
+        // The frame's own body comes right after it, so it draws over the shadow.
+        let list = d.draw_list();
+        let layer = list.layers.iter().find(|l| l.key == (frame, 0)).unwrap();
+        let at = layer.quads[1].rect;
+        assert_eq!(at, d.scene.local_rect(frame).unwrap(), "the frame next, over it");
+        // Its rect is the frame moved down, grown by the blur, which it fades over.
+        let shape = Rect { y: at.y + shadow::OFFSET_Y, ..at };
+        assert_eq!(q.rect, shape.expand(shadow::BLUR));
+        assert_eq!(q.blur, shadow::BLUR);
+        assert_eq!(q.color, shadow::LIGHT);
+        // Nothing that isn't a window has one: the wallpaper, top bar and dock.
+        for l in list.layers.iter().filter(|l| l.key.0 != frame) {
+            assert!(l.quads.iter().all(|q| !q.is_shadow()), "shell layer {:?} has none", l.key);
+        }
+        // It isn't a node: clicking where only the shadow is hits nothing in the window.
+        let below = at.y + at.h + shadow::OFFSET_Y;
+        assert_eq!(d.wm.window_at(&d.scene, at.x + at.w / 2.0, below), None);
+        // Maximized, none; restored, back.
+        d.maximize_top();
+        assert!(d.apps.is_maximized(window));
+        assert_eq!(shadow_of(&mut d, frame), None, "maximized casts none");
+        d.maximize_top();
+        assert!(shadow_of(&mut d, frame).is_some(), "restored casts one again");
+        // The dark theme's is darker.
+        d.call(Call::Theme { dark: true });
+        assert_eq!(shadow_of(&mut d, frame).unwrap().color, shadow::DARK);
+    }
+
+    #[test]
+    fn the_window_shadows_setting_turns_them_off_and_on_at_once() {
+        let mut d = desk();
+        let window = open(&mut d, 1, json!([]));
+        let frame = d.apps.frame_of(window).unwrap();
+        assert!(d.scene.shadows(), "on unless turned off");
+        assert!(shadow_of(&mut d, frame).is_some());
+        d.scene.clear_dirty();
+        d.call(Call::WindowShadows { on: false });
+        assert!(d.scene.is_dirty(), "a frame follows, without them");
+        assert_eq!(shadow_of(&mut d, frame), None);
+        assert!(d.draw_list().layers.iter().flat_map(|l| &l.quads).all(|q| !q.is_shadow()));
+        d.scene.clear_dirty();
+        d.call(Call::WindowShadows { on: false });
+        assert!(!d.scene.is_dirty(), "the same again draws nothing");
+        d.call(Call::WindowShadows { on: true });
+        assert!(d.scene.is_dirty() && shadow_of(&mut d, frame).is_some());
+    }
+
+    #[test]
+    fn moving_a_window_redraws_where_its_shadow_was_and_is() {
+        let mut d = desk();
+        let window = open(&mut d, 1, json!([]));
+        let frame = d.apps.frame_of(window).unwrap();
+        let screen = (1280.0, 800.0);
+        let mut damage = crate::damage::DamageTracker::new(1);
+        let before = shadow_of(&mut d, frame).unwrap().rect;
+        damage.next_frame(&d.draw_list(), screen);
+        let at = d.scene.local_rect(frame).unwrap();
+        d.scene
+            .apply(SceneOp::Set { id: frame, props: props(json!({"x": at.x + 200.0, "y": at.y + 100.0})) });
+        let after = shadow_of(&mut d, frame).unwrap().rect;
+        let rects = damage.next_frame(&d.draw_list(), screen).expect("a partial redraw");
+        // Every part of both shadows, out to the ends of their falloff, is redrawn.
+        let covered = |r: Rect| {
+            (0..=8).all(|i| {
+                (0..=8).all(|j| {
+                    let (x, y) =
+                        (r.x + 0.5 + (r.w - 1.0) * i as f32 / 8.0, r.y + 0.5 + (r.h - 1.0) * j as f32 / 8.0);
+                    rects.iter().any(|d| d.contains(x, y))
+                })
+            })
+        };
+        assert!(covered(before), "the old shadow: {before:?} in {rects:?}");
+        assert!(covered(after), "the new shadow: {after:?} in {rects:?}");
     }
 
     #[test]

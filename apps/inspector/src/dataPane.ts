@@ -1,12 +1,25 @@
 // The Data tab: the database as the chosen window's app sees it. Its grants
 // head the tab; the types it can read, with counts, are on the left; the chosen
 // type's documents (newest change first, followed live) are on the right, with
-// the chosen one's JSON under them. "Created by it" leaves out what its grants
-// let it see.
+// the chosen one's fields under them as a tree table: its data open, objects and
+// arrays opening to show what's in them; right-click a field to copy its value.
+// "Created by it" leaves out what its grants let it see.
 
-import { checkbox, hstack, label, scroll, split, virtualList, vstack, type UiNode } from "@idealos/sdk";
+import {
+  checkbox,
+  hstack,
+  label,
+  setClipboard,
+  signal,
+  split,
+  treeModel,
+  treeTable,
+  virtualList,
+  vstack,
+  type UiNode,
+} from "@idealos/sdk";
 import { clock } from "./logs.ts";
-import { docJson, MAX_DOCS, summary } from "./data.ts";
+import { copyText, docFields, fieldsOf, hasFields, MAX_DOCS, summary, typeName, valueText, type Field } from "./data.ts";
 import type { DataStore } from "./dataStore.ts";
 
 const ROW = 26;
@@ -78,18 +91,60 @@ export function dataPane(d: DataStore, reason: () => string): UiNode {
               ),
           ),
         ),
-        scroll(
-          { grow: 1, padding: [8, 12] },
-          label({
-            text: () => {
-              const doc = d.selected();
-              return doc ? docJson(doc) : "Choose a document to see all of it.";
-            },
-            size: 12,
-            color: () => (d.selected() ? "$text" : "$muted"),
-          }),
-        ),
+        fieldsPane(d),
       ),
+    ),
+  );
+}
+
+/** The chosen document's fields: a row each, objects and arrays opening to show theirs. */
+function fieldsPane(d: DataStore): UiNode {
+  // Rows stay open by path, so they stay open as the document changes and
+  // when another document of the type is chosen.
+  const tree = treeModel<Field>(
+    {
+      roots: () => {
+        const doc = d.selected();
+        return doc ? docFields(doc) : [];
+      },
+      key: (f) => f.path,
+      hasChildren: hasFields,
+      children: fieldsOf,
+    },
+    { open: ["/data"] },
+  );
+  // The field right-clicked (a right-click selects the row first): what's copied.
+  const [chosen, setChosen] = signal<Field | undefined>(undefined);
+  const cell = (text: () => string, color = "$text") => label({ text, color, truncate: true });
+  return vstack(
+    { grow: 1 },
+    vstack(
+      { padding: [8, 12], hidden: () => d.selected() !== undefined },
+      label({ text: "Choose a document to see all of it.", color: "$muted" }),
+    ),
+    treeTable(
+      {
+        tree,
+        rowHeight: ROW,
+        grow: 1,
+        hidden: () => d.selected() === undefined,
+        columns: [
+          { key: "field", title: "Field", width: 160, grow: 1 },
+          { key: "value", title: "Value", width: 220, grow: 2 },
+          { key: "type", title: "Type", width: 70 },
+        ],
+        onSelect: (_, f) => setChosen(f),
+        contextMenu: ["Copy value"],
+        onContextMenu: () => {
+          const f = chosen();
+          if (f) void setClipboard(copyText(f.value));
+        },
+      },
+      (f) => [
+        cell(() => f()?.name ?? ""),
+        cell(() => (f() ? valueText(f()!.value) : "")),
+        cell(() => (f() ? typeName(f()!.value) : ""), "$muted"),
+      ],
     ),
   );
 }

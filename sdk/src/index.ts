@@ -11,3 +11,4 @@ export * as web from "./web.ts";
 export type { Live } from "./db.ts";
 export * from "./signals.ts";
 export * from "./ui.ts";
+export * from "./tree.ts";

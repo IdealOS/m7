@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Doc, Grant } from "@idealos/sdk";
-import { docJson, grantsLine, MAX_JSON, summary, typeRows } from "../src/data.ts";
+import { copyText, docFields, fieldsOf, grantsLine, hasFields, MAX_VALUE, summary, typeName, typeRows, valueText } from "../src/data.ts";
 import { noDataReason } from "../src/logs.ts";
 
 const doc = (data: Record<string, unknown>): Doc => ({ id: "0190-a", type: "Note", created: 0, updated: 0, data });
@@ -14,10 +14,33 @@ test("a document's line is a naming field, else its first text, else its id", ()
   assert.equal(summary(doc({ title: "", n: 1 })), "0190-a");
 });
 
-test("a document's JSON is indented and cut when long", () => {
-  assert.equal(docJson(doc({ a: 1 })), '{\n  "id": "0190-a",\n  "type": "Note",\n  "data": {\n    "a": 1\n  }\n}');
-  const long = docJson(doc({ text: "x".repeat(MAX_JSON * 2) }));
-  assert.ok(long.length < MAX_JSON + 100 && /more characters\)$/.test(long));
+test("a document's fields are a tree: its id, type and data, opening into objects and arrays", () => {
+  const top = docFields(doc({ tags: ["a", "b"], "a/b~c": { x: null }, empty: {}, n: 3 }));
+  assert.deepEqual(top.map((f) => [f.path, f.name]), [["/id", "id"], ["/type", "type"], ["/data", "data"]]);
+  assert.deepEqual(top.map(hasFields), [false, false, true]);
+  const data = fieldsOf(top[2]!);
+  assert.deepEqual(data.map((f) => f.path), ["/data/tags", "/data/a~1b~0c", "/data/empty", "/data/n"], "paths are JSON Pointers");
+  assert.deepEqual(data.map(hasFields), [true, true, false, false], "an empty object doesn't open");
+  assert.deepEqual(fieldsOf(data[0]!).map((f) => [f.path, f.name, f.value]), [["/data/tags/0", "0", "a"], ["/data/tags/1", "1", "b"]]);
+  assert.deepEqual(fieldsOf(data[3]!), []);
+});
+
+test("a field's value is copied as its text, or as indented JSON", () => {
+  assert.equal(copyText("two\nlines"), "two\nlines");
+  assert.equal(copyText(3), "3");
+  assert.equal(copyText(null), "null");
+  assert.equal(copyText({ a: [1] }), '{\n  "a": [\n    1\n  ]\n}');
+});
+
+test("a field's value reads as a line, and its type as JSON's", () => {
+  assert.equal(valueText("Groceries\nmilk"), "Groceries …");
+  assert.equal(valueText("x".repeat(MAX_VALUE * 2)), `${"x".repeat(MAX_VALUE)}…`);
+  assert.equal(valueText(3.5), "3.5");
+  assert.equal(valueText(null), "null");
+  assert.equal(valueText(false), "false");
+  assert.equal(valueText([1]), "[1 item]");
+  assert.equal(valueText({ a: 1, b: 2 }), "{2 fields}");
+  assert.deepEqual([null, [], {}, "", 0, true].map(typeName), ["null", "array", "object", "string", "number", "boolean"]);
 });
 
 test("grants read as capabilities and types with their access", () => {

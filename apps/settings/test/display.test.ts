@@ -1,0 +1,22 @@
+// The Display section's window shadows toggle: on unless turned off.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { shadowsOn, WINDOW_SHADOWS_KEY } from "../src/display.ts";
+
+test("window shadows are on until a setting says otherwise", () => {
+  assert.equal(shadowsOn(undefined), true);
+});
+
+test("a setting turns them on or off as the compositor reads it", () => {
+  assert.equal(shadowsOn({ data: { value: true } }), true);
+  assert.equal(shadowsOn({ data: { value: false } }), false);
+  // The compositor takes anything but `true` as off, so the toggle must too.
+  assert.equal(shadowsOn({ data: { value: "yes" } }), false);
+  assert.equal(shadowsOn({ data: {} }), false);
+});
+
+test("the key is the one the compositor follows", () => {
+  assert.equal(WINDOW_SHADOWS_KEY, "display.window_shadows");
+});

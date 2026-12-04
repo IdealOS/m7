@@ -445,7 +445,16 @@ fn props(v: Value) -> Props {
 }
 
 fn quad(rect: Rect, color: Rgba, border_color: Rgba, border_width: f32) -> QuadItem {
-    QuadItem { rect, color, border_color, border_width, radius: 0.0, clip: Rect::INFINITE, gradient: None }
+    QuadItem {
+        rect,
+        color,
+        border_color,
+        border_width,
+        radius: 0.0,
+        clip: Rect::INFINITE,
+        gradient: None,
+        blur: 0.0,
+    }
 }
 
 /// A hairline around each node in `root` (a window's content area), coloured by

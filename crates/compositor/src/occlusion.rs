@@ -71,9 +71,13 @@ impl Px {
 pub const MAX_PIECES: usize = 24;
 
 /// The pixels of quad `q` (drawn at `scale`, in a target `screen`) that it surely
-/// covers opaquely: none if any of its fill is translucent. A rounded quad gives
-/// two rectangles, a cross: inset by the radius across, and down.
+/// covers opaquely: none if any of its fill is translucent, or it's a shadow
+/// (which fades everywhere, whatever its colour). A rounded quad gives two
+/// rectangles, a cross: inset by the radius across, and down.
 pub fn opaque(q: &QuadItem, scale: f32, screen: &Px) -> [Option<Px>; 2] {
+    if q.is_shadow() {
+        return [None, None];
+    }
     let opaque_fill = match &q.gradient {
         Some(g) => g.stops().iter().all(|s| s.color.0[3] == 255),
         None => q.color.0[3] == 255,
@@ -195,6 +199,7 @@ mod tests {
             radius: 0.0,
             clip: Rect { x: -1e4, y: -1e4, w: 2e4, h: 2e4 },
             gradient: None,
+            blur: 0.0,
         }
     }
 
@@ -220,6 +225,16 @@ mod tests {
         let mut q = quad(0.0, 0.0, 100.0, 100.0);
         q.color = Rgba([0, 0, 0, 254]);
         assert_eq!(opaque(&q, 1.0, &SCREEN), [None, None]);
+    }
+
+    #[test]
+    fn a_shadow_hides_nothing_however_solid_its_colour() {
+        let mut q = quad(0.0, 0.0, 400.0, 300.0);
+        q.color = Rgba([0, 0, 0, 255]);
+        q.blur = 24.0;
+        assert_eq!(opaque(&q, 1.0, &SCREEN), [None, None]);
+        // It still draws (on all of its rect), so it's damage and needs drawing.
+        assert!(!extent(&q, 1.0, &SCREEN).is_empty());
     }
 
     #[test]

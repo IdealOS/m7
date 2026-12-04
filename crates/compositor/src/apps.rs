@@ -27,6 +27,7 @@ use protocol::{Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, Sende
 use serde_json::{Value, json};
 
 use crate::scene::{ROOT, Scene};
+use crate::selection;
 use crate::wm::TITLE_BAR_HEIGHT;
 
 /// Scene ids for app windows start here, well above the demo scene's.
@@ -260,7 +261,10 @@ impl Apps {
                 (wx, wy, ww as u32, (wh - TITLE_BAR_HEIGHT).max(60.0) as u32)
             }
         };
-        scene.apply(set(frame, json!({"x": x, "y": y})));
+        // The scene draws no shadow under a maximized window (see
+        // `Scene::window_shadow`). Apps can't set `_` props, so only this can.
+        let maximized = win.restore.is_some();
+        scene.apply(set(frame, json!({"x": x, "y": y, "_maximized": maximized})));
         self.resize(scene, window, w, h)
     }
 
@@ -456,6 +460,14 @@ impl Apps {
                                 {
                                     props.remove(held);
                                 }
+                            }
+                            // A selection the app chose puts the keyboard on its
+                            // first row, so the arrows go on from there (a tree
+                            // moving to a row's parent on Left, say).
+                            if let Some(v) = props.get("_selected") {
+                                let first = selection::ranges_from(Some(v)).first().map(|r| r.0);
+                                props.insert("_cursor_row".into(), json!(first));
+                                props.insert("_anchor_row".into(), json!(first));
                             }
                             if let Some(v) = props.remove("selection") {
                                 let at = |i: usize| v.get(i).and_then(Value::as_u64).map(|n| n as usize);

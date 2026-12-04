@@ -58,7 +58,7 @@ impl QuadInstance {
             rect,
             color,
             border_color: q.border_color.to_linear(),
-            params: [q.radius * scale, q.border_width * scale, 0.0, 0.0],
+            params: [q.radius * scale, q.border_width * scale, q.blur.max(0.0) * scale, 0.0],
             clip: phys(q.clip, scale),
             gradient: [0.0; 4],
             colors: [color; MAX_STOPS - 1],
@@ -1471,7 +1471,7 @@ pub(crate) fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Optio
     };
     let opaque =
         q.color.0[3] == 255 && q.gradient.is_none_or(|g| g.stops().iter().all(|s| s.color.0[3] == 255));
-    let plain = opaque && q.radius <= 0.0 && q.border_width <= 0.0;
+    let plain = opaque && q.radius <= 0.0 && q.border_width <= 0.0 && !q.is_shadow();
     (plain && covers(q.rect) && covers(q.clip)).then_some(q)
 }
 
@@ -1490,6 +1490,7 @@ mod background_tests {
             radius: 0.0,
             clip: Rect::INFINITE,
             gradient: None,
+            blur: 0.0,
         }
     }
     fn gradient(rect: Rect, from: Rgba, to: Rgba, angle: f32) -> QuadItem {
@@ -1588,6 +1589,27 @@ mod background_tests {
     }
 
     #[test]
+    fn a_shadow_fades_out_over_its_blur_either_side_of_its_shape() {
+        // A shape 100 across, 20 from each side of a 140 square rect (the blur),
+        // in black on white.
+        let white = Rgba([255, 255, 255, 255]);
+        let screen = Rect { x: 0.0, y: 0.0, w: 140.0, h: 140.0 };
+        let shadow = QuadItem { blur: 20.0, radius: 10.0, ..quad(screen, Rgba([0, 0, 0, 255])) };
+        let Some(img) = draw(&list(vec![quad(screen, white), shadow]), 140, 140) else { return };
+        let red = |x: u32| img.pixel(x, 70)[0];
+        // Solid well inside the shape, gone at the rect's edge, about half on the
+        // shape's edge (x = 20), and lighter all the way out.
+        assert!(red(70) < 8, "middle: {}", red(70));
+        assert!(red(0) > 250, "edge: {}", red(0));
+        let half = white.to_linear()[0] * 0.5;
+        let lin = Rgba([red(20), 0, 0, 255]).to_linear()[0];
+        assert!((lin - half).abs() < 0.08, "on the shape's edge: {} (linear {lin})", red(20));
+        assert!((1..=40).all(|x| red(x) <= red(x - 1)), "lighter outwards");
+        // Never the anti-aliased box a plain quad of that colour would be: soft at 10.
+        assert!((20..250).contains(&red(10)), "partway: {}", red(10));
+    }
+
+    #[test]
     fn a_three_colour_backdrop_passes_through_its_middle_colour_where_its_stop_is() {
         let screen = Rect { x: 0.0, y: 0.0, w: 64.0, h: 200.0 };
         let q = stops(screen, &[GREY, RED, NAVY], Some(&[0.0, 0.3, 1.0]), 180.0);
@@ -1681,6 +1703,12 @@ mod background_tests {
         let window = |x: f32, y: f32, color: Rgba| {
             let frame = Rect { x, y, w: 90.3, h: 70.7 };
             vec![
+                // Its shadow, under it: solid black, but never opaque.
+                QuadItem {
+                    blur: 12.0,
+                    radius: 8.0,
+                    ..quad(Rect { y: y + 4.0, ..frame }.expand(12.0), Rgba([0, 0, 0, 255]))
+                },
                 QuadItem { radius: 8.0, border_width: 1.0, border_color: NAVY, ..quad(frame, color) },
                 // A title bar, its own corners rounded, and a pane below it.
                 QuadItem { radius: 7.0, ..quad(Rect { x: x + 1.0, y: y + 1.0, w: 88.3, h: 15.5 }, GREY) },
@@ -1723,7 +1751,8 @@ mod background_tests {
         let (want, got) = (frame(&mut old, &windows(70.4), None), frame(&mut new, &windows(70.4), None));
         assert_eq!(differ(&want, &got), 0, "whole frame");
         // The front window moves: a partial frame, its damage partly covered.
-        let damage = [Rect { x: 60.0, y: 45.0, w: 120.0, h: 90.0 }];
+        // Wide enough for its shadow, which reaches 12 past it and 16 below.
+        let damage = [Rect { x: 55.0, y: 40.0, w: 140.0, h: 105.0 }];
         let want = frame(&mut old, &windows(85.1), Some(&damage));
         let got = frame(&mut new, &windows(85.1), Some(&damage));
         assert_eq!(differ(&want, &got), 0, "partial frame");
@@ -1968,6 +1997,7 @@ mod culling_tests {
             radius: 0.0,
             clip: Rect::INFINITE,
             gradient: None,
+            blur: 0.0,
         }
     }
 

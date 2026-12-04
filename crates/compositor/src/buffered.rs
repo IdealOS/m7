@@ -648,9 +648,11 @@ fn split((w, h): (u32, u32), middle: Option<[u32; 4]>) -> Vec<([u32; 4], bool)> 
 /// corners, border and soft edge, in whole physical pixels (x0, y0, x1, y1). Once a
 /// pixel is opaque whatever is drawn over it keeps it so, so the quad's place in the
 /// layer doesn't matter. `None` without one big enough to be worth copying apart.
+/// A shadow is never opaque, whatever its colour.
 fn opaque_box(layer: &Layer, scale: f32, size: (u32, u32)) -> Option<[u32; 4]> {
     let solid = |q: &&QuadItem| {
-        q.color.0[3] == 255
+        !q.is_shadow()
+            && q.color.0[3] == 255
             && q.gradient.as_ref().is_none_or(|g| g.stops().iter().all(|s| s.color.0[3] == 255))
     };
     let inner = layer
@@ -764,7 +766,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
         && texts.len() == screen.texts.len()
         && images.len() == screen.images.len()
         && quads.iter().zip(&screen.quads).all(|(a, b)| {
-            let QuadItem { rect, color, border_color, border_width, radius, clip, gradient } = a;
+            let QuadItem { rect, color, border_color, border_width, radius, clip, gradient, blur } = a;
             near(*rect, b.rect, dx, dy)
                 && near(*clip, b.clip, dx, dy)
                 && *color == b.color
@@ -772,6 +774,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *border_width == b.border_width
                 && *radius == b.radius
                 && *gradient == b.gradient
+                && *blur == b.blur
         })
         && texts.iter().zip(&screen.texts).all(|(a, b)| {
             let TextItem { node, slot, text, font, color, align, icon, truncate, highlight, rect, clip } = a;
@@ -823,6 +826,7 @@ mod tests {
             radius: 6.0,
             clip: Rect::INFINITE,
             gradient: None,
+            blur: 0.0,
         }
     }
     fn window(x: f32, y: f32) -> Layer {
@@ -1129,6 +1133,23 @@ mod tests {
         assert_eq!(opaque_box(&small, 1.0, (40, 40)), None);
         // Clipped to what the buffer shows.
         assert_eq!(opaque_box(&body, 1.0, (200, 300)), Some([7, 7, 200, 293]));
+    }
+
+    #[test]
+    fn a_shadow_is_never_the_opaque_middle_whatever_its_colour() {
+        // A window's shadow, bigger than its body and drawn first, solid black: still
+        // the body is what's opaque.
+        let shadow = QuadItem {
+            color: Rgba([0, 0, 0, 255]),
+            blur: 24.0,
+            radius: 10.0,
+            ..quad(rect(0.0, 0.0, 448.0, 348.0))
+        };
+        let body = quad(rect(24.0, 24.0, 400.0, 300.0));
+        let both = Layer { quads: vec![shadow.clone(), body], ..Layer::default() };
+        assert_eq!(opaque_box(&both, 1.0, (448, 348)), Some([31, 31, 417, 317]));
+        let alone = Layer { quads: vec![shadow], ..Layer::default() };
+        assert_eq!(opaque_box(&alone, 1.0, (448, 348)), None);
     }
 
     #[test]

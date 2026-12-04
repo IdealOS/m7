@@ -74,7 +74,9 @@ pub enum NodeKind {
     /// `drag_out: true` its selection can be dragged onto a row of another list
     /// in the window that takes drops (`drop_rows`: `true`, or the rows that
     /// do), which hears a `drop` event, `{row, source}`: the row, and the
-    /// dragged list's id.
+    /// dragged list's id. With `tree: true`, Left and Right on the row the
+    /// keyboard is on send an `expand` event, `[row, open]` (`open` true for
+    /// Right), instead of scrolling sideways: the app opens or closes the row.
     Vlist,
     /// A terminal showing pty session `pty` (see [`crate::pty`]), which the app
     /// opened. The compositor attaches to the session as the app, draws its
