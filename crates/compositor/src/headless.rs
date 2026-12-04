@@ -356,6 +356,36 @@ impl Offscreen {
     /// The first half of [`Offscreen::render_to`]: record the frame and submit it,
     /// without waiting for the GPU. Pass the index to [`Offscreen::wait`] before the
     /// buffer is shown. Sets no [`Offscreen::timing`].
+    /// Draw a partial frame of a `size` target through `aliases`, render targets
+    /// that each hold one rectangle of it ([`crate::alias`]), and wait for the GPU.
+    /// Each alias is drawn whole.
+    pub fn render_aliased(
+        &mut self,
+        aliases: &[crate::render::Alias<'_>],
+        size: (u32, u32),
+        list: &DrawList,
+        scale: f32,
+        clear: Rgba,
+    ) -> Result<FrameStats, String> {
+        let started = Instant::now();
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let stats = self.renderer.render_aliased(
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            aliases,
+            size,
+            scale,
+            list,
+            clear,
+        );
+        let index = self.queue.submit(Some(encoder.finish()));
+        let encoded = Instant::now();
+        self.wait(index)?;
+        self.timing = FrameTiming { encode: encoded - started, gpu: encoded.elapsed(), read: Duration::ZERO };
+        Ok(stats)
+    }
+
     pub fn submit_to(
         &mut self,
         view: &wgpu::TextureView,

@@ -29,8 +29,10 @@
 
 use std::time::{Duration, Instant};
 
+use compositor::alias;
 use compositor::damage::DamageTracker;
 use compositor::headless::Offscreen;
+use compositor::render::Alias;
 use compositor::scene::{Rect, Rgba, Scene};
 use serde_json::{Value, json};
 
@@ -377,6 +379,23 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
             .map_err(|e| format!("write {path}: {e}"))?;
     }
     Ok(b.out)
+}
+
+/// A scene frame drawn through aliases: timed, or why not.
+enum Aliased {
+    Timed { encode: Summary, gpu: Summary, whole: Summary, import: Duration },
+    Skipped(&'static str),
+}
+
+impl Aliased {
+    fn json(&self) -> Value {
+        match self {
+            Aliased::Timed { encode, gpu, whole, import } => json!({
+                "encode": encode.json(), "gpu": gpu.json(), "whole": whole.json(),
+                "import_ms": round3(import.as_secs_f64() * 1000.0) }),
+            Aliased::Skipped(why) => json!({ "skipped": why }),
+        }
+    }
 }
 
 /// Why a scanout-only case didn't run.
@@ -744,11 +763,14 @@ impl Bench<'_> {
 
     /// Draw `scene` with `damage` `frames` times through the compositor's renderer.
     /// Returns (draw list, encode, GPU, whole) summaries and the last frame's stats.
+    /// With `aliases`, each frame is drawn through them instead (`render_aliased`, as
+    /// the compositor draws a partial frame), `damage` unused.
     fn time_frames(
         &mut self,
         scene: &Scene,
         view: &wgpu::TextureView,
         damage: Option<Rect>,
+        aliases: Option<&[Alias]>,
     ) -> Result<([Summary; 4], compositor::render::FrameStats), String> {
         let (mut list_t, mut enc_t, mut gpu_t, mut all_t) = (vec![], vec![], vec![], vec![]);
         let mut stats = Default::default();
@@ -757,8 +779,17 @@ impl Bench<'_> {
             let started = Instant::now();
             let list = scene.draw_list();
             let listed = started.elapsed();
-            stats =
-                self.target.render_to(view, (self.w, self.h), &list, 1.0, Rgba::BLACK, damage.as_deref())?;
+            stats = match aliases {
+                Some(a) => self.target.render_aliased(a, (self.w, self.h), &list, 1.0, Rgba::BLACK)?,
+                None => self.target.render_to(
+                    view,
+                    (self.w, self.h),
+                    &list,
+                    1.0,
+                    Rgba::BLACK,
+                    damage.as_deref(),
+                )?,
+            };
             if i >= self.warmup {
                 list_t.push(listed);
                 enc_t.push(self.target.timing.encode);
@@ -775,12 +806,20 @@ impl Bench<'_> {
             "The demo desktop, unchanged between frames, redrawn within one damage \
              rectangle (or all of it) through `render_to`, as the compositor does. CPU: \
              building the draw list, then encoding (text preparation included). GPU: from \
-             submission to done. Whole: all of it.",
+             submission to done. Whole: all of it. **Alias:** the same frame drawn as the \
+             compositor now draws a partial frame, through aliases of the scanout buffer \
+             (the rectangle's x rounded down to a multiple of 16), cleared and drawn \
+             whole; import is the time to import them, once (the compositor keeps them). \
+             \"whole frame\" where rounding leaves most of the screen, which the \
+             compositor draws as a full frame.",
         );
         let texture = self.frame_target(0)?;
         let view = texture.create_view(&Default::default());
-        self.out.push("| Windows | Damage | Screen | Draw list | Encode | GPU p50 | GPU p90 | Whole p50 | Quads | Texts |".into());
-        self.out.push("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |".into());
+        self.out.push("| Windows | Damage | Screen | Draw list | Encode | GPU p50 | GPU p90 | Whole p50 | Quads | Texts | Alias: encode | Alias: GPU p50 | Alias: GPU p90 | Alias: whole p50 | Alias: import |".into());
+        self.out.push(
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+                .into(),
+        );
         let (w, h) = (self.w, self.h);
         for windows in [0, 20] {
             let mut scene = Scene::new();
@@ -790,15 +829,30 @@ impl Bench<'_> {
             for d in damages {
                 let rect =
                     d.map(|[x, y, rw, rh]| Rect { x: x as f32, y: y as f32, w: rw as f32, h: rh as f32 });
-                let ([list, enc, gpu, all], stats) = self.time_frames(&scene, &view, rect)?;
+                let ([list, enc, gpu, all], stats) = self.time_frames(&scene, &view, rect, None)?;
+                let via = match d {
+                    Some(r) => self.time_aliased(&scene, &view, r)?,
+                    None => Aliased::Skipped("full frame"),
+                };
                 let (label, share) = match d {
                     Some([x, y, rw, rh]) => {
                         (format!("{rw}x{rh} at ({x},{y})"), f64::from(rw * rh) / f64::from(w * h))
                     }
                     None => ("none (full frame)".into(), 1.0),
                 };
+                let via_cells = match &via {
+                    Aliased::Timed { encode, gpu, whole, import } => format!(
+                        "{:.2} ms | {:.2} ms | {:.2} ms | {:.2} ms | {:.2} ms",
+                        encode.p50,
+                        gpu.p50,
+                        gpu.p90,
+                        whole.p50,
+                        import.as_secs_f64() * 1000.0
+                    ),
+                    Aliased::Skipped(why) => format!("{why} | | | | "),
+                };
                 self.out.push(format!(
-                    "| {windows} | {label} | {:.1}% | {:.2} ms | {:.2} ms | {:.2} ms | {:.2} ms | {:.2} ms | {} | {} |",
+                    "| {windows} | {label} | {:.1}% | {:.2} ms | {:.2} ms | {:.2} ms | {:.2} ms | {:.2} ms | {} | {} | {via_cells} |",
                     share * 100.0,
                     list.p50,
                     enc.p50,
@@ -813,12 +867,36 @@ impl Bench<'_> {
                     &format!("{windows} windows, {label}"),
                     json!({ "windows": windows, "damage": d, "screen_share": round3(share),
                             "draw_list": list.json(), "encode": enc.json(), "gpu": gpu.json(), "whole": all.json(),
-                            "quads": stats.quads, "texts": stats.texts, "nodes": scene.len() }),
+                            "quads": stats.quads, "texts": stats.texts, "nodes": scene.len(),
+                            "alias": via.json() }),
                 );
             }
         }
         self.out.push(String::new());
         Ok(())
+    }
+
+    /// Time `scene` drawn within `r` through aliases of bench buffer 0, as the
+    /// compositor draws a partial frame.
+    fn time_aliased(&mut self, scene: &Scene, view: &wgpu::TextureView, r: Px) -> Result<Aliased, String> {
+        if !self.has_scanout() {
+            return Ok(Aliased::Skipped(NO_DISPLAY));
+        }
+        let Some(rects) = alias::plan(&[r], (self.w, self.h)) else {
+            return Ok(Aliased::Skipped("whole frame"));
+        };
+        let started = Instant::now();
+        let mut textures = Vec::with_capacity(rects.len());
+        for &a in &rects {
+            textures.push(self.alias(0, a, false)?.ok_or("no scanout buffer")?);
+        }
+        let import = started.elapsed();
+        let views: Vec<wgpu::TextureView> =
+            textures.iter().map(|t| t.create_view(&Default::default())).collect();
+        let through: Vec<Alias> =
+            rects.iter().zip(&views).map(|(&rect, view)| Alias { rect, view }).collect();
+        let ([_, encode, gpu, whole], _) = self.time_frames(scene, view, None, Some(&through))?;
+        Ok(Aliased::Timed { encode, gpu, whole, import })
     }
 
     // --- complexity --------------------------------------------------------------
@@ -840,7 +918,7 @@ impl Bench<'_> {
         for windows in [0, 5, 10, 20, 40] {
             let mut scene = Scene::new();
             scene.apply_all(compositor::demo::build(w as f32, h as f32, windows));
-            let ([list, enc, gpu, all], stats) = self.time_frames(&scene, &view, None)?;
+            let ([list, enc, gpu, all], stats) = self.time_frames(&scene, &view, None, None)?;
             self.out.push(format!(
                 "| {windows} windows, still | {} | {:.2} ms | {:.2} ms | {:.2} ms | {:.2} ms | {} | {} | 100% |",
                 scene.len(),
