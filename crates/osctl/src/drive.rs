@@ -1,6 +1,7 @@
 //! `osctl inspect click|type|key|scroll|drag|move`: drive the desktop as a
-//! person would, through the compositor's `inspect_input` (only a hosted
-//! compositor started with `--inject` takes it).
+//! person would, through the compositor's `inspect_input` (only a compositor
+//! started with `--inject` takes it: hosted, or on a device whose dev
+//! `/data/session.conf` adds it).
 //!
 //! Points are on screen, in logical pixels, or with `--app ID` / `--window N`
 //! from that window's top-left corner (its frame's, title bar included). A click

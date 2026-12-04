@@ -3,7 +3,7 @@
 //! ```text
 //! compositor                         # hosted window with the demo scene
 //! compositor --continuous            # redraw every vsync to measure frame time
-//! compositor --inject                # let tools click and type with inspect_input (hosted only)
+//! compositor --inject                # let tools click and type with inspect_input (off unless given)
 //! compositor --windows 40            # the Phase 0 demo's pretend windows (none by default)
 //! compositor --screenshot out.png    # render one frame offscreen and exit
 //! compositor --screenshot out.png --windows 0 --serve-for 3 --click "Add one"

@@ -202,6 +202,12 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     desktop.set_dmabuf_import(target.dmabuf_import);
     desktop.scene.set_dark(opts.dark);
     opts.start_buffering(&mut desktop);
+    // Off unless asked for: a dev /data/session.conf adds --inject to drive the Pi
+    // from tools (osctl inspect click, type, ...). The image's own session.conf never does.
+    desktop.allow_injected_input(opts.inject);
+    if opts.inject {
+        log::warn!("inject: taking injected input from tools (--inject)");
+    }
     desktop.scene.apply_all(demo::build(w as f32, h as f32, opts.windows));
     desktop.set_screen(w as f32, h as f32);
     // Sharing reads the scanout buffers, so it needs direct scanout.

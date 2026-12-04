@@ -557,8 +557,8 @@ pub struct Desktop {
     /// While buffered, draw a window being resized straight onto the screen: the
     /// `display.buffered_direct_resize` setting, or `--buffered-resize direct`.
     buffered_direct_resize: bool,
-    /// Whether `inspect_input` may feed input in: off unless a backend that can
-    /// allow it does (only the hosted one, with `--inject`).
+    /// Whether `inspect_input` may feed input in: off unless the backend was
+    /// started with `--inject`.
     injected_input: bool,
     /// New windows' frames held back until their app's first commit, each with
     /// when it fades in without one.
@@ -716,8 +716,8 @@ impl Desktop {
 
     /// Draw windows into buffers of their own, or not, from the next frame: redrawn
     /// whole, so it shows at once.
-    /// Let tools feed pointer and keyboard input in with `inspect_input`. Only the
-    /// hosted backend calls this, and only when started with `--inject`.
+    /// Let tools feed pointer and keyboard input in with `inspect_input`. The
+    /// backends call this with `--inject`, which is off unless given.
     pub fn allow_injected_input(&mut self, on: bool) {
         self.injected_input = on;
     }
@@ -4051,7 +4051,10 @@ impl Desktop {
         use protocol::scene::{InspectInputParams, InspectInputResult, MAX_INPUT_EVENTS};
         let refuse = |code: &str, message: String| BusError { code: code.into(), message };
         if !self.injected_input {
-            return Err(refuse(code::PERMISSION_DENIED, "this compositor doesn't take injected input (only the hosted one started with --inject does)".into()));
+            return Err(refuse(
+                code::PERMISSION_DENIED,
+                "this compositor doesn't take injected input (start it with --inject)".into(),
+            ));
         }
         if let Sender::App { app, .. } = from {
             return Err(refuse(code::PERMISSION_DENIED, format!("{app} may not inject input")));
@@ -8100,7 +8103,7 @@ mod tests {
         let b = global(&d, w, 3);
         let at = center(&mut d, b);
         let click_at = json!([{"kind": "click", "x": at.0, "y": at.1}]);
-        // Off unless the backend allows it (the Pi's never does).
+        // Off unless the backend was started with --inject.
         assert!(refused(&d.call(inject(1, Some(Sender::Conn(9)), click_at.clone())), 1).contains("--inject"));
         d.allow_injected_input(true);
         // No app may, whatever it's granted.
