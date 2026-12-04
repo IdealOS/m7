@@ -112,6 +112,7 @@ impl Out<'_> {
             radius,
             clip,
             gradient: None,
+            blur: 0.0,
         });
     }
 
