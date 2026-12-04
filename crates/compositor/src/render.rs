@@ -1405,6 +1405,39 @@ fn shaded(passes: &[[u32; 4]], backdrops: &[Vec<Px>], shown: &[Vec<Vec<Px>>], to
     total as u64
 }
 
+/// A video dma-buf's planes imported as the renderer imports them, to convert by
+/// hand: for checking a device's import path off the desktop (decode-probe's
+/// `--gpu`). The renderer itself keeps its imports and targets ([`Renderer::upload`]).
+pub struct ImportedVideo {
+    luma: wgpu::TextureView,
+    chroma: wgpu::TextureView,
+    colour: protocol::surface::Colour,
+}
+
+impl ImportedVideo {
+    /// Import NV12 dma-buf `buffer`'s planes. Fails as the renderer would.
+    pub fn import(
+        device: &wgpu::Device,
+        buffer: &crate::surface::SharedBuffer,
+    ) -> Result<ImportedVideo, String> {
+        match shared_planes(device, buffer)? {
+            Planes::Nv12 { luma, chroma, colour } => Ok(ImportedVideo { luma, chroma, colour }),
+            Planes::Rgba(_) => Err("an RGBA dma-buf, not video".into()),
+        }
+    }
+
+    /// Convert the frame into `target` (see [`crate::yuv::Nv12Converter::target`]).
+    pub fn convert(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        converter: &mut crate::yuv::Nv12Converter,
+        target: &wgpu::TextureView,
+    ) {
+        converter.convert(device, queue, &self.luma, &self.chroma, self.colour, target);
+    }
+}
+
 /// Dma-buf `buffer`'s planes as textures to sample, in place: imported into the
 /// GPU's Vulkan driver, which reads the memory the service drew into. Linux and
 /// Vulkan only; the desktop offers dma-bufs only where the device can import them.

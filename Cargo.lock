@@ -946,6 +946,8 @@ dependencies = [
  "compositor",
  "drm",
  "libc",
+ "protocol",
+ "wgpu",
 ]
 
 [[package]]

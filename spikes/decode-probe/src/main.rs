@@ -10,10 +10,12 @@
 //! - `--drm-buffers`: DRM allocates dumb buffers and the decoder writes into them.
 //!
 //! `--null` only decodes (no display, so it runs beside the session), to time the
-//! decoder by itself. `--list` shows the decoder's formats and the overlay planes.
+//! decoder by itself. `--gpu FILE.rgba` (with `--null`, NV12) also puts the 30th frame
+//! through the compositor's video path: imported into the GPU, converted to RGBA,
+//! timed, and written out (see gpu.rs). `--list` shows the decoder's formats and the overlay planes.
 //!
 //! `decode-probe FILE.h264 [--fps N] [--repeat N] [--format nv12|yu12] [--drm-buffers]
-//! [--window WxH] [--null] [--dump FILE.yuv] [--card PATH] [--mode WxH]` or `decode-probe --list`.
+//! [--window WxH] [--null] [--gpu FILE.rgba] [--dump FILE.yuv] [--card PATH] [--mode WxH]` or `decode-probe --list`.
 //! `--dump` writes the 30th decoded frame as the decoder laid it out (pitch and
 //! padded rows as the report says), to check the pictures are right.
 //!
@@ -26,6 +28,8 @@ use std::time::Duration;
 mod annexb;
 #[cfg(target_os = "linux")]
 mod decoder;
+#[cfg(target_os = "linux")]
+mod gpu;
 #[cfg(target_os = "linux")]
 mod run;
 
@@ -52,10 +56,12 @@ pub struct Options {
     pub list: bool,
     /// Write the 30th decoded frame here, raw.
     pub dump: Option<String>,
+    /// Convert the 30th frame on the GPU as the compositor would; write it here.
+    pub gpu: Option<String>,
 }
 
 const USAGE: &str = "decode-probe FILE.h264 [--fps N] [--repeat N] [--format nv12|yu12] [--drm-buffers] \
-                     [--window WxH] [--null] [--dump FILE.yuv] [--card PATH] [--mode WxH] | decode-probe --list";
+                     [--window WxH] [--null] [--gpu FILE.rgba] [--dump FILE.yuv] [--card PATH] [--mode WxH] | decode-probe --list";
 
 fn parse_size(flag: &str, s: &str) -> Result<(u32, u32), String> {
     let (w, h) = s.split_once('x').ok_or_else(|| format!("{flag} is WxH, not {s}"))?;
@@ -81,6 +87,7 @@ impl Options {
             mode: None,
             list: false,
             dump: None,
+            gpu: None,
         };
         while let Some(arg) = args.next() {
             let mut value = || args.next().ok_or_else(|| format!("{arg} needs a value"));
@@ -111,6 +118,7 @@ impl Options {
                 "--mode" => o.mode = Some(parse_size("--mode", &value()?)?),
                 "--list" => o.list = true,
                 "--dump" => o.dump = Some(value()?),
+                "--gpu" => o.gpu = Some(value()?),
                 "-h" | "--help" => {
                     println!("{USAGE}");
                     std::process::exit(0);
@@ -125,6 +133,9 @@ impl Options {
         }
         if o.dump.is_some() && o.drm_buffers {
             return Err("--dump reads the codec's own buffers; not with --drm-buffers".into());
+        }
+        if o.gpu.is_some() && !(o.null && o.format == Yuv::Nv12) {
+            return Err("--gpu goes with --null (the session owns the GPU's display) and NV12".into());
         }
         if o.null && o.drm_buffers {
             return Err("--null decodes into the codec's own buffers; --drm-buffers needs the display".into());
