@@ -5287,6 +5287,90 @@
       ],
       "type": "object"
     },
+    "TrimParams": {
+      "description": "Params of `trim`: which documents, and which of their top-level fields to\nremove. It looks at up to `limit` documents of the type, in creation order\nfrom just after `after`, and trims those matching `where`.",
+      "properties": {
+        "after": {
+          "description": "The `next` of the call before, to go on from there.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "limit": {
+          "description": "How many documents to look at (default 100, at most 1,000). dbd answers\nnothing else while it trims them: on a Pi 4, a few seconds for 100 emails.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "type": {
+          "type": "string"
+        },
+        "unset": {
+          "description": "Top-level fields to remove, leaving no trace in history.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "where": {
+          "additionalProperties": true,
+          "description": "A filter as `Query` takes one; empty for every document of the type.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "TrimResult": {
+      "description": "Result of `trim`.",
+      "properties": {
+        "bytes_after": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bytes_before": {
+          "description": "The bytes the trimmed documents took before and take now (their state and\nJSON copy). The file keeps its size until `vacuum`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "looked_at": {
+          "description": "Documents of the type it looked at.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "next": {
+          "description": "Where to go on from, as `after`; none when it has looked at them all.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "trimmed": {
+          "description": "Those it trimmed: they matched, and had history or fields to remove.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "looked_at",
+        "trimmed",
+        "bytes_before",
+        "bytes_after"
+      ],
+      "type": "object"
+    },
     "TypeUsage": {
       "description": "How much one type's documents take.",
       "properties": {
@@ -5511,6 +5595,26 @@
       "required": [
         "serial",
         "bytes"
+      ],
+      "type": "object"
+    },
+    "VacuumResult": {
+      "description": "Result of `vacuum`: the database file's size, with its write-ahead log,\nbefore and after.",
+      "properties": {
+        "bytes_after": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bytes_before": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "bytes_before",
+        "bytes_after"
       ],
       "type": "object"
     },
