@@ -3,7 +3,8 @@
 //! It lives in the compositor (it needs to launch apps, which only system services
 //! may ask session to do, and it must stay above every window). It draws into the
 //! demo scene's top bar: an "Apps" button that opens a menu of installed apps,
-//! one button per workspace with the current one highlighted, the media control
+//! one button per workspace with the current one highlighted (hidden for now; see
+//! `SHOW_WORKSPACES`), the media control
 //! (previous, play or pause, next, and what's playing; see [`crate::media`]), the
 //! frame-time readout, the screen-sharing indicator (shown only while sharing is
 //! on; a press stops it; see [`crate::sharing`]), an entry for each window
@@ -18,6 +19,10 @@ use crate::scene::{ROOT, Rect, Scene};
 
 /// How many workspaces there are.
 pub const WORKSPACES: u32 = 4;
+/// Whether the bar shows a button per workspace. Off for now: with no way to
+/// move a window to another workspace but a shortcut, the buttons mostly lead to
+/// empty screens. The shortcuts still switch workspaces.
+const SHOW_WORKSPACES: bool = false;
 /// The top bar's height.
 pub const BAR_HEIGHT: f32 = 30.0;
 
@@ -34,8 +39,9 @@ const SHARING: NodeId = 25;
 const SHARING_W: f32 = 150.0;
 /// The media control's nodes, in order along the bar.
 const MEDIA: [NodeId; 4] = [PREVIOUS, PLAY, NEXT, PLAYING];
-/// Where the media control starts: after the workspace buttons.
-const MEDIA_X: f32 = 220.0;
+/// Where the media control starts: after the workspace buttons, or the launcher
+/// with none.
+const MEDIA_X: f32 = if SHOW_WORKSPACES { 220.0 } else { 84.0 };
 /// The first minimized window's entry; the rest follow.
 const FIRST_MINIMIZED: NodeId = 26;
 /// The most minimized windows with entries.
@@ -95,7 +101,8 @@ pub fn install(scene: &mut Scene, w: f32, workspace: u32) {
             scene,
             FIRST_WORKSPACE + n as NodeId,
             NodeKind::Button,
-            json!({"x": 84.0 + n as f32 * 30.0, "y": 3, "w": 26, "h": 24, "label": (n + 1).to_string(), "size": 12}),
+            json!({"x": 84.0 + n as f32 * 30.0, "y": 3, "w": 26, "h": 24, "label": (n + 1).to_string(), "size": 12,
+                "hidden": !SHOW_WORKSPACES}),
         );
     }
     let button = |x: f32, w: f32, icon: &str| json!({"x": x, "y": 3, "w": w, "h": 24, "icon": icon, "size": 12, "hidden": true});
@@ -237,7 +244,10 @@ pub fn press(scene: &Scene, x: f32, y: f32) -> Option<Action> {
             return Some(Action::Media(action));
         }
     }
-    (0..WORKSPACES).find(|&n| hit(FIRST_WORKSPACE + n as NodeId)).map(|n| Action::Workspace(n + 1))
+    (0..WORKSPACES)
+        .map(|n| FIRST_WORKSPACE + n as NodeId)
+        .position(|id| shown(id) && hit(id))
+        .map(|n| Action::Workspace(n as u32 + 1))
 }
 
 /// Where the launcher button is, to open its menu under it.
@@ -274,7 +284,9 @@ mod tests {
         scene.apply_all(demo::build(1280.0, 800.0, 2));
         install(&mut scene, 1280.0, 1);
         assert_eq!(press(&scene, 20.0, 15.0), Some(Action::Launcher));
-        assert_eq!(press(&scene, 84.0 + 30.0 + 5.0, 15.0), Some(Action::Workspace(2)));
+        let second = if SHOW_WORKSPACES { Some(Action::Workspace(2)) } else { None };
+        assert_eq!(press(&scene, 84.0 + 30.0 + 5.0, 15.0), second, "workspace buttons only while shown");
+        assert_eq!(scene.node(FIRST_WORKSPACE).unwrap().props["hidden"], !SHOW_WORKSPACES);
         assert_eq!(press(&scene, 600.0, 15.0), None);
         assert_eq!(press(&scene, 20.0, 40.0), None, "below the bar");
         set_workspace(&mut scene, 3);

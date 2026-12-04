@@ -41,6 +41,11 @@
 //! On SIGTERM it stops every service (SIGTERM, then SIGKILL after a grace period)
 //! and exits, so init can respawn a fresh session without leaving old services
 //! running. `tools/deploy-to-pi` relies on this.
+//!
+//! `shutdown` (the Apps menu's Shut Down) stops every service the same way, then,
+//! if init started session (its parent is pid 1: a device), runs `poweroff`, which
+//! has init unmount the disks and turn the device off. Otherwise (a Mac) it only
+//! exits.
 
 /// Log one line to stderr as `session: ...`, in a single write. Stderr is
 /// unbuffered, so `eprintln!` with arguments can take several writes, and on the
@@ -84,6 +89,14 @@ const GIVE_UP_AFTER: u32 = 5;
 const STOP_GRACE: Duration = Duration::from_secs(2);
 
 static STOP: AtomicBool = AtomicBool::new(false);
+
+/// Whether init started session, so that it's running a device (and not on a Mac,
+/// under `tools/hosted-session`): `start-session` execs session from init's
+/// inittab, which makes init its parent.
+fn started_by_init() -> bool {
+    // SAFETY: getppid has no preconditions.
+    unsafe { libc::getppid() == 1 }
+}
 
 extern "C" fn on_sigterm(_: libc::c_int) {
     STOP.store(true, Ordering::Relaxed);
@@ -176,6 +189,9 @@ enum Action {
     None,
     /// Signal this running service's process to exit.
     Terminate(usize),
+    /// Stop everything and end session, then turn the device off if init
+    /// started it (`shutdown`).
+    ShutDown,
 }
 
 /// Apply request `method` with `params` from `from` to the services: add an app
@@ -254,6 +270,7 @@ fn apply_request(
                 (_, None) => refuse("not_found", format!("app {app} isn't running")),
             }
         }
+        method::SHUTDOWN => (Ok(Value::Null), Action::ShutDown),
         other => refuse(code::BAD_REQUEST, format!("session has no method {other:?}")),
     }
 }
@@ -671,13 +688,24 @@ fn main() {
     services.sort_by_key(|s| s.spec.bus != bus::Role::Broker);
     let has_broker = services.iter().any(|s| s.spec.bus == bus::Role::Broker);
 
+    // Set by a `shutdown` request: stop as for SIGTERM, then turn the device off.
+    let mut shutting_down = false;
     // A polling loop is enough for a handful of services.
     loop {
-        if STOP.load(Ordering::Relaxed) {
-            say!("SIGTERM, stopping services");
+        if shutting_down || STOP.load(Ordering::Relaxed) {
+            say!("{}, stopping services", if shutting_down { "shutting down" } else { "SIGTERM" });
             stop_all(&mut services);
             if let Some(log) = log {
                 log.finish();
+            }
+            if shutting_down && started_by_init() {
+                say!("turning the device off");
+                // BusyBox's poweroff signals init, which runs the inittab's
+                // shutdown lines (unmounting the disks), then turns the power off.
+                // It returns at once, before init respawns session.
+                if let Err(e) = Command::new("poweroff").status() {
+                    say!("cannot run poweroff: {e}");
+                }
             }
             return;
         }
@@ -732,6 +760,9 @@ fn main() {
                     &app_host,
                     Instant::now(),
                 );
+                if action == Action::ShutDown {
+                    shutting_down = true;
+                }
                 if let Action::Terminate(i) = action
                     && let Some(child) = &services[i].child
                 {
@@ -961,6 +992,12 @@ mod tests {
         }
         let (r, _) = apply_request(&mut services, tool().as_ref(), "reboot", Value::Null, &host, now);
         assert_eq!(r.unwrap_err().code, code::BAD_REQUEST);
+        // Only system services and tools may shut the system down.
+        let (r, a) = apply_request(&mut services, app.as_ref(), "shutdown", Value::Null, &host, now);
+        assert_eq!((r.unwrap_err().code.as_str(), a), (code::PERMISSION_DENIED, Action::None));
+        let compositor = Some(Sender::Service("compositor".into()));
+        let (r, a) = apply_request(&mut services, compositor.as_ref(), "shutdown", Value::Null, &host, now);
+        assert_eq!((r, a), (Ok(Value::Null), Action::ShutDown));
         assert!(services.is_empty());
         // Anyone that reaches session may ask what it's running.
         let (r, _) = apply_request(&mut services, app.as_ref(), "info", Value::Null, &host, now);
