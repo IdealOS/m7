@@ -196,3 +196,52 @@ test("a tree table opens rows from the keyboard and the mouse, and keeps its sel
   await tick();
   assert.deepEqual(last("selected"), [[4, 4]], "b moved down past a's rows");
 });
+
+test("a selection on a Loading row stays put as the children come in, on the first of them", async () => {
+  const host = new FakeHost();
+  (globalThis as { __idealos?: unknown }).__idealos = host;
+  let answer: (items: Node[]) => void = () => {};
+  const tree = treeModel<Node>({
+    roots: () => [n("a"), n("b")],
+    key: (x) => x.path,
+    hasChildren: (x) => x.path === "a",
+    children: loadChildren(
+      (x) => x.path,
+      () => new Promise<Node[]>((done) => (answer = done)),
+    ),
+  });
+  const chosen: (string | undefined)[] = [];
+  const opened = openWindow({ title: "Lazy" }, () =>
+    treeTable(
+      { tree, rowHeight: 20, columns: [{ key: "name", title: "Name", width: 100 }], onSelect: (key) => chosen.push(key) },
+      (x) => [label({ text: () => x()?.path ?? "" })],
+    ),
+  );
+  host.part({ kind: "opened", window: 3, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const list = host.ops().find((op) => op.op === "create" && op.type === "vlist") as { id: number };
+  const event = (event: string, value: unknown) => host.part({ kind: "event", node: list.id, event, value });
+  /** The selections sent to the compositor since op `from`. */
+  const sentSince = (from: number) =>
+    host
+      .ops()
+      .slice(from)
+      .flatMap((op) => (op.op === "set" && op.id === list.id && "selected" in op.props ? [op.props.selected] : []));
+  event("range", [0, 9]);
+  tree.setOpen("a", true);
+  event("selection", [[1, 1]]); // Down, onto "Loading…"
+  await tick();
+  const before = host.ops().length;
+  answer([n("a/1"), n("a/2")]);
+  await tick();
+  await tick();
+  assert.deepEqual(tree.rows().map((r) => r.key), ["a", "a/1", "a/2", "b"]);
+  assert.deepEqual(sentSince(before), [], "the selection isn't taken away: row 1 stays selected, a/1 now");
+  assert.equal(chosen.at(-1), "a/1", "and the app hears it's a/1");
+  // It's on a/1 now: Left goes to its parent, a.
+  event("expand", [1, false]);
+  await tick();
+  assert.deepEqual(sentSince(before), [[[0, 0]]]);
+  assert.equal(chosen.at(-1), "a");
+});

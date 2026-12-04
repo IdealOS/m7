@@ -2,12 +2,24 @@
 // head the tab; the types it can read, with counts, are on the left; the chosen
 // type's documents (newest change first, followed live) are on the right, with
 // the chosen one's fields under them as a tree table: its data open, objects and
-// arrays opening to show what's in them. "Created by it" leaves out what its
-// grants let it see.
+// arrays opening to show what's in them; right-click a field to copy its value.
+// "Created by it" leaves out what its grants let it see.
 
-import { checkbox, hstack, label, split, treeModel, treeTable, virtualList, vstack, type UiNode } from "@idealos/sdk";
+import {
+  checkbox,
+  hstack,
+  label,
+  setClipboard,
+  signal,
+  split,
+  treeModel,
+  treeTable,
+  virtualList,
+  vstack,
+  type UiNode,
+} from "@idealos/sdk";
 import { clock } from "./logs.ts";
-import { docFields, fieldsOf, hasFields, MAX_DOCS, summary, typeName, valueText, type Field } from "./data.ts";
+import { copyText, docFields, fieldsOf, hasFields, MAX_DOCS, summary, typeName, valueText, type Field } from "./data.ts";
 import type { DataStore } from "./dataStore.ts";
 
 const ROW = 26;
@@ -101,6 +113,8 @@ function fieldsPane(d: DataStore): UiNode {
     },
     { open: ["/data"] },
   );
+  // The field right-clicked (a right-click selects the row first): what's copied.
+  const [chosen, setChosen] = signal<Field | undefined>(undefined);
   const cell = (text: () => string, color = "$text") => label({ text, color, truncate: true });
   return vstack(
     { grow: 1 },
@@ -119,6 +133,12 @@ function fieldsPane(d: DataStore): UiNode {
           { key: "value", title: "Value", width: 220, grow: 2 },
           { key: "type", title: "Type", width: 70 },
         ],
+        onSelect: (_, f) => setChosen(f),
+        contextMenu: ["Copy value"],
+        onContextMenu: () => {
+          const f = chosen();
+          if (f) void setClipboard(copyText(f.value));
+        },
       },
       (f) => [
         cell(() => f()?.name ?? ""),

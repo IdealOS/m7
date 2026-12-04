@@ -14,6 +14,7 @@ import {
   icon,
   image,
   label,
+  loadChildren,
   memo,
   menu,
   nextSort,
@@ -28,6 +29,8 @@ import {
   textField,
   toggle,
   toolbar,
+  treeModel,
+  treeTable,
   virtualList,
   vstack,
   node,
@@ -46,6 +49,25 @@ const CITIES = ["Avalon", "Brightwater", "Cinderford", "Dunmore", "Eastwick", "F
 }));
 type City = (typeof CITIES)[number];
 
+/** A pretend file in the tree table: a folder's entries are made up when it's opened. */
+interface Entry {
+  path: string;
+  name: string;
+  folder: boolean;
+  size: number;
+}
+
+/** A pretend folder's entries: three folders and five files, a level deeper each time. */
+function entriesOf(parent: Entry): Entry[] {
+  const depth = parent.path.split("/").length;
+  const folders = depth < 5 ? ["Photos", "Projects", "Notes"] : [];
+  const files = ["report.pdf", "todo.txt", "cat.jpg", "song.flac", "plan.md"];
+  return [
+    ...folders.map((name) => ({ path: `${parent.path}/${name}`, name, folder: true, size: 0 })),
+    ...files.map((name, i) => ({ path: `${parent.path}/${name}`, name, folder: false, size: ((depth * 7919 + i * 104_729) % 900) + 4 })),
+  ];
+}
+
 const SCRATCHPAD = "Gallery scratchpad";
 
 async function scratchpad(): Promise<string> {
@@ -59,6 +81,53 @@ async function picture(): Promise<string | undefined> {
   const found = await db.query({ type: "Image", limit: 1 });
   const blob = found[0]?.data.blob as { $blob?: string } | undefined;
   return blob?.$blob;
+}
+
+/** Pretend folders in a tree table: a folder's entries are "fetched" (half a
+ * second's wait) the first time it opens, and only then. */
+function folderTree(): UiNode {
+  const children = loadChildren<Entry>(
+    (e) => e.path,
+    (e) => new Promise((done) => setTimeout(() => done(entriesOf(e)), 500)),
+  );
+  const tree = treeModel<Entry>(
+    {
+      roots: () => [{ path: "Home", name: "Home", folder: true, size: 0 }],
+      key: (e) => e.path,
+      hasChildren: (e) => e.folder,
+      children,
+    },
+    { open: ["Home"] },
+  );
+  const [chose, setChose] = signal("Open a folder (its chevron, Right, or Enter); double-click a file");
+  const cell = (text: () => string, align: "left" | "right" = "left", color = "$text") => label({ text, align, color, truncate: true });
+  return vstack(
+    { gap: 6 },
+    treeTable(
+      {
+        tree,
+        rowHeight: 26,
+        h: 200,
+        columns: [
+          { key: "name", title: "Name", width: 180, grow: 1 },
+          { key: "kind", title: "Kind", width: 80 },
+          { key: "size", title: "Size", width: 80, align: "right" },
+        ],
+        onSelect: (_, e) => e && setChose(e.path),
+        onActivate: (e) => setChose(`Opened ${e.path}`),
+      },
+      (e) => [
+        hstack(
+          { gap: 6, align: "center" },
+          icon({ name: () => (e()?.folder ? "folder" : "file"), size: 14, color: "$muted" }),
+          cell(() => e()?.name ?? ""),
+        ),
+        cell(() => (e() ? (e()!.folder ? "Folder" : e()!.name.split(".").pop()!.toUpperCase()) : ""), "left", "$muted"),
+        cell(() => (e() && !e()!.folder ? `${e()!.size} KB` : ""), "right"),
+      ],
+    ),
+    label({ text: chose, color: "$muted", size: 13 }),
+  );
 }
 
 function section(title: string, ...children: UiNode[]): UiNode {
@@ -196,6 +265,7 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style }, ()
         "Table (sort by a title, drag a divider, select rows, right-click for a menu; wider than its place, so it scrolls sideways)",
         cityTable(),
       ),
+      section("Tree table (folders load when first opened; Right and Left open and close them)", folderTree()),
       section(
         "Style (the gallery's own style.css)",
         label({ text: "A serif heading", class: "serif" }),

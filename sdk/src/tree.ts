@@ -15,7 +15,7 @@
 // goes to its first child), Left closes it (or goes to its parent), Enter and
 // a double-click open and close it.
 
-import { memo, signal, untrack } from "./signals.ts";
+import { effect, memo, signal, untrack } from "./signals.ts";
 import { button, hstack, label, listControl, table, type Column, type Prop, type TableProps, type UiNode } from "./ui.ts";
 
 /** A row's children: the items, or why there aren't any yet. */
@@ -175,22 +175,45 @@ export function treeTable<T>(props: TreeTableProps<T>, cells: (item: () => T | u
   const [own, setOwn] = signal<string | undefined>(undefined);
   const selectedKey = () => (chosen === undefined ? own() : typeof chosen === "function" ? chosen() : chosen);
   const index = memo(() => new Map(tree.rows().map((r, i) => [r.key, i])));
+  // The selected row's index. A note ("Loading…") the selection was on is
+  // replaced by the children it stood for: the selection stays where it was,
+  // on the first of them, or on their row if it closed.
+  const at = memo((): number | undefined => {
+    const key = selectedKey();
+    if (key === undefined) return undefined;
+    const found = index().get(key);
+    if (found !== undefined) return found;
+    const [parent, note] = key.split("\0");
+    const p = note === undefined ? undefined : index().get(parent!);
+    if (p === undefined) return undefined;
+    const rows = tree.rows();
+    return (rows[p + 1]?.depth ?? -1) > rows[p]!.depth ? p + 1 : p;
+  });
 
   const select = (i: number) => {
     const r = untrack(tree.rows)[i];
     setOwn(r?.key);
     onSelect?.(r?.key, r?.kind === "item" ? r.item : undefined);
   };
+  // Children came in for the note the selection was on (fetched, so it happens
+  // outside any handler): the row that took its place is the one selected now,
+  // and the app hears of it.
+  effect(() => {
+    const key = selectedKey();
+    const i = at();
+    if (key === undefined || i === undefined || !key.includes("\0") || index().has(key)) return;
+    untrack(() => select(i));
+  });
   // Closing a row the selection is inside of moves the selection up to it.
   const close = (i: number) => {
     const rows = untrack(tree.rows);
     const r = rows[i];
     if (r?.kind !== "item") return;
-    const at = untrack(index).get(untrack(selectedKey) ?? "");
+    const sel = untrack(at);
     let end = i + 1;
     while (end < rows.length && rows[end]!.depth > r.depth) end++;
     tree.setOpen(r.key, false);
-    if (at !== undefined && at > i && at < end) select(i);
+    if (sel !== undefined && sel > i && sel < end) select(i);
   };
   const toggle = (i: number) => {
     const r = untrack(tree.rows)[i];
@@ -228,7 +251,7 @@ export function treeTable<T>(props: TreeTableProps<T>, cells: (item: () => T | u
       count: () => tree.rows().length,
       selectable: "single",
       selected: () => {
-        const i = index().get(selectedKey() ?? "");
+        const i = at();
         return i === undefined ? [] : [i];
       },
       onSelectionChange: (picked) => select(picked[0] ?? -1),

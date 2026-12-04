@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Doc, Grant } from "@idealos/sdk";
-import { docFields, fieldsOf, grantsLine, hasFields, MAX_VALUE, summary, typeName, typeRows, valueText } from "../src/data.ts";
+import { copyText, docFields, fieldsOf, grantsLine, hasFields, MAX_VALUE, summary, typeName, typeRows, valueText } from "../src/data.ts";
 import { noDataReason } from "../src/logs.ts";
 
 const doc = (data: Record<string, unknown>): Doc => ({ id: "0190-a", type: "Note", created: 0, updated: 0, data });
@@ -23,6 +23,13 @@ test("a document's fields are a tree: its id, type and data, opening into object
   assert.deepEqual(data.map(hasFields), [true, true, false, false], "an empty object doesn't open");
   assert.deepEqual(fieldsOf(data[0]!).map((f) => [f.path, f.name, f.value]), [["/data/tags/0", "0", "a"], ["/data/tags/1", "1", "b"]]);
   assert.deepEqual(fieldsOf(data[3]!), []);
+});
+
+test("a field's value is copied as its text, or as indented JSON", () => {
+  assert.equal(copyText("two\nlines"), "two\nlines");
+  assert.equal(copyText(3), "3");
+  assert.equal(copyText(null), "null");
+  assert.equal(copyText({ a: [1] }), '{\n  "a": [\n    1\n  ]\n}');
 });
 
 test("a field's value reads as a line, and its type as JSON's", () => {

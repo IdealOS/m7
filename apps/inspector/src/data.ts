@@ -70,6 +70,11 @@ export function valueText(v: unknown): string {
   return line.length > MAX_VALUE ? `${line.slice(0, MAX_VALUE)}…` : more ? `${line} …` : line;
 }
 
+/** What "Copy value" puts on the clipboard: text as it is, anything else as indented JSON. */
+export function copyText(v: unknown): string {
+  return typeof v === "string" ? v : String(JSON.stringify(v, null, 2));
+}
+
 /** A value's JSON type: string, number, boolean, null, object or array. */
 export function typeName(v: unknown): string {
   return v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
