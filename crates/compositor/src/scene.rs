@@ -14,6 +14,13 @@
 //! when they change (a hover, a theme switch), and the desktop can move things too.
 //! Props always hold where things end up; drawing and placement read where they
 //! are now.
+//!
+//! Whole windows animate too (opening, closing, minimizing): a window's layers then
+//! carry an [`Effect`], an opacity and a rectangle to draw its frame into, which the
+//! renderer applies to the window flattened into a texture, so its overlapping parts
+//! never show through each other. Its nodes keep their real geometry, which input
+//! goes by. A closed or minimized window leaves a ghost: its last layers, drawn
+//! where it was in the stack until its animation ends, taking no input.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -59,6 +66,89 @@ pub struct Scene {
     shadowed: HashMap<NodeId, Props>,
     /// App windows cast a soft shadow (the `display.window_shadows` setting).
     shadows: bool,
+    /// What each animating window (or ghost) morphs toward ([`Channel::Morph`]).
+    toward: HashMap<NodeId, Toward>,
+    /// Windows not drawn yet: opened, waiting for their app's first frame.
+    held: HashSet<NodeId>,
+    /// Closed and minimized windows' last layers, bottom to top, until their
+    /// animations end.
+    ghosts: Vec<Ghost>,
+}
+
+/// What a whole window's layers are drawn with while it animates: `opacity`, and
+/// its frame's rectangle `from` (where its nodes are) drawn into `to`, everything in
+/// it (its shadow too) scaled and moved alike.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Effect {
+    pub opacity: f32,
+    pub from: Rect,
+    pub to: Rect,
+}
+
+impl Effect {
+    /// Where `r` (logical pixels, as the layer has it) is drawn.
+    pub fn map(&self, r: Rect) -> Rect {
+        let sx = self.to.w / self.from.w.max(1e-3);
+        let sy = self.to.h / self.from.h.max(1e-3);
+        Rect {
+            x: self.to.x + (r.x - self.from.x) * sx,
+            y: self.to.y + (r.y - self.from.y) * sy,
+            w: r.w * sx,
+            h: r.h * sy,
+        }
+    }
+
+    /// Drawn as without it.
+    pub fn is_identity(&self) -> bool {
+        self.opacity >= 1.0 && self.from == self.to
+    }
+}
+
+/// The rectangle a window morphs toward.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Toward {
+    /// Its frame scaled by this about its centre.
+    Scale(f32),
+    /// This rectangle (a minimized window's entry in the top bar).
+    Rect(Rect),
+}
+
+impl Toward {
+    fn rect(self, frame: Rect) -> Rect {
+        match self {
+            Toward::Scale(s) => Rect {
+                x: frame.x + frame.w * (1.0 - s) / 2.0,
+                y: frame.y + frame.h * (1.0 - s) / 2.0,
+                w: frame.w * s,
+                h: frame.h * s,
+            },
+            Toward::Rect(r) => r,
+        }
+    }
+}
+
+/// A whole window's animation: opacity and morph (see [`Toward`]) from one value to
+/// another, over `duration`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WindowAnim {
+    pub opacity: (f32, f32),
+    pub morph: (f32, f32),
+    pub toward: Toward,
+    pub duration: std::time::Duration,
+    pub ease: Ease,
+}
+
+/// A window gone from the scene (closed, or minimized) drawn from its last layers
+/// while it animates away.
+#[derive(Debug, Clone)]
+struct Ghost {
+    /// The root child it was.
+    id: NodeId,
+    /// The root child it was above, if any: it's drawn just above it.
+    below: Option<NodeId>,
+    /// Its frame on screen.
+    frame: Rect,
+    layers: Vec<Layer>,
 }
 
 /// The style sheets in force, and the styles computed from them.
@@ -373,6 +463,8 @@ pub struct Layer {
     pub quads: Vec<QuadItem>,
     pub texts: Vec<TextItem>,
     pub images: Vec<ImageItem>,
+    /// Drawn faded or moved as a whole: a window animating.
+    pub effect: Option<Effect>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -408,6 +500,9 @@ impl Scene {
             anim: RefCell::new(Animator::default()),
             shadowed: HashMap::new(),
             shadows: true,
+            toward: HashMap::new(),
+            held: HashSet::new(),
+            ghosts: Vec::new(),
         }
     }
 
@@ -461,6 +556,10 @@ impl Scene {
         if was {
             self.dirty = true;
         }
+        // Ghosts and morph targets go when their animations end.
+        let anim = self.anim.get_mut();
+        self.ghosts.retain(|g| anim.moving(g.id));
+        self.toward.retain(|id, _| anim.moving(*id));
         running
     }
 
@@ -475,8 +574,119 @@ impl Scene {
         anim.reduce_motion = on;
         if on {
             anim.clear();
+            self.ghosts.clear();
+            self.toward.clear();
         }
         self.dirty = true;
+    }
+
+    /// Whether reduce motion is on.
+    pub fn reduce_motion(&self) -> bool {
+        self.anim.borrow().reduce_motion
+    }
+
+    /// Animate root child `id` as a whole window (or the ghost it left): see
+    /// [`WindowAnim`].
+    pub fn animate_window(&mut self, id: NodeId, a: WindowAnim) {
+        let anim = self.anim.get_mut();
+        anim.start_window(id, Channel::Opacity, a.opacity.0, a.opacity.1, a.duration, a.ease);
+        anim.start_window(id, Channel::Morph, a.morph.0, a.morph.1, a.duration, a.ease);
+        if anim.moving(id) {
+            self.toward.insert(id, a.toward);
+        }
+        self.dirty = true;
+    }
+
+    /// End root child `id`'s whole-window animation at once, as if it had run, and
+    /// drop any ghost it left.
+    pub fn end_window_animation(&mut self, id: NodeId) {
+        let anim = self.anim.get_mut();
+        anim.stop(id, Channel::Opacity);
+        anim.stop(id, Channel::Morph);
+        self.toward.remove(&id);
+        self.drop_ghost(id);
+        self.dirty = true;
+    }
+
+    /// Whether root child `id` (or its ghost) is animating as a whole window.
+    pub fn window_animating(&self, id: NodeId) -> bool {
+        let anim = self.anim.borrow();
+        anim.value(id, Channel::Opacity).is_some() || anim.value(id, Channel::Morph).is_some()
+    }
+
+    /// Don't draw root child `id` until [`Scene::reveal`]: a window waiting for its
+    /// app's first frame.
+    pub fn hold(&mut self, id: NodeId) {
+        self.held.insert(id);
+        self.dirty = true;
+    }
+
+    /// Draw root child `id` again. Returns whether it was held.
+    pub fn reveal(&mut self, id: NodeId) -> bool {
+        self.dirty = true;
+        self.held.remove(&id)
+    }
+
+    /// Whether root child `id` is held back ([`Scene::hold`]).
+    pub fn is_held(&self, id: NodeId) -> bool {
+        self.held.contains(&id)
+    }
+
+    /// Keep root child `id`'s layers as they're drawn now, as a ghost drawn in its
+    /// place in the stack once it's gone (destroyed or hidden), until an animation
+    /// started on it with [`Scene::animate_window`] ends. Returns whether there was
+    /// anything to keep. Any ghost it already had is replaced.
+    pub fn ghost(&mut self, id: NodeId) -> bool {
+        self.ghosts.retain(|g| g.id != id);
+        if self.held.contains(&id) {
+            return false;
+        }
+        let styles = self.styles();
+        let mut layers = Vec::new();
+        let frame = self.child_layers(id, &styles, &mut layers);
+        let Some(frame) = frame.filter(|_| layers.iter().any(|l| !l.quads.is_empty())) else {
+            return false;
+        };
+        let top = self.top_level();
+        let below = top.iter().position(|c| *c == id).and_then(|i| i.checked_sub(1)).map(|i| top[i]);
+        self.ghosts.push(Ghost { id, below, frame, layers });
+        self.dirty = true;
+        true
+    }
+
+    /// Drop root child `id`'s ghost, if it has one.
+    pub fn drop_ghost(&mut self, id: NodeId) {
+        let before = self.ghosts.len();
+        self.ghosts.retain(|g| g.id != id);
+        if self.ghosts.len() != before {
+            self.dirty = true;
+        }
+    }
+
+    /// Whether root child `id` left a ghost that's still drawn.
+    pub fn has_ghost(&self, id: NodeId) -> bool {
+        self.ghosts.iter().any(|g| g.id == id)
+    }
+
+    /// The effect root child (or ghost) `id`, whose frame is at `frame`, is drawn
+    /// with now, if it's animating as a whole window.
+    fn effect_of(&self, id: NodeId, frame: Rect) -> Option<Effect> {
+        let anim = self.anim.borrow();
+        let num = |c| match anim.value(id, c) {
+            Some(Val::Num(n)) => Some(n),
+            _ => None,
+        };
+        let (opacity, morph) = (num(Channel::Opacity), num(Channel::Morph));
+        if opacity.is_none() && morph.is_none() {
+            return None;
+        }
+        let morph = morph.unwrap_or(0.0);
+        let to = match self.toward.get(&id) {
+            Some(t) if morph != 0.0 => lerp_rect(frame, t.rect(frame), morph),
+            _ => frame,
+        };
+        let effect = Effect { opacity: opacity.unwrap_or(1.0).clamp(0.0, 1.0), from: frame, to };
+        (!effect.is_identity()).then_some(effect)
     }
 
     /// Move node `id`'s prop `prop` (one of [`anim::PROPS`]) from `from` to the
@@ -1020,6 +1230,8 @@ impl Scene {
         self.styles.apps.remove(&id);
         self.shadowed.remove(&id);
         self.anim.get_mut().forget(id);
+        self.toward.remove(&id);
+        self.held.remove(&id);
         if let Some(parent) = node.parent
             && let Some(p) = self.nodes.get_mut(&parent)
         {
@@ -1057,35 +1269,72 @@ impl Scene {
 
     pub fn draw_list(&self) -> DrawList {
         let styles = self.styles();
-        let root = &styles[&ROOT];
         let mut list = DrawList::default();
-        for &child in self.top_level() {
-            let mut layer = Layer { key: (child, 0), ..Layer::default() };
-            self.walk(child, SCREEN, None, Rect::INFINITE, &mut |id, node, rect, clip| {
-                // A window's shadow goes under everything in it: its layer's first
-                // quad. Its rect takes the layer's extent out past the frame, so
-                // damage and buffers cover it with no more said.
-                if id == child
-                    && let Some(shadow) = self.window_shadow(node, rect)
+        let top = self.top_level();
+        let ghost = |g: &Ghost, list: &mut DrawList| {
+            let effect = self.effect_of(g.id, g.frame);
+            list.layers.extend(g.layers.iter().map(|l| Layer { effect, ..l.clone() }));
+        };
+        // Ghosts at the bottom of the stack, then each root child with the ghosts
+        // just above it, then those whose neighbour is gone too.
+        for g in self.ghosts.iter().filter(|g| g.below.is_none()) {
+            ghost(g, &mut list);
+        }
+        for &child in top {
+            if !self.held.contains(&child) {
+                let from = list.layers.len();
+                if let Some(frame) = self.child_layers(child, &styles, &mut list.layers)
+                    && let Some(effect) = self.effect_of(child, frame)
                 {
-                    layer.quads.push(shadow);
+                    list.layers[from..].iter_mut().for_each(|l| l.effect = Some(effect));
                 }
-                // A layer's text draws over all its quads, so a dialog, which must
-                // cover its window's text too, starts a layer of its own.
-                if node.kind == NodeKind::Dialog {
-                    let next = Layer { key: (child, layer.key.1 + 1), ..Layer::default() };
-                    list.layers.push(std::mem::replace(&mut layer, next));
-                }
-                let style = styles.get(&id).unwrap_or(root);
-                if self.anim.borrow().moving(id) {
-                    crate::draw::draw(id, node, rect, clip, &self.moving_style(id, style), &mut layer)
-                } else {
-                    crate::draw::draw(id, node, rect, clip, style, &mut layer)
-                }
-            });
-            list.layers.push(layer);
+            }
+            for g in self.ghosts.iter().filter(|g| g.below == Some(child)) {
+                ghost(g, &mut list);
+            }
+        }
+        for g in self.ghosts.iter().filter(|g| g.below.is_some_and(|b| !top.contains(&b))) {
+            ghost(g, &mut list);
         }
         list
+    }
+
+    /// Draw root child `child` as layers onto `out`. Returns its rectangle on screen,
+    /// if it's shown.
+    fn child_layers(
+        &self,
+        child: NodeId,
+        styles: &HashMap<NodeId, Style>,
+        out: &mut Vec<Layer>,
+    ) -> Option<Rect> {
+        let root = &styles[&ROOT];
+        let mut frame = None;
+        let mut layer = Layer { key: (child, 0), ..Layer::default() };
+        self.walk(child, SCREEN, None, Rect::INFINITE, &mut |id, node, rect, clip| {
+            if id == child {
+                frame = Some(rect);
+                // A window's shadow goes under everything in it: its layer's first
+                // quad. Its rect takes the layer's extent out past the frame, so
+                // damage, buffers and window animations cover it with no more said.
+                if let Some(shadow) = self.window_shadow(node, rect) {
+                    layer.quads.push(shadow);
+                }
+            }
+            // A layer's text draws over all its quads, so a dialog, which must
+            // cover its window's text too, starts a layer of its own.
+            if node.kind == NodeKind::Dialog {
+                let next = Layer { key: (child, layer.key.1 + 1), ..Layer::default() };
+                out.push(std::mem::replace(&mut layer, next));
+            }
+            let style = styles.get(&id).unwrap_or(root);
+            if self.anim.borrow().moving(id) {
+                crate::draw::draw(id, node, rect, clip, &self.moving_style(id, style), &mut layer)
+            } else {
+                crate::draw::draw(id, node, rect, clip, style, &mut layer)
+            }
+        });
+        out.push(layer);
+        frame
     }
 
     /// The topmost node in `root` (a root child, such as a window) under (`x`, `y`)
@@ -1173,6 +1422,12 @@ impl Scene {
             self.walk(c, inner, forced, child_clip, visit);
         }
     }
+}
+
+/// The rectangle `k` of the way from `a` to `b`.
+pub fn lerp_rect(a: Rect, b: Rect, k: f32) -> Rect {
+    let l = |x: f32, y: f32| x + (y - x) * k;
+    Rect { x: l(a.x, b.x), y: l(a.y, b.y), w: l(a.w, b.w), h: l(a.h, b.h) }
 }
 
 /// The screen as the parent of the root's children.
@@ -1394,5 +1649,176 @@ mod tests {
         assert_eq!(Rgba::parse("#0a0b0c80"), Some(Rgba([10, 11, 12, 128])));
         assert_eq!(Rgba::parse("0a0b0c"), None);
         assert_eq!(Rgba::parse("#zz0000"), None);
+    }
+
+    // --- Window animations ---------------------------------------------------------
+
+    /// A scene with a window (root child 10, a group at 100, 100, 200 by 100 with a
+    /// rect filling it) and another under it (20).
+    fn windowed() -> Scene {
+        let mut scene = Scene::new();
+        for (id, x) in [(20, 0.0), (10, 100.0)] {
+            scene.apply_all([
+                create(id, NodeKind::Group, json!({"x": x, "y": 100, "w": 200, "h": 100})),
+                create(id + 1, NodeKind::Rect, json!({"w": 200, "h": 100, "color": "#3b82f6"})),
+                insert(id, id + 1),
+                insert(ROOT, id),
+            ]);
+        }
+        scene
+    }
+
+    fn effect(scene: &Scene, key: NodeId) -> Option<Effect> {
+        scene.draw_list().layers.iter().find(|l| l.key == (key, 0)).expect("a layer").effect
+    }
+
+    const FRAME: Rect = Rect { x: 100.0, y: 100.0, w: 200.0, h: 100.0 };
+
+    /// How much smaller than `FRAME` an effect draws it, about its centre.
+    fn scale_of(e: &Effect) -> f32 {
+        let (cx, cy) = (e.to.x + e.to.w / 2.0, e.to.y + e.to.h / 2.0);
+        assert!((cx - 200.0).abs() < 1e-3 && (cy - 150.0).abs() < 1e-3, "about the centre: {e:?}");
+        e.to.w / FRAME.w
+    }
+
+    #[test]
+    fn an_opening_window_fades_and_grows_in_from_its_first_frame() {
+        let mut scene = windowed();
+        let ms = |n: u64| std::time::Duration::from_millis(n);
+        scene.animate_window(10, crate::winanim::open(false));
+        let t0 = std::time::Instant::now();
+        // Its first frame starts it: transparent, at 95%.
+        assert!(scene.tick(t0));
+        let e = effect(&scene, 10).expect("animating");
+        assert_eq!((e.opacity, e.from), (0.0, FRAME));
+        assert!((scale_of(&e) - 0.95).abs() < 1e-5);
+        // Halfway through its 200 ms, eased out: well along.
+        scene.tick(t0 + ms(100));
+        let e = effect(&scene, 10).unwrap();
+        let k = Ease::Out.at(0.5);
+        assert!((e.opacity - k).abs() < 1e-5, "{e:?}");
+        assert!((scale_of(&e) - (0.95 + 0.05 * k)).abs() < 1e-5);
+        scene.tick(t0 + ms(150));
+        assert!(effect(&scene, 10).unwrap().opacity > k);
+        // Then drawn as without it; the window under it never had one.
+        assert!(!scene.tick(t0 + ms(200)));
+        assert_eq!(effect(&scene, 10), None);
+        assert_eq!(effect(&scene, 20), None);
+    }
+
+    #[test]
+    fn a_window_held_back_isnt_drawn_until_revealed() {
+        let mut scene = windowed();
+        scene.hold(10);
+        assert!(scene.draw_list().layers.iter().all(|l| l.key.0 != 10));
+        assert!(!scene.ghost(10), "nothing shown to keep");
+        assert!(scene.reveal(10) && !scene.reveal(10));
+        assert!(scene.draw_list().layers.iter().any(|l| l.key.0 == 10));
+    }
+
+    #[test]
+    fn a_closed_windows_ghost_fades_and_shrinks_where_it_was_then_goes() {
+        let mut scene = windowed();
+        let before = scene.draw_list();
+        let t0 = std::time::Instant::now();
+        scene.tick(t0);
+        assert!(scene.ghost(10));
+        scene.apply(SceneOp::Destroy { id: 10 });
+        scene.animate_window(10, crate::winanim::close(false));
+        assert!(scene.has_ghost(10) && scene.node(10).is_none());
+        scene.tick(t0 + std::time::Duration::from_millis(16));
+        let list = scene.draw_list();
+        // Its last layer, in its place in the stack (above window 20), faded.
+        let at = list.layers.iter().position(|l| l.key == (10, 0)).expect("the ghost");
+        assert_eq!(list.layers[at - 1].key, (20, 0));
+        let ghost = &list.layers[at];
+        assert_eq!(ghost.quads, before.layers.iter().find(|l| l.key == (10, 0)).unwrap().quads);
+        assert_eq!(ghost.effect, None, "its first frame as it was");
+        scene.tick(t0 + std::time::Duration::from_millis(91));
+        let e = effect(&scene, 10).unwrap();
+        assert!(e.opacity < 0.5 && scale_of(&e) < 0.98, "{e:?}");
+        // Gone once it ends (150 ms).
+        assert!(!scene.tick(t0 + std::time::Duration::from_millis(170)));
+        assert!(!scene.has_ghost(10));
+        assert!(scene.draw_list().layers.iter().all(|l| l.key.0 != 10));
+    }
+
+    #[test]
+    fn a_minimized_windows_ghost_shrinks_into_its_entry_and_restoring_grows_back() {
+        let mut scene = windowed();
+        let entry = Rect { x: 600.0, y: 3.0, w: 120.0, h: 24.0 };
+        let t0 = std::time::Instant::now();
+        scene.tick(t0);
+        assert!(scene.ghost(10));
+        scene.apply(SceneOp::Set { id: 10, props: props(json!({"hidden": true})) });
+        scene.animate_window(10, crate::winanim::minimize(false, Some(entry)));
+        scene.tick(t0 + std::time::Duration::from_millis(1));
+        scene.tick(t0 + std::time::Duration::from_millis(126));
+        let e = effect(&scene, 10).expect("the ghost");
+        let k = Ease::InOut.at(0.5);
+        assert!((e.to.x - (100.0 + 500.0 * k)).abs() < 1e-3, "halfway to the entry: {e:?}");
+        assert!((e.to.w - (200.0 - 80.0 * k)).abs() < 1e-3);
+        // Restored: the ghost goes, the window grows back out of the entry.
+        scene.drop_ghost(10);
+        scene.apply(SceneOp::Set { id: 10, props: props(json!({"hidden": false})) });
+        scene.animate_window(10, crate::winanim::restore(false, Some(entry)));
+        let e = effect(&scene, 10).expect("the window");
+        assert!(e.to.x > 100.0 && e.to.x < 600.0, "from where the ghost was, not from the entry: {e:?}");
+        assert_eq!(scene.draw_list().layers.iter().filter(|l| l.key == (10, 0)).count(), 1);
+    }
+
+    #[test]
+    fn with_reduce_motion_window_animations_are_fades_in_place() {
+        let mut scene = windowed();
+        scene.set_reduce_motion(true);
+        let t0 = std::time::Instant::now();
+        let entry = Some(Rect { x: 600.0, y: 3.0, w: 120.0, h: 24.0 });
+        for a in [
+            crate::winanim::open(true),
+            crate::winanim::close(true),
+            crate::winanim::minimize(true, entry),
+            crate::winanim::restore(true, entry),
+        ] {
+            scene.end_window_animation(10);
+            scene.tick(t0);
+            scene.animate_window(10, a);
+            for ms in [0, 50, 100, 140] {
+                scene.tick(t0 + std::time::Duration::from_millis(ms));
+                match effect(&scene, 10) {
+                    Some(e) => assert_eq!(e.to, FRAME, "no scaling or movement"),
+                    None => assert!(ms == 0 && a.opacity.0 == 1.0, "fading at {ms} ms"),
+                }
+            }
+            assert!(!scene.tick(t0 + std::time::Duration::from_millis(150)), "150 ms");
+        }
+        // Other transitions still change at once.
+        scene.animate_from(10, "x", Val::Num(50.0), std::time::Duration::from_millis(100), Ease::Out);
+        assert!(!scene.animating());
+    }
+
+    #[test]
+    fn a_windows_ghost_keeps_its_shadow_which_scales_with_it() {
+        let mut scene = windowed();
+        scene.apply(SceneOp::Set { id: 10, props: props(json!({"window": true})) });
+        assert!(scene.ghost(10));
+        scene.apply(SceneOp::Destroy { id: 10 });
+        scene.animate_window(10, crate::winanim::close(false));
+        let t0 = std::time::Instant::now();
+        scene.tick(t0);
+        scene.tick(t0 + std::time::Duration::from_millis(75));
+        let list = scene.draw_list();
+        let ghost = list.layers.iter().find(|l| l.key == (10, 0)).expect("the ghost");
+        assert!(ghost.quads[0].is_shadow(), "the shadow comes along, under the rest");
+        assert!(ghost.effect.is_some());
+    }
+
+    #[test]
+    fn an_effect_maps_the_frame_onto_its_rectangle() {
+        let e = Effect { opacity: 0.5, from: FRAME, to: Rect { x: 120.0, y: 110.0, w: 160.0, h: 80.0 } };
+        assert_eq!(e.map(FRAME), e.to);
+        // A shadow outside the frame scales with it.
+        let shadow = e.map(FRAME.expand(10.0));
+        assert_eq!(shadow, Rect { x: 112.0, y: 102.0, w: 176.0, h: 96.0 });
+        assert!(!e.is_identity() && Effect { opacity: 1.0, from: FRAME, to: FRAME }.is_identity());
     }
 }

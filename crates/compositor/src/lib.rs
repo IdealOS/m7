@@ -53,4 +53,5 @@ pub mod terminal;
 pub mod textedit;
 pub mod texthistory;
 pub mod theme;
+pub mod winanim;
 pub mod wm;

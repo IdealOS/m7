@@ -419,12 +419,13 @@ const SWITCHER_SHOWS: Duration = Duration::from_millis(1200);
 /// without its script redoing it for every pointer move.
 pub const LIVE_RESIZE: Duration = Duration::from_millis(100);
 /// How long the window manager's own motion takes: windows sliding in on a
-/// workspace switch, a new window rising into place.
+/// workspace switch.
 const MOVE: Duration = Duration::from_millis(180);
 /// How far windows slide in when switching workspaces.
 const SLIDE: f32 = 48.0;
-/// How far below its place a new window starts.
-const RISE: f32 = 16.0;
+/// How long a new window waits for its app's first frame before its frame and
+/// title fade in without it.
+const REVEAL_WAIT: Duration = Duration::from_millis(300);
 /// How far in from a scroll view's right edge its scrollbar takes the pointer.
 const THUMB_ZONE: f32 = 12.0;
 /// How far an arrow key scrolls a list the keyboard moves.
@@ -550,6 +551,9 @@ pub struct Desktop {
     /// Whether `inspect_input` may feed input in: off unless a backend that can
     /// allow it does (only the hosted one, with `--inject`).
     injected_input: bool,
+    /// New windows' frames held back until their app's first commit, each with
+    /// when it fades in without one.
+    revealing: HashMap<NodeId, Instant>,
 }
 
 impl Desktop {
@@ -627,6 +631,7 @@ impl Desktop {
             buffered_opaque: false,
             buffered_direct_resize: false,
             injected_input: false,
+            revealing: HashMap::new(),
         }
     }
 
@@ -1038,6 +1043,7 @@ impl Desktop {
                 }
                 shell::Action::Workspace(n) => self.switch_workspace(n),
                 shell::Action::StopSharing => self.stop_sharing(None),
+                shell::Action::Restore(frame) => self.restore(frame),
                 shell::Action::Media(media::Action::Open) => self.open_music(),
                 shell::Action::Media(action) => {
                     if let Some((method, params)) = media::request_for(action) {
@@ -1272,6 +1278,9 @@ impl Desktop {
         if self.apps.pressing() {
             let reply = self.apps.release(&mut self.scene, x, y);
             self.send(reply);
+            if let Some(frame) = self.apps.take_minimize().and_then(|w| self.apps.frame_of(w)) {
+                self.minimize(frame);
+            }
             return Effect::default();
         }
         match self.drag.take() {
@@ -2803,6 +2812,9 @@ impl Desktop {
         if key == Key::Tab && (mods.alt || mods.logo) {
             let effect =
                 self.seat.handle(Input::Shortcut(Shortcut::NextWindow), &mut self.scene, &mut self.wm);
+            if let Some(raised) = effect.raised.filter(|&r| self.wm.is_minimized(r)) {
+                self.restore(raised);
+            }
             self.restack();
             self.show_switcher(effect.raised);
             return effect;
@@ -2837,6 +2849,7 @@ impl Desktop {
                 }
                 Key::Right => self.switch_workspace(self.workspace % WORKSPACES + 1),
                 Key::Up => self.maximize_top(),
+                Key::Down => self.minimize_top(),
                 Key::Char(c) => {
                     // Shift changes what the digit types ("!" on many layouts), so
                     // also accept the shifted symbols of a US layout.
@@ -2861,6 +2874,11 @@ impl Desktop {
         let in_text_area = self.focus.is_some_and(|f| self.kind(f) == Some(NodeKind::TextArea));
         if mods.logo && key == Key::Up && !in_text_area {
             self.maximize_top();
+            return Effect::default();
+        }
+        // Command-M minimizes, as on a Mac (Ctrl-Alt-Down too).
+        if mods.logo && !mods.ctrl && matches!(key, Key::Char('m' | 'M')) {
+            self.minimize_top();
             return Effect::default();
         }
         if self.menu.is_some() {
@@ -3141,6 +3159,7 @@ impl Desktop {
         let from = self.workspace;
         self.workspace = n.clamp(1, WORKSPACES);
         self.apps.workspace = self.workspace;
+        self.wm.workspace = self.workspace;
         let frames: Vec<NodeId> = self
             .scene
             .top_level()
@@ -3150,7 +3169,8 @@ impl Desktop {
             .collect();
         for id in frames {
             let ws = self.prop(id, "workspace").and_then(Value::as_u64).unwrap_or(1) as u32;
-            let hidden = ws != self.workspace;
+            // Minimized windows stay hidden on every workspace.
+            let hidden = ws != self.workspace || self.wm.is_minimized(id);
             if self.prop(id, "hidden").and_then(Value::as_bool).unwrap_or(false) != hidden {
                 self.set(id, json!({"hidden": hidden}));
                 // The windows that appear slide in from the side being moved to.
@@ -3171,7 +3191,97 @@ impl Desktop {
             self.set_focus(None);
         }
         shell::set_workspace(&mut self.scene, self.workspace);
+        self.show_minimized();
         log::info!("wm: workspace {}", self.workspace);
+    }
+
+    // --- Window animations -------------------------------------------------------------
+
+    /// Show new window `frame`, held back until now, fading and growing in.
+    fn reveal(&mut self, frame: NodeId) {
+        self.revealing.remove(&frame);
+        if self.scene.reveal(frame) {
+            let a = crate::winanim::open(self.scene.reduce_motion());
+            self.scene.animate_window(frame, a);
+        }
+    }
+
+    /// Minimize window `frame`: it leaves the screen, input and the focus order at
+    /// once, its ghost shrinks into its new entry in the top bar, and its app hears
+    /// it's hidden.
+    fn minimize(&mut self, frame: NodeId) {
+        if self.scene.is_held(frame) {
+            self.reveal(frame);
+        }
+        let ghost = self.scene.ghost(frame);
+        if !self.wm.minimize(&mut self.scene, frame) {
+            self.scene.drop_ghost(frame);
+            return;
+        }
+        log::info!("wm: minimized window {frame}");
+        self.show_minimized();
+        if ghost {
+            let entry = shell::minimized_rect(&self.scene, frame);
+            let a = crate::winanim::minimize(self.scene.reduce_motion(), entry);
+            self.scene.animate_window(frame, a);
+        }
+        if self.focus.is_some_and(|f| self.scene.is_within(f, frame)) {
+            self.set_focus(None);
+        }
+        if self.pressed_title.is_some_and(|w| self.apps.frame_of(w) == Some(frame)) {
+            self.pressed_title = None;
+        }
+        self.mark_active();
+        if let Some(w) = self.apps.window_of(frame) {
+            let reply = self.apps.visibility(w, false);
+            self.send(reply);
+        }
+    }
+
+    /// Minimize the topmost window.
+    fn minimize_top(&mut self) {
+        if let Some(frame) = self.top_window() {
+            self.minimize(frame);
+        }
+    }
+
+    /// Restore minimized window `frame` (switching to its workspace), growing it
+    /// back out of its entry in the top bar.
+    fn restore(&mut self, frame: NodeId) {
+        if !self.wm.is_minimized(frame) {
+            return;
+        }
+        let entry = shell::minimized_rect(&self.scene, frame);
+        let ws = self.prop(frame, "workspace").and_then(Value::as_u64).unwrap_or(1) as u32;
+        if ws != self.workspace {
+            self.switch_workspace(ws);
+        }
+        self.wm.restore(&mut self.scene, frame);
+        log::info!("wm: restored window {frame}");
+        self.scene.drop_ghost(frame);
+        self.restack();
+        self.show_minimized();
+        let a = crate::winanim::restore(self.scene.reduce_motion(), entry);
+        self.scene.animate_window(frame, a);
+        self.mark_active();
+        if let Some(w) = self.apps.window_of(frame) {
+            let reply = self.apps.visibility(w, true);
+            self.send(reply);
+        }
+    }
+
+    /// Bring the top bar's entries up to date with the windows minimized on this
+    /// workspace.
+    fn show_minimized(&mut self) {
+        let entries: Vec<(NodeId, String)> = self
+            .wm
+            .minimized()
+            .iter()
+            .copied()
+            .filter(|&f| self.wm.restorable(&self.scene, f))
+            .map(|f| (f, self.prop(f, "title").and_then(Value::as_str).unwrap_or("Window").to_owned()))
+            .collect();
+        shell::set_minimized(&mut self.scene, self.seat.bounds().0, &entries);
     }
 
     /// A media key: ask audiod for what it means.
@@ -3223,8 +3333,13 @@ impl Desktop {
             .iter()
             .rev()
             .copied()
-            .filter(|&id| wm::is_window(&self.scene, id))
-            .map(|id| (id, self.prop(id, "title").and_then(Value::as_str).unwrap_or("Window").to_owned()))
+            .filter(|&id| wm::is_window(&self.scene, id) || self.wm.restorable(&self.scene, id))
+            .map(|id| {
+                let title = self.prop(id, "title").and_then(Value::as_str).unwrap_or("Window");
+                let title =
+                    if self.wm.is_minimized(id) { format!("{title} (minimized)") } else { title.to_owned() };
+                (id, title)
+            })
             .take(8)
             .collect();
         self.scene.apply(SceneOp::Destroy { id: SWITCHER });
@@ -3313,6 +3428,12 @@ impl Desktop {
         if self.switcher_until.is_some_and(|t| now >= t) {
             self.switcher_until = None;
             self.scene.apply(SceneOp::Destroy { id: SWITCHER });
+        }
+        // Apps that are slow to send their first frame: their window's frame and
+        // title fade in without it.
+        let due: Vec<NodeId> = self.revealing.iter().filter(|(_, t)| now >= **t).map(|(f, _)| *f).collect();
+        for frame in due {
+            self.reveal(frame);
         }
         if self.scene.node(TOP_BAR).is_some() {
             shell::set_clock(&mut self.scene, &shell::clock_text(SystemTime::now()));
@@ -3416,6 +3537,7 @@ impl Desktop {
         let secs = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
         let minute = now + Duration::from_secs(60 - secs % 60);
         let wake = self.switcher_until.map_or(minute, |t| t.min(minute));
+        let wake = self.revealing.values().fold(wake, |w, t| w.min(*t));
         let wake = match &self.drag {
             Some(Drag::Resize { last: Some(_), told: Some(t), .. }) => wake.min(*t + LIVE_RESIZE),
             _ => wake,
@@ -3490,9 +3612,21 @@ impl Desktop {
             }
             Call::Cancel { id } if self.picking.is_some_and(|p| p.id == id) => self.end_pick(None, false),
             Call::Cancel { id } => {
+                // A window shown leaves a ghost that fades and shrinks away, its
+                // app gone or not (it crashed, or was killed).
+                let frame = self.apps.frame_of_request(id);
+                let ghost = frame.is_some_and(|f| wm::is_window(&self.scene, f) && self.scene.ghost(f));
                 if self.apps.close_request(&mut self.scene, id) {
                     log::info!("apps: closed a window (request {id} ended)");
+                    if let Some(f) = frame {
+                        self.revealing.remove(&f);
+                        if ghost {
+                            let a = crate::winanim::close(self.scene.reduce_motion());
+                            self.scene.animate_window(f, a);
+                        }
+                    }
                     self.forget_gone();
+                    self.mark_active();
                 }
             }
             Call::Doc { node, event } => self.doc_changed(node, event),
@@ -3537,7 +3671,11 @@ impl Desktop {
             self.follows.remove(&node);
             self.outbox.push(Out::Detach { node });
         }
+        if self.wm.forget_gone(&self.scene) {
+            self.show_minimized();
+        }
         let scene = &self.scene;
+        self.revealing.retain(|n, _| scene.node(*n).is_some());
         self.edits.retain(|n, _| scene.node(*n).is_some());
         self.histories.retain(|n, _| scene.node(*n).is_some());
         self.selects_told.retain(|n, _| scene.node(*n).is_some());
@@ -3604,18 +3742,14 @@ impl Desktop {
                         ),
                         None => log::info!("apps: opened a window for {who}: {:?}", p.title),
                     }
-                    // A new window rises into place.
+                    // A new window isn't shown until its app's first frame is in
+                    // (or it's waited long enough), then fades and grows in.
                     if let protocol::WindowEvent::Opened { window, .. } = &reply.event
                         && let Some(frame) = self.apps.frame_of(*window)
                     {
-                        let y = self.prop(frame, "y").and_then(Value::as_f64).unwrap_or(0.0) as f32;
-                        self.scene.animate_from(
-                            frame,
-                            "y",
-                            crate::anim::Val::Num(y + RISE),
-                            MOVE,
-                            crate::anim::Ease::Out,
-                        );
+                        self.scene.hold(frame);
+                        let since = self.last_tick.map_or_else(Instant::now, |t| t.max(Instant::now()));
+                        self.revealing.insert(frame, since + REVEAL_WAIT);
                     }
                     if let protocol::WindowEvent::Opened { window, .. } = &reply.event
                         && let Some(content) = self.apps.content_of(*window)
@@ -3643,6 +3777,9 @@ impl Desktop {
                         }
                         if let Some(w) = window {
                             self.focus_dialog(w);
+                            if let Some(frame) = self.apps.frame_of(w) {
+                                self.reveal(frame);
+                            }
                         }
                         self.catch_up_focus();
                         self.outbox.push(Out::Respond { id, result: Ok(Value::Null) });
@@ -4952,6 +5089,9 @@ mod tests {
         let out = d.call(request(request_id + 1000, "commit", json!({"window": window, "ops": ops}), false));
         // Answered; events from laying out what it made (a list's rows) may follow.
         assert!(out.iter().any(|o| matches!(o, Out::Respond { result: Ok(_), .. })), "{out:?}");
+        // Already open, as most tests want: window_animations tests the animation.
+        let frame = d.apps.frame_of(window).unwrap();
+        d.scene.end_window_animation(frame);
         window
     }
 
@@ -6492,6 +6632,178 @@ mod tests {
         );
     }
 
+    /// The kinds of window events in `out` (`hidden`, `shown`, ...).
+    fn kinds(out: &[Out]) -> Vec<String> {
+        out.iter()
+            .filter_map(|o| match o {
+                Out::Part { data, .. } => data["kind"].as_str().map(str::to_owned),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn layer_effect(d: &mut Desktop, frame: NodeId) -> Option<Option<crate::scene::Effect>> {
+        // A hidden window still has a layer, with nothing in it.
+        d.draw_list().layers.iter().find(|l| l.key == (frame, 0) && !l.quads.is_empty()).map(|l| l.effect)
+    }
+
+    #[test]
+    fn a_new_window_waits_for_its_first_frame_then_fades_and_grows_in() {
+        let mut d = desk();
+        let t0 = Instant::now();
+        d.tick(t0);
+        let opened = |d: &mut Desktop, id: u64| -> (u64, NodeId) {
+            let params = json!({"title": "Slow", "width": 300, "height": 200});
+            let out = d.call(request(id, "open_window", params, true));
+            let window = out
+                .iter()
+                .find_map(|o| match o {
+                    Out::Part { data, .. } => data["window"].as_u64(),
+                    _ => None,
+                })
+                .unwrap();
+            (window, d.apps.frame_of(window).unwrap())
+        };
+        let (window, frame) = opened(&mut d, 7);
+        assert_eq!(layer_effect(&mut d, frame), None, "not drawn before its app's first frame");
+        assert!(d.next_wake(t0) <= t0 + REVEAL_WAIT + Duration::from_millis(50), "it won't wait forever");
+        let ops = json!([{"op": "create", "id": 2, "type": "label", "props": {"text": "hello"}},
+                         {"op": "insert", "parent": 1, "child": 2, "index": 0}]);
+        d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
+        d.tick(t0 + Duration::from_millis(16));
+        let e = layer_effect(&mut d, frame).expect("drawn").expect("animating");
+        assert_eq!(e.opacity, 0.0, "from transparent");
+        assert!(e.to.w < e.from.w, "and smaller");
+        d.tick(t0 + Duration::from_millis(116));
+        let e = layer_effect(&mut d, frame).unwrap().unwrap();
+        assert!(e.opacity > 0.5 && e.to.w > e.from.w * 0.95, "{e:?}");
+        // Clicks during it go by where the window really is.
+        let r = d.scene.local_rect(frame).unwrap();
+        assert_eq!(d.wm.window_at(&d.scene, r.x + 2.0, r.y + 2.0), Some(frame));
+        d.tick(t0 + Duration::from_millis(216));
+        assert_eq!(layer_effect(&mut d, frame), Some(None), "open");
+
+        // An app that sends nothing: its frame and title fade in after a moment.
+        let (_, slow) = opened(&mut d, 20);
+        let t1 = t0 + Duration::from_millis(300);
+        d.tick(t1);
+        assert_eq!(layer_effect(&mut d, slow), None);
+        d.tick(t1 + REVEAL_WAIT + Duration::from_millis(100));
+        d.tick(t1 + REVEAL_WAIT + Duration::from_millis(116));
+        assert!(layer_effect(&mut d, slow).expect("shown").is_some(), "fading in");
+    }
+
+    #[test]
+    fn a_closed_windows_ghost_fades_out_and_the_window_below_is_active_at_once() {
+        let mut d = desk();
+        let a = open(&mut d, 7, json!([]));
+        let b = open(&mut d, 20, json!([]));
+        let (fa, fb) = (d.apps.frame_of(a).unwrap(), d.apps.frame_of(b).unwrap());
+        let t0 = Instant::now();
+        d.tick(t0);
+        // Its app goes (closed, crashed or killed: the request ends either way).
+        d.call(Call::Cancel { id: 20 });
+        assert!(d.scene.node(fb).is_none());
+        assert_eq!(d.active_window, Some(a), "the window below, at once");
+        assert_eq!(d.top_window(), Some(fa));
+        d.tick(t0 + Duration::from_millis(16));
+        d.tick(t0 + Duration::from_millis(91));
+        let e = layer_effect(&mut d, fb).expect("its ghost").expect("animating");
+        assert!(e.opacity < 1.0 && e.to.w < e.from.w, "fading and shrinking: {e:?}");
+        let (x, y) = (e.from.x + e.from.w / 2.0, e.from.y + e.from.h / 2.0);
+        assert_ne!(d.wm.window_at(&d.scene, x, y), Some(fb), "the ghost takes no input");
+        d.tick(t0 + Duration::from_millis(200));
+        assert_eq!(layer_effect(&mut d, fb), None, "gone");
+    }
+
+    #[test]
+    fn windows_minimize_from_the_title_bar_and_keys_and_restore_from_the_bar_and_switcher() {
+        let mut d = desk();
+        let a = open(&mut d, 7, json!([]));
+        let field = json!([{"op": "create", "id": 2, "type": "text_field", "props": {"value": "x"}},
+                           {"op": "insert", "parent": 1, "child": 2, "index": 0}]);
+        let b = open(&mut d, 20, field);
+        let (fa, fb) = (d.apps.frame_of(a).unwrap(), d.apps.frame_of(b).unwrap());
+        let t0 = Instant::now();
+        d.tick(t0);
+        let text = global(&d, b, 2);
+        d.set_focus(Some(text));
+
+        // The title bar's minimize button.
+        let min = d.apps.frame_buttons(b)[2];
+        let at = center(&mut d, min);
+        let out = click(&mut d, at);
+        assert!(kinds(&out).contains(&"hidden".to_owned()), "the app hears it's hidden: {out:?}");
+        assert!(d.wm.is_minimized(fb) && !wm::is_window(&d.scene, fb));
+        assert_eq!(d.focus, None, "the keyboard leaves it");
+        assert_eq!((d.active_window, d.top_window()), (Some(a), Some(fa)));
+        let entry = shell::minimized_rect(&d.scene, fb).expect("an entry in the top bar");
+        d.tick(t0 + Duration::from_millis(16));
+        d.tick(t0 + Duration::from_millis(141));
+        let e = layer_effect(&mut d, fb).expect("its ghost").expect("animating");
+        assert!(e.to.y < e.from.y && e.to.w < e.from.w, "shrinking toward the bar: {e:?}");
+        // Minimized windows stay hidden across workspaces.
+        d.switch_workspace(2);
+        d.switch_workspace(1);
+        assert!(!wm::is_window(&d.scene, fb));
+
+        // Its entry restores it, raised and active, growing out of the entry.
+        let out = click(&mut d, (entry.x + 10.0, entry.y + 10.0));
+        assert!(kinds(&out).contains(&"shown".to_owned()), "{out:?}");
+        assert!(!d.wm.is_minimized(fb) && wm::is_window(&d.scene, fb));
+        assert_eq!(shell::minimized_rect(&d.scene, fb), None);
+        assert_eq!((d.active_window, d.top_window()), (Some(b), Some(fb)));
+        d.tick(t0 + Duration::from_millis(300));
+        let e = layer_effect(&mut d, fb).expect("drawn").expect("growing back");
+        assert!(e.to.w < e.from.w);
+        d.tick(t0 + Duration::from_millis(600));
+
+        // Command-M, then the switcher (Alt-Tab) visits it and restores it.
+        d.input(Input::Key { key: Key::Char('m'), mods: Mods { logo: true, ..Mods::default() } });
+        assert!(d.wm.is_minimized(fb));
+        let tab = Input::Key { key: Key::Tab, mods: Mods { alt: true, ..Mods::default() } };
+        d.input(tab);
+        assert!(d.wm.is_minimized(fb), "the bottom window first");
+        d.input(tab);
+        assert!(!d.wm.is_minimized(fb) && d.top_window() == Some(fb), "then the minimized one");
+        // Ctrl-Alt-Down minimizes too.
+        d.input(Input::Key { key: Key::Down, mods: Mods { ctrl: true, alt: true, ..Mods::default() } });
+        assert!(d.wm.is_minimized(fb));
+        // Closed while minimized, its entry goes, with no ghost.
+        d.call(Call::Cancel { id: 20 });
+        assert_eq!(shell::minimized_rect(&d.scene, fb), None);
+        assert!(!d.wm.is_minimized(fb));
+    }
+
+    #[test]
+    fn with_reduce_motion_windows_open_close_and_minimize_by_fading_in_place() {
+        let mut d = desk();
+        d.call(Call::ReduceMotion { on: true });
+        let a = open(&mut d, 7, json!([]));
+        let fa = d.apps.frame_of(a).unwrap();
+        let t0 = Instant::now();
+        d.tick(t0);
+        d.minimize(fa);
+        d.tick(t0 + Duration::from_millis(16));
+        d.tick(t0 + Duration::from_millis(80));
+        let e = layer_effect(&mut d, fa).expect("its ghost").expect("fading");
+        assert_eq!(e.to, e.from, "no movement");
+        assert!(e.opacity < 1.0);
+        d.tick(t0 + Duration::from_millis(170));
+        assert_eq!(layer_effect(&mut d, fa), None, "faded out within 150 ms");
+        d.restore(fa);
+        d.tick(t0 + Duration::from_millis(186));
+        d.tick(t0 + Duration::from_millis(250));
+        let e = layer_effect(&mut d, fa).unwrap().expect("fading in");
+        assert_eq!(e.to, e.from);
+        d.tick(t0 + Duration::from_millis(400));
+        d.call(Call::Cancel { id: 7 });
+        d.tick(t0 + Duration::from_millis(416));
+        d.tick(t0 + Duration::from_millis(480));
+        let e = layer_effect(&mut d, fa).expect("its ghost").expect("fading");
+        assert_eq!(e.to, e.from);
+    }
+
     #[test]
     fn bound_text_fields_load_their_document_and_send_splices() {
         let mut d = desk();
@@ -7739,7 +8051,7 @@ mod tests {
         d.tick(t0 + Duration::from_millis(100));
         let end = quad_of(&mut d, rect);
         assert_eq!((end.rect.x, end.color), (x0 + 100.0, crate::scene::Rgba::parse("#ffffff").unwrap()));
-        assert!(!d.tick(t0 + MOVE + Duration::from_millis(10)), "and stops (once the window has risen too)");
+        assert!(!d.tick(t0 + MOVE + Duration::from_millis(10)), "and stops");
     }
 
     #[test]

@@ -2226,7 +2226,14 @@ export type WindowEvent =
    * The user asked to close the window. It stays until the app cancels the
    * request (or answers it).
    */
-  | { kind: "close" };
+  | { kind: "close" }
+  /**
+   * The window was minimized: it's off the screen until it's shown again, so the
+   * app may stop drawing into it.
+   */
+  | { kind: "hidden" }
+  /** The window was restored after being hidden. */
+  | { kind: "shown" };
 
 /**
  * Params of `write`: bytes for the shell, as text (keys are text, or escape

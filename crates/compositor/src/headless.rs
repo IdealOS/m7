@@ -185,6 +185,11 @@ impl Offscreen {
         self.renderer.buffer_bytes()
     }
 
+    /// See [`Renderer::effect_bytes`].
+    pub fn effect_bytes(&self) -> u64 {
+        self.renderer.effect_bytes()
+    }
+
     /// See [`Renderer::buffer_bytes_by_root`].
     pub fn buffer_bytes_by_root(&self) -> std::collections::HashMap<protocol::NodeId, u64> {
         self.renderer.buffer_bytes_by_root()

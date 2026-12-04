@@ -20,6 +20,8 @@ struct VOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) uv: vec2<f32>,
     @location(1) opacity: f32,
+    // The part of the buffer, x0, y0, x1, y1, to keep samples in.
+    @location(2) @interpolate(flat) bounds: vec4<f32>,
 };
 
 @vertex
@@ -31,11 +33,16 @@ fn vs_main(@builtin(vertex_index) vi: u32, inst: Instance) -> VOut {
     out.pos = vec4<f32>(ndc.x, -ndc.y, 0.0, 1.0);
     out.uv = inst.uv.xy + corner * inst.uv.zw;
     out.opacity = inst.params.x;
+    out.bounds = vec4<f32>(inst.uv.xy, inst.uv.xy + inst.uv.zw);
     return out;
 }
 
 @fragment
 fn fs_main(in: VOut) -> @location(0) vec4<f32> {
+    // Sampling is linear, for a buffer drawn scaled: kept half a texel inside its
+    // part, so nothing from beyond it (an old, bigger layer) bleeds in at the edges.
+    let half = 0.5 / vec2<f32>(textureDimensions(tex));
+    let uv = clamp(in.uv, in.bounds.xy + half, in.bounds.zw - half);
     // The buffer holds premultiplied colour, so opacity scales all four channels.
-    return textureSample(tex, samp, in.uv) * in.opacity;
+    return textureSample(tex, samp, uv) * in.opacity;
 }
