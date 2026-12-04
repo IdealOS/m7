@@ -77,11 +77,16 @@ export function effect(fn: () => void): void {
     run: () => {
       unsubscribe(c);
       const previous = observer;
+      const previousOwner = owner;
       observer = c;
+      // What a run makes (an each's new rows, say) belongs where the effect
+      // does, so it goes when that's disposed, whenever the run happens.
+      owner = c.owner;
       try {
         fn();
       } finally {
         observer = previous;
+        owner = previousOwner;
       }
     },
   };

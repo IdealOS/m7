@@ -410,6 +410,41 @@ test("a virtual list makes rows as they come into view and drops them as they le
   assert.equal(host.commits().flat().filter((op) => op.op === "destroy").length, 6, "the first rows left");
 });
 
+test("what an each makes again goes with its row when a virtual list drops the row", async () => {
+  // A row whose content is made again when `n` changes (a grid's tiles, when
+  // its columns do). After the list drops the row, nothing made in it may go on
+  // changing nodes the compositor has destroyed with it.
+  const host = fresh();
+  const [n, setN] = signal(1);
+  const opened = openWindow({ title: "Grid" }, () =>
+    virtualList({ count: 100, rowHeight: 20, overscan: 0 }, (i) =>
+      each(
+        () => [n()],
+        String,
+        () => label({ text: () => `Row ${i} of ${n()}` }),
+      ),
+    ),
+  );
+  host.streams[0].part({ kind: "opened", window: 3, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const vlist = host.commits()[0].find((op) => op.op === "create" && op.type === "vlist") as { id: number };
+  host.streams[0].part({ kind: "event", node: vlist.id, event: "range", value: [0, 4] });
+  setN(2); // the rows' content is made again
+  host.streams[0].part({ kind: "event", node: vlist.id, event: "range", value: [10, 14] }); // rows 0 to 4 go
+  await tick();
+  const ops = host.commits().flat();
+  const destroyed = new Set(ops.filter((op) => op.op === "destroy").map((op) => op.id));
+  // Children go with a destroyed node: everything made under rows 0 to 4.
+  const parentOf = new Map(ops.filter((op) => op.op === "insert").map((op) => [op.child, op.parent]));
+  const gone = (id: number): boolean => destroyed.has(id) || (parentOf.has(id) && gone(parentOf.get(id)!));
+  host.requests.length = 0;
+  setN(3);
+  await tick();
+  const stale = host.commits().flat().filter((op) => "id" in op && gone(op.id as number));
+  assert.deepEqual(stale, [], "no ops for nodes destroyed with their row");
+});
+
 test("scrolling a virtual list from code makes the rows it will show in the same commit", async () => {
   const host = fresh();
   const made: number[] = [];
