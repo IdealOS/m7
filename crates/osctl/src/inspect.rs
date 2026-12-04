@@ -9,7 +9,8 @@
 //! `set NODE PROP=VALUE...` changes how one of an app's nodes looks while it runs
 //! (`set 12 text=Hello icon=pause`), and `reset [NODE [PROP...]]` puts it back.
 //! Add `--json yes` to `windows`, `tree`, `at` or `set` for the compositor's
-//! answer as is, or to `lint` for its findings as JSON.
+//! answer as is, or to `lint` for its findings as JSON. `click`, `move`,
+//! `type`, `key`, `scroll` and `drag` drive the desktop (see [`crate::drive`]).
 
 use std::io::Write;
 
@@ -52,6 +53,8 @@ pub enum Inspect {
     },
     /// Put back an app's own props.
     Reset(InspectResetParams),
+    /// Click, type, scroll as a person would.
+    Drive(crate::drive::Drive),
 }
 
 /// Props that shape layout, printed with each node.
@@ -94,6 +97,9 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
         Some("yes") => Ok(true),
         Some(other) => Err(format!("--json takes yes or no, not {other}")),
     };
+    if crate::drive::handles(sub) {
+        return crate::drive::parse(sub, positional, flags).map(Inspect::Drive);
+    }
     match sub {
         "windows" => {
             allowed(&["json"])?;
@@ -266,6 +272,10 @@ pub async fn run(bus: &Client, what: Inspect, out: &mut impl Write) -> Result<()
                 .map_err(w)?;
         }
         Inspect::Lint { params, json } => return lint(bus, params, json, out).await,
+        Inspect::Drive(d) => {
+            let said = crate::drive::run(bus, d).await?;
+            writeln!(out, "{said}").map_err(w)?;
+        }
         Inspect::Set { params, json } => {
             let v = call(bus, method::INSPECT_SET, serde_json::to_value(params).expect("serializes")).await?;
             if json {

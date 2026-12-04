@@ -158,6 +158,7 @@ pub const SERVICE: &str = "compositor";
 /// | `inspect_set` | [`InspectSetParams`] | [`InspectNode`] |
 /// | `inspect_reset` | [`InspectResetParams`] | [`InspectResetResult`] |
 /// | `inspect_pick` | none                | streamed [`InspectPicked`] |
+/// | `inspect_input` | [`InspectInputParams`] | [`InspectInputResult`] |
 /// | `share_start` | none                 | [`ShareStatus`] |
 /// | `share_stop`  | none                 | [`ShareStatus`] |
 /// | `share_watch` | none                 | streamed [`ShareStatus`] |
@@ -179,6 +180,14 @@ pub const SERVICE: &str = "compositor";
 /// as an [`InspectPicked`], ending the request; Escape ends it with nothing.
 /// They are for tools, system services and apps granted `inspect` (the
 /// Inspector); `screenshot` only for tools and system services.
+///
+/// `inspect_input` feeds pointer and keyboard input to the desktop as if a
+/// person had moved, clicked and typed, so tools can drive apps' windows (to
+/// check a UI change, say). It answers once every event has been handled, in
+/// order. Since such input could do anything a person can, it's refused unless
+/// the compositor was started allowing it (only the hosted one can be), refused
+/// to apps whatever they're granted, and refused while a prompt waits for the
+/// person, so it can never answer one.
 ///
 /// The clipboard belongs to the compositor: text fields copy and paste through it
 /// without asking the app. Apps can write it, with text and, optionally, the id of
@@ -215,6 +224,7 @@ pub mod method {
     pub const INSPECT_SET: &str = "inspect_set";
     pub const INSPECT_RESET: &str = "inspect_reset";
     pub const INSPECT_PICK: &str = "inspect_pick";
+    pub const INSPECT_INPUT: &str = "inspect_input";
     pub const SHARE_START: &str = "share_start";
     pub const SHARE_STOP: &str = "share_stop";
     pub const SHARE_WATCH: &str = "share_watch";
@@ -503,6 +513,99 @@ pub struct InspectPicked {
     pub node: NodeId,
 }
 
+/// Most events one `inspect_input` request may carry.
+pub const MAX_INPUT_EVENTS: usize = 1_000;
+
+/// Params of `inspect_input`: the events, in the order they're handled.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectInputParams {
+    pub events: Vec<InputEvent>,
+}
+
+/// Result of `inspect_input`: how many events were handled.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectInputResult {
+    pub applied: u32,
+}
+
+/// A mouse button `inspect_input` presses.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum InputButton {
+    #[default]
+    Primary,
+    Secondary,
+}
+
+/// Modifier keys held for an `inspect_input` key or click.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InputMods {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ctrl: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub alt: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shift: bool,
+    /// Command on a Mac keyboard, Super elsewhere.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub logo: bool,
+}
+
+/// One event of `inspect_input`. Points are on screen, in logical pixels.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum InputEvent {
+    /// The pointer moves to a point.
+    Move { x: f32, y: f32 },
+    /// A button goes down where the pointer is.
+    Down {
+        #[serde(default)]
+        button: InputButton,
+    },
+    /// A button comes up where the pointer is.
+    Up {
+        #[serde(default)]
+        button: InputButton,
+    },
+    /// The pointer moves to a point and the button is pressed and let go there,
+    /// `count` times (2 for a double click).
+    Click {
+        x: f32,
+        y: f32,
+        #[serde(default)]
+        button: InputButton,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        count: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mods: Option<InputMods>,
+    },
+    /// A key: one character (`a`, `A`, `!`), or a named one: `enter`, `tab`,
+    /// `escape`, `backspace`, `delete`, `left`, `right`, `up`, `down`, `home`,
+    /// `end`, `pageup`, `pagedown`, `space`.
+    Key {
+        key: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mods: Option<InputMods>,
+    },
+    /// Typing: each character a key press.
+    Text { text: String },
+    /// Scrolling, in pixels, at a point if one's given (else where the pointer
+    /// is): positive `dy` moves content up.
+    Scroll {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        x: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        y: Option<f32>,
+        dx: f32,
+        dy: f32,
+    },
+}
+
 /// Params of `screenshot`: the whole screen, or with `app` that app's frontmost
 /// window and a little of the desktop around it.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -700,6 +803,31 @@ pub struct Commit {
 mod tests {
     use super::*;
     use crate::bus::Message;
+
+    #[test]
+    fn input_events_read_as_tools_write_them() {
+        let p: InspectInputParams = serde_json::from_str(
+            r#"{"events": [
+              {"kind": "click", "x": 10, "y": 20},
+              {"kind": "down", "button": "secondary"},
+              {"kind": "key", "key": "enter", "mods": {"logo": true}},
+              {"kind": "text", "text": "hi"},
+              {"kind": "scroll", "dx": 0, "dy": -40}
+            ]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            p.events[0],
+            InputEvent::Click { x: 10.0, y: 20.0, button: InputButton::Primary, count: None, mods: None }
+        );
+        assert_eq!(p.events[1], InputEvent::Down { button: InputButton::Secondary });
+        let back = serde_json::to_value(&p.events[2]).unwrap();
+        assert_eq!(back, serde_json::json!({"kind": "key", "key": "enter", "mods": {"logo": true}}));
+        assert_eq!(
+            serde_json::to_value(&p.events[4]).unwrap(),
+            serde_json::json!({"kind": "scroll", "dx": 0.0, "dy": -40.0})
+        );
+    }
 
     #[test]
     fn plan_commit_example_parses() {

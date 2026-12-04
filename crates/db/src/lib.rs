@@ -20,6 +20,7 @@ pub mod live;
 mod loro_json;
 mod pages;
 pub mod query;
+mod reclaim;
 mod refs;
 pub mod retention;
 pub mod schemas;
@@ -31,6 +32,7 @@ pub use blobs::{BlobInfo, Blobs};
 pub use history::FieldChange;
 pub use history::{ChangeSet, Version};
 pub use live::Watches;
+pub use reclaim::{MAX_TRIM_BATCH, Trimmed, Vacuumed};
 pub use refs::{Backlink, Link};
 pub use retention::{Compacted, Retention, compact_history};
 pub use snapshot::{SnapshotInfo, Snapshots};
@@ -150,6 +152,14 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE doc_versions ADD COLUMN seq INTEGER NOT NULL DEFAULT 0;
     CREATE INDEX doc_versions_seq ON doc_versions (seq);
     INSERT INTO meta (key, value) VALUES ('version_seq', 0);",
+    // 7: indexes on the columns that refer to change sets, so deleting a change
+    // set (history compaction drops the ones with no versions left) looks up
+    // what still refers to it rather than reading every row of `changes` and
+    // `change_sets` for each. After trimming 18,000 documents the Pi's compaction
+    // deleted tens of thousands of change sets that way, and dbd answered
+    // nothing for many minutes.
+    "CREATE INDEX changes_set ON changes (change_set);
+    CREATE INDEX change_sets_undoes ON change_sets (undoes);",
 ];
 
 const SCHEMA_VERSION: i64 = 1 + MIGRATIONS.len() as i64;
@@ -257,11 +267,7 @@ impl Store {
     /// built as it opens only if the file is smaller than `build_below` bytes. For
     /// tests: [`Store::open`] drops any index the system schemas don't list.
     pub fn open_with(path: &Path, indexes: &[schemas::Index], build_below: u64) -> Result<Store> {
-        let conn = Connection::open(path)?;
-        conn.busy_timeout(BUSY_TIMEOUT)?;
-        conn.pragma_update(None, "journal_mode", "WAL")?;
-        conn.pragma_update(None, "synchronous", "NORMAL")?;
-        Store::init(conn, indexes, build_below)
+        Store::init(connect(path)?, indexes, build_below)
     }
 
     /// A database that lives only as long as this value, for tests. Its indexes are
@@ -657,6 +663,27 @@ impl Store {
         doc.set_peer_id(self.peer)?;
         Ok(doc)
     }
+}
+
+/// A connection to the database file at `path`, set up as the store uses it.
+fn connect(path: &Path) -> Result<Connection> {
+    let conn = Connection::open(path)?;
+    conn.busy_timeout(BUSY_TIMEOUT)?;
+    conn.pragma_update(None, "journal_mode", "WAL")?;
+    conn.pragma_update(None, "synchronous", "NORMAL")?;
+    conn.pragma_update(None, "foreign_keys", true)?;
+    Ok(conn)
+}
+
+/// Document `doc`'s data as it was at `version`. A trimmed document (a shallow
+/// one, see `reclaim`) can't be forked at a version, only forked and checked out.
+fn data_at(doc: &LoroDoc, version: &Frontiers) -> Result<Map<String, Value>> {
+    if doc.shallow_since_frontiers().is_empty() {
+        return Ok(loro_json::read(&doc.fork_at(version)?));
+    }
+    let fork = doc.fork();
+    fork.checkout(version)?;
+    Ok(loro_json::read(&fork))
 }
 
 /// Begin a transaction that writes, taking the write lock before it reads

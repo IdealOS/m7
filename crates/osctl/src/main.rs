@@ -31,6 +31,8 @@
 //! osctl [--socket PATH] db pin ID CHANGE_SET          keep a version through history compaction
 //! osctl [--socket PATH] db unpin ID CHANGE_SET
 //! osctl [--socket PATH] db compact                     compact history now (dbd does daily)
+//! osctl [--socket PATH] db trim TYPE [WHERE] [--unset F,G] [--batch N]   drop matching documents' history (and fields F, G) for good
+//! osctl [--socket PATH] db vacuum                      shrink the database file to what's in use (stops dbd meanwhile)
 //! osctl [--socket PATH] db put-blob FILE               store a file as a blob; prints its hash
 //! osctl [--socket PATH] db get-blob HASH [OUT]         write a blob to OUT (default: standard output)
 //! osctl [--socket PATH] db blob-info HASH
@@ -96,6 +98,7 @@ mod apps;
 mod audio;
 mod bench;
 mod commands;
+mod drive;
 mod import;
 mod inspect;
 mod lint;
@@ -115,7 +118,8 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] db (create TYPE [JSON] | get ID | update ID JSON | delete ID | query JSON \
 | search WORDS... [--type TYPE] [--limit N] | history ID | at ID CHANGE_SET | changes [--limit N] | undo CHANGE_SET \
 | watch JSON [--count N] | diff ID FROM TO | link ID FIELD TARGET | links ID | schemas | snapshot | snapshots \
-| restore NAME | pin ID CHANGE_SET | unpin ID CHANGE_SET | compact | put-blob FILE | get-blob HASH [OUT] | blob-info HASH)
+| restore NAME | pin ID CHANGE_SET | unpin ID CHANGE_SET | compact | trim TYPE [WHERE] [--unset F,G] [--batch N] \
+| vacuum | put-blob FILE | get-blob HASH [OUT] | blob-info HASH)
        osctl [--socket PATH] app (install DIR [--watch] | list | launch ID | stop ID | open DOC | logs ID [--follow yes])
        osctl [--socket PATH] perm (list [APP] | grant APP RULE... | revoke ID... | revoke --app APP | audit [--limit N])
        osctl [--socket PATH] backup (status | setup DRIVE | now DRIVE | list DRIVE | restore DRIVE NAME)
@@ -129,6 +133,9 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
 | backfill on|off [--since YYYY-MM-DD])
        osctl [--socket PATH] inspect (windows | (tree | lint) [--window N | --app ID] | at X Y | overlay [off | PART on|off ...] \
 | set NODE PROP=VALUE... [--window N | --app ID] | reset [NODE [PROP...]] [--window N | --app ID]) [--json yes]
+       osctl [--socket PATH] inspect (click (X Y | --node N | --text T) [--right yes] [--double yes] [--mods cmd,shift,...] \
+| move (X Y | --node N | --text T) | type TEXT... | key KEY [--mods ...] | scroll DX DY [X Y | --node N | --text T] \
+| drag X1 Y1 X2 Y2 [--steps N]) [--window N | --app ID] [--settle MS]
        osctl [--socket PATH] screenshot OUT.png [--app ID]";
 
 fn main() {
@@ -519,6 +526,9 @@ fn perm_command(
     Ok(Command::Call { to: protocol::perm::SERVICE.into(), method: method.into(), params, timeout: None })
 }
 
+/// How long `db vacuum` waits for dbd.
+const VACUUM_TIMEOUT: Duration = Duration::from_secs(60 * 60);
+
 fn db_command(
     sub: &str,
     positional: &[String],
@@ -646,6 +656,34 @@ fn db_command(
             allowed(&[])?;
             (method::RESTORE, json!({"name": positional[0]}))
         }
+        "trim" => {
+            arity(1, 2)?;
+            allowed(&["unset", "batch"])?;
+            let mut params = json!({"type": positional[0], "where": object(positional.get(1))?});
+            for (flag, value) in flags {
+                if flag == "unset" {
+                    params["unset"] = json!(value.split(',').filter(|f| !f.is_empty()).collect::<Vec<_>>());
+                } else {
+                    params["limit"] = json!(
+                        value
+                            .parse::<u32>()
+                            .map_err(|_| format!("--batch must be a whole number, not {value}"))?
+                    );
+                }
+            }
+            return Ok(Command::DbTrim { params });
+        }
+        "vacuum" => {
+            arity(0, 0)?;
+            allowed(&[])?;
+            // It rewrites the whole file: minutes for gigabytes on a Pi's SD card.
+            return Ok(Command::Call {
+                to: protocol::db::SERVICE.into(),
+                method: method::VACUUM.into(),
+                params: json!({}),
+                timeout: Some(VACUUM_TIMEOUT),
+            });
+        }
         other => return Err(format!("unknown db subcommand {other}")),
     };
     Ok(Command::Call { to: protocol::db::SERVICE.into(), method: method.into(), params, timeout: None })
@@ -710,6 +748,28 @@ mod tests {
         assert_eq!(parse_str("db links a").unwrap().1, db("links", json!({"id": "a"})));
         assert_eq!(parse_str("db snapshots").unwrap().1, db("snapshots", json!({})));
         assert_eq!(parse_str("db compact").unwrap().1, db("compact", json!({})));
+        assert_eq!(
+            parse_str("db trim Email").unwrap().1,
+            Command::DbTrim { params: json!({"type": "Email", "where": {}}) }
+        );
+        assert_eq!(
+            parse_str("db trim Email {\"date\":{\"$lt\":5}} --unset html,raw --batch 50").unwrap().1,
+            Command::DbTrim {
+                params: json!({"type": "Email", "where": {"date": {"$lt": 5}}, "unset": ["html", "raw"], "limit": 50})
+            }
+        );
+        assert!(parse_str("db trim").is_err());
+        assert!(parse_str("db trim Email --batch lots").is_err());
+        assert!(parse_str("db trim Email --limit 5").is_err());
+        assert_eq!(
+            parse_str("db vacuum").unwrap().1,
+            Command::Call {
+                to: "db".into(),
+                method: "vacuum".into(),
+                params: json!({}),
+                timeout: Some(VACUUM_TIMEOUT)
+            }
+        );
         assert_eq!(
             parse_str("db unpin abc 12").unwrap().1,
             db("pin", json!({"id": "abc", "change_set": 12, "pinned": false}))

@@ -76,6 +76,10 @@ pub mod capability {
     /// app's grants: the Inspector. It reads every document an app may, which
     /// for an app that reads every type is every document.
     pub const INSPECT_DATA: &str = "inspect_data";
+    /// Following any app's bus traffic (the broker's `tap_app`): the Inspector.
+    /// It sees what the app sends and gets, document contents and other
+    /// services' answers included (bodies cut short; `secrets` traffic left out).
+    pub const INSPECT_BUS: &str = "inspect_bus";
     /// Turning screen sharing on and off, and seeing who watches, with the
     /// compositor's `share_*` methods: Settings. Each viewer still needs the user's
     /// say-so.
@@ -162,6 +166,7 @@ impl Rule {
                     capability::INSPECT,
                     capability::INSPECT_LOGS,
                     capability::INSPECT_DATA,
+                    capability::INSPECT_BUS,
                     capability::SHARE,
                 ];
                 let service = c
@@ -186,6 +191,7 @@ impl Rule {
                 capability::INSPECT => "see and change what's in every app's windows".into(),
                 capability::INSPECT_LOGS => "read what every app prints to its logs".into(),
                 capability::INSPECT_DATA => "read every app's documents, as each app sees them".into(),
+                capability::INSPECT_BUS => "see the messages every app sends and gets".into(),
                 capability::SHARE => "share your screen with other computers".into(),
                 other => match other.strip_prefix(capability::SERVICE_PREFIX) {
                     // A shell is outside every sandbox: say what that means.

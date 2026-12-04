@@ -89,7 +89,7 @@ fi
 if ! serves mail; then
 	"$BIN/maild" 2>maild.log &
 fi
-"$BIN/compositor" &
+"$BIN/compositor" --inject &
 compositor=$!
 sleep 2
 for a in $APPS; do

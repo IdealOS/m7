@@ -3,8 +3,9 @@
 //! to send.
 //!
 //! Mail is untrusted input. Nothing here runs or shows HTML: an HTML body is
-//! kept as text in `html` and read into plain text for `text` when the message
-//! has no plain part, and every field is bounded.
+//! only read into plain text for `text` when the message has no plain part, and
+//! every field is bounded. The HTML itself isn't kept: nothing reads it, and it
+//! was about nine tenths of a stored email.
 
 use protocol::mail::MAX_BODY_BYTES;
 use serde_json::{Map, Value, json};
@@ -357,11 +358,6 @@ pub fn email_from(msg: &Value) -> Option<Map<String, Value>> {
         truncated |= cut_off;
         data.insert("text".into(), t.into());
     }
-    if let Some(html) = &body.html {
-        let (h, cut_off) = cut(html, MAX_BODY_BYTES);
-        truncated |= cut_off;
-        data.insert("html".into(), h.into());
-    }
     if truncated {
         data.insert("truncated".into(), true.into());
     }
@@ -629,7 +625,7 @@ mod tests {
             (Some("Lunch"), Some("<abc@example.com>"))
         );
         assert_eq!(e["text"], "Lunch on Friday? It's my treat.");
-        assert_eq!(e["html"], "<p>Lunch on <b>Friday</b>?</p>");
+        assert_eq!(e.get("html"), None, "the HTML part isn't kept");
         assert_eq!(e["snippet"], "Lunch on Friday? It's my treat");
         assert_eq!((e["date"].as_i64(), e["read"].as_bool()), (Some(1_796_029_200_000), Some(false)));
         assert_eq!(
@@ -647,6 +643,7 @@ mod tests {
         });
         let e = email_from(&m).unwrap();
         assert_eq!(e["text"], "Café");
+        assert_eq!(e.get("html"), None);
         assert_eq!(e.get("attachments"), None);
     }
 

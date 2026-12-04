@@ -3,6 +3,7 @@
 //! ```text
 //! compositor                         # hosted window with the demo scene
 //! compositor --continuous            # redraw every vsync to measure frame time
+//! compositor --inject                # let tools click and type with inspect_input (hosted only)
 //! compositor --windows 40            # the Phase 0 demo's pretend windows (none by default)
 //! compositor --screenshot out.png    # render one frame offscreen and exit
 //! compositor --screenshot out.png --windows 0 --serve-for 3 --click "Add one"
@@ -92,6 +93,7 @@ fn main() -> ExitCode {
             }
             "--scale" => scale = value("--scale").parse().unwrap_or_else(|_| usage("bad --scale")),
             "--continuous" => opts.continuous = true,
+            "--inject" => opts.inject = true,
             "--card" => opts.card = Some(value("--card")),
             "--mode" => {
                 let v = value("--mode");
@@ -422,7 +424,7 @@ fn usage(err: &str) -> ! {
         eprintln!("error: {err}\n");
     }
     eprintln!(
-        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--mode WxH] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--cursor-sync on|off] [--buffered on|off] [--buffered-opaque on|off] [--buffered-resize direct|buffered] [--share-port PORT] [--share-fps N] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
+        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--mode WxH] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--cursor-sync on|off] [--buffered on|off] [--buffered-opaque on|off] [--buffered-resize direct|buffered] [--share-port PORT] [--share-fps N] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--inject] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
     );
     std::process::exit(if err.is_empty() { 0 } else { 2 })
 }

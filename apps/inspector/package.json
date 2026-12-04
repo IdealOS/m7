@@ -11,6 +11,7 @@
       { "capability": "inspect" },
       { "capability": "inspect_logs" },
       { "capability": "inspect_data" },
+      { "capability": "inspect_bus" },
       { "capability": "service:session" },
       { "capability": "service:dev" }
     ]

@@ -1780,6 +1780,221 @@
       ],
       "type": "object"
     },
+    "InputButton": {
+      "description": "A mouse button `inspect_input` presses.",
+      "enum": [
+        "primary",
+        "secondary"
+      ],
+      "type": "string"
+    },
+    "InputEvent": {
+      "description": "One event of `inspect_input`. Points are on screen, in logical pixels.",
+      "oneOf": [
+        {
+          "description": "The pointer moves to a point.",
+          "properties": {
+            "kind": {
+              "const": "move",
+              "type": "string"
+            },
+            "x": {
+              "format": "float",
+              "type": "number"
+            },
+            "y": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A button goes down where the pointer is.",
+          "properties": {
+            "button": {
+              "$ref": "#/$defs/InputButton",
+              "default": "primary"
+            },
+            "kind": {
+              "const": "down",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A button comes up where the pointer is.",
+          "properties": {
+            "button": {
+              "$ref": "#/$defs/InputButton",
+              "default": "primary"
+            },
+            "kind": {
+              "const": "up",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The pointer moves to a point and the button is pressed and let go there,\n`count` times (2 for a double click).",
+          "properties": {
+            "button": {
+              "$ref": "#/$defs/InputButton",
+              "default": "primary"
+            },
+            "count": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "kind": {
+              "const": "click",
+              "type": "string"
+            },
+            "mods": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/InputMods"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "x": {
+              "format": "float",
+              "type": "number"
+            },
+            "y": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A key: one character (`a`, `A`, `!`), or a named one: `enter`, `tab`,\n`escape`, `backspace`, `delete`, `left`, `right`, `up`, `down`, `home`,\n`end`, `pageup`, `pagedown`, `space`.",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "key",
+              "type": "string"
+            },
+            "mods": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/InputMods"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "key"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Typing: each character a key press.",
+          "properties": {
+            "kind": {
+              "const": "text",
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Scrolling, in pixels, at a point if one's given (else where the pointer\nis): positive `dy` moves content up.",
+          "properties": {
+            "dx": {
+              "format": "float",
+              "type": "number"
+            },
+            "dy": {
+              "format": "float",
+              "type": "number"
+            },
+            "kind": {
+              "const": "scroll",
+              "type": "string"
+            },
+            "x": {
+              "format": "float",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "y": {
+              "format": "float",
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "dx",
+            "dy"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "InputMods": {
+      "description": "Modifier keys held for an `inspect_input` key or click.",
+      "properties": {
+        "alt": {
+          "type": "boolean"
+        },
+        "ctrl": {
+          "type": "boolean"
+        },
+        "logo": {
+          "description": "Command on a Mac keyboard, Super elsewhere.",
+          "type": "boolean"
+        },
+        "shift": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "InputParams": {
       "description": "Params of `input`.",
       "properties": {
@@ -1836,6 +2051,35 @@
       },
       "required": [
         "path"
+      ],
+      "type": "object"
+    },
+    "InspectInputParams": {
+      "description": "Params of `inspect_input`: the events, in the order they're handled.",
+      "properties": {
+        "events": {
+          "items": {
+            "$ref": "#/$defs/InputEvent"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "events"
+      ],
+      "type": "object"
+    },
+    "InspectInputResult": {
+      "description": "Result of `inspect_input`: how many events were handled.",
+      "properties": {
+        "applied": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "applied"
       ],
       "type": "object"
     },
@@ -5253,6 +5497,133 @@
       ],
       "type": "string"
     },
+    "TapAppEvent": {
+      "description": "One part of a `tap_app` stream: one message, summarized.",
+      "properties": {
+        "body": {
+          "description": "The body as JSON, cut to `TAP_BODY_BYTES`; none when it was null or\nredacted.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "bytes": {
+          "description": "The whole body's size as JSON.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "conn": {
+          "description": "The app's connection it went through.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dir": {
+          "$ref": "#/$defs/TapDir"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BusError"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fds": {
+          "description": "Descriptors that went with it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "description": "The app's own id for the request (or subscription) it belongs to.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "kind": {
+          "description": "The message's kind: request, response, stream, cancel, publish,\nsubscribe or unsubscribe.",
+          "type": "string"
+        },
+        "method": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ok": {
+          "description": "A response's outcome.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "peer": {
+          "description": "Who's at the other end: a service name, an app id, `conn:N`, or `bus`\nfor the broker itself.",
+          "type": "string"
+        },
+        "redacted": {
+          "description": "Traffic with one of the `REDACTED_SERVICES`: no body.",
+          "type": "boolean"
+        },
+        "stream": {
+          "description": "A streamed request.",
+          "type": "boolean"
+        },
+        "topic": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "truncated": {
+          "description": "The body was cut.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "dir",
+        "conn",
+        "kind",
+        "peer",
+        "bytes"
+      ],
+      "type": "object"
+    },
+    "TapAppParams": {
+      "description": "Params of `tap_app`.",
+      "properties": {
+        "app": {
+          "description": "The app to follow: every connection with this app id, now or later.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "app"
+      ],
+      "type": "object"
+    },
+    "TapDir": {
+      "description": "Which way a tapped message went.",
+      "oneOf": [
+        {
+          "const": "out",
+          "description": "The app sent it.",
+          "type": "string"
+        },
+        {
+          "const": "in",
+          "description": "The broker delivered it to the app.",
+          "type": "string"
+        }
+      ]
+    },
     "TapEvent": {
       "description": "The data of each publish on the tap topic: one message the broker received.",
       "properties": {
@@ -5284,6 +5655,90 @@
         "conn",
         "sender",
         "msg"
+      ],
+      "type": "object"
+    },
+    "TrimParams": {
+      "description": "Params of `trim`: which documents, and which of their top-level fields to\nremove. It looks at up to `limit` documents of the type, in creation order\nfrom just after `after`, and trims those matching `where`.",
+      "properties": {
+        "after": {
+          "description": "The `next` of the call before, to go on from there.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "limit": {
+          "description": "How many documents to look at (default 100, at most 1,000). dbd answers\nnothing else while it trims them: on a Pi 4, a few seconds for 100 emails.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "type": {
+          "type": "string"
+        },
+        "unset": {
+          "description": "Top-level fields to remove, leaving no trace in history.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "where": {
+          "additionalProperties": true,
+          "description": "A filter as `Query` takes one; empty for every document of the type.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "type": "object"
+    },
+    "TrimResult": {
+      "description": "Result of `trim`.",
+      "properties": {
+        "bytes_after": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bytes_before": {
+          "description": "The bytes the trimmed documents took before and take now (their state and\nJSON copy). The file keeps its size until `vacuum`.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "looked_at": {
+          "description": "Documents of the type it looked at.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "next": {
+          "description": "Where to go on from, as `after`; none when it has looked at them all.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "trimmed": {
+          "description": "Those it trimmed: they matched, and had history or fields to remove.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "looked_at",
+        "trimmed",
+        "bytes_before",
+        "bytes_after"
       ],
       "type": "object"
     },
@@ -5511,6 +5966,26 @@
       "required": [
         "serial",
         "bytes"
+      ],
+      "type": "object"
+    },
+    "VacuumResult": {
+      "description": "Result of `vacuum`: the database file's size, with its write-ahead log,\nbefore and after.",
+      "properties": {
+        "bytes_after": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bytes_before": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "bytes_before",
+        "bytes_after"
       ],
       "type": "object"
     },
@@ -6065,6 +6540,10 @@
     "SYSMON_SERVICE": {
       "description": "The name sysmond claims.",
       "value": "sysmon"
+    },
+    "TAP_BODY_BYTES": {
+      "description": "How much of each message's body (as JSON) a `tap_app` part carries.",
+      "value": 2048
     },
     "TAP_TOPIC": {
       "description": "The broker's trace of every message; only trusted connections may subscribe.",

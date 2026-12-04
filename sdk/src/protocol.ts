@@ -150,6 +150,9 @@ export const SYSMON_INTERVAL_MS = 1000;
 /** The name sysmond claims. */
 export const SYSMON_SERVICE = "sysmon";
 
+/** How much of each message's body (as JSON) a `tap_app` part carries. */
+export const TAP_BODY_BYTES = 2048;
+
 /** The broker's trace of every message; only trusted connections may subscribe. */
 export const TAP_TOPIC = "bus.tap";
 
@@ -757,6 +760,52 @@ export type InfoResult = {
   services: string[];
 };
 
+/** A mouse button `inspect_input` presses. */
+export type InputButton = "primary" | "secondary";
+
+/** One event of `inspect_input`. Points are on screen, in logical pixels. */
+export type InputEvent =
+  /** The pointer moves to a point. */
+  | { kind: "move"; x: number; y: number }
+  /** A button goes down where the pointer is. */
+  | { kind: "down"; button?: InputButton }
+  /** A button comes up where the pointer is. */
+  | { kind: "up"; button?: InputButton }
+  /**
+   * The pointer moves to a point and the button is pressed and let go there,
+   * `count` times (2 for a double click).
+   */
+  | {
+    kind: "click";
+    x: number;
+    y: number;
+    button?: InputButton;
+    count?: number | null;
+    mods?: InputMods | null;
+  }
+  /**
+   * A key: one character (`a`, `A`, `!`), or a named one: `enter`, `tab`,
+   * `escape`, `backspace`, `delete`, `left`, `right`, `up`, `down`, `home`,
+   * `end`, `pageup`, `pagedown`, `space`.
+   */
+  | { kind: "key"; key: string; mods?: InputMods | null }
+  /** Typing: each character a key press. */
+  | { kind: "text"; text: string }
+  /**
+   * Scrolling, in pixels, at a point if one's given (else where the pointer
+   * is): positive `dy` moves content up.
+   */
+  | { kind: "scroll"; dx: number; dy: number; x?: number | null; y?: number | null };
+
+/** Modifier keys held for an `inspect_input` key or click. */
+export type InputMods = {
+  alt?: boolean;
+  ctrl?: boolean;
+  /** Command on a Mac keyboard, Super elsewhere. */
+  logo?: boolean;
+  shift?: boolean;
+};
+
 /** Params of `input`. */
 export type InputParams = { id: string; event: SurfaceInput };
 
@@ -768,6 +817,12 @@ export type InspectAtParams = { x: number; y: number };
  * nodes there from the outermost to the innermost (without their children).
  */
 export type InspectAtResult = { path: InspectNode[]; window?: InspectWindow | null };
+
+/** Params of `inspect_input`: the events, in the order they're handled. */
+export type InspectInputParams = { events: InputEvent[] };
+
+/** Result of `inspect_input`: how many events were handled. */
+export type InspectInputResult = { applied: number };
 
 /**
  * What a window takes in the compositor, by the compositor's own count: its
@@ -1843,6 +1898,58 @@ export type SystemStyleResult = { css: string };
 /** The one trust level `adopt` names explicitly. */
 export type SystemTrust = "system";
 
+/** One part of a `tap_app` stream: one message, summarized. */
+export type TapAppEvent = {
+  dir: TapDir;
+  /** The app's connection it went through. */
+  conn: number;
+  /**
+   * The message's kind: request, response, stream, cancel, publish,
+   * subscribe or unsubscribe.
+   */
+  kind: string;
+  /**
+   * Who's at the other end: a service name, an app id, `conn:N`, or `bus`
+   * for the broker itself.
+   */
+  peer: string;
+  /** The whole body's size as JSON. */
+  bytes: number;
+  /**
+   * The body as JSON, cut to `TAP_BODY_BYTES`; none when it was null or
+   * redacted.
+   */
+  body?: string | null;
+  error?: BusError | null;
+  /** Descriptors that went with it. */
+  fds?: number;
+  /** The app's own id for the request (or subscription) it belongs to. */
+  id?: number | null;
+  method?: string | null;
+  /** A response's outcome. */
+  ok?: boolean | null;
+  /** Traffic with one of the `REDACTED_SERVICES`: no body. */
+  redacted?: boolean;
+  /** A streamed request. */
+  stream?: boolean;
+  topic?: string | null;
+  /** The body was cut. */
+  truncated?: boolean;
+};
+
+/** Params of `tap_app`. */
+export type TapAppParams = {
+  /** The app to follow: every connection with this app id, now or later. */
+  app: string;
+};
+
+/** Which way a tapped message went. */
+export type TapDir =
+  /** The app sent it. */
+  | "out"
+  /** The broker delivered it to the app. */
+  | "in";
+
 /** The data of each publish on the tap topic: one message the broker received. */
 export type TapEvent = {
   /** The connection the message came from. */
@@ -1856,6 +1963,42 @@ export type TapEvent = {
    * with, to match the request to its response in the trace.
    */
   bus_id?: number | null;
+};
+
+/**
+ * Params of `trim`: which documents, and which of their top-level fields to
+ * remove. It looks at up to `limit` documents of the type, in creation order
+ * from just after `after`, and trims those matching `where`.
+ */
+export type TrimParams = {
+  type: string;
+  /** The `next` of the call before, to go on from there. */
+  after?: number | null;
+  /**
+   * How many documents to look at (default 100, at most 1,000). dbd answers
+   * nothing else while it trims them: on a Pi 4, a few seconds for 100 emails.
+   */
+  limit?: number | null;
+  /** Top-level fields to remove, leaving no trace in history. */
+  unset?: string[];
+  /** A filter as `Query` takes one; empty for every document of the type. */
+  where?: Record<string, unknown>;
+};
+
+/** Result of `trim`. */
+export type TrimResult = {
+  /** Documents of the type it looked at. */
+  looked_at: number;
+  /** Those it trimmed: they matched, and had history or fields to remove. */
+  trimmed: number;
+  /**
+   * The bytes the trimmed documents took before and take now (their state and
+   * JSON copy). The file keeps its size until `vacuum`.
+   */
+  bytes_before: number;
+  bytes_after: number;
+  /** Where to go on from, as `after`; none when it has looked at them all. */
+  next?: number | null;
 };
 
 /** How much one type's documents take. */
@@ -1956,6 +2099,12 @@ export type UsbDrive = {
   /** Its name, if it has one importd can read (FAT drives usually do). */
   label?: string | null;
 };
+
+/**
+ * Result of `vacuum`: the database file's size, with its write-ahead log,
+ * before and after.
+ */
+export type VacuumResult = { bytes_before: number; bytes_after: number };
 
 /** One change set's effect on one document. */
 export type VersionInfo = {
