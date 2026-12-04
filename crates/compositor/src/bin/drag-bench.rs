@@ -302,6 +302,13 @@ struct Frame {
     area: f64,
     /// Pixels the quad and backdrop shaders ran on, per pixel redrawn.
     shade: f64,
+    /// Of `desktop` and `draw_list`: computing styles, and laying out (see
+    /// `compositor::stats::Phases`).
+    styles: f64,
+    layout: f64,
+    /// Nodes styled and laid out this frame.
+    styled: usize,
+    laid_out: usize,
     skipped: bool,
 }
 
@@ -340,6 +347,7 @@ impl<'a> Run<'a> {
             run.d.scene.apply(compositor::demo::hud("warming up"));
             run.frame(None);
         }
+        run.d.take_phases();
         run
     }
 
@@ -356,6 +364,9 @@ impl<'a> Run<'a> {
         let started = Instant::now();
         let list = self.d.draw_list();
         f.draw_list = ms(started.elapsed());
+        let phases = self.d.take_phases();
+        (f.styles, f.layout) = (ms(phases.styles.time), ms(phases.layout.time));
+        (f.styled, f.laid_out) = (phases.styles.nodes, phases.layout.nodes);
         let started = Instant::now();
         let changed = self.damage.next_frame(&list, self.screen);
         if changed.as_ref().is_some_and(Vec::is_empty) {
@@ -394,10 +405,15 @@ fn report(name: &str, frames: &[Frame]) {
     let area = drawn.iter().map(|f| f.area).sum::<f64>() / drawn.len().max(1) as f64;
     let full = drawn.iter().filter(|f| f.area >= 1.0).count();
     let shade = drawn.iter().map(|f| f.shade).sum::<f64>() / drawn.len().max(1) as f64;
+    let mean = |get: fn(&Frame) -> usize| drawn.iter().map(get).sum::<usize>() / drawn.len().max(1);
     println!(
-        "{name:<8} {:>5}  {}  {}  {}  {}  {}  {}  {:>6.2}  {:>5.0}%  {:>4}  {:>5.2}",
+        "{name:<8} {:>5}  {}  {}  {}  {:>6} {:>6}  {}  {}  {}  {}  {}  {:>6.2}  {:>5.0}%  {:>4}  {:>5.2}",
         drawn.len(),
+        col(|f| f.styles),
+        col(|f| f.layout),
         col(|f| f.desktop),
+        mean(|f| f.styled),
+        mean(|f| f.laid_out),
         col(|f| f.draw_list),
         col(|f| f.damage),
         col(|f| f.encode),
@@ -443,10 +459,14 @@ fn main() {
         }
     );
     println!(
-        "{:<8} {:>5}  {:>13}  {:>13}  {:>13}  {:>13}  {:>13}  {:>13}  {:>6}  {:>6}  {:>4}  {:>5}",
+        "{:<8} {:>5}  {:>13}  {:>13}  {:>13}  {:>6} {:>6}  {:>13}  {:>13}  {:>13}  {:>13}  {:>13}  {:>6}  {:>6}  {:>4}  {:>5}",
         "drag",
         "drawn",
+        "styles",
+        "layout",
         "desktop",
+        "styled",
+        "laid",
         "draw list",
         "damage",
         "encode",
@@ -537,6 +557,6 @@ fn main() {
     }
 
     println!(
-        "(milliseconds, median and 99th percentile; redrew: mean share of the screen redrawn; full: full redraws;\n shade: mean times the quad and backdrop shaders ran per pixel redrawn, beneath the text)"
+        "(milliseconds, median and 99th percentile; styles and layout: the part of desktop and draw list\n that went on them; styled, laid: mean nodes styled and laid out a frame; redrew: mean share of the screen redrawn; full: full redraws;\n shade: mean times the quad and backdrop shaders ran per pixel redrawn, beneath the text)"
     );
 }

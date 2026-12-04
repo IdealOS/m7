@@ -166,6 +166,7 @@ impl App {
         gpu.queue.present(frame);
         self.desktop.scene.clear_dirty();
         self.timer.record(started.elapsed(), stats.quads, stats.texts);
+        self.timer.record_phases(self.desktop.take_phases());
 
         if self.opts.continuous {
             gpu.window.request_redraw();
@@ -299,6 +300,7 @@ impl ApplicationHandler<Wake> for App {
             if self.opts.continuous {
                 log::info!("{summary}");
             }
+            crate::stats::log_phases(&self.timer, self.opts.continuous);
             self.desktop.scene.apply(demo::hud(&summary));
             self.timer.reset_window();
             self.next_hud = now + Duration::from_secs(1);

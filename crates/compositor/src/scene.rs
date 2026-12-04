@@ -42,21 +42,53 @@ pub struct Scene {
     /// Set by every mutation, cleared by the renderer. This is frame-level damage
     /// tracking: an idle desktop costs no GPU work. Region damage comes later.
     dirty: bool,
-    /// Set by mutations that can change layout; cleared by a layout pass.
-    layout_dirty: bool,
+    /// What changed that layout depends on, since the last layout pass.
+    layout_marks: LayoutMarks,
     /// Laid-out nodes' rectangles, relative to their parent (see [`crate::layout`]).
     layout: HashMap<NodeId, Rect>,
+    /// For each layout root, the nodes the pass that last laid it out placed: what
+    /// to forget when it's laid out again, or is a root no longer.
+    laid: HashMap<NodeId, Vec<NodeId>>,
+    /// The nodes the last layout pass placed.
+    last_laid: Vec<NodeId>,
     /// Scroll views' content sizes.
     content: HashMap<NodeId, (f32, f32)>,
     styles: Styles,
-    /// The styles last computed, to fade colours from when they change.
-    shown_styles: RefCell<Option<Arc<HashMap<NodeId, Style>>>>,
+    /// Every node's style as last computed: kept when things change, to fade colours
+    /// from and to compute again only what changed (see [`StyleMarks`]).
+    computed_styles: RefCell<Option<Arc<HashMap<NodeId, Style>>>>,
+    /// What changed that styles depend on since they were last computed.
+    style_marks: RefCell<StyleMarks>,
     /// How long the next style change fades for.
     fade: Cell<std::time::Duration>,
     anim: RefCell<Animator>,
     /// Props the layout inspector set on nodes, by node: each with the node's own
     /// value (null if it had none), kept here while the inspector's is shown.
     shadowed: HashMap<NodeId, Props>,
+    /// Style computing since [`Scene::take_style_work`] last took it.
+    style_work: Cell<crate::stats::Work>,
+}
+
+/// What changed since the last layout pass, so the next lays out again only the trees
+/// it touches (see [`crate::layout`]). Each mark names a node; the pass lays out
+/// again the tree the node is in, and for a deep mark every tree under the node too,
+/// since a node's props can change what's under it (an inherited font, a size that
+/// a tree below fills). Props that only change how things look mark nothing (see
+/// [`VISUAL`]).
+#[derive(Debug, Default)]
+pub struct LayoutMarks {
+    /// Everything: no pass yet, or the style sheets changed.
+    pub all: bool,
+    /// Nodes whose props changed, or that were put somewhere new.
+    pub deep: HashSet<NodeId>,
+    /// Nodes that gained or lost a child.
+    pub shallow: HashSet<NodeId>,
+}
+
+impl LayoutMarks {
+    fn any(&self) -> bool {
+        self.all || !self.deep.is_empty() || !self.shallow.is_empty()
+    }
 }
 
 /// The style sheets in force, and the styles computed from them.
@@ -76,24 +108,43 @@ struct Styles {
     /// Apps' sheets, by the node they style (a window's content area), with the
     /// scope each makes.
     apps: HashMap<NodeId, (Arc<Sheet>, Scope)>,
-    /// Every node's computed style, until the next change.
-    computed: RefCell<Option<Arc<HashMap<NodeId, Style>>>>,
+}
+
+/// What changed since styles were last computed. A node's style comes from its
+/// parent's, its kind, its class and state props (see [`crate::style::styles_with`])
+/// and the sheets, so a node is marked when those props change or it's put
+/// somewhere new; computing styles again starts from each marked node and goes on
+/// down only past nodes whose styles came out different.
+#[derive(Debug, Default)]
+struct StyleMarks {
+    /// Everything: nothing computed yet, or the sheets or theme changed.
+    all: bool,
+    nodes: HashSet<NodeId>,
+    /// Destroyed nodes, to forget.
+    gone: Vec<NodeId>,
+}
+
+impl StyleMarks {
+    fn any(&self) -> bool {
+        self.all || !self.nodes.is_empty() || !self.gone.is_empty()
+    }
+}
+
+/// Where a node's parent stands for styling: its style and the scope its children
+/// are styled in, or why there's none.
+enum Context<'s> {
+    At(Style, &'s Scope),
+    /// Not in the tree under the root: it has no style.
+    Detached,
+    /// In the tree, but its parent's style wasn't computed: compute everything.
+    Unknown,
 }
 
 impl Styles {
     fn new(builtin: Arc<Sheet>, system: Arc<Sheet>, dark: bool, pinned: HashSet<NodeId>) -> Styles {
         let scope = Scope::system(system.clone(), dark);
         let builtin_scope = Scope::system(builtin.clone(), dark);
-        Styles {
-            builtin,
-            system,
-            dark,
-            scope,
-            builtin_scope,
-            pinned,
-            apps: HashMap::new(),
-            computed: RefCell::new(None),
-        }
+        Styles { builtin, system, dark, scope, builtin_scope, pinned, apps: HashMap::new() }
     }
 }
 
@@ -381,17 +432,21 @@ impl Scene {
         Scene {
             nodes,
             dirty: true,
-            layout_dirty: true,
+            layout_marks: LayoutMarks { all: true, ..LayoutMarks::default() },
             layout: HashMap::new(),
+            laid: HashMap::new(),
+            last_laid: Vec::new(),
             content: HashMap::new(),
             styles: {
                 let builtin = Arc::new(Sheet::system());
                 Styles::new(builtin.clone(), builtin, false, HashSet::new())
             },
-            shown_styles: RefCell::new(None),
+            computed_styles: RefCell::new(None),
+            style_marks: RefCell::new(StyleMarks { all: true, ..StyleMarks::default() }),
             fade: Cell::new(anim::STATE_FADE),
             anim: RefCell::new(Animator::default()),
             shadowed: HashMap::new(),
+            style_work: Cell::new(crate::stats::Work::default()),
         }
     }
 
@@ -528,11 +583,19 @@ impl Scene {
     /// one.
     fn fade_styles(&self, before: &HashMap<NodeId, Style>, after: &HashMap<NodeId, Style>) {
         let fade = self.fade.replace(anim::STATE_FADE);
-        let mut anim = self.anim.borrow_mut();
         for (id, new) in after {
             let Some(old) = before.get(id) else { continue };
+            self.fade_style(*id, old, new, fade);
+        }
+    }
+
+    /// Fade node `id`'s colours from `old`'s to `new`'s over `fade`.
+    fn fade_style(&self, id: NodeId, old: &Style, new: &Style, fade: std::time::Duration) {
+        let mut anim = self.anim.borrow_mut();
+        {
             // A press shows at once, as feedback should; letting go fades.
-            let pressed = self.nodes.get(id).and_then(|n| n.props.get("pressed")) == Some(&Value::Bool(true));
+            let pressed =
+                self.nodes.get(&id).and_then(|n| n.props.get("pressed")) == Some(&Value::Bool(true));
             let duration = if pressed { std::time::Duration::ZERO } else { fade };
             let pairs = [
                 (StyleColor::Color, Some(old.color), Some(new.color)),
@@ -545,7 +608,7 @@ impl Scene {
                     && from != to
                 {
                     anim.start(
-                        *id,
+                        id,
                         Channel::Style(channel),
                         Val::Color(from),
                         Val::Color(to),
@@ -606,7 +669,7 @@ impl Scene {
     /// style does.
     pub fn pin_builtin(&mut self, id: NodeId) {
         self.styles.pinned.insert(id);
-        self.restyled();
+        self.restyled_under(id);
     }
 
     /// Replace the system sheet and the theme, keeping apps' sheets.
@@ -618,6 +681,7 @@ impl Scene {
         for (id, sheet) in apps {
             self.set_app_style(id, Some(sheet));
         }
+        self.style_marks.get_mut().all = true;
         self.restyled();
     }
 
@@ -633,20 +697,54 @@ impl Scene {
                 self.styles.apps.remove(&id);
             }
         }
-        self.restyled();
+        self.restyled_under(id);
     }
 
-    fn restyled(&mut self) {
-        self.styles.computed.replace(None);
+    /// The sheets for node `id` and what's in it changed: style them again, draw
+    /// again, and lay them out again, as fonts may have changed.
+    fn restyled_under(&mut self, id: NodeId) {
+        self.style_marks.get_mut().nodes.insert(id);
+        self.layout_marks.deep.insert(id);
         self.dirty = true;
-        self.layout_dirty = true;
+    }
+
+    /// The sheets or the theme changed: style everything again, draw again, and lay
+    /// everything out again, as fonts may have changed.
+    fn restyled(&mut self) {
+        self.dirty = true;
+        self.layout_marks.all = true;
     }
 
     /// Every node's computed style (nodes in the tree under the root).
     pub fn styles(&self) -> Arc<HashMap<NodeId, Style>> {
-        if let Some(s) = self.styles.computed.borrow().as_ref() {
+        if !self.style_marks.borrow().any()
+            && let Some(s) = self.computed_styles.borrow().as_ref()
+        {
             return s.clone();
         }
+        let started = std::time::Instant::now();
+        let marks = self.style_marks.take();
+        let before = self.computed_styles.take();
+        let (out, nodes) = match before {
+            Some(mut map) if !marks.all => match self.restyle(Arc::make_mut(&mut map), &marks) {
+                Some(n) => (map, n),
+                None => self.compute_styles(Some(&map)),
+            },
+            before => self.compute_styles(before.as_deref()),
+        };
+        self.computed_styles.replace(Some(out.clone()));
+        let mut work = self.style_work.get();
+        work.add(started.elapsed(), nodes);
+        self.style_work.set(work);
+        out
+    }
+
+    /// Compute every node's style, fading colours that differ from `before`. Returns
+    /// them, and how many there are.
+    fn compute_styles(
+        &self,
+        before: Option<&HashMap<NodeId, Style>>,
+    ) -> (Arc<HashMap<NodeId, Style>>, usize) {
         let mut out = HashMap::with_capacity(self.nodes.len());
         let scope = &self.styles.scope;
         let root = scope.root(None);
@@ -670,13 +768,127 @@ impl Scene {
             }
             out.insert(id, style);
         }
-        let out = Arc::new(out);
-        self.styles.computed.replace(Some(out.clone()));
-        let before = self.shown_styles.replace(Some(out.clone()));
         if let Some(before) = before {
-            self.fade_styles(&before, &out);
+            self.fade_styles(before, &out);
         }
-        out
+        let n = out.len();
+        (Arc::new(out), n)
+    }
+
+    /// Compute again, in `map`, the styles of the nodes `marks` names, and of what's
+    /// under each as far down as styles come out different; forget the styles of
+    /// nodes destroyed or no longer under the root. Returns how many styles were
+    /// computed, or None if everything must be.
+    fn restyle(&self, map: &mut HashMap<NodeId, Style>, marks: &StyleMarks) -> Option<usize> {
+        for id in &marks.gone {
+            map.remove(id);
+        }
+        // Top down, so each is computed from its parent's new style.
+        let mut order: Vec<(usize, NodeId)> = marks
+            .nodes
+            .iter()
+            .filter(|id| self.nodes.contains_key(id))
+            .map(|&id| (self.depth(id), id))
+            .collect();
+        order.sort_unstable();
+        let fade = self.fade.replace(anim::STATE_FADE);
+        let mut done = HashSet::new();
+        for (_, id) in order {
+            if done.contains(&id) {
+                continue;
+            }
+            let (parent, scope) = match self.parent_context(id, map) {
+                Context::At(style, scope) => (style, scope),
+                Context::Detached => {
+                    self.forget_styles(id, map);
+                    continue;
+                }
+                Context::Unknown => return None,
+            };
+            let mut stack = vec![(id, parent, scope)];
+            while let Some((id, parent, scope)) = stack.pop() {
+                let Some(node) = self.nodes.get(&id) else { continue };
+                let (scope, parent) = match self.styles.apps.get(&id) {
+                    _ if self.styles.pinned.contains(&id) => {
+                        (&self.styles.builtin_scope, self.styles.builtin_scope.root(None))
+                    }
+                    Some((_, app)) => (app, app.root(Some(&parent))),
+                    None => (scope, parent),
+                };
+                let style = scope.compute(&parent, &NodeInfo::of(node.kind, &node.props));
+                done.insert(id);
+                let old = map.get(&id);
+                if old.is_some_and(|old| old.same(&style)) {
+                    // What's under it is styled from the same style as before.
+                    continue;
+                }
+                if let Some(old) = old {
+                    self.fade_style(id, old, &style, fade);
+                }
+                for &c in node.children.iter().rev() {
+                    stack.push((c, style.clone(), scope));
+                }
+                map.insert(id, style);
+            }
+        }
+        Some(done.len())
+    }
+
+    /// Node `id`'s parent's style in `map`, and the scope the parent's children are
+    /// styled in: the nearest pinned or app-styled node over it, else the system's.
+    fn parent_context<'s>(&'s self, id: NodeId, map: &HashMap<NodeId, Style>) -> Context<'s> {
+        let Some(parent) = self.parent(id) else { return Context::Detached };
+        let mut scope = None;
+        let mut at = parent;
+        loop {
+            if scope.is_none() {
+                if self.styles.pinned.contains(&at) {
+                    scope = Some(&self.styles.builtin_scope);
+                } else if let Some((_, app)) = self.styles.apps.get(&at) {
+                    scope = Some(app);
+                }
+            }
+            if at == ROOT {
+                break;
+            }
+            match self.parent(at) {
+                Some(p) => at = p,
+                None => return Context::Detached,
+            }
+        }
+        match map.get(&parent) {
+            Some(style) => Context::At(style.clone(), scope.unwrap_or(&self.styles.scope)),
+            None => Context::Unknown,
+        }
+    }
+
+    /// Forget the styles of `id` and everything in it.
+    fn forget_styles(&self, id: NodeId, map: &mut HashMap<NodeId, Style>) {
+        let mut stack = vec![id];
+        while let Some(id) = stack.pop() {
+            map.remove(&id);
+            stack.extend(self.nodes.get(&id).into_iter().flat_map(|n| n.children.iter().copied()));
+        }
+    }
+
+    /// How many ancestors `id` has.
+    fn depth(&self, mut id: NodeId) -> usize {
+        let mut n = 0;
+        while let Some(p) = self.parent(id) {
+            n += 1;
+            id = p;
+        }
+        n
+    }
+
+    /// The style computing done so far (see [`crate::stats::Work`]).
+    pub fn style_work(&self) -> crate::stats::Work {
+        self.style_work.get()
+    }
+
+    /// The style computing done since this was last called, and start again.
+    pub fn take_style_work(&self) -> crate::stats::Work {
+        self.style_work.take()
     }
 
     /// Node `id`'s computed style (the root's, for a node outside the tree).
@@ -700,15 +912,57 @@ impl Scene {
 
     /// Whether something layout depends on changed since the last layout pass.
     pub fn needs_layout(&self) -> bool {
-        self.layout_dirty
+        self.layout_marks.any()
     }
 
-    /// Keep a layout pass's results.
+    /// What changed since the last layout pass, for the next to lay out again.
+    pub fn layout_marks(&self) -> &LayoutMarks {
+        &self.layout_marks
+    }
+
+    /// Keep a layout pass's results: the trees it laid out replace what they had
+    /// before, and trees whose roots are roots no longer are forgotten; every other
+    /// tree keeps where it was.
     pub fn set_layout(&mut self, computed: crate::layout::Computed) {
-        self.layout = computed.rects;
-        self.content = computed.content;
-        self.layout_dirty = false;
+        let crate::layout::Computed { rects, content, roots, laid, all } = computed;
+        if all {
+            self.layout.clear();
+            self.content.clear();
+            self.laid.clear();
+        }
+        let again: HashSet<NodeId> = laid.iter().map(|(root, _)| *root).collect();
+        let stale: Vec<NodeId> =
+            self.laid.keys().copied().filter(|r| again.contains(r) || !roots.contains(r)).collect();
+        // Forget them all before keeping any: a node can move from one tree to another.
+        for root in stale {
+            for id in self.laid.remove(&root).unwrap_or_default() {
+                self.layout.remove(&id);
+                self.content.remove(&id);
+            }
+        }
+        self.layout.extend(rects);
+        self.content.extend(content);
+        self.last_laid = laid.iter().flat_map(|(_, ids)| ids.iter().copied()).collect();
+        self.laid.extend(laid);
+        self.layout_marks = LayoutMarks::default();
         self.dirty = true;
+    }
+
+    /// Compute every style again the next time they're asked for, as from scratch.
+    #[cfg(test)]
+    pub(crate) fn restyle_all(&mut self) {
+        self.style_marks.get_mut().all = true;
+    }
+
+    /// Lay out everything again in the next pass, as from scratch.
+    #[cfg(test)]
+    pub(crate) fn relayout_all(&mut self) {
+        self.layout_marks.all = true;
+    }
+
+    /// The nodes the last layout pass placed.
+    pub fn last_laid(&self) -> &[NodeId] {
+        &self.last_laid
     }
 
     /// Where the last layout pass put `id`, relative to its parent.
@@ -856,7 +1110,10 @@ impl Scene {
             for k in gone.keys() {
                 node.props.remove(k);
             }
-            self.layout_dirty = true;
+            self.layout_marks.deep.insert(id);
+            if gone.keys().any(|k| crate::style::styles_with(k)) {
+                self.style_marks.get_mut().nodes.insert(id);
+            }
         }
         self.apply_op(SceneOp::Set { id, props: set });
     }
@@ -891,7 +1148,7 @@ impl Scene {
                 anim.start(*id, Channel::Appear, Val::Num(0.0), Val::Num(1.0), anim::STATE_FADE, Ease::Out);
             }
         }
-        self.styles.computed.replace(None);
+        self.mark_styles(&op);
         let visual = match &op {
             SceneOp::Set { id, props } => {
                 let kind = self.nodes.get(id).map(|n| n.kind);
@@ -900,7 +1157,7 @@ impl Scene {
             _ => false,
         };
         if !visual {
-            self.layout_dirty = true;
+            self.mark_layout(&op);
         }
         match op {
             SceneOp::Create { id, kind, props } => {
@@ -930,6 +1187,47 @@ impl Scene {
             SceneOp::Listen { .. } => {
                 // Event routing back over the bus arrives with the bus in M2.
             }
+        }
+    }
+
+    /// Note what `op`, about to be applied, changes that styles depend on.
+    fn mark_styles(&mut self, op: &SceneOp) {
+        let marks = self.style_marks.get_mut();
+        match op {
+            SceneOp::Set { id, props } if props.keys().any(|k| crate::style::styles_with(k)) => {
+                marks.nodes.insert(*id);
+            }
+            // Put somewhere new, or taken out (and then forgotten, if not put back).
+            SceneOp::Insert { child: id, .. } | SceneOp::Remove { child: id, .. } => {
+                marks.nodes.insert(*id);
+            }
+            _ => {}
+        }
+    }
+
+    /// Note what `op`, about to be applied, changes that layout depends on.
+    fn mark_layout(&mut self, op: &SceneOp) {
+        let parent_of = |id: &NodeId| self.nodes.get(id).and_then(|n| n.parent);
+        let marks = &mut self.layout_marks;
+        match op {
+            SceneOp::Set { id, .. } => {
+                marks.deep.insert(*id);
+            }
+            SceneOp::Insert { parent, child, .. } => {
+                marks.shallow.insert(*parent);
+                marks.deep.insert(*child);
+                // It leaves where it was.
+                marks.shallow.extend(parent_of(child));
+            }
+            SceneOp::Remove { parent, .. } => {
+                marks.shallow.insert(*parent);
+            }
+            // Destroyed, or created again (which destroys the old one first).
+            SceneOp::Destroy { id } | SceneOp::Create { id, .. } => {
+                marks.shallow.extend(parent_of(id));
+            }
+            // Which events go to the app changes nothing on screen.
+            SceneOp::Listen { .. } => {}
         }
     }
 
@@ -963,6 +1261,7 @@ impl Scene {
             return;
         }
         let Some(node) = self.nodes.remove(&id) else { return };
+        self.style_marks.get_mut().gone.push(id);
         self.styles.apps.remove(&id);
         self.shadowed.remove(&id);
         self.anim.get_mut().forget(id);

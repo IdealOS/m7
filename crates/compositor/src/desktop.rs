@@ -431,6 +431,8 @@ const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
 pub struct Desktop {
     pub scene: Scene,
+    /// Building draw lists since [`Desktop::take_phases`] last took it.
+    draw_work: crate::stats::Work,
     pub wm: WindowManager,
     pub seat: Seat,
     pub apps: Apps,
@@ -568,6 +570,7 @@ impl Desktop {
             seat: Seat::new(w, h),
             apps,
             layout: Layout::new(fonts),
+            draw_work: crate::stats::Work::default(),
             clipboard: Clipboard::default(),
             workspace: 1,
             focus: None,
@@ -805,6 +808,16 @@ impl Desktop {
         if !self.scene.needs_layout() {
             return;
         }
+        // A list placed by its own props is in no layout tree, but changing it
+        // (its `count`, `_scroll_row`) needs what follows all the same.
+        let marks = self.scene.layout_marks();
+        let lists: Vec<NodeId> = if marks.all {
+            self.scene.ids().collect()
+        } else {
+            marks.deep.iter().chain(&marks.shallow).copied().collect()
+        };
+        let lists: Vec<NodeId> =
+            lists.into_iter().filter(|&id| self.kind(id) == Some(NodeKind::Vlist)).collect();
         self.layout.run(&mut self.scene);
         self.size_terminals();
         self.size_surfaces();
@@ -818,9 +831,10 @@ impl Desktop {
         {
             self.show_caret(f);
         }
-        let ids: Vec<(NodeId, NodeKind)> = self
-            .scene
-            .ids()
+        // Only what was just laid out can have changed size, and the lists changed.
+        let laid: HashSet<NodeId> = self.scene.last_laid().iter().copied().collect();
+        let ids: Vec<(NodeId, NodeKind)> = (self.scene.last_laid().iter().copied())
+            .chain(lists.into_iter().filter(|id| !laid.contains(id)))
             .filter_map(|id| self.kind(id).map(|k| (id, k)))
             .filter(|(_, k)| matches!(k, NodeKind::Scroll | NodeKind::Split | NodeKind::Vlist))
             .collect();
@@ -911,7 +925,12 @@ impl Desktop {
     pub fn draw_list(&mut self) -> crate::scene::DrawList {
         self.mark_active();
         self.relayout();
+        let started = Instant::now();
+        let styles_before = self.scene.style_work().time;
         let mut list = self.scene.draw_list();
+        let styles = self.scene.style_work().time.saturating_sub(styles_before);
+        let items = list.layers.iter().map(|l| l.quads.len() + l.texts.len() + l.images.len()).sum();
+        self.draw_work.add(started.elapsed().saturating_sub(styles), items);
         for item in list.layers.iter_mut().flat_map(|l| l.images.iter_mut()) {
             if let Some(c) = self.images.get(&item.blob) {
                 (item.pixels, item.shared) = (c.image.clone(), c.shared.clone());
@@ -934,6 +953,17 @@ impl Desktop {
             list.layers.push(layer);
         }
         list
+    }
+
+    /// The CPU work of getting frames ready since this was last called: computing
+    /// styles, laying out and building draw lists (for draw lists, `nodes` counts
+    /// the items drawn).
+    pub fn take_phases(&mut self) -> crate::stats::Phases {
+        crate::stats::Phases {
+            styles: self.scene.take_style_work(),
+            layout: self.layout.take_work(),
+            draw_list: std::mem::take(&mut self.draw_work),
+        }
     }
 
     /// Turn parts of the inspector's overlay on or off, and redraw.
@@ -5010,6 +5040,261 @@ mod tests {
             {"op": "insert", "parent": 2, "child": 8, "index": 5},
             {"op": "listen", "id": 8, "events": ["click"]}
         ])
+    }
+
+    #[test]
+    fn phases_count_the_work_of_getting_frames_ready() {
+        let mut d = desk();
+        open(&mut d, 7, widgets());
+        d.draw_list();
+        let p = d.take_phases();
+        assert!(p.styles.runs >= 1 && p.styles.nodes > 0, "{p:?}");
+        assert!(p.layout.runs >= 1 && p.layout.nodes >= 7, "the window's stack and widgets: {p:?}");
+        assert_eq!(p.draw_list.runs, 1);
+        assert!(p.draw_list.nodes > 0, "items drawn");
+        // Nothing changed: the frame is drawn from the styles and layout it had.
+        d.draw_list();
+        let p = d.take_phases();
+        assert_eq!((p.styles.runs, p.layout.runs, p.draw_list.runs), (0, 0, 1), "{p:?}");
+        // Taking them starts again.
+        assert_eq!(d.take_phases(), crate::stats::Phases::default());
+    }
+
+    fn commit(d: &mut Desktop, request_id: u64, window: u64, ops: Value) {
+        let out = d.call(request(request_id, "commit", json!({"window": window, "ops": ops}), false));
+        assert!(out.iter().any(|o| matches!(o, Out::Respond { result: Ok(_), .. })), "{out:?}");
+    }
+
+    /// Each node's rectangle and clip on screen, and each scroll view's content size.
+    type Placed = (HashMap<NodeId, (Rect, Rect)>, Vec<(NodeId, (f32, f32))>);
+
+    /// Where everything is on screen, and how far each scroll view scrolls.
+    fn placed(d: &Desktop) -> Placed {
+        let mut content: Vec<_> =
+            d.scene.ids().filter_map(|id| Some((id, d.scene.scroll_content(id)?))).collect();
+        content.sort_by_key(|(id, _)| *id);
+        (d.scene.screen_rects(), content)
+    }
+
+    /// Lay out what changed, then everything from scratch, and check nothing moved:
+    /// laying out only the trees a change touches gives what laying out all would.
+    fn same_as_from_scratch(d: &mut Desktop, after: &str) {
+        d.relayout();
+        let (rects, content) = placed(d);
+        d.scene.relayout_all();
+        d.relayout();
+        let (fresh, fresh_content) = placed(d);
+        let mut moved: Vec<_> = fresh
+            .iter()
+            .filter(|(id, r)| rects.get(id) != Some(r))
+            .map(|(id, r)| (*id, d.kind(*id), rects.get(id).copied(), Some(*r)))
+            .collect();
+        let gone = rects.iter().filter(|(id, _)| !fresh.contains_key(id));
+        moved.extend(gone.map(|(&id, &r)| (id, d.kind(id), Some(r), None)));
+        assert!(moved.is_empty(), "after {after}, laid out from scratch, these moved (was, now): {moved:#?}");
+        assert_eq!(content, fresh_content, "scroll extents, after {after}");
+    }
+
+    /// Let windows finish sliding into place.
+    fn settle(d: &mut Desktop) {
+        d.tick(Instant::now() + Duration::from_secs(5));
+    }
+
+    #[test]
+    fn resizing_a_window_lays_out_that_window_alone() {
+        let mut d = desk();
+        let a = open(&mut d, 7, widgets());
+        let b = open(&mut d, 8, widgets());
+        settle(&mut d);
+        d.draw_list();
+        d.take_phases();
+        let (fa, fb) = (d.apps.frame_of(a).unwrap(), d.apps.frame_of(b).unwrap());
+        let b_before: Vec<_> = d.scene.paint_order(fb);
+        d.apps.resize(&mut d.scene, a, 520, 380);
+        d.draw_list();
+        let laid = d.scene.last_laid().to_vec();
+        assert!(!laid.is_empty());
+        assert!(laid.iter().all(|&id| d.scene.is_within(id, fa)), "only window a's nodes: {laid:?}");
+        assert_eq!(d.take_phases().layout.nodes, laid.len());
+        assert_eq!(d.scene.paint_order(fb), b_before, "window b is where it was");
+        same_as_from_scratch(&mut d, "a resize");
+        // A visual change, such as moving a window, lays out nothing.
+        d.take_phases();
+        d.scene.apply(SceneOp::Set { id: fb, props: json!({"x": 300}).as_object().unwrap().clone() });
+        d.draw_list();
+        assert_eq!(d.take_phases().layout.runs, 0);
+    }
+
+    #[test]
+    fn incremental_layout_matches_laying_out_from_scratch() {
+        let mut d = desk();
+        let a = open(&mut d, 7, widgets());
+        let b = open(&mut d, 8, widgets());
+        settle(&mut d);
+        same_as_from_scratch(&mut d, "opening two windows");
+        commit(
+            &mut d,
+            20,
+            a,
+            json!([{"op": "set", "id": 8, "props": {"label": "A much longer label than before"}}]),
+        );
+        same_as_from_scratch(&mut d, "a label grows");
+        // The window's stack, a layout root, hidden and shown again.
+        commit(&mut d, 21, a, json!([{"op": "set", "id": 2, "props": {"hidden": true}}]));
+        same_as_from_scratch(&mut d, "hiding a root");
+        commit(&mut d, 22, a, json!([{"op": "set", "id": 2, "props": {"hidden": false}}]));
+        same_as_from_scratch(&mut d, "showing it again");
+        // Out of its stack, onto the content area, where its own props place it.
+        commit(
+            &mut d,
+            23,
+            a,
+            json!([
+                {"op": "remove", "parent": 2, "child": 8},
+                {"op": "set", "id": 8, "props": {"x": 10, "y": 10}},
+                {"op": "insert", "parent": 1, "child": 8, "index": 1}
+            ]),
+        );
+        same_as_from_scratch(&mut d, "moving a button out of its stack");
+        commit(&mut d, 24, a, json!([{"op": "destroy", "id": 4}]));
+        same_as_from_scratch(&mut d, "destroying a toggle");
+        // A list with rows, whose width follows the window's.
+        commit(
+            &mut d,
+            25,
+            b,
+            json!([
+                {"op": "create", "id": 20, "type": "vlist", "props": {"count": 3, "row_height": 24}},
+                {"op": "insert", "parent": 2, "child": 20, "index": 0},
+                {"op": "create", "id": 21, "type": "hstack", "props": {"index": 0}},
+                {"op": "create", "id": 22, "type": "label", "props": {"text": "row", "w": "fill"}},
+                {"op": "insert", "parent": 21, "child": 22, "index": 0},
+                {"op": "insert", "parent": 20, "child": 21, "index": 0}
+            ]),
+        );
+        same_as_from_scratch(&mut d, "adding a list");
+        d.apps.resize(&mut d.scene, b, 600, 420);
+        same_as_from_scratch(&mut d, "widening the list's window");
+        commit(&mut d, 26, b, json!([{"op": "set", "id": 2, "props": {"padding": 40}}]));
+        same_as_from_scratch(&mut d, "padding the list's stack");
+        // A list beside a label in a row: the label growing narrows the list, though
+        // nothing over the list changed, and its rows must follow.
+        commit(
+            &mut d,
+            27,
+            b,
+            json!([
+                {"op": "create", "id": 30, "type": "hstack", "props": {"w": "fill"}},
+                {"op": "create", "id": 31, "type": "label", "props": {"text": "short"}},
+                {"op": "create", "id": 32, "type": "vlist", "props": {"count": 1, "row_height": 24, "grow": 1, "h": 60}},
+                {"op": "create", "id": 33, "type": "hstack", "props": {"index": 0}},
+                {"op": "create", "id": 34, "type": "label", "props": {"text": "row", "w": "fill"}},
+                {"op": "insert", "parent": 2, "child": 30, "index": 0},
+                {"op": "insert", "parent": 30, "child": 31, "index": 0},
+                {"op": "insert", "parent": 30, "child": 32, "index": 1},
+                {"op": "insert", "parent": 33, "child": 34, "index": 0},
+                {"op": "insert", "parent": 32, "child": 33, "index": 0}
+            ]),
+        );
+        same_as_from_scratch(&mut d, "adding a list beside a label");
+        commit(
+            &mut d,
+            28,
+            b,
+            json!([{"op": "set", "id": 31, "props": {"text": "a label much, much longer than it was"}}]),
+        );
+        same_as_from_scratch(&mut d, "the label beside a list growing");
+        d.scene.set_dark(!d.scene.dark());
+        same_as_from_scratch(&mut d, "a theme switch");
+    }
+
+    /// Compute every style from scratch, and check each is what computing only what
+    /// changed gave.
+    fn styles_as_from_scratch(d: &mut Desktop, after: &str) {
+        let incremental = d.scene.styles();
+        d.scene.restyle_all();
+        let fresh = d.scene.styles();
+        let mut wrong: Vec<(NodeId, Option<NodeKind>)> = fresh
+            .iter()
+            .filter(|(id, s)| !incremental.get(id).is_some_and(|i| i.same(s)))
+            .map(|(id, _)| (*id, d.kind(*id)))
+            .collect();
+        wrong.extend(incremental.keys().filter(|id| !fresh.contains_key(id)).map(|&id| (id, d.kind(id))));
+        assert!(wrong.is_empty(), "after {after}, styled from scratch, these differ: {wrong:?}");
+    }
+
+    #[test]
+    fn incremental_styles_match_styling_from_scratch() {
+        let mut d = desk();
+        let css = "vstack.warn { color: #ff0000; font-size: 18px } \
+                   button:hover { color: #00ff00 } \
+                   checkbox:checked { accent-color: #0000ff }";
+        let out = d.call(request(7, "open_window", json!({"title": "Styled", "style": css}), true));
+        let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+        let WindowEvent::Opened { window: w, .. } = serde_json::from_value(data.clone()).unwrap() else {
+            panic!()
+        };
+        commit(&mut d, 8, w, widgets());
+        let plain = open(&mut d, 9, widgets());
+        styles_as_from_scratch(&mut d, "opening two windows");
+        // A class on a stack: what's in it inherits the colour and size.
+        commit(&mut d, 20, w, json!([{"op": "set", "id": 2, "props": {"class": "warn"}}]));
+        styles_as_from_scratch(&mut d, "a class on the stack");
+        commit(&mut d, 21, w, json!([{"op": "set", "id": 3, "props": {"checked": true}}]));
+        styles_as_from_scratch(&mut d, "checking a checkbox");
+        let set = |d: &mut Desktop, id: NodeId, props: Value| {
+            d.scene.apply(SceneOp::Set { id, props: props.as_object().unwrap().clone() });
+        };
+        let button = global(&d, w, 8);
+        set(&mut d, button, json!({"_hover": true}));
+        styles_as_from_scratch(&mut d, "hovering a button");
+        set(&mut d, button, json!({"_hover": null}));
+        styles_as_from_scratch(&mut d, "the pointer leaving it");
+        // Out of the stack: no longer inherits from it.
+        commit(
+            &mut d,
+            22,
+            w,
+            json!([
+                {"op": "remove", "parent": 2, "child": 3},
+                {"op": "insert", "parent": 1, "child": 3, "index": 1}
+            ]),
+        );
+        styles_as_from_scratch(&mut d, "moving a checkbox out of the stack");
+        // Taken out and kept aside: it has no style while it's in no tree.
+        commit(&mut d, 23, w, json!([{"op": "remove", "parent": 2, "child": 4}]));
+        styles_as_from_scratch(&mut d, "taking a toggle out");
+        commit(&mut d, 24, w, json!([{"op": "insert", "parent": 2, "child": 4, "index": 0}]));
+        styles_as_from_scratch(&mut d, "putting it back");
+        commit(&mut d, 25, w, json!([{"op": "set", "id": 2, "props": {"class": ""}}]));
+        styles_as_from_scratch(&mut d, "the class taken off");
+        commit(&mut d, 26, plain, json!([{"op": "destroy", "id": 2}]));
+        styles_as_from_scratch(&mut d, "destroying a stack");
+        d.scene.set_dark(!d.scene.dark());
+        styles_as_from_scratch(&mut d, "a theme switch");
+    }
+
+    #[test]
+    fn moving_a_window_styles_nothing_and_a_hover_styles_little() {
+        let mut d = desk();
+        let w = open(&mut d, 7, widgets());
+        settle(&mut d);
+        d.draw_list();
+        let total = d.take_phases().styles.nodes;
+        let frame = d.apps.frame_of(w).unwrap();
+        d.scene.apply(SceneOp::Set {
+            id: frame,
+            props: json!({"x": 200, "y": 120}).as_object().unwrap().clone(),
+        });
+        d.draw_list();
+        assert_eq!(d.take_phases().styles.runs, 0, "a move changes no style");
+        let button = global(&d, w, 8);
+        let at = center(&mut d, button);
+        d.input(Input::MotionTo { x: at.0, y: at.1 });
+        d.draw_list();
+        let p = d.take_phases();
+        assert!(p.styles.runs >= 1, "the button is hovered: {p:?}");
+        assert!(p.styles.nodes <= 4, "the button, not all {total}: {p:?}");
     }
 
     #[test]

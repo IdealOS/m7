@@ -534,6 +534,22 @@ pub struct Style {
 }
 
 impl Style {
+    /// Whether the two are the same style: what they'd draw, and pass on to
+    /// children, is the same.
+    pub fn same(&self, o: &Style) -> bool {
+        (Arc::ptr_eq(&self.vars, &o.vars) || self.vars == o.vars)
+            && self.color == o.color
+            && self.accent == o.accent
+            && self.font == o.font
+            && self.background == o.background
+            && self.border == o.border
+            && self.caret == o.caret
+            && self.selection == o.selection
+            && self.placeholder == o.placeholder
+            && self.border_width == o.border_width
+            && self.radius == o.radius
+    }
+
     /// A variable's colour, or magenta if the sheet forgot it (so it shows).
     pub fn var(&self, name: &str) -> Rgba {
         self.vars.get(name).copied().unwrap_or(Rgba([255, 0, 255, 255]))
@@ -558,9 +574,28 @@ pub struct NodeInfo<'a> {
     pub states: Vec<State>,
 }
 
+/// The props that hold widget states, and the states they stand for. `_active` is a
+/// window title bar's while its window is the active one: `:focus` too, but without
+/// the focus ring a widget with `_focus` gets.
+const STATE_PROPS: [(&str, State); 6] = [
+    ("_hover", State::Hover),
+    ("pressed", State::Pressed),
+    ("_focus", State::Focus),
+    ("_active", State::Focus),
+    ("disabled", State::Disabled),
+    ("checked", State::Checked),
+];
+
+/// Whether setting prop `key` can change a node's computed style: only what
+/// [`NodeInfo::of`] reads can. Everything else a node's style depends on is its
+/// kind, which never changes, its parent's style, and the sheets.
+pub fn styles_with(key: &str) -> bool {
+    key == "class" || STATE_PROPS.iter().any(|(k, _)| *k == key)
+}
+
 impl<'a> NodeInfo<'a> {
     /// From a node's kind and props: its `class` prop, and the states the
-    /// compositor keeps in props (`_hover`, `pressed`, `_focus`, `disabled`, `checked`).
+    /// compositor keeps in props ([`STATE_PROPS`]).
     pub fn of(kind: NodeKind, props: &'a protocol::Props) -> NodeInfo<'a> {
         let flag = |k: &str| props.get(k).and_then(Value::as_bool) == Some(true);
         let classes = props
@@ -569,16 +604,7 @@ impl<'a> NodeInfo<'a> {
             .map(|c| c.split_whitespace().collect())
             .unwrap_or_default();
         let mut states = Vec::new();
-        // `_active` is a window title bar's while its window is the active one:
-        // `:focus` too, but without the focus ring a widget with `_focus` gets.
-        for (key, state) in [
-            ("_hover", State::Hover),
-            ("pressed", State::Pressed),
-            ("_focus", State::Focus),
-            ("_active", State::Focus),
-            ("disabled", State::Disabled),
-            ("checked", State::Checked),
-        ] {
+        for (key, state) in STATE_PROPS {
             if flag(key) {
                 states.push(state);
             }
