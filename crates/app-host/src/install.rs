@@ -6,7 +6,7 @@
 //! session's `launch` then starts it, or restarts it if it was running.
 
 use std::os::fd::OwnedFd;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use bus_client::{CallError, Client};
 use protocol::db::{self, Doc, DocsResult};
@@ -62,6 +62,64 @@ impl Manifest {
 pub fn valid_app_id(id: &str) -> bool {
     id.split('.').count() >= 2
         && id.split('.').all(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+}
+
+/// Whether `name` can be an app's folder: letters, digits, `-` and `_`, not
+/// starting with `-`. A dot rules a folder out, so a backup copy such as
+/// `inspector.pre-memory` isn't taken for an app.
+pub fn plain_folder_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('-')
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// The apps `app-host --install DIR` would install, and what it skipped.
+#[derive(Debug, Default)]
+pub struct Scan {
+    /// Each app's folder and manifest, in folder-name order, one per app id.
+    pub apps: Vec<(PathBuf, Manifest)>,
+    /// Why folders were left out, one message each, for the log.
+    pub skipped: Vec<String>,
+}
+
+/// Find the apps under `dir`: each folder with a `manifest.json` and an
+/// `app.js`. Folders whose names aren't plain (see [`plain_folder_name`]) and
+/// unreadable manifests are skipped. When two folders give the same app id,
+/// the first by name wins and the other is skipped, since installing both
+/// would leave whichever came last in the database.
+pub fn scan(dir: &Path) -> Result<Scan, String> {
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.join("manifest.json").is_file() && p.join("app.js").is_file())
+        .collect();
+    entries.sort();
+    let mut scan = Scan::default();
+    for app in entries {
+        let name = app.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+        if !plain_folder_name(name) {
+            scan.skipped.push(format!("skipping {}: not a plain app folder name", app.display()));
+            continue;
+        }
+        let manifest = match Manifest::read(&app.join("manifest.json")) {
+            Ok(m) => m,
+            Err(e) => {
+                scan.skipped.push(e);
+                continue;
+            }
+        };
+        if let Some((first, _)) = scan.apps.iter().find(|(_, m)| m.id == manifest.id) {
+            scan.skipped.push(format!(
+                "skipping {}: it is also app {}, which {} already gives (that one wins)",
+                app.display(),
+                manifest.id,
+                first.display()
+            ));
+            continue;
+        }
+        scan.apps.push((app, manifest));
+    }
+    Ok(scan)
 }
 
 /// What installing did.
