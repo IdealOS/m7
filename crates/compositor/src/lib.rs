@@ -13,6 +13,7 @@
 //! - [`backend`]: hosted (winit) and KMS display backends.
 //! - [`headless`]: offscreen rendering for screenshots and golden-image tests.
 
+pub mod alias;
 pub mod anim;
 pub mod apps;
 pub mod backdrop;

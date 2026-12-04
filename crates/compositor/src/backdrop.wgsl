@@ -4,10 +4,16 @@
 
 struct Globals {
     viewport: vec2<f32>, // physical pixels
-    _pad: vec2<f32>,
+    origin: vec2<f32>, // the target's corner on the frame: non-zero for an alias
 };
 
 @group(0) @binding(0) var<uniform> globals: Globals;
+
+// A fragment's position on the frame, physical pixels: its position in the render
+// target, which an alias of part of the frame starts at `globals.origin`.
+fn frame_pos(pos: vec4<f32>) -> vec2<f32> {
+    return pos.xy + globals.origin;
+}
 
 struct VIn {
     @location(0) pos: vec2<f32>,   // physical px
@@ -39,5 +45,5 @@ fn noise(p: vec2<f32>) -> f32 {
 
 @fragment
 fn fs_main(in: VOut) -> @location(0) vec4<f32> {
-    return in.color + (noise(in.pos.xy) * 2.0 - 1.0) * in.amp;
+    return in.color + (noise(frame_pos(in.pos)) * 2.0 - 1.0) * in.amp;
 }
