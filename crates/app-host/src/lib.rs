@@ -2,4 +2,5 @@
 //! ([`runtime`]) with the bus, and installs apps ([`install`]).
 
 pub mod install;
+pub mod logline;
 pub mod runtime;
