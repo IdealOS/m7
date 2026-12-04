@@ -152,6 +152,14 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE doc_versions ADD COLUMN seq INTEGER NOT NULL DEFAULT 0;
     CREATE INDEX doc_versions_seq ON doc_versions (seq);
     INSERT INTO meta (key, value) VALUES ('version_seq', 0);",
+    // 7: indexes on the columns that refer to change sets, so deleting a change
+    // set (history compaction drops the ones with no versions left) looks up
+    // what still refers to it rather than reading every row of `changes` and
+    // `change_sets` for each. After trimming 18,000 documents the Pi's compaction
+    // deleted tens of thousands of change sets that way, and dbd answered
+    // nothing for many minutes.
+    "CREATE INDEX changes_set ON changes (change_set);
+    CREATE INDEX change_sets_undoes ON change_sets (undoes);",
 ];
 
 const SCHEMA_VERSION: i64 = 1 + MIGRATIONS.len() as i64;
