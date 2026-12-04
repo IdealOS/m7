@@ -173,3 +173,68 @@ for one screen. Worth knowing for shm client surfaces.
 3. **Overlap encode with the GPU**: submit, flip on the fence, encode the next
    frame meanwhile (~40% off animated frames).
 4. Later: per-window encode and GPU cost, and the upload path.
+
+## After: the compositor draws damage through aliases
+
+Step 1 above, done on branch `kms-alias-damage` (2026-12-04). With direct scanout the
+KMS backend now draws a partial frame through aliases of the back buffer
+(`crates/compositor/src/alias.rs`, `backend/kms/aliases.rs`): each damage rectangle's
+x rounded down to a multiple of 16, rectangles that then overlap merged, each alias
+cleared and drawn whole, the viewport moved to its corner, and `Globals.origin`
+telling the shaders that shade from a pixel's position (corners, gradients, dither)
+where the alias sits on the frame. Buffered windows composite into each alias the
+same way. More than 60% of the screen after rounding is a whole frame (clear).
+An alias that fails to import turns aliases off, logged once, and partial frames
+go back to scissors on the whole buffer. `--damage-alias off` does that from the
+start, to compare.
+
+Scene section, same run, today's path against aliases (GPU p50; report
+`image/output/reports/draw-bench-192.168.86.51-20261204-015204.md`):
+
+| Windows | Damage | Today: GPU | Alias: GPU | Today: whole | Alias: whole |
+|---|---|---|---|---|---|
+| 0 | 64x64 | 11.62 ms | 0.52 ms | 12.33 ms | 1.32 ms |
+| 0 | 256x256 | 11.70 ms | 0.70 ms | 12.39 ms | 1.51 ms |
+| 0 | 512x512 | 12.11 ms | 1.32 ms | 12.79 ms | 2.14 ms |
+| 0 | 1024x768 | 13.20 ms | 2.95 ms | 13.90 ms | 3.77 ms |
+| 0 | half screen | 17.15 ms | 8.71 ms | 18.26 ms | 10.00 ms |
+| 20 | 64x64 | 12.41 ms | 1.40 ms | 17.53 ms | 6.72 ms |
+| 20 | 256x256 | 13.70 ms | 2.69 ms | 20.83 ms | 9.99 ms |
+| 20 | 512x512 | 16.29 ms | 5.49 ms | 27.29 ms | 16.73 ms |
+
+Importing an alias takes 0.06–0.11 ms. The compositor keeps the 32 last used, by
+buffer and rectangle anyway: the clock and the frame-time readout damage the same
+rectangles each second (18 imported and 26 reused in its first 30 s). With 20
+windows an alias still draws every quad the damage culling lets through (step 2).
+
+The live session (buffered windows, as the Pi is set up), the frame-time readout
+for the once-a-second clock and readout repaint: 5.8–8.3 ms a frame with aliases,
+17.8–19.4 ms with `--damage-alias off`. A dump of the scanout buffer after aliased
+frames matched `tools/pi-shot` everywhere but the readout's own text, to within
+±1 per channel (the screenshot renders RGBA offscreen, the display BGRA).
+
+## After: culling to the damage
+
+Step 2, on branch `damage-culling` (2026-12-04). A partial frame used to cull whole
+layers: a layer touching the damage prepared all its quads, images and texts. Now
+`Renderer::draw_to` culls each item against the frame's damage rectangles (each
+alias's, through aliases). A quad outside them is neither drawn nor an occluder (what
+it would hide is outside them too). Quad pieces are cut to them. Texts and images
+are skipped when outside them or wholly under opaque quads of layers in front; a
+skipped text keeps its shaping cached. A drawn text's glyphon bounds are cut to the
+damage, so glyphon lays out only the lines in it. Full frames skip hidden text too.
+
+Scene section, 20 windows, through aliases (report
+`image/output/reports/draw-bench-192.168.86.51-20261204-023812.md`, against the
+alias-only run above):
+
+| Damage | Quads | Texts | Encode | GPU | Whole |
+|---|---|---|---|---|---|
+| 64x64 | 189 → 7 | 35 → 3 | 3.50 → 1.87 ms | 1.40 → 0.77 ms | 6.72 → 4.39 ms |
+| 256x256 | 409 → 108 | 77 → 15 | 5.71 → 3.76 ms | 2.69 → 1.81 ms | 9.99 → 7.46 ms |
+| 512x512 | 729 → 388 | 133 → 63 | 9.64 → 8.10 ms | 5.49 → 4.35 ms | 16.73 → 14.22 ms |
+| full frame | 771 | 142 → 106 | 10.11 → 9.59 ms | 22.96 → 22.36 ms | 34.67 → 33.36 ms |
+
+What's left of a small repaint: building the draw list (1.7 ms with 20 windows,
+not culled: the scene builds it whole) and encode's floor (0.65 ms with nothing
+drawn). Overlapping encode with the GPU (step 3) is next.

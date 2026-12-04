@@ -34,7 +34,7 @@ use std::collections::{HashMap, HashSet};
 use bytemuck::{Pod, Zeroable};
 use protocol::NodeId;
 
-use crate::render::{FrameStats, Renderer, layer_bounds, scissor};
+use crate::render::{Alias, FrameStats, Renderer, Target, layer_bounds, scissor};
 use crate::scene::{DrawList, ImageItem, Layer, QuadItem, Rect, Rgba, TextItem};
 
 /// Buffers are made in steps of this many physical pixels a side, so a layer that
@@ -197,7 +197,8 @@ impl LayerBuffers {
     }
 
     /// Bring every layer's buffer up to date, then put the frame together from them
-    /// on `target`, within `damage` (as [`Renderer::render`] takes them).
+    /// on `target`, within `damage` (as [`Renderer::render`] takes them), or in each
+    /// alias of part of it, drawn whole.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn render(
         &mut self,
@@ -205,7 +206,7 @@ impl LayerBuffers {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
-        target: &wgpu::TextureView,
+        target: Target<'_>,
         size: (u32, u32),
         scale: f32,
         list: &DrawList,
@@ -262,8 +263,34 @@ impl LayerBuffers {
             shown.push(Shown::Buffer(id));
         }
         self.buffers.retain(|id, _| live.contains(id));
-        let drawn =
-            self.composite(r, device, queue, encoder, target, size, scale, list, clear, damage, shown);
+        let drawn = match target {
+            Target::Whole(view) => self
+                .composite(r, device, queue, encoder, view, None, size, scale, list, clear, damage, &shown),
+            Target::Aliases(aliases) => {
+                r.prepare_alias_globals(device, queue, size, aliases);
+                let mut drawn = FrameStats::default();
+                for a in aliases {
+                    let rect = [crate::alias::logical(a.rect, scale)];
+                    let d = self.composite(
+                        r,
+                        device,
+                        queue,
+                        encoder,
+                        a.view,
+                        Some(a),
+                        size,
+                        scale,
+                        list,
+                        clear,
+                        Some(&rect),
+                        &shown,
+                    );
+                    (drawn.quads, drawn.texts, drawn.shaded) =
+                        (drawn.quads + d.quads, drawn.texts + d.texts, drawn.shaded + d.shaded);
+                }
+                drawn
+            }
+        };
         stats.quads += drawn.quads;
         stats.texts += drawn.texts;
         stats.shaded += drawn.shaded;
@@ -383,6 +410,9 @@ impl LayerBuffers {
     /// stacking order (copied from its buffer, or drawn straight on), all within
     /// `damage`. Returns what drawing layers straight on cost.
     ///
+    /// With `alias`, `target` is that alias of part of the frame, which is cleared
+    /// and drawn whole (`damage` is its rectangle).
+    ///
     /// Buffers are copied in passes recorded into `encoder`, but a layer drawn
     /// straight on uses the renderer, which fills its buffers through the queue (in
     /// effect at the next submit): so what comes before each such layer, and the
@@ -395,18 +425,31 @@ impl LayerBuffers {
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
+        alias: Option<&Alias<'_>>,
         size: (u32, u32),
         scale: f32,
         list: &DrawList,
         clear: Rgba,
         damage: Option<&[Rect]>,
-        shown: Vec<Shown>,
+        shown: &[Shown],
     ) -> FrameStats {
-        let scissors: Option<Vec<[u32; 4]>> = damage
-            .filter(|_| !list.layers.is_empty())
-            .map(|rects| rects.iter().filter_map(|x| scissor(*x, scale, size)).collect());
-        let (clear, backdrop_count, _) =
-            r.prepare_backdrop(device, queue, list, size, scale, clear, scissors.is_some());
+        let scissors: Option<Vec<[u32; 4]>> = match alias {
+            Some(a) => Some(vec![a.rect]),
+            None => damage
+                .filter(|_| !list.layers.is_empty())
+                .map(|rects| rects.iter().filter_map(|x| scissor(*x, scale, size)).collect()),
+        };
+        // An alias is cleared, so needs no backdrop for a flat background.
+        let (clear, backdrop_count, _) = r.prepare_backdrop(
+            device,
+            queue,
+            list,
+            size,
+            scale,
+            clear,
+            scissors.is_some() && alias.is_none(),
+        );
+        let origin = alias.map(|a| (a.rect[0], a.rect[1]));
         // Each buffer as pieces to copy: all of it blended or, copying opaque parts
         // apart, its opaque middle unblended and the strips around it blended.
         let opaque = r.buffering().opaque;
@@ -440,8 +483,9 @@ impl LayerBuffers {
         let partial = scissors.is_some();
         let scissors = scissors.unwrap_or_else(|| vec![[0, 0, size.0, size.1]]);
         let [cr, cg, cb, ca] = clear.to_linear();
-        // The first pass clears a whole frame; every pass after loads what's there.
-        let mut load = if partial {
+        // The first pass clears a whole frame or an alias; every pass after loads
+        // what's there.
+        let mut load = if partial && alias.is_none() {
             wgpu::LoadOp::Load
         } else {
             wgpu::LoadOp::Clear(wgpu::Color { r: cr as f64, g: cg as f64, b: cb as f64, a: ca as f64 })
@@ -455,10 +499,15 @@ impl LayerBuffers {
             let Shown::Direct(layer) = s else { continue };
             // The buffers beneath this layer, then the layer, on an encoder of our own.
             let enc = own.get_or_insert_with(|| device.create_command_encoder(&Default::default()));
-            self.pass(r, enc, target, load, &scissors, backdrop.take(), &shown[from..k], &pieces[from..k]);
+            let under = (&shown[from..k], &pieces[from..k]);
+            self.pass(r, enc, target, origin, size, load, &scissors, backdrop.take(), under.0, under.1);
             load = wgpu::LoadOp::Load;
             let one = DrawList { layers: vec![layer.clone()] };
-            let stats = r.draw(device, queue, enc, target, size, scale, &one, clear, damage, true);
+            let to = match alias {
+                Some(a) => Target::Aliases(std::slice::from_ref(a)),
+                None => Target::Whole(target),
+            };
+            let stats = r.draw_to(device, queue, enc, to, size, scale, &one, clear, damage, true);
             (drawn.quads, drawn.texts) = (drawn.quads + stats.quads, drawn.texts + stats.texts);
             drawn.shaded += stats.shaded;
             queue.submit(own.take().map(wgpu::CommandEncoder::finish));
@@ -466,18 +515,32 @@ impl LayerBuffers {
         }
         // The rest, above the last layer drawn straight on (or all of them).
         let from = last_direct.map_or(0, |k| k + 1);
-        self.pass(r, encoder, target, load, &scissors, backdrop.take(), &shown[from..], &pieces[from..]);
+        self.pass(
+            r,
+            encoder,
+            target,
+            origin,
+            size,
+            load,
+            &scissors,
+            backdrop.take(),
+            &shown[from..],
+            &pieces[from..],
+        );
         drawn
     }
 
     /// One render pass copying the buffers of `shown` (with their `pieces`) onto
     /// `target` within `scissors`, over the background when `backdrop` has it.
+    /// `target` is the frame (`size`), or an alias of it whose corner is at `origin`.
     #[allow(clippy::too_many_arguments)]
     fn pass(
         &self,
         r: &Renderer,
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::TextureView,
+        origin: Option<(u32, u32)>,
+        size: (u32, u32),
         load: wgpu::LoadOp<wgpu::Color>,
         scissors: &[[u32; 4]],
         backdrop: Option<u32>,
@@ -497,10 +560,17 @@ impl LayerBuffers {
             occlusion_query_set: None,
             multiview_mask: None,
         });
+        // As Renderer::draw: an alias sees the frame through a viewport moved to its
+        // corner, and its scissors are its own pixels.
+        let (ox, oy) = origin.unwrap_or((0, 0));
+        if origin.is_some() {
+            pass.set_viewport(-(ox as f32), -(oy as f32), size.0 as f32, size.1 as f32, 0.0, 1.0);
+        }
+        let globals = r.globals_at(origin, size);
         for &[sx, sy, sw, sh] in scissors {
-            pass.set_scissor_rect(sx, sy, sw, sh);
+            pass.set_scissor_rect(sx - ox, sy - oy, sw, sh);
             if let Some(count) = backdrop {
-                r.draw_backdrop(&mut pass, count);
+                r.draw_backdrop_at(&mut pass, count, origin, size);
             }
             let mut bound: Option<bool> = None;
             for (s, pieces) in shown.iter().zip(pieces) {
@@ -518,7 +588,7 @@ impl LayerBuffers {
                     }
                     if bound != Some(p.opaque) {
                         pass.set_pipeline(if p.opaque { &self.opaque } else { &self.blended });
-                        pass.set_bind_group(0, r.globals_bind_group(), &[]);
+                        pass.set_bind_group(0, globals, &[]);
                         pass.set_vertex_buffer(0, self.instances.slice(..));
                         bound = Some(p.opaque);
                         grouped = false;

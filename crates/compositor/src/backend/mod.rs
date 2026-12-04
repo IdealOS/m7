@@ -33,6 +33,11 @@ pub struct Options {
     /// the pointer drags something, so it stays on what it drags (see
     /// [`crate::follow`]). On by default; `--cursor-sync off` turns it off to compare.
     pub cursor_sync: bool,
+    /// With direct scanout, the KMS backend draws a partial frame through aliases of
+    /// the back buffer, one per damaged rectangle, so the GPU touches only those
+    /// tiles (see [`crate::alias`]). On by default; `--damage-alias off` draws it
+    /// with scissors on the whole buffer, to compare.
+    pub damage_alias: bool,
     /// Start with windows drawn into buffers of their own (see [`crate::buffered`]).
     /// The `display.buffered_windows` setting, once read, decides.
     pub buffered: bool,
@@ -73,6 +78,7 @@ impl Default for Options {
             scanout: Scanout::Auto,
             dark: false,
             cursor_sync: true,
+            damage_alias: true,
             buffered: false,
             buffered_opaque: false,
             buffered_direct_resize: false,

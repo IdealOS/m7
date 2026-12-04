@@ -14,6 +14,7 @@ use glyphon::{
 };
 use protocol::NodeId;
 
+use crate::alias::{self, PxRect};
 use crate::backdrop;
 use crate::occlusion::{self, Cover, Px};
 use crate::paragraphs::Paragraphs;
@@ -25,7 +26,10 @@ use crate::scene::{DrawList, ImageItem, MAX_STOPS, QuadItem, Rect, Rgba, TextIte
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Globals {
     viewport: [f32; 2],
-    _pad: [f32; 2],
+    /// Where the render target's corner is on the frame (physical pixels): 0, 0 but
+    /// for an alias ([`crate::alias`]). Shaders that work from a pixel's position
+    /// add it, so a pixel shades as it would drawn on the whole frame.
+    origin: [f32; 2],
 }
 
 #[repr(C)]
@@ -129,6 +133,10 @@ pub struct Renderer {
     backdrop_capacity: usize,
     globals: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
+    /// The globals for an alias at each origin (and frame size), and whether this
+    /// frame used them: a buffer each, as writes to one buffer before a submit all
+    /// land before it, and keyed by origin, as what's written for one never changes.
+    alias_globals: HashMap<AliasKey, (wgpu::Buffer, wgpu::BindGroup, bool)>,
     instances: wgpu::Buffer,
     instance_capacity: usize,
 
@@ -204,7 +212,7 @@ impl Renderer {
         });
         let globals = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("globals"),
-            contents: bytemuck::bytes_of(&Globals { viewport: [1.0, 1.0], _pad: [0.0; 2] }),
+            contents: bytemuck::bytes_of(&Globals { viewport: [1.0, 1.0], origin: [0.0; 2] }),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -400,6 +408,7 @@ impl Renderer {
             backdrop_vertices,
             backdrop_capacity,
             globals,
+            alias_globals: HashMap::new(),
             bind_group,
             instances,
             instance_capacity,
@@ -637,7 +646,18 @@ impl Renderer {
         let stats = if self.buffered {
             let mut layers =
                 self.layers.take().unwrap_or_else(|| crate::buffered::LayerBuffers::new(device, self));
-            let stats = layers.render(self, device, queue, encoder, target, size, scale, list, clear, damage);
+            let stats = layers.render(
+                self,
+                device,
+                queue,
+                encoder,
+                Target::Whole(target),
+                size,
+                scale,
+                list,
+                clear,
+                damage,
+            );
             self.layers = Some(layers);
             stats
         } else {
@@ -647,9 +667,46 @@ impl Renderer {
         stats
     }
 
+    /// Record a partial frame drawn through `aliases`: each a rectangle of the
+    /// target (physical pixels) with a render target of its own that holds just
+    /// it, as [`crate::alias`] describes. Each alias is cleared and drawn whole, so
+    /// together they are the frame's damage. The target is `size` physical pixels.
+    ///
+    /// Buffered ([`Renderer::set_buffered`]), the buffers are put together in each
+    /// alias as [`Renderer::render`] puts them together on the frame.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_aliased(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        aliases: &[Alias<'_>],
+        size: (u32, u32),
+        scale: f32,
+        list: &DrawList,
+        clear: Rgba,
+    ) -> FrameStats {
+        self.begin_frame();
+        let target = Target::Aliases(aliases);
+        let stats = if self.buffered {
+            let mut layers =
+                self.layers.take().unwrap_or_else(|| crate::buffered::LayerBuffers::new(device, self));
+            let stats = layers.render(self, device, queue, encoder, target, size, scale, list, clear, None);
+            self.layers = Some(layers);
+            stats
+        } else {
+            self.draw_to(device, queue, encoder, target, size, scale, list, clear, None, false)
+        };
+        self.end_frame();
+        stats
+    }
+
     /// Start a frame: images and shaped text not drawn (or kept) before
     /// [`Renderer::end_frame`] are let go then.
     fn begin_frame(&mut self) {
+        for g in self.alias_globals.values_mut() {
+            g.2 = false;
+        }
         for gpu in self.images.values_mut() {
             gpu.used = false;
         }
@@ -659,6 +716,7 @@ impl Renderer {
     }
 
     fn end_frame(&mut self) {
+        self.alias_globals.retain(|_, g| g.2);
         self.images.retain(|_, gpu| gpu.used);
         // A dma-buf stays imported while its surface holds it: each is shown again
         // a few frames later.
@@ -685,7 +743,7 @@ impl Renderer {
     }
 
     /// Set the globals for a target of `size`, and fill the backdrop's vertex buffer:
-    /// what [`Renderer::draw_backdrop`] draws. Returns the colour to clear to, how many
+    /// what [`Renderer::draw_backdrop_with`] draws. Returns the colour to clear to, how many
     /// vertices the backdrop has (0 for none), and whether `list`'s very first quad is
     /// the background, so isn't to be drawn as a quad.
     ///
@@ -728,28 +786,80 @@ impl Renderer {
         (clear, count, background.is_some())
     }
 
+    /// The globals for each of `aliases` of a target of `size`, for
+    /// [`Renderer::globals_at`]: its origin.
+    pub(crate) fn prepare_alias_globals(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        (w, h): (u32, u32),
+        aliases: &[Alias<'_>],
+    ) {
+        for a in aliases {
+            let key = ((a.rect[0], a.rect[1]), (w, h));
+            if let Some(g) = self.alias_globals.get_mut(&key) {
+                g.2 = true;
+                continue;
+            }
+            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("alias globals"),
+                size: std::mem::size_of::<Globals>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("alias globals"),
+                layout: &self.globals_layout,
+                entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
+            });
+            let origin = [a.rect[0] as f32, a.rect[1] as f32];
+            queue.write_buffer(
+                &buffer,
+                0,
+                bytemuck::bytes_of(&Globals { viewport: [w as f32, h as f32], origin }),
+            );
+            self.alias_globals.insert(key, (buffer, bind_group, true));
+        }
+    }
+
+    /// The globals bind group for a pass on a target of `size`, or on an alias of it
+    /// at `origin` ([`Renderer::prepare_alias_globals`] made it ready).
+    pub(crate) fn globals_at(&self, origin: Option<(u32, u32)>, size: (u32, u32)) -> &wgpu::BindGroup {
+        match origin {
+            Some(o) => &self.alias_globals[&(o, size)].1,
+            None => &self.bind_group,
+        }
+    }
+
+    /// [`Renderer::draw_backdrop_with`] in a pass on an alias at `origin`, or the frame.
+    pub(crate) fn draw_backdrop_at(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        count: u32,
+        origin: Option<(u32, u32)>,
+        size: (u32, u32),
+    ) {
+        self.draw_backdrop_with(pass, count, self.globals_at(origin, size));
+    }
+
     /// The globals for a target of `size`, physical pixels.
     fn set_globals(&self, queue: &wgpu::Queue, (w, h): (u32, u32)) {
         queue.write_buffer(
             &self.globals,
             0,
-            bytemuck::bytes_of(&Globals { viewport: [w as f32, h as f32], _pad: [0.0; 2] }),
+            bytemuck::bytes_of(&Globals { viewport: [w as f32, h as f32], origin: [0.0; 2] }),
         );
     }
 
-    /// Draw the backdrop [`Renderer::prepare_backdrop`] filled, `count` vertices.
-    pub(crate) fn draw_backdrop(&self, pass: &mut wgpu::RenderPass<'_>, count: u32) {
+    /// Draw the backdrop [`Renderer::prepare_backdrop`] filled, `count` vertices,
+    /// with the globals in `globals`.
+    fn draw_backdrop_with(&self, pass: &mut wgpu::RenderPass<'_>, count: u32, globals: &wgpu::BindGroup) {
         if count > 0 {
             pass.set_pipeline(&self.backdrop_pipeline);
-            pass.set_bind_group(0, &self.bind_group, &[]);
+            pass.set_bind_group(0, globals, &[]);
             pass.set_vertex_buffer(0, self.backdrop_vertices.slice(..));
             pass.draw(0..count, 0..1);
         }
-    }
-
-    /// The bind group of the globals [`Renderer::prepare_backdrop`] last set.
-    pub(crate) fn globals_bind_group(&self) -> &wgpu::BindGroup {
-        &self.bind_group
     }
 
     /// Draw `list` onto `target`, every layer in turn: [`Renderer::render`] when not
@@ -772,16 +882,46 @@ impl Renderer {
         damage: Option<&[Rect]>,
         over: bool,
     ) -> FrameStats {
+        self.draw_to(device, queue, encoder, Target::Whole(target), size, scale, list, clear, damage, over)
+    }
+
+    /// [`Renderer::draw`] onto the whole target, or through aliases of parts of it.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn draw_to(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        target: Target<'_>,
+        size: (u32, u32),
+        scale: f32,
+        list: &DrawList,
+        clear: Rgba,
+        damage: Option<&[Rect]>,
+        over: bool,
+    ) -> FrameStats {
         let (w, h) = size;
+        // Through aliases, each is the damage, drawn whole.
+        let alias_damage: Option<Vec<Rect>> = match target {
+            Target::Aliases(a) => Some(a.iter().map(|x| alias::logical(x.rect, scale)).collect()),
+            Target::Whole(_) => None,
+        };
+        let damage = alias_damage.as_deref().or(damage);
         // Scissor rectangles (physical pixels) for a partial frame.
-        let scissors: Option<Vec<[u32; 4]>> = damage
-            .filter(|_| !list.layers.is_empty())
-            .map(|rects| rects.iter().filter_map(|r| scissor(*r, scale, size)).collect());
+        let scissors: Option<Vec<[u32; 4]>> = match target {
+            Target::Aliases(a) => Some(a.iter().map(|x| x.rect).collect()),
+            Target::Whole(_) => damage
+                .filter(|_| !list.layers.is_empty())
+                .map(|rects| rects.iter().filter_map(|r| scissor(*r, scale, size)).collect()),
+        };
+        let aliased = matches!(target, Target::Aliases(_));
         let (clear, backdrop_count, background) = if over {
             self.set_globals(queue, size);
             (clear, 0, false)
         } else {
-            self.prepare_backdrop(device, queue, list, size, scale, clear, scissors.is_some())
+            // An alias is cleared, as a whole frame is, so needs no backdrop for a flat
+            // background.
+            self.prepare_backdrop(device, queue, list, size, scale, clear, scissors.is_some() && !aliased)
         };
         // In a partial frame, a layer nowhere near the damage is neither prepared nor
         // drawn: each draw call costs, even where the scissor discards every pixel.
@@ -806,20 +946,48 @@ impl Renderer {
         // What each quad shows of itself: walking from the frontmost quad back, the
         // pieces of it that no opaque quad drawn after it covers (see
         // crate::occlusion). Layers left undrawn have none.
+        //
+        // In a partial frame only the damage is drawn, so each piece is cut to it,
+        // and a quad wholly outside it is neither drawn nor an occluder: what it
+        // would hide is outside the damage too.
         let screen = Px { l: 0.0, t: 0.0, r: w as f32, b: h as f32 };
+        let areas: Vec<Px> = match &scissors {
+            Some(s) => {
+                s.iter().map(|&[x, y, sw, sh]| Px::xywh([x as f32, y as f32, sw as f32, sh as f32])).collect()
+            }
+            None => vec![screen],
+        };
+        let hull = hull(&areas);
         let mut cover = Cover::default();
         let mut shown: Vec<Vec<Vec<Px>>> = vec![Vec::new(); list.layers.len()];
+        // Likewise whether each text and image shows: a layer's are drawn over its
+        // quads, so only the layers in front can hide them.
+        let mut texts_shown: Vec<Vec<bool>> = vec![Vec::new(); list.layers.len()];
+        let mut images_shown: Vec<Vec<bool>> = vec![Vec::new(); list.layers.len()];
         for (i, layer) in list.layers.iter().enumerate().rev() {
             if !used[i] {
                 continue;
             }
+            let shows =
+                |r: Px| overlaps(&r, &areas) && !cut(cover.visible(r.intersect(&hull)), &areas).is_empty();
+            texts_shown[i] =
+                layer.texts.iter().map(|t| shows(Px::xywh(phys(text_bounds(t), scale)))).collect();
+            images_shown[i] = layer
+                .images
+                .iter()
+                .map(|m| shows(Px::xywh(phys(m.rect, scale)).intersect(&Px::xywh(phys(m.clip, scale)))))
+                .collect();
             let skip = usize::from(i == 0 && background);
             let quads = &layer.quads[skip..];
             let mut pieces = vec![Vec::new(); quads.len()];
             for (k, q) in quads.iter().enumerate().rev() {
-                pieces[k] = cover.visible(occlusion::extent(q, scale, &screen));
+                let extent = occlusion::extent(q, scale, &hull);
+                if !overlaps(&extent, &areas) {
+                    continue;
+                }
+                pieces[k] = cut(cover.visible(extent), &areas);
                 if self.occlude {
-                    cover.add(q, scale, &screen);
+                    cover.add(q, scale, &hull);
                 }
             }
             shown[i] = pieces;
@@ -858,9 +1026,16 @@ impl Renderer {
         // Images likewise: one instance each, drawn after each layer's quads.
         let mut image_instances = Vec::new();
         let mut image_ranges: Vec<Vec<(u32, String)>> = Vec::with_capacity(list.layers.len());
-        for layer in &list.layers {
+        for (i, layer) in list.layers.iter().enumerate() {
             let mut drawn = Vec::new();
-            for item in &layer.images {
+            for (j, item) in layer.images.iter().enumerate() {
+                // Hidden, or outside the damage: kept for the next frame that draws it.
+                if !images_shown[i].get(j).copied().unwrap_or(false) {
+                    if let Some(gpu) = self.images.get_mut(&item.blob) {
+                        gpu.used = true;
+                    }
+                    continue;
+                }
                 if self.upload(device, queue, item) {
                     let flip = if self.images[&item.blob].flip { 1.0 } else { 0.0 };
                     drawn.push((image_instances.len() as u32, item.blob.clone()));
@@ -903,18 +1078,28 @@ impl Renderer {
                 }
                 continue;
             }
-            for t in &layer.texts {
-                self.shape(t);
+            // Only text that shows in the damage, and isn't hidden, is shaped and
+            // prepared; the rest
+            // keeps what it shaped for the next frame that draws it.
+            let mut drawn: Vec<&TextItem> = Vec::with_capacity(layer.texts.len());
+            for (j, t) in layer.texts.iter().enumerate() {
+                if texts_shown[i].get(j).copied().unwrap_or(false) {
+                    self.shape(t);
+                    drawn.push(t);
+                } else if let Some(c) = self.texts.get_mut(&(t.node, t.slot)) {
+                    c.used = true;
+                }
             }
-            text_count += layer.texts.len();
-            let areas = layer.texts.iter().flat_map(|t| {
+            text_count += drawn.len();
+            let text_areas = drawn.into_iter().flat_map(|t| {
                 let clip = phys(text_bounds(t), scale);
                 let cached = &self.texts[&(t.node, t.slot)];
+                // Cut to the damage too, so glyphon lays out only the lines in it.
                 let bounds = TextBounds {
-                    left: clip[0].floor() as i32,
-                    top: clip[1].floor() as i32,
-                    right: (clip[0] + clip[2]).ceil() as i32,
-                    bottom: (clip[1] + clip[3]).ceil() as i32,
+                    left: (clip[0].floor() as i32).max(hull.l as i32),
+                    top: (clip[1].floor() as i32).max(hull.t as i32),
+                    right: ((clip[0] + clip[2]).ceil() as i32).min(hull.r as i32),
+                    bottom: ((clip[1] + clip[3]).ceil() as i32).min(hull.b as i32),
                 };
                 let color = Color::rgba(t.color.0[0], t.color.0[1], t.color.0[2], t.color.0[3]);
                 let text = TextArea {
@@ -943,7 +1128,7 @@ impl Renderer {
                 &mut self.font_system,
                 &mut self.atlas,
                 &self.viewport,
-                areas,
+                text_areas,
                 &mut self.swash_cache,
             ) {
                 log::error!("text prepare failed: {e}");
@@ -964,17 +1149,30 @@ impl Renderer {
             })
             .collect();
         let shaded = shaded(&passes, &backdrops, &shown, &touches);
+        if let Target::Aliases(a) = target {
+            self.prepare_alias_globals(device, queue, size, a);
+        }
 
         let [r, g, b, a] = clear.to_linear();
-        {
+        // A render pass per target: the whole frame's, drawing every rectangle; or
+        // each alias's, drawing its own, at its origin on the frame.
+        type Pass<'v> = (&'v wgpu::TextureView, Option<(u32, u32)>, std::ops::Range<usize>);
+        let targets: Vec<Pass> = match target {
+            Target::Whole(view) => vec![(view, None, 0..passes.len())],
+            Target::Aliases(a) => {
+                a.iter().enumerate().map(|(n, x)| (x.view, Some((x.rect[0], x.rect[1])), n..n + 1)).collect()
+            }
+        };
+        for (view, origin, rects) in targets {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("frame"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: target,
+                    view,
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: if partial || over {
+                        // An alias is drawn whole, but over what another pass drew.
+                        load: if over || (partial && !aliased) {
                             wgpu::LoadOp::Load
                         } else {
                             wgpu::LoadOp::Clear(wgpu::Color {
@@ -992,14 +1190,23 @@ impl Renderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            for (n, [sx, sy, sw, sh]) in passes.into_iter().enumerate() {
+            // An alias sees the frame through a viewport the frame's size, moved so
+            // its origin is the alias's corner: everything drawn, text too, lands
+            // where it would on the frame. Scissors are the alias's own pixels.
+            let (ox, oy) = origin.unwrap_or((0, 0));
+            let globals = self.globals_at(origin, size);
+            if origin.is_some() {
+                pass.set_viewport(-(ox as f32), -(oy as f32), w as f32, h as f32, 0.0, 1.0);
+            }
+            for n in rects {
+                let [sx, sy, sw, sh] = passes[n];
                 for p in &backdrops[n] {
-                    // Pieces are in whole pixels, within the target.
+                    // Pieces are in whole pixels, within the target and the rectangle.
                     let (l, t) = (p.l.max(0.0) as u32, p.t.max(0.0) as u32);
-                    pass.set_scissor_rect(l, t, p.r as u32 - l, p.b as u32 - t);
-                    self.draw_backdrop(&mut pass, backdrop_count);
+                    pass.set_scissor_rect(l - ox, t - oy, p.r as u32 - l, p.b as u32 - t);
+                    self.draw_backdrop_with(&mut pass, backdrop_count, globals);
                 }
-                pass.set_scissor_rect(sx, sy, sw, sh);
+                pass.set_scissor_rect(sx - ox, sy - oy, sw, sh);
                 for (i, runs) in ranges.iter().enumerate() {
                     if !touches[i].get(n).copied().unwrap_or(true) {
                         continue;
@@ -1008,13 +1215,13 @@ impl Renderer {
                         // glyphon binds its own pipeline, bind group and vertex buffer
                         // when it draws a layer's text, so rebind ours for every layer.
                         pass.set_pipeline(if *gradient { &self.pipeline } else { &self.plain_pipeline });
-                        pass.set_bind_group(0, &self.bind_group, &[]);
+                        pass.set_bind_group(0, globals, &[]);
                         pass.set_vertex_buffer(0, self.instances.slice(..));
                         pass.draw(0..4, run.clone());
                     }
                     if !image_ranges[i].is_empty() {
                         pass.set_pipeline(&self.image_pipeline);
-                        pass.set_bind_group(0, &self.bind_group, &[]);
+                        pass.set_bind_group(0, globals, &[]);
                         pass.set_vertex_buffer(0, self.image_instances.slice(..));
                         for (at, blob) in &image_ranges[i] {
                             pass.set_bind_group(1, &self.images[blob].bind_group, &[]);
@@ -1195,6 +1402,45 @@ pub(crate) fn layer_bounds(l: &crate::scene::Layer) -> Option<Rect> {
     l.texts.iter().for_each(|t| add(text_bounds(t).expand(2.0)));
     l.images.iter().for_each(|i| add(i.rect.expand(2.0).intersect(&i.clip)));
     acc
+}
+
+/// A rectangle of the frame (physical pixels) and a render target holding just it:
+/// an alias of the scanout buffer, see [`crate::alias`].
+pub struct Alias<'a> {
+    pub rect: PxRect,
+    pub view: &'a wgpu::TextureView,
+}
+
+/// Whether `r` overlaps any of `areas`.
+fn overlaps(r: &Px, areas: &[Px]) -> bool {
+    !r.is_empty() && areas.iter().any(|a| !r.intersect(a).is_empty())
+}
+
+/// `pieces` cut to `areas`: each piece's part in each area it overlaps.
+fn cut(pieces: Vec<Px>, areas: &[Px]) -> Vec<Px> {
+    if let [one] = areas {
+        return pieces.iter().map(|p| p.intersect(one)).filter(|p| !p.is_empty()).collect();
+    }
+    pieces.iter().flat_map(|p| areas.iter().map(|a| p.intersect(a))).filter(|p| !p.is_empty()).collect()
+}
+
+/// The smallest rectangle holding all of `areas` (empty for none).
+fn hull(areas: &[Px]) -> Px {
+    areas
+        .iter()
+        .copied()
+        .reduce(|a, b| Px { l: a.l.min(b.l), t: a.t.min(b.t), r: a.r.max(b.r), b: a.b.max(b.b) })
+        .unwrap_or(Px { l: 0.0, t: 0.0, r: 0.0, b: 0.0 })
+}
+
+/// An alias's origin on the frame and the frame's size, physical pixels.
+type AliasKey = ((u32, u32), (u32, u32));
+
+/// Where [`Renderer::draw`] draws.
+#[derive(Clone, Copy)]
+pub(crate) enum Target<'a> {
+    Whole(&'a wgpu::TextureView),
+    Aliases(&'a [Alias<'a>]),
 }
 
 /// A damage rectangle (logical) as a scissor in whole physical pixels, rounded
@@ -1489,6 +1735,137 @@ mod background_tests {
         }
     }
 
+    /// A texture's pixels, rows packed tight.
+    fn read_texture(t: &Offscreen, texture: &wgpu::Texture) -> Vec<u8> {
+        let (w, h) = (texture.width(), texture.height());
+        let padded =
+            (w * 4).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let buffer = t.device().create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: u64::from(padded * h),
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut enc = t.device().create_command_encoder(&Default::default());
+        enc.copy_texture_to_buffer(
+            texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded),
+                    rows_per_image: Some(h),
+                },
+            },
+            texture.size(),
+        );
+        t.queue().submit(Some(enc.finish()));
+        buffer.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
+        t.device().poll(wgpu::PollType::Wait { submission_index: None, timeout: None }).unwrap();
+        let data = buffer.slice(..).get_mapped_range().unwrap();
+        data.chunks(padded as usize).flat_map(|r| r[..(w * 4) as usize].to_vec()).collect()
+    }
+
+    /// Drawing a partial frame through aliases, each a render target holding one
+    /// rectangle of the frame, puts in each what a whole frame has there: quads,
+    /// gradients, text and the background, flat (a clear) or a gradient (the
+    /// backdrop), at a fractional scale; unbuffered, buffered, and buffered with a
+    /// layer drawn straight on. Plain textures stand in for the scanout buffer's
+    /// aliases, which only a dma-buf can make.
+    #[test]
+    fn drawing_through_aliases_draws_what_a_whole_frame_has_there() {
+        let (lw, lh, scale) = (200.0, 150.0, 1.5);
+        let (w, h) = (300, 225);
+        // Three layers: the background and a window, a window with text, and a
+        // small panel (the one drawn straight on, buffered).
+        let scene = |x: f32, flat: bool| {
+            let mut quads = windows(x).layers.remove(0).quads;
+            if flat {
+                quads[0] = quad(Rect { x: 0.0, y: 0.0, w: lw, h: lh }, GREY);
+            }
+            let front = quads.split_off(7);
+            let r = Rect { x: x + 6.0, y: 74.0, w: 80.0, h: 20.0 };
+            let text = TextItem {
+                node: 2,
+                slot: 0,
+                text: "Alias text".into(),
+                font: crate::style::Font::default(),
+                color: Rgba([10, 10, 10, 255]),
+                align: crate::scene::Align::Left,
+                icon: None,
+                truncate: false,
+                highlight: None,
+                rect: r,
+                clip: r,
+            };
+            let panel = QuadItem { radius: 4.0, ..quad(Rect { x: 150.3, y: 120.6, w: 45.0, h: 25.0 }, RED) };
+            DrawList {
+                layers: vec![
+                    Layer { key: (1, 0), quads, ..Layer::default() },
+                    Layer { key: (2, 0), quads: front, texts: vec![text], ..Layer::default() },
+                    Layer { key: (3, 0), quads: vec![panel], ..Layer::default() },
+                ],
+            }
+        };
+        let target = |buffered: bool, direct: bool| {
+            let mut t = Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb).ok()?;
+            t.set_buffered(buffered);
+            t.set_buffering(Buffering { opaque: false, direct: if direct { vec![3] } else { vec![] } });
+            Some(t)
+        };
+        if target(false, false).is_none() {
+            return eprintln!("no GPU adapter: skipped");
+        }
+        // Unaligned on purpose: plan() rounds them as the KMS backend does. One
+        // holds part of the panel.
+        let damage = [[97, 70, 120, 90], [5, 3, 30, 20], [230, 175, 50, 25], [290, 0, 10, 10]];
+        let rects = crate::alias::plan(&damage, (w, h)).expect("small");
+        assert!(rects.iter().any(|r| r[0] != 0 && r[0] % 16 == 0), "{rects:?}");
+        for (buffered, direct) in [(false, false), (true, false), (true, true)] {
+            for flat in [false, true] {
+                let name = format!("buffered {buffered}, direct {direct}, flat {flat}");
+                let list = scene(85.1, flat);
+                let mut whole = target(buffered, direct).unwrap();
+                let mut pixels = Vec::new();
+                whole.render(&list, scale, Rgba::BLACK, None, |row| pixels.extend_from_slice(row)).unwrap();
+                let want = Image { width: w, height: h, pixels };
+                let mut t = target(buffered, direct).unwrap();
+                let textures: Vec<wgpu::Texture> = rects
+                    .iter()
+                    .map(|r| {
+                        t.device().create_texture(&wgpu::TextureDescriptor {
+                            label: None,
+                            size: wgpu::Extent3d { width: r[2], height: r[3], depth_or_array_layers: 1 },
+                            mip_level_count: 1,
+                            sample_count: 1,
+                            dimension: wgpu::TextureDimension::D2,
+                            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                            view_formats: &[],
+                        })
+                    })
+                    .collect();
+                let views: Vec<wgpu::TextureView> =
+                    textures.iter().map(|x| x.create_view(&Default::default())).collect();
+                let aliases: Vec<Alias> =
+                    rects.iter().zip(&views).map(|(&rect, view)| Alias { rect, view }).collect();
+                t.render_aliased(&aliases, (w, h), &list, scale, Rgba::BLACK).unwrap();
+                let mut colours = std::collections::HashSet::new();
+                for (r, texture) in rects.iter().zip(&textures) {
+                    let got = read_texture(&t, texture);
+                    let crop =
+                        want.crop(Rect { x: r[0] as f32, y: r[1] as f32, w: r[2] as f32, h: r[3] as f32 });
+                    let differ = got.chunks(4).zip(crop.pixels.chunks(4)).filter(|(a, b)| a != b).count();
+                    assert_eq!(differ, 0, "{name}: {differ} pixels differ in {r:?}");
+                    colours.extend(got.chunks(4).map(|p| [p[0], p[1], p[2], p[3]]));
+                }
+                // Windows, their edges, the panel and the text, not just the background.
+                assert!(colours.len() > 50, "{name}: {} colours", colours.len());
+                assert!(colours.contains(&[RED.0[0], RED.0[1], RED.0[2], 255]), "{name}: the panel shows");
+            }
+        }
+    }
+
     #[test]
     fn hidden_quads_and_backdrop_are_not_shaded() {
         let (w, h) = (200, 150);
@@ -1572,6 +1949,157 @@ mod text_tests {
         assert!(inked > 1000, "text is drawn: {inked} pixels");
         let differ =
             scrolled.pixels.chunks(4).zip(from_there.pixels.chunks(4)).filter(|(a, b)| a != b).count();
+        assert_eq!(differ, 0, "{differ} pixels differ");
+    }
+}
+
+#[cfg(test)]
+mod culling_tests {
+    use super::*;
+    use crate::headless::Offscreen;
+    use crate::scene::Layer;
+
+    fn quad(rect: Rect, color: Rgba) -> QuadItem {
+        QuadItem {
+            rect,
+            color,
+            border_color: color,
+            border_width: 0.0,
+            radius: 0.0,
+            clip: Rect::INFINITE,
+            gradient: None,
+        }
+    }
+
+    fn text(node: NodeId, rect: Rect, s: String) -> TextItem {
+        TextItem {
+            node,
+            slot: 0,
+            text: s,
+            font: crate::style::Font::default(),
+            color: Rgba([20, 20, 20, 255]),
+            align: crate::scene::Align::Left,
+            icon: None,
+            truncate: false,
+            highlight: None,
+            rect,
+            clip: rect,
+        }
+    }
+
+    /// A grid of `n` small cards on one layer, each a quad with a label: a busy
+    /// window, as damage culling sees it.
+    fn cards(n: usize) -> DrawList {
+        let mut quads = vec![quad(Rect { x: 0.0, y: 0.0, w: 400.0, h: 300.0 }, Rgba([230, 235, 240, 255]))];
+        let mut texts = Vec::new();
+        for i in 0..n {
+            let r =
+                Rect { x: 10.0 + (i % 8) as f32 * 48.0, y: 10.0 + (i / 8) as f32 * 36.0, w: 44.0, h: 32.0 };
+            quads.push(QuadItem { radius: 4.0, ..quad(r, Rgba([255, 255, 255, 255])) });
+            texts.push(text(
+                i as NodeId + 10,
+                Rect { x: r.x + 4.0, y: r.y + 8.0, w: 36.0, h: 16.0 },
+                format!("C{i}"),
+            ));
+        }
+        DrawList { layers: vec![Layer { key: (1, 0), quads, texts, ..Layer::default() }] }
+    }
+
+    fn frame(t: &mut Offscreen, list: &DrawList, damage: Option<&[Rect]>) -> (Vec<u8>, FrameStats) {
+        let mut pixels = Vec::new();
+        let stats = t.render(list, 1.0, Rgba::BLACK, damage, |row| pixels.extend_from_slice(row)).unwrap();
+        (pixels, stats)
+    }
+
+    /// A small damage over a busy layer draws only what overlaps it, and the
+    /// same pixels as a whole frame.
+    #[test]
+    fn a_small_damage_draws_only_what_it_overlaps() {
+        let Ok(mut t) = Offscreen::new(400, 300, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let list = cards(64);
+        let (_, whole) = frame(&mut t, &list, None);
+        assert_eq!((whole.quads, whole.texts), (64, 64));
+        // Over one card, partly over its neighbour to the right.
+        let damage = [Rect { x: 60.0, y: 50.0, w: 20.0, h: 10.0 }];
+        let (got, stats) = frame(&mut t, &list, Some(&damage));
+        assert!(stats.quads <= 3 && stats.texts <= 2, "{stats:?}");
+        let mut fresh = Offscreen::new(400, 300, wgpu::TextureFormat::Rgba8UnormSrgb).unwrap();
+        let (want, _) = frame(&mut fresh, &list, None);
+        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
+        assert_eq!(differ, 0, "{differ} pixels differ");
+    }
+
+    /// Text under an opaque window in front isn't prepared; text only partly under
+    /// it is, and the frame is the same either way.
+    #[test]
+    fn text_hidden_by_a_window_in_front_is_not_drawn() {
+        let Ok(mut t) = Offscreen::new(300, 200, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let back = |node: NodeId, x: f32| text(node, Rect { x, y: 50.0, w: 80.0, h: 20.0 }, "Behind".into());
+        let list = DrawList {
+            layers: vec![
+                Layer {
+                    key: (1, 0),
+                    quads: vec![quad(
+                        Rect { x: 0.0, y: 0.0, w: 300.0, h: 200.0 },
+                        Rgba([240, 240, 240, 255]),
+                    )],
+                    // Wholly under the window in front, and half out from under it.
+                    texts: vec![back(1, 40.0), back(2, 170.0)],
+                    ..Layer::default()
+                },
+                Layer {
+                    key: (2, 0),
+                    quads: vec![quad(
+                        Rect { x: 20.0, y: 30.0, w: 170.0, h: 100.0 },
+                        Rgba([200, 210, 230, 255]),
+                    )],
+                    ..Layer::default()
+                },
+            ],
+        };
+        let (want, whole) = frame(&mut t, &list, None);
+        assert_eq!(whole.texts, 1, "only the text half out from under the window");
+        let damage = [Rect { x: 30.0, y: 40.0, w: 200.0, h: 40.0 }];
+        let (got, partial) = frame(&mut t, &list, Some(&damage));
+        assert_eq!(partial.texts, 1);
+        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
+        assert_eq!(differ, 0, "{differ} pixels differ");
+        let inked = want.chunks(4).filter(|p| p[0] < 128).count();
+        assert!(inked > 20, "the uncovered text shows: {inked}");
+    }
+
+    /// A long wrapped text, part of it damaged: the damage, laid out on its own,
+    /// draws what the whole frame has there.
+    #[test]
+    fn damage_across_a_long_text_draws_what_a_whole_frame_has() {
+        let Ok(mut t) = Offscreen::new(320, 240, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let words: Vec<String> = (0..300).map(|i| format!("word{i}")).collect();
+        let body = Rect { x: 8.0, y: 8.0, w: 300.0, h: 224.0 };
+        let list = |s: &str| DrawList {
+            layers: vec![Layer {
+                key: (1, 0),
+                quads: vec![quad(Rect { x: 0.0, y: 0.0, w: 320.0, h: 240.0 }, Rgba([250, 250, 250, 255]))],
+                texts: vec![text(1, body, s.into())],
+                ..Layer::default()
+            }],
+        };
+        let all = words.join(" ");
+        frame(&mut t, &list(&all), None);
+        // Two bands through the middle of the paragraph, one cutting lines in half.
+        let damage =
+            [Rect { x: 40.0, y: 70.0, w: 200.0, h: 25.0 }, Rect { x: 0.0, y: 151.5, w: 320.0, h: 9.0 }];
+        let (got, _) = frame(&mut t, &list(&all), Some(&damage));
+        let mut fresh = Offscreen::new(320, 240, wgpu::TextureFormat::Rgba8UnormSrgb).unwrap();
+        let (want, _) = frame(&mut fresh, &list(&all), None);
+        let inked = want.chunks(4).filter(|p| p[0] < 128).count();
+        assert!(inked > 1000, "the text is drawn: {inked}");
+        let differ = got.chunks(4).zip(want.chunks(4)).filter(|(a, b)| a != b).count();
         assert_eq!(differ, 0, "{differ} pixels differ");
     }
 }

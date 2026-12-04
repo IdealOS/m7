@@ -28,14 +28,15 @@
 //!
 //! Each frame redraws only what changed ([`crate::damage`]). Direct scanout cycles
 //! through several buffers, so the tracker keeps a short history and each buffer gets
-//! the damage of every frame since it was last drawn into.
+//! the damage of every frame since it was last drawn into. With direct scanout, a
+//! partial frame is drawn through aliases of the back buffer, one per damaged
+//! rectangle ([`crate::alias`], [`aliases`]): a pass on the whole buffer would load and
+//! store every tile, ~12 ms at 3440x1440 on the Pi 4 however small the damage, where
+//! an alias's pass touches only its own (~0.5 ms for 64x64). Where an alias can't be
+//! imported, partial frames are drawn with scissors on the whole buffer instead.
 //!
 //! Still to come (milestone M1):
 //!
-//! - **The fixed cost of a partial frame:** keeping the old pixels makes a tiled GPU
-//!   load and store every tile, about 13 ms at 3440x1440 on the Pi 4, however small the
-//!   damage. wgpu can't limit a render pass to the damage; drawing the damage into a
-//!   small texture and copying it into the scanout buffer would avoid it.
 //! - **Fences instead of waiting:** a direct frame blocks until the GPU finishes before
 //!   the flip; a fence the display waits on would let the next frame start sooner.
 //!
@@ -45,6 +46,8 @@
 //! [`display`] is shared with `spikes/kms-probe`, which measures the same path, and
 //! [`share`] with `spikes/share-probe`.
 
+#[cfg(target_os = "linux")]
+mod aliases;
 #[cfg(target_os = "linux")]
 mod console;
 #[cfg(target_os = "linux")]

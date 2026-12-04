@@ -20,12 +20,14 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
+use super::aliases::Aliases;
 use super::console::{self, Console};
 use super::display::{Display, RENDER_FORMAT};
 use super::input::Devices;
 use super::share::Share;
 use super::share::sink::SinkEvent;
 use super::signals::Signals;
+use crate::alias::{self, PxRect};
 use crate::backend::{Options, Scanout, ShareOptions};
 use crate::bus;
 use crate::damage::DamageTracker;
@@ -33,12 +35,16 @@ use crate::desktop::Desktop;
 use crate::follow::CursorFollow;
 use crate::headless::Offscreen;
 use crate::input::{Effect, Seat};
-use crate::scene::{Rgba, Scene};
+use crate::render::{Alias, FrameStats, scissor};
+use crate::scene::{DrawList, Rect, Rgba, Scene};
 use crate::stats::{DragStats, FrameTimer};
 use crate::{cursor, demo};
 
 /// Scanout buffers. Three let a frame render while the previous flip is pending.
 const BUFFERS: usize = 3;
+
+/// How often, at most, to log how aliases were imported and reused.
+const ALIAS_REPORT: Duration = Duration::from_secs(30);
 
 /// Start or stop sharing to match what the user wants, tell the desktop of viewers
 /// connecting (it asks the user) and leaving, and carry out the user's answers.
@@ -100,23 +106,40 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // dma-bufs, with no readback or copy. Not for a CPU renderer, whose frames are in
     // ordinary memory anyway, and only where the driver can import the buffers.
     let mut scanout = None;
+    // Partial frames through aliases of the scanout buffers (see crate::alias).
+    let mut aliases: Option<Aliases> = None;
     if opts.scanout == Scanout::Direct || (opts.scanout == Scanout::Auto && !cpu) {
         let imported = display.export_buffers().and_then(|bufs| {
             bufs.into_iter()
-                .map(|(fd, pitch)| target.import_dmabuf(fd, w, h, pitch))
-                .collect::<Result<Vec<_>, _>>()
+                .map(|(fd, pitch)| {
+                    let kept = fd.try_clone().map_err(|e| format!("dup scanout dma-buf: {e}"))?;
+                    Ok((target.import_dmabuf(fd, w, h, pitch)?, kept, pitch))
+                })
+                .collect::<Result<Vec<_>, String>>()
         });
         match imported {
-            Ok(views) => {
+            Ok(buffers) => {
                 // The offscreen texture and readback buffer go unused.
                 target.resize(1, 1);
+                let pitch = buffers.first().map_or(0, |b| b.2);
+                let (views, fds): (Vec<_>, Vec<_>) = buffers.into_iter().map(|(v, fd, _)| (v, fd)).unzip();
+                if opts.damage_alias {
+                    match Aliases::new(fds, pitch) {
+                        Ok(a) => aliases = Some(a),
+                        Err(e) => log::info!("kms: {e}; partial frames drawn with scissors"),
+                    }
+                }
                 scanout = Some(views);
             }
             Err(e) if opts.scanout == Scanout::Direct => return Err(format!("direct scanout: {e}").into()),
             Err(e) => log::warn!("kms: direct scanout unavailable ({e}); copying frames instead"),
         }
     }
-    let path = if scanout.is_some() { "direct" } else { "copy" };
+    let path = match (&scanout, &aliases) {
+        (Some(_), Some(_)) => "direct (partial frames through aliases)",
+        (Some(_), None) => "direct",
+        (None, _) => "copy",
+    };
     // tools/smoke-checks.ts reads the frame size from "at WxH @".
     let scaled = if (w, h) == mode { String::new() } else { format!(", scaled up to {}x{}", mode.0, mode.1) };
     log::info!(
@@ -201,6 +224,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut input_at = Instant::now();
     let mut seen_vblank = display.last_vblank();
     let mut drag: Option<DragStats> = None;
+    let mut next_alias_report = Instant::now() + ALIAS_REPORT;
 
     loop {
         // Refresh the frame-time readout once a second; while nothing else changes
@@ -214,6 +238,12 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             crate::stats::log_phases(&timer, opts.continuous);
             desktop.scene.apply(demo::hud(&summary));
             timer.reset_window();
+            if now >= next_alias_report
+                && let Some(line) = aliases.as_mut().and_then(Aliases::report)
+            {
+                log::info!("kms: {line}");
+                next_alias_report = now + ALIAS_REPORT;
+            }
             next_hud = now + Duration::from_secs(1);
         }
 
@@ -259,7 +289,16 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 }
                 let stats = if let Some(views) = &scanout {
                     // Three buffers: the back one is never on screen or pending.
-                    target.render_to(&views[buffer], (w, h), &list, 1.0, background, region)?
+                    draw_direct(
+                        &mut target,
+                        &views[buffer],
+                        &mut aliases,
+                        buffer,
+                        (w, h),
+                        &list,
+                        background,
+                        region,
+                    )?
                 } else {
                     rows.clear();
                     let stats =
@@ -401,6 +440,44 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     b.send(desktop.call(call));
                 }
             }
+        }
+    }
+}
+
+/// Draw `list` into scanout buffer `buffer` (`view`), within `region` (`None` for a
+/// whole frame). A partial frame goes through `aliases` of the buffer, if on, each
+/// damaged rectangle rounded out to one that can be imported; if that leaves most of
+/// the screen, it's a whole frame, which clears where a partial frame would load.
+/// If an alias can't be imported, aliases go off (said once) and partial frames are
+/// drawn with scissors on the whole buffer.
+#[allow(clippy::too_many_arguments)]
+fn draw_direct(
+    target: &mut Offscreen,
+    view: &wgpu::TextureView,
+    aliases: &mut Option<Aliases>,
+    buffer: usize,
+    size: (u32, u32),
+    list: &DrawList,
+    background: Rgba,
+    region: Option<&[Rect]>,
+) -> Result<FrameStats, String> {
+    let (Some(rects), Some(a)) = (region, aliases.as_mut()) else {
+        return target.render_to(view, size, list, 1.0, background, region);
+    };
+    let scissors: Vec<PxRect> = rects.iter().filter_map(|r| scissor(*r, 1.0, size)).collect();
+    let Some(rects) = alias::plan(&scissors, size) else {
+        return target.render_to(view, size, list, 1.0, background, None);
+    };
+    match a.views(target, buffer, &rects) {
+        Ok(views) => {
+            let through: Vec<Alias> =
+                rects.iter().zip(&views).map(|(&rect, view)| Alias { rect, view }).collect();
+            target.render_aliased(&through, size, list, 1.0, background)
+        }
+        Err(e) => {
+            log::warn!("kms: {e}; partial frames drawn with scissors from now on");
+            *aliases = None;
+            target.render_to(view, size, list, 1.0, background, region)
         }
     }
 }

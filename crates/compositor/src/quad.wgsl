@@ -17,10 +17,16 @@
 
 struct Globals {
     viewport: vec2<f32>, // physical pixels
-    _pad: vec2<f32>,
+    origin: vec2<f32>, // the target's corner on the frame: non-zero for an alias
 };
 
 @group(0) @binding(0) var<uniform> globals: Globals;
+
+// A fragment's position on the frame, physical pixels: its position in the render
+// target, which an alias of part of the frame starts at `globals.origin`.
+fn frame_pos(pos: vec4<f32>) -> vec2<f32> {
+    return pos.xy + globals.origin;
+}
 
 struct Instance {
     @location(0) rect: vec4<f32>,         // x, y, w, h (physical px)
@@ -98,7 +104,7 @@ fn vs_plain(@builtin(vertex_index) vi: u32, inst: Instance) -> PlainOut {
 
 @fragment
 fn fs_plain(in: PlainOut) -> @location(0) vec4<f32> {
-    return shade(in.pos.xy - in.rect.xy, in.rect.zw, in.color, in.border_color, in.params);
+    return shade(frame_pos(in.pos) - in.rect.xy, in.rect.zw, in.color, in.border_color, in.params);
 }
 
 // --- A gradient -------------------------------------------------------------------
@@ -160,7 +166,7 @@ fn fill(in: VOut) -> vec4<f32> {
     // How far along the gradient this pixel is: 0 at its start, 1 at its end.
     var t = 0.0;
     if (in.line.z > 0.0) {
-        t = dot(in.pos.xy - in.rect.xy - in.rect.zw * 0.5, in.line.xy) / in.line.z + 0.5;
+        t = dot(frame_pos(in.pos) - in.rect.xy - in.rect.zw * 0.5, in.line.xy) / in.line.z + 0.5;
     }
     let at = in.stops;
     var c = mix(in.color, in.color1, between(t, at.x, at.y));
@@ -170,11 +176,11 @@ fn fill(in: VOut) -> vec4<f32> {
     if (n > 3.5 && t > at.z) {
         c = mix(in.color2, in.color3, between(t, at.z, at.w));
     }
-    let s = sqrt(max(c.rgb, vec3<f32>(0.0))) + vec3<f32>((noise(in.pos.xy) - 0.5) / 255.0);
+    let s = sqrt(max(c.rgb, vec3<f32>(0.0))) + vec3<f32>((noise(frame_pos(in.pos)) - 0.5) / 255.0);
     return vec4<f32>(s * s, c.a);
 }
 
 @fragment
 fn fs_main(in: VOut) -> @location(0) vec4<f32> {
-    return shade(in.pos.xy - in.rect.xy, in.rect.zw, fill(in), in.border_color, in.params.xy);
+    return shade(frame_pos(in.pos) - in.rect.xy, in.rect.zw, fill(in), in.border_color, in.params.xy);
 }
