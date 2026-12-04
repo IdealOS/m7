@@ -1,4 +1,9 @@
-//! Window manager v0: click to raise, drag by the title bar.
+//! Window manager v0: click to raise, drag by the title bar, minimize.
+//!
+//! A minimized window stays in the scene, alive, but hidden: off the screen, out
+//! of hit testing and of the focus order (both go by [`is_window`]). The window
+//! switcher still visits it ([`WindowManager::raise_next`]), and the desktop shows
+//! an entry for it in the top bar to restore it from.
 //!
 //! A window is any root child with `"window": true`. Input is handled entirely
 //! inside the compositor, with no round trip to the app that owns the window;
@@ -14,6 +19,11 @@ pub const TITLE_BAR_HEIGHT: f32 = 36.0;
 #[derive(Debug, Default)]
 pub struct WindowManager {
     drag: Option<Drag>,
+    /// Minimized windows, in the order they were minimized.
+    minimized: Vec<NodeId>,
+    /// The workspace shown (0 before the desktop says, which counts as 1): the
+    /// switcher visits only its minimized windows.
+    pub workspace: u32,
 }
 
 #[derive(Debug)]
@@ -59,15 +69,73 @@ impl WindowManager {
         self.drag.take().map(|d| d.window)
     }
 
-    /// Raise the bottom-most window, so repeating this visits every window.
-    /// Does nothing during a drag. Returns the window it raised.
+    /// Raise the bottom-most window, so repeating this visits every window,
+    /// minimized ones on this workspace too (the caller restores one it raises:
+    /// see [`WindowManager::is_minimized`]). Does nothing during a drag. Returns the
+    /// window it raised.
     pub fn raise_next(&mut self, scene: &mut Scene) -> Option<NodeId> {
         if self.drag.is_some() {
             return None;
         }
-        let bottom = scene.top_level().iter().copied().find(|&id| is_window(scene, id))?;
+        let bottom = scene
+            .top_level()
+            .iter()
+            .copied()
+            .find(|&id| is_window(scene, id) || self.restorable(scene, id))?;
         scene.raise(bottom);
         Some(bottom)
+    }
+
+    /// Whether `id` is a window minimized on the workspace shown.
+    pub fn restorable(&self, scene: &Scene, id: NodeId) -> bool {
+        self.minimized.contains(&id)
+            && scene.node(id).is_some_and(|n| {
+                n.props.get("workspace").and_then(Value::as_u64).unwrap_or(1) as u32 == self.workspace.max(1)
+            })
+    }
+
+    /// Minimize window `id`: hide it, ending any drag of it. Returns whether it was
+    /// a window shown.
+    pub fn minimize(&mut self, scene: &mut Scene, id: NodeId) -> bool {
+        if !is_window(scene, id) || self.minimized.contains(&id) {
+            return false;
+        }
+        if self.drag.as_ref().is_some_and(|d| d.window == id) {
+            self.drag = None;
+        }
+        self.minimized.push(id);
+        let props = json!({"hidden": true, "minimized": true});
+        scene.apply(SceneOp::Set { id, props: props.as_object().expect("object literal").clone() });
+        true
+    }
+
+    /// Restore minimized window `id`: shown again (if it's on the workspace shown)
+    /// and raised. Returns whether it was minimized.
+    pub fn restore(&mut self, scene: &mut Scene, id: NodeId) -> bool {
+        let Some(at) = self.minimized.iter().position(|&m| m == id) else { return false };
+        self.minimized.remove(at);
+        let ws = scene.node(id).and_then(|n| n.props.get("workspace")).and_then(Value::as_u64).unwrap_or(1);
+        let props = json!({"hidden": ws as u32 != self.workspace.max(1), "minimized": Value::Null});
+        scene.apply(SceneOp::Set { id, props: props.as_object().expect("object literal").clone() });
+        scene.raise(id);
+        true
+    }
+
+    /// Whether window `id` is minimized.
+    pub fn is_minimized(&self, id: NodeId) -> bool {
+        self.minimized.contains(&id)
+    }
+
+    /// Minimized windows, in the order they were minimized.
+    pub fn minimized(&self) -> &[NodeId] {
+        &self.minimized
+    }
+
+    /// Forget minimized windows that are gone. Returns whether any were.
+    pub fn forget_gone(&mut self, scene: &Scene) -> bool {
+        let before = self.minimized.len();
+        self.minimized.retain(|&id| scene.node(id).is_some());
+        self.minimized.len() != before
     }
 
     pub fn is_dragging(&self) -> bool {
@@ -114,6 +182,31 @@ mod tests {
         wm.pointer_up();
         let r = scene.local_rect(1).unwrap();
         assert_eq!((r.x, r.y), (20.0, 15.0));
+    }
+
+    #[test]
+    fn a_minimized_window_leaves_hit_testing_and_comes_back_raised() {
+        let mut scene = Scene::new();
+        scene.apply_all(window(1, 0.0, 0.0));
+        scene.apply_all(window(2, 300.0, 0.0));
+        let mut wm = WindowManager::default();
+        assert!(wm.minimize(&mut scene, 2));
+        assert!(!wm.minimize(&mut scene, 2), "once");
+        assert!(wm.is_minimized(2) && !is_window(&scene, 2));
+        assert_eq!(wm.window_at(&scene, 310.0, 10.0), None, "nothing to hit where it was");
+        // The switcher visits it, from the bottom of the stack up.
+        scene.raise(1);
+        assert_eq!(wm.raise_next(&mut scene), Some(2));
+        assert!(wm.restore(&mut scene, 2));
+        assert!(!wm.is_minimized(2) && is_window(&scene, 2));
+        assert_eq!(scene.top_level().last(), Some(&2), "raised");
+        assert_eq!(wm.window_at(&scene, 310.0, 10.0), Some(2));
+        // Minimized on another workspace, it's restored there, still hidden.
+        wm.minimize(&mut scene, 2);
+        wm.workspace = 2;
+        assert!(!wm.restorable(&scene, 2), "on workspace 1");
+        wm.restore(&mut scene, 2);
+        assert!(!is_window(&scene, 2));
     }
 
     #[test]

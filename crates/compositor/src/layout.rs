@@ -47,9 +47,37 @@ fn font_key(f: &Font) -> FontKey {
     (f.families.clone(), f.size.to_bits(), f.weight, f.italic)
 }
 
+/// Most text nodes whose shaping is kept; past it, it's all let go.
+const SHAPED_MAX: usize = 4096;
+/// Most sizes kept for a text node, by width limit: the latest ones.
+const SIZES_MAX: usize = 16;
+
+/// A text node's text, shaped once and kept, for measuring at whatever widths
+/// layout asks for: a new width wraps the shaped text again (cosmic-text keeps a
+/// line's shaping when only the width changes) rather than shaping it again, so
+/// resizing a window doesn't shape its labels every frame.
+struct Shaped {
+    text: String,
+    font: FontKey,
+    buffer: Buffer,
+    /// The sizes found so far for this text and font, by width limit (as
+    /// [`width_key`] has it), latest last.
+    sizes: Vec<(u32, (f32, f32))>,
+}
+
+/// Text nodes' shaped text, by node: let go as nodes go (see [`Layout::forget`]).
+type ShapedTexts = HashMap<NodeId, Shaped>;
+
+/// A width limit, for caching: its bits, or -1's for none.
+fn width_key(width: Option<f32>) -> u32 {
+    width.unwrap_or(-1.0).to_bits()
+}
+
 pub struct Layout {
     fonts: FontSystem,
     measured: Measured,
+    /// Labels' and texts' shaped text, measured at the widths layout tries.
+    shaped: ShapedTexts,
     /// Text widgets' paragraphs, for carets, selections and clicks.
     paragraphs: HashMap<NodeId, Paragraphs>,
     /// Text areas' syntaxes (`syntax`), as of the last layout pass, so their
@@ -79,6 +107,7 @@ impl Layout {
         Layout {
             fonts,
             measured: HashMap::new(),
+            shaped: HashMap::new(),
             paragraphs: HashMap::new(),
             syntaxes: HashMap::new(),
             work: crate::stats::Work::default(),
@@ -107,6 +136,9 @@ impl Layout {
         // Keep the cache from growing without bound as text changes.
         if self.measured.len() > 4096 {
             self.measured.clear();
+        }
+        if self.shaped.len() > SHAPED_MAX {
+            self.shaped.clear();
         }
         let styles = scene.style_work().time.saturating_sub(styles_before);
         self.work.add(started.elapsed().saturating_sub(styles), nodes);
@@ -244,6 +276,7 @@ impl Layout {
         let available = Size { width: AvailableSpace::MaxContent, height: AvailableSpace::MaxContent };
         let fonts = &mut self.fonts;
         let measured = &mut self.measured;
+        let shaped = &mut self.shaped;
         let result = tree.compute_layout_with_measure(top, available, |inputs, _, leaf, style| {
             let leaf = leaf.copied();
             taffy::compute_leaf_layout(
@@ -257,7 +290,7 @@ impl Layout {
                         AvailableSpace::MinContent => Some(1.0),
                         AvailableSpace::MaxContent => None,
                     });
-                    let (w, h) = measure(fonts, measured, scene, id, width);
+                    let (w, h) = measure(fonts, measured, shaped, scene, id, width);
                     Size { width: known.width.unwrap_or(w), height: known.height.unwrap_or(h) }
                 },
             )
@@ -645,11 +678,12 @@ fn padding(v: Option<&Value>) -> Option<Rect4> {
 fn measure(
     fonts: &mut FontSystem,
     cache: &mut Measured,
+    shaped: &mut ShapedTexts,
     scene: &Scene,
     id: NodeId,
     width: Option<f32>,
 ) -> (f32, f32) {
-    let (w, h) = natural(fonts, cache, scene, id, width);
+    let (w, h) = natural(fonts, cache, shaped, scene, id, width);
     let explicit = |key: &str| scene.node(id)?.props.get(key).and_then(Value::as_f64).map(|v| v as f32);
     (explicit("w").unwrap_or(w), explicit("h").unwrap_or(h))
 }
@@ -659,6 +693,7 @@ fn measure(
 fn natural(
     fonts: &mut FontSystem,
     cache: &mut Measured,
+    shaped: &mut ShapedTexts,
     scene: &Scene,
     id: NodeId,
     width: Option<f32>,
@@ -670,14 +705,15 @@ fn natural(
     let icon = crate::draw::icon_of(p);
     let mut text = |t: &str, width: Option<f32>| text_size(fonts, cache, t, &font, width);
     let explicit = |key: &str| p.get(key).and_then(Value::as_f64).map(|v| v as f32);
+    let own = p.get("text").and_then(Value::as_str).unwrap_or_default();
     match node.kind {
         NodeKind::Text | NodeKind::Label if p.get("truncate").and_then(Value::as_bool) == Some(true) => {
             // One line, as wide as its text, but willing to shrink: the rest
             // becomes "…".
-            let (w, h) = text(&s("text"), None);
+            let (w, h) = node_text_size(fonts, shaped, id, own, &font, None);
             (width.map_or(w, |limit| w.min(limit)), h)
         }
-        NodeKind::Text | NodeKind::Label => text(&s("text"), width),
+        NodeKind::Text | NodeKind::Label => node_text_size(fonts, shaped, id, own, &font, width),
         NodeKind::Button => {
             let label = s("label");
             let (tw, _) = label_size(fonts, cache, icon, &label, &font);
@@ -773,24 +809,73 @@ pub fn text_size(
     font: &Font,
     width: Option<f32>,
 ) -> (f32, f32) {
-    let key = (text.to_owned(), font_key(font), width.unwrap_or(-1.0).to_bits());
+    let key = (text.to_owned(), font_key(font), width_key(width));
     if let Some(&found) = cache.get(&key) {
         return found;
     }
-    let size = font.size;
-    let line = size * 1.3;
-    let mut buffer = Buffer::new(fonts, Metrics::new(size, line));
-    buffer.set_size(width, None);
+    let mut buffer = shaped_buffer(fonts, text, font);
+    let found = wrapped_size(fonts, &mut buffer, font, width);
+    cache.insert(key, found);
+    found
+}
+
+/// `text` in `font` in a buffer, with the renderer's metrics (line height 1.3 ×
+/// size), to be shaped when it's first laid out.
+fn shaped_buffer(fonts: &mut FontSystem, text: &str, font: &Font) -> Buffer {
+    let mut buffer = Buffer::new(fonts, Metrics::new(font.size, font.size * 1.3));
     let attrs = crate::fonts::attrs(fonts.db(), font);
     buffer.set_text(text, &attrs, Shaping::Advanced, None);
+    buffer
+}
+
+/// The size `buffer`'s text, in `font`, takes wrapped at `width` (None for no
+/// limit): shaped if it isn't yet, and laid out again if the width changed.
+fn wrapped_size(fonts: &mut FontSystem, buffer: &mut Buffer, font: &Font, width: Option<f32>) -> (f32, f32) {
+    buffer.set_size(width, None);
     buffer.shape_until_scroll(fonts, false);
     let (mut w, mut lines) = (0.0_f32, 0);
     for run in buffer.layout_runs() {
         w = w.max(run.line_w);
         lines += 1;
     }
-    let found = (w.ceil(), line.ceil() * lines.max(1) as f32);
-    cache.insert(key, found);
+    (w.ceil(), (font.size * 1.3).ceil() * lines.max(1) as f32)
+}
+
+/// [`text_size`] for text node `id`, whose text is `text`: its shaping kept
+/// between calls and passes while its text and font stay the same, so only
+/// the first width shapes it and later ones just wrap it.
+fn node_text_size(
+    fonts: &mut FontSystem,
+    shaped: &mut ShapedTexts,
+    id: NodeId,
+    text: &str,
+    font: &Font,
+    width: Option<f32>,
+) -> (f32, f32) {
+    let key = font_key(font);
+    let fresh = |fonts: &mut FontSystem| Shaped {
+        text: text.to_owned(),
+        font: key.clone(),
+        buffer: shaped_buffer(fonts, text, font),
+        sizes: Vec::new(),
+    };
+    let entry = match shaped.entry(id) {
+        Entry::Occupied(e) if e.get().text == text && e.get().font == key => e.into_mut(),
+        Entry::Occupied(mut e) => {
+            e.insert(fresh(fonts));
+            e.into_mut()
+        }
+        Entry::Vacant(e) => e.insert(fresh(fonts)),
+    };
+    let limit = width_key(width);
+    if let Some(&(_, found)) = entry.sizes.iter().find(|(w, _)| *w == limit) {
+        return found;
+    }
+    let found = wrapped_size(fonts, &mut entry.buffer, font, width);
+    if entry.sizes.len() >= SIZES_MAX {
+        entry.sizes.remove(0);
+    }
+    entry.sizes.push((limit, found));
     found
 }
 
@@ -816,10 +901,10 @@ impl Layout {
                 let font = crate::draw::text_font(&scene.style(id), &node.props);
                 // A hair over its width, so rounding doesn't wrap text that fitted.
                 let limit = (!truncates).then_some(width + 0.5);
-                Some(text_size(&mut self.fonts, &mut self.measured, text, &font, limit))
+                Some(node_text_size(&mut self.fonts, &mut self.shaped, id, text, &font, limit))
             }
             NodeKind::Button | NodeKind::Checkbox | NodeKind::Toggle | NodeKind::Select | NodeKind::Menu => {
-                Some(natural(&mut self.fonts, &mut self.measured, scene, id, None))
+                Some(natural(&mut self.fonts, &mut self.measured, &mut self.shaped, scene, id, None))
             }
             _ => None,
         }
@@ -870,9 +955,11 @@ impl Layout {
         (fonts, p)
     }
 
-    /// Forget the paragraphs of text widgets `gone` says no longer exist.
+    /// Forget the paragraphs of text widgets, and the shaped text of text nodes,
+    /// that `gone` says no longer exist.
     pub fn forget(&mut self, gone: impl Fn(NodeId) -> bool) {
         self.paragraphs.retain(|n, _| !gone(*n));
+        self.shaped.retain(|n, _| !gone(*n));
     }
 
     /// The caret for character `index` of `text` in text widget `node`: (x, y,
@@ -1258,6 +1345,95 @@ mod tests {
         ]));
         assert_eq!((rect(&s, 3).w, rect(&s, 3).h), (200.0, 32.0));
         assert_eq!(rect(&s, 4).y, 36.0);
+    }
+
+    /// The Style Editor's shape: a split whose panes hold labels that wrap, one
+    /// long and in paragraphs, one truncating, in a column `w` wide.
+    fn wrapping_labels(w: f32) -> Vec<Value> {
+        let prose = "The light over the harbour was thin and grey when she walked down to the boats. "
+            .repeat(6)
+            + "\n\nA gull cried somewhere beyond the breakwater, and nobody answered it.";
+        vec![
+            json!({"op": "create", "id": 1, "type": "vstack", "props": {"w": w, "h": 500}}),
+            json!({"op": "create", "id": 2, "type": "split", "props": {"ratio": 0.62, "grow": 1}}),
+            json!({"op": "create", "id": 3, "type": "vstack", "props": {"gap": 8, "padding": 12}}),
+            json!({"op": "create", "id": 4, "type": "label", "props": {"text": prose}}),
+            json!({"op": "create", "id": 5, "type": "label", "props": {"text": "Applied", "size": 13}}),
+            json!({"op": "create", "id": 6, "type": "scroll", "props": {"padding": 16, "gap": 12}}),
+            json!({"op": "create", "id": 7, "type": "label", "props": {"text": "Preview", "size": 16, "weight": "bold"}}),
+            json!({"op": "create", "id": 8, "type": "label", "props": {"text": "Body text, and a muted line below it."}}),
+            json!({"op": "create", "id": 9, "type": "label", "props": {"text": "A long name that truncates when it doesn't fit", "truncate": true}}),
+            json!({"op": "insert", "parent": 0, "child": 1, "index": 0}),
+            json!({"op": "insert", "parent": 1, "child": 2, "index": 0}),
+            json!({"op": "insert", "parent": 2, "child": 3, "index": 0}),
+            json!({"op": "insert", "parent": 3, "child": 4, "index": 0}),
+            json!({"op": "insert", "parent": 3, "child": 5, "index": 1}),
+            json!({"op": "insert", "parent": 2, "child": 6, "index": 1}),
+            json!({"op": "insert", "parent": 6, "child": 7, "index": 0}),
+            json!({"op": "insert", "parent": 6, "child": 8, "index": 1}),
+            json!({"op": "insert", "parent": 6, "child": 9, "index": 2}),
+        ]
+    }
+
+    #[test]
+    fn a_resize_reflows_text_as_a_fresh_layout_does() {
+        // One layout kept through a resize, its labels' shaping kept with it, puts
+        // every node where a layout starting from nothing does, at every width:
+        // narrowing, widening past where it began, and back, in fractions too.
+        let mut ops = wrapping_labels(700.0);
+        let mut scene = Scene::new();
+        for o in &ops {
+            scene.apply(op(o.clone()));
+        }
+        let mut kept = Layout::new(crate::fonts::ui_only());
+        kept.run(&mut scene);
+        let steps: Vec<Value> = [640.0, 523.5, 410.25, 300.0, 410.25, 777.75, 950.0, 700.0, 233.0]
+            .into_iter()
+            .map(|w| json!({"op": "set", "id": 1, "props": {"w": w}}))
+            .chain([
+                // New text, and a new size, are shaped afresh.
+                json!({"op": "set", "id": 8, "props": {"text": "Other text, long enough that it wraps in a narrow pane."}}),
+                json!({"op": "set", "id": 1, "props": {"w": 480.0}}),
+                json!({"op": "set", "id": 4, "props": {"size": 19}}),
+                json!({"op": "set", "id": 1, "props": {"w": 615.5}}),
+            ])
+            .collect();
+        for step in steps {
+            scene.apply(op(step.clone()));
+            kept.run(&mut scene);
+            ops.push(step.clone());
+            let fresh = laid_out(Value::Array(ops.clone()));
+            for id in 1..=9 {
+                assert_eq!(rect(&scene, id), rect(&fresh, id), "node {id} after {step}");
+            }
+        }
+        assert!(rect(&scene, 4).h > 60.0, "the long label wraps");
+    }
+
+    #[test]
+    fn shaped_text_is_kept_per_node_within_bounds_and_let_go_with_it() {
+        let mut scene = Scene::new();
+        for o in wrapping_labels(700.0) {
+            scene.apply(op(o));
+        }
+        let mut layout = Layout::new(crate::fonts::ui_only());
+        layout.run(&mut scene);
+        assert!(layout.shaped.contains_key(&4) && layout.shaped.contains_key(&9), "labels are kept shaped");
+        // Each width asked for is kept, up to a limit, so a long drag can't grow it.
+        for i in 0..(SIZES_MAX * 3) {
+            scene.apply(op(json!({"op": "set", "id": 1, "props": {"w": 300.0 + i as f32 * 7.0}})));
+            layout.run(&mut scene);
+        }
+        assert!(layout.shaped[&4].sizes.len() <= SIZES_MAX);
+        // Its text, changed, replaces what was kept.
+        scene.apply(op(json!({"op": "set", "id": 4, "props": {"text": "Short now"}})));
+        layout.run(&mut scene);
+        assert_eq!(layout.shaped[&4].text, "Short now");
+        // A node gone takes its shaping with it.
+        scene.apply(op(json!({"op": "destroy", "id": 8})));
+        layout.forget(|n| scene.node(n).is_none());
+        assert!(!layout.shaped.contains_key(&8));
+        assert!(layout.shaped.contains_key(&4));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! App windows: what `open_window` and `commit` do to the scene.
 //!
 //! Each app window gets a frame the compositor draws (background, title bar, title,
-//! close button) and a content area, the app's node 1. An app names nodes with its
+//! close, maximize and minimize buttons) and a content area, the app's node 1. An app names nodes with its
 //! own ids, per window; they're translated to scene ids here, so an app can only
 //! reach its own nodes and its content area, never another window or the desktop.
 //! A commit is checked whole before any of it is applied, and only the connection
@@ -36,6 +36,8 @@ const DEFAULT_SIZE: (u32, u32) = (360, 240);
 /// Space around and between placed windows.
 const MARGIN: f32 = 60.0;
 const GAP: f32 = 24.0;
+/// Room the title bar's buttons take from its title.
+const TITLE_ROOM: f32 = 118.0;
 
 /// Something an app asked of one of its widgets in a commit.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,8 +66,9 @@ struct Window {
     frame: NodeId,
     content: NodeId,
     /// The frame's own parts, which resizing moves: background, title bar, its
-    /// filler (square bottom corners), the line under it, title, close, maximize.
-    parts: [NodeId; 7],
+    /// filler (square bottom corners), the line under it, title, close, maximize,
+    /// minimize.
+    parts: [NodeId; 8],
     /// The content area's size.
     size: (u32, u32),
     /// Where and how big it was before it was maximized.
@@ -83,6 +86,8 @@ enum Target {
     Close(u64),
     /// A window's maximize button.
     Max(u64),
+    /// A window's minimize button.
+    Min(u64),
 }
 
 #[derive(Default)]
@@ -112,6 +117,8 @@ pub struct Apps {
     selects: HashSet<NodeId>,
     /// What apps asked of their widgets in commits, not yet done.
     asked: Vec<(NodeId, Asked)>,
+    /// A window whose minimize button was clicked, for the desktop to minimize.
+    minimize: Option<u64>,
 }
 
 /// How many unanswered reports a text widget remembers.
@@ -233,16 +240,17 @@ impl Apps {
         }
         win.size = (w, h);
         let (fw, fh) = (w as f32, h as f32 + TITLE_BAR_HEIGHT);
-        let [bg, bar, fill, line, title, close, max] = win.parts;
+        let [bg, bar, fill, line, title, close, max, min] = win.parts;
         scene.apply_all([
             set(win.frame, json!({"w": fw, "h": fh})),
             set(bg, json!({"w": fw, "h": fh})),
             set(bar, json!({"w": fw - 2.0})),
             set(fill, json!({"w": fw - 2.0})),
             set(line, json!({"w": fw - 2.0})),
-            set(title, json!({"w": (fw - 90.0).max(0.0)})),
+            set(title, json!({"w": (fw - TITLE_ROOM).max(0.0)})),
             set(close, json!({"x": fw - 34.0})),
             set(max, json!({"x": fw - 62.0})),
+            set(min, json!({"x": fw - 90.0})),
             set(win.content, json!({"w": fw, "h": h as f32})),
         ]);
         Some(Reply { request: win.request, event: WindowEvent::Resized { width: w, height: h } })
@@ -347,7 +355,8 @@ impl Apps {
         let w = params.width.unwrap_or(DEFAULT_SIZE.0).clamp(80, 4096);
         let h = params.height.unwrap_or(DEFAULT_SIZE.1).clamp(40, 4096);
         let (x, y) = self.place(w as f32, h as f32 + TITLE_BAR_HEIGHT, screen);
-        let [frame, bg, bar, fill, line, title, close, max, content] = std::array::from_fn(|_| self.alloc());
+        let [frame, bg, bar, fill, line, title, close, max, min, content] =
+            std::array::from_fn(|_| self.alloc());
         let fw = w as f32;
         let ops = [
             create(
@@ -383,7 +392,7 @@ impl Apps {
             create(
                 title,
                 NodeKind::Text,
-                json!({"x": 14, "y": 10, "w": (fw - 90.0).max(0.0), "h": 18, "text": params.title, "size": 13, "weight": "bold", "class": "window-title"}),
+                json!({"x": 14, "y": 10, "w": (fw - TITLE_ROOM).max(0.0), "h": 18, "text": params.title, "size": 13, "weight": "bold", "class": "window-title"}),
             ),
             create(
                 close,
@@ -394,6 +403,11 @@ impl Apps {
                 max,
                 NodeKind::Button,
                 json!({"x": fw - 62.0, "y": 6, "w": 24, "h": 24, "icon": "square", "size": 11}),
+            ),
+            create(
+                min,
+                NodeKind::Button,
+                json!({"x": fw - 90.0, "y": 6, "w": 24, "h": 24, "icon": "minus", "size": 13}),
             ),
             create(
                 content,
@@ -407,13 +421,15 @@ impl Apps {
             insert(frame, title),
             insert(frame, close),
             insert(frame, max),
+            insert(frame, min),
             insert(frame, content),
             insert(ROOT, frame),
         ];
         scene.apply_all(ops);
         self.targets.insert(close, Target::Close(window));
         self.targets.insert(max, Target::Max(window));
-        let parts = [bg, bar, fill, line, title, close, max];
+        self.targets.insert(min, Target::Min(window));
+        let parts = [bg, bar, fill, line, title, close, max, min];
         let win = Window {
             owner,
             request,
@@ -668,14 +684,32 @@ impl Apps {
         self.owners.get(&node).copied()
     }
 
-    /// Window `window`'s close and maximize buttons.
+    /// The window whose minimize button was just clicked, for the desktop to
+    /// minimize.
+    pub fn take_minimize(&mut self) -> Option<u64> {
+        self.minimize.take()
+    }
+
+    /// The frame of the window app request `request` opened, if it's open.
+    pub fn frame_of_request(&self, request: u64) -> Option<NodeId> {
+        self.by_request.get(&request).and_then(|w| self.windows.get(w)).map(|w| w.frame)
+    }
+
+    /// Tell window `window`'s app it's hidden (minimized) or shown again.
+    pub fn visibility(&self, window: u64, shown: bool) -> Option<Reply> {
+        let w = self.windows.get(&window)?;
+        let event = if shown { WindowEvent::Shown } else { WindowEvent::Hidden };
+        Some(Reply { request: w.request, event })
+    }
+
+    /// Window `window`'s close, maximize and minimize buttons.
     pub fn frame_buttons(&self, window: u64) -> Vec<NodeId> {
-        self.windows.get(&window).map(|w| vec![w.parts[5], w.parts[6]]).unwrap_or_default()
+        self.windows.get(&window).map(|w| vec![w.parts[5], w.parts[6], w.parts[7]]).unwrap_or_default()
     }
 
     /// Whether `node` is a window's close or maximize button.
     pub fn is_frame_button(&self, node: NodeId) -> bool {
-        matches!(self.targets.get(&node), Some(Target::Close(_) | Target::Max(_)))
+        matches!(self.targets.get(&node), Some(Target::Close(_) | Target::Max(_) | Target::Min(_)))
     }
 
     /// A click on `node` from the keyboard: the app's event if it listens for clicks.
@@ -708,7 +742,7 @@ impl Apps {
         scene.apply(SceneOp::Set { id: node, props: props(json!({"pressed": false})) });
         let target = *self.targets.get(&node)?;
         let window = match target {
-            Target::Node(w, _) | Target::Close(w) | Target::Max(w) => w,
+            Target::Node(w, _) | Target::Close(w) | Target::Max(w) | Target::Min(w) => w,
         };
         let w = self.windows.get(&window)?;
         // Dragged off before letting go: no click.
@@ -719,6 +753,10 @@ impl Apps {
             }
             Target::Close(_) => WindowEvent::Close,
             Target::Max(window) => return self.toggle_maximize(scene, window),
+            Target::Min(window) => {
+                self.minimize = Some(window);
+                return None;
+            }
         };
         Some(Reply { request: w.request, event })
     }
@@ -873,7 +911,7 @@ mod tests {
         let before = scene.len();
         assert!(apps.close_request(&mut scene, 9));
         assert!(scene.node(frame).is_none());
-        assert_eq!(before - scene.len(), 9 + 3, "the frame's nine nodes and the app's three");
+        assert_eq!(before - scene.len(), 10 + 3, "the frame's ten nodes and the app's three");
         assert!(apps.is_empty() && apps.targets.is_empty() && apps.owners.is_empty());
         assert!(!apps.close_request(&mut scene, 9));
     }
@@ -938,7 +976,7 @@ mod tests {
         apps.commit(&mut scene, &app(5), Commit { window: w, ops: ops(json!([{"op": "destroy", "id": 2}])) })
             .unwrap();
         assert!(apps.windows[&w].ids.is_empty(), "the stack and its children");
-        assert_eq!(apps.targets.len(), 2, "only the close and maximize buttons");
+        assert_eq!(apps.targets.len(), 3, "only the close, maximize and minimize buttons");
         // The id can be used again.
         apps.commit(&mut scene, &app(5), Commit { window: w, ops: counter_ui() }).unwrap();
         assert_eq!(text_of(&scene, &apps, w, 3), "Count: 0");

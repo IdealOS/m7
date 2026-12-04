@@ -6314,6 +6314,32 @@
             "kind"
           ],
           "type": "object"
+        },
+        {
+          "description": "The window was minimized: it's off the screen until it's shown again, so the\napp may stop drawing into it.",
+          "properties": {
+            "kind": {
+              "const": "hidden",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The window was restored after being hidden.",
+          "properties": {
+            "kind": {
+              "const": "shown",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
         }
       ]
     },

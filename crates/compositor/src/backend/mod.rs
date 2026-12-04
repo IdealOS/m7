@@ -48,6 +48,10 @@ pub struct Options {
     /// (`--buffered-resize direct`); the `display.buffered_direct_resize` setting,
     /// once read, decides.
     pub buffered_direct_resize: bool,
+    /// The KMS backend sends a TV on the HDMI port to standby over CEC when the
+    /// desktop sleeps, and turns it back on when it wakes (`kms::cec`). On by
+    /// default; `--cec off` leaves the TV alone.
+    pub cec: bool,
     /// How to share the screen once the user turns sharing on (`--share-port`,
     /// `--share-fps`); KMS backend only, with direct scanout. See `kms::share`.
     pub share: ShareOptions,
@@ -82,6 +86,7 @@ impl Default for Options {
             buffered: false,
             buffered_opaque: false,
             buffered_direct_resize: false,
+            cec: true,
             share: ShareOptions { port: crate::sharing::DEFAULT_PORT, fps: None },
         }
     }

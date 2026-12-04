@@ -129,6 +129,8 @@ impl Scanout {
 
 pub struct Display {
     card: Card,
+    /// N of `/dev/dri/cardN`, which a CEC adapter names to say which display it's on.
+    card_no: u32,
     output: Output,
     buffers: Vec<Scanout>,
     /// The buffer the next frame is drawn into: neither on screen nor pending.
@@ -259,6 +261,7 @@ impl Display {
         let output = find_output(&card, size).map_err(|e| format!("{path} ({driver}): {e}"))?;
         let mut display = Display {
             card,
+            card_no: card_number(path),
             output,
             buffers: Vec::new(),
             back: 0,
@@ -423,6 +426,12 @@ impl Display {
     }
 
     /// Connector name, e.g. `Virtual-1` or `HDMIA-1`.
+    /// The DRM card number and the connector's id, as a CEC adapter names its
+    /// connector.
+    pub fn connector_ids(&self) -> (u32, u32) {
+        (self.card_no, u32::from(self.output.connector))
+    }
+
     pub fn output_name(&self) -> &str {
         &self.output.name
     }
@@ -613,6 +622,38 @@ impl Display {
         let y = y * mode.1 as f32 / frame.1 as f32;
         let pos = (x as i32 - cursor.hotspot.0, y as i32 - cursor.hotspot.1);
         self.card.move_cursor(self.output.crtc, pos).map_err(|e| format!("move cursor: {e}"))
+    }
+
+    /// Turn the display off (`on` false) or back on, through the connector's DPMS
+    /// property. With the signal gone, a monitor goes into its own power saving.
+    /// Atomic drivers (vc4) turn the CRTC off and keep the planes as they were, so
+    /// the last frame, the scaling and the cursor come back with it. Page flips fail
+    /// while it's off, so draw nothing until it's on again. Waits for a pending flip
+    /// first. Does nothing before the first frame.
+    pub fn set_power(&mut self, on: bool) -> Result<(), String> {
+        if !self.shown {
+            return Ok(());
+        }
+        self.wait_for_flip()?;
+        let connector = self.output.connector;
+        let values = self.card.get_properties(connector).map_err(|e| format!("connector properties: {e}"))?;
+        let prop = values
+            .iter()
+            .filter_map(|(&p, _)| self.card.get_property(p).ok())
+            .find(|p| p.name().to_bytes() == b"DPMS")
+            .ok_or("the connector has no DPMS property")?;
+        let property::ValueType::Enum(choices) = prop.value_type() else {
+            return Err("DPMS isn't an enum".into());
+        };
+        let want = if on { "On" } else { "Off" };
+        let (_, choices) = choices.values();
+        let choice = choices
+            .iter()
+            .find(|c| c.name().to_bytes() == want.as_bytes())
+            .ok_or_else(|| format!("DPMS has no {want:?}"))?;
+        self.card
+            .set_property(connector, prop.handle(), choice.value())
+            .map_err(|e| format!("set DPMS {want}: {e}"))
     }
 
     /// Show the back buffer: set the CRTC on the first frame, page-flip after that.

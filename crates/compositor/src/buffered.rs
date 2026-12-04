@@ -25,6 +25,13 @@
 //! buffered: it's drawn straight onto the frame as without buffers, where a clear
 //! costs nothing on a tiled GPU.
 //!
+//! A layer with an [`Effect`] (a window animating) is put onto the frame faded and
+//! moved as its effect says: the whole window at once, so its overlapping parts
+//! never show through each other. Without buffers ([`Renderer`] drawing straight
+//! onto the frame), the frame is put together here as well while any layer has an
+//! effect, with only those layers buffered (temporary textures, freed when the
+//! effects end) and every other layer drawn straight on.
+//!
 //! The cost is memory: a buffer per layer, the size of what the layer covers on
 //! screen, rounded up to [`STEP`] pixels a side (about 8 MB for a 1080p-sized window),
 //! and putting the frame together reads every buffer under the damage.
@@ -35,7 +42,7 @@ use bytemuck::{Pod, Zeroable};
 use protocol::NodeId;
 
 use crate::render::{Alias, FrameStats, Renderer, Target, layer_bounds, scissor};
-use crate::scene::{DrawList, ImageItem, Layer, QuadItem, Rect, Rgba, TextItem};
+use crate::scene::{DrawList, Effect, ImageItem, Layer, QuadItem, Rect, Rgba, TextItem};
 
 /// Buffers are made in steps of this many physical pixels a side, so a layer that
 /// grows a little (a window being resized) keeps its buffer.
@@ -62,6 +69,8 @@ type LayerId = ((NodeId, u32), usize);
 struct Buffer {
     view: wgpu::TextureView,
     bind_group: wgpu::BindGroup,
+    /// The same, sampling linearly, for drawing it scaled.
+    smooth_group: wgpu::BindGroup,
     /// The texture's size, physical pixels.
     capacity: (u32, u32),
     /// The display scale it was drawn at.
@@ -87,7 +96,13 @@ pub(crate) struct LayerBuffers {
     blended: wgpu::RenderPipeline,
     /// Copies a buffer's opaque middle over what's beneath without reading it.
     opaque: wgpu::RenderPipeline,
+    /// Copies a buffer drawn scaled, blending.
+    scaled: wgpu::RenderPipeline,
+    /// Nearest, for buffers shown pixel for pixel: the cheapest sampling, which the
+    /// Pi's GPU feels in every frame.
     sampler: wgpu::Sampler,
+    /// Linear, for buffers drawn scaled (a window animating).
+    smooth: wgpu::Sampler,
     instances: wgpu::Buffer,
     capacity: usize,
     buffers: HashMap<LayerId, Buffer>,
@@ -95,10 +110,11 @@ pub(crate) struct LayerBuffers {
 
 /// A layer as the frame shows it, in stacking order.
 enum Shown {
-    /// From its buffer.
-    Buffer(LayerId),
-    /// Drawn straight onto the frame (see [`crate::render::Buffering::direct`]).
-    Direct(Layer),
+    /// From its buffer, with its effect.
+    Buffer(LayerId, Option<Effect>),
+    /// Drawn straight onto the frame (see [`crate::render::Buffering::direct`]): one
+    /// or more layers in a row.
+    Direct(Vec<Layer>),
 }
 
 /// What a layer's buffer needs this frame.
@@ -124,13 +140,13 @@ impl LayerBuffers {
             immediate_size: 0,
         });
         let attributes = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
-        let pipeline = |label, blend| {
+        let pipeline = |label, blend, (vs, fs): (&str, &str)| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some("vs_main"),
+                    entry_point: Some(vs),
                     compilation_options: Default::default(),
                     buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<Instance>() as u64,
@@ -146,7 +162,7 @@ impl LayerBuffers {
                 multisample: wgpu::MultisampleState::default(),
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some("fs_main"),
+                    entry_point: Some(fs),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: r.format(),
@@ -158,23 +174,32 @@ impl LayerBuffers {
                 cache: None,
             })
         };
-        let blended = pipeline("composite", Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING));
+        let plain = ("vs_main", "fs_main");
+        let blend = Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING);
+        let blended = pipeline("composite", blend, plain);
+        let scaled = pipeline("composite scaled", blend, ("vs_scaled", "fs_scaled"));
         // Where the buffer is opaque, blending gives the buffer's pixel exactly
         // (alpha 1 keeps none of what's beneath), so replacing gives the same.
-        let opaque = pipeline("composite opaque", None);
-        // Buffers are shown pixel for pixel, at whole pixels, so the nearest texel is
-        // the exact one. Scaling a buffer (an open animation) will want linear.
+        let opaque = pipeline("composite opaque", None, plain);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("composite"),
             mag_filter: wgpu::FilterMode::Nearest,
             min_filter: wgpu::FilterMode::Nearest,
             ..Default::default()
         });
+        let smooth = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("composite scaled"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
         let capacity = 16;
         LayerBuffers {
             blended,
             opaque,
+            scaled,
             sampler,
+            smooth,
             instances: instance_buffer(device, capacity),
             capacity,
             buffers: HashMap::new(),
@@ -199,9 +224,13 @@ impl LayerBuffers {
     /// Bring every layer's buffer up to date, then put the frame together from them
     /// on `target`, within `damage` (as [`Renderer::render`] takes them), or in each
     /// alias of part of it, drawn whole.
+    ///
+    /// With `effects_only`, only layers with an effect are buffered, and the rest are
+    /// drawn straight onto the frame: drawing without buffers while windows animate.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn render(
         &mut self,
+        effects_only: bool,
         r: &mut Renderer,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -239,13 +268,16 @@ impl LayerBuffers {
                 continue;
             };
             live.insert(id);
-            if direct.contains(&layer.key.0) {
+            if layer.effect.is_none() && (effects_only || direct.contains(&layer.key.0)) {
                 // Drawn straight onto the frame. Its buffer, kept for when it's
                 // buffered again, no longer holds it: then it's drawn whole.
                 if let Some(b) = self.buffers.get_mut(&id) {
                     (b.size, b.layer) = ((0, 0), Layer::default());
                 }
-                shown.push(Shown::Direct(layer.clone()));
+                match shown.last_mut() {
+                    Some(Shown::Direct(run)) => run.push(layer.clone()),
+                    _ => shown.push(Shown::Direct(vec![layer.clone()])),
+                }
                 continue;
             }
             let (origin, px) = pixel_box(bounds, scale);
@@ -260,7 +292,7 @@ impl LayerBuffers {
                     stats.cached += 1;
                 }
             }
-            shown.push(Shown::Buffer(id));
+            shown.push(Shown::Buffer(id, layer.effect));
         }
         self.buffers.retain(|id, _| live.contains(id));
         let drawn = match target {
@@ -395,15 +427,27 @@ impl LayerBuffers {
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("layer"),
-            layout: r.sampler_layout(),
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-            ],
-        });
-        Buffer { view, bind_group, capacity, scale, origin: (0, 0), size: (0, 0), layer: Layer::default() }
+        let group = |sampler| {
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("layer"),
+                layout: r.sampler_layout(),
+                entries: &[
+                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(sampler) },
+                ],
+            })
+        };
+        let (bind_group, smooth_group) = (group(&self.sampler), group(&self.smooth));
+        Buffer {
+            view,
+            bind_group,
+            smooth_group,
+            capacity,
+            scale,
+            origin: (0, 0),
+            size: (0, 0),
+            layer: Layer::default(),
+        }
     }
 
     /// Put the frame together on `target`: the background, then each shown layer in
@@ -457,13 +501,14 @@ impl LayerBuffers {
         let pieces: Vec<Vec<Piece>> = shown
             .iter()
             .map(|s| {
-                let Shown::Buffer(id) = s else { return Vec::new() };
+                let Shown::Buffer(id, effect) = s else { return Vec::new() };
                 let b = &self.buffers[id];
-                let middle = if opaque { opaque_box(&b.layer, scale, b.size) } else { None };
+                let middle =
+                    if opaque && effect.is_none() { opaque_box(&b.layer, scale, b.size) } else { None };
                 split(b.size, middle)
                     .into_iter()
                     .map(|(part, opaque)| {
-                        instances.push(instance(b, part));
+                        instances.push(instance(b, part, effect.as_ref(), scale));
                         Piece {
                             at: instances.len() as u32 - 1,
                             opaque,
@@ -496,18 +541,27 @@ impl LayerBuffers {
         let last_direct = shown.iter().rposition(|s| matches!(s, Shown::Direct(_)));
         let mut from = 0;
         for (k, s) in shown.iter().enumerate() {
-            let Shown::Direct(layer) = s else { continue };
+            let Shown::Direct(layers) = s else { continue };
             // The buffers beneath this layer, then the layer, on an encoder of our own.
             let enc = own.get_or_insert_with(|| device.create_command_encoder(&Default::default()));
             let under = (&shown[from..k], &pieces[from..k]);
-            self.pass(r, enc, target, origin, size, load, &scissors, backdrop.take(), under.0, under.1);
-            load = wgpu::LoadOp::Load;
-            let one = DrawList { layers: vec![layer.clone()] };
+            // Every pass loads and stores the whole frame, which on a tiled GPU (the
+            // Pi's) costs more than most drawing. So with no buffers beneath, the
+            // layer's own pass clears and draws the background, and a pass that would
+            // draw nothing is left out.
+            let first = backdrop.is_some() && under.0.is_empty();
+            if first {
+                backdrop = None;
+            } else if !under.0.is_empty() || backdrop.is_some() || !matches!(load, wgpu::LoadOp::Load) {
+                self.pass(r, enc, target, origin, size, load, &scissors, backdrop.take(), under.0, under.1);
+            }
+            let one = DrawList { layers: layers.clone() };
             let to = match alias {
                 Some(a) => Target::Aliases(std::slice::from_ref(a)),
                 None => Target::Whole(target),
             };
-            let stats = r.draw_to(device, queue, enc, to, size, scale, &one, clear, damage, true);
+            let stats = r.draw_to(device, queue, enc, to, size, scale, &one, clear, damage, !first);
+            load = wgpu::LoadOp::Load;
             (drawn.quads, drawn.texts) = (drawn.quads + stats.quads, drawn.texts + stats.texts);
             drawn.shaded += stats.shaded;
             queue.submit(own.take().map(wgpu::CommandEncoder::finish));
@@ -515,6 +569,9 @@ impl LayerBuffers {
         }
         // The rest, above the last layer drawn straight on (or all of them).
         let from = last_direct.map_or(0, |k| k + 1);
+        if from == shown.len() && backdrop.is_none() && matches!(load, wgpu::LoadOp::Load) {
+            return drawn;
+        }
         self.pass(
             r,
             encoder,
@@ -572,9 +629,12 @@ impl LayerBuffers {
             if let Some(count) = backdrop {
                 r.draw_backdrop_at(&mut pass, count, origin, size);
             }
-            let mut bound: Option<bool> = None;
+            let mut bound: Option<(bool, bool)> = None;
             for (s, pieces) in shown.iter().zip(pieces) {
-                let Shown::Buffer(id) = s else { continue };
+                let Shown::Buffer(id, effect) = s else { continue };
+                let b = &self.buffers[id];
+                let scaled = effect.is_some_and(|e| e.to != e.from);
+                let group = if scaled { &b.smooth_group } else { &b.bind_group };
                 let mut grouped = false;
                 for p in pieces {
                     // A piece away from this rectangle costs a draw call and no pixels.
@@ -586,15 +646,21 @@ impl LayerBuffers {
                     {
                         continue;
                     }
-                    if bound != Some(p.opaque) {
-                        pass.set_pipeline(if p.opaque { &self.opaque } else { &self.blended });
+                    // A buffer drawn scaled has no opaque part (see `pieces`).
+                    let kind = (scaled, p.opaque && !scaled);
+                    if bound != Some(kind) {
+                        pass.set_pipeline(match kind {
+                            (true, _) => &self.scaled,
+                            (false, true) => &self.opaque,
+                            (false, false) => &self.blended,
+                        });
                         pass.set_bind_group(0, globals, &[]);
                         pass.set_vertex_buffer(0, self.instances.slice(..));
-                        bound = Some(p.opaque);
+                        bound = Some(kind);
                         grouped = false;
                     }
                     if !grouped {
-                        pass.set_bind_group(1, &self.buffers[id].bind_group, &[]);
+                        pass.set_bind_group(1, group, &[]);
                         grouped = true;
                     }
                     pass.draw(0..4, p.at..p.at + 1);
@@ -613,15 +679,19 @@ struct Piece {
 }
 
 /// The instance copying `part` (physical pixels in `b`, x0, y0, x1, y1) of buffer
-/// `b` to where it goes on the frame.
-fn instance(b: &Buffer, [x0, y0, x1, y1]: [u32; 4]) -> Instance {
+/// `b` to where it goes on the frame: faded and moved by `effect`, if any (at the
+/// display's `scale`).
+fn instance(b: &Buffer, [x0, y0, x1, y1]: [u32; 4], effect: Option<&Effect>, scale: f32) -> Instance {
     let (cw, ch) = (b.capacity.0 as f32, b.capacity.1 as f32);
     let (w, h) = ((x1 - x0) as f32, (y1 - y0) as f32);
-    Instance {
-        rect: [(b.origin.0 + x0) as f32, (b.origin.1 + y0) as f32, w, h],
-        uv: [x0 as f32 / cw, y0 as f32 / ch, w / cw, h / ch],
-        params: [1.0, 0.0, 0.0, 0.0],
+    let mut rect = [(b.origin.0 + x0) as f32, (b.origin.1 + y0) as f32, w, h];
+    let mut opacity = 1.0;
+    if let Some(e) = effect {
+        let r = e.map(Rect { x: rect[0] / scale, y: rect[1] / scale, w: w / scale, h: h / scale });
+        rect = [r.x * scale, r.y * scale, r.w * scale, r.h * scale];
+        opacity = e.opacity;
     }
+    Instance { rect, uv: [x0 as f32 / cw, y0 as f32 / ch, w / cw, h / ch], params: [opacity, 0.0, 0.0, 0.0] }
 }
 
 /// A buffer showing `size` as the parts to copy (x0, y0, x1, y1, and whether it's
@@ -733,9 +803,10 @@ fn shift(r: Rect, dx: f32, dy: f32) -> Rect {
     }
 }
 
-/// `layer` with every item moved by (`dx`, `dy`).
+/// `layer` with every item moved by (`dx`, `dy`), as its buffer holds it: without
+/// its effect, which is how the buffer is shown.
 fn moved(layer: &Layer, dx: f32, dy: f32) -> Layer {
-    let mut out = layer.clone();
+    let mut out = Layer { effect: None, ..layer.clone() };
     for q in &mut out.quads {
         (q.rect, q.clip) = (shift(q.rect, dx, dy), shift(q.clip, dx, dy));
     }
@@ -761,7 +832,8 @@ fn near(a: Rect, b: Rect, dx: f32, dy: f32) -> bool {
 /// the buffer can be shown again as it is. Every field is compared, by destructuring,
 /// so a new one can't be missed; images by what they show, not their pixels.
 fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
-    let Layer { key: _, quads, texts, images } = local;
+    // The effect is how the buffer is shown, not what it holds.
+    let Layer { key: _, quads, texts, images, effect: _ } = local;
     quads.len() == screen.quads.len()
         && texts.len() == screen.texts.len()
         && images.len() == screen.images.len()
@@ -1180,5 +1252,116 @@ mod tests {
         assert!(t.buffer_bytes() < before, "{} then {}", before, t.buffer_bytes());
         t.set_buffered(false);
         assert_eq!(t.buffer_bytes(), 0, "turned off, none are kept");
+    }
+
+    // --- Effects (windows animating) ------------------------------------------------
+
+    /// A white desktop and a window on it: a blue body with a red box on it, both
+    /// opaque, drawn with `effect`.
+    fn faded(effect: Option<Effect>) -> DrawList {
+        let solid = |r: Rect, c: [u8; 4]| QuadItem { color: Rgba(c), ..quad(r) };
+        let desktop = Layer {
+            key: (1, 0),
+            quads: vec![solid(rect(0.0, 0.0, 400.0, 300.0), [255, 255, 255, 255])],
+            ..Layer::default()
+        };
+        let window = Layer {
+            key: (2, 0),
+            quads: vec![
+                solid(rect(100.0, 100.0, 200.0, 100.0), [0, 0, 255, 255]),
+                solid(rect(150.0, 120.0, 100.0, 60.0), [255, 0, 0, 255]),
+            ],
+            effect,
+            ..Layer::default()
+        };
+        DrawList { layers: vec![desktop, window] }
+    }
+
+    /// Half faded, at 80% about its centre.
+    const HALF: Effect = Effect {
+        opacity: 0.5,
+        from: Rect { x: 100.0, y: 100.0, w: 200.0, h: 100.0 },
+        to: Rect { x: 120.0, y: 110.0, w: 160.0, h: 80.0 },
+    };
+
+    fn px(pixels: &[u8], w: u32, x: u32, y: u32) -> [u8; 4] {
+        let i = ((y * w + x) * 4) as usize;
+        [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]]
+    }
+
+    fn about(p: [u8; 4], want: [u8; 3], what: &str) {
+        let off = p.iter().zip(want).map(|(a, b)| a.abs_diff(b)).max().unwrap_or(0);
+        assert!(off <= 3, "{what}: {p:?}, not {want:?}");
+    }
+
+    /// The reference picture of [`HALF`]: each part of the window over the white
+    /// desktop at half opacity (blended in linear light, as the sRGB target does),
+    /// where the effect draws it, and nothing of the blue beneath the red.
+    fn check_half(pixels: &[u8], what: &str) {
+        let w = 400;
+        // Red at half over white: 1, 0.5, 0.5 linear. Were the window faded part by
+        // part, the blue beneath would show through the red.
+        about(px(pixels, w, 200, 150), [255, 188, 188], &format!("{what}: the red box, alone"));
+        // Blue at half over white.
+        about(px(pixels, w, 128, 118), [188, 188, 255], &format!("{what}: the body"));
+        // Inside the frame but outside where it's drawn at 80%: the desktop.
+        about(px(pixels, w, 105, 105), [255, 255, 255], &format!("{what}: shrunk away"));
+        about(px(pixels, w, 290, 195), [255, 255, 255], &format!("{what}: shrunk away"));
+        // Where the red box was drawn whole, now body: at 80%, x 150 maps to 160.
+        about(px(pixels, w, 155, 150), [188, 188, 255], &format!("{what}: moved with the scale"));
+    }
+
+    fn shot(t: &mut Offscreen, list: &DrawList, damage: Option<&[Rect]>) -> Vec<u8> {
+        let mut pixels = Vec::new();
+        t.render(list, 1.0, Rgba::BLACK, damage, |r| pixels.extend_from_slice(r)).unwrap();
+        pixels
+    }
+
+    #[test]
+    fn a_window_faded_and_scaled_matches_its_reference_in_both_modes() {
+        let Some(mut buffered) = target(400, 300) else { return };
+        let mut direct = target(400, 300).unwrap();
+        direct.set_buffered(false);
+        let list = faded(Some(HALF));
+        let b = shot(&mut buffered, &list, None);
+        let d = shot(&mut direct, &list, None);
+        check_half(&b, "buffered");
+        check_half(&d, "direct");
+        assert_close(&b, &d, "buffered and direct");
+        // A temporary texture in direct mode while it animates, freed after.
+        assert!(direct.effect_bytes() > 0);
+        let plain = shot(&mut direct, &faded(None), None);
+        assert_eq!(direct.effect_bytes(), 0, "freed when the effect ends");
+        assert_eq!(px(&plain, 400, 200, 150), [255, 0, 0, 255]);
+        assert_eq!(buffered.effect_bytes(), 0, "buffered, the window's own buffer serves");
+    }
+
+    #[test]
+    fn frames_of_an_animation_drawn_by_damage_match_whole_ones() {
+        // Each frame drawn through the damage tracker over the last, buffered and
+        // straight, matches the same frame drawn whole: the damage covers where the
+        // window was and is drawn, and nothing of an earlier frame is left.
+        for buffered in [true, false] {
+            let Some(mut t) = target(400, 300) else { return };
+            t.set_buffered(buffered);
+            let mut tracker = DamageTracker::new(1);
+            let steps = [0.0, 0.3, 0.6, 1.0];
+            let lists = steps
+                .iter()
+                .map(|&k| {
+                    let to = crate::scene::lerp_rect(HALF.to, HALF.from, k);
+                    let e = Effect { opacity: 0.5 + 0.5 * k, to, ..HALF };
+                    faded((!e.is_identity()).then_some(e))
+                })
+                .chain([DrawList { layers: faded(None).layers[..1].to_vec() }]);
+            for (n, list) in lists.enumerate() {
+                tracker.next_frame(&list, (400.0, 300.0));
+                let region = tracker.region_for(0, (400.0, 300.0));
+                let pixels = shot(&mut t, &list, region.as_deref());
+                tracker.drew(0);
+                let whole = render_as(&list, 400, 300, 1.0, false).unwrap();
+                assert_close(&pixels, &whole.pixels, &format!("buffered {buffered}, frame {n}"));
+            }
+        }
     }
 }

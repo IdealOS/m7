@@ -9,7 +9,9 @@
 //! in the stacking order damages its whole area, old and new. Within a layer that kept
 //! its place, items are compared one by one, and the boxes around the changed items,
 //! before and after, are the damage: dragging a window gives where it was and where it
-//! is.
+//! is. A layer with an effect (a window animating, see [`crate::scene::Effect`])
+//! damages where it's drawn, before and after, whenever it or its effect changed:
+//! the whole window, as it's shown as one image.
 //!
 //! The KMS backend draws into three scanout buffers in turn, so the buffer being drawn
 //! holds the frame from three frames ago. [`DamageTracker`] keeps the last few frames'
@@ -139,8 +141,16 @@ pub(crate) fn diff(old: &DrawList, new: &DrawList) -> Option<Vec<Rect>> {
 }
 
 /// Damage within a layer that kept its place: the box around its changed items
-/// before, and the box around them after.
+/// before, and the box around them after. With an effect, everywhere it's drawn,
+/// before and after, if anything changed.
 pub(crate) fn layer_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
+    if a.effect.is_some() || b.effect.is_some() {
+        if a != b {
+            out.extend(layer_bounds(a));
+            out.extend(layer_bounds(b));
+        }
+        return;
+    }
     if a.quads.len() != b.quads.len() || a.texts.len() != b.texts.len() || a.images.len() != b.images.len() {
         out.extend(layer_bounds(a));
         out.extend(layer_bounds(b));
@@ -194,7 +204,16 @@ fn grow(acc: &mut Option<Rect>, r: Rect) {
     }
 }
 
+/// Everything `l` draws over, where it's drawn: moved by its effect, if any.
 fn layer_bounds(l: &Layer) -> Option<Rect> {
+    let bounds = items_bounds(l)?;
+    Some(match l.effect {
+        Some(e) => e.map(bounds).expand(MARGIN),
+        None => bounds,
+    })
+}
+
+fn items_bounds(l: &Layer) -> Option<Rect> {
     let mut acc = None;
     l.quads.iter().for_each(|q| grow(&mut acc, quad_bounds(q)));
     l.texts.iter().for_each(|t| grow(&mut acc, text_bounds(t)));
@@ -462,5 +481,27 @@ mod tests {
         for i in 0..10 {
             assert!(r.iter().any(|x| x.contains(i as f32 * 90.0 + 10.0, 10.0)));
         }
+    }
+
+    #[test]
+    fn an_animating_window_damages_where_it_is_drawn_and_its_ghost_where_it_was() {
+        use crate::scene::Effect;
+        let frame = rect(100.0, 100.0, 200.0, 100.0);
+        let fx = |opacity: f32, to: Rect| Some(Effect { opacity, from: frame, to });
+        let with = |effect| Layer { effect, ..window(5, 100.0, 100.0) };
+        let small = rect(150.0, 125.0, 100.0, 50.0);
+        let a = list(vec![desktop(), with(fx(0.5, small))]);
+        let b = list(vec![desktop(), with(fx(0.6, frame))]);
+        // The effect changed: both where it was drawn and where it is now.
+        let rects = diff(&a, &b).unwrap();
+        let all = rects.iter().fold(rects[0], |acc, r| acc.union(r));
+        assert!(all.contains(101.0, 101.0) && all.contains(199.0, 179.0), "{rects:?}");
+        // Unchanged: nothing.
+        assert!(diff(&b, &b).unwrap().is_empty());
+        // The ghost goes when its animation ends: where it was last drawn.
+        let gone = list(vec![desktop()]);
+        let rects = diff(&a, &gone).unwrap();
+        assert_eq!(rects.len(), 1);
+        assert!(rects[0].contains(151.0, 126.0) && !rects[0].contains(120.0, 110.0), "{rects:?}");
     }
 }

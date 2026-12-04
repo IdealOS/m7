@@ -14,6 +14,9 @@
 //! something: then it moves once a frame, with what it drags ([`crate::follow`]).
 //! Each drag is measured from press to release and logged as one `drag (…):` line
 //! ([`DragStats`]).
+//!
+//! While the desktop sleeps ([`crate::sleep`]) the display is turned off and nothing
+//! is drawn; input, the bus and sharing's devices are still served.
 
 use std::io::{self, Read, Write};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
@@ -21,6 +24,7 @@ use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
 use super::aliases::Aliases;
+use super::cec::Cec;
 use super::console::{self, Console};
 use super::display::{Display, RENDER_FORMAT};
 use super::input::Devices;
@@ -217,6 +221,13 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     // copy path the one offscreen texture, which always holds the last frame.
     let mut damage = DamageTracker::new(if scanout.is_some() { display.buffer_count() } else { 1 });
     let mut first = true;
+    // The display is off because the desktop sleeps.
+    let mut dark = false;
+    // A TV on the HDMI port follows sleep over CEC (see super::cec).
+    let cec = opts.cec.then(|| {
+        let (card, connector) = display.connector_ids();
+        Cec::start(card, connector)
+    });
     let mut follow = CursorFollow::new(opts.cursor_sync);
     // Where the hardware cursor was last put, when input was last read, the last page
     // flip seen, and the drag being measured.
@@ -266,8 +277,21 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             );
         }
         target.set_buffering(desktop.buffering());
+        // Asleep, the display is off and nothing is drawn (see crate::sleep). The
+        // scene stays dirty meanwhile, so waking draws what changed.
+        if desktop.asleep() != dark {
+            dark = desktop.asleep();
+            match display.set_power(!dark) {
+                Ok(()) => log::info!("kms: display {}", if dark { "off" } else { "on" }),
+                Err(e) => log::warn!("kms: {e}; drawing {} anyway", if dark { "stops" } else { "starts" }),
+            }
+            // A TV follows over HDMI-CEC: standby, or on and switched to us.
+            if let Some(c) = &cec {
+                if dark { c.standby() } else { c.wake() }
+            }
+        }
         let mut drew = false;
-        if desktop.scene.is_dirty() || opts.continuous {
+        if !dark && (desktop.scene.is_dirty() || opts.continuous) {
             let started = Instant::now();
             let list = desktop.draw_list();
             let screen = (w as f32, h as f32);
@@ -337,7 +361,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         }
         // During a drag the cursor waited for this frame, which shows where the
         // pointer is now (or there was nothing new to draw).
-        if follow.frame() {
+        if !dark && follow.frame() {
             put_cursor(&display, &desktop.seat, &mut cursor_at)?;
         }
         // Hand the frame just drawn to the video hardware, and send on what it coded.
@@ -366,7 +390,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
 
         // Sleep until input, a page flip, the readout, the video hardware or a frame
         // due to be shared, unless there is more to draw.
-        let timeout = if desktop.scene.is_dirty() || opts.continuous {
+        let timeout = if !dark && (desktop.scene.is_dirty() || opts.continuous) {
             Duration::ZERO
         } else {
             let now = Instant::now();

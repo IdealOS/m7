@@ -164,6 +164,16 @@ pub const SERVICE: &str = "compositor";
 /// | `share_start` | none                 | [`ShareStatus`] |
 /// | `share_stop`  | none                 | [`ShareStatus`] |
 /// | `share_watch` | none                 | streamed [`ShareStatus`] |
+/// | `sleep`       | none                 | null   |
+/// | `wake`        | none                 | null   |
+///
+/// `sleep` puts the display to sleep, as "Sleep" in the top bar's Apps menu does:
+/// nothing is drawn and the display is turned off (on a device; the hosted window
+/// goes black), while apps and services keep running. The next key, button press,
+/// scroll or pointer motion wakes it, and goes nowhere else; media keys work
+/// without waking it. Input in the first moments after going to sleep is ignored,
+/// so the hand leaving the mouse doesn't wake it at once. `wake` wakes it without
+/// input. Both are for tools and system services, not apps.
 ///
 /// `screenshot` writes a PNG of the screen as it is now (or of one app's window)
 /// into the file descriptor sent with it, rendered offscreen at the screen's pixel
@@ -230,6 +240,8 @@ pub mod method {
     pub const SHARE_START: &str = "share_start";
     pub const SHARE_STOP: &str = "share_stop";
     pub const SHARE_WATCH: &str = "share_watch";
+    pub const SLEEP: &str = "sleep";
+    pub const WAKE: &str = "wake";
 }
 
 /// A rectangle on screen, in logical pixels.
@@ -791,6 +803,11 @@ pub enum WindowEvent {
     /// The user asked to close the window. It stays until the app cancels the
     /// request (or answers it).
     Close,
+    /// The window was minimized: it's off the screen until it's shown again, so the
+    /// app may stop drawing into it.
+    Hidden,
+    /// The window was restored after being hidden.
+    Shown,
 }
 
 /// Params of a `compositor.commit` request.
