@@ -1,0 +1,16 @@
+/* The Photos app's own look. */
+
+/* A month's name beside its first row of photos. */
+.month { font-size: 15px; font-weight: bold; }
+
+/* A photo full-window sits on black, as photos are best seen. */
+.viewer { background: #000000; }
+.stage { background: #000000; }
+.info { background: var(--surface); }
+
+/* Arrows that read as part of the bar until they're hovered. */
+.flat { background: transparent; border-color: transparent; }
+.flat:hover { background: var(--control-hover); border-color: transparent; }
+.flat:pressed { background: var(--control-pressed); border-color: transparent; }
+
+.err { color: var(--danger); }

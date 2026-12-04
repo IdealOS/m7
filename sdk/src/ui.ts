@@ -495,6 +495,9 @@ export interface ImageProps extends Common {
    * `cover` fills the box and crops what overflows, `contain` fits all of it
    * inside, centred. Left out, it's stretched to the box. */
   fit?: Prop<"cover" | "contain">;
+  /** The pointer clicked it. An image takes no keyboard focus, so offer the
+   * same action another way too (a button, or a list's Enter). */
+  onClick?: () => void;
 }
 
 /** An image from a blob; its natural size unless given `w` and `h`. The
