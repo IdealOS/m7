@@ -8,7 +8,8 @@
     "name": "Inspector",
     "autostart": false,
     "permissions": [
-      { "capability": "inspect" }
+      { "capability": "inspect" },
+      { "capability": "service:dev" }
     ]
   },
   "scripts": {

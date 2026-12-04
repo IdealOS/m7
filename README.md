@@ -200,6 +200,13 @@ list's rows) is one place, so saving changes them all, and two different edits
 to it are a conflict. Source files changed since the app was built are refused:
 rebuild, run and edit again. It exits 1 if anything wasn't saved.
 
+On the desktop `tools/run-hosted` starts on a Mac, the Inspector saves without a
+terminal: **Preview** says what ui-save would change in the chosen window's app,
+and **Save** writes it, listing each change as saved or not and why. They go
+through `devd`, a service only that desktop runs, which finds the app's folder
+by the window's owner and runs ui-save with `--json`. The device has no devd, so
+there the Inspector shows neither button.
+
 The **Inspector** app (`apps/inspector`) does the same in a window: choose a
 window, and its nodes are listed as a tree, followed as the app changes; choose
 one (or press **Pick** and click it on screen, which the app doesn't hear; Escape

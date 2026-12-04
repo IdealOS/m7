@@ -5249,6 +5249,82 @@
       ],
       "type": "object"
     },
+    "UiSaveItem": {
+      "description": "What became of one changed prop.",
+      "properties": {
+        "error": {
+          "description": "Why it wasn't saved.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "saved": {
+          "description": "Written into the source (or, with `dry_run`, would be).",
+          "type": "boolean"
+        },
+        "what": {
+          "description": "The node, prop and value: `label #2 text = \"Hi\"`; just the node and prop\nif it never got as far as the source.",
+          "type": "string"
+        },
+        "where": {
+          "description": "Where in the source, from the app's folder: `src/main.ts:7`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "saved",
+        "what"
+      ],
+      "type": "object"
+    },
+    "UiSaveParams": {
+      "description": "Params of `ui_save`: save the inspector's edits in window `window`.",
+      "properties": {
+        "dry_run": {
+          "default": false,
+          "description": "Say what would be saved without changing any file.",
+          "type": "boolean"
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window"
+      ],
+      "type": "object"
+    },
+    "UiSaveResult": {
+      "description": "Result of `ui_save`.",
+      "properties": {
+        "app": {
+          "description": "The app's folder, from the repository: `apps/notes`.",
+          "type": "string"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "items": {
+          "description": "One for each changed prop, saved or not. None: nothing in the window was\nchanged.",
+          "items": {
+            "$ref": "#/$defs/UiSaveItem"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "app",
+        "dry_run",
+        "items"
+      ],
+      "type": "object"
+    },
     "UndoParams": {
       "description": "Params of `undo`: revert change set `change_set` with a new change set. Undoing\nan undo redoes.",
       "properties": {
@@ -5731,6 +5807,10 @@
     "DEFAULT_TIMEOUT_MS": {
       "description": "How long the broker waits for a response before answering `timeout` itself, unless the request sets `timeout_ms`.",
       "value": 30000
+    },
+    "DEV_SERVICE": {
+      "description": "The name devd claims (only in the desktop run-hosted starts on a Mac).",
+      "value": "dev"
     },
     "GRANTS_TOPIC": {
       "description": "Where permd publishes every grant whenever they change.",
