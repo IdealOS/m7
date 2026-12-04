@@ -20,7 +20,7 @@ import {
   vstack,
   type UiNode,
 } from "@idealos/sdk";
-import type { Library } from "./library.ts";
+import { setAsBackground, type Library } from "./library.ts";
 import { positionText, sizeText, takenText, type Photo } from "./photos.ts";
 
 /** The toolbar's height, which the photo leaves room for. */
@@ -39,6 +39,8 @@ function fact(name: string, value: () => string): UiNode {
 
 export function viewer(lib: Library, size: () => { width: number; height: number }): UiNode {
   const [info, setInfo] = signal(false);
+  // Which photo was last made the background, to say so on its button.
+  const [background, setBackground] = signal<string | null>(null);
   const photo = () => lib.current();
   const count = () => lib.photos().length;
   const shownW = () => Math.max(1, size().width - (info() ? INFO : 0));
@@ -80,6 +82,18 @@ export function viewer(lib: Library, size: () => { width: number; height: number
         },
       }),
       toggle({ label: "Info", checked: info, onChange: setInfo }),
+      button({
+        icon: "image",
+        label: () => (photo() !== undefined && photo()?.blob === background() ? "Background set" : "Set as background"),
+        onClick: () => {
+          const p = photo();
+          if (!p) return;
+          setAsBackground(p.blob).then(
+            () => setBackground(p.blob),
+            (e: unknown) => console.error(`set as background: ${e instanceof Error ? e.message : String(e)}`),
+          );
+        },
+      }),
       button({
         icon: "trash-2",
         label: "Delete",
