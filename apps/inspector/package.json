@@ -8,7 +8,9 @@
     "name": "Inspector",
     "autostart": false,
     "permissions": [
-      { "capability": "inspect" }
+      { "capability": "inspect" },
+      { "capability": "inspect_logs" },
+      { "capability": "service:session" }
     ]
   },
   "scripts": {

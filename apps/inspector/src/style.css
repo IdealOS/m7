@@ -1,0 +1,9 @@
+/* The Inspector's own colours: the one for a warning in its logs. */
+:root {
+  --warn: #b45309;
+}
+@dark {
+  :root {
+    --warn: #fbbf24;
+  }
+}

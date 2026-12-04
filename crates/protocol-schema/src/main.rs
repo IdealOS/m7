@@ -28,6 +28,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::session::OpenInAppParams>();
     g.subschema_for::<protocol::session::OpenedIn>();
     g.subschema_for::<protocol::session::OpenedDoc>();
+    g.subschema_for::<protocol::session::LogsParams>();
+    g.subschema_for::<protocol::session::LogsResult>();
     g.subschema_for::<broker::HelloResult>();
     g.subschema_for::<broker::NameParams>();
     g.subschema_for::<broker::ListResult>();
@@ -183,6 +185,7 @@ fn document() -> Value {
         "MAX_INSPECT_NODES": constant(protocol::scene::MAX_INSPECT_NODES.into(), "Most nodes inspect_tree describes; past it, it says how many it left out."),
         "INSPECT_EDITABLE": constant(json!(protocol::scene::INSPECT_EDITABLE), "Props inspect_set may change on an app's node."),
         "SESSION_SERVICE": constant(protocol::session::SERVICE.into(), "The name session claims."),
+        "MAX_LOG_RECORDS": constant(protocol::session::MAX_LOG_RECORDS.into(), "Most log records session keeps for one app; the oldest go first."),
         "PERM_SERVICE": constant(perm::SERVICE.into(), "The name permd claims."),
         "GRANTS_TOPIC": constant(perm::GRANTS_TOPIC.into(), "Where permd publishes every grant whenever they change."),
         "SECRETS_SERVICE": constant(secrets::SERVICE.into(), "The name secretsd claims."),

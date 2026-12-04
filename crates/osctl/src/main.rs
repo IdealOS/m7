@@ -39,6 +39,7 @@
 //! osctl [--socket PATH] app launch ID                 (re)start an installed app through session
 //! osctl [--socket PATH] app stop ID
 //! osctl [--socket PATH] app open DOC                  show a document in the app that opens its type (a PDF in Reader)
+//! osctl [--socket PATH] app logs ID [--follow yes]    what an app printed, kept by session; --follow waits for more
 //! osctl [--socket PATH] perm list [APP]              grants: every app's, or one app's
 //! osctl [--socket PATH] perm grant APP RULE...       e.g. '{"type": "Note", "access": ["read"]}' '{"capability": "network"}'
 //! osctl [--socket PATH] perm revoke ID...            remove grants by id
@@ -115,7 +116,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
 | search WORDS... [--type TYPE] [--limit N] | history ID | at ID CHANGE_SET | changes [--limit N] | undo CHANGE_SET \
 | watch JSON [--count N] | diff ID FROM TO | link ID FIELD TARGET | links ID | schemas | snapshot | snapshots \
 | restore NAME | pin ID CHANGE_SET | unpin ID CHANGE_SET | compact | put-blob FILE | get-blob HASH [OUT] | blob-info HASH)
-       osctl [--socket PATH] app (install DIR [--watch] | list | launch ID | stop ID | open DOC)
+       osctl [--socket PATH] app (install DIR [--watch] | list | launch ID | stop ID | open DOC | logs ID [--follow yes])
        osctl [--socket PATH] perm (list [APP] | grant APP RULE... | revoke ID... | revoke --app APP | audit [--limit N])
        osctl [--socket PATH] backup (status | setup DRIVE | now DRIVE | list DRIVE | restore DRIVE NAME)
        osctl [--socket PATH] import (drives | computers | shares HOST USER | login HOST USER | browse SOURCE [PATH] | run SOURCE PATH... [--detach yes] | status | refresh [--detach yes] | undo CHANGE_SET)
@@ -251,7 +252,7 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
     };
     let count = flags.iter().any(|(f, _)| f == "count").then(|| number("count", 0)).transpose()?;
     if group == "app" {
-        allowed(&[])?;
+        allowed(if sub == "logs" { &["follow"] } else { &[] })?;
         let command = match sub.as_str() {
             "install" => {
                 arity(1, 1)?;
@@ -273,6 +274,15 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
             "open" => {
                 arity(1, 1)?;
                 Command::AppOpen { doc: positional[0].clone() }
+            }
+            "logs" => {
+                arity(1, 1)?;
+                let follow = match flags.iter().find(|(f, _)| f == "follow").map(|(_, v)| v.as_str()) {
+                    None | Some("no") => false,
+                    Some("yes") => true,
+                    Some(v) => return Err(format!("--follow is yes or no, not {v}")),
+                };
+                Command::AppLogs { id: positional[0].clone(), follow }
             }
             other => return Err(format!("unknown app subcommand {other}")),
         };
@@ -729,6 +739,16 @@ mod tests {
             Command::AppControl { method: "stop", id: "org.idealos.notes".into() }
         );
         assert_eq!(parse_str("app open d1").unwrap().1, Command::AppOpen { doc: "d1".into() });
+        assert_eq!(
+            parse_str("app logs org.idealos.notes").unwrap().1,
+            Command::AppLogs { id: "org.idealos.notes".into(), follow: false }
+        );
+        assert_eq!(
+            parse_str("app logs org.idealos.notes --follow yes").unwrap().1,
+            Command::AppLogs { id: "org.idealos.notes".into(), follow: true }
+        );
+        assert!(parse_str("app logs a.b --follow maybe").is_err());
+        assert!(parse_str("app list --follow yes").is_err(), "only logs follows");
         assert!(parse_str("app open").is_err());
         assert_eq!(
             parse_str("db get-blob abc out.bin").unwrap().1,

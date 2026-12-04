@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 
 use protocol::broker::{AdoptParams, AdoptResult, NameParams, method};
 use protocol::bus::{BROKER, BusError, FrameError, Message, Sender, decode_frame, encode_frame};
-use protocol::perm::{self, GrantsResult, capability};
+use protocol::perm::{self, AppGrants, GrantsResult, capability};
 use protocol::unix::send_with_fds;
 use serde::Deserialize;
 use serde_json::Value;
@@ -115,8 +115,8 @@ pub struct Link {
     replies: Vec<Reply>,
     /// Streamed requests to session their requesters cancelled.
     cancelled: Vec<u64>,
-    /// The apps holding the `network` grant, from permd's newest grant table.
-    network: HashSet<String>,
+    /// Each app's capabilities, from permd's newest grant table.
+    grants: HashMap<String, AppGrants>,
     grants_version: i64,
 }
 
@@ -136,7 +136,7 @@ impl Link {
             calls: HashSet::new(),
             replies: Vec::new(),
             cancelled: Vec::new(),
-            network: HashSet::new(),
+            grants: HashMap::new(),
             grants_version: -1,
         };
         let claim = to_value(NameParams { name: "session".into() });
@@ -169,7 +169,12 @@ impl Link {
 
     /// Whether app `app` holds the `network` grant.
     pub fn has_network(&self, app: &str) -> bool {
-        self.network.contains(app)
+        self.has(app, capability::NETWORK)
+    }
+
+    /// Whether app `app` holds capability `capability`.
+    pub fn has(&self, app: &str, capability: &str) -> bool {
+        self.grants.get(app).is_some_and(|g| g.has(capability))
     }
 
     /// Requests to session that arrived since the last call.
@@ -318,11 +323,7 @@ impl Link {
         match GrantsResult::deserialize(&data) {
             Ok(t) if t.version >= self.grants_version => {
                 self.grants_version = t.version;
-                self.network = perm::by_app(&t.grants)
-                    .into_iter()
-                    .filter(|(_, g)| g.has(capability::NETWORK))
-                    .map(|(app, _)| app)
-                    .collect();
+                self.grants = perm::by_app(&t.grants);
             }
             Ok(_) => {}
             Err(e) => say!("ignored a grant table: {e}"),

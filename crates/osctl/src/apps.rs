@@ -5,7 +5,8 @@
 //! (manifest.json and app.js). It installs the app, then asks session to launch it.
 //! Without session (hosted development on a Mac) it runs `app-host --app ID` itself
 //! and stays in the foreground. `--watch` rebuilds, reinstalls and relaunches
-//! whenever the app's sources or the SDK change.
+//! whenever the app's sources or the SDK change. `logs ID` prints what the app
+//! printed, as session kept it.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -209,10 +210,65 @@ pub async fn control(bus: &Client, method: &str, id: &str) -> Result<(), String>
     bus.request(session::SERVICE, method, json!({"app": id})).await.map(drop).map_err(|e| e.to_string())
 }
 
+/// Print app `id`'s logs as session kept them; with `follow`, keep printing what
+/// arrives until the stream ends.
+pub async fn logs(bus: &Client, id: &str, follow: bool, out: &mut impl Write) -> Result<(), String> {
+    let params = json!({"app": id});
+    let w = |e: std::io::Error| e.to_string();
+    if !follow {
+        let answer = bus.request(session::SERVICE, session::method::LOGS, params).await;
+        return print_records(answer.map_err(|e| e.to_string())?, out).map_err(w);
+    }
+    let mut stream = bus
+        .request_stream(session::SERVICE, session::method::LOGS, params)
+        .await
+        .map_err(|e| e.to_string())?;
+    while let Some(part) = stream.next().await {
+        print_records(part.map_err(|e| e.to_string())?, out).map_err(w)?;
+        out.flush().map_err(w)?;
+    }
+    Ok(())
+}
+
+fn print_records(answer: serde_json::Value, out: &mut impl Write) -> std::io::Result<()> {
+    let session::LogsResult { records } = serde_json::from_value(answer).map_err(std::io::Error::other)?;
+    for r in records {
+        writeln!(out, "{}", record_line(&r))?;
+    }
+    Ok(())
+}
+
+/// `HH:MM:SS.mmm LEVEL text` (the time in UTC), further lines indented under it.
+fn record_line(r: &session::LogRecord) -> String {
+    let ms = r.at_ms % (24 * 3600 * 1000);
+    let (h, m, s, ms) = (ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000);
+    let level =
+        serde_json::to_value(r.level).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default();
+    // Under the text: past the time (13 characters) and the level (8).
+    let text = r.text.replace('\n', &format!("\n{}", " ".repeat(21)));
+    format!("{h:02}:{m:02}:{s:02}.{ms:03} {level:<7} {text}")
+}
+
 /// Have session show document `doc` in the app that opens its type: the app's id.
 pub async fn open(bus: &Client, doc: &str) -> Result<String, String> {
     let answer = bus.request(session::SERVICE, session::method::OPEN, json!({"doc": doc})).await;
     let answer = answer.map_err(|e| e.to_string())?;
     let session::OpenedIn { app } = serde_json::from_value(answer).map_err(|e| e.to_string())?;
     Ok(app)
+}
+
+#[cfg(test)]
+mod log_tests {
+    use super::*;
+
+    #[test]
+    fn a_record_prints_on_a_line_with_its_time_and_level() {
+        let r = session::LogRecord {
+            seq: 0,
+            at_ms: (13 * 3600 + 4 * 60 + 5) * 1000 + 67,
+            level: session::LogLevel::Warn,
+            text: "low\n  at f".into(),
+        };
+        assert_eq!(record_line(&r), format!("13:04:05.067 warn    low\n{}  at f", " ".repeat(21)));
+    }
 }
