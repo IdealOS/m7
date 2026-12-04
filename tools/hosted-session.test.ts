@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { appNames, hostedManifest, sessionConf, stale } from "./hosted-session.ts";
+import { appNames, hostedManifest, parseArgs, sessionConf, stale } from "./hosted-session.ts";
 
 test("session.conf runs the broker, permd before dbd, pdfd, devd, and the compositor through its wrapper, taking injected input", () => {
   const conf = sessionConf("/r", "/r/target/hosted", "/n/node");
@@ -42,6 +42,15 @@ test("only the apps named autostart, whatever their own manifest says", () => {
   assert.deepEqual(hostedManifest(notes, false), { ...notes, autostart: false });
   assert.equal(hostedManifest({ id: "a.b", name: "X", autostart: false }, true).autostart, true);
   assert.equal(notes.autostart, true, "the app's own manifest is left alone");
+});
+
+test("the command line: the APPs named autostart unless --no-autostart, which may come anywhere after DIR", () => {
+  assert.deepEqual(parseArgs(["d", "notes", "music"]), { dir: "d", named: ["notes", "music"], autostart: true });
+  assert.deepEqual(parseArgs(["d", "--no-autostart", "notes"]), { dir: "d", named: ["notes"], autostart: false });
+  assert.deepEqual(parseArgs(["d", "notes", "--no-autostart"]), { dir: "d", named: ["notes"], autostart: false });
+  assert.deepEqual(parseArgs(["d"]), { dir: "d", named: [], autostart: true });
+  assert.equal(parseArgs([]), undefined, "no DIR");
+  assert.equal(parseArgs(["d", "--autostart"]), undefined, "an unknown flag isn't taken for an app");
 });
 
 function fakeRepo(): { root: string; app: string; sdk: string; touch: (path: string, secondsAgo: number) => void } {
