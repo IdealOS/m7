@@ -13,6 +13,15 @@
 //! every PDF. An app may open only a document it can read itself. The app hears
 //! of each document on its `opens` stream, which it keeps open while it runs;
 //! documents opened before it asks wait for it.
+//!
+//! `logs` reads what an app printed: session gives each app its own pipe for its
+//! stdout and stderr, copies each line to the system log tagged with the app's id,
+//! and keeps the app's last [`MAX_LOG_RECORDS`] records (at most
+//! [`MAX_LOG_BYTES`] of text), across restarts. Asked as a streamed request, it
+//! sends what it kept, then each new record as it arrives, until cancelled. An app
+//! may read its own logs; another app's need the `inspect_logs` capability (the
+//! Inspector), and system services and tools may read any. Apps run by hand print
+//! to their own terminal, so session has nothing of theirs.
 
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +38,7 @@ pub const SERVICE: &str = "session";
 /// | `info`   | none          | [`InfoResult`] |
 /// | `open`   | [`OpenInAppParams`] | [`OpenedIn`] |
 /// | `opens`  | none, streamed (apps) | an [`OpenedDoc`] part per document |
+/// | `logs`   | [`LogsParams`] | [`LogsResult`]; streamed, a [`LogsResult`] part per batch |
 pub mod method {
     pub const LAUNCH: &str = "launch";
     pub const STOP: &str = "stop";
@@ -36,7 +46,17 @@ pub mod method {
     pub const INFO: &str = "info";
     pub const OPEN: &str = "open";
     pub const OPENS: &str = "opens";
+    pub const LOGS: &str = "logs";
 }
+
+/// Most log records session keeps for one app; the oldest go first.
+pub const MAX_LOG_RECORDS: usize = 500;
+
+/// Most bytes of log text session keeps for one app; the oldest records go first.
+pub const MAX_LOG_BYTES: usize = 64 * 1024;
+
+/// Longest one log record's text gets; the rest is cut, ending in `…`.
+pub const MAX_LOG_RECORD_BYTES: usize = 4 * 1024;
 
 /// How many opened documents wait for an app that isn't listening yet; the
 /// oldest go first.
@@ -97,4 +117,53 @@ pub struct OpenedDoc {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AppsResult {
     pub running: Vec<String>,
+}
+
+/// Params of `logs`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct LogsParams {
+    /// The app id, such as `org.idealos.notes`.
+    pub app: String,
+}
+
+/// Result of `logs`, and each part of its stream: records, oldest first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct LogsResult {
+    pub records: Vec<LogRecord>,
+}
+
+/// One thing an app printed: a log call (`console.log`, with a stack trace's
+/// lines joined to it), a line of other output, or session's note that it
+/// started or exited.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct LogRecord {
+    /// Counts up by one for each record of the app since session started, so a
+    /// gap means records were dropped in between.
+    pub seq: u64,
+    /// When session read it, in milliseconds since the Unix epoch (on a Pi
+    /// whose clock isn't set yet, since 1970 plus the time since boot).
+    pub at_ms: u64,
+    pub level: LogLevel,
+    /// Without a trailing newline. Several lines for a stack trace.
+    pub text: String,
+}
+
+/// How a record came to be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "lowercase")]
+pub enum LogLevel {
+    Error,
+    Warn,
+    Info,
+    Debug,
+    Trace,
+    /// Output that isn't a log call: a line printed straight to stdout or
+    /// stderr, such as a crash's message.
+    Print,
+    /// session's own note about the app: started, exited.
+    Session,
 }

@@ -24,7 +24,16 @@ enum Mode {
 }
 
 fn main() -> ExitCode {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    // One `LEVEL message` line per record, which session reads back as the app's
+    // logs (see app_host::logline).
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"))
+        .format(|buf, r| {
+            std::io::Write::write_all(
+                buf,
+                app_host::logline::format(r.level(), &r.args().to_string()).as_bytes(),
+            )
+        })
+        .init();
     let mode = match parse(std::env::args().skip(1)) {
         Ok(m) => m,
         Err(e) => {

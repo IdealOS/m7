@@ -18,7 +18,9 @@
 //! ```
 //!
 //! `log PATH` keeps everything session and its services print in PATH as well as
-//! on the console (see `log.rs`). A `console` service writes to the console
+//! on the console (see `log.rs`). Each app prints into a pipe of its own, which
+//! session copies there with the app's id before each line and keeps the newest
+//! of, for `logs` (see `applog.rs`). A `console` service writes to the console
 //! directly instead, as an interactive shell must. Without `log`, every service
 //! writes to the console directly.
 //!
@@ -52,6 +54,7 @@ macro_rules! say {
     }};
 }
 
+mod applog;
 mod bus;
 mod log;
 mod open;
@@ -60,6 +63,7 @@ use std::os::unix::process::CommandExt;
 use std::process::{Child, Command};
 
 use protocol::bus::{BusError, Sender, code};
+use protocol::perm::capability;
 use protocol::session::{AppParams, AppsResult, InfoResult, method};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -397,7 +401,7 @@ fn next_backoff(current: Duration, ran_for: Duration) -> Duration {
 impl Service {
     /// Start the service, with its bus connection if it has one. Starting the
     /// broker replaces `link`.
-    fn start(&mut self, link: &mut Option<bus::Link>, log: Option<&log::Log>) {
+    fn start(&mut self, link: &mut Option<bus::Link>, log: Option<&log::Log>, logs: &applog::Shared) {
         let mut new_link = None;
         let inherit = match &self.spec.bus {
             bus::Role::None => None,
@@ -434,6 +438,15 @@ impl Service {
                     cmd.stdout(out).stderr(err);
                 }
                 (Err(e), _) | (_, Err(e)) => say!("{}: no console of its own: {e}", self.spec.name),
+            }
+        }
+        // An app prints into a pipe of its own, for its logs.
+        if let bus::Role::App(app) = &self.spec.bus {
+            match app_output(app, logs) {
+                Ok((out, err)) => {
+                    cmd.stdout(out).stderr(err);
+                }
+                Err(e) => say!("{}: no logs of its own, printing to session's: {e}", self.spec.name),
             }
         }
         let sandbox = match &self.spec.bus {
@@ -493,6 +506,7 @@ impl Service {
         match cmd.spawn() {
             Ok(child) => {
                 say!("started {} (pid {})", self.spec.name, child.id());
+                self.note(logs, format!("started (pid {})", child.id()));
                 self.child = Some(child);
                 self.started = Instant::now();
                 if new_link.is_some() {
@@ -538,9 +552,30 @@ impl Service {
         self.next_start = Instant::now() + self.backoff;
     }
 
+    /// Add session's note about this app to its logs.
+    fn note(&self, logs: &applog::Shared, text: String) {
+        if let bus::Role::App(app) = &self.spec.bus {
+            applog::lock(logs).push(app, protocol::session::LogLevel::Session, text, applog::now_ms());
+        }
+    }
+
     fn running(&mut self) -> bool {
         self.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)))
     }
+}
+
+/// A pipe for app `app` to print into, as its stdout and stderr, with a thread
+/// keeping what it prints in `logs`. The thread ends once the app (and anything
+/// it started) has closed the pipe; if the app doesn't start, that's when the
+/// command holding the other ends drops.
+fn app_output(
+    app: &str,
+    logs: &applog::Shared,
+) -> std::io::Result<(std::process::Stdio, std::process::Stdio)> {
+    let (read, write) = std::io::pipe()?;
+    let write2 = write.try_clone()?;
+    applog::spawn_reader(app.to_owned(), read, logs.clone())?;
+    Ok((write.into(), write2.into()))
 }
 
 /// Ask every running service to exit, wait up to `STOP_GRACE`, then kill the rest.
@@ -609,6 +644,9 @@ fn main() {
     let mut link: Option<bus::Link> = None;
     // Documents being opened in apps, and the apps listening for them.
     let mut opens = open::Opens::default();
+    // What each app printed, and the `logs` streams following it.
+    let logs = applog::Shared::default();
+    let mut followers = applog::Followers::default();
     // The broker comes first, so the services after it can get connections.
     services.sort_by_key(|s| s.spec.bus != bus::Role::Broker);
     let has_broker = services.iter().any(|s| s.spec.bus == bus::Role::Broker);
@@ -627,6 +665,7 @@ fn main() {
             link = None;
             // Every app's stream went with the broker.
             opens = open::Opens::default();
+            followers.clear();
         }
         if let Some(l) = link.as_mut() {
             let mut todo = VecDeque::new();
@@ -635,6 +674,7 @@ fn main() {
             }
             for id in l.take_cancelled() {
                 opens.cancelled(id);
+                followers.cancelled(id);
             }
             for req in l.take_requests() {
                 if req.method == method::OPEN {
@@ -643,6 +683,25 @@ fn main() {
                 }
                 if req.method == method::OPENS {
                     todo.extend(opens.listen(req.id, req.from.as_ref(), req.stream));
+                    continue;
+                }
+                if req.method == method::LOGS {
+                    let inspects = |app: &str| l.has(app, capability::INSPECT_LOGS);
+                    let answer = followers.request(
+                        &applog::lock(&logs),
+                        req.id,
+                        req.from.as_ref(),
+                        req.params,
+                        req.stream,
+                        &inspects,
+                    );
+                    let sent = match answer {
+                        applog::Answer::Respond(result) => l.respond(req.id, result),
+                        applog::Answer::Part(data) => l.part(req.id, data),
+                    };
+                    if let Err(e) = sent {
+                        say!("cannot answer logs: {e}");
+                    }
                     continue;
                 }
                 let (answer, action) = apply_request(
@@ -667,6 +726,17 @@ fn main() {
                 }
             }
             carry_out(l, &mut opens, &mut services, &app_host, todo);
+            let inspects = |app: &str| l.has(app, capability::INSPECT_LOGS);
+            let out = followers.poll(&applog::lock(&logs), &inspects);
+            for out in out {
+                let sent = match out {
+                    applog::Out::Part(id, data) => l.part(id, data),
+                    applog::Out::End(id, e) => l.respond(id, Err(e)),
+                };
+                if let Err(e) = sent {
+                    say!("cannot send logs: {e}");
+                }
+            }
         }
         let mut broker_gone = false;
         for svc in &mut services {
@@ -675,6 +745,7 @@ fn main() {
                     Ok(Some(status)) => {
                         let ran_for = svc.started.elapsed();
                         say!("{} exited ({status}) after {ran_for:?}", svc.spec.name);
+                        svc.note(&logs, format!("exited ({status}) after {:.1}s", ran_for.as_secs_f64()));
                         svc.child = None;
                         svc.exited(status.success(), ran_for);
                         if svc.spec.bus == bus::Role::Broker {
@@ -692,7 +763,7 @@ fn main() {
                 // without the connection it needs.
                 && !(svc.spec.bus.adopted() && has_broker && link.is_none())
             {
-                svc.start(&mut link, log.as_ref());
+                svc.start(&mut link, log.as_ref(), &logs);
                 svc.launched = true;
             }
         }

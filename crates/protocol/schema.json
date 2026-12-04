@@ -2466,6 +2466,62 @@
         }
       ]
     },
+    "LogLevel": {
+      "description": "How a record came to be.",
+      "oneOf": [
+        {
+          "enum": [
+            "error",
+            "warn",
+            "info",
+            "debug",
+            "trace"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "print",
+          "description": "Output that isn't a log call: a line printed straight to stdout or\nstderr, such as a crash's message.",
+          "type": "string"
+        },
+        {
+          "const": "session",
+          "description": "session's own note about the app: started, exited.",
+          "type": "string"
+        }
+      ]
+    },
+    "LogRecord": {
+      "description": "One thing an app printed: a log call (`console.log`, with a stack trace's\nlines joined to it), a line of other output, or session's note that it\nstarted or exited.",
+      "properties": {
+        "at_ms": {
+          "description": "When session read it, in milliseconds since the Unix epoch (on a Pi\nwhose clock isn't set yet, since 1970 plus the time since boot).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "level": {
+          "$ref": "#/$defs/LogLevel"
+        },
+        "seq": {
+          "description": "Counts up by one for each record of the app since session started, so a\ngap means records were dropped in between.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text": {
+          "description": "Without a trailing newline. Several lines for a stack trace.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "seq",
+        "at_ms",
+        "level",
+        "text"
+      ],
+      "type": "object"
+    },
     "LoginParams": {
       "description": "Params of `login`: keep `password` for `user` on computer `host`.",
       "properties": {
@@ -2483,6 +2539,34 @@
         "host",
         "user",
         "password"
+      ],
+      "type": "object"
+    },
+    "LogsParams": {
+      "description": "Params of `logs`.",
+      "properties": {
+        "app": {
+          "description": "The app id, such as `org.idealos.notes`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "app"
+      ],
+      "type": "object"
+    },
+    "LogsResult": {
+      "description": "Result of `logs`, and each part of its stream: records, oldest first.",
+      "properties": {
+        "records": {
+          "items": {
+            "$ref": "#/$defs/LogRecord"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "records"
       ],
       "type": "object"
     },
@@ -5881,6 +5965,10 @@
     "MAX_INSPECT_NODES": {
       "description": "Most nodes inspect_tree describes; past it, it says how many it left out.",
       "value": 4000
+    },
+    "MAX_LOG_RECORDS": {
+      "description": "Most log records session keeps for one app; the oldest go first.",
+      "value": 500
     },
     "MAX_NAMES": {
       "description": "Most service names one connection may claim.",

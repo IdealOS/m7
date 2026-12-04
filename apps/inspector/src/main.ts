@@ -6,32 +6,54 @@
 // its pictures). Changes live in the compositor, over the app's own values,
 // until they're reset. On a Mac's desktop (tools/run-hosted), Save writes them
 // into the app's TypeScript source through devd (Preview says what it would
-// change first); on the device there's no devd, and no Save.
+// change first); on the device there's no devd, and no Save. The Logs tab shows
+// what the window's app printed, as session keeps it, following it as it prints
+// more.
 //
 // It takes the `inspect` capability: the compositor's inspect_* methods show
-// what's in every window, so other apps may not use them; and `service:dev`
-// for devd's ui_save.
+// what's in every window, so other apps may not use them. Reading other apps'
+// logs takes `inspect_logs` (and `service:session`, to ask session for them),
+// and saving takes `service:dev`, for devd's ui_save.
 
-import { button, hstack, label, onCleanup, openWindow, select, split, toolbar, vstack } from "@idealos/sdk";
+import { button, effect, hstack, label, memo, onCleanup, openWindow, select, signal, split, toolbar, vstack } from "@idealos/sdk";
 import { iconPicker } from "./iconPicker.ts";
+import { createLogStore } from "./logStore.ts";
+import { appOf, noLogsReason } from "./logs.ts";
+import { logsPane } from "./logsPane.ts";
 import { memoryLine, windowName } from "./model.ts";
 import { propsPane } from "./props.ts";
 import { saveReport } from "./saveReport.ts";
 import { createStore } from "./store.ts";
+import style from "./style.css";
 import { treePane } from "./tree.ts";
 
 /** How often the tree is fetched again, to follow the app as it changes. */
 const REFRESH_EVERY = 1000;
 
-const s = createStore();
+type Tab = "Layout" | "Logs";
+const TABS: { tab: Tab; icon: string }[] = [
+  { tab: "Layout", icon: "list-tree" },
+  { tab: "Logs", icon: "scroll-text" },
+];
 
-const win = await openWindow({ title: "Inspector", width: 900, height: 600 }, () => {
+const s = createStore();
+const logs = createLogStore();
+
+const win = await openWindow({ title: "Inspector", width: 900, height: 600, style }, () => {
+  const [tab, setTab] = signal<Tab>("Layout");
   const timer = setInterval(() => void s.refresh(), REFRESH_EVERY);
   void s.refresh();
+  const chosen = () => s.windows().find((w) => w.window === s.window());
+  // Logs are followed while their tab shows, for the chosen window's app.
+  const logApp = memo(() => (tab() === "Logs" ? appOf(chosen()) : undefined));
+  effect(() => logs.watch(logApp()));
   // Fetching stops when the window closes, with its effects.
-  onCleanup(() => clearInterval(timer));
+  onCleanup(() => {
+    clearInterval(timer);
+    logs.watch(undefined);
+  });
   const icons = iconPicker(s);
-  const memory = () => memoryLine(s.windows().find((w) => w.window === s.window())?.memory);
+  const memory = () => memoryLine(chosen()?.memory);
   return vstack(
     { grow: 1 },
     toolbar(
@@ -51,20 +73,37 @@ const win = await openWindow({ title: "Inspector", width: 900, height: 600 }, ()
         label: () => (s.picking() ? "Cancel pick" : "Pick"),
         onClick: s.togglePick,
       }),
-      button({ icon: "refresh-cw", label: "Refresh", onClick: () => void s.refresh() }),
+      button({
+        icon: "refresh-cw",
+        label: "Refresh",
+        onClick: () => {
+          void s.refresh();
+          // A logs stream that ended (session restarted, say) starts again.
+          logs.watch(logApp());
+        },
+      }),
       hstack({ grow: 1 }),
+      ...TABS.map(({ tab: t, icon }) =>
+        button({ icon, label: t, text_color: () => (tab() === t ? "$accent" : "$text"), onClick: () => setTab(t) }),
+      ),
       // Only with devd there to save through; a click while one runs is ignored.
-      button({ icon: "file-search", label: "Preview", hidden: () => !s.canSave(), onClick: () => void s.save(true) }),
+      button({
+        icon: "file-search",
+        label: "Preview",
+        hidden: () => !s.canSave() || tab() !== "Layout",
+        onClick: () => void s.save(true),
+      }),
       button({
         icon: "save",
         label: () => (s.saving() ? "Saving…" : "Save"),
-        hidden: () => !s.canSave(),
+        hidden: () => !s.canSave() || tab() !== "Layout",
         onClick: () => void s.save(false),
       }),
-      button({ icon: "undo-2", label: "Reset all", onClick: () => void s.resetAll() }),
+      button({ icon: "undo-2", label: "Reset all", hidden: () => tab() !== "Layout", onClick: () => void s.resetAll() }),
     ),
-    split({ ratio: 0.45, grow: 1 }, treePane(s), propsPane(s, icons.open)),
-    saveReport(s),
+    split({ ratio: 0.45, grow: 1, hidden: () => tab() !== "Layout" }, treePane(s), propsPane(s, icons.open)),
+    vstack({ hidden: () => tab() !== "Layout" }, saveReport(s)),
+    vstack({ grow: 1, hidden: () => tab() !== "Logs" }, logsPane(logs, () => noLogsReason(chosen()))),
     // What the chosen window takes in the compositor, fetched with the tree.
     hstack(
       { padding: [4, 10], hidden: () => memory() === "" },
