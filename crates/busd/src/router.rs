@@ -14,6 +14,12 @@
 //! any number of `stream` frames on it before its response; they are forwarded to
 //! the requester the same way. It ends the same ways, apart from the timeout.
 //!
+//! `tap_app` follows one app's traffic for a tapper (the Inspector): every message
+//! the app's connections send, and every message delivered to them, summarized as
+//! a [`TapAppEvent`] part on the tapper's streamed request. Bodies are cut short,
+//! traffic with [`REDACTED_SERVICES`] has none, and the parts themselves are never
+//! traced again, so an app tapping itself doesn't loop.
+//!
 //! File descriptors never pass through the router. It only carries each message's
 //! `fds` count to the message it forwards; the shell sends the descriptors that
 //! arrived with a message along with whichever action declares them.
@@ -22,13 +28,14 @@ use std::collections::{BTreeSet, HashMap};
 use std::time::{Duration, Instant};
 
 use protocol::broker::{
-    AdoptApp, AdoptParams, AdoptResult, AdoptSystem, HelloResult, ListResult, NameParams, SystemTrust,
-    TapEvent, method,
+    AdoptApp, AdoptParams, AdoptResult, AdoptSystem, HelloResult, ListResult, MAX_TAPS, NameParams,
+    REDACTED_SERVICES, SystemTrust, TAP_BODY_BYTES, TapAppEvent, TapAppParams, TapDir, TapEvent, method,
 };
 use protocol::bus::{
     self, BROKER, BusError, DEFAULT_TIMEOUT_MS, MAX_NAMES, MAX_PENDING_REQUESTS, MAX_STREAMS,
     MAX_SUBSCRIPTIONS, MAX_TIMEOUT_MS, Message, Sender, TAP_TOPIC, code,
 };
+use protocol::perm::capability::INSPECT_BUS;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -85,6 +92,12 @@ pub trait Policy: Send {
     /// Sees every publish the broker delivers, stamped, after it passed
     /// [`Policy::check`]: how a policy follows permd's grant table.
     fn observe(&mut self, _sender: &Sender, _msg: &Message) {}
+
+    /// Whether `sender` holds `capability`, for what the broker itself gates
+    /// (`tap_app`). Asked only about apps' connections.
+    fn has(&self, _sender: &Sender, _capability: &str) -> bool {
+        true
+    }
 }
 
 pub struct AllowAll;
@@ -132,6 +145,8 @@ pub struct Router {
     by_client: HashMap<(ConnId, u64), u64>,
     deadlines: BTreeSet<(Instant, u64)>,
     next_id: u64,
+    /// Open `tap_app` streams: (tapper, its request id) to the app it follows.
+    taps: HashMap<(ConnId, u64), String>,
 }
 
 impl Router {
@@ -144,6 +159,7 @@ impl Router {
             by_client: HashMap::new(),
             deadlines: BTreeSet::new(),
             next_id: 1,
+            taps: HashMap::new(),
         }
     }
 
@@ -172,11 +188,25 @@ impl Router {
             Event::Message { conn, msg } => {
                 if let Some(sender) = self.sender(conn) {
                     self.tap(conn, &sender, &msg, out);
+                    let start = out.len();
+                    let sent = self.sent_event(conn, &msg);
+                    let cause = Cause { conn: Some(conn), peer: label(&sender), redact: self.redacted(conn) };
                     self.message(now, conn, sender, msg, out);
+                    self.tap_apps(sent, &cause, start, out);
                 }
             }
-            Event::Closed { conn } => self.close(conn, out),
-            Event::Tick => self.expire(now, out),
+            Event::Closed { conn } => {
+                let peer = self.sender(conn).map(|s| label(&s)).unwrap_or_default();
+                let cause = Cause { conn: Some(conn), peer, redact: self.redacted(conn) };
+                let start = out.len();
+                self.close(conn, out);
+                self.tap_apps(None, &cause, start, out);
+            }
+            Event::Tick => {
+                let start = out.len();
+                self.expire(now, out);
+                self.tap_apps(None, &Cause { conn: None, peer: BROKER.into(), redact: false }, start, out);
+            }
         }
     }
 
@@ -192,7 +222,13 @@ impl Router {
 
     fn message(&mut self, now: Instant, conn: ConnId, sender: Sender, msg: Message, out: &mut Vec<Action>) {
         match msg {
-            Message::Request { id, ref to, ref method, ref params, fds, .. } if to == BROKER => {
+            Message::Request { id, ref to, ref method, ref params, fds, stream, .. } if to == BROKER => {
+                if method == method::TAP_APP {
+                    if let Err(e) = self.tap_app(conn, &sender, id, params, stream) {
+                        out.push(Action::Deliver { to: vec![conn], msg: Message::failed(id, e) });
+                    }
+                    return;
+                }
                 if method == method::ADOPT {
                     return match self.adopt(conn, params, fds) {
                         Ok(trust) => out.push(Action::Adopt { requester: conn, id, trust }),
@@ -292,6 +328,8 @@ impl Router {
                 if let Some(bus_id) = self.by_client.get(&(conn, id)).copied() {
                     let p = self.finish(bus_id);
                     out.push(Action::Deliver { to: vec![p.service], msg: Message::Cancel { id: bus_id } });
+                } else if self.taps.remove(&(conn, id)).is_some() {
+                    self.conns.get_mut(&conn).expect("sender exists").streams -= 1;
                 }
             }
             Message::Subscribe { id, ref topic } => {
@@ -336,11 +374,192 @@ impl Router {
                     return;
                 }
                 self.policy.observe(&sender, &msg);
+                self.end_revoked_taps(out);
                 let Message::Publish { topic, .. } = &msg else { unreachable!() };
                 let to = self.subscribers(topic);
                 if !to.is_empty() {
                     out.push(Action::Deliver { to, msg });
                 }
+            }
+        }
+    }
+
+    /// Open a `tap_app` stream, or say why not.
+    fn tap_app(
+        &mut self,
+        conn: ConnId,
+        sender: &Sender,
+        id: u64,
+        params: &Value,
+        stream: bool,
+    ) -> Result<(), BusError> {
+        let refuse = |code: &str, message: String| Err(BusError { code: code.into(), message });
+        if !stream {
+            return refuse(code::BAD_REQUEST, "tap_app is a streamed request".into());
+        }
+        let Some(TapAppParams { app }) = parse::<TapAppParams>(params).filter(|p| valid_app_id(&p.app))
+        else {
+            return refuse(code::BAD_REQUEST, r#"tap_app needs {"app": "<reverse-DNS id>"}"#.into());
+        };
+        if !self.trusted(conn) && !self.policy.has(sender, INSPECT_BUS) {
+            return refuse(code::PERMISSION_DENIED, format!("tapping an app needs {INSPECT_BUS}"));
+        }
+        if self.taps.contains_key(&(conn, id)) || self.by_client.contains_key(&(conn, id)) {
+            return refuse(code::BAD_REQUEST, format!("request {id} is already pending"));
+        }
+        let c = self.conns.get_mut(&conn).expect("sender exists");
+        if c.streams >= MAX_STREAMS {
+            return refuse(code::LIMIT_EXCEEDED, format!("more than {MAX_STREAMS} streamed requests open"));
+        }
+        if self.taps.len() >= MAX_TAPS {
+            return refuse(code::LIMIT_EXCEEDED, format!("more than {MAX_TAPS} taps open on the bus"));
+        }
+        c.streams += 1;
+        self.taps.insert((conn, id), app);
+        Ok(())
+    }
+
+    /// After a grant table: end the taps of apps that no longer hold `inspect_bus`.
+    fn end_revoked_taps(&mut self, out: &mut Vec<Action>) {
+        let mut ended: Vec<(ConnId, u64)> = self
+            .taps
+            .keys()
+            .filter(|(tapper, _)| {
+                !self.trusted(*tapper)
+                    && self.sender(*tapper).is_some_and(|s| !self.policy.has(&s, INSPECT_BUS))
+            })
+            .copied()
+            .collect();
+        ended.sort_unstable();
+        for (tapper, id) in ended {
+            self.taps.remove(&(tapper, id));
+            self.conns.get_mut(&tapper).expect("tappers are connected").streams -= 1;
+            out.push(Action::Deliver {
+                to: vec![tapper],
+                msg: Message::err(id, code::PERMISSION_DENIED, format!("{INSPECT_BUS} was revoked")),
+            });
+        }
+    }
+
+    /// The app `conn` belongs to, if anyone taps it.
+    fn tapped(&self, conn: ConnId) -> Option<&str> {
+        let Trust::App { app } = &self.conns.get(&conn)?.trust else { return None };
+        self.taps.values().any(|a| a == app).then_some(app.as_str())
+    }
+
+    /// Whether `conn` holds a name whose traffic taps carry no bodies of.
+    fn redacted(&self, conn: ConnId) -> bool {
+        self.conns.get(&conn).is_some_and(|c| c.names.iter().any(|n| REDACTED_SERVICES.contains(&n.as_str())))
+    }
+
+    /// What a tapped app's connection sent, before the router acts on it.
+    fn sent_event(&self, conn: ConnId, msg: &Message) -> Option<(String, TapAppEvent)> {
+        let app = self.tapped(conn)?.to_owned();
+        let mut e = TapAppEvent::new(TapDir::Out, conn, msg);
+        match msg {
+            Message::Request { id, to, method, params, stream, .. } => {
+                e.id = Some(*id);
+                e.peer = to.clone();
+                e.method = Some(method.clone());
+                e.stream = *stream;
+                e.set_body(params, REDACTED_SERVICES.contains(&to.as_str()));
+            }
+            Message::Cancel { id } => {
+                e.id = Some(*id);
+                let service = self.by_client.get(&(conn, *id)).and_then(|b| self.pending.get(b));
+                e.peer = match service.and_then(|p| self.sender(p.service)) {
+                    Some(s) => label(&s),
+                    None => BROKER.into(),
+                };
+            }
+            Message::Subscribe { id, topic } | Message::Unsubscribe { id, topic } => {
+                e.id = Some(*id);
+                e.topic = Some(topic.clone());
+            }
+            Message::Publish { topic, data, .. } => {
+                e.topic = Some(topic.clone());
+                e.set_body(data, false);
+            }
+            // Apps serve no requests, but say what came anyway.
+            Message::Response { id, ok, result, error, .. } => {
+                e.id = Some(*id);
+                e.ok = Some(*ok);
+                e.error = error.clone();
+                e.set_body(result.as_ref().unwrap_or(&Value::Null), false);
+            }
+            Message::Stream { id, data, .. } => {
+                e.id = Some(*id);
+                e.set_body(data, false);
+            }
+        }
+        Some((app, e))
+    }
+
+    /// What the router delivered to tapped app connection `to` because of `cause`.
+    fn received_event(&self, to: ConnId, msg: &Message, cause: &Cause) -> TapAppEvent {
+        let mut e = TapAppEvent::new(TapDir::In, to, msg);
+        // An answer from the broker itself (a refusal, say) is caused by the app.
+        e.peer = if cause.conn == Some(to) { BROKER.into() } else { cause.peer.clone() };
+        match msg {
+            Message::Response { id, ok, result, error, .. } => {
+                e.id = Some(*id);
+                e.ok = Some(*ok);
+                e.error = error.clone();
+                e.set_body(result.as_ref().unwrap_or(&Value::Null), cause.redact);
+            }
+            Message::Stream { id, data, .. } => {
+                e.id = Some(*id);
+                e.set_body(data, cause.redact);
+            }
+            Message::Publish { topic, data, from, .. } => {
+                e.topic = Some(topic.clone());
+                if let Some(from) = from {
+                    e.peer = label(from);
+                }
+                e.set_body(data, cause.redact);
+            }
+            Message::Request { id, method, params, .. } => {
+                e.id = Some(*id);
+                e.method = Some(method.clone());
+                e.set_body(params, cause.redact);
+            }
+            Message::Cancel { id } | Message::Subscribe { id, .. } | Message::Unsubscribe { id, .. } => {
+                e.id = Some(*id);
+            }
+        }
+        e
+    }
+
+    /// Send tappers a part for what a tapped app sent (`sent`) and for every
+    /// delivery to a tapped app among `out[start..]`.
+    fn tap_apps(
+        &self,
+        sent: Option<(String, TapAppEvent)>,
+        cause: &Cause,
+        start: usize,
+        out: &mut Vec<Action>,
+    ) {
+        if self.taps.is_empty() {
+            return;
+        }
+        let mut events: Vec<(String, TapAppEvent)> = sent.into_iter().collect();
+        for action in &out[start..] {
+            let Action::Deliver { to, msg } = action else { continue };
+            for &conn in to {
+                if let Some(app) = self.tapped(conn) {
+                    events.push((app.to_owned(), self.received_event(conn, msg, cause)));
+                }
+            }
+        }
+        let mut taps: Vec<(&(ConnId, u64), &String)> = self.taps.iter().collect();
+        taps.sort_unstable();
+        for (app, event) in events {
+            let data = to_value(&event);
+            for &(&(tapper, id), _) in taps.iter().filter(|(_, a)| **a == app) {
+                out.push(Action::Deliver {
+                    to: vec![tapper],
+                    msg: Message::Stream { id, data: data.clone(), fds: 0 },
+                });
             }
         }
     }
@@ -492,6 +711,7 @@ impl Router {
 
     fn close(&mut self, conn: ConnId, out: &mut Vec<Action>) {
         let Some(c) = self.conns.remove(&conn) else { return };
+        self.taps.retain(|(tapper, _), _| *tapper != conn);
         for name in &c.names {
             self.names.remove(name);
         }
@@ -513,6 +733,98 @@ impl Router {
                 out.push(Action::Deliver { to: vec![p.service], msg: Message::Cancel { id: bus_id } });
             }
         }
+    }
+}
+
+/// What made the router deliver what it did, for `tap_app` parts.
+struct Cause {
+    /// The connection whose message (or close) it was; none for a timeout.
+    conn: Option<ConnId>,
+    /// How tap parts name it.
+    peer: String,
+    /// It holds a name whose traffic taps show without bodies.
+    redact: bool,
+}
+
+/// How tap parts name a connection.
+fn label(sender: &Sender) -> String {
+    match sender {
+        Sender::Service(name) => name.clone(),
+        Sender::App { app, .. } => app.clone(),
+        Sender::Conn(n) => format!("conn:{n}"),
+    }
+}
+
+trait TapAppEventExt {
+    fn new(dir: TapDir, conn: ConnId, msg: &Message) -> Self;
+    fn set_body(&mut self, body: &Value, redact: bool);
+}
+
+impl TapAppEventExt for TapAppEvent {
+    fn new(dir: TapDir, conn: ConnId, msg: &Message) -> TapAppEvent {
+        let kind = match msg {
+            Message::Request { .. } => "request",
+            Message::Response { .. } => "response",
+            Message::Stream { .. } => "stream",
+            Message::Cancel { .. } => "cancel",
+            Message::Subscribe { .. } => "subscribe",
+            Message::Unsubscribe { .. } => "unsubscribe",
+            Message::Publish { .. } => "publish",
+        };
+        TapAppEvent {
+            dir,
+            conn,
+            kind: kind.into(),
+            peer: BROKER.into(),
+            id: None,
+            method: None,
+            topic: None,
+            stream: false,
+            ok: None,
+            error: None,
+            fds: msg.fds(),
+            bytes: 0,
+            body: None,
+            truncated: false,
+            redacted: false,
+        }
+    }
+
+    /// The body's size, and the start of it as JSON unless it's null or redacted.
+    fn set_body(&mut self, body: &Value, redact: bool) {
+        let mut capped = Capped { kept: Vec::new(), total: 0 };
+        serde_json::to_writer(&mut capped, body).expect("values serialize");
+        self.bytes = capped.total;
+        self.redacted = redact;
+        if redact || body.is_null() {
+            return;
+        }
+        self.truncated = capped.total > capped.kept.len() as u64;
+        // Cut back to the last whole character.
+        let whole = match std::str::from_utf8(&capped.kept) {
+            Ok(s) => s,
+            Err(e) => std::str::from_utf8(&capped.kept[..e.valid_up_to()]).expect("valid up to there"),
+        };
+        self.body = Some(whole.to_owned());
+    }
+}
+
+/// Keeps the first [`TAP_BODY_BYTES`] written to it and counts the rest.
+struct Capped {
+    kept: Vec<u8>,
+    total: u64,
+}
+
+impl std::io::Write for Capped {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let room = TAP_BODY_BYTES.saturating_sub(self.kept.len());
+        self.kept.extend_from_slice(&buf[..buf.len().min(room)]);
+        self.total += buf.len() as u64;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
     }
 }
 
@@ -1099,6 +1411,183 @@ mod tests {
         assert!(h.send(1, Message::Stream { id: first, data: Value::Null, fds: 0 }).is_empty());
         let second = open(&mut h, 9);
         assert_eq!(h.run(Event::Closed { conn: 2 }), [deliver(1, Message::Cancel { id: second })]);
+    }
+
+    /// The `tap_app` parts `out` sends `tapper`.
+    fn parts(out: &[Action], tapper: ConnId) -> Vec<Value> {
+        out.iter()
+            .filter_map(|a| match a {
+                Action::Deliver { to, msg: Message::Stream { data, .. } } if to == &[tapper] => {
+                    Some(data.clone())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn tap(h: &mut Harness, tapper: ConnId, id: u64, app: &str) -> Vec<Action> {
+        h.send(tapper, Message::stream_request(id, BROKER, "tap_app", json!({"app": app})))
+    }
+
+    #[test]
+    fn tap_app_follows_one_apps_messages_both_ways() {
+        let mut h = Harness::new();
+        h.open(1, Trust::System);
+        h.open(2, app("org.x.notes"));
+        h.open(3, app("org.x.other"));
+        h.open(9, Trust::System);
+        h.claim(1, "db");
+        assert!(tap(&mut h, 9, 5, "org.x.notes").is_empty(), "open, nothing to say yet");
+
+        // A request out, forwarded as usual.
+        let out = h.request(2, 7, "db", "query", json!({"type": "Note"}));
+        let [Action::Deliver { msg: Message::Request { id: bus_id, .. }, .. }, ..] = &out[..] else {
+            panic!("{out:?}")
+        };
+        let bus_id = *bus_id;
+        assert_eq!(
+            parts(&out, 9),
+            [
+                json!({"dir": "out", "conn": 2, "kind": "request", "peer": "db", "id": 7, "method": "query", "bytes": 15, "body": "{\"type\":\"Note\"}"})
+            ]
+        );
+        assert!(matches!(&out[1], Action::Deliver { to, msg: Message::Stream { id: 5, .. } } if to == &[9]));
+        // Its answer in, under the app's id.
+        let out = h.send(1, Message::ok(bus_id, json!({"docs": []})));
+        assert_eq!(
+            parts(&out, 9),
+            [
+                json!({"dir": "in", "conn": 2, "kind": "response", "peer": "db", "id": 7, "ok": true, "bytes": 11, "body": "{\"docs\":[]}"})
+            ]
+        );
+        // Another app's traffic isn't shown.
+        let out = h.request(3, 1, "db", "query", Value::Null);
+        assert!(parts(&out, 9).is_empty());
+        // The broker's own answers come from "bus"; publishes from whoever sent them.
+        let out = h.send(2, Message::Subscribe { id: 8, topic: "app.org.x.notes".into() });
+        let p = parts(&out, 9);
+        assert_eq!(
+            (p[0]["dir"].clone(), p[0]["kind"].clone(), p[0]["peer"].clone()),
+            (json!("out"), json!("subscribe"), json!("bus"))
+        );
+        assert_eq!(
+            (p[1]["dir"].clone(), p[1]["kind"].clone(), p[1]["peer"].clone()),
+            (json!("in"), json!("response"), json!("bus"))
+        );
+        let out = h.send(1, Message::publish("app.org.x.notes", json!(1)));
+        assert_eq!(
+            parts(&out, 9),
+            [
+                json!({"dir": "in", "conn": 2, "kind": "publish", "peer": "db", "topic": "app.org.x.notes", "bytes": 1, "body": "1"})
+            ]
+        );
+        // A timeout reaches the app from the broker.
+        h.request(2, 9, "db", "slow", Value::Null);
+        let out = h.advance(Duration::from_millis(DEFAULT_TIMEOUT_MS));
+        let p = parts(&out, 9);
+        assert_eq!(
+            (p[0]["peer"].clone(), p[0]["ok"].clone(), p[0]["error"]["code"].clone()),
+            (json!("bus"), json!(false), json!(code::TIMEOUT))
+        );
+
+        // A cancel ends the tap; nothing more comes.
+        h.send(9, Message::Cancel { id: 5 });
+        assert!(parts(&h.request(2, 10, "db", "query", Value::Null), 9).is_empty());
+        // And so does the tapper going away.
+        tap(&mut h, 9, 6, "org.x.notes");
+        h.run(Event::Closed { conn: 9 });
+        assert!(h.router.taps.is_empty());
+    }
+
+    #[test]
+    fn tap_app_cuts_bodies_and_shows_no_secrets() {
+        let mut h = Harness::new();
+        h.open(1, Trust::System);
+        h.open(3, Trust::System);
+        h.open(2, app("org.x.mail"));
+        h.open(9, Trust::System);
+        h.claim(1, "db");
+        h.claim(3, "secrets");
+        tap(&mut h, 9, 1, "org.x.mail");
+
+        let big = "é".repeat(TAP_BODY_BYTES); // two bytes each, so the cut falls mid-character
+        let out = h.request(2, 1, "db", "create", json!({"text": big}));
+        let p = &parts(&out, 9)[0];
+        assert_eq!(p["truncated"], true);
+        assert!(p["bytes"].as_u64().unwrap() > 2 * TAP_BODY_BYTES as u64);
+        let body = p["body"].as_str().unwrap();
+        assert!(body.len() <= TAP_BODY_BYTES && body.starts_with("{\"text\":\"é"));
+
+        let out = h.request(2, 2, "secrets", "get", json!({"key": "password"}));
+        let [Action::Deliver { msg: Message::Request { id: bus_id, .. }, .. }, ..] = &out[..] else {
+            panic!("{out:?}")
+        };
+        let bus_id = *bus_id;
+        let p = &parts(&out, 9)[0];
+        assert_eq!(
+            (p["method"].clone(), p["redacted"].clone(), p.get("body")),
+            (json!("get"), json!(true), None)
+        );
+        assert_eq!(p["bytes"], json!(18));
+        let out = h.send(3, Message::ok(bus_id, json!({"value": "hunter2"})));
+        let p = &parts(&out, 9)[0];
+        assert_eq!(
+            (p["peer"].clone(), p["redacted"].clone(), p.get("body")),
+            (json!("secrets"), json!(true), None)
+        );
+    }
+
+    #[test]
+    fn only_trusted_connections_and_inspect_bus_holders_may_tap_apps() {
+        let mut h = Harness::new();
+        h.router = Router::new(Box::new(crate::policy::Grants::new()));
+        h.open(1, Trust::System);
+        h.claim(1, "perm");
+        h.open(2, app("org.x.inspector"));
+        h.open(3, app("org.x.notes"));
+        let refused = |out: Vec<Action>| error_code(&out[0]).to_owned();
+        assert_eq!(refused(tap(&mut h, 2, 1, "org.x.notes")), code::PERMISSION_DENIED);
+        assert_eq!(
+            refused(h.request(1, 1, BROKER, "tap_app", json!({"app": "org.x.notes"}))),
+            code::BAD_REQUEST,
+            "not streamed"
+        );
+        assert_eq!(refused(tap(&mut h, 1, 2, "notes")), code::BAD_REQUEST, "not an app id");
+
+        let grant = |version: i64, caps: &[&str]| {
+            let grants: Vec<Value> = caps
+                .iter()
+                .enumerate()
+                .map(|(i, c)| json!({"id": i, "app": "org.x.inspector", "capability": c, "granted": 0, "by": "t"}))
+                .collect();
+            Message::publish(protocol::perm::GRANTS_TOPIC, json!({"version": version, "grants": grants}))
+        };
+        h.send(1, grant(1, &["inspect_bus"]));
+        assert!(tap(&mut h, 2, 1, "org.x.notes").is_empty());
+        assert_eq!(refused(tap(&mut h, 2, 1, "org.x.notes")), code::BAD_REQUEST, "id in use");
+        // It may tap itself, and its parts aren't traced again.
+        assert!(tap(&mut h, 2, 2, "org.x.inspector").is_empty());
+        let out = h.request(2, 3, "perm", "grants", json!({}));
+        assert_eq!(parts(&out, 2).len(), 1, "{out:?}");
+        assert_eq!(out.len(), 2, "the part and the forwarded request");
+
+        // Revoked: both taps end with an error, and their slots are free.
+        let out = h.send(1, grant(2, &["service:net"]));
+        assert_eq!(out.len(), 2);
+        assert!(out.iter().all(|a| error_code(a) == code::PERMISSION_DENIED));
+        assert!(h.router.taps.is_empty());
+        assert_eq!(h.router.conns[&2].streams, 0);
+    }
+
+    #[test]
+    fn taps_are_limited_on_the_whole_bus() {
+        let mut h = Harness::new();
+        h.open(9, Trust::System);
+        for id in 0..MAX_TAPS as u64 {
+            assert!(tap(&mut h, 9, id, "org.x.notes").is_empty());
+        }
+        assert_eq!(error_code(&tap(&mut h, 9, 99, "org.x.notes")[0]), code::LIMIT_EXCEEDED);
+        assert_eq!(h.router.conns[&9].streams, MAX_TAPS);
     }
 
     #[test]

@@ -12,6 +12,8 @@
 //! - Requests: an app may use the services in [`perm::OPEN_SERVICES`], and any
 //!   other service `NAME` it holds `service:NAME` for.
 //! - Topics: an app may publish and subscribe only under `app.<its id>`.
+//! - Capabilities the broker gates itself (`inspect_bus` for `tap_app`): an app
+//!   needs the grant.
 //! - System services and tools may do anything.
 
 use std::collections::HashMap;
@@ -59,6 +61,13 @@ impl Policy for Grants {
                 }
             }
             _ => Ok(()),
+        }
+    }
+
+    fn has(&self, sender: &Sender, capability: &str) -> bool {
+        match sender {
+            Sender::App { app, .. } => self.of(app).is_some_and(|g| g.has(capability)),
+            _ => true,
         }
     }
 
@@ -137,6 +146,18 @@ mod tests {
         assert!(p.check(&notes, &request("net")).is_ok(), "4 is older than 5");
         p.observe(&Sender::Service("perm".into()), &grants(json!({"version": 6, "grants": []})));
         assert!(p.check(&notes, &request("net")).is_err(), "revoked");
+    }
+
+    #[test]
+    fn apps_hold_only_the_capabilities_granted_them() {
+        let mut p = Grants::new();
+        let inspector = app("org.x.inspector");
+        assert!(!p.has(&inspector, "inspect_bus"));
+        assert!(p.has(&Sender::Conn(3), "inspect_bus"), "tools may");
+        let table = json!({"version": 1, "grants": [{"id": 1, "app": "org.x.inspector", "capability": "inspect_bus", "granted": 0, "by": "t"}]});
+        p.observe(&Sender::Service("perm".into()), &grants(table));
+        assert!(p.has(&inspector, "inspect_bus"));
+        assert!(!p.has(&app("org.x.other"), "inspect_bus"));
     }
 
     #[test]
