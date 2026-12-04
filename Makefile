@@ -4,8 +4,8 @@
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
 
-mac:               ## The desktop with apps (APPS="music gallery") in a window on this Mac, at its scale (2x on Retina), on a private bus
-	tools/run-hosted $(APPS)
+mac:               ## The desktop with apps (APPS="music gallery") in a window on this Mac, at its scale (2x on Retina), on a private bus; the apps relaunch as their sources change (WATCH=no: they don't)
+	tools/run-hosted $(if $(filter no,$(WATCH)),--no-watch) $(APPS)
 
 mac-default-bus:   ## The same on the default bus (make bus and make db running): your own library plays
 	tools/run-hosted --default-bus $(APPS)

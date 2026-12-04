@@ -220,7 +220,10 @@ terminal: **Preview** says what ui-save would change in the chosen window's app,
 and **Save** writes it, listing each change as saved or not and why. They go
 through `devd`, a service only that desktop runs, which finds the app's folder
 by the window's owner and runs ui-save with `--json`. The device has no devd, so
-there the Inspector shows neither button.
+there the Inspector shows neither button. Save changes only the source: the app
+keeps running the bundle it was installed with, and so does a relaunch from the
+app menu, until the app is built and installed again. The edit–save loop below
+does that for you.
 
 The **Inspector** app (`apps/inspector`) does the same in a window: choose a
 window, and its nodes are listed as a tree, followed as the app changes; choose
@@ -238,6 +241,59 @@ window takes in the compositor, as `osctl inspect windows` does. It holds the `i
 compositor's `inspect_*` methods need from an app (tools need nothing), so no
 other app can read what's in your windows.
 
+### The edit–save loop
+
+This is the way to change an app's look on the Mac: edit it on screen in the
+Inspector, save, and the app comes back built from the new source a moment
+later. `make mac` sets it up for every app you name:
+
+```sh
+make mac APPS="notes inspector"
+```
+
+1. `make mac` starts the desktop, then a watcher for each app named
+   (`osctl app install --watch apps/NAME`), which builds and installs the app
+   and asks the desktop's `session` to launch it. Then every 400 ms it checks
+   the app's folder and `sdk/src` (leaving out `dist`, `node_modules` and
+   dotfiles), and when a file changes it builds, installs and launches again.
+   `session` stops the running copy and starts the new one. What the watchers
+   say is printed in the terminal. A failed build prints its error and waits
+   for the next change, with the last good version still running.
+2. In the Inspector, choose the app's window, change what you want, and press
+   **Preview** to see what would be written, then **Save**.
+3. Save writes the `.ts` files, the watcher sees them change, and the app
+   relaunches from the new bundle. Its new window shows your changes as the
+   app's own values, with no **edited** marks. The old window is gone, so the
+   Inspector chooses the frontmost window, usually the new one (choose it again
+   if not), and no node: choose the next one to edit.
+4. Edit again. The new build's source map matches the files Save just wrote,
+   so the next Save works too.
+
+Editing the source in your editor goes through the same watcher, so the app
+also relaunches on every save there.
+
+Things to know:
+
+- **Save before anything relaunches the app.** Edits live only in the
+  compositor, and a relaunch makes a new window without them. So the watcher
+  relaunching the app for an editor save, or a change to the SDK, throws away
+  edits you haven't saved.
+- **Save waits for the rebuild.** Save refuses a source file changed since the
+  app was built. Wait for the app to come back before saving again: the
+  watcher prints `session launched ID` when it has.
+- **Not everything is saved.** As above, Save writes only values spelled out in
+  the call. It reports the rest with where they are, and those you change by
+  hand.
+- **Only the apps named are watched.** One started from the app menu runs the
+  bundle installed when the desktop started. Watch it from another terminal:
+  `target/debug/osctl --socket target/hosted/bus.sock app install --watch
+  apps/NAME`.
+- **Without the watchers** (`make mac WATCH=no`, or `tools/run-hosted
+  --no-watch`), session launches the apps named once, and saved edits reach an
+  app only when it's built and installed again: `osctl ... app install
+  apps/NAME` once, or quitting and starting `make mac` again, which rebuilds
+  any app whose sources changed.
+
 ### At 2x on a Retina display
 
 On the Mac the compositor draws at the display's own scale: 2x on a Retina
@@ -251,6 +307,7 @@ and `make mac` are both at 2x on a Retina screen.
 ```sh
 make mac                        # Music and the widget gallery
 make mac APPS="music notes"     # ...or the apps you start with (folders in apps/)
+make mac WATCH=no               # the apps don't relaunch as their sources change
 rm -rf target/hosted            # start again from an empty database
 make mac-default-bus            # on the bus make bus and make db serve: your own library plays
 ```
@@ -260,12 +317,12 @@ device does: its own `busd`, `permd`, `dbd`, `audiod` and `maild --fake` on a
 private bus (`target/hosted/bus.sock`, data in `target/hosted/data`) and the
 compositor in a window. Every app in `apps/` is installed (rebuilt only when its
 sources or the SDK changed), so the top bar's app menu lists them all and
-launches the one you choose; the apps you name start with the desktop
-(`tools/hosted-session.ts` writes `target/hosted/session.conf` and stages the
-apps). As on the device, each app runs in its own `app-host` with an `app:ID`
+launches the one you choose; the apps you name start with the desktop, each
+under a watcher that relaunches it as its sources change (`tools/hosted-session.ts`
+writes `target/hosted/session.conf` and stages the apps; the edit–save loop
+above). As on the device, each app runs in its own `app-host` with an `app:ID`
 connection and the permissions its `package.json` asks for (there's no sandbox
-on macOS), and `osctl --socket target/hosted/bus.sock app install --watch
-apps/NAME` relaunches an app as you edit it. Apps that need services the Mac
+on macOS). Apps that need services the Mac
 doesn't run (Terminal's `ptyd`, Web's `browser-host`) are listed but can't do
 their work. Services you have running on the default bus aren't touched. A fresh
 database gets 25 pretend songs (`tools/seed-music.ts`) with no real audio, so

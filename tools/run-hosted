@@ -2,7 +2,7 @@
 # The desktop in a window on this Mac, with apps, at the display's own scale
 # (2x on a Retina display).
 #
-# Usage: tools/run-hosted [APP...]               (default: music gallery; names in apps/)
+# Usage: tools/run-hosted [--no-watch] [APP...]  (default: music gallery; names in apps/)
 #        tools/run-hosted --default-bus [APP...]
 #
 # On its own it runs a private desktop under session, as the device does: its own
@@ -10,9 +10,12 @@
 # pdfd, devd (the Inspector's Save) and the compositor, with data in target/hosted, so services on the default bus
 # aren't touched. Every app in apps/ is installed, so the top bar's app menu lists
 # them all and launches the one chosen; the APPs named start with the desktop
-# (tools/hosted-session.ts sets this up). What they all print goes to
-# target/hosted/session.log. A fresh data directory gets 25 pretend songs
-# (tools/seed-music.ts), which don't play.
+# (tools/hosted-session.ts sets this up). Each APP named runs under
+# `osctl app install --watch`, which launches it and, whenever its sources or the
+# SDK change (the Inspector's Save writes them), builds, installs and launches it
+# again; what the watchers say is printed here. --no-watch launches them once
+# instead. What they all print goes to target/hosted/session.log. A fresh data
+# directory gets 25 pretend songs (tools/seed-music.ts), which don't play.
 # Start again from nothing: rm -rf target/hosted
 #
 # With --default-bus it joins the bus that `make bus` and `make db` serve, with
@@ -26,10 +29,16 @@
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 shared=
-if [ "${1:-}" = --default-bus ]; then
-	shared=1
+watch=1
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--default-bus) shared=1 ;;
+	--no-watch) watch= ;;
+	-*) echo "usage: tools/run-hosted [--no-watch] [APP...] | --default-bus [APP...]" >&2; exit 2 ;;
+	*) break ;;
+	esac
 	shift
-fi
+done
 APPS="${*:-music gallery}"
 cargo build --manifest-path "$REPO/Cargo.toml" -q \
 	-p session -p busd -p permd -p dbd -p audiod -p maild -p pdfd -p devd -p compositor -p app-host -p osctl
@@ -43,8 +52,9 @@ trap 'exit 130' INT TERM
 if [ -z "$shared" ]; then
 	# Builds what changed, stages every app in target/hosted/apps and writes
 	# target/hosted/session.conf.
+	# With watchers, they launch the APPs: autostart too would start each twice.
 	# shellcheck disable=SC2086 # one argument per app
-	node "$REPO/tools/hosted-session.ts" "$DIR" $APPS
+	node "$REPO/tools/hosted-session.ts" "$DIR" ${watch:+--no-autostart} $APPS
 	fresh=
 	[ -d "$DIR/data" ] || fresh=1
 	mkdir -p "$DIR/data"
@@ -66,11 +76,20 @@ if [ -z "$shared" ]; then
 		sleep 0.1
 	done
 	[ -z "$fresh" ] || node "$REPO/tools/seed-music.ts"
-	# Installs every app (once permd, session and the compositor are up) and asks
-	# session to launch the APPs named.
+	# Installs every app (once permd, session and the compositor are up) and, with
+	# --no-watch, asks session to launch the APPs named.
 	"$BIN/app-host" --install "$DIR/apps" 2>install.log ||
 		echo "run-hosted: installing apps failed; see target/hosted/install.log"
-	echo "run-hosted: $APPS under session on a private bus; the app menu has every app."
+	if [ -n "$watch" ]; then
+		# One per app, stopped with the rest on exit. Each starts with a build,
+		# so its first launch is the app's start.
+		for a in $APPS; do
+			"$BIN/osctl" app install --watch "$REPO/apps/$a" &
+		done
+		echo "run-hosted: $APPS under session on a private bus, relaunched as their sources change; the app menu has every app."
+	else
+		echo "run-hosted: $APPS under session on a private bus; the app menu has every app."
+	fi
 	echo "Logs in target/hosted/session.log. Ctrl-C to stop."
 	wait "$session"
 	exit
