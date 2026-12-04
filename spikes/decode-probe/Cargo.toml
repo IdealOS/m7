@@ -1,0 +1,16 @@
+[package]
+name = "decode-probe"
+description = "Spike for #221: H.264 decoded by the Pi 4's hardware (V4L2 bcm2835-codec) onto a KMS overlay plane"
+publish = false
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+libc = "0.2"
+
+# The V4L2 wrapper and the DRM display code live in the compositor's KMS backend.
+[target.'cfg(target_os = "linux")'.dependencies]
+compositor = { path = "../../crates/compositor", default-features = false, features = ["kms"] }
+drm = "0.15"

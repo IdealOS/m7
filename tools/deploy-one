@@ -19,7 +19,7 @@
 #   session                                killed; init restarts everything
 #   app-host                               every app's is killed; session restarts them
 #   osctl, kms-probe, share-probe,         nothing to restart: the next run uses it
-#   import-reader, pdf-worker
+#   decode-probe, import-reader, pdf-worker
 # browser-host builds with tools/build-browser-host and goes with make deploy.
 # On a real device it needs this checkout's exclusive lease first (tools/pi-claim):
 # it replaces a binary in /opt/idealos/bin that other sessions may be running.
@@ -76,7 +76,7 @@ pushed=$(date +%s)
 
 # What to stop so the new binary runs, and what to wait for to come back.
 case "$BIN" in
-osctl | kms-probe | share-probe | import-reader | pdf-worker)
+osctl | kms-probe | share-probe | decode-probe | import-reader | pdf-worker)
 	echo "Pushed $BIN ($sum) to $HOST:$PORT (built in $((built - start)) s, pushed in $((pushed - built)) s); nothing to restart."
 	exit 0
 	;;

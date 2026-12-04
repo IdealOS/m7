@@ -18,7 +18,7 @@ vm_sync_src
 vm_cargo_shared "$VM_TARGET" "" "
 	rustup component add clippy 2>/dev/null
 	cargo clippy --locked \\
-		-p compositor --no-default-features --features kms -p kms-probe -p share-probe -p session -p sandbox \\
+		-p compositor --no-default-features --features kms -p kms-probe -p share-probe -p decode-probe -p session -p sandbox \\
 		-p protocol -p busd -p bus-client -p osctl -p db -p dbd -p permd -p secretsd -p ptyd -p netd -p sysmond -p drives -p backupd -p importd -p pdf -p pdfd -p audiod -p app-host \\
 		--all-targets -- -D warnings
 	cargo test --locked -q -j $TEST_JOBS -p protocol -p busd -p bus-client -p osctl -p session -p sandbox -p db -p dbd -p permd -p secretsd -p ptyd -p netd -p sysmond -p drives -p backupd -p importd -p pdf -p pdfd -p audiod -p app-host
