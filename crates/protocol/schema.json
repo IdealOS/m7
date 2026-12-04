@@ -1741,6 +1741,17 @@
     "InfoResult": {
       "description": "Result of `info`: about this device and system.",
       "properties": {
+        "disk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Space"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The disk documents and files are kept on (`/data` on a device): its size\nand how much is free, in bytes."
+        },
         "hostname": {
           "type": "string"
         },
@@ -1751,6 +1762,24 @@
         "machine": {
           "description": "The CPU architecture, such as `aarch64`.",
           "type": "string"
+        },
+        "memory": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Space"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Memory: all there is and how much is free for more, in bytes."
+        },
+        "model": {
+          "description": "The hardware, such as `Raspberry Pi 4 Model B Rev 1.4` (from the device\ntree) or `Mac15,3`, if it says.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "services": {
           "description": "Services session is running, by name.",
@@ -5141,6 +5170,26 @@
           "type": "object"
         }
       ]
+    },
+    "Space": {
+      "description": "How much of something there is, and how much of it is free, in bytes.",
+      "properties": {
+        "free": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "free"
+      ],
+      "type": "object"
     },
     "SpliceParams": {
       "description": "Params of `splice`: edit the text at field `path` (dotted, such as `body` or\n`notes.summary`) of document `id`: at character `at`, delete `delete`\ncharacters, then insert `insert`. The field becomes collaborative text (it reads\nas a plain string everywhere), so concurrent edits merge and each splice is its\nown change in history. Positions count Unicode characters, not bytes.",

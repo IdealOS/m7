@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": [".", "../src/sound.ts", "../src/display.ts"]
+  "include": [".", "../src/sound.ts", "../src/display.ts", "../src/format.ts"]
 }

@@ -758,6 +758,18 @@ export type InfoResult = {
   uptime_secs: number;
   /** Services session is running, by name. */
   services: string[];
+  /**
+   * The disk documents and files are kept on (`/data` on a device): its size
+   * and how much is free, in bytes.
+   */
+  disk?: Space | null;
+  /** Memory: all there is and how much is free for more, in bytes. */
+  memory?: Space | null;
+  /**
+   * The hardware, such as `Raspberry Pi 4 Model B Rev 1.4` (from the device
+   * tree) or `Mac15,3`, if it says.
+   */
+  model?: string | null;
 };
 
 /** A mouse button `inspect_input` presses. */
@@ -1820,6 +1832,9 @@ export type Source =
    * the same from one plug-in to the next.
    */
   | { drive: { serial: string } };
+
+/** How much of something there is, and how much of it is free, in bytes. */
+export type Space = { total: number; free: number };
 
 /**
  * Params of `splice`: edit the text at field `path` (dotted, such as `body` or
