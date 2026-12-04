@@ -44,6 +44,7 @@ make sdk           # type-check the TypeScript SDK and run its tests
 make apps          # bundle the apps in apps/ with esbuild (via npx)
 make apps-check    # type-check and unit-test the apps that have tests
 make tools-check   # type-check and unit-test the TypeScript tools in tools/
+make lint-sh       # shellcheck on the shell scripts (brew install shellcheck)
 ```
 
 Apps on the Mac, in four terminals: `make bus`, `make db`, `make hosted`, then

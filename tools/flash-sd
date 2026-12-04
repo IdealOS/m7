@@ -18,7 +18,7 @@ case "$BOARD" in
 	*) echo "unknown board: $BOARD (rpi4 or rpi3)"; exit 2 ;;
 esac
 # Whatever follows the board goes to sd-wifi: SSID, then optionally the password.
-[ $# -gt 2 ] && shift 2 || set --
+if [ $# -gt 2 ]; then shift 2; else set --; fi
 [ $# -le 2 ] || { echo "too many arguments: expected SSID [PASSWORD] after the board"; exit 2; }
 IMG="$REPO/image/output/$BOARD/sdcard.img"
 [ -f "$IMG" ] || { echo "No $BOARD image. Run: tools/build-image $BOARD"; exit 1; }

@@ -5,6 +5,7 @@
 # Both are in image/output, which tools/build-image writes in the checkout that
 # built the image. A git worktree has none of its own, so it uses its main
 # checkout's: the same key every image built there accepts.
+# shellcheck shell=sh
 DEVICE_OUT="$REPO/image/output"
 if [ ! -f "$DEVICE_OUT/dev-key" ]; then
 	common="$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
@@ -77,6 +78,7 @@ require_lease() {
 
 # The CPU frequency policy, for benchmark reports: numbers depend on it.
 cpu_policy() {
+	# shellcheck disable=SC2016 # expanded on the device
 	remote 'f=/sys/devices/system/cpu/cpu0/cpufreq
 		if [ -r $f/scaling_governor ]; then
 			echo "cpu policy: $(cat $f/scaling_governor) governor, max $(($(cat $f/scaling_max_freq) / 1000)) MHz"

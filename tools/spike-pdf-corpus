@@ -30,4 +30,5 @@ if [ ! -f "$DIR/picks/slides.pdf" ] && command -v libreoffice >/dev/null && comm
 	(cd "$tmp" && libreoffice --headless --convert-to pdf slides.pptx >/dev/null 2>&1) && cp "$tmp/slides.pdf" "$DIR/picks/"
 	rm -rf "$tmp"
 fi
+# shellcheck disable=SC2012 # only counted
 echo "$(ls "$DIR/picks" | wc -l | tr -d ' ') picks in $DIR/picks; $(ls "$DIR/pdfjs/test/pdfs" | wc -l | tr -d ' ') PDFs in $DIR/pdfjs/test/pdfs"
