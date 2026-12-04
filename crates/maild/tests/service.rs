@@ -97,8 +97,12 @@ async fn maild_follows_the_documents_apps_change() {
                 d.first().is_some_and(|d| d.data.get("gmailId").is_some() && d.data.get("outbox").is_none())
             })
             .await;
-            let notes = threads(json!({"subject": "Note to self"})).await;
-            assert_eq!(notes[0].data["labels"], json!(["INBOX", "SENT", "UNREAD"]));
+            // Its thread is written after it, replacing the outbox's own (only SENT).
+            eventually("its thread follows", async || {
+                let notes = threads(json!({"subject": "Note to self"})).await;
+                notes.first().is_some_and(|t| t.data["labels"] == json!(["INBOX", "SENT", "UNREAD"]))
+            })
+            .await;
             assert!(fake.messages().iter().any(|m| m.subject == "Note to self"));
 
             // Contacts came with the first sync; an app's edit reaches Google.

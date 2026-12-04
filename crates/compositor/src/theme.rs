@@ -35,7 +35,7 @@ pub mod radius {
     pub const L: f32 = 10.0;
 }
 
-/// The soft shadow under app windows (see [`crate::scene::Scene::draw_list`]).
+/// The soft shadow under app windows and the compositor's menus (see [`crate::scene::Scene::draw_list`]).
 pub mod shadow {
     use crate::scene::Rgba;
 
@@ -43,6 +43,9 @@ pub mod shadow {
     pub const BLUR: f32 = 24.0;
     /// How far down it's cast, logical px: light from a little above.
     pub const OFFSET_Y: f32 = 8.0;
+    /// A menu's: tighter and nearer, as it sits just above the window it opened over.
+    pub const MENU_BLUR: f32 = 10.0;
+    pub const MENU_OFFSET_Y: f32 = 3.0;
     /// Its colour in the light theme: black, faint.
     pub const LIGHT: Rgba = Rgba([0, 0, 0, 56]);
     /// And in the dark theme, darker, or it wouldn't show against dark windows.

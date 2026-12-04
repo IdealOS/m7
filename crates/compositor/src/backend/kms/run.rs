@@ -235,6 +235,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             if opts.continuous {
                 log::info!("{summary}");
             }
+            crate::stats::log_phases(&timer, opts.continuous);
             desktop.scene.apply(demo::hud(&summary));
             timer.reset_window();
             if now >= next_alias_report
@@ -351,6 +352,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         if scanout.is_some() {
             sync_share(&mut share, &mut desktop, &display, &opts.share);
         }
+
+        // What getting this frame ready cost on the CPU, drawn or not (input and
+        // ticks lay out too), for the once-a-second phase line.
+        timer.record_phases(desktop.take_phases());
 
         // Drawing waits for the GPU, so it reads no dma-buf a surface has replaced:
         // those go back now, not after the next wake, so the service can draw on.

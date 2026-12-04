@@ -270,7 +270,7 @@ impl Apps {
             }
         };
         // The scene draws no shadow under a maximized window (see
-        // `Scene::window_shadow`). Apps can't set `_` props, so only this can.
+        // `Scene::cast_shadow`). Apps can't set `_` props, so only this can.
         let maximized = win.restore.is_some();
         scene.apply(set(frame, json!({"x": x, "y": y, "_maximized": maximized})));
         self.resize(scene, window, w, h)
