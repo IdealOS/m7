@@ -882,6 +882,12 @@ impl Desktop {
                         let now = num(&self.scene.node(id).expect("exists").props, "_scroll", 0.0);
                         self.scroll_by(id, row.max(0.0) as f32 * h - now);
                     }
+                    // A selection the app chose: scrolled just enough to show
+                    // its first row, as the keyboard moving to it would.
+                    if let Some(row) = self.prop(id, "_reveal_row").and_then(Value::as_u64) {
+                        self.set(id, json!({"_reveal_row": null}));
+                        self.scroll_to_row(id, row as usize);
+                    }
                     // Back within its rows, if it got shorter (a search narrowing
                     // a scrolled list): scroll_by clamps, then reports the rows.
                     self.scroll_by(id, 0.0);
@@ -6880,6 +6886,55 @@ mod tests {
         assert_eq!(prop(&d, list, "_selected"), json!([[3, 3]]));
         set(&mut d, json!([[10, 12]]));
         assert_eq!(prop(&d, list, "_selected"), json!([[10, 12]]), "the app's own selection");
+    }
+
+    #[test]
+    fn a_selection_the_app_chooses_is_scrolled_into_view() {
+        let mut d = desk();
+        let (w, list) = song_table(&mut d);
+        let set = |d: &mut Desktop, props: Value| {
+            let ops = json!({"window": w, "ops": [{"op": "set", "id": 2, "props": props}]});
+            d.call(request(9, "commit", ops, false));
+            d.relayout();
+        };
+        let scrolled = |d: &Desktop| prop(d, list, "_scroll").as_f64().unwrap_or(0.0);
+        let view = table::body(list_rect(&mut d, list), &d.scene.node(list).unwrap().props).h as f64;
+        // Row 30 is far below: it's scrolled to, just enough to show it at the bottom.
+        set(&mut d, json!({"selected": [[30, 30]]}));
+        assert_eq!(scrolled(&d), 31.0 * 20.0 - view);
+        assert_eq!(prop(&d, list, "_reveal_row"), Value::Null, "done once, not kept");
+        // A row already showing doesn't move the list.
+        let before = scrolled(&d);
+        set(&mut d, json!({"selected": [[28, 28]]}));
+        assert_eq!(scrolled(&d), before);
+        // One above it: scrolled up, to show it at the top.
+        set(&mut d, json!({"selected": [[2, 4]]}));
+        assert_eq!(scrolled(&d), 40.0);
+        // Scrolled to a row the app asks for, that one wins.
+        set(&mut d, json!({"selected": [[45, 45]], "scroll_to_row": 10}));
+        assert_eq!(scrolled(&d), 200.0);
+        // No selection: nothing to show.
+        set(&mut d, json!({"selected": []}));
+        assert_eq!(scrolled(&d), 200.0);
+    }
+
+    #[test]
+    fn a_selection_the_user_made_isnt_scrolled_back_to_by_the_apps_echo() {
+        let mut d = desk();
+        let (w, list) = song_table(&mut d);
+        let r = list_rect(&mut d, list);
+        click(&mut d, row_at(r, 1));
+        // The user scrolls the selected row out of view, then the app repeats
+        // the selection it heard: the list stays where the user put it.
+        d.input(Input::MotionTo { x: r.x + 20.0, y: r.y + 60.0 });
+        d.input(Input::Scroll { dx: 0.0, dy: 300.0 });
+        d.relayout();
+        let scrolled = prop(&d, list, "_scroll");
+        assert!(scrolled.as_f64().unwrap_or(0.0) > 100.0, "{scrolled}");
+        let ops = json!({"window": w, "ops": [{"op": "set", "id": 2, "props": {"selected": [[1, 1]]}}]});
+        d.call(request(9, "commit", ops, false));
+        d.relayout();
+        assert_eq!(prop(&d, list, "_scroll"), scrolled);
     }
 
     #[test]

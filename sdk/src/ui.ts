@@ -566,7 +566,9 @@ export interface VirtualListProps extends Common {
    * the app hears each change in `onSelectionChange`.
    */
   selectable?: "single" | "multiple";
-  /** The rows selected, by index. Setting it replaces the user's selection. */
+  /** The rows selected, by index. Setting it replaces the user's selection, and
+   * scrolls the list just enough to show its first row (unless `control` scrolls
+   * it to a row at the same time). */
   selected?: Prop<readonly number[]>;
   /** The selected rows changed, by click or key: every selected index, in order. */
   onSelectionChange?: (rows: number[]) => void;
