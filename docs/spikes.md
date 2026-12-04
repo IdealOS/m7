@@ -17,6 +17,7 @@ device images, and `make pi-report HOST=...` runs B, C and D on a board in one g
 | H | PDFs with hayro (pure Rust): render speed, memory, fidelity, text with positions | **Done (Linux x86 and Pi 4)**: go for hayro; workers need a memory cap and a time limit |
 | I | Screen sharing through the Pi 4's hardware ISP and H.264 encoder, zero-copy from the scanout buffers | **Done on a Pi 4**: at 1920x1080 the encoder reads the screen itself and 30 fps passes every bar; at 3440x1440 the ISP is needed, and 30 fps costs the desktop 3.3 ms a frame (15 fps is free) |
 | J | Photos on the Pi 4: JPEG thumbnails, HEIC with libheif, EXIF with kamadak-exif, a grid of thumbnails in the compositor | **Done on a Pi 4 and an M3**: thumbnails at 256 px (14 a second on four cores); HEIC is a go for background import (2–3 s a photo per core); the grid scrolls at 30 fps whatever the images; decoding must leave the compositor's thread |
+| K | Offsite backup to our own server, then sync between devices and real-time collaboration (design) | **Designed, not started**: our own Rust `backup-server` under pm2 first; keep Loro over Automerge; epic IdealOS/m7#142 |
 
 Unless a section says otherwise, numbers are from an Apple M3 on macOS, release build. Expect the Pi 4
 (Cortex-A72 at 1.8 GHz, SD card or USB SSD) to be roughly 5–10× slower on CPU-bound rows
@@ -1170,6 +1171,144 @@ What that shows:
 Not measured: an x86 machine; a 1.8 GHz Pi; HEICs from newer iPhones (48 MP, 10-bit or
 HDR gain maps); progressive JPEGs; real PNGs and WebPs with EXIF from cameras or phones;
 and scrolling on the KMS backend itself rather than offscreen.
+
+## Spike K: offsite backup, sync and collaboration
+
+A design spike: no binary yet. The work is planned as epic
+[IdealOS/m7#142](https://github.com/IdealOS/m7/issues/142), each step a sub-issue.
+
+**Questions.**
+
+1. What's next for the database and storage?
+2. How do we back up to a server of our own, incrementally?
+3. What would sync like iCloud Drive (documents and photos) take?
+4. What would real-time collaborative editing between desktops and the web take?
+
+### What's already in place
+
+The database was built so this would be possible:
+
+- **Blobs are named by SHA-256** (`crates/db/src/blobs.rs`): deduplicated and
+  incremental by construction.
+- **Snapshots store each distinct SQLite page once** (`crates/db/src/pages.rs`): a day's
+  snapshot costs the few percent of pages that changed, not another copy.
+- **Every document is a Loro CRDT** (`crates/db/src/lib.rs`): concurrent edits merge on
+  their own. The feature list's "sync designed in via CRDTs" holds up.
+- **USB backup and restore** (`crates/backupd`), **history compaction and blob
+  sweeping** (`crates/db/src/retention.rs`) and the daily trim and vacuum work today,
+  though the plan's M3 and M8 checkboxes aren't ticked.
+- **Bound text fields are already collaborative text** (`splice`, `docs/api.md`).
+
+### 1. What's next for the database and storage
+
+From the plan and the backlog: encrypted backups with a recovery code, a recovery boot,
+A/B system updates ("Later: encryption, recovery and system updates"); the history
+viewer and database shell (M14); a size cap for mail (M10); email HTML stored twice
+(about 579 MB, in `doc_json` and in Loro); and sync across devices (feature list,
+Phase 3), which M9's "several cursors" waits on. Nothing leaves the device today: M8
+backs up to USB drives only.
+
+### 2. Offsite backup to our own server
+
+**Our own small Rust service, `backup-server`, deployed with pm2** (an ecosystem file in
+the repo). It stores encrypted objects it never reads.
+
+- **Device side, an offsite target in `backupd`:** take a page snapshot, upload the
+  pages and blobs the server doesn't hold, then the snapshot's page list. Pages are
+  ~4 KB, so they go into ~8–16 MB pack files with an index, as restic does. Uploads run
+  when the network is idle, throttled and resumable; mail, which Gmail still holds and
+  which is most of the 1.2 GB Pi database, can be left out.
+- **Encrypted on the device, always:** XChaCha20-Poly1305, with keys derived (Argon2id)
+  from a recovery code that survives a dead SD card. Not AES: **the Pi 4's Cortex-A72
+  (BCM2711) lacks the ARMv8 crypto extensions**, so AES is slow there. Objects are named
+  by a keyed hash (an HMAC of the content hash), so the server can't confirm a device
+  holds a known file, while deduplication still works.
+- **Append-only device credentials:** a device can add backups but never delete them, so
+  a compromised device can't destroy old ones. Pruning (daily for a month, then weekly
+  for a year) takes an admin credential.
+- **Restore** needs only the server address and the recovery code, onto a freshly flashed
+  card, and gives the planned recovery boot a source that isn't a USB drive.
+
+| Option considered | For | Against |
+| --- | --- | --- |
+| **Our own Rust server under pm2 (chosen)** | One binary; append-only enforced by design; uses the page store's knowledge of changed pages | Code to maintain |
+| S3-compatible storage (MinIO, Garage, B2, R2) | No server code | Append-only needs per-key policies; another stack to run |
+| restic and `rest-server` | Mature, `--append-only` | An external Go binary; re-reads the whole database file each run to find changes (~30 s or more on an SD card); AES, slow on the Pi 4 |
+
+**External dependencies to settle first:** the server's hostname and TLS certificate,
+its storage directory and disk space, pm2 on the server, and where the recovery code is
+kept.
+
+### 3. Sync between the user's devices
+
+**Sync isn't backup:** it spreads a deletion or a corrupted document to every device
+within seconds. Offsite backup comes first and stays separate.
+
+Loro exports just the updates another replica lacks, given its version vector, and
+merging is automatic, so sync is: per document, exchange updates, plus missing blobs.
+UUIDv7 ids are unique without coordination; live queries already fire on remote
+changes; unknown fields are allowed, so devices on different versions can sync. What a
+CRDT doesn't decide:
+
+- **What syncs:** a per-type rule in `schemas/` (`user`, `device`, `none`). Notes, text,
+  photos, contacts and playlists sync; display settings, `MailAccount` and mail don't
+  (mail is fetched from Gmail on each device); secrets never do.
+- **Rules that span documents** ("only one of X", order kept in another document) need a
+  repair rule per type; **deletes** meeting edits need a per-type choice; **links** must
+  tolerate targets that haven't arrived.
+- **History:** a device offline longer than the server keeps updates gets a snapshot.
+- **Photos fetched on demand,** as iCloud's "optimize storage" does: a blob state "known
+  but not here", readers that handle "fetching", and eviction under an SD-card budget.
+- **End-to-end encryption:** the server holds encrypted per-document update logs and
+  blobs and never runs Loro; devices compact. Enrolling a device pairs it from an
+  existing one; the recovery code covers losing all of them.
+
+A new system service, `syncd`, with the `network` grant, does the work. The server is the
+same Rust service as backup, so there's one thing to deploy and watch.
+
+### 4. Real-time collaboration, desktops and the web
+
+The same CRDT and server, plus:
+
+- **Latency:** a WebSocket room per open document, updates within ~50–100 ms.
+- **Presence:** cursors, selections, who's viewing; sent, never stored (Loro's ephemeral
+  store). Other people's carets in the compositor's TextArea, kept in place by Loro's
+  stable cursors.
+- **Undo only my changes** (Loro's undo manager), not whole change sets.
+- **Remote updates batched** about every 50 ms on the Pi: each update to a big document
+  rewrites its `doc_json` and search index.
+- **Other people:** identities, invitations, owner/editor/viewer, and a key per shared
+  document wrapped for each member and rotated on removal. Collaborators' updates are
+  untrusted input to dbd: size and rate limits, and schema checks on the client.
+- **The web:** Loro's JavaScript package (`loro-crdt`) with its CodeMirror or ProseMirror
+  bindings; decryption in the browser with WebCrypto; an editor per document type,
+  starting with text and notes.
+
+### Loro or Automerge
+
+**Keep Loro.** Automerge 3 is mature and cut memory sharply
+([Automerge 3.0](https://automerge.org/blog/automerge-3/)), and automerge-repo has a
+sync server. But its end-to-end encryption, Keyhive with the Beelay and Subduction sync
+protocols, is still alpha ([Keyhive API guide](https://automerge.org/docs/keyhive/ark-api-guide/)),
+and switching would mean migrating every stored document and the history and undo code
+(`crates/db/src/history.rs`), which is built on Loro versions. Loro now has its own sync
+protocol ([loro-dev/protocol](https://github.com/loro-dev/protocol),
+[announcement](https://loro.dev/blog/loro-protocol)): rooms over one WebSocket, an
+end-to-end encryption layer in which the server never decrypts, and a Rust server
+skeleton (0.1, November 2025). Its Rust licence is reported as both AGPL and MIT, so it
+must be checked before the server reuses any of it. Automerge-repo's storage and sync
+design and Keyhive's group-key model are worth borrowing ideas from. Sub-issue #155
+measures both on the Pi 4 and records the decision.
+
+### Order
+
+1. **Offsite backup:** the server (#143), encryption (#145), the backupd target (#144),
+   restore (#146), retention and checks (#147); optionally storing email HTML once
+   (#148), which shrinks every backup.
+2. **Sync between the user's devices:** the CRDT decision (#155), sync rules (#149),
+   `syncd` (#150), photos on demand (#151).
+3. **Collaboration:** real-time rooms and presence (#152), sharing with others (#153),
+   the web client (#154).
 
 ## What these spikes don't tell us yet
 
