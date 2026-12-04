@@ -15,6 +15,9 @@ pub struct Options {
     pub windows: usize,
     /// Redraw every vsync even when nothing changed, to measure frame time.
     pub continuous: bool,
+    /// Let tools feed input in with `inspect_input` (`--inject`). Only the hosted
+    /// backend reads it; the KMS backend never takes injected input.
+    pub inject: bool,
     /// DRM device for the KMS backend; `None` picks the first with a connected display.
     pub card: Option<String>,
     /// The KMS backend's display mode (`--mode WxH`); `None` takes the display's
@@ -63,6 +66,7 @@ impl Default for Options {
             // make bench), never on a device or with real apps.
             windows: 0,
             continuous: false,
+            inject: false,
             card: None,
             mode: None,
             render_height: RenderHeight::Native,

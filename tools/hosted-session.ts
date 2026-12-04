@@ -44,7 +44,7 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     `pdf         always  bus=system  ${bin}/pdfd`,
     // Only here, never on the device: it writes into the repository's apps.
     `dev         always  bus=system  ${bin}/devd --repo ${repo} --node ${node}`,
-    `compositor  never   bus=system  ${repo}/tools/hosted-compositor ${bin}/compositor`,
+    `compositor  never   bus=system  ${repo}/tools/hosted-compositor ${bin}/compositor --inject`,
     "",
   ].join("\n");
 }
