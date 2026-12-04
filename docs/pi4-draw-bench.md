@@ -3,7 +3,7 @@
 **Status:** written 2026-12-03. The bench runs on the Mac (`--no-display`), its
 Linux code passes clippy in the build VM, and `tools/pi-draw-bench` ran end to end
 against a QEMU guest (the scanout sections skipped there, as lavapipe can't import
-dma-bufs). Not yet run on the Pi.
+dma-bufs). Run on the Pi 4 2026-12-04; results at the end.
 
 ## Question
 
@@ -81,4 +81,95 @@ It leaves `/data/<branch>/bin/kms-probe` and `/data/<branch>/draw-bench/` on the
 
 ## Results
 
-Not run yet.
+Run 2026-12-04 on the Pi 4 at 192.168.86.51 (3440x1440 @ 60 Hz, V3DV Mesa 26.1.8,
+kms-probe 8ce1aa879fc3), two runs of 60 frames a case; the runs agree within ~2%.
+40–44 °C, no under-voltage. Report:
+`image/output/reports/draw-bench-192.168.86.51-20261204-012033.md` (not in git; also
+on the Pi in `/data/claude-drawing-performance-032882/draw-bench/`). p50s below.
+
+**The floor is whole-screen tile load/store, and it is memory bandwidth.** Suspect
+1 is confirmed.
+
+| Whole-screen pass | GPU | GB/s |
+|---|---|---|
+| empty submit + wait | 0.15 ms | |
+| clear | 5.5 ms | 3.6 |
+| load | 11.5 ms | 3.4 |
+| load + one 64x64 draw | 11.5 ms | 3.4 |
+| clear + one full-screen draw | 10.5 ms | |
+| load + one full-screen draw | 16.4 ms | |
+
+A load costs exactly twice a clear (read + write vs write), both at ~3.5 GB/s, and
+the 64x64 draw adds nothing. The GPU writes ~3.5 GB/s, faster than the CPU fills a
+scanout buffer (1.3 GB/s); a plain CPU copy does 2.4 GB/s. A full-screen draw costs
+~5 ms on top, the same again as the store. **Linear vs tiled makes no difference**
+(within 2%), so suspect 4 is cleared.
+
+**Aliases fix it.** Repainting one rectangle (GPU, p50):
+
+| Rectangle | Today | Alias: clear | Alias: load + draw | Scratch + copy |
+|---|---|---|---|---|
+| 64x64 | 11.7 ms | 0.49 ms | 0.53 ms | 1.0 ms |
+| 256x256 | 11.8 ms | 0.56 ms | 0.75 ms | 1.2 ms |
+| 512x512 | 12.0 ms | 0.78 ms | 1.4 ms | 1.9 ms |
+| 1024x768 | 12.4 ms | 1.3 ms | 3.0 ms | 4.0 ms |
+| half screen | 14.1 ms | 3.1 ms | 8.5 ms | 14.0 ms |
+| whole screen | 16.5 ms | 5.6 ms | 16.5 ms | 21.6 ms |
+
+An alias's cost follows its area, with ~0.5 ms fixed: a small repaint is **~20x
+cheaper**. Scratch + copy also follows the area but costs about twice as much, and
+more than today's method from half the screen up.
+
+**Alignment.** v3dv accepts an alias whose start is 64-byte aligned and refuses one
+that isn't ("Unexpected error variant" at import), whatever its size:
+
+| Rectangle | Offset | Alias | Copy |
+|---|---|---|---|
+| 128x64 at (0,0) | 0 | ok | ok |
+| 128x64 at (64,64) | 880896 | ok | ok |
+| 100x50 at (16,8) | 110144 (64-aligned) | ok | ok |
+| 100x50 at (13,7) | 96372 | import refused | ok |
+| 61x33 at (1,1) | 13764 | import refused | ok |
+
+With the 13760-byte pitch (itself a multiple of 64), any rectangle whose x is a
+multiple of 16 imports. Every accepted alias drew exactly into its rectangle,
+corners in and neighbours untouched. Whether x divisible by 4 (16-byte aligned)
+also works isn't covered.
+
+**The real renderer has the same floor, and CPU on top.** With 0 windows a 64x64
+damage frame is 0.7 ms encode + 11.6 ms GPU. With 20 windows:
+
+| Damage | Draw list | Encode | GPU | Whole | Quads |
+|---|---|---|---|---|---|
+| 64x64 | 1.7 ms | 3.4 ms | 12.3 ms | 17.4 ms | 189 |
+| 256x256 | 1.7 ms | 6.2 ms | 13.7 ms | 21.7 ms | 409 |
+| 512x512 | 1.6 ms | 9.4 ms | 16.0 ms | 27.0 ms | 729 |
+| whole screen (load) | 1.3 ms | 8.4 ms | 25.7 ms | 35.5 ms | 771 |
+| none (full frame, clear) | 1.3 ms | 8.4 ms | 19.5 ms | 29.2 ms | 771 |
+
+- Encoding grows with what is drawn: a 64x64 damage still draws 189 quads and 35
+  texts, so the damage culling lets through far more than overlaps the rectangle.
+  Encode is ~0.5 ms a window on full frames (complexity: 0.8 ms at 0 windows, 10.3
+  at 20, 22.4 at 40).
+- Full-screen damage loads and is 6 ms slower than a full frame that clears: whole-
+  screen damage should be drawn as a full frame.
+- GPU cost per window on full frames is ~0.3 ms (13.5 ms at 0 windows, 19.8 at 20,
+  26.3 at 40).
+
+**Overlapping CPU and GPU saves ~40%.** Animated 20-window desktop: region damage
+24.7 → 14.9 ms a frame (40 → 67 fps), full frames 34.1 → 18.4 ms (29 → 54 fps).
+
+**Uploads are slow.** `write_texture` into a tiled texture runs at 265 MB/s, 75 ms
+for one screen. Worth knowing for shm client surfaces.
+
+### What to do, in order
+
+1. **Render damage through aliases of the scanout buffer**, with each damage
+   rectangle's x rounded down to a multiple of 16 (and its width out to match).
+   A small repaint's GPU time goes from ~11.7 ms to ~0.5 ms. Whole-screen damage
+   becomes a clear-based full frame.
+2. **Cull the draw list to the damage** so encode follows the rectangle, not the
+   scene (189 quads for a 64x64 damage today).
+3. **Overlap encode with the GPU**: submit, flip on the fence, encode the next
+   frame meanwhile (~40% off animated frames).
+4. Later: per-window encode and GPU cost, and the upload path.
