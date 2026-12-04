@@ -410,6 +410,42 @@ test("a virtual list makes rows as they come into view and drops them as they le
   assert.equal(host.commits().flat().filter((op) => op.op === "destroy").length, 6, "the first rows left");
 });
 
+test("scrolling a virtual list from code makes the rows it will show in the same commit", async () => {
+  const host = fresh();
+  const made: number[] = [];
+  const control = listControl();
+  const opened = openWindow({ title: "Long" }, () =>
+    virtualList({ count: 100, rowHeight: 20, overscan: 1, control }, (i) => {
+      made.push(i);
+      return label({ text: `Row ${i}` });
+    }),
+  );
+  host.streams[0].part({ kind: "opened", window: 3, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const vlist = host.commits()[0].find((op) => op.op === "create" && op.type === "vlist") as { id: number };
+  // Before the list says what it shows, there's nothing to go by.
+  control.scrollTo(50);
+  assert.deepEqual(made, []);
+  host.streams[0].part({ kind: "event", node: vlist.id, event: "range", value: [0, 4] });
+  await tick();
+  made.length = 0;
+  host.requests.length = 0;
+
+  control.scrollTo(50);
+  await tick();
+  assert.deepEqual(made, [49, 50, 51, 52, 53, 54, 55], "five rows from 50, and one either side");
+  assert.equal(host.commits().length, 1, "with the scroll, in one commit");
+  const ops = host.commits()[0];
+  assert.ok(ops.some((op) => op.op === "set" && op.id === vlist.id && op.props.scroll_to_row === 50));
+  assert.ok(!ops.some((op) => op.op === "destroy"), "rows still shown stay until the compositor says");
+
+  // Near the end the list can't put the row at the top: the last rows show.
+  made.length = 0;
+  control.scrollTo(98);
+  assert.deepEqual(made, [94, 95, 96, 97, 98, 99]);
+});
+
 test("a virtual list with onReorder asks for dragging and hears where rows were dropped", async () => {
   const host = fresh();
   const moves: [number, number][] = [];

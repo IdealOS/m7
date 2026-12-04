@@ -112,27 +112,35 @@ function cover(album: () => Album | undefined, size: number, open?: () => void):
   );
 }
 
-/** Albums in a grid of `cols` columns, made as they scroll into view. */
-export function albumGrid(albums: () => Album[], cols: number, open: (a: Album) => void): UiNode {
-  return virtualList(
-    { count: () => Math.ceil(albums().length / cols), rowHeight: TILE + 64, grow: 1 },
-    (row) =>
-      hstack(
-        { gap: GAP, padding: [8, 16, 0, 16] },
-        ...Array.from({ length: cols }, (_, col) => {
-          const album = () => albums()[row * cols + col];
-          const go = () => {
-            const a = album();
-            if (a) open(a);
-          };
-          return vstack(
-            { w: TILE, gap: 2, hidden: () => album() === undefined },
-            cover(album, TILE, go),
-            button({ label: () => album()?.title ?? "", class: "flat", max_w: TILE, size: 13, onClick: go }),
-            label({ text: () => album()?.artist ?? "", color: "$muted", size: 12, w: TILE, align: "center" }),
-          );
-        }),
-      ),
+/**
+ * Albums in a grid of `cols` columns, made as they scroll into view. The list
+ * stays when the number of columns changes, as the window is resized: only its
+ * rows' tiles are made again, in the same commit, so no frame goes without
+ * them. (A new list has no rows until the compositor says which are in view.)
+ */
+export function albumGrid(albums: () => Album[], cols: () => number, open: (a: Album) => void): UiNode {
+  return virtualList({ count: () => Math.ceil(albums().length / cols()), rowHeight: TILE + 64, grow: 1 }, (row) =>
+    each(
+      () => [cols()],
+      String,
+      (n) =>
+        hstack(
+          { gap: GAP, padding: [8, 16, 0, 16] },
+          ...Array.from({ length: n() }, (_, col) => {
+            const album = () => albums()[row * n() + col];
+            const go = () => {
+              const a = album();
+              if (a) open(a);
+            };
+            return vstack(
+              { w: TILE, gap: 2, hidden: () => album() === undefined },
+              cover(album, TILE, go),
+              button({ label: () => album()?.title ?? "", class: "flat", max_w: TILE, size: 13, onClick: go }),
+              label({ text: () => album()?.artist ?? "", color: "$muted", size: 12, w: TILE, align: "center" }),
+            );
+          }),
+        ),
+    ),
   );
 }
 

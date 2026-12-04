@@ -1,0 +1,86 @@
+// The album grid against a fake app-host: when the number of columns changes, as
+// the window is resized, the list stays and its rows' tiles are made again in
+// one commit, so no frame shows the grid without its covers.
+
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { test } from "node:test";
+
+import type { UiNode } from "@idealos/sdk";
+import type { Album } from "../src/library.ts";
+
+// The app's bundler resolves `@idealos/sdk` to the SDK's source; so does this.
+const sdkUrl = new URL("../../../sdk/src/index.ts", import.meta.url).href;
+registerHooks({
+  resolve: (specifier, context, next) => next(specifier === "@idealos/sdk" ? sdkUrl : specifier, context),
+});
+const { openWindow, signal } = await import("@idealos/sdk");
+// Loaded by URL so the tests' type check (with Node's types) leaves out the
+// views, which are typed for the app's runtime (its timers, say).
+const views: { albumGrid: (albums: () => Album[], cols: () => number, open: (a: Album) => void) => UiNode } = await import(
+  new URL("../src/views.ts", import.meta.url).href
+);
+const { albumGrid } = views;
+
+type Op = { op: string; id?: number; type?: string; parent?: number; child?: number; props?: Record<string, unknown> };
+
+/** Stands in for app-host's `__idealos`, keeping the commits the window sends. */
+class FakeHost {
+  commits: Op[][] = [];
+  streams: { part: (p: unknown) => void }[] = [];
+  request(_to: string, method: string, params: unknown) {
+    if (method === "commit") this.commits.push((params as { ops: Op[] }).ops);
+    return Promise.resolve(null);
+  }
+  stream(_to: string, _method: string, _params: unknown, part: (p: unknown) => void) {
+    this.streams.push({ part });
+    return () => {};
+  }
+  exit() {}
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+test("the album grid keeps its list and its rows when the columns change", async () => {
+  const host = new FakeHost();
+  (globalThis as { __idealos?: unknown }).__idealos = host;
+  const albums = Array.from({ length: 10 }, (_, i) => ({ key: `k${i}`, title: `Album ${i}`, artist: "Someone", tracks: [] }));
+  const [cols, setCols] = signal(4);
+  const opened = openWindow({ title: "Music" }, () => albumGrid(() => albums, cols, () => {}));
+  host.streams[0].part({ kind: "opened", window: 3, width: 800, height: 600 });
+  await opened;
+  await tick();
+  const list = host.commits.flat().find((op) => op.op === "create" && op.type === "vlist");
+  assert.ok(list?.id !== undefined);
+  const counts = () =>
+    host.commits
+      .flat()
+      .filter((op) => op.op === "set" && op.id === list.id && op.props?.count !== undefined)
+      .map((op) => op.props?.count);
+  assert.deepEqual(counts(), [3], "ten albums, four across");
+
+  // The compositor says which rows show, and the app makes them.
+  host.streams[0].part({ kind: "event", node: list.id, event: "range", value: [0, 2] });
+  await tick();
+  const rows = host.commits
+    .flat()
+    .filter((op) => op.op === "insert" && op.parent === list.id)
+    .map((op) => op.child);
+  assert.equal(rows.length, 3);
+
+  // Narrower: three across. Everything changes in one commit, and the list and
+  // its rows are still there.
+  host.commits.length = 0;
+  setCols(3);
+  await tick();
+  assert.equal(host.commits.length, 1, "one commit");
+  const ops = host.commits[0];
+  const destroyed = new Set(ops.filter((op) => op.op === "destroy").map((op) => op.id));
+  assert.ok(!destroyed.has(list.id), "the list stays");
+  for (const row of rows) assert.ok(!destroyed.has(row), `row ${row} stays`);
+  assert.ok(!ops.some((op) => op.op === "create" && op.type === "vlist"), "no new list");
+  assert.ok(destroyed.size > 0, "the old tiles go");
+  const made = ops.filter((op) => op.op === "create" && op.type === "hstack").length;
+  assert.equal(made, 3, "each row's tiles are made again, in the same commit");
+  assert.deepEqual(counts(), [4], "four rows of three, in the same commit");
+});
