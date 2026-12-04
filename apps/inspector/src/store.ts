@@ -1,8 +1,11 @@
 // The Inspector's state and its requests to the compositor: which window and
 // node are chosen, that window's tree (fetched again every second, so it follows
-// the app), and the edits, resets and picks made on it.
+// the app), and the edits, resets and picks made on it, and saving those edits
+// to the app's source through devd, when it's there (on a Mac's desktop).
 
 import {
+  BROKER,
+  DEV_SERVICE,
   memo,
   request,
   signal,
@@ -12,7 +15,10 @@ import {
   type InspectTreeResult,
   type InspectWindow,
   type InspectWindowsResult,
+  type ListResult,
   type RequestError,
+  type UiSaveParams,
+  type UiSaveResult,
 } from "@idealos/sdk";
 import { find, others, parseValue, pickWindow, rows, type Row } from "./model.ts";
 
@@ -43,6 +49,15 @@ export interface Store {
   resetAll: () => Promise<void>;
   /** Start picking a node on screen, or stop. */
   togglePick: () => void;
+  /** devd is on the bus, so the window's edits can be saved to its app's source. */
+  canSave: () => boolean;
+  /** A save or preview is under way. */
+  saving: () => boolean;
+  /** What the last save or preview did, until it's dismissed or the window changes. */
+  saved: () => UiSaveResult | null;
+  /** Write the chosen window's edits into its app's source; with `dryRun`, only say what would be. */
+  save: (dryRun: boolean) => Promise<void>;
+  dismissSaved: () => void;
 }
 
 export function createStore(): Store {
@@ -53,6 +68,9 @@ export function createStore(): Store {
   const [selected, setSelected] = signal<number | undefined>(undefined);
   const [error, setError] = signal("");
   const [picking, setPicking] = signal(false);
+  const [canSave, setCanSave] = signal(false);
+  const [saving, setSaving] = signal(false);
+  const [saved, setSaved] = signal<UiSaveResult | null>(null);
   const windows = memo(() => others(all(), own()), same);
   const treeRows = memo(() => {
     const t = tree();
@@ -68,6 +86,34 @@ export function createStore(): Store {
 
   const message = (e: unknown) => (e as RequestError).message ?? String(e);
 
+  /** Whether devd is there: asked of the broker, which answers any app. */
+  async function lookForDev() {
+    try {
+      const r = await request<ListResult>(BROKER, "list");
+      setCanSave(DEV_SERVICE in r.services);
+    } catch {
+      setCanSave(false);
+    }
+  }
+
+  async function save(dryRun: boolean) {
+    const w = window();
+    if (w === undefined || saving()) return;
+    setSaving(true);
+    setSaved(null);
+    try {
+      const params: UiSaveParams = { window: w, dry_run: dryRun };
+      setSaved(await request<UiSaveResult>(DEV_SERVICE, "ui_save", params));
+      setError("");
+    } catch (e) {
+      setError(`Couldn't save: ${message(e)}`);
+      // devd went away (the desktop it ran in is gone): stop offering to save.
+      if ((e as RequestError).code === "no_such_service") setCanSave(false);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function refresh() {
     if (fetching) return;
     fetching = true;
@@ -78,6 +124,7 @@ export function createStore(): Store {
       if (w !== window()) {
         setWindow(w);
         setSelected(undefined);
+        setSaved(null);
       }
       setTree(w === undefined ? null : await request<InspectTreeResult>("compositor", "inspect_tree", { window: w }));
     } catch (e) {
@@ -110,11 +157,13 @@ export function createStore(): Store {
     picking,
     setOwn: (w) => {
       setOwn(w);
+      void lookForDev();
       void refresh();
     },
     chooseWindow: (w) => {
       setWindow(w);
       setSelected(undefined);
+      setSaved(null);
       void refresh();
     },
     select: (id) => setSelected(id),
@@ -128,6 +177,11 @@ export function createStore(): Store {
       if (id !== undefined) await edit("inspect_reset", { node: id, props: [key] });
     },
     resetAll: () => edit("inspect_reset", {}),
+    canSave,
+    saving,
+    saved,
+    save,
+    dismissSaved: () => setSaved(null),
     togglePick: () => {
       if (stopPick) {
         stopPick();

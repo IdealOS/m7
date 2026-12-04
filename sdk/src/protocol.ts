@@ -39,6 +39,9 @@ export const DEFAULT_QUERY_LIMIT = 100;
  */
 export const DEFAULT_TIMEOUT_MS = 30000;
 
+/** The name devd claims (only in the desktop run-hosted starts on a Mac). */
+export const DEV_SERVICE = "dev";
+
 /** Where permd publishes every grant whenever they change. */
 export const GRANTS_TOPIC = "perm.grants";
 
@@ -1874,6 +1877,40 @@ export type TypeUsage = {
  */
 export type TypesResult = { types: Record<string, number> };
 
+/** What became of one changed prop. */
+export type UiSaveItem = {
+  /** Written into the source (or, with `dry_run`, would be). */
+  saved: boolean;
+  /**
+   * The node, prop and value: `label #2 text = "Hi"`; just the node and prop
+   * if it never got as far as the source.
+   */
+  what: string;
+  /** Why it wasn't saved. */
+  error?: string | null;
+  /** Where in the source, from the app's folder: `src/main.ts:7`. */
+  where?: string | null;
+};
+
+/** Params of `ui_save`: save the inspector's edits in window `window`. */
+export type UiSaveParams = {
+  window: number;
+  /** Say what would be saved without changing any file. */
+  dry_run?: boolean;
+};
+
+/** Result of `ui_save`. */
+export type UiSaveResult = {
+  /** The app's folder, from the repository: `apps/notes`. */
+  app: string;
+  dry_run: boolean;
+  /**
+   * One for each changed prop, saved or not. None: nothing in the window was
+   * changed.
+   */
+  items: UiSaveItem[];
+};
+
 /**
  * Params of `undo`: revert change set `change_set` with a new change set. Undoing
  * an undo redoes.
@@ -1956,6 +1993,12 @@ export type VolumeParams = {
  * To keep a list up to date: drop the `removed` ids, replace the `changed`
  * documents, append the `added` ones, and then, if `order` is present, sort the
  * list to match it.
+ *
+ * A result or change too big for one bus message comes as several parts, each
+ * but the last with `more` set (`split`). Applying them one by one
+ * gives the same list as applying the whole, so a caller may ignore `more`; it
+ * tells one that waits for the full result (to show a list only once it's all
+ * there) to wait for the part without it.
  */
 export type WatchEvent =
   /** The first part: every matching document, in order. */
@@ -1964,6 +2007,8 @@ export type WatchEvent =
     docs: Doc[];
     /** The newest change set the result reflects (see `Diff`). */
     as_of?: number | null;
+    /** The rest of the result follows, as `Diff`s that add to it. */
+    more?: boolean;
   }
   /** What changed since the previous part. */
   | {
@@ -1984,6 +2029,8 @@ export type WatchEvent =
      * parts and answers to writes can arrive in either order.
      */
     as_of?: number | null;
+    /** The rest of this change follows in further parts. */
+    more?: boolean;
     /**
      * Every id in the result, in order. Present whenever the order isn't
      * just the previous one with the removed ids taken out (so whenever

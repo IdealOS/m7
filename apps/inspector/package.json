@@ -11,7 +11,8 @@
       { "capability": "inspect" },
       { "capability": "inspect_logs" },
       { "capability": "inspect_data" },
-      { "capability": "service:session" }
+      { "capability": "service:session" },
+      { "capability": "service:dev" }
     ]
   },
   "scripts": {

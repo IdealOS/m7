@@ -2,7 +2,15 @@
 // tree as rows to list, a node's props to edit, and the text typed into a field
 // as the value to send. No UI and no bus here, so it's tested on its own.
 
-import { INSPECT_EDITABLE, type InspectMemory, type InspectNode, type InspectWindow, type NodeKind } from "../../../sdk/src/protocol.ts";
+import {
+  INSPECT_EDITABLE,
+  type InspectMemory,
+  type InspectNode,
+  type InspectWindow,
+  type NodeKind,
+  type UiSaveItem,
+  type UiSaveResult,
+} from "../../../sdk/src/protocol.ts";
 
 /** One line of the tree: a node, how deep it is, and what it says about it. */
 export interface Row {
@@ -203,4 +211,20 @@ export function memoryLine(m: InspectMemory | undefined): string {
     if (n > 0) parts.push(`${name} ${bytes(n)}`);
   }
   return parts.join(" · ");
+}
+
+/** One line of a save's report: where, what, and why not if it wasn't saved. */
+export function saveLine(item: UiSaveItem): string {
+  const where = item.where ? `${item.where}  ` : "";
+  return item.saved ? `${where}${item.what}` : `${where}${item.what}: ${item.error ?? "not saved"}`;
+}
+
+/** What a save (or, with `dry_run`, a preview) did, in a sentence. */
+export function saveSummary(r: UiSaveResult): string {
+  if (r.items.length === 0) return "Nothing to save: no props in this window were changed.";
+  const saved = r.items.filter((i) => i.saved).length;
+  const of = `${saved} of ${r.items.length} change${r.items.length === 1 ? "" : "s"}`;
+  if (r.dry_run) return `Would save ${of} to ${r.app}.`;
+  if (saved === 0) return `Saved none of ${r.items.length} to ${r.app}.`;
+  return `Saved ${of} to ${r.app}. Rebuild the app to run it from the source.`;
 }

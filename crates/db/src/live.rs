@@ -62,7 +62,7 @@ impl Watches {
         let docs = store.query(&query)?;
         let as_of = Some(store.newest_change_set()?);
         self.watches.insert(key, Watch { query, last: docs.clone() });
-        Ok(WatchEvent::Initial { docs, as_of })
+        Ok(WatchEvent::Initial { docs, as_of, more: false })
     }
 
     /// How many times a refresh considered a live query on a changed type, and how
@@ -174,7 +174,7 @@ pub fn diff(old: &[Doc], new: &[Doc], as_of: Option<i64>) -> Option<WatchEvent> 
     if added.is_empty() && changed.is_empty() && removed.is_empty() && order.is_none() {
         return None;
     }
-    Some(WatchEvent::Diff { as_of, added, changed, removed, order })
+    Some(WatchEvent::Diff { as_of, added, changed, removed, order, more: false })
 }
 
 impl Store {

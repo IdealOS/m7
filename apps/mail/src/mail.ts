@@ -151,6 +151,13 @@ export function statusText(account: Doc | undefined, now: number): string {
 }
 
 /** A place mail is shown from: one of Gmail's own, or a label of the user's. */
+/** What to show when one of the window's live queries ended with an error (its
+ * list would otherwise just stay empty); "" when none did. */
+export function loadProblem(errors: readonly (Error | undefined)[]): string {
+  const e = errors.find((x) => x !== undefined);
+  return e ? `Couldn’t load mail: ${e.message}` : "";
+}
+
 export interface Mailbox {
   key: string;
   name: string;

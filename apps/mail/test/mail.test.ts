@@ -25,6 +25,7 @@ import {
   who,
   words,
   type Thread,
+  loadProblem,
 } from "../src/mail.ts";
 
 const doc = (type: string, data: Record<string, unknown>, id = "d1"): Doc => ({ id, type, created: 0, updated: 0, data });
@@ -171,4 +172,11 @@ test("the status line reads the account's document", () => {
   assert.equal(statusText(acct({ syncing: true, progress: { done: 300, total: 2000 } }), now), "Syncing 300 of 2000…");
   assert.equal(statusText(acct({ error: "can't reach Gmail" }), now), "Couldn't sync: can't reach Gmail");
   assert.equal(statusText(acct({ lastSync: new Date(2026, 10, 30, 9, 5).getTime() }), now), "Up to date · last change 09:05");
+});
+
+test("a live query that failed is shown, not left as an empty list", () => {
+  assert.equal(loadProblem([undefined, undefined]), "");
+  const tooBig = new Error("limit_exceeded: a 6391066 byte message; the most is 4194304");
+  assert.equal(loadProblem([tooBig, undefined]), `Couldn’t load mail: ${tooBig.message}`);
+  assert.equal(loadProblem([undefined, new Error("denied")]), "Couldn’t load mail: denied");
 });

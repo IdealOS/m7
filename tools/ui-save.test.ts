@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { editsFrom, literal, lookup, patchCall, type TreeNode } from "./ui-save.ts";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { editsFrom, line, literal, lookup, patchCall, report, type Edit, type TreeNode } from "./ui-save.ts";
 
 /** Patch the call at the first `needle` in `src` (line and column found from it). */
 function patch(src: string, needle: string, prop: string, value: unknown, nth = 0) {
@@ -128,8 +133,79 @@ test("edits come from the tree's changed props, at the call that made each node"
     ],
   );
   assert.equal(problems.length, 3);
-  assert.match(problems[0], /label #6 text: made by the same call as label #4/);
-  assert.match(problems[1], /label #7 text: over 200 characters/);
-  assert.match(problems[2], /label #8 text: .*SDK/);
+  assert.deepEqual(
+    problems.map((p) => p.what),
+    ["label #6 text", "label #7 text", "label #8 text"],
+  );
+  assert.match(problems[0].error, /^made by the same call as label #4/);
+  assert.match(problems[1].error, /^over 200 characters/);
+  assert.match(problems[2].error, /SDK/);
   assert.equal(literal([4, 8]), "[4, 8]");
+});
+
+test("the report: saved, not saved at a place, and not tried, each as a line", () => {
+  const edit = (node: string, value: unknown): Edit => ({ src: "3:9", prop: "text", value, node });
+  const items = report(
+    [
+      { edit: edit("label #2", "Hi"), where: "src/main.ts:7" },
+      { edit: edit("label #3", "Total"), where: "src/main.ts:8", error: "text is computed by a function" },
+      { edit: edit("label #4", "X"), error: "the source map has nothing at 3:9" },
+    ],
+    [{ what: "label #8 text", error: "no SDK place" }],
+  );
+  assert.deepEqual(items, [
+    { saved: true, what: 'label #2 text = "Hi"', where: "src/main.ts:7" },
+    { saved: false, what: 'label #3 text = "Total"', where: "src/main.ts:8", error: "text is computed by a function" },
+    { saved: false, what: 'label #4 text = "X"', where: "3:9", error: "the source map has nothing at 3:9" },
+    { saved: false, what: "label #8 text", error: "no SDK place" },
+  ]);
+  assert.deepEqual(
+    items.map((i) => line(i, false)),
+    [
+      'saved  src/main.ts:7  label #2 text = "Hi"',
+      'not saved  src/main.ts:8  label #3 text = "Total": text is computed by a function',
+      'not saved  3:9  label #4 text = "X": the source map has nothing at 3:9',
+      "not saved  label #8 text: no SDK place",
+    ],
+  );
+  assert.equal(line(items[0], true), 'would save  src/main.ts:7  label #2 text = "Hi"');
+});
+
+test("--json prints the report and exits 0, even with edits it couldn't save", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ui-save-"));
+  try {
+    mkdirSync(join(dir, "dist"));
+    // An empty map: nothing in it leads anywhere.
+    writeFileSync(join(dir, "dist", "app.js.map"), JSON.stringify({ version: 3, sources: [], mappings: "" }));
+    const tree = node({
+      id: 1,
+      type: "group",
+      children: [
+        node({ id: 2, props: { text: "Hi", debug_src: "1:1" }, overridden: { text: "Count" } }),
+        node({ id: 3, props: { text: "Yo" }, overridden: { text: "z" } }),
+      ],
+    });
+    const run = (...args: string[]) =>
+      execFileSync(process.execPath, [join(import.meta.dirname, "ui-save.ts"), dir, "--tree", "-", ...args], {
+        input: JSON.stringify({ root: tree }),
+        encoding: "utf8",
+      });
+    const out = JSON.parse(run("--json", "--dry-run")) as { dry_run: boolean; items: { saved: boolean; what: string }[] };
+    assert.equal(out.dry_run, true);
+    assert.deepEqual(
+      out.items.map((i) => [i.saved, i.what]),
+      [
+        [false, 'label #2 text = "Hi"'],
+        [false, "label #3 text"],
+      ],
+    );
+    // Nothing changed in the window: an empty report.
+    const none = execFileSync(process.execPath, [join(import.meta.dirname, "ui-save.ts"), dir, "--tree", "-", "--json"], {
+      input: JSON.stringify({ root: node({ id: 1 }) }),
+      encoding: "utf8",
+    });
+    assert.deepEqual(JSON.parse(none), { dry_run: false, items: [] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

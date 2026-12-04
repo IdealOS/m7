@@ -38,6 +38,7 @@ import {
   fullDate,
   inMailbox,
   labelBoxes,
+  loadProblem,
   MAILBOXES,
   matches,
   moveToLabel,
@@ -83,6 +84,8 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
   const clock = setInterval(() => setNow(Date.now()), 60_000);
   onCleanup(() => clearInterval(clock));
 
+  /** A live query that ended in an error, such as one too big to send. */
+  const loaded = () => loadProblem([threadDocs.error(), labelDocs.error(), accountDocs.error()]);
   const account = () => accountDocs()[0];
   const me = () => (typeof account()?.data.address === "string" ? (account()!.data.address as string) : "");
   const threads = memo(() => threadDocs().map(threadOf));
@@ -277,7 +280,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
       label({ text: () => box().name, size: 20, weight: "bold", grow: 1 }),
     ),
     hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", value: search, onChange: setSearch, grow: 1 })),
-    label({ text: problem, class: "err", hidden: () => problem() === "" }),
+    label({ text: () => problem() || loaded(), class: "err", hidden: () => problem() === "" && loaded() === "" }),
     hstack(
       { gap: 8, align: "center", padding: [0, 12, 6, 12], hidden: () => undo() === null },
       label({ text: () => undo()?.text ?? "", grow: 1, truncate: true }),
