@@ -129,6 +129,8 @@ impl Scanout {
 
 pub struct Display {
     card: Card,
+    /// N of `/dev/dri/cardN`, which a CEC adapter names to say which display it's on.
+    card_no: u32,
     output: Output,
     buffers: Vec<Scanout>,
     /// The buffer the next frame is drawn into: neither on screen nor pending.
@@ -259,6 +261,7 @@ impl Display {
         let output = find_output(&card, size).map_err(|e| format!("{path} ({driver}): {e}"))?;
         let mut display = Display {
             card,
+            card_no: card_number(path),
             output,
             buffers: Vec::new(),
             back: 0,
@@ -423,6 +426,12 @@ impl Display {
     }
 
     /// Connector name, e.g. `Virtual-1` or `HDMIA-1`.
+    /// The DRM card number and the connector's id, as a CEC adapter names its
+    /// connector.
+    pub fn connector_ids(&self) -> (u32, u32) {
+        (self.card_no, u32::from(self.output.connector))
+    }
+
     pub fn output_name(&self) -> &str {
         &self.output.name
     }

@@ -34,6 +34,9 @@
 //!                                    # move the cursor with input even during a
 //!                                    # drag (it then runs ahead of what it drags);
 //!                                    # "on" (the default) moves it with the frames
+//! compositor --backend kms --cec off # leave a TV on the HDMI port alone when the
+//!                                    # desktop sleeps; "on" (the default) sends it
+//!                                    # to standby over HDMI-CEC and back on at wake
 //! compositor --backend kms --damage-alias off
 //!                                    # draw a partial frame with scissors on the
 //!                                    # whole scanout buffer, not through aliases
@@ -118,6 +121,13 @@ fn main() -> ExitCode {
                     "on" => true,
                     "off" => false,
                     _ => usage("--cursor-sync is on or off"),
+                }
+            }
+            "--cec" => {
+                opts.cec = match value("--cec").as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => usage("--cec is on or off"),
                 }
             }
             "--damage-alias" => {
@@ -435,7 +445,7 @@ fn usage(err: &str) -> ! {
         eprintln!("error: {err}\n");
     }
     eprintln!(
-        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--mode WxH] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--cursor-sync on|off] [--damage-alias on|off] [--buffered on|off] [--buffered-opaque on|off] [--buffered-resize direct|buffered] [--share-port PORT] [--share-fps N] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--inject] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
+        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--mode WxH] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--cursor-sync on|off] [--cec on|off] [--damage-alias on|off] [--buffered on|off] [--buffered-opaque on|off] [--buffered-resize direct|buffered] [--share-port PORT] [--share-fps N] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--inject] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
     );
     std::process::exit(if err.is_empty() { 0 } else { 2 })
 }

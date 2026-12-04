@@ -43,11 +43,17 @@
 //! While the user has screen sharing on, it also shares the screen, coded to H.264 by
 //! the Pi 4's video hardware straight from the scanout buffers ([`share`]).
 //!
+//! While the desktop sleeps ([`crate::sleep`]) the display is turned off, and over
+//! HDMI-CEC the TV is sent to standby, then turned back on when it wakes ([`cec`];
+//! `--cec off` leaves the TV alone).
+//!
 //! [`display`] is shared with `spikes/kms-probe`, which measures the same path, and
 //! [`share`] with `spikes/share-probe`.
 
 #[cfg(target_os = "linux")]
 mod aliases;
+#[cfg(target_os = "linux")]
+mod cec;
 #[cfg(target_os = "linux")]
 mod console;
 #[cfg(target_os = "linux")]
