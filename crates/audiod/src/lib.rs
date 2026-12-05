@@ -13,6 +13,7 @@
 //! and where in it, and that's what `status` and `watch` report. When a track is
 //! heard to its end, its `playCount` and `lastPlayed` are updated.
 
+pub mod bluetooth;
 pub mod decode;
 pub mod gain;
 pub mod output;
@@ -247,6 +248,7 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
 impl Service {
     async fn request(&mut self, id: u64, from: Option<Sender>, method: &str, params: Value, stream: bool) {
         if method == method::OUTPUTS {
+            bluetooth::refresh().await;
             let outputs = tokio::task::spawn_blocking(output::outputs).await.unwrap_or_default();
             let current = self.output_id.clone().filter(|c| outputs.iter().any(|o| &o.id == c));
             let _ = self.bus.respond(id, Ok(to_value(OutputsResult { outputs, current }))).await;
@@ -458,6 +460,8 @@ impl Service {
         *output = None;
         let config =
             Config { device: device.or_else(|| self.config.device.clone()), volume, ..self.config.clone() };
+        // A headset chosen by name needs its PCM written before it can open.
+        bluetooth::refresh().await;
         // Opening a device takes a moment; audiod answers nothing meanwhile.
         let engine = Engine::start(&config);
         self.rate = engine.output.rate;

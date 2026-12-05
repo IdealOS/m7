@@ -31,6 +31,14 @@ if [ -x "$TARGET_DIR/usr/libexec/bluetooth/bluetoothd" ]; then
 	ln -snf /data/var/lib/bluetooth "$TARGET_DIR/var/lib/bluetooth"
 fi
 
+# audiod writes a sound output for each connected Bluetooth headset to
+# /run/audiod/alsa (crates/audiod/src/bluetooth.rs). ALSA loads every file in
+# /var/lib/alsa/conf.d, and carries on when the directory isn't there, so point
+# it at audiod's.
+mkdir -p "$TARGET_DIR/var/lib/alsa"
+rm -rf "$TARGET_DIR/var/lib/alsa/conf.d"
+ln -snf /run/audiod/alsa "$TARGET_DIR/var/lib/alsa/conf.d"
+
 # Name lookup: NetworkManager writes the resolver config it got from DHCP to
 # /run/NetworkManager/resolv.conf (the root filesystem is read-only), so point
 # /etc/resolv.conf there. Buildroot's skeleton points it at /run/resolv.conf,
