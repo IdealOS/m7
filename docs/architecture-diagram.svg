@@ -9,7 +9,7 @@
 </defs>
 <rect x="0" y="0" width="1600" height="1220" rx="0" fill="#F2F4F6" stroke="none" stroke-width="0"/>
 <text x="24" y="46" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#17202B" text-anchor="start">IdealOS — high-level architecture</text>
-<text x="1560" y="46" font-family="Menlo, 'SF Mono', monospace" font-size="13" font-weight="400" fill="#5A6574" text-anchor="end">as of 3 Dec 2026</text>
+<text x="1560" y="46" font-family="Menlo, 'SF Mono', monospace" font-size="13" font-weight="400" fill="#5A6574" text-anchor="end">as of 4 Dec 2026</text>
 <rect x="24" y="76" width="1552" height="124" rx="12" fill="#E8ECF0" stroke="none" stroke-width="0"/>
 <text x="44" y="106" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#17202B" text-anchor="start">Apps</text>
 <text x="44" y="128" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">TypeScript, written</text>
@@ -149,10 +149,14 @@
 <rect x="1292" y="687" width="4" height="28" rx="2" fill="#1C6A85"/>
 <text x="1306" y="699" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">sysmond</text>
 <text x="1306" y="716" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">CPU, memory, disk, GPU stats</text>
-<rect x="1012" y="730" width="548" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1012" y="730" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
 <rect x="1012" y="737" width="4" height="28" rx="2" fill="#1C6A85"/>
 <text x="1026" y="749" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">backupd</text>
-<text x="1026" y="766" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Backs the database up to a USB drive, and restores it</text>
+<text x="1026" y="766" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">Backs the database up to USB drives</text>
+<rect x="1292" y="730" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
+<rect x="1292" y="737" width="4" height="28" rx="2" fill="#1C6A85"/>
+<text x="1306" y="749" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">videod</text>
+<text x="1306" y="766" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">H.264 on the hardware decoder</text>
 <rect x="1012" y="780" width="268" height="42" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
 <rect x="1012" y="787" width="4" height="28" rx="2" fill="#1C6A85"/>
 <text x="1026" y="799" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#17202B" text-anchor="start">pdfd</text>

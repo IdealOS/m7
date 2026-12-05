@@ -16,9 +16,10 @@
 
 use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 
-use compositor::backend::kms::share::v4l2::{
-    self, BUF_TYPE_VIDEO_CAPTURE as CAPTURE, BUF_TYPE_VIDEO_OUTPUT as OUTPUT, Device, DeviceEvent,
-    MEMORY_DMABUF, MEMORY_MMAP, Mapped, PixFormat, Rect,
+use crate as v4l2;
+use crate::{
+    BUF_TYPE_VIDEO_CAPTURE as CAPTURE, BUF_TYPE_VIDEO_OUTPUT as OUTPUT, Device, DeviceEvent, MEMORY_DMABUF,
+    MEMORY_MMAP, Mapped, PixFormat, Rect,
 };
 
 pub const DECODER_CARD: &str = "bcm2835-codec-decode";
@@ -58,6 +59,8 @@ pub struct Decoder {
     pub finished: bool,
     /// Frames the decoder flagged as corrupt.
     pub errors: u32,
+    /// CAPTURE buffers handed back after the end, to queue again if it starts over.
+    parked: Vec<u32>,
 }
 
 impl Decoder {
@@ -97,6 +100,7 @@ impl Decoder {
             stopping: false,
             finished: false,
             errors: 0,
+            parked: Vec::new(),
         })
     }
 
@@ -207,14 +211,14 @@ impl Decoder {
             let Some(d) = self.dev.dequeue(CAPTURE, self.capture_memory)? else { return Ok(None) };
             if d.flags & v4l2::BUF_FLAG_LAST != 0 {
                 self.finished = true;
-                if d.bytesused == 0 {
-                    return Ok(None);
-                }
             }
+            // An empty LAST buffer, or a corrupt frame: back to the decoder (or parked,
+            // after the end), and on to the next.
             if d.flags & v4l2::BUF_FLAG_ERROR != 0 || d.bytesused == 0 {
                 self.errors += u32::from(d.flags & v4l2::BUF_FLAG_ERROR != 0);
-                if !self.finished {
-                    self.requeue(d.index)?;
+                self.requeue(d.index)?;
+                if self.finished {
+                    return Ok(None);
                 }
                 continue;
             }
@@ -222,9 +226,11 @@ impl Decoder {
         }
     }
 
-    /// Give a CAPTURE buffer back to fill again.
-    pub fn requeue(&self, index: u32) -> Result<(), String> {
+    /// Give a CAPTURE buffer back to fill again. After the end it waits, in case
+    /// the stream is played again ([`Decoder::seek`]).
+    pub fn requeue(&mut self, index: u32) -> Result<(), String> {
         if self.finished {
+            self.parked.push(index);
             return Ok(());
         }
         match self.capture_memory {
@@ -243,6 +249,25 @@ impl Decoder {
             self.dev.decoder_cmd(v4l2::DEC_CMD_STOP)?;
         }
         Ok(())
+    }
+
+    /// Start the coded side over, to feed from a keyframe elsewhere in the stream:
+    /// the access units queued are dropped, every input buffer comes back free, and
+    /// a decoder that had drained to its end is started again. Frames decoded before
+    /// may still come out on CAPTURE; the caller tells them by their stamps. CAPTURE
+    /// buffers keep their places: the caller still requeues those it holds.
+    pub fn seek(&mut self) -> Result<(), String> {
+        self.dev.stream_off(OUTPUT)?;
+        self.free_inputs = (0..self.inputs.len() as u32).rev().collect();
+        if self.stopping || self.finished {
+            self.dev.decoder_cmd(v4l2::DEC_CMD_START)?;
+            self.stopping = false;
+            self.finished = false;
+            for index in std::mem::take(&mut self.parked) {
+                self.requeue(index)?;
+            }
+        }
+        self.dev.stream_on(OUTPUT)
     }
 }
 

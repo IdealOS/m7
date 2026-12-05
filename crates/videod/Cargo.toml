@@ -1,0 +1,24 @@
+[package]
+name = "videod"
+description = "The video service: plays a Video's H.264 stream into a surface, decoded by the Pi 4's hardware, frames shown in place as NV12 dma-bufs."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+protocol.workspace = true
+bus-client.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+env_logger.workspace = true
+tokio.workspace = true
+libc = "0.2"
+v4l2.workspace = true
+
+[dev-dependencies]
+busd = { path = "../busd" }
+dbd = { path = "../dbd" }
+db = { path = "../db" }

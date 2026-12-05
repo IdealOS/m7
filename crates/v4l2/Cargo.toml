@@ -1,0 +1,11 @@
+[package]
+name = "v4l2"
+description = "Just enough of V4L2 for the Pi 4's codecs: the device wrapper the compositor's screen sharing and videod share, the stateful H.264 decoder, and Annex B splitting."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+libc = "0.2"

@@ -1,0 +1,480 @@
+//! The `video` service: a `Video`'s stream played into a surface (see
+//! [`protocol::video`] for the methods).
+//!
+//! `open` reads the video from dbd as the app that asked (`"as"`), so dbd decides
+//! whether it may, and gets the stream's bytes as a descriptor, which videod maps.
+//! A thread of its own then plays it ([`player`]): it drives the hardware decoder
+//! ([`source`]) and hands out each frame when it's due.
+//!
+//! The decoder writes frames into a few buffers of its own memory. Those go to the
+//! compositor once, as NV12 dma-bufs, when it attaches; after that each frame is
+//! just "buffer n". A buffer goes back to the decoder only when the compositor has
+//! let go of it ([`wire::method::RELEASE`]) and it isn't the frame showing, which
+//! is kept for the next attachment: a paused video shows again at once.
+
+pub mod player;
+pub mod source;
+pub mod stream;
+
+use std::collections::HashMap;
+use std::os::fd::OwnedFd;
+use std::sync::Arc;
+use std::sync::mpsc as std_mpsc;
+
+use bus_client::{CallError, Client, Incoming};
+use protocol::bus::code as bus_code;
+use protocol::bus::valid_app_id;
+use protocol::db::{self, Doc};
+use protocol::surface::{
+    self as wire, AttachParams, DRM_FORMAT_NV12, DmabufLayout, ReleaseParams, SizeParams, SurfacePart,
+};
+use protocol::video::{
+    self, DEFAULT_FRAME_RATE, MAX_SESSIONS, OpenVideoParams, SeekParams, SessionParams, VideoEvent, code,
+};
+use protocol::{BusError, Sender};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
+
+use player::{Command, Out};
+use source::{Layout, MakeSource};
+use stream::{Blob, Stream};
+
+/// What videod needs to know.
+#[derive(Clone)]
+pub struct Config {
+    /// Makes a stream's decoder.
+    pub make_source: MakeSource,
+}
+
+impl Config {
+    /// The device's decoder: the Pi 4's hardware. Elsewhere, none.
+    pub fn device() -> Config {
+        #[cfg(target_os = "linux")]
+        let make_source: MakeSource = Arc::new(source::Hardware::open);
+        #[cfg(not(target_os = "linux"))]
+        let make_source: MakeSource = Arc::new(|_| Err("video decoding needs the device's hardware".into()));
+        Config { make_source }
+    }
+}
+
+fn error(code: &str, message: impl Into<String>) -> BusError {
+    BusError { code: code.into(), message: message.into() }
+}
+
+fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
+    serde_json::from_value(params).map_err(|e| error(bus_code::BAD_REQUEST, e.to_string()))
+}
+
+/// Who a request is from: `app:ID`, `conn:N` or `service:NAME`. A system service
+/// acting for an app (the compositor) says so with `"as"`, an app's id or
+/// `conn:N` (an app run with `app-host --bundle` is a tool's connection). As pdfd's.
+pub fn caller(from: Option<&Sender>, params: &mut Value) -> Result<String, BusError> {
+    let on_behalf = params.as_object_mut().and_then(|p| p.remove("as"));
+    match (from, on_behalf) {
+        (Some(Sender::App { app, .. }), None) => Ok(format!("app:{app}")),
+        (Some(Sender::App { .. }), Some(_)) => {
+            Err(error(bus_code::PERMISSION_DENIED, "apps can't act for other apps"))
+        }
+        (_, Some(Value::String(app))) if valid_app_id(&app) => Ok(format!("app:{app}")),
+        (_, Some(Value::String(conn)))
+            if conn.strip_prefix("conn:").is_some_and(|n| n.parse::<u64>().is_ok()) =>
+        {
+            Ok(conn)
+        }
+        (_, Some(_)) => Err(error(bus_code::BAD_REQUEST, "`as` takes an app id")),
+        (Some(Sender::Service(name)), None) => Ok(format!("service:{name}")),
+        (Some(Sender::Conn(n)), None) => Ok(format!("conn:{n}")),
+        (None, None) => Err(error(bus_code::BAD_REQUEST, "requests need a sender")),
+    }
+}
+
+/// What the request loop hears besides requests.
+enum Event {
+    /// dbd answered for the `open` request `req`, and the stream was read.
+    Fetched { req: u64, result: Result<Arc<Stream>, BusError> },
+    /// A video's thread said something.
+    Player { session: String, out: Out },
+}
+
+/// An open video.
+struct Session {
+    /// Who opened it (`app:ID` or `conn:N`): only they may show or steer it.
+    owner: String,
+    /// The `open` request, whose stream its events go out on.
+    open: u64,
+    frame_rate: f64,
+    commands: std_mpsc::Sender<Command>,
+    /// The decoder's buffers, once it has read the stream's headers.
+    buffers: Option<(Layout, Vec<OwnedFd>)>,
+    /// The compositor's `attach` request, while it's attached.
+    attach: Option<u64>,
+    seq: u64,
+    /// The buffer of the frame showing, kept from the decoder.
+    current: Option<u32>,
+    /// Buffers the compositor holds, by the frame it was sent (`seq`).
+    held: HashMap<u32, u64>,
+}
+
+impl Session {
+    /// Give buffer `index` back to the decoder, unless it's showing or held.
+    fn free(&self, index: u32) {
+        if self.current != Some(index) && !self.held.contains_key(&index) {
+            let _ = self.commands.send(Command::Release(index));
+        }
+    }
+
+    /// The attachment ended: whatever the compositor held is free, but the frame showing.
+    fn detach(&mut self) {
+        self.attach = None;
+        for index in std::mem::take(&mut self.held).into_keys() {
+            self.free(index);
+        }
+    }
+
+    /// The part announcing the buffers, and their descriptors.
+    fn buffers_part(&self) -> Option<(Value, Vec<OwnedFd>)> {
+        let (l, fds) = self.buffers.as_ref()?;
+        let fds = fds.iter().map(|f| f.try_clone()).collect::<Result<Vec<_>, _>>().ok()?;
+        let dmabuf = DmabufLayout {
+            fourcc: DRM_FORMAT_NV12,
+            chroma_offset: l.chroma_offset,
+            colour: l.colour,
+            ..DmabufLayout::default()
+        };
+        let part = SurfacePart::Buffers {
+            width: l.width,
+            height: l.height,
+            stride: l.stride,
+            count: fds.len() as u32,
+            dmabuf: Some(dmabuf),
+        };
+        Some((serde_json::to_value(part).expect("serializes"), fds))
+    }
+
+    /// Send buffer `index` to the compositor, if attached: the part saying so.
+    fn frame_part(&mut self, index: u32) -> Option<(u64, Value)> {
+        let attach = self.attach?;
+        self.seq += 1;
+        self.held.insert(index, self.seq);
+        let part = SurfacePart::Frame { buffer: index, seq: self.seq };
+        Some((attach, serde_json::to_value(part).expect("serializes")))
+    }
+}
+
+struct Videod {
+    bus: Client,
+    config: Config,
+    sessions: HashMap<String, Session>,
+    /// `open` requests waiting on dbd: who asked.
+    fetching: HashMap<u64, String>,
+    next: u64,
+    events: mpsc::UnboundedSender<Event>,
+}
+
+/// Serve `video` on `bus` (which has claimed it) until the bus closes.
+pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
+    let Some(mut requests) = bus.take_requests() else { return Ok(()) };
+    let (events, mut heard) = mpsc::unbounded_channel();
+    let mut v = Videod { bus, config, sessions: HashMap::new(), fetching: HashMap::new(), next: 1, events };
+    loop {
+        tokio::select! {
+            incoming = requests.next() => match incoming {
+                Some(Incoming::Request { id, from, method, mut params, .. }) => {
+                    match caller(from.as_ref(), &mut params) {
+                        Ok(who) => v.request(id, &who, &method, params).await,
+                        Err(e) => v.respond(id, Err(e)).await,
+                    }
+                }
+                Some(Incoming::Cancel { id }) => v.cancel(id).await,
+                None => break,
+            },
+            Some(event) = heard.recv() => v.event(event).await,
+        }
+    }
+    Ok(())
+}
+
+impl Videod {
+    async fn respond(&self, id: u64, result: Result<Value, BusError>) {
+        let _ = self.bus.respond(id, result).await;
+    }
+
+    async fn part(&self, id: u64, data: Value, fds: Vec<OwnedFd>) {
+        let _ = self.bus.stream_with(id, data, fds).await;
+    }
+
+    async fn event_part(&self, id: u64, event: VideoEvent) {
+        self.part(id, serde_json::to_value(event).expect("serializes"), Vec::new()).await;
+    }
+
+    async fn request(&mut self, id: u64, who: &str, method: &str, params: Value) {
+        let result = match method {
+            video::method::OPEN => match self.open(id, who, params) {
+                // Answered with parts until the video closes.
+                Ok(()) => return,
+                Err(e) => Err(e),
+            },
+            video::method::PLAY => self.steer(who, params, Command::Play),
+            video::method::PAUSE => self.steer(who, params, Command::Pause),
+            video::method::SEEK => match parse::<SeekParams>(params) {
+                Ok(p) => self.steer(who, json!({"id": p.id}), Command::Seek(p.frame)),
+                Err(e) => Err(e),
+            },
+            wire::method::ATTACH => match self.attach(id, who, params).await {
+                Ok(()) => return,
+                Err(e) => Err(e),
+            },
+            // Frames are the video's size whatever the surface's: the compositor scales them.
+            wire::method::RESIZE => {
+                parse::<SizeParams>(params).and_then(|p| self.session(who, &p.id).map(|_| Value::Null))
+            }
+            wire::method::RELEASE => self.release(who, params),
+            // Nothing in a video responds to input; the app has the controls.
+            wire::method::INPUT => Ok(Value::Null),
+            other => Err(error(bus_code::BAD_REQUEST, format!("video has no method {other:?}"))),
+        };
+        self.respond(id, result).await;
+    }
+
+    fn steer(&mut self, who: &str, params: Value, c: Command) -> Result<Value, BusError> {
+        let p: SessionParams = parse(params)?;
+        let s = self.session(who, &p.id)?;
+        let _ = s.commands.send(c);
+        Ok(Value::Null)
+    }
+
+    /// Session `id`, if it's `who`'s.
+    fn session(&mut self, who: &str, id: &str) -> Result<&mut Session, BusError> {
+        match self.sessions.get_mut(id) {
+            Some(s) if s.owner != who => Err(error(bus_code::PERMISSION_DENIED, "that video isn't yours")),
+            Some(s) => Ok(s),
+            None => Err(error(bus_code::BAD_REQUEST, format!("no video {id:?}"))),
+        }
+    }
+
+    fn open(&mut self, req: u64, who: &str, params: Value) -> Result<(), BusError> {
+        let p: OpenVideoParams = parse(params)?;
+        // Apps, and tools: a service has no window to show a video in.
+        if !(who.starts_with("app:") || who.starts_with("conn:")) {
+            return Err(error(bus_code::PERMISSION_DENIED, "videos are opened by apps"));
+        }
+        if self.sessions.len() + self.fetching.len() >= MAX_SESSIONS {
+            return Err(error(bus_code::LIMIT_EXCEEDED, format!("{MAX_SESSIONS} videos are open already")));
+        }
+        self.fetching.insert(req, who.to_owned());
+        let (bus, events, who) = (self.bus.clone(), self.events.clone(), who.to_owned());
+        tokio::spawn(async move {
+            let result = match fetch(&bus, &who, &p.doc).await {
+                Ok((fd, frame_rate)) => tokio::task::spawn_blocking(move || {
+                    let blob = Blob::map(&fd)?;
+                    Stream::new(Box::new(blob), frame_rate).map(Arc::new)
+                })
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()))
+                .map_err(|e| error(code::UNREADABLE, e)),
+                Err(e) => Err(e),
+            };
+            let _ = events.send(Event::Fetched { req, result });
+        });
+        Ok(())
+    }
+
+    async fn event(&mut self, event: Event) {
+        match event {
+            Event::Fetched { req, result } => {
+                // Gone if the app gave up meanwhile.
+                let Some(who) = self.fetching.remove(&req) else { return };
+                match result {
+                    Ok(stream) => self.start(req, who, stream).await,
+                    Err(e) => self.respond(req, Err(e)).await,
+                }
+            }
+            Event::Player { session, out } => self.heard(&session, out).await,
+        }
+    }
+
+    /// Start the thread playing `stream`, for `open` request `req`.
+    async fn start(&mut self, req: u64, owner: String, stream: Arc<Stream>) {
+        let session = self.next.to_string();
+        self.next += 1;
+        let (commands, received) = std_mpsc::channel();
+        let frame_rate = stream.frame_rate;
+        let (make, events, id) = (self.config.make_source.clone(), self.events.clone(), session.clone());
+        let spawned = std::thread::Builder::new().name(format!("video-{session}")).spawn(move || {
+            player::run(&make, stream, &received, |out| {
+                let _ = events.send(Event::Player { session: id.clone(), out });
+            });
+        });
+        if let Err(e) = spawned {
+            log::error!("videod: no thread for a video: {e}");
+            self.respond(req, Err(error(code::UNREADABLE, "videod is out of threads"))).await;
+            return;
+        }
+        log::info!("videod: video {session} opening for {owner}");
+        let s = Session {
+            owner,
+            open: req,
+            frame_rate,
+            commands,
+            buffers: None,
+            attach: None,
+            seq: 0,
+            current: None,
+            held: HashMap::new(),
+        };
+        self.sessions.insert(session, s);
+    }
+
+    async fn heard(&mut self, session: &str, out: Out) {
+        let Some(s) = self.sessions.get_mut(session) else { return };
+        match out {
+            Out::NoDecoder(why) => {
+                let open = s.open;
+                self.close(session).await;
+                log::warn!("videod: no decoder: {why}");
+                self.respond(open, Err(error(code::NO_DECODER, why))).await;
+            }
+            Out::Ready { layout, buffers, frames } => {
+                s.buffers = Some((layout, buffers));
+                let opened = VideoEvent::Opened {
+                    id: session.to_owned(),
+                    width: layout.width,
+                    height: layout.height,
+                    frame_rate: s.frame_rate,
+                    frames,
+                };
+                let (open, attach, part) = (s.open, s.attach, s.buffers_part());
+                self.event_part(open, opened).await;
+                if let (Some(attach), Some((part, fds))) = (attach, part) {
+                    self.part(attach, part, fds).await;
+                }
+            }
+            Out::Show(index) => {
+                let old = s.current.replace(index);
+                let sent = s.frame_part(index);
+                if let Some(old) = old.filter(|&o| o != index) {
+                    s.free(old);
+                }
+                if let Some((attach, part)) = sent {
+                    self.part(attach, part, Vec::new()).await;
+                }
+            }
+            Out::Ended => {
+                let open = s.open;
+                self.event_part(open, VideoEvent::Ended).await;
+            }
+            Out::Failed(reason) => {
+                log::warn!("videod: video {session} failed: {reason}");
+                let (open, opened) = (s.open, s.buffers.is_some());
+                if opened {
+                    self.event_part(open, VideoEvent::Failed { reason }).await;
+                    self.close(session).await;
+                    self.respond(open, Ok(Value::Null)).await;
+                } else {
+                    self.close(session).await;
+                    self.respond(open, Err(error(code::UNREADABLE, reason))).await;
+                }
+            }
+        }
+    }
+
+    async fn attach(&mut self, req: u64, who: &str, params: Value) -> Result<(), BusError> {
+        let p: AttachParams = parse(params)?;
+        if !p.dmabuf {
+            return Err(error("unavailable", "video frames are dma-bufs, which this compositor can't show"));
+        }
+        let s = self.session(who, &p.id)?;
+        // A video is shown in one place: a new attachment ends the old.
+        let old = s.attach.take();
+        s.detach();
+        s.attach = Some(req);
+        let buffers = s.buffers_part();
+        let frame = match (&buffers, s.current) {
+            (Some(_), Some(index)) => s.frame_part(index),
+            _ => None,
+        };
+        if let Some(old) = old {
+            self.respond(old, Ok(Value::Null)).await;
+        }
+        if let Some((part, fds)) = buffers {
+            self.part(req, part, fds).await;
+        }
+        if let Some((_, part)) = frame {
+            self.part(req, part, Vec::new()).await;
+        }
+        Ok(())
+    }
+
+    fn release(&mut self, who: &str, params: Value) -> Result<Value, BusError> {
+        let p: ReleaseParams = parse(params)?;
+        let s = self.session(who, &p.id)?;
+        if s.held.get(&p.buffer) == Some(&p.seq) {
+            s.held.remove(&p.buffer);
+            s.free(p.buffer);
+        }
+        Ok(Value::Null)
+    }
+
+    /// Request `id` ended: an `open` closes its video, an `attach` detaches it.
+    async fn cancel(&mut self, id: u64) {
+        if self.fetching.remove(&id).is_some() {
+            return;
+        }
+        if let Some(session) = self.sessions.iter().find(|(_, s)| s.open == id).map(|(k, _)| k.clone()) {
+            self.close(&session).await;
+            return;
+        }
+        if let Some(s) = self.sessions.values_mut().find(|s| s.attach == Some(id)) {
+            s.detach();
+        }
+    }
+
+    /// Close `session`: its thread stops (its commands end) and its attachment ends.
+    async fn close(&mut self, session: &str) {
+        let Some(s) = self.sessions.remove(session) else { return };
+        log::info!("videod: video {session} closed");
+        if let Some(attach) = s.attach {
+            self.respond(attach, Ok(Value::Null)).await;
+        }
+    }
+}
+
+/// Read `Video` `doc` from dbd as `who`: the stream's bytes (a descriptor) and its
+/// frame rate.
+async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<(OwnedFd, f64), BusError> {
+    let with_as = |mut params: Value| {
+        if let Some(app) = who.strip_prefix("app:") {
+            params["as"] = json!(app);
+        }
+        params
+    };
+    let from_db = |e: CallError| match e {
+        CallError::Bus(e) => e,
+        CallError::Disconnected => error(bus_code::SERVICE_GONE, "videod lost the bus"),
+    };
+    let found =
+        bus.request(db::SERVICE, db::method::GET, with_as(json!({"id": doc}))).await.map_err(from_db)?;
+    let found: Doc = serde_json::from_value(found).map_err(|e| error(code::UNREADABLE, e.to_string()))?;
+    if found.doc_type != "Video" {
+        return Err(error(bus_code::BAD_REQUEST, format!("{doc} is a {}, not a Video", found.doc_type)));
+    }
+    let hash = found
+        .data
+        .get("video")
+        .and_then(|b| b.get("$blob"))
+        .and_then(Value::as_str)
+        .ok_or_else(|| error(code::UNREADABLE, "the Video has no stream"))?;
+    let frame_rate = found
+        .data
+        .get("frameRate")
+        .and_then(Value::as_f64)
+        .filter(|r| (1.0..=120.0).contains(r))
+        .unwrap_or(DEFAULT_FRAME_RATE);
+    let mut reply = bus
+        .request_with(db::SERVICE, db::method::GET_BLOB, with_as(json!({"hash": hash})), Vec::new(), None)
+        .await
+        .map_err(from_db)?;
+    let fd = reply.fds.pop().ok_or_else(|| error(code::UNREADABLE, "dbd sent no blob"))?;
+    Ok((fd, frame_rate))
+}

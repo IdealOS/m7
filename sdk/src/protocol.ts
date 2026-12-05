@@ -30,6 +30,9 @@ export const COMPOSITOR_SERVICE = "compositor";
 /** The name the database service claims. */
 export const DB_SERVICE = "db";
 
+/** The frame rate a Video that doesn't say is played at. */
+export const DEFAULT_FRAME_RATE = 30;
+
 /** The `limit` a query gets when it names none. */
 export const DEFAULT_QUERY_LIMIT = 100;
 
@@ -120,6 +123,9 @@ export const MAX_SURFACE_SIDE = 4096;
 /** Longest `timeout_ms` the broker honors; longer ones are shortened to this. */
 export const MAX_TIMEOUT_MS = 3600000;
 
+/** Most videos videod plays at once. */
+export const MAX_VIDEO_SESSIONS = 2;
+
 /** Most live queries (`watch`) the database service keeps open at once, across every caller. */
 export const MAX_WATCHES = 4096;
 
@@ -155,6 +161,9 @@ export const TAP_BODY_BYTES = 2048;
 
 /** The broker's trace of every message; only trusted connections may subscribe. */
 export const TAP_TOPIC = "bus.tap";
+
+/** The name videod claims. */
+export const VIDEO_SERVICE = "video";
 
 /** The name browser-host claims. */
 export const WEB_SERVICE = "web";
@@ -1376,6 +1385,9 @@ export type OpenParams = { cols: number; rows: number };
 /** Params of `open`: where to start, if anywhere (a blank page otherwise). */
 export type OpenParams2 = { url?: string | null };
 
+/** Params of `open`: the `Video` to play. */
+export type OpenVideoParams = { doc: string };
+
 /** Params of `open_window`. */
 export type OpenWindowParams = {
   title: string;
@@ -1743,6 +1755,12 @@ export type SearchParams = {
 /** Params of `seek`: seconds from the start of the current track. */
 export type SeekParams = { position: number };
 
+/**
+ * Params of `seek`: go to the keyframe at or before `frame` (from 0), and show it.
+ * Playing or paused, it stays so.
+ */
+export type SeekParams2 = { id: string; frame: number };
+
 /** Who sent a message, as stamped by the broker. */
 export type Sender =
   /** A system service that claimed a well-known name such as `db`. */
@@ -1766,6 +1784,9 @@ export type SessionEvent =
    * The stream ends after this.
    */
   | { event: "exited"; code: number };
+
+/** Params of `play` and `pause`: the session, as `opened` named it. */
+export type SessionParams = { id: string };
 
 /** Whether screen sharing is on (see the compositor's `share_*` methods). */
 export type ShareState =
@@ -2158,6 +2179,18 @@ export type VersionInfo = {
   /** The change set this one undid, if it was an undo. */
   undoes?: number | null;
 };
+
+/** A part of `open`'s streamed answer. */
+export type VideoEvent =
+  /**
+   * The first part: the session's id (the surface's `id`), the picture's size
+   * in pixels, its frame rate, and how many frames it has.
+   */
+  | { event: "opened"; id: string; width: number; height: number; frame_rate: number; frames: number }
+  /** It played to its last frame, which stays on screen; it's paused now. */
+  | { event: "ended" }
+  /** Decoding failed partway; the stream ends after this. */
+  | { event: "failed"; reason: string };
 
 /** A mounted filesystem's space, in bytes. */
 export type Volume = {

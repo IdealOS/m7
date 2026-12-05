@@ -662,6 +662,7 @@ dependencies = [
  "serde_json",
  "taffy",
  "tokio",
+ "v4l2",
  "wgpu",
  "winit",
  "xkbcommon",
@@ -947,6 +948,7 @@ dependencies = [
  "drm",
  "libc",
  "protocol",
+ "v4l2",
  "wgpu",
 ]
 
@@ -5122,6 +5124,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "v4l2"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "valuable"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5185,6 +5194,24 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "videod"
+version = "0.1.0"
+dependencies = [
+ "bus-client",
+ "busd",
+ "db",
+ "dbd",
+ "env_logger",
+ "libc",
+ "log",
+ "protocol",
+ "serde",
+ "serde_json",
+ "tokio",
+ "v4l2",
+]
 
 [[package]]
 name = "vte"

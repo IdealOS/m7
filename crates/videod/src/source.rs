@@ -1,0 +1,325 @@
+//! Where decoded frames come from: the Pi 4's hardware decoder ([`Hardware`]), or in
+//! tests a stand-in that writes frames itself ([`fake`]). Either way the frames are
+//! a fixed set of buffers, shared as dma-bufs (or files, in tests), each handed out
+//! with [`Polled::Frame`] and given back with [`Source::requeue`].
+
+use std::os::fd::OwnedFd;
+use std::sync::Arc;
+use std::time::Duration;
+
+use protocol::surface::{Colour, Matrix};
+
+use crate::stream::Stream;
+
+/// How the frame buffers are laid out: NV12, luma rows `stride` bytes apart from
+/// the start, chroma at `chroma_offset`, the picture `width` x `height` from the
+/// top left.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Layout {
+    pub width: u32,
+    pub height: u32,
+    pub stride: u32,
+    pub chroma_offset: u32,
+    pub colour: Colour,
+}
+
+/// What [`Source::poll`] found.
+pub enum Polled {
+    /// The stream's headers are read: the buffers frames will come in.
+    Ready { layout: Layout, buffers: Vec<OwnedFd> },
+    /// Buffer `index` holds the next frame in display order.
+    Frame { index: u32 },
+    /// Every frame up to the end is out.
+    Ended,
+    /// Nothing yet.
+    Idle,
+}
+
+/// A decoder for one stream. Made on its video's thread ([`MakeSource`]) and used only
+/// there, so it needn't be `Send`: the decoder's mapped buffers aren't.
+pub trait Source {
+    /// Feed it what it'll take and take a frame if one is ready, waiting up to `wait`
+    /// for something to happen.
+    fn poll(&mut self, wait: Duration) -> Result<Polled, String>;
+    /// Give buffer `index` back to decode into.
+    fn requeue(&mut self, index: u32) -> Result<(), String>;
+    /// Go on from access unit `unit`, a keyframe: frames decoded before never
+    /// come out.
+    fn seek(&mut self, unit: usize) -> Result<(), String>;
+}
+
+/// Makes the source for a stream: [`Hardware::open`] on the device. An error means
+/// there's no decoder to use.
+pub type MakeSource = Arc<dyn Fn(Arc<Stream>) -> Result<Box<dyn Source>, String> + Send + Sync>;
+
+/// The colour matrix and range V4L2 says a frame is in (`colorspace`,
+/// `ycbcr_enc` and `quantization`, 0 meaning "the colourspace's default").
+pub fn colour(colorspace: u32, ycbcr_enc: u32, quantization: u32) -> Colour {
+    const SMPTE170M: u32 = 1;
+    const JPEG: u32 = 7;
+    const ENC_601: u32 = 1;
+    const QUANT_FULL: u32 = 1;
+    let bt601 = ycbcr_enc == ENC_601 || (ycbcr_enc == 0 && matches!(colorspace, SMPTE170M | JPEG));
+    let full_range = quantization == QUANT_FULL || (quantization == 0 && colorspace == JPEG);
+    Colour { matrix: if bt601 { Matrix::Bt601 } else { Matrix::Bt709 }, full_range }
+}
+
+#[cfg(target_os = "linux")]
+pub use hardware::Hardware;
+
+#[cfg(target_os = "linux")]
+mod hardware {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use v4l2::DeviceEvent;
+    use v4l2::decoder::Decoder;
+
+    use super::{Layout, Polled, Source, colour};
+    use crate::stream::Stream;
+
+    /// CAPTURE buffers beyond the decoder's minimum: one on screen, one the
+    /// compositor may still be reading, and two decoded ahead.
+    const EXTRA_BUFFERS: u32 = 4;
+
+    /// The Pi 4's `bcm2835-codec` H.264 decoder, fed one access unit a buffer.
+    ///
+    /// Each access unit's stamp carries a generation in its top half, bumped by
+    /// every seek, so frames decoded before a seek are told apart and dropped.
+    pub struct Hardware {
+        stream: Arc<Stream>,
+        dec: Decoder,
+        /// The next access unit to feed.
+        next: usize,
+        generation: u64,
+        /// After a seek, the parameter sets go in front of the keyframe.
+        params_first: bool,
+        ready: bool,
+    }
+
+    impl Hardware {
+        pub fn open(stream: Arc<Stream>) -> Result<Box<dyn Source>, String> {
+            let dec = Decoder::open()?;
+            Ok(Box::new(Hardware { stream, dec, next: 0, generation: 0, params_first: false, ready: false }))
+        }
+
+        fn feed(&mut self) -> Result<(), String> {
+            while self.next < self.stream.units.len() {
+                let stamp = (self.generation << 32) | self.next as u64;
+                let unit = self.stream.unit(self.next);
+                let fed = if self.params_first {
+                    self.dec.feed(&[&self.stream.parameter_sets[..], unit].concat(), stamp)?
+                } else {
+                    self.dec.feed(unit, stamp)?
+                };
+                if !fed {
+                    return Ok(());
+                }
+                self.params_first = false;
+                self.next += 1;
+            }
+            self.dec.stop()
+        }
+
+        fn setup(&mut self) -> Result<Polled, String> {
+            let g = self.dec.geometry()?;
+            if (g.visible.left, g.visible.top) != (0, 0) {
+                return Err(format!("a picture at ({}, {}), not the corner", g.visible.left, g.visible.top));
+            }
+            let count = g.min_buffers + EXTRA_BUFFERS;
+            if count > protocol::surface::MAX_BUFFERS {
+                return Err(format!("the decoder wants {} buffers, more than a surface has", g.min_buffers));
+            }
+            let f = self.dec.set_capture_format(&g, v4l2::PIX_FMT_NV12)?;
+            let buffers = self.dec.start_capture_mmap(count)?;
+            self.ready = true;
+            let layout = Layout {
+                // NV12 halves each side for chroma: an odd edge row or column isn't shown.
+                width: g.visible.width & !1,
+                height: g.visible.height & !1,
+                stride: f.bytesperline,
+                chroma_offset: f.bytesperline * f.height,
+                colour: colour(f.colorspace, f.ycbcr_enc, f.quantization),
+            };
+            log::info!(
+                "videod: decoding {}x{} (coded {}x{}, pitch {}) into {} buffers",
+                layout.width,
+                layout.height,
+                f.width,
+                f.height,
+                f.bytesperline,
+                buffers.len()
+            );
+            Ok(Polled::Ready { layout, buffers })
+        }
+    }
+
+    impl Source for Hardware {
+        fn poll(&mut self, wait: Duration) -> Result<Polled, String> {
+            self.feed()?;
+            for e in self.dec.events()? {
+                if let DeviceEvent::SourceChange { changes } = e {
+                    if self.ready {
+                        return Err(format!("the stream changed size partway (changes {changes:#x})"));
+                    }
+                    return self.setup();
+                }
+            }
+            while let Some(f) = self.dec.frame()? {
+                if f.stamp >> 32 == self.generation {
+                    return Ok(Polled::Frame { index: f.index });
+                }
+                self.dec.requeue(f.index)?;
+            }
+            if self.dec.finished {
+                return Ok(Polled::Ended);
+            }
+            let mut p = libc::pollfd { fd: self.dec.fd(), events: libc::POLLIN | libc::POLLPRI, revents: 0 };
+            let ms = wait.as_millis().clamp(1, 100) as i32;
+            // SAFETY: one valid pollfd.
+            let r = unsafe { libc::poll(&mut p, 1, ms) };
+            // A queue that isn't streaming yet reports POLLERR at once; don't spin on it.
+            if r > 0 && p.revents & libc::POLLERR != 0 {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            Ok(Polled::Idle)
+        }
+
+        fn requeue(&mut self, index: u32) -> Result<(), String> {
+            self.dec.requeue(index)
+        }
+
+        fn seek(&mut self, unit: usize) -> Result<(), String> {
+            self.dec.seek()?;
+            self.generation += 1;
+            self.next = unit;
+            self.params_first = unit != 0;
+            Ok(())
+        }
+    }
+}
+
+/// A stand-in decoder for tests off the device: `count` buffers in files, frame
+/// `n` written as luma `n % 256` (and chroma 128), as fast as buffers are free.
+pub mod fake {
+    use std::collections::VecDeque;
+    use std::fs::File;
+    use std::os::fd::OwnedFd;
+    use std::os::unix::fs::FileExt;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use protocol::surface::Colour;
+
+    use super::{Layout, MakeSource, Polled, Source};
+    use crate::stream::Stream;
+
+    /// Frames of this size.
+    pub const WIDTH: u32 = 16;
+    pub const HEIGHT: u32 = 8;
+
+    pub struct Fake {
+        frames: usize,
+        buffers: Vec<File>,
+        free: VecDeque<u32>,
+        next: usize,
+        ready: bool,
+    }
+
+    /// Fakes with `count` buffers, a frame for each of a stream's access units.
+    pub fn make(count: u32) -> MakeSource {
+        Arc::new(move |stream: Arc<Stream>| {
+            let buffers =
+                (0..count).map(|i| buffer(i).map_err(|e| e.to_string())).collect::<Result<_, _>>()?;
+            Ok(Box::new(Fake {
+                frames: stream.units.len(),
+                buffers,
+                free: (0..count).collect(),
+                next: 0,
+                ready: false,
+            }) as Box<dyn Source>)
+        })
+    }
+
+    fn buffer(i: u32) -> std::io::Result<File> {
+        let path = std::env::temp_dir().join(format!(
+            "videod-fake-{}-{i}-{:?}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        let f = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&path)?;
+        std::fs::remove_file(&path)?;
+        f.set_len(u64::from(WIDTH * HEIGHT * 3 / 2))?;
+        Ok(f)
+    }
+
+    /// The frame number a buffer's first byte says it holds (mod 256).
+    pub fn frame_in(fd: &OwnedFd) -> u8 {
+        let mut b = [0];
+        File::from(fd.try_clone().unwrap()).read_exact_at(&mut b, 0).unwrap();
+        b[0]
+    }
+
+    impl Source for Fake {
+        fn poll(&mut self, wait: Duration) -> Result<Polled, String> {
+            if !self.ready {
+                self.ready = true;
+                let layout = Layout {
+                    width: WIDTH,
+                    height: HEIGHT,
+                    stride: WIDTH,
+                    chroma_offset: WIDTH * HEIGHT,
+                    colour: Colour::default(),
+                };
+                let buffers = self.buffers.iter().map(|f| f.try_clone().map(OwnedFd::from));
+                return Ok(Polled::Ready {
+                    layout,
+                    buffers: buffers.collect::<Result<_, _>>().map_err(|e| e.to_string())?,
+                });
+            }
+            if self.next < self.frames
+                && let Some(index) = self.free.pop_front()
+            {
+                let luma = vec![(self.next % 256) as u8; (WIDTH * HEIGHT) as usize];
+                let chroma = vec![128; (WIDTH * HEIGHT / 2) as usize];
+                let f = &self.buffers[index as usize];
+                f.write_all_at(&[luma, chroma].concat(), 0).map_err(|e| e.to_string())?;
+                self.next += 1;
+                return Ok(Polled::Frame { index });
+            }
+            if self.next == self.frames {
+                return Ok(Polled::Ended);
+            }
+            std::thread::sleep(wait.min(Duration::from_millis(5)));
+            Ok(Polled::Idle)
+        }
+
+        fn requeue(&mut self, index: u32) -> Result<(), String> {
+            if self.free.contains(&index) || index as usize >= self.buffers.len() {
+                return Err(format!("buffer {index} given back twice, or never handed out"));
+            }
+            self.free.push_back(index);
+            Ok(())
+        }
+
+        fn seek(&mut self, unit: usize) -> Result<(), String> {
+            self.next = unit;
+            Ok(())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v4l2_colour_fields_name_a_matrix_and_range() {
+        let c = |m, full_range| Colour { matrix: m, full_range };
+        assert_eq!(colour(0, 0, 0), c(Matrix::Bt709, false), "unsaid: HD's");
+        assert_eq!(colour(3, 0, 0), c(Matrix::Bt709, false), "REC709");
+        assert_eq!(colour(1, 0, 0), c(Matrix::Bt601, false), "SMPTE170M");
+        assert_eq!(colour(7, 0, 0), c(Matrix::Bt601, true), "JPEG");
+        assert_eq!(colour(3, 1, 1), c(Matrix::Bt601, true), "said outright");
+    }
+}

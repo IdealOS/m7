@@ -364,7 +364,11 @@ mod tests {
         assert!(v.take(part(2, 2, 4, 1), vec![buffer(&[0; 16])]).is_err(), "stride under a row");
         assert!(v.take(part(MAX_SIDE + 1, 1, (MAX_SIDE + 1) * 4, 1), vec![buffer(&[0; 4])]).is_err());
         assert!(v.take(part(1, 1, 4, 2), vec![buffer(&[0; 4])]).is_err(), "fewer descriptors than buffers");
-        assert!(v.take(part(1, 1, 4, 4), (0..4).map(|_| buffer(&[0; 4])).collect()).is_err(), "too many");
+        let over = MAX_BUFFERS + 1;
+        assert!(
+            v.take(part(1, 1, 4, over), (0..over).map(|_| buffer(&[0; 4])).collect()).is_err(),
+            "too many"
+        );
         assert!(v.take(json!({"part": "frame", "buffer": 0, "seq": 1}), vec![]).is_err(), "no buffers yet");
         assert!(matches!(v.take(part(1, 1, 4, 1), vec![buffer(&[1, 2, 3, 4])]), Ok(Got::Buffers)));
         assert!(v.take(json!({"part": "frame", "buffer": 1, "seq": 1}), vec![]).is_err(), "no such buffer");
