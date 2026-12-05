@@ -19,7 +19,8 @@ impl Drop for TempDir {
     }
 }
 
-/// A broker, dbd, secretsd and importd allowing folders under `files`.
+/// A broker, dbd, secretsd, videod (its decoder a stand-in) and importd
+/// allowing folders under `files`.
 async fn start(dir: &Path, files: &Path) -> Client {
     start_with(dir, files, env!("CARGO_BIN_EXE_import-reader").into()).await
 }
@@ -35,6 +36,9 @@ async fn start_with(dir: &Path, files: &Path, reader: PathBuf) -> Client {
     let secrets_bus = Client::connect(&socket).await.unwrap();
     secrets_bus.claim(protocol::secrets::SERVICE).await.unwrap();
     tokio::spawn(secretsd::serve(secrets_bus, secretsd::Store::open_in_memory(&[7; 32]).unwrap()));
+    let video_bus = Client::connect(&socket).await.unwrap();
+    video_bus.claim(protocol::video::SERVICE).await.unwrap();
+    tokio::spawn(videod::serve(video_bus, videod::Config { make_source: videod::source::fake::make(4) }));
     let import_bus = Client::connect(&socket).await.unwrap();
     import_bus.claim(protocol::import::SERVICE).await.unwrap();
     let config = importd::Config {
@@ -446,4 +450,46 @@ async fn photos_get_their_metadata_and_thumbnails_and_a_refresh_fills_in_old_one
     for d in docs(&c, "Image").await {
         assert!(d.data.get("thumb").is_none() && d.data.get("taken").is_none(), "{:?}", d.data);
     }
+}
+
+#[tokio::test]
+async fn a_video_comes_in_with_its_size_length_and_a_poster_and_junk_fails() {
+    let dir = TempDir(std::env::temp_dir().join(format!("importd-videos-{}", std::process::id())));
+    let files = dir.0.join("files");
+    std::fs::create_dir_all(&files).unwrap();
+    let clips = Path::new(env!("CARGO_MANIFEST_DIR")).join("../videod/testdata");
+    std::fs::copy(clips.join("clip.mp4"), files.join("Beach day.mp4")).unwrap();
+    std::fs::copy(clips.join("clip.mkv"), files.join("Garden.mkv")).unwrap();
+    std::fs::write(files.join("not really.mov"), b"just text, named .mov").unwrap();
+    let c = start(&dir.0, &files).await;
+    let source = json!({"dir": {"path": files.to_str().unwrap()}});
+    let top: BrowseResult =
+        serde_json::from_value(call(&c, "browse", json!({"source": source})).await.unwrap()).unwrap();
+    assert!(top.entries.iter().all(|e| e.kind == Kind::Video), "{:?}", top.entries);
+
+    let paths = json!(["Beach day.mp4", "Garden.mkv", "not really.mov"]);
+    call(&c, "import", json!({"source": source, "paths": paths})).await.unwrap();
+    let s = finished(&c).await;
+    assert_eq!((s.imported, s.failed), (2, 1), "{s:?}");
+    assert!(s.errors.iter().any(|e| e.contains("not really.mov")), "{:?}", s.errors);
+
+    let mut videos = docs(&c, "Video").await;
+    videos.sort_by_key(|d| d.data["title"].as_str().unwrap().to_owned());
+    let [beach, garden] = &videos[..] else { panic!("{videos:?}") };
+    assert_eq!(beach.data["title"], "Beach day");
+    assert_eq!(beach.data["type"], "video/mp4");
+    assert_eq!(garden.data["type"], "video/x-matroska");
+    for v in [beach, garden] {
+        assert_eq!((v.data["width"].as_u64(), v.data["height"].as_u64()), (Some(64), Some(32)));
+        assert_eq!(v.data["frameRate"], 30.0);
+        assert!(v.data["duration"].as_f64().is_some_and(|d| (1.0..1.1).contains(&d)), "{:?}", v.data);
+        let poster = v.data["poster"]["$blob"].as_str().expect("a poster");
+        assert!(blob(&c, poster).await.starts_with(&[0xff, 0xd8]), "a JPEG");
+        assert!(v.data["video"]["$blob"].is_string());
+    }
+
+    // Again: nothing new.
+    call(&c, "import", json!({"source": source, "paths": paths})).await.unwrap();
+    let s = finished(&c).await;
+    assert_eq!((s.imported, s.skipped), (0, 2), "{s:?}");
 }

@@ -102,6 +102,8 @@ export function describe(e: Entry): string {
       return `Music · ${size(e.size)}`;
     case "pdf":
       return `PDF · ${size(e.size)}`;
+    case "video":
+      return `Video · ${size(e.size)}`;
     default:
       return `${size(e.size)} · not imported`;
   }
