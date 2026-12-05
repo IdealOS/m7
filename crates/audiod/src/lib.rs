@@ -24,7 +24,7 @@ use std::collections::VecDeque;
 use std::fs::File;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bus_client::{CallError, Client, Incoming};
 use protocol::audio::{
@@ -40,7 +40,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use gain::ReplayGain;
-use output::{Output, Shared};
+use output::{Output, Shared, Watchdog};
 use player::{Cmd, Event, Load};
 use queue::{Key, Queue, Source, Wrap};
 
@@ -77,12 +77,34 @@ pub struct Engine {
     cmds: std::sync::mpsc::Sender<Cmd>,
     events: UnboundedReceiver<Event>,
     config: Config,
+    /// The output asked for (`config.device`) couldn't be opened, so this is
+    /// another one.
+    fallback: bool,
 }
 
 impl Engine {
+    /// Set to make the output stop asking for frames, as if its device had been
+    /// unplugged (silent outputs only). For tests.
+    #[doc(hidden)]
+    pub fn unplug_switch(&self) -> Arc<std::sync::atomic::AtomicBool> {
+        self.output.unplug_switch()
+    }
+
     /// Open the output (the default one if the one asked for isn't there, and
     /// silent if there's no sound device at all) and start the decoder thread.
     pub fn start(config: &Config) -> Engine {
+        Engine::build(config, false).expect("start always opens an output")
+    }
+
+    /// Open only the output asked for (`config.device`), with no fallback:
+    /// `None` if it isn't there. Checking for a lost output this way keeps the
+    /// stream it opens, rather than opening it once to see and again to play,
+    /// which a Bluetooth headset can take badly (a suspend racing the reopen).
+    pub fn try_start(config: &Config) -> Option<Engine> {
+        Engine::build(config, true)
+    }
+
+    fn build(config: &Config, only_chosen: bool) -> Option<Engine> {
         let shared = Shared::new(config.volume.clamp(0.0, 1.0));
         let ring = Arc::new(Mutex::new(None));
         let make = |shared: Arc<Shared>, ring: Arc<Mutex<Option<rtrb::Producer<f32>>>>| {
@@ -92,15 +114,23 @@ impl Engine {
                 mixer
             }
         };
+        let mut fallback = false;
         let output = if config.silent {
             Output::null(output::DEFAULT_RATE, config.speed, make(shared.clone(), ring.clone()))
         } else {
             let chosen = match &config.device {
                 Some(d) => Output::device(Some(d), make(shared.clone(), ring.clone())).map_err(|e| {
-                    log::warn!("audiod: {e}; playing to the default output");
+                    // Looking again for a lost output fails quietly, every few seconds.
+                    if !only_chosen {
+                        log::warn!("audiod: {e}; playing to the default output");
+                    }
+                    fallback = true;
                 }),
                 None => Err(()),
             };
+            if only_chosen && chosen.is_err() {
+                return None;
+            }
             match chosen.or_else(|()| Output::device(None, make(shared.clone(), ring.clone()))) {
                 Ok(o) => o,
                 Err(e) => {
@@ -119,7 +149,7 @@ impl Engine {
             output.name.as_deref().unwrap_or("nowhere (silent)"),
             output.rate
         );
-        Engine { output, shared, cmds, events, config: config.clone() }
+        Some(Engine { output, shared, cmds, events, config: config.clone(), fallback })
     }
 }
 
@@ -166,12 +196,21 @@ struct Service {
     failures: usize,
     watchers: Vec<u64>,
     dirty: bool,
+    /// Notices the output going (unplugged, switched off, out of range).
+    watchdog: Watchdog,
+    /// The chosen output isn't there: audiod plays to another and waits for it.
+    lost: bool,
+    /// When next to look for the lost output.
+    retry_at: Instant,
 }
+
+/// How often to look for an output that went, to go back to it.
+const RETRY: Duration = Duration::from_secs(3);
 
 /// Serve `engine` on `bus`, which must already have claimed `audio`.
 pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
-    let Engine { output, shared, cmds, mut events, config } = engine;
+    let Engine { output, shared, cmds, mut events, config, .. } = engine;
     let (settings_tx, mut settings) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(follow_settings(bus.clone(), settings_tx));
     let seed =
@@ -201,6 +240,9 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
         failures: 0,
         watchers: Vec::new(),
         dirty: false,
+        watchdog: Watchdog::new(Instant::now()),
+        lost: false,
+        retry_at: Instant::now(),
     };
     let mut output = Some(output);
     let mut tick = tokio::time::interval(TICK);
@@ -223,12 +265,18 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
                     if s.chosen.as_ref() != Some(&id) {
                         s.chosen = Some(id.clone());
                         if !started {
-                            s.switch_output(&mut output, &mut events, id).await;
+                            // A choice replaces any output audiod was waiting for; if
+                            // the one chosen isn't there, wait for it instead.
+                            s.lost = s.switch_output(&mut output, &mut events, id).await;
+                            s.retry_at = Instant::now() + RETRY;
                         }
                     }
                 }
             },
-            _ = tick.tick() => s.sync(),
+            _ = tick.tick() => {
+                s.sync();
+                s.watch_output(&mut output, &mut events).await;
+            }
         }
         if s.dirty {
             s.dirty = false;
@@ -444,15 +492,70 @@ impl Service {
         }
     }
 
+    /// The output to play to: the one chosen, or the one audiod started with.
+    fn wanted(&self) -> Option<String> {
+        self.chosen.clone().flatten().or_else(|| self.config.device.clone())
+    }
+
+    /// Notice an output that has gone, and go back to the chosen one when it
+    /// returns. Runs every tick.
+    async fn watch_output(&mut self, output: &mut Option<Output>, events: &mut UnboundedReceiver<Event>) {
+        let now = Instant::now();
+        let failed = output.as_ref().is_some_and(Output::failed);
+        if failed || self.watchdog.gone(self.shared.fills.load(Ordering::Relaxed), now) {
+            self.output_gone(output, events).await;
+        } else if self.lost && now >= self.retry_at {
+            self.retry_at = now + RETRY;
+            // Open it beside the output playing now (another device), and move
+            // to it only if it opened.
+            let config = Config {
+                device: self.wanted().or_else(|| self.config.device.clone()),
+                volume: self.shared.volume(),
+                ..self.config.clone()
+            };
+            let opened = tokio::task::spawn_blocking(move || Engine::try_start(&config)).await.ok().flatten();
+            if let Some(engine) = opened {
+                let (state, at) = (self.state, self.position());
+                self.stop();
+                *output = None;
+                self.adopt(output, events, engine, state, at).await;
+                log::info!("audiod: {} is back", self.output.as_deref().unwrap_or("the sound output"));
+                self.lost = false;
+                self.error = None;
+            }
+        }
+    }
+
+    /// The output stopped: reopen it, going on as before if it's still there
+    /// (a hiccup, such as a Bluetooth headset changing codec). If it isn't,
+    /// pause, as phones do, rather than play out loud elsewhere, and play to the
+    /// default output until it's back.
+    async fn output_gone(&mut self, output: &mut Option<Output>, events: &mut UnboundedReceiver<Event>) {
+        let name = self.output.clone().unwrap_or_else(|| "the sound output".into());
+        log::warn!("audiod: {name} stopped; opening it again");
+        let was_playing = self.state == PlayState::Playing;
+        self.pause();
+        if self.switch_output(output, events, self.wanted()).await {
+            log::warn!("audiod: {name} has gone; paused until it's back");
+            self.error = Some(format!("{name} went away"));
+            self.lost = true;
+            self.retry_at = Instant::now() + RETRY;
+        } else if was_playing {
+            let _ = self.resume().await;
+        }
+        self.dirty = true;
+    }
+
     /// Play to another output (`device`, or the one audiod started with), going
     /// on from where the music was. The old one is closed first: a sound card
-    /// plays one stream at a time.
+    /// plays one stream at a time. Returns whether `device` couldn't be opened,
+    /// so another is playing.
     async fn switch_output(
         &mut self,
         output: &mut Option<Output>,
         events: &mut UnboundedReceiver<Event>,
         device: Option<String>,
-    ) {
+    ) -> bool {
         let (state, at, volume) = (self.state, self.position(), self.shared.volume());
         self.stop();
         *output = None;
@@ -460,6 +563,19 @@ impl Service {
             Config { device: device.or_else(|| self.config.device.clone()), volume, ..self.config.clone() };
         // Opening a device takes a moment; audiod answers nothing meanwhile.
         let engine = Engine::start(&config);
+        self.adopt(output, events, engine, state, at).await
+    }
+
+    /// Play to `engine`'s output, which has just opened, going on from `at`
+    /// in `state`. Returns whether it's a fallback for the output asked for.
+    async fn adopt(
+        &mut self,
+        output: &mut Option<Output>,
+        events: &mut UnboundedReceiver<Event>,
+        engine: Engine,
+        state: PlayState,
+        at: f64,
+    ) -> bool {
         self.rate = engine.output.rate;
         self.output = engine.output.name.clone();
         self.output_id = engine.output.id.clone();
@@ -467,9 +583,10 @@ impl Service {
         self.cmds = engine.cmds;
         *events = engine.events;
         *output = Some(engine.output);
+        self.watchdog = Watchdog::new(Instant::now());
         self.hold = at;
         self.dirty = true;
-        let Some(cur) = self.current else { return };
+        let Some(cur) = self.current else { return engine.fallback };
         match state {
             PlayState::Playing => self.play_from(cur, at).await,
             PlayState::Paused => {
@@ -479,6 +596,7 @@ impl Service {
             }
             PlayState::Stopped => {}
         }
+        engine.fallback
     }
 
     /// Play `key` from `at`, playing (not paused).
