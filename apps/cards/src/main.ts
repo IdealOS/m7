@@ -43,7 +43,7 @@ const back = asset(BACK_FILE);
 const win = await openWindow({ title: "Cards", width: 860, height: 620 }, () => {
   const table = () => {
     const s = session();
-    return layout(s.state, s.rules.places(s.variant), s.rules.columns, area(), s.selected, s.moved);
+    return layout(s.state, s.rules.places(s.variant), s.rules.columns, area(), s.selected, s.moved, s.rules.rows);
   };
   const variants = () => session().rules.variants;
   const won = () => {
@@ -76,7 +76,7 @@ const win = await openWindow({ title: "Cards", width: 860, height: 620 }, () => 
 
   // The empty places piles sit in; clicking one is putting the picked-up cards there.
   const slots = layers(
-    () => table().piles.map((p) => ({ ...p, kind: session().state.piles[p.pile].kind, w: table().w, h: table().h })),
+    () => table().piles.filter((p) => p.slot).map((p) => ({ ...p, kind: session().state.piles[p.pile].kind, w: table().w, h: table().h })),
     (p) => `${session().rules.id}:${p.pile}`,
     (p) =>
       rect({

@@ -4,7 +4,20 @@
 // gentlest; two and four are harder.
 
 import { deck, type Suit, shuffle } from "../cards.ts";
-import { down, moving, type Pile, type Place, type Rules, sameSuit, type State, top, turnUp, up } from "../game.ts";
+import {
+  down,
+  foundationsFull,
+  moving,
+  type Pile,
+  type Place,
+  putAwayRuns,
+  type Rules,
+  sameSuit,
+  type State,
+  top,
+  turnUp,
+  up,
+} from "../game.ts";
 
 // Piles: 0 stock, 1-8 foundations (finished runs), 9-18 tableau.
 const STOCK = 0;
@@ -20,24 +33,6 @@ export function cards(variant: string) {
   const suits = suitsOf(variant);
   const copies = 8 / suits.length;
   return Array.from({ length: copies }, (_, i) => deck(suits, i + 1)).flat();
-}
-
-/** Put away the first full run (king to ace, one suit) found on a tableau pile. */
-function putAway(s: State): State {
-  for (const [i, p] of s.piles.entries()) {
-    if (p.kind !== "tableau" || p.cards.length < 13) continue;
-    const run = p.cards.slice(-13);
-    if (run[0].card.rank !== 13 || !sameSuit(run)) continue;
-    const to = s.piles.findIndex((f) => f.kind === "foundation" && f.cards.length === 0);
-    if (to < 0) continue;
-    const piles = s.piles.map((q, j) => {
-      if (j === i) return { ...q, cards: q.cards.slice(0, -13) };
-      if (j === to) return { ...q, cards: run };
-      return q;
-    });
-    return putAway({ ...s, piles });
-  }
-  return s;
 }
 
 export const spider: Rules = {
@@ -87,7 +82,7 @@ export const spider: Rules = {
     return !t || t.card.rank === first.rank + 1;
   },
 
-  settle: (s) => turnUp(putAway(s)),
+  settle: (s) => turnUp(putAwayRuns(s)),
 
   dealStock(s) {
     const stock = s.piles[STOCK].cards;
@@ -105,5 +100,5 @@ export const spider: Rules = {
 
   autoplay: () => null,
 
-  won: (s) => s.piles.every((p) => p.kind !== "foundation" || p.cards.length === 13),
+  won: foundationsFull,
 };
