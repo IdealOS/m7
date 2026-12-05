@@ -351,7 +351,7 @@ impl Player {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::source::fake;
     use crate::stream::Stream;

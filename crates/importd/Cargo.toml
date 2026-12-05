@@ -34,3 +34,4 @@ busd = { path = "../busd" }
 dbd = { path = "../dbd" }
 secretsd = { path = "../secretsd" }
 drives = { path = "../drives" }
+videod = { path = "../videod" }

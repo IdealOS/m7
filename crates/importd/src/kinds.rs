@@ -12,6 +12,7 @@ pub fn kind_of(name: &str) -> Kind {
             Kind::Audio
         }
         "pdf" => Kind::Pdf,
+        "mp4" | "m4v" | "mov" | "mkv" => Kind::Video,
         _ => Kind::Other,
     }
 }
@@ -37,6 +38,11 @@ pub fn image_type(name: &str) -> Option<&'static str> {
         "webp" => "image/webp",
         _ => return None,
     })
+}
+
+/// A video's MIME type, as a `Video` says it, by its extension.
+pub fn video_type(name: &str) -> &'static str {
+    if extension(name) == "mkv" { "video/x-matroska" } else { "video/mp4" }
 }
 
 /// The file's name without its extension: a title.
@@ -113,6 +119,10 @@ mod tests {
         assert_eq!(kind_of("IMG_0001.JPG"), Kind::Image);
         assert_eq!(kind_of("song.flac"), Kind::Audio);
         assert_eq!(kind_of("Manual.PDF"), Kind::Pdf);
+        assert_eq!(kind_of("Holiday.MOV"), Kind::Video);
+        assert_eq!(kind_of("song.m4a"), Kind::Audio, "not a video");
+        assert_eq!(video_type("a.mkv"), "video/x-matroska");
+        assert_eq!(video_type("a.m4v"), "video/mp4");
         assert_eq!(kind_of("archive.zip"), Kind::Other);
         assert_eq!(kind_of("README"), Kind::Other);
         assert_eq!(text_format("x.markdown"), "markdown");

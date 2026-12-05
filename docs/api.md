@@ -153,7 +153,11 @@ GIF, HEIC and WebP files become `Image`s, with their size where the header
 gives it; music (MP3, FLAC, AAC/M4A, Ogg, Opus, WAV, AIFF) becomes `Track`s with
 what their tags say (read with lofty), their length, and their embedded cover as
 an `artwork` blob, stored once however many tracks share it. A music file without
-tags it can read comes in by its name. Other files are counted as `ignored`. Each document
+tags it can read comes in by its name. Videos (MP4, M4V, MOV, MKV with H.264)
+become `Video`s with their size, length and frame rate and a `poster` (a JPEG
+frame a tenth of the way in, at most 640 pixels on its long side), which videod
+reads and decodes for importd (`probe`); a video videod can't play fails, and
+one comes in without a poster when the decoder is busy. Other files are counted as `ignored`. Each document
 has `source: {from, path, hash, imported}`; a file whose hash is already there
 is skipped, so an interrupted import resumes cheaply. A file that can't be read
 or stored fails alone. One import runs at a time, and everything it makes is one

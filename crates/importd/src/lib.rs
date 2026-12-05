@@ -9,7 +9,8 @@
 //! blob) for a picture, a `Track` for music (its tags read by [`audio`], its
 //! cover art stored as a blob of its own, shared by tracks with the same picture),
 //! a `Document` for a PDF (its bytes and a thumbnail as blobs) with a
-//! `DocumentText` for each page that has text. Each file's SHA-256 goes in its document's `source`, so a
+//! `DocumentText` for each page that has text, a `Video` for a video (its size,
+//! length and a poster frame from videod). Each file's SHA-256 goes in its document's `source`, so a
 //! file imported before is found and skipped, and a blob already stored isn't sent
 //! again. A file that can't be read or stored fails alone; the import carries on.
 //! Every document one import makes goes in one change set (the first one's), so
@@ -24,7 +25,8 @@
 //!
 //! importd runs as root (mounting needs it), so it never decodes a file itself:
 //! music tags, pictures and PDFs are read by `import-reader`, sandboxed, from
-//! descriptors importd opens ([`reader`]). Files are opened with openat2, so no
+//! descriptors importd opens ([`reader`]); videos by videod, which plays them
+//! anyway. Files are opened with openat2, so no
 //! symbolic link on the share can lead importd anywhere else.
 
 pub mod audio;
@@ -53,11 +55,12 @@ use protocol::import::{
     Source, UsbDrive, code, method,
 };
 use protocol::secrets;
+use protocol::video::{self, ProbeResult};
 use serde::de::DeserializeOwned;
 use serde_json::Map;
 use serde_json::{Value, json};
 
-use kinds::{image_type, is_pdf, stem, text_format};
+use kinds::{image_type, is_pdf, stem, text_format, video_type};
 use reader::{Ask, PhotoFound, Reader};
 use source::{File, Opened, Share};
 
@@ -68,6 +71,8 @@ const SHARES_IO: Duration = Duration::from_secs(10);
 
 /// How long dbd gets to store a large blob.
 const BLOB_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+/// How long videod may take to read a video and decode its poster frame.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// What importd needs to know.
 #[derive(Debug, Clone)]
@@ -517,6 +522,7 @@ impl Service {
             Kind::Image => "Image",
             Kind::Audio => "Track",
             Kind::Pdf => "Document",
+            Kind::Video => "Video",
             _ => return Ok(Outcome::Ignored),
         };
         if file.kind == Kind::Text && file.size > MAX_TEXT_BYTES {
@@ -597,6 +603,20 @@ impl Service {
                 page_text = pdf.text;
                 data
             }
+            Kind::Video => {
+                let (found, poster) = self.probe(opened, file).await?;
+                self.store_blob(opened, file, &hash).await?;
+                // A poster that can't be stored leaves the video without one.
+                let poster = match poster {
+                    Some(fd) => self
+                        .put_any_blob(fd)
+                        .await
+                        .map_err(|e| log::warn!("importd: {}: its poster: {e}", file.path))
+                        .ok(),
+                    None => None,
+                };
+                video(&found, stem(name), video_type(name), &hash, poster.as_deref(), &origin)
+            }
             _ => {
                 let found = self.read(opened, file, Ask::Image).await?;
                 self.store_blob(opened, file, &hash).await?;
@@ -675,6 +695,31 @@ impl Service {
         .map_err(|e| e.to_string())?
     }
 
+    /// Have videod say what video `file` is, and decode its poster frame. videod
+    /// reads containers anyway (as it plays them); importd never does.
+    async fn probe(&self, opened: &Opened, file: &File) -> Result<(ProbeResult, Option<OwnedFd>), String> {
+        let fd: OwnedFd = opened.open(&file.path).map_err(|e| format!("opening it: {e}"))?.into();
+        let reply = self
+            .bus
+            .request_with(video::SERVICE, video::method::PROBE, Value::Null, vec![fd], Some(PROBE_TIMEOUT))
+            .await
+            .map_err(|e| format!("not a video that can be played: {}", message(e)))?;
+        let found: ProbeResult = serde_json::from_value(reply.result).map_err(|e| e.to_string())?;
+        let poster = if found.poster { reply.fds.into_iter().next() } else { None };
+        Ok((found, poster))
+    }
+
+    /// Send `fd` to dbd as a blob, whatever it holds (a poster videod made): its hash.
+    async fn put_any_blob(&self, fd: OwnedFd) -> Result<String, String> {
+        let reply = self
+            .bus
+            .request_with(db::SERVICE, db::method::PUT_BLOB, Value::Null, vec![fd], Some(BLOB_TIMEOUT))
+            .await
+            .map_err(|e| format!("storing it: {}", message(e)))?;
+        let info: BlobInfo = serde_json::from_value(reply.result).map_err(|e| e.to_string())?;
+        Ok(info.hash)
+    }
+
     /// Store `file` as a blob, unless dbd has it already.
     async fn store_blob(&self, opened: &Opened, file: &File, hash: &str) -> Result<(), String> {
         if self.db::<BlobInfo>(db::method::BLOB_INFO, json!({"hash": hash})).await.is_ok() {
@@ -717,6 +762,34 @@ fn message(e: CallError) -> String {
         CallError::Bus(e) => e.message,
         CallError::Disconnected => "the bus closed the connection".into(),
     }
+}
+
+/// A video's `Video`: what videod found, each value checked (videod read the
+/// file, which is untrusted), with its blob, its poster's and where it came from.
+fn video(
+    found: &ProbeResult,
+    title: &str,
+    mime: &str,
+    hash: &str,
+    poster: Option<&str>,
+    origin: &Origin,
+) -> Value {
+    let mut d = json!({"title": title, "video": {"$blob": hash}, "type": mime, SOURCE_FIELD: origin});
+    if (1.0..=120.0).contains(&found.frame_rate) {
+        d["frameRate"] = json!(found.frame_rate);
+    }
+    let side = |n: Option<u32>| n.filter(|n| (1..=16_384).contains(n));
+    if let (Some(w), Some(h)) = (side(found.width), side(found.height)) {
+        d["width"] = json!(w);
+        d["height"] = json!(h);
+    }
+    if let Some(secs) = found.duration.filter(|d| d.is_finite() && *d >= 0.0) {
+        d["duration"] = json!(secs);
+    }
+    if let Some(p) = poster {
+        d["poster"] = json!({"$blob": p});
+    }
+    d
 }
 
 /// A PDF's `Document`: what the reader found (checked), with its blob, its

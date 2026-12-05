@@ -17,6 +17,7 @@
 
 pub mod container;
 pub mod player;
+pub mod poster;
 pub mod sound;
 pub mod source;
 pub mod stream;
@@ -34,7 +35,8 @@ use protocol::surface::{
     self as wire, AttachParams, DRM_FORMAT_NV12, DmabufLayout, ReleaseParams, SizeParams, SurfacePart,
 };
 use protocol::video::{
-    self, DEFAULT_FRAME_RATE, MAX_SESSIONS, OpenVideoParams, SeekParams, SessionParams, VideoEvent, code,
+    self, DEFAULT_FRAME_RATE, MAX_SESSIONS, OpenVideoParams, ProbeResult, SeekParams, SessionParams,
+    VideoEvent, code,
 };
 use protocol::{BusError, Sender};
 use serde::de::DeserializeOwned;
@@ -100,6 +102,9 @@ enum Event {
     Fetched { req: u64, result: Result<Read, BusError> },
     /// A video's thread said something.
     Player { session: String, out: Out },
+    /// A `probe` request `req` is answered, with a poster (if `decoded`, it had
+    /// the decoder).
+    Probed { req: u64, result: Result<(ProbeResult, Option<Vec<u8>>), BusError>, decoded: bool },
 }
 
 /// An open video.
@@ -175,6 +180,8 @@ struct Videod {
     sessions: HashMap<String, Session>,
     /// `open` requests waiting on dbd: who asked.
     fetching: HashMap<u64, String>,
+    /// Poster frames being decoded: they hold the decoder too.
+    posters: usize,
     next: u64,
     events: mpsc::UnboundedSender<Event>,
 }
@@ -183,12 +190,25 @@ struct Videod {
 pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let (events, mut heard) = mpsc::unbounded_channel();
-    let mut v = Videod { bus, config, sessions: HashMap::new(), fetching: HashMap::new(), next: 1, events };
+    let mut v = Videod {
+        bus,
+        config,
+        sessions: HashMap::new(),
+        fetching: HashMap::new(),
+        posters: 0,
+        next: 1,
+        events,
+    };
     loop {
         tokio::select! {
             incoming = requests.next() => match incoming {
-                Some(Incoming::Request { id, from, method, mut params, .. }) => {
+                Some(Incoming::Request { id, from, method, mut params, fds, .. }) => {
                     match caller(from.as_ref(), &mut params) {
+                        Ok(who) if method == video::method::PROBE => {
+                            if let Err(e) = v.probe(id, &who, fds) {
+                                v.respond(id, Err(e)).await;
+                            }
+                        }
                         Ok(who) => v.request(id, &who, &method, params).await,
                         Err(e) => v.respond(id, Err(e)).await,
                     }
@@ -266,7 +286,7 @@ impl Videod {
         if !(who.starts_with("app:") || who.starts_with("conn:")) {
             return Err(error(bus_code::PERMISSION_DENIED, "videos are opened by apps"));
         }
-        if self.sessions.len() + self.fetching.len() >= MAX_SESSIONS {
+        if self.busy() {
             return Err(error(bus_code::LIMIT_EXCEEDED, format!("{MAX_SESSIONS} videos are open already")));
         }
         self.fetching.insert(req, who.to_owned());
@@ -284,8 +304,51 @@ impl Videod {
         Ok(())
     }
 
+    /// Whether every decoder slot is taken: by videos playing or opening, or posters.
+    fn busy(&self) -> bool {
+        self.sessions.len() + self.fetching.len() + self.posters >= MAX_SESSIONS
+    }
+
+    /// `probe`: what the video file in `fds` is, and its poster if the decoder's free.
+    fn probe(&mut self, req: u64, who: &str, fds: Vec<OwnedFd>) -> Result<(), BusError> {
+        // importd's (and tools') to ask: an app reads a video through dbd, as the app.
+        if who.starts_with("app:") {
+            return Err(error(bus_code::PERMISSION_DENIED, "probe is for system services"));
+        }
+        let [fd] = <[_; 1]>::try_from(fds)
+            .map_err(|_| error(bus_code::BAD_REQUEST, "probe takes one descriptor: the file"))?;
+        let decoded = !self.busy();
+        if decoded {
+            self.posters += 1;
+        }
+        let (make, events) = (self.config.make_source.clone(), self.events.clone());
+        tokio::task::spawn_blocking(move || {
+            let result = probed(&make, std::fs::File::from(fd), decoded);
+            let _ = events.send(Event::Probed { req, result, decoded });
+        });
+        Ok(())
+    }
+
     async fn event(&mut self, event: Event) {
         match event {
+            Event::Probed { req, result, decoded } => {
+                if decoded {
+                    self.posters -= 1;
+                }
+                let reply = result.and_then(|(found, jpeg)| {
+                    let fds = match jpeg {
+                        Some(jpeg) => {
+                            vec![anon_file(&jpeg).map_err(|e| error(code::UNREADABLE, e.to_string()))?]
+                        }
+                        None => Vec::new(),
+                    };
+                    Ok((serde_json::to_value(found).expect("serializes"), fds))
+                });
+                let _ = match reply {
+                    Ok((v, fds)) => self.bus.respond_with(req, Ok(v), fds).await,
+                    Err(e) => self.bus.respond(req, Err(e)).await,
+                };
+            }
             Event::Fetched { req, result } => {
                 // Gone if the app gave up meanwhile.
                 let Some(who) = self.fetching.remove(&req) else { return };
@@ -458,6 +521,61 @@ impl Videod {
             self.respond(attach, Ok(Value::Null)).await;
         }
     }
+}
+
+/// Read a container's header, and decode its poster frame if `decode`.
+fn probed(
+    make: &MakeSource,
+    file: std::fs::File,
+    decode: bool,
+) -> Result<(ProbeResult, Option<Vec<u8>>), BusError> {
+    let c = container::Container::open(file).map_err(|e| error(code::UNREADABLE, e))?;
+    let (frames, frame_rate) = (c.frames(), c.frame_rate());
+    let mut found = ProbeResult {
+        width: c.size().map(|s| s.0),
+        height: c.size().map(|s| s.1),
+        frame_rate,
+        frames,
+        duration: c.duration(),
+        sound: c.has_sound(),
+        poster: false,
+    };
+    let jpeg = if decode {
+        poster::poster(make, Box::new(c), poster::frame_for(frames, frame_rate))
+            .map_err(|e| log::info!("videod: no poster frame: {e}"))
+            .ok()
+    } else {
+        None
+    };
+    found.poster = jpeg.is_some();
+    Ok((found, jpeg))
+}
+
+/// A file nobody else can open, holding `bytes`, read from the start.
+fn anon_file(bytes: &[u8]) -> std::io::Result<OwnedFd> {
+    use std::io::{Seek, Write};
+    #[cfg(target_os = "linux")]
+    let mut file = {
+        // SAFETY: a constant name and flags.
+        let fd = unsafe { libc::memfd_create(c"poster".as_ptr(), libc::MFD_CLOEXEC) };
+        if fd < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        // SAFETY: a new descriptor that nothing else owns.
+        std::fs::File::from(unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd) })
+    };
+    #[cfg(not(target_os = "linux"))]
+    let mut file = {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("videod-poster-{}-{n}", std::process::id()));
+        let f = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&path)?;
+        std::fs::remove_file(&path)?;
+        f
+    };
+    file.write_all(bytes)?;
+    file.rewind()?;
+    Ok(file.into())
 }
 
 /// A Video's stream, as dbd sent it.

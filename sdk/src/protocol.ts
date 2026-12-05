@@ -1100,6 +1100,8 @@ export type Kind =
   | "audio"
   /** `.pdf`: a `Document`, and a `DocumentText` per page with text. */
   | "pdf"
+  /** `.mp4`, `.m4v`, `.mov` and `.mkv`: a `Video`. */
+  | "video"
   /** Anything else, not imported. */
   | "other";
 
