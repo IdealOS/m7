@@ -1,17 +1,19 @@
 // Settings: the network (through netd) and screen sharing (through the
-// compositor), what apps may do (through permd), the display and the desktop's
+// compositor), Bluetooth devices (through btd), what apps may do (through
+// permd), the display and the desktop's
 // background (through the compositor), sound (through audiod), storage (the
 // database and its snapshots), the mouse and keyboard (through the compositor),
 // backups to a USB drive
 // (through backupd) and about.
 //
-// Each section loads when it's shown. The network and backup sections follow
+// Each section loads when it's shown. The network, Bluetooth and backup sections follow
 // their service's status live; the rest refresh each time they're opened.
 
 import {
   AUDIO_LEVELING_KEY,
   AUDIO_OUTPUT_KEY,
   AUDIO_SERVICE,
+  BLUETOOTH_SERVICE,
   button,
   db,
   dialog,
@@ -39,6 +41,8 @@ import {
   type BackupInfo,
   type BackupStatus,
   type BackupsResult,
+  type BtDevice,
+  type BtStatus,
   type Drive,
   type Grant,
   type InfoResult,
@@ -54,13 +58,14 @@ import {
   type UiNode,
   type WifiNetwork,
 } from "@idealos/sdk";
+import { deviceState, errorWords, foundDevices, kindLabel, PAIR_TIMEOUT_MS, pairedDevices, summary } from "./bluetooth.ts";
 import { desktopSection } from "./desktop.ts";
 import { shadowsOn, WINDOW_SHADOWS_KEY } from "./display.ts";
 import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "./format.ts";
 import { latestOnly } from "./latest.ts";
 import { AUTOMATIC, chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
 
-const SECTIONS = ["Network", "Permissions", "Display", "Desktop", "Sound", "Input", "Storage", "Backup", "About"] as const;
+const SECTIONS = ["Network", "Bluetooth", "Permissions", "Display", "Desktop", "Sound", "Input", "Storage", "Backup", "About"] as const;
 type Section = (typeof SECTIONS)[number];
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -78,6 +83,11 @@ function heading(text: string): UiNode {
 
 function muted(text: string | (() => string)): UiNode {
   return label({ text, color: "$muted", size: 13 });
+}
+
+/** A muted line that takes no room while it has nothing to say. */
+function note(text: () => string): UiNode {
+  return label({ text, color: "$muted", size: 13, hidden: () => text() === "" });
 }
 
 function bytes(n: number): string {
@@ -114,6 +124,7 @@ function describe(g: Grant): string {
     if (c === "share") return "share your screen with other computers";
     if (c === "service:pty") return "run commands with full access to this device";
     if (c === "service:net") return "change your network connections";
+    if (c === "service:bluetooth") return "pair and connect Bluetooth devices";
     return c.startsWith("service:") ? `use the ${c.slice(8)} service` : c;
   }
   const verbs = new Set<string>();
@@ -241,6 +252,113 @@ function network(): UiNode {
       const ip = status()?.connections.find((c) => c.ip4)?.ip4;
       return ip ? hostAddress(ip) : null;
     }),
+  );
+}
+
+// --- Bluetooth -------------------------------------------------------------
+
+function bluetoothSection(shown: () => boolean): UiNode {
+  const [status, setStatus] = signal<BtStatus | null>(null);
+  const [message, setMessage] = signal("");
+  // The "Add device" part: open, and the device being paired, if any.
+  const [adding, setAdding] = signal(false);
+  const [pairing, setPairing] = signal<string | null>(null);
+  const stop = stream<BtStatus>(BLUETOOTH_SERVICE, "watch", null, setStatus, (e) => e && setMessage(errorWords(e, "Bluetooth")));
+  onCleanup(stop);
+
+  const act = async (method: string, d: BtDevice) => {
+    setMessage("");
+    try {
+      await request(BLUETOOTH_SERVICE, method, { address: d.address }, { timeoutMs: PAIR_TIMEOUT_MS });
+    } catch (e) {
+      setMessage(errorWords(e, d.name));
+    }
+  };
+  const scan = async (on: boolean) => {
+    try {
+      await request(BLUETOOTH_SERVICE, "scan", { on });
+    } catch (e) {
+      setMessage(errorWords(e, "Bluetooth"));
+    }
+  };
+  const pair = async (d: BtDevice) => {
+    setPairing(d.address);
+    setMessage(`Pairing with ${d.name}…`);
+    try {
+      await request(BLUETOOTH_SERVICE, "pair", { address: d.address }, { timeoutMs: PAIR_TIMEOUT_MS });
+      setMessage(`Paired with ${d.name}.`);
+      setAdding(false);
+      void scan(false);
+    } catch (e) {
+      setMessage(errorWords(e, d.name));
+    }
+    setPairing(null);
+  };
+  const openAdding = (open: boolean) => {
+    setAdding(open);
+    void scan(open);
+  };
+  // Leaving the section stops a scan it started.
+  effect(() => {
+    if (!shown() && untrack(adding)) untrack(() => openAdding(false));
+  });
+  const on = () => status()?.powered ?? false;
+
+  return vstack(
+    { gap: 12, hidden: () => !shown() },
+    heading("Bluetooth"),
+    hstack(
+      { gap: 12, align: "center", hidden: () => !status()?.present },
+      toggle({
+        label: "Bluetooth",
+        checked: on,
+        onChange: (v) =>
+          void request(BLUETOOTH_SERVICE, "power", { on: v }).catch((e: unknown) => setMessage(errorWords(e, "Bluetooth"))),
+      }),
+    ),
+    muted(() => summary(status())),
+    label({ text: "My devices", weight: "bold", size: 14, hidden: () => !on() }),
+    note(() => (on() && pairedDevices(status()).length === 0 ? "No devices paired yet." : "")),
+    each(
+      () => (on() ? pairedDevices(status()) : []),
+      (d) => d.address,
+      (d) =>
+        hstack(
+          { gap: 10, align: "center" },
+          vstack({ gap: 2, w: 260 }, label({ text: () => d().name }), muted(() => deviceState(d()))),
+          button({
+            label: () => (d().connected ? "Disconnect" : "Connect"),
+            onClick: () => void act(d().connected ? "disconnect" : "connect", d()),
+          }),
+          button({ label: "Forget", onClick: () => void act("forget", d()) }),
+        ),
+      { gap: 8 },
+    ),
+    button({ label: "Add device…", hidden: () => !on() || adding(), onClick: () => openAdding(true) }),
+    vstack(
+      { gap: 8, hidden: () => !on() || !adding() },
+      label({ text: "Add a device", weight: "bold", size: 14 }),
+      muted("Put it in pairing mode. For AirPods: open the case's lid, then hold the button on its back until the light flashes white. For most headphones: hold the power button until a light flashes."),
+      note(() => (!status()?.scanning && foundDevices(status()).length === 0 ? "Nothing found yet." : "")),
+      each(
+        () => foundDevices(status()),
+        (d) => d.address,
+        (d) =>
+          hstack(
+            { gap: 10, align: "center" },
+            vstack({ gap: 2, w: 260 }, label({ text: () => d().name }), muted(() => kindLabel(d()))),
+            button({ label: "Pair", hidden: () => pairing() !== null, onClick: () => void pair(d()) }),
+            note(() => (pairing() === d().address ? "Pairing…" : "")),
+          ),
+        { gap: 6 },
+      ),
+      hstack(
+        { gap: 8 },
+        button({ label: "Look again", hidden: () => status()?.scanning ?? false, onClick: () => void scan(true) }),
+        button({ label: "Done", onClick: () => openAdding(false) }),
+      ),
+    ),
+    note(message),
   );
 }
 
@@ -768,6 +886,7 @@ await openWindow({ title: "Settings", width: 760, height: 520 }, () => {
   const content = scroll(
     { padding: 16, grow: 1 },
     vstack({ hidden: () => section() !== "Network" }, network()),
+    bluetoothSection(pane("Bluetooth")),
     permissionsSection(pane("Permissions")),
     displaySection(pane("Display")),
     desktopSection(pane("Desktop")),

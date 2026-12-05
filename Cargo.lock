@@ -188,6 +188,7 @@ name = "app-host"
 version = "0.1.0"
 dependencies = [
  "audiod",
+ "btd",
  "bus-client",
  "busd",
  "compositor",

@@ -26,6 +26,7 @@ compositor = { path = "../compositor", default-features = false }
 audiod = { path = "../audiod" }
 sysmond = { path = "../sysmond" }
 netd = { path = "../netd" }
+btd = { path = "../btd" }
 importd = { path = "../importd" }
 drives = { path = "../drives" }
 ptyd = { path = "../ptyd" }

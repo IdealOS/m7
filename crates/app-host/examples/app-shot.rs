@@ -7,7 +7,7 @@
 //!
 //! BUNDLE is a built app (apps/NAME/dist/app.js). The services apps use run here
 //! too, standing in for a device: the database, silent audio, a pretend system
-//! monitor and network, a terminal whose shell shows a made-up home folder, an
+//! monitor, network and Bluetooth devices, a terminal whose shell shows a made-up home folder, an
 //! import service with one USB drive, and (if asked) mail from a pretend Gmail
 //! account. The `--setup` file puts documents in the
 //! database first and says what to click and type before the picture (see [`Setup`]).
@@ -319,6 +319,8 @@ async fn start_services(
     tokio::spawn(serve_sysmon(claim(protocol::sysmon::SERVICE).await?));
     let network = netd::Backend::Fake(Default::default());
     tokio::spawn(netd::serve(claim(protocol::net::SERVICE).await?, network));
+    let bluetooth = btd::Backend::Fake(Default::default());
+    tokio::spawn(btd::serve(claim(protocol::bluetooth::SERVICE).await?, bluetooth));
     let import = importd::Config {
         mounts: dir.join("mounts"),
         // A folder that isn't there: a drive with no size, the same everywhere.
