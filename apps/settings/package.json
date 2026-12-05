@@ -9,6 +9,7 @@
     "autostart": false,
     "permissions": [
       { "capability": "service:net" },
+      { "capability": "service:bluetooth" },
       { "capability": "service:backup" },
       { "capability": "service:session" },
       { "capability": "service:audio" },

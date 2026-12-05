@@ -41,7 +41,7 @@ while [ $# -gt 0 ]; do
 done
 APPS="${*:-music gallery}"
 cargo build --manifest-path "$REPO/Cargo.toml" -q \
-	-p session -p busd -p permd -p dbd -p audiod -p maild -p pdfd -p devd -p compositor -p app-host -p osctl
+	-p session -p busd -p permd -p dbd -p audiod -p maild -p btd -p pdfd -p devd -p compositor -p app-host -p osctl
 
 BIN="$REPO/target/debug"
 DIR="$REPO/target/hosted"
