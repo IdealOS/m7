@@ -21,9 +21,10 @@ import { build } from "./build-app.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Apps left out unless named: the web browser needs Servo's browser-host,
- * which app-shot doesn't run. */
-export const SKIPPED = ["web"];
+/** Apps left out unless named: the web browser needs Servo's browser-host, and
+ * Videos opens a window only for a video, played by videod on a hardware
+ * decoder; app-shot runs neither. */
+export const SKIPPED = ["web", "videos"];
 
 export interface Options {
   out: string;
