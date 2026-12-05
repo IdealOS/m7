@@ -44,8 +44,8 @@ pub trait Source {
     /// Give buffer `index` back to decode into.
     fn requeue(&mut self, index: u32) -> Result<(), String>;
     /// Go on from the keyframe at or before frame `frame`: frames decoded before
-    /// never come out.
-    fn seek(&mut self, frame: u32) -> Result<(), String>;
+    /// never come out. The number of the frame it landed on.
+    fn seek(&mut self, frame: u32) -> Result<u32, String>;
 }
 
 /// Makes the source for a stream: [`Hardware::open`] on the device. An error means
@@ -202,14 +202,14 @@ mod hardware {
             self.dec.requeue(index)
         }
 
-        fn seek(&mut self, frame: u32) -> Result<(), String> {
-            self.demux.seek(frame)?;
+        fn seek(&mut self, frame: u32) -> Result<u32, String> {
+            let at = self.demux.seek(frame)?;
             self.dec.seek()?;
             self.generation += 1;
             self.pending = None;
             self.fed = 0;
             self.drained = false;
-            Ok(())
+            Ok(at)
         }
     }
 }
@@ -324,10 +324,10 @@ pub mod fake {
             Ok(())
         }
 
-        fn seek(&mut self, frame: u32) -> Result<(), String> {
+        fn seek(&mut self, frame: u32) -> Result<u32, String> {
             self.next = self.demux.seek(frame)?;
             self.drained = false;
-            Ok(())
+            Ok(self.next)
         }
     }
 }

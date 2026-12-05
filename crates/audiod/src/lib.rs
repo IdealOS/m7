@@ -21,6 +21,7 @@ pub mod output;
 pub mod player;
 pub mod queue;
 pub mod resample;
+pub mod sound;
 
 use std::collections::VecDeque;
 use std::fs::File;
@@ -32,7 +33,7 @@ use bus_client::{CallError, Client, Incoming};
 use protocol::audio::{
     AUTO_SWITCH_KEY, AudioStatus, EnqueueParams, IndexParams, LEVELING_KEY, Leveling, MAX_QUEUE, OUTPUT_KEY,
     OutputsResult, PlayParams, PlayState, QueueItem, Repeat, RepeatParams, SeekParams, ShuffleParams,
-    VolumeParams, code, method,
+    SoundEvent, SoundSetParams, VolumeParams, code, method,
 };
 use protocol::bus::code as bus_code;
 use protocol::db::{self, DocsResult};
@@ -45,6 +46,7 @@ use gain::ReplayGain;
 use output::{Output, Shared, Watchdog};
 use player::{Cmd, Event, Load};
 use queue::{Key, Queue, Source, Wrap};
+use sound::{Sound, Voice};
 
 /// How often the service checks which track is audible.
 pub const TICK: Duration = Duration::from_millis(100);
@@ -72,12 +74,15 @@ impl Default for Config {
     }
 }
 
-/// The audio path: the output, the decoder thread, and how to reach them.
+/// The audio path: the output, the decoder threads (music, and a video's sound),
+/// and how to reach them.
 pub struct Engine {
     output: Output,
     shared: Arc<Shared>,
     cmds: std::sync::mpsc::Sender<Cmd>,
     events: UnboundedReceiver<Event>,
+    sound: Voice,
+    sound_events: UnboundedReceiver<Event>,
     config: Config,
     /// The output asked for (`config.device`) couldn't be opened, so this is
     /// another one.
@@ -108,11 +113,14 @@ impl Engine {
 
     fn build(config: &Config, only_chosen: bool) -> Option<Engine> {
         let shared = Shared::new(config.volume.clamp(0.0, 1.0));
-        let ring = Arc::new(Mutex::new(None));
-        let make = |shared: Arc<Shared>, ring: Arc<Mutex<Option<rtrb::Producer<f32>>>>| {
+        let sound_shared = Shared::new(0.0);
+        type Rings = Arc<Mutex<Option<(rtrb::Producer<f32>, rtrb::Producer<f32>)>>>;
+        let ring: Rings = Arc::new(Mutex::new(None));
+        let make = |shared: Arc<Shared>, ring: Rings| {
+            let sound_shared = sound_shared.clone();
             move |rate: u32| {
-                let (producer, mixer) = output::ring(rate, shared);
-                *ring.lock().unwrap() = Some(producer);
+                let (music, sound, mixer) = output::rings(rate, shared, sound_shared);
+                *ring.lock().unwrap() = Some((music, sound));
                 mixer
             }
         };
@@ -141,17 +149,18 @@ impl Engine {
                 }
             }
         };
-        let producer = ring.lock().unwrap().take().expect("the output made the ring");
+        let (producer, sound_producer) = ring.lock().unwrap().take().expect("the output made the rings");
         let (cmds, cmd_rx) = std::sync::mpsc::channel();
         let (event_tx, events) = tokio::sync::mpsc::unbounded_channel();
-        // The thread ends when `cmds` is dropped.
+        // The threads end when their `cmds` are dropped.
         player::spawn(output.rate, shared.clone(), producer, cmd_rx, event_tx);
+        let (sound, sound_events) = Voice::spawn(output.rate, sound_shared, sound_producer);
         log::info!(
             "audiod: playing to {} at {} Hz",
             output.name.as_deref().unwrap_or("nowhere (silent)"),
             output.rate
         );
-        Some(Engine { output, shared, cmds, events, config: config.clone(), fallback })
+        Some(Engine { output, shared, cmds, events, sound, sound_events, config: config.clone(), fallback })
     }
 }
 
@@ -212,6 +221,17 @@ struct Service {
     headsets_at: Instant,
     /// The system bus, for looking at them.
     bt: bluetooth::Bus,
+    /// The video sound's decoder thread, and the sound it plays, if any.
+    voice: Voice,
+    sound: Option<Sound>,
+    /// Sounds opened, for their ids.
+    sounds: u64,
+}
+
+/// What the decoder threads say: the music's, and the video sound's.
+struct Events {
+    music: UnboundedReceiver<Event>,
+    sound: UnboundedReceiver<Event>,
 }
 
 /// How often to look for an output that went, to go back to it.
@@ -224,7 +244,8 @@ const HEADSETS_EVERY: Duration = Duration::from_secs(2);
 /// Serve `engine` on `bus`, which must already have claimed `audio`.
 pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
-    let Engine { output, shared, cmds, mut events, config, .. } = engine;
+    let Engine { output, shared, cmds, events, sound, sound_events, config, .. } = engine;
+    let mut events = Events { music: events, sound: sound_events };
     let (settings_tx, mut settings) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(follow_settings(bus.clone(), settings_tx));
     let seed =
@@ -261,6 +282,9 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
         auto_switch: true,
         headsets_at: Instant::now(),
         bt: bluetooth::Bus::default(),
+        voice: sound,
+        sound: None,
+        sounds: 0,
     };
     let mut output = Some(output);
     let mut tick = tokio::time::interval(TICK);
@@ -268,13 +292,17 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
     loop {
         tokio::select! {
             incoming = requests.next() => match incoming {
-                Some(Incoming::Request { id, from, method, params, stream, .. }) => {
-                    s.request(id, from, &method, params, stream).await;
+                Some(Incoming::Request { id, from, method, params, stream, fds, .. }) => {
+                    s.request(id, from, &method, params, stream, fds).await;
                 }
-                Some(Incoming::Cancel { id }) => s.watchers.retain(|w| *w != id),
+                Some(Incoming::Cancel { id }) => {
+                    s.watchers.retain(|w| *w != id);
+                    s.sound_cancelled(id);
+                }
                 None => break,
             },
-            Some(event) = events.recv() => s.event(event).await,
+            Some(event) = events.music.recv() => s.event(event).await,
+            Some(event) = events.sound.recv() => s.sound_event(event),
             Some(change) = settings.recv() => match change {
                 Setting::Leveling(l) => s.set_leveling(l).await,
                 Setting::AutoSwitch(on) => s.auto_switch = on,
@@ -296,6 +324,7 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
             },
             _ = tick.tick() => {
                 s.sync();
+                s.sound_tick().await;
                 s.watch_output(&mut output, &mut events).await;
                 s.watch_headsets(&mut output, &mut events).await;
             }
@@ -315,7 +344,26 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
 }
 
 impl Service {
-    async fn request(&mut self, id: u64, from: Option<Sender>, method: &str, params: Value, stream: bool) {
+    async fn request(
+        &mut self,
+        id: u64,
+        from: Option<Sender>,
+        method: &str,
+        params: Value,
+        stream: bool,
+        fds: Vec<std::os::fd::OwnedFd>,
+    ) {
+        if method == method::SOUND {
+            if let Err(e) = self.open_sound(id, from.as_ref(), stream, fds).await {
+                let _ = self.bus.respond(id, Err(e)).await;
+            }
+            return;
+        }
+        if method == method::SOUND_SET {
+            let answer = self.set_sound(params).map(|()| Value::Null);
+            let _ = self.bus.respond(id, answer).await;
+            return;
+        }
         if method == method::OUTPUTS {
             bluetooth::refresh(&mut self.bt).await;
             let outputs = tokio::task::spawn_blocking(output::outputs).await.unwrap_or_default();
@@ -528,7 +576,7 @@ impl Service {
     /// Play to a headset as it connects, and go back to the output chosen,
     /// paused, as it leaves (see [`auto`]). Runs every tick, looking every
     /// [`HEADSETS_EVERY`].
-    async fn watch_headsets(&mut self, output: &mut Option<Output>, events: &mut UnboundedReceiver<Event>) {
+    async fn watch_headsets(&mut self, output: &mut Option<Output>, events: &mut Events) {
         let now = Instant::now();
         if now < self.headsets_at {
             return;
@@ -571,7 +619,7 @@ impl Service {
 
     /// Notice an output that has gone, and go back to the chosen one when it
     /// returns. Runs every tick.
-    async fn watch_output(&mut self, output: &mut Option<Output>, events: &mut UnboundedReceiver<Event>) {
+    async fn watch_output(&mut self, output: &mut Option<Output>, events: &mut Events) {
         let now = Instant::now();
         let failed = output.as_ref().is_some_and(Output::failed);
         if failed || self.watchdog.gone(self.shared.fills.load(Ordering::Relaxed), now) {
@@ -608,7 +656,7 @@ impl Service {
     /// (a hiccup, such as a Bluetooth headset changing codec). If it isn't,
     /// pause, as phones do, rather than play out loud elsewhere, and play to the
     /// default output until it's back.
-    async fn output_gone(&mut self, output: &mut Option<Output>, events: &mut UnboundedReceiver<Event>) {
+    async fn output_gone(&mut self, output: &mut Option<Output>, events: &mut Events) {
         let name = self.output.clone().unwrap_or_else(|| "the sound output".into());
         log::warn!("audiod: {name} stopped; opening it again");
         let was_playing = self.state == PlayState::Playing;
@@ -631,7 +679,7 @@ impl Service {
     async fn switch_output(
         &mut self,
         output: &mut Option<Output>,
-        events: &mut UnboundedReceiver<Event>,
+        events: &mut Events,
         device: Option<String>,
     ) -> bool {
         let (state, at, volume) = (self.state, self.position(), self.shared.volume());
@@ -651,17 +699,23 @@ impl Service {
     async fn adopt(
         &mut self,
         output: &mut Option<Output>,
-        events: &mut UnboundedReceiver<Event>,
+        events: &mut Events,
         engine: Engine,
         state: PlayState,
         at: f64,
     ) -> bool {
+        // Where the video's sound was, at the old output's rate.
+        let sound_at = self.sound.as_ref().map(|s| s.position(&self.voice.shared, self.rate));
         self.rate = engine.output.rate;
         self.output = engine.output.name.clone();
         self.output_id = engine.output.id.clone();
         self.shared = engine.shared;
         self.cmds = engine.cmds;
-        *events = engine.events;
+        *events = Events { music: engine.events, sound: engine.sound_events };
+        self.voice = engine.sound;
+        if let (Some(s), Some(at)) = (&mut self.sound, sound_at) {
+            s.moved(at, &self.voice);
+        }
         *output = Some(engine.output);
         self.watchdog = Watchdog::new(Instant::now());
         self.hold = at;
@@ -981,6 +1035,91 @@ impl Service {
             headset: self.output_id.as_deref().is_some_and(bluetooth::is_headset),
             error: self.error.clone(),
         }
+    }
+
+    /// `sound`: play the video file in `fds` (its audio track) in place of any
+    /// sound before, paused at the start.
+    async fn open_sound(
+        &mut self,
+        id: u64,
+        from: Option<&Sender>,
+        stream: bool,
+        fds: Vec<std::os::fd::OwnedFd>,
+    ) -> Result<(), BusError> {
+        if !stream {
+            return Err(bad_request("sound must be sent as a streamed request"));
+        }
+        // videod's to ask for: an app plays a video through it.
+        if matches!(from, Some(Sender::App { .. })) {
+            return Err(fail(bus_code::PERMISSION_DENIED, "a video's sound is played by videod"));
+        }
+        let [fd] =
+            <[_; 1]>::try_from(fds).map_err(|_| bad_request("sound takes one descriptor: the file"))?;
+        let file = File::from(fd);
+        let probe = file.try_clone().map_err(|e| fail(code::NO_SOUND, e.to_string()))?;
+        // Read its header off the request loop: is there sound, and how long?
+        let duration = tokio::task::spawn_blocking(move || decode::Track::open(probe).map(|t| t.duration()))
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()))
+            .map_err(|e| fail(code::NO_SOUND, e))?;
+        if let Some(old) = self.sound.take() {
+            self.end_sound(old, Err(fail(code::REPLACED, "another video's sound took over"))).await;
+        }
+        self.sounds += 1;
+        let sound = Sound::new(id, self.sounds.to_string(), file, duration);
+        let latency = self.voice.shared.clock().latency as f64 / 1e6;
+        log::info!("audiod: video sound {} open ({duration:?} s; output latency {latency:.1} ms)", sound.id);
+        let opened = SoundEvent::Opened { id: sound.id.clone(), duration };
+        let _ = self.bus.stream(id, to_value(opened)).await;
+        self.sound = Some(sound);
+        self.sound_tick().await;
+        Ok(())
+    }
+
+    /// `sound_set`: play or pause the video's sound from a position.
+    fn set_sound(&mut self, params: Value) -> Result<(), BusError> {
+        let p: SoundSetParams = parse(params)?;
+        if !self.sound.as_ref().is_some_and(|s| s.id == p.id) {
+            return Err(fail(code::NOT_FOUND, format!("no video sound {:?}", p.id)));
+        }
+        // A video's sound takes over from the music, as phones do.
+        if p.playing && self.state == PlayState::Playing {
+            self.pause();
+            self.dirty = true;
+        }
+        let sound = self.sound.as_mut().expect("checked");
+        sound.set(p.position, p.playing, p.seq, &self.voice, self.rate);
+        Ok(())
+    }
+
+    /// What the video sound's decoder thread said.
+    fn sound_event(&mut self, event: Event) {
+        if let Some(s) = &mut self.sound {
+            s.event(event, &self.voice);
+        }
+    }
+
+    /// Tell videod where its sound is, if that's news.
+    async fn sound_tick(&mut self) {
+        let Some(s) = &mut self.sound else { return };
+        let stream = s.stream;
+        for e in s.tick(&self.voice, self.rate) {
+            let _ = self.bus.stream(stream, to_value(e)).await;
+        }
+    }
+
+    /// videod closed its `sound` stream: stop the sound.
+    fn sound_cancelled(&mut self, id: u64) {
+        if self.sound.as_ref().is_some_and(|s| s.stream == id) {
+            let mut s = self.sound.take().expect("checked");
+            s.stop(&self.voice);
+        }
+    }
+
+    /// Stop `sound` and end its stream with `result`.
+    async fn end_sound(&mut self, mut sound: Sound, result: Result<Value, BusError>) {
+        sound.stop(&self.voice);
+        let _ = self.bus.respond(sound.stream, result).await;
     }
 
     /// Track `key`'s audio, open, from db.

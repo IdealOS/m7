@@ -1,15 +1,17 @@
 //! The sound output: a mixer the output pulls frames from, and where it plays.
 //!
-//! The decoder thread pushes stereo frames into a lock-free ring; the output's
-//! callback (or, with no sound device, a thread keeping time) asks the [`Mixer`]
-//! for frames. The mixer never blocks or allocates: it reads the ring, applies
-//! the volume, and counts frames played, which is how audiod knows what's
-//! audible. The mixer is where other sources (system sounds) would be summed in.
+//! Decoder threads push stereo frames into lock-free rings, one for music and
+//! one for a video's sound; the output's callback (or, with no sound device, a
+//! thread keeping time) asks the [`Mixer`] for frames. The mixer never blocks or
+//! allocates: it reads each ring, sums them at the volume, and counts each one's
+//! frames played, which is how audiod knows what's audible. Each callback it
+//! also notes when it ran and the output's latency ([`Clock`]), so what's heard
+//! at a given moment can be told to the frame.
 //!
 //! Pausing and volume changes ramp over [`RAMP`], so they don't click.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering, fence};
 use std::time::{Duration, Instant};
 
 use protocol::audio::OutputDevice;
@@ -21,7 +23,8 @@ const RAMP: f64 = 0.01;
 /// The rate used when there's no device to ask.
 pub const DEFAULT_RATE: u32 = 48_000;
 
-/// What the decoder thread, the mixer and the service share.
+/// What one voice's decoder thread, the mixer and the service share. The
+/// volume, `fills` and the latency are the output's, kept on the music's.
 #[derive(Default)]
 pub struct Shared {
     /// Frames taken from the ring and played, ever.
@@ -38,6 +41,57 @@ pub struct Shared {
     /// Times the output asked the mixer for frames, playing or not: a device
     /// that stops asking has gone (see [`Watchdog`]).
     pub fills: AtomicU64,
+    /// When the last callback ran, and what was played then: see [`Clock`].
+    clock: ClockCell,
+}
+
+/// What a voice had played when the output last asked for frames, when that
+/// was, and how long the output takes to play a frame it's given.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Clock {
+    /// `played` before that callback's frames.
+    pub played: u64,
+    /// [`protocol::audio::monotonic_ns`] when it ran.
+    pub at: u64,
+    /// Nanoseconds from a frame being handed to the output to its being heard.
+    pub latency: u64,
+}
+
+/// A [`Clock`] the mixer writes and the service reads without either waiting: a
+/// sequence count, odd while it's being written.
+#[derive(Default)]
+struct ClockCell {
+    seq: AtomicU64,
+    played: AtomicU64,
+    at: AtomicU64,
+    latency: AtomicU64,
+}
+
+impl ClockCell {
+    fn write(&self, c: Clock) {
+        self.seq.fetch_add(1, Ordering::Relaxed);
+        fence(Ordering::Release);
+        self.played.store(c.played, Ordering::Relaxed);
+        self.at.store(c.at, Ordering::Relaxed);
+        self.latency.store(c.latency, Ordering::Relaxed);
+        self.seq.fetch_add(1, Ordering::Release);
+    }
+
+    fn read(&self) -> Clock {
+        loop {
+            let before = self.seq.load(Ordering::Acquire);
+            let c = Clock {
+                played: self.played.load(Ordering::Relaxed),
+                at: self.at.load(Ordering::Relaxed),
+                latency: self.latency.load(Ordering::Relaxed),
+            };
+            fence(Ordering::Acquire);
+            if before.is_multiple_of(2) && self.seq.load(Ordering::Relaxed) == before {
+                return c;
+            }
+            std::hint::spin_loop();
+        }
+    }
 }
 
 impl Shared {
@@ -57,28 +111,29 @@ impl Shared {
         let at = self.flushed_at.load(Ordering::Acquire);
         self.played.load(Ordering::Acquire).saturating_sub(at)
     }
+
+    /// What was played when the output last asked for frames, and when.
+    pub fn clock(&self) -> Clock {
+        self.clock.read()
+    }
 }
 
-pub struct Mixer {
+/// One source the mixer plays: its ring, and its own pause ramp.
+struct Voice {
     ring: rtrb::Consumer<f32>,
     shared: Arc<Shared>,
     gain: f32,
-    step: f32,
 }
 
-/// A ring for `rate` Hz output: the decoder's end, and the mixer.
-pub fn ring(rate: u32, shared: Arc<Shared>) -> (rtrb::Producer<f32>, Mixer) {
-    let (producer, consumer) = rtrb::RingBuffer::new(2 * (rate as f64 * RING_SECONDS) as usize);
-    let step = 1.0 / (rate as f64 * RAMP) as f32;
-    (producer, Mixer { ring: consumer, shared, gain: 0.0, step })
-}
+impl Voice {
+    fn new(rate: u32, shared: Arc<Shared>) -> (rtrb::Producer<f32>, Voice) {
+        let (producer, ring) = rtrb::RingBuffer::new(2 * (rate as f64 * RING_SECONDS) as usize);
+        (producer, Voice { ring, shared, gain: 0.0 })
+    }
 
-impl Mixer {
-    /// Fill `out`, interleaved in `channels`, with what's next.
-    pub fn fill(&mut self, out: &mut [f32], channels: usize) {
-        let channels = channels.max(1);
+    /// Get ready for a callback at `at`: drop the ring if asked, note the clock.
+    fn begin(&mut self, at: u64, latency: u64) {
         let shared = &*self.shared;
-        shared.fills.fetch_add(1, Ordering::Relaxed);
         if shared.flush.load(Ordering::Acquire) {
             let n = self.ring.slots();
             if let Ok(chunk) = self.ring.read_chunk(n) {
@@ -87,16 +142,20 @@ impl Mixer {
             shared.flushed_at.store(shared.played.load(Ordering::Relaxed), Ordering::Release);
             shared.flush.store(false, Ordering::Release);
         }
+        shared.clock.write(Clock { played: shared.played.load(Ordering::Relaxed), at, latency });
+    }
+
+    /// Add the next `out.len() / 2` frames (stereo) into `out`, at `volume`
+    /// (already squared), ramping by `step`.
+    fn add(&mut self, out: &mut [f32], volume: f32, step: f32) {
+        let shared = &*self.shared;
         let paused = shared.paused.load(Ordering::Relaxed);
-        let v = shared.volume();
-        // Loudness follows the square of the setting more closely than the setting.
-        let target = if paused { 0.0 } else { v * v };
+        let target = if paused { 0.0 } else { volume };
         let mut played = 0u64;
         let mut dry = false;
-        for frame in out.chunks_exact_mut(channels) {
+        for frame in out.as_chunks_mut::<2>().0 {
             // Paused and faded out: hold the ring where it is.
             if paused && self.gain <= 0.0 {
-                frame.fill(0.0);
                 continue;
             }
             let (l, r) = if self.ring.slots() >= 2 {
@@ -107,23 +166,82 @@ impl Mixer {
                 (0.0, 0.0)
             };
             if self.gain < target {
-                self.gain = (self.gain + self.step).min(target);
+                self.gain = (self.gain + step).min(target);
             } else if self.gain > target {
-                self.gain = (self.gain - self.step).max(target);
+                self.gain = (self.gain - step).max(target);
             }
-            match channels {
-                1 => frame[0] = (l + r) * 0.5 * self.gain,
-                _ => {
-                    frame[0] = l * self.gain;
-                    frame[1] = r * self.gain;
-                    frame[2..].fill(0.0);
-                }
-            }
+            frame[0] += l * self.gain;
+            frame[1] += r * self.gain;
         }
         if dry && !paused {
             shared.underruns.fetch_add(1, Ordering::Relaxed);
         }
         shared.played.fetch_add(played, Ordering::Release);
+    }
+}
+
+pub struct Mixer {
+    music: Voice,
+    sound: Voice,
+    step: f32,
+    /// The voices summed in stereo, before they're laid out in the output's channels.
+    stereo: Vec<f32>,
+}
+
+/// The rings for `rate` Hz output: the music decoder's end, the video sound
+/// decoder's, and the mixer that plays both.
+pub fn rings(
+    rate: u32,
+    music: Arc<Shared>,
+    sound: Arc<Shared>,
+) -> (rtrb::Producer<f32>, rtrb::Producer<f32>, Mixer) {
+    let (music_in, music) = Voice::new(rate, music);
+    let (sound_in, sound) = Voice::new(rate, sound);
+    let step = 1.0 / (rate as f64 * RAMP) as f32;
+    (music_in, sound_in, Mixer { music, sound, step, stereo: Vec::with_capacity(2 * 32_768) })
+}
+
+/// A ring for `rate` Hz output with only music: the decoder's end, and the mixer.
+pub fn ring(rate: u32, shared: Arc<Shared>) -> (rtrb::Producer<f32>, Mixer) {
+    let (music, _, mixer) = rings(rate, shared, Shared::new(0.0));
+    (music, mixer)
+}
+
+impl Mixer {
+    /// Fill `out`, interleaved in `channels`, with what's next.
+    pub fn fill(&mut self, out: &mut [f32], channels: usize) {
+        self.fill_with_latency(out, channels, 0);
+    }
+
+    /// The same, from an output that plays a frame `latency` ns after it's given.
+    pub fn fill_with_latency(&mut self, out: &mut [f32], channels: usize, latency: u64) {
+        let channels = channels.max(1);
+        self.music.shared.fills.fetch_add(1, Ordering::Relaxed);
+        let now = protocol::audio::monotonic_ns();
+        self.music.begin(now, latency);
+        self.sound.begin(now, latency);
+        let v = self.music.shared.volume();
+        // Loudness follows the square of the setting more closely than the setting.
+        let volume = v * v;
+        let frames = out.len() / channels;
+        // Never more than the capacity reserved up front, so the callback doesn't
+        // allocate (outputs ask for a period, far less).
+        let frames = frames.min(self.stereo.capacity() / 2);
+        self.stereo.clear();
+        self.stereo.resize(frames * 2, 0.0);
+        self.music.add(&mut self.stereo, volume, self.step);
+        self.sound.add(&mut self.stereo, volume, self.step);
+        let mixed = self.stereo.as_chunks::<2>().0.iter().chain(std::iter::repeat(&[0.0, 0.0]));
+        for (frame, [l, r]) in out.chunks_exact_mut(channels).zip(mixed) {
+            match channels {
+                1 => frame[0] = (l + r) * 0.5,
+                _ => {
+                    frame[0] = *l;
+                    frame[1] = *r;
+                    frame[2..].fill(0.0);
+                }
+            }
+        }
     }
 }
 
@@ -303,8 +421,8 @@ impl Output {
                             config,
                             {
                                 let mut mixer = mixer;
-                                move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
-                                    mixer.fill(data, channels)
+                                move |data: &mut [f32], info: &cpal::OutputCallbackInfo| {
+                                    mixer.fill_with_latency(data, channels, latency(info))
                                 }
                             },
                             err,
@@ -478,6 +596,12 @@ fn friendly(id: &str, name: &str) -> String {
     name.to_owned()
 }
 
+/// How long the output takes to play what a callback gives it, in nanoseconds.
+fn latency(info: &cpal::OutputCallbackInfo) -> u64 {
+    let t = info.timestamp();
+    t.playback.duration_since(t.callback).as_nanos().min(u128::from(u64::MAX)) as u64
+}
+
 /// A callback for devices that take integer samples: mix as `f32`, then convert.
 fn converting<T: Copy + Default>(
     mut mixer: Mixer,
@@ -485,9 +609,9 @@ fn converting<T: Copy + Default>(
     convert: impl Fn(f32) -> T + Send + 'static,
 ) -> impl FnMut(&mut [T], &cpal::OutputCallbackInfo) + Send + 'static {
     let mut scratch: Vec<f32> = Vec::with_capacity(16_384);
-    move |data: &mut [T], _| {
+    move |data: &mut [T], info| {
         scratch.resize(data.len(), 0.0);
-        mixer.fill(&mut scratch, channels);
+        mixer.fill_with_latency(&mut scratch, channels, latency(info));
         for (d, s) in data.iter_mut().zip(&scratch) {
             *d = convert(*s);
         }

@@ -15,6 +15,14 @@
 //! them as they change: [`OUTPUT_KEY`] picks the sound output (one of those
 //! `outputs` lists, by id; missing or `null` for the system's default), and
 //! [`LEVELING_KEY`] how loud tracks play ([`Leveling`]).
+//!
+//! Besides music, audiod plays a video's sound (`sound`), for videod: one at a
+//! time, summed with the music by the mixer, though music pauses when a video's
+//! sound starts playing. videod hands over the video's file; audiod plays its
+//! audio track and streams back a [`SoundEvent::Clock`] whenever that changes,
+//! and once a second while it plays. The clock is what's heard (the output's
+//! latency taken off), on [`monotonic_ns`]'s timeline, so videod shows each frame
+//! when its moment is heard.
 
 use serde::{Deserialize, Serialize};
 
@@ -57,6 +65,8 @@ pub const AUTO_SWITCH_KEY: &str = "audio.auto_switch";
 /// | `shuffle`  | [`ShuffleParams`] | [`AudioStatus`] |
 /// | `repeat`   | [`RepeatParams`]  | [`AudioStatus`] |
 /// | `outputs`  | none              | [`OutputsResult`]: the sound outputs there are now |
+/// | `sound`    | none, and the video's file as a descriptor | streamed [`SoundEvent`]s; services only, not apps |
+/// | `sound_set`| [`SoundSetParams`]| null |
 pub mod method {
     pub const STATUS: &str = "status";
     pub const WATCH: &str = "watch";
@@ -76,6 +86,8 @@ pub mod method {
     pub const SHUFFLE: &str = "shuffle";
     pub const REPEAT: &str = "repeat";
     pub const OUTPUTS: &str = "outputs";
+    pub const SOUND: &str = "sound";
+    pub const SOUND_SET: &str = "sound_set";
 }
 
 /// Error codes audiod sends, besides the broker's.
@@ -87,6 +99,58 @@ pub mod code {
     pub const EMPTY: &str = "empty";
     /// More than [`super::MAX_QUEUE`] tracks.
     pub const TOO_MANY: &str = "too_many";
+    /// The file given to `sound` has no audio audiod can play.
+    pub const NO_SOUND: &str = "no_sound";
+    /// A newer `sound` took over: this one's stream ends with it.
+    pub const REPLACED: &str = "replaced";
+}
+
+/// Now on the system's monotonic clock (`CLOCK_MONOTONIC`), in nanoseconds: the
+/// timeline [`SoundEvent::Clock`] is on, the same in every process.
+pub fn monotonic_ns() -> u64 {
+    let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: a valid timespec for the call to fill.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut t) };
+    (t.tv_sec as u64).saturating_mul(1_000_000_000).saturating_add(t.tv_nsec as u64)
+}
+
+/// Each part of `sound`'s stream.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum SoundEvent {
+    /// The sound is ready, paused at the start: `id` steers it (`sound_set`).
+    Opened {
+        id: String,
+        /// Seconds, if the file says.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        duration: Option<f64>,
+    },
+    /// What's heard: `position` seconds into the sound at `at` ([`monotonic_ns`]).
+    /// While `playing`, add the time since `at`. `seq` is the last `sound_set`'s,
+    /// so a clock from before a set can be told apart.
+    Clock {
+        position: f64,
+        at: u64,
+        playing: bool,
+        #[serde(default)]
+        seq: u64,
+    },
+    /// It played to its end, and is paused there.
+    Ended,
+}
+
+/// Params of `sound_set`: play or pause a video's sound from `position` seconds.
+/// A position close to where it is already just plays or pauses it there.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SoundSetParams {
+    pub id: String,
+    pub position: f64,
+    pub playing: bool,
+    /// The caller's count of its sets, echoed in each [`SoundEvent::Clock`] after.
+    #[serde(default)]
+    pub seq: u64,
 }
 
 /// Whether music is playing.

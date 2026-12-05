@@ -213,6 +213,20 @@ writes them):
   track's, and the other way round), never so far that the track's peak would
   clip, nor more than 12 dB up. Tracks without it play as they are.
 
+A video's sound is played by audiod too, for videod only (apps are refused): a
+second voice mixed over the music, which pauses when the video plays.
+
+| method | params | result |
+| --- | --- | --- |
+| `sound` | none, with the video file as a descriptor; streamed | `{event: "opened", id, duration?}`, then `{event: "clock", position, at, playing, seq}` parts, `{event: "ended"}` at the end; the error `no_sound` for a file without audio, or `replaced` when another video's sound opens |
+| `sound_set` | `{id, position, playing, seq}` | null: play or pause from `position` seconds; a nearby position on the same set pauses or resumes in place |
+
+A clock says the sample at `position` seconds is heard at `at`, in
+`CLOCK_MONOTONIC` nanoseconds (the output's latency included), and which
+`sound_set` it follows (`seq`), so an older one can be told apart. It's sent when
+the sound drifts more than 2 ms from what the last one implied, and every second
+while playing. videod shows frames by it.
+
 Shorthands: `osctl audio status`, `watch`, `play ID... | --album NAME [--artist
 NAME] [--start N]`, `enqueue ID... [--next yes]`, `pause`, `resume`, `toggle`,
 `stop`, `next`, `previous`, `clear`, `jump N`, `remove N`, `seek SECS`, `volume V`,

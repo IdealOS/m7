@@ -397,3 +397,88 @@ async fn opens_a_stopped_output_again_and_plays_on() {
         "it went on from where it stopped, not from where it would have been"
     );
 }
+
+/// What `sound`'s stream says next.
+async fn sound_part(s: &mut bus_client::Stream) -> protocol::audio::SoundEvent {
+    let part = tokio::time::timeout(Duration::from_secs(5), s.next())
+        .await
+        .expect("a part in 5 s")
+        .expect("the stream is open")
+        .expect("a part, not an error");
+    serde_json::from_value(part).unwrap()
+}
+
+/// videod's test clip: 1 s of 64x32 H.264 with a 440 Hz AAC track.
+fn clip() -> OwnedFd {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../videod/testdata/clip.mp4");
+    OwnedFd::from(std::fs::File::open(path).unwrap())
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_video_sound_plays_over_paused_music_and_tells_its_clock() {
+    use protocol::audio::SoundEvent;
+    let dir = TempDir::new("sound");
+    let c = start(&dir.0, 1.0).await;
+    let music = track(&c, &dir.0, "Song", 10.0).await;
+    call(&c, "play", json!({"tracks": [music]})).await.unwrap();
+
+    // A file with no sound in it, and no file, are refused.
+    let text = dir.0.join("text");
+    std::fs::write(&text, b"not a video").unwrap();
+    let fd = OwnedFd::from(std::fs::File::open(&text).unwrap());
+    let mut s =
+        c.request_stream_with(protocol::audio::SERVICE, "sound", Value::Null, vec![fd]).await.unwrap();
+    let e = tokio::time::timeout(Duration::from_secs(5), s.next()).await.unwrap().unwrap().unwrap_err();
+    assert_eq!(code_of(e), code::NO_SOUND);
+    let mut s = c.request_stream_with(protocol::audio::SERVICE, "sound", Value::Null, vec![]).await.unwrap();
+    assert_eq!(code_of(s.next().await.unwrap().unwrap_err()), "bad_request");
+
+    // Opened paused at the start, with its length.
+    let mut sound =
+        c.request_stream_with(protocol::audio::SERVICE, "sound", Value::Null, vec![clip()]).await.unwrap();
+    let SoundEvent::Opened { id, duration } = sound_part(&mut sound).await else { panic!("not opened") };
+    let duration = duration.expect("MP4 says");
+    assert!((1.0..1.1).contains(&duration), "{duration}");
+    assert!(matches!(sound_part(&mut sound).await, SoundEvent::Clock { position: 0.0, playing: false, .. }));
+    assert_eq!(status(&c).await.state, PlayState::Playing, "music goes on until the sound plays");
+
+    // Played: the music pauses, and the clock runs from the start at real time.
+    let set = json!({"id": id, "position": 0.0, "playing": true, "seq": 1});
+    assert_eq!(c.request(protocol::audio::SERVICE, "sound_set", set).await.unwrap(), Value::Null);
+    assert_eq!(status(&c).await.state, PlayState::Paused);
+    let (position, at) = loop {
+        match sound_part(&mut sound).await {
+            SoundEvent::Clock { position, at, playing: true, seq } => {
+                assert_eq!(seq, 1, "after the set");
+                break (position, at);
+            }
+            SoundEvent::Clock { .. } => {}
+            other => panic!("{other:?}"),
+        }
+    };
+    assert!(position < 0.2, "from the start: {position}");
+    let now = protocol::audio::monotonic_ns();
+    assert!(at.abs_diff(now) < 500_000_000, "heard about now");
+
+    // To its end, held there.
+    loop {
+        match sound_part(&mut sound).await {
+            SoundEvent::Ended => break,
+            SoundEvent::Clock { position, playing: false, .. } => {
+                assert!((position - duration).abs() < 0.05, "held at the end: {position}");
+            }
+            SoundEvent::Clock { .. } => {}
+            other => panic!("{other:?}"),
+        }
+    }
+
+    // Another sound replaces it, and a stale id is refused.
+    let mut again =
+        c.request_stream_with(protocol::audio::SERVICE, "sound", Value::Null, vec![clip()]).await.unwrap();
+    assert!(matches!(sound_part(&mut again).await, SoundEvent::Opened { .. }));
+    let e = tokio::time::timeout(Duration::from_secs(5), sound.next()).await.unwrap().unwrap().unwrap_err();
+    assert_eq!(code_of(e), code::REPLACED);
+    let set = json!({"id": id, "position": 0.0, "playing": true});
+    let e = c.request(protocol::audio::SERVICE, "sound_set", set).await.unwrap_err();
+    assert_eq!(code_of(e), code::NOT_FOUND);
+}
