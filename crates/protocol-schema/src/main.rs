@@ -96,6 +96,10 @@ fn document() -> Value {
     g.subschema_for::<net::ConnectParams>();
     g.subschema_for::<net::SsidParams>();
     g.subschema_for::<net::WifiParams>();
+    g.subschema_for::<protocol::bluetooth::BtStatus>();
+    g.subschema_for::<protocol::bluetooth::PowerParams>();
+    g.subschema_for::<protocol::bluetooth::ScanParams>();
+    g.subschema_for::<protocol::bluetooth::AddressParams>();
     g.subschema_for::<protocol::audio::AudioStatus>();
     g.subschema_for::<protocol::audio::PlayParams>();
     g.subschema_for::<protocol::audio::EnqueueParams>();
@@ -205,6 +209,8 @@ fn document() -> Value {
         "SECRETS_SERVICE": constant(secrets::SERVICE.into(), "The name secretsd claims."),
         "PTY_SERVICE": constant(pty::SERVICE.into(), "The name ptyd claims."),
         "NET_SERVICE": constant(net::SERVICE.into(), "The name netd claims."),
+        "BLUETOOTH_SERVICE": constant(protocol::bluetooth::SERVICE.into(), "The name btd claims."),
+        "BLUETOOTH_SCAN_SECONDS": constant(protocol::bluetooth::SCAN_SECONDS.into(), "How long a Bluetooth scan runs, unless stopped sooner."),
         "BACKUP_SERVICE": constant(backup::SERVICE.into(), "The name backupd claims."),
         "IMPORT_SERVICE": constant(protocol::import::SERVICE.into(), "The name importd claims."),
         "MAIL_SERVICE": constant(protocol::mail::SERVICE.into(), "The name maild claims."),
