@@ -3,9 +3,9 @@ import { test } from "node:test";
 
 import { chosen, parse } from "./app-shots.ts";
 
-test("every app but the web browser and Videos, unless named", () => {
+test("every app but the web browser, unless named", () => {
   const all = ["web", "music", "videos", "gallery", "editor"];
-  assert.deepEqual(chosen(all, []), ["editor", "gallery", "music"]);
+  assert.deepEqual(chosen(all, []), ["editor", "gallery", "music", "videos"]);
   assert.deepEqual(chosen(all, ["web"]), ["web"], "named, it's captured");
   assert.throws(() => chosen(all, ["mail"]), /no app named mail/);
 });

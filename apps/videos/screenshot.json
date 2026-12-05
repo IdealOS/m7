@@ -1,0 +1,135 @@
+{
+  "docs": [
+    {
+      "type": "Video",
+      "data": {
+        "video": {
+          "$blob": {
+            "file": "screenshot/poster-03.png"
+          }
+        },
+        "poster": {
+          "$blob": {
+            "file": "screenshot/poster-03.png"
+          }
+        },
+        "type": "video/mp4",
+        "title": "Harbour at dusk",
+        "duration": 754.2,
+        "width": 1920,
+        "height": 1080,
+        "frameRate": 30,
+        "source": {
+          "from": "usb:1A2B-3C4D",
+          "path": "DCIM/clip-03.mp4",
+          "hash": "03",
+          "imported": 1796050800000
+        }
+      }
+    },
+    {
+      "type": "Video",
+      "data": {
+        "video": {
+          "$blob": {
+            "file": "screenshot/poster-05.png"
+          }
+        },
+        "poster": {
+          "$blob": {
+            "file": "screenshot/poster-05.png"
+          }
+        },
+        "type": "video/mp4",
+        "title": "Ferry crossing",
+        "duration": 95.0,
+        "width": 1920,
+        "height": 1080,
+        "frameRate": 30,
+        "source": {
+          "from": "usb:1A2B-3C4D",
+          "path": "DCIM/clip-05.mp4",
+          "hash": "05",
+          "imported": 1796137200000
+        }
+      }
+    },
+    {
+      "type": "Video",
+      "data": {
+        "video": {
+          "$blob": {
+            "file": "screenshot/poster-08.png"
+          }
+        },
+        "poster": {
+          "$blob": {
+            "file": "screenshot/poster-08.png"
+          }
+        },
+        "type": "video/mp4",
+        "title": "Birthday candles",
+        "duration": 31.5,
+        "width": 1280,
+        "height": 720,
+        "frameRate": 30,
+        "source": {
+          "from": "usb:1A2B-3C4D",
+          "path": "DCIM/clip-08.mp4",
+          "hash": "08",
+          "imported": 1796223600000
+        }
+      }
+    },
+    {
+      "type": "Video",
+      "data": {
+        "video": {
+          "$blob": {
+            "file": "screenshot/poster-11.png"
+          }
+        },
+        "poster": {
+          "$blob": {
+            "file": "screenshot/poster-11.png"
+          }
+        },
+        "type": "video/mp4",
+        "title": "Rain on the window",
+        "duration": 3723.0,
+        "width": 3840,
+        "height": 2160,
+        "frameRate": 30,
+        "source": {
+          "from": "usb:1A2B-3C4D",
+          "path": "DCIM/clip-11.mp4",
+          "hash": "11",
+          "imported": 1796310000000
+        }
+      }
+    },
+    {
+      "type": "Video",
+      "data": {
+        "video": {
+          "$blob": {
+            "file": "screenshot/poster-03.png"
+          }
+        },
+        "type": "video/mp4",
+        "title": "Garden timelapse",
+        "duration": 12.0,
+        "width": 1920,
+        "height": 1080,
+        "frameRate": 30,
+        "source": {
+          "from": "usb:1A2B-3C4D",
+          "path": "DCIM/clip-01.mp4",
+          "hash": "01",
+          "imported": 1795964400000
+        }
+      }
+    }
+  ],
+  "steps": []
+}

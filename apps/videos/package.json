@@ -9,6 +9,7 @@
     "autostart": false,
     "opens": ["Video"],
     "permissions": [
+      { "type": "Video", "access": ["read"] },
       { "capability": "service:video" },
       { "capability": "service:session" }
     ]
