@@ -3524,6 +3524,18 @@
       },
       "type": "object"
     },
+    "OpenVideoParams": {
+      "description": "Params of `open`: the `Video` to play.",
+      "properties": {
+        "doc": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "doc"
+      ],
+      "type": "object"
+    },
     "OpenWindowParams": {
       "description": "Params of `open_window`.",
       "properties": {
@@ -4819,6 +4831,24 @@
       ],
       "type": "object"
     },
+    "SeekParams2": {
+      "description": "Params of `seek`: go to the keyframe at or before `frame` (from 0), and show it.\nPlaying or paused, it stays so.",
+      "properties": {
+        "frame": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "frame"
+      ],
+      "type": "object"
+    },
     "Sender": {
       "description": "Who sent a message, as stamped by the broker.",
       "oneOf": [
@@ -4935,6 +4965,18 @@
           "type": "object"
         }
       ]
+    },
+    "SessionParams": {
+      "description": "Params of `play` and `pause`: the session, as `opened` named it.",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
     },
     "ShareState": {
       "description": "Whether screen sharing is on (see the compositor's `share_*` methods).",
@@ -6111,6 +6153,81 @@
       ],
       "type": "object"
     },
+    "VideoEvent": {
+      "description": "A part of `open`'s streamed answer.",
+      "oneOf": [
+        {
+          "description": "The first part: the session's id (the surface's `id`), the picture's size\nin pixels, its frame rate, and how many frames it has.",
+          "properties": {
+            "event": {
+              "const": "opened",
+              "type": "string"
+            },
+            "frame_rate": {
+              "format": "double",
+              "type": "number"
+            },
+            "frames": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "height": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "id": {
+              "type": "string"
+            },
+            "width": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "event",
+            "id",
+            "width",
+            "height",
+            "frame_rate",
+            "frames"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "It played to its last frame, which stays on screen; it's paused now.",
+          "properties": {
+            "event": {
+              "const": "ended",
+              "type": "string"
+            }
+          },
+          "required": [
+            "event"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Decoding failed partway; the stream ends after this.",
+          "properties": {
+            "event": {
+              "const": "failed",
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "event",
+            "reason"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Volume": {
       "description": "A mounted filesystem's space, in bytes.",
       "properties": {
@@ -6474,6 +6591,10 @@
       "description": "The name the database service claims.",
       "value": "db"
     },
+    "DEFAULT_FRAME_RATE": {
+      "description": "The frame rate a Video that doesn't say is played at.",
+      "value": 30.0
+    },
     "DEFAULT_QUERY_LIMIT": {
       "description": "The `limit` a query gets when it names none.",
       "value": 100
@@ -6608,6 +6729,10 @@
       "description": "Longest `timeout_ms` the broker honors; longer ones are shortened to this.",
       "value": 3600000
     },
+    "MAX_VIDEO_SESSIONS": {
+      "description": "Most videos videod plays at once.",
+      "value": 2
+    },
     "MAX_WATCHES": {
       "description": "Most live queries (`watch`) the database service keeps open at once, across every caller.",
       "value": 4096
@@ -6655,6 +6780,10 @@
     "TAP_TOPIC": {
       "description": "The broker's trace of every message; only trusted connections may subscribe.",
       "value": "bus.tap"
+    },
+    "VIDEO_SERVICE": {
+      "description": "The name videod claims.",
+      "value": "video"
     },
     "WEB_SERVICE": {
       "description": "The name browser-host claims.",

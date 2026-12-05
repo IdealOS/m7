@@ -42,8 +42,10 @@ use serde::{Deserialize, Serialize};
 
 /// The largest surface, in pixels on a side.
 pub const MAX_SIDE: u32 = 4096;
-/// Most buffers one surface has at once.
-pub const MAX_BUFFERS: u32 = 3;
+/// Most buffers one surface has at once. A drawn surface needs two or three; a
+/// hardware video decoder decodes into each of its own set in turn (videod's take
+/// the decoder's minimum and four more), and every one is shared.
+pub const MAX_BUFFERS: u32 = 8;
 
 /// The methods every surface service has, beside its own.
 ///

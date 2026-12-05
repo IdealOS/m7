@@ -118,6 +118,10 @@ fn document() -> Value {
     g.subschema_for::<protocol::pdf::OpenDocParams>();
     g.subschema_for::<protocol::pdf::PageSizes>();
     g.subschema_for::<protocol::pdf::DocEvent>();
+    g.subschema_for::<protocol::video::OpenVideoParams>();
+    g.subschema_for::<protocol::video::SessionParams>();
+    g.subschema_for::<protocol::video::SeekParams>();
+    g.subschema_for::<protocol::video::VideoEvent>();
     g.subschema_for::<protocol::dev::UiSaveParams>();
     g.subschema_for::<protocol::dev::UiSaveResult>();
     g.subschema_for::<backup::BackupStatus>();
@@ -219,6 +223,9 @@ fn document() -> Value {
         "MAX_DOCUMENTS": constant(protocol::pdf::MAX_DOCUMENTS.into(), "Most documents pdfd keeps open at once."),
         "MAX_PDF_SURFACES": constant(protocol::pdf::MAX_SURFACES.into(), "Most pages of one document attached at once."),
         "MAX_SIZE_RUNS": constant(protocol::pdf::MAX_SIZE_RUNS.into(), "Most runs of page sizes an opened part lists."),
+        "VIDEO_SERVICE": constant(protocol::video::SERVICE.into(), "The name videod claims."),
+        "MAX_VIDEO_SESSIONS": constant(protocol::video::MAX_SESSIONS.into(), "Most videos videod plays at once."),
+        "DEFAULT_FRAME_RATE": constant(protocol::video::DEFAULT_FRAME_RATE.into(), "The frame rate a Video that doesn't say is played at."),
         "DEV_SERVICE": constant(protocol::dev::SERVICE.into(), "The name devd claims (only in the desktop run-hosted starts on a Mac)."),
         "MAX_SURFACE_SIDE": constant(protocol::surface::MAX_SIDE.into(), "The largest surface, in pixels on a side."),
         "MAX_FRAME_BYTES": constant(bus::MAX_FRAME_BYTES.into(), "Largest frame the broker accepts, not counting the 4-byte length prefix."),

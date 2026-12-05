@@ -320,7 +320,7 @@ export function detailSvg(asOf: string): string {
     [["audiod", "Playback queue, mixing, ALSA"], ["importd", "USB / SMB files → documents"]],
     [["maild", "Gmail and Google contacts sync"], ["netd", "NetworkManager over D-Bus"]],
     [["ptyd", "Shells on pseudo-terminals"], ["sysmond", "CPU, memory, disk, GPU stats"]],
-    [["backupd", "Backs the database up to a USB drive, and restores it"]],
+    [["backupd", "Backs the database up to USB drives"], ["videod", "H.264 on the hardware decoder"]],
     [["pdfd", "PDF pages, read by a sandboxed worker"], ["browser-host", "Servo, drawing pages offscreen"]],
   ];
   const gapY = 8;

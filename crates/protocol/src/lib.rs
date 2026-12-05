@@ -24,6 +24,7 @@ pub mod sha256;
 pub mod surface;
 pub mod sysmon;
 pub mod unix;
+pub mod video;
 pub mod web;
 
 pub use bus::{BROKER, BusError, Message, Sender};

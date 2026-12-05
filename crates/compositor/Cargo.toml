@@ -13,7 +13,7 @@ default = ["hosted"]
 hosted = ["dep:winit"]
 # Direct DRM/KMS output and libinput input on the device. Linux only; see
 # backend/kms/mod.rs. Needs libinput, libudev and libxkbcommon to link.
-kms = ["dep:drm", "dep:input", "dep:xkbcommon"]
+kms = ["dep:drm", "dep:input", "dep:xkbcommon", "dep:v4l2"]
 
 [dependencies]
 protocol.workspace = true
@@ -37,4 +37,5 @@ winit = { workspace = true, optional = true }
 drm = { version = "0.15", optional = true }
 input = { version = "0.10", optional = true, default-features = false, features = ["udev", "libinput_1_21"] }
 xkbcommon = { version = "0.9", optional = true, default-features = false }
+v4l2 = { workspace = true, optional = true }
 

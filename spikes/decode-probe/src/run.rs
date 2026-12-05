@@ -12,14 +12,14 @@ use std::os::fd::AsFd;
 use std::time::{Duration, Instant};
 
 use compositor::backend::kms::display::{Card, Display};
-use compositor::backend::kms::share::v4l2::{
-    self, BUF_TYPE_VIDEO_CAPTURE as CAPTURE, DeviceEvent, PixFormat,
-};
 use drm::buffer::{DrmFourcc, DrmModifier, Handle as GemHandle, PlanarBuffer};
 use drm::control::{Device as _, FbCmd2Flags, crtc, dumbbuffer::DumbBuffer, framebuffer, plane};
+use v4l2::{self, BUF_TYPE_VIDEO_CAPTURE as CAPTURE, DeviceEvent, PixFormat};
 
-use crate::decoder::{DECODER_CARD, Decoder, Geometry};
-use crate::{Options, Yuv, annexb, fit, ms, pct, yuv_layout};
+use v4l2::annexb;
+use v4l2::decoder::{DECODER_CARD, Decoder, Geometry};
+
+use crate::{Options, Yuv, fit, ms, pct, yuv_layout};
 
 /// CAPTURE buffers beyond the decoder's minimum: one on screen, one being latched,
 /// and two decoded ahead.
@@ -307,7 +307,7 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
     let mut stats = Stats::default();
     let mut setup_done: Option<Setup> = None;
     let mut queued: HashMap<u64, Instant> = HashMap::new();
-    let mut ready: VecDeque<crate::decoder::Frame> = VecDeque::new();
+    let mut ready: VecDeque<v4l2::decoder::Frame> = VecDeque::new();
     let mut on_screen: Option<u32> = None;
     let mut due: Option<Instant> = None;
     let mut next = 0;

@@ -25,9 +25,6 @@
 
 use std::time::Duration;
 
-mod annexb;
-#[cfg(target_os = "linux")]
-mod decoder;
 #[cfg(target_os = "linux")]
 mod gpu;
 #[cfg(target_os = "linux")]
@@ -190,7 +187,7 @@ fn run(o: &Options) -> Result<Vec<String>, String> {
         return Err("decode-probe drives V4L2 and KMS and only runs on Linux".into());
     };
     let data = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
-    let units = annexb::access_units(&data);
+    let units = v4l2::annexb::access_units(&data);
     Ok(vec![
         format!("{file}: {} bytes, {} access units", data.len(), units.len()),
         "Decoding needs the Pi: decode-probe drives V4L2 and KMS and only runs on Linux.".into(),

@@ -26,6 +26,7 @@ import {
   openWindow,
   opens,
   pdf,
+  video,
   permissions,
   pty,
   root,
@@ -710,6 +711,34 @@ test("pdf.open streams a document: its pages and sizes, failed pages, and closin
   const refused = pdf.open("d2");
   host.streams[1].end(Object.assign(new Error("it needs a password"), { code: "locked" }));
   await assert.rejects(refused, (e: Error & { code?: string }) => e.code === "locked");
+});
+
+test("video.open plays a video: its size, steering, the end, and closing", async () => {
+  const host = fresh();
+  let ended = 0;
+  const opening = video.open("v1", { onEnded: () => ended++ });
+  const s = host.streams[0];
+  assert.deepEqual([s.to, s.method, s.params], ["video", "open", { doc: "v1" }]);
+  s.part({ event: "opened", id: "2", width: 1920, height: 1080, frame_rate: 30, frames: 600 });
+  const v = await opening;
+  assert.deepEqual([v.id, v.width, v.height, v.frameRate, v.frames], ["2", 1920, 1080, 30, 600]);
+  await v.play();
+  await v.seek(90);
+  await v.pause();
+  assert.deepEqual(
+    host.requests.map((r) => [r.method, r.params]),
+    [["play", { id: "2" }], ["seek", { id: "2", frame: 90 }], ["pause", { id: "2" }]],
+  );
+  s.part({ event: "ended" });
+  assert.equal(ended, 1);
+  s.part({ event: "failed", reason: "the stream changed size partway" });
+  assert.equal(await v.closed, "the stream changed size partway");
+  v.close();
+  assert.equal(s.cancelled, true, "closing ends the stream");
+
+  const refused = video.open("v2");
+  host.streams[1].end(Object.assign(new Error("no decoder"), { code: "no_decoder" }));
+  await assert.rejects(refused, (e: Error & { code?: string }) => e.code === "no_decoder");
 });
 
 test("page sizes come as runs: one per page, never more, and every page has one", () => {

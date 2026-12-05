@@ -53,6 +53,31 @@ pub fn access_units(data: &[u8]) -> Vec<Range<usize>> {
     out
 }
 
+/// Whether access unit `unit` (as [`access_units`] cut it) is an IDR picture: one
+/// the decoder can start from, nothing before it needed.
+pub fn is_keyframe(unit: &[u8]) -> bool {
+    nal_units(unit).iter().any(|&(_, header)| unit[header] & 0x1f == 5)
+}
+
+/// The stream's sequence and picture parameter sets (SPS and PPS NAL units, start
+/// codes included), in order, up to its first slice: what the decoder must read
+/// again before a keyframe it seeks to, which needn't repeat them.
+pub fn parameter_sets(data: &[u8]) -> Vec<u8> {
+    let nals = nal_units(data);
+    let mut out = Vec::new();
+    for (i, &(start, header)) in nals.iter().enumerate() {
+        match data[header] & 0x1f {
+            7 | 8 => {
+                let end = nals.get(i + 1).map_or(data.len(), |&(next, _)| next);
+                out.extend_from_slice(&data[start..end]);
+            }
+            1 | 5 => break,
+            _ => {}
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -96,6 +121,21 @@ mod tests {
         let stream = [0xff, 0xfe, 0, 0, 1, 0x65, 0x88, 0, 0, 1, 0x41, 0x9a];
         let aus = access_units(&stream);
         assert_eq!(aus, vec![2..7, 7..12]);
+    }
+
+    #[test]
+    fn keyframes_and_parameter_sets_are_found() {
+        let sps = nal(0x67, &[0x64, 0x00, 0x28]);
+        let pps = nal(0x68, &[0xee, 0x3c]);
+        let sei = nal(0x06, &[0x05]);
+        let idr = nal(0x65, &[0x88, 0x84]);
+        let p = nal(0x41, &[0x9a, 0x02]);
+        let stream = [&sps[..], &pps, &sei, &idr, &p, &idr].concat();
+        let aus = access_units(&stream);
+        let keys: Vec<bool> = aus.iter().map(|r| is_keyframe(&stream[r.clone()])).collect();
+        assert_eq!(keys, [true, false, true]);
+        assert_eq!(parameter_sets(&stream), [&sps[..], &pps].concat(), "not the SEI, nothing after a slice");
+        assert!(parameter_sets(&p).is_empty());
     }
 
     #[test]

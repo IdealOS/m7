@@ -1,0 +1,229 @@
+//! videod with dbd on a real broker, the decoder a stand-in that writes each
+//! frame's number into it (`videod::source::fake`): open a Video, attach to it as
+//! the compositor would, play it, and check which frames come in which buffers;
+//! then what's refused.
+
+use std::fs::File;
+use std::os::fd::OwnedFd;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use bus_client::{CallError, Client, Incoming, Stream};
+use busd::testing::TestBus;
+use protocol::bus::code::{BAD_REQUEST, LIMIT_EXCEEDED, PERMISSION_DENIED};
+use protocol::surface::{DRM_FORMAT_NV12, SurfacePart};
+use protocol::video::{SERVICE, VideoEvent, code};
+use serde_json::{Value, json};
+use videod::source::fake;
+
+struct Setup {
+    dir: PathBuf,
+    bus: TestBus,
+}
+
+impl Drop for Setup {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+impl Setup {
+    /// A broker, a stand-in permd granting nothing, dbd, and videod decoding with `config`.
+    async fn start(name: &str, config: videod::Config) -> Setup {
+        let dir = std::env::temp_dir().join(format!("videod-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let bus = TestBus::start(&dir.join("bus.sock"), Box::new(busd::AllowAll)).await;
+        let perm = bus.system().await;
+        perm.claim(protocol::perm::SERVICE).await.unwrap();
+        let mut requests = perm.take_requests().unwrap();
+        tokio::spawn(async move {
+            while let Some(Incoming::Request { id, .. }) = requests.next().await {
+                let table = serde_json::to_value(protocol::perm::GrantsResult::default()).unwrap();
+                let _ = perm.respond(id, Ok(table)).await;
+            }
+        });
+        let db_bus = bus.system().await;
+        db_bus.claim(protocol::db::SERVICE).await.unwrap();
+        let db = dir.join("test.db");
+        tokio::spawn(dbd::serve(db_bus, db::Store::open(&db).unwrap(), dbd::Config::beside(&db)));
+        bus.system().await.request(protocol::db::SERVICE, "schemas", Value::Null).await.unwrap();
+        let video_bus = bus.system().await;
+        video_bus.claim(SERVICE).await.unwrap();
+        tokio::spawn(videod::serve(video_bus, config));
+        Setup { dir, bus }
+    }
+
+    /// A Video of `frames` frames, a keyframe every 10, made by a system tool: its id.
+    async fn video(&self, frames: usize, frame_rate: f64) -> String {
+        let nal = |header: u8| vec![0, 0, 0, 1, header, 0x88];
+        let data: Vec<u8> = (0..frames).flat_map(|i| nal(if i % 10 == 0 { 0x65 } else { 0x41 })).collect();
+        let path = self.dir.join(format!("stream-{frames}"));
+        std::fs::write(&path, data).unwrap();
+        let tool = self.bus.system().await;
+        let fd = OwnedFd::from(File::open(&path).unwrap());
+        let blob =
+            tool.request_with(protocol::db::SERVICE, "put_blob", Value::Null, vec![fd], None).await.unwrap();
+        let hash = blob.result["hash"].as_str().unwrap();
+        let data =
+            json!({"video": {"$blob": hash}, "type": "video/h264", "title": "Clip", "frameRate": frame_rate});
+        let doc = tool
+            .request(protocol::db::SERVICE, "create", json!({"type": "Video", "data": data}))
+            .await
+            .unwrap();
+        doc["id"].as_str().unwrap().to_owned()
+    }
+}
+
+fn faked() -> videod::Config {
+    videod::Config { make_source: fake::make(4) }
+}
+
+async fn wait<T>(what: &str, f: impl Future<Output = T>) -> T {
+    tokio::time::timeout(Duration::from_secs(10), f).await.unwrap_or_else(|_| panic!("no {what} in 10 s"))
+}
+
+async fn event(open: &mut Stream) -> VideoEvent {
+    let part = wait("event", open.next()).await.expect("the stream is open").expect("a part");
+    serde_json::from_value(part).unwrap()
+}
+
+async fn refused(mut s: Stream) -> CallError {
+    wait("refusal", s.next()).await.expect("an answer").unwrap_err()
+}
+
+/// A video's surface, attached as the compositor does: its buffers, once sent.
+struct Surface {
+    stream: Stream,
+    buffers: Vec<OwnedFd>,
+}
+
+impl Surface {
+    async fn attach(c: &Client, id: &str) -> Surface {
+        let params = json!({"id": id, "width": 320, "height": 180, "dmabuf": true});
+        Surface { stream: c.request_stream(SERVICE, "attach", params).await.unwrap(), buffers: Vec::new() }
+    }
+
+    /// The next frame: (buffer, seq, the frame number in it).
+    async fn frame(&mut self) -> (u32, u64, u8) {
+        loop {
+            let (part, fds) =
+                wait("frame", self.stream.next_with_fds()).await.expect("attached").expect("a part");
+            match serde_json::from_value(part).unwrap() {
+                SurfacePart::Buffers { width, height, stride, count, dmabuf } => {
+                    let l = dmabuf.expect("dma-bufs");
+                    assert_eq!((l.fourcc, l.chroma_offset), (DRM_FORMAT_NV12, fake::WIDTH * fake::HEIGHT));
+                    assert_eq!((width, height, stride, count), (fake::WIDTH, fake::HEIGHT, fake::WIDTH, 4));
+                    assert_eq!(fds.len(), 4);
+                    self.buffers = fds;
+                }
+                SurfacePart::Frame { buffer, seq } => {
+                    return (buffer, seq, fake::frame_in(&self.buffers[buffer as usize]));
+                }
+            }
+        }
+    }
+
+    async fn ended(&mut self) -> bool {
+        matches!(wait("the end", self.stream.next()).await, None | Some(Ok(Value::Null)))
+    }
+}
+
+async fn release(c: &Client, id: &str, (buffer, seq, _): (u32, u64, u8)) {
+    c.request(SERVICE, "release", json!({"id": id, "buffer": buffer, "seq": seq})).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_video_plays_into_its_surface_frame_by_frame() {
+    let s = Setup::start("plays", faked()).await;
+    let doc = s.video(25, 100.0).await;
+    let tool = s.bus.system().await;
+    let mut open = tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+    let VideoEvent::Opened { id, width, height, frame_rate, frames } = event(&mut open).await else {
+        panic!("not opened")
+    };
+    assert_eq!((width, height, frame_rate, frames), (fake::WIDTH, fake::HEIGHT, 100.0, 25));
+
+    // Paused on the first frame; attaching shows it.
+    let mut surface = Surface::attach(&tool, &id).await;
+    let first = surface.frame().await;
+    assert_eq!(first.2, 0);
+
+    // Play: frames in order to the last, each buffer given back as the compositor
+    // would. (A frame the player was late for is skipped, as on a busy machine.)
+    release(&tool, &id, first).await;
+    tool.request(SERVICE, "play", json!({"id": id})).await.unwrap();
+    let mut seen = vec![0];
+    while seen.last() != Some(&24) {
+        let f = surface.frame().await;
+        assert!(f.2 > *seen.last().unwrap(), "in order: {seen:?} then {}", f.2);
+        seen.push(f.2);
+        release(&tool, &id, f).await;
+    }
+    assert_eq!(event(&mut open).await, VideoEvent::Ended);
+
+    // A seek shows the keyframe before; attaching again shows the frame showing,
+    // and ends the first attachment.
+    tool.request(SERVICE, "seek", json!({"id": id, "frame": 14})).await.unwrap();
+    let at = surface.frame().await;
+    assert_eq!(at.2, 10);
+    let mut again = Surface::attach(&tool, &id).await;
+    assert!(surface.ended().await);
+    assert_eq!(again.frame().await.2, 10);
+
+    // Closing the video ends its surface.
+    drop(open);
+    assert!(again.ended().await);
+}
+
+#[tokio::test]
+async fn only_its_app_shows_or_steers_a_video_and_only_videos_play() {
+    let s = Setup::start("apps", faked()).await;
+    let doc = s.video(5, 30.0).await;
+    // dbd decides: the app was granted nothing, and didn't make the video.
+    let app = s.bus.app("org.example.videos").await;
+    let e = refused(app.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap()).await;
+    assert_eq!(e.code(), PERMISSION_DENIED, "{e:?}");
+
+    let tool = s.bus.system().await;
+    let mut open = tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+    let VideoEvent::Opened { id, .. } = event(&mut open).await else { panic!() };
+    // Another app can't steer it or show it.
+    let e = app.request(SERVICE, "play", json!({"id": id})).await.unwrap_err();
+    assert_eq!(e.code(), PERMISSION_DENIED);
+    let params = json!({"id": id, "width": 10, "height": 10, "dmabuf": true});
+    let e = refused(app.request_stream(SERVICE, "attach", params).await.unwrap()).await;
+    assert_eq!(e.code(), PERMISSION_DENIED);
+    // A compositor that can't show dma-bufs is told so.
+    let params = json!({"id": id, "width": 10, "height": 10});
+    let e = refused(tool.request_stream(SERVICE, "attach", params).await.unwrap()).await;
+    assert_eq!(e.code(), "unavailable");
+
+    // A Document isn't a Video; a second video at once is fine, a third isn't.
+    let not = tool
+        .request(protocol::db::SERVICE, "create", json!({"type": "Note", "data": {"title": "x"}}))
+        .await
+        .unwrap();
+    let e = refused(tool.request_stream(SERVICE, "open", json!({"doc": not["id"]})).await.unwrap()).await;
+    assert_eq!(e.code(), BAD_REQUEST);
+    let mut second = tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+    event(&mut second).await;
+    let e = refused(tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap()).await;
+    assert_eq!(e.code(), LIMIT_EXCEEDED);
+}
+
+#[tokio::test]
+async fn without_a_decoder_open_says_so() {
+    let none: videod::source::MakeSource = Arc::new(|_| Err("no decoder here".into()));
+    let s = Setup::start("none", videod::Config { make_source: none }).await;
+    let doc = s.video(5, 30.0).await;
+    let tool = s.bus.system().await;
+    let e = refused(tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap()).await;
+    assert_eq!(e.code(), code::NO_DECODER);
+    // Its place is free again.
+    for _ in 0..2 {
+        let e = refused(tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap()).await;
+        assert_eq!(e.code(), code::NO_DECODER);
+    }
+}

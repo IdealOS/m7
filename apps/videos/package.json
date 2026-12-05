@@ -1,0 +1,23 @@
+{
+  "name": "@idealos/app-videos",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.videos",
+    "name": "Videos",
+    "autostart": false,
+    "opens": ["Video"],
+    "permissions": [
+      { "capability": "service:video" },
+      { "capability": "service:session" }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}
