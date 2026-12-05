@@ -2,10 +2,13 @@
 // the app's assets: its face, or the back, which every face-down card shares,
 // so the compositor decodes and uploads each picture once however many cards
 // show it. Click a card to pick it up (with the cards on it), then click where
-// it goes; click a picked-up card again to send it where it best goes. The game
+// it goes; click a picked-up card again to send it where it best goes. The keys
+// do the same: the arrows move a cursor, Space or Enter is a click where it is,
+// D deals, Escape puts cards back, Command-Z undoes (cursor.ts). The game
 // in progress and each game's statistics are kept in the database (store.ts).
 
 import {
+  type KeyEvent,
   asset,
   button,
   dialog,
@@ -25,6 +28,7 @@ import {
 } from "@idealos/sdk";
 
 import { BACK_FILE, faceFile } from "./cards.ts";
+import { keyAction } from "./cursor.ts";
 import { GAMES, gameNamed } from "./games.ts";
 import { layout, type CardSpot } from "./layout.ts";
 import { type Stats, winRate } from "./stats.ts";
@@ -67,7 +71,13 @@ const back = asset(BACK_FILE);
 const win = await openWindow({ title: "Cards", width: 940, height: 620 }, () => {
   const table = () => {
     const s = session();
-    return layout(s.state, s.rules.places(s.variant), s.rules.columns, area(), s.selected, s.moved, s.rules.rows);
+    return layout(s.state, s.rules.places(s.variant), s.rules.columns, area(), s.selected, s.moved, s.rules.rows, s.cursor);
+  };
+  // Keys come here from the table, or from the toolbar when a key isn't one its
+  // focused control uses (the arrows past a button, say).
+  const onKey = (e: KeyEvent) => {
+    const a = keyAction(e);
+    if (a) dispatch(a);
   };
   const variants = () => session().rules.variants;
   const won = () => {
@@ -157,6 +167,19 @@ const win = await openWindow({ title: "Cards", width: 940, height: 620 }, () => 
     border_width: 3,
   });
 
+  // Where the keyboard is; outside the selection's outline, so both show.
+  const cursor = rect({
+    hidden: () => table().cursor === null,
+    x: () => table().cursor?.x ?? 0,
+    y: () => table().cursor?.y ?? 0,
+    w: () => table().cursor?.w ?? 0,
+    h: () => table().cursor?.h ?? 0,
+    radius: () => Math.round(table().w * 0.1),
+    color: "#00000000",
+    border_color: "#ffffff",
+    border_width: 3,
+  });
+
   const felt = rect({ w: () => area().width, h: () => area().height, gradient: ["#2f7a4f", "#1d5536"], gradient_angle: 160 });
 
   const done = dialog(
@@ -207,7 +230,14 @@ const win = await openWindow({ title: "Cards", width: 940, height: 620 }, () => 
     hstack({ justify: "end" }, button({ label: "Done", class: "primary", onClick: () => setShowStats(false) })),
   );
 
-  return vstack({ grow: 1 }, bar, group({ grow: 1, clip: true }, felt, slots, cards, highlight), done, statsDialog);
+  return vstack(
+    { grow: 1, onKey },
+    bar,
+    // A Tab stop, so the keyboard can get back to the table from the toolbar.
+    group({ grow: 1, clip: true, onKey, focusable: true }, felt, slots, cards, highlight, cursor),
+    done,
+    statsDialog,
+  );
 });
 
 // The table is the window less the toolbar, following resizes.

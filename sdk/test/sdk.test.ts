@@ -18,7 +18,9 @@ import {
   each,
   effect,
   graph,
+  group,
   hstack,
+  type KeyEvent,
   label,
   listControl,
   memo,
@@ -383,6 +385,23 @@ test("text widgets report selections to apps that listen, and a control selects 
     { op: "set", id: area.id, props: { focus: true } },
     { op: "set", id: area.id, props: { undo_group: [7, 8] } },
   ], "each call is sent, repeats too (an empty undo group isn't)");
+});
+
+test("a node with onKey asks for key events, hears them, and may be a Tab stop", async () => {
+  const host = fresh();
+  const seen: KeyEvent[] = [];
+  const opened = openWindow({ title: "Keys" }, () => group({ focusable: true, onKey: (e) => seen.push(e) }));
+  host.streams[0].part({ kind: "opened", window: 3, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const [first] = host.commits();
+  const target = first.find((op) => op.op === "create") as { id: number; props: Record<string, unknown> };
+  assert.equal(target.props.focusable, true);
+  assert.ok(!("onKey" in target.props), "the handler stays in the app");
+  assert.ok(first.some((op) => op.op === "listen" && op.id === target.id && op.events.includes("key")));
+  const value = { key: "ArrowLeft", mods: { shift: false, ctrl: false, alt: false, logo: false } };
+  host.streams[0].part({ kind: "event", node: target.id, event: "key", value });
+  assert.deepEqual(seen, [value]);
 });
 
 test("a virtual list makes rows as they come into view and drops them as they leave", async () => {
