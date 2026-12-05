@@ -4,6 +4,8 @@
 use std::io::{Seek, Write};
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bus_client::{CallError, Client};
@@ -30,6 +32,12 @@ impl Drop for TempDir {
 
 /// A broker, dbd and audiod playing silently at `speed` times real time.
 async fn start(dir: &Path, speed: f64) -> Client {
+    start_unpluggable(dir, speed).await.0
+}
+
+/// [`start`], and a switch that makes audiod's output stop as an unplugged
+/// device's does.
+async fn start_unpluggable(dir: &Path, speed: f64) -> (Client, Arc<AtomicBool>) {
     let socket = dir.join("bus.sock");
     tokio::spawn(busd::serve(UnixListener::bind(&socket).unwrap(), Box::new(busd::AllowAll), None));
     let path = dir.join("idealos.db");
@@ -40,8 +48,9 @@ async fn start(dir: &Path, speed: f64) -> Client {
     audio_bus.claim(protocol::audio::SERVICE).await.unwrap();
     let config = audiod::Config { silent: true, speed, ..audiod::Config::default() };
     let engine = audiod::Engine::start(&config);
+    let unplug = engine.unplug_switch();
     tokio::spawn(audiod::serve(audio_bus, engine));
-    Client::connect(&socket).await.unwrap()
+    (Client::connect(&socket).await.unwrap(), unplug)
 }
 
 /// `secs` of a tone as 8 kHz mono WAV bytes.
@@ -350,4 +359,41 @@ async fn follows_the_output_and_levelling_settings_without_losing_its_place() {
         serde_json::from_value(c.request(protocol::audio::SERVICE, "outputs", Value::Null).await.unwrap())
             .unwrap();
     assert_eq!(outputs.current, None);
+}
+
+/// The output stops, as an unplugged device's does: audiod notices, opens it
+/// again, and plays on from where it stopped. A paused output, which still
+/// asks for frames, is left alone.
+#[tokio::test]
+async fn opens_a_stopped_output_again_and_plays_on() {
+    let dir = TempDir::new("lost");
+    let (c, unplug) = start_unpluggable(&dir.0, 1.0).await;
+    let a = track(&c, &dir.0, "A", 30.0).await;
+
+    call(&c, "play", json!({"tracks": [a]})).await.unwrap();
+    until(&c, "playing", |s| s.position > 0.2).await;
+
+    // Paused for longer than it takes to notice a stopped output: nothing changes.
+    let held = call(&c, "pause", Value::Null).await.unwrap().position;
+    tokio::time::sleep(Duration::from_millis(2600)).await;
+    let s = status(&c).await;
+    assert_eq!((s.state, s.position, s.error), (PlayState::Paused, held, None), "paused is not gone");
+    call(&c, "resume", Value::Null).await.unwrap();
+    until(&c, "playing on", |s| s.position > held + 0.2).await;
+
+    // The output stops: the music stands still where it was...
+    unplug.store(true, Ordering::Relaxed);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let stopped = status(&c).await.position;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(status(&c).await.position - stopped < 0.1, "nothing is heard while it's stopped");
+
+    // ...until audiod opens it again and goes on from there.
+    let s = until(&c, "playing again past where it stopped", |s| s.position > stopped + 0.2).await;
+    assert_eq!(s.state, PlayState::Playing);
+    assert_eq!(s.error, None, "the same output came back: a hiccup, not an error");
+    assert!(
+        s.position < stopped + 1.0,
+        "it went on from where it stopped, not from where it would have been"
+    );
 }

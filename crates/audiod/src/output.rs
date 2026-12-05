@@ -35,6 +35,9 @@ pub struct Shared {
     volume: AtomicU32,
     /// Times the ring ran dry while playing.
     pub underruns: AtomicU64,
+    /// Times the output asked the mixer for frames, playing or not: a device
+    /// that stops asking has gone (see [`Watchdog`]).
+    pub fills: AtomicU64,
 }
 
 impl Shared {
@@ -75,6 +78,7 @@ impl Mixer {
     pub fn fill(&mut self, out: &mut [f32], channels: usize) {
         let channels = channels.max(1);
         let shared = &*self.shared;
+        shared.fills.fetch_add(1, Ordering::Relaxed);
         if shared.flush.load(Ordering::Acquire) {
             let n = self.ring.slots();
             if let Ok(chunk) = self.ring.read_chunk(n) {
@@ -123,6 +127,36 @@ impl Mixer {
     }
 }
 
+/// How long an output may go without asking for frames before it counts as gone.
+/// Outputs ask every period (tens of milliseconds), playing or paused.
+pub const LOST_AFTER: Duration = Duration::from_secs(2);
+
+/// Notices an output that has gone: one whose device was unplugged, switched
+/// off or went out of range (Bluetooth), so its stream stopped. cpal reports
+/// that once to the error callback, or not at all, and then simply stops asking
+/// the mixer for frames; a dry ring (a track still loading) doesn't count, as
+/// the output still asks.
+pub struct Watchdog {
+    seen: u64,
+    since: Instant,
+}
+
+impl Watchdog {
+    pub fn new(now: Instant) -> Watchdog {
+        Watchdog { seen: 0, since: now }
+    }
+
+    /// Given [`Shared::fills`] now: has it stood still for [`LOST_AFTER`]?
+    pub fn gone(&mut self, fills: u64, now: Instant) -> bool {
+        if fills != self.seen {
+            self.seen = fills;
+            self.since = now;
+            return false;
+        }
+        now.saturating_duration_since(self.since) >= LOST_AFTER
+    }
+}
+
 /// Where sound goes.
 pub struct Output {
     /// The device's name, or none when playing to nowhere.
@@ -130,6 +164,11 @@ pub struct Output {
     /// Its id, as [`outputs`] gives it.
     pub id: Option<String>,
     pub rate: u32,
+    /// Set when the device reports it's no longer there.
+    failed: Arc<AtomicBool>,
+    /// Set to make the null output stop asking for frames, as a device that has
+    /// gone does (for tests).
+    unplugged: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -145,13 +184,26 @@ impl Drop for Output {
 }
 
 impl Output {
+    /// Whether the device has reported that it's gone.
+    pub fn failed(&self) -> bool {
+        self.failed.load(Ordering::Relaxed)
+    }
+
+    /// Set to make this (null) output stop asking for frames, as if its device
+    /// had been unplugged. For tests.
+    pub fn unplug_switch(&self) -> Arc<AtomicBool> {
+        self.unplugged.clone()
+    }
+
     /// Play to nowhere, keeping time: `speed` times real time (1 for real use;
     /// tests go faster).
     pub fn null(rate: u32, speed: f64, make: impl FnOnce(u32) -> Mixer) -> Output {
         let mut mixer = make(rate);
         let stop = Arc::new(AtomicBool::new(false));
+        let unplugged = Arc::new(AtomicBool::new(false));
         let thread = {
             let stop = stop.clone();
+            let unplugged = unplugged.clone();
             std::thread::Builder::new()
                 .name("audiod-null".into())
                 .spawn(move || {
@@ -160,6 +212,9 @@ impl Output {
                     let mut buf = vec![0.0f32; 2 * 4096];
                     while !stop.load(Ordering::Relaxed) {
                         std::thread::sleep(Duration::from_millis(5));
+                        if unplugged.load(Ordering::Relaxed) {
+                            continue;
+                        }
                         let due = (start.elapsed().as_secs_f64() * rate as f64 * speed) as u64;
                         while done < due {
                             let n = ((due - done) as usize).min(4096);
@@ -170,7 +225,8 @@ impl Output {
                 })
                 .expect("spawn the null output")
         };
-        Output { name: None, id: None, rate, stop, thread: Some(thread) }
+        let failed = Arc::new(AtomicBool::new(false));
+        Output { name: None, id: None, rate, failed, unplugged, stop, thread: Some(thread) }
     }
 
     /// Play to the sound device `device`: the one with that id (as [`outputs`]
@@ -183,9 +239,11 @@ impl Output {
         use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
         let want = device.map(str::to_owned);
         let stop = Arc::new(AtomicBool::new(false));
+        let failed = Arc::new(AtomicBool::new(false));
         let (tx, rx) = std::sync::mpsc::channel::<Result<(String, Option<String>, u32), String>>();
         let thread = {
             let stop = stop.clone();
+            let failed = failed.clone();
             std::thread::Builder::new()
                 .name("audiod-output".into())
                 .spawn(move || {
@@ -229,9 +287,15 @@ impl Output {
                     log::info!("audiod: {name}: {channels} ch, {format}, period {buffer_size:?}");
                     let mixer = make(rate);
                     // The mixer counts underruns itself; CoreAudio reports one as a
-                    // stream starts.
-                    let err = |e: cpal::Error| match e.kind() {
+                    // stream starts. A device that's gone is the service's to deal
+                    // with (others that end the stream, it notices by the mixer no
+                    // longer being asked for frames: see `Watchdog`).
+                    let err = move |e: cpal::Error| match e.kind() {
                         cpal::ErrorKind::Xrun => log::debug!("audiod: sound output: {e}"),
+                        cpal::ErrorKind::DeviceNotAvailable => {
+                            log::warn!("audiod: sound output: {e}");
+                            failed.store(true, Ordering::Relaxed);
+                        }
                         _ => log::warn!("audiod: sound output: {e}"),
                     };
                     let stream = match format {
@@ -284,7 +348,15 @@ impl Output {
                 .map_err(|e| e.to_string())?
         };
         match rx.recv() {
-            Ok(Ok((name, id, rate))) => Ok(Output { name: Some(name), id, rate, stop, thread: Some(thread) }),
+            Ok(Ok((name, id, rate))) => Ok(Output {
+                name: Some(name),
+                id,
+                rate,
+                failed,
+                unplugged: Arc::new(AtomicBool::new(false)),
+                stop,
+                thread: Some(thread),
+            }),
             Ok(Err(e)) => {
                 let _ = thread.join();
                 Err(e)
@@ -452,6 +524,47 @@ mod tests {
         // A nonsensical range is no better than none.
         let backwards = SupportedBufferSize::Range { min: 4096, max: 64 };
         assert_eq!(buffer_size(48_000, &backwards), BufferSize::Default);
+    }
+
+    #[test]
+    fn an_output_still_asking_for_frames_is_there() {
+        let t0 = Instant::now();
+        let mut dog = Watchdog::new(t0);
+        // Asked every period, however long it runs.
+        for n in 1..=100u64 {
+            assert!(!dog.gone(n, t0 + Duration::from_millis(50 * n)));
+        }
+    }
+
+    #[test]
+    fn an_output_that_stops_asking_has_gone() {
+        let t0 = Instant::now();
+        let mut dog = Watchdog::new(t0);
+        assert!(!dog.gone(10, t0 + Duration::from_millis(100)));
+        // Stood still, but not for long: a slow wakeup, not a lost device.
+        assert!(!dog.gone(10, t0 + Duration::from_millis(1500)));
+        assert!(dog.gone(10, t0 + Duration::from_millis(100) + LOST_AFTER));
+        // Asking again, it's back.
+        assert!(!dog.gone(11, t0 + Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn an_output_that_never_asks_has_gone() {
+        let t0 = Instant::now();
+        let mut dog = Watchdog::new(t0);
+        assert!(!dog.gone(0, t0 + Duration::from_millis(500)));
+        assert!(dog.gone(0, t0 + LOST_AFTER));
+    }
+
+    #[test]
+    fn the_mixer_counts_each_time_its_asked_paused_or_dry() {
+        let shared = Shared::new(1.0);
+        let (_producer, mut mixer) = ring(48_000, shared.clone());
+        let mut out = [0.0f32; 64];
+        mixer.fill(&mut out, 2);
+        shared.paused.store(true, Ordering::Relaxed);
+        mixer.fill(&mut out, 2);
+        assert_eq!(shared.fills.load(Ordering::Relaxed), 2);
     }
 
     #[test]
