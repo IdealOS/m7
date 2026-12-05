@@ -350,6 +350,12 @@ const N = [
     points: ["watch streams the status as it changes", "A failed join deletes the profile it made", "--fake serves a pretend network for development"],
     facts: [["Bus name", "net"], ["Pi 3B+", "On Wi-Fi from a preset written by tools/sd-wifi"]],
     rel: ["busd", "settings", "image"] },
+  { id: "btd", name: "btd", sub: "crates/btd", layer: "services", status: "partial", ms: [],
+    summary: "Pairs, connects and forgets Bluetooth devices over BlueZ's D-Bus API, headphones first: a connected headset becomes one of audiod's outputs through bluez-alsa.",
+    points: ["watch streams the adapter and its devices as they change", "Pairs as a no-input agent, and lets BlueZ keep keys only while a pairing it asked for runs", "Asks a headset for music (A2DP) when it connects without it", "--fake serves pretend devices for development"],
+    facts: [["Bus name", "bluetooth"], ["Grant", "service:bluetooth"]],
+    gaps: ["No app pairs devices yet: osctl bluetooth does"],
+    rel: ["busd", "audiod", "image"] },
   { id: "backupd", name: "backupd", sub: "crates/backupd", layer: "services", status: "built", ms: ["M8"],
     summary: "Backs the database and its blobs up to a USB drive formatted as exFAT, and restores them, onto this device or a new one. Blobs are named by hash, so only new ones are copied.",
     points: ["Backs up when a backup drive is plugged in (if the newest is over an hour old) and daily while it stays in", "Each backup is a fresh dbd snapshot plus the blobs it records; each device keeps its newest 30", "Blobs are checked against their SHA-256 both ways; a database copy is checked before it's kept", "Restoring a backup of another device makes this device that one: how a new SD card gets its data back", "Mounts the drive only while reading or writing, so it's safe to unplug otherwise", "Finds drives with the drives crate, which importd shares"],
@@ -421,7 +427,7 @@ const N = [
     summary: "Starts every service from session.conf, restarts what exits, makes each service's bus connection, launches apps in sandboxes, and keeps the system log.",
     points: ["Hands each service a connection the broker already trusts (identity by construction)", "Launches each app as app-host --app ID inside a network namespace, Landlock and seccomp", "Keeps everything printed in /data/log/session.log, stamped like dmesg"],
     facts: [["Config", "/etc/idealos/session.conf (dev images: /data/session.conf if present)"], ["Bus name", "session (launch, stop, apps, info)"]],
-    rel: ["busd", "app-host", "compositor", "dbd", "permd", "secretsd", "ptyd", "netd", "sysmond", "backupd", "importd", "pdfd", "videod", "maild", "audiod", "browser-host", "image"] },
+    rel: ["busd", "app-host", "compositor", "dbd", "permd", "secretsd", "ptyd", "netd", "sysmond", "backupd", "importd", "pdfd", "videod", "maild", "audiod", "btd", "browser-host", "image"] },
 
   // ----- Platform -----
   { id: "image", name: "Buildroot image", sub: "image/", layer: "platform", status: "built", ms: ["M0", "M7"],
