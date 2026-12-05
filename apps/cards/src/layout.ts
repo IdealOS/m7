@@ -1,0 +1,114 @@
+// Where everything goes on the table: each pile's place and each card's, sized
+// to fit the table's width (and height), with tableau piles fanned down and
+// squeezed when they'd run off the bottom.
+
+import type { Card } from "./cards.ts";
+import type { Place, State } from "./game.ts";
+import type { Selection } from "./session.ts";
+
+/** Cards are 7 wide by 10 tall, near a real card's 63 by 88 mm. */
+export const ASPECT = 1.4;
+const MARGIN = 16;
+/** Space between columns and rows, as a share of a card's width. */
+const GAP = 0.14;
+/** The biggest a card gets, in logical pixels. */
+const MOST = 110;
+
+export interface CardSpot {
+  readonly card: Card;
+  readonly x: number;
+  readonly y: number;
+  readonly up: boolean;
+}
+
+export interface PileSpot {
+  readonly pile: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface Table {
+  /** A card's size. */
+  readonly w: number;
+  readonly h: number;
+  readonly piles: readonly PileSpot[];
+  /** Every card, bottom to top in drawing order. */
+  readonly cards: readonly CardSpot[];
+  /** The selected cards' outline, if any. */
+  readonly highlight: { x: number; y: number; w: number; h: number } | null;
+}
+
+/** A card's width for a table `width` by `height` with `columns` columns. */
+export function cardWidth(columns: number, width: number, height: number): number {
+  const byWidth = (width - 2 * MARGIN) / (columns + GAP * (columns - 1));
+  // Room for the top row and a tableau about two cards deep.
+  const byHeight = (height - 2 * MARGIN) / (ASPECT * 3 + GAP);
+  return Math.max(24, Math.floor(Math.min(byWidth, byHeight, MOST)));
+}
+
+export function layout(
+  state: State,
+  places: readonly Place[],
+  columns: number,
+  size: { width: number; height: number },
+  selected: Selection | null,
+  moved: readonly string[],
+): Table {
+  const w = cardWidth(columns, size.width, size.height);
+  const h = Math.round(w * ASPECT);
+  const gap = Math.round(w * GAP);
+  // Centre the grid across the table.
+  const left = Math.round((size.width - (columns * w + (columns - 1) * gap)) / 2);
+  const rowY = [MARGIN, MARGIN + h + gap];
+  const piles: PileSpot[] = [];
+  const spots: CardSpot[] = [];
+  let highlight: Table["highlight"] = null;
+
+  state.piles.forEach((pile, i) => {
+    const place = places[i];
+    const x = left + place.column * (w + gap);
+    const y = rowY[place.row];
+    piles.push({ pile: i, x, y });
+    const n = pile.cards.length;
+    // Fanned piles: face-down cards show a sliver, face-up ones their index;
+    // both shrink together if the pile would pass the bottom.
+    let downStep = 0;
+    let upStep = 0;
+    if (place.fan === "down") {
+      downStep = h * 0.1;
+      upStep = h * 0.26;
+      const downs = pile.cards.filter((c) => !c.up).length;
+      const ups = Math.max(0, n - downs - 1);
+      const room = size.height - MARGIN - y - h;
+      const need = downs * downStep + ups * upStep;
+      if (need > room && need > 0) {
+        const k = Math.max(room, 0) / need;
+        downStep *= k;
+        upStep *= k;
+      }
+    }
+    const spread = place.fan === "right" ? (place.spread ?? 3) : 0;
+    let dy = 0;
+    pile.cards.forEach((c, j) => {
+      let cx = x;
+      if (spread > 0) {
+        // The top few are fanned right; the rest are under the first of them.
+        const k = j - Math.max(0, n - spread);
+        if (k > 0) cx = x + Math.round(k * w * 0.24);
+      }
+      const spot = { card: c.card, x: cx, y: Math.round(y + dy), up: c.up };
+      spots.push(spot);
+      if (selected && selected.pile === i && j === selected.index) {
+        const last = pile.cards.length - 1;
+        const bottom = y + dy + (last - j) * upStep + h;
+        highlight = { x: cx - 3, y: spot.y - 3, w: w + 6, h: Math.round(bottom - spot.y) + 6 };
+      }
+      if (place.fan === "down") dy += c.up ? upStep : downStep;
+    });
+  });
+
+  // Cards that just moved are drawn last, so they pass over the others.
+  const last = new Set(moved);
+  const cards = [...spots.filter((s) => !last.has(s.card.id)), ...spots.filter((s) => last.has(s.card.id))];
+  return { w, h, piles, cards, highlight };
+}

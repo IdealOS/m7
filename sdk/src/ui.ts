@@ -465,6 +465,9 @@ export interface RectProps extends Common {
   gradient_stops?: Prop<number[]>;
   /** The gradient's direction in CSS degrees: 0 up, 90 right, 180 (the default) down. */
   gradient_angle?: Prop<number>;
+  /** The pointer clicked it. A rect takes no keyboard focus, so offer the same
+   * action another way too. */
+  onClick?: () => void;
 }
 
 export function rect(props: RectProps): UiNode {
@@ -883,14 +886,45 @@ export function table(props: TableProps, render: (index: number) => UiNode): UiN
  * new items get new rows, and rows for items that left are destroyed along with
  * their effects.
  */
+export interface GroupProps extends Common {
+  /** Clip the children to the group's box. */
+  clip?: Prop<boolean>;
+}
+
+/** Children placed by their own `x` and `y` (from the group's top left), drawn
+ * in order: later ones on top. */
+export function group(props: GroupProps, ...children: UiNode[]): UiNode {
+  return node("group", { ...props }, children);
+}
+
+/** A column with a row for each item, made by `render` and kept by `key`: an
+ * item whose key stays keeps its row (its signal follows the item), new keys
+ * get new rows, and rows of gone keys are destroyed. */
 export function each<T>(
   items: () => T[],
   key: (item: T) => string,
   render: (item: () => T) => UiNode,
   props: StackProps = {},
 ): UiNode {
+  return keyed(vstack(props), items, key, render);
+}
+
+/** A group with a child for each item, as {@link each} keeps them, drawn in the
+ * items' order: a later item's node is on top. Moving an item later in the list
+ * raises its node, which keeps its id, props and any transition under way (a
+ * card raised as it slides to a new pile). Each child places itself with `x`
+ * and `y`. */
+export function layers<T>(
+  items: () => T[],
+  key: (item: T) => string,
+  render: (item: () => T) => UiNode,
+  props: GroupProps = {},
+): UiNode {
+  return keyed(group(props), items, key, render);
+}
+
+function keyed<T>(list: UiNode, items: () => T[], key: (item: T) => string, render: (item: () => T) => UiNode): UiNode {
   const w = win();
-  const list = vstack(props);
   type Row = { node: UiNode; set: (item: T) => void; dispose: () => void };
   const rows = new Map<string, Row>();
   let order: string[] = [];

@@ -43,6 +43,12 @@ for dist in "$REPO"/apps/*/dist; do
 	name="$(basename "$(dirname "$dist")")"
 	push "/opt/idealos/apps/$name/manifest.json" 644 <"$dist/manifest.json"
 	push "/opt/idealos/apps/$name/app.js" 644 <"$dist/app.js"
+	# The images it ships with (see tools/build-app.ts), stored as blobs at install.
+	for asset in "$dist"/assets/*; do
+		[ -f "$asset" ] || continue
+		file="$(basename "$asset")"
+		push "/opt/idealos/apps/$name/assets/$file" 644 <"$asset"
+	done
 	apps=$((apps + 1))
 done
 

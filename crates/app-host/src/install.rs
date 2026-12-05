@@ -4,6 +4,11 @@
 //! is the blob holding its JavaScript. Installing stores the bundle with
 //! `put_blob`, then creates the document or updates the one with the same app id;
 //! session's `launch` then starts it, or restarts it if it was running.
+//!
+//! Files in an `assets` folder beside the bundle (the images an app ships with)
+//! are stored as blobs too, and listed by name in the document's `assets`. An app
+//! may read its own App document, so it may read those blobs: `image` nodes show
+//! them by hash, which `tools/build-app.ts` builds into the bundle.
 
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
@@ -135,12 +140,14 @@ pub struct Installed {
 
 /// Install the bundle at `bundle` as the app `manifest` describes.
 pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result<Installed, CallError> {
-    let file = std::fs::File::open(bundle).map_err(|e| local(format!("{}: {e}", bundle.display())))?;
-    let reply = bus
-        .request_with(db::SERVICE, db::method::PUT_BLOB, Value::Null, vec![OwnedFd::from(file)], None)
-        .await?;
-    let hash = reply.result["hash"].as_str().ok_or_else(|| local("put_blob gave no hash".into()))?.to_owned();
-    let data = json!({
+    let hash = put_blob(bus, bundle).await?;
+    let mut assets = serde_json::Map::new();
+    if let Some(dir) = bundle.parent() {
+        for (name, path) in asset_files(&dir.join("assets")).map_err(local)? {
+            assets.insert(name, json!({"$blob": put_blob(bus, &path).await?}));
+        }
+    }
+    let mut data = json!({
         "id": manifest.id,
         "name": manifest.name,
         "version": manifest.version,
@@ -150,6 +157,10 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
         "permissions": manifest.permissions,
         "opens": manifest.opens,
     });
+    // Only apps with assets have the field, so others' documents don't change.
+    if !assets.is_empty() {
+        data["assets"] = Value::Object(assets);
+    }
     match find(bus, &manifest.id).await? {
         Some(doc) => {
             let changed = doc.data.iter().any(|(k, v)| data.get(k) != Some(v))
@@ -166,6 +177,52 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
             Ok(Installed { doc, hash, changed: true })
         }
     }
+}
+
+/// Store the file at `path` as a blob, giving its hash.
+async fn put_blob(bus: &Client, path: &Path) -> Result<String, CallError> {
+    let file = std::fs::File::open(path).map_err(|e| local(format!("{}: {e}", path.display())))?;
+    let reply = bus
+        .request_with(db::SERVICE, db::method::PUT_BLOB, Value::Null, vec![OwnedFd::from(file)], None)
+        .await?;
+    reply.result["hash"].as_str().map(str::to_owned).ok_or_else(|| local("put_blob gave no hash".into()))
+}
+
+/// The files in an app's assets folder `dir`, by name, in name order: none if
+/// there's no such folder. Only plain files with plain names count (letters,
+/// digits, `.`, `-` and `_`, not starting with `.`), so hidden files and folders
+/// are left out; there are at most [`MAX_ASSETS`].
+pub fn asset_files(dir: &Path) -> Result<Vec<(String, PathBuf)>, String> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("{}: {e}", dir.display())),
+    };
+    let mut files: Vec<(String, PathBuf)> = entries
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| Some((e.file_name().into_string().ok()?, e.path())))
+        .filter(|(name, _)| plain_asset_name(name))
+        .collect();
+    files.sort();
+    if files.len() > MAX_ASSETS {
+        return Err(format!(
+            "{}: {} files, more than the {MAX_ASSETS} an app may ship",
+            dir.display(),
+            files.len()
+        ));
+    }
+    Ok(files)
+}
+
+/// Most asset files an app installs.
+pub const MAX_ASSETS: usize = 1000;
+
+fn plain_asset_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && name.len() <= 128
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
 }
 
 /// Grant app `manifest` the permissions it lists, through permd, returning what
@@ -218,4 +275,23 @@ pub async fn launch(bus: &Client, id: &str) -> Result<(), CallError> {
 
 fn local(message: String) -> CallError {
     CallError::Bus(protocol::BusError { code: "app_host".into(), message })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn assets_are_the_plain_files_in_the_folder_in_name_order() {
+        let dir = std::env::temp_dir().join(format!("app-host-assets-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(asset_files(&dir), Ok(Vec::new()), "no folder, no assets");
+        std::fs::create_dir_all(dir.join("nested")).unwrap();
+        for name in ["back.png", "AS.png", ".DS_Store", "with space.png", "10H.png"] {
+            std::fs::write(dir.join(name), name).unwrap();
+        }
+        let names: Vec<String> = asset_files(&dir).unwrap().into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names, ["10H.png", "AS.png", "back.png"], "no hidden files, odd names or folders");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

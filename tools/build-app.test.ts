@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { esbuildArgs, manifest } from "./build-app.ts";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { assets, esbuildArgs, manifest } from "./build-app.ts";
 
 test("the manifest comes from package.json's idealos section", () => {
   const m = manifest(JSON.stringify({ version: "1.2.0", idealos: { id: "org.idealos.notes", name: "Notes", autostart: true } }));
@@ -40,4 +44,27 @@ test("esbuild bundles main.ts and the SDK into one ES module", () => {
   assert.ok(args.includes("--outfile=/r/apps/x/dist/app.js"));
   assert.ok(args.includes("--loader:.css=text"), "style sheets import as text");
   assert.ok(args.includes("--sourcemap=external"), "a source map beside the bundle, for tools/ui-save.ts");
+});
+
+test("an app's assets are its files by name, with their SHA-256s built into the bundle", () => {
+  const dir = mkdtempSync(join(tmpdir(), "build-app-assets-"));
+  try {
+    assert.deepEqual(assets(join(dir, "none")), [], "no folder, no assets");
+    writeFileSync(join(dir, "back.png"), "abc");
+    writeFileSync(join(dir, "AS.png"), "");
+    writeFileSync(join(dir, ".DS_Store"), "x");
+    const found = assets(dir);
+    assert.deepEqual(found.map((a) => a.name), ["AS.png", "back.png"], "in name order, hidden files left out");
+    assert.equal(found[1].hash, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha-256 of abc");
+    mkdirSync(join(dir, "nested"));
+    assert.throws(() => assets(dir), /files, not folders/);
+    rmSync(join(dir, "nested"), { recursive: true });
+    writeFileSync(join(dir, "with space.png"), "");
+    assert.throws(() => assets(dir), /asset names/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const args = esbuildArgs("/r/apps/x", "/r/sdk/src/index.ts", { "back.png": "ab" });
+  assert.ok(args.includes('--define:__IDEALOS_ASSETS__={"back.png":"ab"}'));
+  assert.ok(esbuildArgs("/r/apps/x", "/r/sdk/src/index.ts").includes("--define:__IDEALOS_ASSETS__={}"), "always defined");
 });

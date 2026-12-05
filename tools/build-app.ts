@@ -4,9 +4,15 @@
 // src/main.ts and @idealos/sdk into one ES module, dist/app.js; dist/manifest.json
 // is the `idealos` section of the app's package.json plus its version. That pair is
 // what `osctl app install` and `app-host --install` take.
+//
+// Files in the app's assets/ folder (the images it ships with) are copied to
+// dist/assets/, which installing stores as blobs, and each one's SHA-256 is built
+// into the bundle, so the SDK's `asset("back.png")` gives the hash an `image` node
+// shows.
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -51,8 +57,27 @@ export function manifest(packageJson: string): Manifest {
   return m;
 }
 
-/** esbuild's arguments for the app in `dir`. */
-export function esbuildArgs(dir: string, sdk: string): string[] {
+/** Names an asset may have, as app-host's installer takes them. */
+const ASSET_NAME = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/;
+
+/** The app's asset files in `dir` (its assets/ folder), by name in name order,
+ * with each one's SHA-256: none without the folder. Hidden files are left out;
+ * other odd names, and folders, are refused rather than silently left behind. */
+export function assets(dir: string): { name: string; path: string; hash: string }[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => !name.startsWith("."))
+    .sort()
+    .map((name) => {
+      const path = join(dir, name);
+      if (!ASSET_NAME.test(name)) throw new Error(`${path}: asset names are letters, digits, ".", "-" and "_"`);
+      if (!statSync(path).isFile()) throw new Error(`${path}: assets are files, not folders`);
+      return { name, path, hash: createHash("sha256").update(readFileSync(path)).digest("hex") };
+    });
+}
+
+/** esbuild's arguments for the app in `dir`, whose assets have these hashes. */
+export function esbuildArgs(dir: string, sdk: string, hashes: Record<string, string> = {}): string[] {
   return [
     join(dir, "src", "main.ts"),
     "--bundle",
@@ -62,6 +87,8 @@ export function esbuildArgs(dir: string, sdk: string): string[] {
     `--alias:@idealos/sdk=${sdk}`,
     // `import style from "./style.css"` gives the sheet's text, for openWindow.
     "--loader:.css=text",
+    // What `asset(name)` in the SDK looks up.
+    `--define:__IDEALOS_ASSETS__=${JSON.stringify(hashes)}`,
     `--outfile=${join(dir, "dist", "app.js")}`,
     // dist/app.js.map, for tools/ui-save.ts to find an inspector edit's source.
     // External, with no link from app.js and no copy of the sources: only what's
@@ -75,7 +102,13 @@ export function esbuildArgs(dir: string, sdk: string): string[] {
 export function build(dir: string): Manifest {
   const m = manifest(readFileSync(join(dir, "package.json"), "utf8"));
   mkdirSync(join(dir, "dist"), { recursive: true });
-  execFileSync("npx", ["--yes", ESBUILD, ...esbuildArgs(dir, join(REPO, "sdk", "src", "index.ts"))], {
+  const files = assets(join(dir, "assets"));
+  // Copied afresh, so a removed asset isn't installed from an old build.
+  rmSync(join(dir, "dist", "assets"), { recursive: true, force: true });
+  if (files.length > 0) mkdirSync(join(dir, "dist", "assets"));
+  for (const f of files) copyFileSync(f.path, join(dir, "dist", "assets", f.name));
+  const hashes = Object.fromEntries(files.map((f) => [f.name, f.hash]));
+  execFileSync("npx", ["--yes", ESBUILD, ...esbuildArgs(dir, join(REPO, "sdk", "src", "index.ts"), hashes)], {
     stdio: "inherit",
   });
   writeFileSync(join(dir, "dist", "manifest.json"), JSON.stringify(m, null, 2) + "\n");

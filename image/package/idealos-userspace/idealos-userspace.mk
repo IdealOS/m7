@@ -55,6 +55,10 @@ define IDEALOS_USERSPACE_INSTALL_TARGET_CMDS
 		name=$$(basename $$(dirname $$d)); \
 		$(INSTALL) -D -m 0644 $$d/app.js $(TARGET_DIR)/usr/share/idealos/apps/$$name/app.js; \
 		$(INSTALL) -D -m 0644 $$d/manifest.json $(TARGET_DIR)/usr/share/idealos/apps/$$name/manifest.json; \
+		for a in $$d/assets/*; do \
+			[ -f $$a ] || continue; \
+			$(INSTALL) -D -m 0644 $$a $(TARGET_DIR)/usr/share/idealos/apps/$$name/assets/$$(basename $$a); \
+		done; \
 	done
 endef
 

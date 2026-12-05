@@ -913,3 +913,17 @@ test("stack frames are read in QuickJS's form and in V8's", () => {
     { name: "run", file: "node:internal/test", line: 7, col: 9 },
   ]);
 });
+
+test("asset() gives the hash build-app built in for a file of assets/, and refuses others", async () => {
+  const { asset, assetNames } = await import("../src/assets.ts");
+  assert.throws(() => asset("back.png"), /no asset "back.png"/, "an app built without assets has none");
+  const g = globalThis as { __IDEALOS_ASSETS__?: Record<string, string> };
+  g.__IDEALOS_ASSETS__ = { "back.png": "ab12", "AS.png": "cd34" };
+  try {
+    assert.equal(asset("back.png"), "ab12");
+    assert.deepEqual(assetNames(), ["AS.png", "back.png"]);
+    assert.throws(() => asset("toString"), /no asset/, "not the object's own properties");
+  } finally {
+    delete g.__IDEALOS_ASSETS__;
+  }
+});
