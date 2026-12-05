@@ -2,12 +2,14 @@
 // the app's assets: its face, or the back, which every face-down card shares,
 // so the compositor decodes and uploads each picture once however many cards
 // show it. Click a card to pick it up (with the cards on it), then click where
-// it goes; click a picked-up card again to send it where it best goes.
+// it goes; click a picked-up card again to send it where it best goes. The game
+// in progress and each game's statistics are kept in the database (store.ts).
 
 import {
   asset,
   button,
   dialog,
+  each,
   effect,
   group,
   hstack,
@@ -25,22 +27,44 @@ import {
 import { BACK_FILE, faceFile } from "./cards.ts";
 import { GAMES, gameNamed } from "./games.ts";
 import { layout, type CardSpot } from "./layout.ts";
-import { type Action, reduce, type Session, start } from "./session.ts";
+import { type Stats, winRate } from "./stats.ts";
+import { newSeed, openStore } from "./store.ts";
 
 /** The toolbar's height, taken from the window to leave the table. */
 const BAR = 44;
 /** How long a card takes to slide to its new place, in milliseconds. */
 const SLIDE = 180;
 
-const newSeed = () => 1 + Math.floor(Math.random() * 999_999);
+const { session, dispatch, stats, problem } = await openStore();
+const [area, setArea] = signal({ width: 940, height: 620 - BAR });
+const [showStats, setShowStats] = signal(false);
 
-const [session, setSession] = signal<Session>(start(GAMES[0], newSeed()));
-const dispatch = (a: Action) => setSession((s) => reduce(s, a));
-const [area, setArea] = signal({ width: 860, height: 620 - BAR });
+/** How a game and variant are named in the statistics: "Klondike, Draw three". */
+function title(s: Stats): string {
+  const rules = GAMES.find((g) => g.id === s.game);
+  const variant = rules?.variants.find((v) => v.name === s.variant)?.label;
+  return [rules?.name ?? s.game, variant].filter(Boolean).join(", ");
+}
+
+/** The statistics in the menu's order of games, then variants. */
+function ordered(): Stats[] {
+  const rank = (s: Stats) => {
+    const g = GAMES.findIndex((r) => r.id === s.game);
+    const v = GAMES[g]?.variants.findIndex((x) => x.name === s.variant) ?? 0;
+    return (g < 0 ? GAMES.length : g) * 100 + Math.max(v, 0);
+  };
+  return [...stats()].sort((a, b) => rank(a) - rank(b));
+}
+
+/** This game and variant's statistics. */
+function current(): Stats | undefined {
+  const s = session();
+  return stats().find((x) => x.game === s.rules.id && x.variant === s.variant);
+}
 
 const back = asset(BACK_FILE);
 
-const win = await openWindow({ title: "Cards", width: 860, height: 620 }, () => {
+const win = await openWindow({ title: "Cards", width: 940, height: 620 }, () => {
   const table = () => {
     const s = session();
     return layout(s.state, s.rules.places(s.variant), s.rules.columns, area(), s.selected, s.moved, s.rules.rows);
@@ -71,7 +95,14 @@ const win = await openWindow({ title: "Cards", width: 860, height: 620 }, () => 
     button({ label: "Restart", onClick: () => dispatch({ type: "restart" }) }),
     button({ icon: "undo-2", label: "Undo", onClick: () => dispatch({ type: "undo" }) }),
     button({ icon: "redo-2", label: "Redo", onClick: () => dispatch({ type: "redo" }) }),
-    label({ grow: 1, align: "right", color: "$muted", text: () => `Game ${session().seed} · ${session().state.moves} moves` }),
+    button({ icon: "trophy", label: "Stats", onClick: () => setShowStats(true) }),
+    label({
+      grow: 1,
+      align: "right",
+      truncate: true,
+      color: () => (problem() ? "#c62828" : "$muted"),
+      text: () => (problem() ? `Not saved: ${problem()}` : `Game ${session().seed} · ${session().state.moves} moves`),
+    }),
   );
 
   // The empty places piles sit in; clicking one is putting the picked-up cards there.
@@ -132,6 +163,13 @@ const win = await openWindow({ title: "Cards", width: 860, height: 620 }, () => 
     { hidden: () => !won(), gap: 14, padding: 22, w: 320 },
     label({ text: "You won!", size: 22, weight: "bold" }),
     label({ text: () => `${session().rules.name} game ${session().seed}, in ${session().state.moves} moves.` }),
+    label({
+      color: "$muted",
+      text: () => {
+        const s = current();
+        return s ? `${s.won} of ${s.played} won · ${s.streak} in a row · best ${s.best} moves` : "";
+      },
+    }),
     hstack(
       { gap: 8, justify: "end" },
       button({ label: "Undo", onClick: () => dispatch({ type: "undo" }) }),
@@ -139,7 +177,37 @@ const win = await openWindow({ title: "Cards", width: 860, height: 620 }, () => 
     ),
   );
 
-  return vstack({ grow: 1 }, bar, group({ grow: 1, clip: true }, felt, slots, cards, highlight), done);
+  // A row of the statistics table: the game, then its numbers, right-aligned.
+  const COLUMNS = ["Played", "Won", "Win rate", "Best", "Streak", "Best streak"];
+  const row = (name: () => string, cells: () => string[], weight: "normal" | "bold" = "normal") =>
+    hstack(
+      { gap: 8 },
+      label({ text: name, w: 200, truncate: true, weight }),
+      ...COLUMNS.map((_, i) => label({ text: () => cells()[i] ?? "", w: 76, align: "right", weight })),
+    );
+
+  const statsDialog = dialog(
+    { hidden: () => !showStats(), gap: 10, padding: 22, w: 760, onCancel: () => setShowStats(false) },
+    label({ text: "Statistics", size: 20, weight: "bold" }),
+    label({ hidden: () => stats().length > 0, color: "$muted", text: "No games played yet." }),
+    vstack(
+      { hidden: () => stats().length === 0, gap: 6 },
+      row(() => "Game", () => COLUMNS, "bold"),
+      each(
+        ordered,
+        (s) => `${s.game}/${s.variant}`,
+        (s) =>
+          row(
+            () => title(s()),
+            () => [s().played, s().won, winRate(s()), s().best || "–", s().streak, s().bestStreak].map(String),
+          ),
+        { gap: 6 },
+      ),
+    ),
+    hstack({ justify: "end" }, button({ label: "Done", class: "primary", onClick: () => setShowStats(false) })),
+  );
+
+  return vstack({ grow: 1 }, bar, group({ grow: 1, clip: true }, felt, slots, cards, highlight), done, statsDialog);
 });
 
 // The table is the window less the toolbar, following resizes.
