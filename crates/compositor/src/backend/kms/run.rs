@@ -249,6 +249,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut seen_vblank = display.last_vblank();
     let mut drag: Option<DragStats> = None;
     let mut next_alias_report = Instant::now() + ALIAS_REPORT;
+    // Surfaces' dma-buf frames a newer one replaced, held until the flip that took
+    // them off screen has happened (one on the video plane is read until then), as
+    // (that flip's number, the frames).
+    let mut held: Vec<(u64, Vec<crate::desktop::ReplacedFrame>)> = Vec::new();
 
     loop {
         // Refresh the frame-time readout once a second; while nothing else changes
@@ -306,7 +310,16 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         let mut drew = false;
         if !dark && (desktop.scene.is_dirty() || opts.continuous) {
             let started = Instant::now();
-            let list = desktop.draw_list();
+            let mut list = desktop.draw_list();
+            // A video nothing covers goes on its own plane and out of what's drawn.
+            // Not while sharing, which sends what's drawn: the plane isn't in it.
+            let video = if opts.video_plane && share.is_none() {
+                crate::overlay::take(&mut list, 1.0, (w, h), |p| display.video_fits(p))
+            } else {
+                None
+            };
+            // A different frame on the plane, for the readout.
+            let new_video = video.is_some() && display.video_changes(video.as_ref());
             let screen = (w as f32, h as f32);
             let changed = damage.next_frame(&list, screen);
             // A change that draws nothing different (an app re-setting a value) costs
@@ -349,7 +362,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 let cost = started.elapsed();
                 timer.record(cost, stats.quads, stats.texts);
                 // This waits for the last frame's flip first, so that one was shown.
-                display.flip()?;
+                display.flip_with(video.as_ref())?;
+                if new_video {
+                    timer.record_video_frame();
+                }
                 front = Some(buffer);
                 if let Some(s) = &mut share {
                     s.drew();
@@ -359,6 +375,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     d.queued(cost, desktop.seat.cursor(), input_at);
                 }
                 drew = true;
+            } else if display.show_video(video.as_ref())? && new_video {
+                // Only the video changed: a new frame on its plane, nothing drawn.
+                timer.record_video_frame();
             }
             desktop.scene.clear_dirty();
             if first && drew {
@@ -396,7 +415,11 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
 
         // Drawing waits for the GPU, so it reads no dma-buf a surface has replaced:
         // those go back now, not after the next wake, so the service can draw on.
-        desktop.frames_done();
+        let (queued, done) = display.flips();
+        held.push((queued, desktop.take_replaced()));
+        let (free, kept): (Vec<_>, Vec<_>) = held.drain(..).partition(|(flip, _)| *flip <= done);
+        held = kept;
+        desktop.release_frames(free.into_iter().flat_map(|(_, frames)| frames).collect());
         if let Some(b) = &bridge {
             b.send(desktop.take_outs());
         }

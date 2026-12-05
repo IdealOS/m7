@@ -76,6 +76,8 @@ pub struct FrameTimer {
     worst: Duration,
     quads: usize,
     texts: usize,
+    /// New video frames put on the video plane, which the GPU doesn't draw.
+    video: u32,
     /// The desktop's CPU phases over the same window.
     phases: Phases,
 }
@@ -99,19 +101,26 @@ impl FrameTimer {
         self.texts = texts;
     }
 
+    /// A new video frame went on the video plane.
+    pub fn record_video_frame(&mut self) {
+        self.video += 1;
+    }
+
     pub fn reset_window(&mut self) {
         let (quads, texts) = (self.quads, self.texts);
         *self = FrameTimer { quads, texts, ..Default::default() };
     }
 
-    /// One line for the top bar, e.g. `60 fps · avg 1.8 ms · max 3.1 ms · 412 quads`.
+    /// One line for the top bar, e.g. `60 fps · avg 1.8 ms · max 3.1 ms · 412 quads`,
+    /// then `· 30 video` while video frames went to the video plane.
     pub fn summary(&self) -> String {
+        let video = if self.video > 0 { format!(" · {} video", self.video) } else { String::new() };
         if self.frames == 0 {
-            return format!("idle · {} quads · {} texts", self.quads, self.texts);
+            return format!("idle · {} quads · {} texts{video}", self.quads, self.texts);
         }
         let avg = self.total.as_secs_f64() * 1000.0 / self.frames as f64;
         format!(
-            "{} fps · avg {:.1} ms · max {:.1} ms · {} quads",
+            "{} fps · avg {:.1} ms · max {:.1} ms · {} quads{video}",
             self.frames,
             avg,
             self.worst.as_secs_f64() * 1000.0,
@@ -233,6 +242,18 @@ pub fn percentile(values: &[f64], p: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn video_on_its_plane_counts_beside_the_frames_drawn() {
+        let mut t = FrameTimer::default();
+        t.record_video_frame();
+        t.record_video_frame();
+        assert_eq!(t.summary(), "idle · 0 quads · 0 texts · 2 video");
+        t.record(Duration::from_millis(4), 10, 2);
+        assert_eq!(t.summary(), "1 fps · avg 4.0 ms · max 4.0 ms · 10 quads · 2 video");
+        t.reset_window();
+        assert_eq!(t.summary(), "idle · 10 quads · 2 texts", "counted afresh");
+    }
 
     #[test]
     fn work_adds_up_and_summarises() {

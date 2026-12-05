@@ -205,6 +205,15 @@ pub enum Out {
     Detach { node: NodeId },
 }
 
+/// A surface's dma-buf frame that a newer one replaced: buffer `buffer` of node
+/// `node`'s, as frame `seq`. See [`Desktop::take_replaced`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ReplacedFrame {
+    pub node: NodeId,
+    pub buffer: u32,
+    pub seq: u64,
+}
+
 /// Most bytes of decoded images kept that no image node shows. Shown ones are
 /// always kept (each is at most 4096 by 4096).
 pub const IMAGE_CACHE_BYTES: usize = 128 * 1024 * 1024;
@@ -748,7 +757,24 @@ impl Desktop {
     /// surface has since replaced: hand those back to their services, to draw into
     /// again. A backend calls this after each frame it waits for.
     pub fn frames_done(&mut self) {
-        for (node, buffer, seq) in std::mem::take(&mut self.replaced) {
+        let frames = self.take_replaced();
+        self.release_frames(frames);
+    }
+
+    /// The dma-buf frames replaced since the last call, for a backend that has to
+    /// hold them longer than [`Desktop::frames_done`] does: one showing on a display
+    /// plane is read until the display flips past it. Hand them back with
+    /// [`Desktop::release_frames`].
+    pub fn take_replaced(&mut self) -> Vec<ReplacedFrame> {
+        std::mem::take(&mut self.replaced)
+            .into_iter()
+            .map(|(node, buffer, seq)| ReplacedFrame { node, buffer, seq })
+            .collect()
+    }
+
+    /// Hand frames from [`Desktop::take_replaced`] back to their services.
+    pub fn release_frames(&mut self, frames: Vec<ReplacedFrame>) {
+        for ReplacedFrame { node, buffer, seq } in frames {
             let Some(view) = self.surfaces.get(&node) else { continue };
             let params = view.params(json!({"buffer": buffer, "seq": seq}));
             let service = view.service.clone();

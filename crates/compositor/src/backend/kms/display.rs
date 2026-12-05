@@ -9,17 +9,23 @@
 //!
 //! The buffers can be smaller than the display mode ([`Display::scale_from`]): the
 //! primary plane then scales them up to fill the screen, in the display hardware.
+//!
+//! After the first frame, frames flip with atomic commits where the driver has them
+//! ([`super::plane`]), which can put a video frame on an overlay plane in the same
+//! commit ([`Display::flip_with`]).
 
 use std::fs::{File, OpenOptions};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::time::{Duration, Instant};
 
+use super::plane::{self, Atomic};
 use crate::cursor::Bitmap;
+use crate::overlay::Placement;
 
 use drm::buffer::{Buffer as _, DrmFourcc};
 use drm::control::{
     Device as ControlDevice, Event, Mode, ModeFlags, ModeTypeFlags, PageFlipFlags, connector, crtc,
-    dumbbuffer::DumbBuffer, framebuffer, plane, property,
+    dumbbuffer::DumbBuffer, framebuffer, property,
 };
 use drm::{ClientCapability, Device as _};
 
@@ -150,7 +156,13 @@ pub struct Display {
     /// them smaller.
     render: (u32, u32),
     /// The primary plane, once [`Display::scale_from`] has made it scale.
-    scaled_plane: Option<plane::Handle>,
+    scaled_plane: Option<drm::control::plane::Handle>,
+    /// Atomic commits, once the first frame is up, where the driver has them.
+    atomic: Option<Atomic>,
+    /// Commits made that send a page-flip event, and events received: a buffer a
+    /// commit took off screen is free once its event has come.
+    flips_queued: u64,
+    flips_done: u64,
 }
 
 /// One KMS plane, from [`Display::planes`].
@@ -274,6 +286,9 @@ impl Display {
             cursor: None,
             render: (0, 0),
             scaled_plane: None,
+            atomic: None,
+            flips_queued: 0,
+            flips_done: 0,
         };
         display.render = display.mode_size();
         let (w, h) = display.render;
@@ -354,6 +369,8 @@ impl Display {
             let _ = self.card.destroy_framebuffer(b.fb);
             let _ = self.card.destroy_dumb_buffer(b.buffer);
         }
+        let showing = if result.is_ok() { self.buffers[0].fb } else { base };
+        self.start_atomic(showing);
         result?;
         self.render = size;
         self.scaled_plane = Some(plane);
@@ -543,6 +560,7 @@ impl Display {
         for event in self.card.receive_events().map_err(|e| format!("receive events: {e}"))? {
             if let Event::PageFlip(flip) = event {
                 self.pending = false;
+                self.flips_done += 1;
                 self.last_vblank = Some(monotonic_instant(flip.duration));
             }
         }
@@ -667,13 +685,51 @@ impl Display {
     /// Only one flip may be queued, so this first waits for the previous one.
     /// Returns how long it waited.
     pub fn flip(&mut self) -> Result<Duration, String> {
+        self.flip_with(None)
+    }
+
+    /// [`Display::flip`], showing `video` on the video plane (or nothing there) in the
+    /// same commit. Only a placement [`Display::video_fits`] said yes to; without
+    /// atomic commits there's no plane, and `video` must be `None`. Should the commit
+    /// fail with the video anyway, the frame goes without it, and that placement is
+    /// refused from then on (the caller draws it on the GPU).
+    pub fn flip_with(&mut self, video: Option<&Placement>) -> Result<Duration, String> {
         let waited = self.wait_for_flip()?;
         let fb = self.buffers[self.back].fb;
-        if self.shown {
+        let scale = self.video_scale();
+        if let Some(atomic) = &mut self.atomic {
+            let mut req = drm::control::atomic::AtomicModeReq::new();
+            atomic.primary(&mut req, fb);
+            let primary_only = req.clone();
+            let mut video = video;
+            if let Some(v) = &mut atomic.video {
+                v.add(&self.card, &mut req, video, scale)?;
+            }
+            let result = self.card.atomic_commit(plane::FLIP, req);
+            if let (Err(e), Some(p), Some(v)) = (&result, video, &mut atomic.video) {
+                log::warn!(
+                    "kms: a commit with video on its plane failed ({e}); drawing it on the GPU instead"
+                );
+                v.refuse(p, scale);
+                video = None;
+                let mut req = primary_only;
+                v.add(&self.card, &mut req, None, scale)?;
+                self.card.atomic_commit(plane::FLIP, req).map_err(|e| format!("atomic flip: {e}"))?;
+            } else {
+                result.map_err(|e| format!("atomic flip: {e}"))?;
+            }
+            if let Some(v) = &mut atomic.video {
+                v.committed(&self.card, video, scale);
+            }
+            self.pending = true;
+            self.flips_queued += 1;
+        } else if self.shown {
+            assert!(video.is_none(), "no video plane without atomic commits");
             self.card
                 .page_flip(self.output.crtc, fb, PageFlipFlags::EVENT, None)
                 .map_err(|e| format!("page flip: {e}"))?;
             self.pending = true;
+            self.flips_queued += 1;
         } else {
             self.card
                 .set_crtc(
@@ -685,9 +741,76 @@ impl Display {
                 )
                 .map_err(|e| format!("set CRTC (is another process DRM master?): {e}"))?;
             self.shown = true;
+            self.start_atomic(fb);
         }
         self.back = (self.back + 1) % self.buffers.len();
         Ok(waited)
+    }
+
+    /// Flip with atomic commits from now on, if the driver can: `showing` is on
+    /// screen. Otherwise frames page-flip the legacy way.
+    fn start_atomic(&mut self, showing: framebuffer::Handle) {
+        match Atomic::start(&self.card, self.output.crtc, showing) {
+            Ok(a) => {
+                log::info!("kms: frames flip with atomic commits");
+                self.atomic = Some(a);
+            }
+            Err(e) => log::info!("kms: page flips the legacy way ({e}); video is drawn on the GPU"),
+        }
+    }
+
+    /// How many times bigger the mode is than the frames, each way: placements are
+    /// in frame pixels, planes in the mode's.
+    fn video_scale(&self) -> (f64, f64) {
+        let (mode, frame) = (self.mode_size(), self.render);
+        (f64::from(mode.0) / f64::from(frame.0.max(1)), f64::from(mode.1) / f64::from(frame.1.max(1)))
+    }
+
+    /// Whether `video` can go on the video plane: there is one, and the driver takes
+    /// the frame placed so (its scaler has limits). Asked once for each placement.
+    pub fn video_fits(&mut self, video: &Placement) -> bool {
+        let scale = self.video_scale();
+        match self.atomic.as_mut().and_then(|a| a.video.as_mut()) {
+            Some(v) => v.fits(&self.card, video, scale),
+            None => false,
+        }
+    }
+
+    /// Put `video` on the video plane (or take what's there off) without a new
+    /// desktop frame, if that changes what it shows: a video frame came and nothing
+    /// else did. Waits for a pending flip first. Returns whether it committed.
+    pub fn show_video(&mut self, video: Option<&Placement>) -> Result<bool, String> {
+        let scale = self.video_scale();
+        if !self.video_changes(video) {
+            return Ok(false);
+        }
+        self.wait_for_flip()?;
+        let Some(v) = self.atomic.as_mut().and_then(|a| a.video.as_mut()) else { return Ok(false) };
+        let req = v.request(&self.card, video, scale)?;
+        if let Err(e) = self.card.atomic_commit(plane::FLIP, req) {
+            let Some(p) = video else { return Err(format!("take video off its plane: {e}")) };
+            // Drawn on the GPU from the next frame.
+            log::warn!("kms: putting video on its plane failed ({e}); drawing it on the GPU instead");
+            v.refuse(p, scale);
+            return Ok(false);
+        }
+        v.committed(&self.card, video, scale);
+        self.pending = true;
+        self.flips_queued += 1;
+        Ok(true)
+    }
+
+    /// Whether showing `video` (or nothing) on the video plane would change it.
+    pub fn video_changes(&self, video: Option<&Placement>) -> bool {
+        let scale = self.video_scale();
+        self.atomic.as_ref().and_then(|a| a.video.as_ref()).is_some_and(|v| v.changes(video, scale))
+    }
+
+    /// Commits queued so far that end in a page-flip event, and events received.
+    /// Whatever a commit replaced on screen is free once `flips_done` reaches the
+    /// `flips_queued` it was taken off in.
+    pub fn flips(&self) -> (u64, u64) {
+        (self.flips_queued, self.flips_done)
     }
 }
 
@@ -699,6 +822,9 @@ fn card_number(path: &str) -> u32 {
 impl Drop for Display {
     fn drop(&mut self) {
         let _ = self.wait_for_flip();
+        if let Some(v) = self.atomic.as_mut().and_then(|a| a.video.as_mut()) {
+            v.close(&self.card);
+        }
         if let Some(cursor) = self.cursor.take() {
             #[allow(deprecated)] // see show_cursor
             let _ = self.card.set_cursor2(self.output.crtc, None::<&DumbBuffer>, (0, 0));

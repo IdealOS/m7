@@ -38,6 +38,10 @@ pub struct Options {
     /// tiles (see [`crate::alias`]). On by default; `--damage-alias off` draws it
     /// with scissors on the whole buffer, to compare.
     pub damage_alias: bool,
+    /// The KMS backend shows a video nothing covers on an overlay plane rather than
+    /// drawing it (see [`crate::overlay`]). On by default; `--video-plane off` draws
+    /// every video on the GPU, to compare.
+    pub video_plane: bool,
     /// Start with windows drawn into buffers of their own (see [`crate::buffered`]).
     /// The `display.buffered_windows` setting, once read, decides.
     pub buffered: bool,
@@ -83,6 +87,7 @@ impl Default for Options {
             dark: false,
             cursor_sync: true,
             damage_alias: true,
+            video_plane: true,
             buffered: false,
             buffered_opaque: false,
             buffered_direct_resize: false,
