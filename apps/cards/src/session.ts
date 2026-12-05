@@ -46,6 +46,8 @@ export interface Session {
 export type Action =
   | { readonly type: "card"; readonly id: string }
   | { readonly type: "pile"; readonly pile: number }
+  /** Card `id` and the cards on it dragged to pile `to` (null: let go elsewhere). */
+  | { readonly type: "drag"; readonly id: string; readonly to: number | null }
   | { readonly type: "cursor"; readonly dir: Direction }
   /** Space or Enter: what clicking the cursor's card (or empty pile) does. */
   | { readonly type: "press" }
@@ -100,8 +102,8 @@ function replay(s: Session, step: Step): Session | null {
 
 export function reduce(s: Session, a: Action): Session {
   const next = act(s, a);
-  // A click hides the cursor; anything else keeps it on its pile.
-  if (a.type === "card" || a.type === "pile") return next.cursor ? { ...next, cursor: null } : next;
+  // A click or a drag hides the cursor; anything else keeps it on its pile.
+  if (a.type === "card" || a.type === "pile" || a.type === "drag") return next.cursor ? { ...next, cursor: null } : next;
   return next.cursor ? { ...next, cursor: clamp(next.state, next.cursor) } : next;
 }
 
@@ -129,6 +131,14 @@ function act(s: Session, a: Action): Session {
     }
     case "deselect":
       return { ...s, selected: null };
+    case "drag": {
+      // The move clicking the card, then the pile, makes; else nothing moves.
+      const at = find(s.state, a.id);
+      if (!at || a.to === null || !s.state.piles[a.to]) return { ...s, selected: null };
+      const move = moveTo(at, a.to);
+      const ok = at.pile !== a.to && s.rules.canPick(s.state, at.pile, at.index) && s.rules.canDrop(s.state, move);
+      return ok ? play(s, move) : { ...s, selected: null };
+    }
     case "restart":
       return change(s, s.rules.deal(s.seed, s.variant), "restart");
     case "undo": {

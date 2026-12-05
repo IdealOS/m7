@@ -36,6 +36,7 @@ pub mod input;
 pub mod inspect;
 pub mod layout;
 pub mod media;
+pub mod node_drag;
 pub mod occlusion;
 pub mod overlay;
 pub mod paragraphs;

@@ -29,6 +29,7 @@ use crate::draw::FIELD_PAD;
 use crate::input::{Effect, Input, Key, Mods, Seat, Shortcut};
 use crate::layout::{DIVIDER, Layout};
 use crate::media;
+use crate::node_drag::{self, Moving, NodeDrag};
 use crate::prompt;
 use crate::reorder::{self, Reorder};
 use crate::scene::{ROOT, Rect, Scene, num};
@@ -342,6 +343,9 @@ enum Drag {
     },
     /// A row of a reorderable virtual list held, then dragged (see `reorder`).
     Reorder(Reorder),
+    /// An app's node held, then dragged with the nodes that go with it (see
+    /// `node_drag`).
+    Nodes(NodeDrag),
     /// Dragging the divider at table `list`'s column `col`'s right edge, from
     /// `from` (the pointer's x then), with the columns as they were then.
     Column {
@@ -356,6 +360,19 @@ enum Drag {
         col: usize,
     },
 }
+
+/// Nodes a drag left where they were dropped, until their app answers the drop
+/// (its next commit to `window`) or `until`: then they go to the places it gives
+/// them, sliding there from where they were let go.
+struct Settling {
+    window: u64,
+    nodes: Vec<NodeId>,
+    until: Instant,
+}
+
+/// How long dropped nodes wait for their app's answer before sliding back: an
+/// app that refuses a drop changes nothing, so sends no answer.
+const SETTLE: Duration = Duration::from_millis(120);
 
 /// Which edges of a window a resize moves.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -487,6 +504,7 @@ pub struct Desktop {
     /// The caret and selection each text widget last told its app, as [anchor, caret].
     selects_told: HashMap<NodeId, (usize, usize)>,
     drag: Option<Drag>,
+    settling: Option<Settling>,
     /// The control the pointer is over, which shows its `:hover` style.
     hovered: Option<NodeId>,
     /// The app window whose title bar the pointer is over, and the one being
@@ -641,6 +659,7 @@ impl Desktop {
             histories: HashMap::new(),
             selects_told: HashMap::new(),
             drag: None,
+            settling: None,
             hovered: None,
             hovered_title: None,
             pressed_title: None,
@@ -1164,6 +1183,8 @@ impl Desktop {
 
     fn press(&mut self) -> Effect {
         let (x, y) = self.seat.cursor();
+        // Nodes still waiting where they were dropped go to their places first.
+        self.settle();
         // Picking for the inspector: a click on an app's node picks it, and the
         // app never hears it. Anywhere else (a title bar, the desktop) works as
         // usual, so windows can still be moved out of the way.
@@ -1255,10 +1276,14 @@ impl Desktop {
                 self.set_focus(Some(n));
             }
             // A button in a reorderable list's row clicks if let go where it is,
-            // and drags the row if moved first.
+            // and drags the row if moved first; so does a node that can be dragged.
             self.drag = self
                 .reorder_at(root, x, y)
-                .map(|(list, row, reorder)| Drag::Reorder(Reorder::new(list, row, (x, y), reorder)));
+                .map(|(list, row, reorder)| Drag::Reorder(Reorder::new(list, row, (x, y), reorder)))
+                .or_else(|| {
+                    let n = self.apps_pressed_node(window, x, y)?;
+                    node_drag::key(self.prop(n, "drag")).map(|_| Drag::Nodes(NodeDrag::new(n, (x, y))))
+                });
             return Effect::default();
         }
         let widget = self.widget_at(root, x, y);
@@ -1404,6 +1429,13 @@ impl Desktop {
         let (x, y) = self.seat.cursor();
         if let Some(win) = self.pressed_title.take() {
             self.set_title(win, "pressed", Value::Null);
+        }
+        if matches!(self.drag, Some(Drag::Nodes(_)))
+            && let Some(Drag::Nodes(d)) = self.drag.take()
+            && d.active()
+        {
+            self.drop_nodes(d, x, y);
+            return Effect::default();
         }
         if let Some(Drag::Reorder(r)) = self.drag {
             self.drag = None;
@@ -1582,6 +1614,7 @@ impl Desktop {
             Drag::Thumb { .. } | Drag::ThumbX { .. } => "scrollbar",
             Drag::Menu { .. } => "menu",
             Drag::Reorder(_) => "reorder",
+            Drag::Nodes(_) => "drag",
             Drag::Column { .. } => "column",
             Drag::Header { .. } => "header",
         })
@@ -1910,7 +1943,135 @@ impl Desktop {
                 }
                 if r.active { Drag::Reorder(self.track_reorder(r)) } else { Drag::Reorder(r) }
             }
+            Drag::Nodes(mut d) => {
+                if !d.active() && d.starts_at(x, y) {
+                    // A drag, not a click: the node lets go unclicked.
+                    self.apps.cancel_press(&mut self.scene);
+                    self.settle();
+                    d.moving = self.lift(d.node);
+                }
+                for m in &d.moving {
+                    let (nx, ny) = d.place(m, x, y);
+                    self.scene.override_props(m.node, props(json!({"x": nx, "y": ny})));
+                }
+                Drag::Nodes(d)
+            }
         });
+    }
+
+    /// Pick up node `node` and the nodes that go with it (see `node_drag`): raise
+    /// them above their siblings, and stop their transitions, so they follow the
+    /// pointer exactly. Their own places and stacking are kept for the drop.
+    fn lift(&mut self, node: NodeId) -> Vec<Moving> {
+        let Some((group, rank)) = node_drag::key(self.prop(node, "drag")) else { return Vec::new() };
+        let group = group.to_owned();
+        let Some(window) = self.top_window() else { return Vec::new() };
+        let order = self.scene.paint_order(window);
+        let nodes = order
+            .iter()
+            .filter(|(id, ..)| self.apps.owns(*id))
+            .map(|(id, ..)| (*id, self.scene.node(*id).and_then(|n| n.props.get("drag"))));
+        let ids = node_drag::group_of(nodes, &group, rank);
+        let mut moving = Vec::new();
+        for id in ids {
+            let Some(parent) = self.scene.parent(id) else { continue };
+            let Some(index) = self.scene.node(parent).and_then(|p| p.children.iter().position(|&c| c == id))
+            else {
+                continue;
+            };
+            let p = &self.scene.node(id).expect("has a parent").props;
+            moving.push(Moving { node: id, x: num(p, "x", 0.0), y: num(p, "y", 0.0), parent, index });
+        }
+        for m in &moving {
+            self.scene.override_props(m.node, props(json!({"transition": {}})));
+            self.scene.apply(SceneOp::Insert { parent: m.parent, child: m.node, index: usize::MAX });
+        }
+        moving
+    }
+
+    /// Put dragged nodes back among their siblings where they were.
+    fn restack_lifted(&mut self, moving: &[Moving]) {
+        let mut by_index: Vec<&Moving> = moving.iter().collect();
+        by_index.sort_by_key(|m| m.index);
+        for m in by_index {
+            if self.scene.node(m.node).is_some() && self.scene.parent(m.node) == Some(m.parent) {
+                self.scene.apply(SceneOp::Insert { parent: m.parent, child: m.node, index: m.index });
+            }
+        }
+    }
+
+    /// Let go of dragged nodes at (`x`, `y`): the pressed node's app hears where
+    /// they were dropped, and they wait there for its answer (see [`Settling`]).
+    fn drop_nodes(&mut self, d: NodeDrag, x: f32, y: f32) {
+        let dragged: HashSet<NodeId> = d.moving.iter().map(|m| m.node).collect();
+        let target = self.drop_target_under(x, y, &dragged);
+        self.restack_lifted(&d.moving);
+        let Some((window, _)) = self.apps.app_node(d.node) else {
+            return self.put_down(dragged.into_iter().collect());
+        };
+        let reply = self.apps.event(d.node, "drag_drop", Some(json!({"target": target})));
+        self.send(reply);
+        let nodes = d.moving.iter().map(|m| m.node).collect();
+        self.settling = Some(Settling { window, nodes, until: Instant::now() + SETTLE });
+        self.hover();
+    }
+
+    /// Escape, or a dragged node went away: the nodes slide back where they were.
+    fn cancel_node_drag(&mut self) {
+        if matches!(self.drag, Some(Drag::Nodes(_)))
+            && let Some(Drag::Nodes(d)) = self.drag.take()
+        {
+            self.restack_lifted(&d.moving);
+            self.put_down(d.moving.iter().map(|m| m.node).collect());
+        }
+    }
+
+    /// The `drop_target` named by the topmost of the top window's nodes under
+    /// (`x`, `y`) that has one (or is inside one), leaving out `dragged` nodes.
+    fn drop_target_under(&self, x: f32, y: f32, dragged: &HashSet<NodeId>) -> Option<String> {
+        let window = self.top_window()?;
+        let root = self.dialog_in(window).unwrap_or(window);
+        let within_dragged = |mut n: NodeId| loop {
+            if dragged.contains(&n) {
+                return true;
+            }
+            match self.scene.parent(n) {
+                Some(p) if n != root => n = p,
+                _ => return false,
+            }
+        };
+        self.scene.paint_order(root).into_iter().rev().find_map(|(id, rect, clip)| {
+            if !self.apps.owns(id) || !rect.intersect(&clip).contains(x, y) || within_dragged(id) {
+                return None;
+            }
+            let mut n = id;
+            loop {
+                if let Some(t) = self.prop(n, "drop_target").and_then(Value::as_str) {
+                    return Some(t.to_owned());
+                }
+                match self.scene.parent(n) {
+                    Some(p) if n != root => n = p,
+                    _ => return None,
+                }
+            }
+        })
+    }
+
+    /// Dropped nodes go to their own places again: the ones their app gave them
+    /// since, or the ones they had. Their transitions come back first, so they
+    /// slide there from where they are.
+    fn put_down(&mut self, nodes: Vec<NodeId>) {
+        for n in nodes {
+            self.scene.reset_overrides(n, &["transition".to_owned()]);
+            self.scene.reset_overrides(n, &["x".to_owned(), "y".to_owned()]);
+        }
+    }
+
+    /// Dropped nodes waiting for their app's answer stop waiting.
+    fn settle(&mut self) {
+        if let Some(s) = self.settling.take() {
+            self.put_down(s.nodes);
+        }
     }
 
     /// Scroll whatever scrolls under the pointer, in the topmost window there.
@@ -2952,6 +3113,11 @@ impl Desktop {
             self.cancel_reorder();
             return Effect::default();
         }
+        // So do dragged nodes: they slide back.
+        if key == Key::Escape && matches!(&self.drag, Some(Drag::Nodes(d)) if d.active()) {
+            self.cancel_node_drag();
+            return Effect::default();
+        }
         // Shortcuts the compositor keeps for itself.
         if key == Key::Tab && (mods.alt || mods.logo) {
             let effect =
@@ -3649,6 +3815,9 @@ impl Desktop {
             self.drag = Some(Drag::Reorder(r));
             reordering = r.speed != 0.0;
         }
+        if self.settling.as_ref().is_some_and(|s| now >= s.until) {
+            self.settle();
+        }
         if self.switcher_until.is_some_and(|t| now >= t) {
             self.switcher_until = None;
             self.scene.apply(SceneOp::Destroy { id: SWITCHER });
@@ -3762,6 +3931,7 @@ impl Desktop {
         let secs = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
         let minute = now + Duration::from_secs(60 - secs % 60);
         let wake = self.switcher_until.map_or(minute, |t| t.min(minute));
+        let wake = self.settling.as_ref().map_or(wake, |s| s.until.min(wake));
         let wake = self.revealing.values().fold(wake, |w, t| w.min(*t));
         let wake = match &self.drag {
             Some(Drag::Resize { last: Some(_), told: Some(t), .. }) => wake.min(*t + LIVE_RESIZE),
@@ -4055,6 +4225,15 @@ impl Desktop {
         {
             self.cancel_reorder();
         }
+        if let Some(Drag::Nodes(d)) = &self.drag
+            && self.scene.node(d.node).is_none()
+        {
+            self.cancel_node_drag();
+        }
+        let scene = &self.scene;
+        if let Some(s) = &mut self.settling {
+            s.nodes.retain(|n| scene.node(*n).is_some());
+        }
     }
 
     fn request_in(&mut self, id: u64, from: Option<Sender>, method: &str, params: Value, stream: bool) {
@@ -4130,6 +4309,10 @@ impl Desktop {
                 match result {
                     Ok(created) => {
                         self.keep_slider(held);
+                        // The app's answer to a drop: the nodes go where it put them.
+                        if window.is_some() && self.settling.as_ref().map(|s| s.window) == window {
+                            self.settle();
+                        }
                         self.forget_gone();
                         self.load_bound(&created);
                         for (node, asked) in self.apps.take_asked() {
@@ -7444,6 +7627,143 @@ mod tests {
         press_at(&mut d, (x, r.y + 50.0));
         move_to(&mut d, (x, r.y + 58.0));
         assert!(reorders(&d.input(Input::Button { pressed: false }).1).is_empty());
+    }
+
+    /// A table of draggable "cards": 5 and 6 in pile "a" (6 on 5, lower down),
+    /// 7 in pile "b", each a drop target for its pile, sliding when moved.
+    fn card_table(d: &mut Desktop) -> u64 {
+        let slide = json!({"x": [180, "ease-out"], "y": [180, "ease-out"]});
+        let card = |id: u64, pile: &str, rank: u32, x: u32, y: u32| {
+            json!({"op": "create", "id": id, "type": "rect", "props": {
+                "x": x, "y": y, "w": 50, "h": 70, "color": "#ffffff",
+                "drag": {"group": pile, "rank": rank}, "drop_target": pile, "transition": slide}})
+        };
+        open(
+            d,
+            7,
+            json!([
+                {"op": "create", "id": 2, "type": "group", "props": {"w": 300, "h": 250}},
+                card(5, "a", 0, 10, 10),
+                card(6, "a", 1, 10, 30),
+                card(7, "b", 0, 100, 10),
+                {"op": "create", "id": 8, "type": "rect", "props": {"x": 200, "y": 10, "w": 50, "h": 70, "drop_target": "c"}},
+                {"op": "insert", "parent": 1, "child": 2, "index": 0},
+                {"op": "insert", "parent": 2, "child": 8, "index": 0},
+                {"op": "insert", "parent": 2, "child": 5, "index": 1},
+                {"op": "insert", "parent": 2, "child": 6, "index": 2},
+                {"op": "insert", "parent": 2, "child": 7, "index": 3},
+                {"op": "listen", "id": 5, "events": ["click"]},
+                {"op": "listen", "id": 6, "events": ["click"]},
+                {"op": "listen", "id": 7, "events": ["click"]}
+            ]),
+        )
+    }
+
+    /// Where on screen the top 10 pixels of card `id` are (the part card 6 doesn't cover).
+    fn card_top(d: &mut Desktop, w: u64, id: NodeId) -> (f32, f32) {
+        let node = global(d, w, id);
+        d.relayout();
+        let (r, _) = d.scene.screen_rects()[&node];
+        (r.x + 25.0, r.y + 10.0)
+    }
+
+    fn xy(d: &Desktop, node: NodeId) -> (f64, f64) {
+        (prop(d, node, "x").as_f64().unwrap(), prop(d, node, "y").as_f64().unwrap())
+    }
+
+    #[test]
+    fn a_dragged_node_takes_the_ones_above_it_and_its_app_hears_where_it_was_dropped() {
+        let mut d = desk();
+        let w = card_table(&mut d);
+        let [c5, c6, c7] = [5, 6, 7].map(|id| global(&d, w, id));
+        let group = d.scene.parent(c5).unwrap();
+        let at = card_top(&mut d, w, 5);
+        press_at(&mut d, at);
+        assert_eq!(prop(&d, c5, "pressed"), true);
+        move_to(&mut d, (at.0 + 2.0, at.1 + 2.0));
+        assert_eq!(xy(&d, c5), (10.0, 10.0), "two pixels is still a click");
+        move_to(&mut d, (at.0 + 90.0, at.1 + 5.0));
+        assert_eq!(prop(&d, c5, "pressed"), false, "the drag took the press");
+        assert_eq!(xy(&d, c5), (100.0, 15.0), "it follows the pointer, not sliding");
+        assert_eq!(xy(&d, c6), (100.0, 35.0), "and takes the card on it");
+        assert_eq!(xy(&d, c7), (100.0, 10.0), "but not another pile's");
+        assert!(!d.scene.animating());
+        let children = &d.scene.node(group).unwrap().children;
+        assert_eq!(&children[2..], [c5, c6], "drawn over the rest");
+        // Let go over pile "b": its app hears that, once, and no click.
+        let out = d.input(Input::Button { pressed: false }).1;
+        assert_eq!(events(&out), [(5, "drag_drop".into(), json!({"target": "b"}))]);
+        let children = &d.scene.node(group).unwrap().children;
+        assert_eq!(&children[1..], [c5, c6, c7], "back in their places among the rest");
+        assert_eq!(xy(&d, c5), (100.0, 15.0), "waiting where it was let go for the app's answer");
+        // The app's answer: the cards go to pile "b", sliding from where they were let go.
+        commit(
+            &mut d,
+            50,
+            w,
+            json!([{"op": "set", "id": 5, "props": {"x": 100, "y": 30}}, {"op": "set", "id": 6, "props": {"x": 100, "y": 50}}]),
+        );
+        assert_eq!(xy(&d, c5), (100.0, 30.0));
+        assert_eq!(xy(&d, c6), (100.0, 50.0));
+        assert!(d.scene.animating(), "sliding there");
+        assert!(d.scene.overridden(c5).is_none(), "nothing of the drag is left on it");
+    }
+
+    #[test]
+    fn dropped_nodes_the_app_doesnt_move_slide_back_and_a_set_during_the_drag_waits() {
+        let mut d = desk();
+        let w = card_table(&mut d);
+        let c6 = global(&d, w, 6);
+        let at = card_top(&mut d, w, 6);
+        press_at(&mut d, at);
+        move_to(&mut d, (at.0 + 200.0, at.1));
+        assert_eq!(xy(&d, c6), (210.0, 30.0));
+        // The app moves it mid-drag: that waits until the drag is over.
+        commit(&mut d, 50, w, json!([{"op": "set", "id": 6, "props": {"y": 32}}]));
+        assert_eq!(xy(&d, c6), (210.0, 30.0));
+        let out = d.input(Input::Button { pressed: false }).1;
+        assert_eq!(
+            events(&out),
+            [(6, "drag_drop".into(), json!({"target": "c"}))],
+            "a target that isn't a card"
+        );
+        // No answer: after a while it slides back, to the place the app gave it.
+        d.tick(Instant::now() + SETTLE + Duration::from_millis(10));
+        assert_eq!(xy(&d, c6), (10.0, 32.0));
+        assert!(d.scene.animating());
+    }
+
+    #[test]
+    fn letting_go_over_nothing_names_no_target_and_escape_cancels_a_drag() {
+        let mut d = desk();
+        let w = card_table(&mut d);
+        let c7 = global(&d, w, 7);
+        let at = card_top(&mut d, w, 7);
+        press_at(&mut d, at);
+        move_to(&mut d, (at.0, at.1 + 150.0));
+        let out = d.input(Input::Button { pressed: false }).1;
+        assert_eq!(events(&out), [(7, "drag_drop".into(), json!({"target": null}))]);
+        assert_eq!(xy(&d, c7), (100.0, 160.0), "waiting for the app");
+        // No answer: it slides back.
+        let now = Instant::now();
+        d.tick(now + SETTLE + Duration::from_millis(10));
+        d.tick(now + Duration::from_secs(2));
+        assert_eq!(xy(&d, c7), (100.0, 10.0));
+        let at = card_top(&mut d, w, 7);
+        // Escape: it slides back, and letting go is neither a drop nor a click.
+        press_at(&mut d, at);
+        move_to(&mut d, (at.0 + 60.0, at.1 + 60.0));
+        assert_ne!(xy(&d, c7), (100.0, 10.0));
+        assert!(events(&key(&mut d, Key::Escape)).is_empty());
+        assert_eq!(xy(&d, c7), (100.0, 10.0));
+        assert!(d.scene.animating(), "sliding back");
+        let out = d.input(Input::Button { pressed: false }).1;
+        assert!(events(&out).is_empty(), "{out:?}");
+        // A press that doesn't move is a click, as before.
+        d.tick(Instant::now() + Duration::from_secs(2));
+        let at = card_top(&mut d, w, 7);
+        let out = click(&mut d, at);
+        assert_eq!(events(&out), [(7, "click".into(), Value::Null)]);
     }
 
     #[test]

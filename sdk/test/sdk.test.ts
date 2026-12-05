@@ -31,6 +31,7 @@ import {
   video,
   permissions,
   pty,
+  rect,
   root,
   surface,
   web,
@@ -402,6 +403,24 @@ test("a node with onKey asks for key events, hears them, and may be a Tab stop",
   const value = { key: "ArrowLeft", mods: { shift: false, ctrl: false, alt: false, logo: false } };
   host.streams[0].part({ kind: "event", node: target.id, event: "key", value });
   assert.deepEqual(seen, [value]);
+});
+
+test("a draggable node sends its drag key and drop target, and hears where it was dropped", async () => {
+  const host = fresh();
+  const seen: (string | null)[] = [];
+  const opened = openWindow({ title: "Drag" }, () =>
+    rect({ drag: { group: "3", rank: 1 }, dropTarget: "3", onClick: () => {}, onDragDrop: (t) => seen.push(t) }),
+  );
+  host.streams[0].part({ kind: "opened", window: 3, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const target = host.commits()[0].find((op) => op.op === "create") as { id: number; props: Record<string, unknown> };
+  assert.deepEqual(target.props.drag, { group: "3", rank: 1 });
+  assert.equal(target.props.drop_target, "3");
+  for (const value of [{ target: "5" }, { target: null }, { target: 5 }, null]) {
+    host.streams[0].part({ kind: "event", node: target.id, event: "drag_drop", value });
+  }
+  assert.deepEqual(seen, ["5", null], "a malformed drop is left out");
 });
 
 test("a virtual list makes rows as they come into view and drops them as they leave", async () => {

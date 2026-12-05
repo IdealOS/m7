@@ -40,6 +40,12 @@ export interface KeyEvent {
   readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean; readonly logo: boolean };
 }
 
+/** A node's place among the nodes that can be dragged (see `Common.drag`). */
+export interface DragKey {
+  readonly group: string;
+  readonly rank: number;
+}
+
 /** A size: pixels, a percentage of the parent (`"50%"`), or `"fill"` for the free space. */
 export type Size = number | `${number}%` | "fill";
 
@@ -64,10 +70,16 @@ const HANDLERS: Record<string, string> = {
   onContextMenu: "context",
   onDrop: "drop",
   onKey: "key",
+  onDragDrop: "drag_drop",
 };
 
 /** SDK prop names the compositor spells differently. */
-const RENAMED: Record<string, string> = { contextMenu: "context_menu", dragOut: "drag_out", scrollKeys: "scroll_keys" };
+const RENAMED: Record<string, string> = {
+  contextMenu: "context_menu",
+  dragOut: "drag_out",
+  scrollKeys: "scroll_keys",
+  dropTarget: "drop_target",
+};
 
 /** Events the compositor sends only to apps that ask (`listen`). */
 const LISTENED = new Set(["click", "select", "key"]);
@@ -136,7 +148,10 @@ export function node(kind: NodeKind, props: Record<string, unknown> = {}, childr
   for (const [k, v] of Object.entries(props)) {
     if (v === undefined || k === "debug") continue;
     if (k in HANDLERS) {
-      if (typeof v === "function") handlers.push([HANDLERS[k], v as Handler]);
+      if (typeof v === "function") {
+        const h = v as Handler;
+        handlers.push([HANDLERS[k], k === "onDragDrop" ? (value) => droppedOn(value, h) : h]);
+      }
       continue;
     }
     const name = RENAMED[k] ?? k;
@@ -205,6 +220,20 @@ export interface Common {
   onKey?: (e: KeyEvent) => void;
   /** With `onKey`: whether Tab stops at the node, so the keyboard can get back to it. */
   focusable?: Prop<boolean>;
+  /**
+   * Lets a node that hears clicks (`onClick`) be dragged: pressed and moved, it
+   * takes the nodes of its `group` of the same `rank` or higher with it (a card
+   * and the cards on it). The compositor moves them under the pointer; Escape
+   * puts them back. Null, or left out, for a node that can't be dragged now.
+   */
+  drag?: Prop<DragKey | null>;
+  /** What dropping dragged nodes on this node (or inside it) drops them on. */
+  dropTarget?: Prop<string>;
+  /**
+   * The dragged nodes were let go: on the `dropTarget` named, or null if none.
+   * Set their new `x` and `y` to move them; nodes left as they were slide back.
+   */
+  onDragDrop?: (target: string | null) => void;
   /**
    * The name the layout inspector shows for the node. Left out, it's the app's
    * function that made the node, the nearest named one (`const threadRow = (i) =>
@@ -715,6 +744,16 @@ function expanded(value: unknown, onExpand: (row: number, open: boolean) => void
     return;
   }
   onExpand(value[0] as number, value[1]);
+}
+
+/** A `drag_drop` event's `{target}`, passed on if it's a name or null. */
+function droppedOn(value: unknown, onDragDrop: (target: string | null) => void) {
+  const target = typeof value === "object" && value !== null && "target" in value ? value.target : undefined;
+  if (target !== null && typeof target !== "string") {
+    logError("a drag_drop event without {target}:", value);
+    return;
+  }
+  onDragDrop(target);
 }
 
 /** A `drop` event's `{row, source}`, passed on if it's that. */

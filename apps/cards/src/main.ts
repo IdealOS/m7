@@ -2,7 +2,8 @@
 // the app's assets: its face, or the back, which every face-down card shares,
 // so the compositor decodes and uploads each picture once however many cards
 // show it. Click a card to pick it up (with the cards on it), then click where
-// it goes; click a picked-up card again to send it where it best goes. The keys
+// it goes, or drag it there; click a picked-up card again to send it where it
+// best goes. The keys
 // do the same: the arrows move a cursor, Space or Enter is a click where it is,
 // D deals, Escape puts cards back, Command-Z undoes (cursor.ts). The game
 // in progress and each game's statistics are kept in the database (store.ts).
@@ -129,6 +130,7 @@ const win = await openWindow({ title: "Cards", width: 940, height: 620 }, () => 
         color: "#ffffff14",
         border_color: () => (p().kind === "foundation" ? "#ffffff66" : "#ffffff33"),
         border_width: 2,
+        dropTarget: () => String(p().pile),
         onClick: () => dispatch({ type: "pile", pile: p().pile }),
       }),
   );
@@ -142,7 +144,16 @@ const win = await openWindow({ title: "Cards", width: 940, height: 620 }, () => 
       h: () => spot().h,
       radius: () => Math.round(spot().w * 0.06),
       transition: { x: [SLIDE, "ease-out"], y: [SLIDE, "ease-out"] },
+      // A card that can be picked up can be dragged, with the cards on it: those
+      // of its pile drawn after it.
+      drag: () => {
+        const { pile, index } = spot();
+        const s = session();
+        return s.rules.canPick(s.state, pile, index) ? { group: String(pile), rank: index } : null;
+      },
+      dropTarget: () => String(spot().pile),
       onClick: () => dispatch({ type: "card", id: spot().card.id }),
+      onDragDrop: (to) => dispatch({ type: "drag", id: spot().card.id, to: to === null ? null : Number(to) }),
     });
 
   const cards = layers(

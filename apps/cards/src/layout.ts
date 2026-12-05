@@ -16,6 +16,9 @@ const MOST = 110;
 
 export interface CardSpot {
   readonly card: Card;
+  /** Its pile, and its place in it from the bottom. */
+  readonly pile: number;
+  readonly index: number;
   readonly x: number;
   readonly y: number;
   readonly up: boolean;
@@ -111,7 +114,7 @@ export function layout(
         const k = j - Math.max(0, n - spread);
         if (k > 0) cx = x + Math.round(k * w * 0.24);
       }
-      const spot = { card: c.card, x: cx, y: Math.round(y + dy), up: c.up };
+      const spot = { card: c.card, pile: i, index: j, x: cx, y: Math.round(y + dy), up: c.up };
       spots.push(spot);
       if (place.fan === "down") dy += c.up ? upStep : downStep;
     });
