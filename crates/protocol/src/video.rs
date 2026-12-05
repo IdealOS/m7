@@ -21,7 +21,12 @@
 //! compositor does) may steer it or attach to it.
 //!
 //! A `Video`'s `video` blob is H.264, raw (Annex B) or in an MP4 or Matroska file,
-//! taken to be at a constant frame rate. Sound comes later.
+//! taken to be at a constant frame rate. A file's sound is played by audiod,
+//! which videod's frames follow ([`crate::audio`]).
+//!
+//! importd asks videod what a video file is before making it a `Video`
+//! ([`method::PROBE`]): videod reads containers anyway, and has the decoder for
+//! a poster frame. Apps may not ask.
 
 use serde::{Deserialize, Serialize};
 
@@ -43,11 +48,13 @@ pub const DEFAULT_FRAME_RATE: f64 = 30.0;
 /// | `play`  | [`SessionParams`]   | null |
 /// | `pause` | [`SessionParams`]   | null |
 /// | `seek`  | [`SeekParams`]      | null |
+/// | `probe` | none, with the file as a descriptor | [`ProbeResult`], with the poster (a JPEG) as a descriptor when `poster` |
 pub mod method {
     pub const OPEN: &str = "open";
     pub const PLAY: &str = "play";
     pub const PAUSE: &str = "pause";
     pub const SEEK: &str = "seek";
+    pub const PROBE: &str = "probe";
 }
 
 /// Error codes of `open`, beside the bus's own.
@@ -80,6 +87,31 @@ pub struct SeekParams {
     pub id: String,
     pub frame: u32,
 }
+
+/// What `probe` found in a video file (MP4 or Matroska with H.264).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ProbeResult {
+    /// The picture's size, as the container says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<u32>,
+    pub frame_rate: f64,
+    pub frames: u32,
+    /// Seconds, if the container says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<f64>,
+    /// It has a sound track.
+    pub sound: bool,
+    /// A poster frame comes with it, a JPEG at most [`POSTER_SIZE`] pixels on
+    /// its long side. None when there's no decoder, or it's busy playing.
+    pub poster: bool,
+}
+
+/// The longest side of a poster frame, in pixels.
+pub const POSTER_SIZE: u32 = 640;
 
 /// A part of `open`'s streamed answer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

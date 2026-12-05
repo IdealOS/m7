@@ -5,7 +5,7 @@
 
 use std::fs::File;
 use std::os::fd::OwnedFd;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,7 +13,7 @@ use bus_client::{CallError, Client, Incoming, Stream};
 use busd::testing::TestBus;
 use protocol::bus::code::{BAD_REQUEST, LIMIT_EXCEEDED, PERMISSION_DENIED};
 use protocol::surface::{DRM_FORMAT_NV12, SurfacePart};
-use protocol::video::{SERVICE, VideoEvent, code};
+use protocol::video::{ProbeResult, SERVICE, VideoEvent, code};
 use serde_json::{Value, json};
 use videod::source::fake;
 
@@ -263,4 +263,39 @@ async fn without_a_decoder_open_says_so() {
         let e = refused(tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap()).await;
         assert_eq!(e.code(), code::NO_DECODER);
     }
+}
+
+#[tokio::test]
+async fn importd_probes_a_file_for_its_facts_and_a_poster_and_apps_may_not() {
+    let s = Setup::start("probe", faked()).await;
+    let clip = || {
+        OwnedFd::from(File::open(Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip.mkv")).unwrap())
+    };
+    let importd = s.bus.system().await;
+    let reply =
+        wait("probe", importd.request_with(SERVICE, "probe", Value::Null, vec![clip()], None)).await.unwrap();
+    let found: ProbeResult = serde_json::from_value(reply.result).unwrap();
+    assert_eq!((found.width, found.height, found.frame_rate), (Some(64), Some(32), 30.0));
+    assert!(found.sound && found.poster, "{found:?}");
+    assert!(found.duration.is_some_and(|d| (1.0..1.1).contains(&d)), "{found:?}");
+    let mut jpeg = Vec::new();
+    std::io::Read::read_to_end(&mut File::from(reply.fds.into_iter().next().unwrap()), &mut jpeg).unwrap();
+    assert!(jpeg.starts_with(&[0xff, 0xd8]), "a JPEG poster");
+
+    let no_file = importd.request(SERVICE, "probe", Value::Null).await.unwrap_err();
+    assert!(matches!(no_file, CallError::Bus(e) if e.code == BAD_REQUEST));
+    let junk = OwnedFd::from(File::open("/dev/null").unwrap());
+    let junk = importd.request_with(SERVICE, "probe", Value::Null, vec![junk], None).await.unwrap_err();
+    assert!(matches!(junk, CallError::Bus(e) if e.code == code::UNREADABLE));
+    let app = s.bus.app("org.example.videos").await;
+    let refused = app.request_with(SERVICE, "probe", Value::Null, vec![clip()], None).await.unwrap_err();
+    assert!(matches!(refused, CallError::Bus(e) if e.code == PERMISSION_DENIED));
+
+    // Without a decoder: the facts, no poster.
+    let s =
+        Setup::start("probe-none", videod::Config { make_source: Arc::new(|_| Err("none".into())) }).await;
+    let reply =
+        s.bus.system().await.request_with(SERVICE, "probe", Value::Null, vec![clip()], None).await.unwrap();
+    let found: ProbeResult = serde_json::from_value(reply.result).unwrap();
+    assert!(!found.poster && reply.fds.is_empty() && found.frames >= 30, "{found:?}");
 }

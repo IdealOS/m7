@@ -12,7 +12,8 @@
     "frameRate": { "type": "number", "minimum": 1, "maximum": 120, "description": "Frames a second, for a raw stream (a file says its own); 30 when missing." },
     "width": { "type": "integer", "minimum": 1 },
     "height": { "type": "integer", "minimum": 1 },
-    "duration": { "type": "number", "minimum": 0, "description": "Seconds." }
+    "duration": { "type": "number", "minimum": 0, "description": "Seconds." },
+    "poster": { "x-kind": "blob", "description": "A frame a little way in, as a JPEG at most 640 pixels on its long side." }
   },
   "x-indexes": ["title"]
 }

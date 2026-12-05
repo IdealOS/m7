@@ -14,6 +14,9 @@
 //! Ogg, Opus, WAV, AIFF) a `Track` with what its tags say and its cover art, and
 //! a PDF a `Document` with what it says about itself, its outline and a thumbnail,
 //! plus a `DocumentText` for each page that has text, so search finds the page.
+//! A video (MP4, M4V, MOV, MKV with H.264) becomes a `Video` with its size,
+//! length and frame rate and a `poster` frame, which videod reads and decodes
+//! (see [`crate::video`]); one videod can't play fails.
 //! Other files are listed but not imported. Every document records where it came from in
 //! `source` ([`SOURCE_FIELD`]), with the file's SHA-256, so importing the same
 //! file again finds it and skips it: a large import that was interrupted resumes
@@ -268,6 +271,8 @@ pub enum Kind {
     Audio,
     /// `.pdf`: a `Document`, and a `DocumentText` per page with text.
     Pdf,
+    /// `.mp4`, `.m4v`, `.mov` and `.mkv`: a `Video`.
+    Video,
     /// Anything else, not imported.
     Other,
 }

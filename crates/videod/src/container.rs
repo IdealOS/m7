@@ -54,6 +54,11 @@ pub struct Container {
     parameter_sets: Vec<u8>,
     frames: u32,
     frame_rate: f64,
+    /// The picture's size and the length in seconds, if the container says;
+    /// whether it has a sound track.
+    size: Option<(u32, u32)>,
+    duration: Option<f64>,
+    sound: bool,
     /// The next unit goes after the parameter sets.
     params_first: bool,
     /// Video packets read already: at the start, to tell the rate; by a seek,
@@ -78,6 +83,8 @@ impl Container {
             .find(|e| e.id == VIDEO_EXTRA_DATA_ID_AVC_DECODER_CONFIG)
             .ok_or("its H.264 has no decoder configuration (avcC)")?;
         let (length_size, parameter_sets) = avc_config(&avcc.data)?;
+        let size = params.width.zip(params.height).map(|(w, h)| (u32::from(w), u32::from(h)));
+        let sound = reader.default_track(TrackType::Audio).is_some();
         let time_base = track.time_base.ok_or("its video has no time base")?;
         let duration = match track.duration {
             Some(d) => time_base.calc_time(Timestamp::from(d.get() as i64)).map(|t| t.as_secs_f64()),
@@ -99,6 +106,9 @@ impl Container {
             parameter_sets,
             frames: 0,
             frame_rate: 0.0,
+            size: size.filter(|&(w, h)| w > 0 && h > 0),
+            duration: duration.filter(|d| d.is_finite() && *d >= 0.0),
+            sound,
             params_first: true,
             ahead: VecDeque::new(),
         };
@@ -123,6 +133,21 @@ impl Container {
         let seconds = duration.unwrap_or(0.0);
         c.frames = ((seconds * c.frame_rate).round() as u32).max(c.ahead.len() as u32);
         Ok(c)
+    }
+
+    /// The picture's width and height, if the container says.
+    pub fn size(&self) -> Option<(u32, u32)> {
+        self.size
+    }
+
+    /// Its length in seconds, if the container says.
+    pub fn duration(&self) -> Option<f64> {
+        self.duration
+    }
+
+    /// Whether it has a sound track.
+    pub fn has_sound(&self) -> bool {
+        self.sound
     }
 
     /// The next of the track's packets, or `None` at the end.
@@ -380,6 +405,9 @@ mod tests {
             // the sound runs a little past.
             assert_eq!(c.frame_rate(), 30.0, "{name}");
             assert!((30..=31).contains(&c.frames()), "{name}: {}", c.frames());
+            assert_eq!(c.size(), Some((64, 32)), "{name}");
+            assert!(c.duration().is_some_and(|d| (1.0..1.1).contains(&d)), "{name}: {:?}", c.duration());
+            assert!(c.has_sound(), "{name}");
             let units = all(&mut c);
             assert_eq!(units.len(), 30, "{name}: every picture, no audio");
             let first = &units[0];

@@ -2736,6 +2736,11 @@
           "type": "string"
         },
         {
+          "const": "video",
+          "description": "`.mp4`, `.m4v`, `.mov` and `.mkv`: a `Video`.",
+          "type": "string"
+        },
+        {
           "const": "other",
           "description": "Anything else, not imported.",
           "type": "string"

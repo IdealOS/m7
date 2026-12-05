@@ -40,6 +40,44 @@ impl Blob {
     }
 }
 
+/// A frame buffer's first `len` bytes, mapped shared and read-only (a dma-buf
+/// can't be mapped private), for as long as it's looked at.
+pub struct Mapped {
+    ptr: *const u8,
+    len: usize,
+}
+
+impl Mapped {
+    pub fn map(fd: &OwnedFd, len: usize) -> Result<Mapped, String> {
+        if len == 0 {
+            return Err("nothing to map".into());
+        }
+        // SAFETY: a read-only shared mapping of a valid descriptor, `len` bytes.
+        let ptr = unsafe {
+            libc::mmap(std::ptr::null_mut(), len, libc::PROT_READ, libc::MAP_SHARED, fd.as_raw_fd(), 0)
+        };
+        if ptr == libc::MAP_FAILED {
+            return Err(format!("mapping it: {}", std::io::Error::last_os_error()));
+        }
+        Ok(Mapped { ptr: ptr.cast(), len })
+    }
+}
+
+impl Deref for Mapped {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        // SAFETY: `len` mapped bytes from `ptr`, alive until drop.
+        unsafe { std::slice::from_raw_parts(self.ptr, self.len) }
+    }
+}
+
+impl Drop for Mapped {
+    fn drop(&mut self) {
+        // SAFETY: the mapping made in `map`.
+        unsafe { libc::munmap(self.ptr as *mut libc::c_void, self.len) };
+    }
+}
+
 impl Deref for Blob {
     type Target = [u8];
     fn deref(&self) -> &[u8] {
