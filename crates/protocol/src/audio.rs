@@ -29,6 +29,11 @@ pub const MAX_QUEUE: usize = 10_000;
 pub const OUTPUT_KEY: &str = "audio.output";
 /// The `Setting` whose value is a [`Leveling`]: `"off"`, `"track"` or `"album"`.
 pub const LEVELING_KEY: &str = "audio.leveling";
+/// The `Setting` whose value says whether audiod plays to a Bluetooth headset
+/// as it connects (and goes back to [`OUTPUT_KEY`]'s output, paused, as it
+/// leaves): `true`, as when there's no setting, or `false`. The switch
+/// doesn't change [`OUTPUT_KEY`].
+pub const AUTO_SWITCH_KEY: &str = "audio.auto_switch";
 
 /// audiod's methods.
 ///
@@ -192,6 +197,9 @@ pub struct AudioStatus {
     /// The sound output in use, or none when there's nowhere to play.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<String>,
+    /// Whether that output is a Bluetooth headset.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub headset: bool,
     /// The last thing that went wrong, such as a track that couldn't be played
     /// (and was skipped). Cleared by the next `play`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

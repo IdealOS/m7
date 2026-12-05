@@ -30,7 +30,7 @@ fn main() {
         }
         .map_err(|e| format!("cannot reach the bus: {e}"))?;
         bus.claim(protocol::audio::SERVICE).await.map_err(|e| format!("cannot claim audio: {e}"))?;
-        audiod::bluetooth::refresh().await;
+        audiod::bluetooth::refresh(&mut audiod::bluetooth::Bus::default()).await;
         let engine = audiod::Engine::start(&config);
         log::info!("audiod: serving audio");
         audiod::serve(bus, engine).await?;

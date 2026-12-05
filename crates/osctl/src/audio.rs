@@ -334,6 +334,7 @@ mod tests {
             shuffle: true,
             repeat: Repeat::All,
             output: None,
+            headset: false,
             error: None,
         };
         assert_eq!(
