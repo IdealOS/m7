@@ -1,0 +1,399 @@
+//! Atomic commits, and the overlay plane video goes on (#229).
+//!
+//! The first frame sets the mode the legacy way ([`super::display::Display::flip`]);
+//! after that every frame is one atomic commit, non-blocking, with a page-flip
+//! event: the primary plane's new buffer, plus the video plane's state whenever it
+//! changes. So a video frame and the desktop frame drawn with it reach the screen
+//! at the same vblank, and a video covered this frame leaves the plane in the same
+//! commit that draws it on the GPU. Spike L found legacy SETPLANE blocking for up to
+//! 10.5 ms, which would make 60 fps video late.
+//!
+//! A video frame on the plane is the decoder's own buffer, imported into DRM once
+//! per buffer ([`VideoPlane::import`]) and kept while the surface keeps it.
+
+use std::collections::HashMap;
+use std::os::fd::AsFd;
+use std::sync::{Arc, Weak};
+
+use drm::Device as _;
+use drm::buffer::{DrmFourcc, DrmModifier, Handle as GemHandle, PlanarBuffer};
+use drm::control::atomic::AtomicModeReq;
+use drm::control::{
+    AtomicCommitFlags, Device as ControlDevice, FbCmd2Flags, crtc, framebuffer, plane, property,
+};
+use protocol::surface::Matrix;
+
+use super::display::Card;
+use crate::overlay::Placement;
+use crate::surface::{SharedBuffer, SharedFormat};
+
+/// A DRM object's properties by name, with their values now.
+struct Props(HashMap<String, (property::Info, u64)>);
+
+impl Props {
+    fn of<H: drm::control::ResourceHandle>(card: &Card, handle: H) -> Result<Props, String> {
+        let values = card.get_properties(handle).map_err(|e| format!("properties: {e}"))?;
+        let mut props = HashMap::new();
+        for (&p, &raw) in &values {
+            if let Ok(info) = card.get_property(p) {
+                props.insert(info.name().to_string_lossy().into_owned(), (info, raw));
+            }
+        }
+        Ok(Props(props))
+    }
+
+    fn handle(&self, name: &str) -> Result<property::Handle, String> {
+        self.0.get(name).map(|(info, _)| info.handle()).ok_or_else(|| format!("no {name} property"))
+    }
+
+    /// An enum property's handle and the value of its choice `choice`, if it has both.
+    /// Whether enum property `name` is set to its choice `choice` now.
+    fn is(&self, name: &str, choice: &str) -> bool {
+        self.choice(name, choice)
+            .is_some_and(|(_, value)| self.0.get(name).is_some_and(|(_, now)| *now == value))
+    }
+
+    fn choice(&self, name: &str, choice: &str) -> Option<(property::Handle, u64)> {
+        let (info, _) = self.0.get(name)?;
+        let property::ValueType::Enum(values) = info.value_type() else { return None };
+        let (_, choices) = values.values();
+        let c = choices.iter().find(|c| c.name().to_bytes() == choice.as_bytes())?;
+        Some((info.handle(), c.value()))
+    }
+}
+
+/// The card in atomic mode: the CRTC's primary plane, and the plane video goes on.
+pub struct Atomic {
+    primary: plane::Handle,
+    primary_fb: property::Handle,
+    /// `None` where no overlay plane on this display reads NV12.
+    pub video: Option<VideoPlane>,
+}
+
+impl Atomic {
+    /// Switch `card` to atomic commits, once `crtc` shows `showing` on its primary
+    /// plane. An error means the driver can't (QEMU's virtio-gpu, with atomic off):
+    /// frames then page-flip the legacy way, and video is drawn on the GPU.
+    pub fn start(card: &Card, crtc: crtc::Handle, showing: framebuffer::Handle) -> Result<Atomic, String> {
+        card.set_client_capability(drm::ClientCapability::UniversalPlanes, true)
+            .map_err(|e| format!("universal planes: {e}"))?;
+        card.set_client_capability(drm::ClientCapability::Atomic, true)
+            .map_err(|e| format!("atomic: {e}"))?;
+        let planes = card.plane_handles().map_err(|e| format!("list planes: {e}"))?;
+        let primary = planes
+            .iter()
+            .copied()
+            .find(|&p| card.get_plane(p).is_ok_and(|info| info.framebuffer() == Some(showing)))
+            .ok_or("no plane is showing the display's buffer")?;
+        let primary_fb = Props::of(card, primary)?.handle("FB_ID")?;
+        let video = match VideoPlane::find(card, crtc, &planes) {
+            Ok(v) => v,
+            Err(e) => {
+                log::warn!("kms: no video plane ({e}); video is drawn on the GPU");
+                None
+            }
+        };
+        Ok(Atomic { primary, primary_fb, video })
+    }
+
+    /// Show `fb` on the primary plane, in `req`.
+    pub fn primary(&self, req: &mut AtomicModeReq, fb: framebuffer::Handle) {
+        req.add_raw_property(self.primary.into(), self.primary_fb, u64::from(u32::from(fb)));
+    }
+}
+
+/// The flags of a commit that flips: the call returns at once, and the page-flip
+/// event says when it's on screen.
+pub const FLIP: AtomicCommitFlags = AtomicCommitFlags::NONBLOCK.union(AtomicCommitFlags::PAGE_FLIP_EVENT);
+
+/// The video plane's properties.
+struct VideoProps {
+    fb: property::Handle,
+    crtc: property::Handle,
+    crtc_x: property::Handle,
+    crtc_y: property::Handle,
+    crtc_w: property::Handle,
+    crtc_h: property::Handle,
+    src_x: property::Handle,
+    src_y: property::Handle,
+    src_w: property::Handle,
+    src_h: property::Handle,
+    /// `COLOR_ENCODING`'s handle and its BT.601 and BT.709 values, if it has them.
+    encoding: Option<(property::Handle, u64, u64)>,
+    /// `COLOR_RANGE`'s handle and its limited and full values, if it has them.
+    range: Option<(property::Handle, u64, u64)>,
+}
+
+/// What the plane was last told to show, in the mode's pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Shown {
+    buffer: u64,
+    dest: (i32, i32, u32, u32),
+    src: (u32, u32, u32, u32),
+}
+
+/// A surface buffer imported into DRM as a framebuffer.
+struct Imported {
+    buffer: Weak<SharedBuffer>,
+    fb: framebuffer::Handle,
+    gem: GemHandle,
+}
+
+/// What a test commit said about one way of placing a frame: the plane's scaler
+/// has limits, which only the driver knows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct Shape {
+    size: (u32, u32),
+    dest: (i32, i32, u32, u32),
+    src: (u32, u32, u32, u32),
+}
+
+/// The overlay plane video frames go on.
+pub struct VideoPlane {
+    plane: plane::Handle,
+    crtc: crtc::Handle,
+    props: VideoProps,
+    /// What the latest commit put on it, and the commit before (still on screen
+    /// until the latest one's flip).
+    committed: Option<Shown>,
+    previous: Option<Shown>,
+    fbs: HashMap<u64, Imported>,
+    tested: HashMap<Shape, bool>,
+}
+
+impl VideoPlane {
+    /// The first overlay plane `crtc` can use that reads NV12, if there is one.
+    fn find(card: &Card, crtc: crtc::Handle, planes: &[plane::Handle]) -> Result<Option<VideoPlane>, String> {
+        let res = card.resource_handles().map_err(|e| format!("resource handles: {e}"))?;
+        for &plane in planes {
+            let info = card.get_plane(plane).map_err(|e| format!("get plane: {e}"))?;
+            if !res.filter_crtcs(info.possible_crtcs()).contains(&crtc)
+                || !info.formats().contains(&(DrmFourcc::Nv12 as u32))
+            {
+                continue;
+            }
+            let p = Props::of(card, plane)?;
+            // Every plane's `type` offers Overlay; this one has to be one.
+            if !p.is("type", "Overlay") {
+                continue;
+            }
+            let pair = |name: &str, a: &str, b: &str| {
+                let (h, a) = p.choice(name, a)?;
+                Some((h, a, p.choice(name, b)?.1))
+            };
+            let props = VideoProps {
+                fb: p.handle("FB_ID")?,
+                crtc: p.handle("CRTC_ID")?,
+                crtc_x: p.handle("CRTC_X")?,
+                crtc_y: p.handle("CRTC_Y")?,
+                crtc_w: p.handle("CRTC_W")?,
+                crtc_h: p.handle("CRTC_H")?,
+                src_x: p.handle("SRC_X")?,
+                src_y: p.handle("SRC_Y")?,
+                src_w: p.handle("SRC_W")?,
+                src_h: p.handle("SRC_H")?,
+                encoding: pair("COLOR_ENCODING", "ITU-R BT.601 YCbCr", "ITU-R BT.709 YCbCr"),
+                range: pair("COLOR_RANGE", "YCbCr limited range", "YCbCr full range"),
+            };
+            log::info!("kms: video goes on overlay plane {}", u32::from(plane));
+            return Ok(Some(VideoPlane {
+                plane,
+                crtc,
+                props,
+                committed: None,
+                previous: None,
+                fbs: HashMap::new(),
+                tested: HashMap::new(),
+            }));
+        }
+        Ok(None)
+    }
+
+    /// `p` in the mode's pixels, frames being `scale` times smaller than the mode.
+    fn shown(p: &Placement, scale: (f64, f64)) -> Shown {
+        let (x, y, w, h) = p.dest;
+        let sx = |v: f64| (v * scale.0).round();
+        let sy = |v: f64| (v * scale.1).round();
+        let (x0, y0) = (sx(f64::from(x)), sy(f64::from(y)));
+        let (x1, y1) = (sx(f64::from(x) + f64::from(w)), sy(f64::from(y) + f64::from(h)));
+        Shown {
+            buffer: p.buffer.id,
+            dest: (x0 as i32, y0 as i32, (x1 - x0) as u32, (y1 - y0) as u32),
+            src: p.src,
+        }
+    }
+
+    /// Whether showing `p` (or nothing) would change what the plane shows.
+    pub fn changes(&self, p: Option<&Placement>, scale: (f64, f64)) -> bool {
+        self.committed != p.map(|p| Self::shown(p, scale))
+    }
+
+    /// Whether the driver takes `p` on this plane, asked once for each way of
+    /// placing a frame (a test commit).
+    pub fn fits(&mut self, card: &Card, p: &Placement, scale: (f64, f64)) -> bool {
+        let s = Self::shown(p, scale);
+        let shape = Shape { size: (p.buffer.width, p.buffer.height), dest: s.dest, src: s.src };
+        if let Some(&ok) = self.tested.get(&shape) {
+            return ok;
+        }
+        let ok = match self.request(card, Some(p), scale) {
+            Ok(req) => match card.atomic_commit(AtomicCommitFlags::TEST_ONLY, req) {
+                Ok(()) => true,
+                Err(e) => {
+                    log::info!("kms: the video plane can't show {:?} at {:?}: {e}", s.src, s.dest);
+                    false
+                }
+            },
+            Err(e) => {
+                log::warn!("kms: {e}; video is drawn on the GPU");
+                false
+            }
+        };
+        if self.tested.len() > 64 {
+            self.tested.clear();
+        }
+        self.tested.insert(shape, ok);
+        ok
+    }
+
+    /// Say that `p` doesn't fit after all (a real commit with it failed).
+    pub fn refuse(&mut self, p: &Placement, scale: (f64, f64)) {
+        let s = Self::shown(p, scale);
+        self.tested
+            .insert(Shape { size: (p.buffer.width, p.buffer.height), dest: s.dest, src: s.src }, false);
+    }
+
+    /// A request putting `p` on the plane, or taking what's there off.
+    pub fn request(
+        &mut self,
+        card: &Card,
+        p: Option<&Placement>,
+        scale: (f64, f64),
+    ) -> Result<AtomicModeReq, String> {
+        let mut req = AtomicModeReq::new();
+        self.add(card, &mut req, p, scale)?;
+        Ok(req)
+    }
+
+    /// Add putting `p` on the plane (or taking what's there off) to `req`.
+    pub fn add(
+        &mut self,
+        card: &Card,
+        req: &mut AtomicModeReq,
+        p: Option<&Placement>,
+        scale: (f64, f64),
+    ) -> Result<(), String> {
+        let v = &self.props;
+        let id = self.plane.into();
+        let Some(p) = p else {
+            req.add_raw_property(id, v.fb, 0);
+            req.add_raw_property(id, v.crtc, 0);
+            return Ok(());
+        };
+        let fb = self.import(card, &p.buffer)?;
+        let v = &self.props;
+        let s = Self::shown(p, scale);
+        req.add_raw_property(id, v.fb, u64::from(u32::from(fb)));
+        req.add_raw_property(id, v.crtc, u64::from(u32::from(self.crtc)));
+        // CRTC_X and _Y are signed; the plane is never off screen, so never negative.
+        req.add_raw_property(id, v.crtc_x, s.dest.0 as u64);
+        req.add_raw_property(id, v.crtc_y, s.dest.1 as u64);
+        req.add_raw_property(id, v.crtc_w, u64::from(s.dest.2));
+        req.add_raw_property(id, v.crtc_h, u64::from(s.dest.3));
+        // The source is in 16.16 fixed point.
+        req.add_raw_property(id, v.src_x, u64::from(s.src.0) << 16);
+        req.add_raw_property(id, v.src_y, u64::from(s.src.1) << 16);
+        req.add_raw_property(id, v.src_w, u64::from(s.src.2) << 16);
+        req.add_raw_property(id, v.src_h, u64::from(s.src.3) << 16);
+        if let SharedFormat::Nv12 { colour, .. } = p.buffer.format {
+            if let Some((h, bt601, bt709)) = v.encoding {
+                req.add_raw_property(id, h, if colour.matrix == Matrix::Bt601 { bt601 } else { bt709 });
+            }
+            if let Some((h, limited, full)) = v.range {
+                req.add_raw_property(id, h, if colour.full_range { full } else { limited });
+            }
+        }
+        Ok(())
+    }
+
+    /// A commit with `p` (or nothing) on the plane succeeded: remember it, and let
+    /// go of framebuffers whose buffers are gone and that aren't on screen.
+    pub fn committed(&mut self, card: &Card, p: Option<&Placement>, scale: (f64, f64)) {
+        self.previous = self.committed;
+        self.committed = p.map(|p| Self::shown(p, scale));
+        let keep = [self.committed, self.previous].map(|s| s.map(|s| s.buffer));
+        self.fbs.retain(|id, imp| {
+            let keep = imp.buffer.strong_count() > 0 || keep.contains(&Some(*id));
+            if !keep {
+                let _ = card.destroy_framebuffer(imp.fb);
+                let _ = card.close_buffer(imp.gem);
+            }
+            keep
+        });
+    }
+
+    /// `buffer` as a framebuffer, imported the first time.
+    fn import(&mut self, card: &Card, buffer: &Arc<SharedBuffer>) -> Result<framebuffer::Handle, String> {
+        if let Some(imp) = self.fbs.get(&buffer.id) {
+            return Ok(imp.fb);
+        }
+        let SharedFormat::Nv12 { chroma_offset, .. } = buffer.format else {
+            return Err("only NV12 frames go on the video plane".into());
+        };
+        let gem =
+            card.prime_fd_to_buffer(buffer.fd.as_fd()).map_err(|e| format!("import a video frame: {e}"))?;
+        let planar = Nv12 {
+            size: (buffer.width, buffer.height),
+            stride: buffer.stride,
+            offsets: [buffer.offset, chroma_offset],
+            gem,
+        };
+        let fb = match card.add_planar_framebuffer(&planar, FbCmd2Flags::empty()) {
+            Ok(fb) => fb,
+            Err(e) => {
+                let _ = card.close_buffer(gem);
+                return Err(format!("a framebuffer for a video frame: {e}"));
+            }
+        };
+        self.fbs.insert(buffer.id, Imported { buffer: Arc::downgrade(buffer), fb, gem });
+        Ok(fb)
+    }
+
+    /// Let go of every framebuffer (the display is closing).
+    pub fn close(&mut self, card: &Card) {
+        for (_, imp) in self.fbs.drain() {
+            let _ = card.destroy_framebuffer(imp.fb);
+            let _ = card.close_buffer(imp.gem);
+        }
+    }
+}
+
+/// An NV12 frame in one buffer, as DRM sees it: luma at one offset, chroma at
+/// another, both `stride` bytes a row, linear.
+struct Nv12 {
+    size: (u32, u32),
+    stride: u32,
+    offsets: [u32; 2],
+    gem: GemHandle,
+}
+
+impl PlanarBuffer for Nv12 {
+    fn size(&self) -> (u32, u32) {
+        self.size
+    }
+    fn format(&self) -> DrmFourcc {
+        DrmFourcc::Nv12
+    }
+    fn modifier(&self) -> Option<DrmModifier> {
+        None
+    }
+    fn pitches(&self) -> [u32; 4] {
+        [self.stride, self.stride, 0, 0]
+    }
+    fn handles(&self) -> [Option<GemHandle>; 4] {
+        [Some(self.gem), Some(self.gem), None, None]
+    }
+    fn offsets(&self) -> [u32; 4] {
+        [self.offsets[0], self.offsets[1], 0, 0]
+    }
+}
