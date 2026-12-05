@@ -502,6 +502,19 @@ buttons keep the keys they use, Tab moves the focus, Escape closes an open
 dialog, and an open dialog keeps keys from the listeners behind it. A `key`
 listener with `focusable: true` is a Tab stop, so the keyboard can get back to it.
 
+A node that listens for `click` and has a `drag` prop, `{"group": "3", "rank":
+5}`, can be dragged. Moved more than 4 pixels while pressed, it lets go unclicked
+and takes the nodes of its group of that rank or higher with it (a card and the
+cards on it), in the same window. The compositor moves them under the pointer,
+drawn over their siblings and with their transitions held, so a drag never waits
+on the app. Escape puts them back. Let go, the pressed node hears one
+`drag_drop` event, `{"target": name}`: the `drop_target` prop of the topmost node
+under the pointer that has one (or is inside one), the dragged nodes left out,
+or null. The nodes wait where they were let go for the app's answer, its next
+commit, and then go to the places it gives them, sliding there through their `x`
+and `y` transitions; nodes it doesn't move slide back. With no answer within
+120 ms they slide back anyway, and the app's later places move them on from there.
+
 ### Style sheets
 
 Colours and fonts come from CSS-like style sheets: the system's, and an app's
@@ -668,7 +681,9 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   report through `onClick`, `onChange`, `onSubmit`, `onCancel`, `onChoose`,
   `onRange`, `onReorder` (a `virtualList`'s row dropped somewhere new, as
   `from, to`) and (text widgets) `onSelect`; any node can take `onKey` (a
-  `KeyEvent`: the keys nothing focused used) and `focusable`. A text widget given a `control` from
+  `KeyEvent`: the keys nothing focused used) and `focusable`, and a node that
+  takes `onClick` can take `drag` (`{group, rank}`), with `onDragDrop(target)`
+  hearing the `dropTarget` it was let go on. A text widget given a `control` from
   `textControl()` can be told to `select(anchor, caret)`, `focus()` and
   `addUndo(changeSets)` from code. A `virtualList` hears which rows show in
   `onVisibleRows(first, last)`, may take a signal as its `rowHeight`, scrolls
