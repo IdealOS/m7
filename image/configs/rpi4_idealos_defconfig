@@ -93,6 +93,19 @@ BR2_PACKAGE_WIRELESS_REGDB=y
 BR2_PACKAGE_BRCMFMAC_SDIO_FIRMWARE_RPI=y
 BR2_PACKAGE_BRCMFMAC_SDIO_FIRMWARE_RPI_WIFI=y
 
+# Bluetooth audio (#239): the kernel already brings up hci0 on the Pi 4's UART;
+# the BT firmware is its patch (BCM4345C0.hcd), without which the chip runs on its
+# ROM firmware. bluetoothd (BlueZ) pairs and connects; bluealsa (S41bluealsa)
+# turns a connected headset into an ALSA device, so audiod's ALSA output can play
+# to it. fdk-aac adds AAC (AirPods' best codec) to SBC. bluetoothctl is for
+# pairing by hand until there's a service and a Settings page for it.
+BR2_PACKAGE_BRCMFMAC_SDIO_FIRMWARE_RPI_BT=y
+BR2_PACKAGE_BLUEZ5_UTILS=y
+BR2_PACKAGE_BLUEZ5_UTILS_CLIENT=y
+BR2_PACKAGE_BLUEZ5_UTILS_PLUGINS_AUDIO=y
+BR2_PACKAGE_BLUEZ_ALSA=y
+BR2_PACKAGE_FDK_AAC=y
+
 BR2_PACKAGE_IDEALOS_USERSPACE=y
 
 BR2_TARGET_ROOTFS_EXT2=y
