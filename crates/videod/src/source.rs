@@ -207,6 +207,7 @@ pub mod fake {
     use std::os::fd::OwnedFd;
     use std::os::unix::fs::FileExt;
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::Duration;
 
     use protocol::surface::Colour;
@@ -242,11 +243,10 @@ pub mod fake {
     }
 
     fn buffer(i: u32) -> std::io::Result<File> {
-        let path = std::env::temp_dir().join(format!(
-            "videod-fake-{}-{i}-{:?}",
-            std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
-        ));
+        // Tests make buffers at the same moment: a count keeps their names apart.
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("videod-fake-{}-{n}-{i}", std::process::id()));
         let f = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&path)?;
         std::fs::remove_file(&path)?;
         f.set_len(u64::from(WIDTH * HEIGHT * 3 / 2))?;
