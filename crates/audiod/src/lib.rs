@@ -515,6 +515,12 @@ impl Service {
                 volume: self.shared.volume(),
                 ..self.config.clone()
             };
+            // A headset's PCM left the ALSA configuration when it went (the
+            // refresh in `switch_output`): it has to be written again, once the
+            // headset is back, before it can open.
+            if config.device.as_deref().is_some_and(bluetooth::is_headset) {
+                bluetooth::refresh().await;
+            }
             let opened = tokio::task::spawn_blocking(move || Engine::try_start(&config)).await.ok().flatten();
             if let Some(engine) = opened {
                 let (state, at) = (self.state, self.position());
