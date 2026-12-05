@@ -12,12 +12,11 @@
 
 use std::collections::VecDeque;
 use std::os::fd::OwnedFd;
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
 use std::time::{Duration, Instant};
 
 use crate::source::{Layout, MakeSource, Polled, Source};
-use crate::stream::Stream;
+use crate::stream::Demux;
 
 /// What the service tells a player.
 #[derive(Debug, PartialEq)]
@@ -49,15 +48,16 @@ const TICK: Duration = Duration::from_millis(5);
 /// How long to wait for a command when there's nothing to do.
 const IDLE: Duration = Duration::from_millis(50);
 
-/// Play `stream` from a source `make` makes, steered by `commands`, until they
-/// stop (the service dropped its end) or decoding fails.
-pub fn run(make: &MakeSource, stream: Arc<Stream>, commands: &Receiver<Command>, mut out: impl FnMut(Out)) {
-    let mut source = match make(stream.clone()) {
+/// Play `demux`'s stream from a source `make` makes, steered by `commands`, until
+/// they stop (the service dropped its end) or decoding fails.
+pub fn run(make: &MakeSource, demux: Box<dyn Demux>, commands: &Receiver<Command>, mut out: impl FnMut(Out)) {
+    let (frames, frame_rate) = (demux.frames(), demux.frame_rate());
+    let mut source = match make(demux) {
         Ok(s) => s,
         Err(e) => return out(Out::NoDecoder(e)),
     };
-    let mut p = Player::new(stream.frame_rate);
-    if let Err(e) = p.run(&mut *source, &stream, commands, &mut out) {
+    let mut p = Player::new(frame_rate);
+    if let Err(e) = p.run(&mut *source, frames, commands, &mut out) {
         out(Out::Failed(e));
     }
 }
@@ -93,7 +93,7 @@ impl Player {
     fn run(
         &mut self,
         source: &mut dyn Source,
-        stream: &Stream,
+        frames: u32,
         commands: &Receiver<Command>,
         out: &mut impl FnMut(Out),
     ) -> Result<(), String> {
@@ -116,12 +116,10 @@ impl Player {
                 }
             }
             for c in pending {
-                self.command(c, source, stream)?;
+                self.command(c, source)?;
             }
             match source.poll(self.wait())? {
-                Polled::Ready { layout, buffers } => {
-                    out(Out::Ready { layout, buffers, frames: stream.units.len() as u32 })
-                }
+                Polled::Ready { layout, buffers } => out(Out::Ready { layout, buffers, frames }),
                 Polled::Frame { index } => self.ready.push_back(index),
                 Polled::Ended => self.drained = true,
                 Polled::Idle => {}
@@ -130,10 +128,10 @@ impl Player {
         }
     }
 
-    fn command(&mut self, c: Command, source: &mut dyn Source, stream: &Stream) -> Result<(), String> {
+    fn command(&mut self, c: Command, source: &mut dyn Source) -> Result<(), String> {
         match c {
             Command::Play if self.ended => {
-                self.seek(0, source, stream)?;
+                self.seek(0, source)?;
                 self.playing = true;
             }
             Command::Play => {
@@ -141,17 +139,17 @@ impl Player {
                 self.clock = None;
             }
             Command::Pause => self.playing = false,
-            Command::Seek(frame) => self.seek(frame as usize, source, stream)?,
+            Command::Seek(frame) => self.seek(frame, source)?,
             Command::Release(index) => source.requeue(index)?,
         }
         Ok(())
     }
 
-    fn seek(&mut self, frame: usize, source: &mut dyn Source, stream: &Stream) -> Result<(), String> {
+    fn seek(&mut self, frame: u32, source: &mut dyn Source) -> Result<(), String> {
         for index in self.ready.drain(..) {
             source.requeue(index)?;
         }
-        source.seek(stream.keyframe_before(frame))?;
+        source.seek(frame)?;
         self.show_next = true;
         self.clock = None;
         self.drained = false;
@@ -202,17 +200,18 @@ impl Player {
 mod tests {
     use super::*;
     use crate::source::fake;
-    use std::sync::mpsc;
+    use crate::stream::Stream;
+    use std::sync::{Arc, mpsc};
 
     fn nal(header: u8, payload: &[u8]) -> Vec<u8> {
         [&[0, 0, 0, 1, header][..], payload].concat()
     }
 
     /// A stream of `n` frames, a keyframe every `gop`.
-    pub fn stream(n: usize, gop: usize, frame_rate: f64) -> Arc<Stream> {
+    pub fn stream(n: usize, gop: usize, frame_rate: f64) -> Box<dyn Demux> {
         let data: Vec<u8> =
             (0..n).flat_map(|i| if i % gop == 0 { nal(0x65, &[0x88]) } else { nal(0x41, &[0x9a]) }).collect();
-        Arc::new(Stream::new(Box::new(data), frame_rate).unwrap())
+        Box::new(Stream::new(Box::new(data), frame_rate).unwrap())
     }
 
     /// Run a player on a thread: its command sender, and what it says.

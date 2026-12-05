@@ -61,13 +61,18 @@ impl Setup {
         let data: Vec<u8> = (0..frames).flat_map(|i| nal(if i % 10 == 0 { 0x65 } else { 0x41 })).collect();
         let path = self.dir.join(format!("stream-{frames}"));
         std::fs::write(&path, data).unwrap();
+        self.video_of(&path, json!({"type": "video/h264", "frameRate": frame_rate})).await
+    }
+
+    /// A Video of the file at `path`, with `data` besides: its id.
+    async fn video_of(&self, path: &std::path::Path, mut data: Value) -> String {
         let tool = self.bus.system().await;
-        let fd = OwnedFd::from(File::open(&path).unwrap());
+        let fd = OwnedFd::from(File::open(path).unwrap());
         let blob =
             tool.request_with(protocol::db::SERVICE, "put_blob", Value::Null, vec![fd], None).await.unwrap();
         let hash = blob.result["hash"].as_str().unwrap();
-        let data =
-            json!({"video": {"$blob": hash}, "type": "video/h264", "title": "Clip", "frameRate": frame_rate});
+        data["video"] = json!({"$blob": hash});
+        data["title"] = json!("Clip");
         let doc = tool
             .request(protocol::db::SERVICE, "create", json!({"type": "Video", "data": data}))
             .await
@@ -175,6 +180,38 @@ async fn a_video_plays_into_its_surface_frame_by_frame() {
     // Closing the video ends its surface.
     drop(open);
     assert!(again.ended().await);
+}
+
+#[tokio::test]
+async fn an_mp4_says_its_own_rate_and_length_and_seeks_to_keyframes() {
+    let s = Setup::start("mp4", faked()).await;
+    let clip = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/clip.mp4");
+    // The file's own rate wins over what the Video says.
+    let doc = s.video_of(&clip, json!({"type": "video/mp4", "frameRate": 60})).await;
+    let tool = s.bus.system().await;
+    let mut open = tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+    let VideoEvent::Opened { id, frame_rate, frames, .. } = event(&mut open).await else {
+        panic!("not opened")
+    };
+    assert_eq!((frame_rate, frames), (30.0, 30));
+    let mut surface = Surface::attach(&tool, &id).await;
+    let first = surface.frame().await;
+    assert_eq!(first.2, 0);
+    release(&tool, &id, first).await;
+    tool.request(SERVICE, "seek", json!({"id": id, "frame": 25})).await.unwrap();
+    assert_eq!(surface.frame().await.2, 20, "the keyframe before");
+
+    // The container is told from its bytes, so a mislabelled one still plays, but
+    // a raw stream isn't a container.
+    let doc = s.video_of(&clip, json!({"type": "video/x-matroska"})).await;
+    let mut mkv = tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap();
+    assert!(matches!(event(&mut mkv).await, VideoEvent::Opened { frames: 30, .. }));
+    drop((open, mkv, surface));
+    let raw = s.dir.join("raw.h264");
+    std::fs::write(&raw, [0, 0, 0, 1, 0x65, 0x88]).unwrap();
+    let doc = s.video_of(&raw, json!({"type": "video/mp4"})).await;
+    let e = refused(tool.request_stream(SERVICE, "open", json!({"doc": doc})).await.unwrap()).await;
+    assert!(format!("{e:?}").contains("not a container"), "{e:?}");
 }
 
 #[tokio::test]

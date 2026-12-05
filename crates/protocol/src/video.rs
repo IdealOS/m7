@@ -20,8 +20,8 @@
 //! opened it; only that app (or a system service acting for it with `"as"`, as the
 //! compositor does) may steer it or attach to it.
 //!
-//! Only raw H.264 (Annex B) streams for now: a `Video`'s `video` blob. Containers
-//! (MP4, Matroska) and sound come later.
+//! A `Video`'s `video` blob is H.264, raw (Annex B) or in an MP4 or Matroska file,
+//! taken to be at a constant frame rate. Sound comes later.
 
 use serde::{Deserialize, Serialize};
 
