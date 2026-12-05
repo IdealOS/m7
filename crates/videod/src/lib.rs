@@ -6,6 +6,9 @@
 //! A thread of its own then plays it ([`player`]): it drives the hardware decoder
 //! ([`source`]) and hands out each frame when it's due.
 //!
+//! A container's sound is played by audiod, from a copy of the same descriptor
+//! ([`sound`]); frames are then shown by the sound's clock.
+//!
 //! The decoder writes frames into a few buffers of its own memory. Those go to the
 //! compositor once, as NV12 dma-bufs, when it attaches; after that each frame is
 //! just "buffer n". A buffer goes back to the decoder only when the compositor has
@@ -14,6 +17,7 @@
 
 pub mod container;
 pub mod player;
+pub mod sound;
 pub mod source;
 pub mod stream;
 
@@ -93,7 +97,7 @@ pub fn caller(from: Option<&Sender>, params: &mut Value) -> Result<String, BusEr
 /// What the request loop hears besides requests.
 enum Event {
     /// dbd answered for the `open` request `req`, and the stream was read.
-    Fetched { req: u64, result: Result<Box<dyn Demux>, BusError> },
+    Fetched { req: u64, result: Result<Read, BusError> },
     /// A video's thread said something.
     Player { session: String, out: Out },
 }
@@ -106,6 +110,8 @@ struct Session {
     open: u64,
     frame_rate: f64,
     commands: std_mpsc::Sender<Command>,
+    /// Plays, pauses and seeks for the sound, while it has one.
+    sound: Option<mpsc::UnboundedSender<sound::Set>>,
     /// The decoder's buffers, once it has read the stream's headers.
     buffers: Option<(Layout, Vec<OwnedFd>)>,
     /// The compositor's `attach` request, while it's attached.
@@ -284,7 +290,7 @@ impl Videod {
                 // Gone if the app gave up meanwhile.
                 let Some(who) = self.fetching.remove(&req) else { return };
                 match result {
-                    Ok(stream) => self.start(req, who, stream).await,
+                    Ok(read) => self.start(req, who, read).await,
                     Err(e) => self.respond(req, Err(e)).await,
                 }
             }
@@ -292,15 +298,19 @@ impl Videod {
         }
     }
 
-    /// Start the thread playing `stream`, for `open` request `req`.
-    async fn start(&mut self, req: u64, owner: String, stream: Box<dyn Demux>) {
+    /// Start the thread playing `read`'s stream (and audiod its sound), for
+    /// `open` request `req`.
+    async fn start(&mut self, req: u64, owner: String, read: Read) {
+        let Read { demux: stream, sound: sound_file } = read;
         let session = self.next.to_string();
         self.next += 1;
         let (commands, received) = std_mpsc::channel();
         let frame_rate = stream.frame_rate();
+        let clock = Arc::new(sound::SoundClock::default());
         let (make, events, id) = (self.config.make_source.clone(), self.events.clone(), session.clone());
+        let follows = clock.clone();
         let spawned = std::thread::Builder::new().name(format!("video-{session}")).spawn(move || {
-            player::run(&make, stream, &received, |out| {
+            player::run(&make, stream, follows, &received, |out| {
                 let _ = events.send(Event::Player { session: id.clone(), out });
             });
         });
@@ -310,11 +320,17 @@ impl Videod {
             return;
         }
         log::info!("videod: video {session} opening for {owner}");
+        let sound = sound_file.map(|file| {
+            let (sets, heard) = mpsc::unbounded_channel();
+            tokio::spawn(sound::link(self.bus.clone(), file, clock, heard));
+            sets
+        });
         let s = Session {
             owner,
             open: req,
             frame_rate,
             commands,
+            sound,
             buffers: None,
             attach: None,
             seq: 0,
@@ -361,6 +377,12 @@ impl Videod {
             Out::Ended => {
                 let open = s.open;
                 self.event_part(open, VideoEvent::Ended).await;
+            }
+            Out::Sound { frame, playing, seq } => {
+                if let Some(sets) = &s.sound {
+                    let position = f64::from(frame) / s.frame_rate;
+                    let _ = sets.send(sound::Set { position, playing, seq });
+                }
             }
             Out::Failed(reason) => {
                 log::warn!("videod: video {session} failed: {reason}");
@@ -448,12 +470,24 @@ struct Fetched {
     frame_rate: f64,
 }
 
+/// A stream read, and the file its sound is in if it may have some.
+struct Read {
+    demux: Box<dyn Demux>,
+    sound: Option<OwnedFd>,
+}
+
 /// Read a stream's headers, by its type.
-fn demux(f: Fetched) -> Result<Box<dyn Demux>, String> {
+fn demux(f: Fetched) -> Result<Read, String> {
     match f.mime.as_str() {
-        "video/h264" => Ok(Box::new(Stream::new(Box::new(Blob::map(&f.fd)?), f.frame_rate)?)),
+        "video/h264" => {
+            let demux = Box::new(Stream::new(Box::new(Blob::map(&f.fd)?), f.frame_rate)?);
+            Ok(Read { demux, sound: None })
+        }
         "video/mp4" | "video/x-matroska" => {
-            Ok(Box::new(container::Container::open(std::fs::File::from(f.fd))?))
+            // audiod gets a copy; it's only told what to play, never the doc.
+            let sound = f.fd.try_clone().map_err(|e| e.to_string())?;
+            let demux = Box::new(container::Container::open(std::fs::File::from(f.fd))?);
+            Ok(Read { demux, sound: Some(sound) })
         }
         other => Err(format!("videos of type {other:?} can't be played")),
     }

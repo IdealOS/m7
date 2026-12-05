@@ -1,0 +1,195 @@
+//! A video's sound, which audiod plays from the same file: the link to it
+//! ([`link`]), and its clock ([`SoundClock`]), which the player shows frames by.
+//!
+//! The player numbers each play, pause and seek ([`SoundClock::next_set`]) and
+//! the link passes it on to audiod (`sound_set`); audiod's clocks say which set
+//! they follow, so one from before the latest is never shown by. Until the
+//! sound is open, after it ends, or if there's none, the player keeps time
+//! itself.
+
+use std::os::fd::OwnedFd;
+use std::sync::{Arc, Mutex};
+
+use bus_client::Client;
+use protocol::audio::{self, SoundEvent, SoundSetParams};
+use serde_json::Value;
+use tokio::sync::mpsc::UnboundedReceiver;
+
+/// What the player times frames by now.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Follow {
+    /// Its own clock: there's no sound to follow.
+    Own,
+    /// The sound, which hasn't said where it is since the last set.
+    Wait,
+    /// The sound, heard `position` seconds in now.
+    At { position: f64, playing: bool },
+}
+
+#[derive(Debug, Default)]
+struct State {
+    /// audiod has the sound open.
+    open: bool,
+    /// The sound has played to its end since the last set.
+    ended: bool,
+    /// The latest set, and the last one a clock was heard after.
+    seq: u64,
+    heard: u64,
+    /// The latest clock after the latest set: position, when, playing.
+    clock: Option<(f64, u64, bool)>,
+}
+
+/// Where a video's sound is, shared by the link (which hears it) and the
+/// player (which follows it).
+#[derive(Debug, Default)]
+pub struct SoundClock(Mutex<State>);
+
+impl SoundClock {
+    /// The player played, paused or seeked: the number of the set saying so.
+    /// Clocks heard before it no longer count.
+    pub fn next_set(&self) -> u64 {
+        let mut s = self.0.lock().unwrap();
+        s.seq += 1;
+        s.clock = None;
+        s.ended = false;
+        s.seq
+    }
+
+    /// What to time frames by at `now` ([`audio::monotonic_ns`]).
+    pub fn follow(&self, now: u64) -> Follow {
+        let s = self.0.lock().unwrap();
+        if !s.open || s.ended {
+            return Follow::Own;
+        }
+        match s.clock {
+            None => Follow::Wait,
+            Some((position, at, playing)) => {
+                // `at` may be ahead: the moment a frame given to the output is heard.
+                let since = if playing { now.saturating_sub(at) as f64 / 1e9 } else { 0.0 };
+                Follow::At { position: position + since, playing }
+            }
+        }
+    }
+
+    pub(crate) fn opened(&self) {
+        self.0.lock().unwrap().open = true;
+    }
+
+    pub(crate) fn heard(&self, position: f64, at: u64, playing: bool, seq: u64) {
+        let mut s = self.0.lock().unwrap();
+        if seq == s.seq {
+            s.clock = Some((position, at, playing));
+            s.heard = seq;
+        }
+    }
+
+    fn ended(&self) {
+        let mut s = self.0.lock().unwrap();
+        // Only an end heard after the latest set: an older one is history.
+        if s.heard == s.seq {
+            s.ended = true;
+        }
+    }
+
+    fn closed(&self) {
+        let mut s = self.0.lock().unwrap();
+        s.open = false;
+        s.clock = None;
+    }
+}
+
+/// A set for audiod: play or pause from `position` seconds; set number `seq`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Set {
+    pub position: f64,
+    pub playing: bool,
+    pub seq: u64,
+}
+
+/// Have audiod play the sound in `file`, telling `clock` where it is and passing
+/// on `sets`, until `sets` closes (the video closed) or audiod ends it (there's
+/// no sound, or another video's took over).
+pub async fn link(bus: Client, file: OwnedFd, clock: Arc<SoundClock>, mut sets: UnboundedReceiver<Set>) {
+    let mut stream =
+        match bus.request_stream_with(audio::SERVICE, audio::method::SOUND, Value::Null, vec![file]).await {
+            Ok(s) => s,
+            Err(e) => {
+                log::warn!("videod: no sound: {e:?}");
+                return;
+            }
+        };
+    let mut id: Option<String> = None;
+    // The latest set before audiod opened the sound: sent once it has.
+    let mut pending: Option<Set> = None;
+    loop {
+        tokio::select! {
+            part = stream.next() => match part {
+                Some(Ok(v)) => match serde_json::from_value::<SoundEvent>(v) {
+                    Ok(SoundEvent::Opened { id: opened, duration }) => {
+                        log::info!("videod: sound {opened} open ({duration:?} s); frames follow it");
+                        clock.opened();
+                        if let Some(set) = pending.take() {
+                            send(&bus, &opened, set).await;
+                        }
+                        id = Some(opened);
+                    }
+                    Ok(SoundEvent::Clock { position, at, playing, seq }) => clock.heard(position, at, playing, seq),
+                    Ok(SoundEvent::Ended) => clock.ended(),
+                    Err(e) => log::warn!("videod: audiod said something odd: {e}"),
+                },
+                Some(Err(e)) => {
+                    // No sound in the file (a silent video), or another's took over.
+                    log::info!("videod: sound ended: {e:?}");
+                    break;
+                }
+                None => break,
+            },
+            set = sets.recv() => match (set, &id) {
+                (None, _) => break,
+                (Some(set), Some(id)) => send(&bus, id, set).await,
+                (Some(set), None) => pending = Some(set),
+            },
+        }
+    }
+    clock.closed();
+    log::info!("videod: sound closed");
+}
+
+async fn send(bus: &Client, id: &str, set: Set) {
+    let params =
+        SoundSetParams { id: id.to_owned(), position: set.position, playing: set.playing, seq: set.seq };
+    let params = serde_json::to_value(params).expect("plain data");
+    if let Err(e) = bus.request(audio::SERVICE, audio::method::SOUND_SET, params).await {
+        log::warn!("videod: steering the sound: {e:?}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_follows_the_latest_set_only_and_its_own_clock_without_sound() {
+        let c = SoundClock::default();
+        assert_eq!(c.follow(0), Follow::Own, "not open");
+        c.opened();
+        assert_eq!(c.follow(0), Follow::Wait, "open, nothing heard");
+        let seq = c.next_set();
+        c.heard(1.0, 1_000, true, seq - 1);
+        assert_eq!(c.follow(2_000), Follow::Wait, "a clock from before the set");
+        c.heard(1.0, 1_000_000_000, true, seq);
+        assert_eq!(c.follow(1_500_000_000), Follow::At { position: 1.5, playing: true });
+        assert_eq!(c.follow(500_000_000), Follow::At { position: 1.0, playing: true }, "not heard yet");
+        c.heard(2.0, 0, false, seq);
+        assert_eq!(c.follow(9_000_000_000), Follow::At { position: 2.0, playing: false }, "held");
+        c.ended();
+        assert_eq!(c.follow(0), Follow::Own, "played out");
+        let seq = c.next_set();
+        assert_eq!(c.follow(0), Follow::Wait, "a seek after the end follows the sound again");
+        c.ended();
+        assert_eq!(c.follow(0), Follow::Wait, "an end from before the set");
+        c.heard(0.0, 0, false, seq);
+        c.closed();
+        assert_eq!(c.follow(0), Follow::Own, "closed");
+    }
+}

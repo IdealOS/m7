@@ -13,7 +13,6 @@
 
 use std::collections::VecDeque;
 use std::fs::File;
-use std::io::Seek;
 
 use symphonia::core::codecs::CodecParameters;
 use symphonia::core::codecs::video::well_known::CODEC_ID_H264;
@@ -225,12 +224,52 @@ impl Demux for Container {
 
 /// A reader for `file`, from the top.
 fn reader(file: &File) -> Result<Box<dyn FormatReader>, String> {
-    let mut file = file.try_clone().map_err(|e| e.to_string())?;
-    file.rewind().map_err(|e| e.to_string())?;
-    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+    let file = file.try_clone().map_err(|e| e.to_string())?;
+    let len = file.metadata().map_err(|e| e.to_string())?.len();
+    let mss = MediaSourceStream::new(Box::new(Positioned { file, pos: 0, len }), Default::default());
     symphonia::default::get_probe()
         .probe(&Hint::new(), mss, FormatOptions::default(), MetadataOptions::default())
         .map_err(|e| format!("not a container symphonia can read: {e}"))
+}
+
+/// A file read at a position of its own. The descriptor's offset is shared
+/// with every copy of it (one goes to audiod for the sound), so reads don't use it.
+struct Positioned {
+    file: File,
+    pos: u64,
+    len: u64,
+}
+
+impl std::io::Read for Positioned {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        use std::os::unix::fs::FileExt;
+        let n = self.file.read_at(buf, self.pos)?;
+        self.pos += n as u64;
+        Ok(n)
+    }
+}
+
+impl std::io::Seek for Positioned {
+    fn seek(&mut self, to: std::io::SeekFrom) -> std::io::Result<u64> {
+        let pos = match to {
+            std::io::SeekFrom::Start(n) => Some(n),
+            std::io::SeekFrom::End(d) => self.len.checked_add_signed(d),
+            std::io::SeekFrom::Current(d) => self.pos.checked_add_signed(d),
+        };
+        self.pos =
+            pos.ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "before the start"))?;
+        Ok(self.pos)
+    }
+}
+
+impl symphonia::core::io::MediaSource for Positioned {
+    fn is_seekable(&self) -> bool {
+        true
+    }
+
+    fn byte_len(&self) -> Option<u64> {
+        Some(self.len)
+    }
 }
 
 /// An `avcC` box's NAL length size and its parameter sets as Annex B.

@@ -291,6 +291,17 @@ impl Client {
     /// read from the returned [`Stream`], until it ends the stream. There is no
     /// timeout; drop the [`Stream`] to cancel.
     pub async fn request_stream(&self, to: &str, method: &str, params: Value) -> Result<Stream, CallError> {
+        self.request_stream_with(to, method, params, Vec::new()).await
+    }
+
+    /// A streamed request carrying descriptors.
+    pub async fn request_stream_with(
+        &self,
+        to: &str,
+        method: &str,
+        params: Value,
+        fds: Vec<OwnedFd>,
+    ) -> Result<Stream, CallError> {
         let id = self.next_id();
         let (tx, rx) = mpsc::unbounded_channel();
         {
@@ -301,7 +312,7 @@ impl Client {
             state.streams.insert(id, tx);
         }
         let stream = Stream { rx, id, shared: self.shared.clone() };
-        self.send(Message::stream_request(id, to, method, params), Vec::new()).await?;
+        self.send(Message::stream_request(id, to, method, params), fds).await?;
         Ok(stream)
     }
 
