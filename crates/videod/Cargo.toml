@@ -17,6 +17,8 @@ env_logger.workspace = true
 tokio.workspace = true
 libc = "0.2"
 v4l2.workspace = true
+# MP4 and Matroska demuxing; the codecs audiod needs are its own features.
+symphonia = { version = "0.6", default-features = false, features = ["isomp4", "mkv"] }
 
 [dev-dependencies]
 busd = { path = "../busd" }

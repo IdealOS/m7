@@ -1,4 +1,6 @@
-//! A video's stream: the blob's bytes, mapped read-only, cut into access units.
+//! A video's stream: where a player's access units come from ([`Demux`]), and the
+//! raw H.264 kind ([`Stream`]), the blob's bytes mapped read-only and cut into
+//! access units. Containers are [`crate::container`]'s.
 
 use std::ops::{Deref, Range};
 use std::os::fd::{AsRawFd, OwnedFd};
@@ -53,14 +55,31 @@ impl Drop for Blob {
     }
 }
 
-/// A video to play: its bytes, its access units (one picture each) and which are
-/// keyframes, its parameter sets, and its frame rate.
+/// A video's access units (one picture each), in the order they're decoded.
+pub trait Demux: Send {
+    /// How many frames it has.
+    fn frames(&self) -> u32;
+    /// Frames a second.
+    fn frame_rate(&self) -> f64;
+    /// The next access unit as Annex B, with the parameter sets in front of the
+    /// first and of the first after a seek; `None` at the end.
+    fn next_unit(&mut self) -> Result<Option<Vec<u8>>, String>;
+    /// Go on from the keyframe at or before frame `frame`: the frame it's at.
+    fn seek(&mut self, frame: u32) -> Result<u32, String>;
+}
+
+/// A raw H.264 stream to play: its bytes, its access units and which are
+/// keyframes, its parameter sets, and its frame rate (which it doesn't say itself).
 pub struct Stream {
-    pub data: Box<dyn Deref<Target = [u8]> + Send + Sync>,
-    pub units: Vec<Range<usize>>,
+    data: Box<dyn Deref<Target = [u8]> + Send + Sync>,
+    units: Vec<Range<usize>>,
     keyframes: Vec<usize>,
-    pub parameter_sets: Vec<u8>,
-    pub frame_rate: f64,
+    parameter_sets: Vec<u8>,
+    frame_rate: f64,
+    /// The next access unit to give.
+    next: usize,
+    /// It follows a seek: the parameter sets go in front.
+    params_first: bool,
 }
 
 impl Stream {
@@ -76,18 +95,33 @@ impl Stream {
             return Err("an H.264 stream that doesn't start with a keyframe".into());
         }
         let parameter_sets = v4l2::annexb::parameter_sets(&data);
-        Ok(Stream { data, units, keyframes, parameter_sets, frame_rate })
+        Ok(Stream { data, units, keyframes, parameter_sets, frame_rate, next: 0, params_first: false })
+    }
+}
+
+impl Demux for Stream {
+    fn frames(&self) -> u32 {
+        self.units.len() as u32
     }
 
-    /// Access unit `i`'s bytes.
-    pub fn unit(&self, i: usize) -> &[u8] {
-        &self.data[self.units[i].clone()]
+    fn frame_rate(&self) -> f64 {
+        self.frame_rate
     }
 
-    /// The keyframe at or before frame `frame`: where a seek to it starts.
-    pub fn keyframe_before(&self, frame: usize) -> usize {
-        let i = self.keyframes.partition_point(|&k| k <= frame);
-        self.keyframes[i.saturating_sub(1)]
+    fn next_unit(&mut self) -> Result<Option<Vec<u8>>, String> {
+        let Some(range) = self.units.get(self.next).cloned() else { return Ok(None) };
+        self.next += 1;
+        // The stream starts with its parameter sets: only a seek needs them again.
+        let params: &[u8] = if std::mem::take(&mut self.params_first) { &self.parameter_sets } else { &[] };
+        Ok(Some([params, &self.data[range]].concat()))
+    }
+
+    fn seek(&mut self, frame: u32) -> Result<u32, String> {
+        let i = self.keyframes.partition_point(|&k| k <= frame as usize);
+        let at = self.keyframes[i.saturating_sub(1)];
+        self.next = at;
+        self.params_first = at != 0;
+        Ok(at as u32)
     }
 }
 
@@ -103,10 +137,21 @@ mod tests {
     fn a_stream_is_cut_into_units_and_seeks_to_keyframes() {
         let (sps, idr, p) = (nal(0x67, &[0x64]), nal(0x65, &[0x88]), nal(0x41, &[0x9a]));
         let data = [&sps[..], &idr, &p, &p, &idr, &p].concat();
-        let s = Stream::new(Box::new(data), 24.0).unwrap();
-        assert_eq!(s.units.len(), 5);
+        let mut s = Stream::new(Box::new(data), 24.0).unwrap();
+        assert_eq!((s.frames(), s.frame_rate()), (5, 24.0));
         assert_eq!(s.parameter_sets, sps);
-        assert_eq!([0, 2, 3, 4, 9].map(|f| s.keyframe_before(f)), [0, 0, 3, 3, 3]);
+        assert_eq!(s.next_unit().unwrap(), Some([&sps[..], &idr].concat()), "the first, as it is");
+        assert_eq!(s.next_unit().unwrap(), Some(p.clone()));
+        assert_eq!([0, 2, 3, 4, 9].map(|f| s.seek(f).unwrap()), [0, 0, 3, 3, 3]);
+        assert_eq!(s.next_unit().unwrap(), Some([&sps[..], &idr].concat()), "after a seek, with the SPS");
+        assert_eq!(s.next_unit().unwrap(), Some(p.clone()));
+        assert_eq!(s.next_unit().unwrap(), None);
+        s.seek(0).unwrap();
+        assert_eq!(
+            s.next_unit().unwrap(),
+            Some([&sps[..], &idr].concat()),
+            "from the top: in the stream already"
+        );
         assert!(Stream::new(Box::new(vec![1, 2, 3]), 30.0).is_err(), "no start codes");
         assert!(Stream::new(Box::new([&p[..], &idr].concat()), 30.0).is_err(), "no keyframe first");
     }

@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use protocol::surface::{Colour, Matrix};
 
-use crate::stream::Stream;
+use crate::stream::Demux;
 
 /// How the frame buffers are laid out: NV12, luma rows `stride` bytes apart from
 /// the start, chroma at `chroma_offset`, the picture `width` x `height` from the
@@ -43,14 +43,14 @@ pub trait Source {
     fn poll(&mut self, wait: Duration) -> Result<Polled, String>;
     /// Give buffer `index` back to decode into.
     fn requeue(&mut self, index: u32) -> Result<(), String>;
-    /// Go on from access unit `unit`, a keyframe: frames decoded before never
-    /// come out.
-    fn seek(&mut self, unit: usize) -> Result<(), String>;
+    /// Go on from the keyframe at or before frame `frame`: frames decoded before
+    /// never come out.
+    fn seek(&mut self, frame: u32) -> Result<(), String>;
 }
 
 /// Makes the source for a stream: [`Hardware::open`] on the device. An error means
 /// there's no decoder to use.
-pub type MakeSource = Arc<dyn Fn(Arc<Stream>) -> Result<Box<dyn Source>, String> + Send + Sync>;
+pub type MakeSource = Arc<dyn Fn(Box<dyn Demux>) -> Result<Box<dyn Source>, String> + Send + Sync>;
 
 /// The colour matrix and range V4L2 says a frame is in (`colorspace`,
 /// `ycbcr_enc` and `quantization`, 0 meaning "the colourspace's default").
@@ -69,14 +69,13 @@ pub use hardware::Hardware;
 
 #[cfg(target_os = "linux")]
 mod hardware {
-    use std::sync::Arc;
     use std::time::Duration;
 
     use v4l2::DeviceEvent;
     use v4l2::decoder::Decoder;
 
     use super::{Layout, Polled, Source, colour};
-    use crate::stream::Stream;
+    use crate::stream::Demux;
 
     /// CAPTURE buffers beyond the decoder's minimum: one on screen, one the
     /// compositor may still be reading, and two decoded ahead.
@@ -87,36 +86,50 @@ mod hardware {
     /// Each access unit's stamp carries a generation in its top half, bumped by
     /// every seek, so frames decoded before a seek are told apart and dropped.
     pub struct Hardware {
-        stream: Arc<Stream>,
+        demux: Box<dyn Demux>,
         dec: Decoder,
-        /// The next access unit to feed.
-        next: usize,
+        /// An access unit the decoder had no room for yet.
+        pending: Option<Vec<u8>>,
+        /// Access units fed since the last seek (the stamp's low half).
+        fed: u32,
+        /// The demuxer has given its last.
+        drained: bool,
         generation: u64,
-        /// After a seek, the parameter sets go in front of the keyframe.
-        params_first: bool,
         ready: bool,
     }
 
     impl Hardware {
-        pub fn open(stream: Arc<Stream>) -> Result<Box<dyn Source>, String> {
+        pub fn open(demux: Box<dyn Demux>) -> Result<Box<dyn Source>, String> {
             let dec = Decoder::open()?;
-            Ok(Box::new(Hardware { stream, dec, next: 0, generation: 0, params_first: false, ready: false }))
+            Ok(Box::new(Hardware {
+                demux,
+                dec,
+                pending: None,
+                fed: 0,
+                drained: false,
+                generation: 0,
+                ready: false,
+            }))
         }
 
         fn feed(&mut self) -> Result<(), String> {
-            while self.next < self.stream.units.len() {
-                let stamp = (self.generation << 32) | self.next as u64;
-                let unit = self.stream.unit(self.next);
-                let fed = if self.params_first {
-                    self.dec.feed(&[&self.stream.parameter_sets[..], unit].concat(), stamp)?
-                } else {
-                    self.dec.feed(unit, stamp)?
+            while !self.drained {
+                let unit = match self.pending.take() {
+                    Some(u) => u,
+                    None => match self.demux.next_unit()? {
+                        Some(u) => u,
+                        None => {
+                            self.drained = true;
+                            break;
+                        }
+                    },
                 };
-                if !fed {
+                let stamp = (self.generation << 32) | u64::from(self.fed);
+                if !self.dec.feed(&unit, stamp)? {
+                    self.pending = Some(unit);
                     return Ok(());
                 }
-                self.params_first = false;
-                self.next += 1;
+                self.fed += 1;
             }
             self.dec.stop()
         }
@@ -189,11 +202,13 @@ mod hardware {
             self.dec.requeue(index)
         }
 
-        fn seek(&mut self, unit: usize) -> Result<(), String> {
+        fn seek(&mut self, frame: u32) -> Result<(), String> {
+            self.demux.seek(frame)?;
             self.dec.seek()?;
             self.generation += 1;
-            self.next = unit;
-            self.params_first = unit != 0;
+            self.pending = None;
+            self.fed = 0;
+            self.drained = false;
             Ok(())
         }
     }
@@ -201,6 +216,7 @@ mod hardware {
 
 /// A stand-in decoder for tests off the device: `count` buffers in files, frame
 /// `n` written as luma `n % 256` (and chroma 128), as fast as buffers are free.
+/// It reads the demuxer's units (but not what's in them): a frame each.
 pub mod fake {
     use std::collections::VecDeque;
     use std::fs::File;
@@ -213,30 +229,33 @@ pub mod fake {
     use protocol::surface::Colour;
 
     use super::{Layout, MakeSource, Polled, Source};
-    use crate::stream::Stream;
+    use crate::stream::Demux;
 
     /// Frames of this size.
     pub const WIDTH: u32 = 16;
     pub const HEIGHT: u32 = 8;
 
     pub struct Fake {
-        frames: usize,
+        demux: Box<dyn Demux>,
         buffers: Vec<File>,
         free: VecDeque<u32>,
-        next: usize,
+        /// The frame the next unit is.
+        next: u32,
+        drained: bool,
         ready: bool,
     }
 
     /// Fakes with `count` buffers, a frame for each of a stream's access units.
     pub fn make(count: u32) -> MakeSource {
-        Arc::new(move |stream: Arc<Stream>| {
+        Arc::new(move |demux: Box<dyn Demux>| {
             let buffers =
                 (0..count).map(|i| buffer(i).map_err(|e| e.to_string())).collect::<Result<_, _>>()?;
             Ok(Box::new(Fake {
-                frames: stream.units.len(),
+                demux,
                 buffers,
                 free: (0..count).collect(),
                 next: 0,
+                drained: false,
                 ready: false,
             }) as Box<dyn Source>)
         })
@@ -277,9 +296,12 @@ pub mod fake {
                     buffers: buffers.collect::<Result<_, _>>().map_err(|e| e.to_string())?,
                 });
             }
-            if self.next < self.frames
-                && let Some(index) = self.free.pop_front()
-            {
+            if !self.drained && !self.free.is_empty() {
+                if self.demux.next_unit()?.is_none() {
+                    self.drained = true;
+                    return Ok(Polled::Ended);
+                }
+                let index = self.free.pop_front().expect("not empty");
                 let luma = vec![(self.next % 256) as u8; (WIDTH * HEIGHT) as usize];
                 let chroma = vec![128; (WIDTH * HEIGHT / 2) as usize];
                 let f = &self.buffers[index as usize];
@@ -287,7 +309,7 @@ pub mod fake {
                 self.next += 1;
                 return Ok(Polled::Frame { index });
             }
-            if self.next == self.frames {
+            if self.drained {
                 return Ok(Polled::Ended);
             }
             std::thread::sleep(wait.min(Duration::from_millis(5)));
@@ -302,8 +324,9 @@ pub mod fake {
             Ok(())
         }
 
-        fn seek(&mut self, unit: usize) -> Result<(), String> {
-            self.next = unit;
+        fn seek(&mut self, frame: u32) -> Result<(), String> {
+            self.next = self.demux.seek(frame)?;
+            self.drained = false;
             Ok(())
         }
     }

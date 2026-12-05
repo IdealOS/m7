@@ -5227,6 +5227,7 @@ dependencies = [
  "protocol",
  "serde",
  "serde_json",
+ "symphonia",
  "tokio",
  "v4l2",
 ]

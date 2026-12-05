@@ -12,6 +12,7 @@
 //! let go of it ([`wire::method::RELEASE`]) and it isn't the frame showing, which
 //! is kept for the next attachment: a paused video shows again at once.
 
+pub mod container;
 pub mod player;
 pub mod source;
 pub mod stream;
@@ -38,7 +39,7 @@ use tokio::sync::mpsc;
 
 use player::{Command, Out};
 use source::{Layout, MakeSource};
-use stream::{Blob, Stream};
+use stream::{Blob, Demux, Stream};
 
 /// What videod needs to know.
 #[derive(Clone)]
@@ -92,7 +93,7 @@ pub fn caller(from: Option<&Sender>, params: &mut Value) -> Result<String, BusEr
 /// What the request loop hears besides requests.
 enum Event {
     /// dbd answered for the `open` request `req`, and the stream was read.
-    Fetched { req: u64, result: Result<Arc<Stream>, BusError> },
+    Fetched { req: u64, result: Result<Box<dyn Demux>, BusError> },
     /// A video's thread said something.
     Player { session: String, out: Out },
 }
@@ -266,13 +267,10 @@ impl Videod {
         let (bus, events, who) = (self.bus.clone(), self.events.clone(), who.to_owned());
         tokio::spawn(async move {
             let result = match fetch(&bus, &who, &p.doc).await {
-                Ok((fd, frame_rate)) => tokio::task::spawn_blocking(move || {
-                    let blob = Blob::map(&fd)?;
-                    Stream::new(Box::new(blob), frame_rate).map(Arc::new)
-                })
-                .await
-                .unwrap_or_else(|e| Err(e.to_string()))
-                .map_err(|e| error(code::UNREADABLE, e)),
+                Ok(fetched) => tokio::task::spawn_blocking(move || demux(fetched))
+                    .await
+                    .unwrap_or_else(|e| Err(e.to_string()))
+                    .map_err(|e| error(code::UNREADABLE, e)),
                 Err(e) => Err(e),
             };
             let _ = events.send(Event::Fetched { req, result });
@@ -295,11 +293,11 @@ impl Videod {
     }
 
     /// Start the thread playing `stream`, for `open` request `req`.
-    async fn start(&mut self, req: u64, owner: String, stream: Arc<Stream>) {
+    async fn start(&mut self, req: u64, owner: String, stream: Box<dyn Demux>) {
         let session = self.next.to_string();
         self.next += 1;
         let (commands, received) = std_mpsc::channel();
-        let frame_rate = stream.frame_rate;
+        let frame_rate = stream.frame_rate();
         let (make, events, id) = (self.config.make_source.clone(), self.events.clone(), session.clone());
         let spawned = std::thread::Builder::new().name(format!("video-{session}")).spawn(move || {
             player::run(&make, stream, &received, |out| {
@@ -440,9 +438,29 @@ impl Videod {
     }
 }
 
-/// Read `Video` `doc` from dbd as `who`: the stream's bytes (a descriptor) and its
-/// frame rate.
-async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<(OwnedFd, f64), BusError> {
+/// A Video's stream, as dbd sent it.
+struct Fetched {
+    /// The blob.
+    fd: OwnedFd,
+    /// Its MIME type (the Video's `type`).
+    mime: String,
+    /// What the Video says its frame rate is (a raw stream doesn't say).
+    frame_rate: f64,
+}
+
+/// Read a stream's headers, by its type.
+fn demux(f: Fetched) -> Result<Box<dyn Demux>, String> {
+    match f.mime.as_str() {
+        "video/h264" => Ok(Box::new(Stream::new(Box::new(Blob::map(&f.fd)?), f.frame_rate)?)),
+        "video/mp4" | "video/x-matroska" => {
+            Ok(Box::new(container::Container::open(std::fs::File::from(f.fd))?))
+        }
+        other => Err(format!("videos of type {other:?} can't be played")),
+    }
+}
+
+/// Read `Video` `doc` from dbd as `who`: its stream.
+async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<Fetched, BusError> {
     let with_as = |mut params: Value| {
         if let Some(app) = who.strip_prefix("app:") {
             params["as"] = json!(app);
@@ -465,6 +483,7 @@ async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<(OwnedFd, f64), Bus
         .and_then(|b| b.get("$blob"))
         .and_then(Value::as_str)
         .ok_or_else(|| error(code::UNREADABLE, "the Video has no stream"))?;
+    let mime = found.data.get("type").and_then(Value::as_str).unwrap_or("video/h264").to_owned();
     let frame_rate = found
         .data
         .get("frameRate")
@@ -476,5 +495,5 @@ async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<(OwnedFd, f64), Bus
         .await
         .map_err(from_db)?;
     let fd = reply.fds.pop().ok_or_else(|| error(code::UNREADABLE, "dbd sent no blob"))?;
-    Ok((fd, frame_rate))
+    Ok(Fetched { fd, mime, frame_rate })
 }
