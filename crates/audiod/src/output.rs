@@ -222,8 +222,11 @@ impl Output {
                         }
                     };
                     let format = config.sample_format();
-                    let config: cpal::StreamConfig = config.into();
+                    let buffer_size = buffer_size(config.sample_rate(), config.buffer_size());
+                    let mut config: cpal::StreamConfig = config.into();
+                    config.buffer_size = buffer_size;
                     let (rate, channels) = (config.sample_rate, config.channels as usize);
+                    log::info!("audiod: {name}: {channels} ch, {format}, period {buffer_size:?}");
                     let mixer = make(rate);
                     // The mixer counts underruns itself; CoreAudio reports one as a
                     // stream starts.
@@ -291,6 +294,26 @@ impl Output {
                 Err("the sound output thread stopped".into())
             }
         }
+    }
+}
+
+/// How long each period (one callback's worth of frames) should be.
+const PERIOD: f64 = 0.05;
+
+/// The period to ask a device for: about [`PERIOD`] of audio, clamped to the
+/// sizes it supports, or the device's own choice when it doesn't say.
+///
+/// Left to choose, some devices pick a shape the output can't keep fed: over
+/// Bluetooth (bluez-alsa's `bluealsa` PCM) the device's choice played about 2 s
+/// of a track every 10 s, which skips; a fixed 50 or 100 ms period plays in real
+/// time. cpal makes the buffer two periods, so the output holds about 100 ms.
+fn buffer_size(rate: u32, supported: &cpal::SupportedBufferSize) -> cpal::BufferSize {
+    match *supported {
+        cpal::SupportedBufferSize::Range { min, max } if min <= max => {
+            let want = (rate as f64 * PERIOD).round() as u32;
+            cpal::BufferSize::Fixed(want.clamp(min, max))
+        }
+        _ => cpal::BufferSize::Default,
     }
 }
 
@@ -402,6 +425,33 @@ mod tests {
 
     fn dev(id: &str, name: &str) -> OutputDevice {
         OutputDevice { id: id.into(), name: name.into() }
+    }
+
+    #[test]
+    fn asks_for_a_fixed_period_of_about_50_ms() {
+        use cpal::{BufferSize, SupportedBufferSize};
+        // bluez-alsa's `bluealsa` PCM: periods from 40 frames up, nearly unbounded.
+        let bluealsa = SupportedBufferSize::Range { min: 40, max: u32::MAX - 1 };
+        assert_eq!(buffer_size(48_000, &bluealsa), BufferSize::Fixed(2400));
+        assert_eq!(buffer_size(44_100, &bluealsa), BufferSize::Fixed(2205));
+    }
+
+    #[test]
+    fn keeps_the_period_within_what_the_device_supports() {
+        use cpal::{BufferSize, SupportedBufferSize};
+        let small = SupportedBufferSize::Range { min: 64, max: 1024 };
+        assert_eq!(buffer_size(48_000, &small), BufferSize::Fixed(1024));
+        let large = SupportedBufferSize::Range { min: 4096, max: 8192 };
+        assert_eq!(buffer_size(48_000, &large), BufferSize::Fixed(4096));
+    }
+
+    #[test]
+    fn leaves_the_period_to_the_device_when_it_doesnt_say() {
+        use cpal::{BufferSize, SupportedBufferSize};
+        assert_eq!(buffer_size(48_000, &SupportedBufferSize::Unknown), BufferSize::Default);
+        // A nonsensical range is no better than none.
+        let backwards = SupportedBufferSize::Range { min: 4096, max: 64 };
+        assert_eq!(buffer_size(48_000, &backwards), BufferSize::Default);
     }
 
     #[test]
