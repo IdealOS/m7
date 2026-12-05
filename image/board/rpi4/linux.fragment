@@ -14,3 +14,17 @@ CONFIG_BCM2835_VCHIQ=y
 CONFIG_BCM2835_VCHIQ_MMAL=m
 CONFIG_BCM_VC_SM_CMA=m
 CONFIG_VIDEO_CODEC_BCM2835=m
+
+# Bluetooth: the on-board chip hangs off the PL011 UART, and serdev attaches
+# hci_uart's Broadcom driver to it from the device tree (no btattach). Audio
+# needs L2CAP (A2DP) and the A2DP media transport; bcm2711_defconfig builds all of
+# these already (seen on the Pi: hci0, DRIVER=hci_uart_bcm). Listed here, like
+# the codec above, so a kernel update can't drop them unnoticed.
+CONFIG_BT=m
+CONFIG_BT_BREDR=y
+CONFIG_BT_LE=y
+CONFIG_SERIAL_DEV_BUS=y
+CONFIG_BT_HCIUART=m
+CONFIG_BT_HCIUART_SERDEV=y
+CONFIG_BT_HCIUART_BCM=y
+CONFIG_BT_BCM=m

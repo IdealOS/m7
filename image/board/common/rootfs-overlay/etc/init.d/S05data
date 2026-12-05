@@ -20,6 +20,9 @@ start)
 	# shellcheck disable=SC2174 # likewise
 	mkdir -p -m 0700 /data/etc/NetworkManager/system-connections
 	mkdir -p /data/var/lib/NetworkManager
+	# bluetoothd's paired devices and their link keys (/data/var/lib made above).
+	# shellcheck disable=SC2174 # likewise
+	mkdir -p -m 0700 /data/var/lib/bluetooth
 	# A Wi-Fi preset written to the Pi's boot partition from another computer
 	# (tools/sd-wifi): save it as a NetworkManager profile, which starts next, then
 	# delete it, so the password doesn't stay readable on the card's FAT partition.

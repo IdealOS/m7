@@ -23,6 +23,14 @@ if [ -d "$TARGET_DIR/etc/NetworkManager" ]; then
 	ln -snf /data/var/lib/NetworkManager "$TARGET_DIR/var/lib/NetworkManager"
 fi
 
+# bluetoothd keeps paired devices (with their link keys) on /data, so pairings
+# survive a reboot (S05data creates the directory). Only boards with Bluetooth.
+if [ -x "$TARGET_DIR/usr/libexec/bluetooth/bluetoothd" ]; then
+	rm -rf "$TARGET_DIR/var/lib/bluetooth"
+	mkdir -p "$TARGET_DIR/var/lib"
+	ln -snf /data/var/lib/bluetooth "$TARGET_DIR/var/lib/bluetooth"
+fi
+
 # Name lookup: NetworkManager writes the resolver config it got from DHCP to
 # /run/NetworkManager/resolv.conf (the root filesystem is read-only), so point
 # /etc/resolv.conf there. Buildroot's skeleton points it at /run/resolv.conf,
