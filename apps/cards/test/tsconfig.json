@@ -1,0 +1,7 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": [".", "../src/cards.ts", "../src/game.ts", "../src/games.ts", "../src/games", "../src/session.ts", "../src/layout.ts", "../tools"]
+}

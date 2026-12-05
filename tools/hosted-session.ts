@@ -12,7 +12,7 @@
 // saves the Inspector's edits into this repository's apps. session then
 // answers the menu's `launch` by running `app-host --app ID`.
 
-import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -74,7 +74,7 @@ function newest(path: string): number {
 export function stale(dir: string, sdk: string): boolean {
   const built = Math.min(newest(join(dir, "dist", "app.js")), newest(join(dir, "dist", "manifest.json")));
   if (built === 0) return true;
-  return Math.max(newest(join(dir, "src")), newest(join(dir, "package.json")), newest(sdk)) > built;
+  return Math.max(newest(join(dir, "src")), newest(join(dir, "assets")), newest(join(dir, "package.json")), newest(sdk)) > built;
 }
 
 /** Every app folder in `apps` (one with a package.json), sorted. */
@@ -119,6 +119,8 @@ function stageApps(dir: string, named: string[], autostart: boolean): void {
     mkdirSync(join(out, name), { recursive: true });
     writeFileSync(join(out, name, "manifest.json"), JSON.stringify(hostedManifest(m, autostart && named.includes(name)), null, 2) + "\n");
     symlinkSync(join(src, "dist", "app.js"), join(out, name, "app.js"));
+    // The images it ships with, which installing stores as blobs.
+    if (existsSync(join(src, "dist", "assets"))) symlinkSync(join(src, "dist", "assets"), join(out, name, "assets"));
   }
 }
 

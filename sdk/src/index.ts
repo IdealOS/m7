@@ -2,6 +2,7 @@
 // bus connection; the SDK adds the database (with live queries), signals and UI.
 export * from "./protocol.ts";
 export * from "./bus.ts";
+export * from "./assets.ts";
 export * as db from "./db.ts";
 export * as opens from "./opens.ts";
 export * as pdf from "./pdf.ts";

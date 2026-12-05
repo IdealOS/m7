@@ -449,6 +449,9 @@ A `graph` draws a history: one bar per number in `values` (0 to 1, oldest first,
 at most 600), right-aligned in `count` slots, in `color` (the accent by default)
 over its style's background; with `count` fixed it scrolls left as values are
 added. It is 120 by 40 unless given a size.
+An `image` shows the PNG or JPEG blob its `blob` prop names, fetched as the app
+(so only one the app may read) and decoded once however many images show it;
+setting `blob` to another hash shows that one (a card turned face up).
 
 **Common props**: `x`, `y`, `w`, `h` (pixels, `"50%"` or `"fill"`), `grow`,
 `min_w`/`min_h`/`max_w`/`max_h`, `padding`, `gap`, `align`, `justify`,
@@ -634,8 +637,11 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
 - **Windows and widgets**: `openWindow(options, build)` with `title`, `width`,
   `height`, `style` and `onClose`; builders `vstack`, `hstack`, `toolbar`,
   `grid`, `scroll`, `split`, `dialog`, `label`, `button`, `checkbox`, `toggle`,
-  `slider`, `select`, `menu`, `textField`, `textArea`, `image`, `rect`,
-  `virtualList`, `terminal`, `graph`, and `each(list, key, render)` for lists. Widgets
+  `slider`, `select`, `menu`, `textField`, `textArea`, `image`, `rect`, `group`,
+  `virtualList`, `terminal`, `graph`, `each(list, key, render)` for lists, and
+  `layers(list, key, render)`: a group with a child per item, placed by its own
+  `x` and `y` and drawn in the list's order, so moving an item later raises its
+  node (keeping its id and any transition under way). Widgets
   report through `onClick`, `onChange`, `onSubmit`, `onCancel`, `onChoose`,
   `onRange`, `onReorder` (a `virtualList`'s row dropped somewhere new, as
   `from, to`) and (text widgets) `onSelect`. A text widget given a `control` from
@@ -644,6 +650,13 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   `onVisibleRows(first, last)`, may take a signal as its `rowHeight`, scrolls
   with the keyboard with `scrollKeys` (a list without a selection), and given a
   `control` from `listControl()` can be told to `scrollTo(row)` and `focus()`.
+- **Assets**: files in an app's `assets/` folder (images it ships with).
+  `tools/build-app.ts` copies them to `dist/assets/` and builds each one's
+  SHA-256 into the bundle; installing stores them as blobs, listed by name in
+  the App document's `assets`, which the app may read as it may its own App
+  document. `asset("back.png")` gives the hash, for an `image`'s `blob`; the
+  same hash in many nodes is one picture, decoded and uploaded once.
+  `assetNames()` lists them.
 - **Permissions** (`permissions.`): `request(rules, reason?)` asks the user;
   `granted()` lists the app's grants.
 - **Terminals** (`pty.`): `open(cols?, rows?, onTitle?)` gives a session to show

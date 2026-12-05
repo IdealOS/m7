@@ -446,7 +446,8 @@ impl Apps {
     }
 
     /// Apply `commit` from `from`. Nothing is applied unless every op is valid.
-    /// Returns the scene ids of the nodes it created.
+    /// Returns the scene ids of the nodes to load: those it created, and images
+    /// given another blob (a card turned face up), whose new picture is fetched.
     pub fn commit(
         &mut self,
         scene: &mut Scene,
@@ -470,6 +471,12 @@ impl Apps {
                     match &mut op {
                         SceneOp::Create { id, .. } => created.push(*id),
                         SceneOp::Set { id, props } => {
+                            if props.contains_key("blob")
+                                && scene.node(*id).is_some_and(|n| n.kind == NodeKind::Image)
+                                && !created.contains(id)
+                            {
+                                created.push(*id);
+                            }
                             for held in ["_value", "_selected"] {
                                 if let Some(v) = props.get(held).cloned()
                                     && self.is_echo(*id, &v)

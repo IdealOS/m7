@@ -12,6 +12,11 @@
     "entry": { "type": "string", "description": "The bundle's entry module." },
     "bundle": { "x-kind": "blob", "description": "The code bundle." },
     "icon": { "x-kind": "blob" },
+    "assets": {
+      "type": "object",
+      "description": "The files the app ships with (its images), by name: blobs the app may read.",
+      "additionalProperties": { "x-kind": "blob" }
+    },
     "permissions": {
       "type": "array",
       "description": "What the app needs, as permission rules: {\"type\", \"access\", \"filter\"} or {\"capability\"}.",

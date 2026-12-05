@@ -8131,6 +8131,56 @@ mod tests {
         assert!(!out.iter().any(|o| matches!(o, Out::FetchBlob { .. })), "{out:?}");
     }
 
+    #[test]
+    fn an_image_given_another_blob_loads_and_draws_the_new_one() {
+        let mut d = desk();
+        let png = |w: u32| {
+            let mut out = Vec::new();
+            let mut enc = png::Encoder::new(&mut out, w, 1);
+            enc.set_color(png::ColorType::Rgb);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.write_header().unwrap().write_image_data(&vec![50u8; 3 * w as usize]).unwrap();
+            out
+        };
+        let (back, face) = ("ba".repeat(32), "fa".repeat(32));
+        let out = d.call(request(7, "open_window", json!({"title": "Cards"}), true));
+        let window = match &out[..] {
+            [Out::Part { data, .. }] => data["window"].as_u64().unwrap(),
+            other => panic!("{other:?}"),
+        };
+        let ops = json!([
+            {"op": "create", "id": 2, "type": "image", "props": {"blob": back}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0}
+        ]);
+        d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
+        let me = Some("org.example.test".to_owned());
+        d.call(Call::Blob { hash: back.clone(), app: me.clone(), result: Ok(png(2)) });
+        assert!(d.finish_decoding(DECODE_WAIT));
+        // Turned face up: the same node shows another blob.
+        let ops = json!([{"op": "set", "id": 2, "props": {"blob": face}}]);
+        let out = d.call(request(9, "commit", json!({"window": window, "ops": ops}), false));
+        let fetches: Vec<_> = out.iter().filter(|o| matches!(o, Out::FetchBlob { .. })).collect();
+        assert_eq!(
+            fetches,
+            [&Out::FetchBlob { hash: face.clone(), app: me.clone() }],
+            "the new blob is fetched"
+        );
+        d.call(Call::Blob { hash: face.clone(), app: me.clone(), result: Ok(png(5)) });
+        assert!(d.finish_decoding(DECODE_WAIT));
+        let img = global(&d, window, 2);
+        assert_eq!(prop(&d, img, "_iw"), json!(5), "laid out at the new picture's size");
+        let list = d.draw_list();
+        let drawn: Vec<_> = list.layers.iter().flat_map(|l| &l.images).collect();
+        assert_eq!(drawn.len(), 1);
+        assert_eq!(drawn[0].blob, face);
+        assert!(drawn[0].pixels.as_ref().is_some_and(|p| p.width == 5), "drawing the new pixels");
+        // Back again: already loaded, so nothing to fetch.
+        let ops = json!([{"op": "set", "id": 2, "props": {"blob": back}}]);
+        let out = d.call(request(10, "commit", json!({"window": window, "ops": ops}), false));
+        assert!(!out.iter().any(|o| matches!(o, Out::FetchBlob { .. })), "{out:?}");
+        assert_eq!(prop(&d, img, "_iw"), json!(2));
+    }
+
     fn grant(d: &mut Desktop, version: i64, grants: Value) {
         d.call(Call::Grants(serde_json::from_value(json!({"version": version, "grants": grants})).unwrap()));
     }

@@ -1,0 +1,19 @@
+{
+  "name": "@idealos/app-cards",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.cards",
+    "name": "Cards",
+    "autostart": false
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "draw": "node tools/draw-cards.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

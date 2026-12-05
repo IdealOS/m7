@@ -246,6 +246,49 @@ async fn blobs_are_readable_through_a_readable_document() {
 }
 
 #[tokio::test]
+async fn an_app_reads_the_blobs_its_own_app_document_lists_and_no_others() {
+    use std::io::Write;
+    let s = Setup::start("assets").await;
+    let tool = s.bus.system().await;
+    let put = |bytes: &'static [u8], name: &str| {
+        let path = s.dir.join(name);
+        std::fs::File::create(&path).unwrap().write_all(bytes).unwrap();
+        let file = std::fs::File::open(&path).unwrap();
+        let tool = tool.clone();
+        async move {
+            let put =
+                tool.request_with(SERVICE, "put_blob", Value::Null, vec![file.into()], None).await.unwrap();
+            put.result["hash"].as_str().unwrap().to_owned()
+        }
+    };
+    let card = put(b"ace of spades", "card").await;
+    let other = put(b"someone else's picture", "other").await;
+    create(
+        &tool,
+        "App",
+        json!({"id": "org.example.cards", "name": "Cards", "assets": {"ace.png": {"$blob": card}}}),
+    )
+    .await
+    .unwrap();
+    create(
+        &tool,
+        "App",
+        json!({"id": "org.example.other", "name": "Other", "assets": {"x.png": {"$blob": other}}}),
+    )
+    .await
+    .unwrap();
+    let get = |c: Client, hash: String| async move {
+        c.request_with(SERVICE, "get_blob", json!({"hash": hash}), Vec::new(), None).await.map(|r| r.result)
+    };
+    let cards = s.bus.app("org.example.cards").await;
+    assert!(get(cards.clone(), card.clone()).await.is_ok(), "its own asset");
+    assert!(call(&cards, "blob_info", json!({"hash": card})).await.is_ok());
+    assert!(denied(get(cards.clone(), other.clone()).await), "not another app's");
+    let seen = query(&cards, json!({"type": "App"})).await;
+    assert_eq!(seen.len(), 1, "it reads its own App document (which lists them), not the other");
+}
+
+#[tokio::test]
 async fn types_counts_only_what_an_app_may_read_and_stats_need_storage() {
     let s = Setup::start("types").await;
     let tool = s.bus.system().await;

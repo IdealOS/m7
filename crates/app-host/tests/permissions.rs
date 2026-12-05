@@ -159,3 +159,43 @@ async fn service_grants_open_other_services_to_an_app() {
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(s.run("org.example.app", ask).await, 0);
 }
+
+#[tokio::test]
+async fn an_installed_apps_assets_are_blobs_it_and_only_it_may_read() {
+    let s = Stack::start("assets").await;
+    let app_dir = s.dir.join("cards");
+    std::fs::create_dir_all(app_dir.join("assets")).unwrap();
+    std::fs::write(app_dir.join("app.js"), "__idealos.exit(0);").unwrap();
+    std::fs::write(app_dir.join("assets").join("back.png"), b"a card's back").unwrap();
+    std::fs::write(app_dir.join("assets").join("AS.png"), b"the ace of spades").unwrap();
+    let manifest = app_host::install::Manifest {
+        id: "org.example.cards".into(),
+        name: "Cards".into(),
+        version: Some("1.0.0".into()),
+        autostart: false,
+        permissions: Vec::new(),
+        opens: Vec::new(),
+    };
+    let tool = s.tool().await;
+    let done = app_host::install::install(&tool, &manifest, &app_dir.join("app.js")).await.unwrap();
+    let doc = tool.request("db", "get", json!({"id": done.doc})).await.unwrap();
+    let assets = doc["data"]["assets"].as_object().expect("the App document lists its assets");
+    let names: Vec<&String> = assets.keys().collect();
+    assert_eq!(names, ["AS.png", "back.png"]);
+    let back = assets["back.png"]["$blob"].as_str().unwrap().to_owned();
+
+    // The app (as app-host runs it) may read its own assets' blobs; another may not.
+    let info = |hash: &str| {
+        format!(
+            r#"__idealos.request("db", "blob_info", {{hash: "{hash}"}}).then(
+              () => __idealos.exit(0),
+              (e) => __idealos.exit(e.code === "permission_denied" ? 1 : 2));"#
+        )
+    };
+    assert_eq!(s.run("org.example.cards", &info(&back)).await, 0);
+    assert_eq!(s.run("org.example.other", &info(&back)).await, 1);
+
+    // Installing the same files again changes nothing.
+    let again = app_host::install::install(&tool, &manifest, &app_dir.join("app.js")).await.unwrap();
+    assert!(!again.changed);
+}
