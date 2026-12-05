@@ -6,7 +6,25 @@
   "idealos": {
     "id": "org.idealos.cards",
     "name": "Cards",
-    "autostart": false
+    "autostart": false,
+    "permissions": [
+      {
+        "type": "CardGame",
+        "access": [
+          "read",
+          "write",
+          "create"
+        ]
+      },
+      {
+        "type": "CardStats",
+        "access": [
+          "read",
+          "write",
+          "create"
+        ]
+      }
+    ]
   },
   "scripts": {
     "build": "node ../../tools/build-app.ts .",
