@@ -21,6 +21,18 @@
         }
       ]
     },
+    "AddressParams": {
+      "description": "Params of the methods that act on one device.",
+      "properties": {
+        "address": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "address"
+      ],
+      "type": "object"
+    },
     "AdoptApp": {
       "additionalProperties": false,
       "description": "An app's connection: its messages are stamped with this reverse-DNS app id.",
@@ -581,6 +593,95 @@
       },
       "required": [
         "entries"
+      ],
+      "type": "object"
+    },
+    "BtDevice": {
+      "description": "A device btd knows: paired, or found by a scan.",
+      "properties": {
+        "address": {
+          "description": "Its address, `38:C4:3A:17:C7:53`: how requests name it.",
+          "type": "string"
+        },
+        "audio": {
+          "description": "For an audio device: whether it's connected for music (A2DP), so that\nit's a sound output. A headset can be connected without it.",
+          "type": "boolean"
+        },
+        "connected": {
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/$defs/BtKind"
+        },
+        "name": {
+          "description": "Its name (\"AirPods Pro\"), or the address if it has none.",
+          "type": "string"
+        },
+        "paired": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "address",
+        "name",
+        "kind",
+        "paired",
+        "connected",
+        "audio"
+      ],
+      "type": "object"
+    },
+    "BtKind": {
+      "description": "What a device is, from what it says it is.",
+      "oneOf": [
+        {
+          "enum": [
+            "phone",
+            "computer",
+            "other"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "audio",
+          "description": "Headphones, earbuds, speakers: something to play sound to.",
+          "type": "string"
+        },
+        {
+          "const": "input",
+          "description": "Keyboards, mice, game controllers.",
+          "type": "string"
+        }
+      ]
+    },
+    "BtStatus": {
+      "description": "Result of `status`, and each part of `watch`.",
+      "properties": {
+        "devices": {
+          "description": "Paired devices, then those a scan found: audio first, then by name.\nUnnamed devices a scan finds (beacons, mostly) are left out.",
+          "items": {
+            "$ref": "#/$defs/BtDevice"
+          },
+          "type": "array"
+        },
+        "powered": {
+          "description": "The adapter is switched on.",
+          "type": "boolean"
+        },
+        "present": {
+          "description": "There's a Bluetooth adapter (and BlueZ to drive it).",
+          "type": "boolean"
+        },
+        "scanning": {
+          "description": "A scan is running.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "present",
+        "powered",
+        "scanning",
+        "devices"
       ],
       "type": "object"
     },
@@ -3900,6 +4001,18 @@
         }
       ]
     },
+    "PowerParams": {
+      "description": "Params of `power`.",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "type": "object"
+    },
     "Process": {
       "description": "One process.",
       "properties": {
@@ -4480,6 +4593,18 @@
           "default": "cpu"
         }
       },
+      "type": "object"
+    },
+    "ScanParams": {
+      "description": "Params of `scan`: start looking for devices (it stops by itself after\n`SCAN_SECONDS`), or stop.",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "on"
+      ],
       "type": "object"
     },
     "SceneOp": {
@@ -6578,6 +6703,14 @@
     "BACKUP_SERVICE": {
       "description": "The name backupd claims.",
       "value": "backup"
+    },
+    "BLUETOOTH_SCAN_SECONDS": {
+      "description": "How long a Bluetooth scan runs, unless stopped sooner.",
+      "value": 30
+    },
+    "BLUETOOTH_SERVICE": {
+      "description": "The name btd claims.",
+      "value": "bluetooth"
     },
     "BROKER": {
       "description": "The broker's own name: `hello`, `claim`, `release` and `list` go to it, and `adopt`, with which session hands it connections for services and apps.",

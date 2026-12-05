@@ -197,6 +197,7 @@ impl Rule {
                     // A shell is outside every sandbox: say what that means.
                     Some("pty") => "run commands with full access to this device".into(),
                     Some("net") => "change your network connections".into(),
+                    Some("bluetooth") => "pair and connect Bluetooth devices".into(),
                     Some(s) => format!("use the {s} service"),
                     None => format!("have {other:?}"),
                 },

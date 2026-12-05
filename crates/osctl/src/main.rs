@@ -68,6 +68,10 @@
 //! osctl [--socket PATH] audio enqueue ID... [--next yes]
 //! osctl [--socket PATH] audio pause|resume|toggle|stop|next|previous|clear
 //! osctl [--socket PATH] audio jump N | remove N | seek SECS | volume V | shuffle on|off | repeat off|all|one
+//! osctl [--socket PATH] bluetooth status | watch     the adapter and its devices
+//! osctl [--socket PATH] bluetooth scan [--seconds N]  look for devices nearby (10 s)
+//! osctl [--socket PATH] bluetooth pair|connect|disconnect|forget DEVICE   by address or name
+//! osctl [--socket PATH] bluetooth power on|off
 //! osctl [--socket PATH] backup status                 drives, and any backup or restore in progress
 //! osctl [--socket PATH] backup setup DRIVE            make a drive (sda1) a backup drive
 //! osctl [--socket PATH] backup now DRIVE              back up to it now
@@ -97,6 +101,7 @@
 mod apps;
 mod audio;
 mod bench;
+mod bluetooth;
 mod commands;
 mod drive;
 mod import;
@@ -129,6 +134,8 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] audio (status | watch | outputs | play (ID... | --album NAME [--artist NAME]) [--start N] \
 | enqueue (ID... | --album NAME) [--next yes] | pause | resume | toggle | stop | next | previous | clear \
 | jump N | remove N | seek SECS | volume V | shuffle on|off | repeat off|all|one)
+       osctl [--socket PATH] bluetooth (status | watch | scan [--seconds N] | power on|off \
+| pair DEVICE | connect DEVICE | disconnect DEVICE | forget DEVICE)
        osctl [--socket PATH] mail (status | sync | login --client FILE [--print yes] | connect | disconnect \
 | backfill on|off [--since YYYY-MM-DD])
        osctl [--socket PATH] inspect (windows | (tree | lint) [--window N | --app ID] | at X Y | overlay [off | PART on|off ...] \
@@ -201,7 +208,18 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
     let group = match args.next() {
         Some(g)
             if [
-                "bus", "db", "app", "perm", "backup", "import", "pdf", "style", "audio", "mail", "inspect",
+                "bus",
+                "db",
+                "app",
+                "perm",
+                "backup",
+                "import",
+                "pdf",
+                "style",
+                "audio",
+                "bluetooth",
+                "mail",
+                "inspect",
             ]
             .contains(&g.as_str()) =>
         {
@@ -339,6 +357,9 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
     }
     if group == "inspect" {
         return Ok((socket, Command::Inspect(inspect::parse(&sub, &positional, &flags)?)));
+    }
+    if group == "bluetooth" {
+        return Ok((socket, Command::Bluetooth(bluetooth::parse(&sub, &positional, &flags)?)));
     }
     if group == "audio" {
         return Ok((socket, Command::Audio(audio::parse(&sub, &positional, &flags)?)));

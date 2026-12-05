@@ -18,6 +18,12 @@ export const AUDIO_SERVICE = "audio";
 /** The name backupd claims. */
 export const BACKUP_SERVICE = "backup";
 
+/** How long a Bluetooth scan runs, unless stopped sooner. */
+export const BLUETOOTH_SCAN_SECONDS = 30;
+
+/** The name btd claims. */
+export const BLUETOOTH_SERVICE = "bluetooth";
+
 /**
  * The broker's own name: `hello`, `claim`, `release` and `list` go to it, and `adopt`, with which
  * session hands it connections for services and apps.
@@ -182,6 +188,9 @@ export type Access =
   | "write"
   /** Create documents of the type; each must be covered by the grant's filter. */
   | "create";
+
+/** Params of the methods that act on one device. */
+export type AddressParams = { address: string };
 
 /** An app's connection: its messages are stamped with this reverse-DNS app id. */
 export type AdoptApp = { app: string };
@@ -382,6 +391,45 @@ export type BrowseParams = {
 
 /** Result of `browse`: the folder's entries, folders first, then by name. */
 export type BrowseResult = { entries: Entry[] };
+
+/** A device btd knows: paired, or found by a scan. */
+export type BtDevice = {
+  /** Its address, `38:C4:3A:17:C7:53`: how requests name it. */
+  address: string;
+  /** Its name ("AirPods Pro"), or the address if it has none. */
+  name: string;
+  kind: BtKind;
+  paired: boolean;
+  connected: boolean;
+  /**
+   * For an audio device: whether it's connected for music (A2DP), so that
+   * it's a sound output. A headset can be connected without it.
+   */
+  audio: boolean;
+};
+
+/** What a device is, from what it says it is. */
+export type BtKind =
+  | "phone" | "computer" | "other"
+  /** Headphones, earbuds, speakers: something to play sound to. */
+  | "audio"
+  /** Keyboards, mice, game controllers. */
+  | "input";
+
+/** Result of `status`, and each part of `watch`. */
+export type BtStatus = {
+  /** There's a Bluetooth adapter (and BlueZ to drive it). */
+  present: boolean;
+  /** The adapter is switched on. */
+  powered: boolean;
+  /** A scan is running. */
+  scanning: boolean;
+  /**
+   * Paired devices, then those a scan found: audio first, then by name.
+   * Unnamed devices a scan finds (beacons, mostly) are left out.
+   */
+  devices: BtDevice[];
+};
 
 /** Why a request failed. `code` is one of the broker's codes or a service's own. */
 export type BusError = { code: string; message: string };
@@ -1497,6 +1545,9 @@ export type PlayState =
   /** Nothing playing: never started, stopped, or the queue ran out. */
   | "stopped";
 
+/** Params of `power`. */
+export type PowerParams = { on: boolean };
+
 /** One process. */
 export type Process = {
   pid: number;
@@ -1694,6 +1745,12 @@ export type SampleParams = {
   processes?: number;
   sort?: ProcessSort;
 };
+
+/**
+ * Params of `scan`: start looking for devices (it stops by itself after
+ * `SCAN_SECONDS`), or stop.
+ */
+export type ScanParams = { on: boolean };
 
 /** One change to a window's scene graph. */
 export type SceneOp =

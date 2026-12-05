@@ -99,6 +99,7 @@ pub enum Command {
     Import(crate::import::Import),
     Pdf(crate::pdf::Pdf),
     Audio(crate::audio::Audio),
+    Bluetooth(crate::bluetooth::Bluetooth),
     Inspect(crate::inspect::Inspect),
     Mail(crate::mail::Mail),
 }
@@ -150,6 +151,7 @@ pub async fn run(bus: &Client, path: &Path, command: Command, out: &mut impl Wri
         Command::Import(what) => crate::import::run(bus, what, out).await,
         Command::Pdf(what) => crate::pdf::run(bus, what, out).await,
         Command::Audio(what) => crate::audio::run(bus, what, out).await,
+        Command::Bluetooth(what) => crate::bluetooth::run(bus, what, out).await,
         Command::Inspect(what) => crate::inspect::run(bus, what, out).await,
         Command::Mail(what) => crate::mail::run(bus, what, out).await,
         Command::Hello => {

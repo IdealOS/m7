@@ -438,6 +438,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "btd"
+version = "0.1.0"
+dependencies = [
+ "bus-client",
+ "busd",
+ "env_logger",
+ "log",
+ "protocol",
+ "serde",
+ "serde_json",
+ "tokio",
+ "zbus",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
