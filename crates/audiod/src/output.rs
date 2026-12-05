@@ -401,6 +401,9 @@ pub fn outputs() -> Vec<OutputDevice> {
     let mut picked = per_card(&all);
     if picked.is_empty() {
         picked = all;
+    } else {
+        // Connected Bluetooth headsets, which aren't cards: see crate::bluetooth.
+        picked.extend(all.iter().filter(|o| crate::bluetooth::is_headset(&o.id)).cloned());
     }
     picked.sort_by(|a, b| a.name.cmp(&b.name));
     picked.dedup_by(|a, b| a.id == b.id);
