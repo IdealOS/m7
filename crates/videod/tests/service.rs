@@ -166,13 +166,25 @@ async fn a_video_plays_into_its_surface_frame_by_frame() {
         seen.push(f.2);
         release(&tool, &id, f).await;
     }
-    assert_eq!(event(&mut open).await, VideoEvent::Ended);
+    // Positions on the way, then the end, and where it stopped.
+    let mut told = Vec::new();
+    loop {
+        match event(&mut open).await {
+            VideoEvent::Position { frame, playing } => told.push((frame, playing)),
+            VideoEvent::Ended => break,
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!(told.first(), Some(&(0, false)), "the first frame, paused: {told:?}");
+    assert_eq!(told.get(1), Some(&(0, true)), "then playing: {told:?}");
+    assert_eq!(event(&mut open).await, VideoEvent::Position { frame: 24, playing: false });
 
     // A seek shows the keyframe before; attaching again shows the frame showing,
     // and ends the first attachment.
     tool.request(SERVICE, "seek", json!({"id": id, "frame": 14})).await.unwrap();
     let at = surface.frame().await;
     assert_eq!(at.2, 10);
+    assert_eq!(event(&mut open).await, VideoEvent::Position { frame: 10, playing: false }, "where it landed");
     let mut again = Surface::attach(&tool, &id).await;
     assert!(surface.ended().await);
     assert_eq!(again.frame().await.2, 10);

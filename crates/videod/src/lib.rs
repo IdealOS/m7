@@ -441,6 +441,10 @@ impl Videod {
                 let open = s.open;
                 self.event_part(open, VideoEvent::Ended).await;
             }
+            Out::Position { frame, playing } => {
+                let open = s.open;
+                self.event_part(open, VideoEvent::Position { frame, playing }).await;
+            }
             Out::Sound { frame, playing, seq } => {
                 if let Some(sets) = &s.sound {
                     let position = f64::from(frame) / s.frame_rate;

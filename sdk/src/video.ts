@@ -28,6 +28,12 @@ export interface VideoSession {
 export interface VideoListener {
   /** It played to the end and paused; `play` starts it again from the top. */
   onEnded?: () => void;
+  /**
+   * Frame `frame` (from 0) is showing, and whether it's playing: after each
+   * play, pause and seek (the frame a seek landed on, a keyframe), at the end,
+   * and four times a second while playing.
+   */
+  onPosition?: (frame: number, playing: boolean) => void;
 }
 
 /**
@@ -68,6 +74,9 @@ export function open(doc: string, listener: VideoListener = {}): Promise<VideoSe
           }
           case "ended":
             listener.onEnded?.();
+            break;
+          case "position":
+            listener.onPosition?.(event.frame, event.playing);
             break;
           case "failed":
             done(event.reason);

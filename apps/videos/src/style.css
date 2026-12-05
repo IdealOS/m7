@@ -1,0 +1,5 @@
+/* The Videos app's own look. */
+
+/* A video plays on black. */
+.player { background: #000000; }
+.stage { background: #000000; }

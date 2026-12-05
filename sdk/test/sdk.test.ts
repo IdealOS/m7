@@ -754,7 +754,8 @@ test("pdf.open streams a document: its pages and sizes, failed pages, and closin
 test("video.open plays a video: its size, steering, the end, and closing", async () => {
   const host = fresh();
   let ended = 0;
-  const opening = video.open("v1", { onEnded: () => ended++ });
+  const positions: [number, boolean][] = [];
+  const opening = video.open("v1", { onEnded: () => ended++, onPosition: (f, p) => positions.push([f, p]) });
   const s = host.streams[0];
   assert.deepEqual([s.to, s.method, s.params], ["video", "open", { doc: "v1" }]);
   s.part({ event: "opened", id: "2", width: 1920, height: 1080, frame_rate: 30, frames: 600 });
@@ -767,8 +768,10 @@ test("video.open plays a video: its size, steering, the end, and closing", async
     host.requests.map((r) => [r.method, r.params]),
     [["play", { id: "2" }], ["seek", { id: "2", frame: 90 }], ["pause", { id: "2" }]],
   );
+  s.part({ event: "position", frame: 90, playing: true });
   s.part({ event: "ended" });
   assert.equal(ended, 1);
+  assert.deepEqual(positions, [[90, true]]);
   s.part({ event: "failed", reason: "the stream changed size partway" });
   assert.equal(await v.closed, "the stream changed size partway");
   v.close();

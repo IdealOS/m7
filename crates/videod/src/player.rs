@@ -50,9 +50,15 @@ pub enum Out {
     Ended,
     /// Tell the sound: play (or pause) from frame `frame`, as set number `seq`.
     Sound { frame: u32, playing: bool, seq: u64 },
+    /// Frame `frame` is showing, playing or not: after each play, pause and
+    /// seek, at the end, and every [`POSITION_EVERY`] while playing.
+    Position { frame: u32, playing: bool },
     /// Decoding failed; the player has stopped.
     Failed(String),
 }
+
+/// How often the position is told while playing.
+pub const POSITION_EVERY: Duration = Duration::from_millis(250);
 
 /// How long to wait for the decoder at most, so commands are seen promptly.
 const TICK: Duration = Duration::from_millis(5);
@@ -125,6 +131,10 @@ struct Player {
     /// The sound didn't say in time: keep time here until the next set.
     own: bool,
     sync: Sync,
+    /// When the position was last told.
+    told: Option<Instant>,
+    /// A seek waiting for its frame: when it was asked for, and the frame asked.
+    seeking: Option<(Instant, u32)>,
     /// Frames decoded, waiting to be shown, oldest first.
     ready: VecDeque<u32>,
     playing: bool,
@@ -149,6 +159,8 @@ impl Player {
             waiting: None,
             own: false,
             sync: Sync::default(),
+            told: None,
+            seeking: None,
             ready: VecDeque::new(),
             playing: false,
             clock: None,
@@ -211,12 +223,17 @@ impl Player {
                 self.playing = true;
                 self.clock = None;
                 self.tell_sound(self.shown, out);
+                self.tell_position(out);
             }
             Command::Pause => {
                 self.playing = false;
                 self.tell_sound(self.shown, out);
+                self.tell_position(out);
             }
-            Command::Seek(frame) => self.seek(frame, source, out)?,
+            Command::Seek(frame) => {
+                self.seeking = Some((Instant::now(), frame));
+                self.seek(frame, source, out)?;
+            }
             Command::Release(index) => source.requeue(index)?,
         }
         Ok(())
@@ -234,6 +251,12 @@ impl Player {
         self.ended = false;
         self.tell_sound(at, out);
         Ok(())
+    }
+
+    /// Say which frame is showing.
+    fn tell_position(&mut self, out: &mut impl FnMut(Out)) {
+        self.told = Some(Instant::now());
+        out(Out::Position { frame: self.shown, playing: self.playing });
     }
 
     /// Have the sound play (or pause) from frame `frame`, as the video now does.
@@ -300,6 +323,11 @@ impl Player {
                 self.shown = self.next;
                 self.next += 1;
                 out(Out::Show(index));
+                if let Some((asked, frame)) = self.seeking.take() {
+                    let ms = asked.elapsed().as_secs_f64() * 1e3;
+                    log::debug!("videod: a seek to frame {frame} showed frame {} in {ms:.0} ms", self.shown);
+                }
+                self.tell_position(out);
             }
         } else if self.playing && !self.ready.is_empty() {
             // Late by a whole frame with the next one waiting: skip; due: show.
@@ -330,6 +358,9 @@ impl Player {
                 self.shown = self.next;
                 self.next += 1;
                 self.tick_own();
+                if self.told.is_none_or(|t| t.elapsed() >= POSITION_EVERY) {
+                    self.tell_position(out);
+                }
             }
         }
         if self.drained && self.ready.is_empty() && !self.show_next && !self.ended {
@@ -337,6 +368,7 @@ impl Player {
             self.playing = false;
             out(Out::Ended);
             self.tell_sound(self.shown, out);
+            self.tell_position(out);
         }
         Ok(())
     }
@@ -370,31 +402,38 @@ pub(crate) mod tests {
 
     /// Run a player on a thread: its command sender, and what it says.
     fn start(n: usize, frame_rate: f64) -> (mpsc::Sender<Command>, mpsc::Receiver<Out>) {
-        let (tx, rx, _) = start_with(n, frame_rate, Arc::default());
-        (tx, rx)
+        let r = start_with(n, frame_rate, Arc::default());
+        (r.tx, r.rx)
     }
 
     /// What the player told the sound: frame, playing, set number.
     type SoundSet = (u32, bool, u64);
 
-    /// Run a player following `sound`: also what it tells the sound.
-    fn start_with(
-        n: usize,
-        frame_rate: f64,
-        sound: Arc<SoundClock>,
-    ) -> (mpsc::Sender<Command>, mpsc::Receiver<Out>, mpsc::Receiver<SoundSet>) {
+    /// A player running on a thread: its command sender, what it says (but the
+    /// two below), what it tells the sound, and the positions it tells.
+    struct Run {
+        tx: mpsc::Sender<Command>,
+        rx: mpsc::Receiver<Out>,
+        said: mpsc::Receiver<SoundSet>,
+        positions: mpsc::Receiver<(u32, bool)>,
+    }
+
+    /// Run a player following `sound`.
+    fn start_with(n: usize, frame_rate: f64, sound: Arc<SoundClock>) -> Run {
         let (tx, commands) = mpsc::channel();
         let (outs, rx) = mpsc::channel();
         let (sets, said) = mpsc::channel();
+        let (at, positions) = mpsc::channel();
         let make = fake::make(4);
         let s = stream(n, 10, frame_rate);
         std::thread::spawn(move || {
             run(&make, s, sound, &commands, |o| match o {
                 Out::Sound { frame, playing, seq } => _ = sets.send((frame, playing, seq)),
+                Out::Position { frame, playing } => _ = at.send((frame, playing)),
                 o => outs.send(o).unwrap(),
             })
         });
-        (tx, rx, said)
+        Run { tx, rx, said, positions }
     }
 
     fn next(rx: &mpsc::Receiver<Out>) -> Out {
@@ -485,7 +524,7 @@ pub(crate) mod tests {
     fn with_sound_it_tells_the_sound_and_shows_frames_by_its_clock() {
         let clock = Arc::new(SoundClock::default());
         clock.opened();
-        let (tx, rx, said) = start_with(90, 30.0, clock.clone());
+        let Run { tx, rx, said, .. } = start_with(90, 30.0, clock.clone());
         let Out::Ready { buffers, .. } = next(&rx) else { panic!() };
         let first = shown(&rx);
         tx.send(Command::Release(first)).unwrap();
@@ -535,7 +574,7 @@ pub(crate) mod tests {
     fn a_sound_that_never_says_where_it_is_is_waited_for_a_while_only() {
         let clock = Arc::new(SoundClock::default());
         clock.opened();
-        let (tx, rx, _said) = start_with(30, 30.0, clock);
+        let Run { tx, rx, .. } = start_with(30, 30.0, clock);
         let Out::Ready { .. } = next(&rx) else { panic!() };
         let first = shown(&rx);
         tx.send(Command::Release(first)).unwrap();
@@ -544,5 +583,33 @@ pub(crate) mod tests {
         shown(&rx);
         assert!(t.elapsed() >= SOUND_WAIT, "waited: {:?}", t.elapsed());
         assert!(t.elapsed() < SOUND_WAIT + Duration::from_millis(500), "then went on: {:?}", t.elapsed());
+    }
+
+    #[test]
+    fn it_tells_its_position_on_each_change_and_now_and_then_while_playing() {
+        let Run { tx, rx, positions, .. } = start_with(40, 50.0, Arc::default());
+        let Out::Ready { .. } = next(&rx) else { panic!() };
+        let first = shown(&rx);
+        let pos = || positions.recv_timeout(Duration::from_secs(2)).expect("a position");
+        assert_eq!(pos(), (0, false), "the first frame, paused");
+        tx.send(Command::Release(first)).unwrap();
+        tx.send(Command::Seek(25)).unwrap();
+        let at = shown(&rx);
+        assert_eq!(pos(), (20, false), "where the seek landed");
+        tx.send(Command::Release(at)).unwrap();
+        tx.send(Command::Play).unwrap();
+        assert_eq!(pos(), (20, true), "playing from there");
+        loop {
+            match next(&rx) {
+                Out::Show(i) => tx.send(Command::Release(i)).unwrap(),
+                Out::Ended => break,
+                _ => panic!(),
+            }
+        }
+        let told: Vec<(u32, bool)> = positions.try_iter().collect();
+        // 20 frames at 50 a second: 0.4 s, so a position or two on the way.
+        assert!(told.len() >= 2 && told.len() <= 4, "{told:?}");
+        assert_eq!(told.last(), Some(&(39, false)), "the last frame, paused: {told:?}");
+        assert!(told.windows(2).all(|w| w[0].0 <= w[1].0), "in order: {told:?}");
     }
 }
