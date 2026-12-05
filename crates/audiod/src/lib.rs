@@ -13,6 +13,7 @@
 //! and where in it, and that's what `status` and `watch` report. When a track is
 //! heard to its end, its `playCount` and `lastPlayed` are updated.
 
+pub mod auto;
 pub mod bluetooth;
 pub mod decode;
 pub mod gain;
@@ -29,9 +30,9 @@ use std::time::{Duration, Instant};
 
 use bus_client::{CallError, Client, Incoming};
 use protocol::audio::{
-    AudioStatus, EnqueueParams, IndexParams, LEVELING_KEY, Leveling, MAX_QUEUE, OUTPUT_KEY, OutputsResult,
-    PlayParams, PlayState, QueueItem, Repeat, RepeatParams, SeekParams, ShuffleParams, VolumeParams, code,
-    method,
+    AUTO_SWITCH_KEY, AudioStatus, EnqueueParams, IndexParams, LEVELING_KEY, Leveling, MAX_QUEUE, OUTPUT_KEY,
+    OutputsResult, PlayParams, PlayState, QueueItem, Repeat, RepeatParams, SeekParams, ShuffleParams,
+    VolumeParams, code, method,
 };
 use protocol::bus::code as bus_code;
 use protocol::db::{self, DocsResult};
@@ -203,10 +204,22 @@ struct Service {
     lost: bool,
     /// When next to look for the lost output.
     retry_at: Instant,
+    /// Playing to headsets as they connect.
+    auto: auto::AutoSwitch,
+    /// The `audio.auto_switch` setting.
+    auto_switch: bool,
+    /// When next to look at the headsets connected.
+    headsets_at: Instant,
+    /// The system bus, for looking at them.
+    bt: bluetooth::Bus,
 }
 
 /// How often to look for an output that went, to go back to it.
 const RETRY: Duration = Duration::from_secs(3);
+
+/// How often to look at the Bluetooth headsets connected, to play to one that
+/// has just connected.
+const HEADSETS_EVERY: Duration = Duration::from_secs(2);
 
 /// Serve `engine` on `bus`, which must already have claimed `audio`.
 pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
@@ -244,6 +257,10 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
         watchdog: Watchdog::new(Instant::now()),
         lost: false,
         retry_at: Instant::now(),
+        auto: auto::AutoSwitch::default(),
+        auto_switch: true,
+        headsets_at: Instant::now(),
+        bt: bluetooth::Bus::default(),
     };
     let mut output = Some(output);
     let mut tick = tokio::time::interval(TICK);
@@ -260,14 +277,17 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
             Some(event) = events.recv() => s.event(event).await,
             Some(change) = settings.recv() => match change {
                 Setting::Leveling(l) => s.set_leveling(l).await,
+                Setting::AutoSwitch(on) => s.auto_switch = on,
                 Setting::Output(id) => {
                     // With no setting at first, stay on the output audiod started with.
                     let started = s.chosen.is_none() && id.is_none();
                     if s.chosen.as_ref() != Some(&id) {
                         s.chosen = Some(id.clone());
                         if !started {
-                            // A choice replaces any output audiod was waiting for; if
+                            // A choice replaces a headset switched to, and any output
+                            // audiod was waiting for; if
                             // the one chosen isn't there, wait for it instead.
+                            s.auto.clear();
                             s.lost = s.switch_output(&mut output, &mut events, id).await;
                             s.retry_at = Instant::now() + RETRY;
                         }
@@ -277,6 +297,7 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
             _ = tick.tick() => {
                 s.sync();
                 s.watch_output(&mut output, &mut events).await;
+                s.watch_headsets(&mut output, &mut events).await;
             }
         }
         if s.dirty {
@@ -296,7 +317,7 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
 impl Service {
     async fn request(&mut self, id: u64, from: Option<Sender>, method: &str, params: Value, stream: bool) {
         if method == method::OUTPUTS {
-            bluetooth::refresh().await;
+            bluetooth::refresh(&mut self.bt).await;
             let outputs = tokio::task::spawn_blocking(output::outputs).await.unwrap_or_default();
             let current = self.output_id.clone().filter(|c| outputs.iter().any(|o| &o.id == c));
             let _ = self.bus.respond(id, Ok(to_value(OutputsResult { outputs, current }))).await;
@@ -494,9 +515,58 @@ impl Service {
         }
     }
 
-    /// The output to play to: the one chosen, or the one audiod started with.
+    /// The output to play to: a headset switched to as it connected, the one
+    /// chosen, or the one audiod started with.
     fn wanted(&self) -> Option<String> {
-        self.chosen.clone().flatten().or_else(|| self.config.device.clone())
+        self.auto
+            .using()
+            .map(str::to_owned)
+            .or_else(|| self.chosen.clone().flatten())
+            .or_else(|| self.config.device.clone())
+    }
+
+    /// Play to a headset as it connects, and go back to the output chosen,
+    /// paused, as it leaves (see [`auto`]). Runs every tick, looking every
+    /// [`HEADSETS_EVERY`].
+    async fn watch_headsets(&mut self, output: &mut Option<Output>, events: &mut UnboundedReceiver<Event>) {
+        let now = Instant::now();
+        if now < self.headsets_at {
+            return;
+        }
+        self.headsets_at = now + HEADSETS_EVERY;
+        // Not known this time (the system bus was slow): look again next time.
+        let Some(connected) = bluetooth::refresh(&mut self.bt).await else { return };
+        match self.auto.update(&connected, self.auto_switch) {
+            auto::Change::None => {}
+            // Chosen, and found again by the retry already.
+            auto::Change::SwitchTo(id) if self.output_id.as_deref() == Some(id.as_str()) => self.auto.clear(),
+            auto::Change::SwitchTo(id) => {
+                log::info!("audiod: {id} connected; playing to it");
+                // Going on as before, playing or paused, as phones do.
+                self.lost = self.switch_output(output, events, Some(id)).await;
+                if self.lost {
+                    // It didn't open: wait for the output chosen instead.
+                    self.auto.clear();
+                } else {
+                    self.error = None;
+                }
+                self.retry_at = now + RETRY;
+            }
+            auto::Change::Left(id) => {
+                let name = match self.output_id.as_deref() == Some(id.as_str()) {
+                    true => self.output.clone().unwrap_or(id),
+                    false => id,
+                };
+                log::info!("audiod: {name} went; back to the output chosen, paused");
+                if self.state == PlayState::Playing {
+                    self.error = Some(format!("{name} went away"));
+                }
+                self.pause();
+                self.lost = self.switch_output(output, events, self.wanted()).await;
+                self.retry_at = now + RETRY;
+                self.dirty = true;
+            }
+        }
     }
 
     /// Notice an output that has gone, and go back to the chosen one when it
@@ -519,7 +589,7 @@ impl Service {
             // refresh in `switch_output`): it has to be written again, once the
             // headset is back, before it can open.
             if config.device.as_deref().is_some_and(bluetooth::is_headset) {
-                bluetooth::refresh().await;
+                bluetooth::refresh(&mut self.bt).await;
             }
             let opened = tokio::task::spawn_blocking(move || Engine::try_start(&config)).await.ok().flatten();
             if let Some(engine) = opened {
@@ -570,7 +640,7 @@ impl Service {
         let config =
             Config { device: device.or_else(|| self.config.device.clone()), volume, ..self.config.clone() };
         // A headset chosen by name needs its PCM written before it can open.
-        bluetooth::refresh().await;
+        bluetooth::refresh(&mut self.bt).await;
         // Opening a device takes a moment; audiod answers nothing meanwhile.
         let engine = Engine::start(&config);
         self.adopt(output, events, engine, state, at).await
@@ -908,6 +978,7 @@ impl Service {
             shuffle: self.shuffle,
             repeat: self.repeat,
             output: self.output.clone(),
+            headset: self.output_id.as_deref().is_some_and(bluetooth::is_headset),
             error: self.error.clone(),
         }
     }
@@ -938,15 +1009,17 @@ impl Service {
 enum Setting {
     Output(Option<String>),
     Leveling(Leveling),
+    AutoSwitch(bool),
 }
 
-/// Follow the `audio.output` and `audio.leveling` settings with a live query,
+/// Follow the `audio.output`, `audio.leveling` and `audio.auto_switch` settings with a live query,
 /// sending each change (the output also when there's no setting, so the first
 /// report says so). If dbd isn't there (yet, or any more), try again a little
 /// later.
 async fn follow_settings(bus: Client, changes: tokio::sync::mpsc::UnboundedSender<Setting>) {
     use protocol::db::{Doc, WatchEvent};
-    let query = json!({"type": "Setting", "where": {"key": {"$in": [OUTPUT_KEY, LEVELING_KEY]}}});
+    let query =
+        json!({"type": "Setting", "where": {"key": {"$in": [OUTPUT_KEY, LEVELING_KEY, AUTO_SWITCH_KEY]}}});
     loop {
         let mut stream = match bus.request_stream(db::SERVICE, "watch", query.clone()).await {
             Ok(s) => s,
@@ -956,7 +1029,7 @@ async fn follow_settings(bus: Client, changes: tokio::sync::mpsc::UnboundedSende
             }
         };
         let mut docs: std::collections::HashMap<String, Doc> = std::collections::HashMap::new();
-        let mut last: (Option<Option<String>>, Option<Leveling>) = (None, None);
+        let mut last: (Option<Option<String>>, Option<Leveling>, Option<bool>) = (None, None, None);
         while let Some(Ok(part)) = stream.next().await {
             match serde_json::from_value::<WatchEvent>(part) {
                 Ok(WatchEvent::Initial { docs: all, .. }) => {
@@ -992,6 +1065,14 @@ async fn follow_settings(bus: Client, changes: tokio::sync::mpsc::UnboundedSende
             if last.1 != Some(leveling) {
                 last.1 = Some(leveling);
                 if changes.send(Setting::Leveling(leveling)).is_err() {
+                    return;
+                }
+            }
+            // On unless switched off.
+            let auto_switch = value(AUTO_SWITCH_KEY).and_then(|v| v.as_bool()).unwrap_or(true);
+            if last.2 != Some(auto_switch) {
+                last.2 = Some(auto_switch);
+                if changes.send(Setting::AutoSwitch(auto_switch)).is_err() {
                     return;
                 }
             }

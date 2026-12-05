@@ -20,6 +20,8 @@ pub const VOLUME_STEP: f64 = 0.05;
 const UNMUTED: f64 = 0.5;
 /// Most characters of "title — artist" the bar shows.
 const MAX_TEXT: usize = 48;
+/// Most characters of a headset's name the bar shows after it.
+const MAX_HEADSET: usize = 24;
 
 /// What the bar shows: whether music is playing, and what.
 #[derive(Debug, Clone, PartialEq)]
@@ -29,7 +31,8 @@ pub struct Shown {
 }
 
 /// What the bar shows for `status`, or `None` to hide the control (no audiod,
-/// or nothing queued).
+/// or nothing queued). Playing to a Bluetooth headset, its name follows, so
+/// it's plain where the sound is going (speakers are where it goes otherwise).
 pub fn shown(status: Option<&AudioStatus>) -> Option<Shown> {
     let s = status?;
     let item = s.current.and_then(|i| s.queue.get(i as usize))?;
@@ -37,7 +40,11 @@ pub fn shown(status: Option<&AudioStatus>) -> Option<Shown> {
         Some(artist) => format!("{} — {artist}", item.title),
         None => item.title.clone(),
     };
-    Some(Shown { playing: s.state == PlayState::Playing, text: clip(&text, MAX_TEXT) })
+    let mut text = clip(&text, MAX_TEXT);
+    if let Some(name) = s.output.as_deref().filter(|_| s.headset) {
+        text = format!("{text} · {}", clip(name, MAX_HEADSET));
+    }
+    Some(Shown { playing: s.state == PlayState::Playing, text })
 }
 
 /// At most `max` characters of `s`, with an ellipsis if cut.
@@ -130,6 +137,7 @@ mod tests {
             shuffle: false,
             repeat: Repeat::Off,
             output: None,
+            headset: false,
             error: None,
         }
     }
@@ -149,6 +157,23 @@ mod tests {
         let empty = AudioStatus { queue: vec![], ..status(PlayState::Stopped, None, 1.0) };
         assert_eq!(shown(Some(&empty)), None, "nothing queued");
         assert_eq!(shown(None), None, "no audiod");
+    }
+
+    #[test]
+    fn a_headset_playing_is_named_after_the_track() {
+        let mut s = status(PlayState::Playing, Some(0), 1.0);
+        s.output = Some("AirPods Pro".into());
+        s.headset = true;
+        assert_eq!(shown(Some(&s)).unwrap().text, "Shadowboxer — Fiona Apple · AirPods Pro");
+        // The speakers aren't named: that's where sound goes otherwise.
+        s.output = Some("bcm2835 Headphones".into());
+        s.headset = false;
+        assert_eq!(shown(Some(&s)).unwrap().text, "Shadowboxer — Fiona Apple");
+        // A long title is cut, not the headset's name.
+        s.queue[0].title = "a".repeat(80);
+        s.output = Some("WH-1000XM4".into());
+        s.headset = true;
+        assert!(shown(Some(&s)).unwrap().text.ends_with("… · WH-1000XM4"));
     }
 
     #[test]

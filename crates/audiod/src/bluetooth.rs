@@ -7,7 +7,8 @@
 //! `/var/lib/alsa/conf.d` by the image. cpal then lists "AirPods Pro" beside
 //! the sound cards, with an id ([`id`]) that names that headset.
 //!
-//! The list is refreshed ([`refresh`]) whenever outputs are listed or opened.
+//! The list is refreshed ([`refresh`]) whenever outputs are listed or opened,
+//! and every few seconds to notice a headset connecting ([`crate::auto`]).
 //! Headsets come from bluez-alsa over D-Bus (its A2DP playback PCMs), names
 //! from BlueZ. Elsewhere than Linux, and with no bluez-alsa, there are none.
 
@@ -79,37 +80,70 @@ pub fn plays(transport: &str, mode: &str) -> bool {
     transport.starts_with("A2DP") && mode == "sink"
 }
 
-/// Make [`CONF`] list the headsets connected now. Failures are logged and
-/// leave it as it was.
-pub async fn refresh() {
+/// Make [`CONF`] list the headsets connected now, and return their output
+/// ids, or `None` if the system bus didn't answer in time (so it isn't known).
+/// Failures are logged and leave it as it was. `bus` is the connection to the
+/// system bus, kept by the caller from one refresh to the next.
+pub async fn refresh(bus: &mut Bus) -> Option<Vec<String>> {
     #[cfg(target_os = "linux")]
-    linux::refresh().await;
+    return linux::refresh(&mut bus.conn).await.map(|h| h.iter().map(|h| id(&h.address)).collect());
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = bus;
+        Some(Vec::new())
+    }
+}
+
+/// A connection to the system bus, made by the first [`refresh`] and kept for
+/// the next ones (audiod looks every few seconds). Its owner keeps it: a
+/// connection works only while the tokio runtime that made it runs.
+#[derive(Default)]
+pub struct Bus {
+    #[cfg(target_os = "linux")]
+    conn: Option<zbus::Connection>,
 }
 
 #[cfg(target_os = "linux")]
 mod linux {
     use std::collections::HashMap;
+    use std::time::Duration;
 
     use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
     use super::{CONF, Headset, address, config, plays};
 
-    pub async fn refresh() {
-        let headsets = match connected().await {
-            Ok(h) => h,
+    /// Longest a look at the headsets may take: audiod answers nothing meanwhile.
+    const PATIENCE: Duration = Duration::from_secs(1);
+
+    pub async fn refresh(conn: &mut Option<zbus::Connection>) -> Option<Vec<Headset>> {
+        let headsets = match tokio::time::timeout(PATIENCE, connected(conn)).await {
+            Ok(Ok(h)) => h,
             // No bluez-alsa (or no system bus): no headsets.
-            Err(e) => {
+            Ok(Err(e)) => {
                 log::debug!("audiod: no Bluetooth headsets: {e}");
+                // bluez-alsa not running is an answer; a broken connection isn't.
+                if matches!(e, zbus::Error::InputOutput(_)) {
+                    *conn = None;
+                }
                 Vec::new()
+            }
+            Err(_) => {
+                log::warn!("audiod: the system bus didn't answer about Bluetooth headsets");
+                *conn = None;
+                return None;
             }
         };
         if let Err(e) = write(&headsets) {
             log::debug!("audiod: can't write {CONF}: {e}");
         }
+        Some(headsets)
     }
 
-    async fn connected() -> zbus::Result<Vec<Headset>> {
-        let conn = zbus::Connection::system().await?;
+    async fn connected(kept: &mut Option<zbus::Connection>) -> zbus::Result<Vec<Headset>> {
+        let conn = match kept {
+            Some(c) => c.clone(),
+            None => kept.insert(zbus::Connection::system().await?).clone(),
+        };
         // bluez-alsa 4 makes each PCM an object (org.bluealsa.PCM1) under its
         // object manager.
         let manager =

@@ -6,6 +6,12 @@
 //
 // Integers are 64-bit on the wire; ids and counts stay well below 2^53.
 
+/**
+ * The Setting that says whether audiod plays to a Bluetooth headset as it connects: true (the
+ * default) or false.
+ */
+export const AUDIO_AUTO_SWITCH_KEY = "audio.auto_switch";
+
 /** The Setting that picks how audiod levels loudness: off, track or album. */
 export const AUDIO_LEVELING_KEY = "audio.leveling";
 
@@ -264,6 +270,8 @@ export type AudioStatus = {
    * (and was skipped). Cleared by the next `play`.
    */
   error?: string | null;
+  /** Whether that output is a Bluetooth headset. */
+  headset?: boolean;
   /** The sound output in use, or none when there's nowhere to play. */
   output?: string | null;
 };

@@ -10,6 +10,7 @@
 // their service's status live; the rest refresh each time they're opened.
 
 import {
+  AUDIO_AUTO_SWITCH_KEY,
   AUDIO_LEVELING_KEY,
   AUDIO_OUTPUT_KEY,
   AUDIO_SERVICE,
@@ -589,7 +590,10 @@ function soundSection(shown: () => boolean): UiNode {
     () => {},
   );
   onCleanup(stop);
-  const settings = db.live({ type: "Setting", where: { key: { $in: [AUDIO_OUTPUT_KEY, AUDIO_LEVELING_KEY] } } });
+  const settings = db.live({
+    type: "Setting",
+    where: { key: { $in: [AUDIO_OUTPUT_KEY, AUDIO_LEVELING_KEY, AUDIO_AUTO_SWITCH_KEY] } },
+  });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const chosen = () => chosenOutput(setting(AUDIO_OUTPUT_KEY)?.data.value);
   const choices = () => outputChoices(outputs(), chosen());
@@ -621,6 +625,16 @@ function soundSection(shown: () => boolean): UiNode {
     ),
     muted(() => (playingTo() ? `Playing to ${playingTo()}.` : "No sound output: music plays silently.")),
     muted("Automatic plays to the system's default. A USB device plugged in later shows after Look again."),
+    hstack(
+      { gap: 10, align: "center", padding: [8, 0, 0, 0] },
+      toggle({
+        label: "Switch to headphones when they connect",
+        // On unless switched off.
+        checked: () => setting(AUDIO_AUTO_SWITCH_KEY)?.data.value !== false,
+        onChange: (on) => void save(AUDIO_AUTO_SWITCH_KEY, on),
+      }),
+    ),
+    muted("Bluetooth headphones play as they connect, and music pauses as they leave. The output above stays as it is, and is where sound goes back to."),
     hstack(
       { gap: 10, align: "center", padding: [8, 0, 0, 0], hidden: () => volume() === null },
       label({ text: "Volume", w: 90 }),

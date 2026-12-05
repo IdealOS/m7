@@ -219,6 +219,7 @@ fn document() -> Value {
         "MAX_QUEUE": constant(protocol::audio::MAX_QUEUE.into(), "Most tracks audiod's queue holds."),
         "AUDIO_OUTPUT_KEY": constant(protocol::audio::OUTPUT_KEY.into(), "The Setting that picks audiod's sound output: an id from `outputs`, or null for the default."),
         "AUDIO_LEVELING_KEY": constant(protocol::audio::LEVELING_KEY.into(), "The Setting that picks how audiod levels loudness: off, track or album."),
+        "AUDIO_AUTO_SWITCH_KEY": constant(protocol::audio::AUTO_SWITCH_KEY.into(), "The Setting that says whether audiod plays to a Bluetooth headset as it connects: true (the default) or false."),
         "SYSMON_SERVICE": constant(protocol::sysmon::SERVICE.into(), "The name sysmond claims."),
         "SYSMON_INTERVAL_MS": constant(protocol::sysmon::INTERVAL_MS.into(), "How often sysmond's watch sends a sample."),
         "MAX_PROCESSES": constant(protocol::sysmon::MAX_PROCESSES.into(), "Most processes one sysmon sample lists."),

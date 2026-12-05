@@ -206,6 +206,10 @@
             "null"
           ]
         },
+        "headset": {
+          "description": "Whether that output is a Bluetooth headset.",
+          "type": "boolean"
+        },
         "output": {
           "description": "The sound output in use, or none when there's nowhere to play.",
           "type": [
@@ -6688,6 +6692,10 @@
   "description": "Bus frames are a 4-byte big-endian length followed by one UTF-8 JSON `Message`.",
   "title": "idealos wire protocol",
   "x-constants": {
+    "AUDIO_AUTO_SWITCH_KEY": {
+      "description": "The Setting that says whether audiod plays to a Bluetooth headset as it connects: true (the default) or false.",
+      "value": "audio.auto_switch"
+    },
     "AUDIO_LEVELING_KEY": {
       "description": "The Setting that picks how audiod levels loudness: off, track or album.",
       "value": "audio.leveling"
