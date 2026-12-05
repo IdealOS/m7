@@ -119,7 +119,7 @@ export function moveTo(sel: Selection, to: number): Move {
 
 /** Make move `m` (it's been checked), then any safe moves that follow. */
 function play(s: Session, m: Move): Session {
-  return change(s, settleAndPlay(s.rules, s.rules.settle(apply(s.state, m))));
+  return change(s, settleAndPlay(s.rules, s.rules.settle(apply(s.state, m), m)));
 }
 
 /** `state`, with the rules' safe moves to the foundations made. */
@@ -127,7 +127,7 @@ function settleAndPlay(rules: Rules, state: State): State {
   for (let i = 0; i < 200; i++) {
     const m = rules.autoplay(state);
     if (!m) break;
-    state = rules.settle(apply(state, m));
+    state = rules.settle(apply(state, m), m);
   }
   return state;
 }

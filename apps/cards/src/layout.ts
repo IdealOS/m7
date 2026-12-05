@@ -25,6 +25,8 @@ export interface PileSpot {
   readonly pile: number;
   readonly x: number;
   readonly y: number;
+  /** Whether its place is outlined (see `Place.slot`). */
+  readonly slot: boolean;
 }
 
 export interface Table {
@@ -38,11 +40,11 @@ export interface Table {
   readonly highlight: { x: number; y: number; w: number; h: number } | null;
 }
 
-/** A card's width for a table `width` by `height` with `columns` columns. */
-export function cardWidth(columns: number, width: number, height: number): number {
+/** A card's width for a table `width` by `height` with `columns` columns, `rows`
+ * card heights tall (by default the top row and a tableau about two cards deep). */
+export function cardWidth(columns: number, width: number, height: number, rows = 3): number {
   const byWidth = (width - 2 * MARGIN) / (columns + GAP * (columns - 1));
-  // Room for the top row and a tableau about two cards deep.
-  const byHeight = (height - 2 * MARGIN) / (ASPECT * 3 + GAP);
+  const byHeight = (height - 2 * MARGIN) / (ASPECT * rows + GAP);
   return Math.max(24, Math.floor(Math.min(byWidth, byHeight, MOST)));
 }
 
@@ -53,22 +55,22 @@ export function layout(
   size: { width: number; height: number },
   selected: Selection | null,
   moved: readonly string[],
+  rows = 3,
 ): Table {
-  const w = cardWidth(columns, size.width, size.height);
+  const w = cardWidth(columns, size.width, size.height, rows);
   const h = Math.round(w * ASPECT);
   const gap = Math.round(w * GAP);
   // Centre the grid across the table.
   const left = Math.round((size.width - (columns * w + (columns - 1) * gap)) / 2);
-  const rowY = [MARGIN, MARGIN + h + gap];
   const piles: PileSpot[] = [];
   const spots: CardSpot[] = [];
   let highlight: Table["highlight"] = null;
 
   state.piles.forEach((pile, i) => {
     const place = places[i];
-    const x = left + place.column * (w + gap);
-    const y = rowY[place.row];
-    piles.push({ pile: i, x, y });
+    const x = left + Math.round(place.column * (w + gap));
+    const y = MARGIN + Math.round(place.row * (h + gap));
+    piles.push({ pile: i, x, y, slot: place.slot ?? true });
     const n = pile.cards.length;
     // Fanned piles: face-down cards show a sliver, face-up ones their index;
     // both shrink together if the pile would pass the bottom.
