@@ -115,6 +115,8 @@ pub struct Apps {
     reported: HashMap<NodeId, std::collections::VecDeque<Value>>,
     /// Text widgets whose app listens for `select`.
     selects: HashSet<NodeId>,
+    /// Nodes whose apps listen for their `key` events (see `Desktop::key_to_listener`).
+    keys: HashSet<NodeId>,
     /// What apps asked of their widgets in commits, not yet done.
     asked: Vec<(NodeId, Asked)>,
     /// A window whose minimize button was clicked, for the desktop to minimize.
@@ -552,6 +554,11 @@ impl Apps {
                 } else {
                     self.selects.remove(&global);
                 }
+                if events.iter().any(|e| e == "key") {
+                    self.keys.insert(global);
+                } else {
+                    self.keys.remove(&global);
+                }
             }
             self.asked.extend(asked);
         }
@@ -636,6 +643,12 @@ impl Apps {
         self.owners.retain(|g, _| scene.node(*g).is_some());
         self.reported.retain(|g, _| scene.node(*g).is_some());
         self.selects.retain(|g| scene.node(*g).is_some());
+        self.keys.retain(|g| scene.node(*g).is_some());
+    }
+
+    /// Whether `node`'s app listens for its `key` events.
+    pub fn listens_for_key(&self, node: NodeId) -> bool {
+        self.keys.contains(&node)
     }
 
     /// Whether `node`'s app listens for its `select` events.
@@ -657,6 +670,7 @@ impl Apps {
         self.targets.retain(|g, _| scene.node(*g).is_some());
         self.owners.retain(|g, _| scene.node(*g).is_some());
         self.selects.retain(|g| scene.node(*g).is_some());
+        self.keys.retain(|g| scene.node(*g).is_some());
         if self.pressed.is_some_and(|p| scene.node(p).is_none()) {
             self.pressed = None;
         }

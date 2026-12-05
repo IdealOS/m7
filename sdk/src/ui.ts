@@ -33,6 +33,13 @@ export interface UiNode {
   readonly id: number;
 }
 
+/** A key an `onKey` node hears: `key` as the web's `KeyboardEvent.key`
+ * ("ArrowLeft", "Enter", " ", "z"), and the modifiers held (`logo` is Command). */
+export interface KeyEvent {
+  readonly key: string;
+  readonly mods: { readonly shift: boolean; readonly ctrl: boolean; readonly alt: boolean; readonly logo: boolean };
+}
+
 /** A size: pixels, a percentage of the parent (`"50%"`), or `"fill"` for the free space. */
 export type Size = number | `${number}%` | "fill";
 
@@ -56,13 +63,14 @@ const HANDLERS: Record<string, string> = {
   onColumnsChange: "columns",
   onContextMenu: "context",
   onDrop: "drop",
+  onKey: "key",
 };
 
 /** SDK prop names the compositor spells differently. */
 const RENAMED: Record<string, string> = { contextMenu: "context_menu", dragOut: "drag_out", scrollKeys: "scroll_keys" };
 
 /** Events the compositor sends only to apps that ask (`listen`). */
-const LISTENED = new Set(["click", "select"]);
+const LISTENED = new Set(["click", "select", "key"]);
 
 type Handler = (value: unknown) => void;
 
@@ -188,6 +196,15 @@ export interface Common {
   contextMenu?: Prop<readonly string[]>;
   /** An item of `contextMenu` was chosen. */
   onContextMenu?: (item: string) => void;
+  /**
+   * A key the focused widget didn't use: heard by the nearest node with `onKey`
+   * that is the focused node or holds it, or with nothing focused, the window's
+   * first. Text fields, lists and pressed buttons keep the keys they use, Tab
+   * moves the focus, and an open dialog keeps keys from what's behind it.
+   */
+  onKey?: (e: KeyEvent) => void;
+  /** With `onKey`: whether Tab stops at the node, so the keyboard can get back to it. */
+  focusable?: Prop<boolean>;
   /**
    * The name the layout inspector shows for the node. Left out, it's the app's
    * function that made the node, the nearest named one (`const threadRow = (i) =>

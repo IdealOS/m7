@@ -2522,6 +2522,8 @@ impl Desktop {
                 self.apps.owns(id)
                     && (self.selectable(id).is_some()
                         || self.scroll_keys(id)
+                        || (self.apps.listens_for_key(id)
+                            && self.prop(id, "focusable") == Some(&Value::Bool(true)))
                         || (self.kind(id) == Some(NodeKind::Surface) && !self.inert(id))
                         || matches!(
                             self.kind(id),
@@ -3039,13 +3041,12 @@ impl Desktop {
             self.surface_key(node, key, mods);
             return Effect::default();
         }
-        if key == Key::Escape {
-            if let Some(window) = self.top_window()
-                && let Some(d) = self.dialog_in(window)
-            {
-                let reply = self.apps.event(d, "cancel", None);
-                self.send(reply);
-            }
+        if key == Key::Escape
+            && let Some(window) = self.top_window()
+            && let Some(d) = self.dialog_in(window)
+        {
+            let reply = self.apps.event(d, "cancel", None);
+            self.send(reply);
             return Effect::default();
         }
         if key == Key::Tab {
@@ -3053,17 +3054,30 @@ impl Desktop {
             return Effect::default();
         }
         let Some(node) = self.focus.filter(|&n| self.scene.node(n).is_some()) else {
+            self.key_to_listener(None, key, mods);
             return Effect::default();
         };
         let activate = matches!(key, Key::Enter | Key::Char(' '));
-        match self.kind(node) {
-            Some(NodeKind::Vlist) => self.list_key(node, key, mods),
-            Some(NodeKind::TextField | NodeKind::TextArea) => self.text_key(node, key, mods),
+        // What the focused widget does with the key; one that doesn't use it goes
+        // on to a key listener (see `key_to_listener`).
+        let used = match self.kind(node) {
+            Some(NodeKind::Vlist) => {
+                self.list_key(node, key, mods);
+                true
+            }
+            Some(NodeKind::TextField | NodeKind::TextArea) => {
+                self.text_key(node, key, mods);
+                true
+            }
             Some(NodeKind::Button) if activate => {
                 let reply = self.apps.click(node);
                 self.send(reply);
+                true
             }
-            Some(NodeKind::Checkbox | NodeKind::Toggle) if activate => self.toggle(node),
+            Some(NodeKind::Checkbox | NodeKind::Toggle) if activate => {
+                self.toggle(node);
+                true
+            }
             Some(NodeKind::Slider) => {
                 let p = &self.scene.node(node).expect("exists").props;
                 let (min, max, step) =
@@ -3079,17 +3093,20 @@ impl Desktop {
                     _ => return Effect::default(),
                 };
                 self.set_slider(node, to, min, max, step);
+                true
             }
             Some(NodeKind::Menu) if matches!(key, Key::Enter | Key::Char(' ')) => {
                 if let Some(r) = self.scene.screen_rects().get(&node).map(|r| r.0) {
                     self.open_actions(node, r);
                 }
+                true
             }
             Some(NodeKind::Select) => match key {
                 Key::Enter | Key::Char(' ') => {
                     if let Some(r) = self.scene.screen_rects().get(&node).map(|r| r.0) {
                         self.open_select(node, r);
                     }
+                    true
                 }
                 Key::Up | Key::Down => {
                     let options = self.options(node);
@@ -3103,12 +3120,58 @@ impl Desktop {
                     if let Some(v) = options.get(next).cloned() {
                         self.choose_option(node, v);
                     }
+                    true
                 }
-                _ => {}
+                _ => false,
             },
-            _ => {}
+            _ => false,
+        };
+        if !used {
+            self.key_to_listener(Some(node), key, mods);
         }
         Effect::default()
+    }
+
+    /// Send a key nothing else used to the app listening for keys (`onKey`): the
+    /// nearest of `from` and its ancestors that listens, or with nothing focused,
+    /// the first listener in the top window. An open dialog keeps the keys to
+    /// itself. The event's value is `{key, mods}`, `key` named as the web's
+    /// `KeyboardEvent.key` ("ArrowLeft", "Enter", "z").
+    fn key_to_listener(&mut self, from: Option<NodeId>, key: Key, mods: Mods) {
+        let Some(window) = self.top_window() else { return };
+        let root = self.dialog_in(window).unwrap_or(window);
+        let listens = |d: &Desktop, n: NodeId| d.apps.owns(n) && d.apps.listens_for_key(n);
+        let target = match from {
+            Some(mut n) => loop {
+                if listens(self, n) {
+                    break Some(n);
+                }
+                if n == root {
+                    break None;
+                }
+                match self.scene.parent(n) {
+                    Some(p) => n = p,
+                    None => break None,
+                }
+            },
+            None => self.scene.paint_order(root).into_iter().map(|(id, ..)| id).find(|&id| listens(self, id)),
+        };
+        let Some(target) = target else { return };
+        // Only a listener in the top window (or its dialog) hears it.
+        let mut n = Some(target);
+        while let Some(at) = n.filter(|&at| at != root) {
+            n = self.scene.parent(at);
+        }
+        if n != Some(root) {
+            return;
+        }
+        let m = crate::surface::mods(mods);
+        let value = json!({
+            "key": crate::surface::key_name(key),
+            "mods": {"shift": m.shift, "ctrl": m.ctrl, "alt": m.alt, "logo": m.logo},
+        });
+        let reply = self.apps.event(target, "key", Some(value));
+        self.send(reply);
     }
 
     // --- Menus -------------------------------------------------------------------
@@ -7949,6 +8012,138 @@ mod tests {
         assert_eq!(prop(&d, area, "_value"), "abc");
         d.call(Call::Doc { node: area, event: diff("abc, said Ada", 8) });
         assert_eq!(prop(&d, area, "_value"), "abc, said Ada");
+    }
+
+    /// A window with a table (a group that listens for keys) holding a card (an
+    /// image that listens for clicks), and a toolbar with a button and a field.
+    fn key_window(d: &mut Desktop, focusable: bool) -> u64 {
+        open(
+            d,
+            7,
+            json!([
+                {"op": "create", "id": 2, "type": "vstack", "props": {"gap": 8}},
+                {"op": "create", "id": 3, "type": "hstack", "props": {"gap": 8}},
+                {"op": "create", "id": 4, "type": "button", "props": {"label": "Go"}},
+                {"op": "create", "id": 5, "type": "text_field", "props": {"w": 100}},
+                {"op": "create", "id": 6, "type": "group", "props": {"w": 300, "h": 200, "focusable": focusable}},
+                {"op": "create", "id": 7, "type": "image", "props": {"x": 10, "y": 10, "w": 50, "h": 70}},
+                {"op": "insert", "parent": 1, "child": 2, "index": 0},
+                {"op": "insert", "parent": 2, "child": 3, "index": 0},
+                {"op": "insert", "parent": 3, "child": 4, "index": 0},
+                {"op": "insert", "parent": 3, "child": 5, "index": 1},
+                {"op": "insert", "parent": 2, "child": 6, "index": 1},
+                {"op": "insert", "parent": 6, "child": 7, "index": 0},
+                {"op": "listen", "id": 4, "events": ["click"]},
+                {"op": "listen", "id": 6, "events": ["key"]},
+                {"op": "listen", "id": 7, "events": ["click"]}
+            ]),
+        )
+    }
+
+    fn keys_heard(out: &[Out]) -> Vec<(NodeId, Value)> {
+        events(out).into_iter().filter(|(_, e, _)| e == "key").map(|(n, _, v)| (n, v)).collect()
+    }
+
+    /// With nothing focused, a window's key listener hears the keys, named as the
+    /// web names them, with the modifiers held.
+    #[test]
+    fn a_key_listener_hears_keys_when_nothing_is_focused() {
+        let mut d = desk();
+        key_window(&mut d, false);
+        assert_eq!(d.focus, None);
+        let out = key(&mut d, Key::Left);
+        let no_mods = json!({"shift": false, "ctrl": false, "alt": false, "logo": false});
+        assert_eq!(keys_heard(&out), [(6, json!({"key": "ArrowLeft", "mods": no_mods}))]);
+        let out = d
+            .input(Input::Key {
+                key: Key::Char('z'),
+                mods: Mods { logo: true, shift: true, ..Mods::default() },
+            })
+            .1;
+        assert_eq!(
+            keys_heard(&out),
+            [(6, json!({"key": "z", "mods": {"shift": true, "ctrl": false, "alt": false, "logo": true}}))]
+        );
+        assert_eq!(keys_heard(&key(&mut d, Key::Escape))[0].1["key"], "Escape", "Escape too, with no dialog");
+    }
+
+    /// A clicked card is focused; the keys it doesn't use go up to the table.
+    /// What a focused widget uses stays with it.
+    #[test]
+    fn keys_a_focused_node_does_not_use_go_up_to_its_key_listener() {
+        let mut d = desk();
+        let w = key_window(&mut d, false);
+        let (button, field, card) = (global(&d, w, 4), global(&d, w, 5), global(&d, w, 7));
+        let at = center(&mut d, card);
+        click(&mut d, at);
+        assert_eq!(d.focus, Some(card));
+        assert_eq!(
+            keys_heard(&key(&mut d, Key::Enter)),
+            [(
+                6,
+                json!({"key": "Enter", "mods": {"shift": false, "ctrl": false, "alt": false, "logo": false}})
+            )]
+        );
+        // The button is outside the table: Enter presses it, and an arrow goes nowhere.
+        d.set_focus(Some(button));
+        let out = key(&mut d, Key::Enter);
+        assert!(keys_heard(&out).is_empty());
+        assert!(events(&out).iter().any(|(n, e, _)| *n == 4 && e == "click"), "{out:?}");
+        assert!(keys_heard(&key(&mut d, Key::Down)).is_empty(), "no listener above the button");
+        // Typing in the field is the field's.
+        d.set_focus(Some(field));
+        assert!(keys_heard(&typed(&mut d, "ab")).is_empty());
+        assert_eq!(d.text_value(field), "ab");
+    }
+
+    /// An open dialog keeps the keys: Escape cancels it, and the table behind
+    /// hears nothing.
+    #[test]
+    fn a_dialog_keeps_keys_from_the_listeners_behind_it() {
+        let mut d = desk();
+        let w = key_window(&mut d, false);
+        commit(
+            &mut d,
+            9,
+            w,
+            json!([
+                {"op": "create", "id": 20, "type": "dialog", "props": {}},
+                {"op": "create", "id": 21, "type": "label", "props": {"text": "Won"}},
+                {"op": "insert", "parent": 2, "child": 20, "index": 2},
+                {"op": "insert", "parent": 20, "child": 21, "index": 0},
+                {"op": "listen", "id": 20, "events": ["cancel"]}
+            ]),
+        );
+        assert!(keys_heard(&key(&mut d, Key::Left)).is_empty());
+        let out = key(&mut d, Key::Escape);
+        assert!(keys_heard(&out).is_empty());
+        assert!(events(&out).iter().any(|(n, e, _)| *n == 20 && e == "cancel"), "{out:?}");
+    }
+
+    /// A key listener marked `focusable` is a Tab stop, so the keyboard can get
+    /// back to it from the toolbar; one that isn't, isn't.
+    #[test]
+    fn a_focusable_key_listener_is_a_tab_stop() {
+        let mut d = desk();
+        let w = key_window(&mut d, true);
+        let (button, field, table) = (global(&d, w, 4), global(&d, w, 5), global(&d, w, 6));
+        let stops: Vec<NodeId> = (0..3)
+            .map(|_| {
+                key(&mut d, Key::Tab);
+                d.focus.unwrap()
+            })
+            .collect();
+        assert_eq!(stops, [button, field, table]);
+        assert_eq!(keys_heard(&key(&mut d, Key::Right))[0].0, 6, "focused, it hears keys");
+        let mut d = desk();
+        let w = key_window(&mut d, false);
+        let stops: Vec<NodeId> = (0..3)
+            .map(|_| {
+                key(&mut d, Key::Tab);
+                d.focus.unwrap()
+            })
+            .collect();
+        assert_eq!(stops, [global(&d, w, 4), global(&d, w, 5), global(&d, w, 4)]);
     }
 
     /// Apps that listen hear where the caret and selection are, and can select

@@ -37,7 +37,16 @@ export interface Table {
   /** Every card, bottom to top in drawing order. */
   readonly cards: readonly CardSpot[];
   /** The selected cards' outline, if any. */
-  readonly highlight: { x: number; y: number; w: number; h: number } | null;
+  readonly highlight: Box | null;
+  /** The keyboard cursor's outline, just outside the selection's, if shown. */
+  readonly cursor: Box | null;
+}
+
+export interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
 }
 
 /** A card's width for a table `width` by `height` with `columns` columns, `rows`
@@ -56,6 +65,7 @@ export function layout(
   selected: Selection | null,
   moved: readonly string[],
   rows = 3,
+  cursorAt: Selection | null = null,
 ): Table {
   const w = cardWidth(columns, size.width, size.height, rows);
   const h = Math.round(w * ASPECT);
@@ -64,7 +74,8 @@ export function layout(
   const left = Math.round((size.width - (columns * w + (columns - 1) * gap)) / 2);
   const piles: PileSpot[] = [];
   const spots: CardSpot[] = [];
-  let highlight: Table["highlight"] = null;
+  let highlight: Box | null = null;
+  let cursor: Box | null = null;
 
   state.piles.forEach((pile, i) => {
     const place = places[i];
@@ -72,6 +83,7 @@ export function layout(
     const y = MARGIN + Math.round(place.row * (h + gap));
     piles.push({ pile: i, x, y, slot: place.slot ?? true });
     const n = pile.cards.length;
+    if (cursorAt?.pile === i && n === 0) cursor = { x: x - 6, y: y - 6, w: w + 12, h: h + 12 };
     // Fanned piles: face-down cards show a sliver, face-up ones their index;
     // both shrink together if the pile would pass the bottom.
     let downStep = 0;
@@ -91,6 +103,7 @@ export function layout(
     }
     const spread = place.fan === "right" ? (place.spread ?? 3) : 0;
     let dy = 0;
+    const first = spots.length;
     pile.cards.forEach((c, j) => {
       let cx = x;
       if (spread > 0) {
@@ -100,17 +113,20 @@ export function layout(
       }
       const spot = { card: c.card, x: cx, y: Math.round(y + dy), up: c.up };
       spots.push(spot);
-      if (selected && selected.pile === i && j === selected.index) {
-        const last = pile.cards.length - 1;
-        const bottom = y + dy + (last - j) * upStep + h;
-        highlight = { x: cx - 3, y: spot.y - 3, w: w + 6, h: Math.round(bottom - spot.y) + 6 };
-      }
       if (place.fan === "down") dy += c.up ? upStep : downStep;
     });
+    // Outlines go round card `j` and the cards on it, `out` pixels outside them.
+    const around = (j: number, out: number): Box => {
+      const from = spots[first + j];
+      const bottom = spots[first + n - 1].y + h;
+      return { x: from.x - out, y: from.y - out, w: w + 2 * out, h: bottom - from.y + 2 * out };
+    };
+    if (selected?.pile === i && selected.index < n) highlight = around(selected.index, 3);
+    if (cursorAt?.pile === i && cursorAt.index < n) cursor = around(cursorAt.index, 6);
   });
 
   // Cards that just moved are drawn last, so they pass over the others.
   const last = new Set(moved);
   const cards = [...spots.filter((s) => !last.has(s.card.id)), ...spots.filter((s) => last.has(s.card.id))];
-  return { w, h, piles, cards, highlight };
+  return { w, h, piles, cards, highlight, cursor };
 }

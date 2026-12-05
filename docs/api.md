@@ -493,6 +493,15 @@ change sets the app made to a bound field's document (a replace, say) to its
 undo history as one step. Those three are requests, not props kept on the node,
 so setting the same value again does it again.
 
+An app that listens for `key` on a node hears the keys the focused widget
+doesn't use, as `{key, mods: {shift, ctrl, alt, logo}}` with `key` named as the
+web names it (`"ArrowLeft"`, `"Enter"`, `" "`, `"z"`). The key goes to the
+nearest listener that is the focused node or holds it; with nothing focused, to
+the window's first listener in drawing order. Text fields, lists and pressed
+buttons keep the keys they use, Tab moves the focus, Escape closes an open
+dialog, and an open dialog keeps keys from the listeners behind it. A `key`
+listener with `focusable: true` is a Tab stop, so the keyboard can get back to it.
+
 ### Style sheets
 
 Colours and fonts come from CSS-like style sheets: the system's, and an app's
@@ -658,7 +667,8 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   node (keeping its id and any transition under way). Widgets
   report through `onClick`, `onChange`, `onSubmit`, `onCancel`, `onChoose`,
   `onRange`, `onReorder` (a `virtualList`'s row dropped somewhere new, as
-  `from, to`) and (text widgets) `onSelect`. A text widget given a `control` from
+  `from, to`) and (text widgets) `onSelect`; any node can take `onKey` (a
+  `KeyEvent`: the keys nothing focused used) and `focusable`. A text widget given a `control` from
   `textControl()` can be told to `select(anchor, caret)`, `focus()` and
   `addUndo(changeSets)` from code. A `virtualList` hears which rows show in
   `onVisibleRows(first, last)`, may take a signal as its `rowHeight`, scrolls

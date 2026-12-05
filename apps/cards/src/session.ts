@@ -1,11 +1,13 @@
 // A game being played: its rules, the cards now, what's selected, and the states
 // before (for undo) and after (for redo). Everything the player does is an
 // action that `reduce` turns into the next session, so pointer and button
-// presses go through one place, and the history is part of the data.
+// presses go through one place, and the history is part of the data. Keys move
+// a cursor and press where it is, which does what clicking there does.
 //
 // Each change also records the step that made it, so a game can be saved as its
 // seed and steps, and rebuilt, undo history and all, by replaying them (`resume`).
 
+import { clamp, type Direction, home, move } from "./cursor.ts";
 import { type Move, type Rules, type State, apply } from "./game.ts";
 
 /** What made a change, to replay it: a move (from, index, to), a stock deal, or
@@ -35,6 +37,8 @@ export interface Session {
   readonly played: boolean;
   readonly won: boolean;
   readonly selected: Selection | null;
+  /** The keyboard's cursor, shown once a key is used and hidden by a click. */
+  readonly cursor: Selection | null;
   /** Cards that changed pile in the last change, drawn above the rest as they move. */
   readonly moved: readonly string[];
 }
@@ -42,6 +46,13 @@ export interface Session {
 export type Action =
   | { readonly type: "card"; readonly id: string }
   | { readonly type: "pile"; readonly pile: number }
+  | { readonly type: "cursor"; readonly dir: Direction }
+  /** Space or Enter: what clicking the cursor's card (or empty pile) does. */
+  | { readonly type: "press" }
+  /** Deal from the stock, wherever the cursor is. */
+  | { readonly type: "deal" }
+  /** Put the picked-up cards back. */
+  | { readonly type: "deselect" }
   | { readonly type: "undo" }
   | { readonly type: "redo" }
   | { readonly type: "restart" }
@@ -50,7 +61,7 @@ export type Action =
 /** A new session: game `seed` of `rules`' variant `variant` (its first if not given). */
 export function start(rules: Rules, seed: number, variant = rules.variants[0]?.name ?? ""): Session {
   const state = rules.deal(seed, variant);
-  return { rules, variant, seed, state, past: [], future: [], steps: [], undone: [], played: false, won: false, selected: null, moved: [] };
+  return { rules, variant, seed, state, past: [], future: [], steps: [], undone: [], played: false, won: false, selected: null, cursor: null, moved: [] };
 }
 
 /** Game `seed` of `rules`' variant `variant`, rebuilt by making `steps`, then
@@ -88,12 +99,36 @@ function replay(s: Session, step: Step): Session | null {
 }
 
 export function reduce(s: Session, a: Action): Session {
+  const next = act(s, a);
+  // A click hides the cursor; anything else keeps it on its pile.
+  if (a.type === "card" || a.type === "pile") return next.cursor ? { ...next, cursor: null } : next;
+  return next.cursor ? { ...next, cursor: clamp(next.state, next.cursor) } : next;
+}
+
+function act(s: Session, a: Action): Session {
   switch (a.type) {
     case "new": {
       const rules = a.rules ?? s.rules;
       const variant = a.variant ?? (rules === s.rules ? s.variant : rules.variants[0]?.name ?? "");
-      return start(rules, a.seed, variant);
+      const next = start(rules, a.seed, variant);
+      return s.cursor ? { ...next, cursor: home(next.state, null) } : next;
     }
+    case "cursor": {
+      // The first key shows the cursor where it starts; the next ones move it.
+      const cursor = s.cursor ? move(s.state, s.rules.places(s.variant), s.cursor, a.dir) : home(s.state, s.selected);
+      return { ...s, cursor };
+    }
+    case "press": {
+      if (!s.cursor) return { ...s, cursor: home(s.state, s.selected) };
+      const { pile, index } = s.cursor;
+      return s.state.piles[pile].cards[index] ? clickCard(s, pile, index) : clickPile(s, pile);
+    }
+    case "deal": {
+      const stock = s.state.piles.findIndex((p) => p.kind === "stock");
+      return stock < 0 ? s : clickPile(s, stock);
+    }
+    case "deselect":
+      return { ...s, selected: null };
     case "restart":
       return change(s, s.rules.deal(s.seed, s.variant), "restart");
     case "undo": {
