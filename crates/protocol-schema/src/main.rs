@@ -164,6 +164,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::scene::InspectPicked>();
     g.subschema_for::<protocol::scene::InspectInputParams>();
     g.subschema_for::<protocol::scene::InspectInputResult>();
+    g.subschema_for::<protocol::scene::InspectBackgroundResult>();
     g.subschema_for::<db::TypesResult>();
     g.subschema_for::<db::StatsResult>();
     g.subschema_for::<db::UsageParams>();

@@ -239,6 +239,41 @@ pub fn percentile(values: &[f64], p: f64) -> f64 {
     sorted.get(rank.saturating_sub(1)).copied().unwrap_or(0.0)
 }
 
+/// The frames an animated background cost over the last second, for the
+/// Inspector (`inspect_background`): when each was drawn and how long it took.
+#[derive(Debug, Default)]
+pub struct BackgroundMeter {
+    frames: std::collections::VecDeque<(Instant, Duration)>,
+}
+
+/// How far back [`BackgroundMeter`] looks.
+const METER_WINDOW: Duration = Duration::from_secs(1);
+
+impl BackgroundMeter {
+    /// A frame drawn for the background at `at` that took `cost`.
+    pub fn record(&mut self, at: Instant, cost: Duration) {
+        self.frames.push_back((at, cost));
+        self.forget(at);
+    }
+
+    /// Drop frames more than a second before `now`.
+    fn forget(&mut self, now: Instant) {
+        while self.frames.front().is_some_and(|(at, _)| now.saturating_duration_since(*at) >= METER_WINDOW) {
+            self.frames.pop_front();
+        }
+    }
+
+    /// Over the second before `now`: how many frames, their average time in
+    /// milliseconds, and the share of the second spent drawing them.
+    pub fn last_second(&mut self, now: Instant) -> (u32, f64, f64) {
+        self.forget(now);
+        let n = self.frames.len() as u32;
+        let total: Duration = self.frames.iter().map(|(_, c)| *c).sum();
+        let ms = if n == 0 { 0.0 } else { total.as_secs_f64() * 1000.0 / f64::from(n) };
+        (n, ms, (total.as_secs_f64() / METER_WINDOW.as_secs_f64()).min(1.0))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -310,5 +345,24 @@ mod tests {
         let mut s = DragStats::new("resize", 60);
         s.shown(Instant::now(), (0.0, 0.0));
         assert_eq!(s.summary(), None);
+    }
+
+    #[test]
+    fn the_background_meter_counts_the_last_second_only() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let mut m = BackgroundMeter::default();
+        assert_eq!(m.last_second(start), (0, 0.0, 0.0), "nothing drawn");
+        // Four frames a quarter of a second apart, 20 and 30 ms each in turn.
+        for (i, ms) in [20, 30, 20, 30].into_iter().enumerate() {
+            m.record(at(250 * i as u64), Duration::from_millis(ms));
+        }
+        let (n, avg, share) = m.last_second(at(800));
+        assert_eq!(n, 4);
+        assert!((avg - 25.0).abs() < 1e-9, "{avg}");
+        assert!((share - 0.1).abs() < 1e-9, "{share}");
+        // A second after the first, it's gone; long after, all are.
+        assert_eq!(m.last_second(at(1000)).0, 3);
+        assert_eq!(m.last_second(at(5000)), (0, 0.0, 0.0));
     }
 }

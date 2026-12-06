@@ -361,6 +361,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 // Drawing, plus readback and copy on the copy path: a frame's cost.
                 let cost = started.elapsed();
                 timer.record(cost, stats.quads, stats.texts);
+                desktop.drew_frame(started, cost);
                 // This waits for the last frame's flip first, so that one was shown.
                 display.flip_with(video.as_ref())?;
                 if new_video {

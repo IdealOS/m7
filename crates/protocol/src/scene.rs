@@ -161,6 +161,7 @@ pub const SERVICE: &str = "compositor";
 /// | `inspect_reset` | [`InspectResetParams`] | [`InspectResetResult`] |
 /// | `inspect_pick` | none                | streamed [`InspectPicked`] |
 /// | `inspect_input` | [`InspectInputParams`] | [`InspectInputResult`] |
+/// | `inspect_background` | none          | [`InspectBackgroundResult`] |
 /// | `share_start` | none                 | [`ShareStatus`] |
 /// | `share_stop`  | none                 | [`ShareStatus`] |
 /// | `share_watch` | none                 | streamed [`ShareStatus`] |
@@ -237,6 +238,7 @@ pub mod method {
     pub const INSPECT_RESET: &str = "inspect_reset";
     pub const INSPECT_PICK: &str = "inspect_pick";
     pub const INSPECT_INPUT: &str = "inspect_input";
+    pub const INSPECT_BACKGROUND: &str = "inspect_background";
     pub const SHARE_START: &str = "share_start";
     pub const SHARE_STOP: &str = "share_stop";
     pub const SHARE_WATCH: &str = "share_watch";
@@ -542,6 +544,31 @@ pub struct InspectInputParams {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InspectInputResult {
     pub applied: u32,
+}
+
+/// Result of `inspect_background`: what the desktop background is and what
+/// animating it costs. The figures are over the last second, and count only
+/// frames drawn because the background moved on: time spent drawing them
+/// (waiting for the GPU too, on a device), whatever else changed in them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct InspectBackgroundResult {
+    /// The kind, as the `desktop.background` setting names it: `theme`, `color`,
+    /// `gradient`, `drift`, `snow` or `photo`.
+    pub kind: String,
+    /// How many times a second it's set to move on, after any pixel budget; none
+    /// for a background that doesn't move.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate: Option<f64>,
+    /// Why it isn't moving now, for one that would.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<String>,
+    /// Frames drawn for it in the last second.
+    pub frames: u32,
+    /// The average time drawing one of them, in milliseconds.
+    pub frame_ms: f64,
+    /// The share of the last second spent drawing them, 0 to 1.
+    pub share: f64,
 }
 
 /// A mouse button `inspect_input` presses.
