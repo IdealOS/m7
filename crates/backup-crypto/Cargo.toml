@@ -1,0 +1,25 @@
+[package]
+name = "backup-crypto"
+description = "Encryption for offsite backups: the recovery code, the key hierarchy, and encrypted objects."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+# Pure Rust, as backup-server is. ChaCha20 rather than AES throughout: the Pi 4's
+# Cortex-A72 has no ARMv8 crypto extensions, so AES runs in slow software there.
+[dependencies]
+# Only its English wordlist and checksummed phrases (CC0; no_std with no defaults).
+bip39 = { version = "2.2", default-features = false }
+chacha20poly1305 = { version = "0.11", default-features = false }
+argon2 = { version = "0.5", default-features = false, features = ["alloc"] }
+hkdf = "0.12"
+hmac = "0.12"
+sha2 = "0.10"
+ed25519-dalek = "2.2"
+zeroize = "1.8"
+getrandom = "0.3"
+hex = "0.4"
+serde.workspace = true
+serde_json.workspace = true

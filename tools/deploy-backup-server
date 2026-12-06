@@ -1,0 +1,34 @@
+#!/bin/sh
+# Deploy backup-server to a server over SSH: build it here for the server's
+# architecture (tools/build-backup-server), copy the binary and the pm2 ecosystem
+# file to DIR there, and start or reload it with pm2. The server needs pm2 (and so
+# Node) but not Rust. See docs/backup-server.md for the first-time setup (the web
+# server in front, and enrolling a device).
+#
+# The binary goes up as bin/backup-server.new and is renamed into place (a running
+# executable can't be overwritten), keeping the old one as bin/backup-server.prev.
+# Data lives in DIR/data unless BACKUP_SERVER_DATA is set in the pm2 environment.
+#
+# Usage: tools/deploy-backup-server SSH_HOST [DIR]
+#   tools/deploy-backup-server deployman@josh.earth            (DIR: /projects/backup-server)
+#   tools/deploy-backup-server deployman@josh.earth /srv/backup
+# shellcheck disable=SC2029 # $dir and friends are meant to expand here, not there
+set -eu
+cd "$(dirname "$0")/.."
+host="${1:?usage: tools/deploy-backup-server SSH_HOST [DIR]}"
+dir="${2:-/projects/backup-server}"
+
+arch=$(ssh "$host" uname -m)
+echo "$host is $arch"
+bin=$(tools/build-backup-server "$arch")
+sum=$(shasum -a 256 "$bin" | cut -c1-12)
+
+ssh "$host" "mkdir -p '$dir/bin' '$dir/logs'"
+scp -q crates/backup-server/deploy/ecosystem.config.cjs "$host:$dir/ecosystem.config.cjs"
+ssh "$host" "cat > '$dir/bin/backup-server.new' && chmod 755 '$dir/bin/backup-server.new' &&
+	{ [ ! -f '$dir/bin/backup-server' ] || ln -f '$dir/bin/backup-server' '$dir/bin/backup-server.prev'; } &&
+	mv '$dir/bin/backup-server.new' '$dir/bin/backup-server'" <"$bin"
+# A login shell, so pm2 is on the PATH however Node was installed (nvm, say).
+ssh "$host" "bash -lc 'cd $dir && pm2 startOrReload ecosystem.config.cjs --update-env && pm2 save'"
+echo "deployed backup-server $sum to $host:$dir"
+echo "check it: ssh $host 'curl -s http://127.0.0.1:8470/v1/status'"
