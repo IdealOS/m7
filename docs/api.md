@@ -585,7 +585,7 @@ own, sent with `open_window`. Layout stays in props.
   the desktop shows, which Settings > Desktop and Photos' "Set as background"
   write. Its value is an object with a `kind`:
   `{"kind": "color", "color": "#336699"}`;
-  `{"kind": "gradient", "colors": [...2 to 4 colours], "stops": [0, ..., 1], "angle": 160}`
+  `{"kind": "gradient", "colors": [...2 to 8 colours], "stops": [0, ..., 1], "angle": 160}`
   (CSS degrees; stops optional, one per colour);
   `{"kind": "drift", "palette": "sunset" | "ocean" | "aurora" | "meadow", "speed": "slow" | "medium" | "fast"}`
   (a gradient moving through a palette, a few changes a second);

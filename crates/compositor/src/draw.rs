@@ -60,8 +60,9 @@ pub fn align_of(p: &Props) -> Align {
 /// A Rect's gradient, along `gradient_angle` degrees (180, downwards, by default).
 /// Its `gradient` prop names one colour, to shade from the Rect's `color` (`fill`)
 /// to, or a list of up to [`MAX_STOPS`] colours to shade through, placed where its
-/// `gradient_stops` (0 to 1, one per colour) put them or else evenly. A colour
-/// that doesn't resolve means no gradient.
+/// `gradient_stops` (fractions of its length, one per colour) put them or else by
+/// CSS's rules ([`Gradient::stops`]). A colour that doesn't resolve means no
+/// gradient.
 fn gradient_of(p: &Props, style: &Style, fill: Rgba) -> Option<Gradient> {
     let colors: Vec<Rgba> = match p.get("gradient")? {
         Value::String(to) => vec![fill, style.resolve(to)?],
@@ -972,7 +973,7 @@ mod tests {
     /// The colours and positions of node props `p`'s gradient, over a white fill.
     fn stops_of(p: Value, style: &Style) -> Option<Vec<(Rgba, f32)>> {
         let g = gradient_of(&props(p), style, WHITE)?;
-        Some(g.stops().iter().map(|s| (s.color, s.at)).collect())
+        Some(g.stops(1.0).iter().map(|s| (s.color, s.at)).collect())
     }
 
     #[test]
@@ -984,9 +985,9 @@ mod tests {
                 let style = crate::style::Scope::system(sheet.clone(), dark).root(None);
                 let g = gradient_of(&props(json!({"gradient": "$desktop-end"})), &style, WHITE).unwrap();
                 assert_eq!(g.angle, 180.0, "downwards unless told otherwise");
-                assert_eq!(g.stops()[0], Stop { color: WHITE, at: 0.0 }, "from the Rect's colour");
-                assert_eq!(g.stops()[1].at, 1.0);
-                g.stops()[1].color
+                assert_eq!(g.stops(1.0)[0], Stop { color: WHITE, at: 0.0 }, "from the Rect's colour");
+                assert_eq!(g.stops(1.0)[1].at, 1.0);
+                g.stops(1.0)[1].color
             })
             .collect();
         assert_ne!(ends[0], ends[1], "each theme has its own");
@@ -1016,9 +1017,10 @@ mod tests {
         assert_eq!(stops_of(short, &style), even);
         let words = json!({"gradient": ["#ff0000", "#00ff00", "#0000ff"], "gradient_stops": ["a", 0.5, 1]});
         assert_eq!(stops_of(words, &style), even);
-        // Four at most: a fifth is left out.
-        let five = json!({"gradient": ["#ff0000", "#00ff00", "#0000ff", "#ff0000", "#00ff00"]});
-        assert_eq!(stops_of(five, &style).map(|s| s.len()), Some(MAX_STOPS));
+        // Eight at most: a ninth is left out.
+        let nine = json!({"gradient": ["#ff0000", "#00ff00", "#0000ff", "#ff0000", "#00ff00",
+            "#0000ff", "#ff0000", "#00ff00", "#0000ff"]});
+        assert_eq!(stops_of(nine, &style).map(|s| s.len()), Some(MAX_STOPS));
         // Theme variables resolve; one that doesn't means no gradient, as does one colour.
         assert!(stops_of(json!({"gradient": ["$desktop", "$accent", "$desktop-end"]}), &style).is_some());
         assert_eq!(stops_of(json!({"gradient": ["#ff0000", "$no-such-colour"]}), &style), None);

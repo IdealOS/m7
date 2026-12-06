@@ -9587,7 +9587,7 @@ mod tests {
         // THEME_FADE: both ends of its gradient.
         let desktop = |d: &mut Desktop| {
             let q = d.draw_list().layers[0].quads[0].clone();
-            let stops = q.gradient.expect("the desktop is a gradient").stops().to_vec();
+            let stops = q.gradient.expect("the desktop is a gradient").stops(1.0).to_vec();
             (stops[0].color, stops[stops.len() - 1].color)
         };
         let light = (hex("#e6edf5"), hex("#b3c2d6"));
@@ -9811,8 +9811,8 @@ mod tests {
             json!({"kind": "gradient", "colors": ["#000000", "#ff0000", "#ffffff"], "stops": [0, 0.2, 1], "angle": 90}),
         );
         let g = desktop_quad(&mut d).gradient.expect("a gradient");
-        assert_eq!(g.stops().len(), 3);
-        assert_eq!(g.stops()[1].at, 0.2);
+        assert_eq!(g.stops(1.0).len(), 3);
+        assert_eq!(g.stops(1.0)[1].at, 0.2);
         let [x, y] = g.line(10.0, 10.0).0;
         assert!((x - 1.0).abs() < 1e-6 && y.abs() < 1e-6, "to the right: {x}, {y}");
 

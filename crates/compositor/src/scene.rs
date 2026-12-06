@@ -440,10 +440,28 @@ impl QuadItem {
 
 /// The most colours a gradient can have. Each one travels with its quad to the GPU,
 /// which caps how many there can be.
-pub const MAX_STOPS: usize = 4;
+pub const MAX_STOPS: usize = 8;
 
-/// One of a gradient's colours, and where along it the colour is: 0 at its start,
-/// 1 at its end.
+/// Where one of a gradient's colours is along it, as CSS writes it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum StopAt {
+    /// A fraction of its length: 0 at its start, 1 at its end (a CSS percentage
+    /// over 100). Past either end is allowed: `red -50%`.
+    Fraction(f32),
+    /// Logical pixels from its start.
+    Px(f32),
+}
+
+/// One of a gradient's colours, and where it is: `None` for wherever CSS puts a
+/// stop without a position ([`Gradient::stops`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ColorStop {
+    pub color: Rgba,
+    pub at: Option<StopAt>,
+}
+
+/// One of a gradient's colours, and where along it the colour is once laid out
+/// along a box: 0 at its start, 1 at its end, and maybe past either.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Stop {
     pub color: Rgba,
@@ -452,41 +470,61 @@ pub struct Stop {
 
 /// A linear gradient across a quad, through two to [`MAX_STOPS`] colours. `angle`
 /// is in degrees and reads as in CSS: 0 runs towards the top, 90 towards the right,
-/// 180 (a Rect's default) downwards.
+/// 180 (a Rect's default) downwards. As in CSS, colours blend in premultiplied
+/// sRGB ([`mix_premultiplied`]).
+///
+/// Stops may be placed by lengths, so where they are depends on the box: it's
+/// what was asked for, laid out for each box by [`Gradient::line`] and
+/// [`Gradient::stops`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Gradient {
-    stops: [Stop; MAX_STOPS],
+    stops: [ColorStop; MAX_STOPS],
     len: usize,
     pub angle: f32,
 }
 
 impl Gradient {
-    /// Through `colors`, at the positions `at` gives when it gives one for each,
-    /// otherwise spread evenly from start to end. Positions stay within 0 to 1 and
-    /// in order: one before the stop ahead of it moves up to it, as in CSS, which
-    /// makes a hard edge. Colours past [`MAX_STOPS`] are left out. `None` for fewer
-    /// than two colours.
-    pub fn new(colors: &[Rgba], at: Option<&[f32]>, angle: f32) -> Option<Gradient> {
-        let colors = &colors[..colors.len().min(MAX_STOPS)];
-        if colors.len() < 2 {
+    /// Through `stops`; ones past [`MAX_STOPS`] are left out. `None` for fewer
+    /// than two.
+    pub fn from_stops(stops: &[ColorStop], angle: f32) -> Option<Gradient> {
+        let stops = &stops[..stops.len().min(MAX_STOPS)];
+        if stops.len() < 2 {
             return None;
         }
-        let at = at.filter(|at| at.len() == colors.len());
-        let mut stops = [Stop { color: Rgba::TRANSPARENT, at: 0.0 }; MAX_STOPS];
-        let mut last = 0.0f32;
-        for (i, &color) in colors.iter().enumerate() {
-            let even = i as f32 / (colors.len() - 1) as f32;
-            let wanted = at.map_or(even, |at| at[i]);
-            let wanted = if wanted.is_finite() { wanted.clamp(0.0, 1.0) } else { even };
-            last = wanted.max(last);
-            stops[i] = Stop { color, at: last };
-        }
-        Some(Gradient { stops, len: colors.len(), angle })
+        let mut all = [stops[0]; MAX_STOPS];
+        all[..stops.len()].copy_from_slice(stops);
+        Some(Gradient { stops: all, len: stops.len(), angle })
     }
 
-    /// Its colours, in order along it.
-    pub fn stops(&self) -> &[Stop] {
+    /// Through `colors`, at the fractions `at` gives when it gives one for each;
+    /// one that isn't a number, or no `at`, leaves where they go to CSS's rules
+    /// ([`Gradient::stops`]).
+    pub fn new(colors: &[Rgba], at: Option<&[f32]>, angle: f32) -> Option<Gradient> {
+        let at = at.filter(|at| at.len() == colors.len());
+        let stops: Vec<ColorStop> = colors
+            .iter()
+            .enumerate()
+            .map(|(i, &color)| ColorStop {
+                color,
+                at: at.map(|at| at[i]).filter(|a| a.is_finite()).map(StopAt::Fraction),
+            })
+            .collect();
+        Gradient::from_stops(&stops, angle)
+    }
+
+    /// Its stops as asked for, in order.
+    pub fn color_stops(&self) -> &[ColorStop] {
         &self.stops[..self.len]
+    }
+
+    /// Its colours, in order.
+    pub fn colors(&self) -> impl Iterator<Item = Rgba> + '_ {
+        self.color_stops().iter().map(|s| s.color)
+    }
+
+    /// Whether every colour is opaque, so it covers what's under it.
+    pub fn is_opaque(&self) -> bool {
+        self.colors().all(|c| c.0[3] == 255)
     }
 
     /// Its line across a `w` by `h` rect: the direction it runs in, as a unit
@@ -497,6 +535,71 @@ impl Gradient {
         let (sin, cos) = self.angle.to_radians().sin_cos();
         ([sin, -cos], (w * sin).abs() + (h * cos).abs())
     }
+
+    /// Where its colours are along a line `len` logical pixels long, by CSS's
+    /// rules (CSS Images 3, "color stop fixup"): the first, if it has no position,
+    /// is at the start and the last at the end; one before a stop ahead of it moves
+    /// up to it, which makes a hard edge; and a run without positions is spread
+    /// evenly between the stops either side of it. Positions aren't held within
+    /// the line: one past an end shades as if the line went on.
+    pub fn stops(&self, len: f32) -> Vec<Stop> {
+        let given = self.color_stops();
+        let mut at: Vec<Option<f32>> = given
+            .iter()
+            .map(|s| match s.at? {
+                StopAt::Fraction(f) => Some(f),
+                StopAt::Px(px) if len > 0.0 => Some(px / len),
+                StopAt::Px(_) => Some(0.0),
+            })
+            .map(|a| a.filter(|a| a.is_finite()))
+            .collect();
+        let n = at.len();
+        at[0] = at[0].or(Some(0.0));
+        at[n - 1] = at[n - 1].or(Some(1.0));
+        let mut most = f32::NEG_INFINITY;
+        for a in at.iter_mut().flatten() {
+            most = most.max(*a);
+            *a = most;
+        }
+        let mut from = 0;
+        for i in 1..n {
+            if let Some(b) = at[i] {
+                let a = at[from].unwrap_or(b);
+                for (k, slot) in at.iter_mut().enumerate().take(i).skip(from + 1) {
+                    *slot = Some(a + (b - a) * (k - from) as f32 / (i - from) as f32);
+                }
+                from = i;
+            }
+        }
+        given.iter().zip(at).map(|(s, a)| Stop { color: s.color, at: a.unwrap_or(0.0) }).collect()
+    }
+}
+
+/// `c` as premultiplied sRGB, 0 to 1: the space CSS blends a gradient's colours in.
+pub fn premultiplied(c: Rgba) -> [f32; 4] {
+    let a = c.0[3] as f32 / 255.0;
+    let v = |i: usize| c.0[i] as f32 / 255.0 * a;
+    [v(0), v(1), v(2), a]
+}
+
+/// Premultiplied sRGB `c` as linear light, not premultiplied: what the quad
+/// shaders draw. A colour with no alpha has none to show.
+pub fn premultiplied_to_linear(c: [f32; 4]) -> [f32; 4] {
+    if c[3] <= 0.0 {
+        return [0.0; 4];
+    }
+    let lin = |v: f32| {
+        let v = (v / c[3]).clamp(0.0, 1.0);
+        if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    [lin(c[0]), lin(c[1]), lin(c[2]), c[3]]
+}
+
+/// `k` of the way from `a` to `b` (0 to 1) as CSS blends a gradient: in
+/// premultiplied sRGB. Linear light, not premultiplied, as the GPU takes it.
+pub fn mix_premultiplied(a: Rgba, b: Rgba, k: f32) -> [f32; 4] {
+    let (a, b) = (premultiplied(a), premultiplied(b));
+    premultiplied_to_linear(std::array::from_fn(|i| a[i] + (b[i] - a[i]) * k))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -2161,18 +2264,59 @@ mod tests {
     }
 
     #[test]
-    fn a_gradients_stops_stay_in_order_within_its_length() {
+    fn a_gradients_stops_are_placed_by_the_css_rules() {
         let (a, b, c) = (Rgba([1, 0, 0, 255]), Rgba([2, 0, 0, 255]), Rgba([3, 0, 0, 255]));
-        let at = |g: Option<Gradient>| g.map(|g| g.stops().iter().map(|s| s.at).collect::<Vec<_>>());
+        let at = |g: Option<Gradient>| g.map(|g| g.stops(1.0).iter().map(|s| s.at).collect::<Vec<_>>());
         assert_eq!(at(Gradient::new(&[a, b, c], None, 180.0)), Some(vec![0.0, 0.5, 1.0]));
-        // Past the ends is held to them; one before the stop ahead of it moves up to it.
-        assert_eq!(at(Gradient::new(&[a, b, c], Some(&[-1.0, 0.6, 0.2]), 180.0)), Some(vec![0.0, 0.6, 0.6]));
-        assert_eq!(at(Gradient::new(&[a, b], Some(&[0.0, 7.0]), 180.0)), Some(vec![0.0, 1.0]));
-        // A position that isn't a number is taken as even.
+        // Past the ends stays there, as in CSS; one before the stop ahead of it
+        // moves up to it.
+        assert_eq!(at(Gradient::new(&[a, b, c], Some(&[-1.0, 0.6, 0.2]), 180.0)), Some(vec![-1.0, 0.6, 0.6]));
+        assert_eq!(at(Gradient::new(&[a, b], Some(&[0.0, 7.0]), 180.0)), Some(vec![0.0, 7.0]));
+        // A position that isn't a number is left to the rules.
         let nan = Gradient::new(&[a, b, c], Some(&[0.0, f32::NAN, 1.0]), 180.0);
         assert_eq!(at(nan), Some(vec![0.0, 0.5, 1.0]));
         assert_eq!(Gradient::new(&[a], None, 180.0), None, "one colour is no gradient");
-        assert_eq!(Gradient::new(&[a, b, c, a, b], None, 180.0).map(|g| g.stops().len()), Some(MAX_STOPS));
+        let nine = [a, b, c, a, b, c, a, b, c];
+        assert_eq!(Gradient::new(&nine, None, 180.0).map(|g| g.stops(1.0).len()), Some(MAX_STOPS));
+    }
+
+    #[test]
+    fn unplaced_stops_spread_between_their_placed_neighbours() {
+        let red = Rgba([255, 0, 0, 255]);
+        let stop = |at: Option<StopAt>| ColorStop { color: red, at };
+        let (f, px) = (|v| Some(StopAt::Fraction(v)), |v| Some(StopAt::Px(v)));
+        let at = |stops: &[ColorStop], len: f32| {
+            Gradient::from_stops(stops, 180.0).unwrap().stops(len).iter().map(|s| s.at).collect::<Vec<_>>()
+        };
+        // red, red 20%, red, red, red 80%, red: the run between 20% and 80% is
+        // spread evenly within it, not along the whole line; the ends take 0 and 1.
+        let run = [stop(None), stop(f(0.2)), stop(None), stop(None), stop(f(0.8)), stop(None)];
+        let got = at(&run, 100.0);
+        let want = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0];
+        assert!(got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-6), "{got:?}");
+        // Fixed up before spreading: red 50%, red, red 10% puts the last at 50%,
+        // and the middle with it.
+        assert_eq!(at(&[stop(f(0.5)), stop(None), stop(f(0.1))], 100.0), [0.5, 0.5, 0.5]);
+        // Pixels are a share of the line: 25px along 100 is a quarter, and mixed
+        // with fractions they are ordered together.
+        assert_eq!(at(&[stop(px(25.0)), stop(f(0.1)), stop(px(150.0))], 100.0), [0.25, 0.25, 1.5]);
+        // Eight stops, the most, all kept.
+        let eight: Vec<ColorStop> = (0..8).map(|i| stop(f(i as f32 / 7.0))).collect();
+        assert_eq!(at(&eight, 100.0).len(), 8);
+    }
+
+    #[test]
+    fn colours_blend_premultiplied_in_srgb() {
+        let (red, blue) = (Rgba([255, 0, 0, 255]), Rgba([0, 0, 255, 255]));
+        // Halfway is sRGB 0.5 in red and blue: linear 0.214.
+        let mid = mix_premultiplied(red, blue, 0.5);
+        assert!((mid[0] - 0.2140).abs() < 1e-3 && mid[1] == 0.0 && (mid[2] - 0.2140).abs() < 1e-3, "{mid:?}");
+        // Towards transparent, the colour stays red and only fades.
+        let fade = mix_premultiplied(red, Rgba::TRANSPARENT, 0.5);
+        assert_eq!(fade, [1.0, 0.0, 0.0, 0.5]);
+        assert_eq!(mix_premultiplied(Rgba::TRANSPARENT, Rgba::TRANSPARENT, 0.5), [0.0; 4]);
+        // Either end is the colour itself.
+        assert_eq!(mix_premultiplied(red, blue, 0.0), red.to_linear());
     }
 
     #[test]
@@ -2182,7 +2326,7 @@ mod tests {
         s.apply_all([create(1, NodeKind::Rect, list), insert(ROOT, 1)]);
         let colours = |s: &Scene| -> Vec<Rgba> {
             let g = s.draw_list().layers[0].quads[0].gradient.expect("a gradient");
-            g.stops().iter().map(|st| st.color).collect()
+            g.stops(1.0).iter().map(|st| st.color).collect()
         };
         let t0 = std::time::Instant::now();
         s.tick(t0);

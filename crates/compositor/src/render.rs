@@ -20,7 +20,7 @@ use crate::occlusion::{self, Cover, Px};
 use crate::paragraphs::Paragraphs;
 use wgpu::util::DeviceExt;
 
-use crate::scene::{DrawList, ImageItem, MAX_STOPS, QuadItem, Rect, Rgba, TextItem};
+use crate::scene::{DrawList, ImageItem, MAX_STOPS, QuadItem, Rect, Rgba, TextItem, premultiplied};
 
 /// What `particles.wgsl` needs besides the globals.
 #[repr(C)]
@@ -44,48 +44,120 @@ struct Globals {
     origin: [f32; 2],
 }
 
+/// A quad of a single colour, for the plain pipeline: nearly every quad.
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct QuadInstance {
     rect: [f32; 4],
+    /// Linear RGBA.
     color: [f32; 4],
     border_color: [f32; 4],
+    /// Radius, border width and blur (physical px), and nothing.
     params: [f32; 4],
     clip: [f32; 4],
-    /// A gradient's direction (a unit vector), its length in physical pixels, and how
-    /// many colours it has: 0 for a plain fill.
-    gradient: [f32; 4],
-    /// A gradient's colours after its first, which is `color`. Past its last
-    /// colour, the last again.
-    colors: [[f32; 4]; MAX_STOPS - 1],
-    /// Where along the gradient each of its colours is, 0 to 1.
-    stops: [f32; MAX_STOPS],
 }
 
 impl QuadInstance {
     fn of(q: &QuadItem, scale: f32) -> QuadInstance {
-        let rect = phys(q.rect, scale);
-        let color = q.color.to_linear();
-        let mut quad = QuadInstance {
-            rect,
-            color,
+        QuadInstance {
+            rect: phys(q.rect, scale),
+            color: q.color.to_linear(),
             border_color: q.border_color.to_linear(),
             params: [q.radius * scale, q.border_width * scale, q.blur.max(0.0) * scale, 0.0],
             clip: phys(q.clip, scale),
-            gradient: [0.0; 4],
-            colors: [color; MAX_STOPS - 1],
+        }
+    }
+}
+
+/// What a gradient is, in `GradientInstance::params`'s last slot.
+const KIND_NONE: f32 = 0.0;
+const KIND_LINEAR: f32 = 1.0;
+
+/// A quad for the gradient pipeline: a gradient's, or any quad's while plain
+/// quads are off. 15 vertex attributes, within the 16 a GPU need take.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct GradientInstance {
+    rect: [f32; 4],
+    border_color: [f32; 4],
+    /// Radius, border width and blur (physical px), and the kind of gradient:
+    /// [`KIND_NONE`] is `colors[0]` alone.
+    params: [f32; 4],
+    clip: [f32; 4],
+    /// Its direction (a unit vector) and length (physical px), and nothing.
+    line: [f32; 4],
+    /// Its colours, premultiplied sRGB, which is what CSS blends them in. Past its
+    /// last, the last again.
+    colors: [[f32; 4]; MAX_STOPS],
+    /// Where along it each colour is: 0 at its start, 1 at its end, maybe past.
+    stops: [f32; MAX_STOPS],
+}
+
+impl GradientInstance {
+    fn of(q: &QuadItem, scale: f32) -> GradientInstance {
+        let QuadInstance { rect, color: _, border_color, params, clip } = QuadInstance::of(q, scale);
+        let mut quad = GradientInstance {
+            rect,
+            border_color,
+            params,
+            clip,
+            line: [0.0; 4],
+            colors: [premultiplied(q.color); MAX_STOPS],
             stops: [0.0; MAX_STOPS],
         };
+        quad.params[3] = KIND_NONE;
         if let Some(g) = q.gradient {
-            let stops = g.stops();
-            let stop = |i: usize| stops[i.min(stops.len() - 1)];
             let ([x, y], len) = g.line(rect[2], rect[3]);
-            quad.gradient = [x, y, len, stops.len() as f32];
-            quad.color = stop(0).color.to_linear();
-            quad.colors = std::array::from_fn(|i| stop(i + 1).color.to_linear());
+            let stops = g.stops(len / scale);
+            let stop = |i: usize| stops[i.min(stops.len() - 1)];
+            quad.params[3] = KIND_LINEAR;
+            quad.line = [x, y, len, 0.0];
+            quad.colors = std::array::from_fn(|i| premultiplied(stop(i).color));
             quad.stops = std::array::from_fn(|i| stop(i).at);
         }
         quad
+    }
+}
+
+/// Which quad pipeline, and so which instance buffer, a run of quads draws with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pipe {
+    Plain,
+    Gradient,
+}
+
+/// A vertex buffer of instances, grown (to the next power of two) when a frame
+/// has more than it holds.
+struct Instances {
+    label: &'static str,
+    buffer: wgpu::Buffer,
+    /// In bytes.
+    capacity: u64,
+}
+
+impl Instances {
+    fn new(device: &wgpu::Device, label: &'static str, capacity: u64) -> Instances {
+        Instances { label, buffer: Self::buffer(device, label, capacity), capacity }
+    }
+
+    fn buffer(device: &wgpu::Device, label: &'static str, size: u64) -> wgpu::Buffer {
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
+    }
+
+    fn write<T: Pod>(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, items: &[T]) {
+        let bytes: &[u8] = bytemuck::cast_slice(items);
+        if bytes.len() as u64 > self.capacity {
+            self.capacity = (bytes.len() as u64).next_power_of_two();
+            self.buffer = Self::buffer(device, self.label, self.capacity);
+        }
+        if !bytes.is_empty() {
+            queue.write_buffer(&self.buffer, 0, bytes);
+        }
     }
 }
 
@@ -167,8 +239,9 @@ pub struct Renderer {
     /// frame used them: a buffer each, as writes to one buffer before a submit all
     /// land before it, and keyed by origin, as what's written for one never changes.
     alias_globals: HashMap<AliasKey, (wgpu::Buffer, wgpu::BindGroup, bool)>,
-    instances: wgpu::Buffer,
-    instance_capacity: usize,
+    /// Plain quads' instances, and gradient quads'.
+    instances: Instances,
+    gradient_instances: Instances,
 
     image_pipeline: wgpu::RenderPipeline,
     image_layout: wgpu::BindGroupLayout,
@@ -277,48 +350,66 @@ impl Renderer {
             bind_group_layouts: &[Some(&bgl)],
             immediate_size: 0,
         });
-        let attributes = wgpu::vertex_attr_array![
-            0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4,
-            5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4, 9 => Float32x4
+        let plain_attributes = wgpu::vertex_attr_array![
+            0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4
         ];
-        let quad_pipeline = |label, vertex_entry, entry_point, blend| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(&layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some(vertex_entry),
-                    compilation_options: Default::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<QuadInstance>() as u64,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &attributes,
-                    })],
-                },
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    ..Default::default()
-                },
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(entry_point),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend,
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
-        let pipeline =
-            quad_pipeline("quad gradient", "vs_main", "fs_main", Some(wgpu::BlendState::ALPHA_BLENDING));
-        let plain_pipeline =
-            quad_pipeline("quad", "vs_plain", "fs_plain", Some(wgpu::BlendState::ALPHA_BLENDING));
+        let gradient_attributes = wgpu::vertex_attr_array![
+            0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4,
+            5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4,
+            9 => Float32x4, 10 => Float32x4, 11 => Float32x4, 12 => Float32x4,
+            13 => Float32x4, 14 => Float32x4
+        ];
+        let quad_pipeline =
+            |label, vertex_entry, entry_point, blend, stride, attributes: &[wgpu::VertexAttribute]| {
+                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some(label),
+                    layout: Some(&layout),
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some(vertex_entry),
+                        compilation_options: Default::default(),
+                        buffers: &[Some(wgpu::VertexBufferLayout {
+                            array_stride: stride,
+                            step_mode: wgpu::VertexStepMode::Instance,
+                            attributes,
+                        })],
+                    },
+                    primitive: wgpu::PrimitiveState {
+                        topology: wgpu::PrimitiveTopology::TriangleStrip,
+                        ..Default::default()
+                    },
+                    depth_stencil: None,
+                    multisample: wgpu::MultisampleState::default(),
+                    fragment: Some(wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some(entry_point),
+                        compilation_options: Default::default(),
+                        targets: &[Some(wgpu::ColorTargetState {
+                            format,
+                            blend,
+                            write_mask: wgpu::ColorWrites::ALL,
+                        })],
+                    }),
+                    multiview_mask: None,
+                    cache: None,
+                })
+            };
+        let pipeline = quad_pipeline(
+            "quad gradient",
+            "vs_main",
+            "fs_main",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<GradientInstance>() as u64,
+            &gradient_attributes,
+        );
+        let plain_pipeline = quad_pipeline(
+            "quad",
+            "vs_plain",
+            "fs_plain",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<QuadInstance>() as u64,
+            &plain_attributes,
+        );
 
         let backdrop_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("backdrop"),
@@ -416,8 +507,10 @@ impl Renderer {
             multiview_mask: None,
             cache: None,
         });
-        let instance_capacity = 256;
-        let instances = Self::instance_buffer(device, instance_capacity);
+        let instances =
+            Instances::new(device, "quad instances", 256 * std::mem::size_of::<QuadInstance>() as u64);
+        let gradient_instances =
+            Instances::new(device, "gradient instances", 16 * std::mem::size_of::<GradientInstance>() as u64);
 
         let image_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("image"),
@@ -513,7 +606,7 @@ impl Renderer {
             alias_globals: HashMap::new(),
             bind_group,
             instances,
-            instance_capacity,
+            gradient_instances,
             image_pipeline,
             image_layout,
             sampler,
@@ -766,15 +859,6 @@ impl Renderer {
         })
     }
 
-    fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
-        device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("quad instances"),
-            size: (capacity * std::mem::size_of::<QuadInstance>()) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        })
-    }
-
     /// Record one frame. `size` is the target size in physical pixels and
     /// `scale` the logical-to-physical factor.
     ///
@@ -946,9 +1030,9 @@ impl Renderer {
         let clear = background.map_or(clear, |q| q.color);
         let mesh = match background {
             Some(q) if q.gradient.is_some() => {
-                Some(backdrop::mesh(phys(q.rect, scale), q.color, q.gradient.as_ref()))
+                Some(backdrop::mesh(phys(q.rect, scale), scale, q.color, q.gradient.as_ref()))
             }
-            _ if partial => Some(backdrop::mesh([0.0, 0.0, w as f32, h as f32], clear, None)),
+            _ if partial => Some(backdrop::mesh([0.0, 0.0, w as f32, h as f32], scale, clear, None)),
             _ => None,
         };
         let count = mesh.as_ref().map_or(0, Vec::len) as u32;
@@ -1213,35 +1297,47 @@ impl Renderer {
             shown[i] = pieces;
         }
 
-        // Quads for every layer go into one instance buffer, a quad once per piece
-        // that shows, clipped to it. Each layer draws its runs of it, in order, each
-        // run with the pipeline for its quads: plain or gradient.
-        let mut instances: Vec<QuadInstance> = Vec::new();
-        let mut ranges: Vec<Vec<(std::ops::Range<u32>, bool)>> = Vec::with_capacity(list.layers.len());
+        // Quads for every layer go into two instance buffers, one for each pipeline,
+        // a quad once per piece that shows, clipped to it. Each layer draws its runs,
+        // in order, each from its pipeline's buffer.
+        let mut plain: Vec<QuadInstance> = Vec::new();
+        let mut gradients: Vec<GradientInstance> = Vec::new();
+        let mut ranges: Vec<Vec<(std::ops::Range<u32>, Pipe)>> = Vec::with_capacity(list.layers.len());
         for (i, layer) in list.layers.iter().enumerate() {
             let skip = usize::from(i == 0 && background);
-            let mut runs: Vec<(std::ops::Range<u32>, bool)> = Vec::new();
+            let mut runs: Vec<(std::ops::Range<u32>, Pipe)> = Vec::new();
             for (q, pieces) in layer.quads[skip..].iter().zip(&shown[i]) {
-                let quad = QuadInstance::of(q, scale);
-                let gradient = q.gradient.is_some() || !self.plain_quads;
+                enum Instance {
+                    Plain(QuadInstance),
+                    Gradient(GradientInstance),
+                }
+                let instance = if q.gradient.is_some() || !self.plain_quads {
+                    Instance::Gradient(GradientInstance::of(q, scale))
+                } else {
+                    Instance::Plain(QuadInstance::of(q, scale))
+                };
                 for p in pieces {
-                    let at = instances.len() as u32;
-                    instances.push(QuadInstance { clip: p.to_xywh(), ..quad });
+                    let clip = p.to_xywh();
+                    let (at, pipe) = match instance {
+                        Instance::Plain(quad) => {
+                            plain.push(QuadInstance { clip, ..quad });
+                            (plain.len() as u32 - 1, Pipe::Plain)
+                        }
+                        Instance::Gradient(quad) => {
+                            gradients.push(GradientInstance { clip, ..quad });
+                            (gradients.len() as u32 - 1, Pipe::Gradient)
+                        }
+                    };
                     match runs.last_mut() {
-                        Some((run, g)) if *g == gradient && run.end == at => run.end = at + 1,
-                        _ => runs.push((at..at + 1, gradient)),
+                        Some((run, last)) if *last == pipe && run.end == at => run.end = at + 1,
+                        _ => runs.push((at..at + 1, pipe)),
                     }
                 }
             }
             ranges.push(runs);
         }
-        if instances.len() > self.instance_capacity {
-            self.instance_capacity = instances.len().next_power_of_two();
-            self.instances = Self::instance_buffer(device, self.instance_capacity);
-        }
-        if !instances.is_empty() {
-            queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&instances));
-        }
+        self.instances.write(device, queue, &plain);
+        self.gradient_instances.write(device, queue, &gradients);
 
         // Images likewise: one instance each, drawn after each layer's quads.
         let mut image_instances = Vec::new();
@@ -1433,12 +1529,16 @@ impl Renderer {
                     if !touches[i].get(n).copied().unwrap_or(true) {
                         continue;
                     }
-                    for (run, gradient) in runs {
+                    for (run, pipe) in runs {
                         // glyphon binds its own pipeline, bind group and vertex buffer
                         // when it draws a layer's text, so rebind ours for every layer.
-                        pass.set_pipeline(if *gradient { &self.pipeline } else { &self.plain_pipeline });
+                        let (pipeline, instances) = match pipe {
+                            Pipe::Plain => (&self.plain_pipeline, &self.instances),
+                            Pipe::Gradient => (&self.pipeline, &self.gradient_instances),
+                        };
+                        pass.set_pipeline(pipeline);
                         pass.set_bind_group(0, globals, &[]);
-                        pass.set_vertex_buffer(0, self.instances.slice(..));
+                        pass.set_vertex_buffer(0, instances.buffer.slice(..));
                         pass.draw(0..4, run.clone());
                     }
                     if !image_ranges[i].is_empty() {
@@ -1457,7 +1557,13 @@ impl Renderer {
             }
         }
 
-        FrameStats { quads: instances.len(), texts: text_count, layers: list.layers.len(), cached: 0, shaded }
+        FrameStats {
+            quads: plain.len() + gradients.len(),
+            texts: text_count,
+            layers: list.layers.len(),
+            cached: 0,
+            shaded,
+        }
     }
 
     /// Shaping is the expensive part of text, so each text item keeps its
@@ -1749,8 +1855,7 @@ pub(crate) fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Optio
             && (r.x + r.w) * scale >= w as f32
             && (r.y + r.h) * scale >= h as f32
     };
-    let opaque =
-        q.color.0[3] == 255 && q.gradient.is_none_or(|g| g.stops().iter().all(|s| s.color.0[3] == 255));
+    let opaque = q.color.0[3] == 255 && q.gradient.is_none_or(|g| g.is_opaque());
     let plain = opaque && q.radius <= 0.0 && q.border_width <= 0.0 && !q.is_shadow();
     (plain && covers(q.rect) && covers(q.clip)).then_some(q)
 }
@@ -1829,13 +1934,30 @@ mod background_tests {
     #[test]
     fn a_quads_gradient_colours_and_stops_go_to_the_gpu_padded_with_the_last() {
         let q = stops(SCREEN, &[GREY, RED, NAVY], Some(&[0.0, 0.3, 1.0]), 180.0);
-        let inst = QuadInstance::of(&q, 1.0);
-        assert_eq!(inst.gradient[3], 3.0, "three colours");
-        assert_eq!(inst.color, GREY.to_linear());
-        assert_eq!(inst.colors, [RED.to_linear(), NAVY.to_linear(), NAVY.to_linear()]);
-        assert_eq!(inst.stops, [0.0, 0.3, 1.0, 1.0]);
-        // A plain quad says it has none.
-        assert_eq!(QuadInstance::of(&quad(SCREEN, GREY), 1.0).gradient, [0.0; 4]);
+        let inst = GradientInstance::of(&q, 1.0);
+        assert_eq!(inst.params[3], KIND_LINEAR);
+        let [g, r, n] = [GREY, RED, NAVY].map(premultiplied);
+        assert_eq!(inst.colors, [g, r, n, n, n, n, n, n]);
+        assert_eq!(inst.stops, [0.0, 0.3, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]);
+        // A plain quad in the gradient pipeline says it has none: its colour alone.
+        let plain = GradientInstance::of(&quad(SCREEN, GREY), 1.0);
+        assert_eq!((plain.params[3], plain.colors[0]), (KIND_NONE, g));
+        // The two layouts are what the pipelines say they are.
+        assert_eq!(std::mem::size_of::<QuadInstance>(), 80);
+        assert_eq!(std::mem::size_of::<GradientInstance>(), 15 * 16);
+    }
+
+    #[test]
+    fn stops_placed_in_pixels_land_where_the_rect_puts_them() {
+        use crate::scene::{ColorStop, Gradient, StopAt};
+        let px = |px| ColorStop { color: RED, at: Some(StopAt::Px(px)) };
+        let g = Gradient::from_stops(&[px(10.0), px(30.0)], 180.0).unwrap();
+        let q = QuadItem { gradient: Some(g), ..quad(Rect { x: 0.0, y: 0.0, w: 50.0, h: 40.0 }, RED) };
+        // 40 tall, at twice the pixels: the same fractions either way.
+        for scale in [1.0, 2.0] {
+            let at = GradientInstance::of(&q, scale).stops;
+            assert!((at[0] - 0.25).abs() < 1e-6 && (at[1] - 0.75).abs() < 1e-6, "{at:?} at {scale}");
+        }
     }
 
     /// Render `list` at `w` by `h`, or `None` without a GPU.
@@ -1848,9 +1970,8 @@ mod background_tests {
             }
         }
     }
-    /// Within `by` of `b` in every channel. Colours mix in linear light, where a
-    /// dark colour's sRGB value climbs steeply, so a pixel half a row from a dark
-    /// end is already a few steps off it.
+    /// Within `by` of `b` in every channel: the dither moves a pixel up to a step
+    /// either way, and a row is a little way along the gradient.
     fn near(a: [u8; 4], b: Rgba, by: u8) -> bool {
         a.iter().zip(b.0).all(|(&x, y)| x.abs_diff(y) <= by)
     }
@@ -1928,6 +2049,66 @@ mod background_tests {
             })
             .count();
         assert!(mixed > 128, "only {mixed} of 256 rows are dithered");
+    }
+
+    /// The middle of a wide gradient's middle row, drawn as a quad (not the
+    /// backdrop: over a black background) and as the backdrop.
+    fn middles(colors: &[Rgba], at: Option<&[f32]>) -> Option<([u8; 4], [u8; 4])> {
+        let screen = Rect { x: 0.0, y: 0.0, w: 256.0, h: 16.0 };
+        let window = QuadItem { radius: 1.0, ..stops(screen, colors, at, 90.0) };
+        let quad = draw(&list(vec![quad(screen, Rgba::BLACK), window]), 256, 16)?;
+        let backdrop = draw(&list(vec![stops(screen, colors, at, 90.0)]), 256, 16)?;
+        Some((quad.pixel(128, 8), backdrop.pixel(128, 8)))
+    }
+
+    #[test]
+    fn colours_blend_in_srgb_as_css_does_on_both_paths() {
+        // Red to blue is sRGB (128, 0, 128) halfway, as in a browser; blended in
+        // linear light it would be (188, 0, 188).
+        let (r, b) = (Rgba([255, 0, 0, 255]), Rgba([0, 0, 255, 255]));
+        let Some((quad, backdrop)) = middles(&[r, b], None) else { return };
+        let want = Rgba([128, 0, 128, 255]);
+        assert!(near(quad, want, 2), "quad: {quad:?}");
+        assert!(near(backdrop, want, 2), "backdrop: {backdrop:?}");
+    }
+
+    #[test]
+    fn a_fade_to_transparent_keeps_its_hue() {
+        // Premultiplied, red to transparent is red at half strength halfway, over
+        // black (128, 0, 0): not a darkened red going see-through.
+        let (r, clear) = (Rgba([255, 0, 0, 255]), Rgba::TRANSPARENT);
+        let screen = Rect { x: 0.0, y: 0.0, w: 256.0, h: 16.0 };
+        let white = Rgba([255, 255, 255, 255]);
+        let Some(img) =
+            draw(&list(vec![quad(screen, white), stops(screen, &[r, clear], None, 90.0)]), 256, 16)
+        else {
+            return;
+        };
+        // Over white, half red: full red, and green and blue at half (linear) white.
+        let [red, green, blue, _] = img.pixel(128, 8);
+        assert!(red >= 253, "{:?}", img.pixel(128, 8));
+        assert!(green.abs_diff(blue) <= 2 && (180..=195).contains(&green), "{:?}", img.pixel(128, 8));
+    }
+
+    #[test]
+    fn eight_stops_draw_and_stops_past_the_ends_carry_on() {
+        let c = |v: u8| Rgba([v, v, v, 255]);
+        let eight: Vec<Rgba> = (0..8).map(|i| c(i * 32)).collect();
+        let at: Vec<f32> = (0..8).map(|i| i as f32 / 7.0).collect();
+        let screen = Rect { x: 0.0, y: 0.0, w: 224.0, h: 16.0 };
+        let window = QuadItem { radius: 1.0, ..stops(screen, &eight, Some(&at), 90.0) };
+        let Some(img) = draw(&list(vec![quad(screen, Rgba::BLACK), window]), 224, 16) else { return };
+        // Each stop's colour where it is: the last at the far end.
+        for (i, &want) in eight.iter().enumerate().skip(1).take(6) {
+            let x = (i as f32 / 7.0 * 224.0) as u32;
+            assert!(near(img.pixel(x, 8), want, 3), "stop {i} at {x}: {:?}", img.pixel(x, 8));
+        }
+        assert!(near(img.pixel(222, 8), c(224), 3), "the last: {:?}", img.pixel(222, 8));
+        // Black at -100% and white at 100%: black isn't reached, the start is mid grey.
+        let (k, w) = (Rgba::BLACK, Rgba([255, 255, 255, 255]));
+        let Some((quad, backdrop)) = middles(&[k, w], Some(&[-1.0, 1.0])) else { return };
+        let want = Rgba([191, 191, 191, 255]);
+        assert!(near(quad, want, 2) && near(backdrop, want, 2), "{quad:?} {backdrop:?}");
     }
 
     #[test]

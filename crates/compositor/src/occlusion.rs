@@ -79,7 +79,7 @@ pub fn opaque(q: &QuadItem, scale: f32, screen: &Px) -> [Option<Px>; 2] {
         return [None, None];
     }
     let opaque_fill = match &q.gradient {
-        Some(g) => g.stops().iter().all(|s| s.color.0[3] == 255),
+        Some(g) => g.is_opaque(),
         None => q.color.0[3] == 255,
     };
     if !opaque_fill {

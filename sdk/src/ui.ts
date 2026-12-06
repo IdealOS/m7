@@ -501,12 +501,16 @@ export interface RectProps extends Common {
   border_width?: Prop<number>;
   /**
    * Fill with a linear gradient: from `color` to one colour, or through a list of
-   * two to four colours (any past the fourth are left out).
+   * two to eight colours (any past the eighth are left out). Colours blend as in
+   * CSS, in premultiplied sRGB: red to blue is purple halfway, and a fade to
+   * `transparent` keeps its hue.
    */
   gradient?: Prop<string | string[]>;
   /**
    * Where each colour of a `gradient` list sits along it, 0 (start) to 1 (end), one
-   * number per colour; spread evenly without. Two at the same place make a hard edge.
+   * number per colour; spread evenly without. As in CSS, a position may be past
+   * either end, and one before the stop ahead of it moves up to it, making a hard
+   * edge.
    */
   gradient_stops?: Prop<number[]>;
   /** The gradient's direction in CSS degrees: 0 up, 90 right, 180 (the default) down. */
