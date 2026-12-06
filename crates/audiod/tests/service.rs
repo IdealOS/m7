@@ -460,8 +460,11 @@ async fn a_video_sound_plays_over_paused_music_and_tells_its_clock() {
     let now = protocol::audio::monotonic_ns();
     assert!(at.abs_diff(now) < 500_000_000, "heard about now");
 
-    // To its end, held there.
+    // To its end, held there; clocks that went on for ever would loop here for
+    // ever, as they did when the end was never heard (#256).
+    let began = std::time::Instant::now();
     loop {
+        assert!(began.elapsed() < Duration::from_secs(10), "never ended");
         match sound_part(&mut sound).await {
             SoundEvent::Ended => break,
             SoundEvent::Clock { position, playing: false, .. } => {
