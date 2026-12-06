@@ -95,12 +95,13 @@ struct Args {
     landing: bool,
     /// Start every window with a full cap of snow.
     caps: bool,
+    burst: bool,
 }
 
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--caps] | --landing [--size WxH] [--windows N]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--caps] [--burst] | --landing [--size WxH] [--windows N]"
     );
     std::process::exit(2)
 }
@@ -128,6 +129,7 @@ fn args() -> Args {
         budget: None,
         landing: false,
         caps: false,
+        burst: false,
     };
     let mut windows = None;
     let mut cycles = 8;
@@ -166,6 +168,7 @@ fn args() -> Args {
             "--radial" => a.radial = true,
             "--landing" => a.landing = true,
             "--caps" => a.caps = true,
+            "--burst" => (a.caps, a.burst) = (true, true),
             "--desktop" => {
                 a.real = match value().as_str() {
                     "real" => true,
@@ -732,6 +735,14 @@ fn main() {
 
     if let Some(path) = &a.shot {
         let (mut d, _) = desktop(&a);
+        if a.burst {
+            // A sixth of a second into knocking half of every window's snow off.
+            d.knock_snow_off(0.5);
+            let t0 = Instant::now() + Duration::from_secs(3);
+            for i in 0..=10 {
+                d.tick(t0 + Duration::from_millis(16 * i));
+            }
+        }
         let img = compositor::headless::render_as(&d.draw_list(), a.w as u32, a.h as u32, 1.0, a.buffered)
             .expect("renders");
         img.save_png(std::path::Path::new(path)).expect("saves");
@@ -764,6 +775,25 @@ fn main() {
             percentile(&gpu_ms, 0.5),
             percentile(&gpu_ms, 0.5) * per_second / 10.0
         );
+    }
+
+    // A burst: half of every window's snow knocked off at once, drawn each frame
+    // until it's gone.
+    if a.burst {
+        let (mut d, _) = desktop(&a);
+        let t0 = Instant::now() + Duration::from_secs(3);
+        d.tick(t0);
+        d.knock_snow_off(0.5);
+        let flying = d.flying_snow();
+        let mut run = Run::new(d, &mut gpu, &a);
+        let mut frames = Vec::new();
+        let mut t = t0;
+        while run.d.flying_snow() > 0 {
+            t += Duration::from_millis(16);
+            frames.push(run.frame_at(None, t));
+        }
+        report("burst", &frames);
+        println!("burst: {flying} clumps and sparkles, gone after {} frames", frames.len());
     }
 
     // Move: grab the title bar, bring the window to the middle, then trace a figure

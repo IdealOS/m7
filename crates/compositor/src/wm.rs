@@ -141,6 +141,11 @@ impl WindowManager {
     pub fn is_dragging(&self) -> bool {
         self.drag.is_some()
     }
+
+    /// The window being moved, if one is.
+    pub fn dragged(&self) -> Option<NodeId> {
+        self.drag.as_ref().map(|d| d.window)
+    }
 }
 
 /// Whether root child `id` is a window on the current workspace (others are hidden).
