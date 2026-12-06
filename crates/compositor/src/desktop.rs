@@ -9930,7 +9930,10 @@ mod tests {
         assert_eq!(theme.color, d.scene.style(DESKTOP).resolve("$desktop").unwrap());
         let list = d.draw_list();
         assert_eq!((list.particles, list.backdrop_damage), (None, None), "a still background is still");
-        assert!(d.next_wake(Instant::now()) > Instant::now() + Duration::from_secs(1), "and wants no frames");
+        // The menu bar's clock wakes it at the next minute, as little as a second
+        // away; frames would be 16 ms apart.
+        let now = Instant::now();
+        assert!(d.next_wake(now) >= now + Duration::from_millis(500), "and wants no frames");
     }
 
     #[test]
