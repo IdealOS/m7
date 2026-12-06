@@ -51,11 +51,16 @@ export interface Place {
 export interface Variant {
   readonly name: string;
   readonly label: string;
+  /** How to play: what this variant changes, one sentence or two. */
+  readonly howTo: string;
 }
 
 export interface Rules {
   readonly id: string;
   readonly name: string;
+  /** How to play, a paragraph each: the aim first, then the moves and the stock.
+   * Every variant adds its own line (`Variant.howTo`). */
+  readonly howTo: readonly string[];
   /** Columns in the table's grid. */
   readonly columns: number;
   /** How many card heights tall the table needs to be; 3 if not given (the top

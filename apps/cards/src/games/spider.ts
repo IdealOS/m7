@@ -38,11 +38,16 @@ export function cards(variant: string) {
 export const spider: Rules = {
   id: "spider",
   name: "Spider",
+  howTo: [
+    "Make eight runs from king down to ace, each in one suit. A finished run is put away by itself.",
+    "Two decks are dealt into ten piles, with the top card of each face up. Put a card on any card a rank higher, whatever its suit, but only a run in one suit moves together. Any card or run goes in an empty pile. A face-down card turns over when it's uncovered.",
+    "Click the stock to deal one more card onto every pile. It won't deal while a pile is empty.",
+  ],
   columns: 10,
   variants: [
-    { name: "1", label: "One suit" },
-    { name: "2", label: "Two suits" },
-    { name: "4", label: "Four suits" },
+    { name: "1", label: "One suit", howTo: "One suit: every card is a spade, so every run is in one suit. The easiest." },
+    { name: "2", label: "Two suits", howTo: "Two suits: spades and hearts. Mixed runs can be built but not moved together." },
+    { name: "4", label: "Four suits", howTo: "Four suits: all four suits. Much the hardest." },
   ],
 
   deal(seed, variant) {

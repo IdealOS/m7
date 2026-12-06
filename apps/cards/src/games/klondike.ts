@@ -30,10 +30,15 @@ function draws(variant: string): number {
 export const klondike: Rules = {
   id: "klondike",
   name: "Klondike",
+  howTo: [
+    "Move all 52 cards to the four foundations at the top right, each built up in one suit from the ace to the king.",
+    "In the seven piles, put a card on one a rank higher of the other colour: a red 6 on a black 7. A run in that order moves together. Only a king, or a run that starts with one, goes in an empty pile. A face-down card turns over when it's uncovered.",
+    "Click the stock to deal onto the waste beside it; the waste's top card can be played. When the stock is empty, click it to turn the waste over and go through again, as often as you like. Cards that can't be needed any more go up to the foundations by themselves.",
+  ],
   columns: 7,
   variants: [
-    { name: "draw1", label: "Draw one" },
-    { name: "draw3", label: "Draw three" },
+    { name: "draw1", label: "Draw one", howTo: "Draw one: the stock deals one card at a time." },
+    { name: "draw3", label: "Draw three", howTo: "Draw three: the stock deals three cards at a time, and only the top one can be played until it's gone. Harder." },
   ],
 
   deal(seed) {
