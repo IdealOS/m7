@@ -1,7 +1,10 @@
 // Snow over the desktop (see background.rs). Stateless: every flake's place is a
 // formula of the time and its instance number, so nothing is kept or uploaded but
-// the time. Each flake is a small square (two triangles, six vertices, no vertex
-// buffer) shaded as a soft white dot, premultiplied, over the backdrop.
+// the time. Each flake is a small square (two triangles, six vertices) shaded as a
+// soft white dot, premultiplied, over the backdrop. Which flake an instance draws
+// comes from a buffer of flake numbers, so a frame redrawing a little of the screen
+// draws only the flakes there: `background::flake_box` works out the same places on
+// the CPU, and must be changed with this.
 //
 // Flakes have a depth, from far (small, faint, slow) to near (larger, brighter,
 // faster), which gives the fall some parallax. Each drifts side to side on a sine
@@ -46,8 +49,8 @@ const CORNERS = array<vec2<f32>, 6>(
 );
 
 @vertex
-fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VOut {
-    let seed = ii * 6u;
+fn vs_main(@builtin(vertex_index) vi: u32, @location(0) flake: u32) -> VOut {
+    let seed = flake * 6u;
     let depth = hash(seed);
     let radius = mix(1.0, 3.6, depth * depth) * snow.scale;
     let fall = mix(16.0, 72.0, depth) * snow.scale;   // pixels a second
