@@ -16,7 +16,8 @@ use serde_json::Value;
 
 use crate::layout::DIVIDER;
 use crate::scene::{
-    Align, Gradient, ImageItem, Layer, MAX_STOPS, Node, QuadItem, Rect, Rgba, TextItem, color, num,
+    Align, Extent, Gradient, GradientShape, ImageItem, Layer, MAX_STOPS, Node, QuadItem, Rect, Rgba,
+    TextItem, color, num,
 };
 use crate::style::{Font, Style};
 use crate::theme;
@@ -57,12 +58,11 @@ pub fn align_of(p: &Props) -> Align {
     }
 }
 
-/// A Rect's gradient, along `gradient_angle` degrees (180, downwards, by default).
-/// Its `gradient` prop names one colour, to shade from the Rect's `color` (`fill`)
-/// to, or a list of up to [`MAX_STOPS`] colours to shade through, placed where its
-/// `gradient_stops` (fractions of its length, one per colour) put them or else by
-/// CSS's rules ([`Gradient::stops`]). A colour that doesn't resolve means no
-/// gradient.
+/// A Rect's gradient. Its `gradient` prop names one colour, to shade from the
+/// Rect's `color` (`fill`) to, or a list of up to [`MAX_STOPS`] colours to shade
+/// through, placed where its `gradient_stops` (fractions of its length, one per
+/// colour) put them or else by CSS's rules ([`Gradient::stops`]). A colour that
+/// doesn't resolve means no gradient. Its shape is [`gradient_shape`]'s.
 fn gradient_of(p: &Props, style: &Style, fill: Rgba) -> Option<Gradient> {
     let colors: Vec<Rgba> = match p.get("gradient")? {
         Value::String(to) => vec![fill, style.resolve(to)?],
@@ -72,7 +72,52 @@ fn gradient_of(p: &Props, style: &Style, fill: Rgba) -> Option<Gradient> {
         .get("gradient_stops")
         .and_then(Value::as_array)
         .and_then(|a| a.iter().take(MAX_STOPS).map(|v| v.as_f64().map(|n| n as f32)).collect());
-    Gradient::new(&colors, at.as_deref(), num(p, "gradient_angle", 180.0))
+    Gradient::new(&colors, at.as_deref(), 180.0).map(|g| g.with_shape(gradient_shape(p)))
+}
+
+/// A Rect's gradient's shape, from its props:
+///
+/// - `gradient_shape`: `"linear"` (the default), `"circle"` or `"ellipse"`.
+/// - Linear, `gradient_angle`: degrees as CSS reads them, 180 (downwards) by
+///   default.
+/// - Radial, `gradient_center`: `[x, y]`, fractions of the Rect, `[0.5, 0.5]` (its
+///   middle) by default.
+/// - Radial, `gradient_size`: an extent as CSS names it (`"closest-side"`,
+///   `"farthest-side"`, `"closest-corner"`, `"farthest-corner"`, the default),
+///   a radius in logical px, or for an ellipse `[x, y]` radii.
+///
+/// A value it doesn't know is taken as the default, as a style sheet ignores a
+/// declaration it can't read.
+fn gradient_shape(p: &Props) -> GradientShape {
+    let circle = match p.get("gradient_shape").and_then(Value::as_str) {
+        Some("circle") => true,
+        Some("ellipse") => false,
+        _ => return GradientShape::Linear { angle: num(p, "gradient_angle", 180.0) },
+    };
+    let pair = |v: &Value| -> Option<[f32; 2]> {
+        let [x, y] = v.as_array()?.as_slice() else { return None };
+        let n = |v: &Value| v.as_f64().map(|n| n as f32).filter(|n| n.is_finite());
+        Some([n(x)?, n(y)?])
+    };
+    let center = p.get("gradient_center").and_then(pair).unwrap_or([0.5, 0.5]);
+    let size = match p.get("gradient_size") {
+        Some(Value::String(s)) => match s.as_str() {
+            "closest-side" => Some(Extent::ClosestSide),
+            "farthest-side" => Some(Extent::FarthestSide),
+            "closest-corner" => Some(Extent::ClosestCorner),
+            "farthest-corner" => Some(Extent::FarthestCorner),
+            _ => None,
+        },
+        Some(Value::Number(n)) => {
+            n.as_f64().map(|r| r as f32).filter(|r| r.is_finite() && *r >= 0.0).map(|r| Extent::Px(r, r))
+        }
+        // Two radii are an ellipse's; CSS gives a circle only one.
+        Some(v @ Value::Array(_)) if !circle => {
+            pair(v).filter(|[x, y]| *x >= 0.0 && *y >= 0.0).map(|[x, y]| Extent::Px(x, y))
+        }
+        _ => None,
+    };
+    GradientShape::Radial { circle, center, size: size.unwrap_or(Extent::FarthestCorner) }
 }
 
 /// The colours a `gradient` prop's list names, up to [`MAX_STOPS`] of them, each
@@ -984,7 +1029,11 @@ mod tests {
             .map(|dark| {
                 let style = crate::style::Scope::system(sheet.clone(), dark).root(None);
                 let g = gradient_of(&props(json!({"gradient": "$desktop-end"})), &style, WHITE).unwrap();
-                assert_eq!(g.angle, 180.0, "downwards unless told otherwise");
+                assert_eq!(
+                    g.shape,
+                    GradientShape::Linear { angle: 180.0 },
+                    "downwards unless told otherwise"
+                );
                 assert_eq!(g.stops(1.0)[0], Stop { color: WHITE, at: 0.0 }, "from the Rect's colour");
                 assert_eq!(g.stops(1.0)[1].at, 1.0);
                 g.stops(1.0)[1].color
@@ -995,9 +1044,58 @@ mod tests {
         let style = crate::style::Scope::system(sheet, false).root(None);
         let sideways =
             gradient_of(&props(json!({"gradient": "#102030", "gradient_angle": 90})), &style, WHITE);
-        assert_eq!(sideways.map(|g| g.angle), Some(90.0));
+        assert_eq!(sideways.map(|g| g.shape), Some(GradientShape::Linear { angle: 90.0 }));
         assert_eq!(gradient_of(&props(json!({})), &style, WHITE), None);
         assert_eq!(gradient_of(&props(json!({"gradient": "$no-such-colour"})), &style, WHITE), None);
+    }
+
+    #[test]
+    fn a_rects_gradient_props_make_it_radial() {
+        let shape = |v: serde_json::Value| gradient_shape(&props(v));
+        let radial = |circle, center, size| GradientShape::Radial { circle, center, size };
+        let mid = [0.5, 0.5];
+        // Linear unless told otherwise; the radial props alone change nothing.
+        assert_eq!(shape(json!({"gradient_size": 30})), GradientShape::Linear { angle: 180.0 });
+        assert_eq!(shape(json!({"gradient_shape": "conic"})), GradientShape::Linear { angle: 180.0 });
+        // CSS's defaults: centred, out to the farthest corner.
+        assert_eq!(shape(json!({"gradient_shape": "ellipse"})), radial(false, mid, Extent::FarthestCorner));
+        assert_eq!(shape(json!({"gradient_shape": "circle"})), radial(true, mid, Extent::FarthestCorner));
+        let off = json!({"gradient_shape": "circle", "gradient_center": [0.25, 1.5], "gradient_size": "closest-side"});
+        assert_eq!(shape(off), radial(true, [0.25, 1.5], Extent::ClosestSide));
+        for (name, extent) in [
+            ("farthest-side", Extent::FarthestSide),
+            ("closest-corner", Extent::ClosestCorner),
+            ("farthest-corner", Extent::FarthestCorner),
+        ] {
+            assert_eq!(
+                shape(json!({"gradient_shape": "ellipse", "gradient_size": name})),
+                radial(false, mid, extent)
+            );
+        }
+        // A radius in px, or an ellipse's two.
+        assert_eq!(
+            shape(json!({"gradient_shape": "circle", "gradient_size": 40})),
+            radial(true, mid, Extent::Px(40.0, 40.0))
+        );
+        let two = json!({"gradient_shape": "ellipse", "gradient_size": [40, 20]});
+        assert_eq!(shape(two), radial(false, mid, Extent::Px(40.0, 20.0)));
+        // What it can't read is the default, as CSS drops a bad declaration: a
+        // circle with two radii, a negative one, an unknown keyword, a centre that
+        // isn't two numbers.
+        for bad in [
+            json!({"gradient_shape": "circle", "gradient_size": [40, 20]}),
+            json!({"gradient_shape": "circle", "gradient_size": -5}),
+            json!({"gradient_shape": "circle", "gradient_size": "huge"}),
+            json!({"gradient_shape": "circle", "gradient_center": [0.1]}),
+            json!({"gradient_shape": "circle", "gradient_center": ["a", 0.1]}),
+        ] {
+            assert_eq!(shape(bad.clone()), radial(true, mid, Extent::FarthestCorner), "{bad}");
+        }
+        // And the colours are the same whatever the shape.
+        let sheet = std::sync::Arc::new(crate::style::Sheet::system());
+        let style = crate::style::Scope::system(sheet, false).root(None);
+        let ring = json!({"gradient": ["#ff0000", "#0000ff"], "gradient_shape": "circle"});
+        assert_eq!(stops_of(ring, &style), stops_of(json!({"gradient": ["#ff0000", "#0000ff"]}), &style));
     }
 
     #[test]

@@ -18,7 +18,7 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::scene::{Gradient, Rgba, mix_premultiplied, premultiplied};
+use crate::scene::{Geometry, Gradient, Rgba, mix_premultiplied, premultiplied};
 
 /// The most slices a band is cut into: enough for black to white within a tenth
 /// of a step of the exact blend.
@@ -42,11 +42,12 @@ pub struct Vertex {
 pub fn mesh(rect: [f32; 4], scale: f32, color: Rgba, gradient: Option<&Gradient>) -> Vec<Vertex> {
     let [x, y, w, h] = rect;
     let corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
-    let Some(g) = gradient else {
+    // Only straight bands: the renderer draws rings with quad.wgsl instead (#200).
+    let line = gradient.map(|g| (g, g.geometry(w, h)));
+    let Some((g, Geometry::Line { dir, len })) = line else {
         let c = color.to_linear();
         return fan(&corners.map(|pos| Vertex { pos, color: c, amp: [0.0; 4] }));
     };
-    let (dir, len) = g.line(w, h);
     if len <= 0.0 {
         return Vec::new();
     }

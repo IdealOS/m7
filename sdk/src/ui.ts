@@ -500,7 +500,8 @@ export interface RectProps extends Common {
   border_color?: Prop<string>;
   border_width?: Prop<number>;
   /**
-   * Fill with a linear gradient: from `color` to one colour, or through a list of
+   * Fill with a gradient (linear unless `gradient_shape` says otherwise): from
+   * `color` to one colour, or through a list of
    * two to eight colours (any past the eighth are left out). Colours blend as in
    * CSS, in premultiplied sRGB: red to blue is purple halfway, and a fade to
    * `transparent` keeps its hue.
@@ -513,8 +514,27 @@ export interface RectProps extends Common {
    * edge.
    */
   gradient_stops?: Prop<number[]>;
-  /** The gradient's direction in CSS degrees: 0 up, 90 right, 180 (the default) down. */
+  /** A linear gradient's direction in CSS degrees: 0 up, 90 right, 180 (the default) down. */
   gradient_angle?: Prop<number>;
+  /**
+   * The gradient's shape: straight bands (`"linear"`, the default), or rings round
+   * `gradient_center` as in CSS's `radial-gradient()`, `"circle"` or
+   * `"ellipse"`. Its stops are then placed out from the centre: 0 at it, 1 at
+   * `gradient_size`.
+   */
+  gradient_shape?: Prop<"linear" | "circle" | "ellipse">;
+  /**
+   * A radial gradient's centre, `[x, y]` as fractions of the rect: `[0.5, 0.5]`,
+   * its middle, by default. Outside the rect is allowed.
+   */
+  gradient_center?: Prop<[number, number]>;
+  /**
+   * How far a radial gradient reaches, as in CSS: to the closest or farthest side
+   * or corner of the rect (`"farthest-corner"` by default), a radius in px, or
+   * for an ellipse its `[x, y]` radii in px. An ellipse sized to a corner keeps the
+   * shape the side would give it.
+   */
+  gradient_size?: Prop<"closest-side" | "farthest-side" | "closest-corner" | "farthest-corner" | number | [number, number]>;
   /** The pointer clicked it. A rect takes no keyboard focus, so offer the same
    * action another way too. */
   onClick?: () => void;

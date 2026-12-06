@@ -1,8 +1,8 @@
 // Instanced rounded rectangles with optional border, anti-aliased with a signed
 // distance field. One instance per rect; four vertices per instance as a strip.
-// A rect's fill can be a linear gradient through up to eight colours, blended in
-// premultiplied sRGB as CSS does. (A full-screen one is drawn by backdrop.wgsl
-// instead, much more cheaply.)
+// A rect's fill can be a linear or radial gradient through up to eight colours,
+// blended in premultiplied sRGB as CSS does. (A full-screen linear one is drawn by
+// backdrop.wgsl instead, much more cheaply.)
 //
 // Two pipelines share this file, each with its own instance layout: vs_plain/
 // fs_plain for a single colour, which is nearly every quad, and vs_main/fs_main
@@ -43,9 +43,11 @@ struct Instance {
 struct GradientInstance {
     @location(0) rect: vec4<f32>,         // x, y, w, h (physical px)
     @location(1) border_color: vec4<f32>, // linear rgba
-    @location(2) params: vec4<f32>,       // radius, border width, blur, kind (0 none, 1 linear)
+    @location(2) params: vec4<f32>,       // radius, border width, blur, kind (0 none, 1 linear, 2 radial)
     @location(3) clip: vec4<f32>,         // x, y, w, h (physical px)
-    @location(4) line: vec4<f32>,         // direction x, y, length (px), unused
+    // Linear: direction x, y, length (px), unused. Radial: centre x, y from the
+    // rect's top left, radii x, y (px).
+    @location(4) line: vec4<f32>,
     // Its colours, premultiplied sRGB; past its last, the last again.
     @location(5) c0: vec4<f32>,
     @location(6) c1: vec4<f32>,
@@ -145,8 +147,8 @@ fn fs_plain(in: PlainOut) -> @location(0) vec4<f32> {
 struct VOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) @interpolate(flat, either) rect: vec4<f32>,
-    // The gradient's direction (a unit vector) and length (px).
-    @location(1) @interpolate(flat, either) line: vec3<f32>,
+    // As GradientInstance's.
+    @location(1) @interpolate(flat, either) line: vec4<f32>,
     @location(2) @interpolate(flat, either) border_color: vec4<f32>,
     // Radius, border width, blur, and the kind of gradient.
     @location(3) @interpolate(flat, either) params: vec4<f32>,
@@ -167,7 +169,7 @@ fn vs_main(@builtin(vertex_index) vi: u32, inst: GradientInstance) -> VOut {
     var out: VOut;
     out.pos = clip_position(corner(vi, inst.rect, inst.clip));
     out.rect = inst.rect;
-    out.line = inst.line.xyz;
+    out.line = inst.line;
     out.border_color = inst.border_color;
     out.params = inst.params;
     out.c0 = inst.c0;
@@ -219,9 +221,14 @@ fn fill(in: VOut) -> vec4<f32> {
     var dither = 0.0;
     if (in.params.w > 0.5) {
         // How far along the gradient this pixel is: 0 at its start, 1 at its end.
+        let local = frame_pos(in.pos) - in.rect.xy;
         var t = 0.0;
-        if (in.line.z > 0.0) {
-            t = dot(frame_pos(in.pos) - in.rect.xy - in.rect.zw * 0.5, in.line.xy) / in.line.z + 0.5;
+        if (in.params.w > 1.5) {
+            // Radial: which ring it's on, 1 at the radii. A radius of 0 is, as in
+            // CSS, a ring too small to see, so all of it is past the last stop.
+            t = length((local - in.line.xy) / max(in.line.zw, vec2<f32>(1e-6)));
+        } else if (in.line.z > 0.0) {
+            t = dot(local - in.rect.zw * 0.5, in.line.xy) / in.line.z + 0.5;
         }
         c = mix(in.c0, in.c1, between(t, in.s0.x, in.s0.y));
         c = past(c, t, in.s0.y, in.s0.z, in.c1, in.c2);

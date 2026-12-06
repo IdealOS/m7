@@ -9813,8 +9813,7 @@ mod tests {
         let g = desktop_quad(&mut d).gradient.expect("a gradient");
         assert_eq!(g.stops(1.0).len(), 3);
         assert_eq!(g.stops(1.0)[1].at, 0.2);
-        let [x, y] = g.line(10.0, 10.0).0;
-        assert!((x - 1.0).abs() < 1e-6 && y.abs() < 1e-6, "to the right: {x}, {y}");
+        assert_eq!(g.shape, crate::scene::GradientShape::Linear { angle: 90.0 }, "to the right");
 
         // No setting: the theme's gradient, as before.
         d.call(Call::Background { value: None });
