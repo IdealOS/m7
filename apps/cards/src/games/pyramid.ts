@@ -48,13 +48,18 @@ export function free(s: State, pile: number): boolean {
 export const pyramid: Rules = {
   id: "pyramid",
   name: "Pyramid",
+  howTo: [
+    "Clear every card from the pyramid.",
+    "Take away two uncovered cards that add up to 13 by putting one on the other: an ace counts 1, a jack 11 and a queen 12, so a 6 pairs with a 7 and an ace with a queen. A king is 13 by itself: put it on the discard pile at the top right. A card is uncovered once both cards of the row below that overlap it are gone.",
+    "Click the stock to deal a card onto the waste beside it. The waste's top card pairs with an uncovered card of the pyramid.",
+  ],
   columns: 7,
   // The top row and the pyramid's 1 + 6 × STEP rows, each a card and a gap
   // (1.1 card heights), then the bottom row's card: about 5 card heights.
   rows: 5.1,
   variants: [
-    { name: "redeal", label: "Redeal the stock" },
-    { name: "once", label: "Stock once" },
+    { name: "redeal", label: "Redeal the stock", howTo: "Redeal the stock: when the stock is empty, click it to turn the waste over and go through again, as often as you like." },
+    { name: "once", label: "Stock once", howTo: "Stock once: the stock goes through only once. Harder." },
   ],
 
   deal(seed) {

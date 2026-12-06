@@ -538,6 +538,10 @@ pub struct Desktop {
     background_clock: background::Clock,
     /// It changed and isn't on the desktop's nodes yet (the desktop may not exist).
     background_pending: bool,
+    /// It moved on since the last frame was drawn: that frame is the background's.
+    background_stepped: bool,
+    /// What the background's frames cost, for the Inspector.
+    background_meter: crate::stats::BackgroundMeter,
     /// Windows hide all of the desktop, as of the last draw list: an animated
     /// background pauses.
     desktop_covered: bool,
@@ -676,6 +680,8 @@ impl Desktop {
             background: Background::Theme,
             background_clock: background::Clock::default(),
             background_pending: false,
+            background_stepped: false,
+            background_meter: crate::stats::BackgroundMeter::default(),
             desktop_covered: false,
             background_drag_pause: true,
             animation_budget: None,
@@ -3250,16 +3256,19 @@ impl Desktop {
                     (num(p, "min", 0.0), num(p, "max", 100.0), num(p, "step", 1.0).max(0.001));
                 let v = p.get("value").and_then(Value::as_f64).unwrap_or(min as f64) as f32;
                 let to = match key {
-                    Key::Left | Key::Down => v - step,
-                    Key::Right | Key::Up => v + step,
-                    Key::PageDown => v - step * 10.0,
-                    Key::PageUp => v + step * 10.0,
-                    Key::Home => min,
-                    Key::End => max,
-                    _ => return Effect::default(),
+                    Key::Left | Key::Down => Some(v - step),
+                    Key::Right | Key::Up => Some(v + step),
+                    Key::PageDown => Some(v - step * 10.0),
+                    Key::PageUp => Some(v + step * 10.0),
+                    Key::Home => Some(min),
+                    Key::End => Some(max),
+                    // Any other key goes on to a listener (a player's Space).
+                    _ => None,
                 };
-                self.set_slider(node, to, min, max, step);
-                true
+                if let Some(to) = to {
+                    self.set_slider(node, to, min, max, step);
+                }
+                to.is_some()
             }
             Some(NodeKind::Menu) if matches!(key, Key::Enter | Key::Char(' ')) => {
                 if let Some(r) = self.scene.screen_rects().get(&node).map(|r| r.0) {
@@ -3977,11 +3986,47 @@ impl Desktop {
     /// sleeps, while windows hide the whole desktop, while a window is moved or
     /// resized (so the drag has the GPU), and with reduce motion on.
     fn background_running(&self) -> bool {
-        !self.asleep()
-            && !self.scene.reduce_motion()
-            && !self.desktop_covered
-            && !(self.background_drag_pause
-                && (self.wm.is_dragging() || matches!(self.drag, Some(Drag::Resize { .. }))))
+        self.background_paused().is_none()
+    }
+
+    /// Why an animated background isn't moving now, if it isn't.
+    fn background_paused(&self) -> Option<&'static str> {
+        if self.asleep() {
+            Some("the screen is asleep")
+        } else if self.scene.reduce_motion() {
+            Some("reduce motion is on")
+        } else if self.desktop_covered {
+            Some("windows cover the desktop")
+        } else if self.background_drag_pause
+            && (self.wm.is_dragging() || matches!(self.drag, Some(Drag::Resize { .. })))
+        {
+            Some("a window is being moved or resized")
+        } else {
+            None
+        }
+    }
+
+    /// A frame was drawn at `at` and took `cost`. If the background moved on
+    /// since the last one, it was drawn for the background, and counts towards
+    /// what the Inspector shows it costs.
+    pub fn drew_frame(&mut self, at: Instant, cost: Duration) {
+        if std::mem::take(&mut self.background_stepped) {
+            self.background_meter.record(at, cost);
+        }
+    }
+
+    /// What the background is and what animating it cost over the last second.
+    fn background_report(&mut self, now: Instant) -> protocol::scene::InspectBackgroundResult {
+        let rate = self.background_rate();
+        let (frames, frame_ms, share) = self.background_meter.last_second(now);
+        protocol::scene::InspectBackgroundResult {
+            kind: self.background.kind().into(),
+            rate: rate.map(|r| 1.0 / r.as_secs_f64()),
+            paused: rate.and(self.background_paused()).map(Into::into),
+            frames,
+            frame_ms,
+            share,
+        }
     }
 
     /// Whether an animated background pauses while a window is moved or resized:
@@ -4021,6 +4066,7 @@ impl Desktop {
         let Some(rate) = self.background_rate() else { return };
         let running = self.background_running();
         if self.background_clock.tick(now, running, rate) {
+            self.background_stepped = true;
             if self.background.particles(0.0).is_some() {
                 // The time is in the draw list (see Desktop::draw_list).
                 self.scene.mark_dirty();
@@ -4382,7 +4428,8 @@ impl Desktop {
             | method::INSPECT_AT
             | method::INSPECT_OVERLAY
             | method::INSPECT_SET
-            | method::INSPECT_RESET => {
+            | method::INSPECT_RESET
+            | method::INSPECT_BACKGROUND => {
                 let result = self.inspect(&from, method, params);
                 self.outbox.push(Out::Respond { id, result });
             }
@@ -4443,6 +4490,7 @@ impl Desktop {
         self.layout.run(&mut self.scene);
         let active = self.top_window();
         let value = match method {
+            method::INSPECT_BACKGROUND => json!(self.background_report(Instant::now())),
             method::INSPECT_WINDOWS => {
                 let mut windows = inspect::windows(&self.scene, &self.apps, active);
                 for w in &mut windows {
@@ -8435,6 +8483,35 @@ mod tests {
         assert!(events(&out).iter().any(|(n, e, _)| *n == 20 && e == "cancel"), "{out:?}");
     }
 
+    /// A slider uses the arrows, and passes the keys it doesn't use on: a video
+    /// player's Space reaches its dialog while the seek slider has the focus.
+    #[test]
+    fn keys_a_focused_slider_does_not_use_go_up_to_its_key_listener() {
+        let mut d = desk();
+        let w = key_window(&mut d, false);
+        commit(
+            &mut d,
+            9,
+            w,
+            json!([
+                {"op": "create", "id": 20, "type": "dialog", "props": {}},
+                {"op": "create", "id": 21, "type": "slider", "props": {"value": 0, "min": 0, "max": 60, "step": 5}},
+                {"op": "insert", "parent": 2, "child": 20, "index": 2},
+                {"op": "insert", "parent": 20, "child": 21, "index": 0},
+                {"op": "listen", "id": 20, "events": ["key"]}
+            ]),
+        );
+        let slider = global(&d, w, 21);
+        assert_eq!(d.focus, Some(slider), "the dialog focused its slider");
+        assert!(keys_heard(&key(&mut d, Key::Right)).is_empty(), "the slider's own");
+        assert_eq!(d.scene.node(slider).unwrap().props.get("value").and_then(Value::as_f64), Some(5.0));
+        assert_eq!(
+            keys_heard(&key(&mut d, Key::Char(' '))),
+            [(20, json!({"key": " ", "mods": {"shift": false, "ctrl": false, "alt": false, "logo": false}}))]
+        );
+        assert_eq!(keys_heard(&key(&mut d, Key::Char('l'))).len(), 1);
+    }
+
     /// A key listener marked `focusable` is a Tab stop, so the keyboard can get
     /// back to it from the toolbar; one that isn't, isn't.
     #[test]
@@ -9954,6 +10031,46 @@ mod tests {
     }
 
     #[test]
+    fn the_inspector_sees_what_the_background_costs_and_why_it_paused() {
+        let mut d = desk();
+        let report = |d: &mut Desktop| -> protocol::scene::InspectBackgroundResult {
+            d.take_outs();
+            serde_json::from_value(answer(&d.call(tool(1, "inspect_background", json!({}))))).unwrap()
+        };
+        let still = report(&mut d);
+        assert_eq!((still.kind.as_str(), still.rate, still.paused, still.frames), ("theme", None, None, 0));
+
+        background(&mut d, json!({"kind": "snow"}));
+        d.draw_list();
+        let t0 = Instant::now();
+        d.tick(t0);
+        d.drew_frame(Instant::now(), Duration::from_millis(5));
+        assert_eq!(report(&mut d).frames, 0, "a frame before it moved isn't its");
+        d.tick(t0 + background::SNOW_RATE);
+        d.drew_frame(Instant::now(), Duration::from_millis(20));
+        d.drew_frame(Instant::now(), Duration::from_millis(7));
+        let r = report(&mut d);
+        assert_eq!(
+            (r.kind.as_str(), r.paused.as_deref(), r.frames),
+            ("snow", None, 1),
+            "only the frame it moved in"
+        );
+        assert!((r.rate.unwrap() - 1.0 / background::SNOW_RATE.as_secs_f64()).abs() < 1e-9, "{r:?}");
+        assert!((r.frame_ms - 20.0).abs() < 1e-9 && (r.share - 0.02).abs() < 1e-9, "{r:?}");
+
+        d.call(Call::ReduceMotion { on: true });
+        assert_eq!(report(&mut d).paused.as_deref(), Some("reduce motion is on"));
+        d.call(Call::ReduceMotion { on: false });
+        open(&mut d, 1, json!([]));
+        d.maximize_top();
+        d.draw_list();
+        assert_eq!(report(&mut d).paused.as_deref(), Some("windows cover the desktop"));
+        // A still background is never paused, covered or not.
+        background(&mut d, json!({"kind": "color", "color": "#336699"}));
+        assert_eq!(report(&mut d).paused, None);
+    }
+
+    #[test]
     fn snow_falls_in_the_draw_list_at_its_rate() {
         let mut d = desk();
         background(&mut d, json!({"kind": "snow", "density": "heavy", "speed": "slow"}));
@@ -10864,6 +10981,7 @@ mod tests {
             "inspect_overlay",
             "inspect_set",
             "inspect_reset",
+            "inspect_background",
             "inspect_pick",
         ] {
             let params = json!({"x": 1, "y": 1, "hover": true, "node": 3, "props": {"label": "Mine now"}});

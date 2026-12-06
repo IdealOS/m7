@@ -84,6 +84,7 @@
 //! osctl [--socket PATH] mail disconnect               forget the sign-in (the mail stays)
 //! osctl [--socket PATH] mail backfill on|off [--since YYYY-MM-DD]   fetch older mail (back to a date), or stop
 //! osctl [--socket PATH] inspect windows               app windows, frontmost first
+//! osctl [--socket PATH] inspect background            the desktop background and what animating it costs
 //! osctl [--socket PATH] inspect tree [--window N | --app ID]   a window's nodes and where layout put them
 //! osctl [--socket PATH] inspect at X Y                the nodes under a point, outermost first
 //! osctl [--socket PATH] inspect overlay [off | PART on|off ...]   the on-screen overlay: hover, outlines, flash

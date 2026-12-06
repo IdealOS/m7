@@ -22,6 +22,7 @@ import {
   layers,
   openWindow,
   rect,
+  scroll,
   select,
   signal,
   toolbar,
@@ -31,6 +32,7 @@ import {
 import { BACK_FILE, faceFile } from "./cards.ts";
 import { keyAction } from "./cursor.ts";
 import { GAMES, gameNamed } from "./games.ts";
+import { CONTROLS, guide } from "./howto.ts";
 import { layout, type CardSpot } from "./layout.ts";
 import { type Stats, winRate } from "./stats.ts";
 import { newSeed, openStore } from "./store.ts";
@@ -41,8 +43,9 @@ const BAR = 44;
 const SLIDE = 180;
 
 const { session, dispatch, stats, problem } = await openStore();
-const [area, setArea] = signal({ width: 940, height: 620 - BAR });
+const [area, setArea] = signal({ width: 1080, height: 620 - BAR });
 const [showStats, setShowStats] = signal(false);
+const [showHelp, setShowHelp] = signal(false);
 
 /** How a game and variant are named in the statistics: "Klondike, Draw three". */
 function title(s: Stats): string {
@@ -69,7 +72,7 @@ function current(): Stats | undefined {
 
 const back = asset(BACK_FILE);
 
-const win = await openWindow({ title: "Cards", width: 940, height: 620 }, () => {
+const win = await openWindow({ title: "Cards", width: 1080, height: 620 }, () => {
   const table = () => {
     const s = session();
     return layout(s.state, s.rules.places(s.variant), s.rules.columns, area(), s.selected, s.moved, s.rules.rows, s.cursor);
@@ -107,6 +110,7 @@ const win = await openWindow({ title: "Cards", width: 940, height: 620 }, () => 
     button({ icon: "undo-2", label: "Undo", onClick: () => dispatch({ type: "undo" }) }),
     button({ icon: "redo-2", label: "Redo", onClick: () => dispatch({ type: "redo" }) }),
     button({ icon: "trophy", label: "Stats", onClick: () => setShowStats(true) }),
+    button({ icon: "circle-help", label: "How to Play", onClick: () => setShowHelp(true) }),
     label({
       grow: 1,
       align: "right",
@@ -241,6 +245,30 @@ const win = await openWindow({ title: "Cards", width: 940, height: 620 }, () => 
     hstack({ justify: "end" }, button({ label: "Done", class: "primary", onClick: () => setShowStats(false) })),
   );
 
+  // How to play the game and variant on the table, then how to move cards here.
+  const howTo = () => {
+    const s = session();
+    return guide(s.rules, s.variant);
+  };
+  const paragraphs = (texts: () => readonly string[]) =>
+    each(
+      () => texts().map((text, i) => ({ text, key: String(i) })),
+      (p) => p.key,
+      (p) => label({ text: () => p().text }),
+      { gap: 10 },
+    );
+  const helpDialog = dialog(
+    { hidden: () => !showHelp(), gap: 12, padding: 22, w: 560, onCancel: () => setShowHelp(false) },
+    label({ text: () => howTo().title, size: 20, weight: "bold" }),
+    scroll(
+      { h: 380, gap: 10, padding: [0, 18, 0, 0] },
+      paragraphs(() => howTo().paragraphs),
+      label({ text: "Moving cards", weight: "bold" }),
+      paragraphs(() => CONTROLS),
+    ),
+    hstack({ justify: "end" }, button({ label: "Done", class: "primary", onClick: () => setShowHelp(false) })),
+  );
+
   return vstack(
     { grow: 1, onKey },
     bar,
@@ -248,6 +276,7 @@ const win = await openWindow({ title: "Cards", width: 940, height: 620 }, () => 
     group({ grow: 1, clip: true, onKey, focusable: true }, felt, slots, cards, highlight, cursor),
     done,
     statsDialog,
+    helpDialog,
   );
 });
 

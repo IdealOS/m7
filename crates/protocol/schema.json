@@ -2220,6 +2220,53 @@
       ],
       "type": "object"
     },
+    "InspectBackgroundResult": {
+      "description": "Result of `inspect_background`: what the desktop background is and what\nanimating it costs. The figures are over the last second, and count only\nframes drawn because the background moved on: time spent drawing them\n(waiting for the GPU too, on a device), whatever else changed in them.",
+      "properties": {
+        "frame_ms": {
+          "description": "The average time drawing one of them, in milliseconds.",
+          "format": "double",
+          "type": "number"
+        },
+        "frames": {
+          "description": "Frames drawn for it in the last second.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "description": "The kind, as the `desktop.background` setting names it: `theme`, `color`,\n`gradient`, `drift`, `snow` or `photo`.",
+          "type": "string"
+        },
+        "paused": {
+          "description": "Why it isn't moving now, for one that would.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rate": {
+          "description": "How many times a second it's set to move on, after any pixel budget; none\nfor a background that doesn't move.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "share": {
+          "description": "The share of the last second spent drawing them, 0 to 1.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "frames",
+        "frame_ms",
+        "share"
+      ],
+      "type": "object"
+    },
     "InspectInputParams": {
       "description": "Params of `inspect_input`: the events, in the order they're handled.",
       "properties": {
@@ -6348,6 +6395,29 @@
           },
           "required": [
             "event"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Frame `frame` (from 0) is showing, and whether it's playing: after each\nplay, pause and seek (the frame a seek landed on), at the end, and every\nquarter of a second while playing.",
+          "properties": {
+            "event": {
+              "const": "position",
+              "type": "string"
+            },
+            "frame": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "playing": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "event",
+            "frame",
+            "playing"
           ],
           "type": "object"
         },

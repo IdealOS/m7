@@ -25,6 +25,11 @@ const WASTE = 1;
 export const fortyThieves: Rules = {
   id: "fortythieves",
   name: "Forty Thieves",
+  howTo: [
+    "Move all 104 cards of two decks to the eight foundations at the top, each built up in one suit from the ace to the king.",
+    "Forty cards are dealt face up in ten piles of four. Put a card on the card a rank higher of its own suit, one card at a time: runs don't move together. Any card goes in an empty pile.",
+    "Click the stock to deal a card onto the waste beside it; the waste's top card can be played. The stock goes through only once. Cards that can't be needed any more go up to the foundations by themselves.",
+  ],
   columns: 10,
   variants: [],
 

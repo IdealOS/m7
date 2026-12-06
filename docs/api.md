@@ -404,6 +404,30 @@ alone (`failed`) and the worker starts again; three in a row close the document
 nothing. `osctl pdf render DOC PAGE [--width W] [--height H] [--out FILE.png]`
 draws one the same way and says how long it took.
 
+## video: videos on screen
+
+`videod` plays a `Video`'s H.264 stream into a surface, decoded by the device's
+hardware. Apps need `service:video` (the Videos app has it). It reads the video
+from db as the app that asked, so an app plays only a video it may read.
+
+| method | params | result |
+| --- | --- | --- |
+| `open` | `{doc}`, streamed | `{event: "opened", id, width, height, frameRate, frames}`, then `position` (`{frame, playing}`), `ended` and `failed` (`{reason}`) events; or `unreadable`, `no_decoder` or `limit_exceeded` |
+| `play` | `{id}` | null |
+| `pause` | `{id}` | null |
+| `seek` | `{id, frame}` | null: go to the keyframe at or before `frame` (from 0), playing or paused as before |
+| `probe` | none, with the file as a descriptor | `{width?, height?, frameRate, frames, duration?, sound, poster}`, with a JPEG poster as a descriptor when `poster`; for services only |
+
+Show the picture in a `surface` node with `service: "video"` and the session's
+`id`. A video opens paused on its first frame. `position` says which frame is
+showing and whether it's playing: after each play and pause, when a seek lands
+(the frame it landed on), at the end, and every quarter of a second while
+playing, so a player's slider can follow it without a clock of its own. At the
+last frame it sends `ended` and pauses there. Cancelling `open` closes the
+video. At most 2 videos play at once, for every app together (the decoder's
+memory): close one before opening the next. A container's sound plays through
+audiod (above), and frames are shown by its clock.
+
 ## session
 
 `session` starts and supervises the services and runs each app in its own

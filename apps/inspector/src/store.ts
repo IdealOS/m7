@@ -10,6 +10,7 @@ import {
   request,
   signal,
   stream,
+  type InspectBackgroundResult,
   type InspectNode,
   type InspectPicked,
   type InspectTreeResult,
@@ -28,6 +29,8 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 export interface Store {
   /** The windows to inspect, frontmost first (not the Inspector's own). */
   windows: () => InspectWindow[];
+  /** The desktop background and what animating it costs, fetched with the windows. */
+  background: () => InspectBackgroundResult | null;
   window: () => number | undefined;
   rows: () => Row[];
   /** The chosen node, as the compositor last described it. */
@@ -65,6 +68,7 @@ export function createStore(): Store {
   const [own, setOwn] = signal<number | undefined>(undefined);
   const [window, setWindow] = signal<number | undefined>(undefined);
   const [tree, setTree] = signal<InspectTreeResult | null>(null, same);
+  const [background, setBackground] = signal<InspectBackgroundResult | null>(null, same);
   const [selected, setSelected] = signal<number | undefined>(undefined);
   const [error, setError] = signal("");
   const [picking, setPicking] = signal(false);
@@ -119,6 +123,9 @@ export function createStore(): Store {
     fetching = true;
     try {
       const r = await request<InspectWindowsResult>("compositor", "inspect_windows");
+      // Not the chosen window's, so it's fetched whichever window that is. An
+      // older compositor has no such method: the line just stays hidden.
+      setBackground(await request<InspectBackgroundResult>("compositor", "inspect_background").catch(() => null));
       setAll(r.windows);
       const w = pickWindow(windows(), window());
       if (w !== window()) {
@@ -149,6 +156,7 @@ export function createStore(): Store {
 
   return {
     windows,
+    background,
     window,
     rows: treeRows,
     node,

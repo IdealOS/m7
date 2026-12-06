@@ -23,6 +23,11 @@ const STOCK = 0;
 export const scorpion: Rules = {
   id: "scorpion",
   name: "Scorpion",
+  howTo: [
+    "Make four runs from king down to ace, each in one suit. A finished run is put away by itself.",
+    "Seven piles of seven are dealt; the first four have three cards face down. Put any face-up card on the card a rank higher of its own suit, and the cards on top of it go with it, in order or not. Only a king goes in an empty pile. A face-down card turns over when it's uncovered.",
+    "The last three cards are the stock. Click it once to deal them onto the first three piles.",
+  ],
   columns: 7,
   variants: [],
 
