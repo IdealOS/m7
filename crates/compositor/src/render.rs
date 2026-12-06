@@ -149,6 +149,7 @@ fn ramp(g: &Gradient, rect: Rect, scale: f32) -> (f32, [f32; 4], [Rgba; MAX_STOP
 /// How a [`BorderInstance`] fills its border, in its `mode` slot.
 const MODE_LAYERED: f32 = 0.0;
 const MODE_IMAGE: f32 = 1.0;
+const MODE_TILED: f32 = 2.0;
 
 /// A quad with a gradient border, for the border pipeline: its fill (one colour
 /// or a gradient) and its border's gradient, drawn in one pass so the two meet
@@ -172,7 +173,7 @@ struct BorderInstance {
     border_line: [f32; 4],
     border_colors: [u32; MAX_STOPS],
     border_stops: [f32; MAX_STOPS],
-    /// [`MODE_LAYERED`] or [`MODE_IMAGE`]; for an image, how far in from the left
+    /// [`MODE_LAYERED`], [`MODE_IMAGE`] or [`MODE_TILED`]; for an image, how far in from the left
     /// and right edges it's sliced, and from the top and bottom (physical px); and
     /// nothing.
     mode: [f32; 4],
@@ -223,6 +224,34 @@ impl BorderInstance {
             quad.mode = [MODE_IMAGE, across * scale, down * scale, 0.0];
         }
         quad
+    }
+}
+
+impl BorderInstance {
+    /// `q`'s, which has gradient `g` and a solid border, as CSS draws a background
+    /// image: laid out across the padding box (inside the border) and repeated out
+    /// under the border, which lies over it. The border's gradient is `g` with the
+    /// border's colour composited over each stop, which is exact, and the shader
+    /// tiles both from the padding box.
+    fn tiled(q: &QuadItem, g: &Gradient, scale: f32) -> BorderInstance {
+        let pack = |c: Rgba| u32::from_le_bytes(c.0);
+        let w = q.border_width;
+        let inside =
+            Rect { x: 0.0, y: 0.0, w: (q.rect.w - 2.0 * w).max(0.0), h: (q.rect.h - 2.0 * w).max(0.0) };
+        let (kind, line, colors, stops) = ramp(g, inside, scale);
+        let (_, border_line, border_colors, border_stops) = ramp(&g.under(q.border_color), inside, scale);
+        BorderInstance {
+            rect: phys(q.rect, scale),
+            params: [q.radius * scale, w * scale, kind, kind],
+            clip: phys(q.clip, scale),
+            line,
+            colors: colors.map(pack),
+            stops,
+            border_line,
+            border_colors: border_colors.map(pack),
+            border_stops,
+            mode: [MODE_TILED, 0.0, 0.0, 0.0],
+        }
     }
 }
 
@@ -1603,8 +1632,13 @@ impl Renderer {
                     Border(BorderInstance),
                 }
                 let border = q.border_gradient.as_ref().filter(|_| q.border_width > 0.0 && !q.is_shadow());
+                // A gradient under a solid border goes to the border pipeline, which
+                // can lay it out across the padding box and repeat it under the border.
+                let under = q.gradient.as_ref().filter(|_| q.border_width > 0.0 && !q.is_shadow());
                 let instance = if let Some(border) = border {
                     Instance::Border(BorderInstance::of(q, border, scale))
+                } else if let Some(g) = under {
+                    Instance::Border(BorderInstance::tiled(q, g, scale))
                 } else if q.gradient.is_some() || !self.plain_quads {
                     Instance::Gradient(GradientInstance::of(q, scale))
                 } else {
@@ -2688,6 +2722,67 @@ mod background_tests {
         assert!(near(img.pixel(100, 80), RED, 6), "centre: {:?}", img.pixel(100, 80));
         assert!(near(img.pixel(141, 80), NAVY, 3), "41 right: {:?}", img.pixel(141, 80));
         assert!(!near(img.pixel(135, 80), NAVY, 3), "35 right, still on its way: {:?}", img.pixel(135, 80));
+    }
+
+    /// A quad in [`BOXED`] with a fill from red to navy across and a border 20
+    /// wide of `color`: the inside, its padding box, is x 40 to 160.
+    fn gradient_in_border(color: Rgba) -> QuadItem {
+        QuadItem {
+            gradient: Gradient::new(&[RED, NAVY], None, 90.0),
+            border_width: 20.0,
+            border_color: color,
+            ..quad(BOXED, RED)
+        }
+    }
+
+    #[test]
+    fn a_gradient_under_a_solid_border_spans_the_inside_and_repeats_under_it() {
+        let Some(img) = on_black(gradient_in_border(Rgba([0, 0, 0, 0]))) else { return };
+        // Red at the border's inner edge and navy at the other, as CSS's padding box.
+        assert!(near(img.pixel(40, 80), RED, 3), "inner left: {:?}", img.pixel(40, 80));
+        assert!(near(img.pixel(159, 80), NAVY, 3), "inner right: {:?}", img.pixel(159, 80));
+        // Under a clear border, the gradient again from the next tile over: 10 px
+        // into the left border is 10 px before the inside's right edge, and 10 px
+        // into the right border is 10 px into the inside.
+        for ((x, y), (tx, ty)) in [((30, 80), (150, 80)), ((170, 80), (50, 80)), ((100, 30), (100, 130))] {
+            let (got, want) = (img.pixel(x, y), img.pixel(tx, ty));
+            assert!(near(got, Rgba(want), 2), "{x}, {y}: {got:?}, as {tx}, {ty}: {want:?}");
+        }
+    }
+
+    #[test]
+    fn a_solid_border_lies_over_the_gradient_under_it() {
+        // Opaque, the border alone.
+        let Some(img) = on_black(gradient_in_border(GREEN)) else { return };
+        assert!(near(img.pixel(30, 80), GREEN, 2), "opaque: {:?}", img.pixel(30, 80));
+        assert!(near(img.pixel(40, 80), RED, 3), "inside: {:?}", img.pixel(40, 80));
+        // Half black, half of the gradient under it, which is what x 150 shows.
+        let Some(img) = on_black(gradient_in_border(Rgba([0, 0, 0, 128]))) else { return };
+        let (got, under) = (img.pixel(30, 80), img.pixel(150, 80));
+        let half = |c: u8| (u16::from(c) * 127 / 255) as u8;
+        let half = Rgba([half(under[0]), half(under[1]), half(under[2]), 255]);
+        assert!(near(got, half, 2), "half black over {under:?}: {got:?}");
+    }
+
+    #[test]
+    fn a_gradient_with_a_border_takes_the_border_pipeline_tiled() {
+        let q = gradient_in_border(Rgba([0, 0, 0, 128]));
+        let inst = BorderInstance::tiled(&q, q.gradient.as_ref().unwrap(), 2.0);
+        assert_eq!(
+            (inst.params, inst.mode),
+            ([0.0, 40.0, KIND_LINEAR, KIND_LINEAR], [MODE_TILED, 0.0, 0.0, 0.0])
+        );
+        // Laid out across the 120 wide inside: 240 physical px long.
+        assert_eq!(inst.line[2], 240.0);
+        // The border's colours are the fill's with the border over each.
+        let under = q.gradient.unwrap().under(Rgba([0, 0, 0, 128]));
+        let pack = |c: Rgba| u32::from_le_bytes(c.0);
+        assert_eq!(
+            inst.border_colors[..2],
+            [pack(under.stops(1.0)[0].color), pack(under.stops(1.0)[1].color)]
+        );
+        assert_ne!(inst.border_colors[0], inst.colors[0]);
+        assert_eq!(inst.stops, inst.border_stops);
     }
 
     #[test]

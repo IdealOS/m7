@@ -510,7 +510,9 @@ export interface RectProps extends Common {
    * `color` to one colour, or through a list of
    * two to eight colours (any past the eighth are left out). Colours blend as in
    * CSS, in premultiplied sRGB: red to blue is purple halfway, and a fade to
-   * `transparent` keeps its hue.
+   * `transparent` keeps its hue. With a border, it's laid out across the inside
+   * of the border and repeats out under it, the border's colour over it, as CSS
+   * draws a background.
    */
   gradient?: Prop<string | string[]>;
   /**

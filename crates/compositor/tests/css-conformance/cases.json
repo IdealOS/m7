@@ -50,5 +50,10 @@
   {"name": "border-idiom-translucent", "w": 240, "h": 160, "background": "linear-gradient(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.5)) padding-box, linear-gradient(135deg, #10b981, #1e3a8a) border-box", "style": "border: 8px solid transparent; border-radius: 24px"},
   {"name": "border-idiom-gradient-fill", "w": 240, "h": 160, "background": "linear-gradient(90deg, #fde047, #22c55e) padding-box, linear-gradient(#0f172a, #f472b6) border-box", "style": "border: 16px solid transparent; border-radius: 12px"},
   {"name": "border-idiom-radial", "w": 240, "h": 160, "background": "radial-gradient(circle, #ffffff, #cbd5e1) padding-box padding-box, radial-gradient(ellipse at top left, #f97316, #4c1d95) border-box", "style": "border: 10px solid transparent; border-radius: 30px"},
-  {"name": "border-idiom-tinted-border", "w": 240, "h": 160, "background": "linear-gradient(#ffffff, #ffffff) padding-box, linear-gradient(90deg, #ff0000, #0000ff) border-box", "style": "border: 10px solid rgba(0, 0, 0, 0.4)"}
+  {"name": "border-idiom-tinted-border", "w": 240, "h": 160, "background": "linear-gradient(#ffffff, #ffffff) padding-box, linear-gradient(90deg, #ff0000, #0000ff) border-box", "style": "border: 10px solid rgba(0, 0, 0, 0.4)"},
+  {"name": "bg-border-opaque", "w": 240, "h": 160, "background": "linear-gradient(90deg, #ef4444, #3b82f6)", "style": "border: 12px solid #111827"},
+  {"name": "bg-border-translucent", "w": 240, "h": 160, "background": "linear-gradient(90deg, #ef4444, #3b82f6)", "style": "border: 12px solid rgba(0, 0, 0, 0.4)"},
+  {"name": "bg-border-transparent", "w": 240, "h": 160, "background": "linear-gradient(180deg, #fde047, #7c3aed)", "style": "border: 16px solid transparent"},
+  {"name": "bg-border-radial-rounded", "w": 240, "h": 160, "background": "radial-gradient(circle at 30% 40%, #ffffff, #0ea5e9 60%, #1e3a8a)", "style": "border: 10px solid rgba(255, 255, 255, 0.5); border-radius: 24px"},
+  {"name": "bg-border-diagonal", "w": 240, "h": 160, "background": "linear-gradient(45deg, #22c55e, #f97316 50%, #a21caf)", "style": "border: 8px solid rgba(15, 23, 42, 0.25); border-radius: 12px"}
 ]

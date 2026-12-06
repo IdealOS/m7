@@ -588,7 +588,10 @@ own, sent with `open_window`. Layout stays in props.
   below, `var()` and `currentcolor` too) and up to two positions in % or px, past
   either end if need be; two to eight of them. `background` takes a gradient, a
   colour or both: the colour is drawn under the gradient, and as in CSS the
-  shorthand resets what it leaves out (no image, `transparent` under it). A
+  shorthand resets what it leaves out (no image, `transparent` under it). With
+  a border, a gradient is laid out across the inside of the border (CSS's
+  padding box) and repeats out under it, with the border's colour over it, as
+  CSS's defaults draw it; a Rect's `gradient` prop is drawn so too. A
   gradient's colours fade with the theme. Not supported, each with a message
   saying so: `conic-gradient()`, the `repeating-` forms, colour hints,
   `in <colorspace>`, other units, `url()`, background size, position and
