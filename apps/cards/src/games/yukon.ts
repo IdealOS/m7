@@ -26,6 +26,14 @@ function yukonRules(bySuit: boolean): Rules {
   return {
     id: bySuit ? "russian" : "yukon",
     name: bySuit ? "Russian" : "Yukon",
+    howTo: [
+      "Move all 52 cards to the four foundations at the top right, each built up in one suit from the ace to the king.",
+      bySuit
+        ? "Every card is dealt into seven piles, some face down. Put any face-up card on the card a rank higher of its own suit: the 6 of hearts on the 7 of hearts. The cards on top of it go with it, in order or not."
+        : "Every card is dealt into seven piles, some face down. Put any face-up card on a card a rank higher of the other colour: a red 6 on a black 7. The cards on top of it go with it, in order or not.",
+      "Only a king goes in an empty pile. A face-down card turns over when it's uncovered. There's no stock: every card is on the table from the start. Cards that can't be needed any more go up to the foundations by themselves." +
+        (bySuit ? " Russian is Yukon built by suit, and harder." : ""),
+    ],
     columns: 7,
     variants: [],
 
