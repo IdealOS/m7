@@ -42,9 +42,6 @@ struct ParticleUniform {
 /// buffered one (one or two rectangles), where it cost 0.3 ms.
 const CULL_FROM: usize = 3;
 
-/// Snow's time wraps round at this many seconds (see [`Renderer::prepare_particles`]).
-const PARTICLE_PERIOD: f32 = 2048.0;
-
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Globals {
@@ -1333,7 +1330,7 @@ impl Renderer {
         self.particle_count = p.count(w, h);
         // Wrapped, so the shader's f32 sums keep their precision: the flakes take
         // new places once every PARTICLE_PERIOD, which in falling snow doesn't show.
-        let time = p.time.rem_euclid(PARTICLE_PERIOD);
+        let time = p.time.rem_euclid(crate::background::PARTICLE_PERIOD);
         // A frame's snow is all one time, so this happens only between frames.
         if self.particle_frame != (time, scale, size) {
             self.particle_list.truncate(self.particle_all as usize);
@@ -3324,7 +3321,7 @@ mod background_tests {
         let sky =
             crate::headless::render(&DrawList { particles: None, ..list.clone() }, 300, 200, 1.0).unwrap();
         let p = list.particles.unwrap();
-        let time = p.time.rem_euclid(PARTICLE_PERIOD);
+        let time = p.time.rem_euclid(crate::background::PARTICLE_PERIOD);
         let boxes: Vec<[f32; 4]> = (0..p.count(300.0, 200.0))
             .map(|i| crate::background::flake_box(i, time, 1.0, (300.0, 200.0)))
             .collect();

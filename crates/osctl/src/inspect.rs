@@ -242,6 +242,21 @@ fn overlay_params(args: &[String]) -> Result<InspectOverlayParams, String> {
 /// 31.0 ms each · 46% of the time`, or why it's paused, or just its kind for one
 /// that doesn't move.
 fn background_line(b: &InspectBackgroundResult) -> String {
+    let line = moving_line(b);
+    match &b.settled {
+        Some(s) => format!(
+            "{line} · snow on {} window{}, {:.0} px² in all, {:.1} px at most",
+            s.windows,
+            if s.windows == 1 { "" } else { "s" },
+            s.area,
+            s.deepest
+        ),
+        None => line,
+    }
+}
+
+/// The background's kind and what moving it costs, or why it's paused.
+fn moving_line(b: &InspectBackgroundResult) -> String {
     let Some(rate) = b.rate else { return b.kind.clone() };
     if let Some(why) = &b.paused {
         return format!("{} · paused: {why}", b.kind);
@@ -616,6 +631,7 @@ mod tests {
             frames: 15,
             frame_ms: 31.04,
             share: 0.4656,
+            settled: None,
         };
         assert_eq!(background_line(&snow), "snow · 15 of 15 fps · 31.0 ms each · 47% of the time");
         let paused =
@@ -625,6 +641,14 @@ mod tests {
         assert_eq!(background_line(&idle), "snow · 0 of 15 fps");
         let theme = InspectBackgroundResult { kind: "theme".into(), ..Default::default() };
         assert_eq!(background_line(&theme), "theme");
+        let settled = InspectBackgroundResult {
+            settled: Some(protocol::scene::SettledSnow { windows: 2, area: 5321.4, deepest: 7.26 }),
+            ..paused.clone()
+        };
+        assert_eq!(
+            background_line(&settled),
+            "snow · paused: windows cover the desktop · snow on 2 windows, 5321 px² in all, 7.3 px at most"
+        );
         assert_eq!(parse("background", &[], &[]).unwrap(), Inspect::Background { json: false });
         assert!(parse("background", &args("1"), &[]).is_err());
     }

@@ -37,6 +37,8 @@ use crate::selection::{self, Selection};
 use crate::sharing::Sharing;
 use crate::shell::{self, BAR_HEIGHT, WORKSPACES};
 use crate::sleep::{self, Sleep};
+use crate::snowcap::Cap;
+use crate::snowfall::{Edge, Landing, Snowfall};
 use crate::surface;
 use crate::table;
 use crate::terminal;
@@ -542,6 +544,11 @@ pub struct Desktop {
     background_stepped: bool,
     /// What the background's frames cost, for the Inspector.
     background_meter: crate::stats::BackgroundMeter,
+    /// Snow settled on windows' tops (epic #285), by frame, with the frame's rect
+    /// the cap was last fitted to.
+    snow_caps: HashMap<NodeId, (Cap, Rect)>,
+    /// Where falling snow was at the last step, to land it on windows.
+    snowfall: Snowfall,
     /// Windows hide all of the desktop, as of the last draw list: an animated
     /// background pauses.
     desktop_covered: bool,
@@ -681,6 +688,8 @@ impl Desktop {
             background_clock: background::Clock::default(),
             background_pending: false,
             background_stepped: false,
+            snow_caps: HashMap::new(),
+            snowfall: Snowfall::default(),
             background_meter: crate::stats::BackgroundMeter::default(),
             desktop_covered: false,
             background_drag_pause: true,
@@ -3952,6 +3961,10 @@ impl Desktop {
         log::info!("desktop: background {bg:?}");
         self.background = bg;
         self.background_clock.reset();
+        self.snowfall.reset();
+        if self.background.particles(0.0).is_none() {
+            self.snow_caps.clear();
+        }
         self.background_pending = true;
         self.apply_background();
     }
@@ -4026,7 +4039,18 @@ impl Desktop {
             frames,
             frame_ms,
             share,
+            settled: self.settled_snow(),
         }
+    }
+
+    /// The snow on windows' tops, if there's any.
+    fn settled_snow(&self) -> Option<protocol::scene::SettledSnow> {
+        let capped: Vec<&Cap> = self.snow_caps.values().map(|(c, _)| c).filter(|c| !c.is_bare()).collect();
+        (!capped.is_empty()).then(|| protocol::scene::SettledSnow {
+            windows: capped.len() as u32,
+            area: capped.iter().map(|c| f64::from(c.area())).sum(),
+            deepest: capped.iter().flat_map(|c| c.heights()).fold(0.0, |a, h| a.max(f64::from(*h))),
+        })
     }
 
     /// Whether an animated background pauses while a window is moved or resized:
@@ -4070,11 +4094,91 @@ impl Desktop {
             if self.background.particles(0.0).is_some() {
                 // The time is in the draw list (see Desktop::draw_list).
                 self.scene.mark_dirty();
+                self.settle_snow();
             } else {
                 let props = self.background.desktop_props(self.background_clock.seconds());
                 self.set(DESKTOP, props);
             }
         }
+    }
+
+    /// Land the snow that fell since the last step on windows' tops: fit each
+    /// window's cap to it (made, moved with it, resized, or dropped with the
+    /// window), then add the flakes that crossed its edge.
+    fn settle_snow(&mut self) {
+        let Some(snow) = self.background.particles(self.background_clock.seconds()) else { return };
+        let Some(screen) = self.scene.local_rect(DESKTOP) else { return };
+        let scale = self.pixel_scale;
+        let size = ((screen.w * scale).round() as u32, (screen.h * scale).round() as u32);
+        let edges = self.snow_edges();
+        self.fit_snow_caps();
+        let mut landed = Vec::new();
+        self.snowfall.step(snow, scale, size, &edges, &mut landed);
+        // What rolls off a cap would fall as knocked-off snow (#282, #283).
+        let mut shed = Vec::new();
+        for Landing { edge, x, area } in landed {
+            if let Some((cap, _)) = self.snow_caps.get_mut(&edges[edge].key) {
+                cap.land(x, area, &mut shed);
+            }
+        }
+    }
+
+    /// Fit the caps to the windows: a bare one for a new window, the snow kept
+    /// where it is on the screen when one is resized (and carried along when it's
+    /// moved), none for one that's gone.
+    fn fit_snow_caps(&mut self) {
+        let windows: Vec<(NodeId, Rect)> = self
+            .scene
+            .top_level()
+            .iter()
+            .filter(|&&f| wm::is_window(&self.scene, f))
+            .filter_map(|&f| Some((f, self.scene.local_rect(f)?)))
+            .collect();
+        self.snow_caps.retain(|f, _| windows.iter().any(|(w, _)| w == f));
+        let mut shed = Vec::new();
+        for (frame, r) in windows {
+            let (cap, at) = self.snow_caps.entry(frame).or_insert_with(|| (Cap::new(r.w), r));
+            if (at.w - r.w).abs() > 0.01 {
+                // Dragging the left edge moves it and keeps the right one where it
+                // was; any other resize keeps the left one.
+                let right_kept = (at.x + at.w - (r.x + r.w)).abs() < 0.5;
+                cap.resize(if right_kept { r.x - at.x } else { 0.0 }, r.w, &mut shed);
+            }
+            *at = r;
+        }
+    }
+
+    /// The windows' top edges where snow can land: open where no other window,
+    /// and nothing else over the window (the top bar), holds the line just above
+    /// the edge (see [`crate::snowfall`]). None for a maximized window, whose top
+    /// is under the bar.
+    fn snow_edges(&self) -> Vec<Edge<NodeId>> {
+        let top = self.scene.top_level();
+        let shown = |id: NodeId| {
+            self.scene.node(id).is_some_and(|n| n.props.get("hidden").and_then(Value::as_bool) != Some(true))
+        };
+        let mut edges = Vec::new();
+        for (k, &frame) in top.iter().enumerate() {
+            if !wm::is_window(&self.scene, frame)
+                || self.apps.window_of(frame).is_some_and(|w| self.apps.is_maximized(w))
+            {
+                continue;
+            }
+            let Some(r) = self.scene.local_rect(frame) else { continue };
+            let line = r.y - 0.5;
+            if line <= 0.0 {
+                continue;
+            }
+            let over = top
+                .iter()
+                .enumerate()
+                .filter(|&(j, &o)| o != frame && (wm::is_window(&self.scene, o) || (j > k && shown(o))))
+                .filter_map(|(_, &o)| self.scene.local_rect(o))
+                .filter(|o| o.y <= line && line < o.y + o.h)
+                .map(|o| [o.x, o.x + o.w]);
+            edges.push(Edge::new(frame, r.x, r.y, r.w, over));
+        }
+        edges
     }
 
     /// Where the desktop shows in `list`: the desktop's layer (the first) less the
@@ -10123,6 +10227,149 @@ mod tests {
             (p.time - background::SNOW_RATE.as_secs_f32() * 0.5).abs() < 1e-4,
             "slow is half speed: {p:?}"
         );
+    }
+
+    /// Heavy, fast snow for `seconds` of the desktop's clock from `t0`, a step at
+    /// a time; returns the time it got to.
+    fn snow_for(d: &mut Desktop, t0: Instant, seconds: f32) -> Instant {
+        let mut t = t0;
+        while t < t0 + Duration::from_secs_f32(seconds) {
+            d.tick(t);
+            t += background::SNOW_RATE;
+        }
+        t
+    }
+
+    fn heavy_snow(d: &mut Desktop) {
+        background(d, json!({"kind": "snow", "density": "heavy", "speed": "fast"}));
+        d.draw_list();
+    }
+
+    /// Put an app window's frame at `x`, `y`, `w` wide.
+    fn place(d: &mut Desktop, frame: NodeId, x: f32, y: f32, w: f32) {
+        d.set(frame, json!({"x": x, "y": y, "w": w}));
+    }
+
+    fn cap_of(d: &Desktop, frame: NodeId) -> Option<&Cap> {
+        d.snow_caps.get(&frame).map(|(c, _)| c)
+    }
+
+    #[test]
+    fn snow_settles_on_a_windows_top_while_it_snows() {
+        let mut d = desk();
+        let window = open(&mut d, 1, json!([]));
+        let frame = d.apps.frame_of(window).unwrap();
+        place(&mut d, frame, 300.0, 300.0, 500.0);
+        heavy_snow(&mut d);
+        let t = snow_for(&mut d, Instant::now(), 20.0);
+        let cap = cap_of(&d, frame).expect("a cap").clone();
+        assert_eq!(cap.heights().len(), 125, "as wide as the window");
+        assert!(cap.area() > 500.0, "snow settled: {}", cap.area());
+        // What osctl and the Inspector see.
+        d.take_outs();
+        let r: protocol::scene::InspectBackgroundResult =
+            serde_json::from_value(answer(&d.call(tool(9, "inspect_background", json!({}))))).unwrap();
+        let settled = r.settled.expect("settled snow");
+        assert_eq!(settled.windows, 1);
+        assert!((settled.area - f64::from(cap.area())).abs() < 1e-3);
+        // A still background settles none, and takes away what had.
+        background(&mut d, json!({"kind": "color", "color": "#336699"}));
+        snow_for(&mut d, t, 2.0);
+        assert!(d.snow_caps.is_empty());
+    }
+
+    #[test]
+    fn snow_settles_only_where_no_other_window_is_over_the_edge() {
+        let mut d = desk();
+        let (a, b) = (open(&mut d, 1, json!([])), open(&mut d, 2, json!([])));
+        let (fa, fb) = (d.apps.frame_of(a).unwrap(), d.apps.frame_of(b).unwrap());
+        // b, on top, holds a's top edge from 200 to 600; a, under it, holds b's
+        // edge nowhere (b's top is above a's).
+        place(&mut d, fa, 200.0, 400.0, 800.0);
+        place(&mut d, fb, 100.0, 200.0, 500.0);
+        heavy_snow(&mut d);
+        snow_for(&mut d, Instant::now(), 40.0);
+        let (ca, cb) = (cap_of(&d, fa).unwrap(), cap_of(&d, fb).unwrap());
+        assert!(cb.area() > 500.0 && ca.area() > 500.0, "{} {}", ca.area(), cb.area());
+        // a's columns under b (to x 600: 100 columns) have only what rolled there.
+        let under: f32 = ca.heights()[..90].iter().sum();
+        assert_eq!(under, 0.0, "none under the window on top: {:?}", &ca.heights()[..100]);
+        assert!(ca.heights()[110..190].iter().sum::<f32>() > 0.0, "some where it's open");
+    }
+
+    #[test]
+    fn no_snow_settles_on_an_edge_inside_a_window_below() {
+        // b is on top, but its top edge lies across a's middle: flakes there have
+        // fallen (or drifted) behind a, so none land on b.
+        let mut d = desk();
+        let (a, b) = (open(&mut d, 1, json!([])), open(&mut d, 2, json!([])));
+        let (fa, fb) = (d.apps.frame_of(a).unwrap(), d.apps.frame_of(b).unwrap());
+        place(&mut d, fa, 200.0, 200.0, 800.0);
+        let a_rect = d.scene.local_rect(fa).unwrap();
+        assert!(a_rect.h > 150.0);
+        place(&mut d, fb, 400.0, 300.0, 400.0);
+        let edges = d.snow_edges();
+        let eb = edges.iter().find(|e| e.key == fb).unwrap();
+        assert!(eb.open.is_empty(), "{:?}", eb.open);
+        heavy_snow(&mut d);
+        snow_for(&mut d, Instant::now(), 20.0);
+        assert!(cap_of(&d, fb).unwrap().is_bare());
+        assert!(cap_of(&d, fa).unwrap().area() > 100.0);
+    }
+
+    #[test]
+    fn a_cap_moves_with_its_window_and_keeps_its_snow_on_a_resize() {
+        let mut d = desk();
+        let window = open(&mut d, 1, json!([]));
+        let frame = d.apps.frame_of(window).unwrap();
+        place(&mut d, frame, 300.0, 300.0, 400.0);
+        heavy_snow(&mut d);
+        let mut t = snow_for(&mut d, Instant::now(), 30.0);
+        let before = cap_of(&d, frame).unwrap().clone();
+        assert!(before.area() > 500.0);
+        // Moved: the same snow, carried along (and some more lands).
+        background(&mut d, json!({"kind": "snow", "density": "light", "speed": "slow"}));
+        place(&mut d, frame, 500.0, 350.0, 400.0);
+        // (A new kind of snow starts its clock again: a step or two to see the move.)
+        t = snow_for(&mut d, t, 1.0);
+        assert_eq!(cap_of(&d, frame).unwrap().heights().len(), 100);
+        assert!(cap_of(&d, frame).unwrap().area() >= before.area(), "carried along");
+        // The left edge dragged 40 left: the snow stays where it was on screen.
+        let held = cap_of(&d, frame).unwrap().heights().to_vec();
+        place(&mut d, frame, 460.0, 350.0, 440.0);
+        t = snow_for(&mut d, t, 0.2);
+        let now = cap_of(&d, frame).unwrap().heights();
+        assert_eq!(now.len(), 110);
+        assert!(now[..10].iter().all(|h| *h < 1.6), "new room at the left: {:?}", &now[..12]);
+        assert!(now[10..].iter().zip(&held).all(|(a, b)| a >= b), "the rest kept, plus any new snow");
+        // Closed: its cap goes with it.
+        d.call(Call::Cancel { id: 1 });
+        d.tick(t + background::SNOW_RATE);
+        assert!(cap_of(&d, frame).is_none());
+    }
+
+    #[test]
+    fn a_maximized_window_settles_no_snow() {
+        let mut d = desk();
+        open(&mut d, 1, json!([]));
+        d.maximize_top();
+        heavy_snow(&mut d);
+        // Covered, the snow pauses: give it a frame of desktop to fall past.
+        let frame = d.top_window().unwrap();
+        assert!(d.snow_edges().iter().all(|e| e.key != frame));
+    }
+
+    #[test]
+    fn the_top_bar_closes_the_edge_of_a_window_under_it() {
+        let mut d = desk();
+        let window = open(&mut d, 1, json!([]));
+        let frame = d.apps.frame_of(window).unwrap();
+        place(&mut d, frame, 100.0, BAR_HEIGHT / 2.0, 600.0);
+        assert!(d.snow_edges().iter().find(|e| e.key == frame).is_none_or(|e| e.open.is_empty()));
+        place(&mut d, frame, 100.0, BAR_HEIGHT + 40.0, 600.0);
+        let edges = d.snow_edges();
+        let e = edges.iter().find(|e| e.key == frame).expect("its edge");
+        assert_eq!(e.open, vec![[100.0, 700.0]], "open all along, under nothing");
     }
 
     #[test]

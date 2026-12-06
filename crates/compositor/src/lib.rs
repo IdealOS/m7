@@ -53,6 +53,7 @@ pub mod sharing;
 pub mod shell;
 pub mod sleep;
 pub mod snowcap;
+pub mod snowfall;
 pub mod stats;
 pub mod style;
 pub mod surface;

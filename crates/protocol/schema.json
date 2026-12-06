@@ -2253,6 +2253,17 @@
             "null"
           ]
         },
+        "settled": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SettledSnow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Snow settled on windows' tops, while it snows and some has."
+        },
         "share": {
           "description": "The share of the last second spent drawing them, 0 to 1.",
           "format": "double",
@@ -5164,6 +5175,33 @@
       },
       "required": [
         "id"
+      ],
+      "type": "object"
+    },
+    "SettledSnow": {
+      "description": "Snow settled on windows' tops, in `InspectBackgroundResult`.",
+      "properties": {
+        "area": {
+          "description": "All of it, square logical pixels.",
+          "format": "double",
+          "type": "number"
+        },
+        "deepest": {
+          "description": "The deepest anywhere, logical pixels.",
+          "format": "double",
+          "type": "number"
+        },
+        "windows": {
+          "description": "Windows with some on.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "windows",
+        "area",
+        "deepest"
       ],
       "type": "object"
     },

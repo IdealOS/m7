@@ -570,6 +570,21 @@ pub struct InspectBackgroundResult {
     pub frame_ms: f64,
     /// The share of the last second spent drawing them, 0 to 1.
     pub share: f64,
+    /// Snow settled on windows' tops, while it snows and some has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<SettledSnow>,
+}
+
+/// Snow settled on windows' tops, in `InspectBackgroundResult`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SettledSnow {
+    /// Windows with some on.
+    pub windows: u32,
+    /// All of it, square logical pixels.
+    pub area: f64,
+    /// The deepest anywhere, logical pixels.
+    pub deepest: f64,
 }
 
 /// A mouse button `inspect_input` presses.
