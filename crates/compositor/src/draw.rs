@@ -86,7 +86,7 @@ fn border_gradient_of(p: &Props, style: &Style, border: Rgba) -> Option<BorderGr
     let gradient = gradient_of(p, style, "border_", border)?;
     let slice = p.get("border_gradient_slice").and_then(Value::as_f64).map(|n| n as f32);
     let mode = match slice.filter(|n| n.is_finite() && *n >= 0.0) {
-        Some(slice) => BorderMode::Image { slice },
+        Some(slice) => BorderMode::Image { slice: Length::px(slice) },
         None => BorderMode::Layered,
     };
     Some(BorderGradient { gradient, mode })
@@ -165,7 +165,7 @@ impl Out<'_> {
     }
 
     /// A node's own background: `fill` with `style`'s `background-image` over
-    /// it, as CSS paints them, and its border.
+    /// it, as CSS paints them, and its border, which may be a gradient.
     fn background(
         &mut self,
         rect: Rect,
@@ -192,6 +192,7 @@ impl Out<'_> {
         self.quad_clipped(rect, fill, border, border_width, radius, clip);
         if let Some(quad) = self.layer.quads.last_mut() {
             quad.gradient = style.background_image.as_deref().map(|g| g.over(fill));
+            quad.border_gradient = style.border_gradient.as_deref().copied();
         }
     }
 
@@ -473,7 +474,9 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                 if let Some(own) = gradient_of(p, style, "", fill) {
                     quad.gradient = Some(own);
                 }
-                quad.border_gradient = border_gradient_of(p, style, border);
+                if let Some(own) = border_gradient_of(p, style, border) {
+                    quad.border_gradient = Some(own);
+                }
             }
         }
         NodeKind::Text | NodeKind::Label => {
@@ -1149,7 +1152,7 @@ mod tests {
         let sliced = |slice: serde_json::Value| {
             border(json!({"border_gradient": "#0000ff", "border_gradient_slice": slice})).unwrap().mode
         };
-        assert_eq!(sliced(json!(12)), BorderMode::Image { slice: 12.0 });
+        assert_eq!(sliced(json!(12)), BorderMode::Image { slice: Length::px(12.0) });
         assert_eq!(sliced(json!(-1)), BorderMode::Layered);
         assert_eq!(sliced(json!("wide")), BorderMode::Layered);
     }

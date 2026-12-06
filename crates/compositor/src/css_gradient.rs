@@ -18,9 +18,19 @@
 //! - Stops: `<color>`, `<color> <pos>` or `<color> <pos> <pos>`, positions in `%`
 //!   or `px`, past either end if need be; at least two, at most [`MAX_STOPS`].
 //!
+//! - Gradient borders, the two ways CSS writes them:
+//!   - `border-image: <gradient> [<slice>] [stretch]` (and its `-source` and
+//!     `-slice` longhands): a slice is one number (px) or percentage, 100% if it
+//!     doesn't say.
+//!   - `background: <A> padding-box, <B> border-box`, the rounded gradient-border
+//!     idiom: A fills inside the border, B lies under the whole box and shows in
+//!     the border.
+//!
 //! What it doesn't, each with a message that says so: `conic-gradient()`, the
 //! `repeating-` forms, colour hints, `in <colorspace>`, other units, and
-//! `url()` and the size, position and repeat parts of `background`.
+//! `url()` and the size, position and repeat parts of `background`; any other
+//! background layers, clip or origin; and `fill`, `round`, `space`, `repeat`,
+//! more than one slice, and the width and outset of `border-image`.
 
 use crate::scene::{Extent, GradientShape, Length, MAX_STOPS, StopAt};
 use crate::style::{ColorRef, parse_color_ref};
@@ -42,11 +52,22 @@ pub struct GradientRef {
 }
 
 /// What a `background` declaration sets: its image (a gradient, or none) and
-/// the colour under it, which as in CSS is `transparent` when it doesn't say.
+/// the colour under it, which as in CSS is `transparent` when it doesn't say;
+/// and, written as `<A> padding-box, <B> border-box`, the gradient B under the
+/// whole box, A being the image.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Background {
     pub image: Option<GradientRef>,
     pub color: ColorRef,
+    pub border_box: Option<GradientRef>,
+}
+
+/// What a `border-image` declaration sets: its source (a gradient, or none) and
+/// how far in it's sliced, which is 100% when it doesn't say, as in CSS.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BorderImage {
+    pub source: Option<GradientRef>,
+    pub slice: Length,
 }
 
 /// `background-image`: a gradient, or `none`.
@@ -63,8 +84,10 @@ pub fn image(text: &str) -> Result<Option<GradientRef>, String> {
 /// The `background` shorthand: a gradient (or `none`) and a colour, in either
 /// order, each at most once; one layer only.
 pub fn background(text: &str) -> Result<Background, String> {
-    if split_args(text).len() > 1 {
-        return Err("one background only: layers separated by commas aren't supported".into());
+    match split_args(text).as_slice() {
+        [_] => {}
+        [top, bottom] => return border_idiom(top, bottom),
+        _ => return Err(LAYERS.into()),
     }
     let (mut image, mut color, mut none) = (None, None, false);
     for word in words(text) {
@@ -83,7 +106,121 @@ pub fn background(text: &str) -> Result<Background, String> {
             return Err(unsupported_background_word(word));
         }
     }
-    Ok(Background { image, color: color.unwrap_or(ColorRef::Value(crate::scene::Rgba::TRANSPARENT)) })
+    Ok(Background {
+        image,
+        color: color.unwrap_or(ColorRef::Value(crate::scene::Rgba::TRANSPARENT)),
+        border_box: None,
+    })
+}
+
+/// What's said of any background with layers but the two the border idiom has.
+const LAYERS: &str = "background layers: only the gradient-border idiom, \
+    `<gradient> padding-box, <gradient> border-box`";
+
+/// `background: <top> padding-box, <bottom> border-box`: a gradient in each,
+/// with its box once (or twice, as origin and clip both), and no colour.
+fn border_idiom(top: &str, bottom: &str) -> Result<Background, String> {
+    let layer = |text: &str, want: &str| -> Result<GradientRef, String> {
+        let (mut image, mut boxes) = (None, 0);
+        for word in words(text) {
+            if word.eq_ignore_ascii_case(want) {
+                boxes += 1;
+            } else if let Some(g) = gradient(word)? {
+                if image.replace(g).is_some() {
+                    return Err(format!("{text:?}: one gradient a layer"));
+                }
+            } else if parse_color_ref(word, true).is_some() {
+                return Err(format!("{word:?}: a colour isn't supported with the gradient-border idiom"));
+            } else {
+                return Err(format!("{text:?}: {LAYERS}"));
+            }
+        }
+        match (image, boxes) {
+            (Some(g), 1 | 2) => Ok(g),
+            _ => Err(format!("{text:?}: {LAYERS}")),
+        }
+    };
+    let image = layer(top, "padding-box")?;
+    let border_box = layer(bottom, "border-box")?;
+    Ok(Background {
+        image: Some(image),
+        color: ColorRef::Value(crate::scene::Rgba::TRANSPARENT),
+        border_box: Some(border_box),
+    })
+}
+
+/// `border-image-source`: a gradient, or `none`.
+pub fn border_image_source(text: &str) -> Result<Option<GradientRef>, String> {
+    image(text)
+}
+
+/// `border-image-slice`: one number (px of the box) or percentage, at least 0.
+pub fn border_image_slice(text: &str) -> Result<Length, String> {
+    let ws = words(text);
+    if ws.iter().any(|w| w.eq_ignore_ascii_case("fill")) {
+        return Err(FILL.into());
+    }
+    match ws.as_slice() {
+        [one] => slice(one).unwrap_or_else(|| Err(format!("{one:?}: a slice is a number or a percentage"))),
+        _ => Err(format!("{text:?}: one slice only, the same on every side")),
+    }
+}
+
+const FILL: &str = "border-image's fill isn't supported: the background fills the box";
+
+/// A slice, if `word` is a number or percentage: CSS's numbers are the image's
+/// px, which for a gradient are the box's.
+fn slice(word: &str) -> Option<Result<Length, String>> {
+    let n = if let Some(p) = word.strip_suffix('%') {
+        p.parse::<f32>()
+            .ok()
+            .filter(|n| n.is_finite())
+            .map(|n| Length::fraction((n / 100.0).min(MAX_FRACTION)))
+    } else {
+        word.parse::<f32>().ok().filter(|n| n.is_finite()).map(|n| Length::px(n.min(MAX_PX)))
+    }?;
+    Some(if n.fraction < 0.0 || n.px < 0.0 {
+        Err(format!("{word:?}: a slice can't be negative"))
+    } else {
+        Ok(n)
+    })
+}
+
+/// The `border-image` shorthand: a gradient (or `none`) and a slice, in either
+/// order, and `stretch` (once or twice), the only repeat there is.
+pub fn border_image(text: &str) -> Result<BorderImage, String> {
+    if split_args(text).len() > 1 {
+        return Err("one border image only".into());
+    }
+    let (mut source, mut none, mut cut, mut stretches) = (None, false, None, 0);
+    for word in words(text) {
+        let lower = word.to_ascii_lowercase();
+        if lower == "none" && !none && source.is_none() {
+            none = true;
+        } else if lower == "stretch" && stretches < 2 {
+            stretches += 1;
+        } else if let Some(g) = gradient(word)? {
+            if source.replace(g).is_some() || none {
+                return Err("one image only".into());
+            }
+        } else if let Some(s) = slice(word) {
+            if cut.replace(s?).is_some() {
+                return Err(format!("{text:?}: one slice only, the same on every side"));
+            }
+        } else {
+            let why = match lower.as_str() {
+                "fill" => FILL,
+                "round" | "space" | "repeat" => "border-image repeats other than stretch aren't supported",
+                _ if lower.contains('/') => {
+                    "border-image width and outset aren't supported: the border's width is used"
+                }
+                _ if lower.starts_with("url(") => "images from url() aren't supported, only gradients",
+                _ => return Err(format!("{word:?} isn't a gradient, a slice or stretch")),
+            };
+            return Err(format!("{word:?}: {why}"));
+        }
+    }
+    Ok(BorderImage { source, slice: cut.unwrap_or(Length::fraction(1.0)) })
 }
 
 /// Why a word of `background` that's neither a gradient nor a colour isn't read.
@@ -601,20 +738,23 @@ mod tests {
         assert_eq!(b.color, ColorRef::Var("under".into(), None));
         assert!(b.image.is_some());
         // A colour alone: no image, as today; a gradient alone: transparent under it.
-        assert_eq!(background("red").unwrap(), Background { image: None, color: red() });
+        assert_eq!(background("red").unwrap(), Background { image: None, color: red(), border_box: None });
         assert_eq!(
             background("linear-gradient(red, blue)").unwrap().color,
             ColorRef::Value(Rgba::TRANSPARENT)
         );
-        assert_eq!(background("none red").unwrap(), Background { image: None, color: red() });
+        assert_eq!(
+            background("none red").unwrap(),
+            Background { image: None, color: red(), border_box: None }
+        );
         for (text, says) in [
             ("url(a.png)", "url() aren't supported"),
             ("linear-gradient(red, blue) no-repeat", "size and repeat"),
             ("linear-gradient(red, blue) center / cover", "background position"),
             ("linear-gradient(red, blue) 10px 20px", "background position"),
             ("linear-gradient(red, blue) fixed", "attachment"),
-            ("red, blue", "one background only"),
-            ("linear-gradient(red, blue), linear-gradient(red, blue)", "one background only"),
+            ("red, blue", "a colour isn't supported with the gradient-border idiom"),
+            ("linear-gradient(red, blue), linear-gradient(red, blue)", "only the gradient-border idiom"),
             ("red blue", "one colour only"),
             ("linear-gradient(red, blue) linear-gradient(red, blue)", "one image only"),
             ("linear-gradient(red)", "at least two"),
@@ -626,5 +766,72 @@ mod tests {
         assert_eq!(image("none"), Ok(None));
         assert!(image("radial-gradient(red, blue)").unwrap().is_some());
         assert!(image("red").unwrap_err().contains("a gradient"), "background-image takes no colour");
+    }
+
+    #[test]
+    fn the_gradient_border_idiom_is_two_layers_and_nothing_else() {
+        let b = background(
+            "linear-gradient(white, white) padding-box, linear-gradient(90deg, red, blue) border-box",
+        )
+        .unwrap();
+        assert_eq!(b.image.map(|g| g.stops.len()), Some(2));
+        assert_eq!(b.border_box.map(|g| g.shape), Some(GradientShape::Linear { angle: 90.0 }));
+        assert_eq!(b.color, ColorRef::Value(Rgba::TRANSPARENT));
+        // Origin and clip both, as a browser takes a box twice; any case.
+        let twice = "linear-gradient(red, red) padding-box padding-box, \
+                     radial-gradient(red, blue) BORDER-BOX border-box";
+        assert!(background(twice).unwrap().border_box.is_some());
+        for (text, says) in [
+            ("linear-gradient(red, red) border-box, linear-gradient(red, blue) padding-box", "idiom"),
+            ("linear-gradient(red, red) padding-box, linear-gradient(red, blue)", "idiom"),
+            ("linear-gradient(red, red), linear-gradient(red, blue) border-box", "idiom"),
+            ("linear-gradient(red, red) content-box, linear-gradient(red, blue) border-box", "idiom"),
+            ("linear-gradient(red, red) padding-box, linear-gradient(red, blue) border-box #fff", "a colour"),
+            ("white padding-box, linear-gradient(red, blue) border-box", "a colour"),
+            ("linear-gradient(red, red) padding-box, linear-gradient(red, blue) border-box, red", "idiom"),
+            ("linear-gradient(red, red) padding-box, url(a.png) border-box", "idiom"),
+        ] {
+            let e = background(text).expect_err(text);
+            assert!(e.contains(says), "{text}: {e:?} should say {says:?}");
+        }
+    }
+
+    #[test]
+    fn a_border_image_is_a_gradient_and_one_slice() {
+        let b = border_image("linear-gradient(red, blue) 1").unwrap();
+        assert_eq!((b.source.map(|g| g.stops.len()), b.slice), (Some(2), Length::px(1.0)));
+        // Either order, a percentage, stretch; 100% when it doesn't say, as in CSS.
+        assert_eq!(
+            border_image("25% stretch radial-gradient(red, blue)").unwrap().slice,
+            Length::fraction(0.25)
+        );
+        assert_eq!(
+            border_image("linear-gradient(red, blue) stretch stretch").unwrap().slice,
+            Length::fraction(1.0)
+        );
+        assert_eq!(border_image("none").unwrap(), BorderImage { source: None, slice: Length::fraction(1.0) });
+        for (text, says) in [
+            ("linear-gradient(red, blue) 1 fill", "fill isn't supported"),
+            ("linear-gradient(red, blue) 1 round", "other than stretch"),
+            ("linear-gradient(red, blue) 1 space", "other than stretch"),
+            ("linear-gradient(red, blue) 1 repeat", "other than stretch"),
+            ("linear-gradient(red, blue) 1 / 2px", "width and outset"),
+            ("linear-gradient(red, blue) 1 / 2px / 3px", "width and outset"),
+            ("linear-gradient(red, blue) 1 2", "one slice only"),
+            ("linear-gradient(red, blue) -1", "can't be negative"),
+            ("url(a.png) 1", "url()"),
+            ("linear-gradient(red, blue) linear-gradient(red, blue) 1", "one image only"),
+            ("red 1", "isn't a gradient, a slice or stretch"),
+            ("linear-gradient(red, blue) 1, linear-gradient(red, blue) 1", "one border image"),
+        ] {
+            let e = border_image(text).expect_err(text);
+            assert!(e.contains(says), "{text}: {e:?} should say {says:?}");
+        }
+        assert_eq!(border_image_slice("30%"), Ok(Length::fraction(0.3)));
+        assert_eq!(border_image_slice("12"), Ok(Length::px(12.0)));
+        assert!(border_image_slice("12 fill").unwrap_err().contains("fill"));
+        assert!(border_image_slice("1 2 3 4").unwrap_err().contains("one slice"));
+        assert!(border_image_slice("12px").unwrap_err().contains("a number or a percentage"));
+        assert_eq!(border_image_source("none"), Ok(None));
     }
 }

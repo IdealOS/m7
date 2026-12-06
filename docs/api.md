@@ -568,7 +568,9 @@ own, sent with `open_window`. Layout stays in props.
   (`button.primary`), each with at most one state: `:hover`, `:pressed` (or
   `:active`), `:focus`, `:disabled`, `:checked`. `:root` holds variables and the starting
   colour and font. Commas share a rule. No combinators.
-- **Properties**: `color`, `background`, `background-color`, `background-image`, `border-color`, `accent-color`,
+- **Properties**: `color`, `background`, `background-color`, `background-image`,
+  `border-image`, `border-image-source`, `border-image-slice`,
+  `border-image-repeat` (`stretch` only), `border-color`, `accent-color`,
   `caret-color`, `selection-color`, `placeholder-color`, `font-family`,
   `font-size` (px), `font-weight` (`normal`, `bold`, 100–900), `font-style`
   (`normal`, `italic`), `border-width` (px, `thin`, `medium`, `thick`),
@@ -590,14 +592,33 @@ own, sent with `open_window`. Layout stays in props.
   gradient's colours fade with the theme. Not supported, each with a message
   saying so: `conic-gradient()`, the `repeating-` forms, colour hints,
   `in <colorspace>`, other units, `url()`, background size, position and
-  repeat, and more than one layer. On a Rect, its own `gradient` prop beats the
-  sheet's image and its `color` prop replaces the colour under it. A Rect's
-  border can be a gradient too, from props for now (CSS's `border-image` is
-  #203): `border_gradient` and the rest as the fill's with a `border_` prefix,
-  laid out across the whole Rect. It lies under the fill, which covers it inside
-  the border (CSS's `padding-box` over `border-box`, showing through a
-  translucent fill), or with `border_gradient_slice` it's sliced and stretched
-  into the border as `border-image` does, with square corners.
+  repeat, and more layers than the border idiom below. On a Rect, its own
+  `gradient` prop beats the sheet's image and its `color` prop replaces the
+  colour under it.
+- **Gradient borders**: both ways CSS writes them, each needing a border width
+  and `border-style: solid` (the `border` shorthand gives both):
+
+  ```css
+  .ring { border: 4px solid transparent; border-image: linear-gradient(90deg, red, blue) 1; }
+  .pill { border: 3px solid transparent; border-radius: 12px;
+          background: linear-gradient(white, white) padding-box,
+                      linear-gradient(90deg, red, blue) border-box; }
+  ```
+
+  `border-image: <gradient> [<slice>] [stretch]` slices the gradient and
+  stretches it into the border, its corners square even with a `border-radius`
+  (the background keeps the radius), as browsers draw it. A slice is one number
+  (px) or percentage, 100% if it doesn't say. The two-layer `background` is the
+  rounded idiom: the `border-box` gradient lies under the whole box and shows in
+  the border, the `padding-box` one fills inside it (laid out across the inside),
+  and the border's colour is drawn over the border's gradient, as in CSS. With
+  both, the `border-image` is drawn. Not supported, each with a message:
+  `fill`, `round`, `space`, `repeat`, more than one slice, `border-image-width`
+  and `-outset`, a colour in the two-layer form, and `background-clip` or
+  `-origin` other than in it. A Rect's border gradient can come from props
+  too: `border_gradient` and the rest as the fill's with a `border_` prefix,
+  layered as above, or with `border_gradient_slice` (px) sliced as
+  `border-image` is; a Rect's own beats the sheet's.
 - **Values**: colours are written as in CSS: `#rgb`, `#rgba`, `#rrggbb`,
   `#rrggbbaa`, `rgb()`/`rgba()` and `hsl()`/`hsla()` (with commas, or spaces and
   `/ alpha`), the 148 named colours and `transparent`, any case. `currentcolor`
