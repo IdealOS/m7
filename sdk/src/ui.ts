@@ -251,6 +251,10 @@ export interface StackProps extends Common {
   padding?: Prop<number | number[]>;
   align?: Prop<"start" | "center" | "end" | "stretch">;
   justify?: Prop<"start" | "center" | "end" | "between" | "around">;
+  /** Put children that don't fit on further lines, as CSS `flex-wrap: wrap`
+   * does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts
+   * children, so a stack that fits on one line looks the same either way. */
+  wrap?: Prop<boolean>;
 }
 
 /** Children in a column. */

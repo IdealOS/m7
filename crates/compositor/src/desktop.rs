@@ -11167,6 +11167,7 @@ mod tests {
         // Values of the wrong kind, and icons Lucide doesn't have.
         assert_eq!(refused(3, json!({"size": "big"})).0, bad);
         assert_eq!(refused(2, json!({"padding": [1, 2, 3]})).0, bad);
+        assert_eq!(refused(2, json!({"wrap": "yes"})).0, bad, "wrap is true or false");
         let (code, message) = refused(3, json!({"icon": "no-such-icon"}));
         assert_eq!(code, bad);
         assert!(message.contains("no-such-icon"), "{message}");
