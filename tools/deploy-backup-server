@@ -3,11 +3,15 @@
 # architecture (tools/build-backup-server), copy the binary and the pm2 ecosystem
 # file to DIR there, and start or reload it with pm2. The server needs pm2 (and so
 # Node) but not Rust. See docs/backup-server.md for the first-time setup (the web
-# server in front, and enrolling a device).
+# server in front, and enrolling a device). DIR must exist and belong to the SSH user:
+# making it in /projects takes root, once (sudo install -d -o deployman -g deployman DIR).
 #
 # The binary goes up as bin/backup-server.new and is renamed into place (a running
 # executable can't be overwritten), keeping the old one as bin/backup-server.prev.
 # Data lives in DIR/data unless BACKUP_SERVER_DATA is set in the pm2 environment.
+#
+# SSH uses the deploy key the other pm2 apps use, deployman_private.key beside the
+# repository's checkout (../deployman_private.key), or BACKUP_SERVER_DEPLOY_KEY.
 #
 # Usage: tools/deploy-backup-server SSH_HOST [DIR]
 #   tools/deploy-backup-server deployman@josh.earth            (DIR: /projects/backup-server)
@@ -17,6 +21,12 @@ set -eu
 cd "$(dirname "$0")/.."
 host="${1:?usage: tools/deploy-backup-server SSH_HOST [DIR]}"
 dir="${2:-/projects/backup-server}"
+# Beside the main checkout, also when run from a worktree of it.
+checkout="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+key="${BACKUP_SERVER_DEPLOY_KEY:-$(dirname "$checkout")/deployman_private.key}"
+[ -f "$key" ] || { echo "deploy-backup-server: no deploy key at $key (set BACKUP_SERVER_DEPLOY_KEY)" >&2; exit 2; }
+ssh() { command ssh -i "$key" -o IdentitiesOnly=yes "$@"; }
+scp() { command scp -i "$key" -o IdentitiesOnly=yes "$@"; }
 
 arch=$(ssh "$host" uname -m)
 echo "$host is $arch"
@@ -24,7 +34,7 @@ bin=$(tools/build-backup-server "$arch")
 sum=$(shasum -a 256 "$bin" | cut -c1-12)
 
 ssh "$host" "mkdir -p '$dir/bin' '$dir/logs'"
-scp -q crates/backup-server/deploy/ecosystem.config.cjs "$host:$dir/ecosystem.config.cjs"
+scp -q crates/backup-server/deploy/ecosystem.config.cjs crates/backup-server/deploy/nginx-*.conf "$host:$dir/"
 ssh "$host" "cat > '$dir/bin/backup-server.new' && chmod 755 '$dir/bin/backup-server.new' &&
 	{ [ ! -f '$dir/bin/backup-server' ] || ln -f '$dir/bin/backup-server' '$dir/bin/backup-server.prev'; } &&
 	mv '$dir/bin/backup-server.new' '$dir/bin/backup-server'" <"$bin"
