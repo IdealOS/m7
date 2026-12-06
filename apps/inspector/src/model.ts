@@ -94,9 +94,9 @@ const OFFERED: Partial<Record<NodeKind, string[]>> = {
   menu: ["label", "icon"],
   icon: ["name", "size", "color"],
   rect: ["color", "radius", "border_color", "border_width"],
-  vstack: ["padding", "gap", "align", "justify"],
-  hstack: ["padding", "gap", "align", "justify"],
-  toolbar: ["padding", "gap"],
+  vstack: ["padding", "gap", "align", "justify", "wrap"],
+  hstack: ["padding", "gap", "align", "justify", "wrap"],
+  toolbar: ["padding", "gap", "wrap"],
   grid: ["padding", "gap"],
   scroll: ["padding", "gap"],
   dialog: ["padding", "gap"],
@@ -123,6 +123,7 @@ export function editable(n: InspectNode): string[] {
 const JSON_PROPS = new Set([
   "hidden",
   "truncate",
+  "wrap",
   "border_width",
   "radius",
   "size",
@@ -151,7 +152,7 @@ export type Editor =
 /** The menu's choice that takes a prop away, so the node goes back to its default. */
 export const NO_CHOICE = "(default)";
 
-const CHECKS = new Set(["hidden", "truncate"]);
+const CHECKS = new Set(["hidden", "truncate", "wrap"]);
 const NUMBERS = new Set(["size", "gap", "grow", "border_width", "radius", "min_w", "min_h", "max_w", "max_h"]);
 /** A stack's `align` (across it) and `justify` (along it), as the compositor's layout reads them. */
 const STACK_ALIGN = ["start", "center", "end", "stretch"];

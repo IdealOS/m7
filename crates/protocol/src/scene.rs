@@ -465,6 +465,7 @@ pub const INSPECT_EDITABLE: &[&str] = &[
     "weight",
     "align",
     "justify",
+    "wrap",
     "truncate",
     "padding",
     "gap",

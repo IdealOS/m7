@@ -85,7 +85,7 @@ test("editable props: what the node has, what suits its kind, in the protocol's 
   const button = find(tree, 4)!;
   assert.deepEqual(editable(button), ["label", "icon", "class", "color", "text_color", "size", "w", "h", "grow", "hidden"]);
   // A stack gets layout; the SDK's debug name isn't editable.
-  assert.deepEqual(editable(find(tree, 2)!), ["class", "align", "justify", "padding", "gap", "w", "h", "grow", "hidden"]);
+  assert.deepEqual(editable(find(tree, 2)!), ["class", "align", "justify", "wrap", "padding", "gap", "w", "h", "grow", "hidden"]);
   // `name` only on an icon node; nothing on the compositor's own.
   assert.ok(editable(n({ id: 8, type: "icon", props: { name: "music" } })).includes("name"));
   assert.ok(!editable(n({ id: 9, type: "label", props: { name: "x" } })).includes("name"));
@@ -169,6 +169,7 @@ test("a save's report: a sentence for the whole, a line for each change", () => 
 test("each prop gets the editor that suits it", () => {
   assert.deepEqual(editorFor("label", "hidden"), { kind: "check" });
   assert.deepEqual(editorFor("label", "truncate"), { kind: "check" });
+  assert.deepEqual(editorFor("hstack", "wrap"), { kind: "check" });
   assert.deepEqual(editorFor("vstack", "gap"), { kind: "number", step: 1 });
   assert.deepEqual(editorFor("label", "size"), { kind: "number", step: 1 });
   assert.deepEqual(editorFor("vstack", "align"), { kind: "choice", options: [NO_CHOICE, "start", "center", "end", "stretch"] });

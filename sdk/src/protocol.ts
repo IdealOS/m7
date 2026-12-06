@@ -64,7 +64,7 @@ export const GRANTS_TOPIC = "perm.grants";
 export const IMPORT_SERVICE = "import";
 
 /** Props inspect_set may change on an app's node. */
-export const INSPECT_EDITABLE = ["text","label","icon","name","class","color","text_color","border_color","border_width","radius","size","weight","align","justify","truncate","padding","gap","w","h","grow","min_w","min_h","max_w","max_h","hidden"];
+export const INSPECT_EDITABLE = ["text","label","icon","name","class","color","text_color","border_color","border_width","radius","size","weight","align","justify","wrap","truncate","padding","gap","w","h","grow","min_w","min_h","max_w","max_h","hidden"];
 
 /** How often maild asks Gmail what changed, in seconds. */
 export const MAIL_POLL_SECS = 60;

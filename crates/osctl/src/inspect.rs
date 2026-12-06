@@ -64,7 +64,7 @@ pub enum Inspect {
 /// Props that shape layout, printed with each node.
 const LAYOUT_PROPS: &[&str] = &[
     "w", "h", "x", "y", "grow", "min_w", "min_h", "max_w", "max_h", "padding", "gap", "align", "justify",
-    "columns", "ratio", "vertical", "clip", "hidden",
+    "wrap", "columns", "ratio", "vertical", "clip", "hidden",
 ];
 /// Props that say what a node shows, printed quoted.
 const TEXT_PROPS: &[&str] = &["text", "label", "title", "placeholder", "name"];
@@ -75,6 +75,7 @@ const MAX_TEXT: usize = 40;
 const JSON_PROPS: &[&str] = &[
     "hidden",
     "truncate",
+    "wrap",
     "border_width",
     "radius",
     "size",

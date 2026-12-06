@@ -15,8 +15,11 @@
 //! space), `grow`, `min_w`/`min_h`/`max_w`/`max_h`, `padding` (one number, or
 //! `[vertical, horizontal]`, or `[top, right, bottom, left]`), `gap`, `align`
 //! (`start`, `center`, `end`, `stretch`) and `justify` (`start`, `center`, `end`,
-//! `between`, `around`); `grid` takes `columns` (a count); `split` takes `ratio`
-//! and `vertical`.
+//! `between`, `around`); `wrap` (true) on a `vstack`, `hstack` or `toolbar` puts
+//! children that don't fit on further lines, as CSS `flex-wrap` does, the lines
+//! placed as `align` places children (a row's centred, a column's stretched);
+//! `grid` takes `columns`
+//! (a count); `split` takes `ratio` and `vertical`.
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
@@ -623,6 +626,24 @@ fn style_for(kind: NodeKind, p: &Props) -> Style {
             "between" => JustifyContent::SPACE_BETWEEN,
             "around" => JustifyContent::SPACE_AROUND,
             _ => JustifyContent::FLEX_START,
+        };
+    }
+    if matches!(kind, NodeKind::Vstack | NodeKind::Hstack | NodeKind::Toolbar)
+        && p.get("wrap").and_then(Value::as_bool) == Some(true)
+    {
+        s.flex_wrap = FlexWrap::Wrap;
+        // The lines go where `align` puts each child within its line, the stack's
+        // default included (a row centres, a column stretches), so a stack that
+        // fits on one line looks the same wrapping or not.
+        let a = s.align_items;
+        s.align_content = if a == AlignItems::FLEX_START {
+            AlignContent::FLEX_START
+        } else if a == AlignItems::CENTER {
+            AlignContent::CENTER
+        } else if a == AlignItems::FLEX_END {
+            AlignContent::FLEX_END
+        } else {
+            AlignContent::STRETCH
         };
     }
     s
@@ -1450,6 +1471,116 @@ mod tests {
         ]));
         assert_eq!(rect(&s, 2).h, (crate::theme::size::MAX * 1.3).ceil());
         assert_eq!(rect(&s, 3).h, (crate::theme::size::MIN * 1.3).ceil());
+    }
+
+    /// A `kind` stack with `props` in a 200 by 300 group, holding five 60 by 20
+    /// boxes (ids 3 to 7).
+    fn five_boxes(kind: &str, props: Value) -> Vec<Value> {
+        let mut ops = vec![
+            json!({"op": "create", "id": 1, "type": "group", "props": {"w": 200, "h": 300}}),
+            json!({"op": "create", "id": 2, "type": kind, "props": props}),
+            json!({"op": "insert", "parent": 0, "child": 1, "index": 0}),
+            json!({"op": "insert", "parent": 1, "child": 2, "index": 0}),
+        ];
+        for (i, id) in (3..=7).enumerate() {
+            ops.push(json!({"op": "create", "id": id, "type": "rect", "props": {"w": 60, "h": 20}}));
+            ops.push(json!({"op": "insert", "parent": 2, "child": id, "index": i}));
+        }
+        ops
+    }
+
+    fn places(s: &Scene) -> Vec<(f32, f32)> {
+        (3..=7).map(|id| (rect(s, id).x, rect(s, id).y)).collect()
+    }
+
+    #[test]
+    fn a_wrapping_row_puts_what_does_not_fit_on_further_lines() {
+        // Three boxes and two gaps fill the 200 across; the rest go on a second
+        // line, a gap below.
+        let s =
+            laid_out(Value::Array(five_boxes("hstack", json!({"gap": 10, "wrap": true, "align": "start"}))));
+        assert_eq!(places(&s), [(0.0, 0.0), (70.0, 0.0), (140.0, 0.0), (0.0, 30.0), (70.0, 30.0)]);
+        // Without `wrap`, one line, with the boxes squeezed to share it.
+        let s = laid_out(Value::Array(five_boxes("hstack", json!({"gap": 10, "align": "start"}))));
+        assert!(places(&s).iter().all(|&(_, y)| y == 0.0), "{:?}", places(&s));
+        assert!(rect(&s, 3).w < 60.0);
+        // A toolbar wraps the same way.
+        let s = laid_out(Value::Array(five_boxes(
+            "toolbar",
+            json!({"gap": 10, "padding": 0, "wrap": true, "align": "start"}),
+        )));
+        assert_eq!(places(&s)[3], (0.0, 30.0));
+    }
+
+    #[test]
+    fn a_wrapping_column_goes_on_in_a_further_column() {
+        let s = laid_out(Value::Array(five_boxes(
+            "vstack",
+            json!({"gap": 10, "h": 60, "wrap": true, "align": "start"}),
+        )));
+        assert_eq!(places(&s), [(0.0, 0.0), (0.0, 30.0), (70.0, 0.0), (70.0, 30.0), (140.0, 0.0)]);
+    }
+
+    #[test]
+    fn align_places_the_wrapped_lines_together() {
+        // Two lines and a gap are 50 high: centred in 300 (a row's default), they
+        // start at 125; at the end, at 250.
+        let s = laid_out(Value::Array(five_boxes("hstack", json!({"gap": 10, "wrap": true}))));
+        assert_eq!((rect(&s, 3).y, rect(&s, 6).y), (125.0, 155.0));
+        let s =
+            laid_out(Value::Array(five_boxes("hstack", json!({"gap": 10, "wrap": true, "align": "center"}))));
+        assert_eq!((rect(&s, 3).y, rect(&s, 6).y), (125.0, 155.0));
+        let s =
+            laid_out(Value::Array(five_boxes("hstack", json!({"gap": 10, "wrap": true, "align": "end"}))));
+        assert_eq!((rect(&s, 3).y, rect(&s, 6).y), (250.0, 280.0));
+    }
+
+    #[test]
+    fn a_stack_that_fits_on_one_line_is_the_same_wrapping_or_not() {
+        for (kind, props) in [
+            ("hstack", json!({"gap": 2})),
+            ("hstack", json!({"gap": 2, "align": "end"})),
+            ("vstack", json!({"gap": 2})),
+            ("vstack", json!({"gap": 2, "align": "center"})),
+            ("toolbar", json!({"gap": 2})),
+        ] {
+            // Five 60-wide boxes don't fit across 200, so a row gets 400 to fit in.
+            let fit = |ops: Vec<Value>| -> Vec<Value> {
+                ops.into_iter()
+                    .map(|o| {
+                        if o["id"] == 1 && o["op"] == "create" {
+                            json!({"op": "create", "id": 1, "type": "group", "props": {"w": 400, "h": 300}})
+                        } else {
+                            o
+                        }
+                    })
+                    .collect()
+            };
+            let plain = laid_out(Value::Array(fit(five_boxes(kind, props.clone()))));
+            let mut wrapping = props.clone();
+            wrapping["wrap"] = json!(true);
+            let wrapped = laid_out(Value::Array(fit(five_boxes(kind, wrapping))));
+            for id in 2..=7 {
+                assert_eq!(rect(&plain, id), rect(&wrapped, id), "{kind} {props}: node {id}");
+            }
+        }
+    }
+
+    #[test]
+    fn turning_wrap_on_and_off_lays_out_again() {
+        let mut scene = Scene::new();
+        for o in five_boxes("hstack", json!({"gap": 10, "align": "start"})) {
+            scene.apply(op(o));
+        }
+        let mut kept = Layout::new(crate::fonts::ui_only());
+        kept.run(&mut scene);
+        scene.apply(op(json!({"op": "set", "id": 2, "props": {"wrap": true}})));
+        assert!(scene.needs_layout());
+        kept.run(&mut scene);
+        assert_eq!(places(&scene)[3], (0.0, 30.0));
+        scene.apply(op(json!({"op": "set", "id": 2, "props": {"wrap": false}})));
+        kept.run(&mut scene);
+        assert_eq!(places(&scene)[3].1, 0.0);
     }
 
     #[test]
