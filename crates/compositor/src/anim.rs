@@ -65,6 +65,8 @@ pub enum StyleColor {
     Background,
     Border,
     Accent,
+    /// The colours of its `background-image`.
+    Image,
 }
 
 /// A value a track moves between.

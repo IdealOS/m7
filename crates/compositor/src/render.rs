@@ -1867,7 +1867,7 @@ pub(crate) fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Optio
     };
     let opaque = q.color.0[3] == 255 && q.gradient.is_none_or(|g| g.is_opaque());
     // Its mesh draws only straight bands; rings go through quad.wgsl (#200).
-    let banded = q.gradient.is_none_or(|g| matches!(g.shape, GradientShape::Linear { .. }));
+    let banded = q.gradient.is_none_or(|g| !matches!(g.shape, GradientShape::Radial { .. }));
     let plain = opaque && banded && q.radius <= 0.0 && q.border_width <= 0.0 && !q.is_shadow();
     (plain && covers(q.rect) && covers(q.clip)).then_some(q)
 }
@@ -1876,7 +1876,7 @@ pub(crate) fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Optio
 mod background_tests {
     use super::*;
     use crate::headless::{Image, Offscreen};
-    use crate::scene::{Extent, Gradient, Layer, QuadItem};
+    use crate::scene::{Extent, Gradient, Layer, Length, QuadItem};
 
     fn quad(rect: Rect, color: Rgba) -> QuadItem {
         QuadItem {
@@ -1905,7 +1905,7 @@ mod background_tests {
         center: [f32; 2],
         size: Extent,
     ) -> QuadItem {
-        let shape = GradientShape::Radial { circle, center, size };
+        let shape = GradientShape::Radial { circle, center: center.map(Length::fraction), size };
         QuadItem {
             gradient: Gradient::new(colors, at, 180.0).map(|g| g.with_shape(shape)),
             ..quad(rect, colors[0])
@@ -1985,7 +1985,11 @@ mod background_tests {
         // Stops placed in px are a share of the x radius, as CSS's ray runs right.
         use crate::scene::{ColorStop, StopAt};
         let px = |px| ColorStop { color: RED, at: Some(StopAt::Px(px)) };
-        let shape = GradientShape::Radial { circle: true, center: [0.5, 0.5], size: Extent::Px(40.0, 40.0) };
+        let shape = GradientShape::Radial {
+            circle: true,
+            center: [Length::fraction(0.5); 2],
+            size: Extent::Px(40.0, 40.0),
+        };
         let g = Gradient::from_stops(&[px(10.0), px(30.0)], shape);
         let at = GradientInstance::of(&QuadItem { gradient: g, ..quad(rect, RED) }, 2.0).stops;
         assert!((at[0] - 0.25).abs() < 1e-6 && (at[1] - 0.75).abs() < 1e-6, "{at:?}");

@@ -1,0 +1,630 @@
+//! CSS gradients as a style sheet writes them (CSS Images 3): `linear-gradient()`
+//! and `radial-gradient()`, and the `background` shorthand they appear in.
+//!
+//! ```css
+//! button.primary { background: linear-gradient(to bottom, var(--accent), #1d4ed8) }
+//! .halo          { background: radial-gradient(circle at 30% 20%, white, transparent 60%) #123 }
+//! ```
+//!
+//! What it reads:
+//!
+//! - `linear-gradient([<angle> | to <side-or-corner>,] <stops>)`: angles in `deg`,
+//!   `rad`, `grad` or `turn` (or a bare `0`); `to top`, `to bottom left`, ...
+//! - `radial-gradient([<shape> || <size>] [at <position>], <stops>)`: `circle` or
+//!   `ellipse`; `closest-side`, `farthest-side`, `closest-corner`,
+//!   `farthest-corner` (the default); a radius in px for a circle, two lengths
+//!   (px or %) for an ellipse; a position of one, two or four values (keywords,
+//!   px, %).
+//! - Stops: `<color>`, `<color> <pos>` or `<color> <pos> <pos>`, positions in `%`
+//!   or `px`, past either end if need be; at least two, at most [`MAX_STOPS`].
+//!
+//! What it doesn't, each with a message that says so: `conic-gradient()`, the
+//! `repeating-` forms, colour hints, `in <colorspace>`, other units, and
+//! `url()` and the size, position and repeat parts of `background`.
+
+use crate::scene::{Extent, GradientShape, Length, MAX_STOPS, StopAt};
+use crate::style::{ColorRef, parse_color_ref};
+
+/// One of a gradient's stops as written: its colour, which may name a variable,
+/// and where it is if it says.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StopRef {
+    pub color: ColorRef,
+    pub at: Option<StopAt>,
+}
+
+/// A gradient as written: its shape, and stops whose colours are looked up per
+/// node.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GradientRef {
+    pub shape: GradientShape,
+    pub stops: Vec<StopRef>,
+}
+
+/// What a `background` declaration sets: its image (a gradient, or none) and
+/// the colour under it, which as in CSS is `transparent` when it doesn't say.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Background {
+    pub image: Option<GradientRef>,
+    pub color: ColorRef,
+}
+
+/// `background-image`: a gradient, or `none`.
+pub fn image(text: &str) -> Result<Option<GradientRef>, String> {
+    let text = text.trim();
+    if text.eq_ignore_ascii_case("none") {
+        return Ok(None);
+    }
+    gradient(text)?
+        .map(Some)
+        .ok_or_else(|| format!("{text:?}: a gradient (linear-gradient() or radial-gradient()) or none"))
+}
+
+/// The `background` shorthand: a gradient (or `none`) and a colour, in either
+/// order, each at most once; one layer only.
+pub fn background(text: &str) -> Result<Background, String> {
+    if split_args(text).len() > 1 {
+        return Err("one background only: layers separated by commas aren't supported".into());
+    }
+    let (mut image, mut color, mut none) = (None, None, false);
+    for word in words(text) {
+        let lower = word.to_ascii_lowercase();
+        if lower == "none" && image.is_none() && !none {
+            none = true;
+        } else if let Some(g) = gradient(word)? {
+            if image.replace(g).is_some() || none {
+                return Err("one image only".into());
+            }
+        } else if let Some(c) = parse_color_ref(word, true) {
+            if color.replace(c).is_some() {
+                return Err("one colour only".into());
+            }
+        } else {
+            return Err(unsupported_background_word(word));
+        }
+    }
+    Ok(Background { image, color: color.unwrap_or(ColorRef::Value(crate::scene::Rgba::TRANSPARENT)) })
+}
+
+/// Why a word of `background` that's neither a gradient nor a colour isn't read.
+fn unsupported_background_word(word: &str) -> String {
+    let lower = word.to_ascii_lowercase();
+    let why = if lower.starts_with("url(") {
+        "images from url() aren't supported, only gradients"
+    } else if matches!(
+        lower.as_str(),
+        "repeat" | "no-repeat" | "repeat-x" | "repeat-y" | "space" | "round" | "cover" | "contain" | "auto"
+    ) || lower == "/"
+        || lower.contains('/')
+    {
+        "background size and repeat aren't supported: a gradient fills the whole box"
+    } else if matches!(lower.as_str(), "left" | "right" | "top" | "bottom" | "center")
+        || length(word).is_some()
+    {
+        "background position isn't supported: a gradient fills the whole box"
+    } else if matches!(
+        lower.as_str(),
+        "fixed" | "scroll" | "local" | "border-box" | "padding-box" | "content-box" | "text"
+    ) {
+        "background attachment, origin and clip aren't supported"
+    } else {
+        return format!("{word:?} isn't a gradient or a colour");
+    };
+    format!("{word:?}: {why}")
+}
+
+/// A gradient function, `Ok(None)` if `text` isn't one at all (a colour, say),
+/// and an error for one that's written wrong or isn't supported.
+pub fn gradient(text: &str) -> Result<Option<GradientRef>, String> {
+    let text = text.trim();
+    let Some(open) = text.find('(') else { return Ok(None) };
+    let name = text[..open].trim().to_ascii_lowercase();
+    let linear = match name.as_str() {
+        "linear-gradient" => true,
+        "radial-gradient" => false,
+        "conic-gradient" => return Err("conic-gradient() isn't supported: linear or radial only".into()),
+        "repeating-linear-gradient" | "repeating-radial-gradient" | "repeating-conic-gradient" => {
+            return Err(format!("{name}() isn't supported yet: linear-gradient() or radial-gradient()"));
+        }
+        // rgb(), var(), url(), ...: not a gradient.
+        _ => return Ok(None),
+    };
+    let Some(inner) = text[open + 1..].strip_suffix(')') else {
+        return Err(format!("{name}() never closes with `)`"));
+    };
+    let mut args = split_args(inner);
+    if args.iter().any(|a| a.trim().is_empty()) {
+        return Err(format!("{name}(): an empty argument (two commas, or one at an end)"));
+    }
+    // The first argument is the shape unless it's a colour stop.
+    let first = args.first().copied().unwrap_or_default();
+    // A colour after the first word: a stop written the wrong way round.
+    if words(first).iter().skip(1).any(|w| parse_color_ref(w, true).is_some()) {
+        stop(first)?;
+    }
+    let prelude = if stop_color(first).is_some() { None } else { Some(args.remove(0)) };
+    let shape = match prelude {
+        Some(p) if p.split_whitespace().any(|w| w.eq_ignore_ascii_case("in")) => {
+            return Err(format!("{p:?}: `in <colorspace>` isn't supported: gradients blend in sRGB"));
+        }
+        Some(p) if linear => linear_shape(p)?,
+        Some(p) => radial_shape(p)?,
+        None if linear => GradientShape::Linear { angle: 180.0 },
+        None => GradientShape::Radial {
+            circle: false,
+            center: [Length::fraction(0.5); 2],
+            size: Extent::FarthestCorner,
+        },
+    };
+    if args.len() < 2 {
+        return Err(format!("{name}(): at least two colour stops"));
+    }
+    let mut stops = Vec::new();
+    for arg in args {
+        stops.extend(stop(arg)?);
+    }
+    if stops.len() > MAX_STOPS {
+        return Err(format!("{name}(): at most {MAX_STOPS} stops (a colour with two positions is two)"));
+    }
+    Ok(Some(GradientRef { shape, stops }))
+}
+
+/// A linear gradient's first argument: an angle or `to <side-or-corner>`.
+fn linear_shape(text: &str) -> Result<GradientShape, String> {
+    let ws: Vec<String> = text.split_whitespace().map(str::to_ascii_lowercase).collect();
+    if ws.first().map(String::as_str) == Some("to") {
+        let (mut x, mut y) = (None, None);
+        for w in &ws[1..] {
+            let slot = match w.as_str() {
+                "left" | "right" => &mut x,
+                "top" | "bottom" => &mut y,
+                _ => return Err(format!("{text:?}: `to` takes left or right, and top or bottom")),
+            };
+            if slot.replace(w.clone()).is_some() {
+                return Err(format!("{text:?}: `to` takes left or right, and top or bottom"));
+            }
+        }
+        return Ok(match (x.as_deref(), y.as_deref()) {
+            (None, None) => return Err(format!("{text:?}: `to` takes a side or a corner")),
+            (None, Some(y)) => GradientShape::Linear { angle: if y == "top" { 0.0 } else { 180.0 } },
+            (Some(x), None) => GradientShape::Linear { angle: if x == "right" { 90.0 } else { 270.0 } },
+            (Some(x), Some(y)) => GradientShape::ToCorner { right: x == "right", bottom: y == "bottom" },
+        });
+    }
+    match ws.as_slice() {
+        [a] => angle(a).map(|angle| GradientShape::Linear { angle }),
+        _ => Err(format!("{text:?}: an angle (deg, rad, grad or turn) or `to` a side or corner")),
+    }
+}
+
+/// An angle in degrees: `deg`, `rad`, `grad`, `turn`, or a bare 0.
+fn angle(text: &str) -> Result<f32, String> {
+    let bad = || format!("{text:?}: an angle in deg, rad, grad or turn, or `to` a side or corner");
+    if text == "0" {
+        return Ok(0.0);
+    }
+    let split = text.find(|c: char| c.is_ascii_alphabetic()).ok_or_else(bad)?;
+    let n: f32 = text[..split].parse().map_err(|_| bad())?;
+    let deg = match &text[split..] {
+        "deg" => n,
+        "rad" => n.to_degrees(),
+        "grad" => n * 0.9,
+        "turn" => n * 360.0,
+        _ => return Err(bad()),
+    };
+    deg.is_finite().then_some(deg).ok_or_else(bad)
+}
+
+/// A radial gradient's first argument: its shape and size, and `at` where.
+fn radial_shape(text: &str) -> Result<GradientShape, String> {
+    let ws: Vec<&str> = text.split_whitespace().collect();
+    let at = ws.iter().position(|w| w.eq_ignore_ascii_case("at"));
+    let (shape_words, position) = match at {
+        Some(i) => (&ws[..i], Some(&ws[i + 1..])),
+        None => (&ws[..], None),
+    };
+    let (mut circle, mut keyword, mut lengths) = (None, None, Vec::new());
+    for w in shape_words {
+        let lower = w.to_ascii_lowercase();
+        let bad = |why: &str| Err(format!("{text:?}: {why}"));
+        match lower.as_str() {
+            "circle" | "ellipse" => {
+                if circle.replace(lower == "circle").is_some() {
+                    return bad("circle or ellipse, once");
+                }
+            }
+            "closest-side" | "farthest-side" | "closest-corner" | "farthest-corner" => {
+                if keyword.is_some() || !lengths.is_empty() {
+                    return bad("one size: a keyword or lengths");
+                }
+                keyword = Some(match lower.as_str() {
+                    "closest-side" => Extent::ClosestSide,
+                    "farthest-side" => Extent::FarthestSide,
+                    "closest-corner" => Extent::ClosestCorner,
+                    _ => Extent::FarthestCorner,
+                });
+            }
+            _ => match length(w) {
+                Some(l) if l.fraction < 0.0 || l.px < 0.0 => return bad("a radius can't be negative"),
+                Some(l) if keyword.is_none() && lengths.len() < 2 => lengths.push(l),
+                Some(_) => return bad("one size: a keyword, a radius, or an ellipse's two"),
+                None => {
+                    return bad(&format!(
+                        "{w:?} isn't circle, ellipse, a size keyword or a length (px or %); then `at` a position"
+                    ));
+                }
+            },
+        }
+    }
+    // As in CSS: one length makes a circle, two an ellipse.
+    let circle = circle.unwrap_or(lengths.len() == 1);
+    let size = match (circle, lengths.as_slice()) {
+        (_, []) => keyword.unwrap_or(Extent::FarthestCorner),
+        (true, [r]) if r.fraction == 0.0 => Extent::Px(r.px, r.px),
+        (true, [_]) => return Err(format!("{text:?}: a circle's radius is in px, not %")),
+        (true, _) => return Err(format!("{text:?}: a circle has one radius")),
+        (false, [x, y]) => Extent::Lengths(*x, *y),
+        (false, _) => return Err(format!("{text:?}: an ellipse has two radii")),
+    };
+    let center = match position {
+        Some(p) => self::position(p).map_err(|why| format!("{text:?}: {why}"))?,
+        None => [Length::fraction(0.5); 2],
+    };
+    Ok(GradientShape::Radial { circle, center, size })
+}
+
+/// `at` a position: one value, two, or four (each side keyword with an offset).
+fn position(ws: &[&str]) -> Result<[Length; 2], String> {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Axis {
+        X,
+        Y,
+        Either,
+    }
+    let keyword = |w: &str| -> Option<(Axis, f32)> {
+        Some(match w.to_ascii_lowercase().as_str() {
+            "left" => (Axis::X, 0.0),
+            "right" => (Axis::X, 1.0),
+            "top" => (Axis::Y, 0.0),
+            "bottom" => (Axis::Y, 1.0),
+            "center" => (Axis::Either, 0.5),
+            _ => return None,
+        })
+    };
+    const WHAT: &str = "a position is one or two values (left, center, right, top, bottom, px or %), \
+                        or four (a side and its offset, twice)";
+    let value = |w: &str| -> Result<(Axis, Length), String> {
+        if let Some((axis, f)) = keyword(w) {
+            Ok((axis, Length::fraction(f)))
+        } else if let Some(l) = length(w) {
+            Ok((Axis::Either, l))
+        } else {
+            Err(format!("{w:?}: {WHAT}"))
+        }
+    };
+    match ws {
+        [a] => {
+            let (axis, l) = value(a)?;
+            Ok(if axis == Axis::Y { [Length::fraction(0.5), l] } else { [l, Length::fraction(0.5)] })
+        }
+        [a, b] => {
+            let ((ka, la), (kb, lb)) = (value(a)?, value(b)?);
+            match (ka, kb) {
+                // `top left`, `bottom center`: the vertical one first.
+                (Axis::Y, Axis::X | Axis::Either) if keyword(b).is_some() => Ok([lb, la]),
+                (Axis::Y, _) => Err(format!("{a:?} {b:?}: after top or bottom, left, center or right")),
+                (_, Axis::X) if keyword(a).is_some() => Ok([lb, la]),
+                (_, Axis::X) => Err(format!("{a:?} {b:?}: a length then left or right isn't a position")),
+                _ => Ok([la, lb]),
+            }
+        }
+        [s1, o1, s2, o2] => {
+            let side = |s: &str, o: &str| -> Result<(Axis, Length), String> {
+                let (axis, f) =
+                    keyword(s).filter(|(a, _)| *a != Axis::Either).ok_or_else(|| WHAT.to_owned())?;
+                let off = length(o).ok_or_else(|| WHAT.to_owned())?;
+                // From the far side, an offset counts back.
+                let l = if f == 1.0 { Length { fraction: 1.0 - off.fraction, px: -off.px } } else { off };
+                Ok((axis, l))
+            };
+            match (side(s1, o1)?, side(s2, o2)?) {
+                ((Axis::X, x), (Axis::Y, y)) | ((Axis::Y, y), (Axis::X, x)) => Ok([x, y]),
+                _ => Err(WHAT.to_owned()),
+            }
+        }
+        _ => Err(WHAT.to_owned()),
+    }
+}
+
+/// A colour stop: a colour and none, one or two positions (two make two stops).
+fn stop(text: &str) -> Result<Vec<StopRef>, String> {
+    let ws = words(text);
+    let Some(color) = stop_color(text) else {
+        let only_lengths = !ws.is_empty() && ws.iter().all(|w| length(w).is_some());
+        return Err(if only_lengths {
+            format!("{text:?}: colour hints (a position alone between two stops) aren't supported")
+        } else if ws.len() > 1 && ws.iter().skip(1).any(|w| parse_color_ref(w, true).is_some()) {
+            format!("{text:?}: a stop is its colour, then its position")
+        } else {
+            format!("{text:?}: a stop is a colour and up to two positions (px or %)")
+        });
+    };
+    let at = |w: &str| {
+        length(w)
+            .map(|l| if l.px != 0.0 { StopAt::Px(l.px) } else { StopAt::Fraction(l.fraction) })
+            .ok_or_else(|| format!("{w:?}: a stop's position is in % or px"))
+    };
+    Ok(match &ws[1..] {
+        [] => vec![StopRef { color, at: None }],
+        [a] => vec![StopRef { color, at: Some(at(a)?) }],
+        [a, b] => {
+            let c2 = color.clone();
+            vec![StopRef { color, at: Some(at(a)?) }, StopRef { color: c2, at: Some(at(b)?) }]
+        }
+        _ => return Err(format!("{text:?}: a stop is a colour and up to two positions")),
+    })
+}
+
+/// The colour a stop starts with, if its first word is one.
+fn stop_color(text: &str) -> Option<ColorRef> {
+    words(text).first().and_then(|w| parse_color_ref(w, true))
+}
+
+/// The farthest a length may reach, either way: far past any screen, but short
+/// enough that working it out for a box can't overflow to infinity (a sheet is
+/// an app's, so untrusted). Past it is held at it, which looks the same.
+const MAX_PX: f32 = 1e6;
+const MAX_FRACTION: f32 = 1e4;
+
+/// A length as a gradient takes one: `N%`, `Npx` or a bare `0`.
+fn length(text: &str) -> Option<Length> {
+    let finite = |n: f32| n.is_finite().then_some(n);
+    if text == "0" {
+        return Some(Length::fraction(0.0));
+    }
+    if let Some(n) = text.strip_suffix('%') {
+        return finite(n.parse().ok()?)
+            .map(|n| Length::fraction((n / 100.0).clamp(-MAX_FRACTION, MAX_FRACTION)));
+    }
+    let n = text.strip_suffix("px").or_else(|| text.strip_suffix("PX"))?;
+    finite(n.parse().ok()?).map(|n| Length::px(n.clamp(-MAX_PX, MAX_PX)))
+}
+
+/// Arguments separated by commas outside brackets.
+fn split_args(text: &str) -> Vec<&str> {
+    let (mut out, mut depth, mut start) = (Vec::new(), 0usize, 0);
+    for (i, c) in text.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                out.push(text[start..i].trim());
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(text[start..].trim());
+    out
+}
+
+/// Words separated by spaces outside brackets.
+fn words(text: &str) -> Vec<&str> {
+    let (mut out, mut depth, mut start) = (Vec::new(), 0usize, None);
+    for (i, c) in text.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            c if c.is_whitespace() && depth == 0 => {
+                if let Some(s) = start.take() {
+                    out.push(&text[s..i]);
+                }
+                continue;
+            }
+            _ => {}
+        }
+        start.get_or_insert(i);
+    }
+    out.extend(start.map(|s| &text[s..]));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::Rgba;
+
+    fn rgb(r: u8, g: u8, b: u8) -> ColorRef {
+        ColorRef::Value(Rgba([r, g, b, 255]))
+    }
+    fn g(text: &str) -> GradientRef {
+        gradient(text)
+            .unwrap_or_else(|e| panic!("{text}: {e}"))
+            .unwrap_or_else(|| panic!("{text}: not a gradient"))
+    }
+    fn err(text: &str) -> String {
+        match gradient(text) {
+            Err(e) => e,
+            Ok(g) => panic!("{text}: read as {g:?}"),
+        }
+    }
+    fn radial(circle: bool, center: [Length; 2], size: Extent) -> GradientShape {
+        GradientShape::Radial { circle, center, size }
+    }
+    const MID: [Length; 2] = [Length::fraction(0.5); 2];
+
+    #[test]
+    fn linear_gradients_take_angles_in_every_unit_and_sides_and_corners() {
+        let angle = |t: &str| match g(t).shape {
+            GradientShape::Linear { angle } => angle,
+            s => panic!("{t}: {s:?}"),
+        };
+        assert_eq!(angle("linear-gradient(red, blue)"), 180.0, "downwards unless told otherwise");
+        assert_eq!(angle("linear-gradient(90deg, red, blue)"), 90.0);
+        assert_eq!(angle("linear-gradient(-45deg, red, blue)"), -45.0);
+        assert!((angle("linear-gradient(0.25turn, red, blue)") - 90.0).abs() < 1e-4);
+        assert!((angle("linear-gradient(100grad, red, blue)") - 90.0).abs() < 1e-4);
+        assert!((angle("linear-gradient(1.5707964rad, red, blue)") - 90.0).abs() < 1e-3);
+        assert_eq!(angle("linear-gradient(0, red, blue)"), 0.0, "a bare 0 is an angle");
+        assert_eq!(angle("LINEAR-GRADIENT(to top, red, blue)"), 0.0);
+        assert_eq!(angle("linear-gradient(to right, red, blue)"), 90.0);
+        assert_eq!(angle("linear-gradient(to bottom, red, blue)"), 180.0);
+        assert_eq!(angle("linear-gradient(to left, red, blue)"), 270.0);
+        // A corner's angle depends on the box, so it's kept as the corner.
+        assert_eq!(
+            g("linear-gradient(to top right, red, blue)").shape,
+            GradientShape::ToCorner { right: true, bottom: false }
+        );
+        assert_eq!(
+            g("linear-gradient(to left bottom, red, blue)").shape,
+            GradientShape::ToCorner { right: false, bottom: true }
+        );
+    }
+
+    #[test]
+    fn stops_take_colours_of_every_kind_and_one_or_two_positions() {
+        let stops =
+            g("linear-gradient(#ff0000, rgb(0 128 0) 25%, var(--x, blue) 10px 60%, transparent)").stops;
+        assert_eq!(stops.len(), 5, "a colour with two positions is two stops");
+        assert_eq!(stops[0], StopRef { color: rgb(255, 0, 0), at: None });
+        assert_eq!(stops[1], StopRef { color: rgb(0, 128, 0), at: Some(StopAt::Fraction(0.25)) });
+        let var = ColorRef::Var("x".into(), Some(Box::new(rgb(0, 0, 255))));
+        assert_eq!(stops[2], StopRef { color: var.clone(), at: Some(StopAt::Px(10.0)) });
+        assert_eq!(stops[3], StopRef { color: var, at: Some(StopAt::Fraction(0.6)) });
+        assert_eq!(stops[4].color, ColorRef::Value(Rgba::TRANSPARENT));
+        // Past either end, and currentcolor.
+        let past = g("linear-gradient(red -50%, currentcolor 150%)").stops;
+        assert_eq!(past[0].at, Some(StopAt::Fraction(-0.5)));
+        assert_eq!(past[1], StopRef { color: ColorRef::Current, at: Some(StopAt::Fraction(1.5)) });
+        assert_eq!(g("linear-gradient(red 0, blue 0)").stops[1].at, Some(StopAt::Fraction(0.0)));
+    }
+
+    #[test]
+    fn radial_gradients_take_shapes_sizes_and_positions() {
+        let shape = |t: &str| g(t).shape;
+        assert_eq!(shape("radial-gradient(red, blue)"), radial(false, MID, Extent::FarthestCorner));
+        assert_eq!(shape("radial-gradient(circle, red, blue)"), radial(true, MID, Extent::FarthestCorner));
+        assert_eq!(
+            shape("radial-gradient(closest-side, red, blue)"),
+            radial(false, MID, Extent::ClosestSide)
+        );
+        assert_eq!(
+            shape("radial-gradient(farthest-side circle, red, blue)"),
+            radial(true, MID, Extent::FarthestSide)
+        );
+        // One length is a circle, two an ellipse, and an ellipse may use %.
+        assert_eq!(shape("radial-gradient(40px, red, blue)"), radial(true, MID, Extent::Px(40.0, 40.0)));
+        assert_eq!(
+            shape("radial-gradient(50% 20px, red, blue)"),
+            radial(false, MID, Extent::Lengths(Length::fraction(0.5), Length::px(20.0)))
+        );
+        assert_eq!(
+            shape("radial-gradient(ellipse 30px 10px, red, blue)"),
+            radial(false, MID, Extent::Lengths(Length::px(30.0), Length::px(10.0)))
+        );
+        // Positions: one value, two, keywords either way round, four.
+        let at = |t: &str| match g(&format!("radial-gradient({t}, red, blue)")).shape {
+            GradientShape::Radial { center, .. } => center,
+            s => panic!("{t}: {s:?}"),
+        };
+        let (f, px) = (Length::fraction, Length::px);
+        assert_eq!(at("at left"), [f(0.0), f(0.5)]);
+        assert_eq!(at("at top"), [f(0.5), f(0.0)]);
+        assert_eq!(at("at 30%"), [f(0.3), f(0.5)]);
+        assert_eq!(at("at 30% 20px"), [f(0.3), px(20.0)]);
+        assert_eq!(at("at right bottom"), [f(1.0), f(1.0)]);
+        assert_eq!(at("at top right"), [f(1.0), f(0.0)]);
+        assert_eq!(at("at center left"), [f(0.0), f(0.5)]);
+        assert_eq!(at("at left 25%"), [f(0.0), f(0.25)]);
+        assert_eq!(at("circle at right 10px bottom 20%"), [Length { fraction: 1.0, px: -10.0 }, f(0.8)]);
+        assert_eq!(at("at top 5px left 15px"), [px(15.0), px(5.0)]);
+        assert_eq!(at("at -10% 150%"), [f(-0.1), f(1.5)], "outside the box");
+    }
+
+    #[test]
+    fn what_isnt_supported_says_so() {
+        for (text, says) in [
+            ("conic-gradient(red, blue)", "conic-gradient() isn't supported"),
+            ("repeating-linear-gradient(red, blue 10%)", "isn't supported yet"),
+            ("repeating-radial-gradient(red, blue 10%)", "isn't supported yet"),
+            ("linear-gradient(red, 30%, blue)", "colour hints"),
+            ("linear-gradient(in oklab, red, blue)", "in <colorspace>"),
+            ("linear-gradient(to right in hsl, red, blue)", "in <colorspace>"),
+            ("linear-gradient(red 2em, blue)", "% or px"),
+            ("linear-gradient(red, blue 1vw)", "% or px"),
+            ("linear-gradient(45, red, blue)", "an angle in deg"),
+            ("linear-gradient(1.2fr, red, blue)", "an angle in deg"),
+            ("linear-gradient(to top bottom, red, blue)", "left or right, and top or bottom"),
+            ("linear-gradient(to, red, blue)", "a side or a corner"),
+            ("linear-gradient(red)", "at least two colour stops"),
+            ("linear-gradient(red, , blue)", "an empty argument"),
+            ("linear-gradient(red, blue", "never closes"),
+            ("linear-gradient(10% red, blue)", "its colour, then its position"),
+            ("linear-gradient(red 1% 2% 3%, blue)", "up to two positions"),
+            ("linear-gradient(a, b, c, d, e, f, g, h, i)", "an angle"),
+            ("linear-gradient(red, red, red, red, red, red, red, red, red)", "at most 8 stops"),
+            ("linear-gradient(red 0 10%, red 0 10%, red 0 10%, red 0 10%, red)", "at most 8 stops"),
+            ("radial-gradient(circle 50%, red, blue)", "in px, not %"),
+            ("radial-gradient(circle 10px 20px, red, blue)", "one radius"),
+            ("radial-gradient(ellipse 10px, red, blue)", "two radii"),
+            ("radial-gradient(-10px, red, blue)", "can't be negative"),
+            ("radial-gradient(circle circle, red, blue)", "once"),
+            ("radial-gradient(closest-side 10px, red, blue)", "one size"),
+            ("radial-gradient(square, red, blue)", "isn't circle, ellipse"),
+            ("radial-gradient(at middle, red, blue)", "a position is"),
+            ("radial-gradient(at 10px left, red, blue)", "isn't a position"),
+            ("radial-gradient(at top 10px, red, blue)", "after top or bottom"),
+            ("radial-gradient(at left 1px 2px 3px, red, blue)", "a position is"),
+        ] {
+            let e = err(text);
+            assert!(e.contains(says), "{text}: {e:?} should say {says:?}");
+        }
+        // Huge lengths are held to what a box can't overflow on.
+        let huge = g("radial-gradient(circle 1e30px at 1e38% -1e38px, red 1e37px, blue)");
+        assert_eq!(
+            huge.shape,
+            radial(true, [Length::fraction(MAX_FRACTION), Length::px(-MAX_PX)], Extent::Px(MAX_PX, MAX_PX))
+        );
+        assert_eq!(huge.stops[0].at, Some(StopAt::Px(MAX_PX)));
+        // Not a gradient at all: someone else's to read.
+        assert_eq!(gradient("rgb(1 2 3)"), Ok(None));
+        assert_eq!(gradient("#123456"), Ok(None));
+    }
+
+    #[test]
+    fn background_takes_a_gradient_and_a_colour_in_either_order() {
+        let red = || rgb(255, 0, 0);
+        let b = background("linear-gradient(red, blue) #00ff00").unwrap();
+        assert_eq!(b.color, rgb(0, 255, 0));
+        assert_eq!(b.image.map(|i| i.stops.len()), Some(2));
+        let b = background("var(--under) radial-gradient(circle, red, blue)").unwrap();
+        assert_eq!(b.color, ColorRef::Var("under".into(), None));
+        assert!(b.image.is_some());
+        // A colour alone: no image, as today; a gradient alone: transparent under it.
+        assert_eq!(background("red").unwrap(), Background { image: None, color: red() });
+        assert_eq!(
+            background("linear-gradient(red, blue)").unwrap().color,
+            ColorRef::Value(Rgba::TRANSPARENT)
+        );
+        assert_eq!(background("none red").unwrap(), Background { image: None, color: red() });
+        for (text, says) in [
+            ("url(a.png)", "url() aren't supported"),
+            ("linear-gradient(red, blue) no-repeat", "size and repeat"),
+            ("linear-gradient(red, blue) center / cover", "background position"),
+            ("linear-gradient(red, blue) 10px 20px", "background position"),
+            ("linear-gradient(red, blue) fixed", "attachment"),
+            ("red, blue", "one background only"),
+            ("linear-gradient(red, blue), linear-gradient(red, blue)", "one background only"),
+            ("red blue", "one colour only"),
+            ("linear-gradient(red, blue) linear-gradient(red, blue)", "one image only"),
+            ("linear-gradient(red)", "at least two"),
+            ("wobbly", "isn't a gradient or a colour"),
+        ] {
+            let e = background(text).expect_err(text);
+            assert!(e.contains(says), "{text}: {e:?} should say {says:?}");
+        }
+        assert_eq!(image("none"), Ok(None));
+        assert!(image("radial-gradient(red, blue)").unwrap().is_some());
+        assert!(image("red").unwrap_err().contains("a gradient"), "background-image takes no colour");
+    }
+}

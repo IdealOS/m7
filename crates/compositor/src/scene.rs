@@ -471,6 +471,31 @@ pub struct Stop {
     pub at: f32,
 }
 
+/// A length along one side of a box, as CSS's `<length-percentage>` writes it: a
+/// fraction of the side plus logical pixels (`right 10px` is 1, -10).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Length {
+    pub fraction: f32,
+    pub px: f32,
+}
+
+impl Length {
+    /// A fraction of the side: a CSS percentage over 100.
+    pub const fn fraction(fraction: f32) -> Length {
+        Length { fraction, px: 0.0 }
+    }
+
+    /// Logical pixels.
+    pub const fn px(px: f32) -> Length {
+        Length { fraction: 0.0, px }
+    }
+
+    /// How long it is along a side `side` long.
+    pub fn of(&self, side: f32) -> f32 {
+        self.fraction * side + self.px
+    }
+}
+
 /// How far a radial gradient reaches from its centre, as CSS's
 /// `radial-gradient()` sizes its ending shape.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -486,6 +511,8 @@ pub enum Extent {
     FarthestCorner,
     /// Radii in logical pixels: x and y for an ellipse; a circle takes the x.
     Px(f32, f32),
+    /// An ellipse's radii as lengths: x of the box's width, y of its height.
+    Lengths(Length, Length),
 }
 
 /// The shape a gradient's colours follow.
@@ -495,10 +522,14 @@ pub enum GradientShape {
     /// CSS reads them: 0 towards the top, 90 towards the right, 180 (a Rect's
     /// default) downwards.
     Linear { angle: f32 },
-    /// In rings round `center` (fractions of the box: 0.5, 0.5 is its middle,
-    /// and outside it is allowed), out to `size`: circles if `circle`, else
-    /// ellipses.
-    Radial { circle: bool, center: [f32; 2], size: Extent },
+    /// In straight bands towards a corner, as CSS's `to top right`: the angle
+    /// depends on the box, as the middle colour runs between the other two
+    /// corners.
+    ToCorner { right: bool, bottom: bool },
+    /// In rings round `center` (along the box's width and height: fractions
+    /// 0.5, 0.5 are its middle, and outside it is allowed), out to `size`:
+    /// circles if `circle`, else ellipses.
+    Radial { circle: bool, center: [Length; 2], size: Extent },
 }
 
 /// A gradient laid out across a box, in the units the box was given in.
@@ -551,6 +582,17 @@ impl Gradient {
         Some(Gradient { stops: all, len: stops.len(), shape })
     }
 
+    /// The same stops in `colors` instead, as many as it has (a transition
+    /// moves them).
+    pub fn with_colors(self, colors: &[Rgba]) -> Gradient {
+        if colors.len() < self.len {
+            return self;
+        }
+        let stops: Vec<ColorStop> =
+            self.color_stops().iter().zip(colors).map(|(s, &color)| ColorStop { color, ..*s }).collect();
+        Gradient::from_stops(&stops, self.shape).unwrap_or(self)
+    }
+
     /// The same colours in `shape` instead.
     pub fn with_shape(self, shape: GradientShape) -> Gradient {
         Gradient { shape, ..self }
@@ -587,6 +629,19 @@ impl Gradient {
         self.colors().all(|c| c.0[3] == 255)
     }
 
+    /// Drawn over `under`, as CSS paints `background-color` under
+    /// `background-image`: each colour composited over it. That's exact, not an
+    /// approximation: compositing over one colour is linear in the premultiplied
+    /// colour, so it can be done to the stops before they're blended.
+    pub fn over(mut self, under: Rgba) -> Gradient {
+        if under.0[3] > 0 {
+            for stop in &mut self.stops[..self.len] {
+                stop.color = composite(stop.color, under);
+            }
+        }
+        self
+    }
+
     /// Laid out across a `w` by `h` box, as CSS lays it out.
     ///
     /// A line's length is how far apart along it the corners it starts and ends
@@ -596,13 +651,19 @@ impl Gradient {
     /// the shape the side-sized one would have and grows until it passes through
     /// the corner, which is `√2 ×` on each axis.
     pub fn geometry(&self, w: f32, h: f32) -> Geometry {
+        let line = |angle: f32| {
+            let (sin, cos) = angle.to_radians().sin_cos();
+            Geometry::Line { dir: [sin, -cos], len: (w * sin).abs() + (h * cos).abs() }
+        };
         match self.shape {
-            GradientShape::Linear { angle } => {
-                let (sin, cos) = angle.to_radians().sin_cos();
-                Geometry::Line { dir: [sin, -cos], len: (w * sin).abs() + (h * cos).abs() }
+            GradientShape::Linear { angle } => line(angle),
+            GradientShape::ToCorner { right, bottom } => {
+                // At right angles to the diagonal between the other two corners.
+                let (x, y) = (if right { 1.0 } else { -1.0 }, if bottom { 1.0 } else { -1.0 });
+                line(f32::atan2(x * h, -y * w).to_degrees())
             }
             GradientShape::Radial { circle, center, size } => {
-                let c = [center[0] * w, center[1] * h];
+                let c = [center[0].of(w), center[1].of(h)];
                 // How far the centre is from the box's sides, nearest and farthest,
                 // on each axis.
                 let (dl, dr, dt, db) = (c[0].abs(), (w - c[0]).abs(), c[1].abs(), (h - c[1]).abs());
@@ -611,6 +672,8 @@ impl Gradient {
                 let radii = match (size, circle) {
                     (Extent::Px(rx, ry), false) => [rx, ry],
                     (Extent::Px(r, _), true) => [r, r],
+                    (Extent::Lengths(x, y), false) => [x.of(w), y.of(h)],
+                    (Extent::Lengths(x, _), true) => [x.of(w); 2],
                     (Extent::ClosestSide, false) => near,
                     (Extent::FarthestSide, false) => far,
                     (Extent::ClosestCorner, false) => near.map(|d| d * std::f32::consts::SQRT_2),
@@ -662,6 +725,17 @@ impl Gradient {
         }
         given.iter().zip(at).map(|(s, a)| Stop { color: s.color, at: a.unwrap_or(0.0) }).collect()
     }
+}
+
+/// `top` over `under`, in premultiplied sRGB as browsers composite.
+fn composite(top: Rgba, under: Rgba) -> Rgba {
+    let (t, u) = (premultiplied(top), premultiplied(under));
+    let a = t[3] + u[3] * (1.0 - t[3]);
+    if a <= 0.0 {
+        return Rgba::TRANSPARENT;
+    }
+    let channel = |i: usize| ((t[i] + u[i] * (1.0 - t[3])) / a * 255.0).round().clamp(0.0, 255.0) as u8;
+    Rgba([channel(0), channel(1), channel(2), (a * 255.0).round() as u8])
 }
 
 /// `c` as premultiplied sRGB, 0 to 1: the space CSS blends a gradient's colours in.
@@ -1104,6 +1178,11 @@ impl Scene {
         if let Some(c) = at(StyleColor::Border) {
             style.border = Some(c);
         }
+        if let (Some(Val::Colors(colors, len)), Some(g)) =
+            (anim.value(id, Channel::Style(StyleColor::Image)), style.background_image.as_deref())
+        {
+            style.background_image = Some(Arc::new(g.with_colors(&colors[..len])));
+        }
         style
     }
 
@@ -1144,6 +1223,23 @@ impl Scene {
                         Ease::Out,
                     );
                 }
+            }
+            // A gradient's colours fade too (the theme's, say), when it's the same
+            // gradient in other colours; any other change shows at once.
+            if let (Some(&from), Some(&to)) =
+                (old.background_image.as_deref(), new.background_image.as_deref())
+                && from != to
+                && from.with_colors(&to.colors().collect::<Vec<_>>()) == to
+            {
+                let colors = |g: Gradient| Val::colors(&g.colors().collect::<Vec<_>>());
+                anim.start(
+                    id,
+                    Channel::Style(StyleColor::Image),
+                    colors(from),
+                    colors(to),
+                    duration,
+                    Ease::Out,
+                );
             }
         }
     }
@@ -2360,8 +2456,8 @@ mod tests {
     #[test]
     fn a_radial_gradient_reaches_as_far_as_its_extent_says() {
         let g = Gradient::new(&[Rgba::BLACK, Rgba::TRANSPARENT], None, 180.0).unwrap();
-        let rings = |circle, center, size| match g
-            .with_shape(GradientShape::Radial { circle, center, size })
+        let rings = |circle, center: [f32; 2], size| match g
+            .with_shape(GradientShape::Radial { circle, center: center.map(Length::fraction), size })
             .geometry(400.0, 200.0)
         {
             Geometry::Ellipse { center, radii } => (center, radii),
@@ -2487,6 +2583,69 @@ mod tests {
         for i in [0, 2] {
             assert!(mid[i] != light[i] && mid[i] != dark[i], "colour {i} is on its way: {mid:?}");
         }
+        assert_eq!(mid[1], Rgba([255, 0, 0, 255]), "a fixed colour stays put");
+    }
+
+    /// A scene whose system sheet has `css` added, with node 1 of `kind` and
+    /// `props` in it.
+    fn styled(css: &str, kind: NodeKind, props: Value) -> Scene {
+        let mut s = Scene::new();
+        s.set_system_edits(Some(Arc::new(Sheet::parse(css).strict().unwrap())));
+        s.apply_all([create(1, kind, props), insert(ROOT, 1)]);
+        s
+    }
+
+    fn first_gradient(s: &Scene) -> (Rgba, Option<Vec<Rgba>>) {
+        let q = &s.draw_list().layers[0].quads[0];
+        (q.color, q.gradient.map(|g| g.stops(1.0).iter().map(|st| st.color).collect()))
+    }
+
+    #[test]
+    fn a_styles_gradient_draws_over_its_background_colour() {
+        let (red, blue) = (Rgba([255, 0, 0, 255]), Rgba([0, 0, 255, 255]));
+        // Over a colour: each stop composited on it, here half red over blue.
+        let css = ".g { background: linear-gradient(#ff000080, #ff0000) #0000ff }";
+        let s = styled(css, NodeKind::Group, json!({"w": 10, "h": 10, "class": "g"}));
+        assert_eq!(first_gradient(&s), (blue, Some(vec![Rgba([128, 0, 127, 255]), red])));
+        // Widgets draw it: a button, on hover too.
+        let css = "button.primary { background: linear-gradient(#000000, #ffffff) }
+                   button.primary:hover { background: linear-gradient(#ff0000, #0000ff) }";
+        let mut s =
+            styled(css, NodeKind::Button, json!({"w": 80, "h": 30, "class": "primary", "label": "Go"}));
+        let black_white = vec![Rgba::BLACK, Rgba([255, 255, 255, 255])];
+        assert_eq!(first_gradient(&s).1, Some(black_white));
+        s.apply(SceneOp::Set { id: 1, props: props(json!({"_hover": true})) });
+        s.tick(std::time::Instant::now() + anim::STATE_FADE * 2);
+        assert_eq!(first_gradient(&s).1, Some(vec![red, blue]));
+        // A Rect's `color` replaces the colour under it; its own `gradient` wins.
+        let css = ".g { background: linear-gradient(#ff000000, #ff0000) #000000 }";
+        let s = styled(css, NodeKind::Rect, json!({"w": 10, "h": 10, "class": "g", "color": "#0000ff"}));
+        assert_eq!(first_gradient(&s), (blue, Some(vec![blue, red])));
+        let own = json!({"w": 10, "h": 10, "class": "g", "gradient": ["#00ff00", "#ffffff"]});
+        let s = styled(css, NodeKind::Rect, own);
+        assert_eq!(first_gradient(&s).1, Some(vec![Rgba([0, 255, 0, 255]), Rgba([255, 255, 255, 255])]));
+        // Nothing set, nothing drawn, as before.
+        let s = styled(".g { color: #ff0000 }", NodeKind::Group, json!({"w": 10, "h": 10, "class": "g"}));
+        assert!(s.draw_list().layers.iter().all(|l| l.quads.is_empty()));
+    }
+
+    #[test]
+    fn a_styles_gradient_fades_with_the_theme() {
+        let css = ":root { --a: #000000 } @dark { :root { --a: #ffffff } }
+                   .g { background: linear-gradient(var(--a), #ff0000) }";
+        let mut s = styled(css, NodeKind::Group, json!({"w": 10, "h": 10, "class": "g"}));
+        let colours = |s: &Scene| first_gradient(s).1.expect("a gradient");
+        let t0 = std::time::Instant::now();
+        s.tick(t0);
+        let light = colours(&s);
+        s.set_dark(true);
+        assert_eq!(colours(&s), light, "it starts from where it was");
+        s.tick(t0 + anim::THEME_FADE / 2);
+        let mid = colours(&s);
+        s.tick(t0 + anim::THEME_FADE);
+        let dark = colours(&s);
+        assert_eq!((light[0], dark[0]), (Rgba::BLACK, Rgba([255, 255, 255, 255])));
+        assert!(mid[0] != light[0] && mid[0] != dark[0], "on its way: {mid:?}");
         assert_eq!(mid[1], Rgba([255, 0, 0, 255]), "a fixed colour stays put");
     }
 

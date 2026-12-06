@@ -22,6 +22,9 @@ pub mod background;
 pub mod buffered;
 pub mod bus;
 pub mod css_color;
+#[cfg(test)]
+mod css_conformance;
+pub mod css_gradient;
 pub mod cursor;
 pub mod damage;
 pub mod decode;

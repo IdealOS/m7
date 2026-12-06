@@ -11,15 +11,16 @@
 //! A selector is a widget kind (`button`), a class (`.primary`, from a node's
 //! `class` prop, which may hold several separated by spaces), or both, each with at
 //! most one state: `:hover`, `:pressed` (or `:active`, as on the web), `:focus`,
-//! `:disabled` or `:checked`. A rule with a state sets colours and borders only,
-//! so a state never changes a widget's size (a border is drawn inside it).
+//! `:disabled` or `:checked`. A rule with a state sets colours, gradients and
+//! borders only, so a state never changes a widget's size (a border is drawn
+//! inside it).
 //! `:root` holds variables and the starting colour and font. There are no
 //! combinators, so a rule never depends on where a node sits. Selectors separated
 //! by commas share a rule. `@dark { ... }` holds rules that apply only in the dark
 //! theme; `@media (prefers-color-scheme: dark) { ... }` is the same thing, spelled
 //! as on the web.
 //!
-//! Properties: `color`, `background` (or `background-color`), `border-color`,
+//! Properties: `color`, `background`, `background-color`, `background-image`, `border-color`,
 //! `accent-color`, `caret-color`, `selection-color`, `placeholder-color`;
 //! `font-family` (a list,
 //! best ending in `sans-serif`, `serif` or `monospace`), `font-size` (px),
@@ -31,7 +32,11 @@
 //! `transparent`), `currentcolor` (the node's own final `color`), or
 //! `var(--name)` or `var(--name, fallback)`, the fallback being any colour and
 //! used when the variable isn't set; variables, which hold colours (but not
-//! `currentcolor`), are set in `:root` only. `color`, `accent-color` and the font properties inherit down the
+//! `currentcolor`), are set in `:root` only. `background` and `background-image`
+//! take `linear-gradient()` and `radial-gradient()` as CSS writes them
+//! ([`crate::css_gradient`]), their stops colours like any other; a
+//! `background` colour is drawn under the gradient, and as in CSS the shorthand
+//! resets what it leaves out (no image, `transparent` under it). `color`, `accent-color` and the font properties inherit down the
 //! node tree, as in CSS.
 //!
 //! The cascade: the system sheet ([`SYSTEM`]), then the app's own sheet for nodes
@@ -51,7 +56,8 @@ use std::sync::Arc;
 use protocol::NodeKind;
 use serde_json::Value;
 
-use crate::scene::Rgba;
+use crate::css_gradient::GradientRef;
+use crate::scene::{ColorStop, Gradient, Rgba};
 
 /// The system's style sheet: the light theme, and the dark one in `@dark`.
 pub const SYSTEM: &str = include_str!("system.css");
@@ -145,6 +151,8 @@ enum Decl {
     /// `border-style`: `solid` draws the border; `none` and `hidden` make its
     /// width 0, whatever `border-width` says, as in CSS.
     BorderStyle(bool),
+    /// `background-image`: a gradient, or none.
+    Image(Option<GradientRef>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -570,11 +578,19 @@ impl Parser<'_> {
             self.expect(':')?;
             let parsed = self.decl(&name, at)?;
             let sizeless = |d: &Decl| {
-                matches!(d, Decl::Color(..) | Decl::BorderWidth(_) | Decl::Radius(_) | Decl::BorderStyle(_))
+                matches!(
+                    d,
+                    Decl::Color(..)
+                        | Decl::Image(_)
+                        | Decl::BorderWidth(_)
+                        | Decl::Radius(_)
+                        | Decl::BorderStyle(_)
+                )
             };
             if stateful && !parsed.iter().all(sizeless) {
                 self.pos = at;
-                return self.error(format!("{name}: a rule with a :state sets colours and borders only"));
+                return self
+                    .error(format!("{name}: a rule with a :state sets colours, gradients and borders only"));
             }
             decls.extend(parsed);
         }
@@ -659,12 +675,37 @@ impl Parser<'_> {
         }
     }
 
-    /// A declaration: one, or for a shorthand (`border`) the ones it stands for.
+    /// A declaration: one, or for a shorthand (`border`, `background`) the ones
+    /// it stands for.
     fn decl(&mut self, name: &str, at: usize) -> Result<Vec<Decl>, ParseError> {
-        if name == "border" {
-            return self.border();
+        match name {
+            "border" => self.border(),
+            "background" => self.background(),
+            "background-image" => {
+                let image = self.value_with(crate::css_gradient::image)?;
+                Ok(vec![Decl::Image(image)])
+            }
+            _ => Ok(vec![self.decl_one(name, at)?]),
         }
-        Ok(vec![self.decl_one(name, at)?])
+    }
+
+    /// `background`: a gradient and a colour under it, either or both, in either
+    /// order ([`crate::css_gradient::background`]). As in CSS, what it leaves
+    /// out is reset: no image, and `transparent` under it.
+    fn background(&mut self) -> Result<Vec<Decl>, ParseError> {
+        let b = self.value_with(crate::css_gradient::background)?;
+        Ok(vec![Decl::Color(Prop::Background, b.color), Decl::Image(b.image)])
+    }
+
+    /// A value read by `read`, which says what's wrong with it if anything is.
+    fn value_with<T>(&mut self, read: impl Fn(&str) -> Result<T, String>) -> Result<T, ParseError> {
+        let start = self.pos;
+        let text = self.value_text()?.to_owned();
+        read(&text).or_else(|why| {
+            self.pos = start;
+            self.skip()?;
+            self.error(why)
+        })
     }
 
     /// `border`: a width, a style and a colour, in any order, each at most once.
@@ -705,7 +746,7 @@ impl Parser<'_> {
     fn decl_one(&mut self, name: &str, at: usize) -> Result<Decl, ParseError> {
         let prop = match name {
             "color" => Prop::Color,
-            "background" | "background-color" => Prop::Background,
+            "background-color" => Prop::Background,
             "border-color" => Prop::BorderColor,
             "accent-color" => Prop::AccentColor,
             "caret-color" => Prop::CaretColor,
@@ -799,7 +840,7 @@ const COLOURS: &str = "#rgb, #rrggbb (with alpha: #rgba, #rrggbbaa), rgb(), hsl(
 
 /// A colour as CSS writes it ([`crate::css_color`]), `var(--name)` or
 /// `var(--name, fallback)`, or (where `current` allows it) `currentcolor`.
-fn parse_color_ref(text: &str, current: bool) -> Option<ColorRef> {
+pub(crate) fn parse_color_ref(text: &str, current: bool) -> Option<ColorRef> {
     parse_color_ref_at(text, current, 0)
 }
 
@@ -922,6 +963,9 @@ pub struct Style {
     pub accent: Rgba,
     pub font: Font,
     pub background: Option<Rgba>,
+    /// `background-image`: a gradient drawn over `background`. Not inherited.
+    /// Shared, as a gradient is big and styles are cloned often.
+    pub background_image: Option<Arc<Gradient>>,
     pub border: Option<Rgba>,
     pub caret: Option<Rgba>,
     pub selection: Option<Rgba>,
@@ -940,12 +984,18 @@ impl Style {
             && self.accent == o.accent
             && self.font == o.font
             && self.background == o.background
+            && self.background_image == o.background_image
             && self.border == o.border
             && self.caret == o.caret
             && self.selection == o.selection
             && self.placeholder == o.placeholder
             && self.border_width == o.border_width
             && self.radius == o.radius
+    }
+
+    /// Whether a rule gives it a background: a colour, a gradient or both.
+    pub fn has_background(&self) -> bool {
+        self.background.is_some() || self.background_image.is_some()
     }
 
     /// A variable's colour, or magenta if the sheet forgot it (so it shows).
@@ -1056,6 +1106,7 @@ impl Scope {
                 accent: self.vars.get("accent").copied().unwrap_or(Rgba::BLACK),
                 font: Font::default(),
                 background: None,
+                background_image: None,
                 border: None,
                 caret: None,
                 selection: None,
@@ -1106,6 +1157,7 @@ fn inherit(parent: &Style) -> Style {
         accent: parent.accent,
         font: parent.font.clone(),
         background: None,
+        background_image: None,
         border: None,
         caret: None,
         selection: None,
@@ -1116,12 +1168,15 @@ fn inherit(parent: &Style) -> Style {
 }
 
 /// What the cascade can only settle once every rule has applied: which colours
-/// are `currentcolor` (the node's final `color`, whichever rule set it), and
-/// whether a `border-style` of `none` hides the border.
+/// are `currentcolor` (the node's final `color`, whichever rule set it),
+/// whether a `border-style` of `none` hides the border, and the background
+/// image, whose stops may be `currentcolor` too.
 #[derive(Default)]
 struct Late {
     current: Vec<Prop>,
     no_border: bool,
+    /// The last `background-image` a rule set, if any did.
+    image: Option<Option<GradientRef>>,
 }
 
 impl Late {
@@ -1143,7 +1198,28 @@ impl Late {
         if self.no_border {
             style.border_width = Some(0.0);
         }
+        if let Some(image) = self.image {
+            style.background_image = image.and_then(|g| gradient(&g, &style.vars, c)).map(Arc::new);
+        }
     }
+}
+
+/// A gradient's colours looked up in `vars`, `currentcolor` being `current`.
+/// One that names a variable that isn't set, with no fallback, makes it none,
+/// as an invalid value does in CSS.
+fn gradient(g: &GradientRef, vars: &Vars, current: Rgba) -> Option<Gradient> {
+    let stops: Option<Vec<ColorStop>> = g
+        .stops
+        .iter()
+        .map(|s| {
+            let color = match resolve(&s.color, vars)? {
+                Paint::Value(c) => c,
+                Paint::Current => current,
+            };
+            Some(ColorStop { color, at: s.at })
+        })
+        .collect();
+    Gradient::from_stops(&stops?, g.shape)
 }
 
 fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
@@ -1181,6 +1257,7 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
             Decl::BorderWidth(w) => style.border_width = Some(*w),
             Decl::Radius(r) => style.radius = Some(*r),
             Decl::BorderStyle(drawn) => late.no_border = !drawn,
+            Decl::Image(image) => late.image = Some(image.clone()),
         }
     }
 }
@@ -1439,13 +1516,13 @@ mod tests {
         assert_eq!(l.resolve("$nope"), None);
     }
 
-    /// The web's spellings mean the same as ours: `:active` is `:pressed`,
-    /// `background-color` is `background`, and `@media (prefers-color-scheme:
-    /// dark)` is `@dark`.
+    /// The web's spellings mean the same as ours: `:active` is `:pressed`, and
+    /// `@media (prefers-color-scheme: dark)` is `@dark`. (`background` isn't
+    /// `background-color`: as in CSS, the shorthand also clears the image.)
     #[test]
     fn web_spellings_mean_the_same_as_ours() {
         let ours = Sheet::parse(
-            ":root { --t: #000000 } button:pressed { background: #111111 } @dark { :root { --t: #ffffff } }",
+            ":root { --t: #000000 } button:pressed { background-color: #111111 } @dark { :root { --t: #ffffff } }",
         )
         .strict()
         .unwrap();
@@ -1509,7 +1586,9 @@ mod tests {
         assert!(err("@supports (color: red) { }").message.contains("only @dark"));
         assert!(err("button { color: var(--a,) }").message.contains("isn't a colour"));
         assert!(err("button { color: var(--a, reddish) }").message.contains("isn't a colour"));
-        assert!(err("button:hover { font-weight: bold }").message.contains("colours and borders only"));
+        assert!(
+            err("button:hover { font-weight: bold }").message.contains("colours, gradients and borders only")
+        );
         assert!(
             Sheet::parse("button:focus { border-width: 2px; border-radius: 0 }").strict().is_ok(),
             "borders may change"
@@ -1696,6 +1775,87 @@ mod tests {
             let errors = Sheet::parse(css).errors;
             assert!(errors.len() == 1 && errors[0].message.contains(why), "{css}: {errors:?}");
         }
+    }
+
+    #[test]
+    fn backgrounds_take_gradients_through_the_cascade() {
+        use crate::scene::{GradientShape, Stop};
+        let sheet = |css: &str| Arc::new(Sheet::parse(css).strict().unwrap());
+        let colours = |s: &Style| {
+            s.background_image.as_deref().map(|g| g.stops(1.0).iter().map(|s| s.color).collect::<Vec<_>>())
+        };
+        let s = Scope::system(
+            sheet(
+                ":root { --a: #102030 } @dark { :root { --a: #405060 } }
+                 button { background: linear-gradient(to right, var(--a), #ffffff) #000000 }
+                 button:hover { background-image: radial-gradient(circle, #ff0000, currentcolor); color: #00ff00 }
+                 .flat { background: #abcdef }
+                 .keep { background-color: #111111 }
+                 .keep2 { background-image: linear-gradient(#222222, #333333) }",
+            ),
+            false,
+        );
+        let b = style_of(&s, NodeKind::Button, json!({}));
+        assert_eq!(b.background, Some(hex("#000000")), "the colour under it");
+        assert_eq!(colours(&b), Some(vec![hex("#102030"), hex("#ffffff")]));
+        assert_eq!(
+            b.background_image.as_deref().map(|g| g.shape),
+            Some(GradientShape::Linear { angle: 90.0 })
+        );
+        assert!(b.has_background());
+        // A :state may set one, and currentcolor in a stop is the final colour.
+        let hover = style_of(&s, NodeKind::Button, json!({"_hover": true}));
+        assert_eq!(colours(&hover), Some(vec![hex("#ff0000"), hex("#00ff00")]));
+        assert_eq!(hover.background, Some(hex("#000000")), "background-image leaves the colour");
+        // The shorthand with a colour alone clears the image, as in CSS.
+        assert_eq!(style_of(&s, NodeKind::Button, json!({"class": "flat"})).background_image, None);
+        // Longhands each set only their own part.
+        let both = style_of(&s, NodeKind::Button, json!({"class": "keep keep2"}));
+        assert_eq!(
+            (both.background, colours(&both)),
+            (Some(hex("#111111")), Some(vec![hex("#222222"), hex("#333333")]))
+        );
+        // Themes: the dark variable.
+        let dark = Scope::system(s.sheets[0].clone(), true);
+        assert_eq!(
+            colours(&style_of(&dark, NodeKind::Button, json!({}))).map(|c| c[0]),
+            Some(hex("#405060"))
+        );
+        // Not inherited.
+        let parent = style_of(&s, NodeKind::Button, json!({}));
+        assert_eq!(
+            s.compute(&parent, &NodeInfo::of(NodeKind::Label, &props(json!({})))).background_image,
+            None
+        );
+        // A stop naming an unset variable makes the image none, as in CSS.
+        let unset = Scope::system(
+            sheet("label { background: linear-gradient(var(--nope), #ffffff) #123456 }"),
+            false,
+        );
+        let l = style_of(&unset, NodeKind::Label, json!({}));
+        assert_eq!((l.background, l.background_image), (Some(hex("#123456")), None));
+        // Stops keep their positions.
+        let placed =
+            Scope::system(sheet("label { background: linear-gradient(#000000 10px, #ffffff 50%) }"), false);
+        let g = *style_of(&placed, NodeKind::Label, json!({})).background_image.unwrap();
+        assert_eq!(
+            g.stops(100.0),
+            vec![Stop { color: hex("#000000"), at: 0.1 }, Stop { color: hex("#ffffff"), at: 0.5 }]
+        );
+        assert_eq!(style_of(&placed, NodeKind::Label, json!({})).background, Some(Rgba::TRANSPARENT));
+    }
+
+    #[test]
+    fn a_bad_gradient_is_dropped_and_said_where() {
+        let (at, l, _) = forgiving(
+            "label {\n  background: #111111;\n  background: conic-gradient(red, blue);\n  background-image: url(x.png) }",
+        );
+        assert_eq!(at, [(3, 15), (4, 21)]);
+        assert_eq!((l.background, l.background_image), (Some(hex("#111111")), None));
+        let errors = Sheet::parse("label { background: linear-gradient(red, 30%, blue) }").errors;
+        assert!(errors[0].message.contains("colour hints"), "{errors:?}");
+        let errors = Sheet::parse("label { background-image: #ff0000 }").errors;
+        assert!(errors[0].message.contains("a gradient"), "{errors:?}");
     }
 
     #[test]
