@@ -546,8 +546,10 @@ export interface RectProps extends Common {
    * `border_color`: from `border_color` to one colour, or through a list, as
    * `gradient` does. It's laid out across the whole rect, as CSS lays out a
    * `border-box` background, and lies under the fill, which covers it inside the
-   * border: a translucent fill shows it through. The other `border_gradient_`
-   * props are as the fill's.
+   * border: a translucent fill shows it through, and a fill's `gradient` is laid
+   * out across the inside of the border. The other `border_gradient_` props are
+   * as the fill's. A style sheet's `border-image` or gradient-border background
+   * gives one too; a rect's own beats it.
    */
   border_gradient?: Prop<string | string[]>;
   border_gradient_stops?: Prop<number[]>;

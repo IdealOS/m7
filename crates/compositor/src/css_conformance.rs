@@ -1,5 +1,6 @@
 //! Browser conformance: the cases in `tests/css-conformance/cases.json`, each a box
-//! with a `background`, drawn through a style sheet as an app's would be and
+//! with a `background` and maybe more declarations (a border, say) on a white
+//! page, drawn through a style sheet as an app's would be and
 //! compared per pixel with headless Chromium's rendering of the same CSS
 //! (`tools/css-conformance.ts` writes those references).
 //!
@@ -7,7 +8,9 @@
 //! each by up to half a step. Pixels at a hard edge (a hard stop, where either
 //! side may round a pixel's centre the other way) are masked. The cases are
 //! opaque over an opaque page, so the compositor's linear-light blending, which
-//! differs from browsers' sRGB blending everywhere, doesn't enter.
+//! differs from browsers' sRGB blending everywhere, doesn't enter; but for the
+//! pixels a rounded box's outer edge crosses, part box and part page, which are
+//! masked too.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -31,6 +34,8 @@ fn dir() -> PathBuf {
 struct Case {
     name: String,
     background: String,
+    /// More declarations, if any.
+    style: String,
     w: u32,
     h: u32,
 }
@@ -42,7 +47,8 @@ fn cases() -> Vec<Case> {
         .map(|c| {
             let s = |k: &str| c[k].as_str().unwrap_or_else(|| panic!("a case's {k}")).to_owned();
             let n = |k: &str, d: u32| c.get(k).and_then(Value::as_u64).map_or(d, |v| v as u32);
-            Case { name: s("name"), background: s("background"), w: n("w", 160), h: n("h", 100) }
+            let style = c.get("style").and_then(Value::as_str).unwrap_or_default().to_owned();
+            Case { name: s("name"), background: s("background"), style, w: n("w", 160), h: n("h", 100) }
         })
         .collect()
 }
@@ -63,18 +69,51 @@ fn reference(name: &str) -> (Vec<u8>, u32, u32) {
     (rgba, info.width, info.height)
 }
 
-/// The case drawn by the compositor: a group styled `.case { background: ... }`.
+/// The case drawn by the compositor: a group styled `.case { background: ...;
+/// <style> }`, on a white one as Chromium's page is.
 fn draw(case: &Case) -> Result<Vec<u8>, String> {
-    let css = format!(".case {{ background: {} }}", case.background);
+    let css = format!(
+        ".page {{ background: #ffffff }} .case {{ background: {}; {} }}",
+        case.background, case.style
+    );
     let sheet = Sheet::parse(&css).strict().map_err(|e| format!("{css}: {e}"))?;
     let mut scene = Scene::new();
     scene.set_system_edits(Some(Arc::new(sheet)));
-    let props = json!({"x": 0, "y": 0, "w": case.w, "h": case.h, "class": "case"});
+    let props = |class: &str| {
+        json!({"x": 0, "y": 0, "w": case.w, "h": case.h, "class": class}).as_object().unwrap().clone()
+    };
     scene.apply_all([
-        SceneOp::Create { id: 1, kind: NodeKind::Group, props: props.as_object().unwrap().clone() },
+        SceneOp::Create { id: 1, kind: NodeKind::Group, props: props("page") },
         SceneOp::Insert { parent: ROOT, child: 1, index: usize::MAX },
+        SceneOp::Create { id: 2, kind: NodeKind::Group, props: props("case") },
+        SceneOp::Insert { parent: 1, child: 2, index: usize::MAX },
     ]);
     headless::render(&scene.draw_list(), case.w, case.h, 1.0).map(|img| img.pixels)
+}
+
+/// How round the case's outer edge is, px: its `border-radius`, but 0 with a
+/// `border-image`, whose corners are square whatever the radius.
+fn outer_radius(style: &str) -> f32 {
+    if style.contains("border-image") {
+        return 0.0;
+    }
+    style
+        .split(';')
+        .filter_map(|d| d.split_once(':'))
+        .find(|(name, _)| name.trim() == "border-radius")
+        .and_then(|(_, v)| v.trim().strip_suffix("px")?.parse().ok())
+        .unwrap_or(0.0)
+}
+
+/// Whether the pixel at `x`, `y` of a `w` by `h` box rounded by `r` is on or
+/// past its outer edge at a corner: blended with the page, or the page.
+fn off_the_curve(x: u32, y: u32, w: u32, h: u32, r: f32) -> bool {
+    let (w, h) = (w as f32, h as f32);
+    let r = r.min(w / 2.0).min(h / 2.0);
+    // The pixel's centre, folded into the top left corner.
+    let fold = |v: f32, size: f32| if v > size / 2.0 { size - v } else { v };
+    let (cx, cy) = (fold(x as f32 + 0.5, w), fold(y as f32 + 0.5, h));
+    r > 0.0 && cx < r && cy < r && (r - cx).hypot(r - cy) > r - 1.0
 }
 
 /// Whether the pixel at `i` (of `w` by `h`) is at a hard edge in `px`.
@@ -89,12 +128,13 @@ fn edge(px: &[u8], w: u32, h: u32, i: usize) -> bool {
     })
 }
 
-/// How `got` compares with `want` (`w` by `h`): its worst channel, the pixels off
-/// by more than [`TOLERANCE`], and the pixels masked as edges.
-fn compare(got: &[u8], want: &[u8], w: u32, h: u32) -> (u8, usize, usize) {
+/// How `got` compares with `want` (`w` by `h`, its corners rounded by `radius`):
+/// its worst channel, the pixels off by more than [`TOLERANCE`], and the pixels
+/// masked as edges.
+fn compare(got: &[u8], want: &[u8], w: u32, h: u32, radius: f32) -> (u8, usize, usize) {
     let (mut worst, mut off, mut masked) = (0u8, 0usize, 0usize);
     for i in 0..(w * h) as usize {
-        if edge(want, w, h, i) {
+        if edge(want, w, h, i) || off_the_curve(i as u32 % w, i as u32 / w, w, h, radius) {
             masked += 1;
             continue;
         }
@@ -117,7 +157,7 @@ fn backgrounds_match_chromium() {
             Err(e) if e.contains("adapter") => return eprintln!("no GPU adapter: skipped ({e})"),
             Err(e) => panic!("{}: {e}", case.name),
         };
-        let (worst, off, masked) = compare(&got, &want, w, h);
+        let (worst, off, masked) = compare(&got, &want, w, h, outer_radius(&case.style));
         // An edge mask over much of the box would hide a mismatch, not an edge.
         assert!(masked * 10 < (w * h) as usize, "{}: {masked} pixels masked as edges", case.name);
         eprintln!("{}: worst {worst}, {masked} masked", case.name);
@@ -145,12 +185,29 @@ fn a_slightly_wrong_background_doesnt_match() {
         ("linear-percent-stops", "linear-gradient(90deg, #000000 20%, #ff0000 44%, #ffffff 80%)"),
     ] {
         let (want, w, h) = reference(name);
-        let case = Case { name: name.into(), background: wrong.into(), w, h };
+        let case = Case { name: name.into(), background: wrong.into(), style: String::new(), w, h };
         let got = match draw(&case) {
             Ok(px) => px,
             Err(e) => return eprintln!("no GPU adapter: skipped ({e})"),
         };
-        let (worst, off, _) = compare(&got, &want, w, h);
+        let (worst, off, _) = compare(&got, &want, w, h, 0.0);
         assert!(off > 100, "{wrong}: only {off} pixels off (worst {worst})");
     }
+}
+
+/// Only the pixels a rounded corner's edge crosses are masked: not its inside,
+/// and nothing at all for a square box.
+#[test]
+fn only_the_outer_curve_is_masked() {
+    assert_eq!(outer_radius("border: 6px solid red; border-radius: 16px"), 16.0);
+    assert_eq!(outer_radius("border: 6px solid red"), 0.0);
+    assert_eq!(outer_radius("border-radius: 40px; border-image: linear-gradient(red, blue) 1"), 0.0);
+    let (w, h) = (240, 160);
+    // At the very corner, outside the curve; on the diagonal, 16 - 11.3 in,
+    // on it; further in, inside it; and along the straight edges, never.
+    assert!(off_the_curve(0, 0, w, h, 16.0));
+    assert!(off_the_curve(4, 4, w, h, 16.0) && off_the_curve(235, 155, w, h, 16.0));
+    assert!(!off_the_curve(8, 8, w, h, 16.0));
+    assert!(!off_the_curve(16, 0, w, h, 16.0) && !off_the_curve(0, 80, w, h, 16.0));
+    assert!(!off_the_curve(0, 0, w, h, 0.0));
 }

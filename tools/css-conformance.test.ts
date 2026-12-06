@@ -22,7 +22,13 @@ test("a case takes the default size, or its own", () => {
     ]),
   );
   assert.deepEqual([a.w, a.h, b.w, b.h], [WIDTH, HEIGHT, 30, 40]);
-  assert.match(page(b), /div\{width:30px;height:40px;background:blue\}/);
+  assert.match(page(b), /width:30px;height:40px;background:blue;\}/);
+});
+
+test("a case may add declarations, drawn inside the box", () => {
+  const [c] = readCases(JSON.stringify([{ name: "c", background: "red", style: "border: 4px solid blue" }]));
+  assert.equal(c.style, "border: 4px solid blue");
+  assert.match(page(c), /box-sizing:border-box;.*background:red;border: 4px solid blue\}/);
 });
 
 test("bad cases are refused", () => {
@@ -34,6 +40,8 @@ test("bad cases are refused", () => {
     `[{"name": "a", "background": "red", "w": 0}]`,
     `[{"name": "a", "background": "red", "h": 1.5}]`,
     `[{"name": "a"}]`,
+    `[{"name": "a", "background": "red", "style": "} body { color: red"}]`,
+    `[{"name": "a", "background": "red", "style": 3}]`,
   ]) {
     assert.throws(() => readCases(bad), bad);
   }

@@ -172,8 +172,9 @@ struct BorderInstance {
     border_line: [f32; 4],
     border_colors: [u32; MAX_STOPS],
     border_stops: [f32; MAX_STOPS],
-    /// [`MODE_LAYERED`] or [`MODE_IMAGE`]; for an image, how far in from each edge
-    /// it's sliced (physical px); and nothing.
+    /// [`MODE_LAYERED`] or [`MODE_IMAGE`]; for an image, how far in from the left
+    /// and right edges it's sliced, and from the top and bottom (physical px); and
+    /// nothing.
     mode: [f32; 4],
 }
 
@@ -194,14 +195,32 @@ impl BorderInstance {
             mode: [MODE_LAYERED, 0.0, 0.0, 0.0],
         };
         if let Some(g) = &q.gradient {
-            let (kind, line, colors, stops) = ramp(g, q.rect, scale);
+            // Layered, only the inside of the border shows the fill, and its
+            // gradient is laid out across that. The shader still measures from the
+            // rect: a line from its middle, which is the same, rings from its corner.
+            let w = q.border_width;
+            let inside = match border.mode {
+                BorderMode::Layered => {
+                    Rect { x: q.rect.x + w, y: q.rect.y + w, w: q.rect.w - 2.0 * w, h: q.rect.h - 2.0 * w }
+                }
+                BorderMode::Image { .. } => q.rect,
+            };
+            let inside = Rect { w: inside.w.max(0.0), h: inside.h.max(0.0), ..inside };
+            let (kind, mut line, colors, stops) = ramp(g, inside, scale);
+            if kind == KIND_RADIAL {
+                line[0] += (inside.x - q.rect.x) * scale;
+                line[1] += (inside.y - q.rect.y) * scale;
+            }
             (quad.params[2], quad.line, quad.colors, quad.stops) = (kind, line, colors.map(pack), stops);
         }
         let (kind, line, colors, stops) = ramp(&border.gradient, q.rect, scale);
         (quad.params[3], quad.border_line, quad.border_colors, quad.border_stops) =
             (kind, line, colors.map(pack), stops);
         if let BorderMode::Image { slice } = border.mode {
-            quad.mode = [MODE_IMAGE, slice * scale, 0.0, 0.0];
+            // At most all of the rect, as CSS has it.
+            let across = slice.of(q.rect.w).clamp(0.0, q.rect.w.max(0.0));
+            let down = slice.of(q.rect.h).clamp(0.0, q.rect.h.max(0.0));
+            quad.mode = [MODE_IMAGE, across * scale, down * scale, 0.0];
         }
         quad
     }
@@ -2577,7 +2596,7 @@ mod background_tests {
             0.0,
             &colors,
             &[0.0, a, a, b, b, 1.0],
-            BorderMode::Image { slice: 20.0 },
+            BorderMode::Image { slice: Length::px(20.0) },
         );
         let Some(img) = on_black(q) else { return };
         let at = |x: u32, y: u32| img.pixel(x, y);
@@ -2598,8 +2617,15 @@ mod background_tests {
     fn a_border_image_has_square_corners_round_a_rounded_fill() {
         // A radius of 50, so the fill's corner is cut deep inside the border, at
         // 11, 11 in, while the border's corner is square.
-        let q =
-            bordered(BOXED, GREY, 10.0, 50.0, &[RED, RED], &[0.0, 1.0], BorderMode::Image { slice: 10.0 });
+        let q = bordered(
+            BOXED,
+            GREY,
+            10.0,
+            50.0,
+            &[RED, RED],
+            &[0.0, 1.0],
+            BorderMode::Image { slice: Length::px(10.0) },
+        );
         let Some(img) = on_black(q) else { return };
         assert!(near(img.pixel(20, 20), RED, 2), "the square corner: {:?}", img.pixel(20, 20));
         assert!(near(img.pixel(179, 139), RED, 2), "{:?}", img.pixel(179, 139));
@@ -2608,12 +2634,77 @@ mod background_tests {
     }
 
     #[test]
+    fn slices_that_meet_leave_no_edge_pieces() {
+        // Sliced 100% across (CSS's default): each corner shows the whole image,
+        // and along the edges, between the corners, nothing.
+        let q = bordered(
+            BOXED,
+            GREY,
+            10.0,
+            0.0,
+            &[RED, RED, NAVY, NAVY],
+            &[0.0, 0.5, 0.5, 1.0],
+            BorderMode::Image { slice: Length::fraction(1.0) },
+        );
+        let Some(img) = on_black(q) else { return };
+        // The top left corner, 10 square, holds all of the image: red on its left
+        // half, navy on its right.
+        assert!(near(img.pixel(22, 24), RED, 2), "{:?}", img.pixel(22, 24));
+        assert!(near(img.pixel(28, 24), NAVY, 2), "{:?}", img.pixel(28, 24));
+        // Between the corners, the fill shows where the border would be.
+        for (x, y) in [(100, 24), (24, 80), (175, 80), (100, 135)] {
+            assert!(near(img.pixel(x, y), GREY, 2), "edge at {x}, {y}: {:?}", img.pixel(x, y));
+        }
+    }
+
+    #[test]
+    fn a_layered_fills_gradient_spans_the_inside_of_the_border() {
+        // A fill from red to navy across, inside a 20 wide border: red at the
+        // border's inner edge, not 20 px before it, as CSS's padding box has it.
+        let fill = Gradient::new(&[RED, NAVY], None, 90.0);
+        let q = QuadItem {
+            gradient: fill,
+            ..bordered(BOXED, RED, 20.0, 0.0, &[GREEN, GREEN], &[0.0, 1.0], BorderMode::Layered)
+        };
+        let Some(img) = on_black(q) else { return };
+        assert!(near(img.pixel(40, 80), RED, 3), "inner left: {:?}", img.pixel(40, 80));
+        assert!(near(img.pixel(159, 80), NAVY, 3), "inner right: {:?}", img.pixel(159, 80));
+        assert!(near(img.pixel(30, 80), GREEN, 2), "the border: {:?}", img.pixel(30, 80));
+        // Rings likewise centre and size on the inside: a circle to the closest
+        // side of the 120 by 80 inside reaches 40 (laid out on the whole rect, 60),
+        // so 41 to the right of the middle it's at its last colour.
+        let ring = Gradient::new(&[RED, NAVY], None, 180.0).map(|g| {
+            g.with_shape(GradientShape::Radial {
+                circle: true,
+                center: [Length::fraction(0.5); 2],
+                size: Extent::ClosestSide,
+            })
+        });
+        let q = QuadItem {
+            gradient: ring,
+            ..bordered(BOXED, RED, 20.0, 0.0, &[GREEN, GREEN], &[0.0, 1.0], BorderMode::Layered)
+        };
+        let Some(img) = on_black(q) else { return };
+        assert!(near(img.pixel(100, 80), RED, 6), "centre: {:?}", img.pixel(100, 80));
+        assert!(near(img.pixel(141, 80), NAVY, 3), "41 right: {:?}", img.pixel(141, 80));
+        assert!(!near(img.pixel(135, 80), NAVY, 3), "35 right, still on its way: {:?}", img.pixel(135, 80));
+    }
+
+    #[test]
     fn only_a_quad_with_a_border_takes_the_border_pipeline() {
-        let q = bordered(BOXED, GREY, 4.0, 0.0, &[RED, NAVY], &[0.0, 1.0], BorderMode::Image { slice: 3.0 });
+        let q = bordered(
+            BOXED,
+            GREY,
+            4.0,
+            0.0,
+            &[RED, NAVY],
+            &[0.0, 1.0],
+            BorderMode::Image { slice: Length::px(3.0) },
+        );
         let inst = BorderInstance::of(&q, q.border_gradient.as_ref().unwrap(), 2.0);
         assert_eq!(
             (inst.params, inst.mode),
-            ([0.0, 8.0, KIND_NONE, KIND_LINEAR], [MODE_IMAGE, 6.0, 0.0, 0.0])
+            ([0.0, 8.0, KIND_NONE, KIND_LINEAR], [MODE_IMAGE, 6.0, 6.0, 0.0])
         );
         // Colours as their bytes, red lowest; the fill's repeated, being one.
         assert_eq!(inst.colors, [u32::from_le_bytes(GREY.0); MAX_STOPS]);

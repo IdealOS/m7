@@ -1,6 +1,7 @@
 // Render the CSS conformance cases in headless Chrome, as references the
 // compositor's own rendering is compared with (the `css_conformance` test in
-// crates/compositor). Each case is a box with a `background`; its PNG goes to
+// crates/compositor). Each case is a box with a `background`, and maybe more
+// declarations (`style`: a border, say), on a white page; its PNG goes to
 // crates/compositor/tests/css-conformance/chromium/<name>.png, which is checked
 // in, so the test needs no browser.
 //
@@ -18,10 +19,15 @@ import { fileURLToPath } from "node:url";
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DIR = join(REPO, "crates", "compositor", "tests", "css-conformance");
 
-/** One case: a box `w` by `h` (160 by 100 unless it says) with `background`. */
+/**
+ * One case: a box `w` by `h` (160 by 100 unless it says) with `background`, and
+ * `style`'s declarations if it has any. A border is drawn inside the box, as the
+ * compositor draws it.
+ */
 export interface Case {
   name: string;
   background: string;
+  style?: string;
   w?: number;
   h?: number;
 }
@@ -36,19 +42,23 @@ export function readCases(text: string): Case[] {
   const seen = new Set<string>();
   return cases.map((c: unknown, i) => {
     if (typeof c !== "object" || c === null) throw new Error(`case ${i}: an object`);
-    const { name, background, w, h } = c as Record<string, unknown>;
+    const { name, background, style, w, h } = c as Record<string, unknown>;
     if (typeof name !== "string" || !/^[a-z0-9-]+$/.test(name)) throw new Error(`case ${i}: a name of a-z, 0-9 and -`);
     if (seen.has(name)) throw new Error(`case ${name}: twice`);
     seen.add(name);
     if (typeof background !== "string" || /[<>"]/.test(background)) {
       throw new Error(`case ${name}: a background without < > or "`);
     }
+    // Declarations only: nothing that ends the rule or the page.
+    if (style !== undefined && (typeof style !== "string" || /[<>"{}]/.test(style))) {
+      throw new Error(`case ${name}: a style of declarations, without < > " { or }`);
+    }
     const size = (v: unknown, d: number) => {
       if (v === undefined) return d;
       if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 1000) throw new Error(`case ${name}: a size of 1 to 1000`);
       return v;
     };
-    return { name, background, w: size(w, WIDTH), h: size(h, HEIGHT) };
+    return { name, background, ...(style === undefined ? {} : { style }), w: size(w, WIDTH), h: size(h, HEIGHT) };
   });
 }
 
@@ -56,7 +66,8 @@ export function readCases(text: string): Case[] {
 export function page(c: Case): string {
   return (
     `<!DOCTYPE html><html><head><style>html,body{margin:0;background:#ffffff}` +
-    `div{width:${c.w ?? WIDTH}px;height:${c.h ?? HEIGHT}px;background:${c.background}}</style></head>` +
+    `div{box-sizing:border-box;width:${c.w ?? WIDTH}px;height:${c.h ?? HEIGHT}px;` +
+    `background:${c.background};${c.style ?? ""}}</style></head>` +
     `<body><div></div></body></html>`
   );
 }

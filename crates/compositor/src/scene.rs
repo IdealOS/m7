@@ -471,14 +471,18 @@ impl BorderGradient {
 pub enum BorderMode {
     /// As `background: <fill> padding-box, <gradient> border-box`: the gradient
     /// lies under the whole rect, the fill over it inside the border, so it shows in
-    /// the border and through a translucent fill. The border follows the radius.
+    /// the border and through a translucent fill. The fill's own gradient is laid
+    /// out across the inside of the border (CSS's padding box), the only part of it
+    /// that shows. The border follows the radius.
     Layered,
     /// As `border-image: <gradient> <slice>`: the gradient is cut nine ways,
-    /// `slice` (logical px) in from each edge, and each piece stretched to its part
-    /// of the border: the corners to the border's corners, the edges along it. Its
-    /// corners are square whatever the radius, as browsers draw it, and it lies over
-    /// the fill, which keeps its radius.
-    Image { slice: f32 },
+    /// `slice` in from each edge (of the rect's width across, its height down; at
+    /// most all of it), and each piece stretched to its part of the border: the
+    /// corners to the border's corners, the edges along it. Where the slices meet
+    /// or cross there are no edge pieces, as in CSS. Its corners are square
+    /// whatever the radius, as browsers draw it, and it lies over the fill, which
+    /// keeps its radius.
+    Image { slice: Length },
 }
 
 /// The most colours a gradient can have. Each one travels with its quad to the GPU,
@@ -677,6 +681,18 @@ impl Gradient {
         if under.0[3] > 0 {
             for stop in &mut self.stops[..self.len] {
                 stop.color = composite(stop.color, under);
+            }
+        }
+        self
+    }
+
+    /// With `top` over each of its colours, as CSS paints a border over a
+    /// `border-box` background. Exact, as "over" is linear in premultiplied
+    /// colour, which is what the stops blend in.
+    pub fn under(mut self, top: Rgba) -> Gradient {
+        if top.0[3] > 0 {
+            for stop in &mut self.stops[..self.len] {
+                stop.color = composite(top, stop.color);
             }
         }
         self
@@ -1224,6 +1240,12 @@ impl Scene {
         {
             style.background_image = Some(Arc::new(g.with_colors(&colors[..len])));
         }
+        if let (Some(Val::Colors(colors, len)), Some(b)) =
+            (anim.value(id, Channel::Style(StyleColor::BorderImage)), style.border_gradient.as_deref())
+        {
+            let gradient = b.gradient.with_colors(&colors[..len]);
+            style.border_gradient = Some(Arc::new(BorderGradient { gradient, ..*b }));
+        }
         style
     }
 
@@ -1267,20 +1289,27 @@ impl Scene {
             }
             // A gradient's colours fade too (the theme's, say), when it's the same
             // gradient in other colours; any other change shows at once.
-            if let (Some(&from), Some(&to)) =
-                (old.background_image.as_deref(), new.background_image.as_deref())
-                && from != to
-                && from.with_colors(&to.colors().collect::<Vec<_>>()) == to
-            {
-                let colors = |g: Gradient| Val::colors(&g.colors().collect::<Vec<_>>());
-                anim.start(
-                    id,
-                    Channel::Style(StyleColor::Image),
-                    colors(from),
-                    colors(to),
-                    duration,
-                    Ease::Out,
-                );
+            let borders = (old.border_gradient.as_deref(), new.border_gradient.as_deref());
+            let pairs = [
+                (
+                    StyleColor::Image,
+                    old.background_image.as_deref().copied(),
+                    new.background_image.as_deref().copied(),
+                ),
+                (
+                    StyleColor::BorderImage,
+                    borders.0.filter(|b| borders.1.is_some_and(|n| n.mode == b.mode)).map(|b| b.gradient),
+                    borders.1.map(|b| b.gradient),
+                ),
+            ];
+            for (channel, from, to) in pairs {
+                if let (Some(from), Some(to)) = (from, to)
+                    && from != to
+                    && from.with_colors(&to.colors().collect::<Vec<_>>()) == to
+                {
+                    let colors = |g: Gradient| Val::colors(&g.colors().collect::<Vec<_>>());
+                    anim.start(id, Channel::Style(channel), colors(from), colors(to), duration, Ease::Out);
+                }
             }
         }
     }
@@ -2646,6 +2675,40 @@ mod tests {
         let dark = first(&s);
         assert!(light != dark && mid != light && mid != dark, "{light:?} {mid:?} {dark:?}");
         assert!(anim::PROPS.contains(&"border_gradient"), "a transition can name it");
+    }
+
+    #[test]
+    fn a_sheets_gradient_border_is_drawn_and_a_rects_own_beats_it() {
+        let css = ".ring { border: 4px solid transparent; border-image: linear-gradient(90deg, #ff0000, #0000ff) 1 }";
+        let mode = |s: &Scene| s.draw_list().layers[0].quads[0].border_gradient.map(|b| b.mode);
+        let group = styled(css, NodeKind::Group, json!({"w": 40, "h": 20, "class": "ring"}));
+        assert_eq!(mode(&group), Some(BorderMode::Image { slice: Length::px(1.0) }));
+        assert_eq!(group.draw_list().layers[0].quads[0].border_width, 4.0);
+        let rect = styled(css, NodeKind::Rect, json!({"w": 40, "h": 20, "class": "ring"}));
+        assert_eq!(mode(&rect), Some(BorderMode::Image { slice: Length::px(1.0) }), "kept without its own");
+        let own = json!({"w": 40, "h": 20, "class": "ring", "border_gradient": ["#00ff00", "#ffffff"]});
+        assert_eq!(mode(&styled(css, NodeKind::Rect, own)), Some(BorderMode::Layered));
+    }
+
+    #[test]
+    fn a_sheets_border_gradient_fades_with_the_theme() {
+        let css = ":root { --a: #102030 } @dark { :root { --a: #a0b0c0 } }
+                   .ring { border: 4px solid transparent; border-image: linear-gradient(var(--a), #ffffff) 1 }";
+        let mut s = styled(css, NodeKind::Group, json!({"w": 40, "h": 20, "class": "ring"}));
+        let first = |s: &Scene| {
+            s.draw_list().layers[0].quads[0].border_gradient.unwrap().gradient.stops(1.0)[0].color
+        };
+        let t0 = std::time::Instant::now();
+        s.tick(t0);
+        let light = first(&s);
+        s.set_dark(true);
+        assert_eq!(first(&s), light, "it starts from where it was");
+        s.tick(t0 + anim::THEME_FADE / 2);
+        let mid = first(&s);
+        s.tick(t0 + anim::THEME_FADE);
+        let dark = first(&s);
+        assert_eq!((light, dark), (Rgba([0x10, 0x20, 0x30, 255]), Rgba([0xa0, 0xb0, 0xc0, 255])));
+        assert!(mid != light && mid != dark, "on its way: {mid:?}");
     }
 
     /// A scene whose system sheet has `css` added, with node 1 of `kind` and

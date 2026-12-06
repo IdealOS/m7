@@ -350,15 +350,18 @@ fn ramp(t: f32, a: vec4<u32>, b: vec4<u32>, sa: vec4<f32>, sb: vec4<f32>) -> vec
 // Where `x`, across a side `size` long with a border `width` wide at each end,
 // samples an image sliced `slice` in from each end, as CSS's border-image
 // stretches it: the ends of the border take the ends of the image, the middle the
-// middle.
-fn sliced(x: f32, size: f32, width: f32, slice: f32) -> f32 {
+// middle. Its second value is 0 where nothing is drawn: in the middle when the
+// slices meet or cross, which leaves no middle piece.
+fn sliced(x: f32, size: f32, width: f32, slice: f32) -> vec2<f32> {
     if (x < width) {
-        return x / max(width, 1e-6) * slice;
+        return vec2<f32>(x / max(width, 1e-6) * slice, 1.0);
     }
     if (x > size - width) {
-        return size - (size - x) / max(width, 1e-6) * slice;
+        return vec2<f32>(size - (size - x) / max(width, 1e-6) * slice, 1.0);
     }
-    return slice + (x - width) / max(size - 2.0 * width, 1e-6) * (size - 2.0 * slice);
+    let middle = size - 2.0 * slice;
+    let at = slice + (x - width) / max(size - 2.0 * width, 1e-6) * middle;
+    return vec2<f32>(at, select(0.0, 1.0, middle > 0.0));
 }
 
 @fragment
@@ -395,11 +398,10 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
         let band = clamp(0.5 - square, 0.0, 1.0) * (1.0 - clamp(0.5 - (square + border), 0.0, 1.0));
         var over = vec4<f32>(0.0);
         if (band > 0.0) {
-            // A slice past halfway is taken as halfway: the middle piece is then a
-            // line, stretched.
-            let slice = min(vec2<f32>(in.mode.y), half);
-            let p = vec2<f32>(sliced(local.x, size.x, border, slice.x), sliced(local.y, size.y, border, slice.y));
-            over = ramp(along(p, size, in.params.w, in.border_line), in.b0, in.b1, in.bs0, in.bs1) * band;
+            let x = sliced(local.x, size.x, border, in.mode.y);
+            let y = sliced(local.y, size.y, border, in.mode.z);
+            let p = vec2<f32>(x.x, y.x);
+            over = ramp(along(p, size, in.params.w, in.border_line), in.b0, in.b1, in.bs0, in.bs1) * (band * x.y * y.y);
         }
         c = over + fill * coverage * (1.0 - over.a);
     }
