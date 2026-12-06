@@ -20,9 +20,7 @@ use crate::occlusion::{self, Cover, Px};
 use crate::paragraphs::Paragraphs;
 use wgpu::util::DeviceExt;
 
-use crate::scene::{
-    DrawList, Geometry, GradientShape, ImageItem, MAX_STOPS, QuadItem, Rect, Rgba, TextItem, premultiplied,
-};
+use crate::scene::{DrawList, Geometry, ImageItem, MAX_STOPS, QuadItem, Rect, Rgba, TextItem, premultiplied};
 
 /// What `particles.wgsl` needs besides the globals.
 #[repr(C)]
@@ -128,6 +126,10 @@ impl GradientInstance {
         quad
     }
 }
+
+/// What a backdrop mesh is made from: its rect (physical pixels), the display
+/// scale, its colour and its gradient.
+type BackdropKey = ([f32; 4], f32, Rgba, Option<crate::scene::Gradient>);
 
 /// Which quad pipeline, and so which instance buffer, a run of quads draws with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -236,6 +238,10 @@ pub struct Renderer {
     backdrop_pipeline: wgpu::RenderPipeline,
     backdrop_vertices: wgpu::Buffer,
     backdrop_capacity: usize,
+    /// What the backdrop in `backdrop_vertices` (`backdrop_count` of them) was made
+    /// for, kept while it stays the same.
+    backdrop_key: Option<BackdropKey>,
+    backdrop_count: u32,
     /// Draws snow over the backdrop (see [`crate::background`] and `particles.wgsl`):
     /// no vertex buffer, only the time and scale in `particles_uniform`.
     particles_pipeline: wgpu::RenderPipeline,
@@ -608,6 +614,8 @@ impl Renderer {
             backdrop_pipeline,
             backdrop_vertices,
             backdrop_capacity,
+            backdrop_key: None,
+            backdrop_count: 0,
             particles_pipeline,
             particles_uniform,
             particles_bind_group,
@@ -1038,22 +1046,26 @@ impl Renderer {
         self.set_globals(queue, size);
         let background = backdrop(list, size, scale);
         let clear = background.map_or(clear, |q| q.color);
-        let mesh = match background {
-            Some(q) if q.gradient.is_some() => {
-                Some(backdrop::mesh(phys(q.rect, scale), scale, q.color, q.gradient.as_ref()))
-            }
-            _ if partial => Some(backdrop::mesh([0.0, 0.0, w as f32, h as f32], scale, clear, None)),
+        let key: Option<BackdropKey> = match background {
+            Some(q) if q.gradient.is_some() => Some((phys(q.rect, scale), scale, q.color, q.gradient)),
+            _ if partial => Some(([0.0, 0.0, w as f32, h as f32], scale, clear, None)),
             _ => None,
         };
-        let count = mesh.as_ref().map_or(0, Vec::len) as u32;
-        if let Some(mesh) = &mesh {
+        let Some(key) = key else { return (clear, 0, background.is_some()) };
+        // The same backdrop as the last one drawn is in the buffer already: a ring
+        // mesh is thousands of vertices, and any upload costs the Pi.
+        if self.backdrop_key != Some(key) {
+            let (rect, scale, color, gradient) = key;
+            let mesh = backdrop::mesh(rect, scale, color, gradient.as_ref());
             if mesh.len() > self.backdrop_capacity {
                 self.backdrop_capacity = mesh.len().next_power_of_two();
                 self.backdrop_vertices = Self::backdrop_buffer(device, self.backdrop_capacity);
             }
-            queue.write_buffer(&self.backdrop_vertices, 0, bytemuck::cast_slice(mesh));
+            queue.write_buffer(&self.backdrop_vertices, 0, bytemuck::cast_slice(&mesh));
+            self.backdrop_key = Some(key);
+            self.backdrop_count = mesh.len() as u32;
         }
-        (clear, count, background.is_some())
+        (clear, self.backdrop_count, background.is_some())
     }
 
     /// The globals for each of `aliases` of a target of `size`, for
@@ -1866,9 +1878,7 @@ pub(crate) fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Optio
             && (r.y + r.h) * scale >= h as f32
     };
     let opaque = q.color.0[3] == 255 && q.gradient.is_none_or(|g| g.is_opaque());
-    // Its mesh draws only straight bands; rings go through quad.wgsl (#200).
-    let banded = q.gradient.is_none_or(|g| matches!(g.shape, GradientShape::Linear { .. }));
-    let plain = opaque && banded && q.radius <= 0.0 && q.border_width <= 0.0 && !q.is_shadow();
+    let plain = opaque && q.radius <= 0.0 && q.border_width <= 0.0 && !q.is_shadow();
     (plain && covers(q.rect) && covers(q.clip)).then_some(q)
 }
 
@@ -1876,7 +1886,7 @@ pub(crate) fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Optio
 mod background_tests {
     use super::*;
     use crate::headless::{Image, Offscreen};
-    use crate::scene::{Extent, Gradient, Layer, QuadItem};
+    use crate::scene::{Extent, Gradient, GradientShape, Layer, QuadItem};
 
     fn quad(rect: Rect, color: Rgba) -> QuadItem {
         QuadItem {
@@ -2212,18 +2222,76 @@ mod background_tests {
         assert!(near(img.pixel(1, 1), NAVY, 6), "corner: {:?}", img.pixel(1, 1));
     }
 
+    /// A full-screen opaque radial gradient is drawn by the backdrop's rings, and
+    /// looks as the quad shader draws it, within the dither: circles and ellipses,
+    /// off centre, a hard stop, at 1x and a fractional scale.
     #[test]
-    fn a_full_screen_radial_gradient_draws_as_rings_not_bands() {
-        // Full screen and opaque, which takes a linear gradient to the backdrop's
-        // mesh: that draws only bands, so rings are drawn as a quad.
-        let screen = Rect { x: 0.0, y: 0.0, w: 128.0, h: 128.0 };
-        let ring = radial(screen, &[RED, NAVY], None, true, [0.5, 0.5], Extent::ClosestSide);
-        let all = list(vec![ring]);
-        assert_eq!(backdrop(&all, (128, 128), 1.0), None, "no backdrop for rings");
-        let Some(img) = draw(&all, 128, 128) else { return };
-        assert!(near(img.pixel(64, 64), RED, 3), "centre: {:?}", img.pixel(64, 64));
-        for (x, y) in [(0, 64), (127, 64), (64, 0), (64, 127), (0, 0)] {
-            assert!(near(img.pixel(x, y), NAVY, 4), "edge at {x}, {y}: {:?}", img.pixel(x, y));
+    fn a_full_screen_radial_gradient_draws_as_rings_like_the_quad_shader() {
+        let screen = Rect { x: 0.0, y: 0.0, w: 160.0, h: 120.0 };
+        let cases = [
+            radial(screen, &[RED, NAVY], None, true, [0.5, 0.5], Extent::ClosestSide),
+            radial(
+                screen,
+                &[GREY, RED, NAVY],
+                Some(&[0.1, 0.5, 1.0]),
+                false,
+                [0.3, 0.7],
+                Extent::FarthestCorner,
+            ),
+            radial(
+                screen,
+                &[GREY, GREY, NAVY, NAVY],
+                Some(&[0.0, 0.4, 0.4, 1.0]),
+                true,
+                [0.8, 0.2],
+                Extent::Px(70.0, 70.0),
+            ),
+        ];
+        for scale in [1.0, 1.5] {
+            let (w, h) = ((160.0 * scale) as u32, (120.0 * scale) as u32);
+            for (n, ring) in cases.iter().enumerate() {
+                let rings = list(vec![ring.clone()]);
+                assert!(backdrop(&rings, (w, h), scale).is_some(), "the backdrop draws rings");
+                // Over a flat backdrop, the same quad goes through quad.wgsl.
+                let quad_drawn = list(vec![quad(screen, Rgba::BLACK), ring.clone()]);
+                let (Ok(a), Ok(b)) = (
+                    crate::headless::render(&rings, 160, 120, scale),
+                    crate::headless::render(&quad_drawn, 160, 120, scale),
+                ) else {
+                    return eprintln!("no GPU adapter: skipped");
+                };
+                let diffs: Vec<u8> = a.pixels.iter().zip(&b.pixels).map(|(x, y)| x.abs_diff(*y)).collect();
+                // Each dithers by up to half a step its own way; the hard stop's
+                // ring is a pixel either side where they disagree.
+                let far = diffs.iter().filter(|d| **d > 3).count();
+                assert!(far * 400 < diffs.len(), "case {n} at {scale}x: {far} channels more than 3 apart");
+                let mean = diffs.iter().map(|d| f64::from(*d)).sum::<f64>() / diffs.len() as f64;
+                assert!(mean < 1.0, "case {n} at {scale}x: mean difference {mean}");
+            }
+        }
+    }
+
+    /// The backdrop's mesh is kept while it stays the same, and made again when
+    /// it changes: a target drawing one backdrop, then others, draws each as a
+    /// fresh one would.
+    #[test]
+    fn a_changed_backdrop_is_drawn_anew() {
+        let screen = Rect { x: 0.0, y: 0.0, w: 160.0, h: 120.0 };
+        let Ok(mut t) = Offscreen::new(160, 120, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let backdrops = [
+            list(vec![radial(screen, &[RED, NAVY], None, true, [0.5, 0.5], Extent::ClosestSide)]),
+            list(vec![radial(screen, &[RED, NAVY], None, true, [0.2, 0.5], Extent::ClosestSide)]),
+            list(vec![gradient(screen, GREY, NAVY, 90.0)]),
+            list(vec![radial(screen, &[RED, NAVY], None, true, [0.5, 0.5], Extent::ClosestSide)]),
+        ];
+        for (n, l) in backdrops.iter().enumerate() {
+            for _ in 0..2 {
+                let mut pixels = Vec::new();
+                t.render(l, 1.0, Rgba::BLACK, None, |row| pixels.extend_from_slice(row)).unwrap();
+                assert!(pixels == draw(l, 160, 120).unwrap().pixels, "backdrop {n}");
+            }
         }
     }
 
