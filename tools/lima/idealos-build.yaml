@@ -34,3 +34,6 @@ provision:
       #!/bin/bash
       set -eux
       command -v rustup || curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+      # The minimal profile leaves out the lint tools that make lint and other
+      # cargo commands run through tools/_vm.sh use.
+      "$HOME/.cargo/bin/rustup" component add clippy rustfmt
