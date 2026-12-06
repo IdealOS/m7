@@ -422,6 +422,8 @@ crates/browser-host the web service: Servo draws pages into surfaces (builds out
 crates/netd         the net service: Wi-Fi and connections, over NetworkManager
 crates/sysmond      the sysmon service: CPU, memory, GPU, disk, network and processes, from /proc and /sys
 crates/backupd      the backup service: the database and its blobs to and from a USB drive
+crates/backup-server the offsite backup server (pm2 on a Linux server): encrypted objects, append-only for devices
+crates/backup-crypto offsite backup encryption: the recovery code, the vault key and key file, encrypted objects
 crates/audiod       the audio service: plays Track documents, gapless, and owns the queue
 crates/importd      the import service: files from a USB drive or an SMB share (or a folder) into the database
 crates/pdf          reading PDFs with hayro: metadata, outline, each page's text, a page as pixels

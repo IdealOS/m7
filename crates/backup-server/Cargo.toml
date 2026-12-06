@@ -1,0 +1,31 @@
+[package]
+name = "backup-server"
+description = "The offsite backup server: encrypted objects and snapshot manifests from enrolled devices, append-only for them."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+# Pure Rust throughout (no ring, aws-lc or bundled C), so it cross-compiles from a Mac
+# to a static Linux binary with nothing but `rustup target add` (tools/build-backup-server).
+[dependencies]
+protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+env_logger.workspace = true
+tokio = { workspace = true, features = ["fs", "rt-multi-thread"] }
+hyper = { version = "1.7", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "http1", "server", "server-graceful"] }
+http-body = "1"
+http-body-util = "0.1"
+bytes = "1"
+ed25519-dalek = "2.2"
+getrandom = "0.3"
+hex = "0.4"
+
+[dev-dependencies]
+ureq.workspace = true
+# The device side, for tests of the whole path: setup, upload, restore.
+backup-crypto = { path = "../backup-crypto" }

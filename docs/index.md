@@ -27,6 +27,8 @@ runs hosted on macOS, in QEMU, and on a Raspberry Pi 4 and 3B+.
 - **[Spikes](spikes.md)**: the experiments and their measurements, Servo on aarch64
   (Spike E) the latest.
 - **[Releases](releases.md)**: how releases will reach beta testers (a plan).
+- **[Backup server](backup-server.md)**: running the offsite backup server, and its API.
+- **[Backup encryption](backup-encryption.md)**: the recovery code, and how offsite backups are encrypted.
 
 The code, the build instructions and the status of each part are in the
 [repository](https://github.com/IdealOS/m7).

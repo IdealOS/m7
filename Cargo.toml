@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/protocol", "crates/protocol-schema", "crates/db", "crates/dbd", "crates/permd", "crates/secretsd", "crates/ptyd", "crates/netd", "crates/btd", "crates/sysmond", "crates/devd", "crates/drives", "crates/backupd", "crates/importd", "crates/pdf", "crates/pdfd", "crates/videod", "crates/maild", "crates/audiod", "crates/app-host", "crates/busd", "crates/bus-client", "crates/osctl", "crates/compositor", "crates/session", "crates/sandbox", "crates/v4l2", "spikes/db-bench", "spikes/js-bench", "spikes/kms-probe", "spikes/pdf-bench", "spikes/photo-bench", "spikes/share-probe", "spikes/decode-probe"]
+members = ["crates/protocol", "crates/protocol-schema", "crates/db", "crates/dbd", "crates/permd", "crates/secretsd", "crates/ptyd", "crates/netd", "crates/btd", "crates/sysmond", "crates/devd", "crates/drives", "crates/backupd", "crates/backup-server", "crates/backup-crypto", "crates/importd", "crates/pdf", "crates/pdfd", "crates/videod", "crates/maild", "crates/audiod", "crates/app-host", "crates/busd", "crates/bus-client", "crates/osctl", "crates/compositor", "crates/session", "crates/sandbox", "crates/v4l2", "spikes/db-bench", "spikes/js-bench", "spikes/kms-probe", "spikes/pdf-bench", "spikes/photo-bench", "spikes/share-probe", "spikes/decode-probe"]
 # These build on their own: Servo is hundreds of crates only they need.
 exclude = ["spikes/servo-offscreen", "crates/browser-host"]
 

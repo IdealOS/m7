@@ -1,0 +1,26 @@
+#!/bin/sh
+# Build backup-server for a Linux server, here on the Mac: a static binary (musl),
+# so it runs on any Linux of that architecture with nothing installed, not even Rust.
+# The crate is pure Rust, so Rust's own linker (rust-lld) is all it takes: no Docker,
+# zig or cross toolchain. Prints the binary's path.
+#
+# Usage: tools/build-backup-server [ARCH]
+#   ARCH: x86_64 (the default) or aarch64, as `uname -m` prints it on the server.
+set -eu
+cd "$(dirname "$0")/.."
+arch="${1:-x86_64}"
+case "$arch" in
+x86_64 | amd64) target=x86_64-unknown-linux-musl ;;
+aarch64 | arm64) target=aarch64-unknown-linux-musl ;;
+*)
+	echo "build-backup-server: no target for $arch (x86_64 or aarch64)" >&2
+	exit 2
+	;;
+esac
+if ! rustup target list --installed | grep -qx "$target"; then
+	echo "build-backup-server: adding the Rust standard library for $target" >&2
+	rustup target add "$target" >&2
+fi
+linker_var="CARGO_TARGET_$(echo "$target" | tr 'a-z-' 'A-Z_')_LINKER"
+env "$linker_var=rust-lld" cargo build --release --locked -p backup-server --target "$target" >&2
+echo "target/$target/release/backup-server"
