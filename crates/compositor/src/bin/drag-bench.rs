@@ -93,12 +93,14 @@ struct Args {
     budget: Option<f64>,
     /// Time landing snow on windows' tops instead (see `time_landing`).
     landing: bool,
+    /// Start every window with a full cap of snow.
+    caps: bool,
 }
 
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] | --landing [--size WxH] [--windows N]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--caps] | --landing [--size WxH] [--windows N]"
     );
     std::process::exit(2)
 }
@@ -125,6 +127,7 @@ fn args() -> Args {
         radial: false,
         budget: None,
         landing: false,
+        caps: false,
     };
     let mut windows = None;
     let mut cycles = 8;
@@ -162,6 +165,7 @@ fn args() -> Args {
             "--no-budget" => a.no_budget = true,
             "--radial" => a.radial = true,
             "--landing" => a.landing = true,
+            "--caps" => a.caps = true,
             "--desktop" => {
                 a.real = match value().as_str() {
                     "real" => true,
@@ -347,6 +351,9 @@ fn desktop(a: &Args) -> (Desktop, u64) {
     d.tick(Instant::now());
     d.tick(Instant::now() + Duration::from_secs(2));
     d.relayout();
+    if a.caps {
+        d.fill_snow_caps();
+    }
     (d, window)
 }
 

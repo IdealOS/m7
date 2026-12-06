@@ -12,7 +12,10 @@
 //! Taking snow away (melting, shaking, a resize) can leave a column too high above
 //! a neighbour; [`Cap::trim`]'s two sweeps cut it back, and what they cut is shed.
 //!
-//! This is only the model: where flakes land, drawing and shaking are elsewhere.
+//! [`quads`] draws a cap as rounded lumps on its window's top edge; where flakes
+//! land and shaking are elsewhere.
+
+use crate::scene::{QuadItem, Rect, Rgba};
 
 /// Logical pixels of a window's width per column.
 pub const COLUMN: f32 = 4.0;
@@ -26,6 +29,24 @@ pub const MELT_SECONDS: f32 = 3.0;
 
 /// Below this a column counts as bare, logical pixels.
 const BARE: f32 = 1e-3;
+
+/// Columns drawn as one lump.
+const LUMP: usize = 4;
+/// How far a lump reaches past its columns each side, so lumps overlap into one
+/// bumpy edge, logical pixels.
+const LUMP_OVERLAP: f32 = 1.0;
+/// How far a lump reaches down behind its window's top: as far as its rounding
+/// goes, so the window hides it and the snow sits flat, logical pixels.
+const BEHIND: f32 = (LUMP as f32 * COLUMN) / 2.0 + LUMP_OVERLAP;
+/// Less than this deep, a lump isn't drawn, logical pixels.
+const THINNEST: f32 = 0.3;
+/// Snow, and the shade round each lump that makes it show on a light window. Short
+/// of opaque, which no one can see: occlusion culling (`crate::occlusion`) then
+/// leaves the lumps out of what hides what. A cap's many small lumps hide next to
+/// nothing, and cutting every quad drawn before them by each tripled the time to
+/// encode a frame.
+const SNOW: Rgba = Rgba([255, 255, 255, 254]);
+const SHADE: Rgba = Rgba([168, 186, 212, 254]);
 
 /// Snow that left a cap: `area` square logical pixels from around `x`, logical
 /// pixels from the window's left edge (outside 0 to the width when it fell off an
@@ -46,6 +67,14 @@ impl Cap {
     /// A bare cap for a window `width` logical pixels wide.
     pub fn new(width: f32) -> Cap {
         Cap { heights: vec![0.0; columns(width)] }
+    }
+
+    /// As full a cap as a window `width` logical pixels wide holds: as deep as
+    /// it goes, tapering to the ends (for benchmarks and tests).
+    pub fn full(width: f32) -> Cap {
+        let n = columns(width);
+        let heights = (0..n).map(|i| (REPOSE * (i.min(n - 1 - i) + 1) as f32).min(MAX_HEIGHT)).collect();
+        Cap { heights }
     }
 
     /// Each column's depth, logical pixels, from the left.
@@ -197,6 +226,43 @@ impl Cap {
     }
 }
 
+/// Add to `out` the quads that draw `cap` on a window whose frame is `frame`:
+/// lumps [`LUMP`] columns wide, outlined in a shade, overlapping into one bumpy
+/// edge. They're drawn under the window and reach down behind its top, so the
+/// window hides their lower halves and the snow sits flat on it; at its rounded
+/// corners, the snow shows round them. One quad a lump: a cap is drawn every
+/// frame a window moves, and quads cost the Pi (four a lump, with square lower
+/// halves and a shade under each, added 2-3 ms to a drag). Lumps whose middle is
+/// past the frame's width (between a resize and the cap being fitted to it)
+/// aren't drawn.
+pub fn quads(cap: &Cap, frame: Rect, out: &mut Vec<QuadItem>) {
+    let width = LUMP as f32 * COLUMN;
+    for (g, lump) in cap.heights.chunks(LUMP).enumerate() {
+        let depth = lump.iter().copied().fold(0.0, f32::max);
+        let middle = (g as f32 + 0.5) * width;
+        if depth < THINNEST || middle >= frame.w {
+            continue;
+        }
+        let rect = Rect {
+            x: frame.x + middle - width / 2.0 - LUMP_OVERLAP,
+            y: frame.y - depth,
+            w: width + 2.0 * LUMP_OVERLAP,
+            h: depth + BEHIND,
+        };
+        out.push(QuadItem {
+            rect,
+            color: SNOW,
+            border_color: SHADE,
+            border_width: 1.0,
+            radius: (rect.w / 2.0).min(rect.h / 2.0),
+            clip: Rect::INFINITE,
+            gradient: None,
+            blur: 0.0,
+            border_gradient: None,
+        });
+    }
+}
+
 /// Columns for a window `width` logical pixels wide: at least one.
 fn columns(width: f32) -> usize {
     ((width.max(0.0) / COLUMN).ceil() as usize).max(1)
@@ -243,6 +309,55 @@ mod tests {
             c.land(x, 2.0, shed);
             assert_settled(c);
         }
+    }
+
+    #[test]
+    fn a_full_cap_is_settled_and_holds_no_more() {
+        let mut c = Cap::full(200.0);
+        assert_settled(&c);
+        assert!((c.heights()[25] - MAX_HEIGHT).abs() < EPS);
+        let mut shed = Vec::new();
+        c.land(100.0, 5.0, &mut shed);
+        assert!((total(&shed) - 5.0).abs() < EPS, "all of it rolls off");
+    }
+
+    #[test]
+    fn a_cap_is_drawn_as_lumps_on_its_windows_top() {
+        let frame = Rect { x: 100.0, y: 200.0, w: 240.0, h: 300.0 };
+        let mut out = Vec::new();
+        quads(&Cap::new(240.0), frame, &mut out);
+        assert!(out.is_empty(), "a bare cap draws nothing");
+
+        quads(&Cap::full(240.0), frame, &mut out);
+        let lumps = 240 / (LUMP * COLUMN as usize);
+        assert_eq!(out.len(), lumps, "one quad a lump");
+        for q in &out {
+            assert_eq!((q.color, q.border_color, q.border_width), (SNOW, SHADE, 1.0), "outlined snow");
+            assert!(
+                q.rect.x >= frame.x - LUMP_OVERLAP && q.rect.x + q.rect.w <= frame.x + frame.w + LUMP_OVERLAP
+            );
+            assert!(q.rect.y >= frame.y - MAX_HEIGHT - EPS, "no deeper than a cap: {:?}", q.rect);
+            // Down behind the window's top as far as it's rounded, so the window
+            // hides the rounding and the snow sits flat.
+            assert!(q.rect.y + q.rect.h >= frame.y + q.radius - EPS, "{q:?}");
+        }
+        // The middle lumps are as deep as the cap; the ends taper.
+        let middle = &out[lumps / 2];
+        assert!((middle.rect.y - (frame.y - MAX_HEIGHT)).abs() < EPS);
+        assert!(out[0].rect.y > middle.rect.y && out[lumps - 1].rect.y > middle.rect.y);
+        // Overlapping, so the lumps make one edge.
+        assert!(out[1].rect.x < out[0].rect.x + out[0].rect.w);
+    }
+
+    #[test]
+    fn lumps_past_a_narrowed_frame_are_not_drawn() {
+        let frame = Rect { x: 0.0, y: 100.0, w: 120.0, h: 100.0 };
+        let mut out = Vec::new();
+        quads(&Cap::full(240.0), frame, &mut out);
+        let width = LUMP as f32 * COLUMN;
+        assert!(out.iter().all(|q| q.rect.x + q.rect.w / 2.0 < 120.0), "middles inside");
+        assert!(out.iter().all(|q| q.rect.x + q.rect.w <= 120.0 + width / 2.0 + LUMP_OVERLAP + EPS));
+        assert_eq!(out.len(), 7, "middles at 8, 24 ... 104");
     }
 
     #[test]
