@@ -538,6 +538,10 @@ pub struct Desktop {
     background_clock: background::Clock,
     /// It changed and isn't on the desktop's nodes yet (the desktop may not exist).
     background_pending: bool,
+    /// It moved on since the last frame was drawn: that frame is the background's.
+    background_stepped: bool,
+    /// What the background's frames cost, for the Inspector.
+    background_meter: crate::stats::BackgroundMeter,
     /// Windows hide all of the desktop, as of the last draw list: an animated
     /// background pauses.
     desktop_covered: bool,
@@ -676,6 +680,8 @@ impl Desktop {
             background: Background::Theme,
             background_clock: background::Clock::default(),
             background_pending: false,
+            background_stepped: false,
+            background_meter: crate::stats::BackgroundMeter::default(),
             desktop_covered: false,
             background_drag_pause: true,
             animation_budget: None,
@@ -3993,11 +3999,47 @@ impl Desktop {
     /// sleeps, while windows hide the whole desktop, while a window is moved or
     /// resized (so the drag has the GPU), and with reduce motion on.
     fn background_running(&self) -> bool {
-        !self.asleep()
-            && !self.scene.reduce_motion()
-            && !self.desktop_covered
-            && !(self.background_drag_pause
-                && (self.wm.is_dragging() || matches!(self.drag, Some(Drag::Resize { .. }))))
+        self.background_paused().is_none()
+    }
+
+    /// Why an animated background isn't moving now, if it isn't.
+    fn background_paused(&self) -> Option<&'static str> {
+        if self.asleep() {
+            Some("the screen is asleep")
+        } else if self.scene.reduce_motion() {
+            Some("reduce motion is on")
+        } else if self.desktop_covered {
+            Some("windows cover the desktop")
+        } else if self.background_drag_pause
+            && (self.wm.is_dragging() || matches!(self.drag, Some(Drag::Resize { .. })))
+        {
+            Some("a window is being moved or resized")
+        } else {
+            None
+        }
+    }
+
+    /// A frame was drawn at `at` and took `cost`. If the background moved on
+    /// since the last one, it was drawn for the background, and counts towards
+    /// what the Inspector shows it costs.
+    pub fn drew_frame(&mut self, at: Instant, cost: Duration) {
+        if std::mem::take(&mut self.background_stepped) {
+            self.background_meter.record(at, cost);
+        }
+    }
+
+    /// What the background is and what animating it cost over the last second.
+    fn background_report(&mut self, now: Instant) -> protocol::scene::InspectBackgroundResult {
+        let rate = self.background_rate();
+        let (frames, frame_ms, share) = self.background_meter.last_second(now);
+        protocol::scene::InspectBackgroundResult {
+            kind: self.background.kind().into(),
+            rate: rate.map(|r| 1.0 / r.as_secs_f64()),
+            paused: rate.and(self.background_paused()).map(Into::into),
+            frames,
+            frame_ms,
+            share,
+        }
     }
 
     /// Whether an animated background pauses while a window is moved or resized:
@@ -4037,6 +4079,7 @@ impl Desktop {
         let Some(rate) = self.background_rate() else { return };
         let running = self.background_running();
         if self.background_clock.tick(now, running, rate) {
+            self.background_stepped = true;
             if self.background.particles(0.0).is_some() {
                 // The time is in the draw list (see Desktop::draw_list).
                 self.scene.mark_dirty();
@@ -4390,7 +4433,8 @@ impl Desktop {
             | method::INSPECT_AT
             | method::INSPECT_OVERLAY
             | method::INSPECT_SET
-            | method::INSPECT_RESET => {
+            | method::INSPECT_RESET
+            | method::INSPECT_BACKGROUND => {
                 let result = self.inspect(&from, method, params);
                 self.outbox.push(Out::Respond { id, result });
             }
@@ -4451,6 +4495,7 @@ impl Desktop {
         self.layout.run(&mut self.scene);
         let active = self.top_window();
         let value = match method {
+            method::INSPECT_BACKGROUND => json!(self.background_report(Instant::now())),
             method::INSPECT_WINDOWS => {
                 let mut windows = inspect::windows(&self.scene, &self.apps, active);
                 for w in &mut windows {
@@ -9986,6 +10031,46 @@ mod tests {
     }
 
     #[test]
+    fn the_inspector_sees_what_the_background_costs_and_why_it_paused() {
+        let mut d = desk();
+        let report = |d: &mut Desktop| -> protocol::scene::InspectBackgroundResult {
+            d.take_outs();
+            serde_json::from_value(answer(&d.call(tool(1, "inspect_background", json!({}))))).unwrap()
+        };
+        let still = report(&mut d);
+        assert_eq!((still.kind.as_str(), still.rate, still.paused, still.frames), ("theme", None, None, 0));
+
+        background(&mut d, json!({"kind": "snow"}));
+        d.draw_list();
+        let t0 = Instant::now();
+        d.tick(t0);
+        d.drew_frame(Instant::now(), Duration::from_millis(5));
+        assert_eq!(report(&mut d).frames, 0, "a frame before it moved isn't its");
+        d.tick(t0 + background::SNOW_RATE);
+        d.drew_frame(Instant::now(), Duration::from_millis(20));
+        d.drew_frame(Instant::now(), Duration::from_millis(7));
+        let r = report(&mut d);
+        assert_eq!(
+            (r.kind.as_str(), r.paused.as_deref(), r.frames),
+            ("snow", None, 1),
+            "only the frame it moved in"
+        );
+        assert!((r.rate.unwrap() - 1.0 / background::SNOW_RATE.as_secs_f64()).abs() < 1e-9, "{r:?}");
+        assert!((r.frame_ms - 20.0).abs() < 1e-9 && (r.share - 0.02).abs() < 1e-9, "{r:?}");
+
+        d.call(Call::ReduceMotion { on: true });
+        assert_eq!(report(&mut d).paused.as_deref(), Some("reduce motion is on"));
+        d.call(Call::ReduceMotion { on: false });
+        open(&mut d, 1, json!([]));
+        d.maximize_top();
+        d.draw_list();
+        assert_eq!(report(&mut d).paused.as_deref(), Some("windows cover the desktop"));
+        // A still background is never paused, covered or not.
+        background(&mut d, json!({"kind": "color", "color": "#336699"}));
+        assert_eq!(report(&mut d).paused, None);
+    }
+
+    #[test]
     fn snow_falls_in_the_draw_list_at_its_rate() {
         let mut d = desk();
         background(&mut d, json!({"kind": "snow", "density": "heavy", "speed": "slow"}));
@@ -10884,6 +10969,7 @@ mod tests {
             "inspect_overlay",
             "inspect_set",
             "inspect_reset",
+            "inspect_background",
             "inspect_pick",
         ] {
             let params = json!({"x": 1, "y": 1, "hover": true, "node": 3, "props": {"label": "Mine now"}});

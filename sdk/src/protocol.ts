@@ -913,6 +913,33 @@ export type InspectAtParams = { x: number; y: number };
  */
 export type InspectAtResult = { path: InspectNode[]; window?: InspectWindow | null };
 
+/**
+ * Result of `inspect_background`: what the desktop background is and what
+ * animating it costs. The figures are over the last second, and count only
+ * frames drawn because the background moved on: time spent drawing them
+ * (waiting for the GPU too, on a device), whatever else changed in them.
+ */
+export type InspectBackgroundResult = {
+  /**
+   * The kind, as the `desktop.background` setting names it: `theme`, `color`,
+   * `gradient`, `drift`, `snow` or `photo`.
+   */
+  kind: string;
+  /** Frames drawn for it in the last second. */
+  frames: number;
+  /** The average time drawing one of them, in milliseconds. */
+  frame_ms: number;
+  /** The share of the last second spent drawing them, 0 to 1. */
+  share: number;
+  /** Why it isn't moving now, for one that would. */
+  paused?: string | null;
+  /**
+   * How many times a second it's set to move on, after any pixel budget; none
+   * for a background that doesn't move.
+   */
+  rate?: number | null;
+};
+
 /** Params of `inspect_input`: the events, in the order they're handled. */
 export type InspectInputParams = { events: InputEvent[] };
 

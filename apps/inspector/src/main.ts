@@ -3,7 +3,9 @@
 // browser's developer tools edit a page. Pick finds a node by clicking it on
 // screen, and an icon prop has a picker of every icon there is. A line at the
 // bottom says what the window takes in the compositor (its nodes, its buffer,
-// its pictures). Changes live in the compositor, over the app's own values,
+// its pictures), and another what the desktop background is and what animating
+// it costs (its frames a second, their time, its share of each second), or why it's
+// paused. Changes live in the compositor, over the app's own values,
 // until they're reset. On a Mac's desktop (tools/run-hosted), Save writes them
 // into the app's TypeScript source through devd (Preview says what it would
 // change first); on the device there's no devd, and no Save. The Logs tab shows
@@ -28,7 +30,7 @@ import { iconPicker } from "./iconPicker.ts";
 import { createLogStore } from "./logStore.ts";
 import { appOf, noDataReason, noLogsReason } from "./logs.ts";
 import { logsPane } from "./logsPane.ts";
-import { memoryLine, windowName } from "./model.ts";
+import { backgroundLine, memoryLine, windowName } from "./model.ts";
 import { propsPane } from "./props.ts";
 import { saveReport } from "./saveReport.ts";
 import { createStore } from "./store.ts";
@@ -78,6 +80,7 @@ const win = await openWindow({ title: "Inspector", width: 900, height: 600, styl
   });
   const icons = iconPicker(s);
   const memory = () => memoryLine(chosen()?.memory);
+  const background = () => backgroundLine(s.background());
   return vstack(
     { grow: 1 },
     toolbar(
@@ -141,6 +144,11 @@ const win = await openWindow({ title: "Inspector", width: 900, height: 600, styl
     hstack(
       { padding: [4, 10], hidden: () => memory() === "" },
       label({ text: () => `In the compositor: ${memory()}`, size: 12, color: "$muted", truncate: true, grow: 1 }),
+    ),
+    // The desktop background is no window's, so it has a line of its own.
+    hstack(
+      { padding: [4, 10], hidden: () => background() === "" },
+      label({ text: () => `Desktop background: ${background()}`, size: 12, color: "$muted", truncate: true, grow: 1 }),
     ),
     icons.view,
   );

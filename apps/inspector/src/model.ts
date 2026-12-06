@@ -4,6 +4,7 @@
 
 import {
   INSPECT_EDITABLE,
+  type InspectBackgroundResult,
   type InspectMemory,
   type InspectNode,
   type InspectWindow,
@@ -259,6 +260,20 @@ export function memoryLine(m: InspectMemory | undefined): string {
     if (n > 0) parts.push(`${name} ${bytes(n)}`);
   }
   return parts.join(" · ");
+}
+
+/**
+ * The desktop background and what animating it costs, in a line:
+ * `snow · 15 of 15 fps · 31.0 ms each · 46% of the time`, or why it's paused,
+ * or `theme` for one that doesn't move. "" before the compositor has said.
+ */
+export function backgroundLine(b: InspectBackgroundResult | null): string {
+  if (!b) return "";
+  if (b.rate == null) return b.kind;
+  if (b.paused) return `${b.kind} · paused: ${b.paused}`;
+  const rate = Math.round(b.rate);
+  if (b.frames === 0) return `${b.kind} · 0 of ${rate} fps`;
+  return `${b.kind} · ${b.frames} of ${rate} fps · ${b.frame_ms.toFixed(1)} ms each · ${Math.round(b.share * 100)}% of the time`;
 }
 
 /** One line of a save's report: where, what, and why not if it wasn't saved. */

@@ -1,7 +1,8 @@
 //! `osctl inspect ...`: the layout inspector, from a terminal (over ssh to a
 //! device, say).
 //!
-//! `windows` lists the app windows; `tree` prints a window's nodes, each with
+//! `windows` lists the app windows; `background` says what the desktop
+//! background is and what animating it cost over the last second; `tree` prints a window's nodes, each with
 //! where layout put it on screen and the props that shaped it; `at X Y` prints
 //! the nodes under a point, outermost first; `overlay` turns the on-screen
 //! overlay's parts on and off (as Ctrl+Alt+I, O and P do on the device); `lint`
@@ -17,9 +18,9 @@ use std::io::Write;
 use bus_client::Client;
 use protocol::Props;
 use protocol::scene::{
-    InspectAtParams, InspectAtResult, InspectNode, InspectOverlayParams, InspectOverlayState, InspectRect,
-    InspectResetParams, InspectResetResult, InspectSetParams, InspectTreeParams, InspectTreeResult,
-    InspectWindow, InspectWindowsResult, SERVICE, method,
+    InspectAtParams, InspectAtResult, InspectBackgroundResult, InspectNode, InspectOverlayParams,
+    InspectOverlayState, InspectRect, InspectResetParams, InspectResetResult, InspectSetParams,
+    InspectTreeParams, InspectTreeResult, InspectWindow, InspectWindowsResult, SERVICE, method,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -28,6 +29,9 @@ use serde_json::Value;
 #[derive(Debug, PartialEq)]
 pub enum Inspect {
     Windows {
+        json: bool,
+    },
+    Background {
         json: bool,
     },
     Tree {
@@ -107,6 +111,13 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
                 return Err("inspect windows takes no arguments".into());
             }
             Ok(Inspect::Windows { json: json()? })
+        }
+        "background" => {
+            allowed(&["json"])?;
+            if !positional.is_empty() {
+                return Err("inspect background takes no arguments".into());
+            }
+            Ok(Inspect::Background { json: json()? })
         }
         "tree" | "lint" => {
             allowed(&["window", "app", "json"])?;
@@ -226,6 +237,27 @@ fn overlay_params(args: &[String]) -> Result<InspectOverlayParams, String> {
     Ok(p)
 }
 
+/// The background in a line, as the Inspector shows it: `snow · 15 of 15 fps ·
+/// 31.0 ms each · 46% of the time`, or why it's paused, or just its kind for one
+/// that doesn't move.
+fn background_line(b: &InspectBackgroundResult) -> String {
+    let Some(rate) = b.rate else { return b.kind.clone() };
+    if let Some(why) = &b.paused {
+        return format!("{} · paused: {why}", b.kind);
+    }
+    let rate = rate.round();
+    if b.frames == 0 {
+        return format!("{} · 0 of {rate} fps", b.kind);
+    }
+    format!(
+        "{} · {} of {rate} fps · {:.1} ms each · {}% of the time",
+        b.kind,
+        b.frames,
+        b.frame_ms,
+        (b.share * 100.0).round()
+    )
+}
+
 pub async fn run(bus: &Client, what: Inspect, out: &mut impl Write) -> Result<(), String> {
     let w = |e: std::io::Error| e.to_string();
     match what {
@@ -241,6 +273,14 @@ pub async fn run(bus: &Client, what: Inspect, out: &mut impl Write) -> Result<()
             for win in &r.windows {
                 writeln!(out, "{}", window_line(win)).map_err(w)?;
             }
+        }
+        Inspect::Background { json } => {
+            let v = call(bus, method::INSPECT_BACKGROUND, Value::Null).await?;
+            if json {
+                return writeln!(out, "{}", pretty(&v)).map_err(w);
+            }
+            let r: InspectBackgroundResult = decode(v)?;
+            writeln!(out, "{}", background_line(&r)).map_err(w)?;
         }
         Inspect::Tree { params, json } => {
             let v =
@@ -564,6 +604,28 @@ mod tests {
             [bytes(0), bytes(1023), bytes(10 << 20), bytes(12_345_678)],
             ["0 B", "1023 B", "10 MB", "12 MB"]
         );
+    }
+
+    #[test]
+    fn a_background_line_says_what_it_costs_or_why_it_paused() {
+        let snow = InspectBackgroundResult {
+            kind: "snow".into(),
+            rate: Some(15.2),
+            paused: None,
+            frames: 15,
+            frame_ms: 31.04,
+            share: 0.4656,
+        };
+        assert_eq!(background_line(&snow), "snow · 15 of 15 fps · 31.0 ms each · 47% of the time");
+        let paused =
+            InspectBackgroundResult { paused: Some("windows cover the desktop".into()), ..snow.clone() };
+        assert_eq!(background_line(&paused), "snow · paused: windows cover the desktop");
+        let idle = InspectBackgroundResult { frames: 0, frame_ms: 0.0, share: 0.0, ..snow.clone() };
+        assert_eq!(background_line(&idle), "snow · 0 of 15 fps");
+        let theme = InspectBackgroundResult { kind: "theme".into(), ..Default::default() };
+        assert_eq!(background_line(&theme), "theme");
+        assert_eq!(parse("background", &[], &[]).unwrap(), Inspect::Background { json: false });
+        assert!(parse("background", &args("1"), &[]).is_err());
     }
 
     #[test]

@@ -293,6 +293,18 @@ impl Background {
         }
     }
 
+    /// Its kind, as the setting names it.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Background::Theme => "theme",
+            Background::Color(_) => "color",
+            Background::Gradient { .. } => "gradient",
+            Background::Drift { .. } => "drift",
+            Background::Snow { .. } => "snow",
+            Background::Photo { .. } => "photo",
+        }
+    }
+
     /// How often it changes, for the animated kinds.
     pub fn rate(&self) -> Option<Duration> {
         match self {

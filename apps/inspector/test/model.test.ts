@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import type { InspectNode, InspectWindow } from "@idealos/sdk";
 import {
+  backgroundLine,
   bytes,
   choiceOf,
   describe,
@@ -192,4 +193,13 @@ test("a menu shows the prop's value, or the default for anything else", () => {
   assert.equal(choiceOf("center", options), "center");
   assert.equal(choiceOf(undefined, options), NO_CHOICE);
   assert.equal(choiceOf("sideways", options), NO_CHOICE);
+});
+
+test("the background line says what it costs, or why it's paused", () => {
+  const snow = { kind: "snow", rate: 15.2, frames: 15, frame_ms: 31.04, share: 0.4656 };
+  assert.equal(backgroundLine(null), "", "before the compositor has said");
+  assert.equal(backgroundLine({ kind: "theme", frames: 0, frame_ms: 0, share: 0 }), "theme");
+  assert.equal(backgroundLine(snow), "snow · 15 of 15 fps · 31.0 ms each · 47% of the time");
+  assert.equal(backgroundLine({ ...snow, paused: "windows cover the desktop" }), "snow · paused: windows cover the desktop");
+  assert.equal(backgroundLine({ ...snow, frames: 0, frame_ms: 0, share: 0 }), "snow · 0 of 15 fps");
 });

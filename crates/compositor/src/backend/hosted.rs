@@ -174,6 +174,8 @@ impl App {
         gpu.queue.present(frame);
         self.desktop.scene.clear_dirty();
         self.timer.record(started.elapsed(), stats.quads, stats.texts);
+        // Drawing here is only handing the GPU its work: the cost leaves out the GPU.
+        self.desktop.drew_frame(started, started.elapsed());
         self.timer.record_phases(self.desktop.take_phases());
 
         if self.opts.continuous {
