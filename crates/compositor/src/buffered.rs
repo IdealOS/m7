@@ -42,7 +42,7 @@ use bytemuck::{Pod, Zeroable};
 use protocol::NodeId;
 
 use crate::render::{Alias, FrameStats, Renderer, Target, layer_bounds, scissor};
-use crate::scene::{DrawList, Effect, ImageItem, Layer, QuadItem, Rect, Rgba, TextItem};
+use crate::scene::{DrawList, Effect, Gradient, ImageItem, Layer, QuadItem, Rect, Rgba, TextItem};
 
 /// Buffers are made in steps of this many physical pixels a side, so a layer that
 /// grows a little (a window being resized) keeps its buffer.
@@ -732,9 +732,7 @@ fn split((w, h): (u32, u32), middle: Option<[u32; 4]>) -> Vec<([u32; 4], bool)> 
 /// A shadow is never opaque, whatever its colour.
 fn opaque_box(layer: &Layer, scale: f32, size: (u32, u32)) -> Option<[u32; 4]> {
     let solid = |q: &&QuadItem| {
-        !q.is_shadow()
-            && q.color.0[3] == 255
-            && q.gradient.as_ref().is_none_or(|g| g.stops().iter().all(|s| s.color.0[3] == 255))
+        !q.is_shadow() && q.color.0[3] == 255 && q.gradient.as_ref().is_none_or(Gradient::is_opaque)
     };
     let inner = layer
         .quads

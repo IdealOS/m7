@@ -15,3 +15,7 @@ export function queueMicrotask(fn: () => void): void {
 export function logError(...args: unknown[]): void {
   env.console.error(...args);
 }
+
+export function logWarn(...args: unknown[]): void {
+  env.console.warn(...args);
+}

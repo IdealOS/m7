@@ -57,8 +57,8 @@ test("each kind reads with its choices, filled in as the compositor fills them",
   });
 });
 
-test("a gradient keeps at most four colours", () => {
-  const colors = ["#000000", "#111111", "#222222", "#333333", "#444444"];
+test("a gradient keeps at most eight colours", () => {
+  const colors = ["#000000", "#111111", "#222222", "#333333", "#444444", "#555555", "#666666", "#777777", "#888888"];
   const g = backgroundOf(doc({ kind: "gradient", colors }));
   assert.equal(g.kind === "gradient" && g.colors.length, MAX_COLORS);
 });
@@ -82,11 +82,14 @@ test("a stop moves only between its neighbours", () => {
   assert.deepEqual(g3.stops, [0, 0.5, 1], "the old one is left as it was");
 });
 
-test("colours are added in the widest gap, up to four, and removed down to two", () => {
+test("colours are added in the widest gap, up to eight, and removed down to two", () => {
   const four = addStop({ ...g3, stops: [0, 0.2, 1] });
   assert.deepEqual(four.stops, [0, 0.2, 0.6, 1]);
   assert.deepEqual(four.colors, ["#000000", "#ff0000", "#ff0000", "#ffffff"]);
-  assert.equal(addStop(four), four, "no fifth");
+  let eight = four;
+  while (eight.colors.length < MAX_COLORS) eight = addStop(eight);
+  assert.equal(eight.colors.length, 8);
+  assert.equal(addStop(eight), eight, "no ninth");
   const two = removeStop(removeStop(four, 1), 1);
   assert.deepEqual(two.colors, ["#000000", "#ffffff"]);
   assert.equal(removeStop(two, 0), two, "a gradient keeps two");

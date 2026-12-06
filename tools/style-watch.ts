@@ -1,7 +1,7 @@
 // Edit a style sheet live from this Mac: every time FILE is saved, send it to the
 // device as TARGET's edits (`osctl style set TARGET -` over SSH), and the screen
-// restyles at once. A sheet with a mistake isn't applied; its line and column are
-// printed here instead, and the last good one stays on screen.
+// restyles at once. As in a browser, a mistake leaves out only what it's in and
+// the rest applies; each one's line and column are printed here.
 //
 //   node tools/style-watch.ts HOST[:PORT] [TARGET] FILE
 //   make style-watch HOST=idealos.local FILE=my.css [TARGET=app:org.idealos.notes]

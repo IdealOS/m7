@@ -1,9 +1,10 @@
 // Style Editor: edit a style sheet live. The text area is bound to the sheet's
 // StyleSheet document, so each keystroke goes straight to the database and the
 // compositor, which follows those documents, restyles the screen at once (the
-// app's code isn't in that path). The status line says whether the sheet parses
-// and where any mistake is; a sheet with a mistake isn't applied, and the last
-// good one stays. Edits to the system sheet show in this window's preview too;
+// app's code isn't in that path). The status line says whether the sheet has
+// mistakes and where the first is; as in a browser, a mistake leaves out only
+// what it's in (a declaration, or a rule with a bad selector) and the rest
+// applies. Edits to the system sheet show in this window's preview too;
 // edits to an app's sheet show in that app's windows.
 
 import style from "./style.css";
@@ -74,8 +75,13 @@ await openWindow({ title: "Style Editor", width: 900, height: 600, style }, () =
     const css = String(current()?.data.css ?? "");
     void request<CheckStyleResult>("compositor", "check_style", { css }).then(
       (r) => {
-        setOk(!r.error);
-        setStatus(r.error ? `Not applied: line ${r.error.line}, column ${r.error.col}: ${r.error.message}` : "Applied");
+        const mistakes = r.errors ?? (r.error ? [r.error] : []);
+        const [first] = mistakes;
+        setOk(!first);
+        const more = mistakes.length > 1 ? ` (and ${mistakes.length - 1} more)` : "";
+        setStatus(
+          first ? `Applied, leaving out line ${first.line}, column ${first.col}: ${first.message}${more}` : "Applied",
+        );
       },
       (e: Error) => setStatus(e.message),
     );
