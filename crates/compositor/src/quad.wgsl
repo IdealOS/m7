@@ -279,7 +279,7 @@ struct BorderInstance {
     @location(10) b1: vec4<u32>,
     @location(11) bs0: vec4<f32>,
     @location(12) bs1: vec4<f32>,
-    // 0 layered, 1 an image; for an image, how far in it's sliced (px).
+    // 0 layered, 1 an image, 2 tiled; for an image, how far in it's sliced (px).
     @location(13) mode: vec4<f32>,
 };
 
@@ -364,6 +364,15 @@ fn sliced(x: f32, size: f32, width: f32, slice: f32) -> vec2<f32> {
     return vec2<f32>(at, select(0.0, 1.0, middle > 0.0));
 }
 
+// Where `local`, from a rect's top left, falls in a background laid out across
+// its padding box (`across`, `border` in from each side) and repeated, as CSS
+// repeats a background image out over the border. Inside the padding box, where
+// it is.
+fn tile(local: vec2<f32>, across: vec2<f32>, border: f32) -> vec2<f32> {
+    let p = local - vec2<f32>(border);
+    return p - floor(p / across) * across;
+}
+
 @fragment
 fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
     let local = frame_pos(in.pos) - in.rect.xy;
@@ -376,12 +385,30 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
     let coverage = clamp(0.5 - d, 0.0, 1.0);
     let inner = clamp(0.5 - (d + border), 0.0, 1.0);
 
+    // Tiled, both gradients are laid out across the padding box and repeat out
+    // over the border; otherwise across the rect.
+    let tiled = in.mode.x > 1.5;
+    var at = local;
+    var across = size;
+    if (tiled) {
+        across = max(size - vec2<f32>(2.0 * border), vec2<f32>(1e-3));
+        at = tile(local, across, border);
+    }
     var fill = unpack(in.c0.x);
     if (in.params.z > 0.5) {
-        fill = ramp(along(local, size, in.params.z, in.line), in.c0, in.c1, in.s0, in.s1);
+        fill = ramp(along(at, across, in.params.z, in.line), in.c0, in.c1, in.s0, in.s1);
     }
     var c = vec4<f32>(0.0);
-    if (in.mode.x < 0.5) {
+    if (tiled) {
+        // A background under a solid border, as CSS draws one: the border's
+        // gradient is the fill's with the border's colour over it.
+        var under = vec4<f32>(0.0);
+        if (d + border > -1.0) {
+            under = ramp(along(at, across, in.params.w, in.border_line), in.b0, in.b1, in.bs0, in.bs1);
+        }
+        let top = fill * inner;
+        c = (top + under * (1.0 - inner)) * coverage;
+    } else if (in.mode.x < 0.5) {
         // Layered: the border's gradient under the whole rect, the fill over it
         // inside the border. It's needed only near the border, or under a fill it
         // shows through.
