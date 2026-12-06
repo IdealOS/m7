@@ -853,7 +853,7 @@
       "type": "object"
     },
     "CheckStyleResult": {
-      "description": "Result of `check_style`: what's wrong with the sheet, if anything.",
+      "description": "Result of `check_style`: what's wrong with the sheet, if anything. Each\nmistake leaves out only what it's in (a declaration, or a rule with a bad\nselector); the rest of the sheet still applies.",
       "properties": {
         "error": {
           "anyOf": [
@@ -863,7 +863,15 @@
             {
               "type": "null"
             }
-          ]
+          ],
+          "description": "The first of `errors`."
+        },
+        "errors": {
+          "description": "Every mistake, in order.",
+          "items": {
+            "$ref": "#/$defs/StyleError"
+          },
+          "type": "array"
         }
       },
       "type": "object"
@@ -6555,7 +6563,7 @@
       "description": "A part of `open_window`'s streamed answer.",
       "oneOf": [
         {
-          "description": "The first part: the window's id, for commits, and its content size.",
+          "description": "The first part: the window's id, for commits, and its content size.\n`style_errors` are the mistakes in the app's `style`, each left out as a\nbrowser would leave it out; the rest of the sheet applies.",
           "properties": {
             "height": {
               "format": "uint32",
@@ -6565,6 +6573,12 @@
             "kind": {
               "const": "opened",
               "type": "string"
+            },
+            "style_errors": {
+              "items": {
+                "$ref": "#/$defs/StyleError"
+              },
+              "type": "array"
             },
             "width": {
               "format": "uint32",

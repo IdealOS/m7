@@ -218,6 +218,28 @@ test("a window is built once, committed per microtask, and clicks reach handlers
   await win.closed;
 });
 
+test("a window opens despite mistakes in its style, and each is logged as a warning", async () => {
+  const host = fresh();
+  const warnings: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => warnings.push(args.join(" "));
+  try {
+    const opened = openWindow({ title: "Styled", style: "button { colour: #fff; color: #000 }" }, () => label({ text: "hi" }));
+    const s = host.streams[0];
+    s.part({
+      kind: "opened",
+      window: 5,
+      width: 100,
+      height: 100,
+      style_errors: [{ line: 1, col: 10, message: 'no property "colour"' }],
+    });
+    assert.equal((await opened).id, 5);
+    assert.deepEqual(warnings, ['style: left out line 1, column 10: no property "colour"']);
+  } finally {
+    console.warn = warn;
+  }
+});
+
 /** A node's props without where it was made (see the debug_src test). */
 function withoutSrc(props: Record<string, unknown> | undefined): Record<string, unknown> {
   const { debug_src: _, ...rest } = props ?? {};

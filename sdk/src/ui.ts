@@ -18,7 +18,7 @@
 
 import { appId, request, stream } from "./bus.ts";
 import { here, origin, sdkCode } from "./debug.ts";
-import { logError, queueMicrotask } from "./env.ts";
+import { logError, logWarn, queueMicrotask } from "./env.ts";
 import type { NodeKind, SceneOp, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
 
@@ -1031,7 +1031,9 @@ export interface WindowOptions {
   /**
    * The app's style sheet: CSS-like rules for colours and fonts, over the system's,
    * inside this window. Import it from a file: `import style from "./style.css"`.
-   * A mistake in it fails openWindow, saying where.
+   * As in a browser, a mistake leaves out only what it's in (a declaration, or a
+   * rule with a bad selector) and the rest applies; each is logged as a warning,
+   * saying where it is.
    */
   style?: string;
   /** Called when the user clicks the close button; return false to keep the window. */
@@ -1068,6 +1070,9 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
       { title: options.title, width: options.width, height: options.height, ...(options.style === undefined ? {} : { style: options.style }), ...(appId() === undefined ? {} : { app: appId() }) },
       (event) => {
         if (event.kind === "opened") {
+          for (const e of event.style_errors ?? []) {
+            logWarn(`style: left out line ${e.line}, column ${e.col}: ${e.message}`);
+          }
           const opened = new Win(event.window);
           w = opened;
           setSize({ width: event.width, height: event.height });

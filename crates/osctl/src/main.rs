@@ -48,8 +48,8 @@
 //! osctl [--socket PATH] perm revoke --app APP        remove every grant of an app
 //! osctl [--socket PATH] perm audit [--limit N]       the audit log, newest first
 //! osctl [--socket PATH] style get [TARGET]           a sheet's edits (TARGET: system, app:ID, or builtin)
-//! osctl [--socket PATH] style set TARGET FILE         check FILE (- for standard input), then make it TARGET's edits
-//! osctl [--socket PATH] style check FILE              check a sheet; says where any mistake is
+//! osctl [--socket PATH] style set TARGET FILE         make FILE (- for standard input) TARGET's edits, listing what its mistakes leave out
+//! osctl [--socket PATH] style check FILE              check a sheet; lists each mistake and where it is
 //! osctl [--socket PATH] import drives                the USB drives plugged in, as usb:SERIAL sources
 //! osctl [--socket PATH] import computers             computers sharing files on the local network (Bonjour)
 //! osctl [--socket PATH] import shares HOST USER       the folders HOST shares with USER (signing in with the kept password)
