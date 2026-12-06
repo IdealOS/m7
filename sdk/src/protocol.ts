@@ -2283,6 +2283,12 @@ export type VideoEvent =
   | { event: "opened"; id: string; width: number; height: number; frame_rate: number; frames: number }
   /** It played to its last frame, which stays on screen; it's paused now. */
   | { event: "ended" }
+  /**
+   * Frame `frame` (from 0) is showing, and whether it's playing: after each
+   * play, pause and seek (the frame a seek landed on), at the end, and every
+   * quarter of a second while playing.
+   */
+  | { event: "position"; frame: number; playing: boolean }
   /** Decoding failed partway; the stream ends after this. */
   | { event: "failed"; reason: string };
 

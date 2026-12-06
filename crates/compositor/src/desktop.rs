@@ -3256,16 +3256,19 @@ impl Desktop {
                     (num(p, "min", 0.0), num(p, "max", 100.0), num(p, "step", 1.0).max(0.001));
                 let v = p.get("value").and_then(Value::as_f64).unwrap_or(min as f64) as f32;
                 let to = match key {
-                    Key::Left | Key::Down => v - step,
-                    Key::Right | Key::Up => v + step,
-                    Key::PageDown => v - step * 10.0,
-                    Key::PageUp => v + step * 10.0,
-                    Key::Home => min,
-                    Key::End => max,
-                    _ => return Effect::default(),
+                    Key::Left | Key::Down => Some(v - step),
+                    Key::Right | Key::Up => Some(v + step),
+                    Key::PageDown => Some(v - step * 10.0),
+                    Key::PageUp => Some(v + step * 10.0),
+                    Key::Home => Some(min),
+                    Key::End => Some(max),
+                    // Any other key goes on to a listener (a player's Space).
+                    _ => None,
                 };
-                self.set_slider(node, to, min, max, step);
-                true
+                if let Some(to) = to {
+                    self.set_slider(node, to, min, max, step);
+                }
+                to.is_some()
             }
             Some(NodeKind::Menu) if matches!(key, Key::Enter | Key::Char(' ')) => {
                 if let Some(r) = self.scene.screen_rects().get(&node).map(|r| r.0) {
@@ -8483,6 +8486,35 @@ mod tests {
         let out = key(&mut d, Key::Escape);
         assert!(keys_heard(&out).is_empty());
         assert!(events(&out).iter().any(|(n, e, _)| *n == 20 && e == "cancel"), "{out:?}");
+    }
+
+    /// A slider uses the arrows, and passes the keys it doesn't use on: a video
+    /// player's Space reaches its dialog while the seek slider has the focus.
+    #[test]
+    fn keys_a_focused_slider_does_not_use_go_up_to_its_key_listener() {
+        let mut d = desk();
+        let w = key_window(&mut d, false);
+        commit(
+            &mut d,
+            9,
+            w,
+            json!([
+                {"op": "create", "id": 20, "type": "dialog", "props": {}},
+                {"op": "create", "id": 21, "type": "slider", "props": {"value": 0, "min": 0, "max": 60, "step": 5}},
+                {"op": "insert", "parent": 2, "child": 20, "index": 2},
+                {"op": "insert", "parent": 20, "child": 21, "index": 0},
+                {"op": "listen", "id": 20, "events": ["key"]}
+            ]),
+        );
+        let slider = global(&d, w, 21);
+        assert_eq!(d.focus, Some(slider), "the dialog focused its slider");
+        assert!(keys_heard(&key(&mut d, Key::Right)).is_empty(), "the slider's own");
+        assert_eq!(d.scene.node(slider).unwrap().props.get("value").and_then(Value::as_f64), Some(5.0));
+        assert_eq!(
+            keys_heard(&key(&mut d, Key::Char(' '))),
+            [(20, json!({"key": " ", "mods": {"shift": false, "ctrl": false, "alt": false, "logo": false}}))]
+        );
+        assert_eq!(keys_heard(&key(&mut d, Key::Char('l'))).len(), 1);
     }
 
     /// A key listener marked `focusable` is a Tab stop, so the keyboard can get

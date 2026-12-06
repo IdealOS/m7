@@ -6,7 +6,9 @@
 //! says the session's id and the picture's size and rate, once the decoder has read
 //! the stream's headers. Cancelling it closes the video. A session starts paused on
 //! its first frame; [`method::PLAY`], [`method::PAUSE`] and [`method::SEEK`] steer
-//! it, and a [`VideoEvent::Ended`] part says it played to the end.
+//! it, [`VideoEvent::Position`] parts say which frame shows (after each change,
+//! and four times a second while playing), and a [`VideoEvent::Ended`] part says
+//! it played to the end.
 //!
 //! The app shows the video in a `surface` node with `service: "video"` and the
 //! session's id as its `id` ([`crate::surface`]). Frames go to the compositor as the
@@ -123,6 +125,10 @@ pub enum VideoEvent {
     Opened { id: String, width: u32, height: u32, frame_rate: f64, frames: u32 },
     /// It played to its last frame, which stays on screen; it's paused now.
     Ended,
+    /// Frame `frame` (from 0) is showing, and whether it's playing: after each
+    /// play, pause and seek (the frame a seek landed on), at the end, and every
+    /// quarter of a second while playing.
+    Position { frame: u32, playing: bool },
     /// Decoding failed partway; the stream ends after this.
     Failed { reason: String },
 }
@@ -141,6 +147,10 @@ mod tests {
             json!({"event": "opened", "id": "1", "width": 1920, "height": 1080, "frame_rate": 30.0, "frames": 600})
         );
         assert_eq!(serde_json::to_value(VideoEvent::Ended).unwrap(), json!({"event": "ended"}));
+        assert_eq!(
+            serde_json::to_value(VideoEvent::Position { frame: 30, playing: true }).unwrap(),
+            json!({"event": "position", "frame": 30, "playing": true})
+        );
         let seek: SeekParams = serde_json::from_value(json!({"id": "1", "frame": 90})).unwrap();
         assert_eq!(seek, SeekParams { id: "1".into(), frame: 90 });
     }

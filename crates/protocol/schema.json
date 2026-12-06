@@ -6391,6 +6391,29 @@
           "type": "object"
         },
         {
+          "description": "Frame `frame` (from 0) is showing, and whether it's playing: after each\nplay, pause and seek (the frame a seek landed on), at the end, and every\nquarter of a second while playing.",
+          "properties": {
+            "event": {
+              "const": "position",
+              "type": "string"
+            },
+            "frame": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "playing": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "event",
+            "frame",
+            "playing"
+          ],
+          "type": "object"
+        },
+        {
           "description": "Decoding failed partway; the stream ends after this.",
           "properties": {
             "event": {

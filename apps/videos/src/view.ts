@@ -1,0 +1,86 @@
+// The player: a panel over the library while a video is open, which takes the
+// window's input. Its first control is the seek slider, so it has the keyboard
+// as the player opens: the arrows go back and on five seconds, Home and End to
+// the ends. Space or K plays and pauses, J and L skip ten seconds, and Escape
+// goes back to the library, closing the video.
+
+import { button, dialog, each, hstack, label, slider, surface, toolbar, vstack, type UiNode } from "@idealos/sdk";
+import type { Player } from "./player.ts";
+import { clock, fitted, keyAction } from "./videos.ts";
+
+/** The toolbar's height, which the picture leaves room for. */
+const BAR = 48;
+/** Seconds a step of the slider (an arrow key) moves. */
+const STEP = 5;
+
+export function playerView(player: Player, title: () => string, size: () => { width: number; height: number }): UiNode {
+  const box = () => ({ w: Math.max(1, size().width), h: Math.max(1, size().height - BAR) });
+  const shown = () => {
+    const s = player.session();
+    const b = box();
+    return s ? fitted(b.w, b.h, s.width, s.height) : b;
+  };
+  return dialog(
+    {
+      hidden: () => player.doc() === null,
+      w: () => size().width,
+      h: () => size().height,
+      padding: 0,
+      gap: 0,
+      class: "player",
+      onCancel: () => player.close(),
+      onKey: (e) => {
+        const a = keyAction(e.key, e.mods);
+        if (!a) return;
+        if (a.kind === "toggle") player.toggle();
+        else if (a.kind === "skip") player.skip(a.by);
+        else player.seekTo(0);
+      },
+    },
+    toolbar(
+      { h: BAR, align: "center" },
+      // First, so that it has the keyboard when the player opens.
+      slider({
+        value: () => player.position(),
+        min: 0,
+        max: () => Math.max(1, player.length()),
+        step: STEP,
+        grow: 1,
+        min_w: 160,
+        onChange: (secs) => player.seekTo(secs),
+      }),
+      label({
+        text: () => `${clock(player.position())} / ${clock(player.length())}`,
+        size: 13,
+        color: "$muted",
+        min_w: 96,
+        align: "center",
+      }),
+      button({
+        icon: () => (player.playing() ? "pause" : "play"),
+        label: () => (player.playing() ? "Pause" : "Play"),
+        onClick: () => player.toggle(),
+        hidden: () => player.session() === null,
+      }),
+      label({ text: title, weight: "bold", truncate: true, max_w: 320 }),
+      button({ icon: "x", label: "Close", onClick: () => player.close() }),
+    ),
+    vstack(
+      { grow: 1, align: "center", justify: "center", class: "stage" },
+      // A new surface node for each session, shaped like its picture.
+      each(
+        () => {
+          const s = player.session();
+          return s ? [s.id] : [];
+        },
+        (id) => id,
+        (id) => surface({ service: "video", id: id(), w: () => shown().w, h: () => shown().h, input: false }),
+      ),
+      label({
+        text: () => player.problem() || (player.session() ? "" : "Opening…"),
+        color: "#b0b0b0",
+        hidden: () => player.session() !== null && player.problem() === "",
+      }),
+    ),
+  );
+}
