@@ -26,6 +26,7 @@ import {
   DENSITIES,
   FITS,
   KINDS,
+  SHAPES,
   MAX_COLORS,
   PALETTES,
   SPEEDS,
@@ -184,6 +185,7 @@ export function desktopSection(shown: () => boolean): UiNode {
         gradient: () => previewOf(bg()).gradient,
         gradient_stops: () => previewOf(bg()).gradient_stops,
         gradient_angle: () => previewOf(bg()).gradient_angle,
+        gradient_shape: () => previewOf(bg()).gradient_shape,
         hidden: () => kind() === "photo",
       }),
       each(
@@ -268,16 +270,24 @@ export function desktopSection(shown: () => boolean): UiNode {
         onClick: () => editGradient(addStop),
       }),
       row(
-        "Angle",
-        slider({
-          w: 200,
-          min: 0,
-          max: 359,
-          step: 1,
-          value: () => Math.round(gradient()?.angle ?? 180),
-          onChange: (v) => editGradient((g) => ({ ...g, angle: v }), true),
-        }),
-        label({ text: () => `${Math.round(gradient()?.angle ?? 180)}°`, color: "$muted" }),
+        "Shape",
+        choose(SHAPES, () => gradient()?.shape ?? "linear", (shape) => editGradient((g) => ({ ...g, shape }))),
+      ),
+      // Rings have no direction, so the angle only shows for straight bands.
+      vstack(
+        { hidden: () => (gradient()?.shape ?? "linear") !== "linear" },
+        row(
+          "Angle",
+          slider({
+            w: 200,
+            min: 0,
+            max: 359,
+            step: 1,
+            value: () => Math.round(gradient()?.angle ?? 180),
+            onChange: (v) => editGradient((g) => ({ ...g, angle: v }), true),
+          }),
+          label({ text: () => `${Math.round(gradient()?.angle ?? 180)}°`, color: "$muted" }),
+        ),
       ),
     ),
 

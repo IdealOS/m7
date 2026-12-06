@@ -12,14 +12,17 @@ export const MAX_COLORS = 8;
 export type Speed = "slow" | "medium" | "fast";
 export type Density = "light" | "medium" | "heavy";
 export type Fit = "cover" | "contain";
+/** Straight bands, or rings round the middle of the screen. */
+export type Shape = "linear" | "circle" | "ellipse";
 
 export interface GradientValue {
   kind: "gradient";
   colors: string[];
   /** Where each colour sits, 0 to 1, one per colour. */
   stops: number[];
-  /** CSS degrees: 0 up, 90 right, 180 down. */
+  /** CSS degrees: 0 up, 90 right, 180 down; for straight bands only. */
   angle: number;
+  shape: Shape;
 }
 
 export type Background =
@@ -63,6 +66,12 @@ export const DENSITIES: readonly { value: Density; label: string }[] = [
   { value: "light", label: "Light" },
   { value: "medium", label: "Medium" },
   { value: "heavy", label: "Heavy" },
+];
+
+export const SHAPES: readonly { value: Shape; label: string }[] = [
+  { value: "linear", label: "Straight" },
+  { value: "circle", label: "Circle" },
+  { value: "ellipse", label: "Ellipse" },
 ];
 
 export const FITS: readonly { value: Fit; label: string }[] = [
@@ -119,7 +128,7 @@ export function backgroundOf(doc: { data: { value?: unknown } } | undefined): Ba
       const raw = Array.isArray(o.stops) ? o.stops.filter((s): s is number => typeof s === "number") : [];
       const stops = raw.length === colors.length ? raw.map((s) => Math.min(1, Math.max(0, s))) : evenStops(colors.length);
       const angle = typeof o.angle === "number" && Number.isFinite(o.angle) ? ((o.angle % 360) + 360) % 360 : 180;
-      return { kind: "gradient", colors, stops, angle };
+      return { kind: "gradient", colors, stops, angle, shape: oneOf(o.shape, SHAPES, "linear") };
     }
     case "drift": {
       const palette = PALETTES.some((p) => p.name === o.palette) ? str("palette") : PALETTES[0]!.name;
@@ -152,7 +161,7 @@ export function switchKind(from: Background, kind: Kind, blob?: string): Backgro
     case "gradient":
       return from.kind === "gradient"
         ? from
-        : { kind: "gradient", colors: [first, "#0f172a"], stops: [0, 1], angle: 160 };
+        : { kind: "gradient", colors: [first, "#0f172a"], stops: [0, 1], angle: 160, shape: "linear" };
     case "drift":
       return { kind: "drift", palette: PALETTES[0]!.name, speed: "medium" };
     case "snow":
@@ -206,12 +215,14 @@ export interface Preview {
   gradient: string[];
   gradient_stops: number[];
   gradient_angle: number;
+  gradient_shape: Shape;
 }
 
-const through = (colors: string[], angle: number, stops = evenStops(colors.length)): Preview => ({
+const through = (colors: string[], angle: number, stops = evenStops(colors.length), shape: Shape = "linear"): Preview => ({
   gradient: colors,
   gradient_stops: stops,
   gradient_angle: angle,
+  gradient_shape: shape,
 });
 
 /**
@@ -226,7 +237,7 @@ export function previewOf(b: Background): Preview {
     case "color":
       return through([b.color, b.color], 180);
     case "gradient":
-      return through(b.colors, b.angle, b.stops);
+      return through(b.colors, b.angle, b.stops, b.shape);
     case "drift":
       return through((PALETTES.find((x) => x.name === b.palette) ?? PALETTES[0]!).colors, 170);
     case "snow":
