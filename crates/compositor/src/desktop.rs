@@ -9874,6 +9874,37 @@ mod tests {
         d.call(Call::Background { value: Some(value) });
     }
 
+    /// A radial gradient's rings fill the screen round its middle, drawn by the
+    /// backdrop; going back to straight bands, or another kind, leaves none behind.
+    #[test]
+    fn a_radial_gradient_background_rings_the_middle_of_the_screen() {
+        use crate::scene::{Extent, GradientShape};
+        let mut d = desk();
+        for (shape, circle) in [("circle", true), ("ellipse", false)] {
+            background(&mut d, json!({"kind": "gradient", "colors": ["#ffffff", "#000000"], "shape": shape}));
+            let q = desktop_quad(&mut d);
+            let want = GradientShape::Radial {
+                circle,
+                center: [crate::scene::Length::fraction(0.5); 2],
+                size: Extent::FarthestCorner,
+            };
+            assert_eq!(q.gradient.expect("a gradient").shape, want);
+            let list = d.draw_list();
+            assert!(
+                crate::render::backdrop(&list, (1280, 800), 1.0).is_some(),
+                "the backdrop's rings draw it"
+            );
+        }
+        background(&mut d, json!({"kind": "gradient", "colors": ["#ffffff", "#000000"], "angle": 90}));
+        assert_eq!(desktop_quad(&mut d).gradient.unwrap().shape, GradientShape::Linear { angle: 90.0 });
+        background(&mut d, json!({"kind": "gradient", "colors": ["#ffffff", "#000000"], "shape": "circle"}));
+        background(&mut d, json!({"kind": "drift", "palette": "ocean"}));
+        assert!(
+            matches!(desktop_quad(&mut d).gradient.unwrap().shape, GradientShape::Linear { .. }),
+            "drift is straight"
+        );
+    }
+
     #[test]
     fn choosing_a_colour_or_a_gradient_changes_the_desktop_at_once() {
         let mut d = desk();
