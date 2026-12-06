@@ -396,6 +396,10 @@ impl Edges {
     }
 }
 
+/// The part of a window's layers its snow cap is (see [`crate::scene::Layer::key`]):
+/// one no dialog's is.
+const CAP_PART: u32 = u32::MAX;
+
 /// How far inside and outside a window's edge the pointer can be and still resize
 /// it (mostly outside, so a scrollbar at the edge stays usable), and how far along
 /// an edge its corners reach.
@@ -549,6 +553,9 @@ pub struct Desktop {
     snow_caps: HashMap<NodeId, (Cap, Rect)>,
     /// Where falling snow was at the last step, to land it on windows.
     snowfall: Snowfall,
+    /// Each cap's quads as last drawn, with the depths and frame rect they were
+    /// drawn for: drawn again only when one changes.
+    cap_quads: HashMap<NodeId, (Vec<f32>, Rect, Vec<crate::scene::QuadItem>)>,
     /// Windows hide all of the desktop, as of the last draw list: an animated
     /// background pauses.
     desktop_covered: bool,
@@ -690,6 +697,7 @@ impl Desktop {
             background_stepped: false,
             snow_caps: HashMap::new(),
             snowfall: Snowfall::default(),
+            cap_quads: HashMap::new(),
             background_meter: crate::stats::BackgroundMeter::default(),
             desktop_covered: false,
             background_drag_pause: true,
@@ -1057,6 +1065,7 @@ impl Desktop {
         let started = Instant::now();
         let styles_before = self.scene.style_work().time;
         let mut list = self.scene.draw_list();
+        self.draw_snow_caps(&mut list);
         if self.background.rate().is_some() {
             list.particles = self.background.particles(self.background_clock.seconds());
             let shows = Self::desktop_shows(&list);
@@ -1093,6 +1102,40 @@ impl Desktop {
             list.layers.push(layer);
         }
         list
+    }
+
+    /// Put each window's snow cap in `list`, a layer of its own just before the
+    /// window's first: over what's below, under the window, which hides the lumps'
+    /// lower halves (see [`crate::snowcap::quads`]); and kept apart so snow landing
+    /// doesn't change the window's layer (its buffer, its cached draw list). It
+    /// moves and fades with the window's effect.
+    fn draw_snow_caps(&mut self, list: &mut crate::scene::DrawList) {
+        self.cap_quads.retain(|f, _| self.snow_caps.contains_key(f));
+        if self.snow_caps.is_empty() {
+            return;
+        }
+        for (&frame, (cap, _)) in &self.snow_caps {
+            if cap.is_bare() {
+                continue;
+            }
+            let Some(rect) = self.scene.local_rect(frame) else { continue };
+            let Some(first) = list.layers.iter().position(|l| l.key.0 == frame) else { continue };
+            let drawn =
+                self.cap_quads.entry(frame).or_insert_with(|| (Vec::new(), Rect::INFINITE, Vec::new()));
+            if drawn.0 != cap.heights() || drawn.1 != rect {
+                drawn.2.clear();
+                crate::snowcap::quads(cap, rect, &mut drawn.2);
+                (drawn.0, drawn.1) = (cap.heights().to_vec(), rect);
+            }
+            let layer = crate::scene::Layer {
+                key: (frame, CAP_PART),
+                quads: drawn.2.clone(),
+                texts: Vec::new(),
+                images: Vec::new(),
+                effect: list.layers[first].effect,
+            };
+            list.layers.insert(first, layer);
+        }
     }
 
     /// The CPU work of getting frames ready since this was last called: computing
@@ -4145,6 +4188,18 @@ impl Desktop {
                 cap.resize(if right_kept { r.x - at.x } else { 0.0 }, r.w, &mut shed);
             }
             *at = r;
+        }
+    }
+
+    /// Give every window as much snow as its top holds, whatever the background
+    /// (for benchmarks: what drawing caps costs).
+    pub fn fill_snow_caps(&mut self) {
+        for &frame in self.scene.top_level() {
+            if wm::is_window(&self.scene, frame)
+                && let Some(r) = self.scene.local_rect(frame)
+            {
+                self.snow_caps.insert(frame, (Cap::full(r.w), r));
+            }
         }
     }
 
@@ -10346,6 +10401,71 @@ mod tests {
         d.call(Call::Cancel { id: 1 });
         d.tick(t + background::SNOW_RATE);
         assert!(cap_of(&d, frame).is_none());
+    }
+
+    #[test]
+    fn a_cap_is_drawn_as_a_layer_of_its_own_just_under_its_window() {
+        let mut d = desk();
+        let (a, b) = (open(&mut d, 1, json!([])), open(&mut d, 2, json!([])));
+        let (fa, fb) = (d.apps.frame_of(a).unwrap(), d.apps.frame_of(b).unwrap());
+        place(&mut d, fa, 100.0, 300.0, 400.0);
+        place(&mut d, fb, 600.0, 200.0, 400.0);
+        d.relayout();
+        let bare = d.draw_list();
+        assert!(bare.layers.iter().all(|l| l.key.1 != CAP_PART), "no snow, no caps");
+
+        d.fill_snow_caps();
+        let list = d.draw_list();
+        let at = |key: (NodeId, u32)| list.layers.iter().position(|l| l.key == key);
+        let (wa, ca) = (at((fa, 0)).unwrap(), at((fa, CAP_PART)).expect("a's cap"));
+        let (wb, cb) = (at((fb, 0)).unwrap(), at((fb, CAP_PART)).expect("b's cap"));
+        assert_eq!((ca, cb), (wa - 1, wb - 1), "each just under its window, over the one below");
+        assert!(cb > wa, "b's cap over a");
+        let cap = &list.layers[ca];
+        assert!(cap.quads.iter().all(|q| q.rect.y >= 300.0 - 11.0 && q.rect.x >= 98.0 && q.rect.x <= 502.0));
+        // Snow on a cap changes only the cap's layer, not its window's.
+        let window_layer = list.layers[wa].clone();
+        let mut shed = Vec::new();
+        d.snow_caps.get_mut(&fa).unwrap().0.shed(0.5, 0.0, &mut shed);
+        let after = d.draw_list();
+        let layer = |l: &crate::scene::DrawList, key| l.layers.iter().find(|x| x.key == key).cloned();
+        assert_eq!(layer(&after, (fa, 0)), Some(window_layer));
+        assert_ne!(layer(&after, (fa, CAP_PART)), Some(cap.clone()));
+        // Moved, its cap goes with it at once, without waiting for the snow.
+        place(&mut d, fa, 150.0, 350.0, 400.0);
+        let moved = layer(&d.draw_list(), (fa, CAP_PART)).unwrap();
+        let left = moved.quads.iter().map(|q| q.rect.x).fold(f32::MAX, f32::min);
+        assert!((148.0..=150.0).contains(&left), "{left}");
+        // A bare cap draws no layer.
+        d.snow_caps.get_mut(&fb).unwrap().0.shed(1.0, 0.0, &mut shed);
+        assert!(layer(&d.draw_list(), (fb, CAP_PART)).is_none());
+    }
+
+    #[test]
+    fn a_cap_fades_and_moves_with_its_window() {
+        let mut d = desk();
+        let t0 = Instant::now();
+        d.tick(t0);
+        let ops = json!([{"op": "create", "id": 2, "type": "label", "props": {"text": "hello"}},
+                         {"op": "insert", "parent": 1, "child": 2, "index": 0}]);
+        // Opened as an app does (`open` ends the animation at once).
+        let out = d.call(request(1, "open_window", json!({"title": "T", "width": 400, "height": 300}), true));
+        let window = out.iter().find_map(|o| match o {
+            Out::Part { data, .. } => data["window"].as_u64(),
+            _ => None,
+        });
+        let window = window.unwrap();
+        d.call(request(2, "commit", json!({"window": window, "ops": ops}), false));
+        let frame = d.apps.frame_of(window).unwrap();
+        d.fill_snow_caps();
+        // Opening, the window grows and fades in: its cap does too.
+        d.tick(t0 + Duration::from_millis(16));
+        d.tick(t0 + Duration::from_millis(60));
+        let list = d.draw_list();
+        let effect = |key| list.layers.iter().find(|l| l.key == key).map(|l| l.effect);
+        let e = effect((frame, 0)).expect("the window");
+        assert!(e.is_some(), "animating");
+        assert_eq!(effect((frame, CAP_PART)), Some(e));
     }
 
     #[test]
