@@ -20,7 +20,9 @@ use crate::occlusion::{self, Cover, Px};
 use crate::paragraphs::Paragraphs;
 use wgpu::util::DeviceExt;
 
-use crate::scene::{DrawList, ImageItem, MAX_STOPS, QuadItem, Rect, Rgba, TextItem, premultiplied};
+use crate::scene::{
+    DrawList, Geometry, GradientShape, ImageItem, MAX_STOPS, QuadItem, Rect, Rgba, TextItem, premultiplied,
+};
 
 /// What `particles.wgsl` needs besides the globals.
 #[repr(C)]
@@ -72,6 +74,7 @@ impl QuadInstance {
 /// What a gradient is, in `GradientInstance::params`'s last slot.
 const KIND_NONE: f32 = 0.0;
 const KIND_LINEAR: f32 = 1.0;
+const KIND_RADIAL: f32 = 2.0;
 
 /// A quad for the gradient pipeline: a gradient's, or any quad's while plain
 /// quads are off. 15 vertex attributes, within the 16 a GPU need take.
@@ -84,7 +87,9 @@ struct GradientInstance {
     /// [`KIND_NONE`] is `colors[0]` alone.
     params: [f32; 4],
     clip: [f32; 4],
-    /// Its direction (a unit vector) and length (physical px), and nothing.
+    /// For [`KIND_LINEAR`], its direction (a unit vector) and length (physical
+    /// px), and nothing; for [`KIND_RADIAL`], its centre from the rect's top left
+    /// and its radii (physical px).
     line: [f32; 4],
     /// Its colours, premultiplied sRGB, which is what CSS blends them in. Past its
     /// last, the last again.
@@ -107,11 +112,16 @@ impl GradientInstance {
         };
         quad.params[3] = KIND_NONE;
         if let Some(g) = q.gradient {
-            let ([x, y], len) = g.line(rect[2], rect[3]);
-            let stops = g.stops(len / scale);
+            // Laid out in logical px, which explicit radii are given in.
+            let geometry = g.geometry(q.rect.w, q.rect.h);
+            let stops = g.stops(geometry.len());
             let stop = |i: usize| stops[i.min(stops.len() - 1)];
-            quad.params[3] = KIND_LINEAR;
-            quad.line = [x, y, len, 0.0];
+            (quad.params[3], quad.line) = match geometry {
+                Geometry::Line { dir: [x, y], len } => (KIND_LINEAR, [x, y, len * scale, 0.0]),
+                Geometry::Ellipse { center: [cx, cy], radii: [rx, ry] } => {
+                    (KIND_RADIAL, [cx * scale, cy * scale, rx * scale, ry * scale])
+                }
+            };
             quad.colors = std::array::from_fn(|i| premultiplied(stop(i).color));
             quad.stops = std::array::from_fn(|i| stop(i).at);
         }
@@ -1856,7 +1866,9 @@ pub(crate) fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Optio
             && (r.y + r.h) * scale >= h as f32
     };
     let opaque = q.color.0[3] == 255 && q.gradient.is_none_or(|g| g.is_opaque());
-    let plain = opaque && q.radius <= 0.0 && q.border_width <= 0.0 && !q.is_shadow();
+    // Its mesh draws only straight bands; rings go through quad.wgsl (#200).
+    let banded = q.gradient.is_none_or(|g| matches!(g.shape, GradientShape::Linear { .. }));
+    let plain = opaque && banded && q.radius <= 0.0 && q.border_width <= 0.0 && !q.is_shadow();
     (plain && covers(q.rect) && covers(q.clip)).then_some(q)
 }
 
@@ -1864,7 +1876,7 @@ pub(crate) fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Optio
 mod background_tests {
     use super::*;
     use crate::headless::{Image, Offscreen};
-    use crate::scene::{Gradient, Layer, QuadItem};
+    use crate::scene::{Extent, Gradient, Layer, QuadItem};
 
     fn quad(rect: Rect, color: Rgba) -> QuadItem {
         QuadItem {
@@ -1883,6 +1895,21 @@ mod background_tests {
     }
     fn stops(rect: Rect, colors: &[Rgba], at: Option<&[f32]>, angle: f32) -> QuadItem {
         QuadItem { gradient: Gradient::new(colors, at, angle), ..quad(rect, colors[0]) }
+    }
+    /// Rings through `colors` round `center` (fractions of `rect`), out to `size`.
+    fn radial(
+        rect: Rect,
+        colors: &[Rgba],
+        at: Option<&[f32]>,
+        circle: bool,
+        center: [f32; 2],
+        size: Extent,
+    ) -> QuadItem {
+        let shape = GradientShape::Radial { circle, center, size };
+        QuadItem {
+            gradient: Gradient::new(colors, at, 180.0).map(|g| g.with_shape(shape)),
+            ..quad(rect, colors[0])
+        }
     }
     fn list(quads: Vec<QuadItem>) -> DrawList {
         DrawList { layers: vec![Layer { quads, ..Layer::default() }], ..DrawList::default() }
@@ -1948,10 +1975,29 @@ mod background_tests {
     }
 
     #[test]
+    fn a_radial_quad_gives_the_gpu_its_centre_and_radii_in_physical_px() {
+        let rect = Rect { x: 10.0, y: 20.0, w: 100.0, h: 40.0 };
+        let q = radial(rect, &[RED, NAVY], None, false, [0.25, 0.5], Extent::Px(30.0, 10.0));
+        let inst = GradientInstance::of(&q, 2.0);
+        assert_eq!(inst.params[3], KIND_RADIAL);
+        // From the rect's corner, not the screen's: 25 across, 20 down, doubled.
+        assert_eq!(inst.line, [50.0, 40.0, 60.0, 20.0]);
+        // Stops placed in px are a share of the x radius, as CSS's ray runs right.
+        use crate::scene::{ColorStop, StopAt};
+        let px = |px| ColorStop { color: RED, at: Some(StopAt::Px(px)) };
+        let shape = GradientShape::Radial { circle: true, center: [0.5, 0.5], size: Extent::Px(40.0, 40.0) };
+        let g = Gradient::from_stops(&[px(10.0), px(30.0)], shape);
+        let at = GradientInstance::of(&QuadItem { gradient: g, ..quad(rect, RED) }, 2.0).stops;
+        assert!((at[0] - 0.25).abs() < 1e-6 && (at[1] - 0.75).abs() < 1e-6, "{at:?}");
+    }
+
+    #[test]
     fn stops_placed_in_pixels_land_where_the_rect_puts_them() {
         use crate::scene::{ColorStop, Gradient, StopAt};
         let px = |px| ColorStop { color: RED, at: Some(StopAt::Px(px)) };
-        let g = Gradient::from_stops(&[px(10.0), px(30.0)], 180.0).unwrap();
+        let g =
+            Gradient::from_stops(&[px(10.0), px(30.0)], crate::scene::GradientShape::Linear { angle: 180.0 })
+                .unwrap();
         let q = QuadItem { gradient: Some(g), ..quad(Rect { x: 0.0, y: 0.0, w: 50.0, h: 40.0 }, RED) };
         // 40 tall, at twice the pixels: the same fractions either way.
         for scale in [1.0, 2.0] {
@@ -2128,6 +2174,59 @@ mod background_tests {
         assert_eq!(img.pixel(8, 8), [0, 0, 0, 255], "the rounded corner shows the backdrop");
     }
 
+    #[test]
+    fn a_radial_gradient_shades_in_rings_round_its_centre() {
+        // A circle 64 across in a 160 by 128 rect: red at the centre, navy halfway
+        // out, grey from the ring 64 out on, which is past the closest side.
+        let rect = Rect { x: 16.0, y: 0.0, w: 160.0, h: 128.0 };
+        let ring =
+            radial(rect, &[RED, NAVY, GREY], Some(&[0.0, 0.5, 1.0]), true, [0.5, 0.5], Extent::ClosestSide);
+        let screen = Rect { x: 0.0, y: 0.0, w: 192.0, h: 128.0 };
+        let Some(img) = draw(&list(vec![quad(screen, Rgba::BLACK), ring]), 192, 128) else { return };
+        // The pixel at the centre (96, 64) is shaded at (96.5, 64.5), 0.7 px out:
+        // a 45th of the way to navy, which is 4 steps, and the dither.
+        assert!(near(img.pixel(96, 64), RED, 6), "centre: {:?}", img.pixel(96, 64));
+        // Navy on the ring 32 out, every way round.
+        for (x, y) in [(128, 64), (64, 64), (96, 32), (96, 96)] {
+            assert!(near(img.pixel(x, y), NAVY, 4), "ring at {x}, {y}: {:?}", img.pixel(x, y));
+        }
+        // Past the last stop, grey: the corners, and the ends of the rect across.
+        for (x, y) in [(17, 1), (174, 126), (20, 64), (172, 64)] {
+            assert!(near(img.pixel(x, y), GREY, 2), "outside at {x}, {y}: {:?}", img.pixel(x, y));
+        }
+        // Between, the same distance out is the same colour: a ring, not a band.
+        let diagonal = img.pixel(96 + 17, 64 + 17);
+        let across = img.pixel(96 + 24, 64);
+        assert!(near(diagonal, Rgba(across), 4), "{diagonal:?} vs {across:?}");
+    }
+
+    #[test]
+    fn an_ellipse_stretches_its_rings_to_the_box() {
+        // The default, farthest-corner: the last colour is reached at the corners.
+        let rect = Rect { x: 0.0, y: 0.0, w: 200.0, h: 100.0 };
+        let oval = radial(rect, &[RED, NAVY], None, false, [0.5, 0.5], Extent::FarthestCorner);
+        let Some(img) = draw(&list(vec![quad(rect, Rgba::BLACK), oval]), 200, 100) else { return };
+        // Halfway out to each side is the same colour, though one is twice as far.
+        let (side, top) = (img.pixel(100 + 50, 50), img.pixel(100, 50 - 25));
+        assert!(near(side, Rgba(top), 4), "{side:?} vs {top:?}");
+        assert!(near(img.pixel(1, 1), NAVY, 6), "corner: {:?}", img.pixel(1, 1));
+    }
+
+    #[test]
+    fn a_full_screen_radial_gradient_draws_as_rings_not_bands() {
+        // Full screen and opaque, which takes a linear gradient to the backdrop's
+        // mesh: that draws only bands, so rings are drawn as a quad.
+        let screen = Rect { x: 0.0, y: 0.0, w: 128.0, h: 128.0 };
+        let ring = radial(screen, &[RED, NAVY], None, true, [0.5, 0.5], Extent::ClosestSide);
+        let all = list(vec![ring]);
+        assert_eq!(backdrop(&all, (128, 128), 1.0), None, "no backdrop for rings");
+        let Some(img) = draw(&all, 128, 128) else { return };
+        assert!(near(img.pixel(64, 64), RED, 3), "centre: {:?}", img.pixel(64, 64));
+        for (x, y) in [(0, 64), (127, 64), (64, 0), (64, 127), (0, 0)] {
+            assert!(near(img.pixel(x, y), NAVY, 4), "edge at {x}, {y}: {:?}", img.pixel(x, y));
+        }
+    }
+
     /// A partial frame over a gradient backdrop redraws the damage with the same
     /// gradient, dither and all, so it can't be told from a full frame.
     #[test]
@@ -2180,6 +2279,15 @@ mod background_tests {
                     ..quad(Rect { x: x + 30.0, y: y + 50.0, w: 60.0, h: 30.0 }, RED)
                 },
                 gradient(Rect { x: x + 58.0, y: y + 22.0, w: 28.0, h: 40.0 }, RED, NAVY, 30.0),
+                // Rings off centre: the back window's is partly behind the front one.
+                radial(
+                    Rect { x: x + 36.0, y: y + 24.0, w: 20.0, h: 36.0 },
+                    &[GREY, RED, NAVY],
+                    None,
+                    false,
+                    [0.3, 0.7],
+                    Extent::FarthestSide,
+                ),
                 // Translucent: hides nothing, and must show what's beneath.
                 quad(Rect { x: x + 40.0, y: y + 10.0, w: 30.0, h: 30.0 }, Rgba([0, 0, 0, 90])),
             ]

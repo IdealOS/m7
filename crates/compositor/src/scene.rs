@@ -301,6 +301,9 @@ const VISUAL: &[&str] = &[
     "gradient",
     "gradient_angle",
     "gradient_stops",
+    "gradient_shape",
+    "gradient_center",
+    "gradient_size",
     "text_color",
     "_scroll",
     "_focus",
@@ -468,37 +471,94 @@ pub struct Stop {
     pub at: f32,
 }
 
-/// A linear gradient across a quad, through two to [`MAX_STOPS`] colours. `angle`
-/// is in degrees and reads as in CSS: 0 runs towards the top, 90 towards the right,
-/// 180 (a Rect's default) downwards. As in CSS, colours blend in premultiplied
-/// sRGB ([`mix_premultiplied`]).
+/// How far a radial gradient reaches from its centre, as CSS's
+/// `radial-gradient()` sizes its ending shape.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Extent {
+    /// To the side of the box nearest the centre (for an ellipse, the nearest
+    /// side on each axis).
+    ClosestSide,
+    /// To the side farthest from it.
+    FarthestSide,
+    /// Through the corner nearest the centre.
+    ClosestCorner,
+    /// Through the corner farthest from it: CSS's default.
+    FarthestCorner,
+    /// Radii in logical pixels: x and y for an ellipse; a circle takes the x.
+    Px(f32, f32),
+}
+
+/// The shape a gradient's colours follow.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum GradientShape {
+    /// In straight bands across the box, running towards `angle`, in degrees as
+    /// CSS reads them: 0 towards the top, 90 towards the right, 180 (a Rect's
+    /// default) downwards.
+    Linear { angle: f32 },
+    /// In rings round `center` (fractions of the box: 0.5, 0.5 is its middle,
+    /// and outside it is allowed), out to `size`: circles if `circle`, else
+    /// ellipses.
+    Radial { circle: bool, center: [f32; 2], size: Extent },
+}
+
+/// A gradient laid out across a box, in the units the box was given in.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Geometry {
+    /// Straight bands: the direction they run in, as a unit vector (y down), and
+    /// the line's length. A point `p` from the box's centre is
+    /// `dot(p, dir) / len + 0.5` along.
+    Line { dir: [f32; 2], len: f32 },
+    /// Rings: their centre, from the box's top left, and the radii the last
+    /// ring is at. A point `p` from the box's top left is
+    /// `length((p - center) / radii)` along.
+    Ellipse { center: [f32; 2], radii: [f32; 2] },
+}
+
+impl Geometry {
+    /// How long the line its stops are placed along is: for rings, the x radius,
+    /// as CSS's gradient ray runs to the right.
+    pub fn len(&self) -> f32 {
+        match *self {
+            Geometry::Line { len, .. } => len,
+            Geometry::Ellipse { radii, .. } => radii[0],
+        }
+    }
+}
+
+/// A gradient across a quad, through two to [`MAX_STOPS`] colours, in `shape`.
+/// As in CSS, colours blend in premultiplied sRGB ([`mix_premultiplied`]).
 ///
-/// Stops may be placed by lengths, so where they are depends on the box: it's
-/// what was asked for, laid out for each box by [`Gradient::line`] and
+/// Its size, and where stops placed by lengths are, depend on the box: it's what
+/// was asked for, laid out for each box by [`Gradient::geometry`] and
 /// [`Gradient::stops`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Gradient {
     stops: [ColorStop; MAX_STOPS],
     len: usize,
-    pub angle: f32,
+    pub shape: GradientShape,
 }
 
 impl Gradient {
-    /// Through `stops`; ones past [`MAX_STOPS`] are left out. `None` for fewer
-    /// than two.
-    pub fn from_stops(stops: &[ColorStop], angle: f32) -> Option<Gradient> {
+    /// Through `stops` in `shape`; ones past [`MAX_STOPS`] are left out. `None`
+    /// for fewer than two.
+    pub fn from_stops(stops: &[ColorStop], shape: GradientShape) -> Option<Gradient> {
         let stops = &stops[..stops.len().min(MAX_STOPS)];
         if stops.len() < 2 {
             return None;
         }
         let mut all = [stops[0]; MAX_STOPS];
         all[..stops.len()].copy_from_slice(stops);
-        Some(Gradient { stops: all, len: stops.len(), angle })
+        Some(Gradient { stops: all, len: stops.len(), shape })
     }
 
-    /// Through `colors`, at the fractions `at` gives when it gives one for each;
-    /// one that isn't a number, or no `at`, leaves where they go to CSS's rules
-    /// ([`Gradient::stops`]).
+    /// The same colours in `shape` instead.
+    pub fn with_shape(self, shape: GradientShape) -> Gradient {
+        Gradient { shape, ..self }
+    }
+
+    /// Linear, towards `angle`, through `colors`, at the fractions `at` gives
+    /// when it gives one for each; one that isn't a number, or no `at`, leaves
+    /// where they go to CSS's rules ([`Gradient::stops`]).
     pub fn new(colors: &[Rgba], at: Option<&[f32]>, angle: f32) -> Option<Gradient> {
         let at = at.filter(|at| at.len() == colors.len());
         let stops: Vec<ColorStop> = colors
@@ -509,7 +569,7 @@ impl Gradient {
                 at: at.map(|at| at[i]).filter(|a| a.is_finite()).map(StopAt::Fraction),
             })
             .collect();
-        Gradient::from_stops(&stops, angle)
+        Gradient::from_stops(&stops, GradientShape::Linear { angle })
     }
 
     /// Its stops as asked for, in order.
@@ -527,13 +587,42 @@ impl Gradient {
         self.colors().all(|c| c.0[3] == 255)
     }
 
-    /// Its line across a `w` by `h` rect: the direction it runs in, as a unit
-    /// vector (y down), and its length, which is how far apart along it the corners
-    /// it starts and ends at are, so those corners get its first and last colours
-    /// exactly. A point `p` from the rect's centre is `dot(p, dir) / len + 0.5` along.
-    pub fn line(&self, w: f32, h: f32) -> ([f32; 2], f32) {
-        let (sin, cos) = self.angle.to_radians().sin_cos();
-        ([sin, -cos], (w * sin).abs() + (h * cos).abs())
+    /// Laid out across a `w` by `h` box, as CSS lays it out.
+    ///
+    /// A line's length is how far apart along it the corners it starts and ends
+    /// at are, so those corners get its first and last colours exactly.
+    ///
+    /// Rings reach as far as their [`Extent`] says. A corner-sized ellipse keeps
+    /// the shape the side-sized one would have and grows until it passes through
+    /// the corner, which is `√2 ×` on each axis.
+    pub fn geometry(&self, w: f32, h: f32) -> Geometry {
+        match self.shape {
+            GradientShape::Linear { angle } => {
+                let (sin, cos) = angle.to_radians().sin_cos();
+                Geometry::Line { dir: [sin, -cos], len: (w * sin).abs() + (h * cos).abs() }
+            }
+            GradientShape::Radial { circle, center, size } => {
+                let c = [center[0] * w, center[1] * h];
+                // How far the centre is from the box's sides, nearest and farthest,
+                // on each axis.
+                let (dl, dr, dt, db) = (c[0].abs(), (w - c[0]).abs(), c[1].abs(), (h - c[1]).abs());
+                let near = [dl.min(dr), dt.min(db)];
+                let far = [dl.max(dr), dt.max(db)];
+                let radii = match (size, circle) {
+                    (Extent::Px(rx, ry), false) => [rx, ry],
+                    (Extent::Px(r, _), true) => [r, r],
+                    (Extent::ClosestSide, false) => near,
+                    (Extent::FarthestSide, false) => far,
+                    (Extent::ClosestCorner, false) => near.map(|d| d * std::f32::consts::SQRT_2),
+                    (Extent::FarthestCorner, false) => far.map(|d| d * std::f32::consts::SQRT_2),
+                    (Extent::ClosestSide, true) => [near[0].min(near[1]); 2],
+                    (Extent::FarthestSide, true) => [far[0].max(far[1]); 2],
+                    (Extent::ClosestCorner, true) => [near[0].hypot(near[1]); 2],
+                    (Extent::FarthestCorner, true) => [far[0].hypot(far[1]); 2],
+                };
+                Geometry::Ellipse { center: c, radii: radii.map(|r| r.max(0.0)) }
+            }
+        }
     }
 
     /// Where its colours are along a line `len` logical pixels long, by CSS's
@@ -2248,8 +2337,13 @@ mod tests {
 
     #[test]
     fn a_gradient_runs_corner_to_corner_along_its_angle() {
-        let line =
-            |angle| Gradient::new(&[Rgba::BLACK, Rgba::BLACK], None, angle).unwrap().line(400.0, 300.0);
+        let line = |angle| match Gradient::new(&[Rgba::BLACK, Rgba::BLACK], None, angle)
+            .unwrap()
+            .geometry(400.0, 300.0)
+        {
+            Geometry::Line { dir, len } => (dir, len),
+            g => panic!("a linear gradient lays out as a line, not {g:?}"),
+        };
         let close = |(d, l): ([f32; 2], f32), (e, m): ([f32; 2], f32)| {
             (d[0] - e[0]).abs() < 1e-4 && (d[1] - e[1]).abs() < 1e-4 && (l - m).abs() < 1e-3
         };
@@ -2261,6 +2355,53 @@ mod tests {
         // (400, 300) from the centre is half its length along it.
         let ([x, y], len) = line(135.0);
         assert!((200.0 * x + 150.0 * y - len / 2.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_radial_gradient_reaches_as_far_as_its_extent_says() {
+        let g = Gradient::new(&[Rgba::BLACK, Rgba::TRANSPARENT], None, 180.0).unwrap();
+        let rings = |circle, center, size| match g
+            .with_shape(GradientShape::Radial { circle, center, size })
+            .geometry(400.0, 200.0)
+        {
+            Geometry::Ellipse { center, radii } => (center, radii),
+            g => panic!("a radial gradient lays out as rings, not {g:?}"),
+        };
+        let close = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() < 1e-3;
+        let r2 = std::f32::consts::SQRT_2;
+        let mid = [0.5, 0.5];
+        // Centred in a 400x200 box: the sides are 200 and 100 away.
+        let (c, r) = rings(false, mid, Extent::FarthestCorner);
+        assert!(close(c, [200.0, 100.0]));
+        // CSS's default ellipse is √2 × the sides, so it passes through the corners.
+        assert!(close(r, [200.0 * r2, 100.0 * r2]), "{r:?}");
+        assert!(close(rings(false, mid, Extent::ClosestSide).1, [200.0, 100.0]));
+        assert!(close(rings(false, mid, Extent::FarthestSide).1, [200.0, 100.0]));
+        assert!(close(rings(false, mid, Extent::ClosestCorner).1, [200.0 * r2, 100.0 * r2]));
+        // A circle takes one radius for both: the nearest side, the farthest, or
+        // the distance to a corner.
+        assert!(close(rings(true, mid, Extent::ClosestSide).1, [100.0, 100.0]));
+        assert!(close(rings(true, mid, Extent::FarthestSide).1, [200.0, 200.0]));
+        let corner = 200.0f32.hypot(100.0);
+        assert!(close(rings(true, mid, Extent::FarthestCorner).1, [corner, corner]));
+        assert!(close(rings(true, mid, Extent::ClosestCorner).1, [corner, corner]));
+        // Explicit sizes are used as given; a circle takes the first.
+        assert!(close(rings(false, mid, Extent::Px(30.0, 40.0)).1, [30.0, 40.0]));
+        assert!(close(rings(true, mid, Extent::Px(30.0, 40.0)).1, [30.0, 30.0]));
+        // Off centre, at (100, 50): the sides are 100 / 300 across and 50 / 150 down.
+        let off = [0.25, 0.25];
+        let (c, r) = rings(false, off, Extent::FarthestSide);
+        assert!(close(c, [100.0, 50.0]) && close(r, [300.0, 150.0]), "{c:?} {r:?}");
+        assert!(close(rings(false, off, Extent::ClosestSide).1, [100.0, 50.0]));
+        assert!(close(rings(true, off, Extent::ClosestCorner).1, [100.0f32.hypot(50.0); 2]));
+        assert!(close(rings(true, off, Extent::FarthestCorner).1, [300.0f32.hypot(150.0); 2]));
+        // Outside the box, the sides are measured to where they are.
+        let (c, r) = rings(true, [-0.25, 0.5], Extent::ClosestSide);
+        assert!(close(c, [-100.0, 100.0]) && close(r, [100.0, 100.0]), "{c:?} {r:?}");
+        // Stops are placed along the x radius, as CSS's gradient ray runs right.
+        let (_, r) = rings(false, mid, Extent::FarthestSide);
+        let ray = Geometry::Ellipse { center: [0.0; 2], radii: r }.len();
+        assert_eq!(ray, 200.0);
     }
 
     #[test]
@@ -2286,7 +2427,12 @@ mod tests {
         let stop = |at: Option<StopAt>| ColorStop { color: red, at };
         let (f, px) = (|v| Some(StopAt::Fraction(v)), |v| Some(StopAt::Px(v)));
         let at = |stops: &[ColorStop], len: f32| {
-            Gradient::from_stops(stops, 180.0).unwrap().stops(len).iter().map(|s| s.at).collect::<Vec<_>>()
+            Gradient::from_stops(stops, GradientShape::Linear { angle: 180.0 })
+                .unwrap()
+                .stops(len)
+                .iter()
+                .map(|s| s.at)
+                .collect::<Vec<_>>()
         };
         // red, red 20%, red, red, red 80%, red: the run between 20% and 80% is
         // spread evenly within it, not along the whole line; the ends take 0 and 1.
