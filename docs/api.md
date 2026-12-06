@@ -460,19 +460,20 @@ itself, so typing, scrolling and dragging never wait on an app.
 
 | method | params | result |
 | --- | --- | --- |
-| `open_window` | `{title, width?, height?, style?}`, streamed | `{kind: "opened", window, width, height}`, then the window's events |
+| `open_window` | `{title, width?, height?, style?}`, streamed | `{kind: "opened", window, width, height, style_errors?}`, then the window's events |
 | `commit` | `{window, ops}` | null |
 | `get_clipboard` | none | `{text, doc?}` (needs `clipboard`) |
 | `set_clipboard` | `{text, doc?}` | null |
 | `screen` | none | `{width, height, workspace, workspaces}` |
-| `check_style` | `{css}` | `{error?: {line, col, message}}`: whether the sheet parses |
+| `check_style` | `{css}` | `{error?, errors?}`: each mistake as `{line, col, message}`, `error` the first |
 | `system_style` | none | `{css}`: the built-in system sheet |
 | `prompt` | for permd only | the user's answer |
 
 A window lasts as long as its `open_window` request. Its events are `event`
 (a node the app listens to was clicked, changed, submitted ...), `resized` and
-`close`. A `style` that doesn't parse fails `open_window` with its line and
-column.
+`close`. Mistakes in a `style` don't fail `open_window`: each leaves out only
+what it's in (see [Mistakes](#mistakes)) and comes back in `style_errors` with its
+line and column. The SDK logs each as a warning in the app's log.
 
 **Ops** in a commit: `{op: "create", id, type, props}`, `{op: "set", id,
 props}`, `{op: "insert", parent, child, index}`, `{op: "remove", parent,
@@ -499,8 +500,8 @@ setting `blob` to another hash shows that one (a card turned face up).
 `min_w`/`min_h`/`max_w`/`max_h`, `padding`, `gap`, `align`, `justify`,
 `hidden`, `class` (style classes, separated by spaces) and `transition` (see
 [Transitions](#transitions)). Colour props
-(`color`, `text_color`, `border_color`) take `#rrggbb`, `#rrggbbaa`, or a style
-variable as `$accent` or `var(--accent)`; text takes `size` and `weight:
+(`color`, `text_color`, `border_color`) take any colour a style sheet does (see
+[Style sheets](#style-sheets)), or a style variable as `$accent`; text takes `size` and `weight:
 "bold"`. Props starting with `_` belong to the compositor (focus, caret,
 selection, scroll, hover) and apps can't set them. A text widget can bind to a
 document field, `{"bind": {"doc": id, "path": "body"}}`, so typing goes straight
@@ -566,16 +567,31 @@ own, sent with `open_window`. Layout stays in props.
 - **Properties**: `color`, `background` (or `background-color`), `border-color`, `accent-color`,
   `caret-color`, `selection-color`, `placeholder-color`, `font-family`,
   `font-size` (px), `font-weight` (`normal`, `bold`, 100–900), `font-style`
-  (`normal`, `italic`), `border-width` and `border-radius` (px). A rule with a
+  (`normal`, `italic`), `border-width` (px, `thin`, `medium`, `thick`),
+  `border-style` (`solid`, `none`, `hidden`), `border-radius` (px), and the
+  `border` shorthand (as in CSS, `border: 2px red` draws nothing: what it leaves
+  out is `medium`, `none` and `currentcolor`). A rule with a
   state sets colours and borders only (a border is drawn inside the widget, so
   it never changes a size). A node's own `radius` prop beats `border-radius`.
-- **Values**: colours are `#rgb`, `#rrggbb`, `#rrggbbaa`, `transparent`,
-  `var(--name)` or `var(--name, fallback)` (any colour, used when the variable
-  isn't set); variables (set in `:root`) hold colours. `font-family` is a list
+- **Values**: colours are written as in CSS: `#rgb`, `#rgba`, `#rrggbb`,
+  `#rrggbbaa`, `rgb()`/`rgba()` and `hsl()`/`hsla()` (with commas, or spaces and
+  `/ alpha`), the 148 named colours and `transparent`, any case. `currentcolor`
+  is the node's own final `color`. `var(--name)` or `var(--name, fallback)`
+  (any colour, used when the variable isn't set) looks up a variable; variables
+  (set in `:root`) hold colours, but not `currentcolor`. `font-family` is a list
   of installed families ending in `sans-serif`, `serif` or `monospace`.
 - **Cascade**: the more specific rule wins (1 for a kind, 10 for a class or a
   state), then the app's over the system's, then the later one. A node's own
   colour props beat both. `color`, `accent-color` and fonts inherit.
+- <a id="mistakes"></a>**Mistakes**: as in a browser, a mistake leaves out only
+  what it's in, and the rest of the sheet applies. A bad declaration (an unknown
+  property, a value this dialect doesn't take) is dropped up to its `;`. A bad
+  selector drops its rule, block and all. An at-rule other than `@dark` and its
+  `@media` is skipped, up to its `;` or past its block. A rule left open at the
+  end keeps what it has. Only a sheet over 64 KB is dropped whole, and rules past
+  the 2000th are left out. Each mistake (up to 100, then how many more) is
+  reported with its line and column:
+  by `check_style`, in `open_window`'s `style_errors`, and by `osctl style`.
 - **Themes**: a sheet's `@dark` section applies in the dark theme;
   `@media (prefers-color-scheme: dark)` is the same, spelled as on the web.
   The compositor follows the `Setting` documents with keys `appearance.theme`
@@ -593,7 +609,7 @@ own, sent with `open_window`. Layout stays in props.
   the desktop shows, which Settings > Desktop and Photos' "Set as background"
   write. Its value is an object with a `kind`:
   `{"kind": "color", "color": "#336699"}`;
-  `{"kind": "gradient", "colors": [...2 to 4 colours], "stops": [0, ..., 1], "angle": 160}`
+  `{"kind": "gradient", "colors": [...2 to 8 colours], "stops": [0, ..., 1], "angle": 160}`
   (CSS degrees; stops optional, one per colour);
   `{"kind": "drift", "palette": "sunset" | "ocean" | "aurora" | "meadow", "speed": "slow" | "medium" | "fast"}`
   (a gradient moving through a palette, a few changes a second);
@@ -613,15 +629,16 @@ Edits to a sheet are a `StyleSheet` document, `{"target": "system" | "app:<id>",
 "css": "..."}`, which the compositor follows with a live query: the screen
 restyles as the document changes. Edits come after the built-in system sheet
 (target `system`) or the app's own sheet (`app:<id>`), so they win where they
-match equally; empty edits put things back. A sheet with a mistake isn't applied,
-and the last good one stays. The permission prompt always keeps the built-in
+match equally; empty edits put things back. A mistake leaves out only what it's
+in, and the rest applies at once. The permission prompt always keeps the built-in
 look. Three ways to edit:
 
 - The **Style Editor** app: its text area is bound to the document, with the
   parse status and a preview beside it. Changes made the other two ways show
   in it as they happen.
 - `osctl style get [system | app:ID | builtin]`, `set TARGET FILE` (`-` for
-  standard input; it checks first), `check FILE` and `reset TARGET`.
+  standard input; it lists what each mistake leaves out), `check FILE` (fails
+  with every mistake) and `reset TARGET`.
 - From the Mac: `make style-watch HOST=localhost:2222 FILE=my.css
   [TARGET=app:org.idealos.notes]` sends the file each time it's saved.
 

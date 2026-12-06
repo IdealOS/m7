@@ -3847,41 +3847,28 @@ impl Desktop {
         moving || !self.coasting.is_empty() || reordering
     }
 
-    /// Edits to style sheets arrived: apply each that parses, keeping the last good
-    /// one for a target whose new edits don't.
+    /// Edits to style sheets arrived: apply each, as a browser would, leaving out
+    /// only what has a mistake.
     fn take_style_sheets(&mut self, sheets: Vec<(String, String)>) {
-        let parse = |target: &str, css: &str| -> Option<Option<std::sync::Arc<crate::style::Sheet>>> {
+        let parse = |target: &str, css: &str| -> Option<std::sync::Arc<crate::style::Sheet>> {
             if css.trim().is_empty() {
-                return Some(None);
+                return None;
             }
-            match crate::style::Sheet::parse(css) {
-                Ok(s) => Some(Some(std::sync::Arc::new(s))),
-                Err(e) => {
-                    // Expected mid-edit (each keystroke arrives); the editors show where it is.
-                    log::debug!("style: edits to {target} not applied: {e}");
-                    None
-                }
+            let parsed = crate::style::Sheet::parse(css);
+            // Expected mid-edit (each keystroke arrives); `osctl style set` and
+            // `check_style` say where each is.
+            for e in &parsed.errors {
+                log::debug!("style: edits to {target}: left out {e}");
             }
+            Some(std::sync::Arc::new(parsed.sheet))
         };
         let system = sheets.iter().find(|(t, _)| t == "system");
-        match system.map(|(t, css)| parse(t, css)) {
-            Some(Some(edits)) => self.scene.set_system_edits(edits),
-            Some(None) => {}
-            None => self.scene.set_system_edits(None),
-        }
+        self.scene.set_system_edits(system.and_then(|(t, css)| parse(t, css)));
         let mut apps = HashMap::new();
         for (target, css) in &sheets {
             let Some(app) = target.strip_prefix("app:") else { continue };
-            match parse(target, css) {
-                Some(Some(sheet)) => {
-                    apps.insert(app.to_owned(), sheet);
-                }
-                Some(None) => {}
-                None => {
-                    if let Some(old) = self.style_edits.get(app) {
-                        apps.insert(app.to_owned(), old.clone());
-                    }
-                }
+            if let Some(sheet) = parse(target, css) {
+                apps.insert(app.to_owned(), sheet);
             }
         }
         self.style_edits = apps;
@@ -4292,13 +4279,13 @@ impl Desktop {
             }
             method::OPEN_WINDOW => match parse::<OpenWindowParams>(params) {
                 Ok(p) => {
-                    // The app's own style sheet, if it sent one: a mistake fails the
-                    // request, so the app's author sees where it is.
-                    let sheet = match p.style.as_deref().map(crate::style::Sheet::parse) {
-                        Some(Err(e)) => return self.outbox.push(fail(format!("style: {e}"))),
-                        Some(Ok(sheet)) => Some(std::sync::Arc::new(sheet)),
-                        None => None,
-                    };
+                    // The app's own style sheet, if it sent one. A mistake leaves out
+                    // only what it's in, as in a browser; the mistakes go back with
+                    // the opened window, so the app's author sees where each is.
+                    let parsed = p.style.as_deref().map(crate::style::Sheet::parse);
+                    let style_errors: Vec<protocol::scene::StyleError> =
+                        parsed.iter().flat_map(|p| &p.errors).map(Into::into).collect();
+                    let sheet = parsed.map(|p| std::sync::Arc::new(p.sheet));
                     // The broker's word on which app this is; an app can't claim to be
                     // another. Only a connection with no app identity (a tool, or an
                     // app run by hand on a Mac) is taken at its word, for styling.
@@ -4308,7 +4295,19 @@ impl Desktop {
                     };
                     let screen = self.seat.bounds();
                     let who = format!("{from:?}");
-                    let reply = self.apps.open(&mut self.scene, from, id, &p, screen);
+                    let mut reply = self.apps.open(&mut self.scene, from, id, &p, screen);
+                    for e in &style_errors {
+                        log::warn!(
+                            "style: {who}'s sheet for {:?}: left out line {}, column {}: {}",
+                            p.title,
+                            e.line,
+                            e.col,
+                            e.message
+                        );
+                    }
+                    if let protocol::WindowEvent::Opened { style_errors: errors, .. } = &mut reply.event {
+                        *errors = style_errors;
+                    }
                     // One line per window, with where it opened: tools/smoke-checks.ts
                     // counts them and drags one by its title bar.
                     let placed = match &reply.event {
@@ -4389,13 +4388,9 @@ impl Desktop {
             }
             method::CHECK_STYLE => {
                 let result = parse::<protocol::scene::CheckStyleParams>(params).map(|p| {
-                    let error =
-                        crate::style::Sheet::parse(&p.css).err().map(|e| protocol::scene::StyleError {
-                            line: e.line as u32,
-                            col: e.col as u32,
-                            message: e.message,
-                        });
-                    json!(protocol::scene::CheckStyleResult { error })
+                    let errors: Vec<protocol::scene::StyleError> =
+                        crate::style::Sheet::parse(&p.css).errors.iter().map(Into::into).collect();
+                    json!(protocol::scene::CheckStyleResult { error: errors.first().cloned(), errors })
                 });
                 self.outbox.push(Out::Respond {
                     id,
@@ -6158,7 +6153,7 @@ mod tests {
         commit(&mut d, 27, b, json!([{"op": "remove", "parent": 2, "child": 5}]));
         drawn_as_from_scratch(&mut d, "taking a slider out");
         // A system sheet edit restyles everything at once, with no fade.
-        let edits = crate::style::Sheet::parse("button { color: #ff00ff }").unwrap();
+        let edits = crate::style::Sheet::parse("button { color: #ff00ff }").strict().unwrap();
         d.scene.set_system_edits(Some(std::sync::Arc::new(edits)));
         drawn_as_from_scratch(&mut d, "editing the system sheet");
         // The theme fading over: partway, then done; then shadows off.
@@ -9650,20 +9645,26 @@ mod tests {
         // The app's sheet stops at its content area: the frame keeps the system's.
         let frame = d.apps.frame_of(window).unwrap();
         assert_eq!(d.scene.style(frame).var("accent"), hex("#3b82f6"));
-        // A mistake fails open_window, saying where it is.
+        // A mistake doesn't fail open_window: it leaves out only what it's in, and
+        // comes back with the opened window, saying where it is.
         let out = d.call(request(
             9,
             "open_window",
-            json!({"title": "x", "style": "label {\n  colour: #fff }"}),
+            json!({"title": "x", "style": "label {\n  colour: #fff; color: #00ff00 }"}),
             true,
         ));
-        let [Out::Respond { result: Err(e), .. }] = &out[..] else { panic!("{out:?}") };
-        assert!(e.message.contains("line 2, column 3"), "{}", e.message);
+        let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+        let WindowEvent::Opened { style_errors, .. } = serde_json::from_value(data.clone()).unwrap() else {
+            panic!("{data}")
+        };
+        let at: Vec<(u32, u32)> = style_errors.iter().map(|e| (e.line, e.col)).collect();
+        assert_eq!(at, [(2, 3)], "{style_errors:?}");
+        assert!(style_errors[0].message.contains("no property \"colour\""), "{style_errors:?}");
         // The dark theme restyles everything, the desktop included, fading over
         // THEME_FADE: both ends of its gradient.
         let desktop = |d: &mut Desktop| {
             let q = d.draw_list().layers[0].quads[0].clone();
-            let stops = q.gradient.expect("the desktop is a gradient").stops().to_vec();
+            let stops = q.gradient.expect("the desktop is a gradient").stops(1.0).to_vec();
             (stops[0].color, stops[stops.len() - 1].color)
         };
         let light = (hex("#e6edf5"), hex("#b3c2d6"));
@@ -9887,8 +9888,8 @@ mod tests {
             json!({"kind": "gradient", "colors": ["#000000", "#ff0000", "#ffffff"], "stops": [0, 0.2, 1], "angle": 90}),
         );
         let g = desktop_quad(&mut d).gradient.expect("a gradient");
-        assert_eq!(g.stops().len(), 3);
-        assert_eq!(g.stops()[1].at, 0.2);
+        assert_eq!(g.stops(1.0).len(), 3);
+        assert_eq!(g.stops(1.0)[1].at, 0.2);
         let [x, y] = g.line(10.0, 10.0).0;
         assert!((x - 1.0).abs() < 1e-6 && y.abs() < 1e-6, "to the right: {x}, {y}");
 
@@ -10224,7 +10225,7 @@ mod tests {
     }
 
     #[test]
-    fn style_sheet_edits_restyle_live_and_a_broken_one_keeps_the_last_good() {
+    fn style_sheet_edits_restyle_live_and_a_mistake_leaves_out_only_what_it_is_in() {
         use crate::scene::Rgba;
         let hex = |h: &str| Rgba::parse(h).unwrap();
         let mut d = desk();
@@ -10259,10 +10260,15 @@ mod tests {
             ("app:org.example.test", "label { color: #222222 }"),
         ]));
         assert_eq!(d.scene.style(label).color, hex("#222222"));
-        // A mistake isn't applied: the last good edits stay, for each target.
-        d.call(sheets(&[("system", "button { background: red }"), ("app:org.example.test", "label {")]));
-        assert_eq!(d.scene.style(button).background, Some(hex("#ff0000")));
-        assert_eq!(d.scene.style(label).color, hex("#222222"));
+        // A mistake leaves out only what it's in, as in a browser, for each target:
+        // a bad declaration, and the rest of a rule that never closes still counts.
+        d.call(sheets(&[
+            ("system", "button { background: reddish; border-color: #00ff00 }"),
+            ("app:org.example.test", "label { colour: #fff; color: #333333"),
+        ]));
+        assert_eq!(d.scene.style(button).background, Some(d.scene.style(button).var("control")));
+        assert_eq!(d.scene.style(button).border, Some(hex("#00ff00")));
+        assert_eq!(d.scene.style(label).color, hex("#333333"));
         // Empty edits, or none, put things back.
         d.call(sheets(&[("system", "")]));
         assert_eq!(d.scene.style(button).background, Some(d.scene.style(button).var("control")));
@@ -10278,14 +10284,21 @@ mod tests {
     #[test]
     fn the_compositor_checks_style_sheets_and_hands_out_its_own() {
         let mut d = desk();
-        let out = d.call(request(1, "check_style", json!({"css": "label {\n  colour: #fff }"}), false));
+        let out = d.call(request(
+            1,
+            "check_style",
+            json!({"css": "label {\n  colour: #fff; color: reddish }"}),
+            false,
+        ));
         assert_eq!(
             out,
             [Out::Respond {
                 id: 1,
-                result: Ok(
-                    json!({"error": {"line": 2, "col": 3, "message": "no property \"colour\" (styles set colours, fonts and borders only)"}})
-                )
+                result: Ok({
+                    let colour = json!({"line": 2, "col": 3, "message": "no property \"colour\" (styles set colours, fonts and borders only)"});
+                    let red = json!({"line": 2, "col": 24, "message": "\"reddish\" isn't a colour: #rgb, #rrggbb (with alpha: #rgba, #rrggbbaa), rgb(), hsl(), a colour name, transparent, currentcolor or var(--name[, fallback])"});
+                    json!({"error": colour, "errors": [colour, red]})
+                })
             }]
         );
         assert_eq!(

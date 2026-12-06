@@ -444,7 +444,10 @@ impl Apps {
         };
         self.windows.insert(window, win);
         self.by_request.insert(request, window);
-        Reply { request, event: WindowEvent::Opened { window, width: w, height: h } }
+        Reply {
+            request,
+            event: WindowEvent::Opened { window, width: w, height: h, style_errors: Vec::new() },
+        }
     }
 
     /// Apply `commit` from `from`. Nothing is applied unless every op is valid.
@@ -842,7 +845,7 @@ mod tests {
             app: None,
         };
         match apps.open(scene, owner, request, &params, (1280.0, 800.0)).event {
-            WindowEvent::Opened { window, width, height } => {
+            WindowEvent::Opened { window, width, height, .. } => {
                 assert_eq!((width, height), (300, 200));
                 window
             }

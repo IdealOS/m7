@@ -21,6 +21,7 @@ pub mod backend;
 pub mod background;
 pub mod buffered;
 pub mod bus;
+pub mod css_color;
 pub mod cursor;
 pub mod damage;
 pub mod decode;

@@ -485,8 +485,17 @@ export type ChangesResult = { change_sets: ChangeSetInfo[] };
 /** Params of `check_style`: a style sheet to check, as the compositor parses them. */
 export type CheckStyleParams = { css: string };
 
-/** Result of `check_style`: what's wrong with the sheet, if anything. */
-export type CheckStyleResult = { error?: StyleError | null };
+/**
+ * Result of `check_style`: what's wrong with the sheet, if anything. Each
+ * mistake leaves out only what it's in (a declaration, or a rule with a bad
+ * selector); the rest of the sheet still applies.
+ */
+export type CheckStyleResult = {
+  /** The first of `errors`. */
+  error?: StyleError | null;
+  /** Every mistake, in order. */
+  errors?: StyleError[];
+};
 
 /** What's on the clipboard: text, and the document it came from, if any. */
 export type Clipboard = { text: string; doc?: string | null };
@@ -2378,8 +2387,12 @@ export type WifiParams = { enabled: boolean };
 
 /** A part of `open_window`'s streamed answer. */
 export type WindowEvent =
-  /** The first part: the window's id, for commits, and its content size. */
-  | { kind: "opened"; window: number; width: number; height: number }
+  /**
+   * The first part: the window's id, for commits, and its content size.
+   * `style_errors` are the mistakes in the app's `style`, each left out as a
+   * browser would leave it out; the rest of the sheet applies.
+   */
+  | { kind: "opened"; window: number; width: number; height: number; style_errors?: StyleError[] }
   /**
    * Something happened to node `node` (an id from the app's commits): `click`
    * (a button it listens to), `change` (a widget's new value: a checkbox's or

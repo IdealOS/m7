@@ -2,8 +2,9 @@
 //!
 //! Edits to a sheet are a `StyleSheet` document (`target` is `system` or
 //! `app:<id>`), which the compositor follows: setting one restyles the screen at
-//! once. `set` checks the sheet with the compositor first and refuses one with a
-//! mistake, saying where it is, so a broken sheet never reaches the database.
+//! once. `set` checks the sheet with the compositor first and lists each mistake, with
+//! where it is; as in a browser, a mistake leaves out only what it's in and the
+//! rest applies.
 //! `FILE` may be `-` for standard input (as `tools/style-watch.ts` sends it).
 
 use std::io::{Read, Write};
@@ -46,15 +47,19 @@ async fn find(bus: &Client, target: &str) -> Result<Option<Value>, String> {
     Ok(docs.into_iter().max_by_key(|d| d["updated"].as_i64().unwrap_or(0)))
 }
 
-/// Check `css` with the compositor; an error says where the mistake is.
-pub async fn check(bus: &Client, css: &str) -> Result<(), String> {
+/// Check `css` with the compositor: each mistake in it, with where it is. A
+/// mistake leaves out only what it's in; the rest of the sheet applies.
+pub async fn check(bus: &Client, css: &str) -> Result<Vec<String>, String> {
     let r: CheckStyleResult =
         serde_json::from_value(call(bus, "compositor", method::CHECK_STYLE, json!({"css": css})).await?)
             .map_err(|e| format!("the compositor answered oddly: {e}"))?;
-    match r.error {
-        Some(e) => Err(format!("line {}, column {}: {}", e.line, e.col, e.message)),
-        None => Ok(()),
-    }
+    Ok(mistakes(r))
+}
+
+/// A check's mistakes, one line each. An older compositor gives only the first.
+fn mistakes(r: CheckStyleResult) -> Vec<String> {
+    let errors = if r.errors.is_empty() { r.error.into_iter().collect() } else { r.errors };
+    errors.into_iter().map(|e| format!("line {}, column {}: {}", e.line, e.col, e.message)).collect()
 }
 
 /// Print `target`'s edits (or, with `builtin`, the built-in system sheet).
@@ -77,9 +82,12 @@ pub async fn get(bus: &Client, target: &str, out: &mut impl Write) -> Result<(),
     Ok(())
 }
 
-/// Set `target`'s edits to `css`, after checking it.
+/// Set `target`'s edits to `css`, after checking it: what a mistake leaves out
+/// is listed, and the rest applies, as in a browser.
 pub async fn set(bus: &Client, target: &str, css: &str, out: &mut impl Write) -> Result<(), String> {
-    check(bus, css).await?;
+    for m in check(bus, css).await? {
+        writeln!(out, "left out {m}").map_err(|e| e.to_string())?;
+    }
     match find(bus, target).await? {
         Some(doc) => {
             let id = doc["id"].as_str().unwrap_or_default();
@@ -101,6 +109,18 @@ pub async fn set(bus: &Client, target: &str, css: &str, out: &mut impl Write) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_checks_mistakes_are_listed_from_either_compositor() {
+        use protocol::scene::StyleError;
+        let e = |line, message: &str| StyleError { line, col: 3, message: message.into() };
+        let both = CheckStyleResult { error: Some(e(1, "a")), errors: vec![e(1, "a"), e(2, "b")] };
+        assert_eq!(mistakes(both), ["line 1, column 3: a", "line 2, column 3: b"]);
+        // An older compositor gives only the first.
+        let old = CheckStyleResult { error: Some(e(4, "c")), errors: vec![] };
+        assert_eq!(mistakes(old), ["line 4, column 3: c"]);
+        assert!(mistakes(CheckStyleResult { error: None, errors: vec![] }).is_empty());
+    }
 
     #[test]
     fn targets_are_the_system_or_an_app() {

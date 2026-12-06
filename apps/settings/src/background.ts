@@ -7,7 +7,7 @@
 export const BACKGROUND_KEY = "desktop.background";
 
 /** The most colours a gradient has (the compositor's MAX_STOPS). */
-export const MAX_COLORS = 4;
+export const MAX_COLORS = 8;
 
 export type Speed = "slow" | "medium" | "fast";
 export type Density = "light" | "medium" | "heavy";

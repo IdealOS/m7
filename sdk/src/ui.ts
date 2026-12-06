@@ -18,7 +18,7 @@
 
 import { appId, request, stream } from "./bus.ts";
 import { here, origin, sdkCode } from "./debug.ts";
-import { logError, queueMicrotask } from "./env.ts";
+import { logError, logWarn, queueMicrotask } from "./env.ts";
 import type { NodeKind, SceneOp, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
 
@@ -305,7 +305,7 @@ export function dialog(props: DialogProps, ...children: UiNode[]): UiNode {
 export interface LabelProps extends Common {
   text: Prop<string>;
   size?: Prop<number>;
-  /** A color (`#rrggbb`) or a theme token (`$muted`, `$accent`, ...). */
+  /** A colour as CSS writes it (`#rrggbb`, `rgb()`, `tomato`, ...) or a theme token (`$muted`, `$accent`, ...). */
   color?: Prop<string>;
   weight?: Prop<"normal" | "bold">;
   align?: Prop<"left" | "center" | "right">;
@@ -485,7 +485,7 @@ export interface IconProps extends Common {
   name: Prop<IconName>;
   /** Its size in pixels (default: the text size). */
   size?: Prop<number>;
-  /** A color (`#rrggbb`) or a theme token (`$muted`, `$accent`, ...); the text colour by default. */
+  /** A colour as CSS writes it (`#rrggbb`, `rgb()`, `tomato`, ...) or a theme token (`$muted`, `$accent`, ...); the text colour by default. */
   color?: Prop<string>;
 }
 
@@ -501,12 +501,16 @@ export interface RectProps extends Common {
   border_width?: Prop<number>;
   /**
    * Fill with a linear gradient: from `color` to one colour, or through a list of
-   * two to four colours (any past the fourth are left out).
+   * two to eight colours (any past the eighth are left out). Colours blend as in
+   * CSS, in premultiplied sRGB: red to blue is purple halfway, and a fade to
+   * `transparent` keeps its hue.
    */
   gradient?: Prop<string | string[]>;
   /**
    * Where each colour of a `gradient` list sits along it, 0 (start) to 1 (end), one
-   * number per colour; spread evenly without. Two at the same place make a hard edge.
+   * number per colour; spread evenly without. As in CSS, a position may be past
+   * either end, and one before the stop ahead of it moves up to it, making a hard
+   * edge.
    */
   gradient_stops?: Prop<number[]>;
   /** The gradient's direction in CSS degrees: 0 up, 90 right, 180 (the default) down. */
@@ -1031,7 +1035,9 @@ export interface WindowOptions {
   /**
    * The app's style sheet: CSS-like rules for colours and fonts, over the system's,
    * inside this window. Import it from a file: `import style from "./style.css"`.
-   * A mistake in it fails openWindow, saying where.
+   * As in a browser, a mistake leaves out only what it's in (a declaration, or a
+   * rule with a bad selector) and the rest applies; each is logged as a warning,
+   * saying where it is.
    */
   style?: string;
   /** Called when the user clicks the close button; return false to keep the window. */
@@ -1068,6 +1074,9 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
       { title: options.title, width: options.width, height: options.height, ...(options.style === undefined ? {} : { style: options.style }), ...(appId() === undefined ? {} : { app: appId() }) },
       (event) => {
         if (event.kind === "opened") {
+          for (const e of event.style_errors ?? []) {
+            logWarn(`style: left out line ${e.line}, column ${e.col}: ${e.message}`);
+          }
           const opened = new Win(event.window);
           w = opened;
           setSize({ width: event.width, height: event.height });

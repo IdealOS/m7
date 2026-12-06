@@ -218,8 +218,12 @@ pub async fn run(bus: &Client, path: &Path, command: Command, out: &mut impl Wri
             match target {
                 Some(t) => crate::style::set(bus, &t, &css, out).await,
                 None => {
-                    crate::style::check(bus, &css).await?;
-                    writeln!(out, "no mistakes").map_err(w)
+                    let mistakes = crate::style::check(bus, &css).await?;
+                    if mistakes.is_empty() {
+                        writeln!(out, "no mistakes").map_err(w)
+                    } else {
+                        Err(mistakes.join("\n"))
+                    }
                 }
             }
         }

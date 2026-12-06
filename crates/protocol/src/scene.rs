@@ -667,8 +667,8 @@ pub struct ScreenshotResult {
 /// The document type that holds edits to a style sheet, which the compositor
 /// follows live: `{"target": "system" | "app:<app id>", "css": "..."}`. Its rules
 /// come after the built-in system sheet's (for `system`) or the app's own (for an
-/// app), so they override them; an empty sheet puts things back. A sheet with a
-/// mistake isn't applied: the last good one stays.
+/// app), so they override them; an empty sheet puts things back. As in a
+/// browser, a mistake leaves out only what it's in and the rest applies.
 pub const STYLE_SHEET_TYPE: &str = "StyleSheet";
 
 /// Params of `check_style`: a style sheet to check, as the compositor parses them.
@@ -678,12 +678,18 @@ pub struct CheckStyleParams {
     pub css: String,
 }
 
-/// Result of `check_style`: what's wrong with the sheet, if anything.
+/// Result of `check_style`: what's wrong with the sheet, if anything. Each
+/// mistake leaves out only what it's in (a declaration, or a rule with a bad
+/// selector); the rest of the sheet still applies.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CheckStyleResult {
+    /// The first of `errors`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<StyleError>,
+    /// Every mistake, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub errors: Vec<StyleError>,
 }
 
 /// A mistake in a style sheet, and where it is (1-based).
@@ -811,7 +817,15 @@ pub struct OpenWindowParams {
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum WindowEvent {
     /// The first part: the window's id, for commits, and its content size.
-    Opened { window: u64, width: u32, height: u32 },
+    /// `style_errors` are the mistakes in the app's `style`, each left out as a
+    /// browser would leave it out; the rest of the sheet applies.
+    Opened {
+        window: u64,
+        width: u32,
+        height: u32,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        style_errors: Vec<StyleError>,
+    },
     /// Something happened to node `node` (an id from the app's commits): `click`
     /// (a button it listens to), `change` (a widget's new value: a checkbox's or
     /// toggle's boolean, a slider's number, a select's option, a text field's text),
