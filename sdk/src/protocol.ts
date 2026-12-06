@@ -947,6 +947,8 @@ export type InspectBackgroundResult = {
    * for a background that doesn't move.
    */
   rate?: number | null;
+  /** Snow settled on windows' tops, while it snows and some has. */
+  settled?: SettledSnow | null;
 };
 
 /** Params of `inspect_input`: the events, in the order they're handled. */
@@ -1890,6 +1892,16 @@ export type SessionEvent =
 
 /** Params of `play` and `pause`: the session, as `opened` named it. */
 export type SessionParams = { id: string };
+
+/** Snow settled on windows' tops, in `InspectBackgroundResult`. */
+export type SettledSnow = {
+  /** Windows with some on. */
+  windows: number;
+  /** All of it, square logical pixels. */
+  area: number;
+  /** The deepest anywhere, logical pixels. */
+  deepest: number;
+};
 
 /** Whether screen sharing is on (see the compositor's `share_*` methods). */
 export type ShareState =

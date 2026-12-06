@@ -424,28 +424,105 @@ impl Particles {
     }
 }
 
+/// Snow's time wraps round at this many seconds before it reaches the shader, so
+/// its f32 sums keep their precision: the flakes take new places once every
+/// period, which in falling snow doesn't show.
+pub const PARTICLE_PERIOD: f32 = 2048.0;
+
+/// One flake's own numbers, as `particles.wgsl` works them out from its number,
+/// at a scale: physical pixels and seconds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Flake {
+    pub radius: f32,
+    /// Falling speed, physical pixels a second.
+    pub fall: f32,
+    sway: f32,
+    freq: f32,
+    phase: f32,
+    /// Where it starts down and across its loop, 0 to 1.
+    start_y: f32,
+    start_x: f32,
+}
+
+impl Flake {
+    /// Flake `i` at `scale`.
+    pub fn new(i: u32, scale: f32) -> Flake {
+        let mix = |a: f32, b: f32, k: f32| a + (b - a) * k;
+        let seed = i.wrapping_mul(6);
+        let depth = flake_hash(seed);
+        Flake {
+            radius: mix(1.0, 3.6, depth * depth) * scale,
+            fall: mix(16.0, 72.0, depth) * scale,
+            sway: mix(4.0, 26.0, depth) * scale,
+            freq: mix(0.25, 0.8, flake_hash(seed.wrapping_add(1))),
+            phase: flake_hash(seed.wrapping_add(2)) * std::f32::consts::TAU,
+            start_y: flake_hash(seed.wrapping_add(3)),
+            start_x: flake_hash(seed.wrapping_add(4)),
+        }
+    }
+
+    /// How far past the frame's edges it goes before wrapping round.
+    fn room(&self) -> f32 {
+        2.0 * self.radius + 2.0
+    }
+
+    /// Its centre's distance down a frame `vh` physical pixels tall at `time`
+    /// (wrapped, as the renderer passes it).
+    pub fn y(&self, time: f32, vh: f32) -> f32 {
+        let room = self.room();
+        let sy = vh + 2.0 * room;
+        fract(self.start_y + time * self.fall / sy) * sy - room
+    }
+
+    /// Its fall down a frame `vh` physical pixels tall, worked out once to find
+    /// its place at many times: [`Flake::y`] without the division (so the last
+    /// bit can differ).
+    pub fn descent(&self, vh: f32) -> Descent {
+        let room = self.room();
+        let length = vh + 2.0 * room;
+        Descent { start: self.start_y, rate: self.fall / length, length, room }
+    }
+
+    /// Its centre's distance across a frame `vw` physical pixels wide at `time`.
+    pub fn x(&self, time: f32, vw: f32) -> f32 {
+        let room = self.room();
+        let sx = vw + 2.0 * room;
+        let drift = (time * self.freq + self.phase).sin() * self.sway;
+        fract(self.start_x + drift / sx) * sx - room
+    }
+}
+
+/// A flake's fall down a frame ([`Flake::descent`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Descent {
+    start: f32,
+    /// Loops a second.
+    rate: f32,
+    length: f32,
+    room: f32,
+}
+
+impl Descent {
+    /// Its centre's distance down the frame at `time`.
+    pub fn y(&self, time: f32) -> f32 {
+        fract(self.start + time * self.rate) * self.length - self.room
+    }
+}
+
+/// WGSL's fract: the part above the floor, for negative numbers too.
+fn fract(v: f32) -> f32 {
+    v - v.floor()
+}
+
 /// The square `particles.wgsl` draws flake `i` in, at `time` (wrapped, as the
 /// renderer passes it) and `scale`, on a frame of `viewport` physical pixels: left,
 /// top, right, bottom, physical pixels. The renderer draws only the flakes whose
 /// square meets what a frame redraws, so this works the place out as the shader
 /// does, step by step; a rounding apart (sin on the GPU) is covered by a margin.
 pub fn flake_box(i: u32, time: f32, scale: f32, (vw, vh): (f32, f32)) -> [f32; 4] {
-    let mix = |a: f32, b: f32, k: f32| a + (b - a) * k;
-    // WGSL's fract: the part above the floor, for negative numbers too.
-    let fract = |v: f32| v - v.floor();
-    let seed = i.wrapping_mul(6);
-    let depth = flake_hash(seed);
-    let radius = mix(1.0, 3.6, depth * depth) * scale;
-    let fall = mix(16.0, 72.0, depth) * scale;
-    let sway = mix(4.0, 26.0, depth) * scale;
-    let freq = mix(0.25, 0.8, flake_hash(seed.wrapping_add(1)));
-    let phase = flake_hash(seed.wrapping_add(2)) * std::f32::consts::TAU;
-    let room = 2.0 * radius + 2.0;
-    let (sx, sy) = (vw + 2.0 * room, vh + 2.0 * room);
-    let y = fract(flake_hash(seed.wrapping_add(3)) + time * fall / sy) * sy - room;
-    let drift = (time * freq + phase).sin() * sway;
-    let x = fract(flake_hash(seed.wrapping_add(4)) + drift / sx) * sx - room;
-    let half = radius + 1.0;
+    let f = Flake::new(i, scale);
+    let (x, y) = (f.x(time, vw), f.y(time, vh));
+    let half = f.radius + 1.0;
     [x - half, y - half, x + half, y + half]
 }
 

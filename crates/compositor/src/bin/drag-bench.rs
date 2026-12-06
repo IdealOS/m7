@@ -91,12 +91,14 @@ struct Args {
     /// Make the desktop's gradient radial.
     radial: bool,
     budget: Option<f64>,
+    /// Time landing snow on windows' tops instead (see `time_landing`).
+    landing: bool,
 }
 
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] | --landing [--size WxH] [--windows N]"
     );
     std::process::exit(2)
 }
@@ -122,6 +124,7 @@ fn args() -> Args {
         no_budget: false,
         radial: false,
         budget: None,
+        landing: false,
     };
     let mut windows = None;
     let mut cycles = 8;
@@ -158,6 +161,7 @@ fn args() -> Args {
             "--keep-animating" => a.keep_animating = true,
             "--no-budget" => a.no_budget = true,
             "--radial" => a.radial = true,
+            "--landing" => a.landing = true,
             "--desktop" => {
                 a.real = match value().as_str() {
                     "real" => true,
@@ -181,6 +185,57 @@ fn args() -> Args {
     // The real desktop has no demo windows unless asked for.
     a.windows = windows.unwrap_or(if a.real { 0 } else { 12 });
     a
+}
+
+/// What landing snow on windows' tops costs the desktop each time it looks
+/// (`compositor::snowfall`, every `SHORTEST_STEP` of snow): heavy snow over
+/// `--windows` windows (20 unless given) staggered down a `--size` screen, at
+/// scale 1. No GPU: it's all CPU work in the desktop's tick.
+fn time_landing(a: &Args) {
+    use compositor::background::{Density, Particles};
+    use compositor::snowfall::{Edge, SHORTEST_STEP, Snowfall};
+    let n = if a.windows == 0 || (!a.real && a.windows == 12) { 20 } else { a.windows };
+    // Windows a fifth of the screen wide, stepping right and down, each over the
+    // last, so their edges are partly closed as on a busy desktop.
+    let (ww, step_x, step_y) = (a.w / 5.0, a.w * 0.8 / n as f32, a.h * 0.6 / n as f32);
+    let rects: Vec<[f32; 3]> = (0..n).map(|i| [i as f32 * step_x, 40.0 + i as f32 * step_y, ww]).collect();
+    let edges: Vec<Edge<usize>> = rects
+        .iter()
+        .enumerate()
+        .map(|(i, &[x, y, w])| {
+            let over = rects.iter().enumerate().filter(|&(j, _)| j != i).filter_map(|(_, &[ox, oy, ow])| {
+                // Each window is a third of the screen tall.
+                (oy <= y - 0.5 && y - 0.5 < oy + a.h / 3.0).then_some([ox, ox + ow])
+            });
+            Edge::new(i, x, y, w, over)
+        })
+        .collect();
+    let size = (a.w as u32, a.h as u32);
+    let per_megapixel = Density::Heavy.per_megapixel();
+    let flakes = Particles { time: 0.0, per_megapixel }.count(a.w, a.h);
+    let mut s = Snowfall::default();
+    let (mut times, mut landed, mut out) = (Vec::new(), 0, Vec::new());
+    let dt = SHORTEST_STEP;
+    for k in 0..2000 {
+        out.clear();
+        let snow = Particles { time: 5.0 + k as f32 * dt, per_megapixel };
+        let started = Instant::now();
+        s.step(snow, 1.0, size, &edges, &mut out);
+        // The first step works out the flakes, which happens once.
+        if k > 1 {
+            times.push(started.elapsed().as_secs_f64() * 1e6);
+        }
+        landed += out.len();
+    }
+    times.sort_by(f64::total_cmp);
+    println!(
+        "landing: {}x{}, {n} windows, {flakes} flakes, {:.1} landings a look; per look median {:.0} µs, p99 {:.0} µs",
+        a.w,
+        a.h,
+        landed as f64 / 2000.0,
+        percentile(&times, 0.5),
+        percentile(&times, 0.99)
+    );
 }
 
 /// About `bytes` of CSS in rules, as the Style Editor holds.
@@ -601,6 +656,10 @@ fn animate(a: &Args, gpu: &mut Option<Offscreen>, cycles: usize) {
 
 fn main() {
     let mut a = args();
+    if a.landing {
+        time_landing(&a);
+        return;
+    }
     let mut gpu = match Offscreen::new(a.w as u32, a.h as u32, wgpu::TextureFormat::Rgba8UnormSrgb) {
         Ok(mut o) => {
             println!("renderer: {} ({:?})", o.adapter.name, o.adapter.backend);
