@@ -10146,7 +10146,7 @@ mod tests {
         // A mistake leaves out only what it's in, as in a browser, for each target:
         // a bad declaration, and the rest of a rule that never closes still counts.
         d.call(sheets(&[
-            ("system", "button { background: red; border-color: #00ff00 }"),
+            ("system", "button { background: reddish; border-color: #00ff00 }"),
             ("app:org.example.test", "label { colour: #fff; color: #333333"),
         ]));
         assert_eq!(d.scene.style(button).background, Some(d.scene.style(button).var("control")));
@@ -10167,15 +10167,19 @@ mod tests {
     #[test]
     fn the_compositor_checks_style_sheets_and_hands_out_its_own() {
         let mut d = desk();
-        let out =
-            d.call(request(1, "check_style", json!({"css": "label {\n  colour: #fff; color: red }"}), false));
+        let out = d.call(request(
+            1,
+            "check_style",
+            json!({"css": "label {\n  colour: #fff; color: reddish }"}),
+            false,
+        ));
         assert_eq!(
             out,
             [Out::Respond {
                 id: 1,
                 result: Ok({
                     let colour = json!({"line": 2, "col": 3, "message": "no property \"colour\" (styles set colours, fonts and borders only)"});
-                    let red = json!({"line": 2, "col": 24, "message": "\"red\" isn't a colour: #rgb, #rrggbb, #rrggbbaa, transparent or var(--name[, fallback])"});
+                    let red = json!({"line": 2, "col": 24, "message": "\"reddish\" isn't a colour: #rgb, #rrggbb (with alpha: #rgba, #rrggbbaa), rgb(), hsl(), a colour name, transparent, currentcolor or var(--name[, fallback])"});
                     json!({"error": colour, "errors": [colour, red]})
                 })
             }]

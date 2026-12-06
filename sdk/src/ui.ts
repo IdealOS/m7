@@ -305,7 +305,7 @@ export function dialog(props: DialogProps, ...children: UiNode[]): UiNode {
 export interface LabelProps extends Common {
   text: Prop<string>;
   size?: Prop<number>;
-  /** A color (`#rrggbb`) or a theme token (`$muted`, `$accent`, ...). */
+  /** A colour as CSS writes it (`#rrggbb`, `rgb()`, `tomato`, ...) or a theme token (`$muted`, `$accent`, ...). */
   color?: Prop<string>;
   weight?: Prop<"normal" | "bold">;
   align?: Prop<"left" | "center" | "right">;
@@ -485,7 +485,7 @@ export interface IconProps extends Common {
   name: Prop<IconName>;
   /** Its size in pixels (default: the text size). */
   size?: Prop<number>;
-  /** A color (`#rrggbb`) or a theme token (`$muted`, `$accent`, ...); the text colour by default. */
+  /** A colour as CSS writes it (`#rrggbb`, `rgb()`, `tomato`, ...) or a theme token (`$muted`, `$accent`, ...); the text colour by default. */
   color?: Prop<string>;
 }
 

@@ -476,8 +476,8 @@ setting `blob` to another hash shows that one (a card turned face up).
 `min_w`/`min_h`/`max_w`/`max_h`, `padding`, `gap`, `align`, `justify`,
 `hidden`, `class` (style classes, separated by spaces) and `transition` (see
 [Transitions](#transitions)). Colour props
-(`color`, `text_color`, `border_color`) take `#rrggbb`, `#rrggbbaa`, or a style
-variable as `$accent` or `var(--accent)`; text takes `size` and `weight:
+(`color`, `text_color`, `border_color`) take any colour a style sheet does (see
+[Style sheets](#style-sheets)), or a style variable as `$accent`; text takes `size` and `weight:
 "bold"`. Props starting with `_` belong to the compositor (focus, caret,
 selection, scroll, hover) and apps can't set them. A text widget can bind to a
 document field, `{"bind": {"doc": id, "path": "body"}}`, so typing goes straight
@@ -543,12 +543,18 @@ own, sent with `open_window`. Layout stays in props.
 - **Properties**: `color`, `background` (or `background-color`), `border-color`, `accent-color`,
   `caret-color`, `selection-color`, `placeholder-color`, `font-family`,
   `font-size` (px), `font-weight` (`normal`, `bold`, 100–900), `font-style`
-  (`normal`, `italic`), `border-width` and `border-radius` (px). A rule with a
+  (`normal`, `italic`), `border-width` (px, `thin`, `medium`, `thick`),
+  `border-style` (`solid`, `none`, `hidden`), `border-radius` (px), and the
+  `border` shorthand (as in CSS, `border: 2px red` draws nothing: what it leaves
+  out is `medium`, `none` and `currentcolor`). A rule with a
   state sets colours and borders only (a border is drawn inside the widget, so
   it never changes a size). A node's own `radius` prop beats `border-radius`.
-- **Values**: colours are `#rgb`, `#rrggbb`, `#rrggbbaa`, `transparent`,
-  `var(--name)` or `var(--name, fallback)` (any colour, used when the variable
-  isn't set); variables (set in `:root`) hold colours. `font-family` is a list
+- **Values**: colours are written as in CSS: `#rgb`, `#rgba`, `#rrggbb`,
+  `#rrggbbaa`, `rgb()`/`rgba()` and `hsl()`/`hsla()` (with commas, or spaces and
+  `/ alpha`), the 148 named colours and `transparent`, any case. `currentcolor`
+  is the node's own final `color`. `var(--name)` or `var(--name, fallback)`
+  (any colour, used when the variable isn't set) looks up a variable; variables
+  (set in `:root`) hold colours, but not `currentcolor`. `font-family` is a list
   of installed families ending in `sans-serif`, `serif` or `monospace`.
 - **Cascade**: the more specific rule wins (1 for a kind, 10 for a class or a
   state), then the app's over the system's, then the later one. A node's own

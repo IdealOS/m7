@@ -24,10 +24,14 @@
 //! `font-family` (a list,
 //! best ending in `sans-serif`, `serif` or `monospace`), `font-size` (px),
 //! `font-weight` (`normal`, `bold` or 100 to 900) and `font-style` (`normal` or
-//! `italic`). Colours are `#rgb`, `#rrggbb`, `#rrggbbaa`, `transparent`,
+//! `italic`); `border-width`, `border-style` (`solid`, `none`, `hidden`),
+//! `border-radius`, and the `border` shorthand, which as in CSS sets what it
+//! leaves out to `medium`, `none` and `currentcolor`. Colours are written as in
+//! CSS ([`crate::css_color`]: hex, `rgb()`, `hsl()`, the named colours,
+//! `transparent`), `currentcolor` (the node's own final `color`), or
 //! `var(--name)` or `var(--name, fallback)`, the fallback being any colour and
-//! used when the variable isn't set; variables, which hold colours, are set in
-//! `:root` only. `color`, `accent-color` and the font properties inherit down the
+//! used when the variable isn't set; variables, which hold colours (but not
+//! `currentcolor`), are set in `:root` only. `color`, `accent-color` and the font properties inherit down the
 //! node tree, as in CSS.
 //!
 //! The cascade: the system sheet ([`SYSTEM`]), then the app's own sheet for nodes
@@ -96,6 +100,15 @@ impl Selector {
 pub enum ColorRef {
     Value(Rgba),
     Var(String, Option<Box<ColorRef>>),
+    /// `currentcolor`: the node's own `color`, once the cascade has settled it.
+    Current,
+}
+
+/// A colour once its variables are looked up: a value, or the node's `color`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Paint {
+    Value(Rgba),
+    Current,
 }
 
 /// How many variables deep a colour may go before it counts as unset, so a loop
@@ -117,6 +130,7 @@ enum Prop {
     FontStyle,
     BorderWidth,
     BorderRadius,
+    BorderStyle,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -128,6 +142,9 @@ enum Decl {
     Italic(bool),
     BorderWidth(f32),
     Radius(f32),
+    /// `border-style`: `solid` draws the border; `none` and `hidden` make its
+    /// width 0, whatever `border-width` says, as in CSS.
+    BorderStyle(bool),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -546,18 +563,20 @@ impl Parser<'_> {
                 return self.error(format!("--{name}: variables are set in :root only"));
             }
             self.expect(':')?;
-            vars.push((name, self.color()?));
+            vars.push((name, self.color(false)?));
         } else {
             let at = self.pos;
             let name = self.ident()?.to_owned();
             self.expect(':')?;
-            let decl = self.decl(&name, at)?;
-            let sizeless = matches!(decl, Decl::Color(..) | Decl::BorderWidth(_) | Decl::Radius(_));
-            if !sizeless && stateful {
+            let parsed = self.decl(&name, at)?;
+            let sizeless = |d: &Decl| {
+                matches!(d, Decl::Color(..) | Decl::BorderWidth(_) | Decl::Radius(_) | Decl::BorderStyle(_))
+            };
+            if stateful && !parsed.iter().all(sizeless) {
                 self.pos = at;
                 return self.error(format!("{name}: a rule with a :state sets colours and borders only"));
             }
-            decls.push(decl);
+            decls.extend(parsed);
         }
         // The value runs to a `;` or the rule's `}`: step over a `;`.
         if self.skip_or_end() {
@@ -622,22 +641,68 @@ impl Parser<'_> {
         Ok(text)
     }
 
-    fn color(&mut self) -> Result<ColorRef, ParseError> {
+    /// A colour value. `currentcolor` is allowed where `current` says: not in a
+    /// variable, which holds one colour for the whole sheet.
+    fn color(&mut self, current: bool) -> Result<ColorRef, ParseError> {
         let start = self.pos;
         let text = self.value_text()?.to_owned();
-        match parse_color_ref(&text) {
+        match parse_color_ref(&text, current) {
             Some(c) => Ok(c),
             None => {
                 self.pos = start;
                 self.skip()?;
-                self.error(format!(
-                    "{text:?} isn't a colour: #rgb, #rrggbb, #rrggbbaa, transparent or var(--name[, fallback])"
-                ))
+                if !current && contains_current(&text) {
+                    return self.error(format!("{text:?}: a variable can't hold currentcolor"));
+                }
+                self.error(format!("{text:?} isn't a colour: {COLOURS}"))
             }
         }
     }
 
-    fn decl(&mut self, name: &str, at: usize) -> Result<Decl, ParseError> {
+    /// A declaration: one, or for a shorthand (`border`) the ones it stands for.
+    fn decl(&mut self, name: &str, at: usize) -> Result<Vec<Decl>, ParseError> {
+        if name == "border" {
+            return self.border();
+        }
+        Ok(vec![self.decl_one(name, at)?])
+    }
+
+    /// `border`: a width, a style and a colour, in any order, each at most once.
+    /// What it leaves out takes CSS's initial value: `medium` (3px), `none` and
+    /// `currentcolor`. So `border: 2px red` draws nothing, as in a browser.
+    fn border(&mut self) -> Result<Vec<Decl>, ParseError> {
+        let start = self.pos;
+        let text = self.value_text()?.to_owned();
+        let (mut width, mut style, mut color) = (None, None, None);
+        let bad = |p: &mut Self, why: String| {
+            p.pos = start;
+            p.skip().and_then(|()| p.error(format!("{text:?}: {why}")))
+        };
+        for word in words(&text) {
+            let slot = if let Some(w) = border_width(word, false) {
+                width.replace(w).is_some()
+            } else if let Some(s) = border_style(word) {
+                match s {
+                    Ok(visible) => style.replace(visible).is_some(),
+                    Err(why) => return bad(self, why),
+                }
+            } else if let Some(c) = parse_color_ref(word, true) {
+                color.replace(c).is_some()
+            } else {
+                return bad(self, format!("{word:?} isn't a width, a style (solid or none) or a colour"));
+            };
+            if slot {
+                return bad(self, "a width, a style and a colour, each at most once".into());
+            }
+        }
+        Ok(vec![
+            Decl::BorderWidth(width.unwrap_or(3.0)),
+            Decl::BorderStyle(style.unwrap_or(false)),
+            Decl::Color(Prop::BorderColor, color.unwrap_or(ColorRef::Current)),
+        ])
+    }
+
+    fn decl_one(&mut self, name: &str, at: usize) -> Result<Decl, ParseError> {
         let prop = match name {
             "color" => Prop::Color,
             "background" | "background-color" => Prop::Background,
@@ -652,6 +717,7 @@ impl Parser<'_> {
             "font-style" => Prop::FontStyle,
             "border-width" => Prop::BorderWidth,
             "border-radius" => Prop::BorderRadius,
+            "border-style" => Prop::BorderStyle,
             other => {
                 self.pos = at;
                 return self
@@ -666,8 +732,9 @@ impl Parser<'_> {
                 | Prop::FontStyle
                 | Prop::BorderWidth
                 | Prop::BorderRadius
+                | Prop::BorderStyle
         ) {
-            return Ok(Decl::Color(prop, self.color()?));
+            return Ok(Decl::Color(prop, self.color(true)?));
         }
         let start = self.pos;
         let text = self.value_text()?.to_owned();
@@ -693,15 +760,19 @@ impl Parser<'_> {
                     _ => bad(self, "a size in px"),
                 }
             }
-            Prop::BorderWidth | Prop::BorderRadius => {
+            Prop::BorderWidth => match border_width(&text, true) {
+                Some(w) => Ok(Decl::BorderWidth(w)),
+                None => bad(self, "a size in px, 0 or more, or thin, medium or thick"),
+            },
+            Prop::BorderStyle => match border_style(&text) {
+                Some(Ok(visible)) => Ok(Decl::BorderStyle(visible)),
+                Some(Err(why)) => bad(self, &why),
+                None => bad(self, "solid, none or hidden"),
+            },
+            Prop::BorderRadius => {
                 // Kept to sensible sizes: the shader draws whatever it's given.
-                let max = if prop == Prop::BorderWidth { MAX_BORDER_WIDTH } else { MAX_RADIUS };
                 match text.strip_suffix("px").unwrap_or(&text).trim().parse::<f32>().ok() {
-                    Some(n) if n.is_finite() && n >= 0.0 => Ok(if prop == Prop::BorderWidth {
-                        Decl::BorderWidth(n.min(max))
-                    } else {
-                        Decl::Radius(n.min(max))
-                    }),
+                    Some(n) if n.is_finite() && n >= 0.0 => Ok(Decl::Radius(n.min(MAX_RADIUS))),
                     _ => bad(self, "a size in px, 0 or more"),
                 }
             }
@@ -722,21 +793,26 @@ impl Parser<'_> {
     }
 }
 
-/// `#rgb`, `#rrggbb`, `#rrggbbaa`, `transparent`, `var(--name)` or
-/// `var(--name, fallback)`.
-fn parse_color_ref(text: &str) -> Option<ColorRef> {
-    parse_color_ref_at(text, 0)
+/// The colours a sheet may write, for messages.
+const COLOURS: &str = "#rgb, #rrggbb (with alpha: #rgba, #rrggbbaa), rgb(), hsl(), a colour name, \
+                       transparent, currentcolor or var(--name[, fallback])";
+
+/// A colour as CSS writes it ([`crate::css_color`]), `var(--name)` or
+/// `var(--name, fallback)`, or (where `current` allows it) `currentcolor`.
+fn parse_color_ref(text: &str, current: bool) -> Option<ColorRef> {
+    parse_color_ref_at(text, current, 0)
 }
 
-fn parse_color_ref_at(text: &str, depth: usize) -> Option<ColorRef> {
+fn parse_color_ref_at(text: &str, current: bool, depth: usize) -> Option<ColorRef> {
     let text = text.trim();
-    if text == "transparent" {
-        return Some(ColorRef::Value(Rgba::TRANSPARENT));
+    if text.eq_ignore_ascii_case("currentcolor") {
+        return current.then_some(ColorRef::Current);
     }
-    if let Some(inner) = text.strip_prefix("var(").and_then(|t| t.strip_suffix(')')) {
+    let var = text.get(..4).filter(|f| f.eq_ignore_ascii_case("var(")).and(text.strip_suffix(')'));
+    if let Some(inner) = var.map(|t| &t[4..]) {
         let (name, fallback) = match inner.split_once(',') {
             Some((name, fallback)) if depth < MAX_VAR_DEPTH => {
-                (name, Some(Box::new(parse_color_ref_at(fallback, depth + 1)?)))
+                (name, Some(Box::new(parse_color_ref_at(fallback, current, depth + 1)?)))
             }
             Some(_) => return None,
             None => (inner, None),
@@ -745,13 +821,65 @@ fn parse_color_ref_at(text: &str, depth: usize) -> Option<ColorRef> {
         let ok = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
         return ok.then(|| ColorRef::Var(name.to_owned(), fallback));
     }
-    if let Some(hex) = text.strip_prefix('#')
-        && hex.len() == 3
-    {
-        let long: String = hex.chars().flat_map(|c| [c, c]).collect();
-        return Rgba::parse(&format!("#{long}")).map(ColorRef::Value);
+    crate::css_color::parse(text).map(ColorRef::Value)
+}
+
+/// Whether `text` names `currentcolor` anywhere (a variable's fallback, say).
+fn contains_current(text: &str) -> bool {
+    text.to_ascii_lowercase().contains("currentcolor")
+}
+
+/// A value's words, split at spaces outside brackets (`2px rgb(1 2 3)` is two).
+fn words(text: &str) -> Vec<&str> {
+    let (mut out, mut depth, mut start) = (Vec::new(), 0usize, None);
+    for (i, c) in text.char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            c if c.is_whitespace() && depth == 0 => {
+                if let Some(s) = start.take() {
+                    out.push(&text[s..i]);
+                }
+                continue;
+            }
+            _ => {}
+        }
+        start.get_or_insert(i);
     }
-    Rgba::parse(text).map(ColorRef::Value)
+    out.extend(start.map(|s| &text[s..]));
+    out
+}
+
+/// A border width: `0`, a size in px, or `thin` (1px), `medium` (3px) or `thick`
+/// (5px), kept to [`MAX_BORDER_WIDTH`]. `unitless` also takes a bare number, as
+/// `border-width` always has here (CSS doesn't); the `border` shorthand doesn't.
+fn border_width(text: &str, unitless: bool) -> Option<f32> {
+    let text = text.trim();
+    let n: f32 = match text.to_ascii_lowercase().as_str() {
+        "thin" => 1.0,
+        "medium" => 3.0,
+        "thick" => 5.0,
+        "0" => 0.0,
+        t => match t.strip_suffix("px") {
+            Some(n) => n.trim_end().parse().ok()?,
+            None if unitless => t.parse().ok()?,
+            None => return None,
+        },
+    };
+    (n.is_finite() && n >= 0.0).then(|| n.min(MAX_BORDER_WIDTH))
+}
+
+/// A border style: `Some(Ok(drawn))` for one this dialect draws, `Some(Err)` for
+/// one it doesn't (`dashed`, ...), `None` if it isn't a style at all.
+fn border_style(text: &str) -> Option<Result<bool, String>> {
+    match text.trim().to_ascii_lowercase().as_str() {
+        "solid" => Some(Ok(true)),
+        "none" | "hidden" => Some(Ok(false)),
+        s @ ("dotted" | "dashed" | "double" | "groove" | "ridge" | "inset" | "outset") => {
+            Some(Err(format!("{s} borders aren't drawn: only solid, none and hidden")))
+        }
+        _ => None,
+    }
 }
 
 /// The thickest border a sheet may ask for, in logical pixels.
@@ -825,12 +953,15 @@ impl Style {
         self.vars.get(name).copied().unwrap_or(Rgba([255, 0, 255, 255]))
     }
 
-    /// A colour prop's value: `#rrggbb`, `#rrggbbaa`, `$name` or `var(--name)`.
+    /// A colour prop's value: any colour a sheet may write, or `$name` for a variable.
     pub fn resolve(&self, text: &str) -> Option<Rgba> {
         if let Some(name) = text.strip_prefix('$') {
             return self.vars.get(name).copied();
         }
-        resolve(&parse_color_ref(text)?, &self.vars)
+        match resolve(&parse_color_ref(text, true)?, &self.vars)? {
+            Paint::Value(c) => Some(c),
+            Paint::Current => Some(self.color),
+        }
     }
 }
 
@@ -936,11 +1067,13 @@ impl Scope {
         // Every sheet's :root, with this scope's variables: at the top of an app's
         // window the system's `accent-color: var(--accent)` picks up the app's own
         // --accent, and then the app's :root rules apply.
+        let mut late = Late::default();
         for (_, _, rule) in self.rules() {
             if rule.selectors.iter().all(|s| s.root) {
-                apply(&mut style, &rule.decls, &self.vars);
+                apply(&mut style, &rule.decls, &self.vars, &mut late);
             }
         }
+        late.finish(&mut style);
         style
     }
 
@@ -956,9 +1089,11 @@ impl Scope {
         }
         matched.sort_by_key(|&(spec, origin, order, _)| (spec, origin, order));
         let mut style = inherit(parent);
+        let mut late = Late::default();
         for (_, _, _, rule) in matched {
-            apply(&mut style, &rule.decls, &self.vars);
+            apply(&mut style, &rule.decls, &self.vars, &mut late);
         }
+        late.finish(&mut style);
         style
     }
 }
@@ -980,11 +1115,54 @@ fn inherit(parent: &Style) -> Style {
     }
 }
 
-fn apply(style: &mut Style, decls: &[Decl], vars: &Vars) {
+/// What the cascade can only settle once every rule has applied: which colours
+/// are `currentcolor` (the node's final `color`, whichever rule set it), and
+/// whether a `border-style` of `none` hides the border.
+#[derive(Default)]
+struct Late {
+    current: Vec<Prop>,
+    no_border: bool,
+}
+
+impl Late {
+    /// Settle `style`: each `currentcolor` takes its `color`, and a hidden
+    /// border's width is 0.
+    fn finish(self, style: &mut Style) {
+        let c = style.color;
+        for prop in self.current {
+            match prop {
+                Prop::Background => style.background = Some(c),
+                Prop::BorderColor => style.border = Some(c),
+                Prop::AccentColor => style.accent = c,
+                Prop::CaretColor => style.caret = Some(c),
+                Prop::SelectionColor => style.selection = Some(c),
+                Prop::PlaceholderColor => style.placeholder = Some(c),
+                _ => {}
+            }
+        }
+        if self.no_border {
+            style.border_width = Some(0.0);
+        }
+    }
+}
+
+fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
     for d in decls {
         match d {
             Decl::Color(prop, c) => {
-                let Some(c) = resolve(c, vars) else { continue };
+                // A later rule's colour replaces an earlier `currentcolor`.
+                late.current.retain(|p| p != prop);
+                let c = match resolve(c, vars) {
+                    Some(Paint::Value(c)) => c,
+                    // `color: currentcolor` is the inherited colour: nothing to do.
+                    Some(Paint::Current) => {
+                        if *prop != Prop::Color {
+                            late.current.push(*prop);
+                        }
+                        continue;
+                    }
+                    None => continue,
+                };
                 match prop {
                     Prop::Color => style.color = c,
                     Prop::Background => style.background = Some(c),
@@ -1002,17 +1180,20 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars) {
             Decl::Italic(i) => style.font.italic = *i,
             Decl::BorderWidth(w) => style.border_width = Some(*w),
             Decl::Radius(r) => style.radius = Some(*r),
+            Decl::BorderStyle(drawn) => late.no_border = !drawn,
         }
     }
 }
 
 /// A colour, its variables looked up in `vars`, falling back where one is unset.
-fn resolve(c: &ColorRef, vars: &Vars) -> Option<Rgba> {
+fn resolve(c: &ColorRef, vars: &Vars) -> Option<Paint> {
     match c {
-        ColorRef::Value(v) => Some(*v),
-        ColorRef::Var(name, fallback) => {
-            vars.get(name).copied().or_else(|| fallback.as_deref().and_then(|f| resolve(f, vars)))
-        }
+        ColorRef::Value(v) => Some(Paint::Value(*v)),
+        ColorRef::Current => Some(Paint::Current),
+        ColorRef::Var(name, fallback) => vars
+            .get(name)
+            .map(|c| Paint::Value(*c))
+            .or_else(|| fallback.as_deref().and_then(|f| resolve(f, vars))),
     }
 }
 
@@ -1024,6 +1205,8 @@ fn resolve_raw(c: &ColorRef, raw: &HashMap<String, ColorRef>, depth: usize) -> O
     }
     match c {
         ColorRef::Value(v) => Some(*v),
+        // The parser keeps currentcolor out of variables.
+        ColorRef::Current => None,
         ColorRef::Var(name, fallback) => raw
             .get(name)
             .and_then(|next| resolve_raw(next, raw, depth + 1))
@@ -1317,7 +1500,7 @@ mod tests {
         assert!(err("button:hovered { color: #fff }").message.contains("no state"));
         assert!(err("button .x { color: #fff }").message.contains("nothing between"));
         assert!(err("vstack > button { color: #fff }").message.contains("nothing between"));
-        assert!(err("button { color: red }").message.contains("isn't a colour"));
+        assert!(err("button { color: reddish }").message.contains("isn't a colour"));
         assert!(err("button { --x: #fff }").message.contains(":root only"));
         assert!(err("button { margin: 4px }").message.contains("colours, fonts and borders only"));
         assert!(err("button { color: #fff").message.contains("never closes"));
@@ -1325,7 +1508,7 @@ mod tests {
         assert!(err("@media (prefers-color-scheme: light) { }").message.contains("unsupported media query"));
         assert!(err("@supports (color: red) { }").message.contains("only @dark"));
         assert!(err("button { color: var(--a,) }").message.contains("isn't a colour"));
-        assert!(err("button { color: var(--a, red) }").message.contains("isn't a colour"));
+        assert!(err("button { color: var(--a, reddish) }").message.contains("isn't a colour"));
         assert!(err("button:hover { font-weight: bold }").message.contains("colours and borders only"));
         assert!(
             Sheet::parse("button:focus { border-width: 2px; border-radius: 0 }").strict().is_ok(),
@@ -1357,8 +1540,8 @@ mod tests {
         assert_eq!(at, [(2, 3)]);
         assert_eq!((b.color, b.background), (hex("#111111"), Some(hex("#222222"))));
         // A bad value too, and each mistake is reported, in order.
-        let (at, _, b) = forgiving("button { color: red; background: big; border-color: #333333 }");
-        assert_eq!(at, [(1, 17), (1, 34)]);
+        let (at, _, b) = forgiving("button { color: reddish; background: big; border-color: #333333 }");
+        assert_eq!(at, [(1, 17), (1, 38)]);
         assert_eq!((b.color, b.background, b.border), (hex("#000000"), None, Some(hex("#333333"))));
         // A bad selector drops its rule, block and all; the next rule applies.
         let (at, l, b) =
@@ -1425,6 +1608,94 @@ mod tests {
         assert_eq!(parsed.errors.len(), MAX_ERRORS + 1);
         assert_eq!(parsed.errors[MAX_ERRORS].message, "and 50 more mistakes, not listed");
         assert_eq!(parsed.sheet.rules[0].decls.len(), 1, "the good declaration still applies");
+    }
+
+    #[test]
+    fn colours_are_written_as_in_css() {
+        let (at, l, b) = forgiving(
+            ":root { --brand: hsl(210 100% 50%) }
+             label { color: rebeccapurple; background: rgb(255 128 0 / 50%) }
+             button { color: RGB(0, 128, 0); background: var(--brand); border-color: #f808 }",
+        );
+        assert_eq!(at, []);
+        assert_eq!((l.color, l.background), (hex("#663399"), Some(Rgba([255, 128, 0, 128]))));
+        assert_eq!(
+            (b.color, b.background, b.border),
+            (hex("#008000"), Some(hex("#0080ff")), Some(Rgba([255, 136, 0, 136])))
+        );
+        // Node colour props take them too, and $name still names a variable.
+        let s = Scope::system(Arc::new(Sheet::parse(":root { --x: #123456 }").sheet), false);
+        let root = s.root(None);
+        assert_eq!(root.resolve("tomato"), Some(hex("#ff6347")));
+        assert_eq!(root.resolve("hsl(0 100% 50%)"), Some(hex("#ff0000")));
+        assert_eq!(root.resolve("$x"), Some(hex("#123456")));
+        assert_eq!(root.resolve("currentcolor"), Some(root.color));
+    }
+
+    #[test]
+    fn currentcolor_is_the_nodes_own_final_colour() {
+        // Whichever rule sets `color`, before or after, and however specific.
+        let (at, l, b) = forgiving(
+            "label { background: currentcolor; border-color: CurrentColor }
+             label { color: #112233 }
+             button { border-color: currentcolor } button.x { color: #445566 } button { color: #778899 }",
+        );
+        assert_eq!(at, []);
+        assert_eq!((l.background, l.border), (Some(hex("#112233")), Some(hex("#112233"))));
+        assert_eq!(b.border, Some(hex("#778899")));
+        // A later colour replaces it; `color: currentcolor` keeps the inherited one.
+        let (_, l, _) =
+            forgiving("label { background: currentcolor; background: #abcdef; color: currentcolor }");
+        assert_eq!((l.background, l.color), (Some(hex("#abcdef")), hex("#000000")));
+        // As a variable's fallback, and never as a variable's value.
+        let (_, l, _) = forgiving("label { color: #010203; background: var(--unset, currentcolor) }");
+        assert_eq!(l.background, Some(hex("#010203")));
+        let parsed = Sheet::parse(":root { --x: currentcolor; --y: var(--z, currentcolor) }");
+        assert_eq!(parsed.errors.len(), 2);
+        assert!(parsed.errors[0].message.contains("can't hold currentcolor"), "{:?}", parsed.errors);
+    }
+
+    #[test]
+    fn the_border_shorthand_sets_all_three_as_css_does() {
+        let width_and_colour = |css: &str| {
+            let (at, _, b) = forgiving(css);
+            assert_eq!(at, [], "{css}");
+            (b.border_width, b.border)
+        };
+        assert_eq!(width_and_colour("button { border: 2px solid red }"), (Some(2.0), Some(hex("#ff0000"))));
+        assert_eq!(
+            width_and_colour("button { border: rgb(0 0 255) thick solid }"),
+            (Some(5.0), Some(hex("#0000ff")))
+        );
+        // Left out: medium (3px) and the node's colour.
+        assert_eq!(
+            width_and_colour("button { color: #123456; border: solid }"),
+            (Some(3.0), Some(hex("#123456")))
+        );
+        // No style is `none`, which draws nothing, as in a browser.
+        assert_eq!(width_and_colour("button { border: 2px red }"), (Some(0.0), Some(hex("#ff0000"))));
+        assert_eq!(width_and_colour("button { border: none }").0, Some(0.0));
+        assert_eq!(width_and_colour("button { border: 0 }").0, Some(0.0));
+        // border-style on its own; `none` wins over any width, as in CSS.
+        assert_eq!(width_and_colour("button { border-width: 4px; border-style: hidden }").0, Some(0.0));
+        assert_eq!(width_and_colour("button { border-style: none; border-width: 4px }").0, Some(0.0));
+        assert_eq!(
+            width_and_colour("button { border: none } button { border-style: solid; border-width: thin }").0,
+            Some(1.0)
+        );
+        // A :state may set borders, which never change a size.
+        assert_eq!(Sheet::parse("button:hover { border: 1px solid #fff }").errors, []);
+        for (css, why) in [
+            ("button { border: 2px dashed red }", "dashed borders aren't drawn"),
+            ("button { border: 2px 3px solid }", "each at most once"),
+            ("button { border: 2 solid }", "isn't a width, a style"),
+            ("button { border: 2px solid reddish }", "isn't a width, a style"),
+            ("button { border-style: dotted }", "dotted borders aren't drawn"),
+            ("button { border-width: wide }", "thin, medium or thick"),
+        ] {
+            let errors = Sheet::parse(css).errors;
+            assert!(errors.len() == 1 && errors[0].message.contains(why), "{css}: {errors:?}");
+        }
     }
 
     #[test]
