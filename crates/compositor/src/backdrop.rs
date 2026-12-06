@@ -33,6 +33,13 @@ pub const MAX_SLICES: usize = 64;
 pub const CHORD_ERROR: f32 = 0.6;
 /// The fewest and most segments a ring is cut into.
 const SEGMENTS: (usize, usize) = (16, 512);
+/// How much colour, at most, a chord may get wrong, in 8-bit steps: a pixel
+/// between a chord and its circle takes the next ring's colour, so where the
+/// colour changes fast across the rings [`CHORD_ERROR`] is too loose.
+const CHORD_STEPS: f32 = 0.25;
+/// The most triangles a ring mesh is cut into for [`CHORD_STEPS`]' sake: a
+/// steep band far out would otherwise want hundreds of segments in every ring.
+const MAX_RING_TRIANGLES: usize = 1 << 16;
 
 /// One corner of a backdrop triangle.
 #[repr(C)]
@@ -162,12 +169,25 @@ fn rings(
     let farthest = corners.iter().map(|&p| along(p)).fold(0.0, f32::max);
     // A chord of a ring of radius r strays r (1 - cos(π/n)) inside it.
     let biggest = farthest * radii[0].max(radii[1]);
-    let n = if biggest <= CHORD_ERROR {
-        SEGMENTS.0
-    } else {
-        let step = (1.0 - CHORD_ERROR / biggest).acos();
-        ((std::f32::consts::PI / step).ceil() as usize).clamp(SEGMENTS.0, SEGMENTS.1)
+    let segments = |error: f32| {
+        if biggest <= error {
+            SEGMENTS.0
+        } else {
+            let step = (1.0 - error / biggest).acos();
+            ((std::f32::consts::PI / step).ceil() as usize).clamp(SEGMENTS.0, SEGMENTS.1)
+        }
     };
+    // Tighter where the colour changes fast: steps per pixel across the rings,
+    // at the steepest (along the shorter radius), over the bands drawn.
+    let shortest = radii[0].min(radii[1]).max(f32::MIN_POSITIVE);
+    let steepest = slices
+        .iter()
+        .filter(|(lo, hi, band)| *hi > 0.0 && *lo < farthest && band.from != band.to)
+        .map(|(_, _, band)| steps_per_unit(band) / shortest)
+        .fold(0.0, f32::max);
+    let error = if steepest > 0.0 { CHORD_ERROR.min(CHORD_STEPS / steepest) } else { CHORD_ERROR };
+    let budget = MAX_RING_TRIANGLES / (2 * slices.len()).max(1);
+    let n = segments(error).min(budget).max(segments(CHORD_ERROR));
     // Far enough that the chords, not just the corners, are past the corners.
     let outer = farthest / (std::f32::consts::PI / n as f32).cos() * 1.001;
     let ring: Vec<[f32; 2]> = (0..n)
@@ -221,6 +241,14 @@ impl Band {
         }
         mix_premultiplied(self.from, self.to, ((t - self.a) / (self.b - self.a)).clamp(0.0, 1.0))
     }
+}
+
+/// How many 8-bit steps `band`'s colour moves, at most in any channel
+/// (premultiplied sRGB, as it's blended), per unit along the gradient.
+fn steps_per_unit(band: &Band) -> f32 {
+    let (a, b) = (premultiplied(band.from), premultiplied(band.to));
+    let most = (0..4).map(|i| (a[i] - b[i]).abs()).fold(0.0, f32::max) * 255.0;
+    most / (band.b - band.a)
 }
 
 /// How many slices a band from `a` to `b` is cut into: one per 4 steps of the
@@ -514,9 +542,33 @@ mod tests {
         let stray = outer * (1.0 - (std::f32::consts::PI / n as f32).cos());
         assert!(stray <= CHORD_ERROR * 1.01, "{n} segments stray {stray} px");
         assert!(n < 400, "no more than needed: {n}");
-        // A small one needs few.
-        let small = mesh([0.0, 0.0, 4.0, 3.0], 1.0, GREY, Some(&g));
+        // A small, gentle one needs few.
+        let gentle =
+            radial(&[GREY, Rgba([220, 229, 236, 255])], None, true, [0.0, 0.0], Extent::FarthestCorner);
+        let small = mesh([0.0, 0.0, 4.0, 3.0], 1.0, GREY, Some(&gentle));
         assert_eq!(small.iter().filter(|v| v.pos == [0.0, 0.0]).count(), SEGMENTS.0);
+    }
+
+    /// Where the colour changes fast across the rings, a chord's few tenths of a
+    /// pixel inside its circle would show: a pixel there takes the next ring's
+    /// colour. So the chords keep to a quarter of a step of colour instead.
+    #[test]
+    fn a_steep_ring_gradient_has_chords_close_enough_to_get_its_colour_right() {
+        // Orange to black over ~94 px: ~2.7 steps a pixel.
+        let rect = [0.0, 0.0, 160.0, 100.0];
+        let steep =
+            radial(&[Rgba([255, 136, 0, 255]), Rgba::BLACK], None, true, [0.5, 0.5], Extent::FarthestCorner);
+        let m = mesh(rect, 1.0, GREY, Some(&steep));
+        let n = m.iter().filter(|v| v.pos == [80.0, 50.0]).count();
+        let r = 80.0f32.hypot(50.0);
+        let stray = r * (1.0 - (std::f32::consts::PI / n as f32).cos());
+        let steps_per_px = 255.0 / r;
+        assert!(stray * steps_per_px <= CHORD_STEPS * 1.01, "{n} segments stray {stray} px");
+        assert!(stray < CHORD_ERROR, "tighter than the gentle bound");
+        // However steep, the mesh stays within its budget.
+        let cliff = radial(&[RED, NAVY], Some(&[0.5, 0.501]), true, [0.0, 0.0], Extent::FarthestCorner);
+        let big = mesh([0.0, 0.0, 3440.0, 1440.0], 1.0, GREY, Some(&cliff));
+        assert!(big.len() / 3 <= MAX_RING_TRIANGLES + 2 * SEGMENTS.1, "{} triangles", big.len() / 3);
     }
 
     #[test]
