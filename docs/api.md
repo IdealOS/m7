@@ -498,6 +498,9 @@ setting `blob` to another hash shows that one (a card turned face up).
 
 **Common props**: `x`, `y`, `w`, `h` (pixels, `"50%"` or `"fill"`), `grow`,
 `min_w`/`min_h`/`max_w`/`max_h`, `padding`, `gap`, `align`, `justify`,
+`wrap` (on a `vstack`, `hstack` or `toolbar`: children that don't fit go on
+further lines, as CSS `flex-wrap: wrap` does, the lines placed as `align`
+places children, so a stack that fits on one line looks the same either way),
 `hidden`, `class` (style classes, separated by spaces) and `transition` (see
 [Transitions](#transitions)). Colour props
 (`color`, `text_color`, `border_color`) take any colour a style sheet does (see

@@ -353,7 +353,7 @@ pub fn check_edit(kind: NodeKind, props: &Props) -> Result<(), String> {
         }
         let number = |v: &Value| v.is_number();
         let fits = match k.as_str() {
-            "hidden" | "truncate" => v.is_boolean(),
+            "hidden" | "truncate" | "wrap" => v.is_boolean(),
             "border_width" | "radius" | "size" | "gap" | "grow" | "min_w" | "min_h" | "max_w" | "max_h" => {
                 number(v)
             }
