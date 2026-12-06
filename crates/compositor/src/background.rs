@@ -383,6 +383,81 @@ impl Particles {
     }
 }
 
+/// The square `particles.wgsl` draws flake `i` in, at `time` (wrapped, as the
+/// renderer passes it) and `scale`, on a frame of `viewport` physical pixels: left,
+/// top, right, bottom, physical pixels. The renderer draws only the flakes whose
+/// square meets what a frame redraws, so this works the place out as the shader
+/// does, step by step; a rounding apart (sin on the GPU) is covered by a margin.
+pub fn flake_box(i: u32, time: f32, scale: f32, (vw, vh): (f32, f32)) -> [f32; 4] {
+    let mix = |a: f32, b: f32, k: f32| a + (b - a) * k;
+    // WGSL's fract: the part above the floor, for negative numbers too.
+    let fract = |v: f32| v - v.floor();
+    let seed = i.wrapping_mul(6);
+    let depth = flake_hash(seed);
+    let radius = mix(1.0, 3.6, depth * depth) * scale;
+    let fall = mix(16.0, 72.0, depth) * scale;
+    let sway = mix(4.0, 26.0, depth) * scale;
+    let freq = mix(0.25, 0.8, flake_hash(seed.wrapping_add(1)));
+    let phase = flake_hash(seed.wrapping_add(2)) * std::f32::consts::TAU;
+    let room = 2.0 * radius + 2.0;
+    let (sx, sy) = (vw + 2.0 * room, vh + 2.0 * room);
+    let y = fract(flake_hash(seed.wrapping_add(3)) + time * fall / sy) * sy - room;
+    let drift = (time * freq + phase).sin() * sway;
+    let x = fract(flake_hash(seed.wrapping_add(4)) + drift / sx) * sx - room;
+    let half = radius + 1.0;
+    [x - half, y - half, x + half, y + half]
+}
+
+/// Where each of a frame's flakes is ([`flake_box`]), sorted by top edge, to find
+/// those meeting a rectangle without looking at every one: a frame drawn around
+/// windows asks for each of dozens of small pieces of the desktop.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FlakeIndex {
+    /// What it was worked out for: flakes, time, scale and frame size.
+    pub key: (u32, f32, f32, (u32, u32)),
+    boxes: Vec<[f32; 4]>,
+    /// Flake numbers by top edge.
+    by_top: Vec<u32>,
+    /// The tallest square.
+    tallest: f32,
+}
+
+impl FlakeIndex {
+    /// The `n` flakes at `time` and `scale` on a frame of `size` physical pixels.
+    pub fn new(n: u32, time: f32, scale: f32, size: (u32, u32)) -> FlakeIndex {
+        let viewport = (size.0 as f32, size.1 as f32);
+        let boxes: Vec<[f32; 4]> = (0..n).map(|i| flake_box(i, time, scale, viewport)).collect();
+        let mut by_top: Vec<u32> = (0..n).collect();
+        by_top.sort_by(|a, b| boxes[*a as usize][1].total_cmp(&boxes[*b as usize][1]));
+        let tallest = boxes.iter().map(|[_, t, _, b]| b - t).fold(0.0, f32::max);
+        FlakeIndex { key: (n, time, scale, size), boxes, by_top, tallest }
+    }
+
+    /// Add to `out` the flakes whose square comes within `margin` of `rect`
+    /// (physical pixels, x, y, w, h), in flake order, the order they're drawn in a
+    /// whole frame: overlapping flakes blend in that order.
+    pub fn meeting(&self, [x, y, w, h]: [f32; 4], margin: f32, out: &mut Vec<u32>) {
+        let top = |i: &u32| self.boxes[*i as usize][1];
+        // Squares starting above this end above the rectangle.
+        let from = self.by_top.partition_point(|i| top(i) < y - margin - self.tallest);
+        let to = self.by_top.partition_point(|i| top(i) < y + h + margin);
+        let start = out.len();
+        out.extend(self.by_top[from..to.max(from)].iter().copied().filter(|&i| {
+            let [l, t, r, b] = self.boxes[i as usize];
+            r + margin > x && b + margin > y && l - margin < x + w && t - margin < y + h
+        }));
+        out[start..].sort_unstable();
+    }
+}
+
+/// `particles.wgsl`'s `hash`: PCG's output function, `n` to [0, 1).
+fn flake_hash(n: u32) -> f32 {
+    let mut x = n.wrapping_mul(747_796_405).wrapping_add(2_891_336_453);
+    x = ((x >> ((x >> 28) + 4)) ^ x).wrapping_mul(277_803_737);
+    x ^= x >> 22;
+    (x >> 8) as f32 / 16_777_216.0
+}
+
 /// Palette `p`'s colours and angle `t` seconds in: frame to frame, eased so it
 /// lingers at each, in Oklab so the blend between colours stays even.
 fn drift(p: &Palette, t: f32) -> ([Rgba; 3], f32) {
@@ -632,6 +707,37 @@ mod tests {
         assert!(c.tick(t0 + Duration::from_secs(5), true, ms(33)));
         assert_eq!(c.seconds(), MAX_STEP.as_secs_f32());
         assert!(c.next_wake().unwrap() > t0 + Duration::from_secs(5), "and isn't left behind");
+    }
+
+    /// The index finds what looking at every flake finds, in the same order.
+    #[test]
+    fn the_flake_index_finds_every_flake_meeting_a_rectangle() {
+        let (n, time, scale, size) = (900, 37.5, 1.5, (600, 400));
+        let index = FlakeIndex::new(n, time, scale, size);
+        let boxes: Vec<[f32; 4]> =
+            (0..n).map(|i| flake_box(i, time, scale, (size.0 as f32, size.1 as f32))).collect();
+        let rects = [
+            [0.0, 0.0, 600.0, 400.0],
+            [10.0, 20.0, 30.0, 5.0],
+            [590.0, 390.0, 40.0, 40.0],
+            [-20.0, 100.0, 25.0, 300.0],
+        ];
+        for rect in rects {
+            let [x, y, w, h] = rect;
+            let want: Vec<u32> = (0..n)
+                .filter(|&i| {
+                    let [l, t, r, b] = boxes[i as usize];
+                    r + 2.0 > x && b + 2.0 > y && l - 2.0 < x + w && t - 2.0 < y + h
+                })
+                .collect();
+            let mut got = vec![7];
+            index.meeting(rect, 2.0, &mut got);
+            assert_eq!(got[0], 7, "added to what's there");
+            assert_eq!(got[1..], want[..], "in {rect:?}");
+        }
+        let mut all = Vec::new();
+        index.meeting([0.0, 0.0, 600.0, 400.0], 2.0, &mut all);
+        assert!(all.len() > 850, "the screen holds nearly all of them: {}", all.len());
     }
 
     #[test]

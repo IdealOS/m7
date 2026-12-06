@@ -319,6 +319,7 @@ impl LayerBuffers {
                     );
                     (drawn.quads, drawn.texts, drawn.shaded) =
                         (drawn.quads + d.quads, drawn.texts + d.texts, drawn.shaded + d.shaded);
+                    drawn.flakes += d.flakes;
                 }
                 drawn
             }
@@ -326,6 +327,7 @@ impl LayerBuffers {
         stats.quads += drawn.quads;
         stats.texts += drawn.texts;
         stats.shaded += drawn.shaded;
+        stats.flakes += drawn.flakes;
         stats
     }
 
@@ -494,6 +496,9 @@ impl LayerBuffers {
             scissors.is_some() && alias.is_none(),
         );
         r.prepare_particles(queue, list, size, scale);
+        // The snow under the buffers is drawn in each scissor: only the flakes in it.
+        let placed =
+            r.place_particles(device, queue, scissors.as_deref().unwrap_or(&[[0, 0, size.0, size.1]]));
         let origin = alias.map(|a| (a.rect[0], a.rect[1]));
         // Each buffer as pieces to copy: all of it blended or, copying opaque parts
         // apart, its opaque middle unblended and the strips around it blended.
@@ -554,6 +559,7 @@ impl LayerBuffers {
             if first {
                 backdrop = None;
             } else if !under.0.is_empty() || backdrop.is_some() || !matches!(load, wgpu::LoadOp::Load) {
+                drawn.flakes += if backdrop.is_some() { placed } else { 0 };
                 self.pass(r, enc, target, origin, size, load, &scissors, backdrop.take(), under.0, under.1);
             }
             // Drawing the background (first), it draws the snow over it too.
@@ -566,6 +572,7 @@ impl LayerBuffers {
             load = wgpu::LoadOp::Load;
             (drawn.quads, drawn.texts) = (drawn.quads + stats.quads, drawn.texts + stats.texts);
             drawn.shaded += stats.shaded;
+            drawn.flakes += stats.flakes;
             queue.submit(own.take().map(wgpu::CommandEncoder::finish));
             from = k + 1;
         }
@@ -574,6 +581,7 @@ impl LayerBuffers {
         if from == shown.len() && backdrop.is_none() && matches!(load, wgpu::LoadOp::Load) {
             return drawn;
         }
+        drawn.flakes += if backdrop.is_some() { placed } else { 0 };
         self.pass(
             r,
             encoder,
@@ -630,7 +638,7 @@ impl LayerBuffers {
             pass.set_scissor_rect(sx - ox, sy - oy, sw, sh);
             if let Some(count) = backdrop {
                 r.draw_backdrop_at(&mut pass, count, origin, size);
-                r.draw_particles_at(&mut pass, origin, size);
+                r.draw_particles_at(&mut pass, origin, size, [sx, sy, sw, sh]);
             }
             let mut bound: Option<(bool, bool)> = None;
             for (s, pieces) in shown.iter().zip(pieces) {
