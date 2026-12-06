@@ -731,6 +731,7 @@ fn split((w, h): (u32, u32), middle: Option<[u32; 4]>) -> Vec<([u32; 4], bool)> 
 /// layer doesn't matter. `None` without one big enough to be worth copying apart.
 /// A shadow is never opaque, whatever its colour.
 fn opaque_box(layer: &Layer, scale: f32, size: (u32, u32)) -> Option<[u32; 4]> {
+    // Its border is left out whatever its colours, flat or a gradient's.
     let solid = |q: &&QuadItem| {
         !q.is_shadow() && q.color.0[3] == 255 && q.gradient.as_ref().is_none_or(Gradient::is_opaque)
     };
@@ -847,7 +848,17 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
         && texts.len() == screen.texts.len()
         && images.len() == screen.images.len()
         && quads.iter().zip(&screen.quads).all(|(a, b)| {
-            let QuadItem { rect, color, border_color, border_width, radius, clip, gradient, blur } = a;
+            let QuadItem {
+                rect,
+                color,
+                border_color,
+                border_width,
+                radius,
+                clip,
+                gradient,
+                blur,
+                border_gradient,
+            } = a;
             near(*rect, b.rect, dx, dy)
                 && near(*clip, b.clip, dx, dy)
                 && *color == b.color
@@ -856,6 +867,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *radius == b.radius
                 && *gradient == b.gradient
                 && *blur == b.blur
+                && *border_gradient == b.border_gradient
         })
         && texts.iter().zip(&screen.texts).all(|(a, b)| {
             let TextItem { node, slot, text, font, color, align, icon, truncate, highlight, rect, clip } = a;
@@ -908,6 +920,7 @@ mod tests {
             clip: Rect::INFINITE,
             gradient: None,
             blur: 0.0,
+            border_gradient: None,
         }
     }
     fn window(x: f32, y: f32) -> Layer {
@@ -1214,6 +1227,21 @@ mod tests {
         assert_eq!(opaque_box(&small, 1.0, (40, 40)), None);
         // Clipped to what the buffer shows.
         assert_eq!(opaque_box(&body, 1.0, (200, 300)), Some([7, 7, 200, 293]));
+    }
+
+    #[test]
+    fn a_translucent_border_gradient_leaves_the_middle_opaque() {
+        use crate::scene::{BorderGradient, BorderMode, Gradient};
+        let clear = Rgba([255, 0, 0, 0]);
+        let gradient = Gradient::new(&[clear, Rgba([0, 0, 255, 128])], None, 90.0).unwrap();
+        let ringed = QuadItem {
+            border_width: 4.0,
+            border_gradient: Some(BorderGradient { gradient, mode: BorderMode::Layered }),
+            ..quad(rect(0.0, 0.0, 400.0, 300.0))
+        };
+        let layer = Layer { quads: vec![ringed], ..Layer::default() };
+        // Inset by the radius, the border and a pixel: the border isn't in it.
+        assert_eq!(opaque_box(&layer, 1.0, (400, 300)), Some([11, 11, 389, 289]));
     }
 
     #[test]

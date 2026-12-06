@@ -20,7 +20,10 @@ use crate::occlusion::{self, Cover, Px};
 use crate::paragraphs::Paragraphs;
 use wgpu::util::DeviceExt;
 
-use crate::scene::{DrawList, Geometry, ImageItem, MAX_STOPS, QuadItem, Rect, Rgba, TextItem, premultiplied};
+use crate::scene::{
+    BorderGradient, BorderMode, DrawList, Geometry, Gradient, ImageItem, MAX_STOPS, QuadItem, Rect, Rgba,
+    TextItem, premultiplied,
+};
 
 /// What `particles.wgsl` needs besides the globals.
 #[repr(C)]
@@ -117,19 +120,88 @@ impl GradientInstance {
             stops: [0.0; MAX_STOPS],
         };
         quad.params[3] = KIND_NONE;
-        if let Some(g) = q.gradient {
-            // Laid out in logical px, which explicit radii are given in.
-            let geometry = g.geometry(q.rect.w, q.rect.h);
-            let stops = g.stops(geometry.len());
-            let stop = |i: usize| stops[i.min(stops.len() - 1)];
-            (quad.params[3], quad.line) = match geometry {
-                Geometry::Line { dir: [x, y], len } => (KIND_LINEAR, [x, y, len * scale, 0.0]),
-                Geometry::Ellipse { center: [cx, cy], radii: [rx, ry] } => {
-                    (KIND_RADIAL, [cx * scale, cy * scale, rx * scale, ry * scale])
-                }
-            };
-            quad.colors = std::array::from_fn(|i| premultiplied(stop(i).color));
-            quad.stops = std::array::from_fn(|i| stop(i).at);
+        if let Some(g) = &q.gradient {
+            let (kind, line, colors, stops) = ramp(g, q.rect, scale);
+            (quad.params[3], quad.line, quad.stops) = (kind, line, stops);
+            quad.colors = colors.map(premultiplied);
+        }
+        quad
+    }
+}
+
+/// Gradient `g` laid out across `rect`, at `scale`: its kind, what goes in an
+/// instance's `line` slot, its colours and where along it each one is. Past its
+/// last colour, the last again.
+fn ramp(g: &Gradient, rect: Rect, scale: f32) -> (f32, [f32; 4], [Rgba; MAX_STOPS], [f32; MAX_STOPS]) {
+    // Laid out in logical px, which explicit radii are given in.
+    let geometry = g.geometry(rect.w, rect.h);
+    let stops = g.stops(geometry.len());
+    let stop = |i: usize| stops[i.min(stops.len() - 1)];
+    let (kind, line) = match geometry {
+        Geometry::Line { dir: [x, y], len } => (KIND_LINEAR, [x, y, len * scale, 0.0]),
+        Geometry::Ellipse { center: [cx, cy], radii: [rx, ry] } => {
+            (KIND_RADIAL, [cx * scale, cy * scale, rx * scale, ry * scale])
+        }
+    };
+    (kind, line, std::array::from_fn(|i| stop(i).color), std::array::from_fn(|i| stop(i).at))
+}
+
+/// How a [`BorderInstance`] fills its border, in its `mode` slot.
+const MODE_LAYERED: f32 = 0.0;
+const MODE_IMAGE: f32 = 1.0;
+
+/// A quad with a gradient border, for the border pipeline: its fill (one colour
+/// or a gradient) and its border's gradient, drawn in one pass so the two meet
+/// without a seam. 14 vertex attributes: the colours travel as sRGB bytes, as they
+/// were given, four to an attribute, which is what lets two gradients' worth fit
+/// within the 16 attributes and 60 interpolated values a GPU need take.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct BorderInstance {
+    rect: [f32; 4],
+    /// Radius and border width (physical px), the fill's kind of gradient and the
+    /// border's.
+    params: [f32; 4],
+    clip: [f32; 4],
+    /// The fill's gradient as [`GradientInstance::line`], its colours (sRGB bytes,
+    /// red lowest, not premultiplied) and where they are.
+    line: [f32; 4],
+    colors: [u32; MAX_STOPS],
+    stops: [f32; MAX_STOPS],
+    /// The border's likewise, laid out across the whole rect.
+    border_line: [f32; 4],
+    border_colors: [u32; MAX_STOPS],
+    border_stops: [f32; MAX_STOPS],
+    /// [`MODE_LAYERED`] or [`MODE_IMAGE`]; for an image, how far in from each edge
+    /// it's sliced (physical px); and nothing.
+    mode: [f32; 4],
+}
+
+impl BorderInstance {
+    /// `q`'s, which has a border gradient.
+    fn of(q: &QuadItem, border: &BorderGradient, scale: f32) -> BorderInstance {
+        let pack = |c: Rgba| u32::from_le_bytes(c.0);
+        let mut quad = BorderInstance {
+            rect: phys(q.rect, scale),
+            params: [q.radius * scale, q.border_width * scale, KIND_NONE, KIND_NONE],
+            clip: phys(q.clip, scale),
+            line: [0.0; 4],
+            colors: [pack(q.color); MAX_STOPS],
+            stops: [0.0; MAX_STOPS],
+            border_line: [0.0; 4],
+            border_colors: [0; MAX_STOPS],
+            border_stops: [0.0; MAX_STOPS],
+            mode: [MODE_LAYERED, 0.0, 0.0, 0.0],
+        };
+        if let Some(g) = &q.gradient {
+            let (kind, line, colors, stops) = ramp(g, q.rect, scale);
+            (quad.params[2], quad.line, quad.colors, quad.stops) = (kind, line, colors.map(pack), stops);
+        }
+        let (kind, line, colors, stops) = ramp(&border.gradient, q.rect, scale);
+        (quad.params[3], quad.border_line, quad.border_colors, quad.border_stops) =
+            (kind, line, colors.map(pack), stops);
+        if let BorderMode::Image { slice } = border.mode {
+            quad.mode = [MODE_IMAGE, slice * scale, 0.0, 0.0];
         }
         quad
     }
@@ -144,6 +216,7 @@ type BackdropKey = ([f32; 4], f32, Rgba, Option<crate::scene::Gradient>);
 enum Pipe {
     Plain,
     Gradient,
+    Border,
 }
 
 /// A vertex buffer of instances, grown (to the next power of two) when a frame
@@ -238,6 +311,8 @@ pub struct Renderer {
     format: wgpu::TextureFormat,
     /// Quads with a gradient.
     pipeline: wgpu::RenderPipeline,
+    /// Quads with a gradient border.
+    border_pipeline: wgpu::RenderPipeline,
     /// Quads of a single colour: nearly all of them, with far less to pass from
     /// vertex to fragment.
     plain_pipeline: wgpu::RenderPipeline,
@@ -284,6 +359,7 @@ pub struct Renderer {
     /// Plain quads' instances, and gradient quads'.
     instances: Instances,
     gradient_instances: Instances,
+    border_instances: Instances,
 
     image_pipeline: wgpu::RenderPipeline,
     image_layout: wgpu::BindGroupLayout,
@@ -446,6 +522,20 @@ impl Renderer {
             std::mem::size_of::<GradientInstance>() as u64,
             &gradient_attributes,
         );
+        let border_attributes = wgpu::vertex_attr_array![
+            0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4,
+            4 => Uint32x4, 5 => Uint32x4, 6 => Float32x4, 7 => Float32x4,
+            8 => Float32x4, 9 => Uint32x4, 10 => Uint32x4, 11 => Float32x4, 12 => Float32x4,
+            13 => Float32x4
+        ];
+        let border_pipeline = quad_pipeline(
+            "quad border",
+            "vs_border",
+            "fs_border",
+            Some(wgpu::BlendState::ALPHA_BLENDING),
+            std::mem::size_of::<BorderInstance>() as u64,
+            &border_attributes,
+        );
         let plain_pipeline = quad_pipeline(
             "quad",
             "vs_plain",
@@ -559,6 +649,8 @@ impl Renderer {
             Instances::new(device, "quad instances", 256 * std::mem::size_of::<QuadInstance>() as u64);
         let gradient_instances =
             Instances::new(device, "gradient instances", 16 * std::mem::size_of::<GradientInstance>() as u64);
+        let border_instances =
+            Instances::new(device, "border instances", 16 * std::mem::size_of::<BorderInstance>() as u64);
 
         let image_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("image"),
@@ -641,6 +733,7 @@ impl Renderer {
             format,
             pipeline,
             plain_pipeline,
+            border_pipeline,
             occlude: true,
             plain_quads: true,
             backdrop_pipeline,
@@ -665,6 +758,7 @@ impl Renderer {
             bind_group,
             instances,
             gradient_instances,
+            border_instances,
             image_pipeline,
             image_layout,
             sampler,
@@ -1473,11 +1567,12 @@ impl Renderer {
             shown[i] = pieces;
         }
 
-        // Quads for every layer go into two instance buffers, one for each pipeline,
+        // Quads for every layer go into three instance buffers, one for each pipeline,
         // a quad once per piece that shows, clipped to it. Each layer draws its runs,
         // in order, each from its pipeline's buffer.
         let mut plain: Vec<QuadInstance> = Vec::new();
         let mut gradients: Vec<GradientInstance> = Vec::new();
+        let mut borders: Vec<BorderInstance> = Vec::new();
         let mut ranges: Vec<Vec<(std::ops::Range<u32>, Pipe)>> = Vec::with_capacity(list.layers.len());
         for (i, layer) in list.layers.iter().enumerate() {
             let skip = usize::from(i == 0 && background);
@@ -1486,8 +1581,12 @@ impl Renderer {
                 enum Instance {
                     Plain(QuadInstance),
                     Gradient(GradientInstance),
+                    Border(BorderInstance),
                 }
-                let instance = if q.gradient.is_some() || !self.plain_quads {
+                let border = q.border_gradient.as_ref().filter(|_| q.border_width > 0.0 && !q.is_shadow());
+                let instance = if let Some(border) = border {
+                    Instance::Border(BorderInstance::of(q, border, scale))
+                } else if q.gradient.is_some() || !self.plain_quads {
                     Instance::Gradient(GradientInstance::of(q, scale))
                 } else {
                     Instance::Plain(QuadInstance::of(q, scale))
@@ -1503,6 +1602,10 @@ impl Renderer {
                             gradients.push(GradientInstance { clip, ..quad });
                             (gradients.len() as u32 - 1, Pipe::Gradient)
                         }
+                        Instance::Border(quad) => {
+                            borders.push(BorderInstance { clip, ..quad });
+                            (borders.len() as u32 - 1, Pipe::Border)
+                        }
                     };
                     match runs.last_mut() {
                         Some((run, last)) if *last == pipe && run.end == at => run.end = at + 1,
@@ -1514,6 +1617,7 @@ impl Renderer {
         }
         self.instances.write(device, queue, &plain);
         self.gradient_instances.write(device, queue, &gradients);
+        self.border_instances.write(device, queue, &borders);
 
         // Images likewise: one instance each, drawn after each layer's quads.
         let mut image_instances = Vec::new();
@@ -1713,6 +1817,7 @@ impl Renderer {
                         let (pipeline, instances) = match pipe {
                             Pipe::Plain => (&self.plain_pipeline, &self.instances),
                             Pipe::Gradient => (&self.pipeline, &self.gradient_instances),
+                            Pipe::Border => (&self.border_pipeline, &self.border_instances),
                         };
                         pass.set_pipeline(pipeline);
                         pass.set_bind_group(0, globals, &[]);
@@ -2050,7 +2155,9 @@ pub(crate) fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Optio
 mod background_tests {
     use super::*;
     use crate::headless::{Image, Offscreen};
-    use crate::scene::{Extent, Gradient, GradientShape, Layer, Length, QuadItem};
+    use crate::scene::{
+        BorderGradient, BorderMode, Extent, Gradient, GradientShape, Layer, Length, QuadItem,
+    };
 
     fn quad(rect: Rect, color: Rgba) -> QuadItem {
         QuadItem {
@@ -2062,6 +2169,7 @@ mod background_tests {
             clip: Rect::INFINITE,
             gradient: None,
             blur: 0.0,
+            border_gradient: None,
         }
     }
     fn gradient(rect: Rect, from: Rgba, to: Rgba, angle: f32) -> QuadItem {
@@ -2350,6 +2458,167 @@ mod background_tests {
         let red = |x| img.pixel(x, 32)[0];
         assert!((9..120).all(|x| red(x) <= red(x - 1) + 1), "it darkens left to right");
         assert_eq!(img.pixel(8, 8), [0, 0, 0, 255], "the rounded corner shows the backdrop");
+    }
+
+    /// A `fill` rect with a border `width` wide shaded left to right through
+    /// `colors` at `at`, filling it as `mode` says.
+    fn bordered(
+        rect: Rect,
+        fill: Rgba,
+        width: f32,
+        radius: f32,
+        colors: &[Rgba],
+        at: &[f32],
+        mode: BorderMode,
+    ) -> QuadItem {
+        let gradient = Gradient::new(colors, Some(at), 90.0).unwrap();
+        QuadItem {
+            border_width: width,
+            radius,
+            border_gradient: Some(BorderGradient { gradient, mode }),
+            ..quad(rect, fill)
+        }
+    }
+    const GREEN: Rgba = Rgba([30, 160, 60, 255]);
+    /// The 160 by 120 rect the border tests draw, at 20, 20 on a 200 by 160 screen.
+    const BOXED: Rect = Rect { x: 20.0, y: 20.0, w: 160.0, h: 120.0 };
+    /// Over black, the 200 by 160 screen.
+    fn on_black(q: QuadItem) -> Option<Image> {
+        draw(&list(vec![quad(Rect { x: 0.0, y: 0.0, w: 200.0, h: 160.0 }, Rgba::BLACK), q]), 200, 160)
+    }
+
+    #[test]
+    fn a_gradient_border_shades_its_band_and_never_the_fill() {
+        // Red on the left half, navy on the right, hard between.
+        let q = bordered(
+            BOXED,
+            GREY,
+            12.0,
+            0.0,
+            &[RED, RED, NAVY, NAVY],
+            &[0.0, 0.5, 0.5, 1.0],
+            BorderMode::Layered,
+        );
+        let Some(img) = on_black(q) else { return };
+        let at = |x: u32, y: u32| img.pixel(x, y);
+        // The band, on each side and in its corners: the colour of its half.
+        for (x, y, c) in
+            [(25, 80, RED), (174, 80, NAVY), (60, 25, RED), (140, 134, NAVY), (21, 21, RED), (178, 138, NAVY)]
+        {
+            assert!(near(at(x, y), c, 2), "band at {x}, {y}: {:?}", at(x, y));
+        }
+        // Inside the band the fill, right up to it, whichever half.
+        for (x, y) in [(33, 80), (166, 80), (100, 33), (100, 126), (100, 80)] {
+            assert!(near(at(x, y), GREY, 2), "fill at {x}, {y}: {:?}", at(x, y));
+        }
+        // Outside, what was there.
+        assert!(near(at(18, 80), Rgba::BLACK, 0), "{:?}", at(18, 80));
+    }
+
+    #[test]
+    fn a_gradient_border_follows_the_radius() {
+        // A radius of 30: the corner's centre is at 50, 50, and the band 18 to 30
+        // from it.
+        let q = bordered(
+            BOXED,
+            GREY,
+            12.0,
+            30.0,
+            &[RED, RED, NAVY, NAVY],
+            &[0.0, 0.5, 0.5, 1.0],
+            BorderMode::Layered,
+        );
+        let Some(img) = on_black(q) else { return };
+        // On the diagonal, 24 from the centre: the band.
+        assert!(near(img.pixel(33, 33), RED, 2), "{:?}", img.pixel(33, 33));
+        // 12 from it: the fill. 33 from it: outside, where the square's corner was.
+        assert!(near(img.pixel(41, 41), GREY, 2), "{:?}", img.pixel(41, 41));
+        assert!(near(img.pixel(26, 26), Rgba::BLACK, 0), "{:?}", img.pixel(26, 26));
+        assert!(near(img.pixel(173, 133), Rgba::BLACK, 0), "{:?}", img.pixel(173, 133));
+        assert!(near(img.pixel(166, 126), NAVY, 2), "{:?}", img.pixel(166, 126));
+    }
+
+    #[test]
+    fn a_translucent_fill_shows_a_layered_border_gradient_through_it() {
+        let white = Rgba([255, 255, 255, 128]);
+        let q = bordered(
+            BOXED,
+            white,
+            12.0,
+            8.0,
+            &[RED, RED, NAVY, NAVY],
+            &[0.0, 0.5, 0.5, 1.0],
+            BorderMode::Layered,
+        );
+        let Some(img) = on_black(q) else { return };
+        // Half white over the gradient (as CSS's padding-box over border-box),
+        // and that over black: blended in sRGB, as CSS does.
+        let over = |c: Rgba| {
+            let a = 128.0 / 255.0;
+            Rgba(std::array::from_fn(|i| {
+                if i == 3 { 255 } else { (255.0 * a + c.0[i] as f32 * (1.0 - a)).round() as u8 }
+            }))
+        };
+        assert!(near(img.pixel(60, 80), over(RED), 3), "{:?} vs {:?}", img.pixel(60, 80), over(RED));
+        assert!(near(img.pixel(140, 80), over(NAVY), 3), "{:?} vs {:?}", img.pixel(140, 80), over(NAVY));
+        assert!(near(img.pixel(25, 80), RED, 2), "the band: {:?}", img.pixel(25, 80));
+    }
+
+    #[test]
+    fn a_border_image_is_sliced_and_stretched_nine_ways() {
+        // Red to 20 px across, navy to 140, green on: sliced 20 in, so on a border
+        // 10 wide red fills the left of it, green the right, navy the middle.
+        let (a, b) = (20.0 / 160.0, 140.0 / 160.0);
+        let colors = [RED, RED, NAVY, NAVY, GREEN, GREEN];
+        let q = bordered(
+            BOXED,
+            GREY,
+            10.0,
+            0.0,
+            &colors,
+            &[0.0, a, a, b, b, 1.0],
+            BorderMode::Image { slice: 20.0 },
+        );
+        let Some(img) = on_black(q) else { return };
+        let at = |x: u32, y: u32| img.pixel(x, y);
+        // Along the top: red across the corner (8 in samples 16), navy just past it
+        // (12 in samples 21.7, where unsliced it would be red), green at the far
+        // corner, navy just short of it (148 in samples 138.3, unsliced green).
+        for (x, c) in [(28, RED), (32, NAVY), (100, NAVY), (168, NAVY), (175, GREEN)] {
+            assert!(near(at(x, 24), c, 2), "top at {x}: {:?}", at(x, 24));
+        }
+        // Down the left side, the same red all the way.
+        for y in [24, 80, 135] {
+            assert!(near(at(24, y), RED, 2), "left at {y}: {:?}", at(24, y));
+        }
+        assert!(near(at(100, 80), GREY, 2), "the fill: {:?}", at(100, 80));
+    }
+
+    #[test]
+    fn a_border_image_has_square_corners_round_a_rounded_fill() {
+        // A radius of 50, so the fill's corner is cut deep inside the border, at
+        // 11, 11 in, while the border's corner is square.
+        let q =
+            bordered(BOXED, GREY, 10.0, 50.0, &[RED, RED], &[0.0, 1.0], BorderMode::Image { slice: 10.0 });
+        let Some(img) = on_black(q) else { return };
+        assert!(near(img.pixel(20, 20), RED, 2), "the square corner: {:?}", img.pixel(20, 20));
+        assert!(near(img.pixel(179, 139), RED, 2), "{:?}", img.pixel(179, 139));
+        assert!(near(img.pixel(31, 31), Rgba::BLACK, 0), "outside the fill's curve: {:?}", img.pixel(31, 31));
+        assert!(near(img.pixel(100, 80), GREY, 2), "the fill: {:?}", img.pixel(100, 80));
+    }
+
+    #[test]
+    fn only_a_quad_with_a_border_takes_the_border_pipeline() {
+        let q = bordered(BOXED, GREY, 4.0, 0.0, &[RED, NAVY], &[0.0, 1.0], BorderMode::Image { slice: 3.0 });
+        let inst = BorderInstance::of(&q, q.border_gradient.as_ref().unwrap(), 2.0);
+        assert_eq!(
+            (inst.params, inst.mode),
+            ([0.0, 8.0, KIND_NONE, KIND_LINEAR], [MODE_IMAGE, 6.0, 0.0, 0.0])
+        );
+        // Colours as their bytes, red lowest; the fill's repeated, being one.
+        assert_eq!(inst.colors, [u32::from_le_bytes(GREY.0); MAX_STOPS]);
+        assert_eq!(inst.border_colors[0], 0xff28_28dc);
+        assert_eq!(std::mem::size_of::<BorderInstance>(), 14 * 16);
     }
 
     #[test]
@@ -3005,6 +3274,7 @@ mod culling_tests {
             clip: Rect::INFINITE,
             gradient: None,
             blur: 0.0,
+            border_gradient: None,
         }
     }
 

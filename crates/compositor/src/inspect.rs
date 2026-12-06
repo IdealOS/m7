@@ -454,6 +454,7 @@ fn quad(rect: Rect, color: Rgba, border_color: Rgba, border_width: f32) -> QuadI
         clip: Rect::INFINITE,
         gradient: None,
         blur: 0.0,
+        border_gradient: None,
     }
 }
 

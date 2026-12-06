@@ -91,7 +91,11 @@ pub fn opaque(q: &QuadItem, scale: f32, screen: &Px) -> [Option<Px>; 2] {
     // As the shader has them: the radius at most half the shorter side, and a
     // translucent border mixed into the fill across its width.
     let radius = (q.radius * scale).min(w * 0.5).min(h * 0.5).max(0.0);
-    let border = if q.border_width > 0.0 && q.border_color.0[3] < 255 { q.border_width * scale } else { 0.0 };
+    let translucent_border = match &q.border_gradient {
+        Some(g) => !g.is_opaque(),
+        None => q.border_color.0[3] < 255,
+    };
+    let border = if q.border_width > 0.0 && translucent_border { q.border_width * scale } else { 0.0 };
     let (side, corner) = (border, radius.max(border));
     let within = clip.intersect(screen);
     let across = Px { l: rect.l + side, t: rect.t + corner, r: rect.r - side, b: rect.b - corner };
@@ -200,6 +204,7 @@ mod tests {
             clip: Rect { x: -1e4, y: -1e4, w: 2e4, h: 2e4 },
             gradient: None,
             blur: 0.0,
+            border_gradient: None,
         }
     }
 
@@ -257,6 +262,22 @@ mod tests {
         assert_eq!(opaque(&q, 1.0, &SCREEN)[0], Some(Px { l: 2.0, t: 2.0, r: 98.0, b: 58.0 }));
         q.border_color = Rgba([0, 0, 0, 255]);
         assert_eq!(opaque(&q, 1.0, &SCREEN)[0], Some(Px { l: 0.0, t: 0.0, r: 100.0, b: 60.0 }));
+    }
+
+    #[test]
+    fn a_border_gradient_with_a_translucent_stop_is_left_out() {
+        use crate::scene::{BorderGradient, BorderMode, Gradient};
+        let mut q = quad(0.0, 0.0, 100.0, 60.0);
+        q.border_width = 2.0;
+        // Its border_color is transparent, but the gradient is what's drawn.
+        let border = |colors: &[Rgba]| BorderGradient {
+            gradient: Gradient::new(colors, None, 90.0).unwrap(),
+            mode: BorderMode::Layered,
+        };
+        q.border_gradient = Some(border(&[Rgba([255, 0, 0, 255]), Rgba([0, 0, 255, 255])]));
+        assert_eq!(opaque(&q, 1.0, &SCREEN)[0], Some(Px { l: 0.0, t: 0.0, r: 100.0, b: 60.0 }));
+        q.border_gradient = Some(border(&[Rgba([255, 0, 0, 255]), Rgba([0, 0, 255, 254])]));
+        assert_eq!(opaque(&q, 1.0, &SCREEN)[0], Some(Px { l: 2.0, t: 2.0, r: 98.0, b: 58.0 }));
     }
 
     #[test]

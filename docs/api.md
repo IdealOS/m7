@@ -591,7 +591,13 @@ own, sent with `open_window`. Layout stays in props.
   saying so: `conic-gradient()`, the `repeating-` forms, colour hints,
   `in <colorspace>`, other units, `url()`, background size, position and
   repeat, and more than one layer. On a Rect, its own `gradient` prop beats the
-  sheet's image and its `color` prop replaces the colour under it.
+  sheet's image and its `color` prop replaces the colour under it. A Rect's
+  border can be a gradient too, from props for now (CSS's `border-image` is
+  #203): `border_gradient` and the rest as the fill's with a `border_` prefix,
+  laid out across the whole Rect. It lies under the fill, which covers it inside
+  the border (CSS's `padding-box` over `border-box`, showing through a
+  translucent fill), or with `border_gradient_slice` it's sliced and stretched
+  into the border as `border-image` does, with square corners.
 - **Values**: colours are written as in CSS: `#rgb`, `#rgba`, `#rrggbb`,
   `#rrggbbaa`, `rgb()`/`rgba()` and `hsl()`/`hsla()` (with commas, or spaces and
   `/ alpha`), the 148 named colours and `transparent`, any case. `currentcolor`
