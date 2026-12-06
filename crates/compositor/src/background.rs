@@ -115,6 +115,37 @@ impl Density {
     }
 }
 
+/// The shape of a gradient background's colours.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Shape {
+    /// Straight bands, at the gradient's angle.
+    #[default]
+    Linear,
+    /// Circles round the middle of the screen, out to its farthest corner.
+    Circle,
+    /// Ellipses the screen's shape, round its middle, out to its corners.
+    Ellipse,
+}
+
+impl Shape {
+    fn parse(v: Option<&Value>) -> Shape {
+        match v.and_then(Value::as_str) {
+            Some("circle") => Shape::Circle,
+            Some("ellipse") => Shape::Ellipse,
+            _ => Shape::Linear,
+        }
+    }
+
+    /// The desktop rect's `gradient_shape` prop: none for straight bands.
+    fn prop(self) -> Value {
+        match self {
+            Shape::Linear => Value::Null,
+            Shape::Circle => json!("circle"),
+            Shape::Ellipse => json!("ellipse"),
+        }
+    }
+}
+
 /// How a photo fills a screen of another shape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Fit {
@@ -217,8 +248,10 @@ pub enum Background {
         colors: Vec<Rgba>,
         /// Where each colour sits, 0 to 1; spread evenly without.
         stops: Option<Vec<f32>>,
-        /// CSS degrees: 0 up, 90 right, 180 down.
+        /// CSS degrees: 0 up, 90 right, 180 down; for straight bands only.
         angle: f32,
+        /// Straight bands, or rings round the middle of the screen.
+        shape: Shape,
     },
     /// A gradient moving through palette [`PALETTES`]`[palette]`.
     Drift {
@@ -245,6 +278,7 @@ impl Background {
     /// ```json
     /// {"kind": "color", "color": "#336699"}
     /// {"kind": "gradient", "colors": ["#ff7e5f", "#feb47b"], "stops": [0, 1], "angle": 160}
+    /// {"kind": "gradient", "colors": ["#ff7e5f", "#feb47b"], "shape": "ellipse"}
     /// {"kind": "drift", "palette": "sunset", "speed": "slow"}
     /// {"kind": "snow", "density": "medium", "speed": "medium"}
     /// {"kind": "photo", "blob": "<sha-256>", "fit": "cover", "fill": "#000000"}
@@ -265,7 +299,8 @@ impl Background {
                     .map(|a| a.iter().filter_map(Value::as_f64).map(|s| s.clamp(0.0, 1.0) as f32).collect())
                     .filter(|s: &Vec<f32>| s.len() == colors.len());
                 let angle = v.get("angle").and_then(Value::as_f64).filter(|a| a.is_finite()).unwrap_or(180.0);
-                Background::Gradient { colors, stops, angle: angle.rem_euclid(360.0) as f32 }
+                let shape = Shape::parse(v.get("shape"));
+                Background::Gradient { colors, stops, angle: angle.rem_euclid(360.0) as f32, shape }
             }
             Some("drift") => {
                 let name = v.get("palette").and_then(Value::as_str);
@@ -318,24 +353,30 @@ impl Background {
     /// kinds use is given, `null` where unused, so switching kinds leaves nothing of
     /// the last one behind.
     pub fn desktop_props(&self, t: f32) -> Value {
-        let gradient = |colors: &[Rgba], stops: Option<&[f32]>, angle: f32| {
+        let shaped = |colors: &[Rgba], stops: Option<&[f32]>, angle: f32, shape: Shape| {
             json!({
                 "color": hex(colors[0]),
                 "gradient": colors.iter().map(|&c| hex(c)).collect::<Vec<_>>(),
                 "gradient_stops": stops,
                 "gradient_angle": angle,
+                "gradient_shape": shape.prop(),
             })
         };
-        let flat = |c: Rgba| json!({"color": hex(c), "gradient": null, "gradient_stops": null, "gradient_angle": null});
+        let gradient =
+            |colors: &[Rgba], stops: Option<&[f32]>, angle: f32| shaped(colors, stops, angle, Shape::Linear);
+        let flat = |c: Rgba| json!({"color": hex(c), "gradient": null, "gradient_stops": null, "gradient_angle": null, "gradient_shape": null});
         match self {
             Background::Theme => json!({
                 "color": "$desktop",
                 "gradient": "$desktop-end",
                 "gradient_stops": null,
                 "gradient_angle": THEME_ANGLE,
+                "gradient_shape": null,
             }),
             Background::Color(c) => flat(*c),
-            Background::Gradient { colors, stops, angle } => gradient(colors, stops.as_deref(), *angle),
+            Background::Gradient { colors, stops, angle, shape } => {
+                shaped(colors, stops.as_deref(), *angle, *shape)
+            }
             Background::Drift { palette, speed } => {
                 let (colors, angle) = drift(&PALETTES[*palette], t * speed.factor());
                 gradient(&colors, None, angle)
@@ -572,7 +613,20 @@ mod tests {
                 colors: vec![Rgba::BLACK, Rgba([255, 0, 0, 255]), Rgba([255, 255, 255, 255])],
                 stops: Some(vec![0.0, 0.25, 1.0]),
                 angle: 270.0,
+                shape: Shape::Linear,
             }
+        );
+        // Rings: the angle is kept for going back to straight bands.
+        let rings = |shape: &str| {
+            Background::parse(Some(
+                &json!({"kind": "gradient", "colors": ["#000000", "#ffffff"], "shape": shape}),
+            ))
+        };
+        assert!(matches!(rings("circle"), Background::Gradient { shape: Shape::Circle, angle: 180.0, .. }));
+        assert!(matches!(rings("ellipse"), Background::Gradient { shape: Shape::Ellipse, .. }));
+        assert!(
+            matches!(rings("conic"), Background::Gradient { shape: Shape::Linear, .. }),
+            "unknown is straight"
         );
         assert_eq!(
             Background::parse(Some(&json!({"kind": "drift", "palette": "ocean", "speed": "fast"}))),
@@ -632,14 +686,25 @@ mod tests {
         let kinds = [
             Background::Theme,
             Background::Color(Rgba::BLACK),
-            Background::Gradient { colors: vec![Rgba::BLACK, Rgba::BLACK], stops: None, angle: 0.0 },
+            Background::Gradient {
+                colors: vec![Rgba::BLACK, Rgba::BLACK],
+                stops: None,
+                angle: 0.0,
+                shape: Shape::Linear,
+            },
+            Background::Gradient {
+                colors: vec![Rgba::BLACK, Rgba::BLACK],
+                stops: None,
+                angle: 0.0,
+                shape: Shape::Circle,
+            },
             Background::Drift { palette: 2, speed: Speed::Medium },
             Background::Snow { density: Density::Medium, speed: Speed::Medium },
             Background::Photo { blob: "0".repeat(64), fit: Fit::Cover, fill: Rgba::BLACK },
         ];
         for k in kinds {
             let p = k.desktop_props(3.0);
-            for key in ["color", "gradient", "gradient_stops", "gradient_angle"] {
+            for key in ["color", "gradient", "gradient_stops", "gradient_angle", "gradient_shape"] {
                 assert!(p.get(key).is_some(), "{k:?} leaves {key} as it was");
             }
         }

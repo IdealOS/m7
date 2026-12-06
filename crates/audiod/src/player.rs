@@ -132,6 +132,13 @@ impl Player {
             };
             if let Some(cmd) = cmd {
                 self.handle(cmd);
+                // A command can leave samples to play: the resampler's last ones,
+                // when `Last` comes after the track has run out. Pushed now, or
+                // they'd wait for a next track that never comes, and the end
+                // reported with `Finished` would never be heard.
+                if !self.push_out(&cmds) {
+                    return;
+                }
                 continue;
             }
             self.decode_some();
@@ -430,6 +437,35 @@ mod tests {
         }
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(rig.shared.since_flush(), 120_000);
+    }
+
+    #[test]
+    fn the_end_is_heard_when_told_after_the_track_ran_out() {
+        // audiod says nothing follows only after the track has been decoded to its
+        // end (a short track, a busy service). The resampler's last frames still
+        // reach the mixer, up to the frame `Finished` gives: 0.2 s at 8 kHz is
+        // 9600 frames at 48 kHz.
+        let mut rig = Rig::new();
+        rig.cmds
+            .send(Cmd::Start { epoch: 1, load: Load { key: 1, file: wav(8000, 1, 0.2), gain: 1.0 }, at: 0.0 })
+            .unwrap();
+        assert_eq!(no_duration(rig.next()), began(1, 0));
+        assert_eq!(rig.next(), Event::Want { epoch: 1, after: 1 });
+        // Let the decoder run out and the mixer play all it was given.
+        let mut last = u64::MAX;
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while rig.shared.since_flush() != last && Instant::now() < deadline {
+            last = rig.shared.since_flush();
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(last > 0 && last < 9600, "played all but the resampler's last frames: {last}");
+        rig.cmds.send(Cmd::Last { epoch: 1, after: 1 }).unwrap();
+        assert_eq!(rig.next(), Event::Finished { epoch: 1, frame: 9600 });
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while rig.shared.since_flush() < 9600 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(rig.shared.since_flush(), 9600, "the last frames were played too");
     }
 
     #[test]

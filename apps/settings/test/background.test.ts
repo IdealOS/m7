@@ -42,6 +42,7 @@ test("each kind reads with its choices, filled in as the compositor fills them",
     colors: ["#000000", "#ffffff"],
     stops: [0, 1],
     angle: 270,
+    shape: "linear",
   });
   assert.deepEqual(backgroundOf(doc({ kind: "drift", palette: "nowhere", speed: "warp" })), {
     kind: "drift",
@@ -73,7 +74,7 @@ test("switching kinds carries a colour over, and a photo waits for one to be pic
   assert.deepEqual(switchKind(color, "theme"), { kind: "theme" });
 });
 
-const g3: GradientValue = { kind: "gradient", colors: ["#000000", "#ff0000", "#ffffff"], stops: [0, 0.5, 1], angle: 180 };
+const g3: GradientValue = { kind: "gradient", colors: ["#000000", "#ff0000", "#ffffff"], stops: [0, 0.5, 1], angle: 180, shape: "linear" };
 
 test("a stop moves only between its neighbours", () => {
   assert.deepEqual(moveStop(g3, 1, 0.2).stops, [0, 0.2, 1]);
@@ -108,8 +109,28 @@ test("a preview always gives every gradient prop, so none is left from before", 
     const p = previewOf(b);
     assert.equal(p.gradient.length, p.gradient_stops.length, b.kind);
     assert.ok(p.gradient.length >= 2 && Number.isFinite(p.gradient_angle), b.kind);
+    assert.equal(p.gradient_shape, "linear", b.kind);
   }
   assert.deepEqual(previewOf({ kind: "color", color: "#123456" }).gradient, ["#123456", "#123456"]);
+});
+
+test("a gradient's shape reads as the compositor reads it, straight unless it names rings", () => {
+  const shapeOf = (shape: unknown) => {
+    const g = backgroundOf(doc({ kind: "gradient", colors: ["#000000", "#ffffff"], shape }));
+    return g.kind === "gradient" && g.shape;
+  };
+  assert.equal(shapeOf(undefined), "linear");
+  assert.equal(shapeOf("circle"), "circle");
+  assert.equal(shapeOf("ellipse"), "ellipse");
+  assert.equal(shapeOf("conic"), "linear");
+  assert.equal(shapeOf(3), "linear");
+});
+
+test("a radial gradient previews as rings, and a new gradient starts straight", () => {
+  assert.equal(previewOf({ ...g3, shape: "ellipse" }).gradient_shape, "ellipse");
+  assert.equal(previewOf({ ...g3, shape: "circle" }).gradient_shape, "circle");
+  const g = switchKind({ kind: "color", color: "#ff0000" }, "gradient");
+  assert.equal(g?.kind === "gradient" && g.shape, "linear");
 });
 
 test("photos go in rows", () => {
