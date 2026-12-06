@@ -606,7 +606,12 @@ pub(crate) mod tests {
                 _ => panic!(),
             }
         }
-        let told: Vec<(u32, bool)> = positions.try_iter().collect();
+        // The player says it ended and then where it stopped, from its own thread:
+        // that may not be here yet, so wait for it (a position not playing).
+        let mut told: Vec<(u32, bool)> = positions.try_iter().collect();
+        while told.last().is_none_or(|&(_, playing)| playing) {
+            told.push(pos());
+        }
         // 20 frames at 50 a second: 0.4 s, so a position or two on the way.
         assert!(told.len() >= 2 && told.len() <= 4, "{told:?}");
         assert_eq!(told.last(), Some(&(39, false)), "the last frame, paused: {told:?}");
