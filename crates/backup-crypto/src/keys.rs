@@ -82,8 +82,8 @@ pub struct KdfParams {
 }
 
 impl KdfParams {
-    /// About a second on a Pi 4 is the aim (#145); see `docs/backup-encryption.md`
-    /// for the measurements. 64 MiB is comfortable on a 2 GB Pi.
+    /// About a second on a Pi 4, as #145 asks: 0.72–1.06 s measured
+    /// (`docs/backup-encryption.md`). 64 MiB is comfortable on a 2 GB Pi.
     pub const DEFAULT: KdfParams = KdfParams { memory_kib: 64 * 1024, iterations: 3, parallelism: 1 };
 
     /// The most a key file may ask for. A key file comes from the server, so this keeps

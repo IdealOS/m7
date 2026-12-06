@@ -6,8 +6,8 @@ keys that come from a twelve-word **recovery code**. The code is in
 `crates/backup-crypto`; backupd uses it from #144 on, and restore from #146.
 
 **Status:** built and tested, including a restore through a real server with only
-the code and the server's address. Not yet wired into backupd or Settings (#144).
-Pi 4 timings are still to be measured (see the end).
+the code and the server's address, and measured on a Pi 4 (see the end). Not yet
+wired into backupd or Settings (#144).
 
 ## For people: the recovery code
 
@@ -115,18 +115,28 @@ An admin can delete the old key file.
 ## Measurements
 
 `backup-crypto-bench [MiB]` (built with `cargo build --release -p backup-crypto`): one
-core, in memory, 64 MiB. Mac and VM numbers are Apple cores, so an upper bound; the Pi 4
-numbers decide the Argon2 settings.
+core, in memory, 64 MiB. The Pi 4 (2 GB, Rev 1.5, at 192.168.86.51) was measured on
+2026-12-06 running the desktop, idle (load 0.2), at 51–55 °C, twice; its range is shown.
 
-| | Mac (Apple silicon) | aarch64 Linux VM on it | Pi 4 |
+| | Pi 4 | Mac (Apple silicon) | aarch64 Linux VM on it |
 | --- | --- | --- | --- |
-| Argon2id, 64 MiB, 3 passes (default) | 0.13 s | 0.18 s | to measure |
-| Argon2id, 32 MiB, 3 passes | 0.06 s | 0.11 s | to measure |
-| Argon2id, 128 MiB, 2 passes | 0.27 s | 0.33 s | to measure |
-| Encrypt (XChaCha20-Poly1305) | 475 MB/s | 219 MB/s | to measure |
-| Decrypt | 340 MB/s | 329 MB/s | to measure |
-| SHA-256 | 194 MB/s | 186 MB/s | to measure |
-| An object name | 4.7 µs | 5.3 µs | to measure |
+| Argon2id, 64 MiB, 3 passes (**default**) | **0.72–1.06 s** | 0.13 s | 0.18 s |
+| Argon2id, 32 MiB, 3 passes | 0.35–0.43 s | 0.06 s | 0.11 s |
+| Argon2id, 64 MiB, 2 passes | 0.58 s | 0.10 s | 0.14 s |
+| Argon2id, 128 MiB, 2 passes | 1.03–1.20 s | 0.27 s | 0.33 s |
+| Encrypt (XChaCha20-Poly1305) | 91–125 MB/s | 475 MB/s | 219 MB/s |
+| Decrypt | 120 MB/s | 340 MB/s | 329 MB/s |
+| SHA-256 | 125 MB/s | 194 MB/s | 186 MB/s |
+| An object name | 7.5 µs | 4.7 µs | 5.3 µs |
 
-A home connection uploads at a few MB/s, so encryption would have to run a hundred
-times slower on the Pi than in the VM to hold uploads back.
+What they settle:
+
+- **The default Argon2 settings stay:** about a second on the Pi 4, as #145 asked, in
+  64 MiB of its 2 GB. Opening the key file happens at restore and when the code changes,
+  never during daily backups.
+- **Encryption doesn't limit uploads:** about 100 MB/s on one core, against a home
+  connection's few MB/s up (and the SD card's ~40 MB/s reads). A daily backup that
+  uploads 100 MB of changed pages spends about a second encrypting.
+- **ChaCha20 was the right choice:** the Pi's CPU flags are
+  `fp asimd evtstrm crc32 cpuid`, with no `aes`, `pmull` or `sha2`, so AES-GCM would run
+  in table-based software there, slower and open to timing attacks.
