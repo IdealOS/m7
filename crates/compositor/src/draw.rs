@@ -16,8 +16,8 @@ use serde_json::Value;
 
 use crate::layout::DIVIDER;
 use crate::scene::{
-    Align, Extent, Gradient, GradientShape, ImageItem, Layer, Length, MAX_STOPS, Node, QuadItem, Rect, Rgba,
-    TextItem, color, num,
+    Align, BorderGradient, BorderMode, Extent, Gradient, GradientShape, ImageItem, Layer, Length, MAX_STOPS,
+    Node, QuadItem, Rect, Rgba, TextItem, color, num,
 };
 use crate::style::{Font, Style};
 use crate::theme;
@@ -58,24 +58,42 @@ pub fn align_of(p: &Props) -> Align {
     }
 }
 
-/// A Rect's gradient. Its `gradient` prop names one colour, to shade from the
-/// Rect's `color` (`fill`) to, or a list of up to [`MAX_STOPS`] colours to shade
-/// through, placed where its `gradient_stops` (fractions of its length, one per
-/// colour) put them or else by CSS's rules ([`Gradient::stops`]). A colour that
-/// doesn't resolve means no gradient. Its shape is [`gradient_shape`]'s.
-fn gradient_of(p: &Props, style: &Style, fill: Rgba) -> Option<Gradient> {
-    let colors: Vec<Rgba> = match p.get("gradient")? {
-        Value::String(to) => vec![fill, style.resolve(to)?],
+/// A Rect's gradient from its props named with `prefix` (`""` for its fill's,
+/// `"border_"` for its border's). Its `gradient` prop names one colour, to shade
+/// from `base` (the Rect's `color`, or its `border_color`) to, or a list of up to
+/// [`MAX_STOPS`] colours to shade through, placed where its `gradient_stops`
+/// (fractions of its length, one per colour) put them or else by CSS's rules
+/// ([`Gradient::stops`]). A colour that doesn't resolve means no gradient. Its
+/// shape is [`gradient_shape`]'s.
+fn gradient_of(p: &Props, style: &Style, prefix: &str, base: Rgba) -> Option<Gradient> {
+    let prop = |name: &str| p.get(&format!("{prefix}{name}"));
+    let colors: Vec<Rgba> = match prop("gradient")? {
+        Value::String(to) => vec![base, style.resolve(to)?],
         list => gradient_colors(list, style)?,
     };
-    let at: Option<Vec<f32>> = p
-        .get("gradient_stops")
+    let at: Option<Vec<f32>> = prop("gradient_stops")
         .and_then(Value::as_array)
         .and_then(|a| a.iter().take(MAX_STOPS).map(|v| v.as_f64().map(|n| n as f32)).collect());
-    Gradient::new(&colors, at.as_deref(), 180.0).map(|g| g.with_shape(gradient_shape(p)))
+    Gradient::new(&colors, at.as_deref(), 180.0).map(|g| g.with_shape(gradient_shape(p, prefix)))
 }
 
-/// A Rect's gradient's shape, from its props:
+/// A Rect's border gradient, from its `border_gradient` props as [`gradient_of`]
+/// reads them, shading from `border` (its border colour). With a
+/// `border_gradient_slice` (logical px, at least 0) it fills the border as CSS's
+/// `border-image` does ([`BorderMode::Image`]); without, it lies under the fill
+/// ([`BorderMode::Layered`]).
+fn border_gradient_of(p: &Props, style: &Style, border: Rgba) -> Option<BorderGradient> {
+    let gradient = gradient_of(p, style, "border_", border)?;
+    let slice = p.get("border_gradient_slice").and_then(Value::as_f64).map(|n| n as f32);
+    let mode = match slice.filter(|n| n.is_finite() && *n >= 0.0) {
+        Some(slice) => BorderMode::Image { slice },
+        None => BorderMode::Layered,
+    };
+    Some(BorderGradient { gradient, mode })
+}
+
+/// A Rect's gradient's shape, from its props named with `prefix` (as
+/// [`gradient_of`]'s):
 ///
 /// - `gradient_shape`: `"linear"` (the default), `"circle"` or `"ellipse"`.
 /// - Linear, `gradient_angle`: degrees as CSS reads them, 180 (downwards) by
@@ -88,19 +106,20 @@ fn gradient_of(p: &Props, style: &Style, fill: Rgba) -> Option<Gradient> {
 ///
 /// A value it doesn't know is taken as the default, as a style sheet ignores a
 /// declaration it can't read.
-fn gradient_shape(p: &Props) -> GradientShape {
-    let circle = match p.get("gradient_shape").and_then(Value::as_str) {
+fn gradient_shape(p: &Props, prefix: &str) -> GradientShape {
+    let prop = |name: &str| p.get(&format!("{prefix}{name}"));
+    let circle = match prop("gradient_shape").and_then(Value::as_str) {
         Some("circle") => true,
         Some("ellipse") => false,
-        _ => return GradientShape::Linear { angle: num(p, "gradient_angle", 180.0) },
+        _ => return GradientShape::Linear { angle: num(p, &format!("{prefix}gradient_angle"), 180.0) },
     };
     let pair = |v: &Value| -> Option<[f32; 2]> {
         let [x, y] = v.as_array()?.as_slice() else { return None };
         let n = |v: &Value| v.as_f64().map(|n| n as f32).filter(|n| n.is_finite());
         Some([n(x)?, n(y)?])
     };
-    let center = p.get("gradient_center").and_then(pair).unwrap_or([0.5, 0.5]);
-    let size = match p.get("gradient_size") {
+    let center = prop("gradient_center").and_then(pair).unwrap_or([0.5, 0.5]);
+    let size = match prop("gradient_size") {
         Some(Value::String(s)) => match s.as_str() {
             "closest-side" => Some(Extent::ClosestSide),
             "farthest-side" => Some(Extent::FarthestSide),
@@ -194,6 +213,7 @@ impl Out<'_> {
             clip,
             gradient: None,
             blur: 0.0,
+            border_gradient: None,
         });
     }
 
@@ -440,18 +460,20 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             // Its `color` replaces only the colour under the style's gradient;
             // its own `gradient` replaces the gradient.
             let fill = color(p, "color", style, fill);
+            let border = color(p, "border_color", style, border);
             o.background(
                 rect,
                 style,
                 fill,
-                color(p, "border_color", style, border),
+                border,
                 num(p, "border_width", style.border_width.unwrap_or(0.0)),
                 radius(p, style, 0.0),
             );
-            if let Some(own) = gradient_of(p, style, fill)
-                && let Some(quad) = o.layer.quads.last_mut()
-            {
-                quad.gradient = Some(own);
+            if let Some(quad) = o.layer.quads.last_mut() {
+                if let Some(own) = gradient_of(p, style, "", fill) {
+                    quad.gradient = Some(own);
+                }
+                quad.border_gradient = border_gradient_of(p, style, border);
             }
         }
         NodeKind::Text | NodeKind::Label => {
@@ -1061,7 +1083,7 @@ mod tests {
 
     /// The colours and positions of node props `p`'s gradient, over a white fill.
     fn stops_of(p: Value, style: &Style) -> Option<Vec<(Rgba, f32)>> {
-        let g = gradient_of(&props(p), style, WHITE)?;
+        let g = gradient_of(&props(p), style, "", WHITE)?;
         Some(g.stops(1.0).iter().map(|s| (s.color, s.at)).collect())
     }
 
@@ -1072,7 +1094,7 @@ mod tests {
             .into_iter()
             .map(|dark| {
                 let style = crate::style::Scope::system(sheet.clone(), dark).root(None);
-                let g = gradient_of(&props(json!({"gradient": "$desktop-end"})), &style, WHITE).unwrap();
+                let g = gradient_of(&props(json!({"gradient": "$desktop-end"})), &style, "", WHITE).unwrap();
                 assert_eq!(
                     g.shape,
                     GradientShape::Linear { angle: 180.0 },
@@ -1087,15 +1109,73 @@ mod tests {
 
         let style = crate::style::Scope::system(sheet, false).root(None);
         let sideways =
-            gradient_of(&props(json!({"gradient": "#102030", "gradient_angle": 90})), &style, WHITE);
+            gradient_of(&props(json!({"gradient": "#102030", "gradient_angle": 90})), &style, "", WHITE);
         assert_eq!(sideways.map(|g| g.shape), Some(GradientShape::Linear { angle: 90.0 }));
-        assert_eq!(gradient_of(&props(json!({})), &style, WHITE), None);
-        assert_eq!(gradient_of(&props(json!({"gradient": "$no-such-colour"})), &style, WHITE), None);
+        assert_eq!(gradient_of(&props(json!({})), &style, "", WHITE), None);
+        assert_eq!(gradient_of(&props(json!({"gradient": "$no-such-colour"})), &style, "", WHITE), None);
+    }
+
+    #[test]
+    fn a_rects_border_gradient_props_mirror_its_fills() {
+        let style =
+            crate::style::Scope::system(std::sync::Arc::new(crate::style::Sheet::system()), false).root(None);
+        let red = Rgba([255, 0, 0, 255]);
+        let blue = Rgba([0, 0, 255, 255]);
+        let border = |v: serde_json::Value| border_gradient_of(&props(v), &style, red);
+        assert_eq!(
+            border(json!({"gradient": ["#00ff00", "#ffffff"]})),
+            None,
+            "the fill's props aren't the border's"
+        );
+        // One colour shades from the border colour, as `gradient` does from `color`.
+        let one = border(json!({"border_gradient": "#0000ff", "border_gradient_angle": 90})).unwrap();
+        assert_eq!(one.mode, BorderMode::Layered);
+        assert_eq!(one.gradient.shape, GradientShape::Linear { angle: 90.0 });
+        assert_eq!(one.gradient.stops(1.0).iter().map(|s| s.color).collect::<Vec<_>>(), [red, blue]);
+        let ring = border(json!({
+            "border_gradient": ["#0000ff", "#ff0000", "#0000ff"],
+            "border_gradient_stops": [0, 0.25, 1],
+            "border_gradient_shape": "circle",
+            "border_gradient_size": "closest-side",
+        }))
+        .unwrap();
+        let at: Vec<f32> = ring.gradient.stops(1.0).iter().map(|s| s.at).collect();
+        assert_eq!(at, [0.0, 0.25, 1.0]);
+        assert!(matches!(
+            ring.gradient.shape,
+            GradientShape::Radial { circle: true, size: Extent::ClosestSide, .. }
+        ));
+        // A slice makes it a border image; a bad one is left out.
+        let sliced = |slice: serde_json::Value| {
+            border(json!({"border_gradient": "#0000ff", "border_gradient_slice": slice})).unwrap().mode
+        };
+        assert_eq!(sliced(json!(12)), BorderMode::Image { slice: 12.0 });
+        assert_eq!(sliced(json!(-1)), BorderMode::Layered);
+        assert_eq!(sliced(json!("wide")), BorderMode::Layered);
+    }
+
+    #[test]
+    fn a_rect_with_a_border_gradient_draws_it_on_its_quad() {
+        let style =
+            crate::style::Scope::system(std::sync::Arc::new(crate::style::Sheet::system()), false).root(None);
+        let node = Node {
+            kind: NodeKind::Rect,
+            props: props(json!({"border_width": 4, "border_gradient": ["#ff0000", "#0000ff"]})),
+            children: Vec::new(),
+            parent: None,
+        };
+        let mut layer = Layer::default();
+        let rect = Rect { x: 0.0, y: 0.0, w: 40.0, h: 20.0 };
+        draw(1, &node, rect, Rect::INFINITE, &style, &mut layer);
+        let quad = &layer.quads[0];
+        assert_eq!(quad.border_width, 4.0);
+        assert!(quad.gradient.is_none());
+        assert_eq!(quad.border_gradient.map(|b| b.mode), Some(BorderMode::Layered));
     }
 
     #[test]
     fn a_rects_gradient_props_make_it_radial() {
-        let shape = |v: serde_json::Value| gradient_shape(&props(v));
+        let shape = |v: serde_json::Value| gradient_shape(&props(v), "");
         let radial = |circle, center: [f32; 2], size| GradientShape::Radial {
             circle,
             center: center.map(Length::fraction),

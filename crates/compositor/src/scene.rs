@@ -304,6 +304,13 @@ const VISUAL: &[&str] = &[
     "gradient_shape",
     "gradient_center",
     "gradient_size",
+    "border_gradient",
+    "border_gradient_angle",
+    "border_gradient_stops",
+    "border_gradient_shape",
+    "border_gradient_center",
+    "border_gradient_size",
+    "border_gradient_slice",
     "text_color",
     "_scroll",
     "_focus",
@@ -431,6 +438,9 @@ pub struct QuadItem {
     /// `rect` is the whole of what it draws on. A shadow is never opaque, whatever
     /// its colour: see [`QuadItem::is_shadow`].
     pub blur: f32,
+    /// Its border shaded with a gradient instead of `border_color`. Drawn only with
+    /// a border (`border_width` above 0) and no blur.
+    pub border_gradient: Option<BorderGradient>,
 }
 
 impl QuadItem {
@@ -439,6 +449,36 @@ impl QuadItem {
     pub fn is_shadow(&self) -> bool {
         self.blur > 0.0
     }
+}
+
+/// A border's gradient, laid out across the whole rect (CSS's border box), and how
+/// it fills the border.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BorderGradient {
+    pub gradient: Gradient,
+    pub mode: BorderMode,
+}
+
+impl BorderGradient {
+    /// Every colour of it is opaque.
+    pub fn is_opaque(&self) -> bool {
+        self.gradient.is_opaque()
+    }
+}
+
+/// How a [`BorderGradient`] fills a quad's border: the two ways CSS draws one.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum BorderMode {
+    /// As `background: <fill> padding-box, <gradient> border-box`: the gradient
+    /// lies under the whole rect, the fill over it inside the border, so it shows in
+    /// the border and through a translucent fill. The border follows the radius.
+    Layered,
+    /// As `border-image: <gradient> <slice>`: the gradient is cut nine ways,
+    /// `slice` (logical px) in from each edge, and each piece stretched to its part
+    /// of the border: the corners to the border's corners, the edges along it. Its
+    /// corners are square whatever the radius, as browsers draw it, and it lies over
+    /// the fill, which keeps its radius.
+    Image { slice: f32 },
 }
 
 /// The most colours a gradient can have. Each one travels with its quad to the GPU,
@@ -933,6 +973,7 @@ impl Scene {
             clip: Rect::INFINITE,
             gradient: None,
             blur,
+            border_gradient: None,
         })
     }
 
@@ -1106,7 +1147,7 @@ impl Scene {
         let v = v?;
         match (prop, v) {
             ("x" | "y", _) => v.as_f64().map(|n| Val::Num(n as f32)),
-            ("gradient", Value::Array(_)) => {
+            ("gradient" | "border_gradient", Value::Array(_)) => {
                 crate::draw::gradient_colors(v, &self.style(id)).map(|c| Val::colors(&c))
             }
             _ => self.style(id).resolve(v.as_str()?).map(Val::Color),
@@ -1261,7 +1302,7 @@ impl Scene {
         let names_var = |v: &Value| v.as_str().is_some_and(|s| s.starts_with('$') || s.starts_with("var("));
         let mut before = Vec::new();
         for (&id, node) in &self.nodes {
-            for prop in ["color", "text_color", "border_color", "gradient"] {
+            for prop in ["color", "text_color", "border_color", "gradient", "border_gradient"] {
                 let Some(v) = node.props.get(prop) else { continue };
                 let themed = names_var(v) || v.as_array().is_some_and(|list| list.iter().any(names_var));
                 if themed && let Some(was) = self.prop_value(id, prop, Some(v)) {
@@ -2584,6 +2625,27 @@ mod tests {
             assert!(mid[i] != light[i] && mid[i] != dark[i], "colour {i} is on its way: {mid:?}");
         }
         assert_eq!(mid[1], Rgba([255, 0, 0, 255]), "a fixed colour stays put");
+    }
+
+    #[test]
+    fn a_border_gradients_theme_colours_fade_with_the_theme_and_transition() {
+        let mut s = Scene::new();
+        let props = json!({"w": 10, "h": 10, "border_width": 2, "border_gradient": ["$desktop", "#ff0000"]});
+        s.apply_all([create(1, NodeKind::Rect, props), insert(ROOT, 1)]);
+        let first = |s: &Scene| -> Rgba {
+            let b = s.draw_list().layers[0].quads[0].border_gradient.expect("a border gradient");
+            b.gradient.stops(1.0)[0].color
+        };
+        let t0 = std::time::Instant::now();
+        s.tick(t0);
+        let light = first(&s);
+        s.set_dark(true);
+        s.tick(t0 + anim::THEME_FADE / 2);
+        let mid = first(&s);
+        s.tick(t0 + anim::THEME_FADE);
+        let dark = first(&s);
+        assert!(light != dark && mid != light && mid != dark, "{light:?} {mid:?} {dark:?}");
+        assert!(anim::PROPS.contains(&"border_gradient"), "a transition can name it");
     }
 
     /// A scene whose system sheet has `css` added, with node 1 of `kind` and

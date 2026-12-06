@@ -4,9 +4,9 @@
 // blended in premultiplied sRGB as CSS does. (A full-screen linear one is drawn by
 // backdrop.wgsl instead, much more cheaply.)
 //
-// Two pipelines share this file, each with its own instance layout: vs_plain/
-// fs_plain for a single colour, which is nearly every quad, and vs_main/fs_main
-// for a gradient. The Pi 4's GPU
+// Three pipelines share this file, each with its own instance layout: vs_plain/
+// fs_plain for a single colour, which is nearly every quad, vs_main/fs_main
+// for a gradient, and vs_border/fs_border for a quad whose border is a gradient. The Pi 4's GPU
 // interpolates each value passed from vertex to fragment in the fragment shader,
 // per pixel, so nothing is interpolated: what's the same across the quad is
 // flat, and where a pixel is within the quad comes from its screen position. That
@@ -191,6 +191,21 @@ fn noise(p: vec2<f32>) -> f32 {
     return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
 }
 
+// How far along a gradient of `kind` (1 linear, 2 radial) with `line` (as
+// GradientInstance's) a pixel `local` from the top left of a rect `size` across
+// is: 0 at its start, 1 at its end.
+fn along(local: vec2<f32>, size: vec2<f32>, kind: f32, line: vec4<f32>) -> f32 {
+    if (kind > 1.5) {
+        // Radial: which ring it's on, 1 at the radii. A radius of 0 is, as in
+        // CSS, a ring too small to see, so all of it is past the last stop.
+        return length((local - line.xy) / max(line.zw, vec2<f32>(1e-6)));
+    }
+    if (line.z > 0.0) {
+        return dot(local - size * 0.5, line.xy) / line.z + 0.5;
+    }
+    return 0.0;
+}
+
 // How far `t` is from stop `a` to stop `b`, 0 to 1. Two stops at the same place
 // make a hard edge: past it is all the way.
 fn between(t: f32, a: f32, b: f32) -> f32 {
@@ -220,16 +235,7 @@ fn fill(in: VOut) -> vec4<f32> {
     var c = in.c0;
     var dither = 0.0;
     if (in.params.w > 0.5) {
-        // How far along the gradient this pixel is: 0 at its start, 1 at its end.
-        let local = frame_pos(in.pos) - in.rect.xy;
-        var t = 0.0;
-        if (in.params.w > 1.5) {
-            // Radial: which ring it's on, 1 at the radii. A radius of 0 is, as in
-            // CSS, a ring too small to see, so all of it is past the last stop.
-            t = length((local - in.line.xy) / max(in.line.zw, vec2<f32>(1e-6)));
-        } else if (in.line.z > 0.0) {
-            t = dot(local - in.rect.zw * 0.5, in.line.xy) / in.line.z + 0.5;
-        }
+        let t = along(frame_pos(in.pos) - in.rect.xy, in.rect.zw, in.params.w, in.line);
         c = mix(in.c0, in.c1, between(t, in.s0.x, in.s0.y));
         c = past(c, t, in.s0.y, in.s0.z, in.c1, in.c2);
         c = past(c, t, in.s0.z, in.s0.w, in.c2, in.c3);
@@ -248,4 +254,159 @@ fn fill(in: VOut) -> vec4<f32> {
 @fragment
 fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     return shade(frame_pos(in.pos) - in.rect.xy, in.rect.zw, fill(in), in.border_color, in.params.xyz);
+}
+
+// --- A gradient border --------------------------------------------------------------
+//
+// The fill and the border's gradient in one pass, so the edge between them is one
+// anti-aliased blend with nothing behind showing through. Colours come as sRGB
+// bytes, four to a u32 (red lowest), not premultiplied: see BorderInstance.
+
+struct BorderInstance {
+    @location(0) rect: vec4<f32>,
+    // Radius, border width, the fill's kind of gradient and the border's (0 none,
+    // 1 linear, 2 radial).
+    @location(1) params: vec4<f32>,
+    @location(2) clip: vec4<f32>,
+    @location(3) line: vec4<f32>,
+    @location(4) c0: vec4<u32>,
+    @location(5) c1: vec4<u32>,
+    @location(6) s0: vec4<f32>,
+    @location(7) s1: vec4<f32>,
+    // The border's gradient, laid out across the whole rect.
+    @location(8) border_line: vec4<f32>,
+    @location(9) b0: vec4<u32>,
+    @location(10) b1: vec4<u32>,
+    @location(11) bs0: vec4<f32>,
+    @location(12) bs1: vec4<f32>,
+    // 0 layered, 1 an image; for an image, how far in it's sliced (px).
+    @location(13) mode: vec4<f32>,
+};
+
+struct BorderOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) @interpolate(flat, either) rect: vec4<f32>,
+    @location(1) @interpolate(flat, either) params: vec4<f32>,
+    @location(2) @interpolate(flat, either) line: vec4<f32>,
+    @location(3) @interpolate(flat, either) c0: vec4<u32>,
+    @location(4) @interpolate(flat, either) c1: vec4<u32>,
+    @location(5) @interpolate(flat, either) s0: vec4<f32>,
+    @location(6) @interpolate(flat, either) s1: vec4<f32>,
+    @location(7) @interpolate(flat, either) border_line: vec4<f32>,
+    @location(8) @interpolate(flat, either) b0: vec4<u32>,
+    @location(9) @interpolate(flat, either) b1: vec4<u32>,
+    @location(10) @interpolate(flat, either) bs0: vec4<f32>,
+    @location(11) @interpolate(flat, either) bs1: vec4<f32>,
+    @location(12) @interpolate(flat, either) mode: vec4<f32>,
+};
+
+@vertex
+fn vs_border(@builtin(vertex_index) vi: u32, inst: BorderInstance) -> BorderOut {
+    var out: BorderOut;
+    out.pos = clip_position(corner(vi, inst.rect, inst.clip));
+    out.rect = inst.rect;
+    out.params = inst.params;
+    out.line = inst.line;
+    out.c0 = inst.c0;
+    out.c1 = inst.c1;
+    out.s0 = inst.s0;
+    out.s1 = inst.s1;
+    out.border_line = inst.border_line;
+    out.b0 = inst.b0;
+    out.b1 = inst.b1;
+    out.bs0 = inst.bs0;
+    out.bs1 = inst.bs1;
+    out.mode = inst.mode;
+    return out;
+}
+
+// A packed colour, premultiplied sRGB.
+fn unpack(c: u32) -> vec4<f32> {
+    let v = unpack4x8unorm(c);
+    return vec4<f32>(v.rgb * v.a, v.a);
+}
+
+// The colour at `t` along a gradient with packed colours `a` and `b` (eight in
+// all) at stops `sa` and `sb`, premultiplied sRGB: as fill() blends them.
+fn ramp(t: f32, a: vec4<u32>, b: vec4<u32>, sa: vec4<f32>, sb: vec4<f32>) -> vec4<f32> {
+    let c0 = unpack(a.x);
+    let c1 = unpack(a.y);
+    let c2 = unpack(a.z);
+    let c3 = unpack(a.w);
+    let c4 = unpack(b.x);
+    let c5 = unpack(b.y);
+    let c6 = unpack(b.z);
+    let c7 = unpack(b.w);
+    var c = mix(c0, c1, between(t, sa.x, sa.y));
+    c = past(c, t, sa.y, sa.z, c1, c2);
+    c = past(c, t, sa.z, sa.w, c2, c3);
+    c = past(c, t, sa.w, sb.x, c3, c4);
+    c = past(c, t, sb.x, sb.y, c4, c5);
+    c = past(c, t, sb.y, sb.z, c5, c6);
+    c = past(c, t, sb.z, sb.w, c6, c7);
+    return c;
+}
+
+// Where `x`, across a side `size` long with a border `width` wide at each end,
+// samples an image sliced `slice` in from each end, as CSS's border-image
+// stretches it: the ends of the border take the ends of the image, the middle the
+// middle.
+fn sliced(x: f32, size: f32, width: f32, slice: f32) -> f32 {
+    if (x < width) {
+        return x / max(width, 1e-6) * slice;
+    }
+    if (x > size - width) {
+        return size - (size - x) / max(width, 1e-6) * slice;
+    }
+    return slice + (x - width) / max(size - 2.0 * width, 1e-6) * (size - 2.0 * slice);
+}
+
+@fragment
+fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
+    let local = frame_pos(in.pos) - in.rect.xy;
+    let size = in.rect.zw;
+    let half = size * 0.5;
+    let radius = min(in.params.x, min(half.x, half.y));
+    let border = in.params.y;
+    let d = sd_round_box(local - half, half, radius);
+    // How much of the pixel is inside the rect, and inside its border.
+    let coverage = clamp(0.5 - d, 0.0, 1.0);
+    let inner = clamp(0.5 - (d + border), 0.0, 1.0);
+
+    var fill = unpack(in.c0.x);
+    if (in.params.z > 0.5) {
+        fill = ramp(along(local, size, in.params.z, in.line), in.c0, in.c1, in.s0, in.s1);
+    }
+    var c = vec4<f32>(0.0);
+    if (in.mode.x < 0.5) {
+        // Layered: the border's gradient under the whole rect, the fill over it
+        // inside the border. It's needed only near the border, or under a fill it
+        // shows through.
+        var under = vec4<f32>(0.0);
+        if (d + border > -1.0 || fill.a < 1.0) {
+            under = ramp(along(local, size, in.params.w, in.border_line), in.b0, in.b1, in.bs0, in.bs1);
+        }
+        let top = fill * inner;
+        c = (top + under * (1.0 - top.a)) * coverage;
+    } else {
+        // An image: the border is square whatever the radius, and lies over the
+        // fill, which keeps it.
+        let square = sd_round_box(local - half, half, 0.0);
+        let band = clamp(0.5 - square, 0.0, 1.0) * (1.0 - clamp(0.5 - (square + border), 0.0, 1.0));
+        var over = vec4<f32>(0.0);
+        if (band > 0.0) {
+            // A slice past halfway is taken as halfway: the middle piece is then a
+            // line, stretched.
+            let slice = min(vec2<f32>(in.mode.y), half);
+            let p = vec2<f32>(sliced(local.x, size.x, border, slice.x), sliced(local.y, size.y, border, slice.y));
+            over = ramp(along(p, size, in.params.w, in.border_line), in.b0, in.b1, in.bs0, in.bs1) * band;
+        }
+        c = over + fill * coverage * (1.0 - over.a);
+    }
+    if (c.a <= 0.0) {
+        return vec4<f32>(0.0);
+    }
+    // Dithered as fill() is, then linear and not premultiplied, as the blend takes it.
+    let dither = (noise(frame_pos(in.pos)) - 0.5) / 255.0;
+    return vec4<f32>(to_linear(c.rgb / c.a + vec3<f32>(dither)), c.a);
 }

@@ -155,6 +155,7 @@ mod tests {
             clip: Rect::INFINITE,
             gradient: None,
             blur: 0.0,
+            border_gradient: None,
         }
     }
 

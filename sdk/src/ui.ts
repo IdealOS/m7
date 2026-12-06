@@ -201,7 +201,9 @@ export interface Common {
    * in milliseconds and, optionally, an easing: `{ x: 200, color: [150, "ease-in-out"] }`.
    * `x` and `y` (for nodes placed by them, not by a stack) and the colour props.
    */
-  transition?: Prop<Partial<Record<"x" | "y" | "color" | "text_color" | "border_color" | "gradient", Transition>>>;
+  transition?: Prop<
+    Partial<Record<"x" | "y" | "color" | "text_color" | "border_color" | "gradient" | "border_gradient", Transition>>
+  >;
   /**
    * What a secondary click on the node offers (the right button, a two-finger
    * click, Control-click on a Mac): a menu of these at the pointer. On a
@@ -539,6 +541,29 @@ export interface RectProps extends Common {
    * shape the side would give it.
    */
   gradient_size?: Prop<"closest-side" | "farthest-side" | "closest-corner" | "farthest-corner" | number | [number, number]>;
+  /**
+   * Shade the border (`border_width` wide) with a gradient instead of
+   * `border_color`: from `border_color` to one colour, or through a list, as
+   * `gradient` does. It's laid out across the whole rect, as CSS lays out a
+   * `border-box` background, and lies under the fill, which covers it inside the
+   * border: a translucent fill shows it through. The other `border_gradient_`
+   * props are as the fill's.
+   */
+  border_gradient?: Prop<string | string[]>;
+  border_gradient_stops?: Prop<number[]>;
+  border_gradient_angle?: Prop<number>;
+  border_gradient_shape?: Prop<"linear" | "circle" | "ellipse">;
+  border_gradient_center?: Prop<[number, number]>;
+  border_gradient_size?: Prop<
+    "closest-side" | "farthest-side" | "closest-corner" | "farthest-corner" | number | [number, number]
+  >;
+  /**
+   * Draw `border_gradient` as CSS's `border-image` does: sliced this many px in
+   * from each edge, the corners stretched to the border's corners and the edges
+   * along it, over the fill. Its corners are square whatever `radius` is (the fill
+   * keeps it), as browsers draw it.
+   */
+  border_gradient_slice?: Prop<number>;
   /** The pointer clicked it. A rect takes no keyboard focus, so offer the same
    * action another way too. */
   onClick?: () => void;

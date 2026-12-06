@@ -56,7 +56,7 @@ pub enum Channel {
 }
 
 /// The props a node's `transition` can name.
-pub const PROPS: [&str; 6] = ["x", "y", "color", "text_color", "border_color", "gradient"];
+pub const PROPS: [&str; 7] = ["x", "y", "color", "text_color", "border_color", "gradient", "border_gradient"];
 
 /// A colour a style gives a node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
