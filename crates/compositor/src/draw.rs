@@ -16,7 +16,7 @@ use serde_json::Value;
 
 use crate::layout::DIVIDER;
 use crate::scene::{
-    Align, Extent, Gradient, GradientShape, ImageItem, Layer, MAX_STOPS, Node, QuadItem, Rect, Rgba,
+    Align, Extent, Gradient, GradientShape, ImageItem, Layer, Length, MAX_STOPS, Node, QuadItem, Rect, Rgba,
     TextItem, color, num,
 };
 use crate::style::{Font, Style};
@@ -117,7 +117,11 @@ fn gradient_shape(p: &Props) -> GradientShape {
         }
         _ => None,
     };
-    GradientShape::Radial { circle, center, size: size.unwrap_or(Extent::FarthestCorner) }
+    GradientShape::Radial {
+        circle,
+        center: center.map(Length::fraction),
+        size: size.unwrap_or(Extent::FarthestCorner),
+    }
 }
 
 /// The colours a `gradient` prop's list names, up to [`MAX_STOPS`] of them, each
@@ -139,6 +143,37 @@ struct Out<'a> {
 impl Out<'_> {
     fn quad(&mut self, rect: Rect, fill: Rgba, border: Rgba, border_width: f32, radius: f32) {
         self.quad_clipped(rect, fill, border, border_width, radius, self.clip);
+    }
+
+    /// A node's own background: `fill` with `style`'s `background-image` over
+    /// it, as CSS paints them, and its border.
+    fn background(
+        &mut self,
+        rect: Rect,
+        style: &Style,
+        fill: Rgba,
+        border: Rgba,
+        border_width: f32,
+        radius: f32,
+    ) {
+        self.background_clipped(rect, style, fill, border, border_width, radius, self.clip);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn background_clipped(
+        &mut self,
+        rect: Rect,
+        style: &Style,
+        fill: Rgba,
+        border: Rgba,
+        border_width: f32,
+        radius: f32,
+        clip: Rect,
+    ) {
+        self.quad_clipped(rect, fill, border, border_width, radius, clip);
+        if let Some(quad) = self.layer.quads.last_mut() {
+            quad.gradient = style.background_image.as_deref().map(|g| g.over(fill));
+        }
     }
 
     fn quad_clipped(
@@ -402,21 +437,26 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
     let border = style.border.unwrap_or(Rgba::TRANSPARENT);
     match node.kind {
         NodeKind::Rect => {
+            // Its `color` replaces only the colour under the style's gradient;
+            // its own `gradient` replaces the gradient.
             let fill = color(p, "color", style, fill);
-            o.quad(
+            o.background(
                 rect,
+                style,
                 fill,
                 color(p, "border_color", style, border),
                 num(p, "border_width", style.border_width.unwrap_or(0.0)),
                 radius(p, style, 0.0),
             );
-            if let Some(quad) = o.layer.quads.last_mut() {
-                quad.gradient = gradient_of(p, style, fill);
+            if let Some(own) = gradient_of(p, style, fill)
+                && let Some(quad) = o.layer.quads.last_mut()
+            {
+                quad.gradient = Some(own);
             }
         }
         NodeKind::Text | NodeKind::Label => {
-            if style.background.is_some() {
-                o.quad(rect, fill, border, edge(style), radius(p, style, 0.0));
+            if style.has_background() {
+                o.background(rect, style, fill, border, edge(style), radius(p, style, 0.0));
             }
             let ink = color(p, "color", style, style.color);
             let truncate = flag(p, "truncate");
@@ -443,8 +483,9 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             }
         }
         NodeKind::Button => {
-            o.quad(
+            o.background(
                 rect,
+                style,
                 color(p, "color", style, fill),
                 border,
                 width(style, 1.0),
@@ -517,7 +558,7 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             o.quad(knob, style.var("surface"), ring, 1.5, 8.0);
         }
         NodeKind::Select | NodeKind::Menu => {
-            o.quad(rect, fill, border, width(style, 1.0), radius(p, style, theme::radius::M));
+            o.background(rect, style, fill, border, width(style, 1.0), radius(p, style, theme::radius::M));
             let options: Vec<String> = p
                 .get("options")
                 .and_then(Value::as_array)
@@ -566,8 +607,9 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             }
         }
         NodeKind::TextField | NodeKind::TextArea => {
-            o.quad(
+            o.background(
                 rect,
+                style,
                 fill,
                 border,
                 width(style, if focused { 2.0 } else { 1.0 }),
@@ -644,8 +686,9 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
         NodeKind::Terminal => {
             use crate::terminal::{PAD, SIZE};
             let font = Font { size: num(p, "size", SIZE), ..style.font.clone() };
-            o.quad(
+            o.background(
                 rect,
+                style,
                 fill,
                 if focused { accent } else { fill },
                 width(style, 1.0),
@@ -750,7 +793,7 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             }
         }
         NodeKind::Graph => {
-            o.quad(rect, fill, border, edge(style), radius(p, style, theme::radius::S));
+            o.background(rect, style, fill, border, edge(style), radius(p, style, theme::radius::S));
             let ink = color(p, "color", style, accent);
             let inner = Rect { x: rect.x + 1.0, y: rect.y + 1.0, w: rect.w - 2.0, h: rect.h - 2.0 };
             let inner_clip = clip.intersect(&inner);
@@ -764,8 +807,9 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             let mut backdrop = style.var("backdrop");
             backdrop.0[3] = (backdrop.0[3] as f32 * num(p, "_appear", 1.0).clamp(0.0, 1.0)).round() as u8;
             o.quad(clip, backdrop, Rgba::TRANSPARENT, 0.0, 0.0);
-            o.quad_clipped(
+            o.background_clipped(
                 rect,
+                style,
                 fill,
                 border,
                 width(style, 1.0),
@@ -787,8 +831,8 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             }
         }
         NodeKind::Vlist => {
-            if style.background.is_some() {
-                o.quad(rect, fill, border, edge(style), radius(p, style, 0.0));
+            if style.has_background() {
+                o.background(rect, style, fill, border, edge(style), radius(p, style, 0.0));
             }
             draw_rows(&mut o, p, rect, clip, style, focused);
             if crate::table::is_table(p) {
@@ -809,8 +853,8 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             }
         }
         NodeKind::Scroll => {
-            if style.background.is_some() {
-                o.quad(rect, fill, border, edge(style), radius(p, style, 0.0));
+            if style.has_background() {
+                o.background(rect, style, fill, border, edge(style), radius(p, style, 0.0));
             }
             // A thin scrollbar when the content is taller than the view, wider and
             // darker while hovered or dragged (`_thumb`).
@@ -825,8 +869,8 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
         }
         // Containers draw only what a style gives them: `.card { background: ... }`.
         NodeKind::Group | NodeKind::Vstack | NodeKind::Hstack | NodeKind::Grid | NodeKind::Toolbar => {
-            if style.background.is_some() || style.border.is_some() {
-                o.quad(rect, fill, border, edge(style), radius(p, style, 0.0));
+            if style.has_background() || style.border.is_some() {
+                o.background(rect, style, fill, border, edge(style), radius(p, style, 0.0));
             }
         }
     }
@@ -1052,7 +1096,11 @@ mod tests {
     #[test]
     fn a_rects_gradient_props_make_it_radial() {
         let shape = |v: serde_json::Value| gradient_shape(&props(v));
-        let radial = |circle, center, size| GradientShape::Radial { circle, center, size };
+        let radial = |circle, center: [f32; 2], size| GradientShape::Radial {
+            circle,
+            center: center.map(Length::fraction),
+            size,
+        };
         let mid = [0.5, 0.5];
         // Linear unless told otherwise; the radial props alone change nothing.
         assert_eq!(shape(json!({"gradient_size": 30})), GradientShape::Linear { angle: 180.0 });

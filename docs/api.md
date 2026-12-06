@@ -557,6 +557,7 @@ own, sent with `open_window`. Layout stays in props.
 @dark  { :root { --accent: #ff8a4c; } }
 .primary { background: var(--accent); color: var(--accent-text); }
 .primary:pressed { background: #b33c0b; }
+.hero  { background: linear-gradient(to bottom right, var(--accent), #7c2d12); }
 .code  { font-family: "Space Mono", monospace; font-size: 13px; }
 ```
 
@@ -567,15 +568,30 @@ own, sent with `open_window`. Layout stays in props.
   (`button.primary`), each with at most one state: `:hover`, `:pressed` (or
   `:active`), `:focus`, `:disabled`, `:checked`. `:root` holds variables and the starting
   colour and font. Commas share a rule. No combinators.
-- **Properties**: `color`, `background` (or `background-color`), `border-color`, `accent-color`,
+- **Properties**: `color`, `background`, `background-color`, `background-image`, `border-color`, `accent-color`,
   `caret-color`, `selection-color`, `placeholder-color`, `font-family`,
   `font-size` (px), `font-weight` (`normal`, `bold`, 100–900), `font-style`
   (`normal`, `italic`), `border-width` (px, `thin`, `medium`, `thick`),
   `border-style` (`solid`, `none`, `hidden`), `border-radius` (px), and the
   `border` shorthand (as in CSS, `border: 2px red` draws nothing: what it leaves
   out is `medium`, `none` and `currentcolor`). A rule with a
-  state sets colours and borders only (a border is drawn inside the widget, so
-  it never changes a size). A node's own `radius` prop beats `border-radius`.
+  state sets colours, gradients and borders only (a border is drawn inside the
+  widget, so it never changes a size). A node's own `radius` prop beats
+  `border-radius`.
+- **Gradients**: `background` (or `background-image`) takes
+  `linear-gradient()` and `radial-gradient()` as in CSS: angles in `deg`,
+  `rad`, `grad` or `turn`, `to` a side or corner; `circle` or `ellipse`,
+  the four extent keywords or radii in px (an ellipse's may be %), and `at` a
+  position of one, two or four values. Stops are a colour (any of the forms
+  below, `var()` and `currentcolor` too) and up to two positions in % or px, past
+  either end if need be; two to eight of them. `background` takes a gradient, a
+  colour or both: the colour is drawn under the gradient, and as in CSS the
+  shorthand resets what it leaves out (no image, `transparent` under it). A
+  gradient's colours fade with the theme. Not supported, each with a message
+  saying so: `conic-gradient()`, the `repeating-` forms, colour hints,
+  `in <colorspace>`, other units, `url()`, background size, position and
+  repeat, and more than one layer. On a Rect, its own `gradient` prop beats the
+  sheet's image and its `color` prop replaces the colour under it.
 - **Values**: colours are written as in CSS: `#rgb`, `#rgba`, `#rrggbb`,
   `#rrggbbaa`, `rgb()`/`rgba()` and `hsl()`/`hsla()` (with commas, or spaces and
   `/ alpha`), the 148 named colours and `transparent`, any case. `currentcolor`
