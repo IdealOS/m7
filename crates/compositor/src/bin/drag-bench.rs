@@ -42,6 +42,9 @@
 //! an `anim` scenario first times its updates with no input, one frame per update
 //! at its own rate, as the desktop shows it at rest. Animated backgrounds pause
 //! during drags; `--keep-animating` keeps them going, to see what that costs.
+//! `--radial` makes the desktop's gradient ellipses round the middle of the
+//! screen through the same colours, to compare a full-screen radial gradient
+//! (the backdrop's rings) with a linear one (its bands).
 //!
 //! This times the work, not the display: refresh pacing, input latency and where the
 //! cursor is are in the KMS backend's `drag (…)` log lines.
@@ -85,13 +88,15 @@ struct Args {
     /// Animated backgrounds' pixel budget: the GPU's own (see
     /// background::budget_for) unless --no-budget.
     no_budget: bool,
+    /// Make the desktop's gradient radial.
+    radial: bool,
     budget: Option<f64>,
 }
 
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--background KIND|JSON [--keep-animating] [--no-budget]]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial]"
     );
     std::process::exit(2)
 }
@@ -115,6 +120,7 @@ fn args() -> Args {
         background: None,
         keep_animating: false,
         no_budget: false,
+        radial: false,
         budget: None,
     };
     let mut windows = None;
@@ -151,6 +157,7 @@ fn args() -> Args {
             }
             "--keep-animating" => a.keep_animating = true,
             "--no-budget" => a.no_budget = true,
+            "--radial" => a.radial = true,
             "--desktop" => {
                 a.real = match value().as_str() {
                     "real" => true,
@@ -250,6 +257,10 @@ fn desktop(a: &Args) -> (Desktop, u64) {
     d.scene.set_shadows(!a.no_shadows);
     if let Some(value) = &a.background {
         d.call(Call::Background { value: Some(value.clone()) });
+    }
+    if a.radial {
+        let props = json!({"gradient_shape": "ellipse"}).as_object().cloned().unwrap_or_default();
+        d.scene.apply(protocol::SceneOp::Set { id: compositor::demo::DESKTOP, props });
     }
     d.set_background_drag_pause(!a.keep_animating);
     d.set_animation_budget(a.budget);

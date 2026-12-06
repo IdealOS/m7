@@ -20,9 +20,7 @@ use crate::occlusion::{self, Cover, Px};
 use crate::paragraphs::Paragraphs;
 use wgpu::util::DeviceExt;
 
-use crate::scene::{
-    DrawList, Geometry, GradientShape, ImageItem, MAX_STOPS, QuadItem, Rect, Rgba, TextItem, premultiplied,
-};
+use crate::scene::{DrawList, Geometry, ImageItem, MAX_STOPS, QuadItem, Rect, Rgba, TextItem, premultiplied};
 
 /// What `particles.wgsl` needs besides the globals.
 #[repr(C)]
@@ -32,6 +30,14 @@ struct ParticleUniform {
     scale: f32,
     _pad: [f32; 2],
 }
+
+/// Snow is culled ([`Renderer::place_particles`]) when drawn in this many
+/// rectangles or more. On the Pi at 3440x1440, drawing all of its 1,300 or so
+/// flakes in one more rectangle costs the GPU about 0.2 ms, and uploading which to
+/// draw costs about 0.25 ms (any upload does): culling paid in a frame drawn
+/// straight on (7 to 11 pieces of desktop around windows, often more), not in a
+/// buffered one (one or two rectangles), where it cost 0.3 ms.
+const CULL_FROM: usize = 3;
 
 /// Snow's time wraps round at this many seconds (see [`Renderer::prepare_particles`]).
 const PARTICLE_PERIOD: f32 = 2048.0;
@@ -128,6 +134,10 @@ impl GradientInstance {
         quad
     }
 }
+
+/// What a backdrop mesh is made from: its rect (physical pixels), the display
+/// scale, its colour and its gradient.
+type BackdropKey = ([f32; 4], f32, Rgba, Option<crate::scene::Gradient>);
 
 /// Which quad pipeline, and so which instance buffer, a run of quads draws with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -236,13 +246,35 @@ pub struct Renderer {
     backdrop_pipeline: wgpu::RenderPipeline,
     backdrop_vertices: wgpu::Buffer,
     backdrop_capacity: usize,
+    /// What the backdrop in `backdrop_vertices` (`backdrop_count` of them) was made
+    /// for, kept while it stays the same.
+    backdrop_key: Option<BackdropKey>,
+    backdrop_count: u32,
     /// Draws snow over the backdrop (see [`crate::background`] and `particles.wgsl`):
-    /// no vertex buffer, only the time and scale in `particles_uniform`.
+    /// the time and scale in `particles_uniform`, and which flakes to draw in
+    /// `particle_ids`, one number an instance.
     particles_pipeline: wgpu::RenderPipeline,
     particles_uniform: wgpu::Buffer,
     particles_bind_group: wgpu::BindGroup,
-    /// How many flakes this frame draws: 0 for none ([`Renderer::prepare_particles`]).
+    /// How many flakes cover the frame: 0 for no snow ([`Renderer::prepare_particles`]).
     particle_count: u32,
+    /// The time, scale and frame size [`Renderer::prepare_particles`] got ready.
+    particle_frame: (f32, f32, (u32, u32)),
+    /// The time and scale in `particles_uniform`.
+    particle_uniform: Option<(f32, f32)>,
+    /// Flake numbers, in runs: all of them, then those meeting each rectangle
+    /// [`Renderer::place_particles`] was given this frame (`particle_runs`), as
+    /// `particle_list` holds them.
+    particle_ids: wgpu::Buffer,
+    particle_capacity: usize,
+    particle_list: Vec<u32>,
+    /// How many flakes the run of all of them at the start of `particle_list` (and
+    /// of `particle_ids`, as uploaded) holds.
+    particle_all: u32,
+    /// Where the flakes are, for `place_particles`, while the snow stays put.
+    particle_index: Option<crate::background::FlakeIndex>,
+    /// Each rectangle's run in `particle_ids` (physical pixels, x, y, w, h).
+    particle_runs: Vec<([u32; 4], std::ops::Range<u32>)>,
     globals: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     /// The globals for an alias at each origin (and frame size), and whether this
@@ -324,6 +356,8 @@ pub struct FrameStats {
     /// Physical pixels the quad and backdrop shaders ran on: over the pixels
     /// redrawn, how many times each was shaded beneath the text.
     pub shaded: u64,
+    /// Snowflakes drawn: each once per rectangle of the frame it's drawn in.
+    pub flakes: u64,
 }
 
 impl Renderer {
@@ -499,7 +533,11 @@ impl Renderer {
                 module: &particles_shader,
                 entry_point: Some("vs_main"),
                 compilation_options: Default::default(),
-                buffers: &[],
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: 4,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &wgpu::vertex_attr_array![0 => Uint32],
+                })],
             },
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: None,
@@ -608,10 +646,20 @@ impl Renderer {
             backdrop_pipeline,
             backdrop_vertices,
             backdrop_capacity,
+            backdrop_key: None,
+            backdrop_count: 0,
             particles_pipeline,
             particles_uniform,
             particles_bind_group,
             particle_count: 0,
+            particle_frame: (0.0, 1.0, (1, 1)),
+            particle_uniform: None,
+            particle_ids: Self::particle_buffer(device, 1024),
+            particle_capacity: 1024,
+            particle_list: Vec::new(),
+            particle_all: 0,
+            particle_index: None,
+            particle_runs: Vec::new(),
             globals,
             alias_globals: HashMap::new(),
             bind_group,
@@ -973,6 +1021,9 @@ impl Renderer {
     /// Start a frame: images and shaped text not drawn (or kept) before
     /// [`Renderer::end_frame`] are let go then.
     fn begin_frame(&mut self) {
+        // The run of all the flakes stays, uploaded, from frame to frame.
+        self.particle_list.truncate(self.particle_all as usize);
+        self.particle_runs.clear();
         for g in self.alias_globals.values_mut() {
             g.2 = false;
         }
@@ -1038,22 +1089,26 @@ impl Renderer {
         self.set_globals(queue, size);
         let background = backdrop(list, size, scale);
         let clear = background.map_or(clear, |q| q.color);
-        let mesh = match background {
-            Some(q) if q.gradient.is_some() => {
-                Some(backdrop::mesh(phys(q.rect, scale), scale, q.color, q.gradient.as_ref()))
-            }
-            _ if partial => Some(backdrop::mesh([0.0, 0.0, w as f32, h as f32], scale, clear, None)),
+        let key: Option<BackdropKey> = match background {
+            Some(q) if q.gradient.is_some() => Some((phys(q.rect, scale), scale, q.color, q.gradient)),
+            _ if partial => Some(([0.0, 0.0, w as f32, h as f32], scale, clear, None)),
             _ => None,
         };
-        let count = mesh.as_ref().map_or(0, Vec::len) as u32;
-        if let Some(mesh) = &mesh {
+        let Some(key) = key else { return (clear, 0, background.is_some()) };
+        // The same backdrop as the last one drawn is in the buffer already: a ring
+        // mesh is thousands of vertices, and any upload costs the Pi.
+        if self.backdrop_key != Some(key) {
+            let (rect, scale, color, gradient) = key;
+            let mesh = backdrop::mesh(rect, scale, color, gradient.as_ref());
             if mesh.len() > self.backdrop_capacity {
                 self.backdrop_capacity = mesh.len().next_power_of_two();
                 self.backdrop_vertices = Self::backdrop_buffer(device, self.backdrop_capacity);
             }
-            queue.write_buffer(&self.backdrop_vertices, 0, bytemuck::cast_slice(mesh));
+            queue.write_buffer(&self.backdrop_vertices, 0, bytemuck::cast_slice(&mesh));
+            self.backdrop_key = Some(key);
+            self.backdrop_count = mesh.len() as u32;
         }
-        (clear, count, background.is_some())
+        (clear, self.backdrop_count, background.is_some())
     }
 
     /// The globals for each of `aliases` of a target of `size`, for
@@ -1137,26 +1192,137 @@ impl Renderer {
         // Wrapped, so the shader's f32 sums keep their precision: the flakes take
         // new places once every PARTICLE_PERIOD, which in falling snow doesn't show.
         let time = p.time.rem_euclid(PARTICLE_PERIOD);
-        queue.write_buffer(
-            &self.particles_uniform,
-            0,
-            bytemuck::bytes_of(&ParticleUniform { time, scale, _pad: [0.0; 2] }),
-        );
+        // A frame's snow is all one time, so this happens only between frames.
+        if self.particle_frame != (time, scale, size) {
+            self.particle_list.truncate(self.particle_all as usize);
+            self.particle_runs.clear();
+        }
+        self.particle_frame = (time, scale, size);
+        // Paused snow is the same time frame after frame: an upload costs the Pi
+        // more than drawing the few flakes a drag uncovers.
+        if self.particle_uniform != Some((time, scale)) {
+            self.particle_uniform = Some((time, scale));
+            queue.write_buffer(
+                &self.particles_uniform,
+                0,
+                bytemuck::bytes_of(&ParticleUniform { time, scale, _pad: [0.0; 2] }),
+            );
+        }
     }
 
-    /// Draw the snow [`Renderer::prepare_particles`] got ready, in a pass on an alias at
-    /// `origin`, or the frame.
+    /// Work out which of the flakes [`Renderer::prepare_particles`] got ready meet
+    /// each of `rects` (physical pixels on the frame, x, y, w, h), the rectangles
+    /// snow will be drawn in, so each draws only those. Every flake is drawn in each
+    /// rectangle otherwise, and its vertices cost the same whether or not the scissor
+    /// leaves any of its pixels: on the Pi, a drag over paused snow redrew its
+    /// thousand or so flakes for every rectangle, 2 ms more a frame than without.
+    ///
+    /// In fewer than [`CULL_FROM`] rectangles, each draws them all.
+    ///
+    /// Returns how many flakes the rectangles draw between them. Runs are added to
+    /// the frame's, never moved, so a pass recorded after one call draws the right
+    /// flakes when it's submitted after the next.
+    pub(crate) fn place_particles(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        rects: &[[u32; 4]],
+    ) -> u64 {
+        let n = self.particle_count;
+        if n == 0 {
+            return 0;
+        }
+        let (time, scale, size) = self.particle_frame;
+        // A pixel or two over, for the GPU's sin rounding apart from the CPU's.
+        const MARGIN: f32 = 2.0;
+        // Upload from here: what's before is in `particle_ids` already.
+        let mut from = self.particle_list.len();
+        if self.particle_all != n {
+            self.particle_list.clear();
+            self.particle_runs.clear();
+            self.particle_list.extend(0..n);
+            self.particle_all = n;
+            from = 0;
+        }
+        // Drawing them all in a rectangle or two costs less than the upload.
+        if rects.len() < CULL_FROM {
+            self.upload_particles(device, queue, from);
+            return u64::from(n) * rects.len() as u64;
+        }
+        let mut drawn = 0;
+        for &rect in rects {
+            if let Some((_, run)) = self.particle_runs.iter().find(|(r, _)| *r == rect) {
+                drawn += u64::from(run.end - run.start);
+                continue;
+            }
+            // Kept from frame to frame: paused snow's flakes stay put.
+            let index = match &self.particle_index {
+                Some(index) if index.key == (n, time, scale, size) => index,
+                _ => self.particle_index.insert(crate::background::FlakeIndex::new(n, time, scale, size)),
+            };
+            let start = self.particle_list.len() as u32;
+            index.meeting(rect.map(|v| v as f32), MARGIN, &mut self.particle_list);
+            let end = self.particle_list.len() as u32;
+            drawn += u64::from(end - start);
+            self.particle_runs.push((rect, start..end));
+        }
+        self.upload_particles(device, queue, from);
+        drawn
+    }
+
+    /// Upload `particle_list` from `from` on (what's before is uploaded), into a
+    /// bigger buffer, all of it, if it no longer fits. Each upload costs, the Pi's
+    /// most of all: so only what's new, if anything.
+    fn upload_particles(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, mut from: usize) {
+        if self.particle_list.len() > self.particle_capacity {
+            self.particle_capacity = self.particle_list.len().next_power_of_two();
+            self.particle_ids = Self::particle_buffer(device, self.particle_capacity);
+            from = 0;
+        }
+        if from < self.particle_list.len() {
+            queue.write_buffer(
+                &self.particle_ids,
+                (from * 4) as u64,
+                bytemuck::cast_slice(&self.particle_list[from..]),
+            );
+        }
+    }
+
+    /// The flakes to draw in `rect` (physical pixels on the frame): those
+    /// [`Renderer::place_particles`] found meet it, or else all of them.
+    fn particle_run(&self, rect: [u32; 4]) -> std::ops::Range<u32> {
+        self.particle_runs
+            .iter()
+            .find(|(r, _)| *r == rect)
+            .map_or(0..self.particle_count, |(_, run)| run.clone())
+    }
+
+    fn particle_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("particle ids"),
+            size: (capacity * 4) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
+    }
+
+    /// Draw the snow [`Renderer::prepare_particles`] got ready within `rect` (the
+    /// scissor, physical pixels on the frame), in a pass on an alias at `origin`, or
+    /// the frame.
     pub(crate) fn draw_particles_at(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         origin: Option<(u32, u32)>,
         size: (u32, u32),
+        rect: [u32; 4],
     ) {
-        if self.particle_count > 0 {
+        let run = self.particle_run(rect);
+        if self.particle_count > 0 && !run.is_empty() {
             pass.set_pipeline(&self.particles_pipeline);
             pass.set_bind_group(0, self.globals_at(origin, size), &[]);
             pass.set_bind_group(1, &self.particles_bind_group, &[]);
-            pass.draw(0..6, 0..self.particle_count);
+            pass.set_vertex_buffer(0, self.particle_ids.slice(..));
+            pass.draw(0..6, run);
         }
     }
 
@@ -1475,6 +1641,9 @@ impl Renderer {
             })
             .collect();
         let shaded = shaded(&passes, &backdrops, &shown, &touches);
+        // Snow is drawn in each backdrop piece (see below): only the flakes in it.
+        let pieces: Vec<[u32; 4]> = backdrops.iter().flatten().map(|p| piece_scissor(*p)).collect();
+        let flakes = self.place_particles(device, queue, &pieces);
         if let Target::Aliases(a) = target {
             self.prepare_alias_globals(device, queue, size, a);
         }
@@ -1527,12 +1696,11 @@ impl Renderer {
             for n in rects {
                 let [sx, sy, sw, sh] = passes[n];
                 for p in &backdrops[n] {
-                    // Pieces are in whole pixels, within the target and the rectangle.
-                    let (l, t) = (p.l.max(0.0) as u32, p.t.max(0.0) as u32);
-                    pass.set_scissor_rect(l - ox, t - oy, p.r as u32 - l, p.b as u32 - t);
+                    let [l, t, pw, ph] = piece_scissor(*p);
+                    pass.set_scissor_rect(l - ox, t - oy, pw, ph);
                     self.draw_backdrop_with(&mut pass, backdrop_count, globals);
                     // Snow over it, where it shows: none under opaque windows.
-                    self.draw_particles_at(&mut pass, origin, size);
+                    self.draw_particles_at(&mut pass, origin, size, [l, t, pw, ph]);
                 }
                 pass.set_scissor_rect(sx - ox, sy - oy, sw, sh);
                 for (i, runs) in ranges.iter().enumerate() {
@@ -1573,6 +1741,7 @@ impl Renderer {
             layers: list.layers.len(),
             cached: 0,
             shaded,
+            flakes,
         }
     }
 
@@ -1635,6 +1804,13 @@ impl Renderer {
 /// Physical pixels the quad and backdrop shaders run on in a frame drawn in
 /// scissors `passes`: the `backdrops` pieces of each, and each layer's quads'
 /// pieces (`shown`) in the passes the layer `touches`.
+/// A backdrop piece's scissor (physical pixels, x, y, w, h): pieces are in whole
+/// pixels, within the target and their rectangle.
+fn piece_scissor(p: Px) -> [u32; 4] {
+    let (l, t) = (p.l.max(0.0) as u32, p.t.max(0.0) as u32);
+    [l, t, p.r as u32 - l, p.b as u32 - t]
+}
+
 fn shaded(passes: &[[u32; 4]], backdrops: &[Vec<Px>], shown: &[Vec<Vec<Px>>], touches: &[Vec<bool>]) -> u64 {
     let mut total = 0.0;
     for (n, &[sx, sy, sw, sh]) in passes.iter().enumerate() {
@@ -1866,9 +2042,7 @@ pub(crate) fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Optio
             && (r.y + r.h) * scale >= h as f32
     };
     let opaque = q.color.0[3] == 255 && q.gradient.is_none_or(|g| g.is_opaque());
-    // Its mesh draws only straight bands; rings go through quad.wgsl (#200).
-    let banded = q.gradient.is_none_or(|g| !matches!(g.shape, GradientShape::Radial { .. }));
-    let plain = opaque && banded && q.radius <= 0.0 && q.border_width <= 0.0 && !q.is_shadow();
+    let plain = opaque && q.radius <= 0.0 && q.border_width <= 0.0 && !q.is_shadow();
     (plain && covers(q.rect) && covers(q.clip)).then_some(q)
 }
 
@@ -1876,7 +2050,7 @@ pub(crate) fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Optio
 mod background_tests {
     use super::*;
     use crate::headless::{Image, Offscreen};
-    use crate::scene::{Extent, Gradient, Layer, Length, QuadItem};
+    use crate::scene::{Extent, Gradient, GradientShape, Layer, Length, QuadItem};
 
     fn quad(rect: Rect, color: Rgba) -> QuadItem {
         QuadItem {
@@ -2216,18 +2390,76 @@ mod background_tests {
         assert!(near(img.pixel(1, 1), NAVY, 6), "corner: {:?}", img.pixel(1, 1));
     }
 
+    /// A full-screen opaque radial gradient is drawn by the backdrop's rings, and
+    /// looks as the quad shader draws it, within the dither: circles and ellipses,
+    /// off centre, a hard stop, at 1x and a fractional scale.
     #[test]
-    fn a_full_screen_radial_gradient_draws_as_rings_not_bands() {
-        // Full screen and opaque, which takes a linear gradient to the backdrop's
-        // mesh: that draws only bands, so rings are drawn as a quad.
-        let screen = Rect { x: 0.0, y: 0.0, w: 128.0, h: 128.0 };
-        let ring = radial(screen, &[RED, NAVY], None, true, [0.5, 0.5], Extent::ClosestSide);
-        let all = list(vec![ring]);
-        assert_eq!(backdrop(&all, (128, 128), 1.0), None, "no backdrop for rings");
-        let Some(img) = draw(&all, 128, 128) else { return };
-        assert!(near(img.pixel(64, 64), RED, 3), "centre: {:?}", img.pixel(64, 64));
-        for (x, y) in [(0, 64), (127, 64), (64, 0), (64, 127), (0, 0)] {
-            assert!(near(img.pixel(x, y), NAVY, 4), "edge at {x}, {y}: {:?}", img.pixel(x, y));
+    fn a_full_screen_radial_gradient_draws_as_rings_like_the_quad_shader() {
+        let screen = Rect { x: 0.0, y: 0.0, w: 160.0, h: 120.0 };
+        let cases = [
+            radial(screen, &[RED, NAVY], None, true, [0.5, 0.5], Extent::ClosestSide),
+            radial(
+                screen,
+                &[GREY, RED, NAVY],
+                Some(&[0.1, 0.5, 1.0]),
+                false,
+                [0.3, 0.7],
+                Extent::FarthestCorner,
+            ),
+            radial(
+                screen,
+                &[GREY, GREY, NAVY, NAVY],
+                Some(&[0.0, 0.4, 0.4, 1.0]),
+                true,
+                [0.8, 0.2],
+                Extent::Px(70.0, 70.0),
+            ),
+        ];
+        for scale in [1.0, 1.5] {
+            let (w, h) = ((160.0 * scale) as u32, (120.0 * scale) as u32);
+            for (n, ring) in cases.iter().enumerate() {
+                let rings = list(vec![ring.clone()]);
+                assert!(backdrop(&rings, (w, h), scale).is_some(), "the backdrop draws rings");
+                // Over a flat backdrop, the same quad goes through quad.wgsl.
+                let quad_drawn = list(vec![quad(screen, Rgba::BLACK), ring.clone()]);
+                let (Ok(a), Ok(b)) = (
+                    crate::headless::render(&rings, 160, 120, scale),
+                    crate::headless::render(&quad_drawn, 160, 120, scale),
+                ) else {
+                    return eprintln!("no GPU adapter: skipped");
+                };
+                let diffs: Vec<u8> = a.pixels.iter().zip(&b.pixels).map(|(x, y)| x.abs_diff(*y)).collect();
+                // Each dithers by up to half a step its own way; the hard stop's
+                // ring is a pixel either side where they disagree.
+                let far = diffs.iter().filter(|d| **d > 3).count();
+                assert!(far * 400 < diffs.len(), "case {n} at {scale}x: {far} channels more than 3 apart");
+                let mean = diffs.iter().map(|d| f64::from(*d)).sum::<f64>() / diffs.len() as f64;
+                assert!(mean < 1.0, "case {n} at {scale}x: mean difference {mean}");
+            }
+        }
+    }
+
+    /// The backdrop's mesh is kept while it stays the same, and made again when
+    /// it changes: a target drawing one backdrop, then others, draws each as a
+    /// fresh one would.
+    #[test]
+    fn a_changed_backdrop_is_drawn_anew() {
+        let screen = Rect { x: 0.0, y: 0.0, w: 160.0, h: 120.0 };
+        let Ok(mut t) = Offscreen::new(160, 120, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let backdrops = [
+            list(vec![radial(screen, &[RED, NAVY], None, true, [0.5, 0.5], Extent::ClosestSide)]),
+            list(vec![radial(screen, &[RED, NAVY], None, true, [0.2, 0.5], Extent::ClosestSide)]),
+            list(vec![gradient(screen, GREY, NAVY, 90.0)]),
+            list(vec![radial(screen, &[RED, NAVY], None, true, [0.5, 0.5], Extent::ClosestSide)]),
+        ];
+        for (n, l) in backdrops.iter().enumerate() {
+            for _ in 0..2 {
+                let mut pixels = Vec::new();
+                t.render(l, 1.0, Rgba::BLACK, None, |row| pixels.extend_from_slice(row)).unwrap();
+                assert!(pixels == draw(l, 160, 120).unwrap().pixels, "backdrop {n}");
+            }
         }
     }
 
@@ -2371,7 +2603,7 @@ mod background_tests {
     /// Drawing a partial frame through aliases, each a render target holding one
     /// rectangle of the frame, puts in each what a whole frame has there: quads,
     /// gradients, text and the background, flat (a clear) or a gradient (the
-    /// backdrop), at a fractional scale; unbuffered, buffered, and buffered with a
+    /// backdrop, with snow over it or not), at a fractional scale; unbuffered, buffered, and buffered with a
     /// layer drawn straight on. Plain textures stand in for the scanout buffer's
     /// aliases, which only a dma-buf can make.
     #[test]
@@ -2425,9 +2657,15 @@ mod background_tests {
         let rects = crate::alias::plan(&damage, (w, h)).expect("small");
         assert!(rects.iter().any(|r| r[0] != 0 && r[0] % 16 == 0), "{rects:?}");
         for (buffered, direct) in [(false, false), (true, false), (true, true)] {
-            for flat in [false, true] {
-                let name = format!("buffered {buffered}, direct {direct}, flat {flat}");
-                let list = scene(85.1, flat);
+            for (flat, snow) in [(false, false), (true, false), (false, true)] {
+                let name = format!("buffered {buffered}, direct {direct}, flat {flat}, snow {snow}");
+                let mut list = scene(85.1, flat);
+                if snow {
+                    // Each alias draws only its own flakes, all recorded before
+                    // the frame is submitted.
+                    list.particles =
+                        Some(crate::background::Particles { time: 3.0, per_megapixel: 20_000.0 });
+                }
                 let mut whole = target(buffered, direct).unwrap();
                 let mut pixels = Vec::new();
                 whole.render(&list, scale, Rgba::BLACK, None, |row| pixels.extend_from_slice(row)).unwrap();
@@ -2526,6 +2764,130 @@ mod background_tests {
                 assert_eq!(img.pixel(x, y), [RED.0[0], RED.0[1], RED.0[2], 255], "at {x}, {y}");
             }
         }
+    }
+
+    /// A window moved over still snow, as in a drag: a partial frame in a few
+    /// rectangles draws only the flakes near them, and in one or two draws them all
+    /// (cheaper than uploading which); either way, the same pixels as a whole frame,
+    /// flakes cut by the damage's edges too. Drawn straight on and buffered, at 1x
+    /// and 2x.
+    #[test]
+    fn a_partial_frame_draws_only_the_snow_in_the_damage() {
+        let at = |x: f32| {
+            let mut list = snowy(3.0, true);
+            list.layers[1].quads[0].rect.x = x;
+            list
+        };
+        let all = u64::from(snowy(3.0, true).particles.unwrap().count(300.0, 200.0));
+        // Where the window was and is: 100 to 200, then 110.5 to 210.5; in four
+        // rectangles (more than CULL_FROM), or one.
+        let strip = |x: f32, y: f32| Rect { x, y, w: 12.0, h: 100.0 };
+        let four = [strip(99.5, 0.0), strip(99.5, 100.0), strip(199.5, 0.0), strip(199.5, 100.0)];
+        let one = [Rect { x: 99.5, y: 0.0, w: 112.0, h: 200.0 }];
+        for (scale, buffered) in [(1.0, false), (2.0, false), (1.0, true), (2.0, true)] {
+            let (w, h) = ((300.0 * scale) as u32, (200.0 * scale) as u32);
+            let Ok(mut t) = Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+                return eprintln!("no GPU adapter: skipped");
+            };
+            t.set_buffered(buffered);
+            let full = crate::headless::render_as(&at(110.5), 300, 200, scale, buffered).unwrap().pixels;
+            for damage in [&four[..], &one[..]] {
+                let name = format!("{} rectangles at {scale}x, buffered {buffered}", damage.len());
+                let mut frame = |list: &DrawList, damage: Option<&[Rect]>| {
+                    let mut pixels = Vec::new();
+                    let stats = t
+                        .render(list, scale, Rgba::BLACK, damage, |row| pixels.extend_from_slice(row))
+                        .unwrap();
+                    (pixels, stats)
+                };
+                frame(&at(100.0), None);
+                let (partial, part) = frame(&at(110.5), Some(damage));
+                let differ = partial.chunks(4).zip(full.chunks(4)).filter(|(a, b)| a != b).count();
+                assert_eq!(differ, 0, "{name}: {differ} pixels differ");
+                if damage.len() > 1 {
+                    // 8% of the screen: its flakes, and those reaching into it.
+                    assert!(
+                        part.flakes > 0 && part.flakes * 6 < all,
+                        "{name}: {} of {all} flakes",
+                        part.flakes
+                    );
+                } else if buffered {
+                    assert_eq!(part.flakes, all, "{name}: all of them, once");
+                }
+            }
+        }
+    }
+
+    /// Passes drawing snow may be recorded after one placement and submitted after
+    /// the next (each alias's, say, into one encoder): so within a frame a run,
+    /// once placed, keeps its place and its flakes.
+    #[test]
+    fn placed_flakes_stay_put_for_the_rest_of_the_frame() {
+        let Ok(t) = Offscreen::new(300, 200, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let (device, queue) = (t.device(), t.queue());
+        let mut r = Renderer::new(device, queue, wgpu::TextureFormat::Rgba8UnormSrgb);
+        let list = snowy(3.0, false);
+        let first = [[0, 0, 40, 40], [100, 0, 40, 40], [200, 100, 40, 40]];
+        let second = [[0, 100, 40, 40], [100, 100, 40, 40], [250, 0, 50, 50], [0, 0, 40, 40]];
+        for _frame in 0..2 {
+            r.begin_frame();
+            r.prepare_particles(queue, &list, (300, 200), 1.0);
+            r.place_particles(device, queue, &first);
+            let placed: Vec<Vec<u32>> = first
+                .iter()
+                .map(|&x| {
+                    r.particle_list[r.particle_run(x).start as usize..][..r.particle_run(x).len()].to_vec()
+                })
+                .collect();
+            assert!(
+                placed.iter().all(|p| !p.is_empty() && p.len() < 300),
+                "{:?}",
+                placed.iter().map(Vec::len).collect::<Vec<_>>()
+            );
+            r.prepare_particles(queue, &list, (300, 200), 1.0);
+            r.place_particles(device, queue, &second);
+            for (x, want) in first.iter().zip(&placed) {
+                let run = r.particle_run(*x);
+                assert_eq!(&r.particle_list[run.start as usize..run.end as usize], &want[..], "{x:?}");
+            }
+            assert!(second.iter().all(|x| r.particle_run(*x).len() < 300), "the second's are placed too");
+            r.end_frame();
+        }
+    }
+
+    /// The CPU's flake places are the shader's: a frame drawing only the flakes
+    /// `flake_box` says meet a rectangle (with no margin) draws every flake pixel
+    /// a whole frame has there.
+    #[test]
+    fn flake_boxes_hold_the_flakes_the_shader_draws() {
+        let list = snowy(5.0, false);
+        let Ok(img) = crate::headless::render(&list, 300, 200, 1.0) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let sky =
+            crate::headless::render(&DrawList { particles: None, ..list.clone() }, 300, 200, 1.0).unwrap();
+        let p = list.particles.unwrap();
+        let time = p.time.rem_euclid(PARTICLE_PERIOD);
+        let boxes: Vec<[f32; 4]> = (0..p.count(300.0, 200.0))
+            .map(|i| crate::background::flake_box(i, time, 1.0, (300.0, 200.0)))
+            .collect();
+        let mut lit = 0;
+        for y in 0..200 {
+            for x in 0..300 {
+                if img.pixel(x, y) == sky.pixel(x, y) {
+                    continue;
+                }
+                lit += 1;
+                let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                assert!(
+                    boxes.iter().any(|[l, t, r, b]| px > *l && px < *r && py > *t && py < *b),
+                    "a flake pixel at {x}, {y} that no box holds"
+                );
+            }
+        }
+        assert!(lit > 1000, "{lit} flake pixels");
     }
 
     #[test]

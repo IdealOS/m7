@@ -9,6 +9,10 @@
 //! pixel, with its divisions and branches, cost ~18 ms a frame on a Pi 4 at
 //! 3440x1440.
 //!
+//! A radial gradient's bands are rings ([`rings`]): annuli of as many segments as
+//! keep each chord within [`CHORD_ERROR`] of the true circle (or ellipse), round a
+//! flat disc inside the first stop and out past the rect's farthest corner.
+//!
 //! A band blends in premultiplied sRGB, as CSS does, but the GPU interpolates
 //! vertex colours straight, in the linear light it draws in, and a blend in one is
 //! a curve in the other. So each band is cut again into thin slices, as many as
@@ -18,11 +22,17 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::scene::{Geometry, Gradient, Rgba, mix_premultiplied, premultiplied};
+use crate::scene::{Geometry, Gradient, Rgba, Stop, mix_premultiplied, premultiplied};
 
 /// The most slices a band is cut into: enough for black to white within a tenth
 /// of a step of the exact blend.
 pub const MAX_SLICES: usize = 64;
+
+/// How far, at most, a ring's chord strays inside its true circle, physical
+/// pixels: a ring of 2000 px takes 129 segments.
+pub const CHORD_ERROR: f32 = 0.6;
+/// The fewest and most segments a ring is cut into.
+const SEGMENTS: (usize, usize) = (16, 512);
 
 /// One corner of a backdrop triangle.
 #[repr(C)]
@@ -42,41 +52,29 @@ pub struct Vertex {
 pub fn mesh(rect: [f32; 4], scale: f32, color: Rgba, gradient: Option<&Gradient>) -> Vec<Vertex> {
     let [x, y, w, h] = rect;
     let corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
-    // Only straight bands: the renderer draws rings with quad.wgsl instead (#200).
-    let line = gradient.map(|g| (g, g.geometry(w, h)));
-    let Some((g, Geometry::Line { dir, len })) = line else {
-        let c = color.to_linear();
-        return fan(&corners.map(|pos| Vertex { pos, color: c, amp: [0.0; 4] }));
+    let flat = |c: Rgba| fan(&corners.map(|pos| Vertex { pos, color: c.to_linear(), amp: [0.0; 4] }));
+    let Some(g) = gradient else { return flat(color) };
+    let scale = scale.max(f32::MIN_POSITIVE);
+    // Laid out in logical pixels, which explicit radii are given in.
+    let (dir, len) = match g.geometry(w / scale, h / scale) {
+        Geometry::Line { dir, len } => (dir, len * scale),
+        Geometry::Ellipse { center, radii } => {
+            let stops = g.stops(radii[0]);
+            // A radius of 0 is, as in CSS, a ring too small to see: all of the
+            // rect is past the last stop.
+            if radii[0] <= 0.0 || radii[1] <= 0.0 {
+                return flat(stops[stops.len() - 1].color);
+            }
+            let centre = [x + center[0] * scale, y + center[1] * scale];
+            return rings(&corners, centre, radii.map(|r| r * scale), &slices(&stops));
+        }
     };
     if len <= 0.0 {
         return Vec::new();
     }
     let centre = [x + w / 2.0, y + h / 2.0];
     let along = |p: [f32; 2]| ((p[0] - centre[0]) * dir[0] + (p[1] - centre[1]) * dir[1]) / len + 0.5;
-    let stops = g.stops(len / scale.max(f32::MIN_POSITIVE));
-
-    // The bands, each cut into its slices: where each slice starts and ends along
-    // the gradient, and the band's two ends and colours. Each cut is worked out
-    // once, so the slices either side of it share it exactly.
-    let (first, last) = (stops[0], stops[stops.len() - 1]);
-    let bands = std::iter::once((f32::NEG_INFINITY, first.at, first.color, first.color))
-        .chain(stops.windows(2).map(|p| (p[0].at, p[1].at, p[0].color, p[1].color)))
-        .chain(std::iter::once((last.at, f32::INFINITY, last.color, last.color)));
-    let mut slices: Vec<(f32, f32, Band)> = Vec::new();
-    for (a, b, from, to) in bands {
-        // Two stops at one place make a hard edge: no band between them.
-        if b <= a {
-            continue;
-        }
-        let band = Band { a, b, from, to };
-        let n = if from == to { 1 } else { slices_between(from, to) };
-        let mut lo = a;
-        for k in 1..=n {
-            let hi = if k == n { b } else { a + (b - a) * k as f32 / n as f32 };
-            slices.push((lo, hi, band));
-            lo = hi;
-        }
-    }
+    let slices = slices(&g.stops(len / scale));
     let mut cuts: Vec<f32> = slices.iter().map(|s| s.1).filter(|t| t.is_finite()).collect();
     cuts.dedup();
 
@@ -117,8 +115,97 @@ pub fn mesh(rect: [f32; 4], scale: f32, color: Rgba, gradient: Option<&Gradient>
     triangles
 }
 
+/// The bands between `stops` (and the flat ones before the first and after the
+/// last), each cut into its slices: where each slice starts and ends along the
+/// gradient, and its band. Each cut is worked out once, so the slices either side
+/// of it share it exactly.
+fn slices(stops: &[Stop]) -> Vec<(f32, f32, Band)> {
+    let (first, last) = (stops[0], stops[stops.len() - 1]);
+    let bands = std::iter::once((f32::NEG_INFINITY, first.at, first.color, first.color))
+        .chain(stops.windows(2).map(|p| (p[0].at, p[1].at, p[0].color, p[1].color)))
+        .chain(std::iter::once((last.at, f32::INFINITY, last.color, last.color)));
+    let mut slices = Vec::new();
+    for (a, b, from, to) in bands {
+        // Two stops at one place make a hard edge: no band between them.
+        if b <= a {
+            continue;
+        }
+        let band = Band { a, b, from, to };
+        let n = if from == to { 1 } else { slices_between(from, to) };
+        let mut lo = a;
+        for k in 1..=n {
+            let hi = if k == n { b } else { a + (b - a) * k as f32 / n as f32 };
+            slices.push((lo, hi, band));
+            lo = hi;
+        }
+    }
+    slices
+}
+
+/// The triangles of a radial gradient's `slices` over the rect with `corners`:
+/// rings round `centre`, `radii` across where the gradient's ray is 1 long
+/// (physical pixels). A point is `length((p - centre) / radii)` along it.
+///
+/// Each slice is an annulus between two rings (a disc, from the centre), every
+/// ring cut into the same segments, so neighbouring annuli share their ring's
+/// points exactly and meet without a crack; colour is linear in the radius, so
+/// the GPU's blend from a ring to the next is close to exact. The last ring is
+/// far enough out that even its chords lie past the farthest corner. Ellipses
+/// are circles stretched by `radii`, which keeps that true.
+fn rings(
+    corners: &[[f32; 2]; 4],
+    centre: [f32; 2],
+    radii: [f32; 2],
+    slices: &[(f32, f32, Band)],
+) -> Vec<Vertex> {
+    let along = |p: [f32; 2]| ((p[0] - centre[0]) / radii[0]).hypot((p[1] - centre[1]) / radii[1]);
+    let farthest = corners.iter().map(|&p| along(p)).fold(0.0, f32::max);
+    // A chord of a ring of radius r strays r (1 - cos(π/n)) inside it.
+    let biggest = farthest * radii[0].max(radii[1]);
+    let n = if biggest <= CHORD_ERROR {
+        SEGMENTS.0
+    } else {
+        let step = (1.0 - CHORD_ERROR / biggest).acos();
+        ((std::f32::consts::PI / step).ceil() as usize).clamp(SEGMENTS.0, SEGMENTS.1)
+    };
+    // Far enough that the chords, not just the corners, are past the corners.
+    let outer = farthest / (std::f32::consts::PI / n as f32).cos() * 1.001;
+    let ring: Vec<[f32; 2]> = (0..n)
+        .map(|j| {
+            let (sin, cos) = (std::f32::consts::TAU * j as f32 / n as f32).sin_cos();
+            [cos * radii[0], sin * radii[1]]
+        })
+        .collect();
+    let at = |s: f32, j: usize| [centre[0] + ring[j % n][0] * s, centre[1] + ring[j % n][1] * s];
+    let mut triangles = Vec::new();
+    for &(lo, hi, band) in slices {
+        // Rings run from the centre (0) out past the corners.
+        let (lo, hi) = (lo.max(0.0), hi.min(outer));
+        if hi <= lo {
+            continue;
+        }
+        // Each ring's colour once: blending in premultiplied sRGB takes powers.
+        let shade = |t: f32| {
+            let color = band.at(t);
+            (color, if band.from == band.to { [0.0; 4] } else { amp(color) })
+        };
+        let ((inner, inner_amp), (outer, outer_amp)) = (shade(lo), shade(hi));
+        let on = |s: f32, j: usize, (color, amp): ([f32; 4], [f32; 4])| Vertex { pos: at(s, j), color, amp };
+        for j in 0..n {
+            let (a, b) = (on(hi, j, (outer, outer_amp)), on(hi, j + 1, (outer, outer_amp)));
+            if lo <= 0.0 {
+                triangles.extend([Vertex { pos: centre, color: inner, amp: inner_amp }, a, b]);
+            } else {
+                let (c, d) = (on(lo, j, (inner, inner_amp)), on(lo, j + 1, (inner, inner_amp)));
+                triangles.extend([c, d, a, a, d, b]);
+            }
+        }
+    }
+    triangles
+}
+
 /// A band of a gradient: from colour `from` at `a` along it to `to` at `b`.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 struct Band {
     a: f32,
     b: f32,
@@ -164,7 +251,7 @@ fn fan(polygon: &[Vertex]) -> Vec<Vertex> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene::mix_premultiplied;
+    use crate::scene::{Extent, GradientShape, Length, mix_premultiplied};
 
     const RECT: [f32; 4] = [0.0, 0.0, 400.0, 300.0];
     const GREY: Rgba = Rgba([223, 229, 236, 255]);
@@ -268,6 +355,176 @@ mod tests {
         // Flat on both sides, so nothing is dithered.
         assert!(m.iter().all(|v| v.amp == [0.0; 4]));
         assert!((area(&m) - 400.0 * 300.0).abs() < 1.0);
+    }
+
+    fn radial(colors: &[Rgba], at: Option<&[f32]>, circle: bool, center: [f32; 2], size: Extent) -> Gradient {
+        Gradient::new(colors, at, 180.0).unwrap().with_shape(GradientShape::Radial {
+            circle,
+            center: center.map(Length::fraction),
+            size,
+        })
+    }
+
+    /// Where `p` is along a ring gradient round `c` with `r` (physical pixels).
+    fn ring_t(p: [f32; 2], c: [f32; 2], r: [f32; 2]) -> f32 {
+        ((p[0] - c[0]) / r[0]).hypot((p[1] - c[1]) / r[1])
+    }
+
+    /// No cracks: every edge inside the mesh is shared, at the very same points,
+    /// by a neighbouring triangle (each a quarter of the time, or from the other
+    /// side), and the edges that aren't (its outline) go round outside the rect.
+    fn assert_watertight(m: &[Vertex], rect: [f32; 4]) {
+        use std::collections::HashMap;
+        let key = |p: [f32; 2]| p.map(f32::to_bits);
+        let mut edges: HashMap<([u32; 2], [u32; 2]), i32> = HashMap::new();
+        for t in m.chunks(3) {
+            // Wound the same way (anticlockwise on screen, y down) or the pairing fails.
+            let [a, b, c] = [t[0].pos, t[1].pos, t[2].pos];
+            let cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            let (b, c) = if cross < 0.0 { (c, b) } else { (b, c) };
+            if cross == 0.0 {
+                continue;
+            }
+            for (p, q) in [(a, b), (b, c), (c, a)] {
+                let (kp, kq) = (key(p), key(q));
+                // An edge one way cancels the same edge the other way.
+                if let Some(n) = edges.get_mut(&(kq, kp)) {
+                    *n -= 1;
+                    if *n == 0 {
+                        edges.remove(&(kq, kp));
+                    }
+                } else {
+                    *edges.entry((kp, kq)).or_insert(0) += 1;
+                }
+            }
+        }
+        assert!(!edges.is_empty(), "an outline");
+        let [x, y, w, h] = rect;
+        for ((p, q), n) in &edges {
+            assert_eq!(*n, 1, "an edge drawn twice");
+            let (p, q) = (p.map(f32::from_bits), q.map(f32::from_bits));
+            // The outline is convex and goes round anticlockwise: every corner of
+            // the rect is on its inner side.
+            for c in [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] {
+                let side = (q[0] - p[0]) * (c[1] - p[1]) - (q[1] - p[1]) * (c[0] - p[0]);
+                assert!(side > 0.0, "corner {c:?} outside the outline edge {p:?} {q:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn rings_cover_the_rect_without_cracks_and_carry_the_exact_blend() {
+        let cases = [
+            (
+                "circle",
+                radial(&[GREY, RED, NAVY], Some(&[0.0, 0.4, 1.0]), true, [0.5, 0.5], Extent::ClosestSide),
+            ),
+            ("ellipse", radial(&[RED, NAVY], None, false, [0.3, 0.6], Extent::FarthestCorner)),
+            ("off the rect", radial(&[NAVY, GREY], None, true, [1.4, -0.2], Extent::Px(90.0, 90.0))),
+            (
+                "hard stop",
+                radial(
+                    &[GREY, GREY, NAVY, NAVY],
+                    Some(&[0.0, 0.5, 0.5, 1.0]),
+                    false,
+                    [0.5, 0.5],
+                    Extent::ClosestSide,
+                ),
+            ),
+            (
+                "stops past 0 and 1",
+                radial(&[RED, GREY, NAVY], Some(&[-0.5, 0.2, 1.7]), true, [0.5, 0.5], Extent::ClosestSide),
+            ),
+            (
+                "inside the first stop",
+                radial(&[RED, NAVY], Some(&[0.3, 0.6]), true, [0.5, 0.5], Extent::ClosestSide),
+            ),
+        ];
+        for scale in [1.0, 1.5] {
+            let rect = RECT.map(|v| v * scale);
+            for (name, g) in &cases {
+                let m = mesh(rect, scale, GREY, Some(g));
+                assert_eq!(m.len() % 3, 0, "{name}");
+                assert_watertight(&m, rect);
+                let Geometry::Ellipse { center, radii } = g.geometry(400.0, 300.0) else { panic!() };
+                let (c, r) = (center.map(|v| v * scale), radii.map(|v| v * scale));
+                let stops = g.stops(radii[0]);
+                for v in &m {
+                    // The colour CSS gives that point: between the stops either side.
+                    let t = ring_t(v.pos, c, r);
+                    let want = match stops.iter().position(|s| s.at > t) {
+                        None => stops[stops.len() - 1].color.to_linear(),
+                        Some(0) => stops[0].color.to_linear(),
+                        Some(i) => {
+                            let (a, b) = (stops[i - 1], stops[i]);
+                            mix_premultiplied(a.color, b.color, (t - a.at) / (b.at - a.at))
+                        }
+                    };
+                    // A hard stop's ring carries both colours; each is right on one side.
+                    let at_hard = stops.windows(2).any(|w| w[0].at == w[1].at && (t - w[0].at).abs() < 1e-3);
+                    assert!(
+                        at_hard || v.color.iter().zip(want).all(|(a, b)| (a - b).abs() < 2e-3),
+                        "{name} at {t}: {v:?} want {want:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_hard_stop_is_one_ring_with_both_colours_and_nothing_between() {
+        let g = radial(
+            &[GREY, GREY, NAVY, NAVY],
+            Some(&[0.0, 0.5, 0.5, 1.0]),
+            true,
+            [0.5, 0.5],
+            Extent::ClosestSide,
+        );
+        let m = mesh(RECT, 1.0, GREY, Some(&g));
+        // Radius 150 (the nearest side); the hard stop's ring at 75.
+        let on_ring = |c: Rgba| {
+            let mut points: Vec<[u32; 2]> = m
+                .iter()
+                .filter(|v| {
+                    (ring_t(v.pos, [200.0, 150.0], [150.0, 150.0]) - 0.5).abs() < 1e-4
+                        && v.color == c.to_linear()
+                })
+                .map(|v| v.pos.map(f32::to_bits))
+                .collect();
+            points.sort();
+            points.dedup();
+            points
+        };
+        assert!(
+            !on_ring(GREY).is_empty() && on_ring(GREY) == on_ring(NAVY),
+            "both colours at the same points"
+        );
+        assert!(m.iter().all(|v| v.amp == [0.0; 4]), "flat both sides: nothing dithered");
+    }
+
+    #[test]
+    fn rings_have_as_many_segments_as_keep_chords_near_the_circle() {
+        // The centre in a corner of a big screen, so the outer ring is ~4,000 px.
+        let big = [0.0, 0.0, 3440.0, 1440.0];
+        let g = radial(&[RED, NAVY], None, true, [0.0, 0.0], Extent::FarthestCorner);
+        let m = mesh(big, 1.0, GREY, Some(&g));
+        // The disc's triangles all share the centre: one per segment.
+        let n = m.iter().filter(|v| v.pos == [0.0, 0.0]).count();
+        let outer = 3440.0f32.hypot(1440.0);
+        let stray = outer * (1.0 - (std::f32::consts::PI / n as f32).cos());
+        assert!(stray <= CHORD_ERROR * 1.01, "{n} segments stray {stray} px");
+        assert!(n < 400, "no more than needed: {n}");
+        // A small one needs few.
+        let small = mesh([0.0, 0.0, 4.0, 3.0], 1.0, GREY, Some(&g));
+        assert_eq!(small.iter().filter(|v| v.pos == [0.0, 0.0]).count(), SEGMENTS.0);
+    }
+
+    #[test]
+    fn a_ring_of_no_size_is_all_past_its_last_stop() {
+        let g = radial(&[RED, NAVY], None, true, [0.5, 0.5], Extent::Px(0.0, 0.0));
+        let m = mesh(RECT, 1.0, GREY, Some(&g));
+        assert_eq!(m.len(), 6);
+        assert!(m.iter().all(|v| v.color == NAVY.to_linear() && v.amp == [0.0; 4]));
     }
 
     #[test]
