@@ -1,0 +1,196 @@
+//! Permission checks, sleeping and waking, screen sharing, and picking a window.
+
+use super::*;
+
+impl Desktop {
+    pub(super) fn may_inspect(&self, from: &Sender) -> Result<(), BusError> {
+        match from {
+            Sender::App { app, .. } if !self.grants.get(app).is_some_and(|g| g.has(capability::INSPECT)) => {
+                let message = format!("{app} may not inspect windows");
+                Err(BusError { code: code::PERMISSION_DENIED.into(), message })
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether `from` may turn screen sharing on and off and see who watches: tools
+    /// and services may, and apps granted `share` (Settings).
+    pub(super) fn may_share(&self, from: &Sender) -> Result<(), BusError> {
+        match from {
+            Sender::App { app, .. } if !self.grants.get(app).is_some_and(|g| g.has(capability::SHARE)) => {
+                let message = format!("{app} may not share the screen");
+                Err(BusError { code: code::PERMISSION_DENIED.into(), message })
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Turn sharing off: `share_stop` request `id`, or the top bar with none. A
+    /// viewer still being asked about goes with it.
+    pub(super) fn stop_sharing(&mut self, id: Option<u64>) {
+        self.sharing.stop(id, &mut self.outbox);
+        self.withdraw_prompt(|a| matches!(a, Ask::Viewer { .. }));
+    }
+
+    // --- Sleep ---------------------------------------------------------------------
+
+    /// Whether the display sleeps: the backends draw nothing and turn it off.
+    pub fn asleep(&self) -> bool {
+        self.sleep.is_asleep()
+    }
+
+    /// Put the display to sleep, from the Apps menu or the bus. The next key,
+    /// press or pointer motion (after [`sleep::GRACE`]) wakes it.
+    pub fn sleep(&mut self) {
+        self.close_menu();
+        if self.sleep.sleep(Instant::now()) {
+            log::info!("desktop: asleep");
+            // So the hosted backend draws its black frame.
+            self.scene.mark_dirty();
+        }
+    }
+
+    /// When the display goes to sleep by itself if nothing is touched before: never
+    /// while it's shared, so a viewer watching isn't left with a dark screen.
+    pub(super) fn idle_sleep_at(&self) -> Option<Instant> {
+        if self.sharing.wanted() {
+            return None;
+        }
+        self.sleep.idle_until()
+    }
+
+    /// Wake the display without input (the bus's `wake`).
+    pub fn wake(&mut self) {
+        if self.sleep.wake(Instant::now()) {
+            log::info!("desktop: awake");
+            self.scene.mark_dirty();
+        }
+    }
+
+    // --- Screen sharing, for the backend ------------------------------------------
+
+    /// The backend can share the screen, with viewers on `port`.
+    pub fn share_available(&mut self, port: u16) {
+        self.sharing.set_available(port);
+    }
+
+    /// Whether the user wants sharing on; the backend starts or stops it to match.
+    pub fn share_wanted(&self) -> bool {
+        self.sharing.wanted()
+    }
+
+    /// The port viewers connect to.
+    pub fn share_port(&self) -> u16 {
+        self.sharing.port()
+    }
+
+    /// The backend tried to start sharing.
+    pub fn share_started(&mut self, result: Result<(), String>) {
+        self.sharing.started(result, &mut self.outbox);
+    }
+
+    /// Sharing stopped on its own, for `error`.
+    pub fn share_stopped(&mut self, error: String) {
+        self.sharing.stopped(error, &mut self.outbox);
+        self.withdraw_prompt(|a| matches!(a, Ask::Viewer { .. }));
+    }
+
+    /// Viewer `id` connected from `address`. Returns whether it waits for the user
+    /// (who is asked now); if not, the backend drops it.
+    pub fn share_viewer_joined(&mut self, id: u64, address: &str) -> bool {
+        if !self.sharing.viewer_joined(id, address, Instant::now(), &mut self.outbox) {
+            return false;
+        }
+        // A newer viewer replaces one still waiting to be asked about.
+        self.withdraw_prompt(|a| matches!(a, Ask::Viewer { .. }));
+        self.ask(Ask::Viewer { id, address: address.to_owned() });
+        true
+    }
+
+    /// Viewer `id` disconnected (or was dropped).
+    pub fn share_viewer_left(&mut self, id: u64) {
+        self.sharing.viewer_left(id, &mut self.outbox);
+        self.withdraw_prompt(|a| matches!(a, Ask::Viewer { id: v, .. } if *v == id));
+    }
+
+    /// The user's answers about viewers since the last call: viewer id, and whether
+    /// it may watch.
+    pub fn take_share_verdicts(&mut self) -> Vec<(u64, bool)> {
+        self.sharing.take_verdicts()
+    }
+
+    /// Start `inspect_pick` request `id`: box what's under the pointer until the
+    /// user clicks a node. An earlier pick still open ends, unanswered.
+    pub(super) fn start_pick(&mut self, id: u64) {
+        let hover_was = match self.picking.take() {
+            Some(old) => {
+                self.outbox.push(Out::Respond { id: old.id, result: Ok(Value::Null) });
+                old.hover_was
+            }
+            None => self.inspector.state.hover,
+        };
+        self.picking = Some(Picking { id, hover_was });
+        self.set_inspector(protocol::scene::InspectOverlayParams { hover: Some(true), ..Default::default() });
+    }
+
+    /// End the pick, sending what was picked, if anything, and putting the hover
+    /// box back as it was. `answer` is false when the request was cancelled.
+    pub(super) fn end_pick(&mut self, picked: Option<protocol::scene::InspectPicked>, answer: bool) {
+        let Some(p) = self.picking.take() else { return };
+        if let Some(picked) = picked {
+            self.outbox.push(Out::Part { id: p.id, data: json!(picked) });
+        }
+        if answer {
+            self.outbox.push(Out::Respond { id: p.id, result: Ok(Value::Null) });
+        }
+        self.set_inspector(protocol::scene::InspectOverlayParams {
+            hover: Some(p.hover_was),
+            ..Default::default()
+        });
+    }
+
+    /// The app node at (`x`, `y`) for a pick: the innermost node there that's an
+    /// app's own (or a window's content area), as its window and the app's id.
+    pub(super) fn pick_at(&self, x: f32, y: f32) -> Option<protocol::scene::InspectPicked> {
+        let node = crate::inspect::node_at(&self.scene, x, y)?;
+        crate::inspect::path_to(&self.scene, node).into_iter().rev().find_map(|id| {
+            if let Some((window, node)) = self.apps.app_node(id) {
+                return Some(protocol::scene::InspectPicked { window, node });
+            }
+            let window = crate::inspect::window_of(&self.scene, &self.apps, id)?;
+            (self.apps.content_of(window) == Some(id))
+                .then_some(protocol::scene::InspectPicked { window, node: protocol::scene::CONTENT })
+        })
+    }
+
+    /// The window an inspector method names: window `window`, or app `app`'s
+    /// newest, or with neither, the frontmost (`active` is its frame).
+    pub(super) fn pick_window(
+        &self,
+        window: Option<u64>,
+        app: Option<&str>,
+        active: Option<NodeId>,
+    ) -> Result<u64, BusError> {
+        match (window, app) {
+            (Some(w), _) => self.apps.frame_of(w).map(|_| w),
+            (None, Some(app)) => {
+                self.apps.windows().filter(|&w| self.apps.window_owner(w).as_deref() == Some(app)).max()
+            }
+            (None, None) => active.and_then(|f| self.apps.window_of(f)),
+        }
+        .ok_or_else(|| BusError { code: "not_found".into(), message: "no such window".into() })
+    }
+
+    /// If the app just replaced the focused text widget's text, move the caret
+    /// to fit it.
+    pub(super) fn catch_up_focus(&mut self) {
+        let Some(node) = self.focus else { return };
+        if !matches!(self.kind(node), Some(NodeKind::TextField | NodeKind::TextArea)) {
+            return;
+        }
+        let shown = self.text_value(node);
+        if self.edits.get(&node).is_some_and(|e| e.text() != shown) {
+            self.edit(node, |_| None);
+        }
+    }
+}

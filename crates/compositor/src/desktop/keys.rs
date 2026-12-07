@@ -1,0 +1,248 @@
+//! The keyboard: shortcuts, and where each key goes.
+
+use super::*;
+
+impl Desktop {
+    pub(super) fn key(&mut self, key: Key, mods: Mods) -> Effect {
+        // Escape stops picking for the inspector, and nothing else hears it.
+        if key == Key::Escape && self.picking.is_some() {
+            self.end_pick(None, true);
+            return Effect::default();
+        }
+        // Escape drops a dragged row back where it was, and nothing else hears it.
+        if key == Key::Escape && matches!(self.drag, Some(Drag::Reorder(_))) {
+            self.cancel_reorder();
+            return Effect::default();
+        }
+        // So do dragged nodes: they slide back.
+        if key == Key::Escape && matches!(&self.drag, Some(Drag::Nodes(d)) if d.active()) {
+            self.cancel_node_drag();
+            return Effect::default();
+        }
+        // Shortcuts the compositor keeps for itself.
+        if key == Key::Tab && (mods.alt || mods.logo) {
+            let effect =
+                self.seat.handle(Input::Shortcut(Shortcut::NextWindow), &mut self.scene, &mut self.wm);
+            if let Some(raised) = effect.raised.filter(|&r| self.wm.is_minimized(r)) {
+                self.restore(raised);
+            }
+            self.restack();
+            self.show_switcher(effect.raised);
+            return effect;
+        }
+        if mods.ctrl && mods.alt {
+            // The inspector's overlay. A Mac's Option turns the letter into another
+            // character (ø, π), so those count too.
+            let toggle = |on: bool| Some(!on);
+            let s = self.inspector.state;
+            let p = match key {
+                Key::Char('i' | 'I' | 'ˆ') => Some(protocol::scene::InspectOverlayParams {
+                    hover: toggle(s.hover),
+                    ..Default::default()
+                }),
+                Key::Char('o' | 'O' | 'ø' | 'Ø') => Some(protocol::scene::InspectOverlayParams {
+                    outlines: toggle(s.outlines),
+                    ..Default::default()
+                }),
+                Key::Char('p' | 'P' | 'π' | '∏') => Some(protocol::scene::InspectOverlayParams {
+                    flash: toggle(s.flash),
+                    ..Default::default()
+                }),
+                _ => None,
+            };
+            if let Some(p) = p {
+                self.set_inspector(p);
+                return Effect::default();
+            }
+            match key {
+                Key::Left => {
+                    self.switch_workspace(if self.workspace > 1 { self.workspace - 1 } else { WORKSPACES })
+                }
+                Key::Right => self.switch_workspace(self.workspace % WORKSPACES + 1),
+                Key::Up => self.maximize_top(),
+                Key::Down => self.minimize_top(),
+                Key::Char(c) => {
+                    // Shift changes what the digit types ("!" on many layouts), so
+                    // also accept the shifted symbols of a US layout.
+                    let n = match c {
+                        '1'..='9' => c as u32 - '0' as u32,
+                        '!' => 1,
+                        '@' => 2,
+                        '#' => 3,
+                        '$' => 4,
+                        _ => 0,
+                    };
+                    if (1..=WORKSPACES).contains(&n) {
+                        if mods.shift { self.move_top_window(n) } else { self.switch_workspace(n) }
+                    }
+                }
+                _ => {}
+            }
+            return Effect::default();
+        }
+        // Command-Up maximizes, except in a text area, which takes it as the
+        // start of its text (Ctrl-Alt-Up maximizes from anywhere).
+        let in_text_area = self.focus.is_some_and(|f| self.kind(f) == Some(NodeKind::TextArea));
+        if mods.logo && key == Key::Up && !in_text_area {
+            self.maximize_top();
+            return Effect::default();
+        }
+        // Command-M minimizes, as on a Mac (Ctrl-Alt-Down too).
+        if mods.logo && !mods.ctrl && matches!(key, Key::Char('m' | 'M')) {
+            self.minimize_top();
+            return Effect::default();
+        }
+        if self.menu.is_some() {
+            self.menu_key(key);
+            return Effect::default();
+        }
+        // A focused terminal gets every other key, Tab and Escape included.
+        if let Some(node) = self.focus.filter(|&n| self.kind(n) == Some(NodeKind::Terminal)) {
+            self.terminal_key(node, key, mods);
+            return Effect::default();
+        }
+        // So does a focused surface, but Command shortcuts stay the system's.
+        if !mods.logo
+            && let Some(node) = self.focus.filter(|&n| self.kind(n) == Some(NodeKind::Surface))
+        {
+            self.surface_key(node, key, mods);
+            return Effect::default();
+        }
+        if key == Key::Escape
+            && let Some(window) = self.top_window()
+            && let Some(d) = self.dialog_in(window)
+        {
+            let reply = self.apps.event(d, "cancel", None);
+            self.send(reply);
+            return Effect::default();
+        }
+        if key == Key::Tab {
+            self.move_focus(mods.shift);
+            return Effect::default();
+        }
+        let Some(node) = self.focus.filter(|&n| self.scene.node(n).is_some()) else {
+            self.key_to_listener(None, key, mods);
+            return Effect::default();
+        };
+        let activate = matches!(key, Key::Enter | Key::Char(' '));
+        // What the focused widget does with the key; one that doesn't use it goes
+        // on to a key listener (see `key_to_listener`).
+        let used = match self.kind(node) {
+            Some(NodeKind::Vlist) => {
+                self.list_key(node, key, mods);
+                true
+            }
+            Some(NodeKind::TextField | NodeKind::TextArea) => {
+                self.text_key(node, key, mods);
+                true
+            }
+            Some(NodeKind::Button) if activate => {
+                let reply = self.apps.click(node);
+                self.send(reply);
+                true
+            }
+            Some(NodeKind::Checkbox | NodeKind::Toggle) if activate => {
+                self.toggle(node);
+                true
+            }
+            Some(NodeKind::Slider) => {
+                let p = &self.scene.node(node).expect("exists").props;
+                let (min, max, step) =
+                    (num(p, "min", 0.0), num(p, "max", 100.0), num(p, "step", 1.0).max(0.001));
+                let v = p.get("value").and_then(Value::as_f64).unwrap_or(min as f64) as f32;
+                let to = match key {
+                    Key::Left | Key::Down => Some(v - step),
+                    Key::Right | Key::Up => Some(v + step),
+                    Key::PageDown => Some(v - step * 10.0),
+                    Key::PageUp => Some(v + step * 10.0),
+                    Key::Home => Some(min),
+                    Key::End => Some(max),
+                    // Any other key goes on to a listener (a player's Space).
+                    _ => None,
+                };
+                if let Some(to) = to {
+                    self.set_slider(node, to, min, max, step);
+                }
+                to.is_some()
+            }
+            Some(NodeKind::Menu) if matches!(key, Key::Enter | Key::Char(' ')) => {
+                if let Some(r) = self.scene.screen_rects().get(&node).map(|r| r.0) {
+                    self.open_actions(node, r);
+                }
+                true
+            }
+            Some(NodeKind::Select) => match key {
+                Key::Enter | Key::Char(' ') => {
+                    if let Some(r) = self.scene.screen_rects().get(&node).map(|r| r.0) {
+                        self.open_select(node, r);
+                    }
+                    true
+                }
+                Key::Up | Key::Down => {
+                    let options = self.options(node);
+                    let current = self.prop(node, "value").and_then(Value::as_str).map(str::to_owned);
+                    let at = current.and_then(|c| options.iter().position(|o| *o == c)).unwrap_or(0);
+                    let next = if key == Key::Up {
+                        at.saturating_sub(1)
+                    } else {
+                        (at + 1).min(options.len().saturating_sub(1))
+                    };
+                    if let Some(v) = options.get(next).cloned() {
+                        self.choose_option(node, v);
+                    }
+                    true
+                }
+                _ => false,
+            },
+            _ => false,
+        };
+        if !used {
+            self.key_to_listener(Some(node), key, mods);
+        }
+        Effect::default()
+    }
+
+    /// Send a key nothing else used to the app listening for keys (`onKey`): the
+    /// nearest of `from` and its ancestors that listens, or with nothing focused,
+    /// the first listener in the top window. An open dialog keeps the keys to
+    /// itself. The event's value is `{key, mods}`, `key` named as the web's
+    /// `KeyboardEvent.key` ("ArrowLeft", "Enter", "z").
+    pub(super) fn key_to_listener(&mut self, from: Option<NodeId>, key: Key, mods: Mods) {
+        let Some(window) = self.top_window() else { return };
+        let root = self.dialog_in(window).unwrap_or(window);
+        let listens = |d: &Desktop, n: NodeId| d.apps.owns(n) && d.apps.listens_for_key(n);
+        let target = match from {
+            Some(mut n) => loop {
+                if listens(self, n) {
+                    break Some(n);
+                }
+                if n == root {
+                    break None;
+                }
+                match self.scene.parent(n) {
+                    Some(p) => n = p,
+                    None => break None,
+                }
+            },
+            None => self.scene.paint_order(root).into_iter().map(|(id, ..)| id).find(|&id| listens(self, id)),
+        };
+        let Some(target) = target else { return };
+        // Only a listener in the top window (or its dialog) hears it.
+        let mut n = Some(target);
+        while let Some(at) = n.filter(|&at| at != root) {
+            n = self.scene.parent(at);
+        }
+        if n != Some(root) {
+            return;
+        }
+        let m = crate::surface::mods(mods);
+        let value = json!({
+            "key": crate::surface::key_name(key),
+            "mods": {"shift": m.shift, "ctrl": m.ctrl, "alt": m.alt, "logo": m.logo},
+        });
+        let reply = self.apps.event(target, "key", Some(value));
+        self.send(reply);
+    }
+
+    // --- Menus -------------------------------------------------------------------
+}

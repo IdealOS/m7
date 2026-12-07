@@ -1,0 +1,261 @@
+//! Images: blobs arriving, decoding, uploading and evicting them.
+
+use super::*;
+
+impl Desktop {
+    /// Blob `hash` arrived for `app`: show the pixels if they're cached already
+    /// (and big enough), or else read its size from its header, so its image
+    /// nodes lay out at it with their placeholders, and decode it next frame
+    /// ([`Desktop::take_decoded`]) at the size they're laid out at.
+    pub(super) fn blob_loaded(&mut self, hash: String, app: Option<String>, result: Result<Vec<u8>, String>) {
+        self.fetching.remove(&(app.clone(), hash.clone()));
+        // A failed fetch (db refused this app) never falls back to pixels cached
+        // for someone else; a good one reuses them rather than decoding again.
+        let bytes = match result {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                log::warn!("image {}: {e}", hash.get(..12).unwrap_or(&hash));
+                return;
+            }
+        };
+        let need = self.image_need(&hash);
+        if let Some(c) = self.images.get(&hash)
+            && let Some(image) = c.image.clone()
+        {
+            let covers = c.covers(need);
+            let (natural, can_grow) = (c.natural, c.can_grow);
+            let ready = crate::decode::Ready {
+                hash: hash.clone(),
+                image,
+                natural,
+                can_grow,
+                apps: vec![app.clone()],
+            };
+            self.show_images(vec![ready]);
+            if covers {
+                return;
+            }
+        } else {
+            let (w, h) = match crate::image::natural_size(&bytes) {
+                Ok(size) => size,
+                Err(e) => {
+                    log::warn!("image {}: {e}", hash.get(..12).unwrap_or(&hash));
+                    return;
+                }
+            };
+            for id in self.image_nodes(&hash, std::slice::from_ref(&app)) {
+                self.set(id, json!({"_iw": w, "_ih": h}));
+            }
+        }
+        self.arrived.push((hash, app, bytes));
+    }
+
+    /// The image nodes showing blob `hash` for any of `apps`.
+    pub(super) fn image_nodes(&self, hash: &str, apps: &[Option<String>]) -> Vec<NodeId> {
+        self.scene
+            .ids()
+            .filter(|&id| {
+                self.kind(id) == Some(NodeKind::Image)
+                    && self.prop(id, "blob").and_then(Value::as_str) == Some(hash)
+                    && apps.iter().any(|a| a.as_deref() == self.apps.app_of(id))
+            })
+            .collect()
+    }
+
+    /// The pixels blob `hash` needs to look sharp in every image node showing it,
+    /// as laid out, in screen pixels; `None` if none is laid out yet.
+    pub(super) fn image_need(&self, hash: &str) -> Option<(u32, u32)> {
+        self.scene
+            .ids()
+            .filter(|&id| self.shows_blob(id, hash))
+            .filter_map(|id| {
+                let r = self.scene.layout_rect(id).filter(|r| r.w >= 1.0 && r.h >= 1.0)?;
+                if self.kind(id) == Some(NodeKind::Shader) {
+                    // Stretched over the node.
+                    let s = self.pixel_scale;
+                    return Some(((r.w * s).ceil() as u32, (r.h * s).ceil() as u32));
+                }
+                let p = &self.scene.node(id)?.props;
+                let natural = (crate::scene::num(p, "_iw", 0.0), crate::scene::num(p, "_ih", 0.0));
+                let s = self.pixel_scale;
+                Some(crate::draw::shown_size(r.w * s, r.h * s, natural, crate::draw::Fit::of(p)))
+            })
+            .reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)))
+    }
+
+    /// Image nodes laid out bigger than their pixels look sharp at, where the
+    /// blob could decode bigger (a JPEG decoded scaled down): fetch it again,
+    /// to decode at the new size. The smaller pixels show meanwhile. A blob is
+    /// only ever decoded again bigger, never smaller, so one shown at two sizes
+    /// keeps the bigger.
+    pub(super) fn size_images(&mut self) {
+        let grow: Vec<(String, Option<String>)> = self
+            .images
+            .iter()
+            .filter(|(_, c)| c.can_grow && c.image.is_some())
+            .map(|(hash, _)| hash.clone())
+            .filter(|hash| !self.decodes.has(hash) && !self.arrived.iter().any(|a| a.0 == *hash))
+            .filter(|hash| !self.images[hash].covers(self.image_need(hash)))
+            .filter_map(|hash| {
+                // As the app of a node showing it, which may read it.
+                let node = self.scene.ids().find(|&id| {
+                    self.shows_blob(id, &hash)
+                        && self.blob_ok.contains(&(self.apps.app_of(id).map(str::to_owned), hash.clone()))
+                })?;
+                Some((hash, self.apps.app_of(node).map(str::to_owned)))
+            })
+            .collect();
+        for (hash, app) in grow {
+            if self.fetching.insert((app.clone(), hash.clone())) {
+                self.outbox.push(Out::FetchBlob { hash, app });
+            }
+        }
+    }
+
+    /// Start decoding the blobs that arrived, each for the size its image nodes
+    /// are laid out at now (unless none shows it any more).
+    pub(super) fn start_arrived(&mut self) {
+        if self.arrived.is_empty() {
+            return;
+        }
+        let shown = self.image_blobs();
+        for (hash, app, bytes) in std::mem::take(&mut self.arrived) {
+            if shown.contains(&hash) {
+                let need = self.image_need(&hash);
+                self.decodes.start(&hash, app, bytes, need);
+            }
+        }
+    }
+
+    /// Show what the decoding workers have finished, as much as one frame should
+    /// upload ([`Desktop::set_upload_budget`]); cancel the decodes of blobs no
+    /// image node shows any more.
+    pub(super) fn take_decoded(&mut self) {
+        if !self.decoding_images() {
+            return;
+        }
+        self.start_arrived();
+        self.decodes.poll();
+        let shown = self.image_blobs();
+        self.decodes.retain(|hash| shown.contains(hash));
+        let ready = self.decodes.take(self.upload_budget.0, self.upload_budget.1);
+        self.show_images(ready);
+    }
+
+    /// Decode images on `n` worker threads rather than the default for this
+    /// machine's cores. Only before the first image is decoded (the workers start
+    /// then); returns whether it took.
+    pub fn set_decode_threads(&mut self, n: usize) -> bool {
+        self.decodes.set_threads(n)
+    }
+
+    /// Show at most `bytes` of newly decoded pixels a frame (always at least one
+    /// image), and at most `count` images: what the renderer uploads in a frame.
+    pub fn set_upload_budget(&mut self, bytes: usize, count: usize) {
+        self.upload_budget = (bytes, count.max(1));
+    }
+
+    /// Bytes of decoded pixels the image cache holds (surfaces' frames, kept in
+    /// dma-bufs, aren't counted).
+    pub fn decoded_image_bytes(&self) -> usize {
+        self.images.values().filter_map(|c| c.image.as_ref()).map(|i| i.rgba.len()).sum()
+    }
+
+    /// Whether images are still being decoded or waiting to be shown.
+    pub fn decoding_images(&self) -> bool {
+        self.decodes.busy() || !self.arrived.is_empty()
+    }
+
+    /// Wait up to `timeout` for every image being decoded, and show them all at
+    /// once, for tools and tests that want a settled screen. Returns whether
+    /// they all finished.
+    pub fn finish_decoding(&mut self, timeout: Duration) -> bool {
+        self.relayout();
+        self.start_arrived();
+        let done = self.decodes.wait(timeout);
+        let shown = self.image_blobs();
+        self.decodes.retain(|hash| shown.contains(hash));
+        let ready = self.decodes.take_all();
+        self.show_images(ready);
+        done
+    }
+
+    /// The blobs image nodes name.
+    pub(super) fn image_blobs(&self) -> std::collections::HashSet<String> {
+        self.scene.ids().flat_map(|id| self.blobs_of(id).map(str::to_owned).collect::<Vec<_>>()).collect()
+    }
+
+    /// Cache decoded images, and show them in every image node showing each, of
+    /// the apps it was fetched for.
+    pub(super) fn show_images(&mut self, ready: Vec<crate::decode::Ready>) {
+        if ready.is_empty() {
+            return;
+        }
+        let mut by_hash = HashMap::new();
+        for r in ready {
+            self.uses += 1;
+            for app in &r.apps {
+                self.blob_ok.insert((app.clone(), r.hash.clone()));
+            }
+            by_hash.insert(r.hash.clone(), (r.natural, r.apps));
+            let cached = Cached {
+                image: Some(r.image),
+                shared: None,
+                used: self.uses,
+                natural: r.natural,
+                can_grow: r.can_grow,
+            };
+            // Decoded again bigger: drawn again with the new pixels, though no
+            // node changed.
+            if self.images.insert(r.hash, cached).is_some() {
+                self.scene.mark_dirty();
+            }
+        }
+        let nodes: Vec<(NodeId, (u32, u32))> = self
+            .scene
+            .ids()
+            .filter(|&id| self.kind(id) == Some(NodeKind::Image))
+            .filter_map(|id| {
+                let (size, apps) = by_hash.get(self.prop(id, "blob").and_then(Value::as_str)?)?;
+                let app = self.apps.app_of(id);
+                apps.iter().any(|a| a.as_deref() == app).then_some((id, *size))
+            })
+            .collect();
+        for (id, (w, h)) in nodes {
+            self.set(id, json!({"_iw": w, "_ih": h, "_px": true}));
+        }
+        // Shader nodes take their pictures as they're drawn.
+        if self.scene.ids().any(|id| self.kind(id) == Some(NodeKind::Shader)) {
+            self.scene.mark_dirty();
+        }
+        self.evict_images();
+    }
+
+    /// Drop the least recently wanted images no node shows, while those take
+    /// more than [`IMAGE_CACHE_BYTES`].
+    pub(super) fn evict_images(&mut self) {
+        let shown: std::collections::HashSet<String> = self
+            .image_blobs()
+            .into_iter()
+            // Surfaces' frames, shown though no image node names them.
+            .chain(self.surfaces.values().filter_map(|v| v.key.clone()))
+            .collect();
+        let size = |c: &Cached| c.image.as_ref().map_or(0, |i| i.rgba.len());
+        let mut idle: Vec<(u64, String, usize)> = self
+            .images
+            .iter()
+            .filter(|(h, _)| !shown.contains(*h))
+            .map(|(h, c)| (c.used, h.clone(), size(c)))
+            .collect();
+        let mut total: usize = idle.iter().map(|i| i.2).sum();
+        idle.sort();
+        for (_, hash, bytes) in idle {
+            if total <= IMAGE_CACHE_BYTES {
+                break;
+            }
+            self.images.remove(&hash);
+            self.blob_ok.retain(|(_, h)| *h != hash);
+            total -= bytes;
+        }
+    }
+}
