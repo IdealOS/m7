@@ -31,15 +31,19 @@
   --scrollbar: #64748b80;
   --scrollbar-hover: #64748bb0;
   --scrollbar-active: #475569e0;
-  /* Title bars are candy canes: --titlebar-stripe* over --titlebar*. */
-  --titlebar: #fbf6f6;
-  --titlebar-stripe: #eaa9a9;
-  --titlebar-active: #ffffff;
-  --titlebar-stripe-active: #d62828;
-  --titlebar-hover: #f8f1f1;
-  --titlebar-stripe-hover: #c62424;
-  --titlebar-pressed: #f0e6e6;
-  --titlebar-stripe-pressed: #a91d1d;
+  --titlebar: #edf0f4;
+  --titlebar-active: #dde3eb;
+  --titlebar-hover: #d4dbe5;
+  --titlebar-pressed: #c8d0dc;
+  /* Candy-cane title bars (`.candy-titlebar`): --candy-stripe* over --candy*. */
+  --candy: #fbf6f6;
+  --candy-stripe: #eaa9a9;
+  --candy-active: #ffffff;
+  --candy-stripe-active: #d62828;
+  --candy-hover: #f8f1f1;
+  --candy-stripe-hover: #c62424;
+  --candy-pressed: #f0e6e6;
+  --candy-stripe-pressed: #a91d1d;
   --divider-hover: #93a3b8;
   --terminal: #111827;
   --terminal-text: #e5e7eb;
@@ -109,22 +113,27 @@ toolbar { background: var(--surface-alt); }
    (while dragging) show it can be moved. */
 /* A window's frame, and its title bar's rounded top, 1px inside it. */
 .window { border-width: 1px; border-radius: 10px; }
-/* Candy-cane stripes, 10px each with a 1px blend so their edges aren't jagged.
-   The bar is two rects (its rounded top and a filler squaring its bottom), which
-   share their bottom left corner; an angle between 0 and 90deg starts the stripes
-   there in both, so they line up. */
-.titlebar {
-  background: repeating-linear-gradient(45deg, var(--titlebar-stripe) 0px 9px, var(--titlebar) 10px 19px, var(--titlebar-stripe) 20px);
-  border-radius: 9px;
+.titlebar { background: var(--titlebar); border-radius: 9px; }
+.titlebar:focus { background: var(--titlebar-active); }
+.titlebar:hover { background: var(--titlebar-hover); }
+.titlebar:pressed { background: var(--titlebar-pressed); }
+/* With the `appearance.candy_cane_title_bars` setting on, title bars are also
+   `.candy-titlebar`, which comes later so it wins: candy-cane stripes, 10px each
+   with a 1px blend so their edges aren't jagged. The bar is two rects (its
+   rounded top and a filler squaring its bottom), which share their bottom left
+   corner; an angle between 0 and 90deg starts the stripes there in both, so they
+   line up. */
+.candy-titlebar {
+  background: repeating-linear-gradient(45deg, var(--candy-stripe) 0px 9px, var(--candy) 10px 19px, var(--candy-stripe) 20px);
 }
-.titlebar:focus {
-  background: repeating-linear-gradient(45deg, var(--titlebar-stripe-active) 0px 9px, var(--titlebar-active) 10px 19px, var(--titlebar-stripe-active) 20px);
+.candy-titlebar:focus {
+  background: repeating-linear-gradient(45deg, var(--candy-stripe-active) 0px 9px, var(--candy-active) 10px 19px, var(--candy-stripe-active) 20px);
 }
-.titlebar:hover {
-  background: repeating-linear-gradient(45deg, var(--titlebar-stripe-hover) 0px 9px, var(--titlebar-hover) 10px 19px, var(--titlebar-stripe-hover) 20px);
+.candy-titlebar:hover {
+  background: repeating-linear-gradient(45deg, var(--candy-stripe-hover) 0px 9px, var(--candy-hover) 10px 19px, var(--candy-stripe-hover) 20px);
 }
-.titlebar:pressed {
-  background: repeating-linear-gradient(45deg, var(--titlebar-stripe-pressed) 0px 9px, var(--titlebar-pressed) 10px 19px, var(--titlebar-stripe-pressed) 20px);
+.candy-titlebar:pressed {
+  background: repeating-linear-gradient(45deg, var(--candy-stripe-pressed) 0px 9px, var(--candy-pressed) 10px 19px, var(--candy-stripe-pressed) 20px);
 }
 .titlebar-line { background: var(--border); }
 .window-title { color: var(--muted); }
@@ -171,15 +180,19 @@ terminal {
     --scrollbar: #94a3b880;
     --scrollbar-hover: #94a3b8b0;
     --scrollbar-active: #cbd5e1e0;
-    /* Red on slate, so the light title text stays readable. */
     --titlebar: #1a2433;
-    --titlebar-stripe: #5a2430;
     --titlebar-active: #253247;
-    --titlebar-stripe-active: #b91c1c;
     --titlebar-hover: #2d3b52;
-    --titlebar-stripe-hover: #c42828;
     --titlebar-pressed: #35455f;
-    --titlebar-stripe-pressed: #d33a3a;
+    /* Candy canes are red on slate, so the light title text stays readable. */
+    --candy: #1a2433;
+    --candy-stripe: #5a2430;
+    --candy-active: #253247;
+    --candy-stripe-active: #b91c1c;
+    --candy-hover: #2d3b52;
+    --candy-stripe-hover: #c42828;
+    --candy-pressed: #35455f;
+    --candy-stripe-pressed: #d33a3a;
     --divider-hover: #64748b;
     --terminal: #0b1220;
     --row-alt: #1b2537;

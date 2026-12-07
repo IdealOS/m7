@@ -121,6 +121,15 @@ pub struct Apps {
     asked: Vec<(NodeId, Asked)>,
     /// A window whose minimize button was clicked, for the desktop to minimize.
     minimize: Option<u64>,
+    /// Title bars are candy canes (the `appearance.candy_cane_title_bars`
+    /// setting): see [`titlebar_class`].
+    pub candy_cane: bool,
+}
+
+/// The class of a window's title bar (its rounded top and the filler under it):
+/// `.titlebar`, and `.candy-titlebar` too while title bars are candy canes.
+pub fn titlebar_class(candy_cane: bool) -> &'static str {
+    if candy_cane { "titlebar candy-titlebar" } else { "titlebar" }
 }
 
 /// How many unanswered reports a text widget remembers.
@@ -379,12 +388,12 @@ impl Apps {
             create(
                 bar,
                 NodeKind::Rect,
-                json!({"x": 1, "y": 1, "w": fw - 2.0, "h": TITLE_BAR_HEIGHT - 1.0, "class": "titlebar"}),
+                json!({"x": 1, "y": 1, "w": fw - 2.0, "h": TITLE_BAR_HEIGHT - 1.0, "class": titlebar_class(self.candy_cane)}),
             ),
             create(
                 fill,
                 NodeKind::Rect,
-                json!({"x": 1, "y": TITLE_BAR_HEIGHT / 2.0, "w": fw - 2.0, "h": TITLE_BAR_HEIGHT / 2.0, "radius": 0, "class": "titlebar"}),
+                json!({"x": 1, "y": TITLE_BAR_HEIGHT / 2.0, "w": fw - 2.0, "h": TITLE_BAR_HEIGHT / 2.0, "radius": 0, "class": titlebar_class(self.candy_cane)}),
             ),
             create(
                 line,
