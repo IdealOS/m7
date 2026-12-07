@@ -61,7 +61,8 @@ impl Desktop {
             self.reveal(frame);
         }
         if self.scene.node(TOP_BAR).is_some() {
-            shell::set_clock(&mut self.scene, &shell::clock_text(SystemTime::now()));
+            let clock = shell::clock_text(self.wall_clock());
+            shell::set_clock(&mut self.scene, &clock);
         }
         if self.inspector.tick(now) {
             self.scene.mark_dirty();

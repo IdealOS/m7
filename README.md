@@ -37,6 +37,7 @@ make spike-kms     # Spike A: wgpu -> KMS on virtio-gpu in a QEMU VM (needs lima
 make screenshot    # render the demo offscreen to docs/screenshots/phase0.png
 make gallery-shot  # the widget gallery's whole window to docs/screenshots/gallery.png (see below)
 make app-shots     # every app's window but the web browser's, to target/app-shots/ (see below)
+make desktop-shots # whole desktops of several apps (tools/desktop-shots/), to target/desktop-shots/
 make test          # all Rust tests (includes a real GPU render-and-readback test)
 make lint          # rustfmt, clippy, and the device-only compositor build
 make lint-device   # clippy on the Linux-only KMS code, in the build VM
@@ -103,6 +104,26 @@ make gallery-shot OUT=/tmp/try.png      # anywhere else, to compare
 make app-shots APPS="music editor"      # just these
 make app-shots THEME=dark               # to target/app-shots/dark/
 cargo run -p app-host --example app-shot -- apps/notes/dist/app.js notes.png --scale 2 --setup apps/notes/screenshot.json
+```
+
+### Whole desktops as pictures
+
+`make desktop-shots` captures whole desktops, with several apps' windows arranged
+on them, to `target/desktop-shots/NAME.png`: one for each scene in
+[`tools/desktop-shots/`](tools/desktop-shots/). A scene gives the screen's
+size and theme, the settings to start with (candy-cane title bars, the
+background), and each window's app, place, size and clicks; each app's
+`screenshot.json` documents come too. The `desktop-shot` example
+(`crates/app-host/examples/desktop-shot.rs`) runs them with the same stand-in
+services as `app-shot`, and holds the clock, the snow and animated shaders
+still, so the same scene gives the same picture every time. CI captures them to
+[`docs/screenshots/desktops/`](docs/screenshots/desktops/) beside the app
+shots, so that folder's history shows how the desktop evolved. To add a scene,
+add a JSON file to tools/desktop-shots/.
+
+```sh
+make desktop-shots SCENES="candy-cane-snow shader-lab-wave"   # just these
+make desktop-shots SCALE=1 OUT_DIR=/tmp/desk                  # smaller, elsewhere
 ```
 
 ### Inspecting layout

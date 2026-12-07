@@ -60,7 +60,9 @@ jobs:
   # services and sample documents (make app-shots; see tools/app-shots.ts). The
   # same app gives the same picture, so on main the ones that changed are
   # committed to docs/screenshots/apps/: its history is a record of the apps.
-  # Every run also keeps them as its "screenshots" artifact.
+  # Whole desktops, the scenes in tools/desktop-shots/ (make desktop-shots), go
+  # to docs/screenshots/desktops/ the same way. Every run also keeps both as its
+  # "screenshots" artifact.
   screenshots:
     runs-on: ubuntu-latest
     permissions:
@@ -82,11 +84,14 @@ jobs:
           node-version: 26
       - run: pnpm install --no-frozen-lockfile
       - run: make app-shots OUT_DIR=docs/screenshots/apps
+      - run: make desktop-shots OUT_DIR=docs/screenshots/desktops
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screenshots
-          path: docs/screenshots/apps/
+          path: |
+            docs/screenshots/apps/
+            docs/screenshots/desktops/
           if-no-files-found: error
       # A push made with this job's token starts no workflow, so this can't loop.
       # If main moved on meanwhile with only screenshots (an older run's), these
@@ -95,9 +100,9 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           record() {
-            git add docs/screenshots/apps
+            git add docs/screenshots/apps docs/screenshots/desktops
             if git diff --cached --quiet; then
-              echo "No app looks different."
+              echo "No app or desktop looks different."
               return 1
             fi
             git diff --cached --stat
@@ -107,7 +112,7 @@ jobs:
           record || exit 0
           git push -q origin HEAD:main && exit 0
           git fetch -q origin main
-          if git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- . ':(exclude)docs/screenshots/apps'; then
+          if git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- . ':(exclude)docs/screenshots/apps' ':(exclude)docs/screenshots/desktops'; then
             git reset -q --soft FETCH_HEAD
             record || exit 0
             git push -q origin HEAD:main

@@ -1,0 +1,15 @@
+{
+  "size": [1600, 1000],
+  "theme": "dark",
+  "snow_caps": true,
+  "docs": [
+    {"type": "Setting", "data": {"key": "appearance.candy_cane_title_bars", "value": true}},
+    {"type": "Setting", "data": {"key": "appearance.theme", "value": "dark"}},
+    {"type": "Setting", "data": {"key": "desktop.background", "value": {"kind": "snow", "density": "heavy", "speed": "medium", "settle": true}}}
+  ],
+  "windows": [
+    {"app": "music", "x": 50, "y": 80, "w": 860, "h": 500},
+    {"app": "notes", "x": 90, "y": 670, "w": 560, "h": 250},
+    {"app": "settings", "x": 800, "y": 300, "w": 750, "h": 600, "steps": ["Display"]}
+  ]
+}

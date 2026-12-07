@@ -1,5 +1,5 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: hosted mac mac-default-bus bench text-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf screenshot gallery-shot app-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
+.PHONY: hosted mac mac-default-bus bench text-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf screenshot gallery-shot app-shots desktop-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
@@ -58,6 +58,9 @@ gallery-shot:      ## The widget gallery's whole window to docs/screenshots/gall
 
 app-shots:         ## Every app but the web browser, each window alone, to target/app-shots/ (THEME=dark, SCALE=1, APPS="music editor", OUT_DIR=dir)
 	node tools/app-shots.ts --theme $(or $(THEME),light) --scale $(or $(SCALE),2) --out $(or $(OUT_DIR),target/app-shots$(if $(filter dark,$(THEME)),/dark)) $(APPS)
+
+desktop-shots:     ## Whole desktops, the scenes in tools/desktop-shots/, to target/desktop-shots/ (SCALE=1, SCENES="candy-cane-snow", OUT_DIR=dir)
+	node tools/desktop-shots.ts --scale $(or $(SCALE),2) --out $(or $(OUT_DIR),target/desktop-shots) $(SCENES)
 
 test:
 	cargo test --workspace
