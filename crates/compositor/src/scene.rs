@@ -91,6 +91,11 @@ pub struct Scene {
     ghosts: Vec<Ghost>,
     /// Each root child's layers from the last draw list, and what changed since.
     draw_cache: RefCell<DrawCache>,
+    /// Counts changes that could move a canvas's child, so a canvas's index
+    /// knows when it's out of date (see [`Scene::canvas_children`]).
+    generation: u64,
+    /// Large canvases' children by where they are (see [`crate::canvas::Index`]).
+    canvas_index: RefCell<HashMap<NodeId, crate::canvas::Index>>,
 }
 
 /// The draw list's layers kept from frame to frame, so a frame draws again only
@@ -1045,6 +1050,8 @@ impl Scene {
             toward: HashMap::new(),
             held: HashSet::new(),
             ghosts: Vec::new(),
+            generation: 0,
+            canvas_index: RefCell::new(HashMap::new()),
         }
     }
 
@@ -1793,6 +1800,7 @@ impl Scene {
         self.laid.extend(laid);
         self.layout_marks = LayoutMarks::default();
         self.dirty = true;
+        self.generation += 1;
     }
 
     /// Compute every style again the next time they're asked for, as from scratch.
@@ -2052,6 +2060,21 @@ impl Scene {
 
     fn apply_op(&mut self, op: SceneOp) {
         self.dirty = true;
+        // What could move a canvas's child: setting props on one (on anything
+        // else, only through layout, which counts too), or changing the tree.
+        let moves = match &op {
+            SceneOp::Set { id, .. } => self
+                .nodes
+                .get(id)
+                .and_then(|n| n.parent)
+                .and_then(|p| self.nodes.get(&p))
+                .is_some_and(|p| p.kind == NodeKind::Canvas),
+            SceneOp::Listen { .. } => false,
+            _ => true,
+        };
+        if moves {
+            self.generation += 1;
+        }
         // Transitions start from the old values, so find them before the change.
         let starts = match &op {
             SceneOp::Set { id, props } => self.transitions(*id, props),
@@ -2244,6 +2267,7 @@ impl Scene {
             return;
         }
         let Some(node) = self.nodes.remove(&id) else { return };
+        self.canvas_index.get_mut().remove(&id);
         self.html_docs.remove(&id);
         self.html_laid.remove(&id);
         self.style_marks.get_mut().gone.push(id);
@@ -2559,16 +2583,19 @@ impl Scene {
         // Clips are in the coordinates of what they clip, so the clip from above
         // is mapped back through it (to the box round it, if it turns).
         let own = if node.kind == NodeKind::Group { Affine::of(p, rect) } else { None };
+        let outer_clip = clip;
         let (xf, clip) = match own {
             Some(own) => {
                 (own.then(&xf), own.inverse().map_or(Rect { w: 0.0, h: 0.0, ..rect }, |i| i.bounds(clip)))
             }
             None => (xf, clip),
         };
-        // A canvas's children are wholly out of view: not drawn at all.
+        // A canvas's children are wholly out of view: not drawn at all. Where a
+        // turned group shows is in the canvas's coordinates, so it's checked
+        // against the clip there, not the clip mapped into the group.
         if in_canvas {
             let shown = own.map_or(rect, |o| o.bounds(rect)).expand(crate::canvas::CULL_MARGIN);
-            if shown.intersect(&clip).is_empty() {
+            if shown.intersect(&outer_clip).is_empty() {
                 return;
             }
         }
@@ -2578,8 +2605,17 @@ impl Scene {
             let view = crate::canvas::transform(crate::canvas::view(p, rect.w, rect.h), rect);
             let child_clip = crate::canvas::child_clip(p, rect, clip, &view);
             let xf = view.then(&xf);
-            for &c in &node.children {
-                self.walk(c, rect, None, child_clip, xf, true, visit);
+            match self.canvas_children(id, node, rect, child_clip) {
+                Some(shown) => {
+                    for i in shown {
+                        self.walk(node.children[i as usize], rect, None, child_clip, xf, true, visit);
+                    }
+                }
+                None => {
+                    for &c in &node.children {
+                        self.walk(c, rect, None, child_clip, xf, true, visit);
+                    }
+                }
             }
             return;
         }
@@ -2614,6 +2650,52 @@ impl Scene {
 }
 
 impl Scene {
+    /// The children of canvas `id` (`node`, at `rect` on screen) that could be
+    /// in view through `clip` (in its children's coordinates), by position in
+    /// order, found through its index: built again if anything could have
+    /// moved a child since. Children animating are always in, as the index has
+    /// where they were. `None` for a canvas with few children: visit them all.
+    fn canvas_children(&self, id: NodeId, node: &Node, rect: Rect, clip: Rect) -> Option<Vec<u32>> {
+        if node.children.len() < crate::canvas::INDEX_MIN {
+            return None;
+        }
+        #[cfg(test)]
+        if crate::canvas::INDEX_OFF.with(std::cell::Cell::get) {
+            return None;
+        }
+        let mut indexes = self.canvas_index.borrow_mut();
+        let size = (rect.w, rect.h);
+        let stale = indexes.get(&id).is_none_or(|i| i.generation != self.generation || i.size != size);
+        if stale {
+            // Each child's reach as the walk culls it, from the canvas's corner.
+            let corner = Rect { x: 0.0, y: 0.0, ..rect };
+            let reach = node
+                .children
+                .iter()
+                .map(|c| match self.nodes.get(c) {
+                    Some(n) => {
+                        let local = self.place(*c, n, corner, None);
+                        let own = if n.kind == NodeKind::Group { Affine::of(&n.props, local) } else { None };
+                        own.map_or(local, |o| o.bounds(local)).expand(crate::canvas::CULL_MARGIN)
+                    }
+                    None => Rect::INFINITE,
+                })
+                .collect();
+            indexes.insert(id, crate::canvas::Index::new(self.generation, size, &node.children, reach));
+        }
+        let index = &indexes[&id];
+        let mut shown = Vec::new();
+        index.query(Rect { x: clip.x - rect.x, y: clip.y - rect.y, ..clip }, &mut shown);
+        let anim = self.anim.borrow();
+        let before = shown.len();
+        shown.extend(anim.nodes().filter_map(|n| index.position.get(&n).copied()));
+        if shown.len() > before {
+            shown.sort_unstable();
+            shown.dedup();
+        }
+        Some(shown)
+    }
+
     /// Where node `id` (as drawn now: `node`) goes, relative to its parent's
     /// rectangle on screen, `parent`. `forced` places it (a virtual list's rows).
     fn place(&self, id: NodeId, node: &Node, parent: Rect, forced: Option<Rect>) -> Rect {
@@ -2723,6 +2805,105 @@ mod tests {
 
     fn insert(parent: NodeId, child: NodeId) -> SceneOp {
         SceneOp::Insert { parent, child, index: usize::MAX }
+    }
+
+    /// A canvas of `n` children scattered over a document 6000 px square: rects,
+    /// every seventh a turned group with a rect in it, and one rect the size of
+    /// the document.
+    fn big_canvas(n: u64) -> Scene {
+        let mut s = Scene::new();
+        let mut ops = vec![
+            create(
+                1,
+                NodeKind::Canvas,
+                json!({"x": 10, "y": 20, "w": 800, "h": 600, "view": {"x": 0, "y": 0, "zoom": 1}}),
+            ),
+            insert(ROOT, 1),
+            create(2, NodeKind::Rect, json!({"x": 0, "y": 0, "w": 6000, "h": 6000})),
+            insert(1, 2),
+        ];
+        let mut seed = 12345u64;
+        let mut next = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as f32 / (1u64 << 31) as f32
+        };
+        for i in 0..n {
+            let id = 10 + i * 2;
+            let (x, y, w, h) =
+                (next() * 6000.0, next() * 6000.0, 10.0 + next() * 200.0, 10.0 + next() * 200.0);
+            if i % 7 == 0 {
+                ops.push(create(id, NodeKind::Group, json!({"x": x, "y": y, "w": w, "h": h, "rotate": 40})));
+                ops.push(create(id + 1, NodeKind::Rect, json!({"x": 0, "y": 0, "w": w, "h": h})));
+                ops.push(insert(id, id + 1));
+            } else {
+                ops.push(create(id, NodeKind::Rect, json!({"x": x, "y": y, "w": w, "h": h})));
+            }
+            ops.push(insert(1, id));
+        }
+        s.apply_all(ops);
+        s.set_layout(crate::layout::Computed::default());
+        s
+    }
+
+    fn shown(s: &Scene, off: bool) -> Vec<(NodeId, Rect, Rect)> {
+        crate::canvas::INDEX_OFF.with(|o| o.set(off));
+        let out = s.paint_order(1);
+        crate::canvas::INDEX_OFF.with(|o| o.set(false));
+        out
+    }
+
+    #[test]
+    fn a_large_canvas_finds_through_its_index_just_what_it_would_visiting_every_child() {
+        let mut s = big_canvas(2000);
+        let set = |s: &mut Scene, id: NodeId, p: Value| s.apply(SceneOp::Set { id, props: props(p) });
+        let views = [
+            (0.0, 0.0, 1.0),
+            (2500.0, 3100.0, 1.0),
+            (1000.0, 200.0, 0.1),
+            (5900.0, 5900.0, 4.0),
+            (-900.0, -900.0, 0.5),
+        ];
+        for (x, y, zoom) in views {
+            set(&mut s, 1, json!({"_view": {"x": x, "y": y, "zoom": zoom}}));
+            let (with, without) = (shown(&s, false), shown(&s, true));
+            assert_eq!(with, without, "view at {x}, {y}, zoom {zoom}");
+            assert!(with.len() < 2000 || zoom < 0.2, "{} shown at {x}, {y}", with.len());
+        }
+        // A child moved into view, a group moved and turned, and one added are
+        // found too.
+        set(&mut s, 1, json!({"_view": {"x": 2500, "y": 3100, "zoom": 1}}));
+        set(&mut s, 10, json!({"x": 2700, "y": 3300}));
+        set(&mut s, 24, json!({"x": 2400, "y": 3000, "rotate": 45, "scale": 3}));
+        s.apply_all([create(9, NodeKind::Rect, json!({"x": 2600, "y": 3200, "w": 5, "h": 5})), insert(1, 9)]);
+        let (with, without) = (shown(&s, false), shown(&s, true));
+        assert_eq!(with, without);
+        for id in [9, 10, 24] {
+            assert!(with.iter().any(|(n, ..)| *n == id), "{id} in view");
+        }
+        // Hit-testing through it finds the topmost child under the point.
+        let hit = |s: &Scene, off: bool| {
+            crate::canvas::INDEX_OFF.with(|o| o.set(off));
+            let h = s.hit(1, 300.0, 300.0, |id| id != 1);
+            crate::canvas::INDEX_OFF.with(|o| o.set(false));
+            h
+        };
+        assert_eq!(hit(&s, false), hit(&s, true));
+    }
+
+    #[test]
+    fn a_canvas_index_queries_only_the_cells_in_view() {
+        let ids: Vec<u64> = (0..100).collect();
+        let reach = (0..100)
+            .map(|i| Rect { x: (i % 10) as f32 * 100.0, y: (i / 10) as f32 * 100.0, w: 50.0, h: 50.0 })
+            .collect();
+        let index = crate::canvas::Index::new(0, (0.0, 0.0), &ids, reach);
+        let mut out = Vec::new();
+        index.query(Rect { x: 90.0, y: 90.0, w: 120.0, h: 20.0 }, &mut out);
+        assert_eq!(out, vec![11, 12]);
+        index.query(Rect::INFINITE, &mut out);
+        assert_eq!(out.len(), 100);
+        index.query(Rect { x: 5000.0, y: 5000.0, w: 10.0, h: 10.0 }, &mut out);
+        assert!(out.is_empty());
     }
 
     #[test]
