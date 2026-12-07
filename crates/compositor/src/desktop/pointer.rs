@@ -1,0 +1,1071 @@
+//! The pointer: presses, releases, hover, the cursor's shape, dragging windows and nodes, and the wheel.
+
+use super::*;
+
+impl Desktop {
+    /// Apply one input. Returns what the backend should act on, and what to send.
+    pub fn input(&mut self, input: Input) -> (Effect, Vec<Out>) {
+        self.relayout();
+        // Media keys go to audiod whatever else is going on, a prompt included:
+        // they answer nothing and touch no window.
+        if let Input::Media(key) = input {
+            self.media_key(key);
+            return (Effect::default(), self.drain());
+        }
+        // Asleep, the input that wakes the display goes nowhere else (see crate::sleep).
+        match self.sleep.judge(&input, Instant::now()) {
+            sleep::Verdict::Handle => {}
+            verdict => {
+                if verdict == sleep::Verdict::Wake {
+                    log::info!("desktop: awake");
+                    self.scene.mark_dirty();
+                    // The release of a press that woke it lands nowhere either.
+                    if matches!(input, Input::Button { pressed: true }) {
+                        self.swallow_release = true;
+                    }
+                }
+                // The seat still follows the modifier keys, so none seems held after.
+                if let Input::Modifiers(_) = input {
+                    self.seat.handle(input, &mut self.scene, &mut self.wm);
+                }
+                return (Effect::default(), self.drain());
+            }
+        }
+        // The seat follows the modifier keys whatever's showing.
+        if let Input::Modifiers(_) = input {
+            return (self.seat.handle(input, &mut self.scene, &mut self.wm), self.drain());
+        }
+        if !self.prompts.is_empty() {
+            return (self.prompt_input(input), self.drain());
+        }
+        let effect = match input {
+            Input::Key { key, mods } => self.key(key, mods),
+            Input::Scroll { dx, dy } => {
+                let (dx, dy) = if self.reverse_scroll { (-dx, -dy) } else { (dx, dy) };
+                if !self.surface_wheel(dx, dy) {
+                    self.wheel(dx, dy);
+                }
+                Effect::default()
+            }
+            Input::Button { pressed: true } => self.press(),
+            Input::Button { pressed: false } => self.release(),
+            Input::Secondary { pressed: true } => self.secondary_press(),
+            // Held, moved and let go over an item of the menu it opened: that's the choice.
+            Input::Secondary { pressed: false } if matches!(self.drag, Some(Drag::Menu { .. })) => {
+                self.release()
+            }
+            Input::Secondary { pressed: false } => Effect::default(),
+            Input::Motion { .. } | Input::MotionTo { .. } => {
+                let effect = self.seat.handle(input, &mut self.scene, &mut self.wm);
+                self.watch_shaking(Instant::now());
+                self.motion();
+                self.hover();
+                self.inspect_hover();
+                self.surface_motion();
+                effect
+            }
+            Input::Shortcut(_) | Input::Modifiers(_) => {
+                self.seat.handle(input, &mut self.scene, &mut self.wm)
+            }
+            Input::Media(_) => Effect::default(), // handled above
+        };
+        (effect, self.drain())
+    }
+
+    /// Fill in shader node `spec`'s pictures (those its app may see), its clock
+    /// with `animate: true`, and, for an effect that reads `lab`, the pointer
+    /// over `rect` and the last click on it. Whether it wants drawing every frame.
+    /// Blob `hash`'s decoded pixels, if `app` may see them.
+    pub(super) fn pixels_for(
+        &self,
+        app: Option<&str>,
+        hash: &str,
+    ) -> Option<std::sync::Arc<crate::image::Image>> {
+        let ok = self.blob_ok.contains(&(app.map(str::to_owned), hash.to_owned()));
+        self.images.get(hash).filter(|_| ok).and_then(|c| c.image.clone())
+    }
+
+    pub(super) fn fill_shader(
+        &mut self,
+        spec: &mut crate::shader::ShaderSpec,
+        rect: Rect,
+        cursor: (f32, f32),
+        now: Instant,
+    ) -> bool {
+        let app = self.apps.app_of(spec.node).map(str::to_owned);
+        spec.source_px = self.pixels_for(app.as_deref(), &spec.source);
+        spec.backdrop_px = spec.backdrop.as_deref().and_then(|b| self.pixels_for(app.as_deref(), b));
+        let animate =
+            self.prop(spec.node, "animate") == Some(&Value::Bool(true)) && !self.scene.reduce_motion();
+        if animate {
+            spec.seconds = now.duration_since(self.shader_epoch).as_secs_f32() % 3600.0;
+        }
+        if !spec.code.contains("lab.") || rect.w <= 0.0 || rect.h <= 0.0 {
+            return animate;
+        }
+        if let Some((at, when)) = self.last_press
+            && rect.contains(at.0, at.1)
+            && self.shader_clicks.get(&spec.node).is_none_or(|c| c.1 < when)
+        {
+            self.shader_clicks.insert(spec.node, (at, when));
+        }
+        let uv = |(x, y): (f32, f32)| [(x - rect.x) / rect.w, (y - rect.y) / rect.h];
+        let [mx, my] = uv(cursor);
+        let since = self.shader_clicks.get(&spec.node).map(|(at, when)| (uv(*at), now.duration_since(*when)));
+        let secs = since.map_or(SHADER_CLICK.as_secs_f32(), |(_, d)| d.as_secs_f32());
+        let [cx, cy] = since.map_or([0.5, 0.5], |(c, _)| c);
+        spec.mouse = [mx, my, 0.0, secs];
+        spec.click = [cx, cy, 0.0, 0.0];
+        animate || rect.contains(cursor.0, cursor.1) || since.is_some()
+    }
+
+    pub(super) fn press(&mut self) -> Effect {
+        let (x, y) = self.seat.cursor();
+        self.last_press = Some(((x, y), Instant::now()));
+        // Nodes still waiting where they were dropped go to their places first.
+        self.settle();
+        // Picking for the inspector: a click on an app's node picks it, and the
+        // app never hears it. Anywhere else (a title bar, the desktop) works as
+        // usual, so windows can still be moved out of the way.
+        if self.picking.is_some()
+            && let Some(picked) = self.pick_at(x, y)
+        {
+            self.end_pick(Some(picked), true);
+            self.swallow_release = true;
+            return Effect::default();
+        }
+        if self.menu.is_some() {
+            self.menu_press(x, y);
+            return Effect::default();
+        }
+        if let Some(action) = shell::press(&self.scene, x, y) {
+            match action {
+                shell::Action::Launcher => {
+                    self.list_apps(None);
+                }
+                shell::Action::Workspace(n) => self.switch_workspace(n),
+                shell::Action::StopSharing => self.stop_sharing(None),
+                shell::Action::Restore(frame) => self.restore(frame),
+                shell::Action::Media(media::Action::Open) => self.open_music(),
+                shell::Action::Media(action) => {
+                    if let Some((method, params)) = media::request_for(action) {
+                        self.request(None, protocol::audio::SERVICE, method, params);
+                    }
+                }
+            }
+            return Effect::default();
+        }
+        // An app window's edges and corners resize it, just outside it included.
+        if let Some((frame, edges)) = self.edge_at(x, y)
+            && let Some(win) = self.apps.window_of(frame)
+            && let Some(size) = self.apps.size_of(win)
+            && let Some(r) = self.scene.local_rect(frame)
+        {
+            self.scene.raise(frame);
+            self.restack();
+            self.drag = Some(Drag::Resize {
+                window: win,
+                frame,
+                edges,
+                from: (x, y),
+                size,
+                pos: (r.x, r.y),
+                last: None,
+                told: None,
+            });
+            return Effect::default();
+        }
+        let Some(window) = self.wm.window_at(&self.scene, x, y) else {
+            self.set_focus(None);
+            return Effect::default();
+        };
+        self.scene.raise(window);
+        self.restack();
+        let dialog = self.dialog_in(window);
+        // With a dialog open, only its own nodes and the frame's buttons take presses.
+        let allowed: Option<HashSet<NodeId>> = dialog.map(|d| {
+            let mut ids: HashSet<NodeId> = self.scene.paint_order(d).into_iter().map(|(id, ..)| id).collect();
+            if let Some(win) = self.apps.window_of(window) {
+                ids.extend(self.apps.frame_buttons(win));
+            }
+            ids
+        });
+        let allow = |id: NodeId| allowed.as_ref().is_none_or(|ids| ids.contains(&id));
+        let root = dialog.unwrap_or(window);
+        // A table's header: a divider resizes its column; a sortable column's
+        // title sorts by it, once let go.
+        if let Some((list, hit)) = self.header_at(root, x, y) {
+            let columns = table::columns(&self.scene.node(list).expect("found").props);
+            match hit {
+                table::Hit::Divider(col) => {
+                    self.drag = Some(Drag::Column { list, col, from: x, start: columns });
+                }
+                table::Hit::Title(col) if columns.get(col).is_some_and(|c| c.sortable) => {
+                    self.set(list, json!({"_header_pressed": col}));
+                    self.drag = Some(Drag::Header { list, col });
+                }
+                table::Hit::Title(_) => {}
+            }
+            return Effect::default();
+        }
+        if self.apps.press_where(&mut self.scene, window, x, y, allow) {
+            if let Some(n) = self.apps_pressed_node(window, x, y)
+                && self.apps.owns(n)
+            {
+                self.set_focus(Some(n));
+            }
+            // A button in a reorderable list's row clicks if let go where it is,
+            // and drags the row if moved first; so does a node that can be dragged.
+            self.drag = self
+                .reorder_at(root, x, y)
+                .map(|(list, row, reorder)| Drag::Reorder(Reorder::new(list, row, (x, y), reorder)))
+                .or_else(|| {
+                    let n = self.apps_pressed_node(window, x, y)?;
+                    node_drag::key(self.prop(n, "drag")).map(|_| Drag::Nodes(NodeDrag::new(n, (x, y))))
+                });
+            return Effect::default();
+        }
+        let widget = self.widget_at(root, x, y);
+        // A row of a selectable list (anywhere but a control in it): the press
+        // selects it, or a second quick one activates it. A reorderable list's
+        // row can then be dragged, and a drag-out list's selection. A press
+        // inside a selection of several rows that can be dragged leaves it be
+        // until the button comes up, so the drag takes all of it.
+        if matches!(widget, None | Some((_, NodeKind::Scroll | NodeKind::Vlist, _)))
+            && let Some((list, row)) = self.selectable_at(root, x, y)
+        {
+            self.set_focus(Some(list));
+            let draggable = if self.touch { None } else { self.reorder_at(root, x, y) };
+            let deferred = draggable.is_some() && row.is_some_and(|r| self.keeps_selection(list, r));
+            if !deferred {
+                self.press_row(list, row);
+            }
+            if self.touch {
+                self.drag = Some(Drag::Scroll { node: list, last: y, velocity: 0.0 });
+            } else if let Some((l, r, reorder)) = draggable {
+                self.drag = Some(Drag::Reorder(Reorder { deferred, ..Reorder::new(l, r, (x, y), reorder) }));
+            }
+            return Effect::default();
+        }
+        // Anywhere else in a reorderable list's row that isn't a control holds the
+        // row, to drag it (a finger scrolls the list instead).
+        if matches!(widget, None | Some((_, NodeKind::Scroll | NodeKind::Vlist, _)))
+            && !self.touch
+            && let Some((list, row, reorder)) = self.reorder_at(root, x, y)
+        {
+            self.set_focus(None);
+            self.drag = Some(Drag::Reorder(Reorder::new(list, row, (x, y), reorder)));
+            return Effect::default();
+        }
+        if let Some((node, kind, rect)) = widget {
+            match kind {
+                NodeKind::Checkbox | NodeKind::Toggle => {
+                    self.set_focus(Some(node));
+                    self.toggle(node);
+                }
+                NodeKind::Slider => {
+                    self.set_focus(Some(node));
+                    self.drag = Some(Drag::Slider(node));
+                    self.slide_to(node, rect, x);
+                }
+                NodeKind::Select => {
+                    self.set_focus(Some(node));
+                    self.open_select(node, rect);
+                    self.drag = Some(Drag::Menu { from: (x, y) });
+                }
+                NodeKind::Menu => {
+                    self.set_focus(Some(node));
+                    self.open_actions(node, rect);
+                    self.drag = Some(Drag::Menu { from: (x, y) });
+                }
+                NodeKind::Terminal => self.set_focus(Some(node)),
+                NodeKind::Surface => {
+                    self.set_focus(Some(node));
+                    self.surface_press = Some(node);
+                    self.surface_button(node, true);
+                }
+                NodeKind::TextField | NodeKind::TextArea => {
+                    // Where the click is, before focusing: focusing a field puts
+                    // its caret at the end and scrolls there, which in a long text
+                    // would move what was clicked on.
+                    let at = self.index_at(node, rect, x, y);
+                    let mut e = Edit::new(&self.text_value(node));
+                    e.move_caret(Move::To(at), false);
+                    self.edits.insert(node, e);
+                    self.set_focus(Some(node));
+                    self.edit(node, |e| {
+                        e.move_caret(Move::To(at), false);
+                        None
+                    });
+                    self.drag = Some(Drag::Text(node));
+                }
+                NodeKind::Split => self.drag = Some(Drag::Split(node)),
+                NodeKind::Vlist
+                    if table::x_thumb(rect, &self.scene.node(node).expect("exists").props)
+                        .is_some_and(|t| y >= t.y + t.h + 2.0 - THUMB_ZONE) =>
+                {
+                    // A table's sideways thumb: drag it, or jump there from the track.
+                    let t =
+                        table::x_thumb(rect, &self.scene.node(node).expect("exists").props).expect("checked");
+                    let grab = if (t.x..t.x + t.w).contains(&x) { x - t.x } else { t.w / 2.0 };
+                    self.set(node, json!({"_thumb_x": "active"}));
+                    self.drag = Some(Drag::ThumbX { node, grab });
+                    self.motion();
+                }
+                NodeKind::Scroll | NodeKind::Vlist => {
+                    self.coasting.retain(|(n, _)| *n != node);
+                    // A list the keyboard scrolls takes the keys once clicked.
+                    if self.scroll_keys(node) {
+                        self.set_focus(Some(node));
+                    }
+                    let p = &self.scene.node(node).expect("exists").props;
+                    if x >= rect.x + rect.w - THUMB_ZONE
+                        && let Some(t) = crate::draw::scroll_thumb(rect, p)
+                    {
+                        // On the thumb, drag it; on the track beside it, jump there first.
+                        let grab = if (t.y..t.y + t.h).contains(&y) { y - t.y } else { t.h / 2.0 };
+                        self.set(node, json!({"_thumb": "active"}));
+                        self.thumb = Some(node);
+                        self.drag = Some(Drag::Thumb { node, grab });
+                        self.motion();
+                    } else if self.touch {
+                        // A finger drags content; a mouse selects and drags things instead.
+                        self.drag = Some(Drag::Scroll { node, last: y, velocity: 0.0 });
+                    }
+                }
+                _ => {}
+            }
+            return Effect::default();
+        }
+        if dialog.is_some() && y > self.scene.local_rect(window).map_or(0.0, |r| r.y + wm::TITLE_BAR_HEIGHT) {
+            // Clicks outside an open dialog's panel do nothing.
+            return Effect::default();
+        }
+        self.set_focus(None);
+        // Pressing an app window's title bar starts dragging it: it shows pressed.
+        if let Some(win) = self.title_at(window, x, y) {
+            self.set_title(win, "pressed", json!(true));
+            self.pressed_title = Some(win);
+        }
+        self.seat.handle(Input::Button { pressed: true }, &mut self.scene, &mut self.wm)
+    }
+
+    /// The node `Apps` just marked pressed (for focus), found the same way it did.
+    pub(super) fn apps_pressed_node(&self, window: NodeId, x: f32, y: f32) -> Option<NodeId> {
+        self.scene.hit(window, x, y, |id| {
+            self.scene.node(id).and_then(|n| n.props.get("pressed")).and_then(Value::as_bool) == Some(true)
+        })
+    }
+
+    pub(super) fn release(&mut self) -> Effect {
+        if std::mem::take(&mut self.swallow_release) {
+            return Effect::default();
+        }
+        if let Some(node) = self.surface_press.take() {
+            self.surface_button(node, false);
+            return Effect::default();
+        }
+        let (x, y) = self.seat.cursor();
+        if let Some(win) = self.pressed_title.take() {
+            self.set_title(win, "pressed", Value::Null);
+        }
+        if matches!(self.drag, Some(Drag::Nodes(_)))
+            && let Some(Drag::Nodes(d)) = self.drag.take()
+            && d.active()
+        {
+            self.drop_nodes(d, x, y);
+            return Effect::default();
+        }
+        if let Some(Drag::Reorder(r)) = self.drag {
+            self.drag = None;
+            if r.active {
+                self.drop_row(r);
+                return Effect::default();
+            }
+            // Never moved: a click, on the row's button if it was on one, or
+            // inside a selection the press left as it was: now just that row.
+            if r.deferred {
+                self.press_row(r.list, Some(r.from));
+            }
+        }
+        if self.apps.pressing() {
+            let reply = self.apps.release(&mut self.scene, x, y);
+            self.send(reply);
+            if let Some(frame) = self.apps.take_minimize().and_then(|w| self.apps.frame_of(w)) {
+                self.minimize(frame);
+            }
+            return Effect::default();
+        }
+        match self.drag.take() {
+            Some(Drag::Scroll { node, velocity, .. }) => {
+                if velocity.abs() > 60.0 {
+                    self.coasting.push((node, velocity));
+                }
+                Effect::default()
+            }
+            Some(Drag::Resize { last, .. }) => {
+                // The app hears the final size once, at the end of the drag.
+                self.send(last);
+                self.hover();
+                Effect::default()
+            }
+            Some(Drag::Thumb { node, .. }) => {
+                if self.scene.node(node).is_some() {
+                    self.set(node, json!({"_thumb": Value::Null}));
+                }
+                self.thumb = None;
+                self.hover();
+                Effect::default()
+            }
+            Some(Drag::ThumbX { node, .. }) => {
+                if self.scene.node(node).is_some() {
+                    self.set(node, json!({"_thumb_x": Value::Null}));
+                }
+                self.hover();
+                Effect::default()
+            }
+            Some(Drag::Column { list, .. }) => {
+                // The app hears the new widths once, at the end of the drag.
+                if let Some(w) = self.prop(list, "_widths").cloned().filter(Value::is_object) {
+                    self.event(list, "columns", w);
+                }
+                self.hover();
+                Effect::default()
+            }
+            Some(Drag::Header { list, col }) => {
+                if self.scene.node(list).is_some() {
+                    self.set(list, json!({"_header_pressed": Value::Null}));
+                    let rect = self.scene.screen_rects().get(&list).map(|r| r.0);
+                    let p = &self.scene.node(list).expect("checked").props;
+                    let over = rect.and_then(|r| table::header_hit(p, r, x, y));
+                    if over == Some(table::Hit::Title(col))
+                        && let Some(c) = table::columns(p).get(col)
+                    {
+                        let key = c.key.clone();
+                        self.event(list, "sort", json!(key));
+                    }
+                }
+                Effect::default()
+            }
+            Some(Drag::Menu { from }) => {
+                // Held, dragged and let go over an item: that's the choice. A plain
+                // click leaves the list open for another click to choose.
+                let moved = (x - from.0).abs().max((y - from.1).abs()) > DRAG_TO_CHOOSE;
+                if moved && self.menu.as_ref().is_some_and(|m| m.rect.contains(x, y)) {
+                    self.menu_press(x, y);
+                }
+                Effect::default()
+            }
+            Some(_) => Effect::default(),
+            None => self.seat.handle(Input::Button { pressed: false }, &mut self.scene, &mut self.wm),
+        }
+    }
+
+    /// Mark the control under the pointer as hovered (`_hover`), and the last one
+    /// not. While something is dragged, the hover stays where it was.
+    pub(super) fn hover(&mut self) {
+        if self.drag.as_ref().is_some_and(|d| !matches!(d, Drag::Menu { .. })) {
+            return;
+        }
+        let (x, y) = self.seat.cursor();
+        // With a menu or a select's list open, the item under the pointer is the
+        // highlighted one (the highlight glides there).
+        if let Some(m) = &mut self.menu {
+            let i = ((y - m.rect.y - 4.0) / ROW).floor();
+            if m.rect.contains(x, y) && i >= 0.0 && (i as usize) < m.values.len() && i as usize != m.highlight
+            {
+                m.highlight = i as usize;
+                self.set(MENU + 2, json!({"y": 4.0 + i * ROW}));
+            }
+            return;
+        }
+        let over = self.over(x, y);
+        self.cursor = match over {
+            Over::Edge(e) => e.cursor(),
+            Over::Divider(_, true) => Shape::ResizeNs,
+            Over::Divider(_, false) | Over::Column(_) => Shape::ResizeEw,
+            _ => Shape::Arrow,
+        };
+        // A control or a divider: `_hover`.
+        let node = match over {
+            Over::Control(n) | Over::Divider(n, _) => Some(n),
+            _ => None,
+        };
+        if node != self.hovered {
+            if let Some(old) = self.hovered.take()
+                && self.scene.node(old).is_some()
+            {
+                self.set(old, json!({"_hover": Value::Null}));
+            }
+            if let Some(new) = node {
+                self.set(new, json!({"_hover": true}));
+            }
+            self.hovered = node;
+        }
+        // A title bar.
+        let title = match over {
+            Over::Title(w) => Some(w),
+            _ => None,
+        };
+        if title != self.hovered_title {
+            if let Some(old) = self.hovered_title.take() {
+                self.set_title(old, "_hover", Value::Null);
+            }
+            if let Some(new) = title {
+                self.set_title(new, "_hover", json!(true));
+            }
+            self.hovered_title = title;
+        }
+        // A scroll view's thumb.
+        let thumb = match over {
+            Over::Thumb(n) => Some(n),
+            _ => None,
+        };
+        if thumb != self.thumb {
+            if let Some(old) = self.thumb.take()
+                && self.scene.node(old).is_some()
+            {
+                self.set(old, json!({"_thumb": Value::Null}));
+            }
+            if let Some(new) = thumb {
+                self.set(new, json!({"_thumb": "hover"}));
+            }
+            self.thumb = thumb;
+        }
+    }
+
+    /// The pointer image to show now.
+    /// What the pointer is holding with a button down, if anything: a window by its
+    /// title bar (`"move"`) or edge (`"resize"`), a slider, a divider, a scroll
+    /// view's content or thumb, text being selected, and so on. Whatever it holds
+    /// follows the pointer only as frames are drawn, so the KMS backend moves the
+    /// cursor with the frames meanwhile ([`crate::follow`]), and logs each drag.
+    pub fn holding(&self) -> Option<&'static str> {
+        if self.wm.is_dragging() {
+            return Some("move");
+        }
+        Some(match self.drag.as_ref()? {
+            Drag::Slider(_) => "slider",
+            Drag::Text(_) => "select",
+            Drag::Split(_) => "split",
+            Drag::Scroll { .. } => "scroll",
+            Drag::Resize { .. } => "resize",
+            Drag::Thumb { .. } | Drag::ThumbX { .. } => "scrollbar",
+            Drag::Menu { .. } => "menu",
+            Drag::Reorder(_) => "reorder",
+            Drag::Nodes(_) => "drag",
+            Drag::Column { .. } => "column",
+            Drag::Header { .. } => "header",
+        })
+    }
+
+    pub fn cursor_shape(&self) -> Shape {
+        match &self.drag {
+            Some(Drag::Resize { edges, .. }) => edges.cursor(),
+            Some(Drag::Column { .. }) => Shape::ResizeEw,
+            Some(Drag::Split(n)) => {
+                if self.prop(*n, "vertical").and_then(Value::as_bool) == Some(true) {
+                    Shape::ResizeNs
+                } else {
+                    Shape::ResizeEw
+                }
+            }
+            _ => self.cursor,
+        }
+    }
+
+    /// What's under the pointer at (`x`, `y`), for hover states and the cursor.
+    pub(super) fn over(&mut self, x: f32, y: f32) -> Over {
+        let control = |s: &Self, id: NodeId| {
+            matches!(
+                s.kind(id),
+                Some(
+                    NodeKind::Button
+                        | NodeKind::Checkbox
+                        | NodeKind::Toggle
+                        | NodeKind::Select
+                        | NodeKind::Menu
+                        | NodeKind::Slider
+                )
+            )
+        };
+        if let Some((_, edges)) = self.edge_at(x, y) {
+            return Over::Edge(edges);
+        }
+        let Some(window) = self.wm.window_at(&self.scene, x, y) else {
+            let bar = self.scene.screen_rects().get(&TOP_BAR).map(|r| r.0);
+            if bar.is_some_and(|r| r.contains(x, y))
+                && let Some(n) = self.scene.hit(TOP_BAR, x, y, |id| control(self, id))
+            {
+                return Over::Control(n);
+            }
+            return Over::Nothing;
+        };
+        let root = self.dialog_in(window).unwrap_or(window);
+        if let Some(n) = self.scene.hit(window, x, y, |id| control(self, id)) {
+            return Over::Control(n);
+        }
+        for (id, rect, clip) in self.scene.paint_order(root).into_iter().rev() {
+            if !rect.intersect(&clip).contains(x, y) {
+                continue;
+            }
+            let p = &self.scene.node(id).expect("in the scene").props;
+            match self.kind(id) {
+                Some(NodeKind::Split) => {
+                    let at = num(p, "_divider", -1.0);
+                    let vertical = p.get("vertical").and_then(Value::as_bool) == Some(true);
+                    let (pos, start) = if vertical { (y, rect.y) } else { (x, rect.x) };
+                    if at >= 0.0 && pos >= start + at - 2.0 && pos <= start + at + DIVIDER + 2.0 {
+                        return Over::Divider(id, vertical);
+                    }
+                }
+                Some(NodeKind::Vlist)
+                    if matches!(table::header_hit(p, rect, x, y), Some(table::Hit::Divider(_))) =>
+                {
+                    return Over::Column(id);
+                }
+                Some(NodeKind::Scroll | NodeKind::Vlist) if x >= rect.x + rect.w - THUMB_ZONE => {
+                    if let Some(t) = crate::draw::scroll_thumb(rect, p)
+                        && (t.y..t.y + t.h).contains(&y)
+                    {
+                        return Over::Thumb(id);
+                    }
+                }
+                _ => {}
+            }
+        }
+        match self.title_at(window, x, y) {
+            Some(w) => Over::Title(w),
+            None => Over::Nothing,
+        }
+    }
+
+    /// The app window whose edge or corner the pointer at (`x`, `y`) would resize,
+    /// and which edges: the topmost window whose resize zone holds the point. A
+    /// window above it there covers it; a maximized window doesn't resize.
+    pub(super) fn edge_at(&self, x: f32, y: f32) -> Option<(NodeId, Edges)> {
+        for &frame in self.scene.top_level().iter().rev() {
+            if !wm::is_window(&self.scene, frame) {
+                continue;
+            }
+            let Some(r) = self.scene.local_rect(frame) else { continue };
+            if !r.expand(EDGE_OUT).contains(x, y) {
+                continue;
+            }
+            let win = self.apps.window_of(frame)?;
+            if self.apps.is_maximized(win) {
+                return None;
+            }
+            // Distances inside the frame from each edge (negative: outside it).
+            let (l, rt, t, b) = (x - r.x, r.x + r.w - x, y - r.y, r.y + r.h - y);
+            let side = |d: f32| d < EDGE_IN;
+            let corner = |d: f32| d < CORNER;
+            let e = Edges {
+                left: side(l) || (corner(l) && (side(t) || side(b))),
+                right: side(rt) || (corner(rt) && (side(t) || side(b))),
+                top: side(t) || (corner(t) && (side(l) || side(rt))),
+                bottom: side(b) || (corner(b) && (side(l) || side(rt))),
+            };
+            return (e.left || e.right || e.top || e.bottom).then_some((frame, e));
+        }
+        None
+    }
+
+    /// The app window whose title bar is at (`x`, `y`) in frame `frame`.
+    pub(super) fn title_at(&self, frame: NodeId, x: f32, y: f32) -> Option<u64> {
+        let win = self.apps.window_of(frame)?;
+        let r = self.scene.local_rect(frame)?;
+        (r.contains(x, y) && y < r.y + wm::TITLE_BAR_HEIGHT).then_some(win)
+    }
+
+    /// Set prop `key` on app window `window`'s title bar parts.
+    /// Draw every window's title bar as a candy cane, or not, and new ones too.
+    pub(super) fn set_candy_cane(&mut self, on: bool) {
+        if self.apps.candy_cane == on {
+            return;
+        }
+        self.apps.candy_cane = on;
+        let class = crate::apps::titlebar_class(on);
+        let windows: Vec<u64> = self.apps.windows().collect();
+        for w in windows {
+            let Some([bar, fill, _]) = self.apps.title_parts(w) else { continue };
+            for part in [bar, fill] {
+                if self.scene.node(part).is_some() {
+                    self.set(part, json!({ "class": class }));
+                }
+            }
+            if let Some(back) = self.apps.title_back(w).filter(|&b| self.scene.node(b).is_some()) {
+                self.set(back, json!({ "hidden": !on }));
+            }
+        }
+    }
+
+    /// Fit the backing behind window `window`'s title (shown with candy-cane title
+    /// bars) to the title's text, measured in the font it's drawn in.
+    pub(super) fn measure_title(&mut self, window: u64) {
+        let Some([_, _, title]) = self.apps.title_parts(window) else { return };
+        let text = self.prop(title, "text").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let font = self.font_of(title);
+        let width = if text.is_empty() { 0.0 } else { self.layout.text_width(&text, &font) };
+        self.apps.set_title_width(&mut self.scene, window, width);
+    }
+
+    pub(super) fn set_title(&mut self, window: u64, key: &str, value: Value) {
+        let Some(parts) = self.apps.title_parts(window) else { return };
+        for part in parts {
+            if self.scene.node(part).is_some() {
+                self.set(part, json!({ key: value.clone() }));
+            }
+        }
+    }
+
+    /// Answer `screenshot`: render the screen offscreen, cropped to an app's
+    /// window if asked, and write it as a PNG to `fd`. Apps may not.
+    pub(super) fn screenshot(
+        &mut self,
+        from: Option<&Sender>,
+        params: Value,
+        fd: Option<std::os::fd::OwnedFd>,
+    ) -> Result<Value, BusError> {
+        let refuse = |code: &str, message: &str| BusError { code: code.into(), message: message.into() };
+        if matches!(from, Some(Sender::App { .. })) {
+            return Err(refuse(code::PERMISSION_DENIED, "apps can't take screenshots"));
+        }
+        let p: protocol::scene::ScreenshotParams = serde_json::from_value(params)
+            .map_err(|e| refuse(code::BAD_REQUEST, &format!("bad params: {e}")))?;
+        let fd = fd.ok_or_else(|| refuse(code::BAD_REQUEST, "send a file descriptor to write the PNG to"))?;
+        let crop = self.screenshot_rect(p.app.as_deref())?;
+        let (w, h) = self.seat.bounds();
+        let list = self.draw_list();
+        let image = crate::headless::render(&list, w as u32, h as u32, self.pixel_scale)
+            .map_err(|e| refuse("unavailable", &format!("rendering failed: {e}")))?;
+        let image = match crop {
+            Some(r) => {
+                let s = self.pixel_scale;
+                image.crop(Rect { x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s })
+            }
+            None => image,
+        };
+        image
+            .write_png(std::fs::File::from(fd))
+            .map_err(|e| refuse("unavailable", &format!("writing the PNG failed: {e}")))?;
+        Ok(json!(protocol::scene::ScreenshotResult { width: image.width, height: image.height }))
+    }
+
+    /// What `screenshot` crops to, in logical pixels: none for the whole screen,
+    /// or app `app`'s frontmost window with 16 pixels around it, kept on screen.
+    pub(super) fn screenshot_rect(&mut self, app: Option<&str>) -> Result<Option<Rect>, BusError> {
+        let Some(app) = app else { return Ok(None) };
+        let not_found = || BusError { code: "not_found".into(), message: format!("{app} has no window") };
+        let frame = self.apps.frame_of_app(app).ok_or_else(not_found)?;
+        let (r, _) = *self.scene.screen_rects().get(&frame).ok_or_else(not_found)?;
+        let (sw, sh) = self.seat.bounds();
+        let (x0, y0) = ((r.x - 16.0).max(0.0), (r.y - 16.0).max(0.0));
+        let (x1, y1) = ((r.x + r.w + 16.0).min(sw), (r.y + r.h + 16.0).min(sh));
+        Ok(Some(Rect { x: x0, y: y0, w: (x1 - x0).max(1.0), h: (y1 - y0).max(1.0) }))
+    }
+
+    /// Show which app window is active (the frontmost): its title bar is `:focus`.
+    pub(super) fn mark_active(&mut self) {
+        let active = self.top_window().and_then(|f| self.apps.window_of(f));
+        if active == self.active_window {
+            return;
+        }
+        if let Some(old) = self.active_window.take() {
+            self.set_title(old, "_active", Value::Null);
+        }
+        if let Some(new) = active {
+            self.set_title(new, "_active", json!(true));
+        }
+        self.active_window = active;
+    }
+
+    pub(super) fn motion(&mut self) {
+        let (x, y) = self.seat.cursor();
+        let Some(drag) = self.drag.take() else { return };
+        let rects = |s: &Self, n: NodeId| s.scene.screen_rects().get(&n).map(|r| r.0);
+        self.drag = Some(match drag {
+            Drag::Slider(n) => {
+                if let Some(r) = rects(self, n) {
+                    self.slide_to(n, r, x);
+                }
+                Drag::Slider(n)
+            }
+            Drag::Text(n) => {
+                if let Some(r) = rects(self, n) {
+                    let at = self.index_at(n, r, x, y);
+                    self.edit(n, |e| {
+                        e.move_caret(Move::To(at), true);
+                        None
+                    });
+                }
+                Drag::Text(n)
+            }
+            Drag::Split(n) => {
+                if let Some(r) = rects(self, n) {
+                    let vertical = self.prop(n, "vertical").and_then(Value::as_bool) == Some(true);
+                    let ratio = if vertical { (y - r.y) / r.h } else { (x - r.x) / r.w };
+                    let ratio = (ratio * 1000.0).round() / 1000.0;
+                    let ratio = ratio.clamp(0.1, 0.9);
+                    self.set(n, json!({"ratio": ratio}));
+                    self.event(n, "change", json!(ratio));
+                }
+                Drag::Split(n)
+            }
+            Drag::Scroll { node, last, .. } => {
+                let dy = last - y;
+                self.scroll_by(node, dy);
+                Drag::Scroll { node, last: y, velocity: dy * 60.0 }
+            }
+            Drag::Resize { window, frame, edges, from, size, pos, last, told } => {
+                let (dx, dy) = (x - from.0, y - from.1);
+                let grow = |near: bool, far: bool, d: f32| {
+                    if far {
+                        d
+                    } else if near {
+                        -d
+                    } else {
+                        0.0
+                    }
+                };
+                let w = (size.0 as f32 + grow(edges.left, edges.right, dx)).max(0.0) as u32;
+                let h = (size.1 as f32 + grow(edges.top, edges.bottom, dy)).max(0.0) as u32;
+                let mut last = self.apps.resize(&mut self.scene, window, w, h).or(last);
+                let mut told = told;
+                let now = Instant::now();
+                if last.is_some() && told.is_none_or(|t| now.saturating_duration_since(t) >= LIVE_RESIZE) {
+                    self.send(last.take());
+                    told = Some(now);
+                }
+                // The left and top edges move the window by what it actually grew,
+                // so its other edges stay put even at the smallest size.
+                if (edges.left || edges.top)
+                    && let Some((aw, ah)) = self.apps.size_of(window)
+                {
+                    let nx = if edges.left { pos.0 + size.0 as f32 - aw as f32 } else { pos.0 };
+                    let ny = if edges.top { pos.1 + size.1 as f32 - ah as f32 } else { pos.1 };
+                    self.set(frame, json!({"x": nx, "y": ny}));
+                }
+                Drag::Resize { window, frame, edges, from, size, pos, last, told }
+            }
+            Drag::Thumb { node, grab } => {
+                if let Some(r) = rects(self, node) {
+                    let p = &self.scene.node(node).expect("exists").props;
+                    let (view, content) = crate::draw::scroll_geometry(r, p);
+                    if let Some(t) = crate::draw::scroll_thumb(r, p)
+                        && view.h > t.h
+                    {
+                        let at = ((y - grab - view.y) / (view.h - t.h)).clamp(0.0, 1.0) * (content - view.h);
+                        let now = num(p, "_scroll", 0.0);
+                        self.scroll_by(node, at - now);
+                    }
+                }
+                Drag::Thumb { node, grab }
+            }
+            Drag::Menu { from } => {
+                self.drag = Some(Drag::Menu { from });
+                self.hover();
+                return;
+            }
+            Drag::ThumbX { node, grab } => {
+                if let Some(r) = rects(self, node) {
+                    let p = &self.scene.node(node).expect("has a rect").props;
+                    let (view, extent) = (table::body(r, p), table::scroll_x_extent(p, r.w));
+                    if let Some(t) = table::x_thumb(r, p)
+                        && view.w > t.w
+                    {
+                        let to = ((x - grab - view.x) / (view.w - t.w)).clamp(0.0, 1.0) * extent;
+                        let now = table::scroll_x(p, r);
+                        self.scroll_x_by(node, to - now);
+                    }
+                }
+                Drag::ThumbX { node, grab }
+            }
+            Drag::Column { list, col, from, start } => {
+                if self.scene.node(list).is_some() {
+                    let widths = table::resized(&start, col, x - from);
+                    self.set(list, json!({"_widths": widths}));
+                }
+                Drag::Column { list, col, from, start }
+            }
+            Drag::Header { list, col } => {
+                // Shown pressed only while the pointer's still on its title.
+                if let Some(r) = rects(self, list) {
+                    let p = &self.scene.node(list).expect("has a rect").props;
+                    let on = table::header_hit(p, r, x, y) == Some(table::Hit::Title(col));
+                    let shown = if on { json!(col) } else { Value::Null };
+                    if self.prop(list, "_header_pressed") != Some(&shown) {
+                        self.set(list, json!({"_header_pressed": shown}));
+                    }
+                }
+                Drag::Header { list, col }
+            }
+            Drag::Reorder(mut r) => {
+                if !r.active && r.starts_at(x, y) {
+                    // A drag, not a click: the button pressed lets go unclicked,
+                    // and loses the focus it took (its row will show another song).
+                    // A list keeps its own focus.
+                    r.active = true;
+                    self.apps.cancel_press(&mut self.scene);
+                    if self.focus != Some(r.list) {
+                        self.set_focus(None);
+                    }
+                }
+                if r.active { Drag::Reorder(self.track_reorder(r)) } else { Drag::Reorder(r) }
+            }
+            Drag::Nodes(mut d) => {
+                if !d.active() && d.starts_at(x, y) {
+                    // A drag, not a click: the node lets go unclicked.
+                    self.apps.cancel_press(&mut self.scene);
+                    self.settle();
+                    d.moving = self.lift(d.node);
+                }
+                for m in &d.moving {
+                    let (nx, ny) = d.place(m, x, y);
+                    self.scene.override_props(m.node, props(json!({"x": nx, "y": ny})));
+                }
+                Drag::Nodes(d)
+            }
+        });
+    }
+
+    /// Pick up node `node` and the nodes that go with it (see `node_drag`): raise
+    /// them above their siblings, and stop their transitions, so they follow the
+    /// pointer exactly. Their own places and stacking are kept for the drop.
+    pub(super) fn lift(&mut self, node: NodeId) -> Vec<Moving> {
+        let Some((group, rank)) = node_drag::key(self.prop(node, "drag")) else { return Vec::new() };
+        let group = group.to_owned();
+        let Some(window) = self.top_window() else { return Vec::new() };
+        let order = self.scene.paint_order(window);
+        let nodes = order
+            .iter()
+            .filter(|(id, ..)| self.apps.owns(*id))
+            .map(|(id, ..)| (*id, self.scene.node(*id).and_then(|n| n.props.get("drag"))));
+        let ids = node_drag::group_of(nodes, &group, rank);
+        let mut moving = Vec::new();
+        for id in ids {
+            let Some(parent) = self.scene.parent(id) else { continue };
+            let Some(index) = self.scene.node(parent).and_then(|p| p.children.iter().position(|&c| c == id))
+            else {
+                continue;
+            };
+            let p = &self.scene.node(id).expect("has a parent").props;
+            moving.push(Moving { node: id, x: num(p, "x", 0.0), y: num(p, "y", 0.0), parent, index });
+        }
+        for m in &moving {
+            self.scene.override_props(m.node, props(json!({"transition": {}})));
+            self.scene.apply(SceneOp::Insert { parent: m.parent, child: m.node, index: usize::MAX });
+        }
+        moving
+    }
+
+    /// Put dragged nodes back among their siblings where they were.
+    pub(super) fn restack_lifted(&mut self, moving: &[Moving]) {
+        let mut by_index: Vec<&Moving> = moving.iter().collect();
+        by_index.sort_by_key(|m| m.index);
+        for m in by_index {
+            if self.scene.node(m.node).is_some() && self.scene.parent(m.node) == Some(m.parent) {
+                self.scene.apply(SceneOp::Insert { parent: m.parent, child: m.node, index: m.index });
+            }
+        }
+    }
+
+    /// Let go of dragged nodes at (`x`, `y`): the pressed node's app hears where
+    /// they were dropped, and they wait there for its answer (see [`Settling`]).
+    pub(super) fn drop_nodes(&mut self, d: NodeDrag, x: f32, y: f32) {
+        let dragged: HashSet<NodeId> = d.moving.iter().map(|m| m.node).collect();
+        let target = self.drop_target_under(x, y, &dragged);
+        self.restack_lifted(&d.moving);
+        let Some((window, _)) = self.apps.app_node(d.node) else {
+            return self.put_down(dragged.into_iter().collect());
+        };
+        let reply = self.apps.event(d.node, "drag_drop", Some(json!({"target": target})));
+        self.send(reply);
+        let nodes = d.moving.iter().map(|m| m.node).collect();
+        self.settling = Some(Settling { window, nodes, until: Instant::now() + SETTLE });
+        self.hover();
+    }
+
+    /// Escape, or a dragged node went away: the nodes slide back where they were.
+    pub(super) fn cancel_node_drag(&mut self) {
+        if matches!(self.drag, Some(Drag::Nodes(_)))
+            && let Some(Drag::Nodes(d)) = self.drag.take()
+        {
+            self.restack_lifted(&d.moving);
+            self.put_down(d.moving.iter().map(|m| m.node).collect());
+        }
+    }
+
+    /// The `drop_target` named by the topmost of the top window's nodes under
+    /// (`x`, `y`) that has one (or is inside one), leaving out `dragged` nodes.
+    pub(super) fn drop_target_under(&self, x: f32, y: f32, dragged: &HashSet<NodeId>) -> Option<String> {
+        let window = self.top_window()?;
+        let root = self.dialog_in(window).unwrap_or(window);
+        let within_dragged = |mut n: NodeId| loop {
+            if dragged.contains(&n) {
+                return true;
+            }
+            match self.scene.parent(n) {
+                Some(p) if n != root => n = p,
+                _ => return false,
+            }
+        };
+        self.scene.paint_order(root).into_iter().rev().find_map(|(id, rect, clip)| {
+            if !self.apps.owns(id) || !rect.intersect(&clip).contains(x, y) || within_dragged(id) {
+                return None;
+            }
+            let mut n = id;
+            loop {
+                if let Some(t) = self.prop(n, "drop_target").and_then(Value::as_str) {
+                    return Some(t.to_owned());
+                }
+                match self.scene.parent(n) {
+                    Some(p) if n != root => n = p,
+                    _ => return None,
+                }
+            }
+        })
+    }
+
+    /// Dropped nodes go to their own places again: the ones their app gave them
+    /// since, or the ones they had. Their transitions come back first, so they
+    /// slide there from where they are.
+    pub(super) fn put_down(&mut self, nodes: Vec<NodeId>) {
+        for n in nodes {
+            self.scene.reset_overrides(n, &["transition".to_owned()]);
+            self.scene.reset_overrides(n, &["x".to_owned(), "y".to_owned()]);
+        }
+    }
+
+    /// Dropped nodes waiting for their app's answer stop waiting.
+    pub(super) fn settle(&mut self) {
+        if let Some(s) = self.settling.take() {
+            self.put_down(s.nodes);
+        }
+    }
+
+    /// Scroll whatever scrolls under the pointer, in the topmost window there.
+    pub(super) fn wheel(&mut self, dx: f32, dy: f32) {
+        // Shift turns a mouse wheel sideways; a trackpad scrolls sideways itself.
+        let (dx, dy) = if self.seat.mods().shift && dx == 0.0 { (dy, 0.0) } else { (dx, dy) };
+        let (x, y) = self.seat.cursor();
+        let Some(window) = self.wm.window_at(&self.scene, x, y) else { return };
+        let root = self.dialog_in(window).unwrap_or(window);
+        for (id, rect, clip) in self.scene.paint_order(root).into_iter().rev() {
+            if !rect.intersect(&clip).contains(x, y) {
+                continue;
+            }
+            if dx.abs() > dy.abs() && self.scroll_x_extent(id) > 0.0 {
+                self.scroll_x_by(id, dx);
+                return;
+            }
+            if dy != 0.0
+                && matches!(self.kind(id), Some(NodeKind::Scroll | NodeKind::Vlist | NodeKind::TextArea))
+                && self.scroll_extent(id) > 0.0
+            {
+                self.scroll_by(id, dy);
+                return;
+            }
+        }
+    }
+}

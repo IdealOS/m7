@@ -294,6 +294,11 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             );
         }
         target.set_buffering(desktop.buffering());
+        // Text tinted by how it's drawn, or not: every buffer redrawn whole.
+        if target.curve_overlay() != desktop.curve_overlay() {
+            target.set_curve_overlay(desktop.curve_overlay());
+            damage.invalidate();
+        }
         // Asleep, the display is off and nothing is drawn (see crate::sleep). The
         // scene stays dirty meanwhile, so waking draws what changed.
         if desktop.asleep() != dark {

@@ -13,7 +13,6 @@ bus-client.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
-env_logger.workspace = true
 tokio.workspace = true
 # statvfs, and the page size and clock tick from sysconf.
 libc = "0.2"

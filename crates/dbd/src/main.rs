@@ -11,20 +11,21 @@
 
 use std::path::PathBuf;
 
+use bus_client::service;
+
 fn main() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    service::init_logging();
     let Args { db: db_path, config, socket } = match parse_args(std::env::args().skip(1)) {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("dbd: {e}\nusage: dbd [--db PATH] [--snapshots DIR] [--blobs DIR] [--socket PATH]");
-            std::process::exit(2);
+            service::usage_error(
+                "dbd",
+                &e,
+                "usage: dbd [--db PATH] [--snapshots DIR] [--blobs DIR] [--socket PATH]",
+            );
         }
     };
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
-    if let Err(e) = runtime.block_on(run(db_path, config, socket)) {
-        log::error!("dbd: {e}");
-        std::process::exit(1);
-    }
+    service::run("dbd", run(db_path, config, socket));
 }
 
 struct Args {
@@ -70,14 +71,7 @@ async fn run(db_path: PathBuf, config: dbd::Config, socket: Option<PathBuf>) -> 
         std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     }
     let store = db::Store::open(&db_path).map_err(|e| format!("cannot open {}: {e}", db_path.display()))?;
-    let bus = match &socket {
-        Some(path) => bus_client::Client::connect(path).await,
-        None => bus_client::Client::connect_default().await,
-    }
-    .map_err(|e| format!("cannot reach the bus: {e}"))?;
-    bus.claim(protocol::db::SERVICE)
-        .await
-        .map_err(|e| format!("cannot claim {}: {e}", protocol::db::SERVICE))?;
+    let bus = service::connect_and_claim(socket, protocol::db::SERVICE).await?;
     log::info!(
         "dbd: serving {} from {} (snapshots in {}, blobs in {})",
         protocol::db::SERVICE,
@@ -85,6 +79,5 @@ async fn run(db_path: PathBuf, config: dbd::Config, socket: Option<PathBuf>) -> 
         config.snapshots.display(),
         config.blobs.display()
     );
-    dbd::serve(bus, store, config).await?;
-    Err("the bus closed the connection".into())
+    dbd::serve(bus, store, config).await
 }

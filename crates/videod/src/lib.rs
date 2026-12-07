@@ -39,10 +39,10 @@ use protocol::video::{
     VideoEvent, code,
 };
 use protocol::{BusError, Sender};
-use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
+use bus_client::service::{error, parse};
 use player::{Command, Out};
 use source::{Layout, MakeSource};
 use stream::{Blob, Demux, Stream};
@@ -63,14 +63,6 @@ impl Config {
         let make_source: MakeSource = Arc::new(|_| Err("video decoding needs the device's hardware".into()));
         Config { make_source }
     }
-}
-
-fn error(code: &str, message: impl Into<String>) -> BusError {
-    BusError { code: code.into(), message: message.into() }
-}
-
-fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
-    serde_json::from_value(params).map_err(|e| error(bus_code::BAD_REQUEST, e.to_string()))
 }
 
 /// Who a request is from: `app:ID`, `conn:N` or `service:NAME`. A system service

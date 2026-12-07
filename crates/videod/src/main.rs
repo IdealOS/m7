@@ -5,35 +5,25 @@
 
 use std::path::PathBuf;
 
+use bus_client::service;
+
 const USAGE: &str = "usage: videod [--socket PATH]";
 
 fn main() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    service::init_logging();
     let mut socket: Option<PathBuf> = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--socket" => socket = args.next().map(PathBuf::from),
             other => {
-                eprintln!("videod: unknown argument {other}\n{USAGE}");
-                std::process::exit(2);
+                service::usage_error("videod", &format!("unknown argument {other}"), USAGE);
             }
         }
     }
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
-    let result = runtime.block_on(async move {
-        let bus = match &socket {
-            Some(path) => bus_client::Client::connect(path).await,
-            None => bus_client::Client::connect_default().await,
-        }
-        .map_err(|e| format!("cannot reach the bus: {e}"))?;
-        bus.claim(protocol::video::SERVICE).await.map_err(|e| format!("cannot claim video: {e}"))?;
+    service::run("videod", async move {
+        let bus = service::connect_and_claim(socket, protocol::video::SERVICE).await?;
         log::info!("videod: serving video");
-        videod::serve(bus, videod::Config::device()).await?;
-        Err::<(), String>("the bus closed the connection".into())
+        videod::serve(bus, videod::Config::device()).await
     });
-    if let Err(e) = result {
-        log::error!("videod: {e}");
-        std::process::exit(1);
-    }
 }

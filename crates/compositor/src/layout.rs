@@ -779,6 +779,7 @@ fn natural(
         ),
         NodeKind::Vlist => (200.0, 160.0),
         NodeKind::Graph => (120.0, 40.0),
+        NodeKind::Shader => (320.0, 200.0),
         NodeKind::Terminal | NodeKind::Surface => (480.0, 300.0),
         _ => (0.0, 0.0),
     }

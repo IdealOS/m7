@@ -1,0 +1,59 @@
+{
+  "docs": [
+    {
+      "type": "Image",
+      "data": {
+        "caption": "wallpaper-aurora.png",
+        "blob": {
+          "$blob": {
+            "file": "assets/wallpaper-aurora.png"
+          }
+        }
+      }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "caption": "wallpaper-checker.png",
+        "blob": {
+          "$blob": {
+            "file": "assets/wallpaper-checker.png"
+          }
+        }
+      }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "caption": "wallpaper-sunset.png",
+        "blob": {
+          "$blob": {
+            "file": "assets/wallpaper-sunset.png"
+          }
+        }
+      }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "caption": "window-music.png",
+        "blob": {
+          "$blob": {
+            "file": "assets/window-music.png"
+          }
+        }
+      }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "caption": "window-notes.png",
+        "blob": {
+          "$blob": {
+            "file": "assets/window-notes.png"
+          }
+        }
+      }
+    }
+  ]
+}

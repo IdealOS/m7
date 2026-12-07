@@ -165,6 +165,25 @@ impl Offscreen {
         self.renderer.buffered()
     }
 
+    /// See [`Renderer::set_curve_overlay`].
+    pub fn set_curve_overlay(&mut self, on: bool) {
+        self.renderer.set_curve_overlay(on);
+    }
+
+    /// See [`Renderer::set_curve_threshold`].
+    pub fn set_curve_threshold(&mut self, px: f32) {
+        self.renderer.set_curve_threshold(px);
+    }
+
+    pub fn curve_overlay(&self) -> bool {
+        self.renderer.curve_overlay()
+    }
+
+    /// Glyphs cached for curve text, and the bytes their textures take.
+    pub fn curve_cache(&self) -> (usize, u64) {
+        self.renderer.curve_cache()
+    }
+
     /// See [`Renderer::set_occlusion`].
     pub fn set_occlusion(&mut self, on: bool) {
         self.renderer.set_occlusion(on);
@@ -635,6 +654,7 @@ mod tests {
             clip: crate::scene::Rect { x: 0.0, y: 0.0, w: 100.0, h: 60.0 },
             radius: 0.0,
             uv: crate::scene::Rect::UNIT,
+            shader: None,
         });
         let list = DrawList { layers: vec![layer], ..DrawList::default() };
         let Some(img) = render_or_skip(&list) else { return };

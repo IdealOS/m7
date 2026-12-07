@@ -32,7 +32,6 @@ use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::mail::{BackfillParams, ConnectParams, MailState, MailStatus, POLL_SECS, code, method};
 use protocol::{db, secrets};
-use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify, watch};
 
@@ -41,6 +40,7 @@ use crate::docs::BusDocs;
 use crate::gmail::Gmail;
 use crate::people::People;
 use crate::sync::Engine;
+use bus_client::service::{error, parse};
 
 /// The secret holding the account's tokens: a [`ConnectParams`] as JSON.
 pub const TOKENS_SECRET: &str = "gmail";
@@ -87,14 +87,6 @@ struct Shared {
 
 fn signed_out() -> MailStatus {
     MailStatus { state: MailState::SignedOut, account: None, message: None, last_sync: None, progress: None }
-}
-
-fn error(code: &str, message: impl Into<String>) -> BusError {
-    BusError { code: code.into(), message: message.into() }
-}
-
-fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
-    serde_json::from_value(params).map_err(|e| error(bus_code::BAD_REQUEST, format!("bad params: {e}")))
 }
 
 impl Shared {

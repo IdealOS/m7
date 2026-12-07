@@ -15,12 +15,11 @@ pub mod fake;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bus_client::service::{parse, to_value};
 use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::bluetooth::{AddressParams, BtDevice, BtKind, BtStatus, PowerParams, ScanParams, code, method};
 use protocol::bus::code as bus_code;
-use serde::Serialize;
-use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::{Mutex, Notify};
 
@@ -221,15 +220,6 @@ pub async fn serve(bus: Client, backend: Backend) -> Result<(), String> {
     }
     watch_task.abort();
     Ok(())
-}
-
-fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
-    serde_json::from_value(params)
-        .map_err(|e| BusError { code: bus_code::BAD_REQUEST.into(), message: format!("bad params: {e}") })
-}
-
-fn to_value(v: impl Serialize) -> Value {
-    serde_json::to_value(v).expect("results serialize")
 }
 
 #[cfg(test)]

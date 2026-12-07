@@ -1,0 +1,1454 @@
+//! The desktop: the scene, layout, window manager, pointer and keyboard, app
+//! windows, widgets, the shell and the clipboard, driven by input from a backend
+//! and by requests from the bus.
+//!
+//! Both backends own one and feed it; it says what to send back over the bus.
+//! Widgets are driven here, in the compositor, without a round trip to the app
+//! (the "thick compositor" rule): typing, caret movement, sliders, scrolling and
+//! menus happen immediately, and the app hears the results as events (`change`
+//! with a value, `submit`, `range`). A text field bound to a document edits it
+//! through `dbd` directly. Keeping all of this free of I/O means the whole path
+//! from a click or a key to the scene and the app is tested without a display.
+//!
+//! This file holds the `Desktop` state, building it, laying it out and drawing it.
+//! Its methods for each area are in a file of their own (`pointer`, `keys`, `text`,
+//! `lists`, `focus`, `menus`, `workspaces`, `frames`, `effects`, `requests`,
+//! `system`, `bound`, `surfaces`, `prompts` and `images`), each an `impl Desktop`
+//! block. A method used from another of those files is `pub(super)`.
+
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant, SystemTime};
+
+use glyphon::FontSystem;
+use protocol::bus::code;
+use protocol::perm::{AppGrants, GrantsResult, capability};
+use protocol::scene::{InspectMemory, InspectWindow, PromptParams, method};
+use protocol::{BusError, Clipboard, Commit, NodeId, NodeKind, OpenWindowParams, Props, SceneOp, Sender};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+use crate::apps::{Apps, Asked, Reply};
+use crate::background::{self, Background};
+use crate::cursor::Shape;
+use crate::demo::{DESKTOP, DESKTOP_PHOTO, TOP_BAR};
+use crate::draw::FIELD_PAD;
+use crate::input::{Effect, Input, Key, Mods, Seat, Shortcut};
+use crate::layout::{DIVIDER, Layout};
+use crate::media;
+use crate::node_drag::{self, Moving, NodeDrag};
+use crate::prompt;
+use crate::reorder::{self, Reorder};
+use crate::scene::{ROOT, Rect, Scene, num};
+use crate::selection::{self, Selection};
+use crate::sharing::Sharing;
+use crate::shell::{self, BAR_HEIGHT, WORKSPACES};
+use crate::sleep::{self, Sleep};
+use crate::snowcap::Cap;
+use crate::snowfall::{Edge, Landing, Snowfall};
+use crate::surface;
+use crate::table;
+use crate::terminal;
+use crate::textedit::{Edit, Move, Splice};
+use crate::texthistory::{Kind, TextHistory};
+use crate::theme;
+use crate::wm::{self, WindowManager};
+
+mod bound;
+mod effects;
+mod focus;
+mod frames;
+mod images;
+mod keys;
+mod lists;
+mod menus;
+mod pointer;
+mod prompts;
+mod requests;
+mod surfaces;
+mod system;
+mod text;
+mod workspaces;
+
+/// A request (or a cancel) addressed to the compositor, or the answer to one the
+/// compositor sent.
+#[derive(Debug)]
+pub enum Call {
+    Request {
+        id: u64,
+        from: Option<Sender>,
+        method: String,
+        params: Value,
+        stream: bool,
+    },
+    Cancel {
+        id: u64,
+    },
+    /// A `screenshot` request, with the descriptor to write the PNG to.
+    Screenshot {
+        id: u64,
+        from: Option<Sender>,
+        params: Value,
+        fd: Option<std::os::fd::OwnedFd>,
+    },
+    /// The answer to [`Out::Request`] `token`.
+    Reply {
+        token: u64,
+        result: Result<Value, BusError>,
+    },
+    /// The bytes of blob `hash`, asked for with [`Out::FetchBlob`] for `app`.
+    Blob {
+        hash: String,
+        app: Option<String>,
+        result: Result<Vec<u8>, String>,
+    },
+    /// permd published a new grant table.
+    Grants(GrantsResult),
+    /// The `appearance.theme` setting is now dark (or light).
+    Theme {
+        dark: bool,
+    },
+    /// The `appearance.reduce_motion` setting changed.
+    ReduceMotion {
+        on: bool,
+    },
+    /// The `display.buffered_windows` setting changed.
+    BufferedWindows {
+        on: bool,
+    },
+    /// The `display.buffered_opaque` setting changed.
+    BufferedOpaque {
+        on: bool,
+    },
+    /// The `display.buffered_direct_resize` setting changed.
+    BufferedDirectResize {
+        on: bool,
+    },
+    /// The `desktop.background` setting changed: its value, `None` without one.
+    Background {
+        value: Option<Value>,
+    },
+    /// The `display.window_shadows` setting changed.
+    WindowShadows {
+        on: bool,
+    },
+    /// The `display.curve_text_overlay` setting changed.
+    CurveTextOverlay {
+        on: bool,
+    },
+    /// The `input.reverse_scroll` setting changed.
+    ReverseScroll {
+        on: bool,
+    },
+    /// The `appearance.candy_cane_title_bars` setting changed.
+    CandyCaneTitleBars {
+        on: bool,
+    },
+    /// The `display.sleep_after_minutes` setting changed: how long without input
+    /// before the display sleeps by itself, `None` for never (see [`crate::sleep::after_from`]).
+    SleepAfter {
+        after: Option<Duration>,
+    },
+    /// The `StyleSheet` documents now: each target (`system`, `app:<id>`) and its
+    /// edits, newest per target.
+    StyleSheets {
+        sheets: Vec<(String, String)>,
+    },
+    /// A screen frame for terminal node `node`, asked for with [`Out::Attach`].
+    Screen {
+        node: NodeId,
+        frame: Value,
+    },
+    /// Terminal node `node`'s session ended (or couldn't be attached).
+    ScreenEnd {
+        node: NodeId,
+    },
+    /// A part of surface node `node`'s attachment ([`protocol::surface::SurfacePart`]),
+    /// with the descriptors that came with it, asked for with [`Out::AttachSurface`].
+    SurfacePart {
+        node: NodeId,
+        part: Value,
+        fds: Vec<std::os::fd::OwnedFd>,
+    },
+    /// Surface node `node`'s attachment ended (or couldn't be made).
+    SurfaceEnd {
+        node: NodeId,
+    },
+    /// A part of the live query following bound text field `node`'s document
+    /// (a [`protocol::db::WatchEvent`]), asked for with [`Out::Follow`].
+    Doc {
+        node: NodeId,
+        event: Value,
+    },
+    /// What audiod is playing now (a part of its `watch` stream), or `None` when
+    /// audiod went away.
+    Audio(Option<Box<protocol::audio::AudioStatus>>),
+}
+
+/// An open `inspect_pick` request.
+#[derive(Debug, Clone, Copy)]
+struct Picking {
+    /// Its bus id.
+    id: u64,
+    /// Whether the overlay's hover box was on before, to put it back after.
+    hover_was: bool,
+}
+
+/// A question in the compositor's trusted prompt layer.
+#[derive(Debug, Clone)]
+enum Ask {
+    /// permd's `prompt` request `id`: may an app have what it asked for?
+    Perm { id: u64, params: PromptParams },
+    /// May the computer that connected to screen sharing from `address` watch?
+    /// `id` is the backend's for the connection.
+    Viewer { id: u64, address: String },
+    /// The Apps menu's Shut Down: shut the system down?
+    ShutDown,
+}
+
+impl Ask {
+    /// The `prompt` request this answers, if it's permd's.
+    fn perm_id(&self) -> Option<u64> {
+        match self {
+            Ask::Perm { id, .. } => Some(*id),
+            Ask::Viewer { .. } | Ask::ShutDown => None,
+        }
+    }
+}
+
+/// What to send over the bus.
+#[derive(Debug, PartialEq)]
+pub enum Out {
+    /// A part of a streamed answer (a window event).
+    Part { id: u64, data: Value },
+    /// The answer to request `id`, ending it.
+    Respond { id: u64, result: Result<Value, BusError> },
+    /// A request of the compositor's own (loading a bound field, listing apps,
+    /// launching one). Its answer comes back as [`Call::Reply`] with `token`; 0
+    /// means the answer isn't needed.
+    Request { token: u64, to: String, method: String, params: Value },
+    /// Read blob `hash` (an image) from `db`, as app `app` if given; it comes
+    /// back as [`Call::Blob`].
+    FetchBlob { hash: String, app: Option<String> },
+    /// Attach terminal node `node` to its pty session (`params` for `attach`);
+    /// frames come back as [`Call::Screen`].
+    Attach { node: NodeId, params: Value },
+    /// Follow bound text field `node`'s document with a live query (`params`
+    /// for `db watch`); its parts come back as [`Call::Doc`].
+    Follow { node: NodeId, params: Value },
+    /// Attach surface node `node` to its session at service `service` (`params`
+    /// for `attach`); parts come back as [`Call::SurfacePart`].
+    AttachSurface { node: NodeId, service: String, params: Value },
+    /// Stop the attachment for terminal or surface node `node`, or the live
+    /// query for bound text field `node`.
+    Detach { node: NodeId },
+}
+
+/// A surface's dma-buf frame that a newer one replaced: buffer `buffer` of node
+/// `node`'s, as frame `seq`. See [`Desktop::take_replaced`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ReplacedFrame {
+    pub node: NodeId,
+    pub buffer: u32,
+    pub seq: u64,
+}
+
+/// Most bytes of decoded images kept that no image node shows. Shown ones are
+/// always kept (each is at most 4096 by 4096).
+pub const IMAGE_CACHE_BYTES: usize = 128 * 1024 * 1024;
+
+/// A decoded image, and when it was last wanted, for evicting.
+struct Cached {
+    image: Option<std::sync::Arc<crate::image::Image>>,
+    /// A surface's frame in a dma-buf, in place of decoded pixels.
+    shared: Option<std::sync::Arc<surface::SharedBuffer>>,
+    used: u64,
+    /// The picture's own size, upright: `image` may be smaller, decoded to the
+    /// size it's shown at.
+    natural: (u32, u32),
+    /// Whether the blob could be decoded bigger than `image` (a JPEG scaled
+    /// down while decoding), should an image node showing it grow.
+    can_grow: bool,
+}
+
+impl Cached {
+    /// A surface's frame, as it came.
+    fn frame(
+        image: Option<std::sync::Arc<crate::image::Image>>,
+        shared: Option<std::sync::Arc<surface::SharedBuffer>>,
+        (w, h): (u32, u32),
+        used: u64,
+    ) -> Cached {
+        Cached { image, shared, used, natural: (w, h), can_grow: false }
+    }
+
+    /// Whether these pixels look sharp at `need` (or can't get any sharper).
+    fn covers(&self, need: Option<(u32, u32)>) -> bool {
+        let Some(img) = &self.image else { return true };
+        match need {
+            Some((w, h)) => !self.can_grow || (img.width >= w && img.height >= h),
+            None => !self.can_grow,
+        }
+    }
+}
+
+/// What an answer to one of the compositor's requests is for.
+enum Pending {
+    /// The document behind a bound text field.
+    Bind(NodeId),
+    /// An edit to a bound text field's document, in its undo history's group.
+    Splice { node: NodeId, group: u64 },
+    /// Undoing one of a bound text field's change sets (Command-Z, or redo).
+    Undo { node: NodeId, group: u64 },
+    /// The document behind a bound text field again, after db refused one of
+    /// its edits and the shown text stopped matching it.
+    Resync(NodeId),
+    /// The installed apps, for the launcher menu: under the Apps button, or at
+    /// this point (a secondary click on the desktop).
+    Launcher { at: Option<(f32, f32)> },
+}
+
+/// A bound text field following its document (see `Desktop::follows`).
+#[derive(Default)]
+struct Follow {
+    /// Edits sent to db and not yet answered.
+    in_flight: u32,
+    /// The newest change set db made from the field's own edits.
+    own: i64,
+    /// The newest text that arrived while it couldn't be shown yet, and the
+    /// change set it's as of.
+    held: Option<(String, Option<i64>)>,
+    /// db refused one of the field's edits, so the shown text has something the
+    /// document doesn't, and offsets taken from it would land in the wrong
+    /// place. No edits are sent until the document has been read again (once
+    /// the edits in flight are answered) and its text shown.
+    stale: bool,
+}
+
+impl Follow {
+    /// Whether text as of change set `as_of` takes in all of the field's own
+    /// answered edits. Parts and answers travel separately, so a part made
+    /// before an edit can arrive after the edit's answer; shown, it would take
+    /// back what was typed meanwhile. (Text from a db that doesn't say what it's
+    /// as of is taken as current.)
+    fn current(&self, as_of: Option<i64>) -> bool {
+        self.in_flight == 0 && as_of.is_none_or(|a| a >= self.own)
+    }
+}
+
+/// A pointer interaction in progress.
+enum Drag {
+    Slider(NodeId),
+    /// Selecting text with the pointer.
+    Text(NodeId),
+    Split(NodeId),
+    /// Dragging content to scroll it; `velocity` (pixels per second) carries on
+    /// when it's let go.
+    Scroll {
+        node: NodeId,
+        last: f32,
+        velocity: f32,
+    },
+    /// Resizing an app window by `edges`, from where the pointer was (`from`), its
+    /// content size then, and where its frame was (left and top edges move it).
+    /// `last` is a new size the app hasn't been told yet, and `told` when it was
+    /// last told one: the app hears at most one every [`LIVE_RESIZE`] during the
+    /// drag, and the final one when it ends.
+    Resize {
+        window: u64,
+        frame: NodeId,
+        edges: Edges,
+        from: (f32, f32),
+        size: (u32, u32),
+        pos: (f32, f32),
+        last: Option<Reply>,
+        told: Option<Instant>,
+    },
+    /// Dragging a scroll view's thumb, `grab` pixels below its top.
+    Thumb {
+        node: NodeId,
+        grab: f32,
+    },
+    /// Dragging a table's sideways thumb, `grab` pixels in from its left.
+    ThumbX {
+        node: NodeId,
+        grab: f32,
+    },
+    /// The button that opened a menu or a select's list is still held: letting go
+    /// over an item chooses it, if the pointer moved.
+    Menu {
+        from: (f32, f32),
+    },
+    /// A row of a reorderable virtual list held, then dragged (see `reorder`).
+    Reorder(Reorder),
+    /// An app's node held, then dragged with the nodes that go with it (see
+    /// `node_drag`).
+    Nodes(NodeDrag),
+    /// Dragging the divider at table `list`'s column `col`'s right edge, from
+    /// `from` (the pointer's x then), with the columns as they were then.
+    Column {
+        list: NodeId,
+        col: usize,
+        from: f32,
+        start: Vec<table::Column>,
+    },
+    /// A sortable column's title held: letting go on it sorts by it.
+    Header {
+        list: NodeId,
+        col: usize,
+    },
+}
+
+/// Nodes a drag left where they were dropped, until their app answers the drop
+/// (its next commit to `window`) or `until`: then they go to the places it gives
+/// them, sliding there from where they were let go.
+struct Settling {
+    window: u64,
+    nodes: Vec<NodeId>,
+    until: Instant,
+}
+
+/// How long dropped nodes wait for their app's answer before sliding back: an
+/// app that refuses a drop changes nothing, so sends no answer.
+const SETTLE: Duration = Duration::from_millis(120);
+
+/// Which edges of a window a resize moves.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Edges {
+    left: bool,
+    right: bool,
+    top: bool,
+    bottom: bool,
+}
+
+impl Edges {
+    fn cursor(self) -> Shape {
+        match (self.left || self.right, self.top || self.bottom) {
+            (true, false) => Shape::ResizeEw,
+            (false, true) => Shape::ResizeNs,
+            _ if (self.left && self.top) || (self.right && self.bottom) => Shape::ResizeNwse,
+            _ => Shape::ResizeNesw,
+        }
+    }
+}
+
+/// The part of a window's layers its snow cap is (see [`crate::scene::Layer::key`]):
+/// one no dialog's is.
+const CAP_PART: u32 = u32::MAX;
+/// The draw-list key of snow knocked off windows: over them all.
+const BURST_KEY: (NodeId, u32) = (NodeId::MAX - 1, 0);
+
+/// How far inside and outside a window's edge the pointer can be and still resize
+/// it (mostly outside, so a scrollbar at the edge stays usable), and how far along
+/// an edge its corners reach.
+const EDGE_IN: f32 = 3.0;
+const EDGE_OUT: f32 = 5.0;
+const CORNER: f32 = 16.0;
+/// How far the pointer must move, holding the button that opened a list, before
+/// letting go chooses the item under it.
+const DRAG_TO_CHOOSE: f32 = 4.0;
+/// A menu's text size, and the space either side of its options.
+const MENU_TEXT: f32 = 14.0;
+const MENU_PAD: f32 = 12.0;
+
+/// What the pointer is over, for hover states and the cursor.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Over {
+    Nothing,
+    Edge(Edges),
+    Control(NodeId),
+    Divider(NodeId, bool),
+    Thumb(NodeId),
+    Title(u64),
+    /// A divider between a table's columns.
+    Column(NodeId),
+}
+
+/// An open popup menu.
+struct Menu {
+    labels: Vec<String>,
+    values: Vec<String>,
+    highlight: usize,
+    rect: Rect,
+    purpose: MenuFor,
+}
+
+#[derive(Clone, Copy)]
+enum MenuFor {
+    Select(NodeId),
+    Menu(NodeId),
+    /// A node's context menu (`context_menu`), opened by a secondary click.
+    Context(NodeId),
+    Launcher,
+}
+
+/// The Apps menu's "Sleep" item's value. App ids are reverse domain names, so
+/// none can be this.
+const SLEEP_ITEM: &str = ":sleep";
+/// The Apps menu's "Shut Down" item's value.
+const SHUT_DOWN_ITEM: &str = ":shutdown";
+
+/// Whether `s` looks like a blob's name: 64 lowercase hex digits (SHA-256).
+fn is_blob_hash(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Scene ids the desktop itself uses for overlays, above every other range. Each
+/// overlay has its own 10,000, and [`prompt::PROMPT`] has `+ 20_000`: a shared id
+/// would make one overlay's nodes replace another's, and share its styling.
+const MENU: NodeId = 1 << 40;
+const SWITCHER: NodeId = (1 << 40) + 10_000;
+/// The line showing where a dragged row would drop, and the outline on the row.
+const DROP: NodeId = (1 << 40) + 30_000;
+const ROW: f32 = 28.0;
+/// How long the window switcher stays up after Alt+Tab.
+const SWITCHER_SHOWS: Duration = Duration::from_millis(1200);
+/// During a resize, the app is told its new size at most this often, so a layout
+/// that depends on the size follows the drag rather than jumping at the end,
+/// without its script redoing it for every pointer move.
+pub const LIVE_RESIZE: Duration = Duration::from_millis(100);
+/// An animated background pauses while less than this share of the desktop shows.
+const COVERED: f32 = 0.05;
+/// How long the window manager's own motion takes: windows sliding in on a
+/// workspace switch.
+const MOVE: Duration = Duration::from_millis(180);
+/// How far windows slide in when switching workspaces.
+const SLIDE: f32 = 48.0;
+/// How long a click on a shader node keeps it drawing every frame, for an
+/// effect that plays out from it (a ripple).
+const SHADER_CLICK: Duration = Duration::from_secs(6);
+/// How long a new window waits for its app's first frame before its frame and
+/// title fade in without it.
+const REVEAL_WAIT: Duration = Duration::from_millis(300);
+/// How far in from a scroll view's right edge its scrollbar takes the pointer.
+const THUMB_ZONE: f32 = 12.0;
+/// How far an arrow key scrolls a list the keyboard moves.
+const SCROLL_STEP: f32 = 40.0;
+/// How soon a second press on a list's row must follow the first to be a
+/// double-click, which activates the row.
+const DOUBLE_CLICK: Duration = Duration::from_millis(400);
+
+pub struct Desktop {
+    pub scene: Scene,
+    /// Building draw lists since [`Desktop::take_phases`] last took it.
+    draw_work: crate::stats::Work,
+    pub wm: WindowManager,
+    pub seat: Seat,
+    pub apps: Apps,
+    pub layout: Layout,
+    pub clipboard: Clipboard,
+    pub workspace: u32,
+    focus: Option<NodeId>,
+    edits: HashMap<NodeId, Edit>,
+    /// Bound text fields following their documents, and for each, how many of
+    /// its edits db hasn't answered yet, the newest change set they made, and
+    /// the newest text that arrived meanwhile. Text that arrives while edits are
+    /// in flight, or that's older than their change sets, can be older than
+    /// what's shown, so it waits.
+    follows: HashMap<NodeId, Follow>,
+    /// Bound text fields' undo histories (see `texthistory`).
+    histories: HashMap<NodeId, TextHistory>,
+    /// The caret and selection each text widget last told its app, as [anchor, caret].
+    selects_told: HashMap<NodeId, (usize, usize)>,
+    drag: Option<Drag>,
+    settling: Option<Settling>,
+    /// The control the pointer is over, which shows its `:hover` style.
+    hovered: Option<NodeId>,
+    /// The app window whose title bar the pointer is over, and the one being
+    /// dragged by it.
+    hovered_title: Option<u64>,
+    pressed_title: Option<u64>,
+    /// The app window that's active (frontmost), whose title bar shows it.
+    active_window: Option<u64>,
+    /// The scroll view whose thumb is hovered or dragged.
+    thumb: Option<NodeId>,
+    /// The list row last pressed without modifiers, and when: a second press
+    /// there soon after is a double-click.
+    last_click: Option<(NodeId, usize, Instant)>,
+    /// The pointer image to show.
+    cursor: Shape,
+    /// What Ctrl-K last cut, for Ctrl-Y to put back (Emacs's kill ring, one deep).
+    kill_ring: String,
+    /// The pointer is a finger on a touchscreen, so dragging content scrolls it.
+    /// No backend reports touch input yet.
+    pub touch: bool,
+    /// Each app window's content area: its app, and the sheet it opened with.
+    window_styles: HashMap<NodeId, (Option<String>, Option<std::sync::Arc<crate::style::Sheet>>)>,
+    /// Edits to apps' sheets (`StyleSheet` documents), by app id.
+    style_edits: HashMap<String, std::sync::Arc<crate::style::Sheet>>,
+    /// Scroll views still moving after a drag, with their speed.
+    coasting: Vec<(NodeId, f32)>,
+    last_tick: Option<Instant>,
+    /// What the desktop shows (the `desktop.background` setting).
+    background: Background,
+    /// Its animation time, for the animated kinds.
+    background_clock: background::Clock,
+    /// It changed and isn't on the desktop's nodes yet (the desktop may not exist).
+    background_pending: bool,
+    /// It moved on since the last frame was drawn: that frame is the background's.
+    background_stepped: bool,
+    /// What the background's frames cost, for the Inspector.
+    background_meter: crate::stats::BackgroundMeter,
+    /// Snow settled on windows' tops (epic #285), by frame, with the frame's rect
+    /// the cap was last fitted to.
+    snow_caps: HashMap<NodeId, (Cap, Rect)>,
+    /// Where falling snow was at the last step, to land it on windows.
+    snowfall: Snowfall,
+    /// Each cap's quads as last drawn, with the depths and frame rect they were
+    /// drawn for: drawn again only when one changes.
+    cap_quads: HashMap<NodeId, (Vec<f32>, Rect, Vec<crate::scene::QuadItem>)>,
+    /// The window being moved, watched for shakes, with when the drag started.
+    shaking: Option<(NodeId, crate::shake::Shake, Instant)>,
+    /// Snow knocked off windows, flying.
+    burst: crate::snowburst::Burst,
+    /// Windows hide all of the desktop, as of the last draw list: an animated
+    /// background pauses.
+    desktop_covered: bool,
+    /// An animated background pauses while a window is moved or resized. On but to
+    /// measure what it costs (drag-bench --keep-animating).
+    background_drag_pause: bool,
+    /// How many pixels a second an animated background may redraw, on a slow
+    /// GPU (see [`background::within_budget`]); `None`, as often as it changes.
+    animation_budget: Option<f64>,
+    /// The screen's physical pixels, as of the last draw list: what an animated
+    /// background's change costs about as much as redrawing, however much of the
+    /// desktop shows (where little shows, the windows over it are redrawn too, as
+    /// damage is a few rects).
+    background_pixels: f64,
+    menu: Option<Menu>,
+    switcher_until: Option<Instant>,
+    pending: HashMap<u64, Pending>,
+    next_token: u64,
+    /// What audiod last said it's playing, for the media control and keys.
+    audio: Option<Box<protocol::audio::AudioStatus>>,
+    /// The volume Mute took away, for the next Mute to give back.
+    muted_from: Option<f64>,
+    outbox: Vec<Out>,
+    /// Decoded images by blob hash; `None` while one is loading or if it failed.
+    images: HashMap<String, Cached>,
+    /// When shader nodes' clock (`seconds()`) started.
+    shader_epoch: Instant,
+    /// The last press of the pointer: where (logical px) and when.
+    last_press: Option<((f32, f32), Instant)>,
+    /// Each shader node's last click on it, for its effect's `lab.click`.
+    shader_clicks: HashMap<NodeId, ((f32, f32), Instant)>,
+    /// Whether a shader node on screen wants drawing every frame.
+    shader_live: bool,
+    /// Which apps were allowed which blobs (`None` is a system window). An image
+    /// node shows its blob only once its app was.
+    blob_ok: std::collections::HashSet<(Option<String>, String)>,
+    /// Blob fetches in flight, by who they're for.
+    fetching: std::collections::HashSet<(Option<String>, String)>,
+    /// Blobs being decoded off this thread, until each is shown.
+    decodes: crate::decode::Decodes,
+    /// Blobs that arrived, their size set on their image nodes, to be decoded
+    /// next frame for the size layout then gives those nodes.
+    arrived: Vec<(String, Option<String>, Vec<u8>)>,
+    /// Most bytes and images of new pixels shown (so uploaded) a frame.
+    upload_budget: (usize, usize),
+    uses: u64,
+    /// Every app's grants, as permd last published them.
+    pub grants: HashMap<String, AppGrants>,
+    grants_version: i64,
+    /// Prompts waiting; the first is shown.
+    prompts: std::collections::VecDeque<Ask>,
+    /// Screen sharing: on or off, who watches, who waits to (see [`crate::sharing`]).
+    sharing: Sharing,
+    /// Whether the display sleeps (see [`crate::sleep`]); the backends follow it.
+    sleep: Sleep,
+    /// The scroll wheel turned around (`input.reverse_scroll`).
+    reverse_scroll: bool,
+    shown_prompt: Option<prompt::Shown>,
+    allow_focused: bool,
+    /// Terminal nodes' screens and sessions.
+    terms: HashMap<NodeId, terminal::View>,
+    /// Surface nodes' sessions and buffers.
+    surfaces: HashMap<NodeId, surface::View>,
+    /// The bytes of each root child's buffers (a window's frame's) as last drawn,
+    /// which the backend passes on from its renderer: for the inspector.
+    buffer_bytes: HashMap<NodeId, u64>,
+    /// The surface a button went down on, which gets the pointer until it's let go.
+    surface_press: Option<NodeId>,
+    /// Screen pixels per logical pixel (2 on a Retina display), for surfaces'
+    /// sizes: a page is drawn at the screen's own resolution.
+    pixel_scale: f32,
+    /// The renderer can sample dma-bufs in place, so surfaces may send them.
+    dmabuf: bool,
+    /// Dma-buf frames a newer one replaced, as (node, buffer, seq): handed back to
+    /// their services by [`Desktop::frames_done`], once the GPU can't be reading them.
+    replaced: Vec<(NodeId, u32, u64)>,
+    /// The layout inspector's overlay (see [`crate::inspect`]).
+    pub inspector: crate::inspect::Inspector,
+    /// The open `inspect_pick` request, waiting for the user to click a node.
+    picking: Option<Picking>,
+    /// The press a pick took: its release goes nowhere either.
+    swallow_release: bool,
+    /// Windows are drawn into buffers of their own (see [`crate::buffered`]): the
+    /// `display.buffered_windows` setting, or `--buffered` until it's read. The
+    /// backends' renderers follow it.
+    buffered: bool,
+    /// While buffered, copy opaque parts of buffers without blending: the
+    /// `display.buffered_opaque` setting, or `--buffered-opaque`.
+    buffered_opaque: bool,
+    /// While buffered, draw a window being resized straight onto the screen: the
+    /// `display.buffered_direct_resize` setting, or `--buffered-resize direct`.
+    buffered_direct_resize: bool,
+    /// Tint text by how it's drawn (the `display.curve_text_overlay` setting).
+    /// The backends' renderers follow it.
+    curve_overlay: bool,
+    /// Whether `inspect_input` may feed input in: off unless the backend was
+    /// started with `--inject`.
+    injected_input: bool,
+    /// New windows' frames held back until their app's first commit, each with
+    /// when it fades in without one.
+    revealing: HashMap<NodeId, Instant>,
+}
+
+impl Desktop {
+    /// An empty desktop for a `w` by `h` screen, measuring text with the system's
+    /// fonts plus the bundled UI font.
+    pub fn new(w: f32, h: f32) -> Desktop {
+        Desktop::with_fonts(w, h, crate::fonts::system())
+    }
+
+    /// Like [`Desktop::new`] with the given fonts (tests use the bundled font only).
+    pub fn with_fonts(w: f32, h: f32, fonts: FontSystem) -> Desktop {
+        let mut apps = Apps::new();
+        apps.set_work_area(0.0, BAR_HEIGHT, w, h - BAR_HEIGHT);
+        let mut scene = Scene::new();
+        // The permission prompt keeps the built-in look, whatever a sheet's edits do.
+        scene.pin_builtin(prompt::PROMPT);
+        Desktop {
+            scene,
+            wm: WindowManager::default(),
+            seat: Seat::new(w, h),
+            apps,
+            layout: Layout::new(fonts),
+            draw_work: crate::stats::Work::default(),
+            clipboard: Clipboard::default(),
+            workspace: 1,
+            focus: None,
+            edits: HashMap::new(),
+            follows: HashMap::new(),
+            histories: HashMap::new(),
+            selects_told: HashMap::new(),
+            drag: None,
+            settling: None,
+            hovered: None,
+            hovered_title: None,
+            pressed_title: None,
+            active_window: None,
+            thumb: None,
+            last_click: None,
+            cursor: Shape::Arrow,
+            touch: false,
+            kill_ring: String::new(),
+            window_styles: HashMap::new(),
+            style_edits: HashMap::new(),
+            coasting: Vec::new(),
+            last_tick: None,
+            background: Background::Theme,
+            background_clock: background::Clock::default(),
+            background_pending: false,
+            background_stepped: false,
+            snow_caps: HashMap::new(),
+            snowfall: Snowfall::default(),
+            cap_quads: HashMap::new(),
+            shaking: None,
+            burst: crate::snowburst::Burst::default(),
+            background_meter: crate::stats::BackgroundMeter::default(),
+            desktop_covered: false,
+            background_drag_pause: true,
+            animation_budget: None,
+            background_pixels: 0.0,
+            menu: None,
+            switcher_until: None,
+            pending: HashMap::new(),
+            next_token: 1,
+            audio: None,
+            muted_from: None,
+            outbox: Vec::new(),
+            images: HashMap::new(),
+            shader_epoch: Instant::now(),
+            last_press: None,
+            shader_clicks: HashMap::new(),
+            shader_live: false,
+            blob_ok: Default::default(),
+            fetching: Default::default(),
+            decodes: Default::default(),
+            arrived: Vec::new(),
+            upload_budget: (crate::decode::UPLOAD_BYTES, crate::decode::MAX_UPLOADS),
+            uses: 0,
+            grants: HashMap::new(),
+            grants_version: -1,
+            prompts: Default::default(),
+            sharing: Sharing::new(crate::sharing::DEFAULT_PORT),
+            sleep: Sleep::default(),
+            reverse_scroll: false,
+            shown_prompt: None,
+            allow_focused: false,
+            terms: HashMap::new(),
+            surfaces: HashMap::new(),
+            buffer_bytes: HashMap::new(),
+            surface_press: None,
+            pixel_scale: 1.0,
+            dmabuf: false,
+            replaced: Vec::new(),
+            inspector: Default::default(),
+            picking: None,
+            swallow_release: false,
+            buffered: false,
+            buffered_opaque: false,
+            buffered_direct_resize: false,
+            curve_overlay: false,
+            injected_input: false,
+            revealing: HashMap::new(),
+        }
+    }
+
+    /// What each root child's buffers take, by its node, as the renderer drew
+    /// them last (`Renderer::buffer_bytes_by_root`): the backend's to pass on
+    /// after drawing, for the inspector.
+    pub fn set_buffer_bytes(&mut self, by_root: HashMap<NodeId, u64>) {
+        self.buffer_bytes = by_root;
+    }
+
+    /// What window `window` takes in the compositor: its nodes, its buffer, its
+    /// pictures' pixels and its surfaces' frames (see [`InspectMemory`]).
+    fn window_memory(&self, window: u64) -> InspectMemory {
+        let Some(frame) = self.apps.frame_of(window) else { return InspectMemory::default() };
+        let mut m = InspectMemory {
+            buffer: self.buffer_bytes.get(&frame).copied().unwrap_or(0),
+            ..Default::default()
+        };
+        let mut blobs = std::collections::HashSet::new();
+        let mut stack = vec![frame];
+        while let Some(id) = stack.pop() {
+            let Some(node) = self.scene.node(id) else { continue };
+            m.nodes += 1;
+            stack.extend(&node.children);
+            match node.kind {
+                NodeKind::Image => {
+                    let blob = node.props.get("blob").and_then(Value::as_str);
+                    if let Some(blob) = blob.filter(|b| blobs.insert(*b)) {
+                        let image = self.images.get(blob).and_then(|c| c.image.as_ref());
+                        m.images += image.map_or(0, |i| i.rgba.len() as u64);
+                    }
+                }
+                NodeKind::Surface => m.surfaces += self.surfaces.get(&id).map_or(0, surface::View::bytes),
+                _ => {}
+            }
+        }
+        m
+    }
+
+    /// [`crate::inspect::window_info`], with what the window takes.
+    fn window_info(&self, window: u64, active: Option<NodeId>) -> Option<InspectWindow> {
+        let mut info = crate::inspect::window_info(&self.scene, &self.apps, window, active)?;
+        info.memory = self.window_memory(window);
+        Some(info)
+    }
+
+    /// Whether windows are drawn into buffers of their own.
+    /// Whether the renderer can sample dma-bufs in place
+    /// ([`crate::headless::Offscreen::dmabuf_import`]): surfaces attached from now
+    /// on are offered them, so a service drawing on the GPU sends its frames
+    /// without a copy.
+    pub fn set_dmabuf_import(&mut self, on: bool) {
+        self.dmabuf = on;
+    }
+
+    /// Every frame drawn so far has finished on the GPU, so it reads no dma-buf a
+    /// surface has since replaced: hand those back to their services, to draw into
+    /// again. A backend calls this after each frame it waits for.
+    pub fn frames_done(&mut self) {
+        let frames = self.take_replaced();
+        self.release_frames(frames);
+    }
+
+    /// The dma-buf frames replaced since the last call, for a backend that has to
+    /// hold them longer than [`Desktop::frames_done`] does: one showing on a display
+    /// plane is read until the display flips past it. Hand them back with
+    /// [`Desktop::release_frames`].
+    pub fn take_replaced(&mut self) -> Vec<ReplacedFrame> {
+        std::mem::take(&mut self.replaced)
+            .into_iter()
+            .map(|(node, buffer, seq)| ReplacedFrame { node, buffer, seq })
+            .collect()
+    }
+
+    /// Hand frames from [`Desktop::take_replaced`] back to their services.
+    pub fn release_frames(&mut self, frames: Vec<ReplacedFrame>) {
+        for ReplacedFrame { node, buffer, seq } in frames {
+            let Some(view) = self.surfaces.get(&node) else { continue };
+            let params = view.params(json!({"buffer": buffer, "seq": seq}));
+            let service = view.service.clone();
+            self.request(None, &service, protocol::surface::method::RELEASE, params);
+        }
+    }
+
+    pub fn buffered_windows(&self) -> bool {
+        self.buffered
+    }
+
+    /// Whether text is tinted by how it's drawn (see [`crate::curves`]).
+    pub fn curve_overlay(&self) -> bool {
+        self.curve_overlay
+    }
+
+    /// Tint text by how it's drawn, or not, from the next frame: redrawn whole.
+    pub fn set_curve_overlay(&mut self, on: bool) {
+        if on != self.curve_overlay {
+            self.curve_overlay = on;
+            self.scene.mark_dirty();
+        }
+    }
+
+    /// Draw windows into buffers of their own, or not, from the next frame: redrawn
+    /// whole, so it shows at once.
+    /// Let tools feed pointer and keyboard input in with `inspect_input`. The
+    /// backends call this with `--inject`, which is off unless given.
+    pub fn allow_injected_input(&mut self, on: bool) {
+        self.injected_input = on;
+    }
+
+    pub fn set_buffered_windows(&mut self, on: bool) {
+        if on != self.buffered {
+            self.buffered = on;
+            self.scene.mark_dirty();
+        }
+    }
+
+    /// While buffered, copy the opaque parts of windows' buffers without blending.
+    /// The picture is the same, so nothing is redrawn for it.
+    pub fn set_buffered_opaque(&mut self, on: bool) {
+        self.buffered_opaque = on;
+    }
+
+    /// While buffered, draw a window being resized straight onto the screen.
+    pub fn set_buffered_direct_resize(&mut self, on: bool) {
+        self.buffered_direct_resize = on;
+    }
+
+    /// How the backends' renderers draw while buffered, this frame: which choices
+    /// are on, and the window being resized, if it's to be drawn straight on.
+    pub fn buffering(&self) -> crate::render::Buffering {
+        let resizing = match &self.drag {
+            Some(Drag::Resize { frame, .. }) if self.buffered_direct_resize => Some(*frame),
+            _ => None,
+        };
+        crate::render::Buffering { opaque: self.buffered_opaque, direct: resizing.into_iter().collect() }
+    }
+
+    /// The screen is `w` by `h` (at startup, or after a resize): keep the pointer,
+    /// maximized windows and the shell in step.
+    pub fn set_screen(&mut self, w: f32, h: f32) {
+        self.seat.set_bounds(w, h);
+        self.apps.set_work_area(0.0, BAR_HEIGHT, w, h - BAR_HEIGHT);
+        shell::install(&mut self.scene, w, self.workspace);
+        shell::set_clock(&mut self.scene, &shell::clock_text(SystemTime::now()));
+        // install puts the media control back as it started: hidden.
+        shell::set_media(&mut self.scene, media::shown(self.audio.as_deref()).as_ref());
+        self.show_prompt();
+    }
+
+    /// What [`Desktop::tick`] has for the bus (a resizing app's new size). Input
+    /// and calls return theirs directly.
+    pub fn take_outs(&mut self) -> Vec<Out> {
+        self.drain()
+    }
+
+    fn drain(&mut self) -> Vec<Out> {
+        if self.sharing.take_changed() {
+            shell::set_sharing(&mut self.scene, self.sharing.indicator());
+        }
+        std::mem::take(&mut self.outbox)
+    }
+
+    fn send(&mut self, reply: Option<Reply>) {
+        if let Some(r) = reply {
+            self.outbox.push(part(r));
+        }
+    }
+
+    fn event(&mut self, node: NodeId, event: &str, value: Value) {
+        let reply = self.apps.event(node, event, Some(value));
+        self.send(reply);
+    }
+
+    fn request(&mut self, pending: Option<Pending>, to: &str, method: &str, params: Value) {
+        let token = match pending {
+            Some(p) => {
+                let t = self.next_token;
+                self.next_token += 1;
+                self.pending.insert(t, p);
+                t
+            }
+            None => 0,
+        };
+        self.outbox.push(Out::Request { token, to: to.into(), method: method.into(), params });
+    }
+
+    fn set(&mut self, id: NodeId, v: Value) {
+        self.scene.apply(SceneOp::Set { id, props: props(v) });
+    }
+
+    fn prop<'a>(&'a self, id: NodeId, key: &str) -> Option<&'a Value> {
+        self.scene.node(id)?.props.get(key)
+    }
+
+    /// Screen pixels per logical pixel; surfaces are sized in screen pixels.
+    pub fn set_pixel_scale(&mut self, scale: f32) {
+        if scale > 0.0 && scale != self.pixel_scale {
+            self.pixel_scale = scale;
+            self.size_surfaces();
+        }
+    }
+
+    fn kind(&self, id: NodeId) -> Option<NodeKind> {
+        self.scene.node(id).map(|n| n.kind)
+    }
+
+    /// Lay out the scene if it changed, and update what depends on layout:
+    /// scroll extents, split dividers, virtual lists' visible rows.
+    pub fn relayout(&mut self) {
+        if !self.scene.needs_layout() {
+            return;
+        }
+        // A list placed by its own props is in no layout tree, but changing it
+        // (its `count`, `_scroll_row`) needs what follows all the same.
+        let marks = self.scene.layout_marks();
+        let lists: Vec<NodeId> = if marks.all {
+            self.scene.ids().collect()
+        } else {
+            marks.deep.iter().chain(&marks.shallow).copied().collect()
+        };
+        let lists: Vec<NodeId> =
+            lists.into_iter().filter(|&id| self.kind(id) == Some(NodeKind::Vlist)).collect();
+        self.layout.run(&mut self.scene);
+        self.size_terminals();
+        self.size_surfaces();
+        self.size_images();
+        // The focused text widget may have been focused before it was laid out (a
+        // dialog's first field, as the dialog opens), or changed size: put its
+        // caret and scroll right for the size it has now.
+        if let Some(f) = self.focus
+            && matches!(self.kind(f), Some(NodeKind::TextField | NodeKind::TextArea))
+            && self.edits.contains_key(&f)
+        {
+            self.show_caret(f);
+        }
+        // Only what was just laid out can have changed size, and the lists changed.
+        let laid: HashSet<NodeId> = self.scene.last_laid().iter().copied().collect();
+        let ids: Vec<(NodeId, NodeKind)> = (self.scene.last_laid().iter().copied())
+            .chain(lists.into_iter().filter(|id| !laid.contains(id)))
+            .filter_map(|id| self.kind(id).map(|k| (id, k)))
+            .filter(|(_, k)| matches!(k, NodeKind::Scroll | NodeKind::Split | NodeKind::Vlist))
+            .collect();
+        for (id, kind) in ids {
+            match kind {
+                NodeKind::Scroll => {
+                    let content = self.scene.scroll_content(id).map_or(0.0, |c| c.1);
+                    if self.prop(id, "_content").and_then(Value::as_f64) != Some(content as f64) {
+                        self.set(id, json!({"_content": content}));
+                        self.scroll_by(id, 0.0);
+                    }
+                }
+                NodeKind::Split => {
+                    let vertical = self.prop(id, "vertical").and_then(Value::as_bool) == Some(true);
+                    let first = self.scene.node(id).and_then(|n| n.children.first().copied());
+                    if let Some(r) = first.and_then(|c| self.scene.layout_rect(c)) {
+                        let at = if vertical { r.y + r.h } else { r.x + r.w };
+                        if self.prop(id, "_divider").and_then(Value::as_f64) != Some(at as f64) {
+                            self.set(id, json!({"_divider": at}));
+                        }
+                    }
+                }
+                _ => {
+                    // A row the app asked to see, at the top.
+                    if let Some(row) = self.prop(id, "_scroll_row").and_then(Value::as_f64) {
+                        self.set(id, json!({"_scroll_row": null}));
+                        let h = num(&self.scene.node(id).expect("exists").props, "row_height", 28.0).max(1.0);
+                        let now = num(&self.scene.node(id).expect("exists").props, "_scroll", 0.0);
+                        self.scroll_by(id, row.max(0.0) as f32 * h - now);
+                    }
+                    // A selection the app chose: scrolled just enough to show
+                    // its first row, as the keyboard moving to it would.
+                    if let Some(row) = self.prop(id, "_reveal_row").and_then(Value::as_u64) {
+                        self.set(id, json!({"_reveal_row": null}));
+                        self.scroll_to_row(id, row as usize);
+                    }
+                    // Back within its rows, if it got shorter (a search narrowing
+                    // a scrolled list): scroll_by clamps, then reports the rows.
+                    self.scroll_by(id, 0.0);
+                    // Back within its columns, if it got wider.
+                    self.scroll_x_by(id, 0.0);
+                }
+            }
+        }
+    }
+
+    /// Make window `window` tall enough that its scroll views show all their
+    /// content, so one picture shows the whole window (`app-shot` does this).
+    /// Only the outermost scroll views count; one whose height doesn't follow the
+    /// window's stays as it is. Returns the event telling the app its new size,
+    /// if it changed.
+    pub fn fit_window_to_content(&mut self, window: u64) -> Vec<Out> {
+        let mut reply = None;
+        let mut before = f32::INFINITY;
+        loop {
+            self.relayout();
+            let Some(content) = self.apps.content_of(window) else { break };
+            let hidden = self.outer_scrolls(content).into_iter().filter_map(|id| {
+                let shown = self.scene.layout_rect(id)?.h;
+                Some(self.scene.scroll_content(id)?.1 - shown)
+            });
+            let extra = hidden.fold(0.0, f32::max).ceil();
+            // Done, or growing the window didn't show more (the view has a set height).
+            if extra < 1.0 || extra >= before {
+                break;
+            }
+            before = extra;
+            let Some((w, h)) = self.apps.size_of(window) else { break };
+            match self.apps.resize(&mut self.scene, window, w, h + extra as u32) {
+                Some(r) => reply = Some(r),
+                None => break,
+            }
+        }
+        self.send(reply);
+        self.drain()
+    }
+
+    /// The scroll views under `id` that aren't inside another scroll view.
+    fn outer_scrolls(&self, id: NodeId) -> Vec<NodeId> {
+        let mut found = Vec::new();
+        let mut stack = vec![id];
+        while let Some(n) = stack.pop() {
+            let Some(node) = self.scene.node(n) else { continue };
+            if node.kind == NodeKind::Scroll && n != id {
+                found.push(n);
+            } else {
+                stack.extend(&node.children);
+            }
+        }
+        found
+    }
+
+    /// The scene, laid out, as a draw list, with images' pixels attached.
+    pub fn draw_list(&mut self) -> crate::scene::DrawList {
+        self.mark_active();
+        // New windows' title backings fit their titles, measured now that whether
+        // each is active is known, so measuring (which works out styles) doesn't
+        // make the title's first look a transition.
+        for window in self.apps.unmeasured_titles() {
+            self.measure_title(window);
+        }
+        self.relayout();
+        let started = Instant::now();
+        let styles_before = self.scene.style_work().time;
+        let mut list = self.scene.draw_list();
+        self.draw_snow_caps(&mut list);
+        if !self.burst.is_empty() {
+            let mut quads = Vec::new();
+            self.burst.quads(&mut quads);
+            list.layers.push(crate::scene::Layer {
+                key: BURST_KEY,
+                quads,
+                texts: Vec::new(),
+                images: Vec::new(),
+                effect: None,
+            });
+        }
+        if self.background.rate().is_some() {
+            list.particles = self.background.particles(self.background_clock.seconds());
+            let shows = Self::desktop_shows(&list);
+            // Slivers (a translucent bar, a maximized window's corners) don't count:
+            // they'd keep it going for next to nothing.
+            let screen = list.layers.first().and_then(|l| l.quads.first()).map_or(0.0, |q| q.rect.area());
+            self.desktop_covered = shows.iter().map(Rect::area).sum::<f32>() < COVERED * screen;
+            self.background_pixels = f64::from(screen * self.pixel_scale * self.pixel_scale);
+            list.backdrop_damage = Some(shows);
+        } else {
+            self.desktop_covered = false;
+        }
+        let styles = self.scene.style_work().time.saturating_sub(styles_before);
+        self.draw_work.add(started.elapsed().saturating_sub(styles), self.scene.drawn());
+        let (now, cursor) = (Instant::now(), self.seat.cursor());
+        let mut live = false;
+        for item in list.layers.iter_mut().flat_map(|l| l.images.iter_mut()) {
+            if let Some(c) = self.images.get(&item.blob) {
+                (item.pixels, item.shared) = (c.image.clone(), c.shared.clone());
+            }
+            if let Some(spec) = item.shader.as_mut() {
+                live |= self.fill_shader(std::sync::Arc::make_mut(spec), item.rect, cursor, now);
+            }
+        }
+        self.shader_live = live;
+        self.shader_clicks.retain(|_, (_, at)| now.duration_since(*at) < SHADER_CLICK);
+        if self.inspector.active() {
+            self.inspector.note_frame(&list, Instant::now());
+            // Layout may have moved things under a pointer that stayed put.
+            self.inspect_hover();
+            let outline =
+                self.top_window().and_then(|f| self.apps.window_of(f)).and_then(|w| self.apps.content_of(w));
+            let layout = &mut self.layout;
+            let layer = self.inspector.layer(
+                &self.scene,
+                &self.apps,
+                outline,
+                self.seat.bounds(),
+                &mut |text, font| layout.text_width(text, font),
+            );
+            list.layers.push(layer);
+        }
+        list
+    }
+
+    /// Put each window's snow cap in `list`, a layer of its own just before the
+    /// window's first: over what's below, under the window, which hides the lumps'
+    /// lower halves (see [`crate::snowcap::quads`]); and kept apart so snow landing
+    /// doesn't change the window's layer (its buffer, its cached draw list). It
+    /// moves and fades with the window's effect.
+    fn draw_snow_caps(&mut self, list: &mut crate::scene::DrawList) {
+        // Gone (closed, and its ghost faded): forgotten. Resized: fitted now, so snow
+        // spills as the edge passes, not at the next snowfall step.
+        let scene = &self.scene;
+        self.snow_caps.retain(|f, _| scene.node(*f).is_some() || scene.has_ghost(*f));
+        let resized: Vec<(NodeId, Rect)> = self
+            .snow_caps
+            .iter()
+            .filter_map(|(&f, (_, at))| {
+                Some((f, self.scene.local_rect(f)?)).filter(|(_, r)| (r.w - at.w).abs() > 0.01)
+            })
+            .collect();
+        for (frame, r) in resized {
+            self.fit_snow_cap(frame, r);
+        }
+        self.cap_quads.retain(|f, _| self.snow_caps.contains_key(f));
+        if self.snow_caps.is_empty() {
+            return;
+        }
+        for (&frame, (cap, at)) in &self.snow_caps {
+            if cap.is_bare() {
+                continue;
+            }
+            // A ghost is where the window last was.
+            let rect = self.scene.local_rect(frame).unwrap_or(*at);
+            let Some(first) = list.layers.iter().position(|l| l.key.0 == frame) else { continue };
+            let drawn =
+                self.cap_quads.entry(frame).or_insert_with(|| (Vec::new(), Rect::INFINITE, Vec::new()));
+            if drawn.0 != cap.heights() || drawn.1 != rect {
+                drawn.2.clear();
+                crate::snowcap::quads(cap, rect, &mut drawn.2);
+                (drawn.0, drawn.1) = (cap.heights().to_vec(), rect);
+            }
+            let layer = crate::scene::Layer {
+                key: (frame, CAP_PART),
+                quads: drawn.2.clone(),
+                texts: Vec::new(),
+                images: Vec::new(),
+                effect: list.layers[first].effect,
+            };
+            list.layers.insert(first, layer);
+        }
+    }
+
+    /// The CPU work of getting frames ready since this was last called: computing
+    /// styles, laying out and building draw lists (for draw lists, `nodes` counts
+    /// the items drawn again, not those kept from the frame before).
+    pub fn take_phases(&mut self) -> crate::stats::Phases {
+        crate::stats::Phases {
+            styles: self.scene.take_style_work(),
+            layout: self.layout.take_work(),
+            draw_list: std::mem::take(&mut self.draw_work),
+        }
+    }
+
+    /// Turn parts of the inspector's overlay on or off, and redraw.
+    pub fn set_inspector(&mut self, p: protocol::scene::InspectOverlayParams) {
+        self.inspector.set(p);
+        self.inspect_hover();
+        self.scene.mark_dirty();
+    }
+
+    /// Point the hover box at the node under the pointer.
+    fn inspect_hover(&mut self) {
+        if !self.inspector.state.hover {
+            return;
+        }
+        let (x, y) = self.seat.cursor();
+        let target = crate::inspect::hover_target(&self.scene, x, y, self.seat.bounds());
+        if target != self.inspector.target {
+            self.inspector.target = target;
+            self.scene.mark_dirty();
+        }
+    }
+
+    // --- Input -------------------------------------------------------------------
+
+    fn reply(&mut self, token: u64, result: Result<Value, BusError>) {
+        let Some(pending) = self.pending.remove(&token) else {
+            if let Err(e) = result {
+                log::warn!("a compositor request failed: {}: {}", e.code, e.message);
+            }
+            return;
+        };
+        match (pending, result) {
+            (Pending::Bind(node), Ok(doc)) => {
+                if self.scene.node(node).is_none() {
+                    return;
+                }
+                let text = self.bound_text_in(node, &doc);
+                self.set(node, json!({"_value": text.clone()}));
+                if let Some(e) = self.edits.get_mut(&node) {
+                    e.set_text(&text);
+                }
+                if self.focus == Some(node) {
+                    self.show_caret(node);
+                }
+                // From now on, follow the document: another window, a restore or
+                // any other writer changes the shown text too.
+                if let (Some(id), Some(doc_type)) =
+                    (doc.get("id").and_then(Value::as_str), doc.get("type").and_then(Value::as_str))
+                    && !self.follows.contains_key(&node)
+                {
+                    let mut params = json!({"type": doc_type, "where": {"$id": id}});
+                    self.act_for(node, &mut params);
+                    self.follows.insert(node, Follow::default());
+                    self.outbox.push(Out::Follow { node, params });
+                }
+            }
+            (Pending::Undo { node, group }, result) => match result {
+                Ok(v) => {
+                    if let (Some(h), Some(set)) = (self.histories.get_mut(&node), v["change_set"].as_i64()) {
+                        h.record(group, set);
+                    }
+                }
+                Err(e) => {
+                    log::warn!("couldn't undo a bound field's edit: {}: {}", e.code, e.message);
+                    if let Some(h) = self.histories.get_mut(&node) {
+                        h.forget(group);
+                    }
+                }
+            },
+            (Pending::Splice { node, group }, result) => {
+                match &result {
+                    Ok(v) => {
+                        let set = v["change_set"].as_i64();
+                        if let (Some(f), Some(set)) = (self.follows.get_mut(&node), set) {
+                            f.own = f.own.max(set);
+                        }
+                        if let (Some(h), Some(set)) = (self.histories.get_mut(&node), set) {
+                            h.record(group, set);
+                        }
+                    }
+                    Err(e) => {
+                        log::warn!("couldn't save a bound field's edit: {}: {}", e.code, e.message);
+                        if let Some(h) = self.histories.get_mut(&node) {
+                            h.forget(group);
+                        }
+                    }
+                }
+                let failed = result.is_err();
+                let Some(f) = self.follows.get_mut(&node) else {
+                    if failed {
+                        self.resync(node);
+                    }
+                    return;
+                };
+                f.in_flight = f.in_flight.saturating_sub(1);
+                // A refused edit leaves the field showing text the document
+                // doesn't have. Read the document again once the edits sent
+                // after it (made on that text) are answered too.
+                f.stale |= failed;
+                if f.stale {
+                    if f.in_flight == 0 {
+                        self.resync(node);
+                    }
+                    return;
+                }
+                if f.held.as_ref().is_some_and(|(_, as_of)| f.current(*as_of))
+                    && let Some((text, _)) = f.held.take()
+                {
+                    self.take_bound_text(node, &text);
+                }
+            }
+            (Pending::Resync(node), result) => {
+                if let Some(f) = self.follows.get_mut(&node) {
+                    // What was held is older than the field's own edits: what
+                    // get says now is newer.
+                    f.stale = false;
+                    f.held = None;
+                }
+                match result {
+                    // Shown like any other writer's change: the caret stays on
+                    // its character, and the app hears the field's real text.
+                    Ok(doc) => {
+                        let text = self.bound_text_in(node, &doc);
+                        self.take_bound_text(node, &text);
+                    }
+                    // Left as it is; the next edit that fails tries again.
+                    Err(e) => {
+                        log::warn!("couldn't read a bound field's document again: {}: {}", e.code, e.message)
+                    }
+                }
+            }
+            (Pending::Launcher { at }, Ok(found)) => {
+                let docs = found.get("docs").and_then(Value::as_array).cloned().unwrap_or_default();
+                let mut apps: Vec<(String, String)> = docs
+                    .iter()
+                    .filter_map(|d| {
+                        let data = d.get("data")?;
+                        Some((data.get("name")?.as_str()?.to_owned(), data.get("id")?.as_str()?.to_owned()))
+                    })
+                    .collect();
+                apps.sort();
+                let rect = match at {
+                    Some((x, y)) => Rect { x, y, w: 200.0, h: 0.0 },
+                    None => {
+                        let at = shell::launcher_rect(&self.scene);
+                        Rect { x: at.x, y: at.y + at.h + 4.0, w: 200.0, h: 0.0 }
+                    }
+                };
+                let (mut labels, mut values): (Vec<String>, Vec<String>) = apps.into_iter().unzip();
+                // Last, after the apps: put the display to sleep, or shut down.
+                labels.extend(["Sleep".into(), "Shut Down".into()]);
+                values.extend([SLEEP_ITEM.into(), SHUT_DOWN_ITEM.into()]);
+                self.open_menu(labels, values, 0, rect, MenuFor::Launcher);
+            }
+            (_, Err(e)) => log::warn!("a compositor request failed: {}: {}", e.code, e.message),
+        }
+    }
+}
+
+fn part(reply: Reply) -> Out {
+    Out::Part { id: reply.request, data: serde_json::to_value(reply.event).expect("events serialize") }
+}
+
+fn parse<T: DeserializeOwned>(params: Value) -> Result<T, String> {
+    serde_json::from_value(params).map_err(|e| format!("bad params: {e}"))
+}
+
+fn bad_request(message: String) -> BusError {
+    BusError { code: code::BAD_REQUEST.into(), message }
+}
+
+fn props(v: Value) -> Props {
+    v.as_object().expect("props are objects").clone()
+}
+
+fn create(id: NodeId, kind: NodeKind, p: Value) -> SceneOp {
+    SceneOp::Create { id, kind, props: props(p) }
+}
+
+fn insert(parent: NodeId, child: NodeId) -> SceneOp {
+    SceneOp::Insert { parent, child, index: usize::MAX }
+}
+
+#[cfg(test)]
+mod tests;
+
+#[cfg(test)]
+mod terminal_tests;
+
+#[cfg(test)]
+mod surface_tests;

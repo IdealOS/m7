@@ -668,7 +668,12 @@ own, sent with `open_window`. Layout stays in props.
   windows' opaque parts without blending) and `display.buffered_direct_resize`
   (draw a window being resized straight onto the screen), both off unless chosen,
   and `display.window_shadows` (a soft shadow under each app window that isn't
-  maximized, and a tighter one under menus; on without the document, `false` turns it off), all of
+  maximized, and a tighter one under menus; on without the document, `false` turns it off),
+  and `appearance.candy_cane_title_bars` (`true` draws title bars as red and white
+  stripes; off without the document), and `display.sleep_after_minutes` (how many
+  minutes without keyboard or pointer input before the display sleeps by itself,
+  as the compositor's `sleep` does; `0` for never, 10 without the document; never
+  while the screen is shared), all of
   which Settings > Display writes. An app's sheet
   applies inside its windows only, never to the frame, title bar or prompts.
 - **Desktop background**: the `Setting` with key `desktop.background` picks what
@@ -737,9 +742,11 @@ The system's variables: `--desktop`, `--surface`, `--surface-alt`, `--border`,
 `--text`, `--muted`, `--accent`, `--accent-text`, `--control`,
 `--control-hover`, `--control-pressed` (a control held down), `--control-border`,
 `--track` (a toggle that's off, a slider beyond its value), `--track-hover`,
-`--titlebar`, `--titlebar-active`, `--titlebar-hover`, `--titlebar-pressed`
-(a title bar's light stripes) and `--titlebar-stripe`, `--titlebar-stripe-active`,
-`--titlebar-stripe-hover`, `--titlebar-stripe-pressed` (its red ones),
+`--titlebar`, `--titlebar-active`, `--titlebar-hover`, `--titlebar-pressed`,
+`--candy`, `--candy-active`, `--candy-hover`, `--candy-pressed` (a candy-cane
+title bar's light stripes) and `--candy-stripe`, `--candy-stripe-active`,
+`--candy-stripe-hover`, `--candy-stripe-pressed` (its red ones), `--candy-label`
+(behind its title),
 `--scrollbar-hover`, `--scrollbar-active`, `--divider-hover`, `--focus`,
 `--selection`, `--danger`, `--backdrop`, `--bar`, `--scrim`, `--scrollbar`,
 `--terminal`, `--terminal-text`, `--terminal-cursor`.
@@ -747,7 +754,11 @@ The system's variables: `--desktop`, `--surface`, `--surface-alt`, `--border`,
 Window title bars are styled by the classes `.titlebar` (the bar: `:focus` while
 its window is active, `:hover`, and `:pressed` while it's dragged), `.titlebar-line`
 (the line under it) and `.window-title` (`:focus` too), so edits to the system
-sheet can restyle them; an app's own sheet can't reach them.
+sheet can restyle them; an app's own sheet can't reach them. With the
+`appearance.candy_cane_title_bars` setting on (Settings > Display), the bar is
+also `.candy-titlebar`, which the system sheet draws as red and white stripes,
+and the title gets a backing (`.candy-title-back`, `--candy-label`) so it reads
+over them.
 
 ## The app SDK
 

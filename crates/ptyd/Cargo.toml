@@ -13,7 +13,6 @@ bus-client.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
-env_logger.workspace = true
 tokio = { workspace = true, features = ["process"] }
 libc = "0.2"
 # The escape-sequence parser (just the parser: the grid is ours, in term.rs).

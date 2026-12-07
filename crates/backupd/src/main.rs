@@ -13,10 +13,12 @@
 
 use std::path::PathBuf;
 
+use bus_client::service;
+
 use backupd::drives::Drives;
 
 fn main() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    service::init_logging();
     let mut socket: Option<PathBuf> = None;
     let mut db_dir = PathBuf::from("/data/db");
     let mut dir: Option<PathBuf> = None;
@@ -32,11 +34,9 @@ fn main() {
             "--state-dir" => state_dir = value().unwrap_or(state_dir),
             "--manual" => automatic = false,
             other => {
-                eprintln!(
-                    "backupd: unknown argument {other}\n\
-                     usage: backupd [--db-dir DIR] [--state-dir DIR] [--dir PATH] [--manual] [--socket PATH]"
-                );
-                std::process::exit(2);
+                let usage =
+                    "usage: backupd [--db-dir DIR] [--state-dir DIR] [--dir PATH] [--manual] [--socket PATH]";
+                service::usage_error("backupd", &format!("unknown argument {other}"), usage);
             }
         }
     }
@@ -52,20 +52,9 @@ fn main() {
         kdf: backup_crypto::KdfParams::DEFAULT,
         allow_http: false,
     };
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
-    let result = runtime.block_on(async move {
-        let bus = match &socket {
-            Some(path) => bus_client::Client::connect(path).await,
-            None => bus_client::Client::connect_default().await,
-        }
-        .map_err(|e| format!("cannot reach the bus: {e}"))?;
-        bus.claim(protocol::backup::SERVICE).await.map_err(|e| format!("cannot claim backup: {e}"))?;
+    service::run("backupd", async move {
+        let bus = service::connect_and_claim(socket, protocol::backup::SERVICE).await?;
         log::info!("backupd: serving backup (database in {})", config.db_dir.display());
-        backupd::serve(bus, config).await?;
-        Err::<(), String>("the bus closed the connection".into())
+        backupd::serve(bus, config).await
     });
-    if let Err(e) = result {
-        log::error!("backupd: {e}");
-        std::process::exit(1);
-    }
 }

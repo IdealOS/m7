@@ -42,6 +42,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::sync::mpsc::UnboundedReceiver;
 
+use bus_client::service::{bad_request, error, parse, to_value};
 use gain::ReplayGain;
 use output::{Output, Shared, Watchdog};
 use player::{Cmd, Event, Load};
@@ -395,7 +396,7 @@ impl Service {
                 let p: PlayParams = parse(params)?;
                 let items = self.tracks(from, &p.tracks).await?;
                 if p.start as usize >= items.len() {
-                    return Err(fail(
+                    return Err(error(
                         code::NOT_FOUND,
                         format!("no track {} in a list of {}", p.start, items.len()),
                     ));
@@ -414,7 +415,7 @@ impl Service {
                 let p: EnqueueParams = parse(params)?;
                 let items = self.tracks(from, &p.tracks).await?;
                 if self.queue.len() + items.len() > MAX_QUEUE {
-                    return Err(fail(code::TOO_MANY, format!("the queue holds at most {MAX_QUEUE} tracks")));
+                    return Err(error(code::TOO_MANY, format!("the queue holds at most {MAX_QUEUE} tracks")));
                 }
                 let keys = self.queue.enqueue(items, if p.next { self.current } else { None });
                 if self.current.is_none() {
@@ -510,7 +511,7 @@ impl Service {
             return Err(bad_request("no tracks given"));
         }
         if ids.len() > MAX_QUEUE {
-            return Err(fail(code::TOO_MANY, format!("the queue holds at most {MAX_QUEUE} tracks")));
+            return Err(error(code::TOO_MANY, format!("the queue holds at most {MAX_QUEUE} tracks")));
         }
         let mut unique: Vec<&String> = ids.iter().collect();
         unique.sort();
@@ -526,13 +527,13 @@ impl Service {
                     .docs
                     .iter()
                     .find(|d| &d.id == id)
-                    .ok_or_else(|| fail(code::NOT_FOUND, format!("{id} isn't a Track you may read")))?;
+                    .ok_or_else(|| error(code::NOT_FOUND, format!("{id} isn't a Track you may read")))?;
                 let text = |k: &str| doc.data.get(k).and_then(Value::as_str).map(str::to_owned);
                 let blob = |k: &str| {
                     doc.data.get(k).and_then(|v| v.get("$blob")).and_then(Value::as_str).map(str::to_owned)
                 };
                 let audio =
-                    blob("audio").ok_or_else(|| fail(code::NOT_FOUND, format!("{id} has no audio")))?;
+                    blob("audio").ok_or_else(|| error(code::NOT_FOUND, format!("{id} has no audio")))?;
                 let item = QueueItem {
                     id: id.clone(),
                     title: text("title").unwrap_or_else(|| "Untitled".into()),
@@ -1051,19 +1052,19 @@ impl Service {
         }
         // videod's to ask for: an app plays a video through it.
         if matches!(from, Some(Sender::App { .. })) {
-            return Err(fail(bus_code::PERMISSION_DENIED, "a video's sound is played by videod"));
+            return Err(error(bus_code::PERMISSION_DENIED, "a video's sound is played by videod"));
         }
         let [fd] =
             <[_; 1]>::try_from(fds).map_err(|_| bad_request("sound takes one descriptor: the file"))?;
         let file = File::from(fd);
-        let probe = file.try_clone().map_err(|e| fail(code::NO_SOUND, e.to_string()))?;
+        let probe = file.try_clone().map_err(|e| error(code::NO_SOUND, e.to_string()))?;
         // Read its header off the request loop: is there sound, and how long?
         let duration = tokio::task::spawn_blocking(move || decode::Track::open(probe).map(|t| t.duration()))
             .await
             .unwrap_or_else(|e| Err(e.to_string()))
-            .map_err(|e| fail(code::NO_SOUND, e))?;
+            .map_err(|e| error(code::NO_SOUND, e))?;
         if let Some(old) = self.sound.take() {
-            self.end_sound(old, Err(fail(code::REPLACED, "another video's sound took over"))).await;
+            self.end_sound(old, Err(error(code::REPLACED, "another video's sound took over"))).await;
         }
         self.sounds += 1;
         let sound = Sound::new(id, self.sounds.to_string(), file, duration);
@@ -1080,7 +1081,7 @@ impl Service {
     fn set_sound(&mut self, params: Value) -> Result<(), BusError> {
         let p: SoundSetParams = parse(params)?;
         if !self.sound.as_ref().is_some_and(|s| s.id == p.id) {
-            return Err(fail(code::NOT_FOUND, format!("no video sound {:?}", p.id)));
+            return Err(error(code::NOT_FOUND, format!("no video sound {:?}", p.id)));
         }
         // A video's sound takes over from the music, as phones do.
         if p.playing && self.state == PlayState::Playing {
@@ -1137,9 +1138,9 @@ impl Service {
     async fn db<T: DeserializeOwned>(&self, m: &str, params: Value) -> Result<T, BusError> {
         let v = self.bus.request(db::SERVICE, m, params).await.map_err(|e| match e {
             CallError::Bus(e) => e,
-            CallError::Disconnected => fail(bus_code::NO_SUCH_SERVICE, "the bus closed the connection"),
+            CallError::Disconnected => error(bus_code::NO_SUCH_SERVICE, "the bus closed the connection"),
         })?;
-        serde_json::from_value(v).map_err(|e| fail(bus_code::BAD_REQUEST, format!("db answered oddly: {e}")))
+        serde_json::from_value(v).map_err(|e| error(bus_code::BAD_REQUEST, format!("db answered oddly: {e}")))
     }
 }
 
@@ -1220,28 +1221,12 @@ async fn follow_settings(bus: Client, changes: tokio::sync::mpsc::UnboundedSende
     }
 }
 
-fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
-    serde_json::from_value(params).map_err(|e| bad_request(format!("bad params: {e}")))
-}
-
-fn to_value(v: impl serde::Serialize) -> Value {
-    serde_json::to_value(v).expect("results serialize")
-}
-
-fn fail(code: &str, message: impl Into<String>) -> BusError {
-    BusError { code: code.into(), message: message.into() }
-}
-
-fn bad_request(message: impl Into<String>) -> BusError {
-    fail(bus_code::BAD_REQUEST, message)
-}
-
 fn empty() -> BusError {
-    fail(code::EMPTY, "nothing is queued")
+    error(code::EMPTY, "nothing is queued")
 }
 
 fn no_index(i: u32) -> BusError {
-    fail(code::NOT_FOUND, format!("the queue has no entry {i}"))
+    error(code::NOT_FOUND, format!("the queue has no entry {i}"))
 }
 
 fn message(e: CallError) -> String {

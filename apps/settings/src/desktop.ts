@@ -131,7 +131,7 @@ export function desktopSection(shown: () => boolean): UiNode {
       else await db.put("Setting", { key: BACKGROUND_KEY, value });
       setMessage("");
     } catch (e) {
-      setMessage(errorText(e));
+      setMessage(`Couldn't save the background: ${errorText(e)}`);
     }
   };
   /** Show `b` and save it, now or, `later`, once changes stop. */
@@ -198,6 +198,8 @@ export function desktopSection(shown: () => boolean): UiNode {
         (b) => image({ blob: b().blob, w: 320, h: 160, radius: 8, fit: b().fit }),
       ),
     ),
+    // Under the preview, not below the choices, where it could be scrolled out of sight.
+    label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
     row(
       "Background",
       select({
@@ -428,6 +430,5 @@ export function desktopSection(shown: () => boolean): UiNode {
         { gap: 8 },
       ),
     ),
-    label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
   );
 }
