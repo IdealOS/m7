@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Your receipt</title>
+<style>
+  body { margin:0; padding:0; background:#f6f6f6; }
+  .container { width:100%; max-width:600px; margin:0 auto; background:#ffffff; }
+  .muted { color:#8a8a8a; font-size:13px; }
+  td.amount { text-align:right; white-space:nowrap; }
+  .total td { border-top:2px solid #222222; font-weight:bold; }
+</style></head>
+<body>
+<div style="display:none;max-height:0;overflow:hidden">Thanks for your order — receipt #10482 inside.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f6f6f6"><tr><td align="center" style="padding:24px 12px">
+  <table role="presentation" class="container" cellpadding="0" cellspacing="0">
+    <tr><td style="padding:24px 24px 8px;font-family:Arial,sans-serif">
+      <img src="cid:logo@shop" alt="Corner Bookshop" width="140" height="40" style="display:block">
+    </td></tr>
+    <tr><td style="padding:8px 24px;font-family:Arial,sans-serif">
+      <h1 style="font-size:22px;margin:0 0 8px">Thanks for your order, Sam</h1>
+      <p class="muted" style="margin:0">Order #10482 · 7 December 2026</p>
+    </td></tr>
+    <tr><td style="padding:16px 24px">
+      <table width="100%" cellpadding="8" cellspacing="0" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px">
+        <thead><tr><th align="left">Item</th><th align="left">Qty</th><th align="right">Price</th></tr></thead>
+        <tbody>
+          <tr><td>The Lighthouse Keeper</td><td>1</td><td class="amount">£12.99</td></tr>
+          <tr><td>Field Notes (3-pack)</td><td>2</td><td class="amount">£19.00</td></tr>
+          <tr class="total"><td colspan="2">Total</td><td class="amount">£31.99</td></tr>
+        </tbody>
+      </table>
+    </td></tr>
+    <tr><td style="padding:8px 24px 24px;font-family:Arial,sans-serif;font-size:13px" class="muted">
+      Questions? Reply to this email or visit <a href="https://shop.example.com/help" style="color:#1a73e8">our help pages</a>.
+    </td></tr>
+  </table>
+</td></tr></table>
+</body></html>

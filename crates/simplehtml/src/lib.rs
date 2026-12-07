@@ -9,6 +9,7 @@
 //! There is no JavaScript, nothing is fetched, and no HTML is ever written
 //! back out, so the tree can only say what the renderer can show.
 
+pub mod a11y;
 mod color;
 mod css;
 mod dom;

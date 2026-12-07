@@ -1,0 +1,45 @@
+== 360px
+size 360x222
+text 216,58 32px "مرحبا بكم"
+text 16,104 16px "هذه رسالة تجريبية مع"
+text 184,104 16px "رابط"
+fill 184,106 32x1 [0, 0, 238, 255]
+text 224,104 16px "وبعض"
+text 264,104 16px "النص الغامق"
+text 352,104 16px "."
+text 264,139 16px "العنصر الأول"
+text 24,139 16px "•"
+text 256,158 16px "العنصر الثاني"
+text 24,158 16px "•"
+text 0,193 16px "Mixed: English paragraph inside."
+link 0 184,89 32x19
+== 600px
+size 600x222
+text 456,58 32px "مرحبا بكم"
+text 256,104 16px "هذه رسالة تجريبية مع"
+text 424,104 16px "رابط"
+fill 424,106 32x1 [0, 0, 238, 255]
+text 464,104 16px "وبعض"
+text 504,104 16px "النص الغامق"
+text 592,104 16px "."
+text 504,139 16px "العنصر الأول"
+text 24,139 16px "•"
+text 496,158 16px "العنصر الثاني"
+text 24,158 16px "•"
+text 0,193 16px "Mixed: English paragraph inside."
+link 0 424,89 32x19
+== 900px
+size 900x222
+text 756,58 32px "مرحبا بكم"
+text 556,104 16px "هذه رسالة تجريبية مع"
+text 724,104 16px "رابط"
+fill 724,106 32x1 [0, 0, 238, 255]
+text 764,104 16px "وبعض"
+text 804,104 16px "النص الغامق"
+text 892,104 16px "."
+text 804,139 16px "العنصر الأول"
+text 24,139 16px "•"
+text 796,158 16px "العنصر الثاني"
+text 24,158 16px "•"
+text 0,193 16px "Mixed: English paragraph inside."
+link 0 724,89 32x19
