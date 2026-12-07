@@ -14,7 +14,9 @@ import {
   button,
   db,
   each,
+  effect,
   hstack,
+  html,
   icon,
   label,
   memo,
@@ -22,6 +24,7 @@ import {
   openWindow,
   rect,
   scroll,
+  setClipboard,
   signal,
   split,
   textField,
@@ -38,6 +41,7 @@ import {
   fullDate,
   inMailbox,
   labelBoxes,
+  linkAction,
   loadProblem,
   MAILBOXES,
   matches,
@@ -79,6 +83,13 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
   const [search, setSearch] = signal("");
   const [openId, setOpenId] = signal<string | null>(null);
   const [draft, setDraft] = signal<Draft | null>(null);
+  /** A web link followed in an email, shown to copy: Mail can't open it yet. */
+  const [webLink, setWebLink] = signal<string | null>(null);
+  const followLink = (href: string) => {
+    const action = linkAction(href);
+    if (action?.kind === "compose") setDraft(action.draft);
+    else if (action?.kind === "show") setWebLink(action.href);
+  };
   const [problem, setProblem] = signal("");
   const [now, setNow] = signal(Date.now());
   const clock = setInterval(() => setNow(Date.now()), 60_000);
@@ -326,6 +337,19 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
       const names = [...x.to, ...x.cc].map((a) => (a.address === me() ? "me" : (a.name ?? a.address)));
       return names.length ? `to ${names.join(", ")}` : "";
     };
+    // Its HTML as a tree maild made, if it has one: fetched alone, since a
+    // thread's trees together could be too big for one message.
+    const [tree, setTree] = signal<unknown>(null);
+    effect(() => {
+      const id = e()?.id;
+      if (!id) return;
+      db.get(id).then(
+        (doc) => {
+          if (e()?.id === id) setTree(doc.data.htmlTree ?? null);
+        },
+        () => setTree(null),
+      );
+    });
     return vstack(
       { gap: 6, padding: 14, class: "message" },
       hstack(
@@ -335,7 +359,8 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
         label({ text: () => (e() ? fullDate(e()!.date) : ""), size: 12, color: "$muted" }),
       ),
       label({ text: to, size: 12, color: "$muted", hidden: () => to() === "" }),
-      label({ text: () => e()?.text || "(no text)" }),
+      label({ text: () => e()?.text || "(no text)", hidden: () => tree() !== null }),
+      html({ doc: tree, hidden: () => tree() === null, onLink: (l) => followLink(l.href) }),
       label({ text: "This message was too long to keep in full.", size: 12, color: "$muted", hidden: () => !e()?.truncated }),
       hstack(
         { gap: 8, align: "center", hidden: () => !e()?.outbox },
@@ -399,6 +424,13 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
           text_color: () => (current().labels.includes("STARRED") ? "$star" : "$text"),
           onClick: () => toggleStar(current()),
         }),
+      ),
+      hstack(
+        { gap: 8, align: "center", padding: [0, 14, 8, 14], hidden: () => webLink() === null },
+        icon({ name: "link", color: "$muted" }),
+        label({ text: () => webLink() ?? "", size: 12, grow: 1, truncate: true }),
+        button({ label: "Copy link", onClick: () => webLink() && void setClipboard(webLink()!) }),
+        button({ icon: "x", onClick: () => setWebLink(null) }),
       ),
       scroll(
         { grow: 1, gap: 10, padding: [0, 14, 14, 14] },

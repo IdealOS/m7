@@ -617,10 +617,16 @@ impl<D: Docs> Engine<D> {
             Err(Error::Gmail(gmail::Error::NotFound)) => return Ok(None),
             Err(e) => return Err(e),
         };
-        let Some(data) = message::email_from(&msg) else {
+        let Some(mut data) = message::email_from(&msg) else {
             log::warn!("maild: message {id} couldn't be read");
             return Ok(None);
         };
+        // Its HTML as a tree, made by the sandboxed worker, off this thread.
+        if let Some(html) = message::html_body(&msg)
+            && let Ok(Some(doc)) = tokio::task::spawn_blocking(move || crate::html::to_doc(&html)).await
+        {
+            data.insert("htmlTree".into(), doc);
+        }
         let thread = data.get("threadId").and_then(Value::as_str).unwrap_or_default().to_owned();
         let date = data.get("date").and_then(Value::as_i64).unwrap_or(0);
         let existing = self.one(EMAIL, json!({"gmailId": id})).await?;

@@ -35,6 +35,8 @@ async fn maild_follows_the_documents_apps_change() {
     let store = db::Store::open(&db_path).unwrap();
     tokio::spawn(dbd::serve(db_conn, store, dbd::Config::beside(&db_path)));
 
+    // HTML bodies are read by the real worker, sandboxed.
+    maild::html::set_worker(env!("CARGO_BIN_EXE_html-worker").into());
     let fake = Arc::new(maild::fake::Fake::sample());
     let mail = bus.system().await;
     mail.claim("mail").await.unwrap();
@@ -71,6 +73,16 @@ async fn maild_follows_the_documents_apps_change() {
             assert_eq!(account.data["address"], "you@example.com");
             assert!(account.data.get("syncing").is_none() && account.data.get("error").is_none());
             assert_eq!(threads(json!({"labels": {"$contains": "INBOX"}})).await.len(), 8);
+
+            // An HTML email keeps its text, and its HTML as a tree to show.
+            let news = docs(json!({"type": "Email", "where": {"subject": "Winter timetable"}})).await.remove(0);
+            assert!(news.data["text"].as_str().unwrap().starts_with("Winter timetable"));
+            let tree: simplehtml::Doc = serde_json::from_value(news.data["htmlTree"].clone()).expect("a tree");
+            tree.validate(&simplehtml::Limits::default()).unwrap();
+            assert!(tree.nodes.iter().any(|n| matches!(&n.kind, simplehtml::Kind::Text(t) if t.contains("Winter timetable"))));
+            // A plain one has none.
+            let lunch = docs(json!({"type": "Email", "where": {"subject": "Lunch on Friday?"}})).await;
+            assert!(lunch.iter().all(|e| e.data.get("htmlTree").is_none()), "{lunch:?}");
 
             // Archive the newest thread by changing its emails' labels.
             let first = threads(json!({"labels": {"$contains": "INBOX"}})).await.remove(0);

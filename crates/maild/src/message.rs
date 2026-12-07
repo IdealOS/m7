@@ -312,6 +312,13 @@ pub fn html_to_text(html: &str) -> String {
     squeezed.trim_end().to_owned()
 }
 
+/// A Gmail message's HTML body (`format=full`), if it has one.
+pub fn html_body(msg: &Value) -> Option<String> {
+    let mut body = Body::default();
+    walk(msg.get("payload")?, &mut body, 0);
+    body.html
+}
+
 /// An `Email` document's data for a Gmail message (`format=full`), or None if
 /// it isn't one.
 pub fn email_from(msg: &Value) -> Option<Map<String, Value>> {

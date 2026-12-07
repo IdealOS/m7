@@ -2825,8 +2825,10 @@ dependencies = [
  "dbd",
  "log",
  "protocol",
+ "sandbox",
  "serde",
  "serde_json",
+ "simplehtml",
  "tokio",
  "ureq",
 ]

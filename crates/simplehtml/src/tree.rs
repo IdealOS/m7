@@ -48,6 +48,7 @@ impl Default for Limits {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Doc {
     pub version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     pub lang: Option<String>,
     /// Where each width band starts, in CSS pixels, ascending; the first is 0.
@@ -64,28 +65,48 @@ pub struct Doc {
 
 pub type NodeId = u32;
 
+impl Kind {
+    fn is_element(&self) -> bool {
+        *self == Kind::Element
+    }
+}
+
+impl Role {
+    fn is_generic(&self) -> bool {
+        *self == Role::Generic
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Node {
+    #[serde(default, skip_serializing_if = "Kind::is_element")]
     pub kind: Kind,
+    #[serde(default, skip_serializing_if = "Role::is_generic")]
     pub role: Role,
     /// Index into [`Doc::sets`].
     pub style: u16,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<NodeId>,
     /// Index into [`Doc::links`], on the element that is the link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<u32>,
     /// The `id` (or old `<a name>`) that `#fragment` links go to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anchor: Option<String>,
     /// The accessible name, when the markup gives one (`aria-label`,
     /// `aria-labelledby`); otherwise it comes from the content.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     /// `title`: shown as a tooltip, and the accessible description.
     pub title: Option<String>,
     /// Kept out of the accessibility tree (`aria-hidden`, decorative images).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub a11y_hidden: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum Kind {
+    #[default]
     Element,
     /// Text with its whitespace already collapsed as its style says.
     Text(String),
@@ -130,8 +151,9 @@ pub enum ImageSrc {
 }
 
 /// What a node is, for the accessibility tree.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Role {
+    #[default]
     Generic,
     Document,
     Paragraph,

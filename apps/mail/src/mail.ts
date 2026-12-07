@@ -316,6 +316,36 @@ export interface Draft {
 
 export const newDraft = (): Draft => ({ title: "New message", to: "", cc: "", subject: "", text: "" });
 
+/** What following a link in an email does: a `mailto:` starts a message to
+ * that address; a web link is shown, to copy (Mail can't open it yet); any
+ * other kind of link does nothing. */
+export type LinkAction = { kind: "compose"; draft: Draft } | { kind: "show"; href: string } | null;
+
+/** `%`-escapes undone, or the text as written if they're broken. */
+function unescaped(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+export function linkAction(href: string): LinkAction {
+  const lower = href.toLowerCase();
+  if (lower.startsWith("mailto:")) {
+    const [to, query = ""] = href.slice(7).split("?", 2);
+    const params = new Map<string, string>();
+    for (const pair of query.split("&")) {
+      const [k, v = ""] = pair.split("=", 2);
+      if (k) params.set(unescaped(k).toLowerCase(), unescaped(v.replace(/\+/g, " ")));
+    }
+    const draft = { ...newDraft(), to: unescaped(to), subject: params.get("subject") ?? "", text: params.get("body") ?? "" };
+    return { kind: "compose", draft };
+  }
+  if (lower.startsWith("https:") || lower.startsWith("http:")) return { kind: "show", href };
+  return null;
+}
+
 const prefixed = (prefix: string, subject: string) =>
   subject.toLowerCase().startsWith(prefix.toLowerCase()) ? subject : `${prefix} ${subject}`;
 

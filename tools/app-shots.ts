@@ -77,7 +77,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.error(`app-shots: ${(e as Error).message}\nusage: node tools/app-shots.ts [--out DIR] [--scale S] [--theme light|dark] [APP...]`);
     process.exit(2);
   }
-  execFileSync("cargo", ["build", "-q", "-p", "app-host", "--example", "app-shot"], { cwd: REPO, stdio: "inherit" });
+  // Mail's HTML emails are read by maild's html-worker, which app-shot finds beside it.
+  execFileSync("cargo", ["build", "-q", "-p", "app-host", "--example", "app-shot", "-p", "maild", "--bin", "html-worker"], {
+    cwd: REPO,
+    stdio: "inherit",
+  });
   const shot = join(REPO, "target", "debug", "examples", "app-shot");
   mkdirSync(options.out, { recursive: true });
   const failed: string[] = [];

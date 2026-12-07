@@ -156,9 +156,19 @@ impl Fake {
         fake.deliver_html_at(
             "Lisbon Tram Co <news@example.net>",
             "Winter timetable",
-            "<html><head><style>p{margin:0}</style></head><body><h1>Winter timetable</h1>\
-             <p>From December the 28 runs every <b>12 minutes</b>.</p><ul><li>First tram 06:10</li><li>Last tram 23:40</li></ul>\
-             <p>Thank you for riding with us &mdash; the Tram Co team</p></body></html>",
+            "<html><head><style>p{margin:0 0 12px} .btn{background:#d9480f;color:#fff;padding:8px 16px;\
+             border-radius:4px;text-decoration:none;display:inline-block}\
+             @media (max-width:480px){.wide{width:100%!important}}</style></head>\
+             <body style=\"margin:0;background:#f4f1ea;font-family:Helvetica,Arial,sans-serif\">\
+             <table class=\"wide\" width=\"560\" align=\"center\" cellpadding=\"0\" cellspacing=\"0\" bgcolor=\"#ffffff\">\
+             <tr><td style=\"padding:24px\"><h1 style=\"color:#d9480f;margin:0 0 12px\">Winter timetable</h1>\
+             <p>From December the 28 runs every <b>12 minutes</b>.</p>\
+             <table width=\"100%\" cellpadding=\"6\" style=\"border-collapse:collapse;margin-bottom:12px\">\
+             <tr style=\"background:#fbe9e0\"><th align=\"left\">Tram</th><th align=\"left\">First</th><th align=\"left\">Last</th></tr>\
+             <tr><td>28</td><td>06:10</td><td>23:40</td></tr><tr><td>15</td><td>05:55</td><td>00:20</td></tr></table>\
+             <p><a class=\"btn\" href=\"https://example.net/timetable\">See the full timetable</a></p>\
+             <p style=\"color:#666;font-size:13px\">Thank you for riding with us &mdash; the Tram Co team. \
+             <a href=\"https://example.net/unsubscribe\">Unsubscribe</a></p></td></tr></table></body></html>",
             at(20),
             &["INBOX"],
         );

@@ -25,7 +25,7 @@ IDEALOS_USERSPACE_CARGO_ENV = PKG_CONFIG_ALLOW_CROSS=1 LIBSQLITE3_FLAGS=-DSQLITE
 # js-bench, share-probe and decode-probe (Spikes A/B, C, D, I and #221) and store-bench (the db crate's
 # benchmark) are dev tools that hw-report runs to measure new hardware; pdf-bench
 # (Spike H) is run by tools/spike-pdf.
-IDEALOS_USERSPACE_BINS = session busd dbd permd secretsd ptyd netd btd sysmond backupd importd import-reader pdfd pdf-worker videod audiod maild osctl app-host compositor kms-probe share-probe decode-probe db-bench js-bench store-bench pdf-bench
+IDEALOS_USERSPACE_BINS = session busd dbd permd secretsd ptyd netd btd sysmond backupd importd import-reader pdfd pdf-worker videod audiod maild html-worker osctl app-host compositor kms-probe share-probe decode-probe db-bench js-bench store-bench pdf-bench
 IDEALOS_USERSPACE_CARGO_BUILD_OPTS = \
 	-p session -p busd -p dbd -p permd -p secretsd -p ptyd -p netd -p btd -p sysmond -p backupd -p importd -p pdfd -p videod -p audiod -p maild -p osctl -p db -p app-host \
 	-p compositor --no-default-features --features kms \

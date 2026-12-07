@@ -6,6 +6,11 @@
 //! `MailAccount` with where sync has got to and what maild is doing (`syncing`
 //! and `progress` during a full sync, the last `error`, `signedOut`).
 //!
+//! An email with an HTML body keeps its text in `text` and, when it fits, the
+//! HTML as a simple HTML tree in `htmlTree`, for the compositor's `html` node:
+//! made by `html-worker`, a sandboxed program maild starts for each one, so
+//! maild never parses a stranger's HTML itself.
+//!
 //! Apps change mail by changing documents, and maild tells Gmail:
 //!
 //! - **Labels** (read, archive, star, trash, a label): set an email's `labels`
