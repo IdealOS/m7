@@ -1078,6 +1078,12 @@ impl Desktop {
     /// The scene, laid out, as a draw list, with images' pixels attached.
     pub fn draw_list(&mut self) -> crate::scene::DrawList {
         self.mark_active();
+        // New windows' title backings fit their titles, measured now that whether
+        // each is active is known, so measuring (which works out styles) doesn't
+        // make the title's first look a transition.
+        for window in self.apps.unmeasured_titles() {
+            self.measure_title(window);
+        }
         self.relayout();
         let started = Instant::now();
         let styles_before = self.scene.style_work().time;
@@ -1857,7 +1863,20 @@ impl Desktop {
                     self.set(part, json!({ "class": class }));
                 }
             }
+            if let Some(back) = self.apps.title_back(w).filter(|&b| self.scene.node(b).is_some()) {
+                self.set(back, json!({ "hidden": !on }));
+            }
         }
+    }
+
+    /// Fit the backing behind window `window`'s title (shown with candy-cane title
+    /// bars) to the title's text, measured in the font it's drawn in.
+    fn measure_title(&mut self, window: u64) {
+        let Some([_, _, title]) = self.apps.title_parts(window) else { return };
+        let text = self.prop(title, "text").and_then(Value::as_str).unwrap_or_default().to_owned();
+        let font = self.font_of(title);
+        let width = if text.is_empty() { 0.0 } else { self.layout.text_width(&text, &font) };
+        self.apps.set_title_width(&mut self.scene, window, width);
     }
 
     fn set_title(&mut self, window: u64, key: &str, value: Value) {
@@ -11437,6 +11456,34 @@ mod tests {
         assert_eq!(d.scene.style(bar(&d, b)).background, Some(s.var("titlebar-pressed")));
         d.input(Input::Button { pressed: false });
         assert!(!has(&d, bar(&d, b), "pressed"));
+    }
+
+    #[test]
+    fn a_candy_cane_title_has_a_backing_that_fits_it_and_follows_the_setting() {
+        let mut d = desk();
+        let a = open(&mut d, 7, json!([]));
+        d.draw_list();
+        let back = d.apps.title_back(a).unwrap();
+        let title = d.apps.title_parts(a).unwrap()[2];
+        let hidden = |d: &Desktop| d.scene.node(back).unwrap().props.get("hidden") == Some(&json!(true));
+        let rect = |d: &Desktop, n: NodeId| d.scene.local_rect(n).unwrap();
+        assert!(hidden(&d), "no backing on a plain title bar");
+        d.call(Call::CandyCaneTitleBars { on: true });
+        assert!(!hidden(&d));
+        // As wide as the title's text and a margin each side, starting before it.
+        let text = d.scene.node(title).unwrap().props["text"].as_str().unwrap().to_owned();
+        let width = d.layout.text_width(&text, &d.font_of(title));
+        let (b, t) = (rect(&d, back), rect(&d, title));
+        assert!(width > 0.0 && (b.w - (width + 16.0)).abs() < 0.5, "{} for a title {width} wide", b.w);
+        assert!(b.x < t.x && b.y < t.y && b.y + b.h > t.y + t.h, "around the title: {b:?} {t:?}");
+        assert_eq!(d.scene.style(back).background, Some(d.scene.style(back).var("candy-label")));
+        // A window opened now has one too, and turning it off hides them.
+        let b2 = open(&mut d, 8, json!([]));
+        assert!(
+            d.scene.node(d.apps.title_back(b2).unwrap()).unwrap().props.get("hidden") != Some(&json!(true))
+        );
+        d.call(Call::CandyCaneTitleBars { on: false });
+        assert!(hidden(&d));
     }
 
     #[test]

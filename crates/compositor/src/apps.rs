@@ -38,6 +38,9 @@ const MARGIN: f32 = 60.0;
 const GAP: f32 = 24.0;
 /// Room the title bar's buttons take from its title.
 const TITLE_ROOM: f32 = 118.0;
+/// How far a candy-cane title bar's backing (behind the title, so it reads over
+/// the stripes) reaches past the title's text on each side, and above and below.
+const BACK_PAD: (f32, f32) = (8.0, 4.0);
 
 /// Something an app asked of one of its widgets in a commit.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,8 +70,12 @@ struct Window {
     content: NodeId,
     /// The frame's own parts, which resizing moves: background, title bar, its
     /// filler (square bottom corners), the line under it, title, close, maximize,
-    /// minimize.
-    parts: [NodeId; 8],
+    /// minimize, and the backing behind the title (shown with candy-cane title
+    /// bars).
+    parts: [NodeId; 9],
+    /// How wide the title's text is, logical pixels, once the desktop has measured
+    /// it (`None` until then): the backing fits it.
+    title_width: Option<f32>,
     /// The content area's size.
     size: (u32, u32),
     /// Where and how big it was before it was maximized.
@@ -124,6 +131,14 @@ pub struct Apps {
     /// Title bars are candy canes (the `appearance.candy_cane_title_bars`
     /// setting): see [`titlebar_class`].
     pub candy_cane: bool,
+}
+
+/// How wide the backing behind a title `title` wide is, in a frame `fw` wide: the
+/// title's text as far as it's shown, and a margin each side. None before it's
+/// measured.
+fn back_width(title: f32, fw: f32) -> f32 {
+    let shown = title.min((fw - TITLE_ROOM).max(0.0));
+    if shown > 0.0 { shown + 2.0 * BACK_PAD.0 } else { 0.0 }
 }
 
 /// The class of a window's title bar (its rounded top and the filler under it):
@@ -251,8 +266,10 @@ impl Apps {
         }
         win.size = (w, h);
         let (fw, fh) = (w as f32, h as f32 + TITLE_BAR_HEIGHT);
-        let [bg, bar, fill, line, title, close, max, min] = win.parts;
+        let [bg, bar, fill, line, title, close, max, min, back] = win.parts;
+        let back_w = back_width(win.title_width.unwrap_or(0.0), fw);
         scene.apply_all([
+            set(back, json!({"w": back_w})),
             set(win.frame, json!({"w": fw, "h": fh})),
             set(bg, json!({"w": fw, "h": fh})),
             set(bar, json!({"w": fw - 2.0})),
@@ -290,6 +307,26 @@ impl Apps {
     /// Whether window `window` is maximized.
     pub fn is_maximized(&self, window: u64) -> bool {
         self.windows.get(&window).is_some_and(|w| w.restore.is_some())
+    }
+
+    /// The windows whose titles haven't been measured yet (see
+    /// [`Apps::set_title_width`]).
+    pub fn unmeasured_titles(&self) -> Vec<u64> {
+        self.windows.iter().filter(|(_, w)| w.title_width.is_none()).map(|(&id, _)| id).collect()
+    }
+
+    /// The backing behind window `window`'s title (see [`Apps::set_title_width`]).
+    pub fn title_back(&self, window: u64) -> Option<NodeId> {
+        self.windows.get(&window).map(|w| w.parts[8])
+    }
+
+    /// Window `window`'s title text, as the desktop measured it, is `width` wide:
+    /// fit the backing behind it.
+    pub fn set_title_width(&mut self, scene: &mut Scene, window: u64, width: f32) {
+        let Some(win) = self.windows.get_mut(&window) else { return };
+        win.title_width = Some(width.max(0.0));
+        let w = back_width(width.max(0.0), win.size.0 as f32);
+        scene.apply_all([set(win.parts[8], json!({"w": w}))]);
     }
 
     /// Window `window`'s title bar parts, which take its hover, pressed and active
@@ -366,7 +403,7 @@ impl Apps {
         let w = params.width.unwrap_or(DEFAULT_SIZE.0).clamp(80, 4096);
         let h = params.height.unwrap_or(DEFAULT_SIZE.1).clamp(40, 4096);
         let (x, y) = self.place(w as f32, h as f32 + TITLE_BAR_HEIGHT, screen);
-        let [frame, bg, bar, fill, line, title, close, max, min, content] =
+        let [frame, bg, bar, fill, line, title, close, max, min, content, back] =
             std::array::from_fn(|_| self.alloc());
         let fw = w as f32;
         let ops = [
@@ -400,6 +437,14 @@ impl Apps {
                 NodeKind::Rect,
                 json!({"x": 1, "y": TITLE_BAR_HEIGHT - 1.0, "w": fw - 2.0, "h": 1, "class": "titlebar-line"}),
             ),
+            // Behind the title: a backing that keeps it readable over candy-cane
+            // stripes, hidden otherwise, and sized to the title once it's measured.
+            create(
+                back,
+                NodeKind::Rect,
+                json!({"x": 14.0 - BACK_PAD.0, "y": 10.0 - BACK_PAD.1, "w": 0, "h": 18.0 + 2.0 * BACK_PAD.1,
+                       "class": "candy-title-back", "hidden": !self.candy_cane}),
+            ),
             create(
                 title,
                 NodeKind::Text,
@@ -429,6 +474,7 @@ impl Apps {
             insert(frame, bar),
             insert(frame, fill),
             insert(frame, line),
+            insert(frame, back),
             insert(frame, title),
             insert(frame, close),
             insert(frame, max),
@@ -440,13 +486,14 @@ impl Apps {
         self.targets.insert(close, Target::Close(window));
         self.targets.insert(max, Target::Max(window));
         self.targets.insert(min, Target::Min(window));
-        let parts = [bg, bar, fill, line, title, close, max, min];
+        let parts = [bg, bar, fill, line, title, close, max, min, back];
         let win = Window {
             owner,
             request,
             frame,
             content,
             parts,
+            title_width: None,
             size: (w, h),
             restore: None,
             ids: HashMap::new(),
@@ -951,7 +998,7 @@ mod tests {
         let before = scene.len();
         assert!(apps.close_request(&mut scene, 9));
         assert!(scene.node(frame).is_none());
-        assert_eq!(before - scene.len(), 10 + 3, "the frame's ten nodes and the app's three");
+        assert_eq!(before - scene.len(), 11 + 3, "the frame's eleven nodes and the app's three");
         assert!(apps.is_empty() && apps.targets.is_empty() && apps.owners.is_empty());
         assert!(!apps.close_request(&mut scene, 9));
     }
