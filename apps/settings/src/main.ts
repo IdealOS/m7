@@ -72,6 +72,7 @@ import {
   WINDOW_SHADOWS_KEY,
 } from "./display.ts";
 import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "./format.ts";
+import { type ErrorsByKey, withError } from "./errors.ts";
 import { latestOnly } from "./latest.ts";
 import { AUTOMATIC, chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
 
@@ -98,6 +99,32 @@ function muted(text: string | (() => string)): UiNode {
 /** A muted line that takes no room while it has nothing to say. */
 function note(text: () => string): UiNode {
   return label({ text, color: "$muted", size: 13, hidden: () => text() === "" });
+}
+
+/** A setting's document, as `db.live` gives it. */
+type SettingDoc = { id: string; data: { key?: unknown; value?: unknown } };
+
+/**
+ * Saving settings, with each one's error shown beside its control (with
+ * `errorFor(key)` placed right under it), so a failed switch says so where it
+ * was flipped rather than at the bottom of the section.
+ */
+function settingSaver(setting: (key: string) => SettingDoc | undefined) {
+  const [errors, setErrors] = signal<ErrorsByKey>({});
+  const setError = (key: string, text: string) => setErrors(withError(untrack(errors), key, text));
+  const save = async (key: string, value: unknown) => {
+    try {
+      const doc = setting(key);
+      if (doc) await db.update(doc.id, { value });
+      else await db.put("Setting", { key, value });
+      setError(key, "");
+    } catch (e) {
+      setError(key, `Couldn't save this: ${errorText(e)}`);
+    }
+  };
+  const errorFor = (key: string): UiNode =>
+    label({ text: () => errors()[key] ?? "", color: "$danger", size: 13, hidden: () => errors()[key] === undefined });
+  return { save, errorFor };
 }
 
 function bytes(n: number): string {
@@ -444,7 +471,6 @@ const DIRECT_RESIZE_KEY = "display.buffered_direct_resize";
 
 function displaySection(shown: () => boolean): UiNode {
   const [screen, setScreen] = signal<ScreenInfo | null>(null);
-  const [message, setMessage] = signal("");
   const load = () => request<ScreenInfo>("compositor", "screen", null).then(setScreen, () => {});
   whenShown(shown, load);
   // The appearance settings, followed live (the compositor follows the same documents).
@@ -470,36 +496,31 @@ function displaySection(shown: () => boolean): UiNode {
   const still = () => setting(MOTION_KEY)?.data.value === true;
   const buffered = () => setting(BUFFERED_KEY)?.data.value === true;
   const on = (key: string) => () => setting(key)?.data.value === true;
-  const save = async (key: string, value: unknown) => {
-    try {
-      const doc = setting(key);
-      if (doc) await db.update(doc.id, { value });
-      else await db.put("Setting", { key, value });
-      setMessage("");
-    } catch (e) {
-      setMessage(errorText(e));
-    }
-  };
+  const { save, errorFor } = settingSaver(setting);
   return vstack(
     { gap: 10, hidden: () => !shown() },
     heading("Display"),
     label({ text: () => (screen() ? `${screen()!.width} × ${screen()!.height} (logical pixels)` : "…") }),
     muted(() => (screen() ? `Workspace ${screen()!.workspace} of ${screen()!.workspaces}` : "")),
     toggle({ label: "Dark theme", checked: dark, onChange: (on) => void save(THEME_KEY, on ? "dark" : "light") }),
+    errorFor(THEME_KEY),
     muted("Every app follows the theme, apart from colours an app sets itself."),
     toggle({ label: "Reduce motion", checked: still, onChange: (on) => void save(MOTION_KEY, on) }),
+    errorFor(MOTION_KEY),
     muted("Things change at once instead of sliding and fading."),
     toggle({
       label: "Window shadows",
       checked: () => shadowsOn(setting(WINDOW_SHADOWS_KEY)),
       onChange: (on) => void save(WINDOW_SHADOWS_KEY, on),
     }),
+    errorFor(WINDOW_SHADOWS_KEY),
     muted("A soft shadow under menus and each window that isn't maximized."),
     toggle({
       label: "Candy cane title bars",
       checked: on(CANDY_CANE_KEY),
       onChange: (v) => void save(CANDY_CANE_KEY, v),
     }),
+    errorFor(CANDY_CANE_KEY),
     muted("Red and white stripes across every window's title bar."),
     hstack(
       { gap: 10, align: "center", padding: [8, 0, 0, 0] },
@@ -517,8 +538,10 @@ function displaySection(shown: () => boolean): UiNode {
         },
       }),
     ),
+    errorFor(SLEEP_AFTER_KEY),
     muted("The screen turns off when the keyboard and mouse haven't been touched for this long, and comes back at the next key or mouse move. It stays on while it's being shared."),
     toggle({ label: "Buffered windows", checked: buffered, onChange: (on) => void save(BUFFERED_KEY, on) }),
+    errorFor(BUFFERED_KEY),
     muted("Each window is drawn into a buffer of its own and the screen put together from them, so moving a window doesn't draw it again. Uses more graphics memory."),
     toggle({
       label: "Copy opaque parts without blending",
@@ -526,19 +549,20 @@ function displaySection(shown: () => boolean): UiNode {
       onChange: (v) => void save(OPAQUE_KEY, v),
       hidden: () => !buffered(),
     }),
+    errorFor(OPAQUE_KEY),
     toggle({
       label: "Draw a window being resized directly",
       checked: on(DIRECT_RESIZE_KEY),
       onChange: (v) => void save(DIRECT_RESIZE_KEY, v),
       hidden: () => !buffered(),
     }),
+    errorFor(DIRECT_RESIZE_KEY),
     label({
       text: "Two ways to make buffered windows cheaper, to compare.",
       color: "$muted",
       size: 13,
       hidden: () => !buffered(),
     }),
-    label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
   );
 }
 
@@ -643,19 +667,12 @@ function soundSection(shown: () => boolean): UiNode {
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const chosen = () => chosenOutput(setting(AUDIO_OUTPUT_KEY)?.data.value);
   const choices = () => outputChoices(outputs(), chosen());
-  const save = async (key: string, value: unknown) => {
-    try {
-      const doc = setting(key);
-      if (doc) await db.update(doc.id, { value });
-      else await db.put("Setting", { key, value });
-      setMessage("");
-    } catch (e) {
-      setMessage(errorText(e));
-    }
-  };
+  const { save, errorFor } = settingSaver(setting);
   return vstack(
     { gap: 10, hidden: () => !shown() },
     heading("Sound"),
+    // The sound service's own errors (the volume, finding outputs), at the top where they're seen.
+    label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
     hstack(
       { gap: 10, align: "center" },
       label({ text: "Output", w: 90 }),
@@ -669,6 +686,7 @@ function soundSection(shown: () => boolean): UiNode {
       }),
       button({ label: "Look again", onClick: () => void load() }),
     ),
+    errorFor(AUDIO_OUTPUT_KEY),
     muted(() => (playingTo() ? `Playing to ${playingTo()}.` : "No sound output: music plays silently.")),
     muted("Automatic plays to the system's default. A USB device plugged in later shows after Look again."),
     hstack(
@@ -680,6 +698,7 @@ function soundSection(shown: () => boolean): UiNode {
         onChange: (on) => void save(AUDIO_AUTO_SWITCH_KEY, on),
       }),
     ),
+    errorFor(AUDIO_AUTO_SWITCH_KEY),
     muted("Bluetooth headphones play as they connect, and music pauses as they leave. The output above stays as it is, and is where sound goes back to."),
     hstack(
       { gap: 10, align: "center", padding: [8, 0, 0, 0], hidden: () => volume() === null },
@@ -710,8 +729,8 @@ function soundSection(shown: () => boolean): UiNode {
         },
       }),
     ),
+    errorFor(AUDIO_LEVELING_KEY),
     muted("Plays songs at an even loudness, from the ReplayGain their files are tagged with. Each album alike keeps an album's quiet and loud songs as the album has them. Songs without it play as they are."),
-    label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
   );
 }
 
@@ -720,19 +739,9 @@ const REVERSE_SCROLL_KEY = "input.reverse_scroll";
 
 /** The mouse and keyboard: for now, which way the scroll wheel scrolls. */
 function inputSection(shown: () => boolean): UiNode {
-  const [message, setMessage] = signal("");
   const settings = db.live({ type: "Setting", where: { key: REVERSE_SCROLL_KEY } });
   const setting = () => settings()[0];
-  const save = async (value: boolean) => {
-    try {
-      const doc = setting();
-      if (doc) await db.update(doc.id, { value });
-      else await db.put("Setting", { key: REVERSE_SCROLL_KEY, value });
-      setMessage("");
-    } catch (e) {
-      setMessage(errorText(e));
-    }
-  };
+  const { save, errorFor } = settingSaver(setting);
   return vstack(
     { gap: 10, hidden: () => !shown() },
     heading("Input"),
@@ -740,10 +749,10 @@ function inputSection(shown: () => boolean): UiNode {
     toggle({
       label: "Reverse scrolling direction",
       checked: () => setting()?.data.value === true,
-      onChange: (on) => void save(on),
+      onChange: (on) => void save(REVERSE_SCROLL_KEY, on),
     }),
+    errorFor(REVERSE_SCROLL_KEY),
     muted("Rolling the wheel down moves what's shown down, as dragging it would, rather than moving down the page."),
-    label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
   );
 }
 
