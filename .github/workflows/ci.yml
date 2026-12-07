@@ -18,6 +18,15 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
+      # The crates outside the workspace keep their own Cargo.lock, and nothing
+      # else here builds them: fail when one is stale (as when a workspace crate
+      # they use gains a dependency), since tools/deploy-to-pi builds with --locked.
+      # Only the index is fetched; nothing is built.
+      - name: Secondary lockfiles are current
+        run: |
+          for dir in crates/browser-host spikes/servo-offscreen; do
+            (cd "$dir" && cargo update --workspace --locked) || { echo "::error::$dir/Cargo.lock is stale: run cargo update --workspace in $dir"; exit 1; }
+          done
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # Device build of the compositor (KMS backend only, no winit).
       - run: cargo check -p compositor --no-default-features --features kms

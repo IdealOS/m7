@@ -45,7 +45,7 @@ while :; do
 		0)
 			echo "Claimed $HOST for $owner ($KIND, $MINUTES min). Leases now:"
 			printf '%s\n' "$out"
-			echo "Keep your files under /data/$owner/. Renew by claiming again; give it back with tools/pi-release $HOST."
+			echo "Keep your files under $(owner_dir)/. Renew by claiming again; give it back with tools/pi-release $HOST."
 			exit 0
 			;;
 		3) ;;

@@ -42,8 +42,7 @@ case "$RUNS" in "" | *[!0-9]* | 0) echo "--runs must be a positive number"; exit
 require_lease exclusive
 
 # Files on the device go under /data/<branch> (AGENTS.md: "Using the Pi").
-OWNER="$(lease_owner)"
-DIR="/data/$(printf %s "$OWNER" | tr '/' '-')"
+DIR="$(owner_dir)"
 BIN="$REPO/target/device-one/kms-probe"
 
 if [ -n "$BUILD" ]; then
