@@ -335,8 +335,8 @@ async fn start_services(
     if mail {
         // HTML emails are read by html-worker, built into target/debug beside
         // this example's examples/ folder.
-        let exe = std::env::current_exe()?;
-        if let Some(worker) = exe.parent().and_then(|d| d.parent()).map(|d| d.join("html-worker"))
+        let exe = std::env::current_exe().ok();
+        if let Some(worker) = exe.as_deref().and_then(|e| e.parent()?.parent()).map(|d| d.join("html-worker"))
             && worker.is_file()
         {
             maild::html::set_worker(worker);
