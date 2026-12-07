@@ -1,0 +1,256 @@
+//! Styles, themes, transitions, the drawing settings and shadows.
+
+use super::*;
+
+#[test]
+fn styles_follow_the_theme_and_an_apps_own_sheet() {
+    use crate::scene::Rgba;
+    let hex = |h: &str| Rgba::parse(h).unwrap();
+    let mut d = desk();
+    let css = ":root { --accent: #ff0000 } label.big { color: var(--accent); font-size: 20px }";
+    let out = d.call(request(7, "open_window", json!({"title": "Styled", "style": css}), true));
+    let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+    let WindowEvent::Opened { window, .. } = serde_json::from_value(data.clone()).unwrap() else { panic!() };
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "label", "props": {"text": "Hi", "class": "big"}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0}
+    ]);
+    d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
+    let label = global(&d, window, 2);
+    let s = d.scene.style(label);
+    assert_eq!((s.color, s.font.size), (hex("#ff0000"), 20.0));
+    // The app's sheet stops at its content area: the frame keeps the system's.
+    let frame = d.apps.frame_of(window).unwrap();
+    assert_eq!(d.scene.style(frame).var("accent"), hex("#3b82f6"));
+    // A mistake doesn't fail open_window: it leaves out only what it's in, and
+    // comes back with the opened window, saying where it is.
+    let out = d.call(request(
+        9,
+        "open_window",
+        json!({"title": "x", "style": "label {\n  colour: #fff; color: #00ff00 }"}),
+        true,
+    ));
+    let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+    let WindowEvent::Opened { style_errors, .. } = serde_json::from_value(data.clone()).unwrap() else {
+        panic!("{data}")
+    };
+    let at: Vec<(u32, u32)> = style_errors.iter().map(|e| (e.line, e.col)).collect();
+    assert_eq!(at, [(2, 3)], "{style_errors:?}");
+    assert!(style_errors[0].message.contains("no property \"colour\""), "{style_errors:?}");
+    // The dark theme restyles everything, the desktop included, fading over
+    // THEME_FADE: both ends of its gradient.
+    let desktop = |d: &mut Desktop| {
+        let q = d.draw_list().layers[0].quads[0].clone();
+        let stops = q.gradient.expect("the desktop is a gradient").stops(1.0).to_vec();
+        (stops[0].color, stops[stops.len() - 1].color)
+    };
+    let light = (hex("#e6edf5"), hex("#b3c2d6"));
+    let dark = (hex("#1b2a44"), hex("#070b14"));
+    let t0 = Instant::now();
+    d.tick(t0);
+    assert_eq!(desktop(&mut d), light);
+    d.call(Call::Theme { dark: true });
+    assert_eq!(desktop(&mut d), light, "it starts from where it was");
+    d.tick(t0 + crate::anim::THEME_FADE / 2);
+    let (top, bottom) = desktop(&mut d);
+    assert!(top != light.0 && top != dark.0, "{top:?}");
+    assert!(bottom != light.1 && bottom != dark.1, "{bottom:?}");
+    d.tick(t0 + crate::anim::THEME_FADE);
+    assert_eq!(desktop(&mut d), dark);
+    assert_eq!(d.scene.style(label).color, hex("#ff0000"), "the app's own colour stays");
+}
+
+#[test]
+fn the_control_under_the_pointer_shows_its_hover_style() {
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "button", "props": {"label": "Go", "x": 20, "y": 20, "w": 80, "h": 32}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0}
+    ]);
+    let window = open(&mut d, 7, ops);
+    let button = global(&d, window, 2);
+    let at = center(&mut d, button);
+    let plain = d.scene.style(button).background;
+    d.input(Input::MotionTo { x: at.0, y: at.1 });
+    assert_eq!(d.scene.node(button).unwrap().props.get("_hover"), Some(&json!(true)));
+    let hovered = d.scene.style(button);
+    assert_eq!(hovered.background, Some(hovered.var("control-hover")));
+    assert_ne!(hovered.background, plain);
+    d.input(Input::MotionTo { x: 5.0, y: 790.0 });
+    assert_ne!(d.scene.node(button).unwrap().props.get("_hover"), Some(&json!(true)));
+    assert_eq!(d.scene.style(button).background, plain);
+}
+
+#[test]
+fn a_declared_transition_moves_a_prop_to_its_new_value() {
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "rect",
+         "props": {"x": 0, "y": 0, "w": 40, "h": 20, "color": "#000000", "transition": {"x": 100, "color": [100, "linear"]}}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0}
+    ]);
+    let window = open(&mut d, 7, ops);
+    let rect = global(&d, window, 2);
+    let t0 = Instant::now();
+    d.tick(t0);
+    let x0 = quad_of(&mut d, rect).rect.x;
+    let set = json!([{"op": "set", "id": 2, "props": {"x": 100, "color": "#ffffff"}}]);
+    d.call(request(9, "commit", json!({"window": window, "ops": set}), false));
+    assert_eq!(d.scene.node(rect).unwrap().props["x"], 100, "the prop holds where it ends up");
+    assert_eq!(quad_of(&mut d, rect).rect.x, x0, "drawn where it was");
+    d.tick(t0 + Duration::from_millis(50));
+    let mid = quad_of(&mut d, rect);
+    assert!(mid.rect.x > x0 + 10.0 && mid.rect.x < x0 + 100.0, "{:?}", mid.rect);
+    assert!(mid.color.0[0] > 60 && mid.color.0[0] < 200, "halfway grey: {:?}", mid.color);
+    assert!(d.tick(t0 + Duration::from_millis(60)), "still moving");
+    assert!(d.next_wake(t0) <= t0 + Duration::from_millis(16), "frames come while it moves");
+    d.tick(t0 + Duration::from_millis(100));
+    let end = quad_of(&mut d, rect);
+    assert_eq!((end.rect.x, end.color), (x0 + 100.0, crate::scene::Rgba::parse("#ffffff").unwrap()));
+    assert!(!d.tick(t0 + MOVE + Duration::from_millis(10)), "and stops");
+}
+
+#[test]
+fn the_buffered_windows_setting_switches_drawing_and_redraws() {
+    let mut d = desk();
+    assert!(!d.buffered_windows(), "off unless asked for");
+    d.scene.clear_dirty();
+    d.call(Call::BufferedWindows { on: true });
+    assert!(d.buffered_windows());
+    assert!(d.scene.is_dirty(), "a frame follows, drawn the new way");
+    d.scene.clear_dirty();
+    d.call(Call::BufferedWindows { on: true });
+    assert!(!d.scene.is_dirty(), "the same again draws nothing");
+    d.call(Call::BufferedWindows { on: false });
+    assert!(!d.buffered_windows() && d.scene.is_dirty());
+}
+
+#[test]
+fn the_curve_text_overlay_setting_tints_text_from_the_next_frame() {
+    let mut d = desk();
+    assert!(!d.curve_overlay(), "off unless asked for");
+    d.scene.clear_dirty();
+    d.call(Call::CurveTextOverlay { on: true });
+    assert!(d.curve_overlay() && d.scene.is_dirty(), "a frame follows, tinted");
+    d.scene.clear_dirty();
+    d.call(Call::CurveTextOverlay { on: true });
+    assert!(!d.scene.is_dirty(), "the same again draws nothing");
+}
+
+#[test]
+fn a_window_casts_a_shadow_under_its_frame_but_not_maximized() {
+    use crate::theme::shadow;
+    let mut d = desk();
+    // Opened at once, not sliding in, so the frame is where it'll stay.
+    d.call(Call::ReduceMotion { on: true });
+    let window = open(&mut d, 1, json!([]));
+    let frame = d.apps.frame_of(window).unwrap();
+    let q = shadow_of(&mut d, frame).expect("a shadow");
+    // The frame's own body comes right after it, so it draws over the shadow.
+    let list = d.draw_list();
+    let layer = list.layers.iter().find(|l| l.key == (frame, 0)).unwrap();
+    let at = layer.quads[1].rect;
+    assert_eq!(at, d.scene.local_rect(frame).unwrap(), "the frame next, over it");
+    // Its rect is the frame moved down, grown by the blur, which it fades over.
+    let shape = Rect { y: at.y + shadow::OFFSET_Y, ..at };
+    assert_eq!(q.rect, shape.expand(shadow::BLUR));
+    assert_eq!(q.blur, shadow::BLUR);
+    assert_eq!(q.color, shadow::LIGHT);
+    // Nothing that isn't a window has one: the wallpaper, top bar and dock.
+    for l in list.layers.iter().filter(|l| l.key.0 != frame) {
+        assert!(l.quads.iter().all(|q| !q.is_shadow()), "shell layer {:?} has none", l.key);
+    }
+    // It isn't a node: clicking where only the shadow is hits nothing in the window.
+    let below = at.y + at.h + shadow::OFFSET_Y;
+    assert_eq!(d.wm.window_at(&d.scene, at.x + at.w / 2.0, below), None);
+    // Maximized, none; restored, back.
+    d.maximize_top();
+    assert!(d.apps.is_maximized(window));
+    assert_eq!(shadow_of(&mut d, frame), None, "maximized casts none");
+    d.maximize_top();
+    assert!(shadow_of(&mut d, frame).is_some(), "restored casts one again");
+    // The dark theme's is darker.
+    d.call(Call::Theme { dark: true });
+    assert_eq!(shadow_of(&mut d, frame).unwrap().color, shadow::DARK);
+}
+
+#[test]
+fn a_menu_casts_a_tighter_shadow_that_fades_in_with_it() {
+    use crate::theme::{radius, shadow};
+    let mut d = desk();
+    let (_, list) = song_table(&mut d);
+    d.set(list, json!({"context_menu": ["Play next", "Remove"]}));
+    let at = row_at(list_rect(&mut d, list), 1);
+    d.scene.set_reduce_motion(false); // the table turns it on
+    right_click(&mut d, at);
+    let m = d.menu.as_ref().expect("the menu opens").rect;
+    // Just opened, it and its shadow are still clear; once faded in, the shadow
+    // is the theme's, nearer and tighter than a window's.
+    let t0 = Instant::now();
+    d.tick(t0);
+    let start = shadow_of(&mut d, MENU).expect("a menu casts one");
+    assert!(start.color.0[3] < shadow::LIGHT.0[3] / 2, "fading in: {:?}", start.color);
+    d.tick(t0 + Duration::from_millis(60));
+    let mid = shadow_of(&mut d, MENU).unwrap().color.0[3];
+    assert!(mid > start.color.0[3] && mid < shadow::LIGHT.0[3], "part way: {mid}");
+    d.tick(t0 + Duration::from_millis(400));
+    let q = shadow_of(&mut d, MENU).unwrap();
+    assert_eq!(q.color, shadow::LIGHT);
+    assert_eq!((q.radius, q.blur), (radius::M, shadow::MENU_BLUR));
+    const { assert!(shadow::MENU_BLUR < shadow::BLUR && shadow::MENU_OFFSET_Y < shadow::OFFSET_Y) };
+    assert_eq!(q.rect, Rect { y: m.y + shadow::MENU_OFFSET_Y, ..m }.expand(shadow::MENU_BLUR));
+    assert!(q.is_shadow(), "so occlusion and buffering never count it opaque");
+    // The same setting as windows' turns it off.
+    d.call(Call::WindowShadows { on: false });
+    assert_eq!(shadow_of(&mut d, MENU), None);
+    d.call(Call::WindowShadows { on: true });
+    assert!(shadow_of(&mut d, MENU).is_some());
+    key(&mut d, Key::Escape);
+    assert_eq!(shadow_of(&mut d, MENU), None, "gone with it");
+}
+
+#[test]
+fn the_window_shadows_setting_turns_them_off_and_on_at_once() {
+    let mut d = desk();
+    let window = open(&mut d, 1, json!([]));
+    let frame = d.apps.frame_of(window).unwrap();
+    assert!(d.scene.shadows(), "on unless turned off");
+    assert!(shadow_of(&mut d, frame).is_some());
+    d.scene.clear_dirty();
+    d.call(Call::WindowShadows { on: false });
+    assert!(d.scene.is_dirty(), "a frame follows, without them");
+    assert_eq!(shadow_of(&mut d, frame), None);
+    assert!(d.draw_list().layers.iter().flat_map(|l| &l.quads).all(|q| !q.is_shadow()));
+    d.scene.clear_dirty();
+    d.call(Call::WindowShadows { on: false });
+    assert!(!d.scene.is_dirty(), "the same again draws nothing");
+    d.call(Call::WindowShadows { on: true });
+    assert!(d.scene.is_dirty() && shadow_of(&mut d, frame).is_some());
+}
+
+#[test]
+fn the_compositor_checks_style_sheets_and_hands_out_its_own() {
+    let mut d = desk();
+    let out =
+        d.call(request(1, "check_style", json!({"css": "label {\n  colour: #fff; color: reddish }"}), false));
+    assert_eq!(
+        out,
+        [Out::Respond {
+            id: 1,
+            result: Ok({
+                let colour = json!({"line": 2, "col": 3, "message": "no property \"colour\" (styles set colours, fonts and borders only)"});
+                let red = json!({"line": 2, "col": 24, "message": "\"reddish\" isn't a colour: #rgb, #rrggbb (with alpha: #rgba, #rrggbbaa), rgb(), hsl(), a colour name, transparent, currentcolor or var(--name[, fallback])"});
+                json!({"error": colour, "errors": [colour, red]})
+            })
+        }]
+    );
+    assert_eq!(
+        d.call(request(2, "check_style", json!({"css": "label { color: #fff }"}), false)),
+        [Out::Respond { id: 2, result: Ok(json!({})) }]
+    );
+    let [Out::Respond { result: Ok(v), .. }] = &d.call(request(3, "system_style", Value::Null, false))[..]
+    else {
+        panic!()
+    };
+    assert!(v["css"].as_str().unwrap().contains("--accent"));
+}
