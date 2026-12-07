@@ -34,6 +34,9 @@ pub const WINDOW_OPEN: Duration = Duration::from_millis(200);
 pub const WINDOW_CLOSE: Duration = Duration::from_millis(150);
 /// How long minimizing and restoring a window take.
 pub const WINDOW_MINIMIZE: Duration = Duration::from_millis(250);
+/// How long a window takes to zoom to its new size when it's maximized or put
+/// back.
+pub const WINDOW_ZOOM: Duration = Duration::from_millis(200);
 /// How long a window's crossfade takes with reduce motion on, in place of any of
 /// the above.
 pub const WINDOW_FADE: Duration = Duration::from_millis(150);
