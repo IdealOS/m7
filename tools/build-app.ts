@@ -87,6 +87,8 @@ export function esbuildArgs(dir: string, sdk: string, hashes: Record<string, str
     `--alias:@idealos/sdk=${sdk}`,
     // `import style from "./style.css"` gives the sheet's text, for openWindow.
     "--loader:.css=text",
+    // `import code from "./effect.wgsl"` likewise gives a shader's text.
+    "--loader:.wgsl=text",
     // What `asset(name)` in the SDK looks up.
     `--define:__IDEALOS_ASSETS__=${JSON.stringify(hashes)}`,
     `--outfile=${join(dir, "dist", "app.js")}`,

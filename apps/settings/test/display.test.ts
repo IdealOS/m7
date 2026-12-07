@@ -51,3 +51,12 @@ test("each time offered reads as a label and back", () => {
   assert.equal(sleepLabel(45), "45 minutes", "a time set some other way");
   assert.equal(sleepFrom("45 minutes"), undefined);
 });
+
+test("Settings may write the Display section's keys (its manifest grants them)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  const grant = JSON.stringify(manifest);
+  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY, SLEEP_AFTER_KEY]) {
+    assert.ok(grant.includes(JSON.stringify(key)), `${key} isn't in package.json's Setting permission`);
+  }
+});

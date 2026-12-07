@@ -411,6 +411,8 @@ pub struct Renderer {
     border_instances: Instances,
 
     image_pipeline: wgpu::RenderPipeline,
+    /// Shader nodes' effects, rendered into textures drawn as images.
+    shaders: crate::shader::ShaderRunner,
     image_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     image_instances: wgpu::Buffer,
@@ -809,6 +811,7 @@ impl Renderer {
             gradient_instances,
             border_instances,
             image_pipeline,
+            shaders: crate::shader::ShaderRunner::new(device),
             image_layout,
             sampler,
             image_instances,
@@ -932,7 +935,17 @@ impl Renderer {
     }
 
     /// Upload `item`'s pixels unless they're already on the GPU. False if it has none.
-    fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, item: &ImageItem) -> bool {
+    fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, item: &ImageItem, scale: f32) -> bool {
+        if let Some(spec) = &item.shader {
+            let size = (
+                (item.rect.w * scale).round().max(1.0) as u32,
+                (item.rect.h * scale).round().max(1.0) as u32,
+            );
+            let Some(view) = self.shaders.run(device, queue, spec, size, scale) else { return false };
+            let bind_group = self.image_bind_group("shader node", &view, device);
+            self.images.insert(item.blob.clone(), GpuImage { bind_group, used: true, flip: false, size });
+            return true;
+        }
         let size = item.pixels.as_ref().map(|p| (p.width, p.height));
         if let Some(gpu) = self.images.get_mut(&item.blob)
             && (item.shared.is_some() || size.is_none_or(|s| s == gpu.size))
@@ -1173,6 +1186,7 @@ impl Renderer {
         for gpu in self.images.values_mut() {
             gpu.used = false;
         }
+        self.shaders.begin_frame();
         for cached in self.texts.values_mut() {
             cached.used = false;
         }
@@ -1181,6 +1195,7 @@ impl Renderer {
     fn end_frame(&mut self) {
         self.alias_globals.retain(|_, g| g.2);
         self.images.retain(|_, gpu| gpu.used);
+        self.shaders.end_frame();
         // A dma-buf stays imported while its surface holds it: each is shown again
         // a few frames later.
         self.shared.retain(|_, s| s.buffer.strong_count() > 0);
@@ -1202,6 +1217,9 @@ impl Renderer {
         for i in &layer.images {
             if let Some(gpu) = self.images.get_mut(&i.blob) {
                 gpu.used = true;
+            }
+            if let Some(spec) = &i.shader {
+                self.shaders.keep(spec);
             }
         }
     }
@@ -1684,9 +1702,12 @@ impl Renderer {
                     if let Some(gpu) = self.images.get_mut(&item.blob) {
                         gpu.used = true;
                     }
+                    if let Some(spec) = &item.shader {
+                        self.shaders.keep(spec);
+                    }
                     continue;
                 }
-                if self.upload(device, queue, item) {
+                if self.upload(device, queue, item, scale) {
                     let flip = if self.images[&item.blob].flip { 1.0 } else { 0.0 };
                     drawn.push((image_instances.len() as u32, item.blob.clone()));
                     image_instances.push(ImageInstance {

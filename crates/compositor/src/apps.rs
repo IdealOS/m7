@@ -532,10 +532,15 @@ impl Apps {
                     match &mut op {
                         SceneOp::Create { id, .. } => created.push(*id),
                         SceneOp::Set { id, props } => {
-                            if props.contains_key("blob")
-                                && scene.node(*id).is_some_and(|n| n.kind == NodeKind::Image)
-                                && !created.contains(id)
-                            {
+                            let kind = scene.node(*id).map(|n| n.kind);
+                            let fetches = match kind {
+                                Some(NodeKind::Image) => props.contains_key("blob"),
+                                Some(NodeKind::Shader) => {
+                                    props.contains_key("blob") || props.contains_key("backdrop")
+                                }
+                                _ => false,
+                            };
+                            if fetches && !created.contains(id) {
                                 created.push(*id);
                             }
                             for held in ["_value", "_selected"] {

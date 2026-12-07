@@ -613,6 +613,42 @@ export function image(props: ImageProps): UiNode {
   return node("image", { ...props });
 }
 
+/** A `shader` param's value: a number, a bool, or a colour (`#rrggbb`, or
+ * `[r, g, b]` / `[r, g, b, a]` in 0 to 1), picked in sRGB. */
+export type ShaderValue = number | boolean | string | readonly number[];
+
+export interface ShaderProps extends Common {
+  /**
+   * Which of the compositor's built-in effects: Shader Lab's library
+   * (github.com/joshmarinacci/shader-lab), by file name, as `"frosted"`,
+   * `"shadow"`, `"liquid_glass"` or `"crt"` (crates/compositor/src/effects).
+   * One it doesn't have draws nothing.
+   */
+  effect: Prop<string>;
+  /** The source picture (a PNG or JPEG blob, by its SHA-256), stretched over the node. */
+  blob: Prop<string>;
+  /** What's beneath, for `bg()` and the glass effects: the source when left out. */
+  backdrop?: Prop<string>;
+  /** The effect's parameters (its `// @param` lines), by key; one left out takes its default. */
+  params?: Prop<Readonly<Record<string, ShaderValue>>>;
+  /** How far a transition effect (zoom, dissolve) has got, 0 to 1 (default 1: shown). */
+  progress?: Prop<number>;
+  /** Room left round the picture for shadows and glows, in px (default 0). */
+  padding?: Prop<number>;
+  /** Redraw every frame, for effects that move with time (default false: they hold still). */
+  animate?: Prop<boolean>;
+  radius?: Prop<number>;
+}
+
+/**
+ * One of the compositor's built-in effects over a picture, run on the GPU.
+ * Effects that follow the pointer (the magnifier, the click ripple) follow it
+ * over the node.
+ */
+export function shader(props: ShaderProps): UiNode {
+  return node("shader", { ...props });
+}
+
 export interface TerminalProps extends Common {
   /** The pty session to show, from `pty.open`. */
   pty: string;

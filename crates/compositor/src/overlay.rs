@@ -142,6 +142,7 @@ mod tests {
             clip: Rect::INFINITE,
             radius: 0.0,
             uv: Rect::UNIT,
+            shader: None,
         }
     }
 

@@ -93,6 +93,16 @@ pub enum NodeKind {
     /// (default: as many as there are values), in `color` (default: the accent)
     /// over its style's background. It's drawn, not interactive.
     Graph,
+    /// One of the compositor's built-in effects (Shader Lab's library, by file
+    /// name: `frosted`, `shadow`, `crt`...) over a picture, run on the GPU:
+    /// `effect` names it, blob `blob` is its source and blob `backdrop`
+    /// (default: the source) what's beneath it. `params` gives the effect's
+    /// parameter values by name (numbers, booleans, or colours as `#rrggbb` or
+    /// `[r, g, b, a]`, picked in sRGB); `progress` (0 to 1, default 1) drives
+    /// transitions; `padding` (logical px) is room left round the source for
+    /// shadows and glows. With `animate: true` it's redrawn every frame, for
+    /// effects that move with time. An effect it doesn't have draws nothing.
+    Shader,
     /// A Lucide icon (`name`, as `play` or `list-music`; see lucide.dev), drawn
     /// at `size` in `color` (default: the text colour) like a character of text.
     /// An unknown name draws nothing.
