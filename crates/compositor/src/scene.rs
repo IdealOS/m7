@@ -61,6 +61,11 @@ pub struct Scene {
     last_laid: Vec<NodeId>,
     /// Scroll views' content sizes.
     content: HashMap<NodeId, (f32, f32)>,
+    /// `html` nodes' trees, parsed from their `doc` props when set (see
+    /// [`crate::html`]).
+    html_docs: HashMap<NodeId, Arc<simplehtml::Doc>>,
+    /// `html` nodes' trees as the last layout pass laid them out.
+    html_laid: HashMap<NodeId, Arc<crate::html::Laid>>,
     styles: Styles,
     /// Every node's style as last computed: kept when things change, to fade colours
     /// from and to compute again only what changed (see [`StyleMarks`]).
@@ -292,6 +297,7 @@ impl Styles {
 /// Props that only change how a node looks, not the layout: setting just these
 /// (as a window drag or a button press does) skips the next layout pass.
 const VISUAL: &[&str] = &[
+    "_link",
     "x",
     "y",
     "rotate",
@@ -952,6 +958,8 @@ impl Scene {
             laid: HashMap::new(),
             last_laid: Vec::new(),
             content: HashMap::new(),
+            html_docs: HashMap::new(),
+            html_laid: HashMap::new(),
             styles: {
                 let builtin = Arc::new(Sheet::system());
                 Styles::new(builtin.clone(), builtin, false, HashSet::new())
@@ -1664,12 +1672,13 @@ impl Scene {
     /// before, and trees whose roots are roots no longer are forgotten; every other
     /// tree keeps where it was.
     pub fn set_layout(&mut self, computed: crate::layout::Computed) {
-        let crate::layout::Computed { rects, content, roots, laid, all } = computed;
+        let crate::layout::Computed { rects, content, html, roots, laid, all } = computed;
         if all {
             self.layout.clear();
             self.content.clear();
             self.laid.clear();
         }
+        self.html_laid.extend(html);
         let again: HashSet<NodeId> = laid.iter().map(|(root, _)| *root).collect();
         let stale: Vec<NodeId> =
             self.laid.keys().copied().filter(|r| again.contains(r) || !roots.contains(r)).collect();
@@ -1712,6 +1721,33 @@ impl Scene {
     /// Where the last layout pass put `id`, relative to its parent.
     pub fn layout_rect(&self, id: NodeId) -> Option<Rect> {
         self.layout.get(&id).copied()
+    }
+
+    /// Html node `id`'s tree, if its `doc` was a valid one.
+    pub fn html_doc(&self, id: NodeId) -> Option<&Arc<simplehtml::Doc>> {
+        self.html_docs.get(&id)
+    }
+
+    /// Html node `id`'s tree as the last layout pass laid it out.
+    pub fn html_laid(&self, id: NodeId) -> Option<&Arc<crate::html::Laid>> {
+        self.html_laid.get(&id)
+    }
+
+    /// Take an html node's `doc` out of `props` and keep it parsed: the tree
+    /// can be large, and only layout reads it. One that isn't valid is
+    /// dropped, and the node draws nothing.
+    fn set_doc(&mut self, id: NodeId, props: &mut Props) {
+        let Some(doc) = props.remove("doc") else { return };
+        self.html_laid.remove(&id);
+        match crate::html::parse(doc) {
+            Ok(doc) => {
+                self.html_docs.insert(id, doc);
+            }
+            Err(e) => {
+                log::warn!("node {id}: {e}");
+                self.html_docs.remove(&id);
+            }
+        }
     }
 
     /// A scroll view's content size, from the last layout pass.
@@ -1916,7 +1952,7 @@ impl Scene {
             self.mark_layout(&op);
         }
         match op {
-            SceneOp::Create { id, kind, props } => {
+            SceneOp::Create { id, kind, mut props } => {
                 if id == ROOT {
                     log::warn!("create: node 0 is the root and cannot be replaced");
                     return;
@@ -1924,12 +1960,20 @@ impl Scene {
                 if self.nodes.contains_key(&id) {
                     self.destroy(id);
                 }
+                if kind == NodeKind::Html {
+                    self.set_doc(id, &mut props);
+                }
                 self.nodes.insert(id, Node { kind, props, children: Vec::new(), parent: None });
             }
-            SceneOp::Set { id, props } => match self.nodes.get_mut(&id) {
-                Some(node) => node.props.extend(props),
-                None => log::warn!("set: unknown node {id}"),
-            },
+            SceneOp::Set { id, mut props } => {
+                if self.nodes.get(&id).is_some_and(|n| n.kind == NodeKind::Html) {
+                    self.set_doc(id, &mut props);
+                }
+                match self.nodes.get_mut(&id) {
+                    Some(node) => node.props.extend(props),
+                    None => log::warn!("set: unknown node {id}"),
+                }
+            }
             SceneOp::Insert { parent, child, index } => self.insert(parent, child, index),
             SceneOp::Remove { parent, child } => {
                 if let Some(p) = self.nodes.get_mut(&parent) {
@@ -2069,6 +2113,8 @@ impl Scene {
             return;
         }
         let Some(node) = self.nodes.remove(&id) else { return };
+        self.html_docs.remove(&id);
+        self.html_laid.remove(&id);
         self.style_marks.get_mut().gone.push(id);
         self.styles.apps.remove(&id);
         self.shadowed.remove(&id);
@@ -2265,8 +2311,11 @@ impl Scene {
                     }
                 }
                 let style = styles.get(&id).unwrap_or(root);
-                if self.anim.borrow().moving(id) {
-                    crate::draw::draw(id, node, rect, clip, &self.moving_style(id, style), &mut layer)
+                let moving = self.anim.borrow().moving(id).then(|| self.moving_style(id, style));
+                let style = moving.as_ref().unwrap_or(style);
+                if node.kind == NodeKind::Html {
+                    let laid = self.html_laid.get(&id).map(|l| &**l);
+                    crate::html::draw(id, &node.props, laid, rect, clip, style, &mut layer)
                 } else {
                     crate::draw::draw(id, node, rect, clip, style, &mut layer)
                 }

@@ -854,6 +854,8 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                 });
             }
         }
+        // Drawn from its laid-out page: see `crate::html::draw`.
+        NodeKind::Html => {}
         NodeKind::Graph => {
             o.background(rect, style, fill, border, edge(style), radius(p, style, theme::radius::S));
             let ink = color(p, "color", style, accent);

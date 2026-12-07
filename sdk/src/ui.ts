@@ -71,6 +71,7 @@ const HANDLERS: Record<string, string> = {
   onDrop: "drop",
   onKey: "key",
   onDragDrop: "drag_drop",
+  onLink: "link",
   onView: "view",
 };
 
@@ -575,6 +576,29 @@ export interface RectProps extends Common {
 
 export function rect(props: RectProps): UiNode {
   return node("rect", { ...props });
+}
+
+/** A link followed in an `html` page: its address, and which of the page's links it is. */
+export interface HtmlLink {
+  readonly href: string;
+  readonly index: number;
+}
+
+export interface HtmlProps extends Common {
+  /** The page as a simple HTML tree, made from HTML by a sandboxed worker
+   * (the `simplehtml` crate's `Doc`, as JSON): an email's body or a help page. */
+  doc: Prop<unknown>;
+  /** A link was clicked, or Enter pressed on the one Tab moved to. Links to a
+   * `#name` in the page scroll there instead; the app decides what to do with
+   * the rest (open a browser, ask first). */
+  onLink?: (link: HtmlLink) => void;
+}
+
+/** An HTML email or help page, laid out at the node's width and drawn by the
+ * compositor. It's as tall as the page, so put it in a `scroll`. Tab moves
+ * through its links. */
+export function html(props: HtmlProps): UiNode {
+  return node("html", { ...props });
 }
 
 export interface GraphProps extends Common {

@@ -498,7 +498,8 @@ of it applies.
 **Node types**: primitives `group`, `rect`, `text`, `image`; containers
 `vstack`, `hstack`, `toolbar`, `grid`, `split`, `scroll`, `dialog`; widgets
 `label`, `button`, `checkbox`, `toggle`, `slider`, `select`, `menu`,
-`text_field`, `text_area`, `vlist` (a virtual list), `terminal` and `graph`. A `vlist`
+`text_field`, `text_area`, `vlist` (a virtual list), `terminal`, `graph` and
+`html`. A `vlist`
 with `reorder: true` lets its rows be dragged to new places: the compositor runs
 the drag (a line where the row would drop, scrolling near the list's edges,
 Escape to cancel) and sends one `reorder` event, `[from, to]`, on the drop.
@@ -506,6 +507,12 @@ A `graph` draws a history: one bar per number in `values` (0 to 1, oldest first,
 at most 600), right-aligned in `count` slots, in `color` (the accent by default)
 over its style's background; with `count` fixed it scrolls left as values are
 added. It is 120 by 40 unless given a size.
+An `html` node draws an HTML email or help page from `doc`, a simple HTML tree
+that a sandboxed worker made with the `simplehtml` crate (no scripts, forms or
+remote content). It's laid out at the node's width and is as tall as the page,
+so put it in a `scroll`. Tab moves through its links, with a ring round the one
+it's on; clicking a link, or Enter on it, sends a `link` event, `{href, index}`,
+except a link to a `#name` in the page, which scrolls there.
 An `image` shows the PNG or JPEG blob its `blob` prop names, fetched as the app
 (so only one the app may read) and decoded once however many images show it;
 setting `blob` to another hash shows that one (a card turned face up).
@@ -816,7 +823,8 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   `height`, `style` and `onClose`; builders `vstack`, `hstack`, `toolbar`,
   `grid`, `scroll`, `split`, `dialog`, `label`, `button`, `checkbox`, `toggle`,
   `slider`, `select`, `menu`, `textField`, `textArea`, `image`, `rect`, `group`,
-  `virtualList`, `terminal`, `graph`, `each(list, key, render)` for lists, and
+  `virtualList`, `terminal`, `graph`, `html` (with `onLink`), `each(list, key,
+  render)` for lists, and
   `layers(list, key, render)`: a group with a child per item, placed by its own
   `x` and `y` and drawn in the list's order, so moving an item later raises its
   node (keeping its id and any transition under way). Widgets

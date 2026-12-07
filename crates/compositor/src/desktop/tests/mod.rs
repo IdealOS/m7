@@ -11,6 +11,7 @@ mod bound;
 mod canvas;
 mod drawing;
 mod effects;
+mod html;
 mod images;
 mod inspector;
 mod keys;

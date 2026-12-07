@@ -1480,6 +1480,17 @@ export type NodeKind =
    */
   | "icon"
   /**
+   * An HTML email or help page, as a simple HTML tree: `doc`, the tree a
+   * sandboxed worker made with the `simplehtml` crate (its `Doc`, as JSON).
+   * The compositor lays it out at the node's width (as tall as it needs, so
+   * put it in a `scroll`) and draws it; scripts, forms and remote content
+   * were left out when the tree was made. Clicking a link, or Enter on the
+   * one Tab moved to, sends a `link` event, `{href, index}`; a link to a
+   * `#name` in the page scrolls there instead. A tree that isn't valid draws
+   * nothing.
+   */
+  | "html"
+  /**
    * A pannable, zoomable area with document coordinates of its own, for
    * drawings and slides. Its children aren't laid out: each sits at its own
    * `x` and `y` in the document (logical px at zoom 1), and may be a

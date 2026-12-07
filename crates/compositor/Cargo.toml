@@ -16,6 +16,7 @@ hosted = ["dep:winit"]
 kms = ["dep:drm", "dep:input", "dep:xkbcommon", "dep:v4l2"]
 
 [dependencies]
+simplehtml = { path = "../simplehtml" }
 protocol.workspace = true
 serde_json.workspace = true
 serde.workspace = true

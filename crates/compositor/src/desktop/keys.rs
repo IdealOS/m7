@@ -141,6 +141,12 @@ impl Desktop {
                 self.send(reply);
                 true
             }
+            Some(NodeKind::Html) if key == Key::Enter => {
+                if let Some(i) = self.prop(node, "_link").and_then(Value::as_u64) {
+                    self.follow_link(node, i as usize);
+                }
+                true
+            }
             Some(NodeKind::Checkbox | NodeKind::Toggle) if activate => {
                 self.toggle(node);
                 true
