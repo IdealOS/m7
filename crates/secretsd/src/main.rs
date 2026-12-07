@@ -8,20 +8,17 @@
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::PathBuf;
 
+use bus_client::service;
+
 fn main() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    service::init_logging();
     let (dir, socket) = match parse_args(std::env::args().skip(1)) {
         Ok(a) => a,
         Err(e) => {
-            eprintln!("secretsd: {e}\nusage: secretsd [--dir DIR] [--socket PATH]");
-            std::process::exit(2);
+            service::usage_error("secretsd", &e, "usage: secretsd [--dir DIR] [--socket PATH]");
         }
     };
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
-    if let Err(e) = runtime.block_on(run(dir, socket)) {
-        log::error!("secretsd: {e}");
-        std::process::exit(1);
-    }
+    service::run("secretsd", run(dir, socket));
 }
 
 fn parse_args(mut args: impl Iterator<Item = String>) -> Result<(PathBuf, Option<PathBuf>), String> {
@@ -59,15 +56,7 @@ async fn run(dir: PathBuf, socket: Option<PathBuf>) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", dir.display()))?;
     let key = secretsd::store::load_key(&dir.join("key")).map_err(|e| e.to_string())?;
     let store = secretsd::Store::open(&dir.join("secrets.db"), &key).map_err(|e| e.to_string())?;
-    let bus = match &socket {
-        Some(path) => bus_client::Client::connect(path).await,
-        None => bus_client::Client::connect_default().await,
-    }
-    .map_err(|e| format!("cannot reach the bus: {e}"))?;
-    bus.claim(protocol::secrets::SERVICE)
-        .await
-        .map_err(|e| format!("cannot claim {}: {e}", protocol::secrets::SERVICE))?;
+    let bus = service::connect_and_claim(socket, protocol::secrets::SERVICE).await?;
     log::info!("secretsd: serving {} from {}", protocol::secrets::SERVICE, dir.display());
-    secretsd::serve(bus, store).await?;
-    Err("the bus closed the connection".into())
+    secretsd::serve(bus, store).await
 }

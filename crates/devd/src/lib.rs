@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
+use bus_client::service::error;
 use bus_client::{CallError, Client, Incoming};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
@@ -151,17 +152,13 @@ fn run_ui_save(dev: &Dev, app: &str, tree: &Value, dry_run: bool) -> Result<Stri
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-fn error(code: &str, message: String) -> BusError {
-    BusError { code: code.into(), message }
-}
-
 /// An error from asking the compositor, passed on.
 fn compositor(e: CallError) -> BusError {
     match e {
         CallError::Bus(e) => {
             BusError { code: e.code, message: format!("the compositor said: {}", e.message) }
         }
-        CallError::Disconnected => error(code::FAILED, "the bus closed the connection".into()),
+        CallError::Disconnected => error(code::FAILED, "the bus closed the connection"),
     }
 }
 

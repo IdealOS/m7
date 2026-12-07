@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use bus_client::service::{error, parse, to_value};
 use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::bus::{Sender, code, valid_app_id};
@@ -19,8 +20,6 @@ use protocol::pty::{
     IdParams, MAX_CELLS, MAX_SESSIONS, MAX_WRITE_BYTES, OpenParams, ResizeParams, SessionEvent, WriteParams,
     method,
 };
-use serde::Serialize;
-use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -283,18 +282,6 @@ async fn send_frame(bus: &Client, to: &[u64], frame: Option<protocol::pty::Scree
     for &s in to {
         let _ = bus.stream(s, v.clone()).await;
     }
-}
-
-fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
-    serde_json::from_value(params).map_err(|e| error(code::BAD_REQUEST, format!("bad params: {e}")))
-}
-
-fn to_value(v: impl Serialize) -> Value {
-    serde_json::to_value(v).expect("results serialize")
-}
-
-fn error(code: &str, message: impl Into<String>) -> BusError {
-    BusError { code: code.into(), message: message.into() }
 }
 
 #[cfg(test)]

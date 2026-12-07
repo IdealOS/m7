@@ -60,6 +60,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Map;
 use serde_json::{Value, json};
 
+use bus_client::service::{error, parse, to_value};
 use kinds::{image_type, is_pdf, stem, text_format, video_type};
 use reader::{Ask, PhotoFound, Reader};
 use source::{File, Opened, Share};
@@ -101,10 +102,6 @@ struct Service {
     reader: Arc<Mutex<Reader>>,
 }
 
-fn fail(code: &str, message: impl Into<String>) -> BusError {
-    BusError { code: code.into(), message: message.into() }
-}
-
 fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
@@ -121,13 +118,13 @@ impl Service {
                 let drives = self.config.drives.clone();
                 let volumes = tokio::task::spawn_blocking(move || drives.list())
                     .await
-                    .map_err(|e| fail(code::UNREACHABLE, e.to_string()))?;
+                    .map_err(|e| error(code::UNREACHABLE, e.to_string()))?;
                 Ok(to_value(DrivesResult { drives: listed(volumes) }))
             }
             method::COMPUTERS => {
                 let found = mdns::browse(std::time::Duration::from_millis(1500))
                     .await
-                    .map_err(|e| fail(code::UNREACHABLE, format!("looking on the network: {e}")))?;
+                    .map_err(|e| error(code::UNREACHABLE, format!("looking on the network: {e}")))?;
                 let computers = found
                     .into_iter()
                     .map(|f| Computer {
@@ -152,8 +149,8 @@ impl Service {
                     reader.lock().expect("reader").shares(&stream, &login)
                 })
                 .await
-                .map_err(|e| fail(code::UNREACHABLE, e.to_string()))?
-                .map_err(|e| fail(code::UNREACHABLE, e))?;
+                .map_err(|e| error(code::UNREACHABLE, e.to_string()))?
+                .map_err(|e| error(code::UNREACHABLE, e))?;
                 if let Some(pw) = p.password {
                     let put = json!({"name": secret_name(&p.host, &p.user), "value": pw});
                     self.ask(secrets::SERVICE, secrets::method::PUT, put).await?;
@@ -174,11 +171,11 @@ impl Service {
                 let p: BrowseParams = parse(params)?;
                 let opened = self.open(&p.source).await?;
                 let entries = tokio::task::spawn_blocking(move || {
-                    let dir = opened.resolve(&p.path).map_err(|e| fail(bus_code::BAD_REQUEST, e))?;
-                    source::list(&dir).map_err(|e| fail(code::NOT_FOUND, format!("{}: {e}", p.path)))
+                    let dir = opened.resolve(&p.path).map_err(|e| error(bus_code::BAD_REQUEST, e))?;
+                    source::list(&dir).map_err(|e| error(code::NOT_FOUND, format!("{}: {e}", p.path)))
                 })
                 .await
-                .map_err(|e| fail(code::UNREACHABLE, e.to_string()))??;
+                .map_err(|e| error(code::UNREACHABLE, e.to_string()))??;
                 Ok(to_value(BrowseResult { entries }))
             }
             method::IMPORT => self.start(parse(params)?).await.map(to_value),
@@ -190,7 +187,7 @@ impl Service {
             }
             method::STATUS => Ok(to_value(self.status.lock().expect("status").clone())),
             method::REFRESH => self.refresh().await.map(to_value),
-            other => Err(fail(bus_code::BAD_REQUEST, format!("import has no method {other:?}"))),
+            other => Err(error(bus_code::BAD_REQUEST, format!("import has no method {other:?}"))),
         }
     }
 
@@ -202,18 +199,18 @@ impl Service {
                 let (drives, serial) = (self.config.drives.clone(), serial.clone());
                 tokio::task::spawn_blocking(move || {
                     let Some(volume) = drives.list().into_iter().find(|v| v.serial == serial) else {
-                        return Err(fail(code::NOT_FOUND, format!("no drive {serial} is plugged in")));
+                        return Err(error(code::NOT_FOUND, format!("no drive {serial} is plugged in")));
                     };
                     drives
                         .mount(&volume.dev, drives::Access::ReadOnly)
                         .map(Opened::drive)
-                        .map_err(|e| fail(code::UNREACHABLE, e))
+                        .map_err(|e| error(code::UNREACHABLE, e))
                 })
                 .await
-                .map_err(|e| fail(code::UNREACHABLE, e.to_string()))?
+                .map_err(|e| error(code::UNREACHABLE, e.to_string()))?
             }
             Source::Dir { path } => {
-                Opened::dir(path, self.config.dir_root.as_deref()).map_err(|e| fail(code::NOT_FOUND, e))
+                Opened::dir(path, self.config.dir_root.as_deref()).map_err(|e| error(code::NOT_FOUND, e))
             }
             Source::Share { host, share, user, port } => {
                 let password = self.kept_password(host, user).await?;
@@ -227,8 +224,8 @@ impl Service {
                 };
                 tokio::task::spawn_blocking(move || Opened::share(&share, &password, at))
                     .await
-                    .map_err(|e| fail(code::UNREACHABLE, e.to_string()))?
-                    .map_err(|e| fail(code::UNREACHABLE, e))
+                    .map_err(|e| error(code::UNREACHABLE, e.to_string()))?
+                    .map_err(|e| error(code::UNREACHABLE, e))
             }
         }
     }
@@ -239,7 +236,7 @@ impl Service {
         match self.ask(secrets::SERVICE, secrets::method::GET, get).await {
             Ok(v) => Ok(v["value"].as_str().unwrap_or_default().to_owned()),
             Err(e) if e.code == "not_found" => {
-                Err(fail(code::UNREACHABLE, format!("no password for {user} on {host}: log in first")))
+                Err(error(code::UNREACHABLE, format!("no password for {user} on {host}: log in first")))
             }
             Err(e) => Err(e),
         }
@@ -253,8 +250,8 @@ impl Service {
             let paths = p.paths.clone();
             tokio::task::spawn_blocking(move || source::walk(&opened, &paths).map(|files| (opened, files)))
                 .await
-                .map_err(|e| fail(code::UNREACHABLE, e.to_string()))?
-                .map_err(|e| fail(code::NOT_FOUND, e))
+                .map_err(|e| error(code::UNREACHABLE, e.to_string()))?
+                .map_err(|e| error(code::NOT_FOUND, e))
         }
         .await;
         let (opened, files) = match found {
@@ -308,7 +305,7 @@ impl Service {
     fn claim(&self, source: Option<String>) -> Result<(), BusError> {
         let mut s = self.status.lock().expect("status");
         if s.running {
-            return Err(fail(code::BUSY, "an import is already running"));
+            return Err(error(code::BUSY, "an import is already running"));
         }
         *s = ImportStatus { running: true, source, ..ImportStatus::default() };
         Ok(())
@@ -341,7 +338,7 @@ impl Service {
             Ok(i) => i,
             Err(e) => {
                 self.status.lock().expect("status").running = false;
-                return Err(fail(code::UNREACHABLE, e));
+                return Err(error(code::UNREACHABLE, e));
             }
         };
         let status = {
@@ -752,7 +749,7 @@ impl Service {
     async fn ask(&self, to: &str, method: &str, params: Value) -> Result<Value, BusError> {
         self.bus.request(to, method, params).await.map_err(|e| match e {
             CallError::Bus(e) => e,
-            CallError::Disconnected => fail(code::UNREACHABLE, "the bus closed the connection"),
+            CallError::Disconnected => error(code::UNREACHABLE, "the bus closed the connection"),
         })
     }
 }
@@ -909,10 +906,6 @@ fn hash_file(mut f: std::fs::File) -> std::io::Result<(String, Vec<u8>, Option<i
     Ok((hash.hex(), head, modified))
 }
 
-fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
-    serde_json::from_value(params).map_err(|e| fail(bus_code::BAD_REQUEST, format!("bad params: {e}")))
-}
-
 /// The drives to tell apps about: each serial number once (two drives can share
 /// one, if one was copied from the other; the first is the one opened).
 fn listed(volumes: Vec<drives::Volume>) -> Vec<UsbDrive> {
@@ -922,10 +915,6 @@ fn listed(volumes: Vec<drives::Volume>) -> Vec<UsbDrive> {
         .filter(|v| seen.insert(v.serial.clone()))
         .map(|v| UsbDrive { serial: v.serial, label: v.label, bytes: v.bytes })
         .collect()
-}
-
-fn to_value(v: impl serde::Serialize) -> Value {
-    serde_json::to_value(v).expect("results serialize")
 }
 
 /// Serve `config` on `bus`, which must already have claimed `import`.

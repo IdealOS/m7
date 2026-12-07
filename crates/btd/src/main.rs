@@ -4,8 +4,10 @@
 
 use std::path::PathBuf;
 
+use bus_client::service;
+
 fn main() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    service::init_logging();
     let mut socket: Option<PathBuf> = None;
     let mut fake = false;
     let mut args = std::env::args().skip(1);
@@ -14,13 +16,15 @@ fn main() {
             "--socket" => socket = args.next().map(PathBuf::from),
             "--fake" => fake = true,
             other => {
-                eprintln!("btd: unknown argument {other}\nusage: btd [--fake] [--socket PATH]");
-                std::process::exit(2);
+                service::usage_error(
+                    "btd",
+                    &format!("unknown argument {other}"),
+                    "usage: btd [--fake] [--socket PATH]",
+                );
             }
         }
     }
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
-    let result = runtime.block_on(async move {
+    service::run("btd", async move {
         let backend = if fake {
             log::info!("btd: using pretend devices (--fake)");
             btd::Backend::Fake(btd::fake::Fake::default())
@@ -33,18 +37,8 @@ fn main() {
                 }
             }
         };
-        let bus = match &socket {
-            Some(path) => bus_client::Client::connect(path).await,
-            None => bus_client::Client::connect_default().await,
-        }
-        .map_err(|e| format!("cannot reach the bus: {e}"))?;
-        bus.claim(protocol::bluetooth::SERVICE).await.map_err(|e| format!("cannot claim bluetooth: {e}"))?;
+        let bus = service::connect_and_claim(socket, protocol::bluetooth::SERVICE).await?;
         log::info!("btd: serving bluetooth");
-        btd::serve(bus, backend).await?;
-        Err::<(), String>("the bus closed the connection".into())
+        btd::serve(bus, backend).await
     });
-    if let Err(e) = result {
-        log::error!("btd: {e}");
-        std::process::exit(1);
-    }
 }

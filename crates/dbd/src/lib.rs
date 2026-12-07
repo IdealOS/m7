@@ -53,6 +53,7 @@ use serde_json::Value;
 use tokio::sync::{Notify, mpsc, oneshot};
 
 pub mod snapshotter;
+use bus_client::service::{error, parse, to_value};
 use snapshotter::Snapshotter;
 
 /// Who a change is recorded as coming from.
@@ -288,10 +289,6 @@ fn handle_app(store: &mut Store, scope: &Scope, method: &str, params: Value) -> 
     }
 }
 
-fn to_value(v: impl Serialize) -> Value {
-    serde_json::to_value(v).expect("db results serialize")
-}
-
 fn from_value<T: DeserializeOwned>(v: Value) -> T {
     serde_json::from_value(v).expect("db results parse")
 }
@@ -421,10 +418,6 @@ fn snapshot_info(s: db::SnapshotInfo) -> SnapshotInfo {
     SnapshotInfo { name: s.name, taken: s.taken, change_set: s.change_set, bytes: s.bytes }
 }
 
-fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
-    serde_json::from_value(params).map_err(|e| error(bus_code::BAD_REQUEST, format!("bad params: {e}")))
-}
-
 fn reply<T: Serialize>(result: db::Result<T>) -> Result<Value, BusError> {
     match result {
         Ok(v) => Ok(serde_json::to_value(v).expect("db results serialize")),
@@ -437,10 +430,6 @@ fn reply<T: Serialize>(result: db::Result<T>) -> Result<Value, BusError> {
             Err(error(code::INTERNAL, e.to_string()))
         }
     }
-}
-
-fn error(code: &str, message: impl Into<String>) -> BusError {
-    BusError { code: code.into(), message: message.into() }
 }
 
 /// How long changes collect before live queries are re-run, so a burst of writes

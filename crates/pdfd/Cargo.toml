@@ -13,7 +13,6 @@ bus-client.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
-env_logger.workspace = true
 tokio.workspace = true
 libc = "0.2"
 sandbox = { path = "../sandbox" }

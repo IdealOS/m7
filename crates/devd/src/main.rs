@@ -4,8 +4,10 @@
 
 use std::path::PathBuf;
 
+use bus_client::service;
+
 fn main() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    service::init_logging();
     let usage = "usage: devd --repo DIR [--node PATH] [--socket PATH]";
     let mut socket: Option<PathBuf> = None;
     let mut repo: Option<PathBuf> = None;
@@ -17,33 +19,20 @@ fn main() {
             ("--repo", Some(v)) => repo = Some(v.into()),
             ("--node", Some(v)) => node = v.into(),
             (other, _) => {
-                eprintln!("devd: unknown argument {other}\n{usage}");
-                std::process::exit(2);
+                service::usage_error("devd", &format!("unknown argument {other}"), usage);
             }
         }
     }
     let Some(repo) = repo else {
-        eprintln!("devd: which repository? (--repo)\n{usage}");
-        std::process::exit(2);
+        service::usage_error("devd", "which repository? (--repo)", usage);
     };
     if !repo.join("tools/ui-save.ts").is_file() {
         eprintln!("devd: {} has no tools/ui-save.ts; --repo is the idealos repository", repo.display());
         std::process::exit(2);
     }
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
-    let result = runtime.block_on(async move {
-        let bus = match &socket {
-            Some(path) => bus_client::Client::connect(path).await,
-            None => bus_client::Client::connect_default().await,
-        }
-        .map_err(|e| format!("cannot reach the bus: {e}"))?;
-        bus.claim(protocol::dev::SERVICE).await.map_err(|e| format!("cannot claim dev: {e}"))?;
+    service::run("devd", async move {
+        let bus = service::connect_and_claim(socket, protocol::dev::SERVICE).await?;
         log::info!("devd: serving dev for {}", repo.display());
-        devd::serve(bus, devd::Dev { repo, node }).await?;
-        Err::<(), String>("the bus closed the connection".into())
+        devd::serve(bus, devd::Dev { repo, node }).await
     });
-    if let Err(e) = result {
-        log::error!("devd: {e}");
-        std::process::exit(1);
-    }
 }

@@ -12,11 +12,13 @@
 
 use std::path::PathBuf;
 
+use bus_client::service;
+
 const USAGE: &str =
     "usage: pdfd [--worker PROGRAM] [--cache-mb N] [--worker-mb N] [--buffers-mb N] [--socket PATH]";
 
 fn main() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    service::init_logging();
     let mut socket: Option<PathBuf> = None;
     let beside = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("pdf-worker")));
     let mut config = pdfd::Config::new(beside.unwrap_or_else(|| "pdf-worker".into()));
@@ -27,8 +29,7 @@ fn main() {
             "--worker" => config.worker = args.next().map(PathBuf::from).unwrap_or(config.worker),
             "--cache-mb" | "--worker-mb" | "--buffers-mb" => {
                 let Some(mb) = args.next().and_then(|n| n.parse::<u64>().ok()).filter(|&mb| mb > 0) else {
-                    eprintln!("pdfd: {arg} takes a number of megabytes\n{USAGE}");
-                    std::process::exit(2);
+                    service::usage_error("pdfd", &format!("{arg} takes a number of megabytes"), USAGE);
                 };
                 match arg.as_str() {
                     "--cache-mb" => config.cache_bytes = (mb * 1024 * 1024) as usize,
@@ -37,25 +38,13 @@ fn main() {
                 }
             }
             other => {
-                eprintln!("pdfd: unknown argument {other}\n{USAGE}");
-                std::process::exit(2);
+                service::usage_error("pdfd", &format!("unknown argument {other}"), USAGE);
             }
         }
     }
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
-    let result = runtime.block_on(async move {
-        let bus = match &socket {
-            Some(path) => bus_client::Client::connect(path).await,
-            None => bus_client::Client::connect_default().await,
-        }
-        .map_err(|e| format!("cannot reach the bus: {e}"))?;
-        bus.claim(protocol::pdf::SERVICE).await.map_err(|e| format!("cannot claim pdf: {e}"))?;
+    service::run("pdfd", async move {
+        let bus = service::connect_and_claim(socket, protocol::pdf::SERVICE).await?;
         log::info!("pdfd: serving pdf");
-        pdfd::serve(bus, config).await?;
-        Err::<(), String>("the bus closed the connection".into())
+        pdfd::serve(bus, config).await
     });
-    if let Err(e) = result {
-        log::error!("pdfd: {e}");
-        std::process::exit(1);
-    }
 }

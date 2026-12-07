@@ -14,8 +14,10 @@
 
 use std::path::PathBuf;
 
+use bus_client::service;
+
 fn main() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    service::init_logging();
     let mut socket: Option<PathBuf> = None;
     let beside = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("import-reader")));
     let mut drive: Option<PathBuf> = None;
@@ -36,10 +38,8 @@ fn main() {
             "--mounts" => config.mounts = value().unwrap_or(config.mounts),
             "--reader" => config.reader = value().unwrap_or(config.reader),
             other => {
-                eprintln!(
-                    "importd: unknown argument {other}\nusage: importd [--dir ROOT] [--drive DIR] [--mounts DIR] [--reader PROGRAM] [--socket PATH]"
-                );
-                std::process::exit(2);
+                let usage = "usage: importd [--dir ROOT] [--drive DIR] [--mounts DIR] [--reader PROGRAM] [--socket PATH]";
+                service::usage_error("importd", &format!("unknown argument {other}"), usage);
             }
         }
     }
@@ -47,20 +47,9 @@ fn main() {
         Some(dir) => drives::Drives::Dir(dir),
         None => drives::Drives::Block { mounts: config.mounts.clone() },
     };
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
-    let result = runtime.block_on(async move {
-        let bus = match &socket {
-            Some(path) => bus_client::Client::connect(path).await,
-            None => bus_client::Client::connect_default().await,
-        }
-        .map_err(|e| format!("cannot reach the bus: {e}"))?;
-        bus.claim(protocol::import::SERVICE).await.map_err(|e| format!("cannot claim import: {e}"))?;
+    service::run("importd", async move {
+        let bus = service::connect_and_claim(socket, protocol::import::SERVICE).await?;
         log::info!("importd: serving import");
-        importd::serve(bus, config).await?;
-        Err::<(), String>("the bus closed the connection".into())
+        importd::serve(bus, config).await
     });
-    if let Err(e) = result {
-        log::error!("importd: {e}");
-        std::process::exit(1);
-    }
 }
