@@ -17,6 +17,15 @@
 //!   grant; and none of the calls that change mounts, namespaces, modules or
 //!   other processes (`ptrace`, `mount`, `unshare`, `bpf`, `keyctl`, ...).
 //!
+//! Then two more, when session runs as root (on the device):
+//!
+//! - **Its own Unix user** ([`app_user`]), so it isn't root: the broker takes
+//!   only root and its own user as system connections, and a file or process
+//!   another user owns is out of reach even past the other layers.
+//! - **No capabilities**: the bounding set is emptied and every capability set
+//!   cleared, so nothing it runs can get one back. This holds without root too,
+//!   for an app made the owner of a user namespace (see `isolate_network`).
+//!
 //! Each layer works alone: seccomp keeps an app off the network even on a kernel
 //! that can't make the namespace (an unprivileged session in a VM with user
 //! namespaces turned off), and the namespace keeps it off even if a socket got
@@ -77,6 +86,12 @@ impl Spec {
         Spec { network, runtime_dir: Some(runtime_dir), read_exec, user: None, limits: Vec::new() }
     }
 
+    /// Run as Unix user `user` (and its group) when the parent is root.
+    pub fn as_user(mut self, user: u32) -> Spec {
+        self.user = Some(user);
+        self
+    }
+
     /// The tightest sandbox, for a helper whose program is `program` that works
     /// only on descriptors it's handed: no network, nowhere to write, running as
     /// `user` with `limits`.
@@ -101,12 +116,13 @@ fn program_dir(program: &Path) -> Option<PathBuf> {
         .and_then(|d| std::fs::canonicalize(d).ok())
 }
 
-/// The runtime directory for app `app`: under `/run/idealos/apps` when session
+/// The runtime directory for app `app`: under `/run/idealos-apps` when session
 /// may write there (on the device), else under `$XDG_RUNTIME_DIR` or the temp
-/// directory.
+/// directory. It isn't under `/run/idealos`, where the bus's socket is: that
+/// directory stays root's alone.
 pub fn runtime_dir(app: &str) -> PathBuf {
     let base = if is_writable(Path::new("/run")) {
-        PathBuf::from("/run/idealos/apps")
+        PathBuf::from("/run/idealos-apps")
     } else {
         std::env::var_os("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
@@ -114,6 +130,20 @@ pub fn runtime_dir(app: &str) -> PathBuf {
             .join("idealos/apps")
     };
     base.join(app)
+}
+
+/// The first Unix user an app may be given; see [`app_user`].
+pub const APP_USERS: u32 = 1_000_000_000;
+
+/// The Unix user app `app` runs as: the same one every time, worked out from
+/// its id, among a billion users above [`APP_USERS`] that nothing else on the
+/// system uses (helpers have their own, below 65,536). Two apps could share
+/// one, but with tens of apps that's about as likely as one in a million, and
+/// even then Landlock keeps them out of each other's directories.
+pub fn app_user(app: &str) -> u32 {
+    // FNV-1a: small, and the same on every build.
+    let hash = app.bytes().fold(0x811c_9dc5_u32, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193));
+    APP_USERS + hash % APP_USERS
 }
 
 fn is_writable(dir: &Path) -> bool {
@@ -322,6 +352,8 @@ mod linux {
         runtime_dir: Option<OwnedFd>,
         /// The user to become: only when the parent is root.
         user: Option<libc::uid_t>,
+        /// The highest capability this kernel knows.
+        last_cap: libc::c_int,
         limits: Vec<(i32, libc::rlimit)>,
         /// The Landlock ruleset, ready to apply, if the kernel has Landlock.
         ruleset: Option<OwnedFd>,
@@ -342,6 +374,74 @@ mod linux {
         CString::new(path.as_os_str().as_bytes()).map_err(|_| io::Error::other("a path with a NUL"))
     }
 
+    /// Give `dir` and everything in it to `uid` (and the group of the same
+    /// number), without following symbolic links.
+    fn chown_all(dir: &std::path::Path, uid: u32) -> io::Result<()> {
+        std::os::unix::fs::lchown(dir, Some(uid), Some(uid))?;
+        if std::fs::symlink_metadata(dir)?.is_dir() {
+            for entry in std::fs::read_dir(dir)? {
+                chown_all(&entry?.path(), uid)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The highest capability number this kernel knows, from /proc, or a
+    /// generous guess (dropping one it doesn't know just fails, and is skipped).
+    fn last_cap() -> libc::c_int {
+        std::fs::read_to_string("/proc/sys/kernel/cap_last_cap")
+            .ok()
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(63)
+    }
+
+    #[repr(C)]
+    struct CapHeader {
+        version: u32,
+        pid: libc::c_int,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct CapData {
+        effective: u32,
+        permitted: u32,
+        inheritable: u32,
+    }
+
+    /// `_LINUX_CAPABILITY_VERSION_3`: two `CapData`, for 64 capabilities.
+    const CAP_V3: u32 = 0x2008_0522;
+
+    /// Empty the bounding set (while it still may: that needs CAP_SETPCAP).
+    ///
+    /// # Safety
+    /// Only between fork and exec.
+    unsafe fn drop_bounding(last_cap: libc::c_int) {
+        for cap in 0..=last_cap {
+            // SAFETY: prctl with integer arguments. Failing (no CAP_SETPCAP, as an
+            // ordinary user, whose bounding set gives it nothing anyway) is fine.
+            unsafe { libc::prctl(libc::PR_CAPBSET_DROP, cap as libc::c_ulong, 0, 0, 0) };
+        }
+    }
+
+    /// Clear every capability set: ambient, effective, permitted, inheritable.
+    /// Anyone may give capabilities up, so this fails only on a broken kernel.
+    ///
+    /// # Safety
+    /// Only between fork and exec.
+    unsafe fn clear_caps() -> io::Result<()> {
+        // SAFETY: prctl and capset with structs of the sizes version 3 takes.
+        unsafe {
+            libc::prctl(libc::PR_CAP_AMBIENT, libc::PR_CAP_AMBIENT_CLEAR_ALL as libc::c_ulong, 0, 0, 0);
+            let header = CapHeader { version: CAP_V3, pid: 0 };
+            let data = [CapData { effective: 0, permitted: 0, inheritable: 0 }; 2];
+            if libc::syscall(libc::SYS_capset, &header as *const CapHeader, data.as_ptr()) != 0 {
+                return Err(io::Error::last_os_error());
+            }
+        }
+        Ok(())
+    }
+
     fn open_path(path: &std::path::Path) -> io::Result<OwnedFd> {
         let c = cstr(path)?;
         // SAFETY: open(2) on a NUL-terminated path; the descriptor is owned below.
@@ -357,19 +457,36 @@ mod linux {
         /// Make the runtime directory and build the Landlock ruleset and the
         /// seccomp program, in session, before forking.
         pub fn prepare(spec: &Spec) -> io::Result<Sandbox> {
+            // SAFETY: geteuid(2) takes nothing and can't fail.
+            let root = unsafe { libc::geteuid() } == 0;
+            let user = spec.user.filter(|_| root);
             let dir = match &spec.runtime_dir {
                 Some(dir) => {
                     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+                    if let Some(uid) = user {
+                        // Its user may pass through the directory above to reach
+                        // its own (but not list it, if it couldn't before).
+                        if let Some(parent) = dir.parent() {
+                            use std::os::unix::fs::PermissionsExt;
+                            let mode = std::fs::metadata(parent)?.permissions().mode();
+                            if mode & 0o011 != 0o011 {
+                                let mode = (mode & 0o7777) | 0o011;
+                                std::fs::set_permissions(parent, std::fs::Permissions::from_mode(mode))?;
+                            }
+                        }
+                        // Everything in it is its own, even what it left there as
+                        // another user (root, before apps had users of their own).
+                        chown_all(dir, uid)?;
+                    }
                     Some(open_path(dir)?)
                 }
                 None => None,
             };
-            // SAFETY: geteuid(2) takes nothing and can't fail.
-            let root = unsafe { libc::geteuid() } == 0;
             Ok(Sandbox {
                 network: spec.network,
                 runtime_dir: dir,
-                user: spec.user.filter(|_| root),
+                last_cap: last_cap(),
+                user,
                 limits: spec
                     .limits
                     .iter()
@@ -392,7 +509,7 @@ mod linux {
         }
 
         /// Enter the sandbox: resource limits, the network namespace, the runtime
-        /// directory, another user, Landlock, then seccomp.
+        /// directory, another user, no capabilities, Landlock, then seccomp.
         ///
         /// # Safety
         /// Only between fork and exec (a `pre_exec` hook): it makes system calls
@@ -416,6 +533,8 @@ mod linux {
                 {
                     return fail();
                 }
+                // While it may still: emptying the bounding set needs CAP_SETPCAP.
+                drop_bounding(self.last_cap);
                 if let Some(uid) = self.user {
                     // Groups first: once it isn't root it can't change them.
                     if libc::setgroups(0, std::ptr::null()) != 0
@@ -425,6 +544,9 @@ mod linux {
                         return fail();
                     }
                 }
+                // Leaving root clears them already; this covers staying root (no
+                // user given) and owning a user namespace.
+                clear_caps()?;
                 if libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 {
                     return fail();
                 }
@@ -638,7 +760,8 @@ mod tests {
     /// outside, `w` write in its runtime directory, `i` make an IPv4 socket, `u`
     /// a Unix socket, `p` ptrace, `n` make a namespace, `l` have at most 64
     /// descriptors (a limit was set), `U` make a Unix socket through io_uring,
-    /// `C` connect it to a socket outside the sandbox (as an app could the bus's).
+    /// `C` connect it to a socket outside the sandbox (as an app could the bus's),
+    /// `r` be root, `c` hold or be able to regain any capability.
     fn probe() -> String {
         let mut could = String::new();
         if std::fs::read("/etc/hostname").is_ok() || std::fs::read("/etc/passwd").is_ok() {
@@ -668,6 +791,20 @@ mod tests {
             let mut files = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
             if libc::getrlimit(libc::RLIMIT_NOFILE, &mut files) == 0 && files.rlim_cur <= 64 {
                 could.push('l');
+            }
+        }
+        // SAFETY: geteuid, capget into a struct of the size version 3 takes, and
+        // prctl reads.
+        unsafe {
+            if libc::geteuid() == 0 {
+                could.push('r');
+            }
+            let header = [0x2008_0522_u32, 0];
+            let mut data = [0u32; 6];
+            libc::syscall(libc::SYS_capget, header.as_ptr(), data.as_mut_ptr());
+            let bounding = (0..64).any(|c| libc::prctl(libc::PR_CAPBSET_READ, c, 0, 0, 0) == 1);
+            if data.iter().any(|&d| d != 0) || bounding {
+                could.push('c');
             }
         }
         if let Some(fd) = uring_unix_socket() {
@@ -767,21 +904,30 @@ mod tests {
     /// Run the probe in an app's sandbox, or with `helper` a helper's (working in
     /// the same directory, which it may not write); returns what it could do.
     fn run_probe(network: bool, helper: bool) -> String {
+        run_probe_as(network, helper, None)
+    }
+
+    /// [`run_probe`], an app running as `user`.
+    fn run_probe_as(network: bool, helper: bool, user: Option<u32>) -> String {
         let me = std::env::current_exe().unwrap();
-        let dir =
-            std::env::temp_dir().join(format!("sandbox-test-{}-{network}-{helper}", std::process::id()));
+        let dir = std::env::temp_dir()
+            .join(format!("sandbox-test-{}-{network}-{helper}-{user:?}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let spec = if helper {
             std::fs::create_dir_all(&dir).unwrap();
             Spec::for_helper(&me, 61_000, vec![(Limit::OpenFiles, 64), (Limit::CoreSize, 0)])
         } else {
-            Spec::for_app(&me, dir.clone(), network)
+            let spec = Spec::for_app(&me, dir.clone(), network);
+            match user {
+                Some(u) => spec.as_user(u),
+                None => spec,
+            }
         };
         let sandbox = Sandbox::prepare(&spec).unwrap();
         assert!(sandbox.limits_files(), "this kernel has no Landlock");
         // A socket outside the sandbox, open to everyone, standing in for the bus's.
-        let socket =
-            std::env::temp_dir().join(format!("sandbox-test-{}-{network}-{helper}.sock", std::process::id()));
+        let socket = std::env::temp_dir()
+            .join(format!("sandbox-test-{}-{network}-{helper}-{user:?}.sock", std::process::id()));
         let _ = std::fs::remove_file(&socket);
         let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
         use std::os::unix::fs::PermissionsExt;
@@ -804,14 +950,48 @@ mod tests {
         text[start + 6..].split(']').next().unwrap().to_owned()
     }
 
+    /// Whether this test runs as root, which the user and capability tests need.
+    fn root() -> bool {
+        // SAFETY: geteuid(2) takes nothing and can't fail.
+        let root = unsafe { libc::geteuid() } == 0;
+        if !root {
+            eprintln!("skipped: needs root");
+        }
+        root
+    }
+
     #[test]
     fn apps_cannot_open_files_or_sockets_they_were_not_given() {
-        assert_eq!(run_probe(false, false), "w", "only writing its own directory");
+        let r = if root() { "r" } else { "" };
+        assert_eq!(run_probe(false, false), format!("w{r}"), "only writing its own directory");
     }
 
     #[test]
     fn the_network_grant_allows_internet_sockets_only() {
-        assert_eq!(run_probe(true, false), "wi");
+        let r = if root() { "r" } else { "" };
+        assert_eq!(run_probe(true, false), format!("wi{r}"));
+    }
+
+    #[test]
+    fn apps_run_as_their_own_user_and_keep_their_directory() {
+        if root() {
+            assert_eq!(
+                run_probe_as(false, false, Some(app_user("org.x.probe"))),
+                "w",
+                "not root, no capabilities"
+            );
+            assert_eq!(run_probe_as(true, false, Some(app_user("org.x.probe"))), "wi");
+        }
+    }
+
+    #[test]
+    fn app_users_are_steady_and_out_of_the_way() {
+        assert_eq!(app_user("org.idealos.mail"), app_user("org.idealos.mail"));
+        assert_ne!(app_user("org.idealos.mail"), app_user("org.idealos.notes"));
+        for id in ["a", "org.idealos.mail", "com.example.a-very-long-app-name"] {
+            let u = app_user(id);
+            assert!((APP_USERS..2 * APP_USERS).contains(&u), "{id}: {u}");
+        }
     }
 
     #[test]

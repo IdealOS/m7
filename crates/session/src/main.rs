@@ -565,7 +565,8 @@ impl Service {
                 let network = link.as_ref().is_some_and(|l| l.has_network(app));
                 let dir = sandbox::runtime_dir(app);
                 let spec =
-                    sandbox::Spec::for_app(std::path::Path::new(&self.spec.argv[0]), dir.clone(), network);
+                    sandbox::Spec::for_app(std::path::Path::new(&self.spec.argv[0]), dir.clone(), network)
+                        .as_user(sandbox::app_user(app));
                 match sandbox::Sandbox::prepare(&spec) {
                     Ok(s) if !s.limits_files() && cfg!(target_os = "linux") => {
                         // Without Landlock an app could read every file on the
