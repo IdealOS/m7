@@ -5,87 +5,16 @@
 # image/output/reports. What it measures and how to read it:
 # docs/pi4-curve-text-bench.md.
 #
-# Usage: tools/pi-slug-bench HOST [PORT] [--runs N] [--frames N] [--size WxH] [--probe] [--no-build]
+# Usage: tools/pi-slug-bench HOST [PORT] [--runs N] [--env NAME=VALUE]... [--frames N] [--size WxH] [--probe] [--no-build]
 #   tools/pi-slug-bench 192.168.86.51
 #   tools/pi-slug-bench 192.168.86.51 --size 1280x720 --runs 1
 #   tools/pi-slug-bench 192.168.86.51 --probe   (profile the curve shader instead)
 #   tools/pi-slug-bench localhost 2222          (QEMU: checks it runs; not Pi numbers)
 #
-# It builds this checkout's slug-bench in the build VM (as tools/deploy-one does)
-# and pushes it to /data/<branch>/bin, not /opt/idealos/bin, so it replaces
-# nobody's binary. Then, like tools/pi-draw-bench (whose device half it shares),
-# it restarts session without the compositor (the display goes dark) so nothing
-# else uses the GPU, runs the bench --runs times (default 2), puts the session
-# config back and restarts session, and copies the report here. It leaves
-# /data/<branch>/bin/slug-bench and the reports under /data/<branch>/slug-bench.
-#
-# It restarts session and times benchmarks, so on a real device it needs this
-# checkout's exclusive lease first (tools/pi-claim). A run takes a minute or two.
+# The same as tools/pi-bench slug-bench HOST ...: see it for what it builds, where it
+# puts files on the device (/data/<branch>/bin/slug-bench, reports under
+# /data/<branch>/slug-bench) and the lease it needs. A run takes a minute or two.
 set -eu
-. "$(dirname "$0")/_vm.sh"
-HOST="${1:?usage: tools/pi-slug-bench HOST [PORT] [--runs N] [--frames N] [--size WxH] [--probe] [--no-build]}"
+HOST="${1:?usage: tools/pi-slug-bench HOST [PORT] [--runs N] [--env NAME=VALUE]... [--frames N] [--size WxH] [--probe] [--no-build]}"
 shift
-PORT=22
-RUNS=2
-FRAMES=
-SIZE=
-BUILD=1
-PROBE=
-while [ $# -gt 0 ]; do
-	case "$1" in
-	--runs) RUNS="${2:?--runs needs a number}"; shift ;;
-	--frames) FRAMES="${2:?--frames needs a number}"; shift ;;
-	--size) SIZE="${2:?--size needs WxH}"; shift ;;
-	--no-build) BUILD= ;;
-	--probe) PROBE=1 ;;
-	*[!0-9]* | "") echo "unknown argument $1"; exit 2 ;;
-	*) PORT="$1" ;;
-	esac
-	shift
-done
-case "$RUNS" in "" | *[!0-9]* | 0) echo "--runs must be a positive number"; exit 2 ;; esac
-. "$REPO/tools/_device.sh"
-require_lease exclusive
-
-# Files on the device go under /data/<branch> (AGENTS.md: "Using the Pi").
-DIR="$(owner_dir)"
-BIN="$REPO/target/device-one/slug-bench"
-
-if [ -n "$BUILD" ]; then
-	vm_require
-	vm_sync_src
-	built_in="deploy-out/$(basename "$REPO")"
-	# Headless: no window system, and no KMS either (it draws offscreen).
-	# shellcheck disable=SC2016 # expanded in the VM
-	vm_cargo_shared '$HOME/deploy-target' --release "
-		cargo build --release --locked -p compositor --bin slug-bench --no-default-features
-		mkdir -p ~/$built_in
-		cp \"\$CARGO_TARGET_DIR/release/slug-bench\" ~/$built_in/slug-bench"
-	mkdir -p "$(dirname "$BIN")"
-	rsync -a -e "ssh -F $SSH_CONFIG" "lima-$VM:$built_in/slug-bench" "$BIN"
-fi
-[ -f "$BIN" ] || { echo "No $BIN: run without --no-build first."; exit 1; }
-sum=$(shasum -a 256 "$BIN" | cut -c1-12)
-remote "mkdir -p '$DIR/bin' '$DIR/slug-bench' && cat > '$DIR/bin/slug-bench.new' && chmod 755 '$DIR/bin/slug-bench.new' &&
-	mv '$DIR/bin/slug-bench.new' '$DIR/bin/slug-bench'" <"$BIN"
-echo "Pushed slug-bench ($sum) to $HOST:$DIR/bin."
-
-STAMP="$(date +%Y%m%d-%H%M%S)"
-ARGS=""
-[ -n "$FRAMES" ] && ARGS="$ARGS --frames $FRAMES"
-[ -n "$SIZE" ] && ARGS="$ARGS --size $SIZE"
-[ -n "$PROBE" ] && ARGS="$ARGS --probe"
-
-mkdir -p "$REPO/image/output/reports"
-OUT="$REPO/image/output/reports/slug-bench-$(printf %s "$HOST" | tr -c 'A-Za-z0-9.-' _)-$STAMP"
-# Copy the device half over first, then run it: piped into sh, what it starts could
-# read the rest of it from stdin.
-{ remote "cat > /tmp/slug-bench.sh && BENCH=slug-bench sh /tmp/slug-bench.sh '$DIR' '$STAMP' '$RUNS' '$sum' $ARGS" \
-	<"$REPO/tools/pi-draw-bench.remote.sh"; echo $? >"$OUT.status"; } |
-	tee "$OUT.md"
-status=$(cat "$OUT.status")
-rm -f "$OUT.status"
-remote "cp /dev/stdin '$DIR/slug-bench/$STAMP.md'" <"$OUT.md" || true
-echo "Saved $OUT.md (also on the device in $DIR/slug-bench)."
-echo "Left on $HOST: $DIR/bin/slug-bench and $DIR/slug-bench/."
-exit "$status"
+exec "$(dirname "$0")/pi-bench" slug-bench "$HOST" "$@"

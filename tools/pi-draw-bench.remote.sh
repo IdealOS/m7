@@ -3,8 +3,10 @@
 #   sh draw-bench.sh DIR STAMP RUNS SUM KMS-PROBE-ARGS...
 # Takes the display from the compositor, runs the bench RUNS times, writing each
 # run's JSON to DIR/draw-bench/STAMP-runN.json, then gives the display back.
-# tools/pi-slug-bench runs it too, with BENCH=slug-bench: DIR/bin/slug-bench, its
-# results under DIR/slug-bench, and no JSON.
+# tools/pi-bench runs it too, with BENCH=NAME (slug-bench, drag-bench...):
+# DIR/bin/NAME, its results under DIR/NAME, and no JSON.
+# BENCH_ENV is a space-separated list of NAME=VALUE (the wrappers' --env), exported
+# before the bench starts.
 set -u
 DIR="$1"
 STAMP="$2"
@@ -14,6 +16,10 @@ shift 4
 ARGS="$*"
 BENCH="${BENCH:-kms-probe}"
 export XDG_CACHE_HOME=/data/cache
+for kv in ${BENCH_ENV:-}; do
+	# shellcheck disable=SC2163 # kv is NAME=VALUE: export it as that
+	export "$kv"
+done
 SAVED=
 SWITCHED=
 restart_session() {
@@ -56,6 +62,7 @@ state() {
 echo "# Drawing benchmarks ($BENCH)"
 echo
 echo "- $(date -u '+%Y-%m-%d %H:%M UTC'); $BENCH $SUM; $(uname -r); args: $ARGS"
+[ -n "${BENCH_ENV:-}" ] && echo "- environment:${BENCH_ENV}"
 f=/sys/devices/system/cpu/cpu0/cpufreq
 [ -r $f/scaling_governor ] && echo "- cpu policy: $(cat $f/scaling_governor) governor, max $(($(cat $f/scaling_max_freq) / 1000)) MHz"
 echo "- memory: $(grep -E '^(MemAvailable|CmaFree)' /proc/meminfo | tr -s ' ' | tr '\n' ' ')"
