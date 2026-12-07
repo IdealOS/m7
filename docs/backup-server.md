@@ -27,34 +27,31 @@ device (backupd)  --HTTPS-->  web server (TLS, backup.josh.earth)  --HTTP-->  ba
 
 ## First-time setup
 
-### 1. DNS and the web server
+### 1. Root's part, once: DNS, the directory, nginx
 
-Point `backup.josh.earth` at the server and give it a TLS certificate as you do for
-your other sites. Then forward it to backup-server, streaming uploads rather than
-buffering them, and allowing bodies up to the server's object limit (256 MB):
+`deployman` has no sudo, and `/projects` belongs to `josh`, so these need root:
 
-**nginx**
+1. A DNS `A` record: `backup.josh.earth` → josh.earth's address (139.177.206.227).
+2. The app's directory, owned by `deployman`, as the other apps' are:
 
-```nginx
-server {
-    listen 443 ssl;
-    http2 on;
-    server_name backup.josh.earth;
-    # ssl_certificate ... as for your other sites
+   ```bash
+   sudo install -d -o deployman -g deployman /projects/backup-server
+   ```
 
-    client_max_body_size 260m;       # backup-server refuses objects over 256 MB itself
-    location / {
-        proxy_pass http://127.0.0.1:8470;
-        proxy_http_version 1.1;
-        proxy_request_buffering off;  # stream uploads; the server checks hashes as they arrive
-        proxy_buffering off;          # and downloads
-        proxy_read_timeout 120s;
-        proxy_send_timeout 120s;
-    }
-}
-```
+3. Once DNS answers, a certificate and the nginx site. The deploy (step 2) copies
+   `crates/backup-server/deploy/nginx-backup.josh.earth.conf` into the directory; it's
+   laid out like the server's other sites (certbot's certificate and options), and
+   streams uploads instead of buffering them:
 
-**Caddy**
+   ```bash
+   sudo certbot certonly --nginx -d backup.josh.earth
+   sudo cp /projects/backup-server/nginx-backup.josh.earth.conf /etc/nginx/sites-available/backup.josh.earth
+   sudo ln -s /etc/nginx/sites-available/backup.josh.earth /etc/nginx/sites-enabled/
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+
+The signature on each request covers its path and query, so nginx must pass them
+through unchanged (the site does). For another web server, a Caddy equivalent:
 
 ```caddy
 backup.josh.earth {
@@ -67,9 +64,6 @@ backup.josh.earth {
 }
 ```
 
-The signature on each request covers its path and query, so the web server must pass
-them through unchanged (both configurations above do).
-
 ### 2. Deploy
 
 From a checkout on the Mac:
@@ -78,7 +72,8 @@ From a checkout on the Mac:
 tools/deploy-backup-server deployman@josh.earth
 ```
 
-It asks the server for its architecture (`uname -m`), builds the matching static
+It signs in with `deployman_private.key` beside the checkout, as the other apps'
+pm2 deploys do (or `BACKUP_SERVER_DEPLOY_KEY`), asks the server for its architecture (`uname -m`), builds the matching static
 binary (`tools/build-backup-server`; the first time, it adds the Rust target), copies
 the binary and `crates/backup-server/deploy/ecosystem.config.cjs` to
 `/projects/backup-server` (or the directory given second), and runs `pm2

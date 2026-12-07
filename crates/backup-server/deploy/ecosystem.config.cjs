@@ -38,7 +38,9 @@ module.exports = {
             // It logs to standard error; one file for both streams.
             out_file: path.join(__dirname, 'logs', 'backup-server.log'),
             error_file: path.join(__dirname, 'logs', 'backup-server.log'),
-            time: true,
+            // Without this pm2 adds its process id to the name (backup-server-11.log).
+            merge_logs: true,
+            // No pm2 timestamps: the server stamps each line itself.
         },
     ],
 }
