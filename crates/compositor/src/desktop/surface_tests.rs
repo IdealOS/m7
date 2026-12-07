@@ -1,0 +1,223 @@
+use super::*;
+use crate::demo;
+use crate::input::{Input, Key, Mods};
+use serde_json::json;
+use std::io::Write;
+
+const APP: &str = "org.example.web";
+
+fn desk() -> Desktop {
+    let mut d = Desktop::with_fonts(1280.0, 800.0, crate::fonts::ui_only());
+    d.scene.apply_all(demo::build(1280.0, 800.0, 0));
+    d.set_screen(1280.0, 800.0);
+    d
+}
+
+fn call(d: &mut Desktop, id: u64, method: &str, params: Value, stream: bool) -> Vec<Out> {
+    let from = Some(Sender::App { app: APP.into(), conn: 3 });
+    d.call(Call::Request { id, from, method: method.into(), params, stream })
+}
+
+/// The requests to `web` with method `method`, by their params.
+fn to_web(out: &[Out], method: &str) -> Vec<Value> {
+    out.iter()
+        .filter_map(|o| match o {
+            Out::Request { to, method: m, params, .. } if to == "web" && m == method => {
+                Some(params.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn buffer(bytes: &[u8]) -> std::os::fd::OwnedFd {
+    let path = std::env::temp_dir().join(format!(
+        "desktop-surface-{}-{}",
+        std::process::id(),
+        SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+    ));
+    let mut f = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    f.write_all(bytes).unwrap();
+    f.into()
+}
+
+#[test]
+fn a_surface_shows_dma_bufs_in_place_and_hands_each_back_once_the_gpu_is_done() {
+    let mut d = desk();
+    d.set_dmabuf_import(true);
+    let out = call(&mut d, 1, "open_window", json!({"title": "Web", "width": 600, "height": 400}), true);
+    let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+    let window = data["window"].as_u64().unwrap();
+    let ops = json!([
+        {"op": "create", "id": 3, "type": "vstack", "props": {"grow": 1}},
+        {"op": "create", "id": 2, "type": "surface", "props": {"service": "web", "id": "p1", "grow": 1}},
+        {"op": "insert", "parent": 1, "child": 3, "index": 0},
+        {"op": "insert", "parent": 3, "child": 2, "index": 0}
+    ]);
+    let out = call(&mut d, 2, "commit", json!({"window": window, "ops": ops}), false);
+    let (node, params) = out
+        .iter()
+        .find_map(|o| match o {
+            Out::AttachSurface { node, params, .. } => Some((*node, params.clone())),
+            _ => None,
+        })
+        .expect("attaches");
+    assert_eq!(params["dmabuf"], true, "offered dma-bufs: {params}");
+
+    // Three dma-bufs (plain files stand in), then frames drawn into them.
+    let layout = json!({"fourcc": protocol::surface::DRM_FORMAT_ABGR8888, "modifier": 0});
+    let part =
+        json!({"part": "buffers", "width": 2, "height": 1, "stride": 8, "count": 3, "dmabuf": layout});
+    d.call(Call::SurfacePart {
+        node,
+        part,
+        fds: vec![buffer(&[0; 8]), buffer(&[0; 8]), buffer(&[0; 8])],
+    });
+    let frame = |d: &mut Desktop, b: u32, seq: u64| {
+        let part = json!({"part": "frame", "buffer": b, "seq": seq});
+        to_web(&d.call(Call::SurfacePart { node, part, fds: vec![] }), "release")
+    };
+    let released = |d: &mut Desktop| {
+        d.frames_done();
+        to_web(&d.drain(), "release")
+            .into_iter()
+            .map(|p| (p["buffer"].clone(), p["seq"].clone()))
+            .collect::<Vec<_>>()
+    };
+    // Shown in place: nothing copied, so nothing handed back yet.
+    assert!(frame(&mut d, 0, 1).is_empty());
+    let list = d.draw_list();
+    let shown: Vec<_> = list.layers.iter().flat_map(|l| &l.images).filter(|i| i.node == node).collect();
+    assert_eq!(shown.len(), 1);
+    assert!(shown[0].pixels.is_none());
+    let first = shown[0].shared.clone().expect("the dma-buf itself");
+    assert!(released(&mut d).is_empty(), "the frame on screen is kept");
+    // A newer frame: the old buffer goes back only once that one's been drawn.
+    assert!(frame(&mut d, 1, 2).is_empty(), "not while the GPU may still read it");
+    let list = d.draw_list();
+    let item = list.layers.iter().flat_map(|l| &l.images).find(|i| i.node == node).unwrap();
+    assert_ne!(item.shared.as_ref().unwrap().id, first.id);
+    assert_eq!(released(&mut d), [(json!(0), json!(1))]);
+    // Frames replaced before they were drawn go back too, all at once.
+    assert!(frame(&mut d, 2, 3).is_empty());
+    assert!(frame(&mut d, 0, 4).is_empty());
+    assert_eq!(released(&mut d), [(json!(1), json!(2)), (json!(2), json!(3))]);
+    assert_eq!(d.images.keys().filter(|k| k.starts_with("surface:")).count(), 1);
+}
+
+#[test]
+fn a_surface_attaches_as_its_app_shows_frames_and_gets_input() {
+    let mut d = desk();
+    let out = call(&mut d, 1, "open_window", json!({"title": "Web", "width": 600, "height": 400}), true);
+    let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+    let window = data["window"].as_u64().unwrap();
+    let ops = json!([
+        {"op": "create", "id": 3, "type": "vstack", "props": {"grow": 1}},
+        {"op": "create", "id": 2, "type": "surface", "props": {"service": "web", "id": "p1", "grow": 1}},
+        {"op": "insert", "parent": 1, "child": 3, "index": 0},
+        {"op": "insert", "parent": 3, "child": 2, "index": 0}
+    ]);
+    let out = call(&mut d, 2, "commit", json!({"window": window, "ops": ops}), false);
+    // Once laid out, it's attached as the app, at its size in pixels.
+    let (node, params) = out
+        .iter()
+        .find_map(|o| match o {
+            Out::AttachSurface { node, service, params } if service == "web" => {
+                Some((*node, params.clone()))
+            }
+            _ => None,
+        })
+        .expect("attaches");
+    let (r, _) = d.scene.screen_rects()[&node];
+    assert_eq!(
+        params,
+        json!({"id": "p1", "as": APP, "width": r.w.round() as u32, "height": r.h.round() as u32, "scale": 1.0})
+    );
+    // On a Retina screen it's drawn at twice that.
+    d.set_pixel_scale(2.0);
+    let resize = to_web(&d.drain(), "resize");
+    let (w, h) = ((r.w * 2.0).round() as u32, (r.h * 2.0).round() as u32);
+    assert_eq!(resize, [json!({"id": "p1", "as": APP, "width": w, "height": h, "scale": 2.0})]);
+
+    // Buffers, then a frame: it's shown, and its buffer handed back.
+    let part = json!({"part": "buffers", "width": 2, "height": 1, "stride": 8, "count": 2});
+    d.call(Call::SurfacePart { node, part, fds: vec![buffer(&[1; 8]), buffer(&[2; 8])] });
+    let out = d.call(Call::SurfacePart {
+        node,
+        part: json!({"part": "frame", "buffer": 1, "seq": 1}),
+        fds: vec![],
+    });
+    assert_eq!(to_web(&out, "release"), [json!({"id": "p1", "as": APP, "buffer": 1, "seq": 1})]);
+    let list = d.draw_list();
+    let shown: Vec<_> = list.layers.iter().flat_map(|l| &l.images).filter(|i| i.node == node).collect();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].pixels.as_ref().unwrap().rgba, [2; 8]);
+    // The next frame replaces it in the cache, rather than piling up.
+    d.call(Call::SurfacePart {
+        node,
+        part: json!({"part": "frame", "buffer": 0, "seq": 2}),
+        fds: vec![],
+    });
+    assert_eq!(d.images.keys().filter(|k| k.starts_with("surface:")).count(), 1);
+
+    // A click focuses it and goes to the page, in its pixels. (The window is
+    // still sliding into place as it opens, so allow it a pixel or two.)
+    let (r, _) = d.scene.screen_rects()[&node];
+    let (x, y) = (r.x + 10.0, r.y + 20.0);
+    d.input(Input::MotionTo { x, y });
+    let mut out = d.input(Input::Button { pressed: true }).1;
+    out.extend(d.input(Input::Button { pressed: false }).1);
+    let events: Vec<Value> = to_web(&out, "input").into_iter().map(|p| p["event"].clone()).collect();
+    let kinds: Vec<&str> = events.iter().map(|e| e["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["focus", "button", "button"], "{events:?}");
+    assert_eq!(events[0]["on"], true);
+    assert_eq!((events[1]["pressed"].clone(), events[2]["pressed"].clone()), (json!(true), json!(false)));
+    let near = |e: &Value, k: &str, v: f64| (e[k].as_f64().unwrap() - v).abs() < 3.0;
+    assert!(
+        events[1..].iter().all(|e| near(e, "x", 20.0) && near(e, "y", 40.0) && e["button"] == "left")
+    );
+
+    // Keys go to it, down then up; Command shortcuts stay the system's.
+    let out = d.input(Input::Key { key: Key::Enter, mods: Mods::default() }).1;
+    let keys: Vec<Value> = to_web(&out, "input").into_iter().map(|p| p["event"].clone()).collect();
+    assert_eq!(
+        keys,
+        [
+            json!({"kind": "key", "key": "Enter", "pressed": true, "mods": {}}),
+            json!({"kind": "key", "key": "Enter", "pressed": false, "mods": {}})
+        ]
+    );
+    let out = d.input(Input::Key { key: Key::Char('q'), mods: Mods { logo: true, ..Mods::default() } }).1;
+    assert!(to_web(&out, "input").is_empty());
+
+    // The wheel scrolls the page: down the page when content moves up.
+    let out = d.input(Input::Scroll { dx: 0.0, dy: -3.0 }).1;
+    let wheel = to_web(&out, "input");
+    assert_eq!(
+        (wheel.len(), &wheel[0]["event"]["kind"], &wheel[0]["event"]["dy"]),
+        (1, &json!("wheel"), &json!(6.0))
+    );
+
+    // When the node goes, so does the attachment and its frame.
+    let ops = json!([{"op": "destroy", "id": 2}]);
+    let out = call(&mut d, 3, "commit", json!({"window": window, "ops": ops}), false);
+    assert!(out.contains(&Out::Detach { node }), "{out:?}");
+    assert_eq!(d.images.keys().filter(|k| k.starts_with("surface:")).count(), 0);
+}
+
+#[test]
+fn a_surface_naming_no_proper_service_isnt_attached() {
+    let mut d = desk();
+    let out = call(&mut d, 1, "open_window", json!({"title": "Web", "width": 600, "height": 400}), true);
+    let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+    let window = data["window"].as_u64().unwrap();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "surface", "props": {"service": "../db", "id": "p1", "grow": 1}},
+        {"op": "create", "id": 3, "type": "surface", "props": {"service": "web", "grow": 1}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0},
+        {"op": "insert", "parent": 1, "child": 3, "index": 1}
+    ]);
+    let out = call(&mut d, 2, "commit", json!({"window": window, "ops": ops}), false);
+    assert!(!out.iter().any(|o| matches!(o, Out::AttachSurface { .. })), "{out:?}");
+}
