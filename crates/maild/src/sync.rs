@@ -53,6 +53,10 @@ pub const FETCH_GAP: Duration = Duration::from_millis(500);
 /// their threads and noting its progress.
 const SHOW_EVERY: usize = 20;
 
+/// The most bytes of one inline picture kept, and of all of a message's.
+const INLINE_BYTES: usize = 4 << 20;
+const INLINE_TOTAL: usize = 16 << 20;
+
 /// What went wrong.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
@@ -227,6 +231,22 @@ pub struct Engine<D> {
     pace: Duration,
     /// When the last message was fetched.
     last_fetch: Cell<Option<tokio::time::Instant>>,
+}
+
+/// The Content-IDs HTML names in `cid:` URLs, in lower case.
+fn cids(html: &str) -> HashSet<String> {
+    let lower = html.to_ascii_lowercase();
+    let mut out = HashSet::new();
+    for (at, _) in lower.match_indices("cid:") {
+        let rest = &html[at + 4..];
+        let end = rest
+            .find(|c: char| c == '"' || c == '\'' || c == ')' || c == '>' || c.is_whitespace())
+            .unwrap_or(rest.len());
+        if end > 0 && end <= 255 && out.len() < 64 {
+            out.insert(rest[..end].to_ascii_lowercase());
+        }
+    }
+    out
 }
 
 impl<D: Docs> Engine<D> {
@@ -622,16 +642,72 @@ impl<D: Docs> Engine<D> {
             return Ok(None);
         };
         // Its HTML as a tree, made by the sandboxed worker, off this thread.
-        if let Some(html) = message::html_body(&msg)
-            && let Ok(Some(doc)) = tokio::task::spawn_blocking(move || crate::html::to_doc(&html)).await
-        {
-            data.insert("htmlTree".into(), doc);
+        if let Some(html) = message::html_body(&msg) {
+            let wanted = cids(&html);
+            if let Ok(Some(tree)) = tokio::task::spawn_blocking(move || crate::html::to_doc(&html)).await {
+                data.insert("htmlTree".into(), tree.doc);
+                let images = self.inline_images(id, &msg, &wanted, tree.pictures).await?;
+                if !images.is_empty() {
+                    data.insert("htmlImages".into(), images.into());
+                }
+            }
         }
         let thread = data.get("threadId").and_then(Value::as_str).unwrap_or_default().to_owned();
         let date = data.get("date").and_then(Value::as_i64).unwrap_or(0);
         let existing = self.one(EMAIL, json!({"gmailId": id})).await?;
         self.write_email(existing.as_ref(), data).await?;
         Ok(Some((thread, date)))
+    }
+
+    /// The pictures message `id`'s HTML shows by `cid:` (those in `wanted`), and
+    /// those that were in its `data:` URLs (`pictures`), as blobs by
+    /// Content-ID: `{cid: {"$blob": hash}}`. One Gmail won't give, or too big,
+    /// is left out (the page shows its box); no answer from Gmail is an error,
+    /// so the message is fetched again later.
+    async fn inline_images(
+        &self,
+        id: &str,
+        msg: &Value,
+        wanted: &HashSet<String>,
+        pictures: Vec<(String, Vec<u8>)>,
+    ) -> Result<Map<String, Value>> {
+        let mut out = Map::new();
+        let mut total = 0;
+        for (cid, bytes) in pictures {
+            if bytes.len() > INLINE_BYTES || total + bytes.len() > INLINE_TOTAL {
+                continue;
+            }
+            total += bytes.len();
+            let hash = self.docs.put_blob(bytes).await?;
+            out.insert(cid, json!({"$blob": hash}));
+        }
+        for i in message::inline_images(msg) {
+            if !wanted.contains(&i.cid.to_ascii_lowercase()) || out.contains_key(&i.cid) {
+                continue;
+            }
+            let bytes = match (i.data, i.part) {
+                (Some(b), _) => b,
+                (None, Some(part)) => {
+                    let mid = id.to_owned();
+                    match self.call(move |g| g.attachment(&mid, &part)).await {
+                        Ok(b) => b,
+                        Err(e @ Error::Gmail(gmail::Error::Unreachable(_))) => return Err(e),
+                        Err(e) => {
+                            log::warn!("maild: a picture in message {id}: {e}");
+                            continue;
+                        }
+                    }
+                }
+                (None, None) => continue,
+            };
+            if bytes.len() > INLINE_BYTES || total + bytes.len() > INLINE_TOTAL {
+                continue;
+            }
+            total += bytes.len();
+            let hash = self.docs.put_blob(bytes).await?;
+            out.insert(i.cid, json!({"$blob": hash}));
+        }
+        Ok(out)
     }
 
     /// Store an email's data as Gmail has it (from [`message::email_from`]): into

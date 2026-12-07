@@ -68,6 +68,11 @@
       "type": "object",
       "description": "The HTML body as a simple HTML tree (the simplehtml crate's Doc), made by maild's sandboxed html-worker, for the compositor's html node. Left out when the email has no HTML or the tree would be too big to keep."
     },
+    "htmlImages": {
+      "type": "object",
+      "description": "The pictures the HTML shows by cid: URLs (inline parts of the message), by Content-ID.",
+      "additionalProperties": { "x-kind": "blob" }
+    },
     "truncated": {
       "type": "boolean",
       "description": "The text was too long to keep in full and was cut."

@@ -1,0 +1,18 @@
+Document
+  Text "Weekend Walks"
+  Link "View online" -> https://walks.example.org/view
+    Text "View online"
+  Image "The ridge at sunrise"
+  Heading(2) "The ridge loop"
+    Text "The ridge loop"
+  Paragraph
+    Text "Eleven kilometres, one steep climb, and the best view in the county."
+  Heading(2) "Along the river"
+    Text "Along the river"
+  Paragraph
+    Text "Flat, shaded and dog-friendly. Bring a picnic."
+  Link "Book a guided walk" -> https://walks.example.org/book?utm_campaign=weekend
+    Text "Book a guided walk"
+  Text "Weekend Walks, 4 Mill Lane"
+  Link "Unsubscribe" -> https://walks.example.org/unsubscribe
+    Text "Unsubscribe"

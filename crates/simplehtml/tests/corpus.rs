@@ -1,6 +1,7 @@
 //! The corpus: each `tests/corpus/NAME.html` normalized and dumped at every
 //! width band, compared with `NAME.dump`, and laid out at 360, 600 and 900
-//! pixels (with fixed-width stand-in fonts), compared with `NAME.layout`. A
+//! pixels (with fixed-width stand-in fonts), compared with `NAME.layout`, and
+//! its accessibility tree at 600 pixels, compared with `NAME.a11y`. A
 //! change shows up as a diff to review. `UPDATE_DUMPS=1 cargo test -p
 //! simplehtml` writes the dumps.
 
@@ -30,7 +31,11 @@ fn corpus_dumps_are_current() {
             laid.push_str(&format!("== {width}px\n"));
             laid.push_str(&layout(&doc, width, &mut FixedMeasure, &|_| None).dump());
         }
-        for (ext, text) in [("dump", dump), ("layout", laid)] {
+        let a11y = simplehtml::a11y::dump(&simplehtml::a11y::tree(
+            &doc,
+            &layout(&doc, 600.0, &mut FixedMeasure, &|_| None),
+        ));
+        for (ext, text) in [("dump", dump), ("layout", laid), ("a11y", a11y)] {
             let path = html.with_extension(ext);
             if update {
                 fs::write(&path, &text).unwrap();

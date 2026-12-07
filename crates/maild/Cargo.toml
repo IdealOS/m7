@@ -15,6 +15,7 @@ serde_json.workspace = true
 log.workspace = true
 tokio.workspace = true
 ureq.workspace = true
+libc = "0.2"
 simplehtml = { path = "../simplehtml" }
 sandbox = { path = "../sandbox" }
 

@@ -1,0 +1,68 @@
+//! Budgets: what a large email costs. Mail keeps a tree of at most 512 KB on
+//! an email, and the html-worker has 256 MB and 5 s; these keep well inside
+//! them, with room for slower machines (the Pi 4 is several times slower than
+//! a CI runner).
+
+use std::time::Instant;
+
+use simplehtml::layout::{FixedMeasure, layout};
+use simplehtml::{Limits, normalize};
+
+/// A newsletter of `n` stories, each a table row with styles, an image and links,
+/// as marketing email is built.
+fn newsletter(n: usize) -> String {
+    let mut html = String::from(
+        "<html><head><style>.story td{padding:12px;font:15px Arial,sans-serif}\
+         .story h2{font:bold 18px Georgia,serif;margin:0 0 6px}.btn{background:#0f766e;color:#fff;padding:8px 14px}\
+         @media (max-width:480px){.story td{display:block;width:100%!important}}</style></head>\
+         <body style='margin:0;background:#eee'><table width='600' align='center' bgcolor='#ffffff'>",
+    );
+    for i in 0..n {
+        html.push_str(&format!(
+            "<tr class='story'><td width='200'><img src='https://news.example.com/img/{i}.jpg' width='180' height='120' alt='Story {i}'></td>\
+             <td><h2>Story number {i}</h2><p style='margin:0 0 8px;color:#333'>Lorem ipsum dolor sit amet, consectetur \
+             adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam.</p>\
+             <a class='btn' href='https://news.example.com/story/{i}?utm_source=email&amp;utm_medium=newsletter'>Read more</a></td></tr>"
+        ));
+    }
+    html.push_str("</table></body></html>");
+    html
+}
+
+#[test]
+fn a_large_newsletter_stays_within_budget() {
+    let html = newsletter(400);
+    assert!(html.len() > 180_000, "{}", html.len());
+    let started = Instant::now();
+    let doc = normalize(&html);
+    let normalized = started.elapsed();
+    doc.validate(&Limits::default()).unwrap();
+    assert!(!doc.truncated, "400 stories fit the limits");
+    let json = serde_json::to_vec(&doc).unwrap();
+    // What Mail keeps: under its 512 KB, about the size of the HTML.
+    assert!(json.len() < 512 * 1024, "{} bytes of tree for {} of HTML", json.len(), html.len());
+    let started = Instant::now();
+    let laid = layout(&doc, 600.0, &mut FixedMeasure, &|_| None);
+    let laid_out = started.elapsed();
+    assert_eq!(laid.links.len(), 400);
+    // Generous: about 0.1 s each in a debug build on a laptop.
+    assert!(normalized.as_secs_f32() < 3.0, "normalizing took {normalized:?}");
+    assert!(laid_out.as_secs_f32() < 3.0, "layout took {laid_out:?}");
+    eprintln!(
+        "{} KB of HTML: {} nodes, {} styles, {} KB of tree; normalized in {normalized:?}, laid out in {laid_out:?}, {} paints",
+        html.len() / 1024,
+        doc.nodes.len(),
+        doc.styles.len(),
+        json.len() / 1024,
+        laid.paints.len()
+    );
+}
+
+#[test]
+fn an_email_past_the_limits_is_cut_short_not_refused() {
+    // More nodes than the limit allows: what fits is kept, and it says so.
+    let doc = normalize(&newsletter(3000));
+    doc.validate(&Limits::default()).unwrap();
+    assert!(doc.truncated);
+    assert!(doc.nodes.len() <= Limits::default().nodes);
+}

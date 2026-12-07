@@ -1,0 +1,47 @@
+Document
+  Navigation "Contents"
+    List
+      ListItem "Archiving"
+        Link "Archiving" -> #archive
+          Text "Archiving"
+      ListItem "Labels"
+        Link "Labels" -> labels.html
+          Text "Labels"
+  Main
+    Heading(1) "Using Mail"
+      Text "Using Mail"
+    Paragraph
+      Text "Mail keeps your messages in sync with Gmail."
+    Heading(2) "Archiving"
+      Text "Archiving"
+    Paragraph
+      Text "Press"
+      Code
+        Text "E"
+      Text "to archive the open conversation."
+    Group collapsed
+      Button "What happens to archived mail?"
+        Text "What happens to archived mail?"
+    Table
+      Caption "Shortcuts"
+        Text "Shortcuts"
+      Row
+        ColumnHeader "Key"
+          Text "Key"
+        ColumnHeader "Action"
+          Text "Action"
+      Row
+        Cell "R"
+          Code
+            Text "R"
+        Cell "Reply"
+          Text "Reply"
+    Code
+      Text "osctl mail status synced 2,000 emails"
+    Paragraph
+      Image "The Archive button in the toolbar"
+    Heading(3) "A heading by role"
+      Text "A heading by role"
+    Text "Close help"
+    Link "Close help" -> #top
+      Text "x"

@@ -512,7 +512,11 @@ that a sandboxed worker made with the `simplehtml` crate (no scripts, forms or
 remote content). It's laid out at the node's width and is as tall as the page,
 so put it in a `scroll`. Tab moves through its links, with a ring round the one
 it's on; clicking a link, or Enter on it, sends a `link` event, `{href, index}`,
-except a link to a `#name` in the page, which scrolls there.
+except a link to a `#name` in the page, which scrolls there. Its `images` prop
+names the pictures the page shows by `cid:` (an email's inline parts): blob
+hashes by Content-ID, matched ignoring case, fetched as the app like an
+`image`'s. Each lays out at its own size once decoded; until then, and for
+any it doesn't name, a faint box shows.
 A `label` (or `text`) with `runs` instead of `text` is rich text: a list of
 `{text, font, size, weight, italic, color}`, every key but `text` optional and
 the label's own where left out (`font` a family name, `weight` `"bold"`,
@@ -765,9 +769,9 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
   unless set). Its children are laid out as if it had none and drawn through it,
   and clicks land where they're drawn. Each can move with a `transition`, from
   where it does nothing if it wasn't set. Text in a transformed group is drawn
-  from its glyphs' outlines, so it's sharp at any angle. Widgets that follow the
-  pointer while it's held (sliders, text selection) still work in the group's
-  upright space for now.
+  from its glyphs' outlines, so it's sharp at any angle. Widgets work through
+  it too: a slider in a turned group follows the pointer along its turned track,
+  and a click in a text field on a zoomed canvas lands on the letter under it.
 - **Canvases**: a `canvas` is a pannable, zoomable area with document
   coordinates of its own (`ui.canvas`). Its children aren't laid out; each
   sits at its own `x`, `y` in the document. Scrolling pans it, and pinching or

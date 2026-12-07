@@ -270,6 +270,9 @@ impl Desktop {
             return Effect::default();
         }
         if let Some((node, kind, rect)) = widget {
+            // Where the press is in the widget's own coordinates, which its rect
+            // is in (they differ inside a turned group or a canvas).
+            let (x, y) = self.local(node, x, y);
             match kind {
                 NodeKind::Checkbox | NodeKind::Toggle => {
                     self.set_focus(Some(node));
@@ -806,12 +809,14 @@ impl Desktop {
         self.drag = Some(match drag {
             Drag::Slider(n) => {
                 if let Some(r) = rects(self, n) {
+                    let (x, _) = self.local(n, x, y);
                     self.slide_to(n, r, x);
                 }
                 Drag::Slider(n)
             }
             Drag::Text(n) => {
                 if let Some(r) = rects(self, n) {
+                    let (x, y) = self.local(n, x, y);
                     let at = self.index_at(n, r, x, y);
                     self.edit(n, |e| {
                         e.move_caret(Move::To(at), true);
@@ -822,6 +827,7 @@ impl Desktop {
             }
             Drag::Split(n) => {
                 if let Some(r) = rects(self, n) {
+                    let (x, y) = self.local(n, x, y);
                     let vertical = self.prop(n, "vertical").and_then(Value::as_bool) == Some(true);
                     let ratio = if vertical { (y - r.y) / r.h } else { (x - r.x) / r.w };
                     let ratio = (ratio * 1000.0).round() / 1000.0;
@@ -1070,7 +1076,10 @@ impl Desktop {
         let (x, y) = self.seat.cursor();
         let Some(window) = self.wm.window_at(&self.scene, x, y) else { return };
         let root = self.dialog_in(window).unwrap_or(window);
-        for (id, rect, clip) in self.scene.paint_order(root).into_iter().rev() {
+        let (sx, sy) = (x, y);
+        for (id, rect, clip, xf) in self.scene.paint_order_through(root).into_iter().rev() {
+            // In its own coordinates: a scroll view in a canvas, say.
+            let (x, y) = super::focus::untransformed(&xf, sx, sy);
             if !rect.intersect(&clip).contains(x, y) {
                 continue;
             }
@@ -1105,10 +1114,13 @@ impl Desktop {
         let (x, y) = self.seat.cursor();
         let Some(window) = self.wm.window_at(&self.scene, x, y) else { return };
         let root = self.dialog_in(window).unwrap_or(window);
-        let found = self.scene.paint_order(root).into_iter().rev().find(|(id, rect, clip)| {
-            rect.intersect(clip).contains(x, y) && self.kind(*id) == Some(NodeKind::Canvas)
-        });
-        if let Some((id, rect, _)) = found {
+        let found =
+            self.scene.paint_order_through(root).into_iter().rev().find_map(|(id, rect, clip, xf)| {
+                let (x, y) = super::focus::untransformed(&xf, x, y);
+                (rect.intersect(&clip).contains(x, y) && self.kind(id) == Some(NodeKind::Canvas))
+                    .then_some((id, rect, x, y))
+            });
+        if let Some((id, rect, x, y)) = found {
             self.zoom_canvas(id, rect, scale, x, y);
         }
     }

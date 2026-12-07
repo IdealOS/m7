@@ -7,6 +7,7 @@ import {
   emailOf,
   forwardDraft,
   inMailbox,
+  htmlImages,
   labelBoxes,
   linkAction,
   MAILBOXES,
@@ -194,4 +195,11 @@ test("a mailto link starts a message, a web link is shown, and anything else doe
   assert.equal(linkAction("ftp://example.com"), null);
   const bad = linkAction("mailto:%E0%A4%A");
   assert.ok(bad?.kind === "compose" && bad.draft.to === "%E0%A4%A", "a bad escape is kept as written");
+});
+
+test("an email's inline pictures are blob hashes by Content-ID", () => {
+  const hash = "ab".repeat(32);
+  assert.deepEqual(htmlImages({ "logo@x": { $blob: hash }, bad: { $blob: "nope" }, link: { $link: "d1" } }), { "logo@x": hash });
+  assert.deepEqual(htmlImages(undefined), {});
+  assert.deepEqual(htmlImages([1]), {});
 });

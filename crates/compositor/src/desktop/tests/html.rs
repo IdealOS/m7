@@ -126,3 +126,49 @@ fn a_doc_that_isnt_a_tree_draws_nothing() {
     assert!(d.scene.html_laid(page).is_none());
     assert_eq!(d.scene.layout_rect(page).unwrap().h, 0.0);
 }
+
+#[test]
+fn a_pages_cid_pictures_load_from_the_blobs_its_images_name() {
+    let mut d = desk();
+    let mut png = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut png, 30, 20);
+        enc.set_color(png::ColorType::Rgb);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(&[200u8; 30 * 20 * 3]).unwrap();
+    }
+    let hash = "ab".repeat(32);
+    let page = r#"<p>Hi</p><img src="cid:Logo@X" alt="Logo"><img src="cid:missing" width="10" height="10">"#;
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 3, "type": "scroll", "props": {"h": 200}},
+            {"op": "create", "id": 2, "type": "html", "props": {"doc": doc(page), "images": {"logo@x": hash}}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0},
+        ]),
+    );
+    let me = Some("org.example.test".to_owned());
+    let out = d.call(Call::Blob { hash: hash.clone(), app: me.clone(), result: Ok(png) });
+    assert!(out.iter().all(|o| !matches!(o, Out::FetchBlob { .. })));
+    let node = global(&d, w, 2);
+    let pictures = |d: &mut Desktop| -> Vec<crate::scene::ImageItem> {
+        d.relayout();
+        d.draw_list().layers.iter().flat_map(|l| l.images.clone()).collect()
+    };
+    assert!(pictures(&mut d).is_empty(), "boxes while it decodes");
+    assert!(d.finish_decoding(DECODE_WAIT));
+    // Matched ignoring case, laid out at its own size, and drawn.
+    assert_eq!(prop(&d, node, "_sizes"), json!({"logo@x": [30, 20]}));
+    let drawn = pictures(&mut d);
+    assert_eq!(drawn.len(), 1, "only the picture it has: {drawn:?}");
+    assert_eq!((drawn[0].blob.as_str(), drawn[0].rect.w, drawn[0].rect.h), (hash.as_str(), 30.0, 20.0));
+    assert!(drawn[0].pixels.as_ref().is_some_and(|p| p.width == 30));
+    // Given no pictures, it draws boxes again.
+    commit(&mut d, 2, w, json!([{"op": "set", "id": 2, "props": {"images": {}}}]));
+    assert!(pictures(&mut d).is_empty());
+    assert_eq!(prop(&d, node, "_sizes"), json!({}));
+}
+
+const DECODE_WAIT: std::time::Duration = std::time::Duration::from_secs(20);

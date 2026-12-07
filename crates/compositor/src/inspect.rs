@@ -323,6 +323,7 @@ impl<'a> Describing<'a> {
             clip: drawn.map(|r| r.1).filter(|c| *c != Rect::INFINITE).map(inspect_rect),
             content,
             style,
+            a11y: scene.html_laid(id).and_then(|l| serde_json::to_value(l.accessibility()).ok()),
             children: Vec::new(),
         })
     }

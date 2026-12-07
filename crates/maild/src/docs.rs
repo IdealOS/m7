@@ -20,6 +20,8 @@ pub trait Docs {
     async fn delete(&self, id: &str) -> Result<()>;
     /// How many documents of `doc_type` there are, and their bytes.
     async fn usage(&self, doc_type: &str) -> Result<TypeUsage>;
+    /// Store `bytes` as a blob; its hash.
+    async fn put_blob(&self, bytes: Vec<u8>) -> Result<String>;
 }
 
 /// db, over the bus, as maild (with its own rights).
@@ -56,6 +58,35 @@ impl Docs for BusDocs {
         let r: UsageResult = self.ask(db::method::USAGE, serde_json::json!({"type": doc_type})).await?;
         Ok(r.types.get(doc_type).copied().unwrap_or_default())
     }
+
+    async fn put_blob(&self, bytes: Vec<u8>) -> Result<String> {
+        let fd = tokio::task::spawn_blocking(move || memory_file(&bytes))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| format!("a file for the blob: {e}"))?;
+        let reply = self
+            .bus
+            .request_with(db::SERVICE, db::method::PUT_BLOB, Value::Null, vec![fd], None)
+            .await
+            .map_err(|e| format!("db: {e}"))?;
+        reply.result["hash"].as_str().map(str::to_owned).ok_or_else(|| "db's put_blob gave no hash".into())
+    }
+}
+
+/// A file holding `bytes`, read from the start: a memfd, with no path.
+fn memory_file(bytes: &[u8]) -> std::io::Result<std::os::fd::OwnedFd> {
+    use std::io::{Seek, Write};
+    use std::os::fd::FromRawFd;
+    // SAFETY: memfd_create takes a NUL-terminated name and returns a new
+    // descriptor (or -1), which the File then owns.
+    let fd = unsafe { libc::memfd_create(c"maild-blob".as_ptr(), libc::MFD_CLOEXEC) };
+    if fd < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
+    file.write_all(bytes)?;
+    file.rewind()?;
+    Ok(file.into())
 }
 
 /// The database in memory, as maild's documents (tests).
@@ -93,6 +124,11 @@ impl Docs for StoreDocs {
     async fn usage(&self, t: &str) -> Result<TypeUsage> {
         let all = self.0.borrow().usage(Some(t)).map_err(|e| e.to_string())?;
         Ok(all.get(t).copied().unwrap_or_default())
+    }
+    async fn put_blob(&self, bytes: Vec<u8>) -> Result<String> {
+        let hash = ::db::sha256::hex(&bytes);
+        self.0.borrow_mut().add_blob(&hash, bytes.len() as u64).map_err(|e| e.to_string())?;
+        Ok(hash)
     }
 }
 

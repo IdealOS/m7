@@ -1,0 +1,60 @@
+== 360px
+size 360x278
+text 0,22 16px "Sounds good, Thursday works for me."
+text 0,61 16px "Ada"
+text 0,99 16px "On Mon, 7 Dec 2026 at 09:12, Theo Park <"
+text 320,99 16px "theo@example.com"
+fill 320,101 128x1 [0, 0, 238, 255]
+text 448,99 16px ">"
+text 0,118 16px "wrote:"
+border 6,123 354x131 [0.0, 0.0, 0.0, 1.0]
+text 15,138 16px "Are we still on for the gig? Doors at"
+text 15,157 16px "eight."
+border 22,181 338x38 [0.0, 0.0, 0.0, 1.0]
+text 31,195 16px "> Tickets are in my"
+text 191,195 16px "name"
+text 223,195 16px ", I'll bring"
+text 31,214 16px "them."
+text 31,250 16px "code"
+text 87,250 16px "keeps"
+text 151,250 16px "its"
+text 199,250 16px "spacing"
+link 0 320,85 128x19
+== 600px
+size 600x221
+text 0,22 16px "Sounds good, Thursday works for me."
+text 0,61 16px "Ada"
+text 0,99 16px "On Mon, 7 Dec 2026 at 09:12, Theo Park <"
+text 320,99 16px "theo@example.com"
+fill 320,101 128x1 [0, 0, 238, 255]
+text 448,99 16px "> wrote:"
+border 6,104 594x93 [0.0, 0.0, 0.0, 1.0]
+text 15,118 16px "Are we still on for the gig? Doors at eight."
+border 22,142 578x19 [0.0, 0.0, 0.0, 1.0]
+text 31,157 16px "> Tickets are in my"
+text 191,157 16px "name"
+text 223,157 16px ", I'll bring them."
+text 31,192 16px "code"
+text 87,192 16px "keeps"
+text 151,192 16px "its"
+text 199,192 16px "spacing"
+link 0 320,85 128x19
+== 900px
+size 900x221
+text 0,22 16px "Sounds good, Thursday works for me."
+text 0,61 16px "Ada"
+text 0,99 16px "On Mon, 7 Dec 2026 at 09:12, Theo Park <"
+text 320,99 16px "theo@example.com"
+fill 320,101 128x1 [0, 0, 238, 255]
+text 448,99 16px "> wrote:"
+border 6,104 894x93 [0.0, 0.0, 0.0, 1.0]
+text 15,118 16px "Are we still on for the gig? Doors at eight."
+border 22,142 878x19 [0.0, 0.0, 0.0, 1.0]
+text 31,157 16px "> Tickets are in my"
+text 191,157 16px "name"
+text 223,157 16px ", I'll bring them."
+text 31,192 16px "code"
+text 87,192 16px "keeps"
+text 151,192 16px "its"
+text 199,192 16px "spacing"
+link 0 320,85 128x19

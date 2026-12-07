@@ -1,0 +1,18 @@
+Document
+  Heading(1) "مرحبا بكم"
+    Text "مرحبا بكم"
+  Paragraph
+    Text "هذه رسالة تجريبية مع"
+    Link "رابط" -> https://example.com/ar
+      Text "رابط"
+    Text "وبعض"
+    Strong
+      Text "النص الغامق"
+    Text "."
+  List
+    ListItem "العنصر الأول"
+      Text "العنصر الأول"
+    ListItem "العنصر الثاني"
+      Text "العنصر الثاني"
+  Paragraph
+    Text "Mixed: English paragraph inside."

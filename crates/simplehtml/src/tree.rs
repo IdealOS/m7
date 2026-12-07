@@ -98,6 +98,7 @@ pub struct Node {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     /// `title`: shown as a tooltip, and the accessible description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     /// Kept out of the accessibility tree (`aria-hidden`, decorative images).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
