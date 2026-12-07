@@ -767,6 +767,7 @@ dependencies = [
  "jpeg-decoder",
  "libc",
  "log",
+ "naga",
  "png",
  "pollster",
  "protocol",

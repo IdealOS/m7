@@ -879,6 +879,9 @@ pub struct ImageItem {
     /// The part of the picture drawn over `rect`, in fractions of its width and
     /// height: all of it ([`Rect::UNIT`]) unless `fit: cover` crops it.
     pub uv: Rect,
+    /// Or a shader node's effect, rendered for the node first (see
+    /// [`crate::shader`]); `blob` then only names its texture.
+    pub shader: Option<std::sync::Arc<crate::shader::ShaderSpec>>,
 }
 
 /// Everything under one child of the root draws as one layer: its rects, then its

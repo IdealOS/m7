@@ -49,6 +49,7 @@ pub mod render;
 pub mod reorder;
 pub mod scene;
 pub mod selection;
+pub mod shader;
 pub mod shake;
 pub mod sharing;
 pub mod shell;

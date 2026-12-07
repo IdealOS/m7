@@ -20,3 +20,9 @@ declare module "*.css" {
   const text: string;
   export default text;
 }
+
+// A WGSL shader, imported as its text likewise (for a `shader` node's code).
+declare module "*.wgsl" {
+  const text: string;
+  export default text;
+}

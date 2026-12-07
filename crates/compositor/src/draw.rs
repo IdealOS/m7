@@ -791,6 +791,7 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                     clip,
                     radius: 0.0,
                     uv: Rect::UNIT,
+                    shader: None,
                 }),
                 _ => o.quad(rect, fill, Rgba::TRANSPARENT, 0.0, 0.0),
             }
@@ -811,10 +812,46 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                         clip,
                         radius: radius(p, style, 0.0),
                         uv,
+                        shader: None,
                     });
                 }
                 // Not loaded (yet): a placeholder box.
                 _ => o.quad(rect, fill, border, width(style, 1.0), radius(p, style, theme::radius::S)),
+            }
+        }
+        NodeKind::Shader => {
+            // The built-in effect it names, over the source; the desktop fills in
+            // the pictures, the time and the pointer (Desktop::draw_list). An
+            // effect it doesn't know draws nothing.
+            if let (Some(code), Some(source)) = (
+                p.get("effect").and_then(Value::as_str).and_then(crate::shader::effect),
+                p.get("blob").and_then(Value::as_str),
+            ) {
+                let spec = crate::shader::ShaderSpec {
+                    node: id,
+                    code,
+                    params: p.get("params").cloned().unwrap_or(Value::Null),
+                    source: source.to_owned(),
+                    source_px: None,
+                    backdrop: p.get("backdrop").and_then(Value::as_str).map(str::to_owned),
+                    backdrop_px: None,
+                    progress: num(p, "progress", 1.0).clamp(0.0, 1.0),
+                    seconds: 0.0,
+                    padding: num(p, "padding", 0.0).clamp(0.0, 400.0),
+                    mouse: [0.0; 4],
+                    click: [0.0; 4],
+                };
+                o.layer.images.push(ImageItem {
+                    node: id,
+                    blob: format!("shader:{id}"),
+                    pixels: None,
+                    shared: None,
+                    rect,
+                    clip,
+                    radius: radius(p, style, 0.0),
+                    uv: Rect::UNIT,
+                    shader: Some(std::sync::Arc::new(spec)),
+                });
             }
         }
         NodeKind::Graph => {

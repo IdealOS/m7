@@ -478,6 +478,9 @@ const COVERED: f32 = 0.05;
 const MOVE: Duration = Duration::from_millis(180);
 /// How far windows slide in when switching workspaces.
 const SLIDE: f32 = 48.0;
+/// How long a click on a shader node keeps it drawing every frame, for an
+/// effect that plays out from it (a ripple).
+const SHADER_CLICK: Duration = Duration::from_secs(6);
 /// How long a new window waits for its app's first frame before its frame and
 /// title fade in without it.
 const REVEAL_WAIT: Duration = Duration::from_millis(300);
@@ -587,6 +590,14 @@ pub struct Desktop {
     outbox: Vec<Out>,
     /// Decoded images by blob hash; `None` while one is loading or if it failed.
     images: HashMap<String, Cached>,
+    /// When shader nodes' clock (`seconds()`) started.
+    shader_epoch: Instant,
+    /// The last press of the pointer: where (logical px) and when.
+    last_press: Option<((f32, f32), Instant)>,
+    /// Each shader node's last click on it, for its effect's `lab.click`.
+    shader_clicks: HashMap<NodeId, ((f32, f32), Instant)>,
+    /// Whether a shader node on screen wants drawing every frame.
+    shader_live: bool,
     /// Which apps were allowed which blobs (`None` is a system window). An image
     /// node shows its blob only once its app was.
     blob_ok: std::collections::HashSet<(Option<String>, String)>,
@@ -719,6 +730,10 @@ impl Desktop {
             muted_from: None,
             outbox: Vec::new(),
             images: HashMap::new(),
+            shader_epoch: Instant::now(),
+            last_press: None,
+            shader_clicks: HashMap::new(),
+            shader_live: false,
             blob_ok: Default::default(),
             fetching: Default::default(),
             decodes: Default::default(),
@@ -1099,11 +1114,18 @@ impl Desktop {
         }
         let styles = self.scene.style_work().time.saturating_sub(styles_before);
         self.draw_work.add(started.elapsed().saturating_sub(styles), self.scene.drawn());
+        let (now, cursor) = (Instant::now(), self.seat.cursor());
+        let mut live = false;
         for item in list.layers.iter_mut().flat_map(|l| l.images.iter_mut()) {
             if let Some(c) = self.images.get(&item.blob) {
                 (item.pixels, item.shared) = (c.image.clone(), c.shared.clone());
             }
+            if let Some(spec) = item.shader.as_mut() {
+                live |= self.fill_shader(std::sync::Arc::make_mut(spec), item.rect, cursor, now);
+            }
         }
+        self.shader_live = live;
+        self.shader_clicks.retain(|_, (_, at)| now.duration_since(*at) < SHADER_CLICK);
         if self.inspector.active() {
             self.inspector.note_frame(&list, Instant::now());
             // Layout may have moved things under a pointer that stayed put.
@@ -1274,8 +1296,52 @@ impl Desktop {
         (effect, self.drain())
     }
 
+    /// Fill in shader node `spec`'s pictures (those its app may see), its clock
+    /// with `animate: true`, and, for an effect that reads `lab`, the pointer
+    /// over `rect` and the last click on it. Whether it wants drawing every frame.
+    /// Blob `hash`'s decoded pixels, if `app` may see them.
+    fn pixels_for(&self, app: Option<&str>, hash: &str) -> Option<std::sync::Arc<crate::image::Image>> {
+        let ok = self.blob_ok.contains(&(app.map(str::to_owned), hash.to_owned()));
+        self.images.get(hash).filter(|_| ok).and_then(|c| c.image.clone())
+    }
+
+    fn fill_shader(
+        &mut self,
+        spec: &mut crate::shader::ShaderSpec,
+        rect: Rect,
+        cursor: (f32, f32),
+        now: Instant,
+    ) -> bool {
+        let app = self.apps.app_of(spec.node).map(str::to_owned);
+        spec.source_px = self.pixels_for(app.as_deref(), &spec.source);
+        spec.backdrop_px = spec.backdrop.as_deref().and_then(|b| self.pixels_for(app.as_deref(), b));
+        let animate =
+            self.prop(spec.node, "animate") == Some(&Value::Bool(true)) && !self.scene.reduce_motion();
+        if animate {
+            spec.seconds = now.duration_since(self.shader_epoch).as_secs_f32() % 3600.0;
+        }
+        if !spec.code.contains("lab.") || rect.w <= 0.0 || rect.h <= 0.0 {
+            return animate;
+        }
+        if let Some((at, when)) = self.last_press
+            && rect.contains(at.0, at.1)
+            && self.shader_clicks.get(&spec.node).is_none_or(|c| c.1 < when)
+        {
+            self.shader_clicks.insert(spec.node, (at, when));
+        }
+        let uv = |(x, y): (f32, f32)| [(x - rect.x) / rect.w, (y - rect.y) / rect.h];
+        let [mx, my] = uv(cursor);
+        let since = self.shader_clicks.get(&spec.node).map(|(at, when)| (uv(*at), now.duration_since(*when)));
+        let secs = since.map_or(SHADER_CLICK.as_secs_f32(), |(_, d)| d.as_secs_f32());
+        let [cx, cy] = since.map_or([0.5, 0.5], |(c, _)| c);
+        spec.mouse = [mx, my, 0.0, secs];
+        spec.click = [cx, cy, 0.0, 0.0];
+        animate || rect.contains(cursor.0, cursor.1) || since.is_some()
+    }
+
     fn press(&mut self) -> Effect {
         let (x, y) = self.seat.cursor();
+        self.last_press = Some(((x, y), Instant::now()));
         // Nodes still waiting where they were dropped go to their places first.
         self.settle();
         // Picking for the inspector: a click on an app's node picks it, and the
@@ -3932,6 +3998,9 @@ impl Desktop {
             self.scene.mark_dirty();
         }
         self.tick_background(now);
+        if self.shader_live {
+            self.scene.mark_dirty();
+        }
         if !self.burst.is_empty() {
             self.burst.step(dt);
             self.scene.mark_dirty();
@@ -4023,6 +4092,7 @@ impl Desktop {
             || self.decoding_images()
             || !self.burst.is_empty()
             || self.snow_caps_melting()
+            || self.shader_live
         {
             return now + Duration::from_millis(16);
         }
@@ -5104,31 +5174,17 @@ impl Desktop {
             if self.kind(node) == Some(NodeKind::Image)
                 && let Some(hash) = self.prop(node, "blob").and_then(Value::as_str).map(str::to_owned)
             {
-                // Only well-formed hashes go to dbd (and into log lines).
-                if !is_blob_hash(&hash) {
-                    log::warn!(
-                        "an image names {:?}, which isn't a blob hash",
-                        hash.chars().take(16).collect::<String>()
-                    );
-                    continue;
+                // (Decoded again bigger if this node needs it: see size_images.)
+                if let Some((w, h)) = self.want_blob(node, hash) {
+                    self.set(node, json!({"_iw": w, "_ih": h, "_px": true}));
                 }
-                let who = self.apps.app_of(node).map(str::to_owned);
-                let key = (who.clone(), hash.clone());
-                self.uses += 1;
-                let cached = self.images.get_mut(&hash).and_then(|c| {
-                    c.used = self.uses;
-                    c.image.is_some().then_some(c.natural)
-                });
-                match cached {
-                    // (Decoded again bigger if this node needs it: see size_images.)
-                    Some((w, h)) if self.blob_ok.contains(&key) => {
-                        self.set(node, json!({"_iw": w, "_ih": h, "_px": true}));
+                continue;
+            }
+            if self.kind(node) == Some(NodeKind::Shader) {
+                for key in ["blob", "backdrop"] {
+                    if let Some(hash) = self.prop(node, key).and_then(Value::as_str).map(str::to_owned) {
+                        self.want_blob(node, hash);
                     }
-                    // Not yet checked for this app, or not loaded yet: fetch as the app.
-                    _ if self.fetching.insert(key) => {
-                        self.outbox.push(Out::FetchBlob { hash, app: who });
-                    }
-                    _ => {}
                 }
                 continue;
             }
@@ -5150,6 +5206,49 @@ impl Desktop {
             self.act_for(node, &mut params);
             self.request(Some(Pending::Bind(node)), "db", "get", params);
         }
+    }
+
+    /// Blob `hash`, for node `node`: its natural size if it's decoded and the
+    /// node's app may see it; otherwise fetched as the app (unless it already is).
+    fn want_blob(&mut self, node: NodeId, hash: String) -> Option<(u32, u32)> {
+        // Only well-formed hashes go to dbd (and into log lines).
+        if !is_blob_hash(&hash) {
+            log::warn!(
+                "a node names {:?}, which isn't a blob hash",
+                hash.chars().take(16).collect::<String>()
+            );
+            return None;
+        }
+        let who = self.apps.app_of(node).map(str::to_owned);
+        let key = (who.clone(), hash.clone());
+        self.uses += 1;
+        let cached = self.images.get_mut(&hash).and_then(|c| {
+            c.used = self.uses;
+            c.image.is_some().then_some(c.natural)
+        });
+        match cached {
+            Some(size) if self.blob_ok.contains(&key) => return Some(size),
+            // Not yet checked for this app, or not loaded yet: fetch as the app.
+            _ if self.fetching.insert(key) => self.outbox.push(Out::FetchBlob { hash, app: who }),
+            _ => {}
+        }
+        None
+    }
+
+    /// Whether node `id` shows blob `hash`: an image's `blob`, or a shader's
+    /// `blob` or `backdrop`.
+    fn shows_blob(&self, id: NodeId, hash: &str) -> bool {
+        self.blobs_of(id).any(|b| b == hash)
+    }
+
+    /// The blobs node `id` shows (see [`Desktop::shows_blob`]).
+    fn blobs_of(&self, id: NodeId) -> impl Iterator<Item = &str> {
+        let keys: &[&str] = match self.kind(id) {
+            Some(NodeKind::Image) => &["blob"],
+            Some(NodeKind::Shader) => &["blob", "backdrop"],
+            _ => &[],
+        };
+        keys.iter().filter_map(move |k| self.prop(id, k).and_then(Value::as_str))
     }
 
     // --- Surfaces ----------------------------------------------------------------
@@ -5474,7 +5573,7 @@ impl Desktop {
             .scene
             .ids()
             .filter(|&id| {
-                self.kind(id) == Some(NodeKind::Image)
+                matches!(self.kind(id), Some(NodeKind::Image | NodeKind::Shader))
                     && self.apps.app_of(id).is_some_and(|a| old.get(a) != self.grants.get(a))
             })
             .collect();
@@ -5659,12 +5758,14 @@ impl Desktop {
     fn image_need(&self, hash: &str) -> Option<(u32, u32)> {
         self.scene
             .ids()
-            .filter(|&id| {
-                self.kind(id) == Some(NodeKind::Image)
-                    && self.prop(id, "blob").and_then(Value::as_str) == Some(hash)
-            })
+            .filter(|&id| self.shows_blob(id, hash))
             .filter_map(|id| {
                 let r = self.scene.layout_rect(id).filter(|r| r.w >= 1.0 && r.h >= 1.0)?;
+                if self.kind(id) == Some(NodeKind::Shader) {
+                    // Stretched over the node.
+                    let s = self.pixel_scale;
+                    return Some(((r.w * s).ceil() as u32, (r.h * s).ceil() as u32));
+                }
                 let p = &self.scene.node(id)?.props;
                 let natural = (crate::scene::num(p, "_iw", 0.0), crate::scene::num(p, "_ih", 0.0));
                 let s = self.pixel_scale;
@@ -5689,8 +5790,7 @@ impl Desktop {
             .filter_map(|hash| {
                 // As the app of a node showing it, which may read it.
                 let node = self.scene.ids().find(|&id| {
-                    self.kind(id) == Some(NodeKind::Image)
-                        && self.prop(id, "blob").and_then(Value::as_str) == Some(hash.as_str())
+                    self.shows_blob(id, &hash)
                         && self.blob_ok.contains(&(self.apps.app_of(id).map(str::to_owned), hash.clone()))
                 })?;
                 Some((hash, self.apps.app_of(node).map(str::to_owned)))
@@ -5773,11 +5873,7 @@ impl Desktop {
 
     /// The blobs image nodes name.
     fn image_blobs(&self) -> std::collections::HashSet<String> {
-        self.scene
-            .ids()
-            .filter(|&id| self.kind(id) == Some(NodeKind::Image))
-            .filter_map(|id| self.prop(id, "blob").and_then(Value::as_str).map(str::to_owned))
-            .collect()
+        self.scene.ids().flat_map(|id| self.blobs_of(id).map(str::to_owned).collect::<Vec<_>>()).collect()
     }
 
     /// Cache decoded images, and show them in every image node showing each, of
@@ -5819,6 +5915,10 @@ impl Desktop {
         for (id, (w, h)) in nodes {
             self.set(id, json!({"_iw": w, "_ih": h, "_px": true}));
         }
+        // Shader nodes take their pictures as they're drawn.
+        if self.scene.ids().any(|id| self.kind(id) == Some(NodeKind::Shader)) {
+            self.scene.mark_dirty();
+        }
         self.evict_images();
     }
 
@@ -5826,10 +5926,8 @@ impl Desktop {
     /// more than [`IMAGE_CACHE_BYTES`].
     fn evict_images(&mut self) {
         let shown: std::collections::HashSet<String> = self
-            .scene
-            .ids()
-            .filter(|&id| self.kind(id) == Some(NodeKind::Image))
-            .filter_map(|id| self.prop(id, "blob").and_then(Value::as_str).map(str::to_owned))
+            .image_blobs()
+            .into_iter()
             // Surfaces' frames, shown though no image node names them.
             .chain(self.surfaces.values().filter_map(|v| v.key.clone()))
             .collect();
@@ -7171,6 +7269,37 @@ mod tests {
         d.set_focus(None);
         commit(&mut d, 14, json!({"focus": true}));
         assert_eq!(d.focus, Some(list));
+    }
+
+    #[test]
+    fn a_shader_draws_the_built_in_effect_it_names_over_its_picture() {
+        let mut d = desk();
+        let blob = "ab".repeat(32);
+        let ops = json!([
+            {"op": "create", "id": 2, "type": "shader", "props": {"effect": "invert", "blob": blob, "w": 100, "h": 80}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0}
+        ]);
+        let out = d.call(request(7, "open_window", json!({"title": "Lab"}), true));
+        let window = match &out[..] {
+            [Out::Part { data, .. }] => data["window"].as_u64().unwrap(),
+            other => panic!("{other:?}"),
+        };
+        let out = d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
+        // The source is fetched as the app.
+        assert!(out.iter().any(|o| matches!(o, Out::FetchBlob { hash, .. } if *hash == blob)), "{out:?}");
+        let shader = global(&d, window, 2);
+        let drawn = |d: &mut Desktop| {
+            let list = d.draw_list();
+            list.layers.iter().flat_map(|l| &l.images).find(|i| i.node == shader).cloned()
+        };
+        // It's drawn as a shader item, by its own texture's name.
+        let item = drawn(&mut d).expect("drawn");
+        assert_eq!(item.blob, format!("shader:{shader}"));
+        assert_eq!(item.shader.as_ref().map(|s| s.code), crate::shader::effect("invert"));
+        // An effect it doesn't have draws nothing: apps can't send code.
+        let set = json!([{"op": "set", "id": 2, "props": {"effect": "fn effect(uv: vec2f) -> vec4f { return vec4f(1.0); }"}}]);
+        d.call(request(9, "commit", json!({"window": window, "ops": set}), false));
+        assert!(drawn(&mut d).is_none());
     }
 
     #[test]
