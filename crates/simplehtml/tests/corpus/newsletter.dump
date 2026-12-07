@@ -1,0 +1,85 @@
+title: Some("The Tram Co Weekly")
+lang: Some("en")
+bands: [0, 601]
+
+== from 0px
+Document Block {bg #eeeeee}
+  Presentation Table {width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          LayoutTable Table {bg #ffffff, width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                  img Remote("https://cdn.example.com/logo.png") alt="Tram Co" Some(120)xSome(40) {width Px(120.0)}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                  Heading(1) Block {color #1d3557, size 28, weight 700, margin [Px(18.76), Px(0.0), Px(18.76), Px(0.0)]}
+                    "Winter timetable"
+                  Paragraph Block {color #333333, Sans, margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                    " From "
+                    Strong Inline {weight 700}
+                      "Monday 8 December"
+                    ", trams run every "
+                    Emphasis Inline {italic true}
+                      "ten minutes"
+                    " until midnight. "
+              Presentation TableRow
+                Presentation cell 1x1 Block {width Percent(100.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                  Generic Inline {color #666666, size 13, Sans}
+                    "Left column"
+                Presentation cell 1x1 Block {width Percent(100.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                  "Right column"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #e63946, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                  Link Inline {color #ffffff, weight 700} -> https://tram.example.com/timetable?utm_source=email
+                    "See the timetable"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {color #999999, size 12, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                  Generic Inline
+                    "Unsubscribe"
+                  " · "
+                  Link Inline {color #0000ee, underline true} -> mailto:help@tram.example.com
+                    "help@tram.example.com"
+
+== from 601px
+Document Block {bg #eeeeee}
+  Presentation Table {width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          LayoutTable Table {bg #ffffff, width Px(600.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                  img Remote("https://cdn.example.com/logo.png") alt="Tram Co" Some(120)xSome(40) {width Px(120.0)}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                  Heading(1) Block {color #1d3557, size 28, weight 700, margin [Px(18.76), Px(0.0), Px(18.76), Px(0.0)]}
+                    "Winter timetable"
+                  Paragraph Block {color #333333, Sans, margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                    " From "
+                    Strong Inline {weight 700}
+                      "Monday 8 December"
+                    ", trams run every "
+                    Emphasis Inline {italic true}
+                      "ten minutes"
+                    " until midnight. "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {width Percent(50.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                  Generic Inline {color #666666, size 13, Sans}
+                    "Left column"
+                Presentation cell 1x1 TableCell {width Percent(50.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                  "Right column"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #e63946, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                  Link Inline {color #ffffff, weight 700} -> https://tram.example.com/timetable?utm_source=email
+                    "See the timetable"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {color #999999, size 12, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                  Generic Inline
+                    "Unsubscribe"
+                  " · "
+                  Link Inline {color #0000ee, underline true} -> mailto:help@tram.example.com
+                    "help@tram.example.com"

@@ -1,0 +1,29 @@
+title: None
+lang: None
+bands: [0]
+
+== from 0px
+Document Block {margin [Px(8.0), Px(8.0), Px(8.0), Px(8.0)]}
+  Generic Block
+    "Sounds good, see you Friday!"
+    br
+    br
+    "Sam"
+  br
+  Generic Block
+    Generic Block
+      "On Mon, Dec 1, 2026 at 9:14 AM Alex <alex@example.com> wrote:"
+      br
+    Blockquote Block {margin [Px(0.0), Px(0.0), Px(0.0), Px(6.4)], padding [Px(0.0), Px(0.0), Px(0.0), Px(8.0)], border [0.0, 0.0, 0.0, 1.0]}
+      Generic Block
+        "Lunch on "
+        Generic Inline {weight 700}
+          "Friday"
+        "?"
+      Generic Block
+        br
+      Generic Block
+        "We could try "
+        Link Inline {color #0000ee, underline true} -> https://maps.example.com/?q=cafe
+          "the new café"
+        "."

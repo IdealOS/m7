@@ -1,0 +1,278 @@
+//! Normalizing: what's kept, what's dropped, the cascade, and the limits.
+
+use std::time::{Duration, Instant};
+
+use simplehtml::style::{Display, Length};
+use simplehtml::{Doc, ImageSrc, Kind, Limits, NodeId, Rgba, Role, normalize, normalize_with};
+
+/// The first node whose text is `text`, or that holds it.
+fn find_text(doc: &Doc, text: &str) -> NodeId {
+    doc.nodes.iter().position(|n| matches!(&n.kind, Kind::Text(t) if t.trim() == text)).expect(text) as NodeId
+}
+
+fn parent_of(doc: &Doc, id: NodeId) -> NodeId {
+    doc.nodes.iter().position(|n| n.children.contains(&id)).expect("a parent") as NodeId
+}
+
+fn texts(doc: &Doc) -> String {
+    doc.nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Kind::Text(t) => Some(t.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("|")
+}
+
+#[test]
+fn scripts_forms_and_embedded_content_are_dropped() {
+    let doc = normalize(
+        "<p>a<script>evil()</script><noscript>shown</noscript></p>\
+         <form action='x'><input value='no'><textarea>no</textarea><button>Go</button></form>\
+         <iframe src='https://x'></iframe><object><p>fallback</p></object>\
+         <svg aria-label='Logo'><text>no</text></svg><svg><text>no</text></svg>\
+         <p onclick='evil()' style='color: red'>b</p>",
+    );
+    assert_eq!(texts(&doc), "a|shown|Go|fallback|b");
+    let placeholders: Vec<&str> = doc
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Kind::Placeholder(l) => Some(l.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(placeholders, ["Embedded content", "Logo"]);
+}
+
+#[test]
+fn only_safe_link_schemes_are_kept() {
+    let doc = normalize(
+        "<a href='https://a.example'>1</a><a href='  java\tscript:alert(1)'>2</a>\
+         <a href='mailto:x@example.com'>3</a><a href='data:text/html,x'>4</a><a href='#top'>5</a>\
+         <a href='help/page.html'>6</a><a href='vbscript:x'>7</a><a href='https://a.example'>8</a>",
+    );
+    assert_eq!(doc.links, ["https://a.example", "mailto:x@example.com", "#top", "help/page.html"]);
+    let link_of = |t: &str| doc.nodes[parent_of(&doc, find_text(&doc, t)) as usize].link;
+    assert_eq!(link_of("1"), Some(0));
+    assert_eq!(link_of("8"), Some(0), "links are shared");
+    assert_eq!(link_of("2"), None);
+    assert_eq!(doc.nodes[parent_of(&doc, find_text(&doc, "2")) as usize].role, Role::Generic);
+    // A dropped link isn't coloured as one.
+    assert_eq!(doc.style(parent_of(&doc, find_text(&doc, "4")), 0).color, Rgba::BLACK);
+    assert_eq!(doc.style(parent_of(&doc, find_text(&doc, "1")), 0).color, Rgba([0, 0, 0xee, 255]));
+}
+
+#[test]
+fn images_by_source() {
+    let doc = normalize(
+        "<img src='cid:logo@x' alt='Logo'><img src='https://x/a.png' width='600' height='200'>\
+         <img src='data:image/png;base64,iVBORw0KGgo='><img src='data:image/svg+xml;base64,PHN2Zz4='>\
+         <img src='https://track/p.gif' width='1' height='1'><img src='https://track/q.gif' style='width:1px;height:1px'>\
+         <img src='file:///etc/passwd' alt=''>",
+    );
+    let images: Vec<_> = doc
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Kind::Image(i) => Some((i.src.clone(), n.a11y_hidden)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        images,
+        [
+            (ImageSrc::Cid("logo@x".into()), false),
+            (ImageSrc::Remote("https://x/a.png".into()), false),
+            (ImageSrc::Data { mime: "image/png".into(), base64: "iVBORw0KGgo=".into() }, false),
+            (ImageSrc::None, false),
+            (ImageSrc::None, true),
+        ],
+        "tracking pixels are left out; empty alt is decorative"
+    );
+}
+
+#[test]
+fn the_cascade_orders_origins_specificity_and_importance() {
+    let doc = normalize(
+        "<style>p { color: blue } .x { color: green } #y { color: purple } \
+         p.imp { color: orange !important } td { background: #111 }</style>\
+         <p>blue</p><p class='x'>green</p><p class='x' id='y'>purple</p>\
+         <p class='x' style='color: red'>red</p><p class='imp' style='color: red'>orange</p>\
+         <p class='imp' style='color: red !important'>red2</p>\
+         <table><tr><td bgcolor='#222'>sheet beats attribute</td></tr></table>",
+    );
+    let color = |t: &str| doc.style(parent_of(&doc, find_text(&doc, t)), 0).color;
+    assert_eq!(color("blue"), Rgba([0, 0, 255, 255]));
+    assert_eq!(color("green"), Rgba([0, 128, 0, 255]));
+    assert_eq!(color("purple"), Rgba([128, 0, 128, 255]));
+    assert_eq!(color("red"), Rgba([255, 0, 0, 255]));
+    assert_eq!(color("orange"), Rgba([255, 165, 0, 255]));
+    assert_eq!(color("red2"), Rgba([255, 0, 0, 255]));
+    let cell = parent_of(&doc, find_text(&doc, "sheet beats attribute"));
+    assert_eq!(doc.style(cell, 0).background, Rgba([0x11, 0x11, 0x11, 255]));
+}
+
+#[test]
+fn em_lengths_follow_the_font_size_whatever_the_order() {
+    let doc = normalize(
+        "<p style='margin: 1em; font-size: 20px'>x</p><div style='font-size: 10px'><p style='font-size: 2em'>y</p></div>",
+    );
+    let p = parent_of(&doc, find_text(&doc, "x"));
+    assert_eq!(doc.style(p, 0).margin[0], Length::Px(20.0));
+    assert_eq!(doc.style(parent_of(&doc, find_text(&doc, "y")), 0).font_size, 20.0);
+}
+
+#[test]
+fn media_rules_give_each_band_its_styles() {
+    let doc = normalize(
+        "<style>.c { width: 300px } @media screen and (max-width: 480px) { .c { width: 100% !important; display: block } }</style>\
+         <table><tr><td class='c'>cell</td></tr></table>",
+    );
+    assert_eq!(doc.bands, [0, 481]);
+    assert_eq!(doc.band(320.0), 0);
+    assert_eq!(doc.band(800.0), 1);
+    let cell = parent_of(&doc, find_text(&doc, "cell"));
+    assert_eq!(doc.style(cell, 0).width, Length::Percent(100.0));
+    assert_eq!(doc.style(cell, 0).display, Display::Block);
+    assert_eq!(doc.style(cell, 1).width, Length::Px(300.0));
+    assert_eq!(doc.style(cell, 1).display, Display::TableCell);
+}
+
+#[test]
+fn whitespace_collapses_and_leaves_table_parts() {
+    let doc =
+        normalize("<p>  a \n\t b  </p><table>\n <tr>\n  <td> c </td>\n </tr>\n</table><pre>  d\n e</pre>");
+    assert_eq!(texts(&doc), " a b | c |  d\n e");
+}
+
+#[test]
+fn legacy_attributes_become_styles() {
+    let doc = normalize(
+        "<body bgcolor='ffeedd' text='#333333' link='#cc0000'>\
+         <table width='600' align='center' cellpadding='8' cellspacing='0' border='1'>\
+         <tr valign='top'><td width='50%' align='right'><font size='5' color='blue' face='Courier New'>big</font></td>\
+         <td><a href='https://x'>link</a></td></tr></table></body>",
+    );
+    let root = doc.style(0, 0);
+    assert_eq!(root.background, Rgba([0xff, 0xee, 0xdd, 255]));
+    assert_eq!(root.color, Rgba([0x33, 0x33, 0x33, 255]));
+    let font = parent_of(&doc, find_text(&doc, "big"));
+    let s = doc.style(font, 0);
+    assert_eq!((s.font_size, s.color), (24.0, Rgba([0, 0, 255, 255])));
+    assert_eq!(s.family, simplehtml::style::Family::Mono);
+    let cell = parent_of(&doc, font);
+    let c = doc.style(cell, 0);
+    assert_eq!(c.width, Length::Percent(50.0));
+    assert_eq!(c.padding, [Length::Px(8.0); 4]);
+    assert_eq!(c.vertical_align, simplehtml::style::VerticalAlign::Top);
+    assert_eq!(c.text_align, simplehtml::style::TextAlign::Right);
+    assert_eq!(c.border[0].used_width(), 1.0);
+    let table = doc.nodes.iter().position(|n| n.role == Role::LayoutTable).unwrap() as NodeId;
+    let t = doc.style(table, 0);
+    assert_eq!(
+        (t.width, t.margin[1], t.margin[3], t.border_spacing),
+        (Length::Px(600.0), Length::Auto, Length::Auto, 0.0)
+    );
+    assert_eq!(doc.style(parent_of(&doc, find_text(&doc, "link")), 0).color, Rgba([0xcc, 0, 0, 255]));
+}
+
+#[test]
+fn accessibility_from_elements_and_aria() {
+    let doc = normalize(
+        "<table><tr><th scope='row'>Total</th><td>$5</td></tr></table>\
+         <table><tr><td>layout</td></tr></table>\
+         <div role='heading' aria-level='4'>h</div><div role='bogus button'>b</div>\
+         <span id='n'>Name</span><span id='m'>more</span><a href='#' aria-labelledby='n m'>?</a>\
+         <img src='cid:x' alt='' role='presentation'><p aria-hidden='true'>hid</p>",
+    );
+    let role_of = |t: &str| doc.nodes[parent_of(&doc, find_text(&doc, t)) as usize].role;
+    assert_eq!(role_of("Total"), Role::RowHeader);
+    assert_eq!(role_of("$5"), Role::Cell);
+    assert_eq!(role_of("layout"), Role::Presentation);
+    assert_eq!(role_of("h"), Role::Heading(4));
+    assert_eq!(role_of("b"), Role::Button);
+    assert_eq!(doc.nodes[parent_of(&doc, find_text(&doc, "?")) as usize].label.as_deref(), Some("Name more"));
+    assert!(doc.nodes[parent_of(&doc, find_text(&doc, "hid")) as usize].a11y_hidden);
+    assert!(doc.nodes.iter().any(|n| n.role == Role::Table));
+    assert!(doc.nodes.iter().any(|n| n.role == Role::LayoutTable));
+}
+
+#[test]
+fn display_none_content_is_left_out() {
+    let doc = normalize("<div style='display:none'>preheader</div><p hidden>h</p><p>shown</p>");
+    assert_eq!(texts(&doc), "shown");
+}
+
+#[test]
+fn the_tree_survives_a_round_trip_and_validates() {
+    let doc = normalize(include_str!("corpus/newsletter.html"));
+    let json = serde_json::to_string(&doc).unwrap();
+    let back: Doc = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, doc);
+    back.validate(&Limits::default()).unwrap();
+    // Shared styles keep it small: a thousand rows alike cost a few styles.
+    let rows = "<tr><td style='padding: 4px; color: #333'>a <b>b</b></td></tr>".repeat(1000);
+    let doc = normalize(&format!("<table>{rows}</table>"));
+    assert!(doc.styles.len() < 10 && doc.sets.len() < 10, "{} styles", doc.styles.len());
+}
+
+#[test]
+fn validate_refuses_trees_layout_couldnt_trust() {
+    let good = normalize("<p>a <b>b</b></p>");
+    let limits = Limits::default();
+    let bad = |f: &dyn Fn(&mut Doc)| {
+        let mut d = good.clone();
+        f(&mut d);
+        d.validate(&limits).is_err()
+    };
+    assert!(good.validate(&limits).is_ok());
+    assert!(bad(&|d| d.nodes[1].children.push(0)), "a loop");
+    assert!(bad(&|d| d.nodes[0].children.push(1)), "a node twice");
+    assert!(bad(&|d| d.nodes[0].children.push(99)), "out of range");
+    assert!(bad(&|d| d.nodes.push(d.nodes[1].clone())), "an orphan");
+    assert!(bad(&|d| d.nodes[1].style = 999), "a missing style set");
+    assert!(bad(&|d| d.sets[0].push(0)), "a set for too many bands");
+    assert!(bad(&|d| d.styles[0].font_size = f32::NAN), "NaN");
+    assert!(bad(&|d| d.nodes[1].link = Some(5)), "a missing link");
+    assert!(bad(&|d| d.version += 1), "another version");
+    assert!(bad(&|d| d.bands = vec![0, 0]), "repeated bands");
+}
+
+#[test]
+fn hostile_documents_stay_within_the_limits() {
+    let limits = Limits::default();
+    let check = |html: &str| {
+        let start = Instant::now();
+        let doc = normalize_with(html, &limits);
+        let took = start.elapsed();
+        doc.validate(&limits).unwrap();
+        assert!(took < Duration::from_secs(5), "{took:?}");
+        doc
+    };
+    // Deep nesting: content kept, nesting cut.
+    let deep = format!("{}deep{}", "<div>".repeat(5000), "</div>".repeat(5000));
+    let doc = check(&deep);
+    assert!(doc.truncated);
+    assert!(texts(&doc).contains("deep"));
+    // A huge table.
+    let cells = format!("<table>{}</table>", "<tr><td>x</td><td>y</td></tr>".repeat(20_000));
+    assert!(check(&cells).truncated);
+    // Spans and sizes past reason.
+    let doc = check("<table><tr><td colspan='99999' rowspan='-3' width='99999999'>x</td></tr></table>");
+    let cell = doc.nodes.iter().find(|n| matches!(n.kind, Kind::Cell { .. })).unwrap();
+    assert_eq!(cell.kind, Kind::Cell { colspan: 100, rowspan: 1 });
+    // Lots of rules against lots of elements.
+    let rules: String = (0..5000).map(|i| format!(".c{i} p span {{ color: red }}\n")).collect();
+    let body = "<p><span>x</span></p>".repeat(5000);
+    check(&format!("<style>{rules}</style>{body}"));
+    // Many media breakpoints: at most the band limit.
+    let media: String =
+        (0..100).map(|i| format!("@media (max-width: {}px) {{ p {{ color: red }} }}", 300 + i)).collect();
+    let doc = check(&format!("<style>{media}</style><p>x</p>"));
+    assert!(doc.bands.len() <= limits.bands);
+    // Garbage.
+    check("<<<>>><!--<p><table><td><svg><math><<script>");
+    check(&"\u{0}\u{feff}<p>\u{1}x".repeat(1000));
+}
