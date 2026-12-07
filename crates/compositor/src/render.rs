@@ -3942,16 +3942,17 @@ mod text_tests {
         };
         let draw = |big: f32| {
             let (text, runs) = runs(big);
-            let clip = Rect { x: 0.0, y: 0.0, w: 400.0, h: 120.0 };
+            let clip = Rect { x: 0.0, y: 0.0, w: 1200.0, h: 360.0 };
             let item =
                 TextItem { text, runs: Some(runs), color: Rgba([255, 255, 255, 255]), ..item(clip, clip) };
             let list = DrawList {
                 layers: vec![Layer { key: (1, 0), texts: vec![item], ..Layer::default() }],
                 ..DrawList::default()
             };
-            crate::headless::render(&list, 400, 120, 1.0)
+            crate::headless::render(&list, 1200, 360, 1.0)
         };
-        for big in [20.0, 64.0] {
+        let large = crate::curves::THRESHOLD;
+        for big in [20.0, large] {
             let Ok(shot) = draw(big) else {
                 eprintln!("no GPU adapter: skipped");
                 return;
@@ -3976,8 +3977,8 @@ mod text_tests {
             let white = shot.pixels.chunks(4).filter(|p| px(p) == (255, 255, 255)).count();
             assert!(red > 20 && blue > 20, "at {big}: {red} red and {blue} blue pixels");
             assert_eq!(white, 0, "at {big}: nothing in the label's own colour");
-            // The blue run is bigger at 64 px, so it inks far more than the red.
-            if big == 64.0 {
+            // The blue run is far bigger at the threshold, so it inks far more than the red.
+            if big == large {
                 assert!(blue > red * 4, "{blue} blue against {red} red");
             }
         }

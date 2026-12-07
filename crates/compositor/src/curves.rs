@@ -40,6 +40,11 @@ use swash::zeno::{Command, PathData};
 /// the atlas's bitmaps grow big and each new size is a slow first frame.
 pub const THRESHOLD: f32 = 256.0;
 
+/// How far past its edges, in em, a band takes in curves: half a pixel at 64
+/// px, so at that size and above the shader can tell from a pixel's band
+/// alone whether any curve is near it. `SLACK` in curves.wgsl.
+const BAND_SLACK: f32 = 1.0 / 128.0;
+
 /// Frames a glyph can go undrawn before its curves are let go.
 pub const EVICT_AFTER: u32 = 600;
 
@@ -167,9 +172,10 @@ pub fn from_curves_dense(curves: Vec<[f32; 6]>, max_bands: usize, density: f32) 
     let n = n.clamp(1, max_bands.max(1));
     let span = |lo: f32, hi: f32| (hi - lo).max(1e-6);
     let (w, h) = (span(bbox[0], bbox[2]), span(bbox[1], bbox[3]));
-    // A curve belongs to every band its control points' range touches, with a
-    // little slack so a pixel on a band's edge still sees it.
-    let slack = 1.0 / 1024.0;
+    // A curve belongs to every band its control points' range touches, with
+    // some slack, so a pixel near a band's edge sees the curves just over it
+    // (the shader's `SLACK`, which counts on it).
+    let slack = BAND_SLACK;
     let range = |c: &[f32; 6], axis: usize| {
         let v = [c[axis], c[axis + 2], c[axis + 4]];
         (v[0].min(v[1]).min(v[2]), v[0].max(v[1]).max(v[2]))
@@ -408,7 +414,8 @@ impl Curves {
         format: wgpu::TextureFormat,
         probe: u32,
     ) -> wgpu::RenderPipeline {
-        let source = include_str!("curves.wgsl").replace("const PROBE: u32 = 0u;", &format!("const PROBE: u32 = {probe}u;"));
+        let source = include_str!("curves.wgsl")
+            .replace("const PROBE: u32 = 0u;", &format!("const PROBE: u32 = {probe}u;"));
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("curves"),
             source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -416,7 +423,7 @@ impl Curves {
         let attributes = wgpu::vertex_attr_array![
             0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Uint32x4
         ];
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("curves"),
             layout: Some(pipeline_layout),
             vertex: wgpu::VertexState {
@@ -447,8 +454,7 @@ impl Curves {
             }),
             multiview_mask: None,
             cache: None,
-        });
-        pipeline
+        })
     }
 
     /// For profiling: draw with shader variant `probe` (0 is normal), glyphs cut
@@ -456,8 +462,7 @@ impl Curves {
     /// glyph, so they're read again with the new bands.
     pub fn set_probe(&mut self, device: &wgpu::Device, probe: u32, density: f32) {
         self.pipeline = Self::pipeline(device, &self.pipeline_layout, self.format, probe);
-        let normal = density == 1.0;
-        GLYPH_BANDS.store(if normal { MAX_BANDS } else { 64 }, std::sync::atomic::Ordering::Relaxed);
+        GLYPH_BANDS.store(if density == 1.0 { MAX_BANDS } else { 64 }, std::sync::atomic::Ordering::Relaxed);
         GLYPH_DENSITY.store(density.to_bits(), std::sync::atomic::Ordering::Relaxed);
         self.glyphs.clear();
         (self.curve_len, self.band_len, self.curve_sent, self.band_sent) = (0, 0, 0, 0);
@@ -468,8 +473,12 @@ impl Curves {
     /// The curves a pixel tests, on average over the cached glyphs' bands
     /// (each band's list, horizontal and vertical), and the most in any band.
     pub fn band_stats(&self) -> (f32, usize) {
-        let lists: Vec<usize> =
-            self.glyphs.values().filter_map(|e| e.outline.as_ref()).flat_map(|o| o.bands.iter().map(Vec::len)).collect();
+        let lists: Vec<usize> = self
+            .glyphs
+            .values()
+            .filter_map(|e| e.outline.as_ref())
+            .flat_map(|o| o.bands.iter().map(Vec::len))
+            .collect();
         let mean = lists.iter().sum::<usize>() as f32 / lists.len().max(1) as f32;
         (mean, lists.into_iter().max().unwrap_or(0))
     }
@@ -970,12 +979,13 @@ mod gpu_tests {
 
     #[test]
     fn display_scale_draws_curves_at_the_physical_size() {
-        // 30 logical px is under the threshold, but 60 physical at 2x: curves, and
-        // as sharp as 60 px text at 1x.
-        let small = Rect { x: 5.0, y: 5.0, w: 200.0, h: 50.0 };
-        let Some(two) = draw(text("Ag", 30.0, small), 400, 120, 2.0) else { return };
-        let big = Rect { x: 10.0, y: 10.0, w: 400.0, h: 100.0 };
-        let one = draw(text("Ag", 60.0, big), 400, 120, 1.0).unwrap();
+        // Half the threshold is under it, but at 2x it's the threshold in physical
+        // px: curves, and as sharp as text that size at 1x.
+        let size = super::THRESHOLD;
+        let small = Rect { x: 5.0, y: 5.0, w: size * 1.5, h: size * 0.65 };
+        let Some(two) = draw(text("Ag", size / 2.0, small), 420, 360, 2.0) else { return };
+        let big = Rect { x: 10.0, y: 10.0, w: size * 3.0, h: size * 1.3 };
+        let one = draw(text("Ag", size, big), 420, 360, 1.0).unwrap();
         let ((a, ab), (b, bb)) = (ink(&two), ink(&one));
         assert!((a / b - 1.0).abs() < 0.02, "{a:.0} at 2x, {b:.0} at 1x");
         for k in 0..4 {
@@ -1012,11 +1022,49 @@ mod gpu_tests {
     }
 
     #[test]
+    fn skipping_the_second_ray_away_from_edges_changes_no_pixel() {
+        let (w, h) = (900, 360);
+        let Ok(mut t) = crate::headless::Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        // Large text, small text through a turn (drawn from curves too), and
+        // text a little off the pixel grid.
+        let big = text("Hamburg&@", 300.0, Rect { x: 4.3, y: 2.7, w: 890.0, h: 340.0 });
+        let small = TextItem {
+            node: 2,
+            ..text("Small print, turned", 14.0, Rect { x: 40.0, y: 300.0, w: 300.0, h: 20.0 })
+        };
+        let turned = Layer {
+            key: (2, 0),
+            texts: vec![small],
+            transform: Some(crate::transform::Affine::rotate(7.0)),
+            ..Layer::default()
+        };
+        let list = DrawList {
+            layers: vec![Layer { texts: vec![big], ..Layer::default() }, turned],
+            ..DrawList::default()
+        };
+        let mut shot = |probe| {
+            t.set_curve_probe(probe, 1.0);
+            let mut px = Vec::new();
+            t.render(&list, 1.0, Rgba::BLACK, None, |row| px.extend_from_slice(row)).unwrap();
+            px
+        };
+        let (skipping, both) = (shot(0), shot(3));
+        let differ = skipping.iter().zip(&both).filter(|(a, b)| a.abs_diff(**b) > 1).count();
+        assert!(both.iter().any(|&v| v > 0), "drew something");
+        assert_eq!(differ, 0, "{differ} channels differ with both rays cast everywhere");
+    }
+
+    #[test]
     fn a_truncated_label_draws_from_curves_too() {
-        let rect = Rect { x: 10.0, y: 10.0, w: 300.0, h: 80.0 };
-        let Some(img) =
-            draw(TextItem { truncate: true, ..text("Hamburgefonstiv", 60.0, rect) }, 400, 100, 1.0)
-        else {
+        let rect = Rect { x: 10.0, y: 10.0, w: 300.0, h: super::THRESHOLD * 1.3 };
+        let Some(img) = draw(
+            TextItem { truncate: true, ..text("Hamburgefonstiv", super::THRESHOLD, rect) },
+            400,
+            360,
+            1.0,
+        ) else {
             return;
         };
         let (ink, b) = ink(&img);
