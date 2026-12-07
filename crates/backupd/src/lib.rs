@@ -30,11 +30,11 @@ use protocol::backup::{
 };
 use protocol::bus::code as bus_code;
 use protocol::db::{self, RestoreResult, SnapshotInfo, StatsResult};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
+use bus_client::service::{error, parse, to_value};
 use drives::Drives;
 use set::BackupSet;
 
@@ -78,16 +78,11 @@ struct Service {
     drive_lock: tokio::sync::Mutex<()>,
 }
 
-/// Why a request failed, as the bus says it.
-fn fail(code: &str, message: impl Into<String>) -> BusError {
-    BusError { code: code.into(), message: message.into() }
-}
-
 impl From<set::Error> for BusError {
     fn from(e: set::Error) -> BusError {
         match e {
-            set::Error::NotFound(m) => fail(code::NOT_FOUND, m),
-            set::Error::Failed(m) => fail(code::FAILED, m),
+            set::Error::NotFound(m) => error(code::NOT_FOUND, m),
+            set::Error::Failed(m) => error(code::FAILED, m),
         }
     }
 }
@@ -100,7 +95,7 @@ impl Service {
     ) -> Result<T, BusError> {
         let _held = self.drive_lock.lock().await;
         let this = self.clone();
-        tokio::task::spawn_blocking(move || f(&this)).await.map_err(|e| fail(code::FAILED, e.to_string()))?
+        tokio::task::spawn_blocking(move || f(&this)).await.map_err(|e| error(code::FAILED, e.to_string()))?
     }
 
     fn status(&self) -> BackupStatus {
@@ -141,7 +136,7 @@ impl Service {
                 _ => {
                     let (id, dev) = (f.dev.clone(), device.clone());
                     match self
-                        .with_drive(move |s| s.inspect(&id, &dev).map_err(|e| fail(code::FAILED, e)))
+                        .with_drive(move |s| s.inspect(&id, &dev).map_err(|e| error(code::FAILED, e)))
                         .await
                     {
                         Ok(d) => d,
@@ -191,7 +186,7 @@ impl Service {
         let device = self.device().await.unwrap_or_default();
         let id_owned = id.to_owned();
         let inspected =
-            self.with_drive(move |s| s.inspect(&id_owned, &device).map_err(|e| fail(code::FAILED, e)));
+            self.with_drive(move |s| s.inspect(&id_owned, &device).map_err(|e| error(code::FAILED, e)));
         if let Ok(drive) = inspected.await {
             self.update(|s| {
                 if let Some(d) = s.status.drives.iter_mut().find(|d| d.id == drive.id) {
@@ -209,10 +204,10 @@ impl Service {
                 Doing::BackingUp => "backing up",
                 Doing::Restoring => "restoring",
             };
-            return Err(fail(code::BUSY, format!("already {what} on {}", b.drive)));
+            return Err(error(code::BUSY, format!("already {what} on {}", b.drive)));
         }
         if !s.status.drives.iter().any(|d| d.id == drive) {
-            return Err(fail(code::NOT_FOUND, format!("no drive {drive} is plugged in")));
+            return Err(error(code::NOT_FOUND, format!("no drive {drive} is plugged in")));
         }
         s.status.busy = Some(Busy { drive: drive.into(), doing, done: 0, total: 0 });
         drop(s);
@@ -249,7 +244,7 @@ impl Service {
     async fn setup(self: &Arc<Self>, drive: &str) -> Result<(), BusError> {
         let id = drive.to_owned();
         self.with_drive(move |this| {
-            let mount = drives::mount(&this.config.drives, &id).map_err(|e| fail(code::NOT_FOUND, e))?;
+            let mount = drives::mount(&this.config.drives, &id).map_err(|e| error(code::NOT_FOUND, e))?;
             BackupSet::create(&mount.path)?;
             Ok(())
         })
@@ -282,11 +277,11 @@ impl Service {
         let id = drive.to_owned();
         let mut progress = self.progress();
         self.with_drive(move |this| {
-            let mount = drives::mount(&this.config.drives, &id).map_err(|e| fail(code::NOT_FOUND, e))?;
+            let mount = drives::mount(&this.config.drives, &id).map_err(|e| error(code::NOT_FOUND, e))?;
             let set = BackupSet::open(&mount.path)
-                .ok_or_else(|| fail(code::NOT_SET_UP, format!("drive {id} isn't a backup drive yet")))?;
+                .ok_or_else(|| error(code::NOT_SET_UP, format!("drive {id} isn't a backup drive yet")))?;
             let snapshots = ::db::Snapshots::new(this.config.db_dir.join("snapshots"))
-                .map_err(|e| fail(code::FAILED, e.to_string()))?;
+                .map_err(|e| error(code::FAILED, e.to_string()))?;
             let written = set.back_up(
                 &snapshots,
                 &snap.name,
@@ -309,9 +304,9 @@ impl Service {
         let device = self.device().await?;
         let id = drive.to_owned();
         self.with_drive(move |this| {
-            let mount = drives::mount(&this.config.drives, &id).map_err(|e| fail(code::NOT_FOUND, e))?;
+            let mount = drives::mount(&this.config.drives, &id).map_err(|e| error(code::NOT_FOUND, e))?;
             let set = BackupSet::open(&mount.path)
-                .ok_or_else(|| fail(code::NOT_SET_UP, format!("drive {id} isn't a backup drive")))?;
+                .ok_or_else(|| error(code::NOT_SET_UP, format!("drive {id} isn't a backup drive")))?;
             Ok(BackupsResult { backups: set.list(&device)? })
         })
         .await
@@ -341,9 +336,9 @@ impl Service {
         // Blobs first, so the restored database finds every one it refers to.
         let snapshot = self
             .with_drive(move |this| {
-                let mount = drives::mount(&this.config.drives, &id).map_err(|e| fail(code::NOT_FOUND, e))?;
+                let mount = drives::mount(&this.config.drives, &id).map_err(|e| error(code::NOT_FOUND, e))?;
                 let set = BackupSet::open(&mount.path)
-                    .ok_or_else(|| fail(code::NOT_SET_UP, format!("drive {id} isn't a backup drive")))?;
+                    .ok_or_else(|| error(code::NOT_SET_UP, format!("drive {id} isn't a backup drive")))?;
                 let (backup, _) =
                     set.restore_blobs(&name, &this.config.db_dir.join("blobs"), &mut progress)?;
                 Ok(set::place_snapshot(&backup, &this.config.db_dir.join("snapshots"))?)
@@ -384,7 +379,7 @@ impl Service {
             method::BACK_UP => self.back_up(&drive()?).await.map(to_value),
             method::BACKUPS => self.backups(&drive()?).await.map(to_value),
             method::RESTORE => self.restore(parse(params)?).await.map(to_value),
-            other => Err(fail(bus_code::BAD_REQUEST, format!("backup has no method {other:?}"))),
+            other => Err(error(bus_code::BAD_REQUEST, format!("backup has no method {other:?}"))),
         }
     }
 }
@@ -401,10 +396,10 @@ async fn call<T: DeserializeOwned>(
         None => bus.request(db::SERVICE, method, params).await,
     };
     let value = answer.map_err(|e| match e {
-        bus_client::CallError::Bus(e) => fail(code::FAILED, format!("db: {}", e.message)),
-        bus_client::CallError::Disconnected => fail(code::FAILED, "the bus closed the connection"),
+        bus_client::CallError::Bus(e) => error(code::FAILED, format!("db: {}", e.message)),
+        bus_client::CallError::Disconnected => error(code::FAILED, "the bus closed the connection"),
     })?;
-    serde_json::from_value(value).map_err(|e| fail(code::FAILED, format!("db answered oddly: {e}")))
+    serde_json::from_value(value).map_err(|e| error(code::FAILED, format!("db answered oddly: {e}")))
 }
 
 /// Serve `config` on `bus`, which must already have claimed `backup`.
@@ -458,7 +453,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
                 watchers.lock().await.push(id);
             }
             Incoming::Request { id, method, .. } if method == method::WATCH => {
-                let e = fail(bus_code::BAD_REQUEST, "watch must be sent as a streamed request");
+                let e = error(bus_code::BAD_REQUEST, "watch must be sent as a streamed request");
                 let _ = bus.respond(id, Err(e)).await;
             }
             Incoming::Request { id, method, params, .. } => {
@@ -474,12 +469,4 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     looking.abort();
     pushing.abort();
     Ok(())
-}
-
-fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
-    serde_json::from_value(params).map_err(|e| fail(bus_code::BAD_REQUEST, format!("bad params: {e}")))
-}
-
-fn to_value(v: impl Serialize) -> Value {
-    serde_json::to_value(v).expect("results serialize")
 }

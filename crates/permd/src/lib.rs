@@ -17,6 +17,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use bus_client::service::{error, parse, to_value};
 use bus_client::{CallError, Client, Incoming};
 use protocol::BusError;
 use protocol::bus::{Sender, code, valid_app_id};
@@ -26,8 +27,6 @@ use protocol::perm::{
     RevokeParams, RevokeResult, Rule, capability, method,
 };
 use protocol::scene::{PromptParams, PromptResult};
-use serde::Serialize;
-use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 pub use store::Store;
@@ -253,18 +252,6 @@ fn check_rules(rules: &[Rule]) -> Result<(), BusError> {
         }
     }
     Ok(())
-}
-
-fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
-    serde_json::from_value(params).map_err(|e| error(code::BAD_REQUEST, format!("bad params: {e}")))
-}
-
-fn to_value(v: impl Serialize) -> Value {
-    serde_json::to_value(v).expect("perm results serialize")
-}
-
-fn error(code: &str, message: impl Into<String>) -> BusError {
-    BusError { code: code.into(), message: message.into() }
 }
 
 fn internal(e: rusqlite::Error) -> BusError {

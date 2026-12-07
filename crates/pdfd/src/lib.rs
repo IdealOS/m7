@@ -28,10 +28,10 @@ use protocol::db::{self, Doc};
 use protocol::pdf::{self, DocEvent, MAX_DOCUMENTS, MAX_SURFACES, OpenDocParams, code};
 use protocol::surface::{self as wire, AttachParams, InputParams, ReleaseParams};
 use protocol::{BusError, Sender};
-use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
+use bus_client::service::{error, parse};
 use cache::{Cache, Key};
 use surface::{Surface, checked};
 use worker::{Done, Job, Jobs, OpenFailure, Worker};
@@ -67,14 +67,6 @@ pub const CACHE_BYTES: usize = 64 * 1024 * 1024;
 /// The attached pages' buffers' share of memory unless told otherwise: a dozen A4
 /// pages 1920 pixels wide, or four of the biggest surfaces (4096 on a side).
 pub const BUFFER_BYTES: u64 = 256 * 1024 * 1024;
-
-fn error(code: &str, message: impl Into<String>) -> BusError {
-    BusError { code: code.into(), message: message.into() }
-}
-
-fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
-    serde_json::from_value(params).map_err(|e| error(bus_code::BAD_REQUEST, e.to_string()))
-}
 
 /// Who a request is from: `app:ID`, `conn:N` or `service:NAME`. A system service
 /// acting for an app (the compositor) says so with `"as"`, an app's id or

@@ -5,8 +5,10 @@
 
 use std::path::PathBuf;
 
+use bus_client::service;
+
 fn main() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    service::init_logging();
     let mut socket: Option<PathBuf> = None;
     let mut root: Option<PathBuf> = None;
     let mut fake = false;
@@ -17,10 +19,8 @@ fn main() {
             "--root" => root = args.next().map(PathBuf::from),
             "--fake" => fake = true,
             other => {
-                eprintln!(
-                    "sysmond: unknown argument {other}\nusage: sysmond [--fake] [--root DIR] [--socket PATH]"
-                );
-                std::process::exit(2);
+                let usage = "usage: sysmond [--fake] [--root DIR] [--socket PATH]";
+                service::usage_error("sysmond", &format!("unknown argument {other}"), usage);
             }
         }
     }
@@ -37,20 +37,9 @@ fn main() {
         }
         sysmond::Source::Proc(fs)
     };
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
-    let result = runtime.block_on(async move {
-        let bus = match &socket {
-            Some(path) => bus_client::Client::connect(path).await,
-            None => bus_client::Client::connect_default().await,
-        }
-        .map_err(|e| format!("cannot reach the bus: {e}"))?;
-        bus.claim(protocol::sysmon::SERVICE).await.map_err(|e| format!("cannot claim sysmon: {e}"))?;
+    service::run("sysmond", async move {
+        let bus = service::connect_and_claim(socket, protocol::sysmon::SERVICE).await?;
         log::info!("sysmond: serving sysmon");
-        sysmond::serve(bus, sysmond::Monitor::new(source)).await?;
-        Err::<(), String>("the bus closed the connection".into())
+        sysmond::serve(bus, sysmond::Monitor::new(source)).await
     });
-    if let Err(e) = result {
-        log::error!("sysmond: {e}");
-        std::process::exit(1);
-    }
 }

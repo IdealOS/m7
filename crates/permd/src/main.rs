@@ -9,20 +9,17 @@
 
 use std::path::PathBuf;
 
+use bus_client::service;
+
 fn main() {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    service::init_logging();
     let (db, socket) = match parse_args(std::env::args().skip(1)) {
         Ok(a) => a,
         Err(e) => {
-            eprintln!("permd: {e}\nusage: permd [--db PATH] [--socket PATH]");
-            std::process::exit(2);
+            service::usage_error("permd", &e, "usage: permd [--db PATH] [--socket PATH]");
         }
     };
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
-    if let Err(e) = runtime.block_on(run(db, socket)) {
-        log::error!("permd: {e}");
-        std::process::exit(1);
-    }
+    service::run("permd", run(db, socket));
 }
 
 fn parse_args(mut args: impl Iterator<Item = String>) -> Result<(PathBuf, Option<PathBuf>), String> {
@@ -55,15 +52,7 @@ async fn run(db: PathBuf, socket: Option<PathBuf>) -> Result<(), String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     }
     let store = permd::Store::open(&db).map_err(|e| format!("cannot open {}: {e}", db.display()))?;
-    let bus = match &socket {
-        Some(path) => bus_client::Client::connect(path).await,
-        None => bus_client::Client::connect_default().await,
-    }
-    .map_err(|e| format!("cannot reach the bus: {e}"))?;
-    bus.claim(protocol::perm::SERVICE)
-        .await
-        .map_err(|e| format!("cannot claim {}: {e}", protocol::perm::SERVICE))?;
+    let bus = service::connect_and_claim(socket, protocol::perm::SERVICE).await?;
     log::info!("permd: serving {} from {}", protocol::perm::SERVICE, db.display());
-    permd::serve(bus, store).await?;
-    Err("the bus closed the connection".into())
+    permd::serve(bus, store).await
 }

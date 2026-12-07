@@ -2,6 +2,7 @@
 //! runs, an in-memory store in tests.
 
 use bus_client::Client;
+use bus_client::service::to_value;
 use protocol::db::{
     self, CreateParams, Doc, DocsResult, IdParams, Query, TypeUsage, UpdateParams, UsageResult,
 };
@@ -31,10 +32,6 @@ impl BusDocs {
         let v = self.bus.request(db::SERVICE, method, params).await.map_err(|e| format!("db: {e}"))?;
         serde_json::from_value(v).map_err(|e| format!("db answered {method} oddly: {e}"))
     }
-}
-
-fn to_value(v: impl serde::Serialize) -> Value {
-    serde_json::to_value(v).expect("params serialize")
 }
 
 impl Docs for BusDocs {

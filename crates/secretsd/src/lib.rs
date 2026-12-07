@@ -8,12 +8,11 @@
 
 pub mod store;
 
+use bus_client::service::{error, parse, to_value};
 use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::bus::{Sender, code};
 use protocol::secrets::{GetResult, ListResult, NameParams, PutParams, method};
-use serde::Serialize;
-use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 pub use store::Store;
@@ -82,16 +81,4 @@ fn err(e: store::Error) -> BusError {
             error("internal", why)
         }
     }
-}
-
-fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
-    serde_json::from_value(params).map_err(|e| error(code::BAD_REQUEST, format!("bad params: {e}")))
-}
-
-fn to_value(v: impl Serialize) -> Value {
-    serde_json::to_value(v).expect("results serialize")
-}
-
-fn error(code: &str, message: impl Into<String>) -> BusError {
-    BusError { code: code.into(), message: message.into() }
 }

@@ -17,11 +17,11 @@ use std::time::{Duration, Instant};
 
 use bus_client::{Client, Incoming};
 use protocol::BusError;
-use protocol::bus::code as bus_code;
 use protocol::sysmon::{INTERVAL_MS, Sample, SampleParams, method};
 use serde_json::Value;
 use tokio::sync::{Mutex, Notify};
 
+use bus_client::service::bad_request;
 use reading::{ProcFs, Reading};
 
 /// How far apart the two readings of a first sample are.
@@ -165,7 +165,7 @@ pub async fn serve(bus: Client, monitor: Monitor) -> Result<(), String> {
                             Err(e) => drop(bus.respond(id, Err(e)).await),
                         },
                         (method::WATCH, false) => {
-                            let e = bad_request("watch must be sent as a streamed request".into());
+                            let e = bad_request("watch must be sent as a streamed request");
                             let _ = bus.respond(id, Err(e)).await;
                         }
                         (other, _) => {
@@ -181,10 +181,6 @@ pub async fn serve(bus: Client, monitor: Monitor) -> Result<(), String> {
     }
     ticker.abort();
     Ok(())
-}
-
-fn bad_request(message: String) -> BusError {
-    BusError { code: bus_code::BAD_REQUEST.into(), message }
 }
 
 fn parse(params: Value) -> Result<SampleParams, BusError> {
