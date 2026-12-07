@@ -12,6 +12,12 @@
 // of the pixel each crossing covers. The two estimates are blended by how close
 // to an edge each crossing is. That is exact anti-aliasing at any size, scale
 // or rotation, with nothing rasterized ahead of time.
+//
+// The upward ray only matters where a curve passes within half a pixel of the
+// pixel's centre: elsewhere it counts the same whole winding number as the
+// first. The first ray sees every curve that could (they're all in its band and
+// not wholly left of the pixel), so it notes whether one does, and the second
+// is cast only then. On a Pi 4 that is most of a ray saved for most pixels.
 
 struct Globals {
     viewport: vec2<f32>, // physical pixels
@@ -30,6 +36,15 @@ struct Globals {
 
 // The width of both textures, in texels: an index k is at (k % W, k / W).
 const W: u32 = 1024u;
+
+// For profiling (slug-bench --probe), set when the pipeline is made: 0 draws
+// normally; 1 skips the curves (each glyph's box filled: what rasterizing the
+// quads costs); 2 casts only the horizontal ray; 3 always casts both.
+const PROBE: u32 = 0u;
+
+// How far past its edges, in em, a band takes in curves (`BAND_SLACK` in
+// curves.rs).
+const SLACK: f32 = 1.0 / 128.0;
 
 struct Instance {
     @location(0) origin: vec4<f32>, // pen position on the baseline (physical px), px per em, blur (em)
@@ -105,8 +120,10 @@ fn solve_horizontal(p12: vec4<f32>, p3: vec2<f32>) -> vec2<f32> {
     let a = p12.xy - p12.zw * 2.0 + p3;
     let b = p12.xy - p12.zw;
     let d = sqrt(max(b.y * b.y - a.y * p12.y, 0.0));
-    var t1 = (b.y - d) / a.y;
-    var t2 = (b.y + d) / a.y;
+    // One reciprocal for both roots: a divide is a slow op on the Pi's GPU.
+    let ra = 1.0 / a.y;
+    var t1 = (b.y - d) * ra;
+    var t2 = (b.y + d) * ra;
     if (abs(a.y) < 1.0 / 65536.0) {
         t1 = p12.y * 0.5 / b.y;
         t2 = t1;
@@ -119,8 +136,10 @@ fn solve_vertical(p12: vec4<f32>, p3: vec2<f32>) -> vec2<f32> {
     let a = p12.xy - p12.zw * 2.0 + p3;
     let b = p12.xy - p12.zw;
     let d = sqrt(max(b.x * b.x - a.x * p12.x, 0.0));
-    var t1 = (b.x - d) / a.x;
-    var t2 = (b.x + d) / a.x;
+    // One reciprocal for both roots: a divide is a slow op on the Pi's GPU.
+    let ra = 1.0 / a.x;
+    var t1 = (b.x - d) * ra;
+    var t2 = (b.x + d) * ra;
     if (abs(a.x) < 1.0 / 65536.0) {
         t1 = p12.x * 0.5 / b.x;
         t2 = t1;
@@ -172,6 +191,9 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     if (in.world.x < c.x || in.world.y < c.y || in.world.x > c.x + c.z || in.world.y > c.y + c.w) {
         discard;
     }
+    if (PROBE == 1u) {
+        return vec4<f32>(in.color.rgb, in.color.a * 0.5);
+    }
     let base = in.glyph.x;
     let n = in.glyph.y;
     let span = max(in.bbox.zw - in.bbox.xy, vec2<f32>(1e-6));
@@ -206,15 +228,24 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     // A ray to the right, through the curves crossing this pixel's row.
     var xcov = 0.0;
     var xwgt = 0.0;
+    // Whether a curve comes within half a pixel, so the second ray is needed.
+    // Its band holds only the curves in its rows and a little way past them,
+    // so this close to a band's edge one just over it could: count that as near.
+    let rows = (vec2<f32>(f32(at.y), f32(at.y + 1)) / f32(n) * span.y + in.bbox.y - in.em.y) * ppe.y;
+    let reach = 0.5 - SLACK * ppe.y;
+    var near = PROBE == 3u || rows.x > -reach || rows.y < reach;
     let hband = band_at(base + u32(at.y));
     for (var i = 0u; i < hband.y; i++) {
         let k = band_at(hband.x + i).x;
         let p12 = curve_at(k * 2u) - vec4<f32>(in.em, in.em);
         let p3 = curve_at(k * 2u + 1u).xy - in.em;
         // The rest are all to the left of the pixel.
-        if (max(max(p12.x, p12.z), p3.x) * ppe.x < -0.5) {
+        let hi = vec2<f32>(max(max(p12.x, p12.z), p3.x), max(max(p12.y, p12.w), p3.y)) * ppe;
+        if (hi.x < -0.5) {
             break;
         }
+        let lo = vec2<f32>(min(min(p12.x, p12.z), p3.x), min(min(p12.y, p12.w), p3.y)) * ppe;
+        near = near || all(lo <= vec2<f32>(0.5) & hi >= vec2<f32>(-0.5));
         let code = root_code(p12.y, p12.w, p3.y);
         if (code != 0u) {
             let r = solve_horizontal(p12, p3) * ppe.x;
@@ -229,11 +260,17 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
         }
     }
 
-    // A ray upward, through the curves crossing this pixel's column.
+    // A ray upward, through the curves crossing this pixel's column: when no
+    // curve is near, the same whole winding number as the first.
     var ycov = 0.0;
     var ywgt = 0.0;
     let vband = band_at(base + n + u32(at.x));
-    for (var i = 0u; i < vband.y; i++) {
+    var vcount = vband.y;
+    if (!near || PROBE == 2u) {
+        ycov = xcov;
+        vcount = 0u;
+    }
+    for (var i = 0u; i < vcount; i++) {
         let k = band_at(vband.x + i).x;
         let p12 = curve_at(k * 2u) - vec4<f32>(in.em, in.em);
         let p3 = curve_at(k * 2u + 1u).xy - in.em;

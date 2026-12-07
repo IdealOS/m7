@@ -28,10 +28,11 @@ use std::time::{Duration, Instant};
 use compositor::desktop::{Call, Desktop, Out};
 use compositor::headless::Offscreen;
 use compositor::input::{Input, Mods};
-use compositor::scene::{Align, DrawList, Layer, Rect, Rgba, TextItem};
+use compositor::scene::{Align, DrawList, Layer, Paint, PathItem, Rect, Rgba, TextItem};
 use compositor::transform::Affine;
 use protocol::Sender;
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 const WHITE: Rgba = Rgba([255, 255, 255, 255]);
 const PROSE: &str = "The light over the harbour was thin and grey when she walked down to the water";
@@ -40,10 +41,12 @@ struct Args {
     w: u32,
     h: u32,
     frames: usize,
+    /// Profile the curve shader instead (`--probe`).
+    probe: bool,
 }
 
 fn args() -> Args {
-    let mut a = Args { w: 1920, h: 1080, frames: 60 };
+    let mut a = Args { w: 1920, h: 1080, frames: 60, probe: false };
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < argv.len() {
@@ -57,6 +60,7 @@ fn args() -> Args {
                 a.frames = argv[i + 1].parse().expect("--frames N");
                 i += 1;
             }
+            "--probe" => a.probe = true,
             other => panic!("unknown argument {other}"),
         }
         i += 1;
@@ -85,6 +89,61 @@ fn text(node: u64, s: &str, size: f32, rect: Rect) -> TextItem {
 
 fn list(texts: Vec<TextItem>) -> DrawList {
     DrawList { layers: vec![Layer { texts, ..Layer::default() }], ..DrawList::default() }
+}
+
+/// The shapes the shape scenes draw, in a 100 by 100 box of path units: a
+/// star (lines), a ring (two circles, even-odd) and a leaf (quadratic curves).
+const SHAPES: [(&str, bool); 3] = [
+    ("M50 2 L61 38 L98 38 L68 60 L79 96 L50 74 L21 96 L32 60 L2 38 L39 38 Z", false),
+    ("M50 4 A46 46 0 1 1 49.99 4 Z M50 26 A24 24 0 1 0 50.01 26 Z", true),
+    ("M10 90 Q10 10 90 10 Q90 90 10 90 Z M30 70 Q50 50 70 30", false),
+];
+
+/// The screen tiled with shapes `cell` px across, filled or stroked (6 path
+/// units wide, round joins). Each geometry is parsed once and shared, as the
+/// compositor shares a path's.
+fn shapes(a: &Args, cell: f32, stroked: bool) -> DrawList {
+    thread_local! {
+        static GEOMETRY: Vec<Arc<compositor::paths::Geometry>> =
+            SHAPES.iter().map(|(d, _)| compositor::paths::inline(d).expect("path data")).collect();
+    }
+    let stroke = Arc::new(compositor::paths::Stroke {
+        width: 6.0,
+        join: kurbo::Join::Round,
+        ..compositor::paths::Stroke::default()
+    });
+    let scale = cell / 110.0;
+    let (cols, rows) = ((a.w as f32 / cell).ceil() as usize, (a.h as f32 / cell).ceil() as usize);
+    let paths = GEOMETRY.with(|g| {
+        (0..cols * rows)
+            .map(|i| {
+                let k = i % SHAPES.len();
+                let origin = ((i % cols) as f32 * cell + cell * 0.05, (i / cols) as f32 * cell + cell * 0.05);
+                let (paint, pad) = if stroked {
+                    (Paint::Stroke(stroke.clone()), stroke.width * stroke.reach() * 0.5)
+                } else {
+                    (Paint::Fill { even_odd: SHAPES[k].1 }, 0.0)
+                };
+                let b = g[k].bounds;
+                PathItem {
+                    node: i as u64 + 1,
+                    geometry: g[k].clone(),
+                    origin,
+                    scale,
+                    color: Rgba([30, 60, 120, 255]),
+                    paint,
+                    rect: Rect {
+                        x: origin.0 + (b.x - pad) * scale,
+                        y: origin.1 + (b.y - pad) * scale,
+                        w: (b.w + pad * 2.0) * scale,
+                        h: (b.h + pad * 2.0) * scale,
+                    },
+                    clip: Rect::INFINITE,
+                }
+            })
+            .collect()
+    });
+    DrawList { layers: vec![Layer { paths, ..Layer::default() }], ..DrawList::default() }
 }
 
 /// One title, centred, at `size` px.
@@ -252,6 +311,10 @@ fn main() {
         gpu.adapter.name, gpu.adapter.backend, a.w, a.h, a.frames
     );
     println!("curve text from {} px\n", compositor::curves::THRESHOLD);
+    if a.probe {
+        probe(&mut gpu, &a);
+        return;
+    }
     println!("{:<28} {:<7} {:>9} {:>9}", "scene", "way", "mean ms", "worst ms");
     let f = a.frames;
     let ways: [(&str, f32); 2] = [("curves", 0.0), ("atlas", f32::INFINITY)];
@@ -298,6 +361,18 @@ fn main() {
             row(&format!("fill {size:.0} px, zooming"), way, time(&mut gpu, f, |n| fill(&a, zoom(n))), "");
         }
     }
+    // The screen tiled with shapes, filled and stroked: always curves.
+    for cell in [96.0, 300.0] {
+        for stroked in [false, true] {
+            let kind = if stroked { "stroked" } else { "filled" };
+            let t = time(&mut gpu, f, |_| shapes(&a, cell, stroked));
+            row(&format!("shapes {cell:.0} px {kind}, still"), "curves", t, "");
+            let zoom = |n: usize| cell * (0.9 + 0.2 * ((n as f32 * 0.21).sin() * 0.5 + 0.5));
+            let t = time(&mut gpu, f, |n| shapes(&a, zoom(n), stroked));
+            row(&format!("shapes {cell:.0} px {kind}, zooming"), "curves", t, "");
+        }
+    }
+
     // The title as a canvas zooms it: one size, through a transform. Curves only:
     // the atlas can't draw transformed text.
     gpu.set_curve_threshold(compositor::curves::THRESHOLD);
@@ -335,4 +410,58 @@ fn main() {
         );
     }
     println!("\n60 fps is 16.67 ms a frame.");
+}
+
+/// Where the curve shader's time goes: the same scenes drawn by curves with
+/// parts of the shader left out, and with glyphs cut into more or fewer bands.
+///
+/// - **normal**: as drawn.
+/// - **boxes only**: each glyph's box filled, no curves: what the quads cost.
+/// - **both rays**: both rays at every pixel, as before the second was skipped
+///   away from edges.
+/// - **one ray**: only the horizontal ray: what the second ray costs.
+/// - **bands ×N**: N times the usual bands each way (the square root of the
+///   glyph's curve count): fewer curves a pixel tests, for more texture.
+fn probe(gpu: &mut Offscreen, a: &Args) {
+    let f = a.frames;
+    println!(
+        "{:<28} {:<14} {:>9} {:>9}  curves a band (mean, most)",
+        "scene", "variant", "mean ms", "worst ms"
+    );
+    let variants: [(&str, u32, f32); 7] = [
+        ("normal", 0, 1.0),
+        ("boxes only", 1, 1.0),
+        ("both rays", 3, 1.0),
+        ("one ray", 2, 1.0),
+        ("bands ×0.5", 0, 0.5),
+        ("bands ×2", 0, 2.0),
+        ("bands ×4", 0, 4.0),
+    ];
+    gpu.set_curve_threshold(0.0);
+    type Scene<'a> = Box<dyn Fn() -> DrawList + 'a>;
+    let scenes: [(&str, Scene); 6] = [
+        ("title 300 px, still", Box::new(|| title(a, 300.0))),
+        ("fill 48 px, still", Box::new(|| fill(a, 48.0))),
+        ("fill 96 px, still", Box::new(|| fill(a, 96.0))),
+        ("fill 300 px, still", Box::new(|| fill(a, 300.0))),
+        ("shapes 96 px filled", Box::new(|| shapes(a, 96.0, false))),
+        ("shapes 96 px stroked", Box::new(|| shapes(a, 96.0, true))),
+    ];
+    for (name, scene) in &scenes {
+        for (variant, probe, bands) in variants {
+            gpu.set_curve_probe(probe, bands);
+            gpu.draw(&scene(), 1.0, WHITE, None).expect("draws");
+            let (mean, most) = gpu.curve_band_stats();
+            let t = time(gpu, f, |_| scene());
+            // The band counts are glyphs': a path's bands don't change.
+            let note = if name.starts_with("shapes") { String::new() } else { format!("{mean:.1}, {most}") };
+            row_probe(name, variant, t, &note);
+        }
+    }
+    gpu.set_curve_probe(0, 1.0);
+    println!("\n60 fps is 16.67 ms a frame.");
+}
+
+fn row_probe(name: &str, variant: &str, (mean, worst): (Duration, Duration), note: &str) {
+    println!("{name:<28} {variant:<14} {:>9} {:>9}  {note}", ms(mean), ms(worst));
 }

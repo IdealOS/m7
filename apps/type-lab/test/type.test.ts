@@ -13,10 +13,10 @@ test("the threshold is the compositor's", () => {
 });
 
 test("text is drawn from curves at the threshold in physical pixels", () => {
-  assert.equal(drawnFromCurves(47.9, 1), false);
-  assert.equal(drawnFromCurves(48, 1), true);
-  assert.equal(drawnFromCurves(24, 2), true);
-  assert.equal(drawnFromCurves(23.5, 2), false);
+  assert.equal(drawnFromCurves(255.9, 1), false);
+  assert.equal(drawnFromCurves(256, 1), true);
+  assert.equal(drawnFromCurves(128, 2), true);
+  assert.equal(drawnFromCurves(127.5, 2), false);
 });
 
 test("the sweep goes from the smallest size to the largest and back, crossing the threshold", () => {
@@ -29,9 +29,9 @@ test("the sweep goes from the smallest size to the largest and back, crossing th
 });
 
 test("the ladder straddles the threshold at each display scale", () => {
-  assert.deepEqual(ladder(1), [46, 47, 47.5, 48, 48.5, 49, 50]);
-  assert.deepEqual(ladder(2), [23, 23.5, 23.75, 24, 24.25, 24.5, 25]);
-  assert.equal(ladder(1).filter((s) => drawnFromCurves(s, 1)).length, 4);
+  assert.deepEqual(ladder(1), [255, 255.5, 256, 256.5, 257]);
+  assert.deepEqual(ladder(2), [127.5, 127.75, 128, 128.25, 128.5]);
+  assert.equal(ladder(1).filter((s) => drawnFromCurves(s, 1)).length, 3);
 });
 
 test("prose comes round again for as many lines as asked", () => {
@@ -41,7 +41,7 @@ test("prose comes round again for as many lines as asked", () => {
 });
 
 test("sizes read as pixels", () => {
-  assert.equal(px(48), "48 px");
+  assert.equal(px(256), "256 px");
   assert.equal(px(47.25), "47.3 px");
 });
 

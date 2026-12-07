@@ -6,7 +6,7 @@
  * curves; under it, from the glyph atlas. The compositor's
  * `compositor::curves::THRESHOLD`: change both together.
  */
-export const THRESHOLD = 48;
+export const THRESHOLD = 256;
 
 /** Whether text of `size` logical pixels is drawn from its curves at display `scale`. */
 export function drawnFromCurves(size: number, scale: number): boolean {
@@ -14,7 +14,7 @@ export function drawnFromCurves(size: number, scale: number): boolean {
 }
 
 /** The size range of the sweep: across the threshold at 1x and at 2x. */
-export const SWEEP = { from: 16, to: 120 };
+export const SWEEP = { from: 96, to: 384 };
 
 /**
  * The size `t` milliseconds into a sweep that takes `period` ms there and back,
@@ -32,7 +32,7 @@ export function sweepSize(t: number, period = 12_000): number {
 /** Sizes in a ladder round the threshold: what to compare for a jump in weight. */
 export function ladder(scale: number): number[] {
   const at = THRESHOLD / scale;
-  return [-2, -1, -0.5, 0, 0.5, 1, 2].map((d) => Math.round((at + d / scale) * 100) / 100);
+  return [-1, -0.5, 0, 0.5, 1].map((d) => Math.round((at + d / scale) * 100) / 100);
 }
 
 /** The fonts to try, by the family a style class picks. */
@@ -54,7 +54,7 @@ export function proseLines(n: number): string[] {
   return Array.from({ length: n }, (_, i) => PROSE[i % PROSE.length]);
 }
 
-/** How a size reads: `48 px`, `47.5 px`. */
+/** How a size reads: `256 px`, `255.5 px`. */
 export function px(size: number): string {
   return `${Number.isInteger(size) ? size : size.toFixed(1)} px`;
 }

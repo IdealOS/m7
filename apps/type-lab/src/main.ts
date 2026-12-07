@@ -1,12 +1,12 @@
-// Type Lab: see how the compositor draws large text. Text from 48 physical
+// Type Lab: see how the compositor draws large text. Text from 256 physical
 // pixels up is drawn straight from its glyphs' outlines (curves) on the GPU
 // rather than from a glyph atlas, so it stays sharp at any size without being
 // rasterized again (see crates/compositor/src/curves.rs). The overlay switch
 // tints atlas text blue and curve text orange, to check which drew what.
 //
 // Panels:
-// - Size sweep: a line of text at any size from 12 to 400 px, or sweeping
-//   across the threshold, over a ladder of sizes either side of it. Weight and
+// - Size sweep: a line of text at any size from 12 to 600 px, or sweeping
+//   across the threshold; or a ladder of sizes either side of it. Weight and
 //   position shouldn't jump where the drawing changes.
 // - Stress: the window filled with large text, moving, to see what it costs.
 // - Rotation: a title in a turned group, at any angle or spinning.
@@ -25,7 +25,7 @@
 //   shadow, soft shadows, a neon glow and a shape with outlines, on a canvas.
 
 import style from "./style.css";
-import { button, canvas, db, each, group, hstack, label, openWindow, path, rect, scroll, select, signal, slider, textField, toggle, vstack, type CanvasView, type Outline, type TextRun, type UiNode } from "@idealos/sdk";
+import { button, canvas, db, each, group, layers, hstack, label, openWindow, path, rect, scroll, select, signal, slider, textField, toggle, vstack, type CanvasView, type Outline, type TextRun, type UiNode } from "@idealos/sdk";
 import { commands, gear, heart, ring, rose, star } from "./shapes.ts";
 import { FAMILIES, ladder, proseLines, px, sweepSize, THRESHOLD } from "./type.ts";
 
@@ -121,13 +121,14 @@ await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
   );
 });
 
-/** One line of text at a size you pick or that sweeps across the threshold, over a ladder of sizes round it. */
+/** One line of text at a size you pick or that sweeps across the threshold, or a ladder of sizes round it. */
 function sizeSweep(): UiNode {
   const [sample, setSample] = signal("Hamburgefonstiv 0123");
   const [family, setFamily] = signal("Inter");
   const [bold, setBold] = signal(false);
-  const [size, setSize] = signal(48);
+  const [size, setSize] = signal(THRESHOLD);
   const [sweeping, setSweeping] = signal(false);
+  const [rungs, setRungs] = signal(false);
 
   let timer: number | undefined;
   const sweep = (on: boolean) => {
@@ -135,6 +136,7 @@ function sizeSweep(): UiNode {
     if (timer !== undefined) clearInterval(timer);
     timer = undefined;
     if (on) {
+      setRungs(false);
       const start = Date.now();
       timer = setInterval(() => setSize(Math.round(sweepSize(Date.now() - start) * 4) / 4), 33);
     }
@@ -142,6 +144,19 @@ function sizeSweep(): UiNode {
 
   const cls = () => FAMILIES[family()];
   const weight = () => (bold() ? "bold" : "normal") as "bold" | "normal";
+  // At the threshold one line fills the stage, so the ladder is shown instead
+  // of it: one letter at each size, side by side.
+  const line = () => vstack({ x: 16, y: 8, w: STAGE.w - 32 }, label({ text: sample, size, weight, class: cls, truncate: true }));
+  const letter = () => [...sample()][0] ?? "a";
+  const rungsView = () =>
+    vstack(
+      { x: 16, y: 16, gap: 8 },
+      label({ text: `Either side of ${THRESHOLD} px at 1x (${THRESHOLD / 2} px at 2x): from ${THRESHOLD} px up, drawn from curves`, class: "note" }),
+      hstack(
+        { gap: 0, align: "end" },
+        ...ladder(1).map((s) => vstack({ w: 168 }, label({ text: px(s), class: "note" }), label({ text: letter, size: s, weight, class: cls }))),
+      ),
+    );
   return vstack(
     { gap: 10 },
     hstack(
@@ -150,25 +165,20 @@ function sizeSweep(): UiNode {
       select({ options: Object.keys(FAMILIES), value: family, onChange: setFamily }),
       toggle({ label: "Bold", checked: bold, onChange: setBold }),
       toggle({ label: "Sweep", checked: sweeping, onChange: sweep }),
+      toggle({ label: "Ladder", checked: rungs, onChange: (on) => (on && sweep(false), setRungs(on)) }),
     ),
     hstack(
       { gap: 8, align: "center" },
       label({ text: "Size", class: "muted" }),
-      slider({ w: 360, min: 12, max: 400, step: 0.25, value: size, onChange: (v) => (sweep(false), setSize(v)) }),
+      slider({ w: 360, min: 12, max: 600, step: 0.25, value: size, onChange: (v) => (sweep(false), setRungs(false), setSize(v)) }),
       label({ text: () => px(size()), w: 70 }),
     ),
     group(
       { w: STAGE.w, h: STAGE.h, clip: true, class: "stage" },
-      vstack({ x: 16, y: 8, w: STAGE.w - 32 }, label({ text: sample, size, weight, class: cls, truncate: true })),
-      vstack(
-        { x: 16, y: () => Math.min(STAGE.h - 7 * 64 - 20, Math.max(size() * 1.3 + 16, 92)), gap: 0 },
-        label({ text: `Either side of ${THRESHOLD} px at 1x (24 px at 2x)`, class: "note" }),
-        each(
-          () => ladder(1),
-          (s) => String(s),
-          (s) => hstack({ gap: 12, align: "end" }, label({ text: () => px(s()), w: 60, class: "note" }), label({ text: sample, size: s(), weight, class: cls })),
-          { gap: 0 },
-        ),
+      layers(
+        () => [rungs()],
+        (r) => String(r),
+        (r) => (r() ? rungsView() : line()),
       ),
     ),
   );
@@ -200,7 +210,7 @@ function stress(): UiNode {
       slider({ w: 160, min: 1, max: 24, step: 1, value: lines, onChange: setLines }),
       label({ text: () => String(lines()), w: 30 }),
       label({ text: "Size", class: "muted" }),
-      slider({ w: 200, min: 24, max: 300, step: 1, value: size, onChange: setSize }),
+      slider({ w: 200, min: 24, max: 400, step: 1, value: size, onChange: setSize }),
       label({ text: () => px(size()), w: 60 }),
       toggle({ label: "Move", checked: moving, onChange: move }),
     ),
@@ -407,7 +417,7 @@ function zoom(): UiNode {
 
 /** One label in runs of their own font, size, weight, slant and colour. */
 function richText(): UiNode {
-  const [big, setBig] = signal(40);
+  const [big, setBig] = signal(200);
   const [width, setWidth] = signal(640);
   const [turn, setTurn] = signal(false);
   const runs = (): TextRun[] => [
@@ -429,7 +439,7 @@ function richText(): UiNode {
     hstack(
       { gap: 8, align: "center", wrap: true },
       label({ text: "Big run", class: "muted" }),
-      slider({ w: 220, min: 12, max: 160, step: 1, value: big, onChange: setBig }),
+      slider({ w: 220, min: 12, max: 320, step: 1, value: big, onChange: setBig }),
       label({ text: () => px(big()), w: 60 }),
       label({ text: "Width", class: "muted" }),
       slider({ w: 180, min: 240, max: STAGE.w - 40, step: 1, value: width, onChange: setWidth }),
