@@ -23,6 +23,9 @@ pub const MAX_HTML_BYTES: usize = 2 * 1024 * 1024;
 /// The largest tree kept on an email, as JSON: with the email's text, its
 /// document must stay under the database's 1 MB.
 pub const MAX_DOC_BYTES: usize = 512 * 1024;
+/// The most the worker may answer: a tree, with any `data:` pictures in it
+/// (taken out to be blobs before it's kept).
+pub const MAX_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
 /// The address space the worker may use.
 pub const WORKER_MEMORY: u64 = 256 * 1024 * 1024;
 /// How long one email may take.
@@ -37,9 +40,18 @@ pub fn set_worker(program: PathBuf) {
     let _ = WORKER.set(program);
 }
 
-/// `html` as a simple HTML tree (its JSON), or None if there's no worker, it
-/// failed, or the tree is too big to keep.
-pub fn to_doc(html: &str) -> Option<Value> {
+/// An email's HTML as a tree to keep, and the pictures it had in `data:` URLs,
+/// taken out to be stored as blobs: the tree names each by a made-up
+/// Content-ID (`data:1` and so on, which no real one can be, having no `@`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tree {
+    pub doc: Value,
+    pub pictures: Vec<(String, Vec<u8>)>,
+}
+
+/// `html` as a simple HTML tree, or None if there's no worker, it failed, or
+/// the tree is too big to keep.
+pub fn to_doc(html: &str) -> Option<Tree> {
     let program = WORKER.get()?;
     match run(program, html) {
         Ok(doc) => doc,
@@ -50,7 +62,7 @@ pub fn to_doc(html: &str) -> Option<Value> {
     }
 }
 
-fn run(program: &Path, html: &str) -> Result<Option<Value>, String> {
+fn run(program: &Path, html: &str) -> Result<Option<Tree>, String> {
     let mut cmd = Command::new(program);
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).current_dir("/");
     if std::env::var_os("IDEALOS_NO_SANDBOX").is_none() {
@@ -76,7 +88,7 @@ fn run(program: &Path, html: &str) -> Result<Option<Value>, String> {
     let mut stdout = child.stdout.take().expect("piped");
     let reader = std::thread::spawn(move || {
         let mut out = Vec::new();
-        let r = (&mut stdout).take(MAX_DOC_BYTES as u64 + 1).read_to_end(&mut out);
+        let r = (&mut stdout).take(MAX_OUTPUT_BYTES as u64 + 1).read_to_end(&mut out);
         r.map(|_| out)
     });
     let started = Instant::now();
@@ -97,18 +109,52 @@ fn run(program: &Path, html: &str) -> Result<Option<Value>, String> {
     if !status.success() {
         return Err(format!("it failed ({status})"));
     }
-    if out.len() > MAX_DOC_BYTES {
-        // Too big to keep: the email shows its text.
+    if out.len() > MAX_OUTPUT_BYTES {
         return Ok(None);
     }
-    checked(&out).map(Some)
+    kept(checked(&out)?)
 }
 
 /// The worker's answer, if it's a valid tree.
-fn checked(out: &[u8]) -> Result<Value, String> {
+fn checked(out: &[u8]) -> Result<simplehtml::Doc, String> {
     let doc: simplehtml::Doc = serde_json::from_slice(out).map_err(|e| format!("it said nonsense: {e}"))?;
     doc.validate(&simplehtml::Limits::default()).map_err(|e| format!("its tree: {e}"))?;
-    serde_json::to_value(&doc).map_err(|e| e.to_string())
+    Ok(doc)
+}
+
+/// `doc` with its `data:` pictures taken out, if it's then small enough to
+/// keep (if not, the email shows its text).
+fn kept(mut doc: simplehtml::Doc) -> Result<Option<Tree>, String> {
+    let pictures = take_pictures(&mut doc);
+    let json = serde_json::to_vec(&doc).map_err(|e| e.to_string())?;
+    if json.len() > MAX_DOC_BYTES {
+        return Ok(None);
+    }
+    let doc = serde_json::from_slice(&json).map_err(|e| e.to_string())?;
+    Ok(Some(Tree { doc, pictures }))
+}
+
+/// Take the `data:` pictures out of `doc`, naming each by a made-up Content-ID
+/// instead; the same picture twice is one. One that isn't base64 is dropped.
+fn take_pictures(doc: &mut simplehtml::Doc) -> Vec<(String, Vec<u8>)> {
+    use simplehtml::{ImageSrc, Kind};
+    let mut out: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut seen: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for node in &mut doc.nodes {
+        let Kind::Image(img) = &mut node.kind else { continue };
+        let ImageSrc::Data { base64, .. } = &img.src else { continue };
+        let cid = match seen.get(base64) {
+            Some(cid) => Some(cid.clone()),
+            None => crate::message::unbase64(base64).map(|bytes| {
+                let cid = format!("data:{}", out.len() + 1);
+                out.push((cid.clone(), bytes));
+                seen.insert(base64.clone(), cid.clone());
+                cid
+            }),
+        };
+        img.src = cid.map_or(ImageSrc::None, ImageSrc::Cid);
+    }
+    out
 }
 
 #[cfg(test)]
@@ -121,8 +167,40 @@ mod tests {
             serde_json::to_vec(&simplehtml::normalize("<p>Hi <a href='https://x.example'>there</a></p>"))
                 .unwrap();
         let v = checked(&doc).unwrap();
-        assert_eq!(v["links"], serde_json::json!(["https://x.example"]));
+        assert_eq!(v.links, ["https://x.example"]);
         assert!(checked(b"{\"version\": 1}").is_err());
         assert!(checked(b"not json").is_err());
+    }
+
+    #[test]
+    fn data_pictures_are_taken_out_to_be_blobs() {
+        let gif = "R0lGODlhAQABAAAAACw=";
+        let html = format!(
+            "<img src='data:image/gif;base64,{gif}'><img src='data:image/gif;base64,{gif}'>\
+             <img src='data:image/png;base64,iVBO'><img src='cid:logo@x'><img src='data:image/gif;base64,!!'>"
+        );
+        let tree = kept(simplehtml::normalize(&html)).unwrap().unwrap();
+        let bytes = crate::message::unbase64(gif).unwrap();
+        assert_eq!(
+            tree.pictures,
+            [
+                ("data:1".to_string(), bytes),
+                ("data:2".to_string(), crate::message::unbase64("iVBO").unwrap())
+            ]
+        );
+        let doc: simplehtml::Doc = serde_json::from_value(tree.doc).unwrap();
+        let srcs: Vec<simplehtml::ImageSrc> = doc
+            .nodes
+            .iter()
+            .filter_map(|n| match &n.kind {
+                simplehtml::Kind::Image(i) => Some(i.src.clone()),
+                _ => None,
+            })
+            .collect();
+        use simplehtml::ImageSrc::{Cid, None as Gone};
+        assert_eq!(
+            srcs,
+            [Cid("data:1".into()), Cid("data:1".into()), Cid("data:2".into()), Cid("logo@x".into()), Gone]
+        );
     }
 }

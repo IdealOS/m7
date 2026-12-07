@@ -19,7 +19,7 @@ use simplehtml::layout::{self as hl, Measure, Paint};
 use simplehtml::style::{BorderStyle, Family};
 use simplehtml::{Doc, Limits};
 
-use crate::scene::{Align, Layer, QuadItem, Rect, Rgba, TextItem};
+use crate::scene::{Align, ImageItem, Layer, QuadItem, Rect, Rgba, TextItem};
 use crate::style::{Font, Style};
 
 /// A node's `doc` prop as a tree, if it is one and within the limits.
@@ -49,6 +49,12 @@ pub enum Item {
         text: String,
         font: Font,
         color: Rgba,
+    },
+    /// A picture the page names by `cid:` (lower case): drawn from the blob
+    /// the node's `images` gives for it once that's decoded, a box till then.
+    Image {
+        rect: Rect,
+        cid: String,
     },
     /// What follows, to the matching `EndClip`, is cut to `rect`.
     Clip(Rect),
@@ -208,9 +214,22 @@ fn rect(r: hl::Rect) -> Rect {
 const IMAGE_FILL: Rgba = Rgba([128, 128, 128, 24]);
 const IMAGE_EDGE: Rgba = Rgba([128, 128, 128, 64]);
 
-/// Lay `doc` out `width` wide with the compositor's fonts.
-pub fn lay_out(doc: &Arc<Doc>, width: f32, fonts: &mut FontSystem, cache: &mut Cache) -> Laid {
-    let laid = hl::layout(doc, width, &mut Measurer { fonts, cache }, &|_| None);
+/// Lay `doc` out `width` wide with the compositor's fonts. `sizes` gives the
+/// pictures' own sizes by Content-ID (lower case), once they're decoded.
+pub fn lay_out(
+    doc: &Arc<Doc>,
+    width: f32,
+    sizes: &dyn Fn(&str) -> Option<(f32, f32)>,
+    fonts: &mut FontSystem,
+    cache: &mut Cache,
+) -> Laid {
+    let cid = |node: simplehtml::NodeId| match &doc.nodes.get(node as usize)?.kind {
+        simplehtml::Kind::Image(simplehtml::Image { src: simplehtml::ImageSrc::Cid(c), .. }) => {
+            Some(c.to_ascii_lowercase())
+        }
+        _ => None,
+    };
+    let laid = hl::layout(doc, width, &mut Measurer { fonts, cache }, &|node| sizes(&cid(node)?));
     let boxes_right = laid.boxes.values().fold(0.0_f32, |r, b| r.max(b.x + b.w));
     let boxes = laid.boxes;
     let mut items = Vec::with_capacity(laid.paints.len());
@@ -271,12 +290,15 @@ pub fn lay_out(doc: &Arc<Doc>, width: f32, fonts: &mut FontSystem, cache: &mut C
                 let rect = Rect { x, y: top, w: w + f.size, h: (f.size * 1.3).ceil() };
                 items.push(Item::Text { rect, text, font: f, color: rgba(color) });
             }
-            Paint::Image { rect: r, .. } => items.push(Item::Quad {
-                rect: rect(r),
-                color: IMAGE_FILL,
-                border_color: IMAGE_EDGE,
-                border_width: 1.0,
-                radius: 0.0,
+            Paint::Image { rect: r, node, .. } => items.push(match cid(node) {
+                Some(cid) => Item::Image { rect: rect(r), cid },
+                None => Item::Quad {
+                    rect: rect(r),
+                    color: IMAGE_FILL,
+                    border_color: IMAGE_EDGE,
+                    border_width: 1.0,
+                    radius: 0.0,
+                },
             }),
             Paint::Clip { rect: r } => items.push(Item::Clip(rect(r))),
             Paint::EndClip => items.push(Item::EndClip),
@@ -299,7 +321,7 @@ pub fn lay_out(doc: &Arc<Doc>, width: f32, fonts: &mut FontSystem, cache: &mut C
     // An email laid out wider than the view (a fixed 600px table in a narrow
     // pane) is shown smaller to fit, as mail apps do, rather than cut off.
     let wide = out.items.iter().fold(boxes_right, |r, i| match i {
-        Item::Quad { rect, .. } => r.max(rect.x + rect.w),
+        Item::Quad { rect, .. } | Item::Image { rect, .. } => r.max(rect.x + rect.w),
         // A run's rectangle has room to spare; its text ends a font size sooner.
         Item::Text { rect, font, .. } => r.max(rect.x + rect.w - font.size),
         _ => r,
@@ -328,7 +350,7 @@ impl Laid {
                     r(rect);
                     font.size *= s;
                 }
-                Item::Clip(rect) => r(rect),
+                Item::Image { rect, .. } | Item::Clip(rect) => r(rect),
                 Item::EndClip => {}
             }
         }
@@ -409,6 +431,30 @@ pub fn draw(
                     clip,
                 });
             }
+            Item::Image { rect: r, cid } => {
+                let r = at(r);
+                if r.intersect(&clip).is_empty() {
+                    continue;
+                }
+                match image_blob(p, cid) {
+                    Some(blob) => layer.images.push(ImageItem {
+                        node: id,
+                        blob: blob.to_owned(),
+                        pixels: None,
+                        shared: None,
+                        rect: r,
+                        clip,
+                        radius: 0.0,
+                        uv: Rect::UNIT,
+                        shader: None,
+                    }),
+                    None => layer.quads.push(QuadItem {
+                        border_color: IMAGE_EDGE,
+                        border_width: 1.0,
+                        ..plain(r, IMAGE_FILL, clip)
+                    }),
+                }
+            }
             Item::Clip(r) => clips.push(at(r).intersect(&clip)),
             Item::EndClip => {
                 if clips.len() > 1 {
@@ -432,6 +478,28 @@ pub fn draw(
             });
         }
     }
+}
+
+/// The blob an html node's `images` gives for Content-ID `cid` (any case), if
+/// its pixels are ready: the desktop lists those in `_sizes`.
+fn image_blob<'a>(p: &'a Props, cid: &str) -> Option<&'a str> {
+    p.get("_sizes")?.as_object()?.get(cid)?;
+    image_hash(p, cid)
+}
+
+/// The blob an html node's `images` gives for Content-ID `cid` (any case).
+pub fn image_hash<'a>(p: &'a Props, cid: &str) -> Option<&'a str> {
+    let images = p.get("images")?.as_object()?;
+    images
+        .get(cid)
+        .or_else(|| images.iter().find(|(k, _)| k.eq_ignore_ascii_case(cid)).map(|(_, v)| v))?
+        .as_str()
+}
+
+/// The pictures' own sizes an html node's `_sizes` gives, by Content-ID.
+pub fn image_size(p: &Props, cid: &str) -> Option<(f32, f32)> {
+    let s = p.get("_sizes")?.get(cid)?.as_array()?;
+    Some((s.first()?.as_f64()? as f32, s.get(1)?.as_f64()? as f32))
 }
 
 fn plain(rect: Rect, color: Rgba, clip: Rect) -> QuadItem {
@@ -463,7 +531,7 @@ mod tests {
         .unwrap();
         let mut fonts = crate::fonts::ui_only();
         let mut cache = super::Cache::default();
-        let laid = super::lay_out(&doc, 400.0, &mut fonts, &mut cache);
+        let laid = super::lay_out(&doc, 400.0, &|_| None, &mut fonts, &mut cache);
         let texts: Vec<_> = laid
             .items
             .iter()
@@ -498,8 +566,8 @@ mod tests {
         let doc = super::parse(serde_json::to_value(simplehtml::normalize(html)).unwrap()).unwrap();
         let mut fonts = crate::fonts::ui_only();
         let mut cache = super::Cache::default();
-        let wide = super::lay_out(&doc, 800.0, &mut fonts, &mut cache);
-        let narrow = super::lay_out(&doc, 400.0, &mut fonts, &mut cache);
+        let wide = super::lay_out(&doc, 800.0, &|_| None, &mut fonts, &mut cache);
+        let narrow = super::lay_out(&doc, 400.0, &|_| None, &mut fonts, &mut cache);
         let size = |l: &super::Laid| {
             l.items.iter().find_map(|i| match i {
                 super::Item::Text { font, .. } => Some(font.size),
@@ -513,7 +581,7 @@ mod tests {
         let link = narrow.links[0].rects[0];
         assert!(link.x + link.w <= 400.0, "and its links where they're drawn: {link:?}");
         // Never smaller than half.
-        let tiny = super::lay_out(&doc, 200.0, &mut fonts, &mut cache);
+        let tiny = super::lay_out(&doc, 200.0, &|_| None, &mut fonts, &mut cache);
         assert_eq!(size(&tiny), Some(16.0 * super::MIN_ZOOM));
     }
 
@@ -523,7 +591,7 @@ mod tests {
                     <a href='https://x.example'>Read more</a></td></tr></table></body>";
         let doc = super::parse(serde_json::to_value(simplehtml::normalize(html)).unwrap()).unwrap();
         let mut fonts = crate::fonts::ui_only();
-        let laid = super::lay_out(&doc, 300.0, &mut fonts, &mut super::Cache::default());
+        let laid = super::lay_out(&doc, 300.0, &|_| None, &mut fonts, &mut super::Cache::default());
         let tree = laid.accessibility();
         let link = tree.iter().find(|n| n.role == simplehtml::Role::Link).expect("the link");
         assert_eq!(

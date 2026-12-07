@@ -512,7 +512,11 @@ that a sandboxed worker made with the `simplehtml` crate (no scripts, forms or
 remote content). It's laid out at the node's width and is as tall as the page,
 so put it in a `scroll`. Tab moves through its links, with a ring round the one
 it's on; clicking a link, or Enter on it, sends a `link` event, `{href, index}`,
-except a link to a `#name` in the page, which scrolls there.
+except a link to a `#name` in the page, which scrolls there. Its `images` prop
+names the pictures the page shows by `cid:` (an email's inline parts): blob
+hashes by Content-ID, matched ignoring case, fetched as the app like an
+`image`'s. Each lays out at its own size once decoded; until then, and for
+any it doesn't name, a faint box shows.
 A `label` (or `text`) with `runs` instead of `text` is rich text: a list of
 `{text, font, size, weight, italic, color}`, every key but `text` optional and
 the label's own where left out (`font` a family name, `weight` `"bold"`,

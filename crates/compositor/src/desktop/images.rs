@@ -69,6 +69,10 @@ impl Desktop {
             .ids()
             .filter(|&id| self.shows_blob(id, hash))
             .filter_map(|id| {
+                // An html page's pictures decode at their own size.
+                if self.kind(id) == Some(NodeKind::Html) {
+                    return None;
+                }
                 let r = self.scene.layout_rect(id).filter(|r| r.w >= 1.0 && r.h >= 1.0)?;
                 if self.kind(id) == Some(NodeKind::Shader) {
                     // Stretched over the node.
@@ -223,6 +227,16 @@ impl Desktop {
             .collect();
         for (id, (w, h)) in nodes {
             self.set(id, json!({"_iw": w, "_ih": h, "_px": true}));
+        }
+        let pages: Vec<NodeId> = self
+            .scene
+            .ids()
+            .filter(|&id| {
+                self.kind(id) == Some(NodeKind::Html) && self.blobs_of(id).any(|b| by_hash.contains_key(b))
+            })
+            .collect();
+        for id in pages {
+            self.size_html_images(id);
         }
         // Shader nodes take their pictures as they're drawn.
         if self.scene.ids().any(|id| self.kind(id) == Some(NodeKind::Shader)) {

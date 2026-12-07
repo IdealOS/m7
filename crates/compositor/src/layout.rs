@@ -98,7 +98,8 @@ pub struct Layout {
 }
 
 /// Each html node's tree, and it laid out at a few widths, latest last.
-type HtmlKept = HashMap<NodeId, (Arc<simplehtml::Doc>, Vec<Arc<crate::html::Laid>>)>;
+/// Each with the pictures' sizes (`_sizes`) it was laid out with.
+type HtmlKept = HashMap<NodeId, (Arc<simplehtml::Doc>, Value, Vec<Arc<crate::html::Laid>>)>;
 
 /// Most widths an html node's layout is kept at.
 const HTML_WIDTHS: usize = 4;
@@ -115,17 +116,19 @@ fn html_laid(
 ) -> Option<Arc<crate::html::Laid>> {
     let doc = scene.html_doc(id)?;
     let w = crate::html::layout_width(width);
-    let entry = kept.entry(id).or_insert_with(|| (doc.clone(), Vec::new()));
-    if !Arc::ptr_eq(&entry.0, doc) {
-        *entry = (doc.clone(), Vec::new());
+    let props = &scene.node(id)?.props;
+    let pictures = props.get("_sizes").cloned().unwrap_or(Value::Null);
+    let entry = kept.entry(id).or_insert_with(|| (doc.clone(), pictures.clone(), Vec::new()));
+    if !Arc::ptr_eq(&entry.0, doc) || entry.1 != pictures {
+        *entry = (doc.clone(), pictures, Vec::new());
     }
-    let sizes = &mut entry.1;
+    let sizes = &mut entry.2;
     if let Some(i) = sizes.iter().position(|l| l.width == w) {
         let l = sizes.remove(i);
         sizes.push(l.clone());
         return Some(l);
     }
-    let l = Arc::new(crate::html::lay_out(doc, w, fonts, cache));
+    let l = Arc::new(crate::html::lay_out(doc, w, &|cid| crate::html::image_size(props, cid), fonts, cache));
     if sizes.len() >= HTML_WIDTHS {
         sizes.remove(0);
     }

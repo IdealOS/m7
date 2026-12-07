@@ -39,6 +39,7 @@ import {
   emailOf,
   forwardDraft,
   fullDate,
+  htmlImages,
   inMailbox,
   labelBoxes,
   linkAction,
@@ -340,12 +341,15 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     // Its HTML as a tree maild made, if it has one: fetched alone, since a
     // thread's trees together could be too big for one message.
     const [tree, setTree] = signal<unknown>(null);
+    const [images, setImages] = signal<Record<string, string>>({});
     effect(() => {
       const id = e()?.id;
       if (!id) return;
       db.get(id).then(
         (doc) => {
-          if (e()?.id === id) setTree(doc.data.htmlTree ?? null);
+          if (e()?.id !== id) return;
+          setImages(htmlImages(doc.data.htmlImages));
+          setTree(doc.data.htmlTree ?? null);
         },
         () => setTree(null),
       );
@@ -360,7 +364,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
       ),
       label({ text: to, size: 12, color: "$muted", hidden: () => to() === "" }),
       label({ text: () => e()?.text || "(no text)", hidden: () => tree() !== null }),
-      html({ doc: tree, hidden: () => tree() === null, onLink: (l) => followLink(l.href) }),
+      html({ doc: tree, images, hidden: () => tree() === null, onLink: (l) => followLink(l.href) }),
       label({ text: "This message was too long to keep in full.", size: 12, color: "$muted", hidden: () => !e()?.truncated }),
       hstack(
         { gap: 8, align: "center", hidden: () => !e()?.outbox },

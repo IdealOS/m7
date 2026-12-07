@@ -24,6 +24,14 @@ impl Desktop {
                 }
                 continue;
             }
+            if self.kind(node) == Some(NodeKind::Html) {
+                let hashes: Vec<String> = self.blobs_of(node).map(str::to_owned).collect();
+                for hash in hashes {
+                    self.want_blob(node, hash);
+                }
+                self.size_html_images(node);
+                continue;
+            }
             if self.kind(node) == Some(NodeKind::Terminal) {
                 self.attach_terminal(node);
                 continue;
@@ -71,8 +79,8 @@ impl Desktop {
         None
     }
 
-    /// Whether node `id` shows blob `hash`: an image's `blob`, or a shader's
-    /// `blob` or `backdrop`.
+    /// Whether node `id` shows blob `hash`: an image's `blob`, a shader's
+    /// `blob` or `backdrop`, or one of an html node's `images`.
     pub(super) fn shows_blob(&self, id: NodeId, hash: &str) -> bool {
         self.blobs_of(id).any(|b| b == hash)
     }
@@ -84,7 +92,40 @@ impl Desktop {
             Some(NodeKind::Shader) => &["blob", "backdrop"],
             _ => &[],
         };
-        keys.iter().filter_map(move |k| self.prop(id, k).and_then(Value::as_str))
+        let html = match self.kind(id) {
+            Some(NodeKind::Html) => self.prop(id, "images").and_then(Value::as_object),
+            _ => None,
+        };
+        keys.iter()
+            .filter_map(move |k| self.prop(id, k).and_then(Value::as_str))
+            .chain(html.into_iter().flat_map(|m| m.values().filter_map(Value::as_str)))
+    }
+
+    /// Note in html node `id`'s `_sizes` the size of each of its pictures whose
+    /// pixels are ready (and its app may see), by Content-ID in lower case: it
+    /// lays out at them, and draws those.
+    pub(super) fn size_html_images(&mut self, id: NodeId) {
+        let Some(images) = self.prop(id, "images").and_then(Value::as_object) else {
+            if self.prop(id, "_sizes").is_some() {
+                self.set(id, json!({"_sizes": Value::Null}));
+            }
+            return;
+        };
+        let app = self.apps.app_of(id).map(str::to_owned);
+        let mut sizes = serde_json::Map::new();
+        for (cid, hash) in images {
+            let Some(hash) = hash.as_str() else { continue };
+            if let Some(c) = self.images.get(hash)
+                && c.image.is_some()
+                && self.blob_ok.contains(&(app.clone(), hash.to_owned()))
+            {
+                sizes.insert(cid.to_ascii_lowercase(), json!([c.natural.0, c.natural.1]));
+            }
+        }
+        let sizes = Value::Object(sizes);
+        if self.prop(id, "_sizes") != Some(&sizes) {
+            self.set(id, json!({"_sizes": sizes}));
+        }
     }
 
     // --- Surfaces ----------------------------------------------------------------
@@ -185,7 +226,7 @@ impl Desktop {
             .scene
             .ids()
             .filter(|&id| {
-                matches!(self.kind(id), Some(NodeKind::Image | NodeKind::Shader))
+                matches!(self.kind(id), Some(NodeKind::Image | NodeKind::Shader | NodeKind::Html))
                     && self.apps.app_of(id).is_some_and(|a| old.get(a) != self.grants.get(a))
             })
             .collect();
