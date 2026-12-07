@@ -56,7 +56,12 @@ const MAX_ROWS: u32 = 2048;
 
 /// Bands each way, at most: more bands means fewer curves per pixel but more
 /// texels a glyph.
-const MAX_BANDS: usize = 16;
+const MAX_BANDS: usize = 64;
+
+/// Bands each way per square root of an outline's curve count. On a Pi 4, 4
+/// draws large text 15-20% quicker than 1, for a few KB more a glyph; past it
+/// there's little more to gain (docs/pi4-curve-text-bench.md).
+pub const DENSITY: f32 = 4.0;
 
 /// A glyph as drawn: which font (and weight, for variable fonts) and glyph, and
 /// whether it is slanted because the font has no italic.
@@ -135,22 +140,18 @@ pub fn outline(commands: impl IntoIterator<Item = Command>, unit: f32) -> Option
     }
     line(&mut curves, at, start);
     let density = f32::from_bits(GLYPH_DENSITY.load(std::sync::atomic::Ordering::Relaxed));
-    from_curves_dense(curves, GLYPH_BANDS.load(std::sync::atomic::Ordering::Relaxed), density)
+    from_curves_dense(curves, MAX_BANDS, density)
 }
 
-/// Bands each way per square root of a glyph's curve count: 1 unless a profile
-/// run changes it ([`Curves::set_probe`]). As f32 bits.
-static GLYPH_DENSITY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
-
-/// Bands each way, at most, for a glyph: [`MAX_BANDS`] unless a profile run
-/// changes it ([`Curves::set_probe`]).
-static GLYPH_BANDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(MAX_BANDS);
+/// Bands each way per square root of a glyph's curve count: [`DENSITY`]
+/// unless a profile run changes it ([`Curves::set_probe`]). As f32 bits.
+static GLYPH_DENSITY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(DENSITY.to_bits());
 
 /// An outline from quadratic `curves` (`[p1x, p1y, p2x, p2y, p3x, p3y]`, y up,
 /// closed loops), with its box and up to `max_bands` bands each way. `None` if
 /// there are none.
 pub fn from_curves(curves: Vec<[f32; 6]>, max_bands: usize) -> Option<Outline> {
-    from_curves_dense(curves, max_bands, 1.0)
+    from_curves_dense(curves, max_bands, DENSITY)
 }
 
 /// [`from_curves`], with `density` times the usual bands each way (the square
@@ -458,12 +459,11 @@ impl Curves {
     }
 
     /// For profiling: draw with shader variant `probe` (0 is normal), glyphs cut
-    /// into `density` times the usual bands each way (up to 64). Forgets every
+    /// into `density` times the usual bands each way (up to [`MAX_BANDS`]). Forgets every
     /// glyph, so they're read again with the new bands.
     pub fn set_probe(&mut self, device: &wgpu::Device, probe: u32, density: f32) {
         self.pipeline = Self::pipeline(device, &self.pipeline_layout, self.format, probe);
-        GLYPH_BANDS.store(if density == 1.0 { MAX_BANDS } else { 64 }, std::sync::atomic::Ordering::Relaxed);
-        GLYPH_DENSITY.store(density.to_bits(), std::sync::atomic::Ordering::Relaxed);
+        GLYPH_DENSITY.store((DENSITY * density).to_bits(), std::sync::atomic::Ordering::Relaxed);
         self.glyphs.clear();
         (self.curve_len, self.band_len, self.curve_sent, self.band_sent) = (0, 0, 0, 0);
         self.curve_data.clear();
@@ -821,7 +821,9 @@ mod tests {
 
     #[test]
     fn every_band_holds_the_curves_that_cross_it_furthest_along_first() {
-        let o = outline(square(true), 10.0).expect("has curves");
+        // At one band per square root of the curves: 2 each way for 4 curves.
+        let curves = outline(square(true), 10.0).expect("has curves").curves;
+        let o = from_curves_dense(curves, MAX_BANDS, 1.0).expect("has curves");
         assert_eq!(o.n, 2);
         assert_eq!(o.bands.len(), 4);
         // The bottom horizontal band: both sides and the bottom, right side first.
