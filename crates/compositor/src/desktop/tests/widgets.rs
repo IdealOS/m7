@@ -1,0 +1,419 @@
+//! Widgets driven in the compositor: checkboxes, sliders, menus, text fields, secret fields, dialogs.
+
+use super::*;
+
+#[test]
+fn checkboxes_toggles_sliders_and_selects_change_and_tell_the_app() {
+    let mut d = desk();
+    let w = open(&mut d, 7, widgets());
+    let (cb, tg, sl, se) = (global(&d, w, 3), global(&d, w, 4), global(&d, w, 5), global(&d, w, 6));
+
+    let at = center(&mut d, cb);
+    assert_eq!(events(&click(&mut d, at)), [(3, "change".into(), json!(true))]);
+    assert_eq!(prop(&d, cb, "checked"), true);
+    let at = center(&mut d, tg);
+    assert_eq!(events(&click(&mut d, at)), [(4, "change".into(), json!(false))]);
+
+    // A press three quarters along the slider's track.
+    d.relayout();
+    let (r, _) = d.scene.screen_rects()[&sl];
+    let x = r.x + 8.0 + (r.w - 16.0) * 0.75;
+    let out = click(&mut d, (x, r.y + r.h / 2.0));
+    assert_eq!(events(&out).last().unwrap().2, json!(8.0), "0..10 in steps of 1, rounded");
+    assert_eq!(events(&key(&mut d, Key::Right)), [(5, "change".into(), json!(9.0))]);
+    key(&mut d, Key::Right);
+    assert!(events(&key(&mut d, Key::Right)).is_empty(), "already at the maximum");
+
+    // The select opens a menu; choosing from it changes the value.
+    let at = center(&mut d, se);
+    click(&mut d, at);
+    assert!(d.scene.node(MENU).is_some());
+    let list = d.draw_list();
+    let c = list.layers.iter().flat_map(|l| &l.texts).find(|t| t.node > MENU && t.text == "C").unwrap();
+    let out = click(&mut d, (c.rect.x + 4.0, c.rect.y + 4.0));
+    assert_eq!(events(&out), [(6, "change".into(), json!("C"))]);
+    assert!(d.scene.node(MENU).is_none(), "closed");
+    // And from the keyboard: focus is on the select now.
+    assert_eq!(events(&key(&mut d, Key::Up)), [(6, "change".into(), json!("B"))]);
+}
+
+#[test]
+fn a_dragged_slider_follows_the_pointer_not_the_apps_late_answers() {
+    let mut d = desk();
+    let w = open(&mut d, 7, widgets());
+    let sl = global(&d, w, 5);
+    d.relayout();
+    let (r, _) = d.scene.screen_rects()[&sl];
+    let along = |t: f32| (r.x + 8.0 + (r.w - 16.0) * t, r.y + r.h / 2.0);
+    let set_value = |d: &mut Desktop, v: f64| {
+        let ops = json!([{"op": "set", "id": 5, "props": {"value": v}}]);
+        d.call(request(50, "commit", json!({"window": w, "ops": ops}), false));
+    };
+
+    // Press at 2 and drag to 8: the app is still answering the press (2).
+    press_at(&mut d, along(0.2));
+    let out = move_to(&mut d, along(0.8));
+    assert_eq!(events(&out).last().unwrap().2, json!(8.0));
+    set_value(&mut d, 2.0);
+    assert_eq!(prop(&d, sl, "value"), json!(8.0), "the knob stays under the pointer");
+
+    // Let go: the app's values apply again.
+    d.input(Input::Button { pressed: false });
+    set_value(&mut d, 5.0);
+    assert_eq!(prop(&d, sl, "value"), json!(5.0), "after the drag the app sets it");
+}
+
+#[test]
+fn menus_offer_actions_and_report_the_one_chosen() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "vstack", "props": {"padding": 12}},
+            {"op": "create", "id": 3, "type": "menu", "props": {"label": "File", "options": ["New", "Open", "Close"]}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0}
+        ]),
+    );
+    let m = global(&d, w, 3);
+    let at = center(&mut d, m);
+    assert!(events(&click(&mut d, at)).is_empty(), "opening says nothing yet");
+    let list = d.draw_list();
+    let item = list.layers.iter().flat_map(|l| &l.texts).find(|t| t.node > MENU && t.text == "Open").unwrap();
+    let out = click(&mut d, (item.rect.x + 4.0, item.rect.y + 4.0));
+    assert_eq!(events(&out), [(3, "choose".into(), json!("Open"))]);
+    assert!(d.scene.node(MENU).is_none(), "closed");
+    assert_eq!(prop(&d, m, "label"), "File", "a menu keeps its label");
+    assert!(prop(&d, m, "value").is_null(), "and has no value");
+    // From the keyboard: Enter opens it, Down moves, Enter chooses.
+    key(&mut d, Key::Enter);
+    assert!(d.scene.node(MENU).is_some());
+    key(&mut d, Key::Down);
+    key(&mut d, Key::Down);
+    assert_eq!(events(&key(&mut d, Key::Enter)), [(3, "choose".into(), json!("Close"))]);
+}
+
+#[test]
+fn menus_are_as_wide_as_their_longest_option() {
+    let mut d = desk();
+    let long = "Remove from this playlist, which has a long name";
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "vstack", "props": {"padding": 12}},
+            {"op": "create", "id": 3, "type": "menu", "props": {"label": "⋯", "w": 40, "options": ["Play", long]}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0}
+        ]),
+    );
+    let m = global(&d, w, 3);
+    let at = center(&mut d, m);
+    click(&mut d, at);
+    let menu = d.menu.as_ref().expect("open").rect;
+    let list = d.draw_list();
+    let text = list.layers.iter().flat_map(|l| &l.texts).find(|t| t.node > MENU && t.text == long).unwrap();
+    let font = crate::draw::text_font(
+        &d.scene.style(ROOT),
+        &Props::from_iter([("size".to_owned(), json!(MENU_TEXT))]),
+    );
+    let needed = d.layout.text_width(long, &font);
+    assert!(menu.w > 140.0 && text.rect.w >= needed, "{} wide for {needed}", text.rect.w);
+    assert!(menu.x >= 0.0 && menu.x + menu.w <= d.seat.bounds().0, "on screen");
+}
+
+/// A long text area placed by its props (outside a layout container): a click
+/// puts the caret where it lands without scrolling, and Up and Down move by
+/// rows wrapped as they're drawn.
+#[test]
+fn long_text_areas_keep_the_click_and_move_by_drawn_rows() {
+    let mut d = desk();
+    let para = "the quick brown fox jumps over the lazy dog, again and again and again";
+    let text = vec![para; 60].join("\n");
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "text_area", "props": {"x": 10, "y": 10, "w": 300, "h": 200, "value": text}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0}
+        ]),
+    );
+    let area = global(&d, w, 2);
+    let at = center(&mut d, area);
+    click(&mut d, at);
+    let caret = |d: &Desktop| {
+        let c = prop(d, area, "_caret");
+        (c[0].as_f64().unwrap() as f32, c[1].as_f64().unwrap() as f32, c[2].as_f64().unwrap() as f32)
+    };
+    let (_, y, row) = caret(&d);
+    assert_eq!(prop(&d, area, "_scroll").as_f64().unwrap_or(0.0), 0.0, "the click didn't scroll to the end");
+    assert!((y - (200.0 / 2.0 - 6.0)).abs() <= row, "the caret is on the row clicked: {y}");
+    // From the start, Down goes one drawn row down; Up comes back.
+    d.input(Input::Key { key: Key::Home, mods: Mods { ctrl: true, ..Mods::default() } });
+    assert_eq!(caret(&d).1, 0.0);
+    key(&mut d, Key::Down);
+    let (x, y, _) = caret(&d);
+    assert!((y - row).abs() < 1.0, "one row down: {y} (rows are {row})");
+    assert!(x < 60.0, "near the row's start: {x}");
+    key(&mut d, Key::Up);
+    assert_eq!(caret(&d).1, 0.0);
+    // Page Down goes most of a view down.
+    key(&mut d, Key::PageDown);
+    let (_, y, _) = caret(&d);
+    assert!(y >= 200.0 - 8.0 - 2.0 * row && y <= 200.0, "about a view down: {y} (rows are {row})");
+    // Option-Down: the paragraph's end; Option-Up: its start, then the one before's.
+    let alt = Mods { alt: true, ..Mods::default() };
+    let at = |d: &Desktop| d.edits[&area].caret();
+    let chars: Vec<char> = d.edits[&area].text().chars().collect();
+    d.input(Input::Key { key: Key::Down, mods: alt });
+    assert_eq!(chars[at(&d)], '\n', "at a paragraph's end");
+    d.input(Input::Key { key: Key::Up, mods: alt });
+    let start = at(&d);
+    assert!(start > 0 && chars[start - 1] == '\n', "at its start");
+    d.input(Input::Key { key: Key::Up, mods: alt });
+    assert_eq!(at(&d), start - para.chars().count() - 1, "the paragraph before");
+}
+
+#[test]
+fn text_fields_edit_locally_and_report_changes_and_submit() {
+    let mut d = desk();
+    let w = open(&mut d, 7, widgets());
+    let field = global(&d, w, 7);
+    let at = center(&mut d, field);
+    click(&mut d, at);
+    assert_eq!(prop(&d, field, "_focus"), true);
+    let out = typed(&mut d, "hello");
+    assert_eq!(events(&out).last().unwrap(), &(7, "change".into(), json!("hello")));
+    key(&mut d, Key::Backspace);
+    assert_eq!(prop(&d, field, "_value"), "hell");
+    assert!(prop(&d, field, "_caret").as_array().unwrap()[0].as_f64().unwrap() > 0.0);
+    // Select all, copy, then paste twice at the end.
+    let primary = Mods { logo: true, ..Mods::default() };
+    d.input(Input::Key { key: Key::Char('a'), mods: primary });
+    assert_eq!(prop(&d, field, "_sel").as_array().unwrap().len(), 1, "one highlighted run");
+    d.input(Input::Key { key: Key::Char('c'), mods: primary });
+    assert_eq!(d.clipboard.text, "hell");
+    key(&mut d, Key::Right);
+    d.input(Input::Key { key: Key::Char('v'), mods: primary });
+    assert_eq!(prop(&d, field, "_value"), "hellhell");
+    assert_eq!(events(&key(&mut d, Key::Enter)), [(7, "submit".into(), json!("hellhell"))]);
+    // Clicking elsewhere takes focus away.
+    click(&mut d, (1200.0, 700.0));
+    assert_eq!(prop(&d, field, "_focus"), false);
+}
+
+#[test]
+fn a_dialogs_first_field_shows_its_text_from_the_start() {
+    // A hidden dialog's field already holds text. Shown, the dialog focuses the
+    // field before it has been laid out; once it has, its text isn't scrolled
+    // out of sight (it was: scrolled by its whole width, to keep the caret at
+    // the end in view of a field with no width yet).
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "dialog", "props": {"w": 300, "hidden": true}},
+        {"op": "create", "id": 3, "type": "hstack", "props": {}},
+        {"op": "create", "id": 7, "type": "text_field", "props": {"value": "Rosa <rosa@example.com>", "grow": 1}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0},
+        {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        {"op": "insert", "parent": 3, "child": 7, "index": 0}
+    ]);
+    let w = open(&mut d, 7, ops);
+    let show = json!({"window": w, "ops": [{"op": "set", "id": 2, "props": {"hidden": false}}]});
+    d.call(request(9, "commit", show, false));
+    let field = global(&d, w, 7);
+    assert_eq!(prop(&d, field, "_focus"), true, "the dialog focused its field");
+    d.draw_list();
+    assert_eq!(prop(&d, field, "_scroll_x"), json!(0.0));
+
+    // Longer text than fits scrolls to show the caret at its end, and back to
+    // the start when it fits again.
+    let long = "x".repeat(200);
+    let set = |d: &mut Desktop, v: &str| {
+        d.call(request(
+            10,
+            "commit",
+            json!({"window": w, "ops": [{"op": "set", "id": 7, "props": {"value": v}}]}),
+            false,
+        ));
+        d.draw_list();
+    };
+    set(&mut d, &long);
+    d.input(Input::Key { key: Key::End, mods: Mods::default() });
+    assert!(prop(&d, field, "_scroll_x").as_f64().unwrap() > 100.0);
+    set(&mut d, "short");
+    d.input(Input::Key { key: Key::End, mods: Mods::default() });
+    assert_eq!(prop(&d, field, "_scroll_x"), json!(0.0));
+}
+
+#[test]
+fn an_app_can_replace_what_was_typed() {
+    let mut d = desk();
+    let w = open(&mut d, 7, widgets());
+    let field = global(&d, w, 7);
+    let at = center(&mut d, field);
+    click(&mut d, at);
+    typed(&mut d, "draft");
+    let clear = json!({"window": w, "ops": [{"op": "set", "id": 7, "props": {"value": ""}}]});
+    d.call(request(9, "commit", clear, false));
+    assert_eq!(prop(&d, field, "_value"), "");
+    assert_eq!(prop(&d, field, "_caret")[0], 0.0, "the caret moved back to the start");
+    let out = typed(&mut d, "x");
+    assert_eq!(events(&out), [(7, "change".into(), json!("x"))], "editing starts from the app's value");
+}
+
+#[test]
+fn late_echoes_of_typed_text_dont_undo_typing() {
+    // An app that sets the field's value from each change event, as the
+    // gallery does. Its answers arrive after the typing.
+    let mut d = desk();
+    let w = open(&mut d, 7, widgets());
+    let field = global(&d, w, 7);
+    let at = center(&mut d, field);
+    click(&mut d, at);
+    typed(&mut d, "Grace");
+    let set = |d: &mut Desktop, v: &str| {
+        let ops = json!({"window": w, "ops": [{"op": "set", "id": 7, "props": {"value": v}}]});
+        d.call(request(9, "commit", ops, false));
+    };
+    set(&mut d, "G");
+    assert_eq!(prop(&d, field, "_value"), "Grace", "an old echo leaves the typing alone");
+    typed(&mut d, "!");
+    for v in ["Gr", "Gra", "Grac", "Grace"] {
+        set(&mut d, v);
+    }
+    assert_eq!(prop(&d, field, "_value"), "Grace!");
+    assert_eq!(
+        events(&typed(&mut d, "?")),
+        [(7, "change".into(), json!("Grace!?"))],
+        "the caret stayed at the end"
+    );
+    // A value the field never reported is the app's own, and replaces the text.
+    set(&mut d, "Ada");
+    assert_eq!(prop(&d, field, "_value"), "Ada");
+    // So is clearing it, even after an echo.
+    typed(&mut d, "x");
+    set(&mut d, "Adax");
+    set(&mut d, "");
+    assert_eq!(prop(&d, field, "_value"), "");
+}
+
+#[test]
+fn tab_moves_focus_and_the_keyboard_works_widgets() {
+    let mut d = desk();
+    let w = open(&mut d, 7, widgets());
+    let order: Vec<NodeId> = [3, 4, 5, 6, 7, 8].iter().map(|&n| global(&d, w, n)).collect();
+    let mut seen = Vec::new();
+    for _ in 0..7 {
+        key(&mut d, Key::Tab);
+        seen.push(d.focus.unwrap());
+    }
+    assert_eq!(&seen[..6], &order[..], "in order");
+    assert_eq!(seen[6], order[0], "and around again");
+    assert_eq!(events(&key(&mut d, Key::Char(' '))), [(3, "change".into(), json!(true))]);
+    d.input(Input::Key { key: Key::Tab, mods: Mods { shift: true, ..Mods::default() } });
+    assert_eq!(d.focus, Some(order[5]), "Shift+Tab goes back");
+    assert_eq!(events(&key(&mut d, Key::Enter)), [(8, "click".into(), Value::Null)]);
+    assert_eq!(prop(&d, order[5], "_focus"), true);
+}
+
+#[test]
+fn the_caret_follows_styled_text_as_it_is_typed() {
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "text_area", "props": {"syntax": "markdown", "w": 380, "h": 200}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0}
+    ]);
+    let w = open(&mut d, 7, ops);
+    let area = global(&d, w, 2);
+    let at = center(&mut d, area);
+    click(&mut d, at);
+    let text = "## Big\na `pier`.";
+    for c in text.chars() {
+        if c == '\n' {
+            key(&mut d, Key::Enter);
+        } else {
+            key(&mut d, Key::Char(c));
+        }
+    }
+    d.relayout();
+    let caret = prop(&d, area, "_caret");
+    assert!(caret.is_array(), "the caret shows: {caret:?}, value {:?}", prop(&d, area, "_value"));
+    // Where a fresh, styled layout of the same text puts the end.
+    let mut fresh = Layout::new(crate::fonts::ui_only());
+    let mut scene = Scene::new();
+    for o in [
+        json!({"op": "create", "id": 5, "type": "text_area", "props": {"syntax": "markdown", "value": text}}),
+        json!({"op": "insert", "parent": 0, "child": 5, "index": 0}),
+    ] {
+        scene.apply(serde_json::from_value(o).unwrap());
+    }
+    fresh.run(&mut scene);
+    let width = d.scene.layout_rect(area).or_else(|| d.scene.local_rect(area)).unwrap().w - 2.0 * FIELD_PAD;
+    let want = fresh.caret_at(5, text, &d.font_of(area), Some(width), text.chars().count());
+    assert_eq!(caret[0].as_f64().unwrap() as f32, want.0, "{caret:?} vs {want:?}");
+}
+
+#[test]
+fn secret_fields_show_bullets_and_keep_off_the_clipboard() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "vstack", "props": {"padding": 10}},
+            {"op": "create", "id": 3, "type": "text_field", "props": {"secret": true}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0}
+        ]),
+    );
+    let field = global(&d, w, 3);
+    let at = center(&mut d, field);
+    click(&mut d, at);
+    let out = typed(&mut d, "hunter2");
+    assert!(
+        out.iter().any(|o| matches!(o, Out::Part { data, .. } if data["value"] == "hunter2")),
+        "the app hears the text"
+    );
+    let list = d.draw_list();
+    let shown: Vec<_> = list
+        .layers
+        .iter()
+        .flat_map(|l| &l.texts)
+        .filter(|t| t.node == field)
+        .map(|t| t.text.clone())
+        .collect();
+    assert_eq!(shown, ["•••••••"]);
+    d.clipboard.text = "before".into();
+    let cmd = Mods { logo: true, ..Mods::default() };
+    d.input(Input::Key { key: Key::Char('a'), mods: cmd });
+    d.input(Input::Key { key: Key::Char('c'), mods: cmd });
+    d.input(Input::Key { key: Key::Char('x'), mods: cmd });
+    assert_eq!(d.clipboard.text, "before");
+    assert_eq!(prop(&d, field, "_value"), "hunter2", "cut did nothing");
+}
+
+#[test]
+fn a_dialog_takes_the_focus_when_it_opens() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "vstack", "props": {"padding": 10}},
+            {"op": "create", "id": 3, "type": "button", "props": {"label": "Join"}},
+            {"op": "create", "id": 4, "type": "dialog", "props": {"hidden": true}},
+            {"op": "create", "id": 5, "type": "text_field", "props": {"secret": true}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 2, "child": 4, "index": 1},
+            {"op": "insert", "parent": 4, "child": 5, "index": 0}
+        ]),
+    );
+    assert_eq!(d.focus, None);
+    let show = json!({"window": w, "ops": [{"op": "set", "id": 4, "props": {"hidden": false}}]});
+    d.call(request(9, "commit", show, false));
+    assert_eq!(d.focus, Some(global(&d, w, 5)), "typing goes to the password field");
+    let out = typed(&mut d, "pw");
+    assert!(out.iter().any(|o| matches!(o, Out::Part { data, .. } if data["value"] == "pw")));
+}

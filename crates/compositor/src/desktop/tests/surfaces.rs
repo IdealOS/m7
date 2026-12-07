@@ -1,3 +1,5 @@
+//! Surfaces that other processes draw into, shown in app windows.
+
 use super::*;
 use crate::demo;
 use crate::input::{Input, Key, Mods};

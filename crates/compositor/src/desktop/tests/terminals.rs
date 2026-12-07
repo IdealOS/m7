@@ -1,3 +1,5 @@
+//! Terminals in windows: attaching ptyd screens, sizing them and typing into them.
+
 use super::*;
 use crate::demo;
 use crate::input::{Input, Key, Mods};

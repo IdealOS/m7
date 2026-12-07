@@ -1,0 +1,305 @@
+//! Scroll views and virtual lists.
+
+use super::*;
+
+#[test]
+fn a_window_grows_to_show_all_of_its_scroll_view_and_the_app_hears_the_size() {
+    let mut d = desk();
+    let mut ops = vec![
+        json!({"op": "create", "id": 2, "type": "vstack", "props": {"padding": 8, "gap": 8}}),
+        json!({"op": "insert", "parent": 1, "child": 2, "index": 0}),
+        json!({"op": "create", "id": 3, "type": "label", "props": {"text": "Above"}}),
+        json!({"op": "insert", "parent": 2, "child": 3, "index": 0}),
+        json!({"op": "create", "id": 4, "type": "scroll", "props": {"grow": 1}}),
+        json!({"op": "insert", "parent": 2, "child": 4, "index": 1}),
+        // A scroll view with a set height inside: growing can't show its rows.
+        json!({"op": "create", "id": 5, "type": "scroll", "props": {"height": 40}}),
+        json!({"op": "insert", "parent": 4, "child": 5, "index": 0}),
+    ];
+    for i in 0..40u64 {
+        let parent = if i < 5 { 5 } else { 4 };
+        ops.push(
+            json!({"op": "create", "id": 10 + i, "type": "label", "props": {"text": format!("Row {i}")}}),
+        );
+        ops.push(json!({"op": "insert", "parent": parent, "child": 10 + i, "index": i + 1}));
+    }
+    let w = open(&mut d, 7, Value::Array(ops));
+    let outer = global(&d, w, 4);
+    d.relayout();
+    let content = d.scene.scroll_content(outer).unwrap().1;
+    assert!(content > d.scene.layout_rect(outer).unwrap().h, "it scrolls to start with");
+
+    let out = d.fit_window_to_content(w);
+    let (_, h) = d.apps.size_of(w).unwrap();
+    assert!(h > 300, "taller: {h}");
+    assert!(d.scene.layout_rect(outer).unwrap().h >= content, "the whole scroll view shows");
+    let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+    let event: WindowEvent = serde_json::from_value(data.clone()).unwrap();
+    assert_eq!(event, WindowEvent::Resized { width: 400, height: h });
+    assert!(d.fit_window_to_content(w).is_empty(), "already fits: no change, no event");
+}
+
+#[test]
+fn scroll_views_scroll_with_the_wheel_and_coast_after_a_drag() {
+    let mut d = desk();
+    // Dragging content scrolls it on a touchscreen only.
+    d.touch = true;
+    let mut ops = vec![
+        json!({"op": "create", "id": 2, "type": "scroll", "props": {"padding": 4}}),
+        json!({"op": "insert", "parent": 1, "child": 2, "index": 0}),
+    ];
+    for i in 0..40u64 {
+        ops.push(
+            json!({"op": "create", "id": 10 + i, "type": "label", "props": {"text": format!("Row {i}")}}),
+        );
+        ops.push(json!({"op": "insert", "parent": 2, "child": 10 + i, "index": i}));
+    }
+    let w = open(&mut d, 7, Value::Array(ops));
+    let scroll = d.scene.parent(global(&d, w, 10)).unwrap();
+    d.relayout();
+    let content = prop(&d, scroll, "_content").as_f64().unwrap();
+    assert!(content > 300.0, "40 rows: {content}");
+    let at = center(&mut d, scroll);
+    d.input(Input::MotionTo { x: at.0, y: at.1 });
+    d.input(Input::Scroll { dx: 0.0, dy: 100.0 });
+    assert_eq!(prop(&d, scroll, "_scroll"), 100.0);
+    d.input(Input::Scroll { dx: 0.0, dy: -500.0 });
+    assert_eq!(prop(&d, scroll, "_scroll"), 0.0, "clamped at the top");
+
+    // Drag up quickly and let go: it keeps moving, slowing, then stops.
+    d.input(Input::Button { pressed: true });
+    for step in 1..=4 {
+        d.input(Input::MotionTo { x: at.0, y: at.1 - 10.0 * step as f32 });
+    }
+    d.input(Input::Button { pressed: false });
+    let after_drag = prop(&d, scroll, "_scroll").as_f64().unwrap();
+    assert_eq!(after_drag, 40.0);
+    let t0 = Instant::now();
+    d.tick(t0);
+    let mut t = t0;
+    let mut moving = true;
+    for _ in 0..200 {
+        t += Duration::from_millis(16);
+        moving = d.tick(t);
+        if !moving {
+            break;
+        }
+    }
+    assert!(!moving, "it comes to rest");
+    assert!(prop(&d, scroll, "_scroll").as_f64().unwrap() > after_drag + 20.0, "it coasted on");
+}
+
+#[test]
+fn virtual_lists_report_their_visible_rows() {
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 3, "type": "vstack", "props": {}},
+        {"op": "create", "id": 2, "type": "vlist", "props": {"count": 100, "row_height": 20, "h": 100}},
+        {"op": "insert", "parent": 1, "child": 3, "index": 0},
+        {"op": "insert", "parent": 3, "child": 2, "index": 0}
+    ]);
+    let out = d.call(request(7, "open_window", json!({"title": "List"}), true));
+    let window = match &out[..] {
+        [Out::Part { data, .. }] => data["window"].as_u64().unwrap(),
+        other => panic!("{other:?}"),
+    };
+    // The commit's own answer carries the rows to make.
+    let out = d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
+    let first = events(&out);
+    assert_eq!(first, [(2, "range".into(), json!([0, 4]))]);
+    let vlist = global(&d, window, 2);
+    let at = center(&mut d, vlist);
+    d.input(Input::MotionTo { x: at.0, y: at.1 });
+    let out = d.input(Input::Scroll { dx: 0.0, dy: 210.0 }).1;
+    assert_eq!(events(&out), [(2, "range".into(), json!([10, 15]))]);
+}
+
+#[test]
+fn the_reverse_scroll_setting_turns_the_wheel_around() {
+    let mut d = desk();
+    let (_, list) = song_table(&mut d);
+    let r = list_rect(&mut d, list);
+    d.input(Input::MotionTo { x: r.x + 20.0, y: r.y + 60.0 });
+    let scrolled = |d: &Desktop| prop(d, list, "_scroll").as_f64().unwrap_or(0.0);
+    d.input(Input::Scroll { dx: 0.0, dy: 100.0 });
+    assert_eq!(scrolled(&d), 100.0);
+    d.call(Call::ReverseScroll { on: true });
+    d.input(Input::Scroll { dx: 0.0, dy: 60.0 });
+    assert_eq!(scrolled(&d), 40.0, "the same way down now scrolls up");
+    d.call(Call::ReverseScroll { on: false });
+    d.input(Input::Scroll { dx: 0.0, dy: 60.0 });
+    assert_eq!(scrolled(&d), 100.0);
+}
+
+#[test]
+fn a_list_of_pages_scrolls_to_a_row_asked_for_by_keys_and_over_its_pages() {
+    // A document's pages: a list the keyboard scrolls, with no selection,
+    // whose rows show surfaces that take no input of their own.
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 3, "type": "vstack", "props": {}},
+        {"op": "create", "id": 2, "type": "vlist",
+         "props": {"count": 10, "row_height": 200, "h": 300, "scroll_keys": true}},
+        {"op": "create", "id": 4, "type": "hstack", "props": {"index": 0}},
+        {"op": "create", "id": 5, "type": "surface",
+         "props": {"service": "web", "id": "doc/1", "w": 150, "h": 190, "input": false}},
+        {"op": "insert", "parent": 1, "child": 3, "index": 0},
+        {"op": "insert", "parent": 3, "child": 2, "index": 0},
+        {"op": "insert", "parent": 2, "child": 4, "index": 0},
+        {"op": "insert", "parent": 4, "child": 5, "index": 0}
+    ]);
+    let out = d.call(request(7, "open_window", json!({"title": "Reader"}), true));
+    let window = match &out[..] {
+        [Out::Part { data, .. }] => data["window"].as_u64().unwrap(),
+        other => panic!("{other:?}"),
+    };
+    d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
+    let (list, page) = (global(&d, window, 2), global(&d, window, 5));
+    let scrolled = |d: &Desktop| prop(d, list, "_scroll").as_f64().unwrap_or(0.0);
+    let inputs = |out: &[Out]| {
+        out.iter()
+            .filter(|o| matches!(o, Out::Request { to, method, .. } if to == "web" && method == "input"))
+            .count()
+    };
+    let commit = |d: &mut Desktop, id: u64, props: Value| {
+        let ops = json!([{"op": "set", "id": 2, "props": props}]);
+        d.call(request(id, "commit", json!({"window": window, "ops": ops}), false))
+    };
+
+    // Asked for row 3: it's at the top, and the app hears which rows show.
+    let out = commit(&mut d, 9, json!({"scroll_to_row": 3}));
+    d.relayout();
+    assert_eq!(scrolled(&d), 600.0);
+    assert_eq!(events(&out), [(2, "range".into(), json!([3, 4]))]);
+    assert_eq!(prop(&d, list, "scroll_to_row"), Value::Null, "not kept as a prop");
+    // Asked again for the same row, after scrolling away: it goes back.
+    commit(&mut d, 10, json!({"scroll_to_row": 0}));
+    d.relayout();
+    assert_eq!(scrolled(&d), 0.0);
+    commit(&mut d, 11, json!({"scroll_to_row": 3}));
+    d.relayout();
+    assert_eq!(scrolled(&d), 600.0);
+    // Past the end, as far as it goes: 10 rows of 200 in a view of 300.
+    commit(&mut d, 12, json!({"scroll_to_row": 50}));
+    d.relayout();
+    assert_eq!(scrolled(&d), 1700.0);
+    commit(&mut d, 13, json!({"scroll_to_row": 0}));
+    d.relayout();
+
+    // The wheel over a page scrolls the list; the page hears nothing.
+    let (r, _) = d.scene.screen_rects()[&page];
+    d.input(Input::MotionTo { x: r.x + 20.0, y: r.y + 20.0 });
+    let out = d.input(Input::Scroll { dx: 0.0, dy: 50.0 }).1;
+    assert_eq!(scrolled(&d), 50.0);
+    assert_eq!(inputs(&out), 0);
+    // A click on a page gives the list the keys, not the page.
+    let mut out = d.input(Input::Button { pressed: true }).1;
+    out.extend(d.input(Input::Button { pressed: false }).1);
+    assert_eq!(inputs(&out), 0, "{out:?}");
+    assert_eq!(d.focus, Some(list));
+    let key = |d: &mut Desktop, key: Key| {
+        d.input(Input::Key { key, mods: Mods::default() });
+        prop(d, list, "_scroll").as_f64().unwrap_or(0.0)
+    };
+    assert_eq!(key(&mut d, Key::PageDown), 350.0, "a view's height");
+    assert_eq!(key(&mut d, Key::Down), 390.0);
+    assert_eq!(key(&mut d, Key::PageUp), 90.0);
+    assert_eq!(key(&mut d, Key::End), 1700.0);
+    assert_eq!(key(&mut d, Key::Char(' ')), 1700.0, "no further");
+    assert_eq!(key(&mut d, Key::Home), 0.0);
+    assert_eq!(key(&mut d, Key::Up), 0.0);
+    // Tab reaches the list, never the page.
+    let order = d.focusable(d.top_window().unwrap());
+    assert!(order.contains(&list) && !order.contains(&page), "{order:?}");
+    // The app can give it the keys too.
+    d.set_focus(None);
+    commit(&mut d, 14, json!({"focus": true}));
+    assert_eq!(d.focus, Some(list));
+}
+
+#[test]
+fn a_scrolled_list_that_gets_shorter_scrolls_back_to_show_its_rows() {
+    // A search narrowing a long, scrolled list to a few rows: they're at the
+    // top, so the list must scroll back up, not stay scrolled past its end.
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 3, "type": "vstack", "props": {}},
+        {"op": "create", "id": 2, "type": "vlist", "props": {"count": 100, "row_height": 20, "h": 100}},
+        {"op": "insert", "parent": 1, "child": 3, "index": 0},
+        {"op": "insert", "parent": 3, "child": 2, "index": 0}
+    ]);
+    let out = d.call(request(7, "open_window", json!({"title": "List"}), true));
+    let window = match &out[..] {
+        [Out::Part { data, .. }] => data["window"].as_u64().unwrap(),
+        other => panic!("{other:?}"),
+    };
+    d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
+    let vlist = global(&d, window, 2);
+    let at = center(&mut d, vlist);
+    d.input(Input::MotionTo { x: at.0, y: at.1 });
+    d.input(Input::Scroll { dx: 0.0, dy: 600.0 });
+    assert_eq!(prop(&d, vlist, "_scroll").as_f64(), Some(600.0));
+    let set = json!([{"op": "set", "id": 2, "props": {"count": 2}}]);
+    let out = d.call(request(9, "commit", json!({"window": window, "ops": set}), false));
+    assert_eq!(prop(&d, vlist, "_scroll").as_f64(), Some(0.0), "back at the top");
+    assert_eq!(events(&out), [(2, "range".into(), json!([0, 1]))], "the two rows to show");
+    // Shorter but still longer than the view: as far down as it goes.
+    let set = json!([{"op": "set", "id": 2, "props": {"count": 100}}]);
+    d.call(request(10, "commit", json!({"window": window, "ops": set}), false));
+    d.input(Input::Scroll { dx: 0.0, dy: 1500.0 });
+    let set = json!([{"op": "set", "id": 2, "props": {"count": 20}}]);
+    d.call(request(11, "commit", json!({"window": window, "ops": set}), false));
+    assert_eq!(prop(&d, vlist, "_scroll").as_f64(), Some(300.0), "20 rows of 20, in a view of 100");
+}
+
+#[test]
+fn a_virtual_list_whose_count_comes_later_reports_rows_at_once() {
+    // An app's list of what it hasn't loaded yet starts empty; the rows to
+    // make must follow the count, with no input or other call needed.
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "vlist", "props": {"row_height": 20, "h": 100}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0}
+    ]);
+    let out = d.call(request(7, "open_window", json!({"title": "List"}), true));
+    let window = match &out[..] {
+        [Out::Part { data, .. }] => data["window"].as_u64().unwrap(),
+        other => panic!("{other:?}"),
+    };
+    assert!(events(&d.call(request(8, "commit", json!({"window": window, "ops": ops}), false))).is_empty());
+    let set = json!([{"op": "set", "id": 2, "props": {"count": 3}}]);
+    let out = d.call(request(9, "commit", json!({"window": window, "ops": set}), false));
+    assert_eq!(events(&out), [(2, "range".into(), json!([0, 2]))]);
+}
+
+#[test]
+fn a_virtual_lists_rows_span_the_list() {
+    // A list sized only by growing, and a row that is a stack: a spacer that
+    // grows pushes the row's last label to the list's right edge.
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "vstack", "props": {"grow": 1}},
+            {"op": "create", "id": 3, "type": "vlist", "props": {"count": 1, "row_height": 30, "grow": 1}},
+            {"op": "create", "id": 4, "type": "hstack", "props": {"index": 0}},
+            {"op": "create", "id": 5, "type": "label", "props": {"text": "Title"}},
+            {"op": "create", "id": 6, "type": "label", "props": {"text": "", "grow": 1}},
+            {"op": "create", "id": 7, "type": "label", "props": {"text": "3:59"}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 4, "index": 0},
+            {"op": "insert", "parent": 4, "child": 5, "index": 0},
+            {"op": "insert", "parent": 4, "child": 6, "index": 1},
+            {"op": "insert", "parent": 4, "child": 7, "index": 2}
+        ]),
+    );
+    d.relayout();
+    let rects = d.scene.screen_rects();
+    let (list, row, time) =
+        (rects[&global(&d, w, 3)].0, rects[&global(&d, w, 4)].0, rects[&global(&d, w, 7)].0);
+    assert!(list.w > 300.0, "{list:?}");
+    assert_eq!((row.w, row.h), (list.w, 30.0));
+    assert!((time.x + time.w - (list.x + list.w)).abs() < 1.0, "time {time:?} in list {list:?}");
+}
