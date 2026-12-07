@@ -1,0 +1,465 @@
+//! The `html` node: a simple HTML tree (the `simplehtml` crate's [`Doc`], as an
+//! app's sandboxed worker made it from an email or help page) laid out with the
+//! compositor's fonts and drawn as quads and runs of text.
+//!
+//! The scene parses a node's `doc` prop once, when it's set ([`parse`]). Layout
+//! lays it out at the width the node gets ([`lay_out`], kept for the widths
+//! last asked for), turning the tree's paints into what the renderer draws, in
+//! the node's own coordinates. Drawing ([`draw`]) only offsets them to where
+//! the node is and leaves out what's clipped away, so scrolling a long message
+//! measures nothing.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use glyphon::{Buffer, FontSystem, Metrics, Shaping};
+use protocol::{NodeId, Props};
+use serde_json::Value;
+use simplehtml::layout::{self as hl, Measure, Paint};
+use simplehtml::style::{BorderStyle, Family};
+use simplehtml::{Doc, Limits};
+
+use crate::scene::{Align, Layer, QuadItem, Rect, Rgba, TextItem};
+use crate::style::{Font, Style};
+
+/// A node's `doc` prop as a tree, if it is one and within the limits.
+pub fn parse(value: Value) -> Result<Arc<Doc>, String> {
+    let doc: Doc = serde_json::from_value(value).map_err(|e| format!("html: {e}"))?;
+    if doc.version != simplehtml::VERSION {
+        return Err(format!("html: version {} (this compositor reads {})", doc.version, simplehtml::VERSION));
+    }
+    doc.validate(&Limits::default()).map_err(|e| format!("html: {e}"))?;
+    Ok(Arc::new(doc))
+}
+
+/// One thing a laid-out document draws, in the node's coordinates.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Item {
+    Quad {
+        rect: Rect,
+        color: Rgba,
+        border_color: Rgba,
+        border_width: f32,
+        radius: f32,
+    },
+    /// A run of text on one line: `rect` is its line box, top left where the
+    /// renderer starts the line.
+    Text {
+        rect: Rect,
+        text: String,
+        font: Font,
+        color: Rgba,
+    },
+    /// What follows, to the matching `EndClip`, is cut to `rect`.
+    Clip(Rect),
+    EndClip,
+}
+
+/// A link's boxes, in the node's coordinates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LinkBox {
+    /// Its index in the document's `links`.
+    pub link: u32,
+    pub rects: Vec<Rect>,
+}
+
+/// A document laid out at one width.
+#[derive(Debug, Clone)]
+pub struct Laid {
+    pub doc: Arc<Doc>,
+    pub width: f32,
+    pub height: f32,
+    pub background: Rgba,
+    pub items: Vec<Item>,
+    /// In document order, which is also Tab's.
+    pub links: Vec<LinkBox>,
+    pub anchors: Vec<(String, f32)>,
+}
+
+impl Laid {
+    /// The link (its index in `links`) under (`x`, `y`), in the node's coordinates.
+    pub fn link_at(&self, x: f32, y: f32) -> Option<usize> {
+        self.links.iter().position(|l| l.rects.iter().any(|r| r.contains(x, y)))
+    }
+
+    /// Link `i`'s address.
+    pub fn href(&self, i: usize) -> Option<&str> {
+        let l = self.links.get(i)?;
+        self.doc.links.get(l.link as usize).map(String::as_str)
+    }
+
+    /// Where `#name` starts.
+    pub fn anchor(&self, name: &str) -> Option<f32> {
+        self.anchors.iter().find(|(n, _)| n == name).map(|(_, y)| *y)
+    }
+
+    /// The box round all of link `i`'s rectangles.
+    pub fn link_bounds(&self, i: usize) -> Option<Rect> {
+        let l = self.links.get(i)?;
+        let mut rects = l.rects.iter();
+        let first = *rects.next()?;
+        Some(rects.fold(first, |a, r| a.union(r)))
+    }
+}
+
+/// Most measured words kept; past it they're all let go.
+const WIDTHS_MAX: usize = 32 * 1024;
+
+/// Measurements kept between layouts: words' widths, and where a line's
+/// baseline sits below its top, by font.
+#[derive(Default)]
+pub struct Cache {
+    widths: HashMap<(String, FontKey), f32>,
+    baselines: HashMap<FontKey, f32>,
+    families: HashMap<u8, Arc<[String]>>,
+}
+
+type FontKey = (u8, u32, u16, bool);
+
+fn key(f: &hl::Font) -> FontKey {
+    (f.family as u8, f.size.to_bits(), f.weight, f.italic)
+}
+
+impl Cache {
+    fn font(&mut self, f: &hl::Font) -> Font {
+        let families = self
+            .families
+            .entry(f.family as u8)
+            .or_insert_with(|| {
+                let names: &[&str] = match f.family {
+                    Family::Sans => &["sans-serif"],
+                    Family::Serif => &["serif", "sans-serif"],
+                    Family::Mono => &["monospace"],
+                };
+                names.iter().map(|n| n.to_string()).collect::<Vec<_>>().into()
+            })
+            .clone();
+        Font { families, size: f.size, weight: f.weight, italic: f.italic }
+    }
+
+    fn width(&mut self, fonts: &mut FontSystem, text: &str, f: &hl::Font) -> f32 {
+        let k = (text.to_owned(), key(f));
+        if let Some(&w) = self.widths.get(&k) {
+            return w;
+        }
+        let font = self.font(f);
+        let buffer = line(fonts, text, &font);
+        let w = buffer.layout_runs().map(|r| r.line_w).fold(0.0, f32::max);
+        if self.widths.len() >= WIDTHS_MAX {
+            self.widths.clear();
+        }
+        self.widths.insert(k, w);
+        w
+    }
+
+    /// How far below a line's top the renderer puts its baseline.
+    fn baseline(&mut self, fonts: &mut FontSystem, f: &hl::Font) -> f32 {
+        if let Some(&b) = self.baselines.get(&key(f)) {
+            return b;
+        }
+        let font = self.font(f);
+        let buffer = line(fonts, "x", &font);
+        let b = buffer.layout_runs().next().map_or(f.size, |r| r.line_y);
+        self.baselines.insert(key(f), b);
+        b
+    }
+}
+
+/// `text` shaped on one line, with the renderer's metrics (line height 1.3 ×
+/// size), as a text item draws it.
+fn line(fonts: &mut FontSystem, text: &str, font: &Font) -> Buffer {
+    let mut buffer = Buffer::new(fonts, Metrics::new(font.size, font.size * 1.3));
+    let attrs = crate::fonts::attrs(fonts.db(), font);
+    buffer.set_text(text, &attrs, Shaping::Advanced, None);
+    buffer.set_size(None, None);
+    buffer.shape_until_scroll(fonts, false);
+    buffer
+}
+
+struct Measurer<'a> {
+    fonts: &'a mut FontSystem,
+    cache: &'a mut Cache,
+}
+
+impl Measure for Measurer<'_> {
+    fn width(&mut self, text: &str, font: &hl::Font) -> f32 {
+        self.cache.width(self.fonts, text, font)
+    }
+}
+
+fn rgba(c: simplehtml::Rgba) -> Rgba {
+    Rgba(c.0)
+}
+
+fn rect(r: hl::Rect) -> Rect {
+    Rect { x: r.x, y: r.y, w: r.w, h: r.h }
+}
+
+/// What images draw until they're loaded: a faint box.
+const IMAGE_FILL: Rgba = Rgba([128, 128, 128, 24]);
+const IMAGE_EDGE: Rgba = Rgba([128, 128, 128, 64]);
+
+/// Lay `doc` out `width` wide with the compositor's fonts.
+pub fn lay_out(doc: &Arc<Doc>, width: f32, fonts: &mut FontSystem, cache: &mut Cache) -> Laid {
+    let laid = hl::layout(doc, width, &mut Measurer { fonts, cache }, &|_| None);
+    let mut items = Vec::with_capacity(laid.paints.len());
+    let quad = |rect: Rect, color: Rgba| Item::Quad {
+        rect,
+        color,
+        border_color: Rgba::TRANSPARENT,
+        border_width: 0.0,
+        radius: 0.0,
+    };
+    for p in laid.paints {
+        match p {
+            Paint::Fill { rect: r, color, radius } => items.push(Item::Quad {
+                rect: rect(r),
+                color: rgba(color),
+                border_color: Rgba::TRANSPARENT,
+                border_width: 0.0,
+                radius,
+            }),
+            Paint::Border { rect: r, widths, colors, styles, radius } => {
+                let r = rect(r);
+                let shown: [bool; 4] = std::array::from_fn(|i| {
+                    widths[i] > 0.0 && styles[i] != BorderStyle::None && colors[i].0[3] > 0
+                });
+                let even = shown.iter().all(|&s| s)
+                    && widths.iter().all(|&w| w == widths[0])
+                    && colors.iter().all(|&c| c == colors[0]);
+                if even {
+                    items.push(Item::Quad {
+                        rect: r,
+                        color: Rgba::TRANSPARENT,
+                        border_color: rgba(colors[0]),
+                        border_width: widths[0],
+                        radius,
+                    });
+                    continue;
+                }
+                // Uneven sides: a bar for each.
+                let [t, rt, b, l] = widths;
+                let sides = [
+                    Rect { h: t, ..r },
+                    Rect { x: r.x + r.w - rt, w: rt, ..r },
+                    Rect { y: r.y + r.h - b, h: b, ..r },
+                    Rect { w: l, ..r },
+                ];
+                for i in 0..4 {
+                    if shown[i] {
+                        items.push(quad(sides[i], rgba(colors[i])));
+                    }
+                }
+            }
+            Paint::Text { x, y, text, font, color, .. } => {
+                let w = cache.width(fonts, &text, &font);
+                let top = y - cache.baseline(fonts, &font);
+                let f = cache.font(&font);
+                // Room to spare, so the renderer never wraps what was measured
+                // to fit on one line.
+                let rect = Rect { x, y: top, w: w + f.size, h: (f.size * 1.3).ceil() };
+                items.push(Item::Text { rect, text, font: f, color: rgba(color) });
+            }
+            Paint::Image { rect: r, .. } => items.push(Item::Quad {
+                rect: rect(r),
+                color: IMAGE_FILL,
+                border_color: IMAGE_EDGE,
+                border_width: 1.0,
+                radius: 0.0,
+            }),
+            Paint::Clip { rect: r } => items.push(Item::Clip(rect(r))),
+            Paint::EndClip => items.push(Item::EndClip),
+        }
+    }
+    Laid {
+        doc: doc.clone(),
+        width: laid.width,
+        height: laid.height,
+        background: rgba(laid.background),
+        items,
+        links: laid
+            .links
+            .into_iter()
+            .map(|l| LinkBox { link: l.link, rects: l.rects.into_iter().map(rect).collect() })
+            .collect(),
+        anchors: laid.anchors,
+    }
+}
+
+/// How wide a document is laid out when nothing limits the node's width.
+pub const NATURAL_WIDTH: f32 = 600.0;
+/// The narrowest a document is laid out.
+pub const MIN_WIDTH: f32 = 120.0;
+
+/// The width a document is laid out at in a node `width` wide (None for no limit).
+pub fn layout_width(width: Option<f32>) -> f32 {
+    width.unwrap_or(NATURAL_WIDTH).max(MIN_WIDTH).round()
+}
+
+/// Draw `laid` at `rect`, within `clip`. With `_focus`, the link `_link` names
+/// (an index into its links) gets a focus ring.
+pub fn draw(
+    id: NodeId,
+    p: &Props,
+    laid: Option<&Laid>,
+    rect: Rect,
+    clip: Rect,
+    style: &Style,
+    layer: &mut Layer,
+) {
+    let Some(laid) = laid else { return };
+    let (ox, oy) = (rect.x, rect.y);
+    let at = |r: &Rect| Rect { x: r.x + ox, y: r.y + oy, ..*r };
+    let shown = clip.intersect(&rect);
+    if laid.background.0[3] > 0 {
+        layer.quads.push(plain(rect, laid.background, shown));
+    }
+    let mut clips = vec![shown];
+    for (slot, item) in laid.items.iter().enumerate() {
+        let clip = *clips.last().expect("never empty");
+        match item {
+            Item::Quad { rect: r, color, border_color, border_width, radius } => {
+                let r = at(r);
+                if r.intersect(&clip).is_empty() {
+                    continue;
+                }
+                layer.quads.push(QuadItem {
+                    border_color: *border_color,
+                    border_width: *border_width,
+                    radius: *radius,
+                    ..plain(r, *color, clip)
+                });
+            }
+            Item::Text { rect: r, text, font, color } => {
+                let r = at(r);
+                if r.intersect(&clip).is_empty() {
+                    continue;
+                }
+                layer.texts.push(TextItem {
+                    node: id,
+                    slot: slot as u32,
+                    text: text.clone(),
+                    font: font.clone(),
+                    color: *color,
+                    align: Align::Left,
+                    icon: None,
+                    truncate: false,
+                    highlight: None,
+                    rect: r,
+                    clip,
+                });
+            }
+            Item::Clip(r) => clips.push(at(r).intersect(&clip)),
+            Item::EndClip => {
+                if clips.len() > 1 {
+                    clips.pop();
+                }
+            }
+        }
+    }
+    let focused = p.get("_focus").and_then(Value::as_bool) == Some(true);
+    let link = p.get("_link").and_then(Value::as_u64);
+    if let (true, Some(i)) = (focused, link)
+        && let Some(l) = laid.links.get(i as usize)
+    {
+        for r in &l.rects {
+            let ring = at(r).expand(2.0);
+            layer.quads.push(QuadItem {
+                border_color: style.accent,
+                border_width: 2.0,
+                radius: 3.0,
+                ..plain(ring, Rgba::TRANSPARENT, shown)
+            });
+        }
+    }
+}
+
+fn plain(rect: Rect, color: Rgba, clip: Rect) -> QuadItem {
+    QuadItem {
+        rect,
+        color,
+        border_color: Rgba::TRANSPARENT,
+        border_width: 0.0,
+        radius: 0.0,
+        clip,
+        gradient: None,
+        blur: 0.0,
+        border_gradient: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use protocol::{NodeKind, SceneOp};
+    use serde_json::json;
+
+    use crate::scene::{ROOT, Scene};
+
+    #[test]
+    fn runs_of_text_sit_on_the_baselines_layout_gave_them() {
+        let doc = super::parse(
+            serde_json::to_value(simplehtml::normalize("<p>Hello <b>bold</b> world</p>")).unwrap(),
+        )
+        .unwrap();
+        let mut fonts = crate::fonts::ui_only();
+        let mut cache = super::Cache::default();
+        let laid = super::lay_out(&doc, 400.0, &mut fonts, &mut cache);
+        let texts: Vec<_> = laid
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                super::Item::Text { rect, text, font, .. } => Some((rect.y, text.as_str(), font.weight)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            texts.iter().map(|t| (t.1, t.2)).collect::<Vec<_>>(),
+            [("Hello", 400), ("bold", 700), ("world", 400)]
+        );
+        // One line: about the same top (each face puts its baseline its own
+        // way, so the tops differ a little where the baselines don't).
+        assert!(texts.iter().all(|t| (t.0 - texts[0].0).abs() < 1.0), "{texts:?}");
+        let b = cache.baseline(
+            &mut fonts,
+            &simplehtml::layout::Font {
+                family: simplehtml::style::Family::Sans,
+                size: 16.0,
+                weight: 400,
+                italic: false,
+            },
+        );
+        assert!((12.0..20.0).contains(&b), "{b}");
+    }
+
+    /// Draws the simplehtml corpus's pages to PNGs in `$HTML_SHOTS`, to look at:
+    /// `HTML_SHOTS=/tmp/shots cargo test -p compositor html::tests -- --ignored`.
+    #[test]
+    #[ignore = "writes pictures to look at"]
+    fn corpus_pictures() {
+        let out = std::path::PathBuf::from(std::env::var("HTML_SHOTS").expect("HTML_SHOTS"));
+        std::fs::create_dir_all(&out).unwrap();
+        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../simplehtml/tests/corpus");
+        for name in ["newsletter", "reply", "help"] {
+            let html = std::fs::read_to_string(corpus.join(format!("{name}.html"))).unwrap();
+            for width in [360u32, 640] {
+                let doc = serde_json::to_value(simplehtml::normalize(&html)).unwrap();
+                let mut scene = Scene::new();
+                let props = |v: serde_json::Value| v.as_object().unwrap().clone();
+                scene.apply_all([
+                    SceneOp::Create {
+                        id: 1,
+                        kind: NodeKind::Vstack,
+                        props: props(json!({"x": 0, "y": 0, "w": width, "h": 1400})),
+                    },
+                    SceneOp::Insert { parent: ROOT, child: 1, index: usize::MAX },
+                    SceneOp::Create { id: 2, kind: NodeKind::Html, props: props(json!({"doc": doc})) },
+                    SceneOp::Insert { parent: 1, child: 2, index: usize::MAX },
+                ]);
+                let mut layout = crate::layout::Layout::new(crate::fonts::ui_only());
+                layout.run(&mut scene);
+                let img = crate::headless::render(&scene.draw_list(), width, 1400, 1.0).unwrap();
+                img.save_png(&out.join(format!("{name}-{width}.png"))).unwrap();
+            }
+        }
+    }
+}

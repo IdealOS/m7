@@ -42,12 +42,25 @@ fn text_wraps_at_spaces_within_the_width() {
     // 16px text: 8px a character. 100px holds 12 characters.
     let (_, l) = lay("<body style='margin:0'><p style='margin:0'>aaaa bbbb cccc dddd</p></body>", 100.0);
     let t = texts(&l);
-    assert_eq!(t.iter().map(|t| t.2.as_str()).collect::<Vec<_>>(), ["aaaa", "bbbb", "cccc", "dddd"]);
-    // Two words a line; lines 19.2px apart (normal line height 1.2).
-    assert_eq!(text_at(&l, "aaaa").1, text_at(&l, "bbbb").1);
-    assert!((text_at(&l, "cccc").1 - text_at(&l, "aaaa").1 - 19.2).abs() < 0.01);
-    assert_eq!(text_at(&l, "bbbb").0, 40.0, "after 'aaaa' and a space");
+    // Two words a line, each line one run of text; lines 19.2px apart
+    // (normal line height 1.2).
+    assert_eq!(t.iter().map(|t| t.2.as_str()).collect::<Vec<_>>(), ["aaaa bbbb", "cccc dddd"]);
+    assert!((text_at(&l, "cccc dddd").1 - text_at(&l, "aaaa bbbb").1 - 19.2).abs() < 0.01);
     assert!((l.height - 38.4).abs() < 0.01);
+}
+
+#[test]
+fn a_change_of_style_starts_a_new_run() {
+    let (_, l) = lay("<body style='margin:0'>aaaa <b>bbbb</b> cccc <span>dddd</span></body>", 400.0);
+    let t = texts(&l);
+    assert_eq!(t.iter().map(|t| t.2.as_str()).collect::<Vec<_>>(), ["aaaa", "bbbb", "cccc dddd"]);
+    assert_eq!(text_at(&l, "bbbb").0, 40.0, "after 'aaaa' and a space");
+    // Justified lines keep their words apart, as their spaces stretch.
+    let (_, l) = lay(
+        "<body style='margin:0'><p style='text-align:justify;margin:0'>aa bb cc dd ee ff gg hh</p></body>",
+        100.0,
+    );
+    assert!(texts(&l).iter().any(|t| t.2 == "aa"), "{:?}", texts(&l));
 }
 
 #[test]
@@ -64,7 +77,9 @@ fn nowrap_and_pre_keep_their_lines() {
         "<body style='margin:0'><p style='white-space:nowrap;margin:0'>aaaa bbbb cccc</p><pre style='margin:0'>x  y\nz</pre></body>",
         50.0,
     );
-    assert_eq!(text_at(&l, "aaaa").1, text_at(&l, "cccc").1);
+    text_at(&l, "aaaa bbbb cccc");
+    // Each of pre's spaces is kept, moving the pen.
+    assert_eq!(text_at(&l, "y").0 - text_at(&l, "x").0, 24.0);
     assert!(text_at(&l, "z").1 > text_at(&l, "x").1);
 }
 
@@ -150,7 +165,7 @@ fn links_have_boxes_in_document_order() {
     );
     assert_eq!(l.links.len(), 3);
     assert_eq!(doc.links[l.links[0].link as usize], "https://a.example");
-    let (x, y) = text_at(&l, "first");
+    let (x, y) = text_at(&l, "the first link");
     assert_eq!(l.link_at(x + 1.0, y - 5.0).map(|a| a.link), Some(l.links[0].link));
     assert_eq!(l.link_at(1.0, 1.0), None);
     assert!(l.links[2].rects[0].h >= 50.0, "a block in a link is all link");
@@ -209,9 +224,9 @@ fn closed_details_show_only_their_summary() {
         400.0,
     );
     let t: Vec<String> = texts(&l).into_iter().map(|t| t.2).collect();
-    assert!(t.contains(&"More".to_string()) && t.contains(&"▸ ".to_string()));
+    assert!(t.contains(&"▸ More".to_string()), "{t:?}");
     assert!(!t.contains(&"hidden".to_string()));
-    assert!(t.contains(&"shown".to_string()) && t.contains(&"▾ ".to_string()));
+    assert!(t.contains(&"shown".to_string()) && t.contains(&"▾ Open".to_string()));
 }
 
 #[test]

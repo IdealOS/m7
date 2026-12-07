@@ -1478,7 +1478,18 @@ export type NodeKind =
    * at `size` in `color` (default: the text colour) like a character of text.
    * An unknown name draws nothing.
    */
-  | "icon";
+  | "icon"
+  /**
+   * An HTML email or help page, as a simple HTML tree: `doc`, the tree a
+   * sandboxed worker made with the `simplehtml` crate (its `Doc`, as JSON).
+   * The compositor lays it out at the node's width (as tall as it needs, so
+   * put it in a `scroll`) and draws it; scripts, forms and remote content
+   * were left out when the tree was made. Clicking a link, or Enter on the
+   * one Tab moved to, sends a `link` event, `{href, index}`; a link to a
+   * `#name` in the page scrolls there instead. A tree that isn't valid draws
+   * nothing.
+   */
+  | "html";
 
 /**
  * What one offsite backup did. Sizes: `bytes_total` is everything the backup holds

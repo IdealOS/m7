@@ -19,6 +19,7 @@ import {
   effect,
   graph,
   group,
+  html,
   hstack,
   type KeyEvent,
   label,
@@ -260,6 +261,21 @@ test("a graph sends its values, and new ones as a signal changes", async () => {
   setValues((v) => [...v, 1]);
   await tick();
   assert.deepEqual(host.commits()[1], [{ op: "set", id: create.id, props: { values: [0.25, 1] } }]);
+});
+
+test("an html page sends its tree and hears the links followed in it", async () => {
+  const host = fresh();
+  const followed: unknown[] = [];
+  const doc = { version: 1, nodes: [] };
+  const opened = openWindow({ title: "Page" }, () => html({ doc, onLink: (l) => followed.push(l) }));
+  host.streams[0].part({ kind: "opened", window: 1, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const create = host.commits()[0].find((op) => op.op === "create") as { id: number; type: string; props: Record<string, unknown> };
+  assert.equal(create.type, "html");
+  assert.deepEqual(withoutSrc(create.props), { doc });
+  host.streams[0].part({ kind: "event", node: create.id, event: "link", value: { href: "https://example.com", index: 0 } });
+  assert.deepEqual(followed, [{ href: "https://example.com", index: 0 }]);
 });
 
 test("each keeps rows in step with a list: added, kept, reordered, removed", async () => {

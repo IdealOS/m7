@@ -1094,6 +1094,10 @@ impl<'a> Engine<'a> {
         let mut open: Vec<(NodeId, f32)> = Vec::new();
         let mut spans: Vec<(NodeId, f32, f32)> = Vec::new();
         let mut text_paints = Vec::new();
+        // Words in one font and colour, a plain space apart, make one run of
+        // text: (its paint's index, where the run's next word would start, the
+        // space before it).
+        let mut run: Option<(usize, f32, &str)> = None;
         for p in &line.pieces {
             match p {
                 Piece::Open { node, width } => {
@@ -1111,15 +1115,37 @@ impl<'a> Engine<'a> {
                     let s = self.style(*node);
                     let by = baseline + self.shift(s);
                     if s.visible {
-                        text_paints.push(Paint::Text {
-                            x: pen,
-                            y: by,
-                            text: text.clone(),
-                            font: Font::of(s),
-                            color: faded(s.color, opacity),
-                            letter_spacing: s.letter_spacing,
-                            node: *node,
+                        let font = Font::of(s);
+                        let color = faded(s.color, opacity);
+                        let joined = run.take().filter(|(_, at, _)| (at - pen).abs() < 0.01).and_then(
+                            |(i, _, gap)| match text_paints.get_mut(i) {
+                                Some(Paint::Text {
+                                    y, text: t, font: f, color: c, letter_spacing, ..
+                                }) if *y == by
+                                    && *f == font
+                                    && *c == color
+                                    && *letter_spacing == s.letter_spacing =>
+                                {
+                                    t.push_str(gap);
+                                    t.push_str(text);
+                                    Some(i)
+                                }
+                                _ => None,
+                            },
+                        );
+                        let i = joined.unwrap_or_else(|| {
+                            text_paints.push(Paint::Text {
+                                x: pen,
+                                y: by,
+                                text: text.clone(),
+                                font,
+                                color,
+                                letter_spacing: s.letter_spacing,
+                                node: *node,
+                            });
+                            text_paints.len() - 1
                         });
+                        run = Some((i, pen + width, ""));
                         self.decorate(s, pen, by, *width, opacity, &mut text_paints);
                     }
                     if let Some((ln, l)) = link {
@@ -1135,6 +1161,18 @@ impl<'a> Engine<'a> {
                 Piece::Space { node, width, link, .. } => {
                     let s = self.style(*node);
                     let wid = width + justify;
+                    // A space as wide as the font's own joins the words either side.
+                    run = run.take().filter(|(_, at, gap)| {
+                        gap.is_empty()
+                            && (at - pen).abs() < 0.01
+                            && s.visible
+                            && justify == 0.0
+                            && (self.m.width(" ", &Font::of(s)) + s.letter_spacing - width).abs() < 0.01
+                    });
+                    if let Some(r) = run.as_mut() {
+                        r.1 = pen + wid;
+                        r.2 = " ";
+                    }
                     if s.visible {
                         self.decorate(s, pen, baseline + self.shift(s), wid, opacity, &mut text_paints);
                     }

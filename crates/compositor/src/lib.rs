@@ -35,6 +35,7 @@ pub mod draw;
 pub mod follow;
 pub mod fonts;
 pub mod headless;
+pub mod html;
 pub mod image;
 pub mod injected;
 pub mod input;

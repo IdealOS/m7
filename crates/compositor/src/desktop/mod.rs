@@ -57,6 +57,7 @@ mod bound;
 mod effects;
 mod focus;
 mod frames;
+mod html;
 mod images;
 mod keys;
 mod lists;

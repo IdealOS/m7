@@ -279,6 +279,13 @@ impl Desktop {
                     self.drag = Some(Drag::Menu { from: (x, y) });
                 }
                 NodeKind::Terminal => self.set_focus(Some(node)),
+                NodeKind::Html => {
+                    if let Some(i) = self.html_link_at(node, rect, x, y) {
+                        self.set_focus(Some(node));
+                        self.set(node, json!({"_link": i}));
+                        self.follow_link(node, i);
+                    }
+                }
                 NodeKind::Surface => {
                     self.set_focus(Some(node));
                     self.surface_press = Some(node);

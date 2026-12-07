@@ -22,6 +22,11 @@ impl Desktop {
                 // A surface that takes no input lets it through to what's under
                 // it: a PDF page, so the list of pages scrolls.
                 NodeKind::Surface if !self.inert(id) => return Some((id, kind, rect)),
+                // An html page takes presses on its links; the rest go to what
+                // holds it, so it scrolls.
+                NodeKind::Html if self.html_link_at(id, rect, x, y).is_some() => {
+                    return Some((id, kind, rect));
+                }
                 NodeKind::Split => {
                     let p = &self.scene.node(id).expect("exists").props;
                     let at = num(p, "_divider", -1.0);
@@ -156,6 +161,7 @@ impl Desktop {
                         || (self.apps.listens_for_key(id)
                             && self.prop(id, "focusable") == Some(&Value::Bool(true)))
                         || (self.kind(id) == Some(NodeKind::Surface) && !self.inert(id))
+                        || (self.kind(id) == Some(NodeKind::Html) && self.html_links(id) > 0)
                         || matches!(
                             self.kind(id),
                             Some(
@@ -195,6 +201,12 @@ impl Desktop {
     pub(super) fn move_focus(&mut self, back: bool) {
         let Some(window) = self.top_window() else { return };
         let root = self.dialog_in(window).unwrap_or(window);
+        // A page's links take Tab first.
+        if let Some(f) = self.focus.filter(|&f| self.kind(f) == Some(NodeKind::Html))
+            && self.tab_in_html(f, back)
+        {
+            return;
+        }
         let order = self.focusable(root);
         if order.is_empty() {
             return;
@@ -207,6 +219,12 @@ impl Desktop {
             (Some(i), true) => (i + order.len() - 1) % order.len(),
         };
         self.set_focus(Some(order[next]));
+        // Into a page, onto its first link (its last, going back).
+        let n = order[next];
+        if self.kind(n) == Some(NodeKind::Html) {
+            let count = self.html_links(n);
+            self.focus_link(n, if back { count - 1 } else { 0 });
+        }
     }
 
     // --- Text --------------------------------------------------------------------

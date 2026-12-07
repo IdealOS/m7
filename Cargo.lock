@@ -780,6 +780,7 @@ dependencies = [
  "protocol",
  "serde",
  "serde_json",
+ "simplehtml",
  "swash",
  "taffy",
  "tokio",

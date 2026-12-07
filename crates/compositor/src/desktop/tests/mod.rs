@@ -10,6 +10,7 @@ mod animation;
 mod bound;
 mod drawing;
 mod effects;
+mod html;
 mod images;
 mod inspector;
 mod keys;

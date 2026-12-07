@@ -3652,6 +3652,11 @@
           "const": "icon",
           "description": "A Lucide icon (`name`, as `play` or `list-music`; see lucide.dev), drawn\nat `size` in `color` (default: the text colour) like a character of text.\nAn unknown name draws nothing.",
           "type": "string"
+        },
+        {
+          "const": "html",
+          "description": "An HTML email or help page, as a simple HTML tree: `doc`, the tree a\nsandboxed worker made with the `simplehtml` crate (its `Doc`, as JSON).\nThe compositor lays it out at the node's width (as tall as it needs, so\nput it in a `scroll`) and draws it; scripts, forms and remote content\nwere left out when the tree was made. Clicking a link, or Enter on the\none Tab moved to, sends a `link` event, `{href, index}`; a link to a\n`#name` in the page scrolls there instead. A tree that isn't valid draws\nnothing.",
+          "type": "string"
         }
       ]
     },

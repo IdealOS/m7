@@ -23,6 +23,7 @@
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use glyphon::{Buffer, FontSystem, Metrics, Shaping};
 use protocol::{NodeId, NodeKind, Props};
@@ -88,6 +89,46 @@ pub struct Layout {
     syntaxes: HashMap<NodeId, crate::syntax::Syntax>,
     /// Layout passes since [`Layout::take_work`] last took them, styles left out.
     work: crate::stats::Work,
+    /// Html nodes' trees laid out at the widths last asked for.
+    html: HtmlKept,
+    /// Words measured for html nodes.
+    html_cache: crate::html::Cache,
+}
+
+/// Each html node's tree, and it laid out at a few widths, latest last.
+type HtmlKept = HashMap<NodeId, (Arc<simplehtml::Doc>, Vec<Arc<crate::html::Laid>>)>;
+
+/// Most widths an html node's layout is kept at.
+const HTML_WIDTHS: usize = 4;
+
+/// Html node `id`'s tree laid out for a node `width` wide (None for no limit),
+/// from `kept` if it was laid out at that width lately.
+fn html_laid(
+    fonts: &mut FontSystem,
+    cache: &mut crate::html::Cache,
+    kept: &mut HtmlKept,
+    scene: &Scene,
+    id: NodeId,
+    width: Option<f32>,
+) -> Option<Arc<crate::html::Laid>> {
+    let doc = scene.html_doc(id)?;
+    let w = crate::html::layout_width(width);
+    let entry = kept.entry(id).or_insert_with(|| (doc.clone(), Vec::new()));
+    if !Arc::ptr_eq(&entry.0, doc) {
+        *entry = (doc.clone(), Vec::new());
+    }
+    let sizes = &mut entry.1;
+    if let Some(i) = sizes.iter().position(|l| l.width == w) {
+        let l = sizes.remove(i);
+        sizes.push(l.clone());
+        return Some(l);
+    }
+    let l = Arc::new(crate::html::lay_out(doc, w, fonts, cache));
+    if sizes.len() >= HTML_WIDTHS {
+        sizes.remove(0);
+    }
+    sizes.push(l.clone());
+    Some(l)
 }
 
 /// What a layout pass found, for the scene to keep.
@@ -97,6 +138,8 @@ pub struct Computed {
     pub rects: HashMap<NodeId, Rect>,
     /// Each scroll view's content size, for scrolling limits.
     pub content: HashMap<NodeId, (f32, f32)>,
+    /// Each html node's tree, laid out at its width.
+    pub html: HashMap<NodeId, Arc<crate::html::Laid>>,
     /// Every layout root in the scene now, laid out this pass or not.
     pub roots: HashSet<NodeId>,
     /// The roots laid out this pass, each with the nodes it placed.
@@ -114,6 +157,8 @@ impl Layout {
             paragraphs: HashMap::new(),
             syntaxes: HashMap::new(),
             work: crate::stats::Work::default(),
+            html: HashMap::new(),
+            html_cache: crate::html::Cache::default(),
         }
     }
 
@@ -280,6 +325,8 @@ impl Layout {
         let fonts = &mut self.fonts;
         let measured = &mut self.measured;
         let shaped = &mut self.shaped;
+        let html = &mut self.html;
+        let html_cache = &mut self.html_cache;
         let result = tree.compute_layout_with_measure(top, available, |inputs, _, leaf, style| {
             let leaf = leaf.copied();
             taffy::compute_leaf_layout(
@@ -293,7 +340,13 @@ impl Layout {
                         AvailableSpace::MinContent => Some(1.0),
                         AvailableSpace::MaxContent => None,
                     });
-                    let (w, h) = measure(fonts, measured, shaped, scene, id, width);
+                    let (w, h) = if scene.node(id).is_some_and(|n| n.kind == NodeKind::Html) {
+                        // As wide as it's let be, and as tall as its tree is then.
+                        let laid = html_laid(fonts, html_cache, html, scene, id, width);
+                        (crate::html::layout_width(width), laid.map_or(0.0, |l| l.height.ceil()))
+                    } else {
+                        measure(fonts, measured, shaped, scene, id, width)
+                    };
                     Size { width: known.width.unwrap_or(w), height: known.height.unwrap_or(h) }
                 },
             )
@@ -312,6 +365,12 @@ impl Layout {
                 Rect { x: l.location.x, y: l.location.y, w: l.size.width, h: l.size.height }
             };
             out.rects.insert(id, rect);
+            if scene.node(id).is_some_and(|n| n.kind == NodeKind::Html)
+                && let Some(laid) =
+                    html_laid(&mut self.fonts, &mut self.html_cache, &mut self.html, scene, id, Some(rect.w))
+            {
+                out.html.insert(id, laid);
+            }
         }
         // A scroll view's content extends to its lowest child, plus its padding.
         for (_, id) in
@@ -982,6 +1041,7 @@ impl Layout {
     pub fn forget(&mut self, gone: impl Fn(NodeId) -> bool) {
         self.paragraphs.retain(|n, _| !gone(*n));
         self.shaped.retain(|n, _| !gone(*n));
+        self.html.retain(|n, _| !gone(*n));
     }
 
     /// The caret for character `index` of `text` in text widget `node`: (x, y,
