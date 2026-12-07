@@ -117,6 +117,127 @@ pub fn child_clip(p: &Props, rect: Rect, clip: Rect, xf: &Affine) -> Rect {
     }
 }
 
+/// Canvases with at least this many children find those in view through an
+/// [`Index`]; with fewer, visiting them all is as quick.
+pub const INDEX_MIN: usize = 64;
+
+#[cfg(test)]
+thread_local! {
+    /// Visit every child, as without an index: to check it finds the same.
+    pub static INDEX_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A canvas's children by where they are in its document, so a frame visits
+/// only those in view rather than all of them: drawing, hit-testing and
+/// working out where things are on screen then cost what's shown, not what's
+/// on the canvas.
+///
+/// Panning and zooming move only the view, so the index stays good while they
+/// do. The scene builds it again after anything that could move a child: a
+/// change to one of the canvas's children, a node added, moved or removed, or a
+/// layout pass (see `Scene::canvas_children`).
+#[derive(Debug)]
+pub struct Index {
+    /// The scene's generation it was built at, and the canvas's size then.
+    pub generation: u64,
+    pub size: (f32, f32),
+    /// Each child's reach, from the canvas's corner: where it can draw, as
+    /// culling counts it.
+    reach: Vec<Rect>,
+    /// Which child each node is, by its place in the canvas's children.
+    pub position: std::collections::HashMap<u64, u32>,
+    /// A grid over the children's reach, each cell listing the children in it.
+    origin: (f32, f32),
+    cell: (f32, f32),
+    cols: usize,
+    rows: usize,
+    cells: Vec<Vec<u32>>,
+    /// Children too big for the grid (more than [`Index::SPREAD`] cells), or
+    /// with no sensible reach: always visited.
+    always: Vec<u32>,
+}
+
+impl Index {
+    /// Most cells a child goes in before it's always visited instead.
+    const SPREAD: usize = 64;
+
+    /// An index over children reaching as far as `reach` (by position), with
+    /// node ids `ids`.
+    pub fn new(generation: u64, size: (f32, f32), ids: &[u64], reach: Vec<Rect>) -> Index {
+        let finite = |r: &Rect| r.x.is_finite() && r.y.is_finite() && r.w.is_finite() && r.h.is_finite();
+        let mut extent: Option<Rect> = None;
+        for r in reach.iter().filter(|r| finite(r)) {
+            extent = Some(extent.map_or(*r, |e| e.union(r)));
+        }
+        let extent = extent.unwrap_or(Rect { x: 0.0, y: 0.0, w: 1.0, h: 1.0 });
+        // About one cell a child, square-ish over the extent.
+        let side = (reach.len() as f32).sqrt().ceil().clamp(1.0, 256.0) as usize;
+        let (cols, rows) = (side, side);
+        let cell = ((extent.w / cols as f32).max(1e-3), (extent.h / rows as f32).max(1e-3));
+        let mut index = Index {
+            generation,
+            size,
+            position: ids.iter().enumerate().map(|(i, &id)| (id, i as u32)).collect(),
+            origin: (extent.x, extent.y),
+            cell,
+            cols,
+            rows,
+            cells: vec![Vec::new(); cols * rows],
+            always: Vec::new(),
+            reach: Vec::new(),
+        };
+        for (i, r) in reach.iter().enumerate() {
+            let i = i as u32;
+            if !finite(r) {
+                index.always.push(i);
+                continue;
+            }
+            let (c0, r0, c1, r1) = index.span(r);
+            if (c1 - c0 + 1) * (r1 - r0 + 1) > Self::SPREAD {
+                index.always.push(i);
+                continue;
+            }
+            for row in r0..=r1 {
+                for col in c0..=c1 {
+                    index.cells[row * cols + col].push(i);
+                }
+            }
+        }
+        index.reach = reach;
+        index
+    }
+
+    /// The cells `r` covers, clamped to the grid: first and last column and row.
+    fn span(&self, r: &Rect) -> (usize, usize, usize, usize) {
+        let at =
+            |v: f32, o: f32, size: f32, n: usize| (((v - o) / size).floor().max(0.0) as usize).min(n - 1);
+        (
+            at(r.x, self.origin.0, self.cell.0, self.cols),
+            at(r.y, self.origin.1, self.cell.1, self.rows),
+            at(r.x + r.w, self.origin.0, self.cell.0, self.cols),
+            at(r.y + r.h, self.origin.1, self.cell.1, self.rows),
+        )
+    }
+
+    /// The children whose reach meets `view` (from the canvas's corner), by
+    /// position, in order, into `out`.
+    pub fn query(&self, view: Rect, out: &mut Vec<u32>) {
+        out.clear();
+        let meets = |i: u32| !self.reach[i as usize].intersect(&view).is_empty();
+        if !view.is_empty() {
+            let (c0, r0, c1, r1) = self.span(&view);
+            for row in r0..=r1 {
+                for col in c0..=c1 {
+                    out.extend(self.cells[row * self.cols + col].iter().copied().filter(|&i| meets(i)));
+                }
+            }
+        }
+        out.extend(self.always.iter().copied());
+        out.sort_unstable();
+        out.dedup();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
