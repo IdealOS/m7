@@ -61,7 +61,16 @@ import {
 } from "@idealos/sdk";
 import { deviceState, errorWords, foundDevices, kindLabel, PAIR_TIMEOUT_MS, pairedDevices, summary } from "./bluetooth.ts";
 import { desktopSection } from "./desktop.ts";
-import { CANDY_CANE_KEY, shadowsOn, WINDOW_SHADOWS_KEY } from "./display.ts";
+import {
+  CANDY_CANE_KEY,
+  shadowsOn,
+  SLEEP_AFTER_KEY,
+  SLEEP_CHOICES,
+  sleepFrom,
+  sleepLabel,
+  sleepMinutes,
+  WINDOW_SHADOWS_KEY,
+} from "./display.ts";
 import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "./format.ts";
 import { latestOnly } from "./latest.ts";
 import { AUTOMATIC, chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
@@ -423,8 +432,9 @@ function permissionsSection(shown: () => boolean): UiNode {
 // --- Display, Storage, About ---------------------------------------------------
 
 /** The settings the compositor follows: the light or dark theme, reduce motion,
- * window shadows (`WINDOW_SHADOWS_KEY`), candy-cane title bars (`CANDY_CANE_KEY`), and whether windows are drawn into buffers
- * of their own. */
+ * window shadows (`WINDOW_SHADOWS_KEY`), candy-cane title bars (`CANDY_CANE_KEY`), how long
+ * before the display sleeps by itself (`SLEEP_AFTER_KEY`), and whether windows are drawn
+ * into buffers of their own. */
 const THEME_KEY = "appearance.theme";
 const MOTION_KEY = "appearance.reduce_motion";
 const BUFFERED_KEY = "display.buffered_windows";
@@ -441,7 +451,18 @@ function displaySection(shown: () => boolean): UiNode {
   const settings = db.live({
     type: "Setting",
     where: {
-      key: { $in: [THEME_KEY, MOTION_KEY, WINDOW_SHADOWS_KEY, CANDY_CANE_KEY, BUFFERED_KEY, OPAQUE_KEY, DIRECT_RESIZE_KEY] },
+      key: {
+        $in: [
+          THEME_KEY,
+          MOTION_KEY,
+          WINDOW_SHADOWS_KEY,
+          CANDY_CANE_KEY,
+          SLEEP_AFTER_KEY,
+          BUFFERED_KEY,
+          OPAQUE_KEY,
+          DIRECT_RESIZE_KEY,
+        ],
+      },
     },
   });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
@@ -480,6 +501,23 @@ function displaySection(shown: () => boolean): UiNode {
       onChange: (v) => void save(CANDY_CANE_KEY, v),
     }),
     muted("Red and white stripes across every window's title bar."),
+    hstack(
+      { gap: 10, align: "center", padding: [8, 0, 0, 0] },
+      label({ text: "Sleep after", w: 90 }),
+      select({
+        options: () => {
+          const now = sleepMinutes(setting(SLEEP_AFTER_KEY)?.data.value);
+          const labels = SLEEP_CHOICES.map(([, l]) => l);
+          return sleepFrom(sleepLabel(now)) === undefined ? [sleepLabel(now), ...labels] : labels;
+        },
+        value: () => sleepLabel(sleepMinutes(setting(SLEEP_AFTER_KEY)?.data.value)),
+        onChange: (v) => {
+          const m = sleepFrom(v);
+          if (m !== undefined) void save(SLEEP_AFTER_KEY, m);
+        },
+      }),
+    ),
+    muted("The screen turns off when the keyboard and mouse haven't been touched for this long, and comes back at the next key or mouse move. It stays on while it's being shared."),
     toggle({ label: "Buffered windows", checked: buffered, onChange: (on) => void save(BUFFERED_KEY, on) }),
     muted("Each window is drawn into a buffer of its own and the screen put together from them, so moving a window doesn't draw it again. Uses more graphics memory."),
     toggle({
