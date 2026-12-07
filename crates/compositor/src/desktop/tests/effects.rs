@@ -170,7 +170,14 @@ fn an_animated_background_pauses_with_reduce_motion_asleep_and_covered() {
     // A maximized window hides the whole desktop.
     open(&mut d, 1, json!([]));
     d.maximize_top();
-    d.tick(step());
+    // Once it's done zooming (the desktop shows around it while it does).
+    let mut at = step();
+    d.tick(at);
+    let zoomed = at + crate::anim::WINDOW_ZOOM * 2;
+    while at < zoomed {
+        at = step();
+        d.tick(at);
+    }
     let shows: f32 = d.draw_list().backdrop_damage.unwrap().iter().map(Rect::area).sum();
     assert!(shows < COVERED * 1280.0 * 800.0, "next to nothing of it shows: {shows}");
     let at = step();
@@ -178,6 +185,14 @@ fn an_animated_background_pauses_with_reduce_motion_asleep_and_covered() {
     assert!(!soon(&d, at));
     d.maximize_top();
     d.draw_list();
+    // Shrinking back (its zoom starts at the next frame, and is done by the one
+    // after), the desktop shows again.
+    for _ in 0..2 {
+        let at = step();
+        d.tick(at);
+        d.draw_list();
+    }
+    assert_eq!(d.background_paused(), None);
     let at = step();
     d.tick(at);
     let at = step();
@@ -222,6 +237,10 @@ fn the_inspector_sees_what_the_background_costs_and_why_it_paused() {
     d.call(Call::ReduceMotion { on: false });
     open(&mut d, 1, json!([]));
     d.maximize_top();
+    // Once it's done zooming (the desktop shows around it while it does).
+    let t1 = t0 + background::SNOW_RATE + Duration::from_secs(1);
+    d.tick(t1);
+    d.tick(t1 + crate::anim::WINDOW_ZOOM * 2);
     d.draw_list();
     assert_eq!(report(&mut d).paused.as_deref(), Some("windows cover the desktop"));
     // A still background is never paused, covered or not.

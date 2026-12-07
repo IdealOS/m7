@@ -177,9 +177,33 @@ impl Desktop {
 
     pub(super) fn maximize_top(&mut self) {
         if let Some(window) = self.top_window().and_then(|f| self.apps.window_of(f)) {
-            let reply = self.apps.toggle_maximize(&mut self.scene, window);
-            self.send(reply);
+            self.toggle_maximize(window);
         }
+    }
+
+    /// Maximize app window `window`, or put it back, zooming: what it looked like
+    /// before grows or shrinks into its new place, crossfading into it laid out
+    /// at its new size.
+    pub(super) fn toggle_maximize(&mut self, window: u64) {
+        let Some(frame) = self.apps.frame_of(window) else { return };
+        let before = self.scene.local_rect(frame);
+        let snapshot = self.scene.snapshot(frame);
+        let reply = self.apps.toggle_maximize(&mut self.scene, window);
+        let after = self.scene.local_rect(frame);
+        match (snapshot, before, after) {
+            (Some((snap, from)), Some(b), Some(a)) if reply.is_some() => {
+                // On screen, where the frame now is.
+                let to = Rect { x: from.x + a.x - b.x, y: from.y + a.y - b.y, w: a.w, h: a.h };
+                let (out, zoom) = crate::winanim::zoom(self.scene.reduce_motion(), from, to);
+                self.scene.animate_window(snap, out);
+                if let Some(zoom) = zoom {
+                    self.scene.animate_window(frame, zoom);
+                }
+            }
+            (Some((snap, _)), ..) => self.scene.drop_ghost(snap),
+            _ => {}
+        }
+        self.send(reply);
     }
 
     /// Show the window switcher for a moment, with `raised` highlighted.

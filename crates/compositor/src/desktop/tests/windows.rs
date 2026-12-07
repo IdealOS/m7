@@ -250,6 +250,55 @@ fn windows_minimize_from_the_title_bar_and_keys_and_restore_from_the_bar_and_swi
 }
 
 #[test]
+fn maximizing_and_putting_back_zoom_crossfading_from_how_the_window_looked() {
+    let mut d = desk();
+    let a = open(&mut d, 7, json!([]));
+    let fa = d.apps.frame_of(a).unwrap();
+    let snap = crate::scene::snapshot_id(fa);
+    let t0 = Instant::now();
+    d.tick(t0);
+    d.tick(t0 + Duration::from_millis(300)); // opened
+    let small = layer_effect(&mut d, fa);
+    assert_eq!(small, Some(None), "drawn as it is");
+
+    // The title bar's maximize button.
+    let max = d.apps.frame_buttons(a)[1];
+    let at = center(&mut d, max);
+    let out = click(&mut d, at);
+    assert!(kinds(&out).contains(&"resized".to_owned()), "the app hears its new size: {out:?}");
+    assert!(d.apps.is_maximized(a));
+    d.tick(t0 + Duration::from_millis(316));
+    d.tick(t0 + Duration::from_millis(416));
+    let w = layer_effect(&mut d, fa).expect("drawn").expect("zooming");
+    let s = layer_effect(&mut d, snap).expect("its snapshot").expect("fading");
+    assert!(w.to.w > s.from.w && w.to.w < w.from.w, "growing from the old size to the new: {w:?}");
+    assert_eq!(w.to, s.to, "both in one place");
+    assert!(s.opacity > 0.0 && s.opacity < 1.0 && w.opacity == 1.0);
+    d.tick(t0 + Duration::from_millis(600));
+    assert_eq!(layer_effect(&mut d, snap), None, "gone");
+    assert_eq!(layer_effect(&mut d, fa), Some(None));
+
+    // Ctrl-Alt-Up puts it back, shrinking.
+    d.input(Input::Key { key: Key::Up, mods: Mods { ctrl: true, alt: true, ..Mods::default() } });
+    assert!(!d.apps.is_maximized(a));
+    d.tick(t0 + Duration::from_millis(616));
+    d.tick(t0 + Duration::from_millis(716));
+    let w = layer_effect(&mut d, fa).unwrap().expect("zooming");
+    assert!(w.to.w > w.from.w, "from the big size down: {w:?}");
+
+    // With reduce motion the snapshot fades out in place over the window, which
+    // doesn't move.
+    d.tick(t0 + Duration::from_millis(1000));
+    d.call(Call::ReduceMotion { on: true });
+    d.maximize_top();
+    d.tick(t0 + Duration::from_millis(1016));
+    d.tick(t0 + Duration::from_millis(1080));
+    assert_eq!(layer_effect(&mut d, fa), Some(None));
+    let s = layer_effect(&mut d, snap).unwrap().expect("fading");
+    assert!(s.to == s.from && s.opacity < 1.0, "{s:?}");
+}
+
+#[test]
 fn with_reduce_motion_windows_open_close_and_minimize_by_fading_in_place() {
     let mut d = desk();
     d.call(Call::ReduceMotion { on: true });
