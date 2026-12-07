@@ -56,7 +56,24 @@ pub enum Channel {
 }
 
 /// The props a node's `transition` can name.
-pub const PROPS: [&str; 7] = ["x", "y", "color", "text_color", "border_color", "gradient", "border_gradient"];
+pub const PROPS: [&str; 15] = [
+    "x",
+    "y",
+    "color",
+    "text_color",
+    "border_color",
+    "gradient",
+    "border_gradient",
+    // A group's transform (see crate::transform).
+    "rotate",
+    "scale",
+    "scale_x",
+    "scale_y",
+    "skew_x",
+    "skew_y",
+    "origin_x",
+    "origin_y",
+];
 
 /// A colour a style gives a node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -3,7 +3,13 @@
 
 struct Globals {
     viewport: vec2<f32>, // physical pixels
-    _pad: vec2<f32>,
+    _origin: vec2<f32>,
+    // A transformed group's map from where its images are to the frame (see
+    // quad.wgsl).
+    xform: vec4<f32>,
+    xlate: vec2<f32>,
+    aa: f32,
+    transformed: f32,
 };
 
 @group(0) @binding(0) var<uniform> globals: Globals;
@@ -30,8 +36,17 @@ struct VOut {
 @vertex
 fn vs_main(@builtin(vertex_index) vi: u32, inst: Instance) -> VOut {
     let uv = vec2<f32>(f32(vi & 1u), f32(vi >> 1u));
-    let world = inst.rect.xy + uv * inst.rect.zw;
-    let ndc = world / globals.viewport * 2.0 - 1.0;
+    // A pixel round it inside a transform, whose edges aren't on pixel lines.
+    var pad = 0.0;
+    if (globals.transformed > 0.5) {
+        pad = 1.0 / min(globals.aa, 1.0);
+    }
+    let world = inst.rect.xy - vec2<f32>(pad) + uv * (inst.rect.zw + vec2<f32>(2.0 * pad));
+    var screen = world;
+    if (globals.transformed > 0.5) {
+        screen = globals.xform.xy * world.x + globals.xform.zw * world.y + globals.xlate;
+    }
+    let ndc = screen / globals.viewport * 2.0 - 1.0;
     var out: VOut;
     out.pos = vec4<f32>(ndc.x, -ndc.y, 0.0, 1.0);
     out.local = world - inst.rect.xy;
@@ -57,7 +72,7 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     let half = in.size * 0.5;
     let radius = min(in.params.x, min(half.x, half.y));
     let d = sd_round_box(in.local - half, half, radius);
-    let coverage = clamp(0.5 - d, 0.0, 1.0);
+    let coverage = clamp(0.5 - d * globals.aa, 0.0, 1.0);
     // A part of the texture when `fit: cover` crops it, else all of it.
     var uv = in.uv.xy + in.local / in.size * in.uv.zw;
     if (in.params.y > 0.5) {

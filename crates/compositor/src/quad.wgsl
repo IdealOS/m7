@@ -20,6 +20,16 @@
 struct Globals {
     viewport: vec2<f32>, // physical pixels
     origin: vec2<f32>, // the target's corner on the frame: non-zero for an alias
+    // A transformed group's layer (see transform.rs): the map from where its
+    // quads are to the frame, as a 2x2 matrix by columns and a translation; then
+    // how much it scales lengths (sqrt of the determinant; 1 when untransformed)
+    // and whether there's a transform at all; then the map back.
+    xform: vec4<f32>,
+    xlate: vec2<f32>,
+    aa: f32,
+    transformed: f32,
+    inverse: vec4<f32>,
+    inverse_t: vec2<f32>,
 };
 
 @group(0) @binding(0) var<uniform> globals: Globals;
@@ -28,6 +38,17 @@ struct Globals {
 // target, which an alias of part of the frame starts at `globals.origin`.
 fn frame_pos(pos: vec4<f32>) -> vec2<f32> {
     return pos.xy + globals.origin;
+}
+
+// Where a fragment is among the quads it's shading: on the frame, or inside a
+// transformed group, mapped back to where the quad is before the transform. A
+// uniform branch, so untransformed quads pay next to nothing.
+fn quad_pos(pos: vec4<f32>) -> vec2<f32> {
+    let p = frame_pos(pos);
+    if (globals.transformed > 0.5) {
+        return globals.inverse.xy * p.x + globals.inverse.zw * p.y + globals.inverse_t;
+    }
+    return p;
 }
 
 struct Instance {
@@ -66,14 +87,19 @@ struct GradientInstance {
 // rect and a pixel round it, so the anti-aliased edge isn't cut off, within its
 // clip. A quad wholly outside its clip collapses to nothing.
 fn corner(vi: u32, rect: vec4<f32>, clip: vec4<f32>) -> vec2<f32> {
-    let pad = 1.0;
+    // A pixel on the frame: more of the quad's own pixels where it's shrunk.
+    let pad = 1.0 / min(globals.aa, 1.0);
     let uv = vec2<f32>(f32(vi & 1u), f32(vi >> 1u));
     let lo = max(rect.xy - vec2<f32>(pad), clip.xy);
     let hi = max(min(rect.xy + rect.zw + vec2<f32>(pad), clip.xy + clip.zw), lo);
     return mix(lo, hi, uv);
 }
 
-fn clip_position(world: vec2<f32>) -> vec4<f32> {
+fn clip_position(local: vec2<f32>) -> vec4<f32> {
+    var world = local;
+    if (globals.transformed > 0.5) {
+        world = globals.xform.xy * local.x + globals.xform.zw * local.y + globals.xlate;
+    }
     let ndc = world / globals.viewport * 2.0 - 1.0;
     return vec4<f32>(ndc.x, -ndc.y, 0.0, 1.0);
 }
@@ -103,12 +129,13 @@ fn shade(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<
     let half = size * 0.5;
     let radius = min(params.x, min(half.x, half.y));
     let border = params.y;
-    let d = sd_round_box(local - half, half, radius);
+    // In frame pixels, so the edge stays a pixel wide however it's scaled.
+    let d = sd_round_box(local - half, half, radius) * globals.aa;
     let coverage = clamp(0.5 - d, 0.0, 1.0);
     var color = fill;
     if (border > 0.0) {
         // Inside the border band the fill fades to the border color.
-        let inner = clamp(0.5 - (d + border), 0.0, 1.0);
+        let inner = clamp(0.5 - (d + border * globals.aa), 0.0, 1.0);
         color = mix(border_color, color, inner);
     }
     return vec4<f32>(color.rgb, color.a * coverage);
@@ -139,7 +166,7 @@ fn vs_plain(@builtin(vertex_index) vi: u32, inst: Instance) -> PlainOut {
 
 @fragment
 fn fs_plain(in: PlainOut) -> @location(0) vec4<f32> {
-    return shade(frame_pos(in.pos) - in.rect.xy, in.rect.zw, in.color, in.border_color, in.params);
+    return shade(quad_pos(in.pos) - in.rect.xy, in.rect.zw, in.color, in.border_color, in.params);
 }
 
 // --- A gradient -------------------------------------------------------------------
@@ -253,7 +280,7 @@ fn fill(in: VOut) -> vec4<f32> {
     var c = in.c0;
     var dither = 0.0;
     if (in.params.w > 0.5) {
-        let along_t = along(frame_pos(in.pos) - in.rect.xy, in.rect.zw, in.params.w, in.line);
+        let along_t = along(quad_pos(in.pos) - in.rect.xy, in.rect.zw, in.params.w, in.line);
         let t = repeated(along_t, in.params.w, in.s0.x, in.s1.w);
         c = mix(in.c0, in.c1, between(t, in.s0.x, in.s0.y));
         c = past(c, t, in.s0.y, in.s0.z, in.c1, in.c2);
@@ -272,7 +299,7 @@ fn fill(in: VOut) -> vec4<f32> {
 
 @fragment
 fn fs_main(in: VOut) -> @location(0) vec4<f32> {
-    return shade(frame_pos(in.pos) - in.rect.xy, in.rect.zw, fill(in), in.border_color, in.params.xyz);
+    return shade(quad_pos(in.pos) - in.rect.xy, in.rect.zw, fill(in), in.border_color, in.params.xyz);
 }
 
 // --- A gradient border --------------------------------------------------------------
@@ -396,15 +423,15 @@ fn tile(local: vec2<f32>, across: vec2<f32>, border: f32) -> vec2<f32> {
 
 @fragment
 fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
-    let local = frame_pos(in.pos) - in.rect.xy;
+    let local = quad_pos(in.pos) - in.rect.xy;
     let size = in.rect.zw;
     let half = size * 0.5;
     let radius = min(in.params.x, min(half.x, half.y));
     let border = in.params.y;
     let d = sd_round_box(local - half, half, radius);
     // How much of the pixel is inside the rect, and inside its border.
-    let coverage = clamp(0.5 - d, 0.0, 1.0);
-    let inner = clamp(0.5 - (d + border), 0.0, 1.0);
+    let coverage = clamp(0.5 - d * globals.aa, 0.0, 1.0);
+    let inner = clamp(0.5 - (d + border) * globals.aa, 0.0, 1.0);
 
     // Tiled, both gradients are laid out across the padding box and repeat out
     // over the border; otherwise across the rect.

@@ -9,28 +9,27 @@
 //   across the threshold, over a ladder of sizes either side of it. Weight and
 //   position shouldn't jump where the drawing changes.
 // - Stress: the window filled with large text, moving, to see what it costs.
-// - Zoom, Rotation and Slide card come with transforms (#96) and the canvas
-//   node (#97).
+// - Rotation: a title in a turned group, at any angle or spinning.
+// - Slide card: a slide-like card turned, scaled and slanted, text and all.
+// - Zoom comes with the canvas node (#97).
 
 import style from "./style.css";
-import { button, db, each, group, hstack, label, openWindow, scroll, select, signal, slider, textField, toggle, vstack, type UiNode } from "@idealos/sdk";
+import { button, db, each, group, hstack, label, openWindow, rect, scroll, select, signal, slider, textField, toggle, vstack, type UiNode } from "@idealos/sdk";
 import { FAMILIES, ladder, proseLines, px, sweepSize, THRESHOLD } from "./type.ts";
 
 /** The setting the compositor tints text by (`display.curve_text_overlay`). */
 const OVERLAY_KEY = "display.curve_text_overlay";
 
-type Panel = "sweep" | "stress";
+type Panel = "sweep" | "stress" | "rotation" | "card";
 
 const PANELS: { id: Panel; name: string }[] = [
   { id: "sweep", name: "Size sweep" },
   { id: "stress", name: "Stress" },
+  { id: "rotation", name: "Rotation" },
+  { id: "card", name: "Slide card" },
 ];
 
-const LATER = [
-  { name: "Zoom", needs: "Needs the zoomable canvas (#97)." },
-  { name: "Rotation", needs: "Needs transforms on groups (#96)." },
-  { name: "Slide card", needs: "Needs transforms on groups (#96)." },
-];
+const LATER = [{ name: "Zoom", needs: "Needs the zoomable canvas (#97)." }];
 
 /** The stage's size: big enough for 400 px text. */
 const STAGE = { w: 900, h: 560 };
@@ -86,6 +85,8 @@ await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
       toolbar,
       group({ hidden: () => panel() !== "sweep" }, sizeSweep()),
       group({ hidden: () => panel() !== "stress" }, stress()),
+      group({ hidden: () => panel() !== "rotation" }, rotation()),
+      group({ hidden: () => panel() !== "card" }, slideCard()),
     ),
   );
 });
@@ -185,6 +186,101 @@ function stress(): UiNode {
             { x: () => 16 + offset() * (l().i % 2 ? -1 : 1), y: () => 8 + l().i * size() * 1.2, w: 4000 },
             label({ text: () => l().text, size, weight: "bold", class: "inter" }),
           ),
+      ),
+    ),
+  );
+}
+
+/** Calls `step` about 30 times a second while `on`, and stops when switched off. */
+function ticker(step: (ms: number) => void): (on: boolean) => void {
+  let timer: number | undefined;
+  return (on) => {
+    if (timer !== undefined) clearInterval(timer);
+    timer = undefined;
+    if (on) {
+      let last = Date.now();
+      timer = setInterval(() => {
+        const now = Date.now();
+        step(now - last);
+        last = now;
+      }, 33);
+    }
+  };
+}
+
+/** A title in a turned group: any angle, or spinning. */
+function rotation(): UiNode {
+  const [angle, setAngle] = signal(-12);
+  const [size, setSize] = signal(120);
+  const [spinning, setSpinning] = signal(false);
+  const spin = ticker((ms) => setAngle((a) => (a + ms * 0.045) % 360));
+  const box = { w: 720, h: 200 };
+  return vstack(
+    { gap: 10 },
+    hstack(
+      { gap: 8, align: "center", wrap: true },
+      label({ text: "Angle", class: "muted" }),
+      slider({ w: 260, min: -180, max: 180, step: 0.5, value: () => ((angle() + 540) % 360) - 180, onChange: (v) => (spin(false), setSpinning(false), setAngle(v)) }),
+      label({ text: () => `${Math.round(angle())}°`, w: 50 }),
+      label({ text: "Size", class: "muted" }),
+      slider({ w: 160, min: 12, max: 200, step: 1, value: size, onChange: setSize }),
+      label({ text: () => px(size()), w: 60 }),
+      toggle({ label: "Spin", checked: spinning, onChange: (on) => (setSpinning(on), spin(on)) }),
+    ),
+    label({ text: "Turned text is always drawn from its curves, however small: the glyph atlas can only draw it upright.", class: "note" }),
+    group(
+      { w: STAGE.w, h: STAGE.h, clip: true, class: "stage" },
+      group(
+        { x: (STAGE.w - box.w) / 2, y: (STAGE.h - box.h) / 2, w: box.w, h: box.h, rotate: angle },
+        vstack({ w: box.w, h: box.h, align: "center", justify: "center" }, label({ text: "Curves", size, weight: "bold", class: "inter" })),
+      ),
+    ),
+  );
+}
+
+/** A slide-like card, turned, scaled and slanted, with its text in several sizes and colours. */
+function slideCard(): UiNode {
+  const [angle, setAngle] = signal(-8);
+  const [scale, setScale] = signal(1);
+  const [skew, setSkew] = signal(0);
+  const card = { w: 560, h: 315 };
+  return vstack(
+    { gap: 10 },
+    hstack(
+      { gap: 8, align: "center", wrap: true },
+      label({ text: "Angle", class: "muted" }),
+      slider({ w: 180, min: -180, max: 180, step: 0.5, value: angle, onChange: setAngle }),
+      label({ text: () => `${Math.round(angle())}°`, w: 44 }),
+      label({ text: "Scale", class: "muted" }),
+      slider({ w: 160, min: 0.25, max: 2.5, step: 0.01, value: scale, onChange: setScale }),
+      label({ text: () => `${Math.round(scale() * 100)}%`, w: 50 }),
+      label({ text: "Skew", class: "muted" }),
+      slider({ w: 140, min: -30, max: 30, step: 0.5, value: skew, onChange: setSkew }),
+      label({ text: () => `${Math.round(skew())}°`, w: 40 }),
+      button({ label: "Reset", icon: "rotate-ccw", onClick: () => (setAngle(0), setScale(1), setSkew(0)) }),
+    ),
+    group(
+      { w: STAGE.w, h: STAGE.h, clip: true, class: "stage" },
+      group(
+        {
+          x: (STAGE.w - card.w) / 2,
+          y: (STAGE.h - card.h) / 2,
+          w: card.w,
+          h: card.h,
+          rotate: angle,
+          scale,
+          skew_x: skew,
+          transition: { rotate: 150, scale: 150, skew_x: 150 },
+        },
+        rect({ x: 0, y: 0, w: card.w, h: card.h, radius: 14, color: "#1e293b" }),
+        rect({ x: 0, y: card.h - 10, w: card.w, h: 10, color: "#f97316" }),
+        vstack(
+          { x: 36, y: 30, w: card.w - 72, gap: 6 },
+          label({ text: "Quarterly review", size: 40, weight: "bold", color: "#ffffff", class: "inter" }),
+          label({ text: "Large text, drawn from its curves", size: 20, color: "#fdba74", class: "grotesk" }),
+          label({ text: "Sharp at any angle and scale, with no glyph atlas to fill.", size: 16, color: "#cbd5e1", class: "inter" }),
+          label({ text: "+38%", size: 72, weight: "bold", color: "#4ade80", class: "grotesk" }),
+        ),
       ),
     ),
   );

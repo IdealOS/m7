@@ -721,8 +721,17 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
 - Colours move in Oklab. A value set again mid-way moves on from where it is.
 - **Reduce motion**: the `Setting` with key `appearance.reduce_motion` and value
   `true` (Settings > Display) makes every change instant.
-- Size, scale and whole-window opacity don't move yet: they need windows drawn
-  as textures.
+- **Transforms**: a `group` takes `rotate` (degrees, clockwise), `scale`,
+  `scale_x`, `scale_y`, `skew_x`, `skew_y` (degrees), and `origin_x`,
+  `origin_y` (the point it turns about, as a fraction of its size; the middle
+  unless set). Its children are laid out as if it had none and drawn through it,
+  and clicks land where they're drawn. Each can move with a `transition`, from
+  where it does nothing if it wasn't set. Text in a transformed group is drawn
+  from its glyphs' outlines, so it's sharp at any angle. Widgets that follow the
+  pointer while it's held (sliders, text selection) still work in the group's
+  upright space for now.
+- Size and whole-window opacity don't move yet: they need windows drawn as
+  textures.
 
 The system's variables: `--desktop`, `--surface`, `--surface-alt`, `--border`,
 `--text`, `--muted`, `--accent`, `--accent-text`, `--control`,

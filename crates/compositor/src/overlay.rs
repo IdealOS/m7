@@ -186,6 +186,7 @@ mod tests {
             texts: vec![text(rect(60.0, 630.0, 80.0, 30.0))],
             images: vec![video(rect(60.0, 80.0, 960.0, 540.0))],
             effect: None,
+            transform: None,
         };
         DrawList { layers: vec![back, window], ..Default::default() }
     }
