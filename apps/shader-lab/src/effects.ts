@@ -1,0 +1,149 @@
+// Reading Shader Lab effect files: their metadata comments and what they cost.
+// Ported from Shader Lab's src/effects.ts (github.com/joshmarinacci/shader-lab),
+// which the compositor's shader node reads the same way (crates/compositor/src/shader.rs).
+//
+//   // @name Drop shadow
+//   // @category Lighting
+//   // @tier shape
+//   // @description ...
+//   // @param key f32   min max step default "Label"
+//   // @param key bool  default "Label"          (0 / 1, read as f32 in WGSL)
+//   // @param key color #rrggbb alpha "Label"   (vec4f, linear in WGSL)
+
+export type ParamType = "f32" | "bool" | "color";
+export type ParamValue = number | boolean | string;
+
+export interface ParamDef {
+  key: string;
+  type: ParamType;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  /** A number, a bool, or a colour as `#rrggbb`. */
+  def: ParamValue;
+  /** A colour's alpha (1 for the rest). */
+  alpha: number;
+}
+
+export interface EffectMeta {
+  name: string;
+  category: string;
+  description: string;
+  tier: string;
+  params: ParamDef[];
+}
+
+/** The categories in the order Shader Lab lists them. */
+export const CATEGORIES = ["Shape", "Glass", "Lighting", "Motion", "Transition", "Color", "Stylize", "Custom"];
+
+const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const HEX = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+/** `#rgb` as `#rrggbb`, lower case; anything else as white. */
+export function normalHex(s: string): string {
+  if (!HEX.test(s)) return "#ffffff";
+  const h = s.slice(1).toLowerCase();
+  return "#" + (h.length === 3 ? [...h].map((c) => c + c).join("") : h);
+}
+
+/** Whether `s` is a colour a param takes: `#rgb` or `#rrggbb`. */
+export function isHex(s: string): boolean {
+  return HEX.test(s);
+}
+
+export function parseMeta(source: string): EffectMeta {
+  const meta: EffectMeta = { name: "Untitled", category: "Custom", description: "", tier: "", params: [] };
+  for (const line of source.split("\n")) {
+    const m = line.match(/^\s*\/\/\s*@(\w+)\s+(.*)$/);
+    if (!m) continue;
+    const [, tag, rest] = m;
+    if (tag === "name") meta.name = rest.trim();
+    else if (tag === "category") meta.category = rest.trim();
+    else if (tag === "description") meta.description = rest.trim();
+    else if (tag === "tier") meta.tier = rest.trim();
+    else if (tag === "param") {
+      const toks = [...rest.matchAll(/"([^"]*)"|(\S+)/g)].map((t) => t[1] ?? t[2]);
+      const [key, type] = toks;
+      if (!key || !IDENT.test(key) || meta.params.some((p) => p.key === key)) continue;
+      if (type === "f32") {
+        const [min, max, step, def] = toks.slice(2, 6).map(Number);
+        const n = (v: number | undefined, d: number) => (v === undefined || Number.isNaN(v) ? d : v);
+        meta.params.push({
+          key,
+          type,
+          min: n(min, 0),
+          max: n(max, 1),
+          step: n(step, 0) || 0.01,
+          def: n(def, 0),
+          alpha: 1,
+          label: toks[6] ?? key,
+        });
+      } else if (type === "bool") {
+        meta.params.push({ key, type, min: 0, max: 1, step: 1, def: Number(toks[2]) > 0, alpha: 1, label: toks[3] ?? key });
+      } else if (type === "color") {
+        const a = Number(toks[3]);
+        meta.params.push({
+          key,
+          type,
+          min: 0,
+          max: 1,
+          step: 0.01,
+          def: normalHex(toks[2] ?? "#ffffff"),
+          alpha: Number.isNaN(a) ? 1 : a,
+          label: toks[4] ?? key,
+        });
+      }
+    }
+  }
+  return meta;
+}
+
+/**
+ * The value the shader node gets for each param: the user's, or the default.
+ * Colours go as `[r, g, b, a]` in 0 to 1 (sRGB), so their alpha comes along.
+ */
+export function shaderParams(
+  params: ParamDef[],
+  values: Readonly<Record<string, ParamValue>>,
+): Record<string, number | boolean | number[]> {
+  const out: Record<string, number | boolean | number[]> = {};
+  for (const p of params) {
+    const v = values[p.key] ?? p.def;
+    if (p.type === "color") {
+      const h = normalHex(String(v)).slice(1);
+      const n = parseInt(h, 16);
+      out[p.key] = [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, p.alpha];
+    } else out[p.key] = v as number | boolean;
+  }
+  return out;
+}
+
+/** A number as a slider's label shows it: no more decimals than its step has. */
+export function formatValue(v: number, step: number): string {
+  const decimals = Math.min(4, Math.max(0, Math.ceil(-Math.log10(step))));
+  return v.toFixed(decimals);
+}
+
+/** Whether the effect runs on the clock (`seconds()`), so needs redrawing every frame. */
+export function usesTime(source: string): boolean {
+  return /\bseconds\s*\(/.test(source.replace(/\/\/.*$/gm, ""));
+}
+
+/**
+ * What the effect does that bears on what it costs on a Raspberry Pi 4, or on
+ * what it needs from the compositor: plain text matching, so a hint.
+ */
+export function notes(source: string): string[] {
+  const code = source.replace(/\/\/.*$/gm, "");
+  const out: string[] = [];
+  const reads = (code.match(/\bsrc\s*\(/g) ?? []).length;
+  const blurs = (code.match(/\b(blurSrc|blurBg)\s*\(/g) ?? []).length;
+  if (blurs > 0) out.push(`Blurs with ${blurs * 64} texture reads a pixel: too slow for a whole window on a Pi 4.`);
+  else if (reads > 4) out.push(`${reads} texture reads a pixel: fine here, heavy for every window on a Pi 4.`);
+  if (/\b(bg|bgScreen|blurBg)\s*\(/.test(code)) out.push("Reads what's beneath (the backdrop picture).");
+  if (usesTime(source)) out.push("Moves with time: redrawn every frame (Pause holds it still).");
+  if (/\blab\.wob/.test(code)) out.push("Needs window springs, which only the web lab runs: it holds still here.");
+  else if (/\blab\./.test(code)) out.push("Follows the pointer: move it over the preview, or click.");
+  return out;
+}

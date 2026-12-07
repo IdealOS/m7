@@ -1,0 +1,873 @@
+//! The `shader` node ([`protocol::NodeKind::Shader`]): one of the compositor's
+//! built-in effects run over a picture on the GPU, with parameters the app sets.
+//! Apps name an effect; they never supply code.
+//!
+//! The effects are Shader Lab's effect files (github.com/joshmarinacci/shader-lab),
+//! in `effects/`: `fn effect(uv: vec2f) -> vec4f`, with its parameters declared
+//! in comment lines,
+//!
+//! ```text
+//! // @param blur f32 0 80 0.5 36 "Blur (px)"     key, min, max, step, default, label
+//! // @param inset bool 0 "Inset"                  read as an f32, 0 or 1
+//! // @param color color #000000 1 "Color"         a vec4f, linear in WGSL
+//! ```
+//!
+//! from which a `Params` struct is made (colours first, then the numbers), bound
+//! as `P`. The prelude (`shader_prelude.wgsl`) gives it the same inputs and helpers
+//! Shader Lab's does, so an effect runs here as it does there.
+//!
+//! Each frame the node draws, [`ShaderRunner::run`] renders the effect into a
+//! texture of the node's size, which is then drawn as any image is.
+
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
+
+use bytemuck::{Pod, Zeroable};
+use protocol::NodeId;
+use serde_json::Value;
+
+use crate::image::Image;
+
+/// What every effect is put after.
+pub const PRELUDE: &str = include_str!("shader_prelude.wgsl");
+
+/// The built-in effects, by name: Shader Lab's library.
+pub const EFFECTS: &[(&str, &str)] = &[
+    ("bloom", include_str!("effects/bloom.wgsl")),
+    ("blur", include_str!("effects/blur.wgsl")),
+    ("border", include_str!("effects/border.wgsl")),
+    ("chromatic", include_str!("effects/chromatic.wgsl")),
+    ("color_adjust", include_str!("effects/color_adjust.wgsl")),
+    ("crt", include_str!("effects/crt.wgsl")),
+    ("dissolve", include_str!("effects/dissolve.wgsl")),
+    ("duotone", include_str!("effects/duotone.wgsl")),
+    ("edge_neon", include_str!("effects/edge_neon.wgsl")),
+    ("frosted", include_str!("effects/frosted.wgsl")),
+    ("glitch", include_str!("effects/glitch.wgsl")),
+    ("grain", include_str!("effects/grain.wgsl")),
+    ("grayscale_sepia", include_str!("effects/grayscale_sepia.wgsl")),
+    ("invert", include_str!("effects/invert.wgsl")),
+    ("lens", include_str!("effects/lens.wgsl")),
+    ("liquid_glass", include_str!("effects/liquid_glass.wgsl")),
+    ("opacity", include_str!("effects/opacity.wgsl")),
+    ("pixelate", include_str!("effects/pixelate.wgsl")),
+    ("ripple", include_str!("effects/ripple.wgsl")),
+    ("rounded", include_str!("effects/rounded.wgsl")),
+    ("shadow", include_str!("effects/shadow.wgsl")),
+    ("sheen", include_str!("effects/sheen.wgsl")),
+    ("vignette", include_str!("effects/vignette.wgsl")),
+    ("wave", include_str!("effects/wave.wgsl")),
+    ("wobbly", include_str!("effects/wobbly.wgsl")),
+    ("zoom", include_str!("effects/zoom.wgsl")),
+];
+
+/// Built-in effect `name`'s code.
+pub fn effect(name: &str) -> Option<&'static str> {
+    EFFECTS.iter().find(|(n, _)| *n == name).map(|(_, code)| *code)
+}
+
+/// The most `@param`s an effect may declare; more are left out.
+pub const MAX_PARAMS: usize = 32;
+
+/// The most a target's side may be, physical pixels.
+const MAX_SIDE: u32 = 4096;
+
+/// What a `@param` holds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ParamKind {
+    Number,
+    Bool,
+    Color,
+}
+
+/// One `// @param` line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParamDef {
+    pub key: String,
+    pub kind: ParamKind,
+    /// A number's (or a bool's, 0 or 1) in `[0]`; a colour's as picked: sRGB and
+    /// straight alpha.
+    pub default: [f32; 4],
+}
+
+fn is_ident(s: &str) -> bool {
+    let mut chars = s.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// A colour as `#rgb`, `#rrggbb` or `#rrggbbaa`, in 0 to 1.
+fn hex(s: &str) -> Option<[f32; 4]> {
+    let h = s.strip_prefix('#')?;
+    let h: String = match h.len() {
+        3 => h.chars().flat_map(|c| [c, c]).collect(),
+        6 | 8 => h.to_owned(),
+        _ => return None,
+    };
+    let byte = |i: usize| u8::from_str_radix(h.get(i..i + 2)?, 16).ok().map(|b| f32::from(b) / 255.0);
+    Some([byte(0)?, byte(2)?, byte(4)?, if h.len() == 8 { byte(6)? } else { 1.0 }])
+}
+
+/// The `@param`s `code` declares, in order. A line it can't read, or a key it has
+/// already seen, is left out, as Shader Lab does.
+pub fn params_of(code: &str) -> Vec<ParamDef> {
+    let mut defs: Vec<ParamDef> = Vec::new();
+    for line in code.lines() {
+        let Some(rest) = line.trim_start().strip_prefix("//").map(str::trim_start) else { continue };
+        let Some(rest) = rest.strip_prefix("@param") else { continue };
+        if !rest.starts_with(char::is_whitespace) {
+            continue;
+        }
+        let toks: Vec<&str> = rest.split_whitespace().collect();
+        let (Some(&key), Some(&ty)) = (toks.first(), toks.get(1)) else { continue };
+        if !is_ident(key) || defs.iter().any(|d| d.key == key) || defs.len() >= MAX_PARAMS {
+            continue;
+        }
+        let num = |i: usize| toks.get(i).and_then(|t| t.parse::<f32>().ok()).filter(|n| n.is_finite());
+        let (kind, default) = match ty {
+            "f32" => (ParamKind::Number, [num(5).unwrap_or(0.0), 0.0, 0.0, 0.0]),
+            "bool" => (ParamKind::Bool, [if num(2).unwrap_or(0.0) > 0.0 { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0]),
+            "color" => {
+                let [r, g, b, _] = toks.get(2).and_then(|t| hex(t)).unwrap_or([1.0; 4]);
+                (ParamKind::Color, [r, g, b, num(3).unwrap_or(1.0)])
+            }
+            _ => continue,
+        };
+        defs.push(ParamDef { key: key.to_owned(), kind, default });
+    }
+    defs
+}
+
+/// The order `Params` holds `defs` in: colours first (16 bytes each), then the
+/// numbers (4 each).
+fn ordered(defs: &[ParamDef]) -> impl Iterator<Item = &ParamDef> {
+    let colors = defs.iter().filter(|d| d.kind == ParamKind::Color);
+    colors.chain(defs.iter().filter(|d| d.kind != ParamKind::Color))
+}
+
+/// The WGSL `Params` struct for `defs`.
+pub fn params_struct(defs: &[ParamDef]) -> String {
+    let mut fields: Vec<String> = ordered(defs)
+        .map(|d| match d.kind {
+            ParamKind::Color => format!("  {}: vec4f,", d.key),
+            _ => format!("  {}: f32,", d.key),
+        })
+        .collect();
+    if fields.is_empty() {
+        fields.push("  _unused: vec4f,".into());
+    }
+    format!("struct Params {{\n{}\n}};\n", fields.join("\n"))
+}
+
+/// sRGB to linear light, one channel.
+pub fn srgb_to_linear(v: f32) -> f32 {
+    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+}
+
+/// The value `v` gives a param of `kind`: a number, a bool, or a colour as a hex
+/// string or `[r, g, b]` / `[r, g, b, a]` in 0 to 1 (sRGB).
+fn value_of(kind: ParamKind, v: &Value) -> Option<[f32; 4]> {
+    let f = |v: &Value| v.as_f64().map(|n| n as f32).filter(|n| n.is_finite());
+    match kind {
+        ParamKind::Number => Some([f(v)?, 0.0, 0.0, 0.0]),
+        ParamKind::Bool => {
+            let on = v.as_bool().or_else(|| f(v).map(|n| n > 0.5))?;
+            Some([if on { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0])
+        }
+        ParamKind::Color => match v {
+            Value::String(s) => hex(s),
+            Value::Array(a) if a.len() == 3 || a.len() == 4 => {
+                let c: Option<Vec<f32>> = a.iter().map(f).collect();
+                let c = c?;
+                Some([c[0], c[1], c[2], c.get(3).copied().unwrap_or(1.0)])
+            }
+            _ => None,
+        },
+    }
+}
+
+/// The bytes of `Params` for `defs`, with `values` (an object, by key) over their
+/// defaults: colours converted to linear light, as Shader Lab does. Padded to a
+/// whole 16 bytes, and never empty.
+pub fn pack(defs: &[ParamDef], values: Option<&Value>) -> Vec<f32> {
+    let mut out = Vec::new();
+    for d in ordered(defs) {
+        let v = values.and_then(|o| o.get(&d.key)).and_then(|v| value_of(d.kind, v)).unwrap_or(d.default);
+        match d.kind {
+            ParamKind::Color => {
+                let c = v.map(|x| x.clamp(0.0, 1.0));
+                out.extend([srgb_to_linear(c[0]), srgb_to_linear(c[1]), srgb_to_linear(c[2]), c[3]]);
+            }
+            _ => out.push(v[0]),
+        }
+    }
+    out.resize(out.len().div_ceil(4).max(1) * 4, 0.0);
+    out
+}
+
+/// The whole module for effect `code`, and the line in it where `code` starts
+/// (0-based), to give errors at the effect's own lines.
+pub fn module(code: &str) -> (String, usize) {
+    let head = format!("{}\n{}\n// ---- effect ----\n", params_struct(&params_of(code)), PRELUDE);
+    let offset = head.lines().count();
+    (head + code, offset)
+}
+
+/// What a shader node draws this frame (see [`crate::draw`]), with its pictures
+/// filled in by the desktop.
+#[derive(Debug, Clone)]
+pub struct ShaderSpec {
+    pub node: NodeId,
+    /// The effect's code (see [`EFFECTS`]).
+    pub code: &'static str,
+    /// The `@param` values, by key.
+    pub params: Value,
+    /// The source picture's blob, and its pixels once decoded.
+    pub source: String,
+    pub source_px: Option<Arc<Image>>,
+    /// What's beneath (`backdrop`): the source's when not given.
+    pub backdrop: Option<String>,
+    pub backdrop_px: Option<Arc<Image>>,
+    /// What `progress()` returns.
+    pub progress: f32,
+    /// What `seconds()` returns: 0 unless the node animates.
+    pub seconds: f32,
+    /// Room round the picture, logical px.
+    pub padding: f32,
+    /// The pointer over it, as Shader Lab's `lab.mouse` and `lab.click`.
+    pub mouse: [f32; 4],
+    pub click: [f32; 4],
+}
+
+impl ShaderSpec {
+    /// The pixels of what's beneath: the backdrop's, or the source's.
+    fn backdrop_pixels(&self) -> Option<&Arc<Image>> {
+        if self.backdrop.is_some() { self.backdrop_px.as_ref() } else { self.source_px.as_ref() }
+    }
+}
+
+/// Pixels compare by which they are, not by every byte.
+fn same_pixels(a: &Option<Arc<Image>>, b: &Option<Arc<Image>>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+impl PartialEq for ShaderSpec {
+    fn eq(&self, o: &Self) -> bool {
+        self.node == o.node
+            && std::ptr::eq(self.code, o.code)
+            && self.params == o.params
+            && self.source == o.source
+            && same_pixels(&self.source_px, &o.source_px)
+            && self.backdrop == o.backdrop
+            && same_pixels(&self.backdrop_px, &o.backdrop_px)
+            && self.progress == o.progress
+            && self.seconds == o.seconds
+            && self.padding == o.padding
+            && self.mouse == o.mouse
+            && self.click == o.click
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct Globals {
+    viewport: [f32; 2],
+    _pad: [f32; 2],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct LayerUniform {
+    rect: [f32; 4],
+    uv: [f32; 4],
+    params: [f32; 4],
+    content: [f32; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct LabUniform {
+    mouse: [f32; 4],
+    click: [f32; 4],
+    rest: [[f32; 4]; 3],
+}
+
+/// The bytes the layer and lab uniforms get for `spec` in a target `size`
+/// physical pixels, at `scale` of them to a logical one.
+fn uniforms(spec: &ShaderSpec, (w, h): (u32, u32), scale: f32) -> (LayerUniform, LabUniform) {
+    let (w, h) = (w as f32, h as f32);
+    // The picture's rect inside the padding, in target uv: at least a pixel.
+    let pad = (spec.padding.max(0.0) * scale).min((w - 1.0) / 2.0).min((h - 1.0) / 2.0).max(0.0);
+    let (x0, y0) = (pad / w, pad / h);
+    let (cw, ch) = (1.0 - 2.0 * x0, 1.0 - 2.0 * y0);
+    let layer = LayerUniform {
+        rect: [0.0, 0.0, w, h],
+        uv: [-x0 / cw, -y0 / ch, 1.0 / cw, 1.0 / ch],
+        params: [1.0, spec.progress, scale, spec.seconds],
+        content: [x0, y0, 1.0 - x0, 1.0 - y0],
+    };
+    (layer, LabUniform { mouse: spec.mouse, click: spec.click, rest: [[0.0; 4]; 3] })
+}
+
+/// A picture uploaded for effects to sample.
+struct Picture {
+    bind_group: wgpu::BindGroup,
+    size: (u32, u32),
+    used: bool,
+}
+
+/// One node's texture and uniforms.
+struct Target {
+    view: wgpu::TextureView,
+    size: (u32, u32),
+    globals: wgpu::Buffer,
+    layer: wgpu::Buffer,
+    params: wgpu::Buffer,
+    lab: wgpu::Buffer,
+    globals_group: wgpu::BindGroup,
+    uniform_group: wgpu::BindGroup,
+    /// What it was last rendered with, so an unchanged node isn't rendered again.
+    last: Option<(ShaderSpec, f32)>,
+    used: bool,
+}
+
+/// Renders shader nodes' effects into textures of their own. Kept by the
+/// [`crate::render::Renderer`].
+pub struct ShaderRunner {
+    globals_layout: wgpu::BindGroupLayout,
+    picture_layout: wgpu::BindGroupLayout,
+    uniform_layout: wgpu::BindGroupLayout,
+    pipeline_layout: wgpu::PipelineLayout,
+    sampler: wgpu::Sampler,
+    /// By the hash of their code; `None` for code wgpu wouldn't take.
+    pipelines: HashMap<u64, Option<wgpu::RenderPipeline>>,
+    pictures: HashMap<String, Picture>,
+    targets: HashMap<NodeId, Target>,
+}
+
+fn code_hash(code: &str) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    code.hash(&mut h);
+    h.finish()
+}
+
+fn uniform_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::VERTEX,
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Uniform,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        count: None,
+    }
+}
+
+impl ShaderRunner {
+    pub fn new(device: &wgpu::Device) -> ShaderRunner {
+        let globals_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("shader globals"),
+            entries: &[uniform_entry(0)],
+        });
+        let picture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("shader picture"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let uniform_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("shader uniforms"),
+            entries: &[uniform_entry(0), uniform_entry(1), uniform_entry(2)],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("shader"),
+            bind_group_layouts: &[
+                Some(&globals_layout),
+                Some(&picture_layout),
+                Some(&uniform_layout),
+                Some(&picture_layout),
+            ],
+            immediate_size: 0,
+        });
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("shader picture"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        ShaderRunner {
+            globals_layout,
+            picture_layout,
+            uniform_layout,
+            pipeline_layout,
+            sampler,
+            pipelines: HashMap::new(),
+            pictures: HashMap::new(),
+            targets: HashMap::new(),
+        }
+    }
+
+    /// Start a frame: what isn't run or kept before [`ShaderRunner::end_frame`] goes.
+    pub fn begin_frame(&mut self) {
+        self.pictures.values_mut().for_each(|p| p.used = false);
+        self.targets.values_mut().for_each(|t| t.used = false);
+    }
+
+    pub fn end_frame(&mut self) {
+        self.targets.retain(|_, t| t.used);
+        self.pictures.retain(|_, p| p.used);
+    }
+
+    /// Keep node `node`'s texture, and the pictures it samples, through a frame
+    /// that doesn't draw it.
+    pub fn keep(&mut self, spec: &ShaderSpec) {
+        if let Some(t) = self.targets.get_mut(&spec.node) {
+            t.used = true;
+        }
+        for blob in [Some(&spec.source), spec.backdrop.as_ref()].into_iter().flatten() {
+            if let Some(p) = self.pictures.get_mut(blob) {
+                p.used = true;
+            }
+        }
+    }
+
+    fn pipeline(
+        &mut self,
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        code: &str,
+    ) -> Option<&wgpu::RenderPipeline> {
+        let key = code_hash(code);
+        if !self.pipelines.contains_key(&key) {
+            let made = {
+                {
+                    let (source, _) = module(code);
+                    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+                    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                        label: Some("shader node"),
+                        source: wgpu::ShaderSource::Wgsl(source.into()),
+                    });
+                    let target =
+                        wgpu::ColorTargetState { format, blend: None, write_mask: wgpu::ColorWrites::ALL };
+                    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                        label: Some("shader node"),
+                        layout: Some(&self.pipeline_layout),
+                        vertex: wgpu::VertexState {
+                            module: &shader,
+                            entry_point: Some("vs"),
+                            buffers: &[],
+                            compilation_options: Default::default(),
+                        },
+                        fragment: Some(wgpu::FragmentState {
+                            module: &shader,
+                            entry_point: Some("fs"),
+                            targets: &[Some(target)],
+                            compilation_options: Default::default(),
+                        }),
+                        primitive: wgpu::PrimitiveState::default(),
+                        depth_stencil: None,
+                        multisample: wgpu::MultisampleState::default(),
+                        multiview_mask: None,
+                        cache: None,
+                    });
+                    match pollster::block_on(scope.pop()) {
+                        Some(e) => {
+                            log::warn!("shader: wgpu refused an effect: {e}");
+                            None
+                        }
+                        None => Some(pipeline),
+                    }
+                }
+            };
+            self.pipelines.insert(key, made);
+        }
+        self.pipelines.get(&key).and_then(Option::as_ref)
+    }
+
+    fn upload(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, blob: &str, img: &Image) {
+        if let Some(p) = self.pictures.get_mut(blob)
+            && p.size == (img.width, img.height)
+        {
+            p.used = true;
+            return;
+        }
+        let size = wgpu::Extent3d { width: img.width, height: img.height, depth_or_array_layers: 1 };
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("shader picture"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &img.rgba,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4 * img.width),
+                rows_per_image: Some(img.height),
+            },
+            size,
+        );
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("shader picture"),
+            layout: &self.picture_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+            ],
+        });
+        self.pictures
+            .insert(blob.to_owned(), Picture { bind_group, size: (img.width, img.height), used: true });
+    }
+
+    fn target_entry(binding: u32, b: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
+        wgpu::BindGroupEntry { binding, resource: b.as_entire_binding() }
+    }
+
+    fn target(&mut self, device: &wgpu::Device, format: wgpu::TextureFormat, node: NodeId, size: (u32, u32)) {
+        if self.targets.get(&node).is_some_and(|t| t.size == size) {
+            return;
+        }
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("shader node"),
+            size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let buffer = |label: &str, size: usize| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size: size as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        };
+        let globals = buffer("shader globals", std::mem::size_of::<Globals>());
+        let layer = buffer("shader layer", std::mem::size_of::<LayerUniform>());
+        let params = buffer("shader params", MAX_PARAMS * 16);
+        let lab = buffer("shader lab", std::mem::size_of::<LabUniform>());
+        let globals_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("shader globals"),
+            layout: &self.globals_layout,
+            entries: &[Self::target_entry(0, &globals)],
+        });
+        let uniform_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("shader uniforms"),
+            layout: &self.uniform_layout,
+            entries: &[
+                Self::target_entry(0, &layer),
+                Self::target_entry(1, &params),
+                Self::target_entry(2, &lab),
+            ],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let t = Target {
+            view,
+            size,
+            globals,
+            layer,
+            params,
+            lab,
+            globals_group,
+            uniform_group,
+            last: None,
+            used: true,
+        };
+        self.targets.insert(node, t);
+    }
+
+    /// Render `spec` into its node's texture, `size` physical pixels (clamped to
+    /// what a texture may be), at `scale`, unless it already holds just that, and
+    /// return the texture. `None` while its pictures aren't decoded, or if its
+    /// effect won't compile.
+    pub fn run(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        spec: &ShaderSpec,
+        size: (u32, u32),
+        scale: f32,
+    ) -> Option<wgpu::TextureView> {
+        let size = (size.0.clamp(1, MAX_SIDE), size.1.clamp(1, MAX_SIDE));
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let source = spec.source_px.clone()?;
+        let under = spec.backdrop_pixels()?.clone();
+        let under_key = spec.backdrop.clone().unwrap_or_else(|| spec.source.clone());
+        self.pipeline(device, format, spec.code)?;
+        self.upload(device, queue, &spec.source, &source);
+        self.upload(device, queue, &under_key, &under);
+        self.target(device, format, spec.node, size);
+        let target = self.targets.get(&spec.node)?;
+        if target.last.as_ref().is_some_and(|(s, k)| s == spec && *k == scale) {
+            let view = target.view.clone();
+            self.targets.get_mut(&spec.node)?.used = true;
+            return Some(view);
+        }
+        let (layer, lab) = uniforms(spec, size, scale);
+        let globals = Globals { viewport: [size.0 as f32, size.1 as f32], _pad: [0.0; 2] };
+        let params = pack(&params_of(spec.code), Some(&spec.params));
+        queue.write_buffer(&target.globals, 0, bytemuck::bytes_of(&globals));
+        queue.write_buffer(&target.layer, 0, bytemuck::bytes_of(&layer));
+        queue.write_buffer(&target.params, 0, bytemuck::cast_slice(&params));
+        queue.write_buffer(&target.lab, 0, bytemuck::bytes_of(&lab));
+        let pipeline = self.pipelines.get(&code_hash(spec.code))?.as_ref()?;
+        let mut encoder =
+            device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("shader node") });
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("shader node"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &target.view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, &target.globals_group, &[]);
+            pass.set_bind_group(1, &self.pictures[&spec.source].bind_group, &[]);
+            pass.set_bind_group(2, &target.uniform_group, &[]);
+            pass.set_bind_group(3, &self.pictures[&under_key].bind_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        queue.submit([encoder.finish()]);
+        let target = self.targets.get_mut(&spec.node)?;
+        target.last = Some((spec.clone(), scale));
+        target.used = true;
+        Some(target.view.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    const SHADOW: &str = r#"// @name Drop shadow
+// @param offset_y f32 -60 60 0.5 16 "Offset Y (px)"
+// @param inset bool 1 "Inset"
+// @param color color #ff0000 0.5 "Color"
+// @param color f32 0 1 0.1 0.2 "Again"
+// @param 9bad f32 0 1 0.1 0.2 "Not a name"
+fn effect(uv: vec2f) -> vec4f { return src(uv) * P.offset_y * P.color.a; }
+"#;
+
+    #[test]
+    fn params_are_read_from_the_comment_lines_as_shader_lab_reads_them() {
+        let defs = params_of(SHADOW);
+        let keys: Vec<&str> = defs.iter().map(|d| d.key.as_str()).collect();
+        assert_eq!(keys, ["offset_y", "inset", "color"], "a repeated key and a bad name are left out");
+        assert_eq!(defs[0].default[0], 16.0);
+        assert_eq!(defs[1].default[0], 1.0);
+        assert_eq!(defs[2].default, [1.0, 0.0, 0.0, 0.5]);
+        assert_eq!(
+            params_struct(&defs),
+            "struct Params {\n  color: vec4f,\n  offset_y: f32,\n  inset: f32,\n};\n"
+        );
+        assert_eq!(params_struct(&[]), "struct Params {\n  _unused: vec4f,\n};\n");
+    }
+
+    #[test]
+    fn values_are_packed_colours_first_and_in_linear_light() {
+        let defs = params_of(SHADOW);
+        assert_eq!(pack(&defs, None), [1.0, 0.0, 0.0, 0.5, 16.0, 1.0, 0.0, 0.0]);
+        let packed = pack(&defs, Some(&json!({"offset_y": 4, "inset": false, "color": "#808080"})));
+        assert!((packed[0] - 0.2158).abs() < 1e-3, "sRGB 128 is about 0.216 linear: {}", packed[0]);
+        assert_eq!(packed[3], 1.0, "a colour without alpha is opaque");
+        assert_eq!(&packed[4..6], [4.0, 0.0]);
+        let packed = pack(&defs, Some(&json!({"color": [1, 1, 1, 0.25], "offset_y": "nope"})));
+        assert_eq!(&packed[..5], [1.0, 1.0, 1.0, 0.25, 16.0], "a value of the wrong kind is the default");
+        assert_eq!(pack(&[], None), [0.0; 4]);
+    }
+
+    /// Whether effect `code` compiles: why not if it doesn't, at its own line numbers.
+    fn check(code: &str) -> Result<(), String> {
+        // (The prelude calls it, so without it nothing else would make sense.)
+        if !code
+            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .collect::<Vec<_>>()
+            .windows(2)
+            .any(|w| w == ["fn", "effect"])
+        {
+            return Err("there's no `fn effect(uv: vec2f) -> vec4f`".into());
+        }
+        let (source, offset) = module(code);
+        let at = |loc: Option<naga::SourceLocation>| match loc {
+            Some(l) if l.line_number as usize > offset => {
+                format!("line {}:{}: ", l.line_number as usize - offset, l.line_position)
+            }
+            Some(_) => "in the prelude: ".to_owned(),
+            None => String::new(),
+        };
+        let parsed = naga::front::wgsl::parse_str(&source)
+            .map_err(|e| format!("{}{}", at(e.location(&source)), e.message()))?;
+        naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty())
+            .validate(&parsed)
+            .map_err(|e| {
+                let loc = e.spans().next().map(|(span, _)| span.location(&source));
+                let mut msg = e.as_inner().to_string();
+                let mut cause = std::error::Error::source(e.as_inner());
+                while let Some(c) = cause {
+                    msg.push_str(": ");
+                    msg.push_str(&c.to_string());
+                    cause = c.source();
+                }
+                format!("{}{msg}", at(loc))
+            })?;
+        Ok(())
+    }
+
+    #[test]
+    fn errors_are_given_at_the_effects_own_lines() {
+        assert_eq!(check(SHADOW), Ok(()));
+        assert_eq!(effect("frosted"), Some(include_str!("effects/frosted.wgsl")));
+        assert_eq!(effect("nope"), None);
+        let e = check(
+            "// @param a f32 0 1 0.1 0.5 \"A\"\nfn effect(uv: vec2f) -> vec4f {\n  return nope(uv);\n}\n",
+        )
+        .unwrap_err();
+        assert!(e.starts_with("line 3:"), "{e}");
+        assert!(e.contains("nope"), "{e}");
+        let e = check("fn effect(uv: vec2f) -> vec4f { return vec4f(P.missing); }").unwrap_err();
+        assert!(e.starts_with("line 1:"), "{e}");
+        assert!(check("fn other() {}").unwrap_err().contains("fn effect"));
+    }
+
+    fn spec(code: &'static str, padding: f32, pixels: Option<Arc<Image>>) -> ShaderSpec {
+        ShaderSpec {
+            node: 1,
+            code,
+            params: Value::Null,
+            source: "ab".repeat(32),
+            source_px: pixels,
+            backdrop: None,
+            backdrop_px: None,
+            progress: 0.25,
+            seconds: 3.0,
+            padding,
+            mouse: [0.5; 4],
+            click: [0.0; 4],
+        }
+    }
+
+    #[test]
+    fn every_shader_lab_effect_compiles() {
+        assert_eq!(EFFECTS.len(), 26);
+        for (name, code) in EFFECTS {
+            assert_eq!(check(code), Ok(()), "{name}");
+        }
+    }
+
+    /// A shader node over a 2x2 picture (red, green / blue, clear), drawn at 40x40
+    /// with `padding` round it, on black.
+    fn draw(code: &'static str, padding: f32) -> Option<crate::headless::Image> {
+        let rgba = vec![255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 0, 0, 0, 0];
+        let pixels = Arc::new(Image { width: 2, height: 2, rgba });
+        let rect = crate::scene::Rect { x: 0.0, y: 0.0, w: 40.0, h: 40.0 };
+        let mut layer = crate::scene::Layer::default();
+        layer.images.push(crate::scene::ImageItem {
+            node: 1,
+            blob: "shader:1".into(),
+            pixels: None,
+            shared: None,
+            rect,
+            clip: rect,
+            radius: 0.0,
+            uv: crate::scene::Rect::UNIT,
+            shader: Some(Arc::new(spec(code, padding, Some(pixels)))),
+        });
+        let list = crate::scene::DrawList { layers: vec![layer], ..Default::default() };
+        match crate::headless::render(&list, 40, 40, 1.0) {
+            Ok(img) => Some(img),
+            Err(e) if e.starts_with("no GPU adapter") => {
+                eprintln!("skipping: {e}");
+                None
+            }
+            Err(e) => panic!("{e}"),
+        }
+    }
+
+    #[test]
+    fn an_effect_is_drawn_over_its_picture() {
+        let Some(img) = draw("fn effect(uv: vec2f) -> vec4f { return src(uv); }", 0.0) else { return };
+        assert_eq!(img.pixel(5, 5), [255, 0, 0, 255], "the picture, top left");
+        assert_eq!(img.pixel(35, 5), [0, 255, 0, 255], "top right");
+        assert_eq!(img.pixel(5, 35), [0, 0, 255, 255], "bottom left");
+        assert_eq!(img.pixel(35, 35), [0, 0, 0, 255], "a clear pixel shows what's beneath");
+        let Some(img) = draw(
+            "// @param amount f32 0 1 0.01 1 \"Amount\"\nfn effect(uv: vec2f) -> vec4f { let c = src(uv); return vec4f((1.0 - c.rgb) * c.a * P.amount, c.a); }",
+            0.0,
+        ) else {
+            return;
+        };
+        assert_eq!(img.pixel(5, 5), [0, 255, 255, 255], "inverted");
+        let Some(img) = draw("fn effect(uv: vec2f) -> vec4f { return src(uv); }", 10.0) else { return };
+        assert_eq!(img.pixel(3, 3), [0, 0, 0, 255], "the padding is clear");
+        assert_eq!(img.pixel(13, 13), [255, 0, 0, 255], "the picture inside it");
+        assert_eq!(img.pixel(26, 13), [0, 255, 0, 255]);
+    }
+
+    #[test]
+    fn every_shader_lab_effect_draws() {
+        for (name, code) in EFFECTS {
+            let Some(img) = draw(code, 8.0) else { return };
+            assert!(img.pixels.chunks(4).any(|p| p != [0, 0, 0, 255]), "{name} drew something");
+        }
+    }
+
+    #[test]
+    fn padding_puts_the_picture_inside_it() {
+        let spec = spec("", 10.0, None);
+        let (layer, lab) = uniforms(&spec, (200, 100), 2.0);
+        assert_eq!(layer.rect, [0.0, 0.0, 200.0, 100.0]);
+        assert_eq!(layer.content, [0.1, 0.2, 0.9, 0.8]);
+        assert_eq!(layer.params, [1.0, 0.25, 2.0, 3.0]);
+        // The content rect's corners map to the picture's.
+        let to = |u: f32, i: usize| layer.uv[i] + u * layer.uv[i + 2];
+        assert!(to(0.1, 0).abs() < 1e-6 && (to(0.9, 0) - 1.0).abs() < 1e-6);
+        assert!(to(0.2, 1).abs() < 1e-6 && (to(0.8, 1) - 1.0).abs() < 1e-6);
+        assert_eq!(lab.mouse, [0.5; 4]);
+    }
+}

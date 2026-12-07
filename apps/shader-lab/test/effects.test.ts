@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { CATEGORIES, formatValue, isHex, normalHex, notes, parseMeta, shaderParams, usesTime } from "../src/effects.ts";
+
+const DIR = join(import.meta.dirname, "..", "..", "..", "crates", "compositor", "src", "effects");
+const library = readdirSync(DIR)
+  .filter((f) => f.endsWith(".wgsl"))
+  .map((f) => ({ file: f, source: readFileSync(join(DIR, f), "utf8") }));
+
+test("every library effect has a name, a known category, a tier and an effect function", () => {
+  assert.equal(library.length, 26);
+  for (const { file, source } of library) {
+    const m = parseMeta(source);
+    assert.notEqual(m.name, "Untitled", file);
+    assert.ok(CATEGORIES.includes(m.category), `${file}: ${m.category}`);
+    assert.ok(m.tier, file);
+    assert.match(source, /fn effect\(uv: vec2f\) -> vec4f/, file);
+  }
+});
+
+test("params are read as Shader Lab reads them", () => {
+  const m = parseMeta(
+    [
+      '// @param blur f32 0 80 0.5 36 "Blur (px)"',
+      '// @param inset bool 1 "Inset"',
+      '// @param color color #f00 0.5 "Color"',
+      '// @param blur f32 0 1 0.1 0 "Again"',
+      '// @param 2bad f32 0 1 0.1 0 "Bad"',
+    ].join("\n"),
+  );
+  assert.deepEqual(
+    m.params.map((p) => [p.key, p.type, p.def, p.label]),
+    [
+      ["blur", "f32", 36, "Blur (px)"],
+      ["inset", "bool", true, "Inset"],
+      ["color", "color", "#ff0000", "Color"],
+    ],
+  );
+  assert.equal(m.params[2].alpha, 0.5);
+  assert.equal(m.params[0].step, 0.5);
+});
+
+test("the shader node gets each param's value, or its default, colours with their alpha", () => {
+  const { params } = parseMeta('// @param a f32 0 1 0.1 0.5 "A"\n// @param c color #ffffff 0.25 "C"\n// @param b bool 0 "B"');
+  assert.deepEqual(shaderParams(params, {}), { a: 0.5, c: [1, 1, 1, 0.25], b: false });
+  assert.deepEqual(shaderParams(params, { a: 0.9, c: "#000000", b: true }), { a: 0.9, c: [0, 0, 0, 0.25], b: true });
+});
+
+test("colours, numbers and notes", () => {
+  assert.equal(normalHex("#ABC"), "#aabbcc");
+  assert.equal(normalHex("nope"), "#ffffff");
+  assert.ok(isHex("#123456") && !isHex("123456"));
+  assert.equal(formatValue(0.123456, 0.01), "0.12");
+  assert.equal(formatValue(36, 1), "36");
+  assert.ok(usesTime("fn effect() { seconds(); }"));
+  assert.ok(!usesTime("// seconds()\nfn effect() {}"), "a comment doesn't count");
+  const blur = library.find((e) => e.file === "blur.wgsl")!.source;
+  assert.match(notes(blur).join(" "), /64 texture reads/);
+  const lens = library.find((e) => e.file === "lens.wgsl")!.source;
+  assert.match(notes(lens).join(" "), /pointer/);
+  const wobbly = library.find((e) => e.file === "wobbly.wgsl")!.source;
+  assert.match(notes(wobbly).join(" "), /springs/);
+});

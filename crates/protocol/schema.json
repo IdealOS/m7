@@ -3635,6 +3635,11 @@
           "type": "string"
         },
         {
+          "const": "shader",
+          "description": "One of the compositor's built-in effects (Shader Lab's library, by file\nname: `frosted`, `shadow`, `crt`...) over a picture, run on the GPU:\n`effect` names it, blob `blob` is its source and blob `backdrop`\n(default: the source) what's beneath it. `params` gives the effect's\nparameter values by name (numbers, booleans, or colours as `#rrggbb` or\n`[r, g, b, a]`, picked in sRGB); `progress` (0 to 1, default 1) drives\ntransitions; `padding` (logical px) is room left round the source for\nshadows and glows. With `animate: true` it's redrawn every frame, for\neffects that move with time. An effect it doesn't have draws nothing.",
+          "type": "string"
+        },
+        {
           "const": "icon",
           "description": "A Lucide icon (`name`, as `play` or `list-music`; see lucide.dev), drawn\nat `size` in `color` (default: the text colour) like a character of text.\nAn unknown name draws nothing.",
           "type": "string"

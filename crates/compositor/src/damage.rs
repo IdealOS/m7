@@ -205,6 +205,7 @@ fn same_image(a: &ImageItem, b: &ImageItem) -> bool {
         && a.uv == b.uv
         && pixel_size(a) == pixel_size(b)
         && a.shared == b.shared
+        && a.shader == b.shader
 }
 
 /// The size of an image's pixels, if it has them.
