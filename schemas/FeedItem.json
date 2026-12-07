@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/FeedItem",
+  "title": "FeedItem",
+  "description": "One entry of a Feed, written by feedd: an article or post. Apps change only read.",
+  "type": "object",
+  "required": ["feed", "key"],
+  "properties": {
+    "feed": { "x-kind": "link", "description": "The Feed it came from." },
+    "key": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "What tells it apart within its feed: its guid, else its link, else its title and date." },
+    "title": { "type": "string", "maxLength": 1000 },
+    "link": { "type": "string", "maxLength": 4096, "description": "The article on the web." },
+    "author": { "type": "string", "maxLength": 1000 },
+    "date": { "type": "integer", "description": "When it was published, in milliseconds since the Unix epoch; when feedd first saw it, if the feed doesn't say." },
+    "summary": { "type": "string", "maxLength": 2000, "description": "The start of its text, for lists." },
+    "htmlTree": { "type": "object", "description": "Its HTML content as a simple HTML tree (the simplehtml crate's Doc), with relative links resolved against the feed, for the compositor's html node. Left out when it has no content or the tree would be too big to keep." },
+    "read": { "type": "boolean", "default": false }
+  },
+  "x-indexes": ["feed", "date"]
+}

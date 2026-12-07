@@ -1425,7 +1425,7 @@ fn a_query_can_ask_for_only_some_fields() {
 #[test]
 fn system_schemas_load_and_check_writes() {
     let all = schemas::all();
-    assert_eq!(all.len(), 17);
+    assert_eq!(all.len(), 19);
     let mut s = Store::open_in_memory().unwrap();
     // Required fields, types and nested shapes are checked; unknown fields pass.
     let err = |r: Result<Doc>| match r {
@@ -1462,6 +1462,20 @@ fn system_schemas_load_and_check_writes() {
     assert!(err(s.create("Contact", &obj(json!({"name": ""})), "t")).contains("too short"));
     assert!(err(s.create("Bookmark", &obj(json!({"title": "Servo"})), "t")).contains("url is required"));
     s.create("Bookmark", &obj(json!({"url": "https://servo.org/", "title": "Servo"})), "t").unwrap();
+    let feed = s.create("Feed", &obj(json!({"url": "https://blog.example.com/feed.xml"})), "t").unwrap();
+    assert!(
+        err(s.create("FeedItem", &obj(json!({"feed": link(&feed.id)})), "t")).contains("key is required")
+    );
+    assert!(
+        err(s.create("FeedItem", &obj(json!({"feed": feed.id, "key": "g1"})), "t"))
+            .contains("must be a link")
+    );
+    s.create(
+        "FeedItem",
+        &obj(json!({"feed": link(&feed.id), "key": "g1", "title": "Hi", "read": false})),
+        "t",
+    )
+    .unwrap();
     // Types without a schema take anything.
     s.create("Whatever", &obj(json!({"date": "today"})), "t").unwrap();
 

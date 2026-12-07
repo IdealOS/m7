@@ -22,11 +22,21 @@ pub fn normalize(html: &str) -> Doc {
 }
 
 pub fn normalize_with(html: &str, limits: &Limits) -> Doc {
+    normalize_at(html, None, limits)
+}
+
+/// [`normalize_with`] for a page from `base` (an `http:` or `https:` URL, such
+/// as a feed's): relative links and image sources resolve against it, as a
+/// browser would, so they become web links and remote images. Links to a
+/// `#name` in the page stay as they are. A base that isn't an absolute web
+/// URL is ignored.
+pub fn normalize_at(html: &str, base: Option<&str>, limits: &Limits) -> Doc {
     let dom = Dom::parse(html);
     let mut rules = Vec::new();
     collect_sheets(&dom, DOCUMENT, &mut rules);
     let bands = bands(&rules, limits.bands);
     let mut b = Builder::new(&dom, rules, bands, limits);
+    b.base = base.and_then(crate::url::Base::parse);
     b.build();
     b.finish()
 }
@@ -113,6 +123,8 @@ struct Builder<'a> {
     explicit_role: Vec<bool>,
     labelled_by: Vec<(NodeId, String)>,
     link_color: Option<String>,
+    /// What relative URLs resolve against, if anything.
+    base: Option<crate::url::Base>,
 }
 
 impl<'a> Builder<'a> {
@@ -143,6 +155,7 @@ impl<'a> Builder<'a> {
             explicit_role: Vec::new(),
             labelled_by: Vec::new(),
             link_color: None,
+            base: None,
         }
     }
 
@@ -484,7 +497,7 @@ impl<'a> Builder<'a> {
                     return None;
                 }
                 Kind::Image(Image {
-                    src: dom.attr(i, "src").map(image_src).unwrap_or(ImageSrc::None),
+                    src: dom.attr(i, "src").map(|s| image_src(&self.resolve(s))).unwrap_or(ImageSrc::None),
                     alt: dom.attr(i, "alt").map(short).unwrap_or_default(),
                     width,
                     height,
@@ -545,9 +558,18 @@ impl<'a> Builder<'a> {
         (r, false)
     }
 
+    /// `url` resolved against the page's base, if it has one and `url` is
+    /// relative; otherwise as it is.
+    fn resolve<'u>(&self, url: &'u str) -> std::borrow::Cow<'u, str> {
+        match &self.base {
+            Some(b) => b.join(url).map_or(std::borrow::Cow::Borrowed(url), std::borrow::Cow::Owned),
+            None => std::borrow::Cow::Borrowed(url),
+        }
+    }
+
     /// A link's index, or `None` for a scheme that isn't allowed.
     fn link(&mut self, href: &str) -> Option<u32> {
-        let href = clean_url(href)?;
+        let href = clean_url(&self.resolve(href))?;
         if let Some(&i) = self.link_keys.get(&href) {
             return Some(i);
         }

@@ -276,3 +276,42 @@ fn hostile_documents_stay_within_the_limits() {
     check("<<<>>><!--<p><table><td><svg><math><<script>");
     check(&"\u{0}\u{feff}<p>\u{1}x".repeat(1000));
 }
+
+#[test]
+fn a_page_with_a_base_has_its_relative_links_and_pictures_resolved() {
+    let html = r##"<p><a href="post/2.html">next</a> <a href="#notes">notes</a> <a href="/about">about</a>
+        <a href="mailto:a@b.example">mail</a> <a href="javascript:x()">bad</a>
+        <img src="../img/cat.png" alt="cat"> <img src="//cdn.example.net/x.jpg" alt="x"></p>"##;
+    let doc =
+        simplehtml::normalize_at(html, Some("https://blog.example.com/2026/feed.xml"), &Limits::default());
+    assert_eq!(
+        doc.links,
+        [
+            "https://blog.example.com/2026/post/2.html",
+            "#notes",
+            "https://blog.example.com/about",
+            "mailto:a@b.example"
+        ]
+    );
+    let srcs: Vec<ImageSrc> = doc
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Kind::Image(i) => Some(i.src.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        srcs,
+        [
+            ImageSrc::Remote("https://blog.example.com/img/cat.png".into()),
+            ImageSrc::Remote("https://cdn.example.net/x.jpg".into())
+        ]
+    );
+    // Without a base (email, help pages) relative ones stay relative.
+    let doc = simplehtml::normalize(html);
+    assert_eq!(doc.links[0], "post/2.html");
+    // A base that isn't a web URL is ignored.
+    let doc = simplehtml::normalize_at(html, Some("file:///etc/"), &Limits::default());
+    assert_eq!(doc.links[0], "post/2.html");
+}
