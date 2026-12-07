@@ -117,6 +117,11 @@ pub enum Call {
     CandyCaneTitleBars {
         on: bool,
     },
+    /// The `display.sleep_after_minutes` setting changed: how long without input
+    /// before the display sleeps by itself, `None` for never (see [`crate::sleep::after_from`]).
+    SleepAfter {
+        after: Option<Duration>,
+    },
     /// The `StyleSheet` documents now: each target (`system`, `app:<id>`) and its
     /// edits, newest per target.
     StyleSheets {
@@ -3962,6 +3967,10 @@ impl Desktop {
         if melting {
             self.melt_snow_caps(dt);
         }
+        if self.idle_sleep_at().is_some_and(|t| now >= t) {
+            log::info!("desktop: no input for a while");
+            self.sleep();
+        }
         moving || !self.coasting.is_empty() || reordering || !self.burst.is_empty() || melting
     }
 
@@ -4063,6 +4072,7 @@ impl Desktop {
             }
             _ => wake,
         };
+        let wake = self.idle_sleep_at().map_or(wake, |t| t.min(wake));
         self.inspector.next_wake().map_or(wake, |t| t.min(wake))
     }
 
@@ -4485,6 +4495,13 @@ impl Desktop {
             Call::ReverseScroll { on } => {
                 log::info!("desktop: the scroll wheel {}", if on { "reversed" } else { "as it comes" });
                 self.reverse_scroll = on;
+            }
+            Call::SleepAfter { after } => {
+                match after {
+                    Some(a) => log::info!("desktop: sleeps after {} minutes without input", a.as_secs() / 60),
+                    None => log::info!("desktop: never sleeps by itself"),
+                }
+                self.sleep.set_after(after, Instant::now());
             }
             Call::CandyCaneTitleBars { on } => {
                 log::info!("desktop: candy-cane title bars {}", if on { "on" } else { "off" });
@@ -4988,9 +5005,18 @@ impl Desktop {
         }
     }
 
+    /// When the display goes to sleep by itself if nothing is touched before: never
+    /// while it's shared, so a viewer watching isn't left with a dark screen.
+    fn idle_sleep_at(&self) -> Option<Instant> {
+        if self.sharing.wanted() {
+            return None;
+        }
+        self.sleep.idle_until()
+    }
+
     /// Wake the display without input (the bus's `wake`).
     pub fn wake(&mut self) {
-        if self.sleep.wake() {
+        if self.sleep.wake(Instant::now()) {
             log::info!("desktop: awake");
             self.scene.mark_dirty();
         }
@@ -9678,8 +9704,43 @@ mod tests {
         let out = d.call(share_call(50, Some(Sender::Conn(9)), "sleep", false));
         assert_eq!(out, [Out::Respond { id: 50, result: Ok(Value::Null) }]);
         assert!(d.asleep());
-        d.sleep.wake();
+        d.sleep.wake(Instant::now());
         d.sleep.sleep(Instant::now() - crate::sleep::GRACE);
+    }
+
+    #[test]
+    fn the_display_sleeps_by_itself_after_no_input_for_the_set_time() {
+        let mut d = desk();
+        d.call(Call::SleepAfter { after: Some(Duration::from_secs(60)) });
+        let t0 = Instant::now();
+        assert!(d.next_wake(t0) <= t0 + Duration::from_secs(60), "the frame loop comes back for it");
+        d.tick(t0 + Duration::from_secs(30));
+        assert!(!d.asleep());
+        // Input puts it off.
+        d.input(Input::Motion { dx: 1.0, dy: 0.0 });
+        let t1 = Instant::now();
+        d.tick(t1 + Duration::from_secs(59));
+        assert!(!d.asleep());
+        d.tick(t1 + Duration::from_secs(60));
+        assert!(d.asleep());
+        // Set to never, it doesn't.
+        d.wake();
+        d.call(Call::SleepAfter { after: None });
+        d.tick(Instant::now() + Duration::from_secs(24 * 60 * 60));
+        assert!(!d.asleep());
+    }
+
+    #[test]
+    fn a_shared_screen_doesnt_sleep_by_itself() {
+        let mut d = desk();
+        d.call(Call::SleepAfter { after: Some(Duration::from_secs(60)) });
+        d.share_available(5900);
+        d.call(share_call(1, Some(Sender::Conn(9)), "share_start", false));
+        assert!(d.share_wanted());
+        let later = Instant::now() + Duration::from_secs(600);
+        d.tick(later);
+        assert!(!d.asleep());
+        assert!(d.next_wake(later) > later, "and nothing's due");
     }
 
     #[test]

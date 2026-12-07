@@ -656,7 +656,10 @@ own, sent with `open_window`. Layout stays in props.
   and `display.window_shadows` (a soft shadow under each app window that isn't
   maximized, and a tighter one under menus; on without the document, `false` turns it off),
   and `appearance.candy_cane_title_bars` (`true` draws title bars as red and white
-  stripes; off without the document), all of
+  stripes; off without the document), and `display.sleep_after_minutes` (how many
+  minutes without keyboard or pointer input before the display sleeps by itself,
+  as the compositor's `sleep` does; `0` for never, 10 without the document; never
+  while the screen is shared), all of
   which Settings > Display writes. An app's sheet
   applies inside its windows only, never to the frame, title bar or prompts.
 - **Desktop background**: the `Setting` with key `desktop.background` picks what

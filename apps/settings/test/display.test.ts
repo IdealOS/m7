@@ -3,7 +3,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CANDY_CANE_KEY, shadowsOn, WINDOW_SHADOWS_KEY } from "../src/display.ts";
+import {
+  CANDY_CANE_KEY,
+  shadowsOn,
+  SLEEP_AFTER_KEY,
+  SLEEP_CHOICES,
+  sleepFrom,
+  sleepLabel,
+  sleepMinutes,
+  WINDOW_SHADOWS_KEY,
+} from "../src/display.ts";
 
 test("window shadows are on until a setting says otherwise", () => {
   assert.equal(shadowsOn(undefined), true);
@@ -25,11 +34,29 @@ test("the candy-cane title bar key is the one the compositor follows", () => {
   assert.equal(CANDY_CANE_KEY, "appearance.candy_cane_title_bars");
 });
 
-test("Settings may write both keys (its manifest grants them)", async () => {
+test("the display sleeps after ten minutes until a setting says otherwise", () => {
+  assert.equal(SLEEP_AFTER_KEY, "display.sleep_after_minutes");
+  assert.equal(sleepMinutes(undefined), 10);
+  assert.equal(sleepMinutes(5), 5);
+  assert.equal(sleepMinutes(0), 0, "never");
+  for (const v of ["5", -1, 2.5, null, true]) assert.equal(sleepMinutes(v), 10, String(v));
+});
+
+test("each time offered reads as a label and back", () => {
+  for (const [m, label] of SLEEP_CHOICES) {
+    assert.equal(sleepLabel(m), label);
+    assert.equal(sleepFrom(label), m);
+  }
+  assert.equal(sleepLabel(0), "Never");
+  assert.equal(sleepLabel(45), "45 minutes", "a time set some other way");
+  assert.equal(sleepFrom("45 minutes"), undefined);
+});
+
+test("Settings may write the Display section's keys (its manifest grants them)", async () => {
   const { readFile } = await import("node:fs/promises");
   const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   const grant = JSON.stringify(manifest);
-  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY]) {
+  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY, SLEEP_AFTER_KEY]) {
     assert.ok(grant.includes(JSON.stringify(key)), `${key} isn't in package.json's Setting permission`);
   }
 });
