@@ -15,3 +15,41 @@ export const WINDOW_SHADOWS_KEY = "display.window_shadows";
 export function shadowsOn(doc: { data: { value?: unknown } } | undefined): boolean {
   return doc === undefined || doc.data.value === true;
 }
+
+/** How long without input before the display sleeps by itself, in whole minutes;
+ * `0` is never. The compositor sleeps after `DEFAULT_SLEEP_MINUTES` without it. */
+export const SLEEP_AFTER_KEY = "display.sleep_after_minutes";
+
+/** The compositor's time without the setting (`sleep::DEFAULT_AFTER`). */
+export const DEFAULT_SLEEP_MINUTES = 10;
+
+/** The times offered, in minutes, and how each reads. */
+export const SLEEP_CHOICES: readonly (readonly [number, string])[] = [
+  [1, "1 minute"],
+  [2, "2 minutes"],
+  [5, "5 minutes"],
+  [10, "10 minutes"],
+  [15, "15 minutes"],
+  [30, "30 minutes"],
+  [60, "1 hour"],
+  [0, "Never"],
+];
+
+/**
+ * The minutes the setting's value means, as the compositor reads it: a whole
+ * number of minutes, `0` for never, and anything else (no document included) the
+ * default.
+ */
+export function sleepMinutes(value: unknown): number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : DEFAULT_SLEEP_MINUTES;
+}
+
+/** How `minutes` reads in the menu; a time set some other way is offered as it is. */
+export function sleepLabel(minutes: number): string {
+  return SLEEP_CHOICES.find(([m]) => m === minutes)?.[1] ?? `${minutes} minutes`;
+}
+
+/** The minutes a menu label stands for, if it's one of `SLEEP_CHOICES`. */
+export function sleepFrom(label: string): number | undefined {
+  return SLEEP_CHOICES.find(([, l]) => l === label)?.[0];
+}
