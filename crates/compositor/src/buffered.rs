@@ -42,7 +42,7 @@ use bytemuck::{Pod, Zeroable};
 use protocol::NodeId;
 
 use crate::render::{Alias, FrameStats, Renderer, Target, layer_bounds, scissor};
-use crate::scene::{DrawList, Effect, Gradient, ImageItem, Layer, QuadItem, Rect, Rgba, TextItem};
+use crate::scene::{DrawList, Effect, Gradient, ImageItem, Layer, PathItem, QuadItem, Rect, Rgba, TextItem};
 
 /// Buffers are made in steps of this many physical pixels a side, so a layer that
 /// grows a little (a window being resized) keeps its buffer.
@@ -831,6 +831,11 @@ fn moved(layer: &Layer, dx: f32, dy: f32) -> Layer {
     for i in &mut out.images {
         (i.rect, i.clip) = (shift(i.rect, dx, dy), shift(i.clip, dx, dy));
     }
+    for p in &mut out.paths {
+        let clip = p.clip;
+        *p = p.shifted(dx, dy);
+        p.clip = shift(clip, dx, dy);
+    }
     out
 }
 
@@ -848,7 +853,7 @@ fn near(a: Rect, b: Rect, dx: f32, dy: f32) -> bool {
 /// so a new one can't be missed; images by what they show, not their pixels.
 fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
     // The effect is how the buffer is shown, not what it holds.
-    let Layer { key: _, quads, texts, images, effect: _, transform } = local;
+    let Layer { key: _, quads, texts, images, paths, effect: _, transform } = local;
     // A transformed layer moves by its transform; its items stay put.
     let (dx, dy) = match (transform, &screen.transform) {
         (None, None) => (dx, dy),
@@ -871,6 +876,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
     quads.len() == screen.quads.len()
         && texts.len() == screen.texts.len()
         && images.len() == screen.images.len()
+        && paths.len() == screen.paths.len()
         && quads.iter().zip(&screen.quads).all(|(a, b)| {
             let QuadItem {
                 rect,
@@ -932,6 +938,18 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && crate::damage::pixel_size(a) == crate::damage::pixel_size(b)
                 && *shared == b.shared
                 && *shader == b.shader
+        })
+        && paths.iter().zip(&screen.paths).all(|(a, b)| {
+            let PathItem { node, geometry, origin, scale, color, even_odd, rect, clip } = a;
+            near(*rect, b.rect, dx, dy)
+                && near(*clip, b.clip, dx, dy)
+                && (origin.0 + dx - b.origin.0).abs() < NEAR
+                && (origin.1 + dy - b.origin.1).abs() < NEAR
+                && *node == b.node
+                && geometry.key == b.geometry.key
+                && *scale == b.scale
+                && *color == b.color
+                && *even_odd == b.even_odd
         })
 }
 

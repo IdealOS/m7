@@ -16,15 +16,18 @@
 //   fitted to the stage.
 // - Rich text: one label in runs of their own font, size, weight and colour,
 //   wrapping together, one run's size crossing the threshold.
+// - Paths: vector shapes drawn by the same curve renderer, on a canvas to
+//   zoom into, by either fill rule, one of them turning.
 
 import style from "./style.css";
-import { button, canvas, db, each, group, hstack, label, openWindow, rect, scroll, select, signal, slider, textField, toggle, vstack, type CanvasView, type TextRun, type UiNode } from "@idealos/sdk";
+import { button, canvas, db, each, group, hstack, label, openWindow, path, rect, scroll, select, signal, slider, textField, toggle, vstack, type CanvasView, type TextRun, type UiNode } from "@idealos/sdk";
+import { commands, gear, heart, ring, rose, star } from "./shapes.ts";
 import { FAMILIES, ladder, proseLines, px, sweepSize, THRESHOLD } from "./type.ts";
 
 /** The setting the compositor tints text by (`display.curve_text_overlay`). */
 const OVERLAY_KEY = "display.curve_text_overlay";
 
-type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom" | "rich";
+type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom" | "rich" | "paths";
 
 const PANELS: { id: Panel; name: string }[] = [
   { id: "sweep", name: "Size sweep" },
@@ -33,6 +36,7 @@ const PANELS: { id: Panel; name: string }[] = [
   { id: "card", name: "Slide card" },
   { id: "zoom", name: "Zoom" },
   { id: "rich", name: "Rich text" },
+  { id: "paths", name: "Paths" },
 ];
 
 const LATER = [{ name: "Outlined text", needs: "Strokes round glyphs (#100)." }];
@@ -98,6 +102,7 @@ await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
       group({ hidden: () => panel() !== "card" }, slideCard()),
       group({ hidden: () => panel() !== "zoom" }, zoom()),
       group({ hidden: () => panel() !== "rich" }, richText()),
+      group({ hidden: () => panel() !== "paths" }, paths()),
     ),
   );
 });
@@ -425,6 +430,67 @@ function richText(): UiNode {
       group(
         { x: 20, y: 20, w: STAGE.w - 40, h: STAGE.h - 40, rotate: () => (turn() ? -6 : 0), transition: { rotate: 200 } },
         vstack({ w: width }, label({ runs, size: 22, class: "inter" })),
+      ),
+    ),
+  );
+}
+
+/** Vector shapes on a canvas: a star and a ring that each fill rule fills
+ * differently, a gear and a heart, and a rose of many curves that turns. */
+function paths(): UiNode {
+  const home: CanvasView = { x: -20, y: -20, zoom: STAGE.w / (PAGE.w + 40) };
+  const [view, setView] = signal<CanvasView>(home);
+  const [evenOdd, setEvenOdd] = signal(false);
+  const [petals, setPetals] = signal(5);
+  const [angle, setAngle] = signal(0);
+  const [spinning, setSpinning] = signal(false);
+  let timer: number | undefined;
+  const spin = (on: boolean) => {
+    setSpinning(on);
+    if (timer !== undefined) clearInterval(timer);
+    timer = undefined;
+    if (on) timer = setInterval(() => setAngle((a) => (a + 1) % 360), 33);
+  };
+  const zoomTo = (z: number, at: { x: number; y: number }) =>
+    setView({ x: at.x - STAGE.w / 2 / z, y: at.y - STAGE.h / 2 / z, zoom: z });
+  const rule = () => (evenOdd() ? "evenodd" : "nonzero") as "evenodd" | "nonzero";
+  const roseData = () => rose(200, 200, 190, petals() / 4, 1440);
+  // The rose crosses itself everywhere: even-odd always, to show its lace.
+  const caption = (x: number, text: string | (() => string)) =>
+    label({ x, y: 720, w: 340, h: 80, text, size: 28, color: "#475569", class: "inter" });
+  return vstack(
+    { gap: 10 },
+    hstack(
+      { gap: 8, align: "center", wrap: true },
+      button({ label: "Fit", icon: "maximize", onClick: () => setView(home) }),
+      button({ label: "Star tip ×40", onClick: () => zoomTo(40, { x: 200, y: 150 }) }),
+      button({ label: "Rose ×12", onClick: () => zoomTo(12, { x: 1200, y: 400 }) }),
+      toggle({ label: "Even-odd", checked: evenOdd, onChange: setEvenOdd }),
+      label({ text: "Petals", class: "muted" }),
+      slider({ w: 140, min: 4, max: 40, step: 1, value: petals, onChange: setPetals }),
+      toggle({ label: "Spin", checked: spinning, onChange: spin }),
+    ),
+    label({
+      text: () =>
+        `Every shape is SVG path data the GPU fills from its curves, so it stays sharp zoomed in or turned. The rose is ${commands(roseData())} curves, sent again as it changes.`,
+      class: "note",
+    }),
+    group(
+      { w: STAGE.w, h: STAGE.h, clip: true, class: "stage" },
+      canvas(
+        { x: 0, y: 0, w: STAGE.w, h: STAGE.h, view, zoom_min: 0.1, zoom_max: 200, onView: setView },
+        rect({ x: 0, y: 0, w: PAGE.w, h: PAGE.h, radius: 8, color: "#f8fafc" }),
+        path({ x: 40, y: 40, w: 320, h: 320, d: star(200, 200, 190), view_box: [0, 0, 400, 400], fill: "#f97316", fill_rule: rule }),
+        path({ x: 420, y: 40, w: 320, h: 320, d: ring(200, 200, 190, 110), view_box: [0, 0, 400, 400], fill: "#0ea5e9", fill_rule: rule }),
+        path({ x: 40, y: 400, w: 320, h: 300, d: gear(200, 200, 190, 14, 60), view_box: [0, 0, 400, 400], fill: "#334155", fill_rule: rule }),
+        path({ x: 420, y: 400, w: 320, h: 300, d: heart(200, 200, 360), view_box: [0, 0, 400, 400], fill: "#e11d48" }),
+        group(
+          { x: 820, y: 40, w: 760, h: 720, rotate: angle },
+          path({ x: 0, y: 0, w: 760, h: 720, d: roseData, view_box: [0, 0, 400, 400], fill: "#7c3aed", fill_rule: "evenodd" }),
+        ),
+        caption(40, () => (evenOdd() ? "Even-odd: the middle is open" : "Nonzero: the middle winds twice")),
+        caption(420, "A hole wound the same way"),
+        label({ x: 860, y: 720, w: 700, h: 80, text: "One path crossing itself, even-odd. Pinch or Ctrl+scroll to zoom.", size: 28, color: "#475569", class: "inter" }),
       ),
     ),
   );

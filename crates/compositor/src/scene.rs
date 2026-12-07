@@ -884,6 +884,52 @@ pub enum Align {
     Right,
 }
 
+/// A path node's shape, filled, drawn by the GPU from its curves (see
+/// [`crate::paths`] and [`crate::curves`]).
+#[derive(Debug, Clone)]
+pub struct PathItem {
+    pub node: NodeId,
+    /// Its curves, parsed and checked.
+    pub geometry: Arc<crate::paths::Geometry>,
+    /// Where path (0, 0) lands, and logical px per path unit.
+    pub origin: (f32, f32),
+    pub scale: f32,
+    pub color: Rgba,
+    /// Filled by the even-odd rule, not nonzero.
+    pub even_odd: bool,
+    /// Where it draws: its curves' box, placed.
+    pub rect: Rect,
+    pub clip: Rect,
+}
+
+impl PartialEq for PathItem {
+    fn eq(&self, o: &Self) -> bool {
+        self.node == o.node
+            && self.geometry.key == o.geometry.key
+            && self.origin == o.origin
+            && self.scale == o.scale
+            && self.color == o.color
+            && self.even_odd == o.even_odd
+            && self.rect == o.rect
+            && self.clip == o.clip
+    }
+}
+
+impl PathItem {
+    /// The same shape moved by (`dx`, `dy`).
+    pub fn shifted(&self, dx: f32, dy: f32) -> PathItem {
+        let mut out = self.clone();
+        out.origin = (out.origin.0 + dx, out.origin.1 + dy);
+        out.rect.x += dx;
+        out.rect.y += dy;
+        if out.clip != Rect::INFINITE {
+            out.clip.x += dx;
+            out.clip.y += dy;
+        }
+        out
+    }
+}
+
 /// A blob image, drawn over the layer's rects and under its text.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImageItem {
@@ -918,6 +964,9 @@ pub struct Layer {
     pub quads: Vec<QuadItem>,
     pub texts: Vec<TextItem>,
     pub images: Vec<ImageItem>,
+    /// Vector shapes (path nodes), drawn over the layer's rects and images and
+    /// under its text.
+    pub paths: Vec<PathItem>,
     /// Drawn faded or moved as a whole: a window animating.
     pub effect: Option<Effect>,
     /// Its items are where they'd be untransformed, and drawn through this
@@ -2320,11 +2369,30 @@ impl Scene {
                 let style = styles.get(&id).unwrap_or(root);
                 let moving = self.anim.borrow().moving(id).then(|| self.moving_style(id, style));
                 let style = moving.as_ref().unwrap_or(style);
+                let before = (layer.quads.len(), layer.texts.len(), layer.images.len(), layer.paths.len());
                 if node.kind == NodeKind::Html {
                     let laid = self.html_laid.get(&id).map(|l| &**l);
                     crate::html::draw(id, &node.props, laid, rect, clip, style, &mut layer)
                 } else {
                     crate::draw::draw(id, node, rect, clip, style, &mut layer)
+                }
+                // A layer draws its rects and images, then its paths, then its text.
+                // So a path over text drawn before it, or rects or images over a
+                // path, start a layer part of their own, holding what this node drew.
+                let (q, t, i, p) = before;
+                let over_text = layer.paths.len() > p && t > 0;
+                let over_path = (layer.quads.len() > q || layer.images.len() > i) && p > 0;
+                if over_text || over_path {
+                    let next = Layer {
+                        key: (child, layer.key.1 + 1),
+                        transform: layer.transform,
+                        quads: layer.quads.split_off(q),
+                        texts: layer.texts.split_off(t),
+                        images: layer.images.split_off(i),
+                        paths: layer.paths.split_off(p),
+                        ..Layer::default()
+                    };
+                    out.push(std::mem::replace(&mut layer, next));
                 }
             },
         );
@@ -2499,7 +2567,7 @@ impl Scene {
 impl Layer {
     /// How many quads, texts and images it draws.
     pub fn items(&self) -> usize {
-        self.quads.len() + self.texts.len() + self.images.len()
+        self.quads.len() + self.texts.len() + self.images.len() + self.paths.len()
     }
 
     /// A copy moved by (`dx`, `dy`). Clips that clip nothing ([`Rect::INFINITE`])
@@ -2534,6 +2602,9 @@ impl Layer {
         for i in &mut out.images {
             shift(&mut i.rect);
             shift_clip(&mut i.clip);
+        }
+        for p in &mut out.paths {
+            *p = p.shifted(dx, dy);
         }
         out
     }

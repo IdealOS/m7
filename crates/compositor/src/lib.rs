@@ -47,6 +47,7 @@ pub mod node_drag;
 pub mod occlusion;
 pub mod overlay;
 pub mod paragraphs;
+pub mod paths;
 pub mod prompt;
 pub mod render;
 pub mod reorder;

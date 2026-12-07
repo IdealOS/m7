@@ -61,6 +61,14 @@ pub struct GlyphKey {
     pub fake_italic: bool,
 }
 
+/// What the cache holds an outline for: a glyph, or a path by its geometry's
+/// hash (see `paths.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CurveKey {
+    Glyph(GlyphKey),
+    Path(u64),
+}
+
 /// A glyph's outline as quadratic curves in em units (y up), with its box and
 /// bands, ready to copy into the textures.
 #[derive(Debug, Clone, PartialEq)]
@@ -119,6 +127,13 @@ pub fn outline(commands: impl IntoIterator<Item = Command>, unit: f32) -> Option
         }
     }
     line(&mut curves, at, start);
+    from_curves(curves, MAX_BANDS)
+}
+
+/// An outline from quadratic `curves` (`[p1x, p1y, p2x, p2y, p3x, p3y]`, y up,
+/// closed loops), with its box and up to `max_bands` bands each way. `None` if
+/// there are none.
+pub fn from_curves(curves: Vec<[f32; 6]>, max_bands: usize) -> Option<Outline> {
     if curves.is_empty() {
         return None;
     }
@@ -131,7 +146,7 @@ pub fn outline(commands: impl IntoIterator<Item = Command>, unit: f32) -> Option
             bbox[3] = bbox[3].max(c[k * 2 + 1]);
         }
     }
-    let n = ((curves.len() as f32).sqrt().ceil() as usize).clamp(1, MAX_BANDS);
+    let n = ((curves.len() as f32).sqrt().ceil() as usize).clamp(1, max_bands.max(1));
     let span = |lo: f32, hi: f32| (hi - lo).max(1e-6);
     let (w, h) = (span(bbox[0], bbox[2]), span(bbox[1], bbox[3]));
     // A curve belongs to every band its control points' range touches, with a
@@ -232,7 +247,8 @@ pub struct CurveInstance {
     pub color: [f32; 4],
     /// Physical px: x, y, w, h.
     pub clip: [f32; 4],
-    /// Where its bands start, bands each way, flags (1: overlay tint), unused.
+    /// Where its bands start, bands each way, flags (1: overlay tint, 2: even-odd
+    /// fill), unused.
     pub glyph: [u32; 4],
 }
 
@@ -269,7 +285,7 @@ pub struct Curves {
     layout: wgpu::BindGroupLayout,
     textures: Textures,
     context: ScaleContext,
-    glyphs: HashMap<GlyphKey, Entry>,
+    glyphs: HashMap<CurveKey, Entry>,
     /// Texels used in each texture, and how many of them are uploaded.
     curve_len: u32,
     band_len: u32,
@@ -445,14 +461,18 @@ impl Curves {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         fonts: &mut FontSystem,
-        keys: impl IntoIterator<Item = GlyphKey>,
+        keys: impl IntoIterator<Item = CurveKey>,
     ) {
         let frame = self.frame;
-        let mut fresh: Vec<GlyphKey> = Vec::new();
+        let mut fresh: Vec<CurveKey> = Vec::new();
         for key in keys {
             let context = &mut self.context;
             let e = self.glyphs.entry(key).or_insert_with(|| Entry {
-                outline: read_outline(fonts, context, key).map(std::sync::Arc::new),
+                outline: match key {
+                    CurveKey::Glyph(g) => read_outline(fonts, context, g).map(std::sync::Arc::new),
+                    // A path's outline comes with it: see Curves::add_path.
+                    CurveKey::Path(_) => None,
+                },
                 placed: None,
                 used: frame,
             });
@@ -517,7 +537,7 @@ impl Curves {
         (self.curve_len, self.band_len, self.curve_sent, self.band_sent) = (0, 0, 0, 0);
         self.curve_data.clear();
         self.band_data.clear();
-        let mut keys: Vec<GlyphKey> = self.glyphs.keys().copied().collect();
+        let mut keys: Vec<CurveKey> = self.glyphs.keys().copied().collect();
         // Those drawn this frame first, so they get room if anything must go.
         keys.sort_by_key(|k| std::cmp::Reverse(self.glyphs[k].used));
         for key in keys {
@@ -598,8 +618,19 @@ impl Curves {
             send(queue, &self.textures.bands, &mut self.band_data, self.band_sent, self.band_len);
     }
 
-    /// Where a prepared glyph is: `None` if it draws nothing.
-    pub fn placed(&self, key: &GlyphKey) -> Option<Placed> {
+    /// Hold path `key`'s outline, if it isn't held already, for
+    /// [`Curves::prepare`] to place. Call it before preparing the frame's keys.
+    pub fn add_path(&mut self, key: u64, outline: &std::sync::Arc<Outline>) {
+        let frame = self.frame;
+        self.glyphs.entry(CurveKey::Path(key)).or_insert_with(|| Entry {
+            outline: Some(outline.clone()),
+            placed: None,
+            used: frame,
+        });
+    }
+
+    /// Where a prepared glyph or path is: `None` if it draws nothing.
+    pub fn placed(&self, key: &CurveKey) -> Option<Placed> {
         self.glyphs.get(key)?.placed
     }
 

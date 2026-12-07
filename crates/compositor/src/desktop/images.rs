@@ -9,6 +9,28 @@ impl Desktop {
     /// ([`Desktop::take_decoded`]) at the size they're laid out at.
     pub(super) fn blob_loaded(&mut self, hash: String, app: Option<String>, result: Result<Vec<u8>, String>) {
         self.fetching.remove(&(app.clone(), hash.clone()));
+        // Path data, for path nodes: parsed here, then drawn or refused.
+        let paths = self.path_nodes(&hash, &app);
+        if !paths.is_empty() {
+            match &result {
+                Ok(bytes) => {
+                    if crate::paths::blob_arrived(&hash, bytes).is_ok() {
+                        self.blob_ok.insert((app.clone(), hash.clone()));
+                    }
+                    paths.iter().for_each(|&id| self.path_arrived(id, &hash));
+                }
+                Err(e) => {
+                    for &id in &paths {
+                        self.event(id, "error", json!({"message": format!("path blob: {e}")}));
+                    }
+                }
+            }
+            if self.image_nodes(&hash, std::slice::from_ref(&app)).is_empty()
+                && !self.scene.ids().any(|id| self.shows_blob(id, &hash))
+            {
+                return;
+            }
+        }
         // A failed fetch (db refused this app) never falls back to pixels cached
         // for someone else; a good one reuses them rather than decoding again.
         let bytes = match result {

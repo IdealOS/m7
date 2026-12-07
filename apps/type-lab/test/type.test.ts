@@ -44,3 +44,27 @@ test("sizes read as pixels", () => {
   assert.equal(px(48), "48 px");
   assert.equal(px(47.25), "47.3 px");
 });
+
+import { commands, gear, heart, ring, rose, star } from "../src/shapes.ts";
+
+test("shapes are path data the compositor's parser takes", () => {
+  const valid = /^[MLHVCSQTAZ0-9 .\-]+$/;
+  for (const d of [star(0, 0, 10), ring(0, 0, 10, 5), heart(0, 0, 10), gear(0, 0, 10, 12, 3), rose(0, 0, 10, 3, 100)]) {
+    assert.match(d, valid);
+    assert.ok(d.startsWith("M") && d.endsWith("Z"), d.slice(0, 40));
+    assert.doesNotMatch(d, /NaN|Infinity/);
+  }
+});
+
+test("a star is one stroke through its points", () => {
+  const d = star(100, 100, 50);
+  assert.equal(d, "M100 50 L129.39 140.45 L52.45 84.55 L147.55 84.55 L70.61 140.45 Z");
+});
+
+test("a rose has as many curves as steps, and the two rings differ only in the hole's winding", () => {
+  assert.equal(commands(rose(0, 0, 10, 5, 720)), 721);
+  const same = ring(0, 0, 10, 5, true);
+  const other = ring(0, 0, 10, 5, false);
+  assert.notEqual(same, other);
+  assert.equal(same.length, other.length);
+});

@@ -772,6 +772,7 @@ dependencies = [
  "glyphon",
  "input",
  "jpeg-decoder",
+ "kurbo",
  "libc",
  "log",
  "naga",

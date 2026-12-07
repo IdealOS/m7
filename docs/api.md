@@ -495,7 +495,7 @@ child}`, `{op: "destroy", id}`, `{op: "listen", id, events}`. The app picks node
 ids; node 1 is the window's content area. A commit is checked whole before any
 of it applies.
 
-**Node types**: primitives `group`, `rect`, `text`, `image`; containers
+**Node types**: primitives `group`, `rect`, `text`, `image`, `path`; containers
 `vstack`, `hstack`, `toolbar`, `grid`, `split`, `scroll`, `dialog`; widgets
 `label`, `button`, `checkbox`, `toggle`, `slider`, `select`, `menu`,
 `text_field`, `text_area`, `vlist` (a virtual list), `terminal`, `graph` and
@@ -522,6 +522,17 @@ wrapping together, and each row is as tall as its largest run. A label with
 An `image` shows the PNG or JPEG blob its `blob` prop names, fetched as the app
 (so only one the app may read) and decoded once however many images show it;
 setting `blob` to another hash shows that one (a card turned face up).
+A `path` is a vector shape, filled: SVG path data in `d` (at most 256 KB), or
+in a blob named by `blob` for big artwork (at most 4 MB, fetched as the app).
+The GPU draws it straight from its curves (as it draws large text), so it's
+sharp at any size, zoom or turn. A path unit is a pixel from the node's top
+left, unless `view_box: [x, y, w, h]` names the part of path space to show:
+that's scaled to fit the node, keeping its shape, and centred, as SVG's
+`viewBox` does. `fill` is its colour (the text colour by default) and
+`fill_rule` is `nonzero` (the default) or `evenodd`. Unsized, it's as big as its
+view box, or as the path from (0, 0). Path data that isn't valid, or makes more
+than 50,000 curves, draws nothing: a commit sending it in `d` is refused, saying
+why, and a bad blob is reported in an `error` event, `{message}`.
 
 **Common props**: `x`, `y`, `w`, `h` (pixels, `"50%"` or `"fill"`), `grow`,
 `min_w`/`min_h`/`max_w`/`max_h`, `padding`, `gap`, `align`, `justify`,
@@ -828,7 +839,8 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
 - **Windows and widgets**: `openWindow(options, build)` with `title`, `width`,
   `height`, `style` and `onClose`; builders `vstack`, `hstack`, `toolbar`,
   `grid`, `scroll`, `split`, `dialog`, `label`, `button`, `checkbox`, `toggle`,
-  `slider`, `select`, `menu`, `textField`, `textArea`, `image`, `rect`, `group`,
+  `slider`, `select`, `menu`, `textField`, `textArea`, `image`, `path` (with
+  `onError`), `rect`, `group`,
   `virtualList`, `terminal`, `graph`, `html` (with `onLink`), `each(list, key,
   render)` for lists, and
   `layers(list, key, render)`: a group with a child per item, placed by its own

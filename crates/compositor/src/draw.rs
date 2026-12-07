@@ -531,6 +531,30 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                 );
             }
         }
+        NodeKind::Path => {
+            if style.has_background() || style.border.is_some() {
+                o.background(rect, style, fill, border, edge(style), radius(p, style, 0.0));
+            }
+            if let Some(geometry) = path_geometry(p) {
+                let (scale, origin) = crate::paths::placement(view_box(p), rect);
+                let b = geometry.bounds;
+                o.layer.paths.push(crate::scene::PathItem {
+                    node: id,
+                    geometry,
+                    origin,
+                    scale,
+                    color: color(p, "fill", style, style.color),
+                    even_odd: p.get("fill_rule").and_then(Value::as_str) == Some("evenodd"),
+                    rect: Rect {
+                        x: origin.0 + b.x * scale,
+                        y: origin.1 + b.y * scale,
+                        w: b.w * scale,
+                        h: b.h * scale,
+                    },
+                    clip,
+                });
+            }
+        }
         NodeKind::Button => {
             o.background(
                 rect,
@@ -1081,6 +1105,29 @@ pub(crate) fn shown_size(w: f32, h: f32, natural: (f32, f32), fit: Fit) -> (u32,
     // Whole pixels, not rounding 900.0000001 up to 901.
     let px = |v: f32| (v - 0.01).ceil().max(1.0) as u32;
     (px(w), px(h))
+}
+
+/// A path node's geometry: its `d`, or its `blob` once that's arrived. None
+/// for one that's bad (refused at commit, or reported) or still coming.
+pub fn path_geometry(p: &Props) -> Option<std::sync::Arc<crate::paths::Geometry>> {
+    if let Some(d) = p.get("d").and_then(Value::as_str) {
+        return crate::paths::inline(d).ok();
+    }
+    // Only once the desktop has checked the node's app may read it.
+    if p.get("_path").and_then(Value::as_bool) != Some(true) {
+        return None;
+    }
+    crate::paths::blob(p.get("blob").and_then(Value::as_str)?)
+}
+
+/// A path node's `view_box`, `[x, y, w, h]`, if it has a good one.
+pub fn view_box(p: &Props) -> Option<[f32; 4]> {
+    let v = p.get("view_box")?.as_array()?;
+    let n: Vec<f32> = v.iter().filter_map(Value::as_f64).map(|v| v as f32).collect();
+    match n[..] {
+        [x, y, w, h] if n.iter().all(|v| v.is_finite()) && w > 0.0 && h > 0.0 => Some([x, y, w, h]),
+        _ => None,
+    }
 }
 
 #[cfg(test)]

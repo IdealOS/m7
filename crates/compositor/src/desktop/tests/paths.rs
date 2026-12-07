@@ -1,0 +1,136 @@
+//! Path nodes: vector shapes from SVG path data, inline or in a blob.
+
+use super::*;
+use crate::scene::{PathItem, Rgba};
+
+fn paths(d: &mut Desktop) -> Vec<PathItem> {
+    d.draw_list().layers.into_iter().flat_map(|l| l.paths).collect()
+}
+
+#[test]
+fn a_path_draws_its_shape_placed_in_its_view_box_in_its_fill() {
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "path", "props": {
+            "d": "M0 0 H24 V24 Z", "view_box": [0, 0, 24, 24], "w": 96, "h": 48,
+            "fill": "#ff0000", "fill_rule": "evenodd"}},
+        {"op": "create", "id": 3, "type": "path", "props": {"d": "M10 10 h30 v20 z"}},
+        {"op": "create", "id": 9, "type": "vstack", "props": {"align": "start"}},
+        {"op": "insert", "parent": 1, "child": 9, "index": 0},
+        {"op": "insert", "parent": 9, "child": 2, "index": 0},
+        {"op": "insert", "parent": 9, "child": 3, "index": 1}
+    ]);
+    let w = open(&mut d, 7, ops);
+    d.relayout();
+    let (a, b) = (global(&d, w, 2), global(&d, w, 3));
+    let at = d.scene.screen_rects()[&a].0;
+    let drawn = paths(&mut d);
+    let [p, q] = &drawn[..] else { panic!("{drawn:?}") };
+    assert_eq!((p.node, q.node), (a, b));
+    // 24 units square into 96 by 48: 2 px a unit, centred across.
+    assert_eq!(p.scale, 2.0);
+    assert_eq!(p.origin, (at.x + 24.0, at.y));
+    assert_eq!(p.rect, Rect { x: at.x + 24.0, y: at.y, w: 48.0, h: 48.0 });
+    assert_eq!((p.color, p.even_odd), (Rgba([255, 0, 0, 255]), true));
+    // Unsized and without a view box: a px a unit, as big as the path from (0, 0).
+    let bt = d.scene.screen_rects()[&b].0;
+    assert_eq!((bt.w, bt.h), (40.0, 30.0));
+    assert_eq!((q.scale, q.origin, q.even_odd), (1.0, (bt.x, bt.y), false));
+}
+
+#[test]
+fn bad_path_data_is_refused_with_why_and_changes_nothing() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "path", "props": {"d": "M0 0 H10 V10 Z"}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0}
+        ]),
+    );
+    let refused = |d: &mut Desktop, id, ops: Value| {
+        let out = d.call(request(id, "commit", json!({"window": w, "ops": ops}), false));
+        out.iter()
+            .find_map(|o| match o {
+                Out::Respond { result: Err(e), .. } => Some(e.message.clone()),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("accepted: {out:?}"))
+    };
+    let e = refused(&mut d, 8, json!([{"op": "set", "id": 2, "props": {"d": "M0 0 L10"}}]));
+    assert!(e.contains("bad path data"), "{e}");
+    let e = refused(&mut d, 9, json!([{"op": "create", "id": 3, "type": "path", "props": {"d": 5}}]));
+    assert!(e.contains("string"), "{e}");
+    let huge = format!("M0 0 {}", "L1 1 ".repeat(60_000));
+    let e = refused(&mut d, 10, json!([{"op": "set", "id": 2, "props": {"d": huge}}]));
+    assert!(e.contains("at most"), "{e}");
+    // The first shape still draws.
+    let drawn = paths(&mut d);
+    assert_eq!(drawn.len(), 1);
+    assert_eq!(drawn[0].geometry.bounds.w, 10.0);
+}
+
+#[test]
+fn a_path_in_a_blob_draws_once_it_arrives_and_a_bad_one_says_why() {
+    let mut d = desk();
+    let (good, bad) = ("ab".repeat(32), "cd".repeat(32));
+    let out = d.call(request(7, "open_window", json!({"title": "Art"}), true));
+    let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
+    let window = data["window"].as_u64().unwrap();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "path", "props": {"blob": good}},
+        {"op": "create", "id": 3, "type": "path", "props": {"blob": bad}},
+        {"op": "create", "id": 9, "type": "vstack", "props": {"align": "start"}},
+        {"op": "insert", "parent": 1, "child": 9, "index": 0},
+        {"op": "insert", "parent": 9, "child": 2, "index": 0},
+        {"op": "insert", "parent": 9, "child": 3, "index": 1}
+    ]);
+    let out = d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
+    let me = Some("org.example.test".to_owned());
+    for hash in [&good, &bad] {
+        assert!(out.contains(&Out::FetchBlob { hash: hash.clone(), app: me.clone() }), "{out:?}");
+    }
+    assert!(paths(&mut d).is_empty(), "nothing until it arrives");
+    d.call(Call::Blob { hash: good.clone(), app: me.clone(), result: Ok(b"M0 0 H50 V20 H0 Z".to_vec()) });
+    let out = d.call(Call::Blob { hash: bad.clone(), app: me.clone(), result: Ok(b"M0 0 Q".to_vec()) });
+    d.relayout();
+    let drawn = paths(&mut d);
+    let [p] = &drawn[..] else { panic!("{drawn:?}") };
+    assert_eq!(p.node, global(&d, window, 2));
+    let at = d.scene.screen_rects()[&p.node].0;
+    assert_eq!((at.w, at.h), (50.0, 20.0), "laid out at its size once it's here");
+    let errors: Vec<_> = events(&out).into_iter().filter(|(_, e, _)| e == "error").collect();
+    let [(node, _, v)] = &errors[..] else { panic!("{out:?}") };
+    assert_eq!(*node, 3);
+    assert!(v["message"].as_str().unwrap().contains("bad path data"), "{v}");
+    // Only the app that fetched it may draw it without fetching it again.
+    assert!(d.blob_ok.contains(&(me, good)));
+}
+
+#[test]
+fn a_path_over_text_or_a_rect_over_a_path_keeps_the_order_it_was_drawn_in() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "label", "props": {"text": "Under"}},
+            {"op": "create", "id": 3, "type": "path", "props": {"d": "M0 0 H10 V10 Z"}},
+            {"op": "create", "id": 4, "type": "rect", "props": {"w": 10, "h": 10, "color": "#00ff00"}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 1, "child": 3, "index": 1},
+            {"op": "insert", "parent": 1, "child": 4, "index": 2}
+        ]),
+    );
+    d.relayout();
+    let (label, path) = (global(&d, w, 2), global(&d, w, 3));
+    let list = d.draw_list();
+    let part = |f: &dyn Fn(&crate::scene::Layer) -> bool| list.layers.iter().position(f).unwrap();
+    let text_at = part(&|l| l.texts.iter().any(|t| t.node == label));
+    let path_at = part(&|l| l.paths.iter().any(|p| p.node == path));
+    let rect_at = part(&|l| l.quads.iter().any(|q| q.rect.w == 10.0 && q.color == Rgba([0, 255, 0, 255])));
+    assert!(text_at < path_at && path_at < rect_at, "{text_at} {path_at} {rect_at}");
+    // Each part keeps its window's place on screen: the same frame key.
+    assert_eq!(list.layers[text_at].key.0, list.layers[rect_at].key.0);
+}

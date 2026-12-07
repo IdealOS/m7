@@ -169,6 +169,7 @@ pub(crate) fn layer_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
         || a.quads.len() != b.quads.len()
         || a.texts.len() != b.texts.len()
         || a.images.len() != b.images.len()
+        || a.paths.len() != b.paths.len()
     {
         out.extend(layer_bounds(a));
         out.extend(layer_bounds(b));
@@ -192,6 +193,11 @@ pub(crate) fn layer_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
     for (x, y) in a.images.iter().zip(&b.images) {
         if !same_image(x, y) {
             changed(image_bounds(x), image_bounds(y));
+        }
+    }
+    for (x, y) in a.paths.iter().zip(&b.paths) {
+        if x != y {
+            changed(path_bounds(x), path_bounds(y));
         }
     }
     // Inside a transform, the boxes round where the changes are drawn.
@@ -240,7 +246,12 @@ fn items_bounds(l: &Layer) -> Option<Rect> {
     l.quads.iter().for_each(|q| grow(&mut acc, quad_bounds(q)));
     l.texts.iter().for_each(|t| grow(&mut acc, text_bounds(t)));
     l.images.iter().for_each(|i| grow(&mut acc, image_bounds(i)));
+    l.paths.iter().for_each(|p| grow(&mut acc, path_bounds(p)));
     acc
+}
+
+fn path_bounds(p: &crate::scene::PathItem) -> Rect {
+    p.rect.expand(MARGIN).intersect(&p.clip)
 }
 
 fn quad_bounds(q: &QuadItem) -> Rect {

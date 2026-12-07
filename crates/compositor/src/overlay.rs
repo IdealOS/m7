@@ -78,13 +78,14 @@ fn placement(layer: &Layer, item: &ImageItem, scale: f32, screen: (u32, u32)) ->
 }
 
 /// Whether anything drawn after image `image` of layer `layer` shows over `rect`:
-/// its layer's text (drawn over its images), the images after it, and everything
+/// its layer's text and paths (drawn over its images), the images after it, and everything
 /// in the layers above.
 fn covered(list: &DrawList, layer: usize, image: usize, rect: Rect) -> bool {
     let over = |r: Rect, clip: Rect| !r.intersect(&clip).intersect(&rect).is_empty();
     let own = &list.layers[layer];
     if own.texts.iter().any(|t| over(t.rect, t.clip))
         || own.images[image + 1..].iter().any(|m| over(m.rect, m.clip))
+        || own.paths.iter().any(|p| over(p.rect, p.clip))
     {
         return true;
     }
@@ -97,6 +98,7 @@ fn covered(list: &DrawList, layer: usize, image: usize, rect: Rect) -> bool {
         l.quads.iter().any(|q| shows(q.rect, q.clip))
             || l.texts.iter().any(|t| shows(t.rect, t.clip))
             || l.images.iter().any(|m| shows(m.rect, m.clip))
+            || l.paths.iter().any(|p| shows(p.rect, p.clip))
     })
 }
 
@@ -186,6 +188,7 @@ mod tests {
             quads: vec![quad(rect(40.0, 40.0, 1000.0, 640.0))],
             texts: vec![text(rect(60.0, 630.0, 80.0, 30.0))],
             images: vec![video(rect(60.0, 80.0, 960.0, 540.0))],
+            paths: Vec::new(),
             effect: None,
             transform: None,
         };

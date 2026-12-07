@@ -529,12 +529,32 @@ impl Apps {
         for op in commit.ops {
             match self.translate(commit.window, op) {
                 Ok(Translated::Op(mut op)) => {
+                    // Path data is parsed now, so bad data is refused with why.
+                    let path_data = match &op {
+                        SceneOp::Create { kind: NodeKind::Path, props, .. } => props.get("d"),
+                        SceneOp::Set { id, props }
+                            if scene.node(*id).map(|n| n.kind) == Some(NodeKind::Path) =>
+                        {
+                            props.get("d")
+                        }
+                        _ => None,
+                    };
+                    if let Some(d) = path_data.filter(|d| !d.is_null()) {
+                        let checked = d
+                            .as_str()
+                            .ok_or_else(|| "a path's d is a string of SVG path data".to_owned())
+                            .and_then(|d| crate::paths::inline(d).map(|_| ()));
+                        if let Err(e) = checked {
+                            result = Err(format!("path: {e}"));
+                            break;
+                        }
+                    }
                     match &mut op {
                         SceneOp::Create { id, .. } => created.push(*id),
                         SceneOp::Set { id, props } => {
                             let kind = scene.node(*id).map(|n| n.kind);
                             let fetches = match kind {
-                                Some(NodeKind::Image) => props.contains_key("blob"),
+                                Some(NodeKind::Image | NodeKind::Path) => props.contains_key("blob"),
                                 Some(NodeKind::Shader) => {
                                     props.contains_key("blob") || props.contains_key("backdrop")
                                 }
