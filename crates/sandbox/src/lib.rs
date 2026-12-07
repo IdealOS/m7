@@ -255,6 +255,11 @@ mod linux {
         libc::SYS_swapoff,
         libc::SYS_acct,
         libc::SYS_quotactl,
+        // io_uring does its work without system calls seccomp can see: its
+        // IORING_OP_SOCKET makes the Unix sockets the filter below refuses.
+        libc::SYS_io_uring_setup,
+        libc::SYS_io_uring_enter,
+        libc::SYS_io_uring_register,
     ];
 
     fn stmt(code: u16, k: u32) -> libc::sock_filter {
@@ -632,7 +637,8 @@ mod tests {
     /// What a sandboxed process could do, one letter each: `f` read a file
     /// outside, `w` write in its runtime directory, `i` make an IPv4 socket, `u`
     /// a Unix socket, `p` ptrace, `n` make a namespace, `l` have at most 64
-    /// descriptors (a limit was set).
+    /// descriptors (a limit was set), `U` make a Unix socket through io_uring,
+    /// `C` connect it to a socket outside the sandbox (as an app could the bus's).
     fn probe() -> String {
         let mut could = String::new();
         if std::fs::read("/etc/hostname").is_ok() || std::fs::read("/etc/passwd").is_ok() {
@@ -664,7 +670,91 @@ mod tests {
                 could.push('l');
             }
         }
+        if let Some(fd) = uring_unix_socket() {
+            could.push('U');
+            if let Some(path) = std::env::var_os("SANDBOX_PROBE_SOCKET")
+                && connect_unix(fd, std::path::Path::new(&path))
+            {
+                could.push('C');
+            }
+        }
         could
+    }
+
+    /// Whether io_uring can make a Unix socket (`IORING_OP_SOCKET`), which
+    /// never passes through seccomp's check on `socket(2)`.
+    fn uring_unix_socket() -> Option<i32> {
+        const IORING_OP_SOCKET: u8 = 45;
+        const OFF_SQ_RING: i64 = 0;
+        const OFF_CQ_RING: i64 = 0x800_0000;
+        const OFF_SQES: i64 = 0x1000_0000;
+        let u32_at = |b: &[u8], o: usize| u32::from_ne_bytes(b[o..o + 4].try_into().unwrap());
+        // SAFETY: io_uring's setup, three mmaps of the sizes it gives, and reads
+        // and writes inside them; everything is unmapped or closed with the process.
+        unsafe {
+            let mut params = [0u8; 120];
+            let fd = libc::syscall(libc::SYS_io_uring_setup, 1u32, params.as_mut_ptr()) as i32;
+            if fd < 0 {
+                return None;
+            }
+            let (sq_entries, cq_entries) = (u32_at(&params, 0) as usize, u32_at(&params, 4) as usize);
+            let sq = |i: usize| u32_at(&params, 40 + 4 * i) as usize; // io_sqring_offsets
+            let cq = |i: usize| u32_at(&params, 80 + 4 * i) as usize; // io_cqring_offsets
+            let map = |len: usize, off: i64| {
+                libc::mmap(
+                    std::ptr::null_mut(),
+                    len,
+                    libc::PROT_READ | libc::PROT_WRITE,
+                    libc::MAP_SHARED | libc::MAP_POPULATE,
+                    fd,
+                    off,
+                ) as *mut u8
+            };
+            let sq_ring = map(sq(6) + sq_entries * 4, OFF_SQ_RING);
+            let cq_ring = map(cq(5) + cq_entries * 16, OFF_CQ_RING);
+            let sqes = map(sq_entries * 64, OFF_SQES);
+            if [sq_ring, cq_ring, sqes].iter().any(|p| *p as isize == -1) {
+                return None;
+            }
+            let sqe = std::slice::from_raw_parts_mut(sqes, 64);
+            sqe.fill(0);
+            sqe[0] = IORING_OP_SOCKET;
+            sqe[4..8].copy_from_slice(&libc::AF_UNIX.to_ne_bytes()); // fd: the domain
+            sqe[8..16].copy_from_slice(&(libc::SOCK_STREAM as u64).to_ne_bytes()); // off: the type
+            let tail = sq_ring.add(sq(1)) as *mut u32;
+            let mask = *(sq_ring.add(sq(2)) as *const u32);
+            let t = std::ptr::read_volatile(tail);
+            *(sq_ring.add(sq(6)) as *mut u32).add((t & mask) as usize) = 0;
+            std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
+            std::ptr::write_volatile(tail, t + 1);
+            if libc::syscall(libc::SYS_io_uring_enter, fd, 1u32, 1u32, 1u32, 0usize, 0usize) < 0 {
+                return None;
+            }
+            let head = std::ptr::read_volatile(cq_ring.add(cq(0)) as *const u32);
+            let cmask = *(cq_ring.add(cq(2)) as *const u32);
+            let cqe = cq_ring.add(cq(5) + 16 * (head & cmask) as usize);
+            let res = std::ptr::read_volatile(cqe.add(8) as *const i32);
+            (res >= 0).then_some(res)
+        }
+    }
+
+    /// Connect socket `fd` to the Unix socket at `path`.
+    fn connect_unix(fd: i32, path: &std::path::Path) -> bool {
+        use std::os::unix::ffi::OsStrExt;
+        // SAFETY: a sockaddr_un filled in within its bounds, and connect(2).
+        unsafe {
+            let mut addr: libc::sockaddr_un = std::mem::zeroed();
+            addr.sun_family = libc::AF_UNIX as libc::sa_family_t;
+            let bytes = path.as_os_str().as_bytes();
+            if bytes.len() >= addr.sun_path.len() {
+                return false;
+            }
+            for (d, s) in addr.sun_path.iter_mut().zip(bytes) {
+                *d = *s as libc::c_char;
+            }
+            let len = std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t;
+            libc::connect(fd, &addr as *const _ as *const libc::sockaddr, len) == 0
+        }
     }
 
     #[test]
@@ -689,13 +779,23 @@ mod tests {
         };
         let sandbox = Sandbox::prepare(&spec).unwrap();
         assert!(sandbox.limits_files(), "this kernel has no Landlock");
+        // A socket outside the sandbox, open to everyone, standing in for the bus's.
+        let socket =
+            std::env::temp_dir().join(format!("sandbox-test-{}-{network}-{helper}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&socket);
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o777)).unwrap();
         let mut cmd = Command::new(&me);
         cmd.args(["--exact", "tests::sandbox_probe", "--nocapture", "--test-threads", "1"])
             .env("SANDBOX_PROBE", "1")
+            .env("SANDBOX_PROBE_SOCKET", &socket)
             .current_dir(&dir);
         // SAFETY: enter only makes system calls.
         unsafe { cmd.pre_exec(move || sandbox.enter()) };
         let out = cmd.output().unwrap();
+        drop(listener);
+        let _ = std::fs::remove_file(&socket);
         let text = String::from_utf8_lossy(&out.stdout).into_owned();
         let _ = std::fs::remove_dir_all(&dir);
         let start = text
