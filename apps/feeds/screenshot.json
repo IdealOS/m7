@@ -1,0 +1,446 @@
+{
+  "docs": [
+    {
+      "type": "Feed",
+      "as": "tram",
+      "data": {
+        "url": "https://tram.example/feed.xml",
+        "title": "Tram Notes",
+        "link": "https://tram.example/",
+        "description": "Rides, routes and timetables"
+      }
+    },
+    {
+      "type": "FeedItem",
+      "data": {
+        "feed": {
+          "$link": "@tram"
+        },
+        "key": "tram-7",
+        "title": "Line 7 is back on the riverside",
+        "link": "https://tram.example/line-7",
+        "date": 1796635800000,
+        "summary": "After eleven weeks of track work, Line 7 runs along the river again from Monday. The new rails are quieter, and the stops at Ferry Quay and Mill Lane have level boarding at last. What changes Trams every 6 minutes at peak, every 10 in the evening. The night service runs on Fridays and Saturdays\u2026",
+        "read": false,
+        "author": "Ana Ruiz",
+        "htmlTree": {
+          "bands": [
+            0
+          ],
+          "lang": null,
+          "links": [
+            "https://tram.example/stops/ferry",
+            "https://tram.example/timetables"
+          ],
+          "nodes": [
+            {
+              "children": [
+                1,
+                9,
+                11,
+                18,
+                20
+              ],
+              "role": "Document",
+              "style": 0
+            },
+            {
+              "children": [
+                2,
+                3,
+                5,
+                6,
+                8
+              ],
+              "role": "Paragraph",
+              "style": 1
+            },
+            {
+              "kind": {
+                "Text": "After eleven weeks of track work, "
+              },
+              "role": "Text",
+              "style": 1
+            },
+            {
+              "children": [
+                4
+              ],
+              "style": 2
+            },
+            {
+              "kind": {
+                "Text": "Line 7"
+              },
+              "role": "Text",
+              "style": 2
+            },
+            {
+              "kind": {
+                "Text": " runs along the river again from Monday. The new rails are quieter, and the stops at "
+              },
+              "role": "Text",
+              "style": 1
+            },
+            {
+              "children": [
+                7
+              ],
+              "link": 0,
+              "role": "Link",
+              "style": 3
+            },
+            {
+              "kind": {
+                "Text": "Ferry Quay"
+              },
+              "role": "Text",
+              "style": 3
+            },
+            {
+              "kind": {
+                "Text": " and Mill Lane have level boarding at last."
+              },
+              "role": "Text",
+              "style": 1
+            },
+            {
+              "children": [
+                10
+              ],
+              "role": {
+                "Heading": 2
+              },
+              "style": 4
+            },
+            {
+              "kind": {
+                "Text": "What changes"
+              },
+              "role": "Text",
+              "style": 4
+            },
+            {
+              "children": [
+                12,
+                14,
+                16
+              ],
+              "role": "List",
+              "style": 5
+            },
+            {
+              "children": [
+                13
+              ],
+              "role": "ListItem",
+              "style": 6
+            },
+            {
+              "kind": {
+                "Text": "Trams every 6 minutes at peak, every 10 in the evening."
+              },
+              "role": "Text",
+              "style": 6
+            },
+            {
+              "children": [
+                15
+              ],
+              "role": "ListItem",
+              "style": 6
+            },
+            {
+              "kind": {
+                "Text": "The night service runs on Fridays and Saturdays until 01:30."
+              },
+              "role": "Text",
+              "style": 6
+            },
+            {
+              "children": [
+                17
+              ],
+              "role": "ListItem",
+              "style": 6
+            },
+            {
+              "kind": {
+                "Text": "Replacement buses stop on Sunday."
+              },
+              "role": "Text",
+              "style": 6
+            },
+            {
+              "children": [
+                19
+              ],
+              "role": "Blockquote",
+              "style": 7
+            },
+            {
+              "kind": {
+                "Text": "\"It's the first time I've been able to roll my bike straight on,\" said one rider at Mill Lane."
+              },
+              "role": "Text",
+              "style": 7
+            },
+            {
+              "children": [
+                21,
+                22,
+                24
+              ],
+              "role": "Paragraph",
+              "style": 1
+            },
+            {
+              "kind": {
+                "Text": "The winter timetable is on the "
+              },
+              "role": "Text",
+              "style": 1
+            },
+            {
+              "children": [
+                23
+              ],
+              "link": 1,
+              "role": "Link",
+              "style": 3
+            },
+            {
+              "kind": {
+                "Text": "timetables page"
+              },
+              "role": "Text",
+              "style": 3
+            },
+            {
+              "kind": {
+                "Text": "."
+              },
+              "role": "Text",
+              "style": 1
+            }
+          ],
+          "sets": [
+            [
+              0
+            ],
+            [
+              1
+            ],
+            [
+              2
+            ],
+            [
+              3
+            ],
+            [
+              4
+            ],
+            [
+              5
+            ],
+            [
+              6
+            ],
+            [
+              7
+            ]
+          ],
+          "styles": [
+            {
+              "display": "Block",
+              "margin": [
+                {
+                  "Px": 8.0
+                },
+                {
+                  "Px": 8.0
+                },
+                {
+                  "Px": 8.0
+                },
+                {
+                  "Px": 8.0
+                }
+              ]
+            },
+            {
+              "display": "Block",
+              "margin": [
+                {
+                  "Px": 16.0
+                },
+                {
+                  "Px": 0.0
+                },
+                {
+                  "Px": 16.0
+                },
+                {
+                  "Px": 0.0
+                }
+              ]
+            },
+            {
+              "font_weight": 700
+            },
+            {
+              "color": [
+                0,
+                0,
+                238,
+                255
+              ],
+              "underline": true
+            },
+            {
+              "display": "Block",
+              "font_size": 24.0,
+              "font_weight": 700,
+              "margin": [
+                {
+                  "Px": 19.920000076293945
+                },
+                {
+                  "Px": 0.0
+                },
+                {
+                  "Px": 19.920000076293945
+                },
+                {
+                  "Px": 0.0
+                }
+              ]
+            },
+            {
+              "display": "Block",
+              "margin": [
+                {
+                  "Px": 16.0
+                },
+                {
+                  "Px": 0.0
+                },
+                {
+                  "Px": 16.0
+                },
+                {
+                  "Px": 0.0
+                }
+              ],
+              "padding": [
+                {
+                  "Px": 0.0
+                },
+                {
+                  "Px": 0.0
+                },
+                {
+                  "Px": 0.0
+                },
+                {
+                  "Px": 40.0
+                }
+              ]
+            },
+            {
+              "display": "ListItem"
+            },
+            {
+              "display": "Block",
+              "margin": [
+                {
+                  "Px": 16.0
+                },
+                {
+                  "Px": 40.0
+                },
+                {
+                  "Px": 16.0
+                },
+                {
+                  "Px": 40.0
+                }
+              ]
+            }
+          ],
+          "truncated": false,
+          "version": 1
+        }
+      }
+    },
+    {
+      "type": "FeedItem",
+      "data": {
+        "feed": {
+          "$link": "@tram"
+        },
+        "key": "tram-winter",
+        "title": "Winter timetable: what's new",
+        "link": "https://tram.example/winter",
+        "date": 1796400000000,
+        "summary": "From 14 December, earlier first trams on lines 2 and 4, and a later last tram on Saturdays.",
+        "read": false,
+        "author": "Ana Ruiz"
+      }
+    },
+    {
+      "type": "FeedItem",
+      "data": {
+        "feed": {
+          "$link": "@tram"
+        },
+        "key": "tram-harbour",
+        "title": "Ten years of the harbour loop",
+        "link": "https://tram.example/harbour",
+        "date": 1796112000000,
+        "summary": "A look back at the line that changed the old docks, with photos from opening day.",
+        "read": true
+      }
+    },
+    {
+      "type": "Feed",
+      "as": "kitchen",
+      "data": {
+        "url": "https://kitchen.example/rss",
+        "title": "The Slow Kitchen",
+        "link": "https://kitchen.example/"
+      }
+    },
+    {
+      "type": "FeedItem",
+      "data": {
+        "feed": {
+          "$link": "@kitchen"
+        },
+        "key": "k1",
+        "title": "A sourdough starter in five days",
+        "link": "https://kitchen.example/starter",
+        "date": 1796554800000,
+        "summary": "Flour, water and patience: a day-by-day guide, with what to do when it smells odd.",
+        "read": false
+      }
+    },
+    {
+      "type": "FeedItem",
+      "data": {
+        "feed": {
+          "$link": "@kitchen"
+        },
+        "key": "k2",
+        "title": "Winter soups for a crowd",
+        "link": "https://kitchen.example/soups",
+        "date": 1796320800000,
+        "summary": "Three big pots that freeze well: leek and potato, spiced lentil, and a smoky bean.",
+        "read": true
+      }
+    }
+  ],
+  "steps": [
+    "Line 7 is back on the riverside"
+  ]
+}

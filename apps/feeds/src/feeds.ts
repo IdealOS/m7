@@ -1,0 +1,160 @@
+// What the Feeds app works out apart from the UI, so it can be tested: feeds
+// and items read from their documents, unread counts, which items a sidebar
+// choice shows, how dates read, and what a typed address becomes. The app
+// needs only the database: feedd fetches the feeds whether it's open or not
+// (see crates/protocol/src/feed.rs).
+
+import type { Doc } from "@idealos/sdk";
+
+/** A `Feed` document, as the app uses it. */
+export interface Feed {
+  id: string;
+  url: string;
+  title: string;
+  link: string;
+  description: string;
+  /** Why the last fetch failed, in words for the user. */
+  error: string;
+}
+
+/** A `FeedItem` document, without its HTML. */
+export interface Item {
+  id: string;
+  feed: string;
+  title: string;
+  link: string;
+  author: string;
+  date: number;
+  summary: string;
+  read: boolean;
+}
+
+/** What the sidebar can show: every feed's items, or one feed's. */
+export type Choice = { kind: "all" } | { kind: "unread" } | { kind: "feed"; id: string };
+
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+/** The id a link field names. */
+const linked = (v: unknown): string =>
+  v !== null && typeof v === "object" && typeof (v as { $link?: unknown }).$link === "string" ? (v as { $link: string }).$link : "";
+
+export function feedOf(d: Doc): Feed {
+  return {
+    id: d.id,
+    url: str(d.data.url),
+    title: str(d.data.title),
+    link: str(d.data.link),
+    description: str(d.data.description),
+    error: str(d.data.error),
+  };
+}
+
+export function itemOf(d: Doc): Item {
+  return {
+    id: d.id,
+    feed: linked(d.data.feed),
+    title: str(d.data.title),
+    link: str(d.data.link),
+    author: str(d.data.author),
+    date: num(d.data.date),
+    summary: str(d.data.summary),
+    read: d.data.read === true,
+  };
+}
+
+/** A feed's name: its title, else its address without the scheme. */
+export function feedName(f: Feed | undefined): string {
+  if (!f) return "";
+  return f.title || f.url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+}
+
+/** Feeds in the sidebar's order: by name, case ignored. */
+export function sortedFeeds(feeds: Feed[]): Feed[] {
+  return [...feeds].sort((a, b) => feedName(a).localeCompare(feedName(b), undefined, { sensitivity: "base" }));
+}
+
+/** Unread items, by feed id. */
+export function unreadCounts(items: Item[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const i of items) if (!i.read) counts.set(i.feed, (counts.get(i.feed) ?? 0) + 1);
+  return counts;
+}
+
+/** The items `choice` shows, matching every word of the search, newest first. */
+export function shownItems(items: Item[], choice: Choice, ws: string[]): Item[] {
+  return items
+    .filter((i) => (choice.kind === "feed" ? i.feed === choice.id : choice.kind === "unread" ? !i.read : true))
+    .filter((i) => {
+      if (ws.length === 0) return true;
+      const text = `${i.title} ${i.summary} ${i.author}`.toLowerCase();
+      return ws.every((w) => text.includes(w));
+    })
+    .sort((a, b) => b.date - a.date);
+}
+
+/** A search's words, lower case. */
+export function words(search: string): string[] {
+  return search.toLowerCase().split(/\s+/).filter((w) => w !== "");
+}
+
+/**
+ * What a typed feed address becomes: `https://` added if it has no scheme;
+ * `http:` kept (feedd fetches it as `https:`). Anything else, or something that
+ * isn't an address, is a problem to show.
+ */
+export function feedUrl(typed: string): { url: string } | { problem: string } {
+  let t = typed.trim();
+  if (t === "") return { problem: "Type the feed's address." };
+  if (/^feed:/i.test(t)) t = t.replace(/^feed:(\/\/)?/i, "https://");
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(t)) t = `https://${t}`;
+  if (!/^https?:\/\//i.test(t)) return { problem: "Feeds can only subscribe to web addresses (https:)." };
+  const rest = t.replace(/^https?:\/\//i, "");
+  const host = rest.split(/[/?#]/, 1)[0];
+  if (host === "" || /\s/.test(t) || !/^[a-z0-9.-]+(:\d+)?$/i.test(host) || !host.includes(".")) {
+    return { problem: "That doesn't look like a web address." };
+  }
+  return { url: t };
+}
+
+/** Whether `url` is already subscribed to (scheme, case and a final slash ignored). */
+export function subscribed(feeds: Feed[], url: string): Feed | undefined {
+  const norm = (u: string) => u.toLowerCase().replace(/^https?:\/\//, "").replace(/\/$/, "");
+  return feeds.find((f) => norm(f.url) === norm(url));
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const two = (n: number) => String(n).padStart(2, "0");
+
+/** A date in a list: the time today, the day this year, else the day and year. */
+export function dateText(ms: number, now: number): string {
+  if (ms <= 0) return "";
+  const d = new Date(ms);
+  const n = new Date(now);
+  if (d.toDateString() === n.toDateString()) return `${two(d.getHours())}:${two(d.getMinutes())}`;
+  if (d.getFullYear() === n.getFullYear()) return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/** A date in full: "Mon 7 Dec 2026, 10:00". */
+export function fullDate(ms: number): string {
+  if (ms <= 0) return "";
+  const d = new Date(ms);
+  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
+
+/** The line under an article's title: its feed, author and date. */
+export function byline(item: Item, feed: Feed | undefined): string {
+  return [feedName(feed), item.author, fullDate(item.date)].filter((s) => s !== "").join("  ·  ");
+}
+
+/** A link followed in an article, if it's one to show: Feeds can't open the web yet. */
+export function webLink(href: string): string | null {
+  return /^https?:/i.test(href) ? href : null;
+}
+
+/** A live query that ended in an error, in words. */
+export function loadProblem(errors: readonly (Error | undefined)[]): string {
+  const e = errors.find((x) => x !== undefined);
+  return e ? `Couldn’t load the feeds: ${e.message}` : "";
+}

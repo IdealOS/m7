@@ -7,7 +7,7 @@
 #
 # On its own it runs a private desktop under session, as the device does: its own
 # busd, permd, dbd, audiod, maild (with a pretend Gmail account, maild --fake),
-# pdfd, devd (the Inspector's Save) and the compositor, with data in target/hosted, so services on the default bus
+# pdfd, feedd, devd (the Inspector's Save) and the compositor, with data in target/hosted, so services on the default bus
 # aren't touched. Every app in apps/ is installed, so the top bar's app menu lists
 # them all and launches the one chosen; the APPs named start with the desktop
 # (tools/hosted-session.ts sets this up). Each APP named runs under
@@ -20,7 +20,7 @@
 #
 # With --default-bus it joins the bus that `make bus` and `make db` serve, with
 # your own database (music imported with osctl import plays), and starts only
-# what isn't there already: audiod, maild (the real one: `osctl mail login`
+# what isn't there already: audiod, feedd, maild (the real one: `osctl mail login`
 # signs it in, with secretsd running), the compositor, then the apps. There's no
 # session on that bus (session must start busd itself), so the app menu can't
 # launch apps there: start one with `osctl app install apps/NAME`.
@@ -41,7 +41,7 @@ while [ $# -gt 0 ]; do
 done
 APPS="${*:-music gallery}"
 cargo build --manifest-path "$REPO/Cargo.toml" -q \
-	-p session -p busd -p permd -p dbd -p audiod -p maild -p btd -p pdfd -p devd -p compositor -p app-host -p osctl
+	-p session -p busd -p permd -p dbd -p audiod -p maild -p feedd -p fetch -p btd -p pdfd -p devd -p compositor -p app-host -p osctl
 
 BIN="$REPO/target/debug"
 DIR="$REPO/target/hosted"
@@ -108,6 +108,9 @@ if ! serves audio; then
 fi
 if ! serves mail; then
 	"$BIN/maild" 2>maild.log &
+fi
+if ! serves feed; then
+	"$BIN/feedd" 2>feedd.log &
 fi
 "$BIN/compositor" --inject &
 compositor=$!
