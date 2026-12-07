@@ -211,6 +211,37 @@ fn cubic(curves: &mut Vec<[f32; 6]>, p0: [f32; 2], p1: [f32; 2], p2: [f32; 2], p
 /// Read a glyph's outline from its font, unhinted, at the weight asked for when
 /// the font is variable.
 pub fn read_outline(fonts: &mut FontSystem, context: &mut ScaleContext, key: GlyphKey) -> Option<Outline> {
+    let (commands, unit) = glyph_commands(fonts, context, key)?;
+    outline(commands, unit)
+}
+
+/// A glyph's outline as a path, in em units with y up: for stroking.
+pub fn glyph_path(
+    fonts: &mut FontSystem,
+    context: &mut ScaleContext,
+    key: GlyphKey,
+) -> Option<kurbo::BezPath> {
+    let (commands, unit) = glyph_commands(fonts, context, key)?;
+    let p = |v: swash::zeno::Vector| kurbo::Point::new(f64::from(v.x / unit), f64::from(v.y / unit));
+    let mut path = kurbo::BezPath::new();
+    for c in commands {
+        match c {
+            Command::MoveTo(v) => path.move_to(p(v)),
+            Command::LineTo(v) => path.line_to(p(v)),
+            Command::QuadTo(c, v) => path.quad_to(p(c), p(v)),
+            Command::CurveTo(c1, c2, v) => path.curve_to(p(c1), p(c2), p(v)),
+            Command::Close => path.close_path(),
+        }
+    }
+    Some(path)
+}
+
+/// A glyph's outline commands at its design size, and that size (units per em).
+fn glyph_commands(
+    fonts: &mut FontSystem,
+    context: &mut ScaleContext,
+    key: GlyphKey,
+) -> Option<(Vec<Command>, f32)> {
     let font = fonts.get_font(key.font, fontdb::Weight(key.weight))?;
     let face = font.as_swash();
     let unit = face.metrics(&[]).units_per_em as f32;
@@ -231,7 +262,7 @@ pub fn read_outline(fonts: &mut FontSystem, context: &mut ScaleContext, key: Gly
             swash::zeno::Angle::from_degrees(0.0),
         ));
     }
-    outline(shape.path().commands(), unit)
+    Some((shape.path().commands().collect(), unit))
 }
 
 /// One glyph to draw, as the vertex shader takes it.
@@ -629,6 +660,33 @@ impl Curves {
         });
     }
 
+    /// Glyph `glyph` stroked `width` em wide in `style`, kept as path `key` (a
+    /// hash of all three) and drawn like one: expanded once, then kept while
+    /// it's drawn, however the text moves or zooms.
+    pub fn add_stroked_glyph(
+        &mut self,
+        fonts: &mut FontSystem,
+        key: u64,
+        glyph: GlyphKey,
+        style: &crate::paths::Stroke,
+        width: f32,
+    ) {
+        let frame = self.frame;
+        if self.glyphs.contains_key(&CurveKey::Path(key)) {
+            return;
+        }
+        // A thousandth of an em: under a pixel up to 1000 px text.
+        const TOLERANCE: f64 = 0.001;
+        let outline = glyph_path(fonts, &mut self.context, glyph)
+            .and_then(|path| {
+                let stroked = crate::paths::stroke_path(&path, style, f64::from(width), TOLERANCE);
+                crate::paths::quads(&stroked, TOLERANCE, |v| [v.x as f32, v.y as f32]).ok()
+            })
+            .and_then(|curves| from_curves(curves, MAX_BANDS))
+            .map(std::sync::Arc::new);
+        self.glyphs.insert(CurveKey::Path(key), Entry { outline, placed: None, used: frame });
+    }
+
     /// Where a prepared glyph or path is: `None` if it draws nothing.
     pub fn placed(&self, key: &CurveKey) -> Option<Placed> {
         self.glyphs.get(key)?.placed
@@ -775,6 +833,7 @@ mod gpu_tests {
             truncate: false,
             highlight: None,
             runs: None,
+            stroke: None,
             rect,
             clip: rect,
         }

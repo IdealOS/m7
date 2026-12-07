@@ -1,7 +1,7 @@
 //! Path nodes: vector shapes from SVG path data, inline or in a blob.
 
 use super::*;
-use crate::scene::{PathItem, Rgba};
+use crate::scene::{Paint, PathItem, Rgba};
 
 fn paths(d: &mut Desktop) -> Vec<PathItem> {
     d.draw_list().layers.into_iter().flat_map(|l| l.paths).collect()
@@ -31,11 +31,11 @@ fn a_path_draws_its_shape_placed_in_its_view_box_in_its_fill() {
     assert_eq!(p.scale, 2.0);
     assert_eq!(p.origin, (at.x + 24.0, at.y));
     assert_eq!(p.rect, Rect { x: at.x + 24.0, y: at.y, w: 48.0, h: 48.0 });
-    assert_eq!((p.color, p.even_odd), (Rgba([255, 0, 0, 255]), true));
+    assert_eq!((p.color, &p.paint), (Rgba([255, 0, 0, 255]), &Paint::Fill { even_odd: true }));
     // Unsized and without a view box: a px a unit, as big as the path from (0, 0).
     let bt = d.scene.screen_rects()[&b].0;
     assert_eq!((bt.w, bt.h), (40.0, 30.0));
-    assert_eq!((q.scale, q.origin, q.even_odd), (1.0, (bt.x, bt.y), false));
+    assert_eq!((q.scale, q.origin, &q.paint), (1.0, (bt.x, bt.y), &Paint::Fill { even_odd: false }));
 }
 
 #[test]
@@ -133,4 +133,44 @@ fn a_path_over_text_or_a_rect_over_a_path_keeps_the_order_it_was_drawn_in() {
     assert!(text_at < path_at && path_at < rect_at, "{text_at} {path_at} {rect_at}");
     // Each part keeps its window's place on screen: the same frame key.
     assert_eq!(list.layers[text_at].key.0, list.layers[rect_at].key.0);
+}
+
+#[test]
+fn a_stroked_path_draws_its_fill_then_its_stroke_and_only_its_stroke_unless_filled() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "path", "props": {
+                "x": 0, "y": 0, "w": 100, "h": 100, "d": "M10 10 H90 V90 Z", "fill": "#0000ff",
+                "stroke": "#ff0000", "stroke_width": 4, "stroke_join": "round", "stroke_cap": "square",
+                "stroke_dash": [5], "stroke_miter": 0.5}},
+            {"op": "create", "id": 3, "type": "path", "props": {
+                "x": 0, "y": 120, "w": 100, "h": 100, "d": "M10 10 H90", "stroke": "$accent", "stroke_width": 0}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 1, "child": 3, "index": 1}
+        ]),
+    );
+    d.relayout();
+    let (a, b) = (global(&d, w, 2), global(&d, w, 3));
+    let drawn = paths(&mut d);
+    let mine: Vec<_> = drawn.iter().filter(|p| p.node == a).collect();
+    let [fill, stroke] = &mine[..] else { panic!("{mine:?}") };
+    assert_eq!(fill.paint, Paint::Fill { even_odd: false });
+    let Paint::Stroke(s) = &stroke.paint else { panic!("{stroke:?}") };
+    assert_eq!((s.width, s.cap, s.join), (4.0, kurbo::Cap::Square, kurbo::Join::Round));
+    assert_eq!(s.dash, vec![5.0, 5.0], "an odd list goes round twice");
+    assert_eq!(s.miter_limit, 4.0, "under 1 takes the default");
+    // Its box reaches out as far as the stroke can (square caps: half the width
+    // times the square root of 2).
+    assert!(stroke.rect.x < fill.rect.x - 2.0 && stroke.rect.w > fill.rect.w + 4.0);
+    assert_eq!(stroke.color, Rgba([255, 0, 0, 255]));
+    // Stroked only, a hairline, in a theme colour.
+    let only: Vec<_> = drawn.iter().filter(|p| p.node == b).collect();
+    let [hair] = &only[..] else { panic!("{only:?}") };
+    assert!(matches!(&hair.paint, Paint::Stroke(s) if s.width == 0.0));
+    // `fill: "none"` with no stroke draws nothing.
+    commit(&mut d, 9, w, json!([{"op": "set", "id": 3, "props": {"stroke": "none", "fill": "none"}}]));
+    assert!(paths(&mut d).iter().all(|p| p.node != b));
 }

@@ -56,6 +56,9 @@ pub struct Geometry {
     /// numbers (a straight line's curve stays straight).
     pub unit: f32,
     pub at: (f32, f32),
+    /// The path as given (path units, y down, subpaths left open): what
+    /// strokes are expanded from.
+    pub path: BezPath,
 }
 
 /// Parse SVG path data, held to [`MAX_CURVES`] (and `max_bytes` of data).
@@ -64,12 +67,33 @@ pub fn parse(d: &str, max_bytes: usize) -> Result<Geometry, String> {
         return Err(format!("path data is {} bytes; at most {max_bytes}", d.len()));
     }
     let path = BezPath::from_svg(d).map_err(|e| format!("bad path data: {e}"))?;
+    filled(path, hash(d))
+}
+
+/// `path`'s outline for filling (every subpath closed), kept by `key`.
+fn filled(path: BezPath, key: u64) -> Result<Geometry, String> {
     let b = path.bounding_box();
     let unit = b.width().max(b.height());
     let unit = if unit.is_finite() && unit > 0.0 { unit } else { 1.0 };
-    let mut curves: Vec<[f32; 6]> = Vec::new();
     // About a unit across from its corner, y flipped, as the outline wants it.
-    let p = |v: kurbo::Point| [((v.x - b.x0) / unit) as f32, (-(v.y - b.y0) / unit) as f32];
+    let curves = quads(&path, TOLERANCE, |v| [((v.x - b.x0) / unit) as f32, (-(v.y - b.y0) / unit) as f32])?;
+    let bounds = Rect { x: b.x0 as f32, y: b.y0 as f32, w: b.width() as f32, h: b.height() as f32 };
+    if !(bounds.x.is_finite() && bounds.y.is_finite() && bounds.w.is_finite() && bounds.h.is_finite()) {
+        return Err("path data has a coordinate out of range".into());
+    }
+    let outline = crate::curves::from_curves(curves, MAX_BANDS).map(Arc::new);
+    Ok(Geometry { key, outline, bounds, unit: unit as f32, at: (bounds.x, bounds.y), path })
+}
+
+/// `path` as quadratic curves, every subpath closed, each point placed by `p`:
+/// lines as curves, cubics split to within `tolerance` (in `path`'s units). At
+/// most [`MAX_CURVES`].
+pub fn quads(
+    path: &BezPath,
+    tolerance: f64,
+    p: impl Fn(kurbo::Point) -> [f32; 2],
+) -> Result<Vec<[f32; 6]>, String> {
+    let mut curves: Vec<[f32; 6]> = Vec::new();
     let line = |curves: &mut Vec<[f32; 6]>, a: [f32; 2], b: [f32; 2]| {
         if a != b {
             curves.push([a[0], a[1], (a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, b[0], b[1]]);
@@ -91,7 +115,7 @@ pub fn parse(d: &str, max_bytes: usize) -> Result<Geometry, String> {
                 at = v;
             }
             PathEl::CurveTo(c1, c2, v) => {
-                for (_, _, q) in kurbo::CubicBez::new(at, c1, c2, v).to_quads(TOLERANCE) {
+                for (_, _, q) in kurbo::CubicBez::new(at, c1, c2, v).to_quads(tolerance) {
                     curves.push([p(q.p0)[0], p(q.p0)[1], p(q.p1)[0], p(q.p1)[1], p(q.p2)[0], p(q.p2)[1]]);
                     if curves.len() > MAX_CURVES {
                         break;
@@ -112,12 +136,26 @@ pub fn parse(d: &str, max_bytes: usize) -> Result<Geometry, String> {
     if curves.iter().flatten().any(|v| !v.is_finite()) {
         return Err("path data has a coordinate out of range".into());
     }
-    let bounds = Rect { x: b.x0 as f32, y: b.y0 as f32, w: b.width() as f32, h: b.height() as f32 };
-    if !(bounds.x.is_finite() && bounds.y.is_finite() && bounds.w.is_finite() && bounds.h.is_finite()) {
-        return Err("path data has a coordinate out of range".into());
+    Ok(curves)
+}
+
+/// `path` stroked `width` wide in `style`, as a path to fill (nonzero), at
+/// `tolerance`. Dashes past [`MAX_DASH_COUNT`] are left out: drawn solid.
+pub fn stroke_path(path: &BezPath, style: &Stroke, width: f64, tolerance: f64) -> BezPath {
+    let mut dash: Vec<f64> = style.dash.iter().map(|&d| f64::from(d)).collect();
+    if !dash.is_empty() {
+        let length: f64 = path.segments().map(|s| kurbo::ParamCurveArclen::arclen(&s, tolerance)).sum();
+        if length / dash.iter().sum::<f64>() > MAX_DASH_COUNT {
+            log::warn!("a stroke's dashes would be more than {MAX_DASH_COUNT}: drawn solid");
+            dash.clear();
+        }
     }
-    let outline = crate::curves::from_curves(curves, MAX_BANDS).map(Arc::new);
-    Ok(Geometry { key: hash(d), outline, bounds, unit: unit as f32, at: (bounds.x, bounds.y) })
+    let kstyle = kurbo::Stroke::new(width)
+        .with_caps(style.cap)
+        .with_join(style.join)
+        .with_miter_limit(f64::from(style.miter_limit.max(1.0)))
+        .with_dashes(f64::from(style.dash_offset), dash);
+    kurbo::stroke(path.iter(), &kstyle, &kurbo::StrokeOpts::default(), tolerance)
 }
 
 fn hash(d: &str) -> u64 {
@@ -183,6 +221,123 @@ pub fn blob_error(sha: &str) -> Option<String> {
 /// Whether blob `sha` has arrived (parsed or refused).
 pub fn has_blob(sha: &str) -> bool {
     BLOBS.with(|b| b.borrow().contains_key(sha))
+}
+
+/// How a path is stroked: its `stroke_*` props.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stroke {
+    /// Path units; 0 for a hairline, a device pixel wide at any zoom.
+    pub width: f32,
+    pub cap: kurbo::Cap,
+    pub join: kurbo::Join,
+    pub miter_limit: f32,
+    /// On and off lengths, path units; empty for a solid line.
+    pub dash: Vec<f32>,
+    pub dash_offset: f32,
+}
+
+impl Default for Stroke {
+    fn default() -> Self {
+        Stroke {
+            width: 1.0,
+            cap: kurbo::Cap::Butt,
+            join: kurbo::Join::Miter,
+            miter_limit: 4.0,
+            dash: Vec::new(),
+            dash_offset: 0.0,
+        }
+    }
+}
+
+/// Most numbers in a dash pattern.
+pub const MAX_DASHES: usize = 16;
+/// Most dashes a stroke is cut into; past it, it's drawn solid.
+pub const MAX_DASH_COUNT: f64 = 20_000.0;
+
+impl Stroke {
+    /// A dash pattern as SVG reads one: an odd list goes round twice; one with a
+    /// negative or non-finite number, or adding up to nothing, is solid.
+    pub fn pattern(list: &[f32]) -> Vec<f32> {
+        let bad = list.iter().any(|v| !v.is_finite() || *v < 0.0) || list.iter().sum::<f32>() <= 0.0;
+        if bad || list.len() > MAX_DASHES {
+            return Vec::new();
+        }
+        if list.len() % 2 == 1 { list.iter().chain(list).copied().collect() } else { list.to_vec() }
+    }
+
+    /// How far it reaches past the path, at most, in path units: half its width,
+    /// more at a miter or a square cap's corner.
+    pub fn reach(&self) -> f32 {
+        let corner = match self.join {
+            kurbo::Join::Miter => self.miter_limit.max(1.0),
+            _ => 1.0,
+        };
+        let cap = if self.cap == kurbo::Cap::Square { std::f32::consts::SQRT_2 } else { 1.0 };
+        self.width / 2.0 * corner.max(cap)
+    }
+
+    /// What `path` stroked `width` wide in this style is kept by.
+    pub fn key(&self, path: u64, width: f32) -> u64 {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (path, width.to_bits(), self.miter_limit.to_bits(), self.dash_offset.to_bits()).hash(&mut h);
+        (self.cap as u8, self.join as u8).hash(&mut h);
+        self.dash.iter().for_each(|d| d.to_bits().hash(&mut h));
+        h.finish()
+    }
+}
+
+/// The width a hairline is expanded at, in path units, drawn at `px` device
+/// pixels a path unit: a device pixel, give or take 9%, so it's expanded again
+/// only when the zoom crosses a quarter of an octave, not at every step.
+pub fn hairline(px: f32) -> f32 {
+    let step = (px.max(1e-6).log2() * 4.0).round();
+    (2f32).powf(-step / 4.0)
+}
+
+static STROKED: std::sync::Mutex<Option<HashMap<u64, Option<Arc<Geometry>>>>> = std::sync::Mutex::new(None);
+thread_local! {
+    /// Strokes this thread has expanded.
+    static EXPANDED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// `g` stroked `width` path units wide in `style`, as an outline to fill: kept
+/// by the path and the style, so it's expanded once however it's moved or
+/// zoomed. `None` if it draws nothing, or would be too big.
+pub fn stroked(g: &Geometry, style: &Stroke, width: f32) -> Option<Arc<Geometry>> {
+    let key = style.key(g.key, width);
+    let mut cache = STROKED.lock().unwrap_or_else(|e| e.into_inner());
+    let cache = cache.get_or_insert_with(HashMap::new);
+    if let Some(found) = cache.get(&key) {
+        return found.clone();
+    }
+    if cache.len() >= KEEP {
+        cache.clear();
+    }
+    EXPANDED.with(|n| n.set(n.get() + 1));
+    let made = expand(g, style, width, key);
+    cache.insert(key, made.clone());
+    made
+}
+
+/// How many strokes this thread has expanded (for tests: zooming shouldn't).
+pub fn expansions() -> usize {
+    EXPANDED.with(std::cell::Cell::get)
+}
+
+fn expand(g: &Geometry, style: &Stroke, width: f32, key: u64) -> Option<Arc<Geometry>> {
+    if !(width.is_finite() && width > 0.0) {
+        return None;
+    }
+    let w = f64::from(width);
+    // Finer than the curve splitting for thin lines, so a hairline stays even.
+    let tolerance = TOLERANCE.min(w * 0.05).max(1e-6);
+    match filled(stroke_path(&g.path, style, w, tolerance), key) {
+        Ok(made) => made.outline.is_some().then(|| Arc::new(made)),
+        Err(e) => {
+            log::warn!("a stroke couldn't be drawn: {e}");
+            None
+        }
+    }
 }
 
 /// Where a path in a `view_box` of `[x, y, w, h]` path units lands in `rect`:
@@ -266,7 +421,7 @@ mod tests {
 #[cfg(test)]
 mod gpu_tests {
     use super::*;
-    use crate::scene::{DrawList, Layer, PathItem, Rgba};
+    use crate::scene::{DrawList, Layer, Paint, PathItem, Rgba};
     use crate::transform::Affine;
 
     const W: u32 = 160;
@@ -302,7 +457,7 @@ mod gpu_tests {
             origin,
             scale,
             color: Rgba([255, 255, 255, 255]),
-            even_odd: c.even_odd,
+            paint: Paint::Fill { even_odd: c.even_odd },
             rect: Rect {
                 x: origin.0 + b.x * scale,
                 y: origin.1 + b.y * scale,
@@ -449,5 +604,333 @@ mod gpu_tests {
         check("turned", turned(ROUND, true));
         check("star turned", turned(STAR, false));
         check("hole turned", turned(HOLE_SAME, true));
+    }
+}
+
+/// On the GPU when there is one: strokes match a reference built here from
+/// the stroke's definition (rectangles along each piece, caps at open ends,
+/// joins at corners, as convex shapes), sampled 8 by 8 ways a pixel; and
+/// zooming doesn't expand a stroke again.
+#[cfg(test)]
+mod stroke_tests {
+    use super::*;
+    use crate::scene::{DrawList, Layer, Paint, PathItem, Rgba};
+    use crate::transform::Affine;
+    use kurbo::{Cap, Join};
+
+    const W: u32 = 160;
+    const H: u32 = 160;
+    type P = (f32, f32);
+
+    fn sub(a: P, b: P) -> P {
+        (a.0 - b.0, a.1 - b.1)
+    }
+    fn add(a: P, b: P) -> P {
+        (a.0 + b.0, a.1 + b.1)
+    }
+    fn mul(a: P, k: f32) -> P {
+        (a.0 * k, a.1 * k)
+    }
+    fn len(a: P) -> f32 {
+        a.0.hypot(a.1)
+    }
+    fn unit(a: P) -> P {
+        mul(a, 1.0 / len(a))
+    }
+    fn cross(a: P, b: P) -> f32 {
+        a.0 * b.1 - a.1 * b.0
+    }
+    /// Left of the direction, in y-down screen terms.
+    fn normal(d: P) -> P {
+        (d.1, -d.0)
+    }
+
+    /// Whether `q` is inside convex polygon `poly` (either winding).
+    fn in_convex(poly: &[P], q: P) -> bool {
+        let mut sign = 0.0f32;
+        for i in 0..poly.len() {
+            let c = cross(sub(poly[(i + 1) % poly.len()], poly[i]), sub(q, poly[i]));
+            if c.abs() < 1e-9 {
+                continue;
+            }
+            if sign == 0.0 {
+                sign = c.signum();
+            } else if c.signum() != sign {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// The convex pieces and discs a stroke of `pts` covers.
+    #[derive(Default)]
+    struct Shape {
+        polys: Vec<Vec<P>>,
+        discs: Vec<(P, f32)>,
+    }
+
+    impl Shape {
+        fn contains(&self, q: P) -> bool {
+            self.polys.iter().any(|p| in_convex(p, q)) || self.discs.iter().any(|&(c, r)| len(sub(q, c)) <= r)
+        }
+
+        /// One polyline, open or closed, stroked `w` wide.
+        fn add(&mut self, pts: &[P], closed: bool, w: f32, cap: Cap, join: Join, limit: f32) {
+            let h = w / 2.0;
+            let n = pts.len();
+            let segs = if closed { n } else { n - 1 };
+            for i in 0..segs {
+                let (a, b) = (pts[i], pts[(i + 1) % n]);
+                let d = unit(sub(b, a));
+                let nn = mul(normal(d), h);
+                // Square caps reach out past open ends.
+                let ext_a = if !closed && i == 0 && cap == Cap::Square { mul(d, -h) } else { (0.0, 0.0) };
+                let ext_b =
+                    if !closed && i == segs - 1 && cap == Cap::Square { mul(d, h) } else { (0.0, 0.0) };
+                let (a, b) = (add(a, ext_a), add(b, ext_b));
+                self.polys.push(vec![add(a, nn), add(b, nn), sub(b, nn), sub(a, nn)]);
+            }
+            if !closed && cap == Cap::Round {
+                self.discs.push((pts[0], h));
+                self.discs.push((pts[n - 1], h));
+            }
+            let corners: Vec<usize> = if closed { (0..n).collect() } else { (1..n - 1).collect() };
+            for v in corners {
+                let (prev, here, next) = (pts[(v + n - 1) % n], pts[v], pts[(v + 1) % n]);
+                let (d1, d2) = (unit(sub(here, prev)), unit(sub(next, here)));
+                let turn = cross(d1, d2);
+                if turn.abs() < 1e-6 {
+                    continue;
+                }
+                // The outer side: left of the way along for a right turn (y down).
+                let side = if turn > 0.0 { 1.0 } else { -1.0 };
+                let (o1, o2) = (add(here, mul(normal(d1), h * side)), add(here, mul(normal(d2), h * side)));
+                match join {
+                    Join::Round => self.discs.push((here, h)),
+                    Join::Bevel => self.polys.push(vec![here, o1, o2]),
+                    Join::Miter => {
+                        let cos = d1.0 * d2.0 + d1.1 * d2.1;
+                        // Miter length over width: 1 / sin(half the angle between the
+                        // sides), the sides' directions `acos(cos)` apart.
+                        let ratio = 1.0 / ((1.0 + cos) / 2.0).sqrt().max(1e-6);
+                        if ratio <= limit {
+                            let bis = unit(add(mul(normal(d1), side), mul(normal(d2), side)));
+                            let tip = add(here, mul(bis, h * ratio));
+                            self.polys.push(vec![here, o1, tip, o2]);
+                        } else {
+                            self.polys.push(vec![here, o1, o2]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// `pts` (open) cut into dashes `on, off, ...` from its start.
+    fn dashed(pts: &[P], pattern: &[f32]) -> Vec<Vec<P>> {
+        let mut out = Vec::new();
+        let mut cur: Vec<P> = Vec::new();
+        let (mut k, mut left, mut on) = (0usize, pattern[0], true);
+        if on {
+            cur.push(pts[0]);
+        }
+        for s in 0..pts.len() - 1 {
+            let (mut a, b) = (pts[s], pts[s + 1]);
+            let mut seg = len(sub(b, a));
+            while seg > 0.0 {
+                let step = seg.min(left);
+                let d = unit(sub(b, a));
+                let at = add(a, mul(d, step));
+                if on {
+                    cur.push(at);
+                }
+                seg -= step;
+                left -= step;
+                a = at;
+                if left <= 1e-6 {
+                    if on {
+                        out.push(std::mem::take(&mut cur));
+                    }
+                    on = !on;
+                    k = (k + 1) % pattern.len();
+                    left = pattern[k];
+                    if on {
+                        cur.push(a);
+                    }
+                }
+            }
+        }
+        if on && cur.len() > 1 {
+            out.push(cur);
+        }
+        out
+    }
+
+    fn coverage(shape: &Shape, back: Option<Affine>) -> Vec<f32> {
+        let mut out = Vec::with_capacity((W * H) as usize);
+        for y in 0..H {
+            for x in 0..W {
+                let mut inside = 0;
+                for sy in 0..8 {
+                    for sx in 0..8 {
+                        let q = (x as f32 + (sx as f32 + 0.5) / 8.0, y as f32 + (sy as f32 + 0.5) / 8.0);
+                        let q = back.map_or(q, |b| b.apply(q.0, q.1));
+                        inside += usize::from(shape.contains(q));
+                    }
+                }
+                out.push(inside as f32 / 64.0);
+            }
+        }
+        out
+    }
+
+    fn data(pts: &[P], closed: bool) -> String {
+        let mut d: String = pts
+            .iter()
+            .enumerate()
+            .map(|(i, p)| format!("{}{} {} ", if i == 0 { "M" } else { "L" }, p.0, p.1))
+            .collect();
+        if closed {
+            d.push('Z');
+        }
+        d
+    }
+
+    fn render(d: &str, style: Stroke, transform: Option<Affine>) -> Option<Vec<f32>> {
+        let geometry = Arc::new(parse(d, MAX_D).unwrap());
+        let b = geometry.bounds;
+        let reach = style.reach();
+        let item = PathItem {
+            node: 1,
+            geometry,
+            origin: (0.0, 0.0),
+            scale: 1.0,
+            color: Rgba([255, 255, 255, 255]),
+            paint: Paint::Stroke(Arc::new(style)),
+            rect: Rect {
+                x: b.x - reach - 2.0,
+                y: b.y - reach - 2.0,
+                w: b.w + reach * 2.0 + 4.0,
+                h: b.h + reach * 2.0 + 4.0,
+            },
+            clip: Rect::INFINITE,
+        };
+        let list = DrawList {
+            layers: vec![Layer { key: (1, 0), paths: vec![item], transform, ..Layer::default() }],
+            ..DrawList::default()
+        };
+        let Ok(shot) = crate::headless::render(&list, W, H, 1.0) else {
+            eprintln!("no GPU adapter: skipped");
+            return None;
+        };
+        Some(shot.pixels.chunks(4).map(|p| f32::from(p[0]) / 255.0).collect())
+    }
+
+    fn check(name: &str, got: &[f32], want: &[f32]) {
+        let mean = got.iter().zip(want).map(|(g, w)| (g - w).abs()).sum::<f32>() / want.len() as f32;
+        let wrong =
+            got.iter().zip(want).filter(|&(&g, &w)| (w == 1.0 && g < 0.5) || (w == 0.0 && g > 0.5)).count();
+        assert!(mean < 0.01, "{name}: mean difference {mean}");
+        assert_eq!(wrong, 0, "{name}: {wrong} pixels wrong");
+    }
+
+    const ZIGZAG: [P; 4] = [(25.0, 120.0), (60.0, 40.0), (100.0, 120.0), (135.0, 40.0)];
+
+    #[test]
+    fn every_cap_and_join_matches_its_definition() {
+        for cap in [Cap::Butt, Cap::Round, Cap::Square] {
+            for (join, limit) in
+                [(Join::Miter, 4.0), (Join::Miter, 2.0), (Join::Round, 4.0), (Join::Bevel, 4.0)]
+            {
+                let style = Stroke { width: 14.0, cap, join, miter_limit: limit, ..Stroke::default() };
+                let Some(got) = render(&data(&ZIGZAG, false), style, None) else { return };
+                let mut want = Shape::default();
+                want.add(&ZIGZAG, false, 14.0, cap, join, limit);
+                check(&format!("{cap:?} {join:?} {limit}"), &got, &coverage(&want, None));
+            }
+        }
+    }
+
+    #[test]
+    fn a_closed_path_joins_where_it_closes_and_has_no_caps() {
+        let square = [(40.0, 40.0), (120.0, 40.0), (120.0, 120.0), (40.0, 120.0)];
+        for join in [Join::Miter, Join::Round, Join::Bevel] {
+            let style = Stroke { width: 12.0, cap: Cap::Round, join, ..Stroke::default() };
+            let Some(got) = render(&data(&square, true), style, None) else { return };
+            let mut want = Shape::default();
+            want.add(&square, true, 12.0, Cap::Round, join, 4.0);
+            check(&format!("closed {join:?}"), &got, &coverage(&want, None));
+        }
+    }
+
+    #[test]
+    fn dashes_are_cut_along_the_path_each_with_its_caps() {
+        let bend = [(20.0, 40.0), (130.0, 40.0), (130.0, 140.0)];
+        for cap in [Cap::Butt, Cap::Round] {
+            let pattern = [24.0, 10.0, 6.0, 10.0];
+            let style =
+                Stroke { width: 8.0, cap, join: Join::Miter, dash: pattern.to_vec(), ..Stroke::default() };
+            let Some(got) = render(&data(&bend, false), style, None) else { return };
+            let mut want = Shape::default();
+            for piece in dashed(&bend, &pattern) {
+                want.add(&piece, false, 8.0, cap, Join::Miter, 4.0);
+            }
+            check(&format!("dashed {cap:?}"), &got, &coverage(&want, None));
+        }
+        // An odd list goes round twice, and a bad one is solid.
+        assert_eq!(Stroke::pattern(&[3.0]), vec![3.0, 3.0]);
+        assert!(Stroke::pattern(&[3.0, -1.0]).is_empty() && Stroke::pattern(&[0.0, 0.0]).is_empty());
+    }
+
+    #[test]
+    fn a_stroke_turned_matches_and_zooming_never_expands_it_again() {
+        let style = || Stroke { width: 10.0, cap: Cap::Round, join: Join::Round, ..Stroke::default() };
+        let d = data(&ZIGZAG, false);
+        let about = |deg: f32, k: f32| {
+            Affine::translate(-80.0, -80.0)
+                .then(&Affine::scale(k, k))
+                .then(&Affine::rotate(deg))
+                .then(&Affine::translate(80.0, 80.0))
+        };
+        let Some(_) = render(&d, style(), None) else { return };
+        let before = expansions();
+        for (deg, k) in [(30.0, 1.0), (0.0, 0.5), (-20.0, 0.8), (90.0, 1.1)] {
+            let t = about(deg, k);
+            let got = render(&d, style(), Some(t)).unwrap();
+            let mut want = Shape::default();
+            want.add(&ZIGZAG, false, 10.0, Cap::Round, Join::Round, 4.0);
+            check(&format!("turned {deg} at {k}"), &got, &coverage(&want, t.inverse()));
+        }
+        assert_eq!(expansions(), before, "expanded once, drawn through every transform");
+    }
+
+    #[test]
+    fn a_hairline_stays_a_device_pixel_wide_zoomed_and_expands_only_per_quarter_octave() {
+        let style = || Stroke { width: 0.0, ..Stroke::default() };
+        // A horizontal line; each column's coverage adds up to its width.
+        let d = "M10 80 H150";
+        let width_at = |k: f32| {
+            let t = Affine::translate(-80.0, -80.0)
+                .then(&Affine::scale(k, k))
+                .then(&Affine::translate(80.0, 80.0));
+            let got = render(d, style(), Some(t))?;
+            // Edge pixels blend in linear light: undo sRGB to add up coverage.
+            let linear = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+            Some((0..H).map(|y| linear(got[(y * W + 80) as usize])).sum::<f32>())
+        };
+        let Some(one) = width_at(1.0) else { return };
+        assert!((one - 1.0).abs() < 0.1, "{one}");
+        let before = expansions();
+        for k in [1.04, 1.07, 0.93] {
+            let w = width_at(k).unwrap();
+            assert!((w - 1.0).abs() < 0.15, "at {k}: {w}");
+        }
+        assert_eq!(expansions(), before, "small zoom steps reuse the expansion");
+        for k in [4.0, 0.5] {
+            let w = width_at(k).unwrap();
+            assert!((w - 1.0).abs() < 0.15, "at {k}: {w}");
+        }
+        assert_eq!(hairline(1.0), 1.0);
+        assert!((hairline(4.0) - 0.25).abs() < 1e-6 && (hairline(1.04) - 1.0).abs() < 1e-6);
     }
 }

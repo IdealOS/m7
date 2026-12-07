@@ -339,6 +339,13 @@ export interface LabelProps extends Common {
   align?: Prop<"left" | "center" | "right">;
   /** One line, ending in "…" where it doesn't fit (a table's cells). */
   truncate?: Prop<boolean>;
+  /** Outlined text: a line round each glyph in this colour, drawn over it
+   * (with `color: "transparent"`, the outline alone). */
+  stroke?: Prop<string>;
+  /** The outline's width in px (default 1). */
+  stroke_width?: Prop<number>;
+  /** How its corners are drawn: `miter` (the default), `round` or `bevel`. */
+  stroke_join?: Prop<"miter" | "round" | "bevel">;
 }
 
 export function label(props: LabelProps): UiNode {
@@ -674,11 +681,26 @@ export interface PathProps extends Common {
    * keeping its shape, and centred, as SVG's `viewBox` does. Without it, a path
    * unit is a px from the node's top left. */
   view_box?: Prop<readonly [number, number, number, number]>;
-  /** Its colour: `#rrggbb`, `#rrggbbaa` or a theme variable (default: the text colour). */
+  /** Its colour: `#rrggbb`, `#rrggbbaa` or a theme variable (default: the text
+   * colour), or `none`. A path with a `stroke` and no `fill` is only stroked. */
   fill?: Prop<string>;
   /** Which parts of a shape that crosses itself, or has holes, are inside:
    * `nonzero` (the default) or `evenodd`. */
   fill_rule?: Prop<"nonzero" | "evenodd">;
+  /** An outline along it, in this colour. */
+  stroke?: Prop<string>;
+  /** The outline's width, in path units (px without a view box); 1 unless set. 0 is a hairline: one device pixel wide at any zoom. */
+  stroke_width?: Prop<number>;
+  /** How open ends finish: `butt` (the default), `round` or `square`. */
+  stroke_cap?: Prop<"butt" | "round" | "square">;
+  /** How corners are drawn: `miter` (the default), `round` or `bevel`. */
+  stroke_join?: Prop<"miter" | "round" | "bevel">;
+  /** How far a miter may reach, in stroke widths, before the corner is bevelled instead (default 4). */
+  stroke_miter?: Prop<number>;
+  /** Dashes: on and off lengths, in path units (an odd list goes round twice). */
+  stroke_dash?: Prop<readonly number[]>;
+  /** How far into the dash pattern the line starts. */
+  stroke_dash_offset?: Prop<number>;
   /** Its blob's path data couldn't be used. */
   onError?: (error: { message: string }) => void;
 }

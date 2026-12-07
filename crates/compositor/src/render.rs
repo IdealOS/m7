@@ -1951,21 +1951,46 @@ impl Renderer {
             }
         }
 
-        // Paths that show, drawn by the same renderer as large text, before it.
-        let mut paths: Vec<(usize, &crate::scene::PathItem)> = Vec::new();
+        // Paths that show, drawn by the same renderer as large text, before it:
+        // each fill's outline, or its stroke's, expanded once and kept.
+        type Shape<'a> = (usize, &'a crate::scene::PathItem, std::sync::Arc<crate::paths::Geometry>, u32);
+        let mut paths: Vec<Shape> = Vec::new();
         for (i, layer) in list.layers.iter().enumerate() {
             for (j, p) in layer.paths.iter().enumerate() {
-                if paths_shown[i].get(j).copied().unwrap_or(false)
-                    && let Some(outline) = &p.geometry.outline
-                {
-                    self.curves.add_path(p.geometry.key, outline);
-                    paths.push((i, p));
+                if !paths_shown[i].get(j).copied().unwrap_or(false) {
+                    continue;
                 }
+                let (shape, flags) = match &p.paint {
+                    crate::scene::Paint::Fill { even_odd } => {
+                        (Some(p.geometry.clone()), if *even_odd { 2 } else { 0 })
+                    }
+                    crate::scene::Paint::Stroke(s) => {
+                        // A hairline is a device pixel wide, however it's zoomed.
+                        let width = if s.width == 0.0 {
+                            let stretch = layer.transform.map_or(1.0, |t| t.stretch().1);
+                            crate::paths::hairline(p.scale * scale * stretch)
+                        } else {
+                            s.width
+                        };
+                        (crate::paths::stroked(&p.geometry, s, width), 0)
+                    }
+                };
+                if let Some(shape) = shape
+                    && let Some(outline) = &shape.outline
+                {
+                    self.curves.add_path(shape.key, outline);
+                    paths.push((i, p, shape, flags));
+                }
+            }
+        }
+        for (_, g) in &glyphs {
+            if let (crate::curves::CurveKey::Path(key), Some((glyph, style, width))) = (g.key, &g.stroke) {
+                self.curves.add_stroked_glyph(&mut self.font_system, key, *glyph, style, *width);
             }
         }
         // Every curve glyph's and path's outline in the textures, then their
         // instances, by layer: each layer's paths, then its glyphs.
-        let path_keys = paths.iter().map(|(_, p)| crate::curves::CurveKey::Path(p.geometry.key));
+        let path_keys = paths.iter().map(|(_, _, g, _)| crate::curves::CurveKey::Path(g.key));
         self.curves.prepare(
             device,
             queue,
@@ -1977,8 +2002,8 @@ impl Renderer {
         let mut path_ranges: Vec<std::ops::Range<u32>> = vec![0..0; list.layers.len()];
         let mut curve_ranges: Vec<std::ops::Range<u32>> = vec![0..0; list.layers.len()];
         let flags = u32::from(self.curve_overlay);
-        for (i, p) in &paths {
-            let Some(placed) = self.curves.placed(&crate::curves::CurveKey::Path(p.geometry.key)) else {
+        for (i, p, g, path_flags) in &paths {
+            let Some(placed) = self.curves.placed(&crate::curves::CurveKey::Path(g.key)) else {
                 continue;
             };
             let at = curve_instances.len() as u32;
@@ -1992,16 +2017,16 @@ impl Renderer {
             let clip = if transformed { area } else { area.intersect(&hull) }.to_xywh();
             curve_instances.push(crate::curves::CurveInstance {
                 origin: [
-                    (p.origin.0 + p.geometry.at.0 * p.scale) * scale,
-                    (p.origin.1 + p.geometry.at.1 * p.scale) * scale,
-                    p.geometry.unit * p.scale * scale,
+                    (p.origin.0 + g.at.0 * p.scale) * scale,
+                    (p.origin.1 + g.at.1 * p.scale) * scale,
+                    g.unit * p.scale * scale,
                     0.0,
                 ],
                 xform: crate::curves::CurveInstance::IDENTITY,
                 bbox: placed.bbox,
                 color: p.color.to_linear(),
                 clip,
-                glyph: [placed.bands, placed.n, if p.even_odd { 2 } else { 0 }, 0],
+                glyph: [placed.bands, placed.n, *path_flags, 0],
             });
         }
         for (i, g) in &glyphs {
@@ -2379,13 +2404,17 @@ fn import_plane(
 /// Whether a text item is drawn from its glyphs' curves: at `threshold`
 /// physical pixels and above ([`crate::curves::THRESHOLD`] unless comparing).
 fn curved(t: &TextItem, scale: f32, threshold: f32) -> bool {
-    // Rich text all one way or the other, by its largest run.
-    crate::rich::largest(&t.font, t.runs.as_ref()) * scale >= threshold
+    // Rich text all one way or the other, by its largest run. Stroked text is
+    // always drawn from its curves: glyphon draws no strokes.
+    t.stroke.is_some() || crate::rich::largest(&t.font, t.runs.as_ref()) * scale >= threshold
 }
 
 /// A glyph of large text to draw from its curves.
 struct CurveGlyph {
     key: crate::curves::CurveKey,
+    /// For a glyph's stroke: the glyph, the style and its width in ems (`key`
+    /// is a path's, a hash of the three).
+    stroke: Option<(crate::curves::GlyphKey, std::sync::Arc<crate::paths::Stroke>, f32)>,
     /// Its pen position on the baseline, and its size, in physical pixels.
     origin: [f32; 2],
     size: f32,
@@ -2412,35 +2441,65 @@ fn curve_glyphs(
         .as_ref()
         .filter(|_| with_icon)
         .map(|(_, _, buffer, (x, y))| (buffer, left + x * scale, top + y * scale));
-    for (buffer, left, top) in std::iter::once((cached.paras.buffer(), left, top)).chain(icon) {
-        for run in buffer.layout_runs() {
-            for g in run.glyphs {
-                let color = g.color_opt.map_or(t.color, |c| Rgba([c.r(), c.g(), c.b(), c.a()]));
-                out(CurveGlyph {
-                    key: crate::curves::CurveKey::Glyph(crate::curves::GlyphKey {
+    // The glyphs, then (over them all) their strokes, if it has one.
+    let passes = if t.stroke.is_some() { 2 } else { 1 };
+    for pass in 0..passes {
+        for (buffer, left, top) in std::iter::once((cached.paras.buffer(), left, top)).chain(icon) {
+            for run in buffer.layout_runs() {
+                for g in run.glyphs {
+                    let glyph = crate::curves::GlyphKey {
                         font: g.font_id,
                         glyph: g.glyph_id,
                         weight: g.font_weight.0,
                         fake_italic: g
                             .cache_key_flags
                             .contains(glyphon::cosmic_text::CacheKeyFlags::FAKE_ITALIC),
-                    }),
-                    origin: [
-                        left + (g.x + g.font_size * g.x_offset) * scale,
-                        top + (run.line_y + g.y - g.font_size * g.y_offset) * scale,
-                    ],
-                    size: g.font_size * scale,
-                    color: color.to_linear(),
-                    clip,
-                });
+                    };
+                    let (key, stroke, color) = match (&t.stroke, pass) {
+                        (Some((ink, style)), 1) => {
+                            let width = style.width / g.font_size;
+                            let key = stroke_key(glyph, style, width);
+                            (crate::curves::CurveKey::Path(key), Some((glyph, style.clone(), width)), *ink)
+                        }
+                        _ => {
+                            let color = g.color_opt.map_or(t.color, |c| Rgba([c.r(), c.g(), c.b(), c.a()]));
+                            (crate::curves::CurveKey::Glyph(glyph), None, color)
+                        }
+                    };
+                    // Outlined text with no fill: only its strokes.
+                    if color.0[3] == 0 {
+                        continue;
+                    }
+                    out(CurveGlyph {
+                        key,
+                        stroke,
+                        origin: [
+                            left + (g.x + g.font_size * g.x_offset) * scale,
+                            top + (run.line_y + g.y - g.font_size * g.y_offset) * scale,
+                        ],
+                        size: g.font_size * scale,
+                        color: color.to_linear(),
+                        clip,
+                    });
+                }
             }
         }
     }
 }
 
+/// What a glyph stroked `width` ems wide in `style` is kept by.
+fn stroke_key(glyph: crate::curves::GlyphKey, style: &crate::paths::Stroke, width: f32) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    ("glyph stroke", glyph).hash(&mut h);
+    style.key(h.finish(), width)
+}
+
 fn text_bounds(t: &TextItem) -> Rect {
     let area = if t.rect.w > 0.0 { t.rect } else { Rect { x: t.clip.x, w: t.clip.w, ..t.rect } };
-    area.intersect(&t.clip)
+    // A stroke reaches out past the glyphs.
+    let reach = t.stroke.as_ref().map_or(0.0, |(_, s)| s.reach());
+    area.expand(reach).intersect(&t.clip)
 }
 
 /// Everything a layer can draw on (logical pixels), as damage tracking sees it.
@@ -3448,6 +3507,7 @@ mod background_tests {
                 truncate: false,
                 highlight: None,
                 runs: None,
+                stroke: None,
                 rect: r,
                 clip: r,
             };
@@ -3754,6 +3814,7 @@ mod text_tests {
             truncate: false,
             highlight: None,
             runs: None,
+            stroke: None,
             rect,
             clip,
         }
@@ -3806,6 +3867,50 @@ mod text_tests {
         let differ =
             scrolled.pixels.chunks(4).zip(from_there.pixels.chunks(4)).filter(|(a, b)| a != b).count();
         assert_eq!(differ, 0, "{differ} pixels differ");
+    }
+
+    /// On the GPU when there is one: a stroke goes round each glyph, over its
+    /// fill, at small sizes too (drawn from curves, as glyphon draws none), and
+    /// alone when the fill is transparent; turned, it stays round the glyphs.
+    #[test]
+    fn stroked_text_draws_an_outline_round_each_glyph() {
+        use crate::scene::{DrawList, Layer};
+        let red = Rgba([255, 0, 0, 255]);
+        let shoot = |size: f32, fill: Rgba, turned: bool| {
+            let clip = Rect { x: 0.0, y: 0.0, w: 400.0, h: 160.0 };
+            let width = size / 20.0;
+            let style = crate::paths::Stroke { width, join: kurbo::Join::Round, ..Default::default() };
+            let item = TextItem {
+                text: "OHO".into(),
+                font: crate::style::Font { size, ..Default::default() },
+                color: fill,
+                stroke: Some((red, std::sync::Arc::new(style))),
+                ..item(Rect { x: 20.0, y: 20.0, w: 360.0, h: 120.0 }, clip)
+            };
+            let transform = turned.then(|| crate::transform::Affine::rotate(8.0));
+            let list = DrawList {
+                layers: vec![Layer { key: (1, 0), texts: vec![item], transform, ..Layer::default() }],
+                ..DrawList::default()
+            };
+            crate::headless::render(&list, 400, 160, 1.0)
+        };
+        let count =
+            |p: &[u8], f: &dyn Fn(u8, u8, u8) -> bool| p.chunks(4).filter(|c| f(c[0], c[1], c[2])).count();
+        let is_red = |r: u8, g: u8, b: u8| r > 200 && g < 60 && b < 60;
+        let is_white = |r: u8, g: u8, b: u8| r > 200 && g > 200 && b > 200;
+        for (size, turned) in [(80.0, false), (30.0, false), (80.0, true)] {
+            let Ok(both) = shoot(size, Rgba([255, 255, 255, 255]), turned) else {
+                eprintln!("no GPU adapter: skipped");
+                return;
+            };
+            let (r, w) = (count(&both.pixels, &is_red), count(&both.pixels, &is_white));
+            assert!(r > 100 && w > 10, "at {size} turned {turned}: {r} red, {w} white");
+            let outline = shoot(size, Rgba::TRANSPARENT, turned).unwrap();
+            let (r2, w2) = (count(&outline.pixels, &is_red), count(&outline.pixels, &is_white));
+            assert_eq!(w2, 0, "at {size}: outlined only");
+            // The same outline, give or take where the fill covered its inner half.
+            assert!(r2 >= r && r2 < r * 3, "at {size}: {r2} red alone against {r} over the fill");
+        }
     }
 
     /// On the GPU when there is one: rich text draws each run in its own
@@ -3900,6 +4005,7 @@ mod culling_tests {
             truncate: false,
             highlight: None,
             runs: None,
+            stroke: None,
             rect,
             clip: rect,
         }

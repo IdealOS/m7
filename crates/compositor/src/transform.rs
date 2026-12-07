@@ -259,6 +259,7 @@ mod gpu_tests {
             truncate: false,
             highlight: None,
             runs: None,
+            stroke: None,
             rect,
             clip: rect,
         }

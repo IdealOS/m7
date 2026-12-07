@@ -261,7 +261,8 @@ fn quad_bounds(q: &QuadItem) -> Rect {
 /// Where a text run can draw: the renderer clips glyphs to this (see render.rs).
 fn text_bounds(t: &TextItem) -> Rect {
     let area = if t.rect.w > 0.0 { t.rect } else { Rect { x: t.clip.x, w: t.clip.w, ..t.rect } };
-    area.intersect(&t.clip).expand(MARGIN)
+    let reach = t.stroke.as_ref().map_or(0.0, |(_, s)| s.reach());
+    area.expand(reach).intersect(&t.clip).expand(MARGIN)
 }
 
 fn image_bounds(i: &ImageItem) -> Rect {
@@ -418,6 +419,7 @@ mod tests {
             truncate: false,
             highlight: None,
             runs: None,
+            stroke: None,
             rect: rect(300.0, 10.0, 200.0, 20.0),
             clip: Rect::INFINITE,
         };
