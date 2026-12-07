@@ -5,9 +5,10 @@
 # image/output/reports. What it measures and how to read it:
 # docs/pi4-curve-text-bench.md.
 #
-# Usage: tools/pi-slug-bench HOST [PORT] [--runs N] [--frames N] [--size WxH] [--no-build]
+# Usage: tools/pi-slug-bench HOST [PORT] [--runs N] [--frames N] [--size WxH] [--probe] [--no-build]
 #   tools/pi-slug-bench 192.168.86.51
 #   tools/pi-slug-bench 192.168.86.51 --size 1280x720 --runs 1
+#   tools/pi-slug-bench 192.168.86.51 --probe   (profile the curve shader instead)
 #   tools/pi-slug-bench localhost 2222          (QEMU: checks it runs; not Pi numbers)
 #
 # It builds this checkout's slug-bench in the build VM (as tools/deploy-one does)
@@ -22,19 +23,21 @@
 # checkout's exclusive lease first (tools/pi-claim). A run takes a minute or two.
 set -eu
 . "$(dirname "$0")/_vm.sh"
-HOST="${1:?usage: tools/pi-slug-bench HOST [PORT] [--runs N] [--frames N] [--size WxH] [--no-build]}"
+HOST="${1:?usage: tools/pi-slug-bench HOST [PORT] [--runs N] [--frames N] [--size WxH] [--probe] [--no-build]}"
 shift
 PORT=22
 RUNS=2
 FRAMES=
 SIZE=
 BUILD=1
+PROBE=
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--runs) RUNS="${2:?--runs needs a number}"; shift ;;
 	--frames) FRAMES="${2:?--frames needs a number}"; shift ;;
 	--size) SIZE="${2:?--size needs WxH}"; shift ;;
 	--no-build) BUILD= ;;
+	--probe) PROBE=1 ;;
 	*[!0-9]* | "") echo "unknown argument $1"; exit 2 ;;
 	*) PORT="$1" ;;
 	esac
@@ -72,6 +75,7 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 ARGS=""
 [ -n "$FRAMES" ] && ARGS="$ARGS --frames $FRAMES"
 [ -n "$SIZE" ] && ARGS="$ARGS --size $SIZE"
+[ -n "$PROBE" ] && ARGS="$ARGS --probe"
 
 mkdir -p "$REPO/image/output/reports"
 OUT="$REPO/image/output/reports/slug-bench-$(printf %s "$HOST" | tr -c 'A-Za-z0-9.-' _)-$STAMP"

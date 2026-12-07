@@ -31,6 +31,11 @@ struct Globals {
 // The width of both textures, in texels: an index k is at (k % W, k / W).
 const W: u32 = 1024u;
 
+// For profiling (slug-bench --probe), set when the pipeline is made: 0 draws
+// normally; 1 skips the curves (each glyph's box filled: what rasterizing the
+// quads costs); 2 casts only the horizontal ray.
+const PROBE: u32 = 0u;
+
 struct Instance {
     @location(0) origin: vec4<f32>, // pen position on the baseline (physical px), px per em, unused
     @location(1) xform: vec4<f32>,  // a 2x2 matrix, columns (x.x, x.y), (y.x, y.y): identity unless transformed
@@ -140,6 +145,9 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     if (in.world.x < c.x || in.world.y < c.y || in.world.x > c.x + c.z || in.world.y > c.y + c.w) {
         discard;
     }
+    if (PROBE == 1u) {
+        return vec4<f32>(in.color.rgb, in.color.a * 0.5);
+    }
     let base = in.glyph.x;
     let n = in.glyph.y;
     let span = max(in.bbox.zw - in.bbox.xy, vec2<f32>(1e-6));
@@ -175,7 +183,8 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     var ycov = 0.0;
     var ywgt = 0.0;
     let vband = band_at(base + n + u32(at.x));
-    for (var i = 0u; i < vband.y; i++) {
+    let vcount = select(vband.y, 0u, PROBE == 2u);
+    for (var i = 0u; i < vcount; i++) {
         let k = band_at(vband.x + i).x;
         let p12 = curve_at(k * 2u) - vec4<f32>(in.em, in.em);
         let p3 = curve_at(k * 2u + 1u).xy - in.em;

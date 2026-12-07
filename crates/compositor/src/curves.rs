@@ -127,13 +127,28 @@ pub fn outline(commands: impl IntoIterator<Item = Command>, unit: f32) -> Option
         }
     }
     line(&mut curves, at, start);
-    from_curves(curves, MAX_BANDS)
+    let density = f32::from_bits(GLYPH_DENSITY.load(std::sync::atomic::Ordering::Relaxed));
+    from_curves_dense(curves, GLYPH_BANDS.load(std::sync::atomic::Ordering::Relaxed), density)
 }
+
+/// Bands each way per square root of a glyph's curve count: 1 unless a profile
+/// run changes it ([`Curves::set_probe`]). As f32 bits.
+static GLYPH_DENSITY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
+/// Bands each way, at most, for a glyph: [`MAX_BANDS`] unless a profile run
+/// changes it ([`Curves::set_probe`]).
+static GLYPH_BANDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(MAX_BANDS);
 
 /// An outline from quadratic `curves` (`[p1x, p1y, p2x, p2y, p3x, p3y]`, y up,
 /// closed loops), with its box and up to `max_bands` bands each way. `None` if
 /// there are none.
 pub fn from_curves(curves: Vec<[f32; 6]>, max_bands: usize) -> Option<Outline> {
+    from_curves_dense(curves, max_bands, 1.0)
+}
+
+/// [`from_curves`], with `density` times the usual bands each way (the square
+/// root of the curve count), up to `max_bands`.
+pub fn from_curves_dense(curves: Vec<[f32; 6]>, max_bands: usize, density: f32) -> Option<Outline> {
     if curves.is_empty() {
         return None;
     }
@@ -146,7 +161,8 @@ pub fn from_curves(curves: Vec<[f32; 6]>, max_bands: usize) -> Option<Outline> {
             bbox[3] = bbox[3].max(c[k * 2 + 1]);
         }
     }
-    let n = ((curves.len() as f32).sqrt().ceil() as usize).clamp(1, max_bands.max(1));
+    let n = ((curves.len() as f32).sqrt() * density).ceil().max(1.0) as usize;
+    let n = n.clamp(1, max_bands.max(1));
     let span = |lo: f32, hi: f32| (hi - lo).max(1e-6);
     let (w, h) = (span(bbox[0], bbox[2]), span(bbox[1], bbox[3]));
     // A curve belongs to every band its control points' range touches, with a
@@ -313,6 +329,8 @@ struct Textures {
 /// The curve renderer: the glyph cache, its textures, and the pipeline.
 pub struct Curves {
     pipeline: wgpu::RenderPipeline,
+    pipeline_layout: wgpu::PipelineLayout,
+    format: wgpu::TextureFormat,
     layout: wgpu::BindGroupLayout,
     textures: Textures,
     context: ScaleContext,
@@ -336,10 +354,6 @@ impl Curves {
         globals: &wgpu::BindGroupLayout,
         format: wgpu::TextureFormat,
     ) -> Curves {
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("curves"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("curves.wgsl").into()),
-        });
         let texture = |binding, sample_type| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -362,12 +376,47 @@ impl Curves {
             bind_group_layouts: &[Some(globals), Some(&layout)],
             immediate_size: 0,
         });
+        let pipeline = Self::pipeline(device, &pipeline_layout, format, 0);
+        let textures = Self::textures(device, &layout, FIRST_ROWS);
+        let capacity = 64;
+        Curves {
+            pipeline,
+            pipeline_layout,
+            format,
+            textures,
+            layout,
+            context: ScaleContext::new(),
+            glyphs: HashMap::new(),
+            curve_len: 0,
+            band_len: 0,
+            curve_sent: 0,
+            band_sent: 0,
+            curve_data: Vec::new(),
+            band_data: Vec::new(),
+            frame: 0,
+            instances: Self::instance_buffer(device, capacity),
+            capacity,
+        }
+    }
+
+    /// The pipeline, its shader made with `probe` (see curves.wgsl's PROBE).
+    fn pipeline(
+        device: &wgpu::Device,
+        pipeline_layout: &wgpu::PipelineLayout,
+        format: wgpu::TextureFormat,
+        probe: u32,
+    ) -> wgpu::RenderPipeline {
+        let source = include_str!("curves.wgsl").replace("const PROBE: u32 = 0u;", &format!("const PROBE: u32 = {probe}u;"));
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("curves"),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
+        });
         let attributes = wgpu::vertex_attr_array![
             0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Uint32x4
         ];
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("curves"),
-            layout: Some(&pipeline_layout),
+            layout: Some(pipeline_layout),
             vertex: wgpu::VertexState {
                 module: &shader,
                 entry_point: Some("vs_main"),
@@ -397,24 +446,30 @@ impl Curves {
             multiview_mask: None,
             cache: None,
         });
-        let textures = Self::textures(device, &layout, FIRST_ROWS);
-        let capacity = 64;
-        Curves {
-            pipeline,
-            textures,
-            layout,
-            context: ScaleContext::new(),
-            glyphs: HashMap::new(),
-            curve_len: 0,
-            band_len: 0,
-            curve_sent: 0,
-            band_sent: 0,
-            curve_data: Vec::new(),
-            band_data: Vec::new(),
-            frame: 0,
-            instances: Self::instance_buffer(device, capacity),
-            capacity,
-        }
+        pipeline
+    }
+
+    /// For profiling: draw with shader variant `probe` (0 is normal), glyphs cut
+    /// into `density` times the usual bands each way (up to 64). Forgets every
+    /// glyph, so they're read again with the new bands.
+    pub fn set_probe(&mut self, device: &wgpu::Device, probe: u32, density: f32) {
+        self.pipeline = Self::pipeline(device, &self.pipeline_layout, self.format, probe);
+        let normal = density == 1.0;
+        GLYPH_BANDS.store(if normal { MAX_BANDS } else { 64 }, std::sync::atomic::Ordering::Relaxed);
+        GLYPH_DENSITY.store(density.to_bits(), std::sync::atomic::Ordering::Relaxed);
+        self.glyphs.clear();
+        (self.curve_len, self.band_len, self.curve_sent, self.band_sent) = (0, 0, 0, 0);
+        self.curve_data.clear();
+        self.band_data.clear();
+    }
+
+    /// The curves a pixel tests, on average over the cached glyphs' bands
+    /// (each band's list, horizontal and vertical), and the most in any band.
+    pub fn band_stats(&self) -> (f32, usize) {
+        let lists: Vec<usize> =
+            self.glyphs.values().filter_map(|e| e.outline.as_ref()).flat_map(|o| o.bands.iter().map(Vec::len)).collect();
+        let mean = lists.iter().sum::<usize>() as f32 / lists.len().max(1) as f32;
+        (mean, lists.into_iter().max().unwrap_or(0))
     }
 
     fn instance_buffer(device: &wgpu::Device, capacity: usize) -> wgpu::Buffer {

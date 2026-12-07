@@ -40,10 +40,12 @@ struct Args {
     w: u32,
     h: u32,
     frames: usize,
+    /// Profile the curve shader instead (`--probe`).
+    probe: bool,
 }
 
 fn args() -> Args {
-    let mut a = Args { w: 1920, h: 1080, frames: 60 };
+    let mut a = Args { w: 1920, h: 1080, frames: 60, probe: false };
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < argv.len() {
@@ -57,6 +59,7 @@ fn args() -> Args {
                 a.frames = argv[i + 1].parse().expect("--frames N");
                 i += 1;
             }
+            "--probe" => a.probe = true,
             other => panic!("unknown argument {other}"),
         }
         i += 1;
@@ -251,6 +254,10 @@ fn main() {
         gpu.adapter.name, gpu.adapter.backend, a.w, a.h, a.frames
     );
     println!("curve text from {} px\n", compositor::curves::THRESHOLD);
+    if a.probe {
+        probe(&mut gpu, &a);
+        return;
+    }
     println!("{:<28} {:<7} {:>9} {:>9}", "scene", "way", "mean ms", "worst ms");
     let f = a.frames;
     let ways: [(&str, f32); 2] = [("curves", 0.0), ("atlas", f32::INFINITY)];
@@ -334,4 +341,48 @@ fn main() {
         );
     }
     println!("\n60 fps is 16.67 ms a frame.");
+}
+
+/// Where the curve shader's time goes: the same scenes drawn by curves with
+/// parts of the shader left out, and with glyphs cut into more or fewer bands.
+///
+/// - **normal**: as drawn.
+/// - **boxes only**: each glyph's box filled, no curves: what the quads cost.
+/// - **one ray**: only the horizontal ray: what the second ray costs.
+/// - **bands ×N**: N times the usual bands each way (the square root of the
+///   glyph's curve count): fewer curves a pixel tests, for more texture.
+fn probe(gpu: &mut Offscreen, a: &Args) {
+    let f = a.frames;
+    println!("{:<28} {:<14} {:>9} {:>9}  curves a band (mean, most)", "scene", "variant", "mean ms", "worst ms");
+    let variants: [(&str, u32, f32); 7] = [
+        ("normal", 0, 1.0),
+        ("boxes only", 1, 1.0),
+        ("one ray", 2, 1.0),
+        ("bands ×0.5", 0, 0.5),
+        ("bands ×2", 0, 2.0),
+        ("bands ×4", 0, 4.0),
+        ("one ray, ×4", 2, 4.0),
+    ];
+    gpu.set_curve_threshold(0.0);
+    let scenes: [(&str, Box<dyn Fn() -> DrawList>); 4] = [
+        ("title 300 px, still", Box::new(|| title(a, 300.0))),
+        ("fill 48 px, still", Box::new(|| fill(a, 48.0))),
+        ("fill 96 px, still", Box::new(|| fill(a, 96.0))),
+        ("fill 300 px, still", Box::new(|| fill(a, 300.0))),
+    ];
+    for (name, scene) in &scenes {
+        for (variant, probe, bands) in variants {
+            gpu.set_curve_probe(probe, bands);
+            gpu.draw(&scene(), 1.0, WHITE, None).expect("draws");
+            let (mean, most) = gpu.curve_band_stats();
+            let t = time(gpu, f, |_| scene());
+            row_probe(name, variant, t, &format!("{mean:.1}, {most}"));
+        }
+    }
+    gpu.set_curve_probe(0, 1.0);
+    println!("\n60 fps is 16.67 ms a frame.");
+}
+
+fn row_probe(name: &str, variant: &str, (mean, worst): (Duration, Duration), note: &str) {
+    println!("{name:<28} {variant:<14} {:>9} {:>9}  {note}", ms(mean), ms(worst));
 }

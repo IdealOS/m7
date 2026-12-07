@@ -932,6 +932,17 @@ impl Renderer {
         self.layers = None;
     }
 
+    /// For profiling: see [`crate::curves::Curves::set_probe`].
+    pub fn set_curve_probe(&mut self, device: &wgpu::Device, probe: u32, density: f32) {
+        self.curves.set_probe(device, probe, density);
+        self.layers = None;
+    }
+
+    /// See [`crate::curves::Curves::band_stats`].
+    pub fn curve_band_stats(&self) -> (f32, usize) {
+        self.curves.band_stats()
+    }
+
     /// Glyphs whose curves are cached for large text, and the bytes their
     /// textures take.
     pub fn curve_cache(&self) -> (usize, u64) {

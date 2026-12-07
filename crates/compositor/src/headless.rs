@@ -184,6 +184,16 @@ impl Offscreen {
         self.renderer.curve_cache()
     }
 
+    /// See [`Renderer::set_curve_probe`].
+    pub fn set_curve_probe(&mut self, probe: u32, density: f32) {
+        self.renderer.set_curve_probe(&self.device, probe, density);
+    }
+
+    /// See [`Renderer::curve_band_stats`].
+    pub fn curve_band_stats(&self) -> (f32, usize) {
+        self.renderer.curve_band_stats()
+    }
+
     /// See [`Renderer::set_occlusion`].
     pub fn set_occlusion(&mut self, on: bool) {
         self.renderer.set_occlusion(on);
