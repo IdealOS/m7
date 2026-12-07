@@ -1,0 +1,241 @@
+//! Workspaces, minimizing and restoring windows, media keys and the window switcher.
+
+use super::*;
+
+impl Desktop {
+    /// Ask db for the installed apps, to show the Apps menu under the Apps button
+    /// (`at` none) or at a point.
+    pub(super) fn list_apps(&mut self, at: Option<(f32, f32)>) {
+        self.request(Some(Pending::Launcher { at }), "db", "query", json!({"type": "App", "limit": 100}));
+    }
+
+    // --- Workspaces and windows ----------------------------------------------------
+
+    /// Show workspace `n`: its windows appear and the others' hide.
+    pub fn switch_workspace(&mut self, n: u32) {
+        let from = self.workspace;
+        self.workspace = n.clamp(1, WORKSPACES);
+        self.apps.workspace = self.workspace;
+        self.wm.workspace = self.workspace;
+        let frames: Vec<NodeId> = self
+            .scene
+            .top_level()
+            .iter()
+            .copied()
+            .filter(|&id| self.prop(id, "window").and_then(Value::as_bool) == Some(true))
+            .collect();
+        for id in frames {
+            let ws = self.prop(id, "workspace").and_then(Value::as_u64).unwrap_or(1) as u32;
+            // Minimized windows stay hidden on every workspace.
+            let hidden = ws != self.workspace || self.wm.is_minimized(id);
+            if self.prop(id, "hidden").and_then(Value::as_bool).unwrap_or(false) != hidden {
+                self.set(id, json!({"hidden": hidden}));
+                // The windows that appear slide in from the side being moved to.
+                if !hidden && from != self.workspace {
+                    let x = self.prop(id, "x").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                    let dx = if self.workspace > from { SLIDE } else { -SLIDE };
+                    self.scene.animate_from(
+                        id,
+                        "x",
+                        crate::anim::Val::Num(x + dx),
+                        MOVE,
+                        crate::anim::Ease::Out,
+                    );
+                }
+            }
+        }
+        if self.focus.is_some_and(|f| self.top_window().is_none_or(|w| !self.scene.is_within(f, w))) {
+            self.set_focus(None);
+        }
+        shell::set_workspace(&mut self.scene, self.workspace);
+        self.show_minimized();
+        log::info!("wm: workspace {}", self.workspace);
+    }
+
+    // --- Window animations -------------------------------------------------------------
+
+    /// Show new window `frame`, held back until now, fading and growing in.
+    pub(super) fn reveal(&mut self, frame: NodeId) {
+        self.revealing.remove(&frame);
+        if self.scene.reveal(frame) {
+            let a = crate::winanim::open(self.scene.reduce_motion());
+            self.scene.animate_window(frame, a);
+        }
+    }
+
+    /// Minimize window `frame`: it leaves the screen, input and the focus order at
+    /// once, its ghost shrinks into its new entry in the top bar, and its app hears
+    /// it's hidden.
+    pub(super) fn minimize(&mut self, frame: NodeId) {
+        if self.scene.is_held(frame) {
+            self.reveal(frame);
+        }
+        let ghost = self.scene.ghost(frame);
+        if !self.wm.minimize(&mut self.scene, frame) {
+            self.scene.drop_ghost(frame);
+            return;
+        }
+        log::info!("wm: minimized window {frame}");
+        self.spill_snow_cap(frame);
+        self.show_minimized();
+        if ghost {
+            let entry = shell::minimized_rect(&self.scene, frame);
+            let a = crate::winanim::minimize(self.scene.reduce_motion(), entry);
+            self.scene.animate_window(frame, a);
+        }
+        if self.focus.is_some_and(|f| self.scene.is_within(f, frame)) {
+            self.set_focus(None);
+        }
+        if self.pressed_title.is_some_and(|w| self.apps.frame_of(w) == Some(frame)) {
+            self.pressed_title = None;
+        }
+        self.mark_active();
+        if let Some(w) = self.apps.window_of(frame) {
+            let reply = self.apps.visibility(w, false);
+            self.send(reply);
+        }
+    }
+
+    /// Minimize the topmost window.
+    pub(super) fn minimize_top(&mut self) {
+        if let Some(frame) = self.top_window() {
+            self.minimize(frame);
+        }
+    }
+
+    /// Restore minimized window `frame` (switching to its workspace), growing it
+    /// back out of its entry in the top bar.
+    pub(super) fn restore(&mut self, frame: NodeId) {
+        if !self.wm.is_minimized(frame) {
+            return;
+        }
+        let entry = shell::minimized_rect(&self.scene, frame);
+        let ws = self.prop(frame, "workspace").and_then(Value::as_u64).unwrap_or(1) as u32;
+        if ws != self.workspace {
+            self.switch_workspace(ws);
+        }
+        self.wm.restore(&mut self.scene, frame);
+        log::info!("wm: restored window {frame}");
+        self.scene.drop_ghost(frame);
+        self.restack();
+        self.show_minimized();
+        let a = crate::winanim::restore(self.scene.reduce_motion(), entry);
+        self.scene.animate_window(frame, a);
+        self.mark_active();
+        if let Some(w) = self.apps.window_of(frame) {
+            let reply = self.apps.visibility(w, true);
+            self.send(reply);
+        }
+    }
+
+    /// Bring the top bar's entries up to date with the windows minimized on this
+    /// workspace.
+    pub(super) fn show_minimized(&mut self) {
+        let entries: Vec<(NodeId, String)> = self
+            .wm
+            .minimized()
+            .iter()
+            .copied()
+            .filter(|&f| self.wm.restorable(&self.scene, f))
+            .map(|f| (f, self.prop(f, "title").and_then(Value::as_str).unwrap_or("Window").to_owned()))
+            .collect();
+        shell::set_minimized(&mut self.scene, self.seat.bounds().0, &entries);
+    }
+
+    /// A media key: ask audiod for what it means.
+    pub(super) fn media_key(&mut self, key: crate::input::MediaKey) {
+        match media::request_for_key(key, self.audio.as_deref(), &mut self.muted_from) {
+            Some((method, params)) => {
+                log::info!("media: {key:?} key: {method}");
+                self.request(None, protocol::audio::SERVICE, method, params);
+            }
+            None => log::info!("media: {key:?} key, but audiod hasn't said what's playing"),
+        }
+    }
+
+    /// Show the Music app: its window if it has one (on its workspace, raised),
+    /// or else start it. (session's `launch` would restart a running app.)
+    pub(super) fn open_music(&mut self) {
+        let Some(frame) = self.apps.frame_of_app(media::MUSIC_APP) else {
+            self.request(None, "session", "launch", json!({"app": media::MUSIC_APP}));
+            return;
+        };
+        let ws = self.prop(frame, "workspace").and_then(Value::as_u64).unwrap_or(1) as u32;
+        if ws != self.workspace {
+            self.switch_workspace(ws);
+        }
+        self.scene.raise(frame);
+        self.restack();
+    }
+
+    /// Send the topmost window to workspace `n`.
+    pub(super) fn move_top_window(&mut self, n: u32) {
+        let Some(window) = self.top_window() else { return };
+        self.set(window, json!({"workspace": n}));
+        self.switch_workspace(self.workspace);
+    }
+
+    pub(super) fn maximize_top(&mut self) {
+        if let Some(window) = self.top_window().and_then(|f| self.apps.window_of(f)) {
+            let reply = self.apps.toggle_maximize(&mut self.scene, window);
+            self.send(reply);
+        }
+    }
+
+    /// Show the window switcher for a moment, with `raised` highlighted.
+    pub(super) fn show_switcher(&mut self, raised: Option<NodeId>) {
+        let showing = self.switcher_until.is_some();
+        let windows: Vec<(NodeId, String)> = self
+            .scene
+            .top_level()
+            .iter()
+            .rev()
+            .copied()
+            .filter(|&id| wm::is_window(&self.scene, id) || self.wm.restorable(&self.scene, id))
+            .map(|id| {
+                let title = self.prop(id, "title").and_then(Value::as_str).unwrap_or("Window");
+                let title =
+                    if self.wm.is_minimized(id) { format!("{title} (minimized)") } else { title.to_owned() };
+                (id, title)
+            })
+            .take(8)
+            .collect();
+        self.scene.apply(SceneOp::Destroy { id: SWITCHER });
+        if windows.is_empty() {
+            return;
+        }
+        let (sw, sh) = self.seat.bounds();
+        let (w, h) = (320.0, windows.len() as f32 * ROW + 16.0);
+        let mut ops = vec![
+            create(
+                SWITCHER,
+                NodeKind::Group,
+                json!({"x": (sw - w) / 2.0, "y": (sh - h) / 3.0, "w": w, "h": h}),
+            ),
+            create(
+                SWITCHER + 1,
+                NodeKind::Rect,
+                json!({"w": w, "h": h, "color": "$surface", "radius": theme::radius::L, "border_color": "$border", "border_width": 1}),
+            ),
+            insert(SWITCHER, SWITCHER + 1),
+            insert(ROOT, SWITCHER),
+        ];
+        for (i, (id, title)) in windows.iter().enumerate() {
+            let y = 8.0 + i as f32 * ROW;
+            if Some(*id) == raised {
+                ops.push(create(SWITCHER + 2, NodeKind::Rect, json!({"x": 8, "y": y, "w": w - 16.0, "h": ROW, "color": "$selection", "radius": theme::radius::S})));
+                ops.push(insert(SWITCHER, SWITCHER + 2));
+            }
+            let t = SWITCHER + 10 + i as NodeId;
+            ops.push(create(t, NodeKind::Text, json!({"x": 18, "y": y + 5.0, "w": w - 36.0, "h": 18, "text": title, "size": 14, "color": "$text"})));
+            ops.push(insert(SWITCHER, t));
+        }
+        self.scene.apply_all(ops);
+        self.switcher_until = Some(Instant::now() + SWITCHER_SHOWS);
+        if !showing {
+            self.fade_in(SWITCHER);
+        }
+    }
+
+    // --- Time ----------------------------------------------------------------------
+}

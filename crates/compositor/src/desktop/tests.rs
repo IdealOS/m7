@@ -27,9 +27,7 @@ fn open(d: &mut Desktop, request_id: u64, ops: Value) -> u64 {
         true,
     ));
     let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
-    let WindowEvent::Opened { window, .. } = serde_json::from_value(data.clone()).unwrap() else {
-        panic!()
-    };
+    let WindowEvent::Opened { window, .. } = serde_json::from_value(data.clone()).unwrap() else { panic!() };
     let out = d.call(request(request_id + 1000, "commit", json!({"window": window, "ops": ops}), false));
     // Answered; events from laying out what it made (a list's rows) may follow.
     assert!(out.iter().any(|o| matches!(o, Out::Respond { result: Ok(_), .. })), "{out:?}");
@@ -569,10 +567,8 @@ fn moving_a_window_styles_nothing_and_a_hover_styles_little() {
     d.draw_list();
     let total = d.take_phases().styles.nodes;
     let frame = d.apps.frame_of(w).unwrap();
-    d.scene.apply(SceneOp::Set {
-        id: frame,
-        props: json!({"x": 200, "y": 120}).as_object().unwrap().clone(),
-    });
+    d.scene
+        .apply(SceneOp::Set { id: frame, props: json!({"x": 200, "y": 120}).as_object().unwrap().clone() });
     d.draw_list();
     assert_eq!(d.take_phases().styles.runs, 0, "a move changes no style");
     let button = global(&d, w, 8);
@@ -662,8 +658,7 @@ fn menus_offer_actions_and_report_the_one_chosen() {
     let at = center(&mut d, m);
     assert!(events(&click(&mut d, at)).is_empty(), "opening says nothing yet");
     let list = d.draw_list();
-    let item =
-        list.layers.iter().flat_map(|l| &l.texts).find(|t| t.node > MENU && t.text == "Open").unwrap();
+    let item = list.layers.iter().flat_map(|l| &l.texts).find(|t| t.node > MENU && t.text == "Open").unwrap();
     let out = click(&mut d, (item.rect.x + 4.0, item.rect.y + 4.0));
     assert_eq!(events(&out), [(3, "choose".into(), json!("Open"))]);
     assert!(d.scene.node(MENU).is_none(), "closed");
@@ -696,8 +691,7 @@ fn menus_are_as_wide_as_their_longest_option() {
     click(&mut d, at);
     let menu = d.menu.as_ref().expect("open").rect;
     let list = d.draw_list();
-    let text =
-        list.layers.iter().flat_map(|l| &l.texts).find(|t| t.node > MENU && t.text == long).unwrap();
+    let text = list.layers.iter().flat_map(|l| &l.texts).find(|t| t.node > MENU && t.text == long).unwrap();
     let font = crate::draw::text_font(
         &d.scene.style(ROOT),
         &Props::from_iter([("size".to_owned(), json!(MENU_TEXT))]),
@@ -731,11 +725,7 @@ fn long_text_areas_keep_the_click_and_move_by_drawn_rows() {
         (c[0].as_f64().unwrap() as f32, c[1].as_f64().unwrap() as f32, c[2].as_f64().unwrap() as f32)
     };
     let (_, y, row) = caret(&d);
-    assert_eq!(
-        prop(&d, area, "_scroll").as_f64().unwrap_or(0.0),
-        0.0,
-        "the click didn't scroll to the end"
-    );
+    assert_eq!(prop(&d, area, "_scroll").as_f64().unwrap_or(0.0), 0.0, "the click didn't scroll to the end");
     assert!((y - (200.0 / 2.0 - 6.0)).abs() <= row, "the caret is on the row clicked: {y}");
     // From the start, Down goes one drawn row down; Up comes back.
     d.input(Input::Key { key: Key::Home, mods: Mods { ctrl: true, ..Mods::default() } });
@@ -937,8 +927,7 @@ fn the_caret_follows_styled_text_as_it_is_typed() {
         scene.apply(serde_json::from_value(o).unwrap());
     }
     fresh.run(&mut scene);
-    let width =
-        d.scene.layout_rect(area).or_else(|| d.scene.local_rect(area)).unwrap().w - 2.0 * FIELD_PAD;
+    let width = d.scene.layout_rect(area).or_else(|| d.scene.local_rect(area)).unwrap().w - 2.0 * FIELD_PAD;
     let want = fresh.caret_at(5, text, &d.font_of(area), Some(width), text.chars().count());
     assert_eq!(caret[0].as_f64().unwrap() as f32, want.0, "{caret:?} vs {want:?}");
 }
@@ -1238,9 +1227,7 @@ fn a_virtual_list_whose_count_comes_later_reports_rows_at_once() {
         [Out::Part { data, .. }] => data["window"].as_u64().unwrap(),
         other => panic!("{other:?}"),
     };
-    assert!(
-        events(&d.call(request(8, "commit", json!({"window": window, "ops": ops}), false))).is_empty()
-    );
+    assert!(events(&d.call(request(8, "commit", json!({"window": window, "ops": ops}), false))).is_empty());
     let set = json!([{"op": "set", "id": 2, "props": {"count": 3}}]);
     let out = d.call(request(9, "commit", json!({"window": window, "ops": set}), false));
     assert_eq!(events(&out), [(2, "range".into(), json!([0, 2]))]);
@@ -1384,8 +1371,7 @@ fn split_dividers_drag_and_windows_resize_maximize_and_change_workspace() {
     assert!(done.is_empty(), "{done:?}");
 
     // Ctrl+Alt+Up maximizes the top window.
-    let out =
-        d.input(Input::Key { key: Key::Up, mods: Mods { ctrl: true, alt: true, ..Mods::default() } }).1;
+    let out = d.input(Input::Key { key: Key::Up, mods: Mods { ctrl: true, alt: true, ..Mods::default() } }).1;
     assert!(matches!(&out[..], [Out::Part { data, .. }] if data["width"] == 1280));
 
     // Workspaces: moving the window to 2 hides it; switching shows it.
@@ -1631,8 +1617,7 @@ fn drag(d: &mut Desktop, from: (f32, f32), to: (f32, f32)) -> Vec<Out> {
     for i in 1..=8 {
         let t = i as f32 / 8.0;
         out.extend(
-            d.input(Input::MotionTo { x: from.0 + (to.0 - from.0) * t, y: from.1 + (to.1 - from.1) * t })
-                .1,
+            d.input(Input::MotionTo { x: from.0 + (to.0 - from.0) * t, y: from.1 + (to.1 - from.1) * t }).1,
         );
     }
     out.extend(d.input(Input::Button { pressed: false }).1);
@@ -1732,11 +1717,7 @@ fn keys_move_through_a_focused_list_and_keep_the_row_in_view() {
     assert_eq!(selections(&out), [json!([[2, 4]])]);
     let out = d.input(Input::Key { key: Key::Char('a'), mods: Mods { logo: true, ..Mods::default() } }).1;
     assert_eq!(selections(&out), [json!([[0, 49]])], "Command-A selects every row, made or not");
-    assert_eq!(
-        activations(&key(&mut d, Key::Enter)),
-        [json!(4)],
-        "Enter plays the row the keyboard is on"
-    );
+    assert_eq!(activations(&key(&mut d, Key::Enter)), [json!(4)], "Enter plays the row the keyboard is on");
     // End goes to the last row, scrolling it into view: 50 rows of 20 in
     // 200 - 28 pixels of rows.
     assert_eq!(selections(&key(&mut d, Key::End)), [json!([[49, 49]])]);
@@ -1977,10 +1958,7 @@ fn dragging_a_lists_row_moves_it_and_the_app_hears_once_on_drop() {
     out.extend(move_to(&mut d, (x, r.y + 62.0)));
     assert!(events(&out).is_empty(), "nothing to the app mid-drag: {out:?}");
     let line = drop_line(&mut d).expect("the drop line shows");
-    assert!(
-        (line.y + line.h / 2.0 - (r.y + 60.0)).abs() < 0.5,
-        "between rows 2 and 3: {line:?} in {r:?}"
-    );
+    assert!((line.y + line.h / 2.0 - (r.y + 60.0)).abs() < 0.5, "between rows 2 and 3: {line:?} in {r:?}");
     let outline = d.scene.screen_rects()[&(DROP + 1)].0;
     assert_eq!((outline.y, outline.h), (r.y + 20.0, 20.0), "the row being dragged is outlined");
     // Next to where it started, it wouldn't move: no line.
@@ -2091,11 +2069,7 @@ fn dropped_nodes_the_app_doesnt_move_slide_back_and_a_set_during_the_drag_waits(
     commit(&mut d, 50, w, json!([{"op": "set", "id": 6, "props": {"y": 32}}]));
     assert_eq!(xy(&d, c6), (210.0, 30.0));
     let out = d.input(Input::Button { pressed: false }).1;
-    assert_eq!(
-        events(&out),
-        [(6, "drag_drop".into(), json!({"target": "c"}))],
-        "a target that isn't a card"
-    );
+    assert_eq!(events(&out), [(6, "drag_drop".into(), json!({"target": "c"}))], "a target that isn't a card");
     // No answer: after a while it slides back, to the place the app gave it.
     d.tick(Instant::now() + SETTLE + Duration::from_millis(10));
     assert_eq!(xy(&d, c6), (10.0, 32.0));
@@ -2482,8 +2456,7 @@ fn bound_text_fields_load_their_document_and_send_splices() {
     click(&mut d, at);
     key(&mut d, Key::End);
     let out = typed(&mut d, "!");
-    let splice =
-        out.iter().find(|o| matches!(o, Out::Request { method, .. } if method == "splice")).unwrap();
+    let splice = out.iter().find(|o| matches!(o, Out::Request { method, .. } if method == "splice")).unwrap();
     let Out::Request { to, params, .. } = splice else { unreachable!() };
     assert_eq!(
         (to.as_str(), params),
@@ -2510,9 +2483,7 @@ fn a_refused_splice_brings_the_field_back_to_its_document() {
     let requests = |out: &[Out], m: &str| -> Vec<(u64, Value)> {
         out.iter()
             .filter_map(|o| match o {
-                Out::Request { token, method, params, .. } if method == m => {
-                    Some((*token, params.clone()))
-                }
+                Out::Request { token, method, params, .. } if method == m => Some((*token, params.clone())),
                 _ => None,
             })
             .collect()
@@ -2527,13 +2498,11 @@ fn a_refused_splice_brings_the_field_back_to_its_document() {
     ]);
     let out = d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
     let get = requests(&out, "get")[0].0;
-    let doc = |text: &str| json!({"id": "d1", "type": "Note", "created": 1, "updated": 2, "data": {"body": text}});
+    let doc =
+        |text: &str| json!({"id": "d1", "type": "Note", "created": 1, "updated": 2, "data": {"body": text}});
     d.call(Call::Reply { token: get, result: Ok(doc("hello")) });
     let area = global(&d, window, 2);
-    d.call(Call::Doc {
-        node: area,
-        event: json!({"kind": "initial", "as_of": 4, "docs": [doc("hello")]}),
-    });
+    d.call(Call::Doc { node: area, event: json!({"kind": "initial", "as_of": 4, "docs": [doc("hello")]}) });
     let at = center(&mut d, area);
     click(&mut d, at);
     key(&mut d, Key::End);
@@ -2558,7 +2527,9 @@ fn a_refused_splice_brings_the_field_back_to_its_document() {
     assert_eq!(prop(&d, area, "_value"), "hello");
     assert_eq!(d.edits[&area].caret(), 5);
     assert!(
-        out.iter().any(|o| matches!(o, Out::Part { data, .. } if data["event"] == "change" && data["value"] == "hello")),
+        out.iter().any(
+            |o| matches!(o, Out::Part { data, .. } if data["event"] == "change" && data["value"] == "hello")
+        ),
         "the app hears the field's real text: {out:?}"
     );
 
@@ -2567,7 +2538,10 @@ fn a_refused_splice_brings_the_field_back_to_its_document() {
     assert_eq!(next.len(), 1);
     assert_eq!((next[0].1["at"].clone(), next[0].1["delete"].clone()), (json!(5), json!(0)));
     d.call(Call::Reply { token: next[0].0, result: Ok(json!({"change_set": 5})) });
-    d.call(Call::Doc { node: area, event: json!({"kind": "diff", "as_of": 5, "added": [], "changed": [doc("hello!")], "removed": []}) });
+    d.call(Call::Doc {
+        node: area,
+        event: json!({"kind": "diff", "as_of": 5, "added": [], "changed": [doc("hello!")], "removed": []}),
+    });
     assert_eq!(prop(&d, area, "_value"), "hello!", "and it follows the document as before");
 }
 
@@ -2602,8 +2576,7 @@ fn bound_text_fields_follow_their_document() {
         "a live query for the one document, as the app"
     );
     // The first part is what get said: nothing to do.
-    let out =
-        d.call(Call::Doc { node: area, event: json!({"kind": "initial", "docs": [doc("héllo")]}) });
+    let out = d.call(Call::Doc { node: area, event: json!({"kind": "initial", "docs": [doc("héllo")]}) });
     assert!(!out.iter().any(|o| matches!(o, Out::Part { .. })), "{out:?}");
 
     // Another writer adds text before the caret: it shows, the caret moves along.
@@ -2653,9 +2626,7 @@ fn text_older_than_a_fields_own_edits_doesnt_undo_them() {
     let requests = |out: &[Out], m: &str| -> Vec<(u64, Value)> {
         out.iter()
             .filter_map(|o| match o {
-                Out::Request { token, method, params, .. } if method == m => {
-                    Some((*token, params.clone()))
-                }
+                Out::Request { token, method, params, .. } if method == m => Some((*token, params.clone())),
                 _ => None,
             })
             .collect()
@@ -2669,7 +2640,8 @@ fn text_older_than_a_fields_own_edits_doesnt_undo_them() {
     ]);
     let out = d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
     let get = requests(&out, "get")[0].0;
-    let doc = |text: &str| json!({"id": "d1", "type": "Note", "created": 1, "updated": 2, "data": {"body": text}});
+    let doc =
+        |text: &str| json!({"id": "d1", "type": "Note", "created": 1, "updated": 2, "data": {"body": text}});
     let diff = |text: &str, as_of: i64| json!({"kind": "diff", "as_of": as_of, "added": [], "changed": [doc(text)], "removed": []});
     d.call(Call::Reply { token: get, result: Ok(doc("")) });
     let area = global(&d, window, 2);
@@ -2744,10 +2716,7 @@ fn a_key_listener_hears_keys_when_nothing_is_focused() {
     let no_mods = json!({"shift": false, "ctrl": false, "alt": false, "logo": false});
     assert_eq!(keys_heard(&out), [(6, json!({"key": "ArrowLeft", "mods": no_mods}))]);
     let out = d
-        .input(Input::Key {
-            key: Key::Char('z'),
-            mods: Mods { logo: true, shift: true, ..Mods::default() },
-        })
+        .input(Input::Key { key: Key::Char('z'), mods: Mods { logo: true, shift: true, ..Mods::default() } })
         .1;
     assert_eq!(
         keys_heard(&out),
@@ -2768,10 +2737,7 @@ fn keys_a_focused_node_does_not_use_go_up_to_its_key_listener() {
     assert_eq!(d.focus, Some(card));
     assert_eq!(
         keys_heard(&key(&mut d, Key::Enter)),
-        [(
-            6,
-            json!({"key": "Enter", "mods": {"shift": false, "ctrl": false, "alt": false, "logo": false}})
-        )]
+        [(6, json!({"key": "Enter", "mods": {"shift": false, "ctrl": false, "alt": false, "logo": false}}))]
     );
     // The button is outside the table: Enter presses it, and an arrow goes nowhere.
     d.set_focus(Some(button));
@@ -2883,9 +2849,8 @@ fn apps_hear_and_move_the_caret_and_selection() {
         ]),
     );
     let (area, field) = (global(&d, w, 3), global(&d, w, 4));
-    let commit = |d: &mut Desktop, ops: Value| {
-        d.call(request(9, "commit", json!({"window": w, "ops": ops}), false))
-    };
+    let commit =
+        |d: &mut Desktop, ops: Value| d.call(request(9, "commit", json!({"window": w, "ops": ops}), false));
     let out = commit(&mut d, json!([{"op": "set", "id": 3, "props": {"undo_group": "x"}}]));
     assert!(matches!(out.last(), Some(Out::Respond { result: Err(_), .. })), "{out:?}");
     let selects = |out: &[Out]| -> Vec<Value> {
@@ -2894,25 +2859,17 @@ fn apps_hear_and_move_the_caret_and_selection() {
     let out = commit(&mut d, json!([{"op": "set", "id": 3, "props": {"selection": [6, 11]}}]));
     assert_eq!(selects(&out), [json!([6, 11])]);
     assert_eq!(d.edits[&area].selected_text(), "world");
-    assert_eq!(
-        prop(&d, area, "_sel").as_array().map(Vec::len),
-        Some(1),
-        "highlighted, though not focused"
-    );
+    assert_eq!(prop(&d, area, "_sel").as_array().map(Vec::len), Some(1), "highlighted, though not focused");
     assert_eq!(prop(&d, area, "selection"), Value::Null, "a request, not a prop");
     // The same selection again is no news; a key that moves the caret is.
     assert!(
-        selects(&commit(&mut d, json!([{"op": "set", "id": 3, "props": {"selection": [6, 11]}}])))
-            .is_empty()
+        selects(&commit(&mut d, json!([{"op": "set", "id": 3, "props": {"selection": [6, 11]}}]))).is_empty()
     );
     commit(&mut d, json!([{"op": "set", "id": 3, "props": {"focus": true}}]));
     assert_eq!(d.focus, Some(area));
     let out = d.input(Input::Key { key: Key::Up, mods: Mods { logo: true, ..Mods::default() } }).1;
     assert_eq!(selects(&out), [json!([0, 0])], "Command-Up: the text's start");
-    assert!(
-        d.apps.frame_of(w).is_some_and(|f| prop(&d, f, "w").as_f64() != Some(1280.0)),
-        "not maximized"
-    );
+    assert!(d.apps.frame_of(w).is_some_and(|f| prop(&d, f, "w").as_f64() != Some(1280.0)), "not maximized");
     // A field that doesn't listen says nothing; focus moves to it on request.
     commit(&mut d, json!([{"op": "set", "id": 4, "props": {"focus": true}}]));
     assert_eq!(d.focus, Some(field));
@@ -2938,9 +2895,7 @@ fn command_z_undoes_a_bound_fields_edits_through_db() {
     let requests = |out: &[Out], m: &str| -> Vec<(u64, Value)> {
         out.iter()
             .filter_map(|o| match o {
-                Out::Request { token, method, params, .. } if method == m => {
-                    Some((*token, params.clone()))
-                }
+                Out::Request { token, method, params, .. } if method == m => Some((*token, params.clone())),
                 _ => None,
             })
             .collect()
@@ -2965,9 +2920,7 @@ fn command_z_undoes_a_bound_fields_edits_through_db() {
     for (i, (token, _)) in undos.iter().enumerate() {
         d.call(Call::Reply { token: *token, result: Ok(json!({"change_set": 20 + i})) });
     }
-    assert!(
-        requests(&d.input(Input::Key { key: Key::Char('z'), mods: cmd(false) }).1, "undo").is_empty()
-    );
+    assert!(requests(&d.input(Input::Key { key: Key::Char('z'), mods: cmd(false) }).1, "undo").is_empty());
     // The app's own change sets (a replace, say) undo as a step too.
     let ops = json!([{"op": "set", "id": 2, "props": {"undo_group": [30, 31]}}]);
     d.call(request(9, "commit", json!({"window": w, "ops": ops}), false));
@@ -3073,11 +3026,7 @@ fn an_image_given_another_blob_loads_and_draws_the_new_one() {
     let ops = json!([{"op": "set", "id": 2, "props": {"blob": face}}]);
     let out = d.call(request(9, "commit", json!({"window": window, "ops": ops}), false));
     let fetches: Vec<_> = out.iter().filter(|o| matches!(o, Out::FetchBlob { .. })).collect();
-    assert_eq!(
-        fetches,
-        [&Out::FetchBlob { hash: face.clone(), app: me.clone() }],
-        "the new blob is fetched"
-    );
+    assert_eq!(fetches, [&Out::FetchBlob { hash: face.clone(), app: me.clone() }], "the new blob is fetched");
     d.call(Call::Blob { hash: face.clone(), app: me.clone(), result: Ok(png(5)) });
     assert!(d.finish_decoding(DECODE_WAIT));
     let img = global(&d, window, 2);
@@ -3111,11 +3060,7 @@ fn an_apps_images_show_only_once_it_may_read_them() {
     let hash = "ef".repeat(32);
     let image = json!([{"op": "create", "id": 2, "type": "image", "props": {"blob": hash}}, {"op": "insert", "parent": 1, "child": 2, "index": 0}]);
     let a = open(&mut d, 10, image.clone());
-    d.call(Call::Blob {
-        hash: hash.clone(),
-        app: Some("org.example.test".into()),
-        result: Ok(png.clone()),
-    });
+    d.call(Call::Blob { hash: hash.clone(), app: Some("org.example.test".into()), result: Ok(png.clone()) });
     assert!(d.finish_decoding(DECODE_WAIT));
     assert_eq!(prop(&d, global(&d, a, 2), "_iw"), json!(1));
     // Another app showing the same blob is checked on its own: the cached
@@ -3585,10 +3530,7 @@ fn injected_clicks_reach_apps_as_a_persons_do() {
     assert!(!sent.is_empty());
     // Unreadable events are refused before any is handled.
     let out = d.call(inject(2, Some(Sender::Conn(9)), json!([{"kind": "key", "key": "hyper"}])));
-    assert!(
-        matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == "bad_request"),
-        "{out:?}"
-    );
+    assert!(matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == "bad_request"), "{out:?}");
 }
 
 #[test]
@@ -3603,10 +3545,7 @@ fn injected_input_is_refused_unless_allowed_and_never_from_apps() {
     d.allow_injected_input(true);
     // No app may, whatever it's granted.
     assert!(refused(&d.call(inject(2, app(), click_at.clone())), 2).contains("may not inject"));
-    assert!(matches!(
-        d.call(inject(3, perm(), click_at)).last(),
-        Some(Out::Respond { result: Ok(_), .. })
-    ));
+    assert!(matches!(d.call(inject(3, perm(), click_at)).last(), Some(Out::Respond { result: Ok(_), .. })));
 }
 
 #[test]
@@ -3801,7 +3740,9 @@ fn the_apps_menu_ends_with_sleep_and_shut_down() {
 fn shut_down_asks_first_and_then_asks_session() {
     let shutdowns = |out: &[Out]| {
         out.iter()
-            .filter(|o| matches!(o, Out::Request { to, method, .. } if to == "session" && method == "shutdown"))
+            .filter(
+                |o| matches!(o, Out::Request { to, method, .. } if to == "session" && method == "shutdown"),
+            )
             .count()
     };
     let mut d = desk();
@@ -3842,9 +3783,8 @@ fn a_right_click_on_the_desktop_opens_the_apps_menu_there() {
     assert_eq!((m.rect.x, m.rect.y), (600.0, 500.0), "at the pointer");
     let out = key(&mut d, Key::Enter);
     assert!(
-        out.iter().any(
-            |o| matches!(o, Out::Request { to, method, .. } if to == "session" && method == "launch")
-        ),
+        out.iter()
+            .any(|o| matches!(o, Out::Request { to, method, .. } if to == "session" && method == "launch")),
         "{out:?}"
     );
     // Not on the top bar.
@@ -3883,10 +3823,7 @@ fn only_tools_and_apps_granted_share_may_turn_sharing_on() {
 fn sharing_is_unavailable_until_the_backend_says_it_can() {
     let mut d = desk();
     let out = d.call(share_call(1, Some(Sender::Conn(9)), "share_start", false));
-    assert!(
-        matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == "unavailable"),
-        "{out:?}"
-    );
+    assert!(matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == "unavailable"), "{out:?}");
     assert!(!d.share_wanted());
 }
 
@@ -3968,9 +3905,7 @@ fn the_clipboard_is_shared_with_apps_and_bad_requests_get_errors() {
         other => panic!("{other:?}"),
     };
     assert!(err(d.call(request(3, "open_window", json!({"title": "x"}), false))).contains("streamed"));
-    assert!(
-        err(d.call(request(4, "commit", json!({"window": 5, "ops": []}), false))).contains("no window")
-    );
+    assert!(err(d.call(request(4, "commit", json!({"window": 5, "ops": []}), false))).contains("no window"));
     assert!(err(d.call(request(5, "explode", Value::Null, false))).contains("no method"));
     assert!(
         err(d.call(Call::Request {
@@ -3992,9 +3927,7 @@ fn styles_follow_the_theme_and_an_apps_own_sheet() {
     let css = ":root { --accent: #ff0000 } label.big { color: var(--accent); font-size: 20px }";
     let out = d.call(request(7, "open_window", json!({"title": "Styled", "style": css}), true));
     let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
-    let WindowEvent::Opened { window, .. } = serde_json::from_value(data.clone()).unwrap() else {
-        panic!()
-    };
+    let WindowEvent::Opened { window, .. } = serde_json::from_value(data.clone()).unwrap() else { panic!() };
     let ops = json!([
         {"op": "create", "id": 2, "type": "label", "props": {"text": "Hi", "class": "big"}},
         {"op": "insert", "parent": 1, "child": 2, "index": 0}
@@ -4251,10 +4184,7 @@ fn a_radial_gradient_background_rings_the_middle_of_the_screen() {
         };
         assert_eq!(q.gradient.expect("a gradient").shape, want);
         let list = d.draw_list();
-        assert!(
-            crate::render::backdrop(&list, (1280, 800), 1.0).is_some(),
-            "the backdrop's rings draw it"
-        );
+        assert!(crate::render::backdrop(&list, (1280, 800), 1.0).is_some(), "the backdrop's rings draw it");
     }
     background(&mut d, json!({"kind": "gradient", "colors": ["#ffffff", "#000000"], "angle": 90}));
     assert_eq!(desktop_quad(&mut d).gradient.unwrap().shape, GradientShape::Linear { angle: 90.0 });
@@ -4480,10 +4410,7 @@ fn snow_falls_in_the_draw_list_at_its_rate() {
     d.tick(t0 + background::SNOW_RATE);
     assert!(d.scene.is_dirty(), "a frame follows");
     let p = d.draw_list().particles.unwrap();
-    assert!(
-        (p.time - background::SNOW_RATE.as_secs_f32() * 0.5).abs() < 1e-4,
-        "slow is half speed: {p:?}"
-    );
+    assert!((p.time - background::SNOW_RATE.as_secs_f32() * 0.5).abs() < 1e-4, "slow is half speed: {p:?}");
 }
 
 /// Heavy, fast snow for `seconds` of the desktop's clock from `t0`, a step at
@@ -4923,8 +4850,7 @@ fn moving_a_window_redraws_where_its_shadow_was_and_is() {
     let before = shadow_of(&mut d, frame).unwrap().rect;
     damage.next_frame(&d.draw_list(), screen);
     let at = d.scene.local_rect(frame).unwrap();
-    d.scene
-        .apply(SceneOp::Set { id: frame, props: props(json!({"x": at.x + 200.0, "y": at.y + 100.0})) });
+    d.scene.apply(SceneOp::Set { id: frame, props: props(json!({"x": at.x + 200.0, "y": at.y + 100.0})) });
     let after = shadow_of(&mut d, frame).unwrap().rect;
     let rects = damage.next_frame(&d.draw_list(), screen).expect("a partial redraw");
     // Every part of both shadows, out to the ends of their falloff, is redrawn.
@@ -5024,16 +4950,10 @@ fn style_sheet_edits_restyle_live_and_a_mistake_leaves_out_only_what_it_is_in() 
     use crate::scene::Rgba;
     let hex = |h: &str| Rgba::parse(h).unwrap();
     let mut d = desk();
-    let out = d.call(request(
-        7,
-        "open_window",
-        json!({"title": "A", "style": "label { color: #111111 }"}),
-        true,
-    ));
+    let out =
+        d.call(request(7, "open_window", json!({"title": "A", "style": "label { color: #111111 }"}), true));
     let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
-    let WindowEvent::Opened { window, .. } = serde_json::from_value(data.clone()).unwrap() else {
-        panic!()
-    };
+    let WindowEvent::Opened { window, .. } = serde_json::from_value(data.clone()).unwrap() else { panic!() };
     let ops = json!([
         {"op": "create", "id": 2, "type": "label", "props": {"text": "Hi"}},
         {"op": "create", "id": 3, "type": "button", "props": {"label": "Go"}},
@@ -5079,12 +4999,8 @@ fn style_sheet_edits_restyle_live_and_a_mistake_leaves_out_only_what_it_is_in() 
 #[test]
 fn the_compositor_checks_style_sheets_and_hands_out_its_own() {
     let mut d = desk();
-    let out = d.call(request(
-        1,
-        "check_style",
-        json!({"css": "label {\n  colour: #fff; color: reddish }"}),
-        false,
-    ));
+    let out =
+        d.call(request(1, "check_style", json!({"css": "label {\n  colour: #fff; color: reddish }"}), false));
     assert_eq!(
         out,
         [Out::Respond {
@@ -5100,8 +5016,7 @@ fn the_compositor_checks_style_sheets_and_hands_out_its_own() {
         d.call(request(2, "check_style", json!({"css": "label { color: #fff }"}), false)),
         [Out::Respond { id: 2, result: Ok(json!({})) }]
     );
-    let [Out::Respond { result: Ok(v), .. }] =
-        &d.call(request(3, "system_style", Value::Null, false))[..]
+    let [Out::Respond { result: Ok(v), .. }] = &d.call(request(3, "system_style", Value::Null, false))[..]
     else {
         panic!()
     };
@@ -5357,8 +5272,7 @@ fn a_resizing_app_hears_its_size_during_the_drag_at_most_every_100_ms() {
     let corner = (f.x + f.w - 2.0, f.y + f.h - 2.0);
     d.input(Input::MotionTo { x: corner.0, y: corner.1 });
     d.input(Input::Button { pressed: true });
-    let to =
-        |d: &mut Desktop, dx: f32| sizes(d.input(Input::MotionTo { x: corner.0 + dx, y: corner.1 }).1);
+    let to = |d: &mut Desktop, dx: f32| sizes(d.input(Input::MotionTo { x: corner.0 + dx, y: corner.1 }).1);
     // The first change is told at once; the next ones, within 100 ms, wait.
     assert_eq!(to(&mut d, 10.0), [(u64::from(w0) + 10, u64::from(h0))]);
     assert_eq!(to(&mut d, 20.0), []);
@@ -5385,8 +5299,7 @@ fn title_bars_show_hover_pressed_and_which_window_is_active() {
     let b = open(&mut d, 8, json!([]));
     d.draw_list();
     let bar = |d: &Desktop, w: u64| d.apps.title_parts(w).unwrap()[0];
-    let has =
-        |d: &Desktop, n: NodeId, k: &str| d.scene.node(n).unwrap().props.get(k) == Some(&json!(true));
+    let has = |d: &Desktop, n: NodeId, k: &str| d.scene.node(n).unwrap().props.get(k) == Some(&json!(true));
     assert!(has(&d, bar(&d, b), "_active") && !has(&d, bar(&d, a), "_active"), "the frontmost is active");
     let s = d.scene.style(bar(&d, b));
     assert_eq!(s.background, Some(s.var("titlebar-active")));
@@ -5424,9 +5337,7 @@ fn a_candy_cane_title_has_a_backing_that_fits_it_and_follows_the_setting() {
     assert_eq!(d.scene.style(back).background, Some(d.scene.style(back).var("candy-label")));
     // A window opened now has one too, and turning it off hides them.
     let b2 = open(&mut d, 8, json!([]));
-    assert!(
-        d.scene.node(d.apps.title_back(b2).unwrap()).unwrap().props.get("hidden") != Some(&json!(true))
-    );
+    assert!(d.scene.node(d.apps.title_back(b2).unwrap()).unwrap().props.get("hidden") != Some(&json!(true)));
     d.call(Call::CandyCaneTitleBars { on: false });
     assert!(hidden(&d));
 }
@@ -5447,9 +5358,8 @@ fn the_candy_cane_setting_stripes_every_title_bar_in_each_state_and_back() {
             (g.repeating, colors[0], colors[2])
         })
     };
-    let want = |state: &str| {
-        Some((true, s.var(&format!("candy-stripe{state}")), s.var(&format!("candy{state}"))))
-    };
+    let want =
+        |state: &str| Some((true, s.var(&format!("candy-stripe{state}")), s.var(&format!("candy{state}"))));
     d.call(Call::CandyCaneTitleBars { on: true });
     for n in &parts(&d, b)[..2] {
         assert_eq!(stripes(&d, *n), want("-active"));
@@ -5654,10 +5564,7 @@ fn clicking_whats_playing_shows_music() {
     d.switch_workspace(1);
     open(&mut d, 1, widgets()); // another app's window above it
     let out = click(&mut d, title);
-    assert!(
-        !out.iter().any(|o| matches!(o, Out::Request { to, .. } if to == "session")),
-        "not restarted"
-    );
+    assert!(!out.iter().any(|o| matches!(o, Out::Request { to, .. } if to == "session")), "not restarted");
     assert_eq!(d.workspace, 3);
     assert_eq!(d.top_window(), Some(frame));
 }
@@ -5782,10 +5689,7 @@ fn tools_see_a_windows_tree_with_where_each_node_is_drawn_but_not_secrets() {
     let front = answer(&d.call(tool(3, "inspect_tree", json!({}))));
     assert_eq!(front["window"]["window"], w);
     let none = d.call(tool(4, "inspect_tree", json!({"window": 99})));
-    assert!(
-        matches!(&none[..], [Out::Respond { result: Err(e), .. }] if e.code == "not_found"),
-        "{none:?}"
-    );
+    assert!(matches!(&none[..], [Out::Respond { result: Err(e), .. }] if e.code == "not_found"), "{none:?}");
 }
 
 #[test]
@@ -6002,8 +5906,7 @@ fn tools_change_how_an_apps_node_looks_until_they_reset_it() {
     assert_eq!(shown.overridden["label"], "Saved", "the app's newest value, kept aside");
 
     // Resetting the label brings back the app's newest value; the icon stays.
-    let r =
-        answer(&d.call(tool(3, "inspect_reset", json!({"window": w, "node": 3, "props": ["label"]}))));
+    let r = answer(&d.call(tool(3, "inspect_reset", json!({"window": w, "node": 3, "props": ["label"]}))));
     assert_eq!(r["reset"], 1);
     assert_eq!(d.prop(button, "label"), Some(&json!("Saved")));
     assert_eq!(d.prop(button, "icon"), Some(&json!("save")));
@@ -6162,10 +6065,7 @@ fn ctrl_alt_i_boxes_the_node_under_the_pointer_and_labels_it() {
     assert_eq!(d.inspector.target, None);
     let list = d.draw_list();
     let quads = &overlay(&list).unwrap().quads;
-    assert!(
-        quads.iter().all(|q| q.color != crate::inspect::FLASH_FILL && q.rect.w < 1280.0),
-        "{quads:?}"
-    );
+    assert!(quads.iter().all(|q| q.color != crate::inspect::FLASH_FILL && q.rect.w < 1280.0), "{quads:?}");
 
     // Again turns it off.
     d.input(Input::Key { key: Key::Char('i'), mods: ctrl_alt });

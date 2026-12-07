@@ -22,9 +22,7 @@ fn call(d: &mut Desktop, id: u64, method: &str, params: Value, stream: bool) -> 
 fn to_web(out: &[Out], method: &str) -> Vec<Value> {
     out.iter()
         .filter_map(|o| match o {
-            Out::Request { to, method: m, params, .. } if to == "web" && m == method => {
-                Some(params.clone())
-            }
+            Out::Request { to, method: m, params, .. } if to == "web" && m == method => Some(params.clone()),
             _ => None,
         })
         .collect()
@@ -67,13 +65,8 @@ fn a_surface_shows_dma_bufs_in_place_and_hands_each_back_once_the_gpu_is_done() 
 
     // Three dma-bufs (plain files stand in), then frames drawn into them.
     let layout = json!({"fourcc": protocol::surface::DRM_FORMAT_ABGR8888, "modifier": 0});
-    let part =
-        json!({"part": "buffers", "width": 2, "height": 1, "stride": 8, "count": 3, "dmabuf": layout});
-    d.call(Call::SurfacePart {
-        node,
-        part,
-        fds: vec![buffer(&[0; 8]), buffer(&[0; 8]), buffer(&[0; 8])],
-    });
+    let part = json!({"part": "buffers", "width": 2, "height": 1, "stride": 8, "count": 3, "dmabuf": layout});
+    d.call(Call::SurfacePart { node, part, fds: vec![buffer(&[0; 8]), buffer(&[0; 8]), buffer(&[0; 8])] });
     let frame = |d: &mut Desktop, b: u32, seq: u64| {
         let part = json!({"part": "frame", "buffer": b, "seq": seq});
         to_web(&d.call(Call::SurfacePart { node, part, fds: vec![] }), "release")
@@ -123,9 +116,7 @@ fn a_surface_attaches_as_its_app_shows_frames_and_gets_input() {
     let (node, params) = out
         .iter()
         .find_map(|o| match o {
-            Out::AttachSurface { node, service, params } if service == "web" => {
-                Some((*node, params.clone()))
-            }
+            Out::AttachSurface { node, service, params } if service == "web" => Some((*node, params.clone())),
             _ => None,
         })
         .expect("attaches");
@@ -154,11 +145,7 @@ fn a_surface_attaches_as_its_app_shows_frames_and_gets_input() {
     assert_eq!(shown.len(), 1);
     assert_eq!(shown[0].pixels.as_ref().unwrap().rgba, [2; 8]);
     // The next frame replaces it in the cache, rather than piling up.
-    d.call(Call::SurfacePart {
-        node,
-        part: json!({"part": "frame", "buffer": 0, "seq": 2}),
-        fds: vec![],
-    });
+    d.call(Call::SurfacePart { node, part: json!({"part": "frame", "buffer": 0, "seq": 2}), fds: vec![] });
     assert_eq!(d.images.keys().filter(|k| k.starts_with("surface:")).count(), 1);
 
     // A click focuses it and goes to the page, in its pixels. (The window is
@@ -174,9 +161,7 @@ fn a_surface_attaches_as_its_app_shows_frames_and_gets_input() {
     assert_eq!(events[0]["on"], true);
     assert_eq!((events[1]["pressed"].clone(), events[2]["pressed"].clone()), (json!(true), json!(false)));
     let near = |e: &Value, k: &str, v: f64| (e[k].as_f64().unwrap() - v).abs() < 3.0;
-    assert!(
-        events[1..].iter().all(|e| near(e, "x", 20.0) && near(e, "y", 40.0) && e["button"] == "left")
-    );
+    assert!(events[1..].iter().all(|e| near(e, "x", 20.0) && near(e, "y", 40.0) && e["button"] == "left"));
 
     // Keys go to it, down then up; Command shortcuts stay the system's.
     let out = d.input(Input::Key { key: Key::Enter, mods: Mods::default() }).1;

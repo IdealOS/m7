@@ -1,0 +1,524 @@
+//! Requests from the bus: the compositor's methods, the inspector, and forgetting apps that went away.
+
+use super::*;
+
+impl Desktop {
+    /// Handle one request, cancel, or answer from the bus.
+    pub fn call(&mut self, call: Call) -> Vec<Out> {
+        self.relayout();
+        match call {
+            Call::Cancel { id } if self.prompts.iter().any(|a| a.perm_id() == Some(id)) => {
+                // permd gave up waiting (it timed out).
+                self.withdraw_prompt(|a| a.perm_id() == Some(id));
+            }
+            Call::Cancel { id } if self.sharing.cancel(id) => {}
+            Call::Grants(table) => self.take_grants(table),
+            Call::Screenshot { id, from, params, fd } => {
+                let result = self.screenshot(from.as_ref(), params, fd);
+                self.outbox.push(Out::Respond { id, result });
+            }
+            Call::Theme { dark } => {
+                log::info!("desktop: {} theme", if dark { "dark" } else { "light" });
+                self.scene.set_dark(dark);
+            }
+            Call::StyleSheets { sheets } => self.take_style_sheets(sheets),
+            Call::ReduceMotion { on } => {
+                log::info!("desktop: reduce motion {}", if on { "on" } else { "off" });
+                self.scene.set_reduce_motion(on);
+            }
+            Call::BufferedWindows { on } => {
+                log::info!("desktop: buffered windows {}", if on { "on" } else { "off" });
+                self.set_buffered_windows(on);
+            }
+            Call::BufferedOpaque { on } => {
+                log::info!(
+                    "desktop: opaque parts copied {}",
+                    if on { "without blending" } else { "blended" }
+                );
+                self.set_buffered_opaque(on);
+            }
+            Call::BufferedDirectResize { on } => {
+                log::info!(
+                    "desktop: a window being resized is drawn {}",
+                    if on { "directly" } else { "buffered" }
+                );
+                self.set_buffered_direct_resize(on);
+            }
+            Call::Background { value } => self.set_background(Background::parse(value.as_ref())),
+            Call::WindowShadows { on } => {
+                log::info!("desktop: window shadows {}", if on { "on" } else { "off" });
+                self.scene.set_shadows(on);
+            }
+            Call::ReverseScroll { on } => {
+                log::info!("desktop: the scroll wheel {}", if on { "reversed" } else { "as it comes" });
+                self.reverse_scroll = on;
+            }
+            Call::SleepAfter { after } => {
+                match after {
+                    Some(a) => log::info!("desktop: sleeps after {} minutes without input", a.as_secs() / 60),
+                    None => log::info!("desktop: never sleeps by itself"),
+                }
+                self.sleep.set_after(after, Instant::now());
+            }
+            Call::CandyCaneTitleBars { on } => {
+                log::info!("desktop: candy-cane title bars {}", if on { "on" } else { "off" });
+                self.set_candy_cane(on);
+            }
+            Call::Screen { node, frame } => self.screen_frame(node, frame),
+            Call::ScreenEnd { node } => {
+                if self.terms.remove(&node).is_some() && self.scene.node(node).is_some() {
+                    self.set(node, json!({"_cursor": Value::Null}));
+                }
+            }
+            Call::SurfacePart { node, part, fds } => self.surface_part(node, part, fds),
+            Call::SurfaceEnd { node } => {
+                if let Some(view) = self.surfaces.remove(&node) {
+                    log::info!("surface: {} session {} ended", view.service, view.session);
+                    if let Some(key) = view.key {
+                        self.images.remove(&key);
+                    }
+                    if self.scene.node(node).is_some() {
+                        self.set(node, json!({"_frame": Value::Null}));
+                    }
+                }
+            }
+            Call::Cancel { id } if self.picking.is_some_and(|p| p.id == id) => self.end_pick(None, false),
+            Call::Cancel { id } => {
+                // A window shown leaves a ghost that fades and shrinks away, its
+                // app gone or not (it crashed, or was killed).
+                let frame = self.apps.frame_of_request(id);
+                let ghost = frame.is_some_and(|f| wm::is_window(&self.scene, f) && self.scene.ghost(f));
+                if self.apps.close_request(&mut self.scene, id) {
+                    log::info!("apps: closed a window (request {id} ended)");
+                    if let Some(f) = frame {
+                        self.revealing.remove(&f);
+                        self.spill_snow_cap(f);
+                        if ghost {
+                            let a = crate::winanim::close(self.scene.reduce_motion());
+                            self.scene.animate_window(f, a);
+                        }
+                    }
+                    self.forget_gone();
+                    self.mark_active();
+                }
+            }
+            Call::Doc { node, event } => self.doc_changed(node, event),
+            Call::Audio(status) => {
+                self.audio = status;
+                shell::set_media(&mut self.scene, media::shown(self.audio.as_deref()).as_ref());
+            }
+            Call::Reply { token, result } => self.reply(token, result),
+            Call::Blob { hash, app, result } => self.blob_loaded(hash, app, result),
+            Call::Request { id, from, method, params, stream } => {
+                self.request_in(id, from, &method, params, stream)
+            }
+        }
+        // Lay out what the call changed, so what depends on layout (a virtual
+        // list's visible rows) is sent now, not after some later call or input.
+        self.relayout();
+        self.drain()
+    }
+
+    /// Drop state for nodes that no longer exist.
+    pub(super) fn forget_gone(&mut self) {
+        let gone: Vec<NodeId> =
+            self.terms.keys().copied().filter(|n| self.scene.node(*n).is_none()).collect();
+        for node in gone {
+            self.terms.remove(&node);
+            self.outbox.push(Out::Detach { node });
+        }
+        let gone: Vec<NodeId> =
+            self.surfaces.keys().copied().filter(|n| self.scene.node(*n).is_none()).collect();
+        for node in gone {
+            if let Some(key) = self.surfaces.remove(&node).and_then(|v| v.key) {
+                self.images.remove(&key);
+            }
+            if self.surface_press == Some(node) {
+                self.surface_press = None;
+            }
+            self.outbox.push(Out::Detach { node });
+        }
+        let gone: Vec<NodeId> =
+            self.follows.keys().copied().filter(|n| self.scene.node(*n).is_none()).collect();
+        for node in gone {
+            self.follows.remove(&node);
+            self.outbox.push(Out::Detach { node });
+        }
+        if self.wm.forget_gone(&self.scene) {
+            self.show_minimized();
+        }
+        let scene = &self.scene;
+        self.revealing.retain(|n, _| scene.node(*n).is_some());
+        self.edits.retain(|n, _| scene.node(*n).is_some());
+        self.histories.retain(|n, _| scene.node(*n).is_some());
+        self.selects_told.retain(|n, _| scene.node(*n).is_some());
+        self.layout.forget(|n| scene.node(n).is_none());
+        if self.focus.is_some_and(|f| scene.node(f).is_none()) {
+            self.focus = None;
+        }
+        self.coasting.retain(|(n, _)| scene.node(*n).is_some());
+        if let Some(Drag::Slider(n) | Drag::Text(n) | Drag::Split(n) | Drag::Scroll { node: n, .. }) =
+            &self.drag
+            && scene.node(*n).is_none()
+        {
+            self.drag = None;
+        }
+        if let Some(Drag::Reorder(r)) = self.drag
+            && self.scene.node(r.list).is_none()
+        {
+            self.cancel_reorder();
+        }
+        if let Some(Drag::Nodes(d)) = &self.drag
+            && self.scene.node(d.node).is_none()
+        {
+            self.cancel_node_drag();
+        }
+        let scene = &self.scene;
+        if let Some(s) = &mut self.settling {
+            s.nodes.retain(|n| scene.node(*n).is_some());
+        }
+    }
+
+    pub(super) fn request_in(
+        &mut self,
+        id: u64,
+        from: Option<Sender>,
+        method: &str,
+        params: Value,
+        stream: bool,
+    ) {
+        let fail = |message: String| Out::Respond { id, result: Err(bad_request(message)) };
+        // The broker stamps every request; a window belongs to whoever opened it.
+        let Some(from) = from else { return self.outbox.push(fail("requests need a sender".into())) };
+        match method {
+            method::OPEN_WINDOW if !stream => {
+                self.outbox.push(fail("open_window must be sent as a streamed request".into()))
+            }
+            method::OPEN_WINDOW => match parse::<OpenWindowParams>(params) {
+                Ok(p) => {
+                    // The app's own style sheet, if it sent one. A mistake leaves out
+                    // only what it's in, as in a browser; the mistakes go back with
+                    // the opened window, so the app's author sees where each is.
+                    let parsed = p.style.as_deref().map(crate::style::Sheet::parse);
+                    let style_errors: Vec<protocol::scene::StyleError> =
+                        parsed.iter().flat_map(|p| &p.errors).map(Into::into).collect();
+                    let sheet = parsed.map(|p| std::sync::Arc::new(p.sheet));
+                    // The broker's word on which app this is; an app can't claim to be
+                    // another. Only a connection with no app identity (a tool, or an
+                    // app run by hand on a Mac) is taken at its word, for styling.
+                    let app_id = match &from {
+                        Sender::App { app, .. } => Some(app.clone()),
+                        _ => p.app.clone(),
+                    };
+                    let screen = self.seat.bounds();
+                    let who = format!("{from:?}");
+                    let mut reply = self.apps.open(&mut self.scene, from, id, &p, screen);
+                    for e in &style_errors {
+                        log::warn!(
+                            "style: {who}'s sheet for {:?}: left out line {}, column {}: {}",
+                            p.title,
+                            e.line,
+                            e.col,
+                            e.message
+                        );
+                    }
+                    if let protocol::WindowEvent::Opened { style_errors: errors, .. } = &mut reply.event {
+                        *errors = style_errors;
+                    }
+                    // One line per window, with where it opened: tools/smoke-checks.ts
+                    // counts them and drags one by its title bar.
+                    let placed = match &reply.event {
+                        protocol::WindowEvent::Opened { window, .. } => self.apps.frame_of(*window),
+                        _ => None,
+                    }
+                    .and_then(|f| Some((f, self.scene.local_rect(f)?)));
+                    match placed {
+                        Some((f, r)) => log::info!(
+                            "apps: opened a window for {who}: {:?} as window {f} at ({}, {}), {}x{}",
+                            p.title,
+                            r.x,
+                            r.y,
+                            r.w,
+                            r.h
+                        ),
+                        None => log::info!("apps: opened a window for {who}: {:?}", p.title),
+                    }
+                    // A new window isn't shown until its app's first frame is in
+                    // (or it's waited long enough), then fades and grows in.
+                    if let protocol::WindowEvent::Opened { window, .. } = &reply.event
+                        && let Some(frame) = self.apps.frame_of(*window)
+                    {
+                        self.scene.hold(frame);
+                        let since = self.last_tick.map_or_else(Instant::now, |t| t.max(Instant::now()));
+                        self.revealing.insert(frame, since + REVEAL_WAIT);
+                    }
+                    if let protocol::WindowEvent::Opened { window, .. } = &reply.event
+                        && let Some(content) = self.apps.content_of(*window)
+                    {
+                        self.window_styles.insert(content, (app_id, sheet));
+                        self.restyle_window(content);
+                    }
+                    self.restack();
+                    self.send(Some(reply));
+                }
+                Err(e) => self.outbox.push(fail(e)),
+            },
+            method::COMMIT => {
+                let window = params.get("window").and_then(Value::as_u64);
+                let held = self.held_slider();
+                let result =
+                    parse::<Commit>(params).and_then(|c| self.apps.commit(&mut self.scene, &from, c));
+                match result {
+                    Ok(created) => {
+                        self.keep_slider(held);
+                        // The app's answer to a drop: the nodes go where it put them.
+                        if window.is_some() && self.settling.as_ref().map(|s| s.window) == window {
+                            self.settle();
+                        }
+                        self.forget_gone();
+                        self.load_bound(&created);
+                        for (node, asked) in self.apps.take_asked() {
+                            self.do_asked(node, asked);
+                        }
+                        if let Some(w) = window {
+                            self.focus_dialog(w);
+                            if let Some(frame) = self.apps.frame_of(w) {
+                                self.reveal(frame);
+                            }
+                        }
+                        self.catch_up_focus();
+                        self.outbox.push(Out::Respond { id, result: Ok(Value::Null) });
+                    }
+                    Err(e) => self.outbox.push(fail(e)),
+                }
+            }
+            method::GET_CLIPBOARD => {
+                if let Sender::App { app, .. } = &from
+                    && !self.grants.get(app).is_some_and(|g| g.has(capability::CLIPBOARD))
+                {
+                    let message = format!("{app} may not read the clipboard");
+                    let e = BusError { code: protocol::bus::code::PERMISSION_DENIED.into(), message };
+                    return self.outbox.push(Out::Respond { id, result: Err(e) });
+                }
+                let value = serde_json::to_value(&self.clipboard).expect("serializes");
+                self.outbox.push(Out::Respond { id, result: Ok(value) });
+            }
+            method::CHECK_STYLE => {
+                let result = parse::<protocol::scene::CheckStyleParams>(params).map(|p| {
+                    let errors: Vec<protocol::scene::StyleError> =
+                        crate::style::Sheet::parse(&p.css).errors.iter().map(Into::into).collect();
+                    json!(protocol::scene::CheckStyleResult { error: errors.first().cloned(), errors })
+                });
+                self.outbox.push(Out::Respond {
+                    id,
+                    result: result.map_err(|e| BusError { code: code::BAD_REQUEST.into(), message: e }),
+                });
+            }
+            method::SYSTEM_STYLE => {
+                let css = json!(protocol::scene::SystemStyleResult { css: crate::style::SYSTEM.into() });
+                self.outbox.push(Out::Respond { id, result: Ok(css) });
+            }
+            method::SCREEN => {
+                let (w, h) = self.seat.bounds();
+                let info = protocol::scene::ScreenInfo {
+                    width: w as u32,
+                    height: h as u32,
+                    workspaces: WORKSPACES,
+                    workspace: self.workspace,
+                };
+                self.outbox
+                    .push(Out::Respond { id, result: Ok(serde_json::to_value(info).expect("serializes")) });
+            }
+            method::PROMPT => {
+                if from != Sender::Service(protocol::perm::SERVICE.into()) {
+                    let message = "only perm may prompt".to_owned();
+                    let e = BusError { code: protocol::bus::code::PERMISSION_DENIED.into(), message };
+                    return self.outbox.push(Out::Respond { id, result: Err(e) });
+                }
+                match parse::<PromptParams>(params) {
+                    Ok(p) => self.ask(Ask::Perm { id, params: p }),
+                    Err(e) => self.outbox.push(fail(e)),
+                }
+            }
+            method::INSPECT_WINDOWS
+            | method::INSPECT_TREE
+            | method::INSPECT_AT
+            | method::INSPECT_OVERLAY
+            | method::INSPECT_SET
+            | method::INSPECT_RESET
+            | method::INSPECT_BACKGROUND => {
+                let result = self.inspect(&from, method, params);
+                self.outbox.push(Out::Respond { id, result });
+            }
+            method::INSPECT_INPUT => {
+                let result = self.inspect_input(&from, params);
+                self.outbox.push(Out::Respond { id, result });
+            }
+            method::INSPECT_PICK => match self.may_inspect(&from) {
+                Err(e) => self.outbox.push(Out::Respond { id, result: Err(e) }),
+                Ok(()) if !stream => self.outbox.push(fail("inspect_pick is a streamed request".into())),
+                Ok(()) => self.start_pick(id),
+            },
+            method::SHARE_START | method::SHARE_STOP | method::SHARE_WATCH => {
+                if let Err(e) = self.may_share(&from) {
+                    return self.outbox.push(Out::Respond { id, result: Err(e) });
+                }
+                match method {
+                    method::SHARE_START => self.sharing.start(id, &mut self.outbox),
+                    method::SHARE_STOP => self.stop_sharing(Some(id)),
+                    _ if !stream => self.outbox.push(fail("share_watch is a streamed request".into())),
+                    _ => self.sharing.watch(id, &mut self.outbox),
+                }
+            }
+            method::SLEEP | method::WAKE => {
+                // Apps may not: one could keep the screen dark.
+                if let Sender::App { app, .. } = &from {
+                    let message = format!("{app} may not put the display to sleep or wake it");
+                    let e = BusError { code: code::PERMISSION_DENIED.into(), message };
+                    return self.outbox.push(Out::Respond { id, result: Err(e) });
+                }
+                if method == method::SLEEP {
+                    self.sleep();
+                } else {
+                    self.wake();
+                }
+                self.outbox.push(Out::Respond { id, result: Ok(Value::Null) });
+            }
+            method::SET_CLIPBOARD => match parse::<Clipboard>(params) {
+                Ok(c) => {
+                    self.clipboard = c;
+                    self.outbox.push(Out::Respond { id, result: Ok(Value::Null) });
+                }
+                Err(e) => self.outbox.push(fail(e)),
+            },
+            other => self.outbox.push(fail(format!("the compositor has no method {other:?}"))),
+        }
+    }
+
+    /// Answer one of the inspector's methods. Apps may not: a window's props hold
+    /// what's in it, and an app could read every other app's windows.
+    pub(super) fn inspect(&mut self, from: &Sender, method: &str, params: Value) -> Result<Value, BusError> {
+        use crate::inspect;
+        use protocol::scene::*;
+        self.may_inspect(from)?;
+        let not_found = |message: String| BusError { code: "not_found".into(), message };
+        // Lay out anything changed since the last frame, so where nodes are drawn
+        // and what their text needs agree.
+        self.layout.run(&mut self.scene);
+        let active = self.top_window();
+        let value = match method {
+            method::INSPECT_BACKGROUND => json!(self.background_report(Instant::now())),
+            method::INSPECT_WINDOWS => {
+                let mut windows = inspect::windows(&self.scene, &self.apps, active);
+                for w in &mut windows {
+                    w.memory = self.window_memory(w.window);
+                }
+                json!(InspectWindowsResult { windows })
+            }
+            method::INSPECT_TREE => {
+                let p = parse::<InspectTreeParams>(params).map_err(bad_request)?;
+                let window = self.pick_window(p.window, p.app.as_deref(), active)?;
+                let info = self
+                    .window_info(window, active)
+                    .ok_or_else(|| not_found(format!("window {window} isn't on screen")))?;
+                let (root, omitted) = inspect::tree(&self.scene, &self.apps, &mut self.layout, window)
+                    .ok_or_else(|| not_found(format!("window {window} has no content")))?;
+                let follows_height = (self.apps.content_of(window))
+                    .and_then(|content| self.layout.follows_height(&self.scene, content, 100.0));
+                json!(InspectTreeResult { window: info, root, omitted, follows_height })
+            }
+            method::INSPECT_AT => {
+                let p = parse::<InspectAtParams>(params).map_err(bad_request)?;
+                let path = inspect::node_at(&self.scene, p.x, p.y)
+                    .map(|n| inspect::path_to(&self.scene, n))
+                    .unwrap_or_default();
+                let window = path
+                    .first()
+                    .and_then(|&top| self.apps.window_of(top))
+                    .and_then(|w| self.window_info(w, active));
+                let path = inspect::describe_all(&self.scene, &self.apps, &mut self.layout, &path);
+                json!(InspectAtResult { window, path })
+            }
+            method::INSPECT_SET => {
+                let p = parse::<InspectSetParams>(params).map_err(bad_request)?;
+                let window = self.pick_window(p.window, p.app.as_deref(), active)?;
+                let id = (self.apps.scene_node(window, p.node))
+                    .ok_or_else(|| not_found(format!("window {window} has no node {}", p.node)))?;
+                let kind = self.scene.node(id).map_or(NodeKind::Group, |n| n.kind);
+                inspect::check_edit(kind, &p.props).map_err(bad_request)?;
+                self.scene.override_props(id, p.props);
+                self.layout.run(&mut self.scene);
+                let node = inspect::describe_all(&self.scene, &self.apps, &mut self.layout, &[id]).pop();
+                json!(node)
+            }
+            method::INSPECT_RESET => {
+                let p = parse::<InspectResetParams>(params).map_err(bad_request)?;
+                let window = self.pick_window(p.window, p.app.as_deref(), active)?;
+                let nodes = match p.node {
+                    Some(own) => vec![
+                        (self.apps.scene_node(window, own))
+                            .ok_or_else(|| not_found(format!("window {window} has no node {own}")))?,
+                    ],
+                    None => {
+                        let content = self.apps.content_of(window);
+                        let in_window = |id: NodeId| {
+                            Some(id) == content || self.apps.app_node(id).is_some_and(|(w, _)| w == window)
+                        };
+                        self.scene.overridden_nodes().into_iter().filter(|&id| in_window(id)).collect()
+                    }
+                };
+                let reset =
+                    nodes.into_iter().map(|id| self.scene.reset_overrides(id, &p.props)).sum::<usize>();
+                json!(InspectResetResult { reset: reset as u64 })
+            }
+            _ => {
+                let p = parse::<InspectOverlayParams>(params).map_err(bad_request)?;
+                self.set_inspector(p);
+                json!(self.inspector.state)
+            }
+        };
+        Ok(value)
+    }
+
+    /// Whether `from` may use the inspector's methods: tools and services may, and
+    /// apps granted `inspect` (the Inspector). Other apps may not: a window's
+    /// props hold what's in it, and an app could read every other app's windows.
+    /// `inspect_input`: the events, handled as if a person had made them, while
+    /// the three gates hold: this compositor allows it, the sender is no app, and
+    /// no prompt waits for the person (checked before every event, as one may
+    /// open part way through).
+    pub(super) fn inspect_input(&mut self, from: &Sender, params: Value) -> Result<Value, BusError> {
+        use protocol::scene::{InspectInputParams, InspectInputResult, MAX_INPUT_EVENTS};
+        let refuse = |code: &str, message: String| BusError { code: code.into(), message };
+        if !self.injected_input {
+            return Err(refuse(
+                code::PERMISSION_DENIED,
+                "this compositor doesn't take injected input (start it with --inject)".into(),
+            ));
+        }
+        if let Sender::App { app, .. } = from {
+            return Err(refuse(code::PERMISSION_DENIED, format!("{app} may not inject input")));
+        }
+        let p: InspectInputParams = serde_json::from_value(params)
+            .map_err(|e| refuse(code::BAD_REQUEST, format!("bad params: {e}")))?;
+        if p.events.len() > MAX_INPUT_EVENTS {
+            return Err(refuse(code::BAD_REQUEST, format!("at most {MAX_INPUT_EVENTS} events a request")));
+        }
+        let inputs = crate::injected::inputs(&p.events).map_err(|e| refuse(code::BAD_REQUEST, e))?;
+        // What the inputs send is held here and put back after, so it goes out
+        // ahead of this answer, as the backends' own input would.
+        let mut sent = std::mem::take(&mut self.outbox);
+        for (n, input) in inputs.into_iter().enumerate() {
+            if !self.prompts.is_empty() {
+                self.outbox.splice(0..0, sent);
+                let message =
+                    format!("a prompt is waiting for the person; {n} inputs were handled before it");
+                return Err(refuse(code::PERMISSION_DENIED, message));
+            }
+            let (_, outs) = self.input(input);
+            sent.extend(outs);
+        }
+        self.outbox.splice(0..0, sent);
+        Ok(serde_json::to_value(InspectInputResult { applied: p.events.len() as u32 }).unwrap())
+    }
+}

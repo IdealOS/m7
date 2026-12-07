@@ -41,8 +41,7 @@ fn a_terminal_in_an_app_run_as_a_tool_attaches_as_its_connection() {
             stream: id == 1,
         })
     };
-    let out =
-        request(&mut d, 1, "open_window", json!({"title": "Terminal", "width": 500, "height": 320}));
+    let out = request(&mut d, 1, "open_window", json!({"title": "Terminal", "width": 500, "height": 320}));
     let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
     let window = data["window"].as_u64().unwrap();
     let ops = json!([
@@ -83,8 +82,7 @@ fn screenshots_are_for_tools_and_need_a_descriptor_and_a_real_app() {
 #[test]
 fn a_terminal_attaches_as_its_app_draws_frames_and_types() {
     let mut d = desk();
-    let out =
-        call(&mut d, 1, "open_window", json!({"title": "Terminal", "width": 500, "height": 320}), true);
+    let out = call(&mut d, 1, "open_window", json!({"title": "Terminal", "width": 500, "height": 320}), true);
     let [Out::Part { data, .. }] = &out[..] else { panic!("{out:?}") };
     let window = data["window"].as_u64().unwrap();
     let ops = json!([
