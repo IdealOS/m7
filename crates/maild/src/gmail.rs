@@ -97,6 +97,8 @@ pub trait Gmail: Send + Sync {
     /// A message as Gmail's JSON: `format=full`, or with `full` false
     /// `format=minimal` (id, thread, labels).
     fn message(&self, id: &str, full: bool) -> Result<Value>;
+    /// The bytes of part `part` (its `attachmentId`) of message `message`.
+    fn attachment(&self, message: &str, part: &str) -> Result<Vec<u8>>;
     /// What changed since history id `start`.
     fn history(&self, start: &str, page: Option<&str>) -> Result<HistoryPage>;
     /// Add and remove labels on messages `ids`.
@@ -147,6 +149,14 @@ pub fn list_from(v: &Value) -> Result<ListPage> {
         Some(_) => return Err(bad("a message list")),
     };
     Ok(ListPage { ids, next: text(v, "nextPageToken") })
+}
+
+/// `users.messages.attachments.get`'s answer: the part's bytes.
+pub fn attachment_from(v: &Value) -> Result<Vec<u8>> {
+    v.get("data")
+        .and_then(Value::as_str)
+        .and_then(crate::message::unbase64)
+        .ok_or_else(|| bad("an attachment"))
 }
 
 /// A message's id, thread and labels, from any message resource.

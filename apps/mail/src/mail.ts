@@ -330,6 +330,18 @@ function unescaped(s: string): string {
   }
 }
 
+/** The pictures an email's HTML shows by `cid:`, from its `htmlImages`: blob
+ * hashes by Content-ID, for the html node. Anything but a blob is left out. */
+export function htmlImages(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+  for (const [cid, ref] of Object.entries(v as Record<string, unknown>)) {
+    const hash = (ref as { $blob?: unknown } | null)?.$blob;
+    if (typeof hash === "string" && /^[0-9a-f]{64}$/.test(hash)) out[cid] = hash;
+  }
+  return out;
+}
+
 export function linkAction(href: string): LinkAction {
   const lower = href.toLowerCase();
   if (lower.startsWith("mailto:")) {

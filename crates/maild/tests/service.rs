@@ -80,6 +80,11 @@ async fn maild_follows_the_documents_apps_change() {
             let tree: simplehtml::Doc = serde_json::from_value(news.data["htmlTree"].clone()).expect("a tree");
             tree.validate(&simplehtml::Limits::default()).unwrap();
             assert!(tree.nodes.iter().any(|n| matches!(&n.kind, simplehtml::Kind::Text(t) if t.contains("Winter timetable"))));
+            // Its logo, an inline part it shows by cid:, is a blob.
+            let logo = news.data["htmlImages"]["logo@tram"]["$blob"].as_str().expect("the logo, as a blob");
+            let blob = app.request_with("db", "get_blob", json!({"hash": logo}), Vec::new(), None).await.unwrap();
+            let bytes = std::fs::read(format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&blob.fds[0]))).unwrap();
+            assert!(bytes.starts_with(b"\x89PNG"), "the logo's bytes");
             // A plain one has none.
             let lunch = docs(json!({"type": "Email", "where": {"subject": "Lunch on Friday?"}})).await;
             assert!(lunch.iter().all(|e| e.data.get("htmlTree").is_none()), "{lunch:?}");
