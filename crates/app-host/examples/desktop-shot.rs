@@ -3,6 +3,11 @@
 //! all run in this process, with the same stand-in services as app-shot.
 //!
 //! cargo run -p app-host --example desktop-shot -- SCENE.json OUT.png [--scale S] [--apps DIR]
+//! cargo run -p app-host --example desktop-shot -- SCENE.json FRAMES/ --frames 240 --fps 30
+//!
+//! With `--frames N`, OUT is a folder of N frames (frame-0000.png...), the snow
+//! and animated shaders moving on 1/F of a second each: for a video
+//! (`ffmpeg -framerate 30 -i FRAMES/frame-%04d.png -pix_fmt yuv420p out.mp4`).
 //!
 //! SCENE.json says what's on the desktop (`make desktop-shots` captures the
 //! scenes in tools/desktop-shots/):
@@ -171,10 +176,15 @@ fn main() -> ExitCode {
     let mut files = Vec::new();
     let mut scale = 2.0;
     let mut apps = PathBuf::from("apps");
+    let mut video = Video { frames: 0, fps: 30.0 };
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
         if a == "--scale" {
             scale = it.next().and_then(|s| s.parse().ok()).unwrap_or(2.0);
+        } else if a == "--frames" {
+            video.frames = it.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+        } else if a == "--fps" {
+            video.fps = it.next().and_then(|s| s.parse().ok()).filter(|f: &f32| *f > 0.0).unwrap_or(30.0);
         } else if a == "--apps" {
             apps = it.next().map(PathBuf::from).unwrap_or(apps);
         } else {
@@ -189,8 +199,9 @@ fn main() -> ExitCode {
         }
     };
     let dir = std::env::temp_dir().join(format!("desktop-shot-{}", std::process::id()));
-    let result =
-        SceneFile::read(&scene, &apps).map_err(Into::into).and_then(|s| capture(&s, &out, scale, &dir));
+    let result = SceneFile::read(&scene, &apps)
+        .map_err(Into::into)
+        .and_then(|s| capture(&s, &out, scale, video, &dir));
     let _ = std::fs::remove_dir_all(&dir);
     match result {
         Ok(()) => {
@@ -204,7 +215,13 @@ fn main() -> ExitCode {
     }
 }
 
-fn capture(scene: &SceneFile, out: &Path, scale: f32, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
+fn capture(
+    scene: &SceneFile,
+    out: &Path,
+    scale: f32,
+    video: Video,
+    dir: &Path,
+) -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(dir)?;
     let socket = dir.join("bus.sock");
 
@@ -321,9 +338,29 @@ fn capture(scene: &SceneFile, out: &Path, scale: f32, dir: &Path) -> Result<(), 
         desktop.fill_snow_caps();
     }
     serve_for(&mut desktop, &bridge, Duration::from_millis(100));
-    let img = headless::render(&desktop.draw_list(), w as u32, h as u32, scale)?;
-    img.save_png(out)?;
+    if video.frames == 0 {
+        let img = headless::render(&desktop.draw_list(), w as u32, h as u32, scale)?;
+        img.save_png(out)?;
+        return Ok(());
+    }
+    // A video: OUT is a folder of frames, the snow and shaders moving on a
+    // frame's worth of time each.
+    std::fs::create_dir_all(out)?;
+    let wall = std::time::UNIX_EPOCH + Duration::from_millis(NOW as u64);
+    for i in 0..video.frames {
+        desktop.hold_time(wall, HELD_SECONDS + i as f32 / video.fps);
+        desktop.tick(Instant::now());
+        let img = headless::render(&desktop.draw_list(), w as u32, h as u32, scale)?;
+        img.save_png(&out.join(format!("frame-{i:04}.png")))?;
+    }
     Ok(())
+}
+
+/// `--frames N --fps F`: N frames, F a second, instead of one picture.
+#[derive(Clone, Copy)]
+struct Video {
+    frames: u32,
+    fps: f32,
 }
 
 /// Start the broker on `socket` and the services, with their files in `dir`
