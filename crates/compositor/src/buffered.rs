@@ -894,7 +894,20 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *border_gradient == b.border_gradient
         })
         && texts.iter().zip(&screen.texts).all(|(a, b)| {
-            let TextItem { node, slot, text, font, color, align, icon, truncate, highlight, rect, clip } = a;
+            let TextItem {
+                node,
+                slot,
+                text,
+                font,
+                color,
+                align,
+                icon,
+                truncate,
+                highlight,
+                runs,
+                rect,
+                clip,
+            } = a;
             near(*rect, b.rect, dx, dy)
                 && near(*clip, b.clip, dx, dy)
                 && *node == b.node
@@ -905,6 +918,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *truncate == b.truncate
                 && *font == b.font
                 && *highlight == b.highlight
+                && *runs == b.runs
                 && *text == b.text
         })
         && images.iter().zip(&screen.images).all(|(a, b)| {

@@ -869,6 +869,8 @@ pub struct TextItem {
     pub truncate: bool,
     /// Styled as its syntax says, in these colours (a text area's `syntax`).
     pub highlight: Option<crate::syntax::Highlight>,
+    /// Its text in runs of their own font, size and colour (a label's `runs`).
+    pub runs: Option<crate::rich::Runs>,
     pub rect: Rect,
     pub clip: Rect,
 }

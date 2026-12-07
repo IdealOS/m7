@@ -39,6 +39,14 @@ fn flag(p: &Props, key: &str) -> bool {
     p.get(key).and_then(Value::as_bool) == Some(true)
 }
 
+/// A label's text: its `text`, or its runs' texts end to end.
+pub fn label_text(p: &Props) -> String {
+    match p.get("runs").and_then(Value::as_array) {
+        Some(runs) => runs.iter().filter_map(|r| r.get("text").and_then(Value::as_str)).collect(),
+        None => text_of(p, "text"),
+    }
+}
+
 fn text_of(p: &Props, key: &str) -> String {
     p.get(key).and_then(Value::as_str).unwrap_or_default().to_owned()
 }
@@ -258,6 +266,7 @@ impl Out<'_> {
             icon,
             truncate,
             highlight: None,
+            runs: None,
             rect,
             clip,
         });
@@ -276,6 +285,7 @@ impl Out<'_> {
             icon: None,
             truncate: false,
             highlight: None,
+            runs: None,
             rect,
             clip,
         });
@@ -488,7 +498,21 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             // One line, centered down its rectangle, clipped to it.
             let (at, clip) =
                 if truncate { (line_in(rect, size), clip.intersect(&rect)) } else { (rect, clip) };
-            o.label(0, None, text_of(p, "text"), &font, ink, align_of(p), truncate, at, clip);
+            // Rich text: its runs, end to end, each styled its own way. One
+            // line cut off with "…" is styled the label's way.
+            match p
+                .get("runs")
+                .filter(|_| !truncate)
+                .and_then(|v| crate::rich::parse(v, |c| style.resolve(c)))
+            {
+                Some((text, runs)) => {
+                    o.label(0, None, text, &font, ink, align_of(p), false, at, clip);
+                    if let Some(t) = o.layer.texts.last_mut() {
+                        t.runs = Some(runs);
+                    }
+                }
+                None => o.label(0, None, label_text(p), &font, ink, align_of(p), truncate, at, clip),
+            }
         }
         NodeKind::Icon => {
             if let Some(icon) = p.get("name").and_then(Value::as_str).and_then(crate::fonts::icon) {

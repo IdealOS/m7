@@ -309,8 +309,28 @@ export function dialog(props: DialogProps, ...children: UiNode[]): UiNode {
   return node("dialog", { ...props }, children);
 }
 
+/** A run of rich text: its text, and whatever of the label's style it changes. */
+export interface TextRun {
+  text: string;
+  /** A font family by name, such as "Space Grotesk", or "monospace". */
+  font?: string;
+  size?: number;
+  /** "bold", "normal", or a weight from 100 to 900. */
+  weight?: "normal" | "bold" | number;
+  italic?: boolean;
+  /** A colour as CSS writes it or a theme token (`$accent`). */
+  color?: string;
+}
+
 export interface LabelProps extends Common {
-  text: Prop<string>;
+  /** Its text; or give `runs`. */
+  text?: Prop<string>;
+  /**
+   * Rich text: runs of their own font, size, weight, slant and colour, read
+   * end to end as one text that wraps together. Each row is as tall as its
+   * largest run. Used in place of `text`.
+   */
+  runs?: Prop<readonly TextRun[]>;
   size?: Prop<number>;
   /** A colour as CSS writes it (`#rrggbb`, `rgb()`, `tomato`, ...) or a theme token (`$muted`, `$accent`, ...). */
   color?: Prop<string>;

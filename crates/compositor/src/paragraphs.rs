@@ -38,6 +38,8 @@ pub struct Paragraphs {
     /// A label's icon and truncation (see [`Paragraphs::label`]).
     icon: Option<char>,
     truncate: bool,
+    /// Rich text's runs, each styled its own way (see `rich.rs`).
+    runs: Option<crate::rich::Runs>,
 }
 
 impl Paragraphs {
@@ -75,6 +77,7 @@ impl Paragraphs {
             states: Vec::new(),
             icon: None,
             truncate: false,
+            runs: None,
         };
         if highlight.is_some() {
             p.states = vec![State::Normal; p.len()];
@@ -106,7 +109,24 @@ impl Paragraphs {
             states: Vec::new(),
             icon,
             truncate,
+            runs: None,
         }
+    }
+
+    /// Rich text: `text` (its runs' texts end to end) with each of `runs`
+    /// styled its own way, `font` filling in what they leave out.
+    pub fn rich(
+        fonts: &mut FontSystem,
+        text: &str,
+        font: &Font,
+        width: Option<f32>,
+        align: Option<Align>,
+        runs: crate::rich::Runs,
+    ) -> Self {
+        let mut p = Self::new(fonts, text, font, width, align);
+        crate::rich::apply(&mut p.buffer, fonts.db(), font, &runs);
+        p.runs = Some(runs);
+        p
     }
 
     /// Where a label's icon sits in what [`Paragraphs::show`] last showed: its
@@ -131,10 +151,12 @@ impl Paragraphs {
         width: Option<f32>,
         align: Option<Align>,
         highlight: Option<&Highlight>,
+        runs: Option<&crate::rich::Runs>,
     ) -> bool {
         self.font == *font
             && self.align == align
             && self.highlight.as_ref() == highlight
+            && self.runs.as_ref() == runs
             && (self.width == width || (self.icon.is_none() && !self.truncate))
     }
 
@@ -198,6 +220,10 @@ impl Paragraphs {
             lines.iter_mut().enumerate().take(prefix + inserted + 1).skip(prefix.saturating_sub(1))
         {
             line.set_ending(if i == last { LineEnding::None } else { LineEnding::Lf });
+        }
+        if let Some(runs) = &self.runs {
+            // Where each run falls may have moved: restyled, where it did.
+            crate::rich::apply(&mut self.buffer, fonts.db(), &self.font, runs);
         }
         if self.highlight.is_some() {
             // What the first unchanged paragraph after the change started in.
@@ -416,7 +442,7 @@ mod tests {
                     a gull cried somewhere beyond the breakwater and nobody answered";
         let mut p = Paragraphs::new(&mut fonts, text, &font(), Some(400.0), None);
         let wide = wrapped(&mut p, &mut fonts);
-        assert!(p.fits(&font(), Some(180.0), None, None), "a width alone needs no new paragraphs");
+        assert!(p.fits(&font(), Some(180.0), None, None, None), "a width alone needs no new paragraphs");
         p.set_width(Some(180.0));
         assert!(p.buffer.lines.iter().all(|l| l.shape_opt().is_some()), "the shaping is kept");
         let narrow = wrapped(&mut p, &mut fonts);
@@ -438,10 +464,10 @@ mod tests {
     fn a_label_shaped_for_its_width_needs_new_paragraphs() {
         let mut fonts = crate::fonts::ui_only();
         let p = Paragraphs::label(&mut fonts, None, "A long title", &font(), Some(80.0), None, true);
-        assert!(p.fits(&font(), Some(80.0), None, None));
-        assert!(!p.fits(&font(), Some(60.0), None, None), "truncation depends on the width");
+        assert!(p.fits(&font(), Some(80.0), None, None, None));
+        assert!(!p.fits(&font(), Some(60.0), None, None, None), "truncation depends on the width");
         let p = Paragraphs::label(&mut fonts, Some('\u{e000}'), "Open", &font(), Some(80.0), None, false);
-        assert!(!p.fits(&font(), Some(60.0), None, None), "so does an icon's place");
+        assert!(!p.fits(&font(), Some(60.0), None, None, None), "so does an icon's place");
     }
 
     #[test]

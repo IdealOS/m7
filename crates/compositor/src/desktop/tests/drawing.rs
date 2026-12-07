@@ -479,3 +479,26 @@ fn a_shader_draws_the_built_in_effect_it_names_over_its_picture() {
     d.call(request(9, "commit", json!({"window": window, "ops": set}), false));
     assert!(drawn(&mut d).is_none());
 }
+
+#[test]
+fn a_labels_runs_draw_as_one_text_with_their_colours_resolved() {
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "label", "props": {"runs": [
+            {"text": "Plain, "},
+            {"text": "accented", "color": "$accent", "weight": "bold"}
+        ]}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0}
+    ]);
+    let w = open(&mut d, 7, ops);
+    let label = global(&d, w, 2);
+    d.relayout();
+    let list = d.draw_list();
+    let t = list.layers.iter().flat_map(|l| &l.texts).find(|t| t.node == label).expect("drawn");
+    assert_eq!(t.text, "Plain, accented");
+    let runs = t.runs.as_ref().expect("styled in runs");
+    assert_eq!((runs[1].len, runs[1].weight), (8, Some(700)));
+    let accent = d.scene.style(label).resolve("$accent").unwrap();
+    assert_eq!(runs[1].color, Some(accent));
+    assert_eq!(runs[0].color, None, "the label's own colour");
+}

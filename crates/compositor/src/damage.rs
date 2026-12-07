@@ -406,6 +406,7 @@ mod tests {
             icon: None,
             truncate: false,
             highlight: None,
+            runs: None,
             rect: rect(300.0, 10.0, 200.0, 20.0),
             clip: Rect::INFINITE,
         };

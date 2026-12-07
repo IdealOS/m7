@@ -2126,6 +2126,8 @@ impl Renderer {
         let fresh = |fonts: &mut FontSystem| CachedText {
             paras: if t.icon.is_some() || t.truncate {
                 Paragraphs::label(fonts, t.icon, &t.text, &t.font, width, align, t.truncate)
+            } else if let Some(runs) = &t.runs {
+                Paragraphs::rich(fonts, &t.text, &t.font, width, align, runs.clone())
             } else {
                 Paragraphs::styled(fonts, &t.text, &t.font, width, align, t.highlight)
             },
@@ -2135,7 +2137,7 @@ impl Renderer {
         };
         let cached = match self.texts.entry((t.node, t.slot)) {
             Entry::Occupied(e)
-                if e.get().paras.fits(&t.font, width, align, t.highlight.as_ref())
+                if e.get().paras.fits(&t.font, width, align, t.highlight.as_ref(), t.runs.as_ref())
                     && e.get().paras.is_label(t.icon, t.truncate) =>
             {
                 let c = e.into_mut();
@@ -2325,7 +2327,8 @@ fn import_plane(
 /// Whether a text item is drawn from its glyphs' curves: at `threshold`
 /// physical pixels and above ([`crate::curves::THRESHOLD`] unless comparing).
 fn curved(t: &TextItem, scale: f32, threshold: f32) -> bool {
-    t.font.size * scale >= threshold
+    // Rich text all one way or the other, by its largest run.
+    crate::rich::largest(&t.font, t.runs.as_ref()) * scale >= threshold
 }
 
 /// A glyph of large text to draw from its curves.
@@ -3391,6 +3394,7 @@ mod background_tests {
                 icon: None,
                 truncate: false,
                 highlight: None,
+                runs: None,
                 rect: r,
                 clip: r,
             };
@@ -3696,6 +3700,7 @@ mod text_tests {
             icon: None,
             truncate: false,
             highlight: None,
+            runs: None,
             rect,
             clip,
         }
@@ -3749,6 +3754,65 @@ mod text_tests {
             scrolled.pixels.chunks(4).zip(from_there.pixels.chunks(4)).filter(|(a, b)| a != b).count();
         assert_eq!(differ, 0, "{differ} pixels differ");
     }
+
+    /// On the GPU when there is one: rich text draws each run in its own
+    /// colour, through the glyph atlas when small and from curves when a run
+    /// is large, and the large run makes its row taller.
+    #[test]
+    fn rich_text_draws_each_run_in_its_colour_and_size() {
+        use crate::scene::{DrawList, Layer};
+        let runs = |big: f32| {
+            crate::rich::parse(
+                &serde_json::json!([
+                    {"text": "RRRR ", "color": "#ff0000"},
+                    {"text": "BBBB", "color": "#0000ff", "size": big}
+                ]),
+                Rgba::parse,
+            )
+            .unwrap()
+        };
+        let draw = |big: f32| {
+            let (text, runs) = runs(big);
+            let clip = Rect { x: 0.0, y: 0.0, w: 400.0, h: 120.0 };
+            let item =
+                TextItem { text, runs: Some(runs), color: Rgba([255, 255, 255, 255]), ..item(clip, clip) };
+            let list = DrawList {
+                layers: vec![Layer { key: (1, 0), texts: vec![item], ..Layer::default() }],
+                ..DrawList::default()
+            };
+            crate::headless::render(&list, 400, 120, 1.0)
+        };
+        for big in [20.0, 64.0] {
+            let Ok(shot) = draw(big) else {
+                eprintln!("no GPU adapter: skipped");
+                return;
+            };
+            let px = |p: &[u8]| (p[0], p[1], p[2]);
+            let red = shot
+                .pixels
+                .chunks(4)
+                .filter(|p| {
+                    let (r, g, b) = px(p);
+                    r > 150 && g < 60 && b < 60
+                })
+                .count();
+            let blue = shot
+                .pixels
+                .chunks(4)
+                .filter(|p| {
+                    let (r, g, b) = px(p);
+                    b > 150 && r < 60 && g < 60
+                })
+                .count();
+            let white = shot.pixels.chunks(4).filter(|p| px(p) == (255, 255, 255)).count();
+            assert!(red > 20 && blue > 20, "at {big}: {red} red and {blue} blue pixels");
+            assert_eq!(white, 0, "at {big}: nothing in the label's own colour");
+            // The blue run is bigger at 64 px, so it inks far more than the red.
+            if big == 64.0 {
+                assert!(blue > red * 4, "{blue} blue against {red} red");
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -3782,6 +3846,7 @@ mod culling_tests {
             icon: None,
             truncate: false,
             highlight: None,
+            runs: None,
             rect,
             clip: rect,
         }
