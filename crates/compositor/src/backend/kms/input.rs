@@ -10,9 +10,10 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
+use input::event::gesture::{GesturePinchEvent, GesturePinchEventTrait};
 use input::event::keyboard::{KeyState, KeyboardEventTrait};
 use input::event::pointer::{Axis, ButtonState, PointerScrollEvent};
-use input::event::{DeviceEvent, EventTrait, KeyboardEvent, PointerEvent};
+use input::event::{DeviceEvent, EventTrait, GestureEvent, KeyboardEvent, PointerEvent};
 use input::{DeviceCapability, Libinput, LibinputInterface};
 use xkbcommon::xkb;
 
@@ -53,6 +54,9 @@ pub struct Devices {
     keyboard: xkb::State,
     /// The modifiers last reported, to report them again only when they change.
     mods: Mods,
+    /// How far the pinch going on has spread, since it began (libinput reports
+    /// that; the compositor wants each step).
+    pinch: f64,
 }
 
 impl Devices {
@@ -64,7 +68,7 @@ impl Devices {
         let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
         let keymap = xkb::Keymap::new_from_names(&context, "", "", "", "", None, xkb::COMPILE_NO_FLAGS)
             .ok_or("xkbcommon: cannot compile the default keymap (is xkeyboard-config installed?)")?;
-        Ok(Devices { libinput, keyboard: xkb::State::new(&keymap), mods: Mods::default() })
+        Ok(Devices { libinput, keyboard: xkb::State::new(&keymap), mods: Mods::default(), pinch: 1.0 })
     }
 
     /// Readable when libinput has events; poll it with the display.
@@ -111,6 +115,14 @@ impl Devices {
                 input::Event::Pointer(PointerEvent::ScrollContinuous(e)) => {
                     let v = |axis| if e.has_axis(axis) { e.scroll_value(axis) } else { 0.0 };
                     out.push(Input::Scroll { dx: v(Axis::Horizontal) as f32, dy: v(Axis::Vertical) as f32 });
+                }
+                input::Event::Gesture(GestureEvent::Pinch(GesturePinchEvent::Begin(_))) => self.pinch = 1.0,
+                input::Event::Gesture(GestureEvent::Pinch(GesturePinchEvent::Update(e))) => {
+                    let scale = e.scale();
+                    if scale > 0.0 && self.pinch > 0.0 {
+                        out.push(Input::Pinch { scale: (scale / self.pinch) as f32 });
+                    }
+                    self.pinch = scale;
                 }
                 input::Event::Keyboard(KeyboardEvent::Key(k)) => {
                     let code = xkb::Keycode::new(k.key() + EVDEV_TO_XKB);

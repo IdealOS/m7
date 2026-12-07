@@ -1,6 +1,11 @@
 //! The pointer: presses, releases, hover, the cursor's shape, dragging windows and nodes, and the wheel.
 
 use super::*;
+use crate::canvas::View;
+
+/// How much Ctrl+scroll zooms a canvas per logical px scrolled: a wheel step
+/// in or out is about a tenth.
+const CTRL_ZOOM: f32 = 0.0025;
 
 impl Desktop {
     /// Apply one input. Returns what the backend should act on, and what to send.
@@ -45,6 +50,10 @@ impl Desktop {
                 if !self.surface_wheel(dx, dy) {
                     self.wheel(dx, dy);
                 }
+                Effect::default()
+            }
+            Input::Pinch { scale } => {
+                self.pinch(scale);
                 Effect::default()
             }
             Input::Button { pressed: true } => self.press(),
@@ -1055,6 +1064,15 @@ impl Desktop {
             if !rect.intersect(&clip).contains(x, y) {
                 continue;
             }
+            // A canvas pans, or with Ctrl zooms, as far as it goes.
+            if self.kind(id) == Some(NodeKind::Canvas) {
+                if self.seat.mods().ctrl {
+                    self.zoom_canvas(id, rect, (-dy * CTRL_ZOOM).exp(), x, y);
+                } else {
+                    self.move_canvas(id, rect, |v| v.panned(dx, dy));
+                }
+                return;
+            }
             if dx.abs() > dy.abs() && self.scroll_x_extent(id) > 0.0 {
                 self.scroll_x_by(id, dx);
                 return;
@@ -1067,5 +1085,44 @@ impl Desktop {
                 return;
             }
         }
+    }
+
+    /// Zoom the canvas under the pointer by `scale`, about the pointer.
+    fn pinch(&mut self, scale: f32) {
+        if !(scale.is_finite() && scale > 0.0) {
+            return;
+        }
+        let (x, y) = self.seat.cursor();
+        let Some(window) = self.wm.window_at(&self.scene, x, y) else { return };
+        let root = self.dialog_in(window).unwrap_or(window);
+        let found = self.scene.paint_order(root).into_iter().rev().find(|(id, rect, clip)| {
+            rect.intersect(clip).contains(x, y) && self.kind(*id) == Some(NodeKind::Canvas)
+        });
+        if let Some((id, rect, _)) = found {
+            self.zoom_canvas(id, rect, scale, x, y);
+        }
+    }
+
+    /// Zoom canvas `id`, drawn at `rect`, by `factor` about (`x`, `y`) on screen.
+    pub(super) fn zoom_canvas(&mut self, id: NodeId, rect: Rect, factor: f32, x: f32, y: f32) {
+        let p = self.scene.node(id).map(|n| n.props.clone()).unwrap_or_default();
+        self.move_canvas(id, rect, |v| v.zoomed(factor, x - rect.x, y - rect.y, &p));
+    }
+
+    /// Move canvas `id`'s view with `to`, unless it shows a page, and tell its app.
+    pub(super) fn move_canvas(&mut self, id: NodeId, rect: Rect, to: impl FnOnce(View) -> View) {
+        let Some(p) = self.scene.node(id).map(|n| &n.props) else { return };
+        if crate::canvas::page(p).is_some() {
+            return;
+        }
+        let now = crate::canvas::view(p, rect.w, rect.h);
+        let next = to(now);
+        if next == now {
+            return;
+        }
+        let value = next.to_value();
+        self.set(id, json!({"_view": value.clone()}));
+        self.apps.reported(id, value.clone());
+        self.event(id, "view", value);
     }
 }

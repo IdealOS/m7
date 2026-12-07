@@ -322,6 +322,11 @@ const VISUAL: &[&str] = &[
     "border_gradient_slice",
     "text_color",
     "_scroll",
+    "_view",
+    "view",
+    "page",
+    "zoom_min",
+    "zoom_max",
     "_focus",
     "_caret",
     "_sel",
@@ -1724,7 +1729,7 @@ impl Scene {
             top = p;
         }
         let mut out = Vec::new();
-        self.walk(top, SCREEN, None, Rect::INFINITE, Affine::IDENTITY, &mut |id, _, rect, clip, _| {
+        self.walk(top, SCREEN, None, Rect::INFINITE, Affine::IDENTITY, false, &mut |id, _, rect, clip, _| {
             if top == root || self.is_within(id, root) {
                 out.push((id, rect, clip));
             }
@@ -1751,9 +1756,17 @@ impl Scene {
     pub fn screen_rects(&self) -> HashMap<NodeId, (Rect, Rect)> {
         let mut out = HashMap::new();
         for &child in self.top_level() {
-            self.walk(child, SCREEN, None, Rect::INFINITE, Affine::IDENTITY, &mut |id, _, rect, clip, _| {
-                out.insert(id, (rect, clip));
-            });
+            self.walk(
+                child,
+                SCREEN,
+                None,
+                Rect::INFINITE,
+                Affine::IDENTITY,
+                false,
+                &mut |id, _, rect, clip, _| {
+                    out.insert(id, (rect, clip));
+                },
+            );
         }
         out
     }
@@ -2218,39 +2231,47 @@ impl Scene {
         let screen = Rect { x: SCREEN.x - origin.0, y: SCREEN.y - origin.1, ..SCREEN };
         let mut frame = None;
         let mut layer = Layer { key: (child, 0), ..Layer::default() };
-        self.walk(child, screen, None, Rect::INFINITE, Affine::IDENTITY, &mut |id, node, rect, clip, xf| {
-            if id == child {
-                frame = Some(rect);
-                // A window's or menu's shadow goes under everything in it: its
-                // layer's first quad. Its rect takes the layer's extent out past the
-                // frame, so damage, buffers and window animations cover it with no
-                // more said.
-                if let Some(shadow) = self.cast_shadow(node, rect) {
-                    layer.quads.push(shadow);
+        self.walk(
+            child,
+            screen,
+            None,
+            Rect::INFINITE,
+            Affine::IDENTITY,
+            false,
+            &mut |id, node, rect, clip, xf| {
+                if id == child {
+                    frame = Some(rect);
+                    // A window's or menu's shadow goes under everything in it: its
+                    // layer's first quad. Its rect takes the layer's extent out past the
+                    // frame, so damage, buffers and window animations cover it with no
+                    // more said.
+                    if let Some(shadow) = self.cast_shadow(node, rect) {
+                        layer.quads.push(shadow);
+                    }
                 }
-            }
-            // A layer's text draws over all its quads, so a dialog, which must
-            // cover its window's text too, starts a layer of its own.
-            // Likewise what a transformed group holds, which draws through its
-            // transform, and what comes after it, which doesn't.
-            let transform = (!xf.is_identity()).then_some(*xf);
-            if node.kind == NodeKind::Dialog || transform != layer.transform {
-                let next = Layer { key: (child, layer.key.1 + 1), transform, ..Layer::default() };
-                let done = std::mem::replace(&mut layer, next);
-                if done.items() > 0 || done.key.1 == 0 {
-                    out.push(done);
+                // A layer's text draws over all its quads, so a dialog, which must
+                // cover its window's text too, starts a layer of its own.
+                // Likewise what a transformed group holds, which draws through its
+                // transform, and what comes after it, which doesn't.
+                let transform = (!xf.is_identity()).then_some(*xf);
+                if node.kind == NodeKind::Dialog || transform != layer.transform {
+                    let next = Layer { key: (child, layer.key.1 + 1), transform, ..Layer::default() };
+                    let done = std::mem::replace(&mut layer, next);
+                    if done.items() > 0 || done.key.1 == 0 {
+                        out.push(done);
+                    } else {
+                        // Nothing in it: the next part takes its number.
+                        layer.key.1 = done.key.1;
+                    }
+                }
+                let style = styles.get(&id).unwrap_or(root);
+                if self.anim.borrow().moving(id) {
+                    crate::draw::draw(id, node, rect, clip, &self.moving_style(id, style), &mut layer)
                 } else {
-                    // Nothing in it: the next part takes its number.
-                    layer.key.1 = done.key.1;
+                    crate::draw::draw(id, node, rect, clip, style, &mut layer)
                 }
-            }
-            let style = styles.get(&id).unwrap_or(root);
-            if self.anim.borrow().moving(id) {
-                crate::draw::draw(id, node, rect, clip, &self.moving_style(id, style), &mut layer)
-            } else {
-                crate::draw::draw(id, node, rect, clip, style, &mut layer)
-            }
-        });
+            },
+        );
         out.push(layer);
         frame
     }
@@ -2260,17 +2281,25 @@ impl Scene {
     /// count). Pass the topmost window under the point, so covered nodes can't be hit.
     pub fn hit(&self, root: NodeId, x: f32, y: f32, wanted: impl Fn(NodeId) -> bool) -> Option<NodeId> {
         let mut found = None;
-        self.walk(root, SCREEN, None, Rect::INFINITE, Affine::IDENTITY, &mut |id, _, rect, clip, xf| {
-            // Inside a transformed group, the point where it lands untransformed.
-            let (x, y) = if xf.is_identity() {
-                (x, y)
-            } else {
-                xf.inverse().map_or((f32::NAN, 0.0), |i| i.apply(x, y))
-            };
-            if wanted(id) && rect.intersect(&clip).contains(x, y) {
-                found = Some(id);
-            }
-        });
+        self.walk(
+            root,
+            SCREEN,
+            None,
+            Rect::INFINITE,
+            Affine::IDENTITY,
+            false,
+            &mut |id, _, rect, clip, xf| {
+                // Inside a transformed group, the point where it lands untransformed.
+                let (x, y) = if xf.is_identity() {
+                    (x, y)
+                } else {
+                    xf.inverse().map_or((f32::NAN, 0.0), |i| i.apply(x, y))
+                };
+                if wanted(id) && rect.intersect(&clip).contains(x, y) {
+                    found = Some(id);
+                }
+            },
+        );
         found
     }
 
@@ -2280,11 +2309,19 @@ impl Scene {
     pub fn transforms(&self) -> HashMap<NodeId, Affine> {
         let mut out = HashMap::new();
         for &child in self.top_level() {
-            self.walk(child, SCREEN, None, Rect::INFINITE, Affine::IDENTITY, &mut |id, _, _, _, xf| {
-                if !xf.is_identity() {
-                    out.insert(id, *xf);
-                }
-            });
+            self.walk(
+                child,
+                SCREEN,
+                None,
+                Rect::INFINITE,
+                Affine::IDENTITY,
+                false,
+                &mut |id, _, _, _, xf| {
+                    if !xf.is_identity() {
+                        out.insert(id, *xf);
+                    }
+                },
+            );
         }
         out
     }
@@ -2292,7 +2329,9 @@ impl Scene {
     /// Visit `id` and its descendants in paint order with each one's rectangle on
     /// screen and its clip. `parent` is the parent's rectangle on screen (shifted by
     /// its scroll offset, for a scroll view's children); `forced` places the node
-    /// itself (a virtual list's rows).
+    /// itself (a virtual list's rows). `xf` is what it's drawn through, and
+    /// `in_canvas` says it's a canvas's child, which isn't drawn out of view.
+    #[allow(clippy::too_many_arguments)]
     fn walk(
         &self,
         id: NodeId,
@@ -2300,6 +2339,7 @@ impl Scene {
         forced: Option<Rect>,
         clip: Rect,
         xf: Affine,
+        in_canvas: bool,
         visit: &mut dyn FnMut(NodeId, &Node, Rect, Rect, &Affine),
     ) {
         let Some(node) = self.nodes.get(&id) else { return };
@@ -2317,11 +2357,33 @@ impl Scene {
         let local = self.place(id, node, parent, forced);
         let rect = Rect { x: parent.x + local.x, y: parent.y + local.y, ..local };
         // A group's own transform, about its rectangle, then those above it.
-        let xf = match node.kind {
-            NodeKind::Group => Affine::of(p, rect).map_or(xf, |own| own.then(&xf)),
-            _ => xf,
+        // Clips are in the coordinates of what they clip, so the clip from above
+        // is mapped back through it (to the box round it, if it turns).
+        let own = if node.kind == NodeKind::Group { Affine::of(p, rect) } else { None };
+        let (xf, clip) = match own {
+            Some(own) => {
+                (own.then(&xf), own.inverse().map_or(Rect { w: 0.0, h: 0.0, ..rect }, |i| i.bounds(clip)))
+            }
+            None => (xf, clip),
         };
+        // A canvas's children are wholly out of view: not drawn at all.
+        if in_canvas {
+            let shown = own.map_or(rect, |o| o.bounds(rect)).expand(crate::canvas::CULL_MARGIN);
+            if shown.intersect(&clip).is_empty() {
+                return;
+            }
+        }
         visit(id, node, rect, clip, &xf);
+        if node.kind == NodeKind::Canvas {
+            // Its children, placed from its corner, drawn through its view.
+            let view = crate::canvas::transform(crate::canvas::view(p, rect.w, rect.h), rect);
+            let child_clip = crate::canvas::child_clip(p, rect, clip, &view);
+            let xf = view.then(&xf);
+            for &c in &node.children {
+                self.walk(c, rect, None, child_clip, xf, true, visit);
+            }
+            return;
+        }
         // Groups with `clip: true` clip their children; scrolling views always do,
         // and so do a split view's panes, which keep to their share even when
         // what's in them is wider (see layout).
@@ -2347,7 +2409,7 @@ impl Scene {
                 let index = self.nodes.get(&c).map_or(0.0, |n| num(&n.props, "index", 0.0));
                 Rect { x: 0.0, y: index * row_height, w: row_w, h: row_height }
             });
-            self.walk(c, inner, forced, child_clip, xf, visit);
+            self.walk(c, inner, forced, child_clip, xf, false, visit);
         }
     }
 }

@@ -3652,6 +3652,11 @@
           "const": "icon",
           "description": "A Lucide icon (`name`, as `play` or `list-music`; see lucide.dev), drawn\nat `size` in `color` (default: the text colour) like a character of text.\nAn unknown name draws nothing.",
           "type": "string"
+        },
+        {
+          "const": "canvas",
+          "description": "A pannable, zoomable area with document coordinates of its own, for\ndrawings and slides. Its children aren't laid out: each sits at its own\n`x` and `y` in the document (logical px at zoom 1), and may be a\ntransformed group. Scrolling and a trackpad pan it; pinching and\nCtrl+scroll zoom it about the pointer. The compositor does both with no\napp round trip and sends a `view` event, `{x, y, zoom}`: the document\npoint at the canvas's top left, and the zoom. Setting `view` moves it\nthere; `zoom_min` and `zoom_max` (default 0.1 and 32) bound the zoom.\nWith `page: [w, h]` it shows that page instead, scaled to fit and\ncentred, clipped to it, and doesn't pan or zoom. Children wholly out of\nview aren't drawn.",
+          "type": "string"
         }
       ]
     },

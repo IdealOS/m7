@@ -297,6 +297,10 @@ impl ApplicationHandler<Wake> for App {
                 };
                 self.input(Input::Scroll { dx, dy });
             }
+            // A trackpad pinch (macOS): `delta` is how much it grew since the last.
+            WindowEvent::PinchGesture { delta, .. } => {
+                self.input(Input::Pinch { scale: (1.0 + delta).max(0.01) as f32 });
+            }
             WindowEvent::RedrawRequested => self.redraw(),
             _ => {}
         }

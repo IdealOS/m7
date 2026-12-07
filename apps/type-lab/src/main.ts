@@ -11,28 +11,37 @@
 // - Stress: the window filled with large text, moving, to see what it costs.
 // - Rotation: a title in a turned group, at any angle or spinning.
 // - Slide card: a slide-like card turned, scaled and slanted, text and all.
-// - Zoom comes with the canvas node (#97).
+// - Zoom: a page of type on a canvas, from fine print to a headline, to pan
+//   and zoom with the trackpad or Ctrl+scroll; or the same page as a slide,
+//   fitted to the stage.
 
 import style from "./style.css";
-import { button, db, each, group, hstack, label, openWindow, rect, scroll, select, signal, slider, textField, toggle, vstack, type UiNode } from "@idealos/sdk";
+import { button, canvas, db, each, group, hstack, label, openWindow, rect, scroll, select, signal, slider, textField, toggle, vstack, type CanvasView, type UiNode } from "@idealos/sdk";
 import { FAMILIES, ladder, proseLines, px, sweepSize, THRESHOLD } from "./type.ts";
 
 /** The setting the compositor tints text by (`display.curve_text_overlay`). */
 const OVERLAY_KEY = "display.curve_text_overlay";
 
-type Panel = "sweep" | "stress" | "rotation" | "card";
+type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom";
 
 const PANELS: { id: Panel; name: string }[] = [
   { id: "sweep", name: "Size sweep" },
   { id: "stress", name: "Stress" },
   { id: "rotation", name: "Rotation" },
   { id: "card", name: "Slide card" },
+  { id: "zoom", name: "Zoom" },
 ];
 
-const LATER = [{ name: "Zoom", needs: "Needs the zoomable canvas (#97)." }];
+const LATER = [
+  { name: "Rich text", needs: "Runs of mixed fonts and sizes in one line." },
+  { name: "Outlined text", needs: "Strokes round glyphs (#100)." },
+];
 
 /** The stage's size: big enough for 400 px text. */
 const STAGE = { w: 900, h: 560 };
+
+/** The page the Zoom panel shows, in document units: a 16:9 slide. */
+const PAGE = { w: 1600, h: 900 };
 
 await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
   const [panel, setPanel] = signal<Panel>("sweep");
@@ -87,6 +96,7 @@ await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
       group({ hidden: () => panel() !== "stress" }, stress()),
       group({ hidden: () => panel() !== "rotation" }, rotation()),
       group({ hidden: () => panel() !== "card" }, slideCard()),
+      group({ hidden: () => panel() !== "zoom" }, zoom()),
     ),
   );
 });
@@ -280,6 +290,83 @@ function slideCard(): UiNode {
           label({ text: "Large text, drawn from its curves", size: 20, color: "#fdba74", class: "grotesk" }),
           label({ text: "Sharp at any angle and scale, with no glyph atlas to fill.", size: 16, color: "#cbd5e1", class: "inter" }),
           label({ text: "+38%", size: 72, weight: "bold", color: "#4ade80", class: "grotesk" }),
+        ),
+      ),
+    ),
+  );
+}
+
+/** A page of type on a canvas, from 2 px fine print to a 160 px headline. */
+function zoom(): UiNode {
+  const home: CanvasView = { x: -40, y: -40, zoom: STAGE.w / (PAGE.w + 80) };
+  const [view, setView] = signal<CanvasView>(home);
+  const [slide, setSlide] = signal(false);
+  const [many, setMany] = signal(false);
+  const zoomTo = (z: number) => {
+    // About the stage's middle.
+    const v = view();
+    const cx = v.x + STAGE.w / 2 / v.zoom;
+    const cy = v.y + STAGE.h / 2 / v.zoom;
+    setView({ x: cx - STAGE.w / 2 / z, y: cy - STAGE.h / 2 / z, zoom: z });
+  };
+  const fine = "Fine print: every glyph here is a quadratic outline the GPU fills where it lands, so zooming in draws the same text sharper, with nothing rasterized again. ".repeat(3);
+  const sizes = [6, 8, 10, 12, 16, 24];
+  // A grid of squares reaching far past the page, to see culling keep it smooth.
+  const squares = () =>
+    many()
+      ? Array.from({ length: 2000 }, (_, i) => ({ i, x: (i % 50) * 120 - 2000, y: Math.floor(i / 50) * 120 - 1500 }))
+      : [];
+  return vstack(
+    { gap: 10 },
+    hstack(
+      { gap: 8, align: "center", wrap: true },
+      button({ label: "Fit", icon: "maximize", onClick: () => setView(home) }),
+      button({ label: "100%", onClick: () => zoomTo(1) }),
+      button({ label: "800%", onClick: () => zoomTo(8) }),
+      label({ text: () => (slide() ? "Fitted" : `${Math.round(view().zoom * 100)}%`), w: 60 }),
+      toggle({ label: "Slide", checked: slide, onChange: setSlide }),
+      toggle({ label: "2,000 squares", checked: many, onChange: setMany }),
+    ),
+    label({
+      text: () =>
+        slide()
+          ? "As a slide: the page scaled to fit the stage, which doesn't pan or zoom."
+          : "Scroll to pan; pinch or Ctrl+scroll to zoom about the pointer. Zoomed, all text is drawn from its curves.",
+      class: "note",
+    }),
+    group(
+      { w: STAGE.w, h: STAGE.h, clip: true, class: "stage" },
+      canvas(
+        {
+          x: 0,
+          y: 0,
+          w: STAGE.w,
+          h: STAGE.h,
+          view,
+          zoom_min: 0.05,
+          zoom_max: 64,
+          page: () => (slide() ? ([PAGE.w, PAGE.h] as const) : null),
+          onView: setView,
+        },
+        each(
+          squares,
+          (q) => String(q.i),
+          (q) => rect({ x: q().x, y: q().y, w: 80, h: 80, radius: 12, color: q().i % 7 ? "#334155" : "#f97316" }),
+        ),
+        rect({ x: 0, y: 0, w: PAGE.w, h: PAGE.h, radius: 8, color: "#f8fafc" }),
+        rect({ x: 0, y: PAGE.h - 16, w: PAGE.w, h: 16, color: "#f97316" }),
+        vstack(
+          { x: 80, y: 60, w: PAGE.w - 160, gap: 18 },
+          label({ text: "Zoom in", size: 160, weight: "bold", color: "#0f172a", class: "inter" }),
+          label({ text: "The same text at every scale, from its outlines", size: 40, color: "#475569", class: "grotesk" }),
+          ...sizes.map((s) =>
+            hstack(
+              { gap: 16, align: "end" },
+              label({ text: `${s} pt`, size: 14, w: 60, color: "#94a3b8", class: "inter" }),
+              label({ text: "Sphinx of black quartz, judge my vow. 0123456789", size: s, color: "#0f172a", class: "inter" }),
+            ),
+          ),
+          label({ text: fine, size: 2, color: "#334155", w: 560, class: "inter" }),
         ),
       ),
     ),
