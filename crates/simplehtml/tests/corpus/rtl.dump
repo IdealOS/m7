@@ -1,0 +1,23 @@
+title: None
+lang: Some("ar")
+bands: [0]
+
+== from 0px
+Document Block {Sans, margin [Px(8.0), Px(8.0), Px(8.0), Px(8.0)]}
+  Heading(1) Block {size 32, weight 700, margin [Px(21.44), Px(0.0), Px(21.44), Px(0.0)]}
+    "مرحبا بكم"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "هذه رسالة تجريبية مع "
+    Link Inline {color #0000ee, underline true} -> https://example.com/ar
+      "رابط"
+    " وبعض "
+    Strong Inline {weight 700}
+      "النص الغامق"
+    "."
+  List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+    ListItem ListItem
+      "العنصر الأول"
+    ListItem ListItem
+      "العنصر الثاني"
+  Paragraph Block {align Left, margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Mixed: English paragraph inside."
