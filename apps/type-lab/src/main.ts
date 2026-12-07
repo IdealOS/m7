@@ -18,6 +18,9 @@
 //   wrapping together, one run's size crossing the threshold.
 // - Paths: vector shapes drawn by the same curve renderer, on a canvas to
 //   zoom into, by either fill rule, one of them turning.
+// - Strokes: every cap and join, dashes and hairlines, on a canvas: zoomed,
+//   strokes scale with it and hairlines stay a pixel wide.
+// - Outlined text: a title with a stroke round each glyph, filled or not.
 
 import style from "./style.css";
 import { button, canvas, db, each, group, hstack, label, openWindow, path, rect, scroll, select, signal, slider, textField, toggle, vstack, type CanvasView, type TextRun, type UiNode } from "@idealos/sdk";
@@ -27,7 +30,7 @@ import { FAMILIES, ladder, proseLines, px, sweepSize, THRESHOLD } from "./type.t
 /** The setting the compositor tints text by (`display.curve_text_overlay`). */
 const OVERLAY_KEY = "display.curve_text_overlay";
 
-type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom" | "rich" | "paths";
+type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom" | "rich" | "paths" | "strokes" | "outlined";
 
 const PANELS: { id: Panel; name: string }[] = [
   { id: "sweep", name: "Size sweep" },
@@ -37,9 +40,11 @@ const PANELS: { id: Panel; name: string }[] = [
   { id: "zoom", name: "Zoom" },
   { id: "rich", name: "Rich text" },
   { id: "paths", name: "Paths" },
+  { id: "strokes", name: "Strokes" },
+  { id: "outlined", name: "Outlined text" },
 ];
 
-const LATER = [{ name: "Outlined text", needs: "Strokes round glyphs (#100)." }];
+const LATER: { name: string; needs: string }[] = [];
 
 /** The stage's size: big enough for 400 px text. */
 const STAGE = { w: 900, h: 560 };
@@ -75,7 +80,7 @@ await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
       ...PANELS.map((p) =>
         button({ label: p.name, w: "fill", class: () => (panel() === p.id ? "current" : "panel"), onClick: () => setPanel(p.id) }),
       ),
-      label({ text: "Coming", class: "category" }),
+      label({ text: "Coming", class: "category", hidden: LATER.length === 0 }),
       ...LATER.flatMap((l) => [label({ text: l.name, class: "later" }), label({ text: l.needs, class: "note" })]),
     ),
   );
@@ -103,6 +108,8 @@ await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
       group({ hidden: () => panel() !== "zoom" }, zoom()),
       group({ hidden: () => panel() !== "rich" }, richText()),
       group({ hidden: () => panel() !== "paths" }, paths()),
+      group({ hidden: () => panel() !== "strokes" }, strokes()),
+      group({ hidden: () => panel() !== "outlined" }, outlined()),
     ),
   );
 });
@@ -491,6 +498,144 @@ function paths(): UiNode {
         caption(40, () => (evenOdd() ? "Even-odd: the middle is open" : "Nonzero: the middle winds twice")),
         caption(420, "A hole wound the same way"),
         label({ x: 860, y: 720, w: 700, h: 80, text: "One path crossing itself, even-odd. Pinch or Ctrl+scroll to zoom.", size: 28, color: "#475569", class: "inter" }),
+      ),
+    ),
+  );
+}
+
+/** Every cap and join, dashes and hairlines, on a canvas to zoom. */
+function strokes(): UiNode {
+  const home: CanvasView = { x: -20, y: -20, zoom: STAGE.w / (PAGE.w + 40) };
+  const [view, setView] = signal<CanvasView>(home);
+  const [width, setWidth] = signal(28);
+  const [dashed, setDashed] = signal(false);
+  const caps = ["butt", "round", "square"] as const;
+  const joins = ["miter", "round", "bevel"] as const;
+  const zig = "M0 160 L70 20 L140 160 L210 20 L280 160";
+  const cell = { w: 400, h: 230 };
+  const shapes = joins.flatMap((join, row) =>
+    caps.map((cap, col) => ({ cap, join, x: 60 + col * (cell.w + 80), y: 40 + row * (cell.h + 40) })),
+  );
+  return vstack(
+    { gap: 10 },
+    hstack(
+      { gap: 8, align: "center", wrap: true },
+      button({ label: "Fit", icon: "maximize", onClick: () => setView(home) }),
+      button({ label: "Corner ×16", onClick: () => setView({ x: 120, y: 40, zoom: 16 }) }),
+      label({ text: "Width", class: "muted" }),
+      slider({ w: 160, min: 1, max: 60, step: 1, value: width, onChange: setWidth }),
+      label({ text: () => px(width()), w: 50 }),
+      toggle({ label: "Dashes", checked: dashed, onChange: setDashed }),
+    ),
+    label({
+      text: "Columns: butt, round and square caps. Rows: miter, round and bevel joins. Each stroke is expanded once, then zoomed as curves; the grid's hairlines stay one pixel wide.",
+      class: "note",
+    }),
+    group(
+      { w: STAGE.w, h: STAGE.h, clip: true, class: "stage" },
+      canvas(
+        { x: 0, y: 0, w: STAGE.w, h: STAGE.h, view, zoom_min: 0.1, zoom_max: 200, onView: setView },
+        rect({ x: 0, y: 0, w: PAGE.w, h: PAGE.h, radius: 8, color: "#f8fafc" }),
+        // A hairline grid behind.
+        path({
+          x: 0,
+          y: 0,
+          w: PAGE.w,
+          h: PAGE.h,
+          d: hairGrid(PAGE.w, PAGE.h, 50),
+          view_box: [0, 0, PAGE.w, PAGE.h],
+          stroke: "#cbd5e1",
+          stroke_width: 0,
+        }),
+        ...shapes.map((s) =>
+          group(
+            { x: s.x, y: s.y, w: cell.w, h: cell.h },
+            path({
+              x: 40,
+              y: 20,
+              w: 300,
+              h: 180,
+              d: zig,
+              view_box: [0, 0, 280, 180],
+              stroke: "#0f172a",
+              stroke_width: width,
+              stroke_cap: s.cap,
+              stroke_join: s.join,
+              stroke_dash: () => (dashed() ? [width() * 1.5, width()] : []),
+            }),
+            // The path itself, a hairline over the stroke.
+            path({ x: 40, y: 20, w: 300, h: 180, d: zig, view_box: [0, 0, 280, 180], stroke: "#f97316", stroke_width: 0 }),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/** Horizontal and vertical lines every `step` across `w` by `h`. */
+function hairGrid(w: number, h: number, step: number): string {
+  const parts: string[] = [];
+  for (let x = 0; x <= w; x += step) parts.push(`M${x} 0 V${h}`);
+  for (let y = 0; y <= h; y += step) parts.push(`M0 ${y} H${w}`);
+  return parts.join(" ");
+}
+
+/** A title with a stroke round each glyph, on a canvas to zoom. */
+function outlined(): UiNode {
+  const home: CanvasView = { x: -20, y: -20, zoom: STAGE.w / (PAGE.w + 40) };
+  const [view, setView] = signal<CanvasView>(home);
+  const [width, setWidth] = signal(6);
+  const [filled, setFilled] = signal(false);
+  const [turn, setTurn] = signal(false);
+  const [round, setRound] = signal(true);
+  return vstack(
+    { gap: 10 },
+    hstack(
+      { gap: 8, align: "center", wrap: true },
+      button({ label: "Fit", icon: "maximize", onClick: () => setView(home) }),
+      button({ label: "×8", onClick: () => setView({ x: 120, y: 80, zoom: 8 }) }),
+      label({ text: "Outline", class: "muted" }),
+      slider({ w: 160, min: 1, max: 24, step: 0.5, value: width, onChange: setWidth }),
+      label({ text: () => px(width()), w: 50 }),
+      toggle({ label: "Filled", checked: filled, onChange: setFilled }),
+      toggle({ label: "Round corners", checked: round, onChange: setRound }),
+      toggle({ label: "Turn", checked: turn, onChange: setTurn }),
+    ),
+    label({
+      text: "Each glyph's outline is stroked once for its size and kept: zooming and turning draw the same curves.",
+      class: "note",
+    }),
+    group(
+      { w: STAGE.w, h: STAGE.h, clip: true, class: "stage" },
+      canvas(
+        { x: 0, y: 0, w: STAGE.w, h: STAGE.h, view, zoom_min: 0.1, zoom_max: 64, onView: setView },
+        rect({ x: 0, y: 0, w: PAGE.w, h: PAGE.h, radius: 8, color: "#0f172a" }),
+        group(
+          { x: 80, y: 80, w: PAGE.w - 160, h: PAGE.h - 160, rotate: () => (turn() ? -8 : 0), transition: { rotate: 200 } },
+          vstack(
+            { w: PAGE.w - 160, gap: 30 },
+            label({
+              text: "Outlined",
+              size: 280,
+              weight: "bold",
+              class: "grotesk",
+              color: () => (filled() ? "#f97316" : "transparent"),
+              stroke: "#f8fafc",
+              stroke_width: width,
+              stroke_join: () => (round() ? "round" : "miter"),
+            }),
+            label({
+              text: "Strokes round every glyph, at any size",
+              size: 64,
+              class: "inter",
+              color: () => (filled() ? "#0f172a" : "transparent"),
+              stroke: "#38bdf8",
+              stroke_width: () => Math.max(1, width() / 3),
+              stroke_join: () => (round() ? "round" : "miter"),
+            }),
+            label({ text: "Small text too: 18 px, outlined 1 px.", size: 18, class: "inter", color: "#e2e8f0", stroke: "#f97316", stroke_width: 1 }),
+          ),
+        ),
       ),
     ),
   );

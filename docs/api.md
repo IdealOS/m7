@@ -519,6 +519,11 @@ the label's own where left out (`font` a family name, `weight` `"bold"`,
 `"normal"` or 100 to 900, `color` as for `color`). The runs read as one text,
 wrapping together, and each row is as tall as its largest run. A label with
 `truncate` draws its runs' text in its own style.
+A `label` (or `text`) with `stroke` (a colour) is outlined text: a line
+`stroke_width` px wide (default 1, with `stroke_join` as for paths) round each
+glyph, over it; with `color: "transparent"` only the outline is drawn. Outlined
+text is always drawn from its glyphs' curves, each glyph's outline expanded once
+for its size and kept, so zooming doesn't redo it.
 An `image` shows the PNG or JPEG blob its `blob` prop names, fetched as the app
 (so only one the app may read) and decoded once however many images show it;
 setting `blob` to another hash shows that one (a card turned face up).
@@ -529,7 +534,16 @@ sharp at any size, zoom or turn. A path unit is a pixel from the node's top
 left, unless `view_box: [x, y, w, h]` names the part of path space to show:
 that's scaled to fit the node, keeping its shape, and centred, as SVG's
 `viewBox` does. `fill` is its colour (the text colour by default) and
-`fill_rule` is `nonzero` (the default) or `evenodd`. Unsized, it's as big as its
+`fill_rule` is `nonzero` (the default) or `evenodd`. With `stroke` (a colour)
+it's outlined too, over the fill: `stroke_width` (path units, default 1),
+`stroke_cap` (`butt`, `round` or `square`), `stroke_join` (`miter`, `round` or
+`bevel`), `stroke_miter` (the miter limit, default 4), `stroke_dash` (on and off
+lengths; an odd list goes round twice) and `stroke_dash_offset`. A stroke is
+turned into an outline once for its path and style and kept, so panning and
+zooming draw it again without redoing that. `stroke_width: 0` is a hairline,
+a device pixel wide at any zoom (redone only when the zoom moves past a quarter
+of an octave). With a stroke and no `fill`, or `fill: "none"`, it's only
+outlined. Unsized, it's as big as its
 view box, or as the path from (0, 0). Path data that isn't valid, or makes more
 than 50,000 curves, draws nothing: a commit sending it in `d` is refused, saying
 why, and a bad blob is reported in an `error` event, `{message}`.

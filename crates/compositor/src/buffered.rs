@@ -911,6 +911,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 truncate,
                 highlight,
                 runs,
+                stroke,
                 rect,
                 clip,
             } = a;
@@ -925,6 +926,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *font == b.font
                 && *highlight == b.highlight
                 && *runs == b.runs
+                && *stroke == b.stroke
                 && *text == b.text
         })
         && images.iter().zip(&screen.images).all(|(a, b)| {
@@ -940,7 +942,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *shader == b.shader
         })
         && paths.iter().zip(&screen.paths).all(|(a, b)| {
-            let PathItem { node, geometry, origin, scale, color, even_odd, rect, clip } = a;
+            let PathItem { node, geometry, origin, scale, color, paint, rect, clip } = a;
             near(*rect, b.rect, dx, dy)
                 && near(*clip, b.clip, dx, dy)
                 && (origin.0 + dx - b.origin.0).abs() < NEAR
@@ -949,7 +951,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && geometry.key == b.geometry.key
                 && *scale == b.scale
                 && *color == b.color
-                && *even_odd == b.even_odd
+                && *paint == b.paint
         })
 }
 

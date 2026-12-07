@@ -871,6 +871,9 @@ pub struct TextItem {
     pub highlight: Option<crate::syntax::Highlight>,
     /// Its text in runs of their own font, size and colour (a label's `runs`).
     pub runs: Option<crate::rich::Runs>,
+    /// An outline round each glyph, in this colour (a label's `stroke`): drawn
+    /// from its curves, over the glyphs.
+    pub stroke: Option<(Rgba, Arc<crate::paths::Stroke>)>,
     pub rect: Rect,
     pub clip: Rect,
 }
@@ -895,9 +898,9 @@ pub struct PathItem {
     pub origin: (f32, f32),
     pub scale: f32,
     pub color: Rgba,
-    /// Filled by the even-odd rule, not nonzero.
-    pub even_odd: bool,
-    /// Where it draws: its curves' box, placed.
+    /// Filled, or stroked.
+    pub paint: Paint,
+    /// Where it draws: its curves' box, placed (and a stroke's reach round it).
     pub rect: Rect,
     pub clip: Rect,
 }
@@ -909,10 +912,19 @@ impl PartialEq for PathItem {
             && self.origin == o.origin
             && self.scale == o.scale
             && self.color == o.color
-            && self.even_odd == o.even_odd
+            && self.paint == o.paint
             && self.rect == o.rect
             && self.clip == o.clip
     }
+}
+
+/// How a path is drawn.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Paint {
+    /// Filled, by the even-odd rule or nonzero.
+    Fill { even_odd: bool },
+    /// Its outline drawn along (see [`crate::paths::Stroke`]).
+    Stroke(Arc<crate::paths::Stroke>),
 }
 
 impl PathItem {

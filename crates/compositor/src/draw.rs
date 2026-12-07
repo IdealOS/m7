@@ -267,6 +267,7 @@ impl Out<'_> {
             truncate,
             highlight: None,
             runs: None,
+            stroke: None,
             rect,
             clip,
         });
@@ -286,6 +287,7 @@ impl Out<'_> {
             truncate: false,
             highlight: None,
             runs: None,
+            stroke: None,
             rect,
             clip,
         });
@@ -513,6 +515,12 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                 }
                 None => o.label(0, None, label_text(p), &font, ink, align_of(p), truncate, at, clip),
             }
+            // An outline round each glyph: `stroke` and the path's `stroke_*` props.
+            let ink = p.get("stroke").and_then(Value::as_str).and_then(|s| style.resolve(s));
+            let s = stroke_of(p);
+            if let (Some(ink), Some(t)) = (ink.filter(|_| s.width > 0.0), o.layer.texts.last_mut()) {
+                t.stroke = Some((ink, std::sync::Arc::new(s)));
+            }
         }
         NodeKind::Icon => {
             if let Some(icon) = p.get("name").and_then(Value::as_str).and_then(crate::fonts::icon) {
@@ -538,21 +546,36 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             if let Some(geometry) = path_geometry(p) {
                 let (scale, origin) = crate::paths::placement(view_box(p), rect);
                 let b = geometry.bounds;
-                o.layer.paths.push(crate::scene::PathItem {
+                let placed = |reach: f32| Rect {
+                    x: origin.0 + (b.x - reach) * scale,
+                    y: origin.1 + (b.y - reach) * scale,
+                    w: (b.w + reach * 2.0) * scale,
+                    h: (b.h + reach * 2.0) * scale,
+                };
+                let item = |color, paint, rect| crate::scene::PathItem {
                     node: id,
-                    geometry,
+                    geometry: geometry.clone(),
                     origin,
                     scale,
-                    color: color(p, "fill", style, style.color),
-                    even_odd: p.get("fill_rule").and_then(Value::as_str) == Some("evenodd"),
-                    rect: Rect {
-                        x: origin.0 + b.x * scale,
-                        y: origin.1 + b.y * scale,
-                        w: b.w * scale,
-                        h: b.h * scale,
-                    },
+                    color,
+                    paint,
+                    rect,
                     clip,
-                });
+                };
+                // Filled when it says how, or when it isn't stroked; then stroked.
+                let given = |k: &str| p.get(k).and_then(Value::as_str);
+                let stroke = given("stroke").filter(|s| *s != "none").and_then(|s| style.resolve(s));
+                if given("fill") != Some("none") && (given("fill").is_some() || stroke.is_none()) {
+                    let even_odd = given("fill_rule") == Some("evenodd");
+                    let paint = crate::scene::Paint::Fill { even_odd };
+                    o.layer.paths.push(item(color(p, "fill", style, style.color), paint, placed(0.0)));
+                }
+                if let Some(ink) = stroke {
+                    let s = stroke_of(p);
+                    // A hairline reaches a device pixel out, under 2 logical px.
+                    let rect = placed(s.reach()).expand(if s.width == 0.0 { 2.0 } else { 0.0 });
+                    o.layer.paths.push(item(ink, crate::scene::Paint::Stroke(std::sync::Arc::new(s)), rect));
+                }
             }
         }
         NodeKind::Button => {
@@ -1118,6 +1141,36 @@ pub fn path_geometry(p: &Props) -> Option<std::sync::Arc<crate::paths::Geometry>
         return None;
     }
     crate::paths::blob(p.get("blob").and_then(Value::as_str)?)
+}
+
+/// A path node's stroke style, from its `stroke_*` props; what's missing or
+/// out of range takes the default.
+pub fn stroke_of(p: &Props) -> crate::paths::Stroke {
+    use kurbo::{Cap, Join};
+    let d = crate::paths::Stroke::default();
+    let n = |k: &str| p.get(k).and_then(Value::as_f64).map(|v| v as f32).filter(|v| v.is_finite());
+    let s = |k: &str| p.get(k).and_then(Value::as_str);
+    let dash: Vec<f32> = p
+        .get("stroke_dash")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().map(|v| v.as_f64().map_or(f32::NAN, |v| v as f32)).collect())
+        .unwrap_or_default();
+    crate::paths::Stroke {
+        width: n("stroke_width").filter(|w| *w >= 0.0).unwrap_or(d.width),
+        cap: match s("stroke_cap") {
+            Some("round") => Cap::Round,
+            Some("square") => Cap::Square,
+            _ => Cap::Butt,
+        },
+        join: match s("stroke_join") {
+            Some("round") => Join::Round,
+            Some("bevel") => Join::Bevel,
+            _ => Join::Miter,
+        },
+        miter_limit: n("stroke_miter").filter(|m| *m >= 1.0).unwrap_or(d.miter_limit).min(100.0),
+        dash: crate::paths::Stroke::pattern(&dash),
+        dash_offset: n("stroke_dash_offset").unwrap_or(0.0),
+    }
 }
 
 /// A path node's `view_box`, `[x, y, w, h]`, if it has a good one.
