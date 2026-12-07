@@ -202,6 +202,7 @@ const IMAGE_EDGE: Rgba = Rgba([128, 128, 128, 64]);
 /// Lay `doc` out `width` wide with the compositor's fonts.
 pub fn lay_out(doc: &Arc<Doc>, width: f32, fonts: &mut FontSystem, cache: &mut Cache) -> Laid {
     let laid = hl::layout(doc, width, &mut Measurer { fonts, cache }, &|_| None);
+    let boxes_right = laid.boxes.values().fold(0.0_f32, |r, b| r.max(b.x + b.w));
     let mut items = Vec::with_capacity(laid.paints.len());
     let quad = |rect: Rect, color: Rgba| Item::Quad {
         rect,
@@ -271,7 +272,7 @@ pub fn lay_out(doc: &Arc<Doc>, width: f32, fonts: &mut FontSystem, cache: &mut C
             Paint::EndClip => items.push(Item::EndClip),
         }
     }
-    Laid {
+    let mut out = Laid {
         doc: doc.clone(),
         width: laid.width,
         height: laid.height,
@@ -283,6 +284,50 @@ pub fn lay_out(doc: &Arc<Doc>, width: f32, fonts: &mut FontSystem, cache: &mut C
             .map(|l| LinkBox { link: l.link, rects: l.rects.into_iter().map(rect).collect() })
             .collect(),
         anchors: laid.anchors,
+    };
+    // An email laid out wider than the view (a fixed 600px table in a narrow
+    // pane) is shown smaller to fit, as mail apps do, rather than cut off.
+    let wide = out.items.iter().fold(boxes_right, |r, i| match i {
+        Item::Quad { rect, .. } => r.max(rect.x + rect.w),
+        // A run's rectangle has room to spare; its text ends a font size sooner.
+        Item::Text { rect, font, .. } => r.max(rect.x + rect.w - font.size),
+        _ => r,
+    });
+    if wide > width + 0.5 {
+        out.scale((width / wide).max(MIN_ZOOM));
+    }
+    out
+}
+
+/// The smallest a page is shown to fit its view; past it, it's cut off.
+pub const MIN_ZOOM: f32 = 0.5;
+
+impl Laid {
+    /// Shown `s` times its size: everything placed and sized by it.
+    fn scale(&mut self, s: f32) {
+        let r = |r: &mut Rect| *r = Rect { x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s };
+        for item in &mut self.items {
+            match item {
+                Item::Quad { rect, border_width, radius, .. } => {
+                    r(rect);
+                    *border_width *= s;
+                    *radius *= s;
+                }
+                Item::Text { rect, font, .. } => {
+                    r(rect);
+                    font.size *= s;
+                }
+                Item::Clip(rect) => r(rect),
+                Item::EndClip => {}
+            }
+        }
+        for l in &mut self.links {
+            l.rects.iter_mut().for_each(r);
+        }
+        for (_, y) in &mut self.anchors {
+            *y *= s;
+        }
+        self.height *= s;
     }
 }
 
@@ -429,6 +474,32 @@ mod tests {
             },
         );
         assert!((12.0..20.0).contains(&b), "{b}");
+    }
+
+    #[test]
+    fn a_page_wider_than_its_view_is_shown_smaller_to_fit() {
+        let html = "<body style='margin:0'><table width='600' cellpadding='0' cellspacing='0'><tr>\
+                    <td><a href='https://x.example'>A link</a> in a wide email</td></tr></table></body>";
+        let doc = super::parse(serde_json::to_value(simplehtml::normalize(html)).unwrap()).unwrap();
+        let mut fonts = crate::fonts::ui_only();
+        let mut cache = super::Cache::default();
+        let wide = super::lay_out(&doc, 800.0, &mut fonts, &mut cache);
+        let narrow = super::lay_out(&doc, 400.0, &mut fonts, &mut cache);
+        let size = |l: &super::Laid| {
+            l.items.iter().find_map(|i| match i {
+                super::Item::Text { font, .. } => Some(font.size),
+                _ => None,
+            })
+        };
+        assert_eq!(size(&wide), Some(16.0), "where it fits, its own size");
+        let s = size(&narrow).unwrap() / 16.0;
+        assert!((s - 400.0 / 600.0).abs() < 0.01, "two thirds: {s}");
+        assert!((narrow.height - wide.height * s).abs() < 0.5);
+        let link = narrow.links[0].rects[0];
+        assert!(link.x + link.w <= 400.0, "and its links where they're drawn: {link:?}");
+        // Never smaller than half.
+        let tiny = super::lay_out(&doc, 200.0, &mut fonts, &mut cache);
+        assert_eq!(size(&tiny), Some(16.0 * super::MIN_ZOOM));
     }
 
     /// Draws the simplehtml corpus's pages to PNGs in `$HTML_SHOTS`, to look at:
