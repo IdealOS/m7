@@ -543,7 +543,7 @@ impl Apps {
                             if fetches && !created.contains(id) {
                                 created.push(*id);
                             }
-                            for held in ["_value", "_selected"] {
+                            for held in ["_value", "_selected", "_view"] {
                                 if let Some(v) = props.get(held).cloned()
                                     && self.is_echo(*id, &v)
                                 {
@@ -677,6 +677,10 @@ impl Apps {
                 // selection, and new columns any widths dragged since.
                 if let Some(v) = p.get("selected").cloned() {
                     p.insert("_selected".into(), v);
+                }
+                // And a canvas's view the pan and zoom since.
+                if let Some(v) = p.get("view").cloned() {
+                    p.insert("_view".into(), v);
                 }
                 // A list scrolled to a row, once each time it's asked (so not a
                 // prop that stays): done at the next layout, when the list has

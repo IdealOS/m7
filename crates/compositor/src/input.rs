@@ -45,6 +45,12 @@ pub enum Input {
         dx: f32,
         dy: f32,
     },
+    /// A two-finger pinch on a touchpad, as the factor it grew by since the last
+    /// one (above 1 spreading apart, below 1 pinching in). It zooms a canvas
+    /// about the pointer.
+    Pinch {
+        scale: f32,
+    },
     Shortcut(Shortcut),
     /// The modifier keys held changed (sent before a click they change, so a
     /// Shift-click or Command-click can see them).
@@ -217,9 +223,11 @@ impl Seat {
             }
             Input::Button { pressed: false } => Effect { dropped: wm.pointer_up(), ..Effect::default() },
             // The desktop handles keys, scrolling and context menus before the seat sees input.
-            Input::Key { .. } | Input::Scroll { .. } | Input::Media(_) | Input::Secondary { .. } => {
-                Effect::default()
-            }
+            Input::Key { .. }
+            | Input::Scroll { .. }
+            | Input::Pinch { .. }
+            | Input::Media(_)
+            | Input::Secondary { .. } => Effect::default(),
             Input::Modifiers(mods) => {
                 self.mods = mods;
                 Effect::default()

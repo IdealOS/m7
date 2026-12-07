@@ -119,7 +119,8 @@ impl Sleep {
             | Input::Shortcut(_)
             | Input::Motion { .. }
             | Input::MotionTo { .. }
-            | Input::Scroll { .. } => true,
+            | Input::Scroll { .. }
+            | Input::Pinch { .. } => true,
             // A modifier pressed or let go: the seat still follows it (see Desktop::input).
             Input::Modifiers(_) => true,
             Input::Media(_) => false,
