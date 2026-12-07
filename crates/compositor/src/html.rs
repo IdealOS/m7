@@ -74,9 +74,18 @@ pub struct Laid {
     /// In document order, which is also Tab's.
     pub links: Vec<LinkBox>,
     pub anchors: Vec<(String, f32)>,
+    /// Each laid-out node's border box, for the accessibility tree.
+    pub boxes: HashMap<simplehtml::NodeId, hl::Rect>,
 }
 
 impl Laid {
+    /// The page's accessibility tree (see `simplehtml::a11y`), with bounds in
+    /// the node's coordinates.
+    pub fn accessibility(&self) -> Vec<simplehtml::a11y::A11yNode> {
+        let layout = hl::Layout { width: self.width, boxes: self.boxes.clone(), ..hl::Layout::default() };
+        simplehtml::a11y::tree(&self.doc, &layout)
+    }
+
     /// The link (its index in `links`) under (`x`, `y`), in the node's coordinates.
     pub fn link_at(&self, x: f32, y: f32) -> Option<usize> {
         self.links.iter().position(|l| l.rects.iter().any(|r| r.contains(x, y)))
@@ -203,6 +212,7 @@ const IMAGE_EDGE: Rgba = Rgba([128, 128, 128, 64]);
 pub fn lay_out(doc: &Arc<Doc>, width: f32, fonts: &mut FontSystem, cache: &mut Cache) -> Laid {
     let laid = hl::layout(doc, width, &mut Measurer { fonts, cache }, &|_| None);
     let boxes_right = laid.boxes.values().fold(0.0_f32, |r, b| r.max(b.x + b.w));
+    let boxes = laid.boxes;
     let mut items = Vec::with_capacity(laid.paints.len());
     let quad = |rect: Rect, color: Rgba| Item::Quad {
         rect,
@@ -284,6 +294,7 @@ pub fn lay_out(doc: &Arc<Doc>, width: f32, fonts: &mut FontSystem, cache: &mut C
             .map(|l| LinkBox { link: l.link, rects: l.rects.into_iter().map(rect).collect() })
             .collect(),
         anchors: laid.anchors,
+        boxes,
     };
     // An email laid out wider than the view (a fixed 600px table in a narrow
     // pane) is shown smaller to fit, as mail apps do, rather than cut off.
@@ -326,6 +337,9 @@ impl Laid {
         }
         for (_, y) in &mut self.anchors {
             *y *= s;
+        }
+        for b in self.boxes.values_mut() {
+            *b = hl::Rect { x: b.x * s, y: b.y * s, w: b.w * s, h: b.h * s };
         }
         self.height *= s;
     }
@@ -500,6 +514,29 @@ mod tests {
         // Never smaller than half.
         let tiny = super::lay_out(&doc, 200.0, &mut fonts, &mut cache);
         assert_eq!(size(&tiny), Some(16.0 * super::MIN_ZOOM));
+    }
+
+    #[test]
+    fn a_page_has_an_accessibility_tree_where_its_drawn() {
+        let html = "<body style='margin:0'><table width='600'><tr><td><h1>Hi</h1>\
+                    <a href='https://x.example'>Read more</a></td></tr></table></body>";
+        let doc = super::parse(serde_json::to_value(simplehtml::normalize(html)).unwrap()).unwrap();
+        let mut fonts = crate::fonts::ui_only();
+        let laid = super::lay_out(&doc, 300.0, &mut fonts, &mut super::Cache::default());
+        let tree = laid.accessibility();
+        let link = tree.iter().find(|n| n.role == simplehtml::Role::Link).expect("the link");
+        assert_eq!(
+            (link.name.as_deref(), link.href.as_deref()),
+            (Some("Read more"), Some("https://x.example"))
+        );
+        // Shown at half size to fit, and its bounds with it.
+        let b = link.bounds.unwrap();
+        assert!(b.x + b.w <= 300.0, "{b:?}");
+        assert!(tree.iter().any(|n| n.role == simplehtml::Role::Heading(1)));
+        assert!(
+            !tree.iter().any(|n| n.role == simplehtml::Role::LayoutTable),
+            "the layout table reads as what it holds"
+        );
     }
 
     /// Draws the simplehtml corpus's pages to PNGs in `$HTML_SHOTS`, to look at:

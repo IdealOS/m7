@@ -1,0 +1,20 @@
+Document
+  Image "Tram Co"
+  Heading(1) "Winter timetable"
+    Text "Winter timetable"
+  Paragraph
+    Text "From"
+    Strong
+      Text "Monday 8 December"
+    Text ", trams run every"
+    Emphasis
+      Text "ten minutes"
+    Text "until midnight."
+  Text "Left column"
+  Text "Right column"
+  Link "See the timetable" -> https://tram.example.com/timetable?utm_source=email
+    Text "See the timetable"
+  Text "Unsubscribe"
+  Text "·"
+  Link "help@tram.example.com" -> mailto:help@tram.example.com
+    Text "help@tram.example.com"

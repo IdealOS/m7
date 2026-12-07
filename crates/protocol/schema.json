@@ -2355,6 +2355,9 @@
     "InspectNode": {
       "description": "One node of a window, as the inspector shows it.",
       "properties": {
+        "a11y": {
+          "description": "For an `html` node, the page's accessibility tree: a list of nodes, the\ndocument first, each with its `role`, `name`, `description`, `href`,\n`expanded`, `bounds` (in the node's coordinates) and `children`\n(indexes in the list). See `simplehtml::a11y`."
+        },
         "children": {
           "items": {
             "$ref": "#/$defs/InspectNode"
