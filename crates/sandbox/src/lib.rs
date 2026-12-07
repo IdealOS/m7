@@ -20,8 +20,8 @@
 //! Each layer works alone: seccomp keeps an app off the network even on a kernel
 //! that can't make the namespace (an unprivileged session in a VM with user
 //! namespaces turned off), and the namespace keeps it off even if a socket got
-//! through. If the kernel has no Landlock, the app runs without file limits and
-//! session says so.
+//! through. If the kernel has no Landlock, [`Sandbox::limits_files`] says so, and
+//! session doesn't start apps at all.
 //!
 //! A helper like `import-reader` can be held tighter still: no directory it may
 //! write at all, another Unix user (when started by root), and resource limits.
