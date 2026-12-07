@@ -1,0 +1,111 @@
+== 360px
+size 360x189
+text 0,22 16px "Sounds"
+text 56,22 16px "good,"
+text 104,22 16px "see"
+text 136,22 16px "you"
+text 168,22 16px "Friday!"
+text 0,61 16px "Sam"
+text 0,99 16px "On"
+text 24,99 16px "Mon,"
+text 64,99 16px "Dec"
+text 96,99 16px "1,"
+text 120,99 16px "2026"
+text 160,99 16px "at"
+text 184,99 16px "9:14"
+text 224,99 16px "AM"
+text 248,99 16px "Alex"
+text 0,118 16px "<alex@example.com>"
+text 152,118 16px "wrote:"
+border 6,123 354x58 [0.0, 0.0, 0.0, 1.0]
+text 15,138 16px "Lunch"
+text 63,138 16px "on"
+text 87,138 16px "Friday"
+text 135,138 16px "?"
+text 15,176 16px "We"
+text 39,176 16px "could"
+text 87,176 16px "try"
+text 119,176 16px "the"
+fill 119,178 24x1 [0, 0, 238, 255]
+fill 143,178 8x1 [0, 0, 238, 255]
+text 151,176 16px "new"
+fill 151,178 24x1 [0, 0, 238, 255]
+fill 175,178 8x1 [0, 0, 238, 255]
+text 183,176 16px "café"
+fill 183,178 32x1 [0, 0, 238, 255]
+text 215,176 16px "."
+link 0 119,162 24x19 143,162 8x19 151,162 24x19 175,162 8x19 183,162 32x19
+== 600px
+size 600x170
+text 0,22 16px "Sounds"
+text 56,22 16px "good,"
+text 104,22 16px "see"
+text 136,22 16px "you"
+text 168,22 16px "Friday!"
+text 0,61 16px "Sam"
+text 0,99 16px "On"
+text 24,99 16px "Mon,"
+text 64,99 16px "Dec"
+text 96,99 16px "1,"
+text 120,99 16px "2026"
+text 160,99 16px "at"
+text 184,99 16px "9:14"
+text 224,99 16px "AM"
+text 248,99 16px "Alex"
+text 288,99 16px "<alex@example.com>"
+text 440,99 16px "wrote:"
+border 6,104 594x58 [0.0, 0.0, 0.0, 1.0]
+text 15,118 16px "Lunch"
+text 63,118 16px "on"
+text 87,118 16px "Friday"
+text 135,118 16px "?"
+text 15,157 16px "We"
+text 39,157 16px "could"
+text 87,157 16px "try"
+text 119,157 16px "the"
+fill 119,159 24x1 [0, 0, 238, 255]
+fill 143,159 8x1 [0, 0, 238, 255]
+text 151,157 16px "new"
+fill 151,159 24x1 [0, 0, 238, 255]
+fill 175,159 8x1 [0, 0, 238, 255]
+text 183,157 16px "café"
+fill 183,159 32x1 [0, 0, 238, 255]
+text 215,157 16px "."
+link 0 119,142 24x19 143,142 8x19 151,142 24x19 175,142 8x19 183,142 32x19
+== 900px
+size 900x170
+text 0,22 16px "Sounds"
+text 56,22 16px "good,"
+text 104,22 16px "see"
+text 136,22 16px "you"
+text 168,22 16px "Friday!"
+text 0,61 16px "Sam"
+text 0,99 16px "On"
+text 24,99 16px "Mon,"
+text 64,99 16px "Dec"
+text 96,99 16px "1,"
+text 120,99 16px "2026"
+text 160,99 16px "at"
+text 184,99 16px "9:14"
+text 224,99 16px "AM"
+text 248,99 16px "Alex"
+text 288,99 16px "<alex@example.com>"
+text 440,99 16px "wrote:"
+border 6,104 894x58 [0.0, 0.0, 0.0, 1.0]
+text 15,118 16px "Lunch"
+text 63,118 16px "on"
+text 87,118 16px "Friday"
+text 135,118 16px "?"
+text 15,157 16px "We"
+text 39,157 16px "could"
+text 87,157 16px "try"
+text 119,157 16px "the"
+fill 119,159 24x1 [0, 0, 238, 255]
+fill 143,159 8x1 [0, 0, 238, 255]
+text 151,157 16px "new"
+fill 151,159 24x1 [0, 0, 238, 255]
+fill 175,159 8x1 [0, 0, 238, 255]
+text 183,157 16px "café"
+fill 183,159 32x1 [0, 0, 238, 255]
+text 215,157 16px "."
+link 0 119,142 24x19 143,142 8x19 151,142 24x19 175,142 8x19 183,142 32x19

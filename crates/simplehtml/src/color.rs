@@ -10,7 +10,7 @@
 use serde::{Deserialize, Serialize};
 
 /// A colour, 8 bits a channel, not premultiplied.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Rgba(pub [u8; 4]);
 
 impl Rgba {
