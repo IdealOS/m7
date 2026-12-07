@@ -100,19 +100,23 @@ Shorthands: `osctl db create TYPE JSON`, `get`, `update`, `delete`, `query`,
 `search`, `watch`, `history`, `at`, `diff`, `undo`, `links`, `snapshot`,
 `snapshots`, `restore`, `pin`, `unpin`, `compact`, `put-blob`, `get-blob`.
 
-## backup: backups to a USB drive
+## backup: backups to a USB drive, and offsite
 
 `backupd` copies the database and its blobs to a USB drive formatted as exFAT,
-and restores them. Apps need `service:backup` (Settings has it).
+and restores them; and backs them up, encrypted, to a backup server
+([offsite-backup.md](offsite-backup.md)). Apps need `service:backup` (Settings has it).
 
 | method | params | result |
 | --- | --- | --- |
-| `status` | none | `{drives, busy?, error?}` |
+| `status` | none | `{drives, busy?, error?, offsite}` |
 | `watch` | none, streamed | the status now, then at each change (progress included) |
 | `setup` | `{drive}` | null: the drive is now a backup drive |
 | `back_up` | `{drive}` | `{backup, blobs_copied, bytes_copied, pruned}` once done |
 | `backups` | `{drive}` | `{backups}`, newest first, every device's |
 | `restore` | `{drive, name}` | `{saved}`: dbd's snapshot of the state it replaced |
+| `offsite_setup` | `{server, invite, name?}` | `{recovery_code, advice}`: the code, shown this once |
+| `offsite_back_up` | none | `{name, taken, docs, blobs, left_out_docs, left_out_bytes, pieces_uploaded, objects_uploaded, bytes_uploaded, bytes_total}` once done |
+| `offsite_settings` | `{leave_out_mail?, limit?}` | the `offsite` status |
 
 A drive (`sda1`) is a backup drive once it holds an `idealos-backup` folder. It
 gets a backup when it's set up, whenever it's plugged in and its newest backup
@@ -125,8 +129,18 @@ On the drive: `idealos-backup/<device>/backup-<ms>-<change set>.db` and
 `idealos-backup/blobs/ab/cdef…`. Backups hold documents and blobs only, not
 secrets or Wi-Fi passwords, and aren't encrypted yet.
 
+Offsite: `offsite_setup` enrols the device with an invite code made on the server
+and returns its recovery code. Then backupd backs up daily, and on
+`offsite_back_up`, sending only what changed. The `offsite` status is
+`{set_up, server?, leave_out_mail, limit, last?, busy?, error?}`. Mail is left out
+unless `leave_out_mail` is false; `limit` is the upload rate in bytes a second
+(1 MB/s at first, 0 for none). Error codes besides the drive ones: `set_up`,
+`unreachable`, `refused` (a revoked key or a bad invite code), `full` (the vault's
+quota).
+
 Shorthands: `osctl backup status`, `setup DRIVE`, `now DRIVE`, `list DRIVE`,
-`restore DRIVE NAME`.
+`restore DRIVE NAME`, and `osctl backup offsite setup SERVER INVITE [NAME]`,
+`offsite now`, `offsite mail leave-out|include`, `offsite limit BYTES`.
 
 ## import: files into the database
 
@@ -721,8 +735,17 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
 - Colours move in Oklab. A value set again mid-way moves on from where it is.
 - **Reduce motion**: the `Setting` with key `appearance.reduce_motion` and value
   `true` (Settings > Display) makes every change instant.
-- Size, scale and whole-window opacity don't move yet: they need windows drawn
-  as textures.
+- **Transforms**: a `group` takes `rotate` (degrees, clockwise), `scale`,
+  `scale_x`, `scale_y`, `skew_x`, `skew_y` (degrees), and `origin_x`,
+  `origin_y` (the point it turns about, as a fraction of its size; the middle
+  unless set). Its children are laid out as if it had none and drawn through it,
+  and clicks land where they're drawn. Each can move with a `transition`, from
+  where it does nothing if it wasn't set. Text in a transformed group is drawn
+  from its glyphs' outlines, so it's sharp at any angle. Widgets that follow the
+  pointer while it's held (sliders, text selection) still work in the group's
+  upright space for now.
+- Size and whole-window opacity don't move yet: they need windows drawn as
+  textures.
 
 The system's variables: `--desktop`, `--surface`, `--surface-alt`, `--border`,
 `--text`, `--muted`, `--accent`, `--accent-text`, `--control`,

@@ -199,11 +199,10 @@ export interface Common {
   /**
    * Props the compositor moves to their new value instead of jumping, with how long
    * in milliseconds and, optionally, an easing: `{ x: 200, color: [150, "ease-in-out"] }`.
-   * `x` and `y` (for nodes placed by them, not by a stack) and the colour props.
+   * `x` and `y` (for nodes placed by them, not by a stack), the colour props, and a
+   * group's transform props (`rotate`, `scale`, ...).
    */
-  transition?: Prop<
-    Partial<Record<"x" | "y" | "color" | "text_color" | "border_color" | "gradient" | "border_gradient", Transition>>
-  >;
+  transition?: Prop<Partial<Record<"x" | "y" | "color" | "text_color" | "border_color" | "gradient" | "border_gradient" | TransformProp, Transition>>>;
   /**
    * What a secondary click on the node offers (the right button, a two-finger
    * click, Control-click on a Mac): a menu of these at the pointer. On a
@@ -1035,9 +1034,29 @@ export function table(props: TableProps, render: (index: number) => UiNode): UiN
  * new items get new rows, and rows for items that left are destroyed along with
  * their effects.
  */
+/** The props of a group's transform, which a `transition` can move. */
+export type TransformProp = "rotate" | "scale" | "scale_x" | "scale_y" | "skew_x" | "skew_y" | "origin_x" | "origin_y";
+
 export interface GroupProps extends Common {
   /** Clip the children to the group's box. */
   clip?: Prop<boolean>;
+  /**
+   * Turn the group and everything in it, in degrees clockwise, about its
+   * `origin_x`, `origin_y`. Layout doesn't see transforms: the group takes the
+   * room it would upright, as with CSS transforms. Text in a transformed group
+   * is drawn from its glyphs' outlines, so it stays sharp at any angle or scale.
+   */
+  rotate?: Prop<number>;
+  /** Scale the group and everything in it, both ways; `scale_x` and `scale_y` on top of it. */
+  scale?: Prop<number>;
+  scale_x?: Prop<number>;
+  scale_y?: Prop<number>;
+  /** Slant the group, in degrees: `skew_x` leans its verticals, `skew_y` its horizontals. */
+  skew_x?: Prop<number>;
+  skew_y?: Prop<number>;
+  /** The point it turns and scales about, as a fraction of its size: the middle (0.5) unless set. */
+  origin_x?: Prop<number>;
+  origin_y?: Prop<number>;
 }
 
 /** Children placed by their own `x` and `y` (from the group's top left), drawn

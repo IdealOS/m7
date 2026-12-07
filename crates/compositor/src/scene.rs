@@ -31,6 +31,7 @@ use serde_json::Value;
 
 use crate::anim::{self, Animator, Channel, Ease, StyleColor, Val};
 use crate::style::{NodeInfo, Scope, Sheet, Style};
+use crate::transform::Affine;
 
 /// The implicit root every window is inserted under.
 pub const ROOT: NodeId = 0;
@@ -293,6 +294,14 @@ impl Styles {
 const VISUAL: &[&str] = &[
     "x",
     "y",
+    "rotate",
+    "scale",
+    "scale_x",
+    "scale_y",
+    "skew_x",
+    "skew_y",
+    "origin_x",
+    "origin_y",
     "pressed",
     "color",
     "border_color",
@@ -898,6 +907,11 @@ pub struct Layer {
     pub images: Vec<ImageItem>,
     /// Drawn faded or moved as a whole: a window animating.
     pub effect: Option<Effect>,
+    /// Its items are where they'd be untransformed, and drawn through this
+    /// (logical px): what's inside a rotated, scaled or skewed group (see
+    /// [`crate::transform`]). A group with a transform starts a layer part of
+    /// its own, and what follows it in the window another.
+    pub transform: Option<crate::transform::Affine>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -1172,9 +1186,22 @@ impl Scene {
     /// colour (in node `id`'s style) for the rest, or a list of them for a
     /// gradient's colours.
     fn prop_value(&self, id: NodeId, prop: &str, v: Option<&Value>) -> Option<Val> {
+        // A transform prop that isn't set is where it does nothing, so a group
+        // can turn from upright.
+        if v.is_none() && crate::transform::PROPS.contains(&prop) {
+            let rest = if prop.starts_with("scale") {
+                1.0
+            } else if prop.starts_with("origin") {
+                0.5
+            } else {
+                0.0
+            };
+            return Some(Val::Num(rest));
+        }
         let v = v?;
         match (prop, v) {
             ("x" | "y", _) => v.as_f64().map(|n| Val::Num(n as f32)),
+            (p, _) if crate::transform::PROPS.contains(&p) => v.as_f64().map(|n| Val::Num(n as f32)),
             ("gradient" | "border_gradient", Value::Array(_)) => {
                 crate::draw::gradient_colors(v, &self.style(id)).map(|c| Val::colors(&c))
             }
@@ -1697,7 +1724,7 @@ impl Scene {
             top = p;
         }
         let mut out = Vec::new();
-        self.walk(top, SCREEN, None, Rect::INFINITE, &mut |id, _, rect, clip| {
+        self.walk(top, SCREEN, None, Rect::INFINITE, Affine::IDENTITY, &mut |id, _, rect, clip, _| {
             if top == root || self.is_within(id, root) {
                 out.push((id, rect, clip));
             }
@@ -1719,10 +1746,12 @@ impl Scene {
     }
 
     /// Every visible node's rectangle on screen and its clip, from the last layout.
+    /// Inside a transformed group, where they'd be untransformed: see
+    /// [`Scene::transforms`].
     pub fn screen_rects(&self) -> HashMap<NodeId, (Rect, Rect)> {
         let mut out = HashMap::new();
         for &child in self.top_level() {
-            self.walk(child, SCREEN, None, Rect::INFINITE, &mut |id, _, rect, clip| {
+            self.walk(child, SCREEN, None, Rect::INFINITE, Affine::IDENTITY, &mut |id, _, rect, clip, _| {
                 out.insert(id, (rect, clip));
             });
         }
@@ -2189,7 +2218,7 @@ impl Scene {
         let screen = Rect { x: SCREEN.x - origin.0, y: SCREEN.y - origin.1, ..SCREEN };
         let mut frame = None;
         let mut layer = Layer { key: (child, 0), ..Layer::default() };
-        self.walk(child, screen, None, Rect::INFINITE, &mut |id, node, rect, clip| {
+        self.walk(child, screen, None, Rect::INFINITE, Affine::IDENTITY, &mut |id, node, rect, clip, xf| {
             if id == child {
                 frame = Some(rect);
                 // A window's or menu's shadow goes under everything in it: its
@@ -2202,9 +2231,18 @@ impl Scene {
             }
             // A layer's text draws over all its quads, so a dialog, which must
             // cover its window's text too, starts a layer of its own.
-            if node.kind == NodeKind::Dialog {
-                let next = Layer { key: (child, layer.key.1 + 1), ..Layer::default() };
-                out.push(std::mem::replace(&mut layer, next));
+            // Likewise what a transformed group holds, which draws through its
+            // transform, and what comes after it, which doesn't.
+            let transform = (!xf.is_identity()).then_some(*xf);
+            if node.kind == NodeKind::Dialog || transform != layer.transform {
+                let next = Layer { key: (child, layer.key.1 + 1), transform, ..Layer::default() };
+                let done = std::mem::replace(&mut layer, next);
+                if done.items() > 0 || done.key.1 == 0 {
+                    out.push(done);
+                } else {
+                    // Nothing in it: the next part takes its number.
+                    layer.key.1 = done.key.1;
+                }
             }
             let style = styles.get(&id).unwrap_or(root);
             if self.anim.borrow().moving(id) {
@@ -2222,12 +2260,33 @@ impl Scene {
     /// count). Pass the topmost window under the point, so covered nodes can't be hit.
     pub fn hit(&self, root: NodeId, x: f32, y: f32, wanted: impl Fn(NodeId) -> bool) -> Option<NodeId> {
         let mut found = None;
-        self.walk(root, SCREEN, None, Rect::INFINITE, &mut |id, _, rect, clip| {
+        self.walk(root, SCREEN, None, Rect::INFINITE, Affine::IDENTITY, &mut |id, _, rect, clip, xf| {
+            // Inside a transformed group, the point where it lands untransformed.
+            let (x, y) = if xf.is_identity() {
+                (x, y)
+            } else {
+                xf.inverse().map_or((f32::NAN, 0.0), |i| i.apply(x, y))
+            };
             if wanted(id) && rect.intersect(&clip).contains(x, y) {
                 found = Some(id);
             }
         });
         found
+    }
+
+    /// The transform each visible node inside a transformed group is drawn
+    /// through (logical px, from where [`Scene::screen_rects`] puts it to the
+    /// screen). Nodes with none aren't listed.
+    pub fn transforms(&self) -> HashMap<NodeId, Affine> {
+        let mut out = HashMap::new();
+        for &child in self.top_level() {
+            self.walk(child, SCREEN, None, Rect::INFINITE, Affine::IDENTITY, &mut |id, _, _, _, xf| {
+                if !xf.is_identity() {
+                    out.insert(id, *xf);
+                }
+            });
+        }
+        out
     }
 
     /// Visit `id` and its descendants in paint order with each one's rectangle on
@@ -2240,7 +2299,8 @@ impl Scene {
         parent: Rect,
         forced: Option<Rect>,
         clip: Rect,
-        visit: &mut dyn FnMut(NodeId, &Node, Rect, Rect),
+        xf: Affine,
+        visit: &mut dyn FnMut(NodeId, &Node, Rect, Rect, &Affine),
     ) {
         let Some(node) = self.nodes.get(&id) else { return };
         let moving;
@@ -2256,7 +2316,12 @@ impl Scene {
         }
         let local = self.place(id, node, parent, forced);
         let rect = Rect { x: parent.x + local.x, y: parent.y + local.y, ..local };
-        visit(id, node, rect, clip);
+        // A group's own transform, about its rectangle, then those above it.
+        let xf = match node.kind {
+            NodeKind::Group => Affine::of(p, rect).map_or(xf, |own| own.then(&xf)),
+            _ => xf,
+        };
+        visit(id, node, rect, clip, &xf);
         // Groups with `clip: true` clip their children; scrolling views always do,
         // and so do a split view's panes, which keep to their share even when
         // what's in them is wider (see layout).
@@ -2282,7 +2347,7 @@ impl Scene {
                 let index = self.nodes.get(&c).map_or(0.0, |n| num(&n.props, "index", 0.0));
                 Rect { x: 0.0, y: index * row_height, w: row_w, h: row_height }
             });
-            self.walk(c, inner, forced, child_clip, visit);
+            self.walk(c, inner, forced, child_clip, xf, visit);
         }
     }
 }
@@ -2324,6 +2389,11 @@ impl Layer {
     fn shifted(&self, dx: f32, dy: f32) -> Layer {
         let mut out = self.clone();
         if dx == 0.0 && dy == 0.0 {
+            return out;
+        }
+        // Its items stay put inside its transform, which moves.
+        if let Some(t) = &mut out.transform {
+            *t = t.then(&Affine::translate(dx, dy));
             return out;
         }
         let shift = |r: &mut Rect| {
@@ -2467,6 +2537,53 @@ mod tests {
         let panel = list.layers.iter().position(|l| l.quads.iter().any(|q| q.rect.w == 200.0)).unwrap();
         assert!(layer_of("behind").unwrap() < panel, "the window's text is under the panel");
         assert_eq!(layer_of("in front"), Some(panel), "the dialog's own text is on it");
+    }
+
+    /// A window holding text, a turned group with text in it, then more text.
+    fn turned_group() -> Scene {
+        let mut s = Scene::new();
+        s.apply_all([
+            create(1, NodeKind::Group, json!({"w": 300, "h": 200})),
+            create(2, NodeKind::Text, json!({"w": 100, "h": 20, "text": "before"})),
+            create(5, NodeKind::Group, json!({"x": 100, "y": 50, "w": 100, "h": 20, "rotate": 90})),
+            create(6, NodeKind::Rect, json!({"w": 100, "h": 20, "color": "#ff0000"})),
+            create(7, NodeKind::Text, json!({"w": 100, "h": 20, "text": "inside"})),
+            create(3, NodeKind::Text, json!({"y": 150, "w": 100, "h": 20, "text": "after"})),
+            insert(ROOT, 1),
+            insert(1, 2),
+            insert(1, 5),
+            insert(5, 6),
+            insert(5, 7),
+            insert(1, 3),
+        ]);
+        s
+    }
+
+    #[test]
+    fn a_transformed_group_draws_as_a_layer_part_of_its_own() {
+        let list = turned_group().draw_list();
+        let layer_of =
+            |text: &str| list.layers.iter().find(|l| l.texts.iter().any(|t| t.text == text)).unwrap();
+        let (before, inside, after) = (layer_of("before"), layer_of("inside"), layer_of("after"));
+        assert_eq!((before.key, inside.key, after.key), ((1, 0), (1, 1), (1, 2)));
+        assert_eq!(before.transform, None);
+        assert_eq!(after.transform, None, "what follows the group isn't turned");
+        let t = inside.transform.expect("turned");
+        // Its items are where they'd be upright; the transform turns them about the
+        // group's middle (150, 60).
+        assert_eq!(inside.quads[0].rect, Rect { x: 100.0, y: 50.0, w: 100.0, h: 20.0 });
+        let (x, y) = t.apply(100.0, 50.0);
+        assert!((x - 160.0).abs() < 1e-3 && (y - 10.0).abs() < 1e-3, "{x}, {y}");
+    }
+
+    #[test]
+    fn clicks_land_where_a_turned_group_draws_its_children() {
+        let s = turned_group();
+        let is_bar = |id| id == 6;
+        // Turned, the bar stands from (140, 10) to (160, 110).
+        assert_eq!(s.hit(1, 150.0, 100.0, is_bar), Some(6), "where it's drawn");
+        assert_eq!(s.hit(1, 190.0, 60.0, is_bar), None, "where it would be upright");
+        assert!(s.transforms().contains_key(&6) && !s.transforms().contains_key(&2));
     }
 
     #[test]

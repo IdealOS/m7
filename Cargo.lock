@@ -396,17 +396,26 @@ dependencies = [
 name = "backupd"
 version = "0.1.0"
 dependencies = [
+ "backup-crypto",
+ "backup-server",
  "bus-client",
  "busd",
  "db",
  "dbd",
  "drives",
+ "ed25519-dalek",
+ "hex",
  "log",
+ "loro",
  "protocol",
+ "rusqlite",
+ "secretsd",
  "serde",
  "serde_json",
  "tokio",
+ "ureq",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -771,6 +780,7 @@ dependencies = [
  "protocol",
  "serde",
  "serde_json",
+ "swash",
  "taffy",
  "tokio",
  "v4l2",

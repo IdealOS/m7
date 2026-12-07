@@ -24,8 +24,9 @@ bytes = "1"
 ed25519-dalek = "2.2"
 getrandom = "0.3"
 hex = "0.4"
+# Request signing, shared with backupd (and, in tests, the device side: setup,
+# upload, restore). Pure Rust too.
+backup-crypto = { path = "../backup-crypto" }
 
 [dev-dependencies]
 ureq.workspace = true
-# The device side, for tests of the whole path: setup, upload, restore.
-backup-crypto = { path = "../backup-crypto" }

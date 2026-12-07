@@ -817,6 +817,11 @@ fn shift(r: Rect, dx: f32, dy: f32) -> Rect {
 /// its effect, which is how the buffer is shown.
 fn moved(layer: &Layer, dx: f32, dy: f32) -> Layer {
     let mut out = Layer { effect: None, ..layer.clone() };
+    // A transformed layer's items stay put inside its transform, which moves.
+    if let Some(t) = &mut out.transform {
+        *t = t.then(&crate::transform::Affine::translate(dx, dy));
+        return out;
+    }
     for q in &mut out.quads {
         (q.rect, q.clip) = (shift(q.rect, dx, dy), shift(q.clip, dx, dy));
     }
@@ -843,7 +848,26 @@ fn near(a: Rect, b: Rect, dx: f32, dy: f32) -> bool {
 /// so a new one can't be missed; images by what they show, not their pixels.
 fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
     // The effect is how the buffer is shown, not what it holds.
-    let Layer { key: _, quads, texts, images, effect: _ } = local;
+    let Layer { key: _, quads, texts, images, effect: _, transform } = local;
+    // A transformed layer moves by its transform; its items stay put.
+    let (dx, dy) = match (transform, &screen.transform) {
+        (None, None) => (dx, dy),
+        (Some(t), Some(s)) => {
+            let m = t.then(&crate::transform::Affine::translate(dx, dy));
+            let close = |a: f32, b: f32| (a - b).abs() < NEAR;
+            if !(close(m.a, s.a)
+                && close(m.b, s.b)
+                && close(m.c, s.c)
+                && close(m.d, s.d)
+                && close(m.e, s.e)
+                && close(m.f, s.f))
+            {
+                return false;
+            }
+            (0.0, 0.0)
+        }
+        _ => return false,
+    };
     quads.len() == screen.quads.len()
         && texts.len() == screen.texts.len()
         && images.len() == screen.images.len()

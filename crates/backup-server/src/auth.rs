@@ -17,50 +17,13 @@
 //! stored (a no-op) or a read of ciphertext, so there is no nonce cache. TLS (the web
 //! server in front) keeps requests from being captured in the first place.
 
-use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use ed25519_dalek::{Signature, VerifyingKey};
 
-pub const KEY: &str = "x-backup-key";
-pub const TIME: &str = "x-backup-time";
-pub const CONTENT_SHA256: &str = "x-backup-content-sha256";
-pub const SIGNATURE: &str = "x-backup-signature";
-
-/// How far a request's time may be from the server's, either way, in seconds.
-pub const MAX_SKEW: u64 = 300;
-
-/// The bytes a request's signature covers.
-pub fn signed_bytes(method: &str, path_and_query: &str, time: u64, content_sha256: &str) -> Vec<u8> {
-    format!("idealos-backup-v1\n{method}\n{path_and_query}\n{time}\n{content_sha256}").into_bytes()
-}
-
-/// The four headers that sign a request, as (name, value) pairs. For clients and tests.
-pub fn sign(
-    key: &SigningKey,
-    method: &str,
-    path_and_query: &str,
-    time: u64,
-    content_sha256: &str,
-) -> [(&'static str, String); 4] {
-    let signature = key.sign(&signed_bytes(method, path_and_query, time, content_sha256));
-    [
-        (KEY, hex::encode(key.verifying_key().as_bytes())),
-        (TIME, time.to_string()),
-        (CONTENT_SHA256, content_sha256.to_string()),
-        (SIGNATURE, hex::encode(signature.to_bytes())),
-    ]
-}
-
-/// The bytes a new key signs to show it's held by the device rotating to it
-/// (`POST /v1/rotate`): the old key and the new, hex.
-pub fn rotation_bytes(old_key: &str, new_key: &str) -> Vec<u8> {
-    format!("idealos-backup-rotate-v1\n{old_key}\n{new_key}").into_bytes()
-}
-
-/// The `POST /v1/rotate` body that moves the credential of `old` to `new`.
-pub fn rotation_body(old: &VerifyingKey, new: &SigningKey) -> Vec<u8> {
-    let (old, new_hex) = (hex::encode(old.as_bytes()), hex::encode(new.verifying_key().as_bytes()));
-    let proof = new.sign(&rotation_bytes(&old, &new_hex));
-    serde_json::json!({"new_key": new_hex, "proof": hex::encode(proof.to_bytes())}).to_string().into_bytes()
-}
+// The client's half (the headers, and making signatures) is in backup-crypto, which
+// backupd uses too; re-exported so the server's code and tests read the same.
+pub use backup_crypto::request::{
+    CONTENT_SHA256, KEY, MAX_SKEW, SIGNATURE, TIME, rotation_body, rotation_bytes, sign, signed_bytes,
+};
 
 /// Check that `proof` is `new_key`'s signature of [`rotation_bytes`].
 pub fn verify_rotation(old_key: &str, new_key: &str, proof: &str) -> bool {
@@ -147,6 +110,8 @@ fn decode_fixed<const N: usize>(s: &str) -> Option<[u8; N]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use ed25519_dalek::SigningKey;
 
     fn key(seed: u8) -> SigningKey {
         SigningKey::from_bytes(&[seed; 32])

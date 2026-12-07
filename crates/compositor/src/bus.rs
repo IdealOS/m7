@@ -318,6 +318,10 @@ pub const WINDOW_SHADOWS_KEY: &str = "display.window_shadows";
 /// The setting that draws window title bars as candy canes (red and white
 /// stripes): `true` or `false`. Off without it.
 pub const CANDY_CANE_KEY: &str = "appearance.candy_cane_title_bars";
+/// The setting that tints text by how it's drawn, to check the curve text
+/// renderer (see [`crate::curves`]): atlas text blue, curve text orange. `true`
+/// or `false`; off without it. Type Lab writes it.
+pub const CURVE_OVERLAY_KEY: &str = "display.curve_text_overlay";
 /// The setting that turns the scroll wheel around (scrolling down moves the
 /// content down, as on a touchpad): `true` or `false`. Off without it.
 pub const REVERSE_SCROLL_KEY: &str = "input.reverse_scroll";
@@ -329,7 +333,7 @@ pub const SLEEP_AFTER_KEY: &str = "display.sleep_after_minutes";
 type Switch = (&'static str, fn(bool) -> Call);
 
 /// The settings that are on or off.
-const SWITCHES: [Switch; 7] = [
+const SWITCHES: [Switch; 8] = [
     (MOTION_KEY, |on| Call::ReduceMotion { on }),
     (BUFFERED_KEY, |on| Call::BufferedWindows { on }),
     (BUFFERED_OPAQUE_KEY, |on| Call::BufferedOpaque { on }),
@@ -337,6 +341,7 @@ const SWITCHES: [Switch; 7] = [
     (WINDOW_SHADOWS_KEY, |on| Call::WindowShadows { on }),
     (REVERSE_SCROLL_KEY, |on| Call::ReverseScroll { on }),
     (CANDY_CANE_KEY, |on| Call::CandyCaneTitleBars { on }),
+    (CURVE_OVERLAY_KEY, |on| Call::CurveTextOverlay { on }),
 ];
 
 /// Follow the appearance and display settings (the theme, reduce motion, buffered

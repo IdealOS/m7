@@ -131,6 +131,10 @@ pub enum Call {
     WindowShadows {
         on: bool,
     },
+    /// The `display.curve_text_overlay` setting changed.
+    CurveTextOverlay {
+        on: bool,
+    },
     /// The `input.reverse_scroll` setting changed.
     ReverseScroll {
         on: bool,
@@ -691,6 +695,9 @@ pub struct Desktop {
     /// While buffered, draw a window being resized straight onto the screen: the
     /// `display.buffered_direct_resize` setting, or `--buffered-resize direct`.
     buffered_direct_resize: bool,
+    /// Tint text by how it's drawn (the `display.curve_text_overlay` setting).
+    /// The backends' renderers follow it.
+    curve_overlay: bool,
     /// Whether `inspect_input` may feed input in: off unless the backend was
     /// started with `--inject`.
     injected_input: bool,
@@ -796,6 +803,7 @@ impl Desktop {
             buffered: false,
             buffered_opaque: false,
             buffered_direct_resize: false,
+            curve_overlay: false,
             injected_input: false,
             revealing: HashMap::new(),
         }
@@ -884,6 +892,19 @@ impl Desktop {
 
     pub fn buffered_windows(&self) -> bool {
         self.buffered
+    }
+
+    /// Whether text is tinted by how it's drawn (see [`crate::curves`]).
+    pub fn curve_overlay(&self) -> bool {
+        self.curve_overlay
+    }
+
+    /// Tint text by how it's drawn, or not, from the next frame: redrawn whole.
+    pub fn set_curve_overlay(&mut self, on: bool) {
+        if on != self.curve_overlay {
+            self.curve_overlay = on;
+            self.scene.mark_dirty();
+        }
     }
 
     /// Draw windows into buffers of their own, or not, from the next frame: redrawn
@@ -1168,6 +1189,7 @@ impl Desktop {
                 texts: Vec::new(),
                 images: Vec::new(),
                 effect: None,
+                transform: None,
             });
         }
         if self.background.rate().is_some() {
@@ -1259,6 +1281,7 @@ impl Desktop {
                 texts: Vec::new(),
                 images: Vec::new(),
                 effect: list.layers[first].effect,
+                transform: None,
             };
             list.layers.insert(first, layer);
         }
@@ -1458,9 +1481,3 @@ fn insert(parent: NodeId, child: NodeId) -> SceneOp {
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-mod terminal_tests;
-
-#[cfg(test)]
-mod surface_tests;

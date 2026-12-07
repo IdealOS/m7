@@ -13,8 +13,13 @@
 //! again whenever one is over [`EVERY`] old while it stays plugged in. One backup or
 //! restore runs at a time; `watch` streams the status as it changes, progress
 //! included.
+//!
+//! It also backs up offsite ([`offsite`], #144), to a backup server set up with
+//! `offsite_setup`: daily while [`Config::automatic`], and on `offsite_back_up`. An
+//! offsite backup runs beside a USB one; one offsite backup runs at a time.
 
 pub mod drives;
+pub mod offsite;
 pub mod set;
 
 use std::collections::HashMap;
@@ -25,11 +30,13 @@ use std::time::Duration;
 use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::backup::{
-    BackedUp, BackupStatus, BackupsResult, Busy, Doing, Drive, DriveParams, KEEP, RestoreBackupParams, code,
-    method,
+    BackedUp, BackupStatus, BackupsResult, Busy, Doing, Drive, DriveParams, KEEP, OffsiteBackedUp,
+    OffsiteProgress, OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus,
+    RestoreBackupParams, code, method,
 };
 use protocol::bus::code as bus_code;
 use protocol::db::{self, RestoreResult, SnapshotInfo, StatsResult};
+use protocol::secrets;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
@@ -54,8 +61,17 @@ pub struct Config {
     /// `/data/db` on the device.
     pub db_dir: PathBuf,
     pub drives: Drives,
-    /// Back up on its own when a backup drive is plugged in, and daily.
+    /// Back up on its own when a backup drive is plugged in, and daily (to the drive
+    /// and offsite).
     pub automatic: bool,
+    /// Where backupd keeps its own files: the record of offsite uploads
+    /// (`offsite.db`). `/data/backup` on the device.
+    pub state_dir: PathBuf,
+    /// How hard the recovery code's key file is to open: [`backup_crypto::KdfParams::DEFAULT`]
+    /// (about a second on a Pi 4) but in tests.
+    pub kdf: backup_crypto::KdfParams,
+    /// Let offsite backup use a plain `http://` server: tests only.
+    pub allow_http: bool,
 }
 
 /// The shared state: what `status` answers.
@@ -67,6 +83,8 @@ struct State {
     /// Drives plugged in at the last look: those that were there already don't
     /// count as just plugged in.
     seen: HashMap<String, u64>,
+    /// When the last automatic offsite backup started: another waits [`offsite::RETRY`].
+    offsite_started: Option<std::time::Instant>,
 }
 
 struct Service {
@@ -76,6 +94,20 @@ struct Service {
     changed: Notify,
     /// Held while a drive is mounted: a drive can't be mounted twice at once.
     drive_lock: tokio::sync::Mutex<()>,
+    /// Held while offsite backup is set up or backing up.
+    offsite_lock: tokio::sync::Mutex<()>,
+}
+
+impl From<offsite::Error> for BusError {
+    fn from(e: offsite::Error) -> BusError {
+        let c = match &e {
+            offsite::Error::Network(_) => code::UNREACHABLE,
+            offsite::Error::Refused(_) => code::REFUSED,
+            offsite::Error::Full(_) => code::FULL,
+            offsite::Error::Server(_) | offsite::Error::Local(_) => code::FAILED,
+        };
+        error(c, e.to_string())
+    }
 }
 
 impl From<set::Error> for BusError {
@@ -371,6 +403,213 @@ impl Service {
         }
     }
 
+    /// Run `f` on a blocking thread.
+    async fn blocking<T: Send + 'static>(
+        f: impl FnOnce() -> Result<T, BusError> + Send + 'static,
+    ) -> Result<T, BusError> {
+        tokio::task::spawn_blocking(f).await.map_err(|e| error(code::FAILED, e.to_string()))?
+    }
+
+    fn offsite_record(&self) -> PathBuf {
+        self.config.state_dir.join("offsite.db")
+    }
+
+    /// The offsite keys kept in secretsd, if offsite backup is set up.
+    async fn offsite_keys(&self) -> Result<Option<offsite::Keys>, BusError> {
+        let params = json!({"name": offsite::SECRET});
+        match self.bus.request(secrets::SERVICE, secrets::method::GET, params).await {
+            Ok(v) => {
+                let keys = v["value"]
+                    .as_str()
+                    .and_then(|s| serde_json::from_str::<Value>(s).ok())
+                    .and_then(|v| offsite::Keys::from_secret(&v));
+                keys.map(Some)
+                    .ok_or_else(|| error(code::FAILED, "the offsite keys kept in secrets are damaged"))
+            }
+            Err(bus_client::CallError::Bus(e)) if e.code == "not_found" => Ok(None),
+            Err(e) => Err(error(code::FAILED, format!("secrets: {e}"))),
+        }
+    }
+
+    /// Fill in the offsite status from the record and secretsd, at startup.
+    async fn load_offsite(&self) {
+        let path = self.offsite_record();
+        let loaded = Self::blocking(move || {
+            let state = offsite::state::State::open(&path)?;
+            Ok((
+                state.setting::<bool>("leave_out_mail")?.unwrap_or(true),
+                state.setting::<u64>("limit")?.unwrap_or(offsite::DEFAULT_LIMIT),
+                state.last_run::<OffsiteBackedUp>()?,
+            ))
+        })
+        .await;
+        let keys = self.offsite_keys().await;
+        self.update(|s| {
+            let o = &mut s.status.offsite;
+            match loaded {
+                Ok((leave_out_mail, limit, last)) => {
+                    (o.leave_out_mail, o.limit, o.last) = (leave_out_mail, limit, last)
+                }
+                Err(e) => o.error = Some(e.message),
+            }
+            match &keys {
+                Ok(k) => {
+                    o.set_up = k.is_some();
+                    o.server = k.as_ref().map(|k| k.server.clone());
+                }
+                Err(e) => o.error = Some(e.message.clone()),
+            }
+        });
+    }
+
+    async fn offsite_setup(self: &Arc<Self>, p: OffsiteSetupParams) -> Result<OffsiteSetUp, BusError> {
+        let _held = self
+            .offsite_lock
+            .try_lock()
+            .map_err(|_| error(code::BUSY, "an offsite backup is in progress"))?;
+        if self.offsite_keys().await?.is_some() {
+            return Err(error(code::SET_UP, "offsite backup is set up already"));
+        }
+        let name = p.name.clone().unwrap_or_else(hostname);
+        let (kdf, allow_http) = (self.config.kdf, self.config.allow_http);
+        let (keys, recovery) =
+            Self::blocking(move || Ok(offsite::set_up(&p.server, &p.invite, &name, kdf, allow_http)?))
+                .await?;
+        let value = serde_json::to_string(&keys.to_secret()).expect("keys serialize");
+        self.bus
+            .request(secrets::SERVICE, secrets::method::PUT, json!({"name": offsite::SECRET, "value": value}))
+            .await
+            .map_err(|e| error(code::FAILED, format!("keeping the keys in secrets: {e}")))?;
+        // A new vault: nothing of it is uploaded yet.
+        let path = self.offsite_record();
+        Self::blocking(move || Ok(offsite::state::State::open(&path)?.forget_uploads()?)).await?;
+        log::info!("backupd: offsite backup set up with {}", keys.server);
+        self.update(|s| {
+            let o = &mut s.status.offsite;
+            (o.set_up, o.server, o.last, o.error) = (true, Some(keys.server.clone()), None, None);
+        });
+        Ok(OffsiteSetUp { recovery_code: recovery.display(), advice: backup_crypto::STORAGE_ADVICE.into() })
+    }
+
+    async fn offsite_back_up(self: &Arc<Self>) -> Result<OffsiteBackedUp, BusError> {
+        let _held = self
+            .offsite_lock
+            .try_lock()
+            .map_err(|_| error(code::BUSY, "an offsite backup is already in progress"))?;
+        let keys = self
+            .offsite_keys()
+            .await?
+            .ok_or_else(|| error(code::NOT_SET_UP, "offsite backup isn't set up"))?;
+        self.update(|s| s.status.offsite.busy = Some(OffsiteProgress::default()));
+        let result = self.offsite_now(keys).await;
+        self.update(|s| {
+            let o = &mut s.status.offsite;
+            o.busy = None;
+            match &result {
+                Ok(r) => (o.last, o.error) = (Some(r.clone()), None),
+                Err(e) => o.error = Some(e.message.clone()),
+            }
+        });
+        match &result {
+            Ok(r) => log::info!(
+                "backupd: backed up offsite: {} ({} documents, {} blobs; {} pieces in {} objects, {} bytes sent)",
+                r.name,
+                r.docs,
+                r.blobs,
+                r.pieces_uploaded,
+                r.objects_uploaded,
+                r.bytes_uploaded
+            ),
+            Err(e) => log::error!("backupd: backing up offsite failed: {}", e.message),
+        }
+        result
+    }
+
+    async fn offsite_now(self: &Arc<Self>, keys: offsite::Keys) -> Result<OffsiteBackedUp, BusError> {
+        let OffsiteStatus { leave_out_mail, limit, .. } = self.status().offsite;
+        let left_out: Vec<String> =
+            if leave_out_mail { offsite::MAIL_TYPES.map(String::from).to_vec() } else { Vec::new() };
+        let (db, blobs) = (self.config.db_dir.join("idealos.db"), self.config.db_dir.join("blobs"));
+        let (path, spool) = (self.offsite_record(), self.config.state_dir.join("offsite.spool"));
+        let mut progress = {
+            let this = self.clone();
+            let mut last = std::time::Instant::now();
+            move |done: u64, total: u64| {
+                if done < total && last.elapsed() < Duration::from_millis(250) {
+                    return;
+                }
+                last = std::time::Instant::now();
+                this.update(|s| s.status.offsite.busy = Some(OffsiteProgress { done, total }));
+            }
+        };
+        Self::blocking(move || {
+            let mut state = offsite::state::State::open(&path)?;
+            let client = keys.client(limit);
+            let now = now_ms();
+            let verified: i64 = state.setting("verified")?.unwrap_or(0);
+            if now - verified > offsite::VERIFY_EVERY.as_millis() as i64 {
+                let gone = offsite::run::verify(&client, &mut state)?;
+                if gone > 0 {
+                    log::warn!(
+                        "backupd: {gone} uploaded pieces aren't on the server any more; sending them again"
+                    );
+                }
+                state.set_setting("verified", &now)?;
+            }
+            let source = offsite::run::Source { db: &db, blobs: &blobs };
+            let target = offsite::run::Target { vault: &keys.vault, client: &client, left_out: &left_out };
+            let report = offsite::run::back_up(&source, &target, &mut state, &spool, now, &mut progress)?;
+            state.add_run(now, &report)?;
+            Ok(report)
+        })
+        .await
+    }
+
+    async fn offsite_settings(self: &Arc<Self>, p: OffsiteSettingsParams) -> Result<OffsiteStatus, BusError> {
+        let path = self.offsite_record();
+        let change = p.clone();
+        Self::blocking(move || {
+            let state = offsite::state::State::open(&path)?;
+            if let Some(v) = change.leave_out_mail {
+                state.set_setting("leave_out_mail", &v)?;
+            }
+            if let Some(v) = change.limit {
+                state.set_setting("limit", &v)?;
+            }
+            Ok(())
+        })
+        .await?;
+        self.update(|s| {
+            let o = &mut s.status.offsite;
+            o.leave_out_mail = p.leave_out_mail.unwrap_or(o.leave_out_mail);
+            o.limit = p.limit.unwrap_or(o.limit);
+        });
+        Ok(self.status().offsite)
+    }
+
+    /// Start an automatic offsite backup if one is due.
+    fn offsite_if_due(self: &Arc<Self>) {
+        let due = {
+            let mut s = self.state.lock().expect("state lock");
+            let o = &s.status.offsite;
+            let age = o.last.as_ref().map_or(i64::MAX, |l| now_ms() - l.taken);
+            let due = o.set_up
+                && o.busy.is_none()
+                && age > offsite::EVERY.as_millis() as i64
+                && s.offsite_started.is_none_or(|t| t.elapsed() > offsite::RETRY);
+            if due {
+                s.offsite_started = Some(std::time::Instant::now());
+            }
+            due
+        };
+        if due {
+            let this = self.clone();
+            tokio::spawn(async move {
+                let _ = this.offsite_back_up().await;
+            });
+        }
+    }
+
     async fn call(self: &Arc<Self>, method: &str, params: Value) -> Result<Value, BusError> {
         let drive = || parse::<DriveParams>(params.clone()).map(|p| p.drive);
         match method {
@@ -379,6 +618,9 @@ impl Service {
             method::BACK_UP => self.back_up(&drive()?).await.map(to_value),
             method::BACKUPS => self.backups(&drive()?).await.map(to_value),
             method::RESTORE => self.restore(parse(params)?).await.map(to_value),
+            method::OFFSITE_SETUP => self.offsite_setup(parse(params)?).await.map(to_value),
+            method::OFFSITE_BACK_UP => self.offsite_back_up().await.map(to_value),
+            method::OFFSITE_SETTINGS => self.offsite_settings(parse(params)?).await.map(to_value),
             other => Err(error(bus_code::BAD_REQUEST, format!("backup has no method {other:?}"))),
         }
     }
@@ -412,7 +654,9 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         state: Mutex::new(State::default()),
         changed: Notify::new(),
         drive_lock: tokio::sync::Mutex::new(()),
+        offsite_lock: tokio::sync::Mutex::new(()),
     });
+    service.load_offsite().await;
     let watchers: Arc<tokio::sync::Mutex<Vec<u64>>> = Arc::default();
 
     // Look for drives, and back up to the ones that are due.
@@ -422,6 +666,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
             loop {
                 let appeared = service.look().await;
                 if service.config.automatic {
+                    service.offsite_if_due();
                     service.automatic(&appeared).await;
                 }
                 tokio::time::sleep(POLL).await;
@@ -469,4 +714,17 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     looking.abort();
     pushing.abort();
     Ok(())
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}
+
+/// What the backup server calls this device unless told otherwise.
+fn hostname() -> String {
+    std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .ok()
+        .map(|h| h.trim().to_owned())
+        .filter(|h| !h.is_empty())
+        .unwrap_or_else(|| "idealos".into())
 }

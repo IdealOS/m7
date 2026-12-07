@@ -6,8 +6,8 @@ keys that come from a twelve-word **recovery code**. The code is in
 `crates/backup-crypto`; backupd uses it from #144 on, and restore from #146.
 
 **Status:** built and tested, including a restore through a real server with only
-the code and the server's address, and measured on a Pi 4 (see the end). Not yet
-wired into backupd or Settings (#144).
+the code and the server's address, and measured on a Pi 4 (see the end). backupd
+uses it (#144, `docs/offsite-backup.md`); there's no Settings screen yet.
 
 ## For people: the recovery code
 
@@ -110,7 +110,7 @@ An admin can delete the old key file.
 - All of a vault's devices that share a code share one signing key. Separate keys per
   device come with pairing devices for sync (#150).
 - Leaving mail out of offsite backups (it's on Gmail, and most of the database) is a
-  backupd setting, on by default, in #144.
+  backupd setting, on by default (#144).
 
 ## Measurements
 

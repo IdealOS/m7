@@ -1,0 +1,61 @@
+// The Backup section's offsite part, in words: the recovery code shown at setup and
+// typed back, the upload rates offered, and lines about the last backup and one in
+// progress. The UI is in main.ts (backupSection).
+
+import type { OffsiteBackedUp, OffsiteProgress } from "@idealos/sdk";
+
+/** The recovery code's twelve words, from backupd's numbered display of them. */
+export function codeWords(display: string): string[] {
+  return display
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter((w) => w !== "");
+}
+
+/**
+ * Whether `typed` is the code `words`, as backupd reads a code: any case, any
+ * separators or numbering, each word whole or its first four letters. Returns null
+ * if it is, else what's wrong.
+ */
+export function typedBackProblem(typed: string, words: readonly string[]): string | null {
+  const tokens = codeWords(typed);
+  if (tokens.length !== words.length) {
+    return `That's ${tokens.length} word${tokens.length === 1 ? "" : "s"}; the code has ${words.length}.`;
+  }
+  const wrong = tokens.findIndex((t, i) => !(t === words[i] || (t.length >= 4 && words[i].startsWith(t))));
+  return wrong < 0 ? null : `Word ${wrong + 1} isn't right.`;
+}
+
+/** Upload rates offered, in bytes a second (0: no limit). */
+export const LIMITS: readonly [number, string][] = [
+  [250_000, "250 KB/s"],
+  [500_000, "500 KB/s"],
+  [1_000_000, "1 MB/s"],
+  [2_000_000, "2 MB/s"],
+  [5_000_000, "5 MB/s"],
+  [10_000_000, "10 MB/s"],
+  [0, "No limit"],
+];
+
+export function limitLabel(limit: number): string {
+  return LIMITS.find(([n]) => n === limit)?.[1] ?? `${Math.round(limit / 1000)} KB/s`;
+}
+
+export function limitFrom(label: string): number | undefined {
+  return LIMITS.find(([, l]) => l === label)?.[0];
+}
+
+/** The last offsite backup, in a line; `when` and `size` format a time and bytes. */
+export function lastLine(last: OffsiteBackedUp, when: (ms: number) => string, size: (n: number) => string): string {
+  const files = last.blobs === 1 ? "1 file" : `${last.blobs} files`;
+  const docs = last.docs === 1 ? "1 document" : `${last.docs} documents`;
+  const mail = last.left_out_docs > 0 ? ` Mail left out: ${last.left_out_docs} items, ${size(last.left_out_bytes)}.` : "";
+  return `Last backup ${when(last.taken)}: ${docs} and ${files}, ${size(last.bytes_total)} in all; ${size(last.bytes_uploaded)} sent.${mail}`;
+}
+
+/** An offsite backup in progress, in a line. */
+export function progressLine(p: OffsiteProgress, size: (n: number) => string): string {
+  if (p.total === 0) return "Backing up offsite: looking for what changed…";
+  const pct = Math.floor((100 * p.done) / p.total);
+  return `Backing up offsite: ${pct}% (${size(p.done)} of ${size(p.total)})`;
+}

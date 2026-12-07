@@ -1,0 +1,21 @@
+{
+  "name": "@idealos/app-type-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.type-lab",
+    "name": "Type Lab",
+    "autostart": false,
+    "permissions": [
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["display.curve_text_overlay"] } } }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

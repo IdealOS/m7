@@ -165,7 +165,11 @@ pub(crate) fn layer_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
         }
         return;
     }
-    if a.quads.len() != b.quads.len() || a.texts.len() != b.texts.len() || a.images.len() != b.images.len() {
+    if a.transform != b.transform
+        || a.quads.len() != b.quads.len()
+        || a.texts.len() != b.texts.len()
+        || a.images.len() != b.images.len()
+    {
         out.extend(layer_bounds(a));
         out.extend(layer_bounds(b));
         return;
@@ -190,8 +194,10 @@ pub(crate) fn layer_diff(a: &Layer, b: &Layer, out: &mut Vec<Rect>) {
             changed(image_bounds(x), image_bounds(y));
         }
     }
-    out.extend(before);
-    out.extend(after);
+    // Inside a transform, the boxes round where the changes are drawn.
+    let drawn = |r: Rect| a.transform.map_or(r, |t| t.bounds(r).expand(MARGIN));
+    out.extend(before.map(drawn));
+    out.extend(after.map(drawn));
 }
 
 /// Images compare by what they show, without comparing their pixels: the blob names
@@ -222,6 +228,7 @@ fn grow(acc: &mut Option<Rect>, r: Rect) {
 /// Everything `l` draws over, where it's drawn: moved by its effect, if any.
 fn layer_bounds(l: &Layer) -> Option<Rect> {
     let bounds = items_bounds(l)?;
+    let bounds = l.transform.map_or(bounds, |t| t.bounds(bounds).expand(MARGIN));
     Some(match l.effect {
         Some(e) => e.map(bounds).expand(MARGIN),
         None => bounds,
@@ -330,6 +337,28 @@ mod tests {
         assert_eq!(t.next_frame(first, SCREEN), None, "the first frame is drawn whole");
         t.drew(0);
         t
+    }
+
+    #[test]
+    fn moving_a_turned_group_damages_its_old_and_new_boxes() {
+        use crate::transform::Affine;
+        // A 100 by 20 bar turned a quarter about (150, 110): it stands 20 across
+        // and 100 down. Then the same moved 200 right.
+        let turned = |dx: f32| Layer {
+            key: (10, 1),
+            quads: vec![quad(rect(100.0, 100.0, 100.0, 20.0))],
+            transform: Some(
+                Affine::translate(-150.0, -110.0)
+                    .then(&Affine::rotate(90.0))
+                    .then(&Affine::translate(150.0 + dx, 110.0)),
+            ),
+            ..Layer::default()
+        };
+        let rects = diff(&list(vec![desktop(), turned(0.0)]), &list(vec![desktop(), turned(200.0)])).unwrap();
+        let union = rects.iter().skip(1).fold(rects[0], |a, r| a.union(r));
+        let area: f32 = rects.iter().map(|r| r.w * r.h).sum();
+        assert!(union.x > 130.0 && union.x < 140.0 && union.y > 50.0 && union.y < 60.0, "{rects:?}");
+        assert!(area < 2.0 * 30.0 * 110.0, "only the two upright boxes: {rects:?}");
     }
 
     #[test]
