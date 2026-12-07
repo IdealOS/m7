@@ -113,6 +113,10 @@ pub enum Call {
     ReverseScroll {
         on: bool,
     },
+    /// The `appearance.candy_cane_title_bars` setting changed.
+    CandyCaneTitleBars {
+        on: bool,
+    },
     /// The `StyleSheet` documents now: each target (`system`, `app:<id>`) and its
     /// edits, newest per target.
     StyleSheets {
@@ -1899,6 +1903,24 @@ impl Desktop {
     }
 
     /// Set prop `key` on app window `window`'s title bar parts.
+    /// Draw every window's title bar as a candy cane, or not, and new ones too.
+    fn set_candy_cane(&mut self, on: bool) {
+        if self.apps.candy_cane == on {
+            return;
+        }
+        self.apps.candy_cane = on;
+        let class = crate::apps::titlebar_class(on);
+        let windows: Vec<u64> = self.apps.windows().collect();
+        for w in windows {
+            let Some([bar, fill, _]) = self.apps.title_parts(w) else { continue };
+            for part in [bar, fill] {
+                if self.scene.node(part).is_some() {
+                    self.set(part, json!({ "class": class }));
+                }
+            }
+        }
+    }
+
     fn set_title(&mut self, window: u64, key: &str, value: Value) {
         let Some(parts) = self.apps.title_parts(window) else { return };
         for part in parts {
@@ -4533,6 +4555,10 @@ impl Desktop {
             Call::ReverseScroll { on } => {
                 log::info!("desktop: the scroll wheel {}", if on { "reversed" } else { "as it comes" });
                 self.reverse_scroll = on;
+            }
+            Call::CandyCaneTitleBars { on } => {
+                log::info!("desktop: candy-cane title bars {}", if on { "on" } else { "off" });
+                self.set_candy_cane(on);
             }
             Call::Screen { node, frame } => self.screen_frame(node, frame),
             Call::ScreenEnd { node } => {
@@ -11467,26 +11493,62 @@ mod tests {
             |d: &Desktop, n: NodeId, k: &str| d.scene.node(n).unwrap().props.get(k) == Some(&json!(true));
         assert!(has(&d, bar(&d, b), "_active") && !has(&d, bar(&d, a), "_active"), "the frontmost is active");
         let s = d.scene.style(bar(&d, b));
-        // Candy-cane stripes: the state's stripe colour (two stops), then its base, repeating.
-        let stripes = |d: &Desktop, w: u64| {
-            let g = d.scene.style(bar(d, w)).background_image.clone().expect("a striped title bar");
-            let colors: Vec<_> = g.colors().collect();
-            (g.repeating, colors[0], colors[2])
-        };
-        let want = |state: &str| {
-            (true, s.var(&format!("titlebar-stripe{state}")), s.var(&format!("titlebar{state}")))
-        };
-        assert_eq!(stripes(&d, b), want("-active"));
-        assert_eq!(stripes(&d, a), want(""));
+        assert_eq!(s.background, Some(s.var("titlebar-active")));
+        assert_eq!(d.scene.style(bar(&d, a)).background, Some(s.var("titlebar")));
+        assert!(s.background_image.is_none(), "plain, without the candy-cane setting");
         // Hover the active one's title bar, then press it to drag.
         let f = d.scene.local_rect(d.apps.frame_of(b).unwrap()).unwrap();
         d.input(Input::MotionTo { x: f.x + 60.0, y: f.y + 18.0 });
         assert!(has(&d, bar(&d, b), "_hover"));
-        assert_eq!(stripes(&d, b), want("-hover"));
+        assert_eq!(d.scene.style(bar(&d, b)).background, Some(s.var("titlebar-hover")));
         d.input(Input::Button { pressed: true });
-        assert_eq!(stripes(&d, b), want("-pressed"));
+        assert_eq!(d.scene.style(bar(&d, b)).background, Some(s.var("titlebar-pressed")));
         d.input(Input::Button { pressed: false });
         assert!(!has(&d, bar(&d, b), "pressed"));
+    }
+
+    #[test]
+    fn the_candy_cane_setting_stripes_every_title_bar_in_each_state_and_back() {
+        let mut d = desk();
+        let a = open(&mut d, 7, json!([]));
+        let b = open(&mut d, 8, json!([]));
+        d.draw_list();
+        let parts = |d: &Desktop, w: u64| d.apps.title_parts(w).unwrap();
+        let s = d.scene.style(parts(&d, b)[0]);
+        // The state's stripe colour (two stops), then its base, repeating; for the
+        // rounded top and the filler under it alike.
+        let stripes = |d: &Desktop, n: NodeId| {
+            d.scene.style(n).background_image.as_deref().map(|g| {
+                let colors: Vec<_> = g.colors().collect();
+                (g.repeating, colors[0], colors[2])
+            })
+        };
+        let want = |state: &str| {
+            Some((true, s.var(&format!("candy-stripe{state}")), s.var(&format!("candy{state}"))))
+        };
+        d.call(Call::CandyCaneTitleBars { on: true });
+        for n in &parts(&d, b)[..2] {
+            assert_eq!(stripes(&d, *n), want("-active"));
+        }
+        assert_eq!(stripes(&d, parts(&d, a)[0]), want(""));
+        // A window opened now has them too.
+        let c = open(&mut d, 9, json!([]));
+        d.draw_list();
+        assert_eq!(stripes(&d, parts(&d, c)[1]), want("-active"));
+        assert_eq!(stripes(&d, parts(&d, b)[0]), want(""), "no longer the active one");
+        // Hovered and pressed.
+        let f = d.scene.local_rect(d.apps.frame_of(c).unwrap()).unwrap();
+        d.input(Input::MotionTo { x: f.x + 60.0, y: f.y + 18.0 });
+        assert_eq!(stripes(&d, parts(&d, c)[0]), want("-hover"));
+        d.input(Input::Button { pressed: true });
+        assert_eq!(stripes(&d, parts(&d, c)[0]), want("-pressed"));
+        d.input(Input::Button { pressed: false });
+        // Off again: plain.
+        d.call(Call::CandyCaneTitleBars { on: false });
+        for w in [a, b, c] {
+            assert_eq!(stripes(&d, parts(&d, w)[0]), None);
+            assert_eq!(stripes(&d, parts(&d, w)[1]), None);
+        }
     }
 
     #[test]
