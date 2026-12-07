@@ -35,8 +35,10 @@ use swash::scale::ScaleContext;
 use swash::zeno::{Command, PathData};
 
 /// Text this size and above (physical pixels) is drawn from its curves; under
-/// it, glyphon's atlas, which is cheaper at UI sizes and hinted.
-pub const THRESHOLD: f32 = 48.0;
+/// it, glyphon's atlas, which is hinted and, on the Pi 4, many times cheaper
+/// for still text even at 300 px (docs/pi4-curve-text-bench.md). Above this
+/// the atlas's bitmaps grow big and each new size is a slow first frame.
+pub const THRESHOLD: f32 = 256.0;
 
 /// Frames a glyph can go undrawn before its curves are let go.
 pub const EVICT_AFTER: u32 = 600;
@@ -925,10 +927,10 @@ mod gpu_tests {
 
     #[test]
     fn text_crossing_the_threshold_keeps_its_weight_and_place() {
-        let rect = Rect { x: 10.0, y: 10.0, w: 600.0, h: 80.0 };
+        let rect = Rect { x: 10.0, y: 10.0, w: 600.0, h: 360.0 };
         let below = super::THRESHOLD - 0.25;
-        let Some(atlas) = draw(text("Hamburgefonstiv", below, rect), 640, 100, 1.0) else { return };
-        let curves = draw(text("Hamburgefonstiv", super::THRESHOLD, rect), 640, 100, 1.0).unwrap();
+        let Some(atlas) = draw(text("Hag", below, rect), 640, 380, 1.0) else { return };
+        let curves = draw(text("Hag", super::THRESHOLD, rect), 640, 380, 1.0).unwrap();
         if std::env::var_os("CURVES_PNG").is_some() {
             atlas.save_png("/tmp/curves-atlas.png".as_ref()).unwrap();
             curves.save_png("/tmp/curves-curves.png".as_ref()).unwrap();
@@ -983,19 +985,19 @@ mod gpu_tests {
 
     #[test]
     fn the_overlay_tints_atlas_text_blue_and_curve_text_orange() {
-        let Ok(mut t) = crate::headless::Offscreen::new(400, 160, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+        let Ok(mut t) = crate::headless::Offscreen::new(400, 420, wgpu::TextureFormat::Rgba8UnormSrgb) else {
             return eprintln!("no GPU adapter: skipped");
         };
         t.set_curve_overlay(true);
         let small = TextItem { node: 1, ..text("I", 20.0, Rect { x: 10.0, y: 10.0, w: 100.0, h: 30.0 }) };
-        let large = TextItem { node: 2, ..text("I", 100.0, Rect { x: 10.0, y: 40.0, w: 100.0, h: 120.0 }) };
+        let large = TextItem { node: 2, ..text("I", 300.0, Rect { x: 10.0, y: 40.0, w: 200.0, h: 380.0 }) };
         let list = DrawList {
             layers: vec![Layer { texts: vec![small, large], ..Layer::default() }],
             ..DrawList::default()
         };
         let mut px = Vec::new();
         t.render(&list, 1.0, Rgba::BLACK, None, |row| px.extend_from_slice(row)).unwrap();
-        let img = Image { width: 400, height: 160, pixels: px };
+        let img = Image { width: 400, height: 420, pixels: px };
         // The brightest pixel of each: blue up top, orange below.
         let brightest = |rows: std::ops::Range<u32>| {
             rows.flat_map(|y| (0..400).map(move |x| (x, y)))
@@ -1003,7 +1005,7 @@ mod gpu_tests {
                 .max_by_key(|p| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]))
                 .unwrap()
         };
-        let (a, c) = (brightest(10..40), brightest(40..160));
+        let (a, c) = (brightest(10..40), brightest(40..420));
         assert!(a[2] > 200 && a[0] < 100, "atlas text {a:?}");
         assert!(c[0] > 200 && c[2] < 150, "curve text {c:?}");
         assert_eq!(t.curve_cache().0, 1, "one glyph's curves cached");
