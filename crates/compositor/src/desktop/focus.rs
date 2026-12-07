@@ -4,8 +4,11 @@ use super::*;
 
 impl Desktop {
     /// The interactive widget under (`x`, `y`) in `root`, topmost first.
-    pub(super) fn widget_at(&mut self, root: NodeId, x: f32, y: f32) -> Option<(NodeId, NodeKind, Rect)> {
-        for (id, rect, clip) in self.scene.paint_order(root).into_iter().rev() {
+    /// Inside a transformed group or a canvas, `rect` is where it is before the
+    /// transform: see [`Desktop::local`].
+    pub(super) fn widget_at(&mut self, root: NodeId, sx: f32, sy: f32) -> Option<(NodeId, NodeKind, Rect)> {
+        for (id, rect, clip, xf) in self.scene.paint_order_through(root).into_iter().rev() {
+            let (x, y) = untransformed(&xf, sx, sy);
             if !rect.intersect(&clip).contains(x, y) {
                 continue;
             }
@@ -45,6 +48,13 @@ impl Desktop {
             }
         }
         None
+    }
+
+    /// Screen point (`x`, `y`) in node `id`'s own coordinates: where it lands
+    /// before the transforms `id` is drawn through, so it can be compared with
+    /// `id`'s rect (a slider in a turned group, a text field on a zoomed canvas).
+    pub(super) fn local(&self, id: NodeId, x: f32, y: f32) -> (f32, f32) {
+        untransformed(&self.scene.transform_of(id), x, y)
     }
 
     /// If app window `window` shows a dialog and the focus isn't in it, focus the
@@ -228,4 +238,12 @@ impl Desktop {
     }
 
     // --- Text --------------------------------------------------------------------
+}
+
+/// Screen point (`x`, `y`) mapped back through `xf`: where it lands untransformed.
+pub(super) fn untransformed(xf: &crate::transform::Affine, x: f32, y: f32) -> (f32, f32) {
+    if xf.is_identity() {
+        return (x, y);
+    }
+    xf.inverse().map_or((f32::NAN, f32::NAN), |i| i.apply(x, y))
 }

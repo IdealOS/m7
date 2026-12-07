@@ -1767,17 +1767,49 @@ impl Scene {
     /// window's dialog say: the walk starts from its root child, so it's placed
     /// where it's drawn.
     pub fn paint_order(&self, root: NodeId) -> Vec<(NodeId, Rect, Rect)> {
+        self.paint_order_through(root).into_iter().map(|(id, rect, clip, _)| (id, rect, clip)).collect()
+    }
+
+    /// [`Scene::paint_order`] with what each node is drawn through: inside a
+    /// transformed group or a canvas, its rect and clip are in the coordinates
+    /// that transform maps onto the screen.
+    pub fn paint_order_through(&self, root: NodeId) -> Vec<(NodeId, Rect, Rect, Affine)> {
         let mut top = root;
         while let Some(p) = self.parent(top).filter(|&p| p != ROOT) {
             top = p;
         }
         let mut out = Vec::new();
-        self.walk(top, SCREEN, None, Rect::INFINITE, Affine::IDENTITY, false, &mut |id, _, rect, clip, _| {
-            if top == root || self.is_within(id, root) {
-                out.push((id, rect, clip));
+        self.walk(
+            top,
+            SCREEN,
+            None,
+            Rect::INFINITE,
+            Affine::IDENTITY,
+            false,
+            &mut |id, _, rect, clip, xf| {
+                if top == root || self.is_within(id, root) {
+                    out.push((id, rect, clip, *xf));
+                }
+            },
+        );
+        out
+    }
+
+    /// What node `id` is drawn through (see [`Scene::paint_order_through`]):
+    /// the identity unless it's in a transformed group or a canvas, or is a
+    /// transformed group.
+    pub fn transform_of(&self, id: NodeId) -> Affine {
+        let mut xf = None;
+        let mut top = id;
+        while let Some(p) = self.parent(top).filter(|&p| p != ROOT) {
+            top = p;
+        }
+        self.walk(top, SCREEN, None, Rect::INFINITE, Affine::IDENTITY, false, &mut |n, _, _, _, t| {
+            if n == id {
+                xf = Some(*t);
             }
         });
-        out
+        xf.unwrap_or(Affine::IDENTITY)
     }
 
     /// Whether `id` is `ancestor` or inside it.

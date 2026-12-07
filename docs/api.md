@@ -754,9 +754,9 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
   unless set). Its children are laid out as if it had none and drawn through it,
   and clicks land where they're drawn. Each can move with a `transition`, from
   where it does nothing if it wasn't set. Text in a transformed group is drawn
-  from its glyphs' outlines, so it's sharp at any angle. Widgets that follow the
-  pointer while it's held (sliders, text selection) still work in the group's
-  upright space for now.
+  from its glyphs' outlines, so it's sharp at any angle. Widgets work through
+  it too: a slider in a turned group follows the pointer along its turned track,
+  and a click in a text field on a zoomed canvas lands on the letter under it.
 - **Canvases**: a `canvas` is a pannable, zoomable area with document
   coordinates of its own (`ui.canvas`). Its children aren't laid out; each
   sits at its own `x`, `y` in the document. Scrolling pans it, and pinching or
