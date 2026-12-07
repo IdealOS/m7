@@ -12,5 +12,12 @@ serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
 quick-xml = { version = "0.41", default-features = false }
+tokio.workspace = true
+protocol.workspace = true
+bus-client.workspace = true
+fetch = { path = "../fetch" }
 simplehtml = { path = "../simplehtml" }
 sandbox = { path = "../sandbox" }
+
+[dev-dependencies]
+db = { path = "../db" }

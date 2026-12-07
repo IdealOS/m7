@@ -1,0 +1,84 @@
+//! The documents feedd keeps, behind a small trait: db over the bus when it
+//! runs, an in-memory store in tests.
+
+use bus_client::Client;
+use bus_client::service::to_value;
+use protocol::db::{self, CreateParams, Doc, DocsResult, IdParams, Query, UpdateParams};
+use serde_json::{Map, Value};
+
+pub type Result<T> = std::result::Result<T, String>;
+
+/// Reading and writing documents.
+#[allow(async_fn_in_trait)]
+pub trait Docs {
+    async fn query(&self, q: Query) -> Result<Vec<Doc>>;
+    async fn create(&self, doc_type: &str, data: Map<String, Value>) -> Result<Doc>;
+    /// Apply a JSON merge patch.
+    async fn update(&self, id: &str, patch: Map<String, Value>) -> Result<Doc>;
+    async fn delete(&self, id: &str) -> Result<()>;
+}
+
+/// db, over the bus, as feedd.
+pub struct BusDocs {
+    pub bus: Client,
+}
+
+impl BusDocs {
+    async fn ask<T: serde::de::DeserializeOwned>(&self, method: &str, params: Value) -> Result<T> {
+        let v = self.bus.request(db::SERVICE, method, params).await.map_err(|e| format!("db: {e}"))?;
+        serde_json::from_value(v).map_err(|e| format!("db answered {method} oddly: {e}"))
+    }
+}
+
+impl Docs for BusDocs {
+    async fn query(&self, q: Query) -> Result<Vec<Doc>> {
+        Ok(self.ask::<DocsResult>(db::method::QUERY, to_value(q)).await?.docs)
+    }
+
+    async fn create(&self, doc_type: &str, data: Map<String, Value>) -> Result<Doc> {
+        let p = CreateParams { doc_type: doc_type.into(), data, change_set: None };
+        self.ask(db::method::CREATE, to_value(p)).await
+    }
+
+    async fn update(&self, id: &str, patch: Map<String, Value>) -> Result<Doc> {
+        self.ask(db::method::UPDATE, to_value(UpdateParams { id: id.into(), patch, change_set: None })).await
+    }
+
+    async fn delete(&self, id: &str) -> Result<()> {
+        self.ask::<Value>(db::method::DELETE, to_value(IdParams { id: id.into() })).await.map(|_| ())
+    }
+}
+
+/// The database in memory (tests).
+#[cfg(test)]
+pub struct StoreDocs(pub std::cell::RefCell<::db::Store>);
+
+#[cfg(test)]
+impl Default for StoreDocs {
+    fn default() -> StoreDocs {
+        StoreDocs::new()
+    }
+}
+
+#[cfg(test)]
+impl StoreDocs {
+    pub fn new() -> StoreDocs {
+        StoreDocs(std::cell::RefCell::new(::db::Store::open_in_memory().expect("an in-memory store")))
+    }
+}
+
+#[cfg(test)]
+impl Docs for StoreDocs {
+    async fn query(&self, q: Query) -> Result<Vec<Doc>> {
+        self.0.borrow().query(&q).map_err(|e| e.to_string())
+    }
+    async fn create(&self, t: &str, data: Map<String, Value>) -> Result<Doc> {
+        self.0.borrow_mut().create(t, &data, "service:feed").map_err(|e| e.to_string())
+    }
+    async fn update(&self, id: &str, patch: Map<String, Value>) -> Result<Doc> {
+        self.0.borrow_mut().update(id, &patch, "service:feed").map_err(|e| e.to_string())
+    }
+    async fn delete(&self, id: &str) -> Result<()> {
+        self.0.borrow_mut().delete(id, "service:feed").map(|_| ()).map_err(|e| e.to_string())
+    }
+}

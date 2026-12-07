@@ -1,0 +1,529 @@
+//! Keeping feeds fresh: which are due, fetching them, and turning what they
+//! say into documents.
+
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
+
+use fetch::{Fetched, Request};
+use protocol::db::{Doc, Query};
+use protocol::feed::{FeedStatus, MAX_BACKOFF_SECS, REFRESH_SECS};
+use serde_json::{Map, Value, json};
+
+use crate::docs::Docs;
+use crate::fetcher::Fetch;
+use crate::state::{FeedState, State};
+use crate::worker::{Item, Parsed};
+
+pub const FEED: &str = "Feed";
+pub const FEED_ITEM: &str = "FeedItem";
+
+/// How long to wait after the first failure, in seconds; it doubles with each.
+pub const FIRST_BACKOFF_SECS: u64 = 5 * 60;
+
+/// What's asked for, as `Accept`.
+const ACCEPT: &str =
+    "application/rss+xml, application/rdf+xml;q=0.9, application/xml;q=0.8, text/xml;q=0.8, */*;q=0.1";
+
+/// Reads a fetched feed: the sandboxed worker, or the parser itself in tests.
+pub type Read = Arc<dyn Fn(&str, &[u8]) -> Result<Parsed, String> + Send + Sync>;
+
+pub struct Engine<D: Docs> {
+    pub docs: D,
+    fetch: Arc<dyn Fetch + Send + Sync>,
+    read: Read,
+    state: RefCell<State>,
+    clock: Box<dyn Fn() -> i64>,
+}
+
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}
+
+/// A feed's address as fetched: `http:` becomes `https:`.
+pub fn fetch_url(url: &str) -> String {
+    let url = url.trim();
+    match url.get(..7) {
+        Some(s) if s.eq_ignore_ascii_case("http://") => format!("https://{}", &url[7..]),
+        _ => url.to_string(),
+    }
+}
+
+/// What the user sees for a failed fetch.
+fn words(e: &fetch::Error) -> String {
+    use fetch::Error::*;
+    match e {
+        BadUrl(why) => format!("This address can't be fetched ({why})."),
+        Dns(_) => "The server couldn't be found. Check the address, or the network.".into(),
+        Forbidden(_) => "This address is on a private network, which Feeds doesn't fetch.".into(),
+        Connect(_) => "Couldn't connect to the server securely.".into(),
+        Timeout => "The server took too long to answer.".into(),
+        TooBig => "The feed is too big.".into(),
+        Redirects(_) => "The server redirected too many times.".into(),
+        Protocol(_) => "The server's answer didn't make sense.".into(),
+    }
+}
+
+fn status_words(status: u16) -> String {
+    match status {
+        401 | 403 => format!("The server refused to send the feed ({status})."),
+        404 | 410 => format!("There's no feed at this address any more ({status})."),
+        429 => "The server asked Feeds to slow down (429).".into(),
+        500..=599 => format!("The server had a problem ({status})."),
+        _ => format!("The server answered {status}."),
+    }
+}
+
+/// `Retry-After` in seconds, if it's a number (a date is ignored).
+fn retry_after(v: Option<&str>) -> Option<u64> {
+    v?.trim().parse().ok()
+}
+
+fn put(m: &mut Map<String, Value>, k: &str, v: &str) {
+    if !v.is_empty() {
+        m.insert(k.into(), Value::String(v.into()));
+    }
+}
+
+impl<D: Docs> Engine<D> {
+    pub fn new(docs: D, fetch: Arc<dyn Fetch + Send + Sync>, read: Read, state: State) -> Engine<D> {
+        Engine { docs, fetch, read, state: RefCell::new(state), clock: Box::new(now_ms) }
+    }
+
+    pub fn with_clock(mut self, clock: impl Fn() -> i64 + 'static) -> Engine<D> {
+        self.clock = Box::new(clock);
+        self
+    }
+
+    /// Fetch every feed that's due (with `force`, every feed), or only
+    /// `only`. Feeds deleted since have their items deleted. Returns when the
+    /// next feed falls due, in ms.
+    pub async fn refresh(&self, only: Option<&str>, force: bool) -> Result<Option<i64>, String> {
+        let feeds = self.docs.query(Query { limit: Some(10_000), ..Query::all(FEED) }).await?;
+        self.forget_deleted(&feeds).await;
+        for feed in &feeds {
+            if only.is_some_and(|id| id != feed.id) {
+                continue;
+            }
+            let Some(url) = feed.data.get("url").and_then(Value::as_str) else { continue };
+            let due = {
+                let mut state = self.state.borrow_mut();
+                let st = state.feeds.entry(feed.id.clone()).or_default();
+                if st.url != url {
+                    *st = FeedState { url: url.to_string(), ..FeedState::default() };
+                }
+                force || only.is_some() || st.next <= (self.clock)()
+            };
+            if due {
+                self.fetch_one(feed).await;
+                self.state.borrow().save();
+            }
+        }
+        Ok(self.state.borrow().feeds.values().map(|s| s.next).min())
+    }
+
+    /// Each feed's fetching, for `status`.
+    pub fn status(&self) -> Vec<FeedStatus> {
+        let state = self.state.borrow();
+        state
+            .feeds
+            .iter()
+            .map(|(id, s)| FeedStatus {
+                feed: id.clone(),
+                url: s.url.clone(),
+                fetched: s.fetched,
+                next: Some(s.next),
+                failures: s.failures,
+                error: s.error.clone(),
+            })
+            .collect()
+    }
+
+    /// Drop what's kept for feeds that are gone, and delete their items.
+    async fn forget_deleted(&self, feeds: &[Doc]) {
+        let live: BTreeSet<&str> = feeds.iter().map(|f| f.id.as_str()).collect();
+        let gone: Vec<String> =
+            self.state.borrow().feeds.keys().filter(|id| !live.contains(id.as_str())).cloned().collect();
+        for id in gone {
+            let q = Query {
+                filter: json!({"feed": {"$link": id}}).as_object().cloned().unwrap_or_default(),
+                limit: Some(10_000),
+                fields: vec!["key".into()],
+                ..Query::all(FEED_ITEM)
+            };
+            match self.docs.query(q).await {
+                Ok(items) => {
+                    for item in items {
+                        if let Err(e) = self.docs.delete(&item.id).await {
+                            log::warn!("feedd: couldn't delete an item of a deleted feed: {e}");
+                        }
+                    }
+                    self.state.borrow_mut().feeds.remove(&id);
+                }
+                Err(e) => log::warn!("feedd: couldn't find a deleted feed's items: {e}"),
+            }
+        }
+        self.state.borrow().save();
+    }
+
+    async fn fetch_one(&self, feed: &Doc) {
+        let req = {
+            let state = self.state.borrow();
+            let st = &state.feeds[&feed.id];
+            Request {
+                url: fetch_url(&st.url),
+                etag: st.etag.clone(),
+                last_modified: st.last_modified.clone(),
+                accept: Some(ACCEPT.into()),
+            }
+        };
+        let fetch = self.fetch.clone();
+        let fetched = tokio::task::spawn_blocking(move || fetch.fetch(&req))
+            .await
+            .unwrap_or_else(|e| Err(fetch::Error::Connect(e.to_string())));
+        match fetched {
+            Ok(Fetched::NotModified) => self.worked(feed, None).await,
+            Ok(Fetched::Ok(r)) if r.status == 200 => {
+                let read = self.read.clone();
+                let (url, body) = (r.url.clone(), r.body.clone());
+                let parsed = tokio::task::spawn_blocking(move || read(&url, &body))
+                    .await
+                    .unwrap_or_else(|e| Err(e.to_string()));
+                match parsed {
+                    Ok(p) => {
+                        if let Err(e) = self.apply(feed, &p).await {
+                            log::warn!("feedd: couldn't keep {}'s items: {e}", r.url);
+                        }
+                        {
+                            let mut state = self.state.borrow_mut();
+                            let st = state.feeds.get_mut(&feed.id).expect("entered");
+                            st.etag = r.etag.clone();
+                            st.last_modified = r.last_modified.clone();
+                        }
+                        self.worked(feed, r.moved.then_some(r.url.as_str())).await;
+                    }
+                    Err(why) => {
+                        log::info!("feedd: {} isn't a feed it can read: {why}", r.url);
+                        self.failed(feed, "This isn't a feed Feeds can read.".into(), None).await;
+                    }
+                }
+            }
+            Ok(Fetched::Ok(r)) => {
+                self.failed(feed, status_words(r.status), retry_after(r.retry_after.as_deref())).await
+            }
+            Err(e) => self.failed(feed, words(&e), None).await,
+        }
+    }
+
+    /// A fetch worked: due again in [`REFRESH_SECS`], its error cleared, and
+    /// its address changed if the feed has moved for good.
+    async fn worked(&self, feed: &Doc, moved_to: Option<&str>) {
+        let now = (self.clock)();
+        let mut patch = Map::new();
+        {
+            let mut state = self.state.borrow_mut();
+            let st = state.feeds.get_mut(&feed.id).expect("entered");
+            st.fetched = Some(now);
+            st.next = now + REFRESH_SECS as i64 * 1000;
+            st.failures = 0;
+            st.error = None;
+            if let Some(to) = moved_to.filter(|to| *to != fetch_url(&st.url)) {
+                st.url = to.to_string();
+                patch.insert("url".into(), Value::String(to.into()));
+            }
+        }
+        if feed.data.contains_key("error") {
+            patch.insert("error".into(), Value::Null);
+        }
+        if !patch.is_empty()
+            && let Err(e) = self.docs.update(&feed.id, patch).await
+        {
+            log::warn!("feedd: couldn't update a feed: {e}");
+        }
+    }
+
+    /// A fetch failed: tried again later, later each time.
+    async fn failed(&self, feed: &Doc, why: String, retry_after: Option<u64>) {
+        let now = (self.clock)();
+        {
+            let mut state = self.state.borrow_mut();
+            let st = state.feeds.get_mut(&feed.id).expect("entered");
+            st.failures += 1;
+            let backoff = FIRST_BACKOFF_SECS.saturating_mul(1 << (st.failures - 1).min(16));
+            let wait = backoff.max(retry_after.unwrap_or(0)).min(MAX_BACKOFF_SECS);
+            st.next = now + wait as i64 * 1000;
+            st.error = Some(why.clone());
+        }
+        if feed.data.get("error").and_then(Value::as_str) != Some(why.as_str()) {
+            let patch = json!({"error": why}).as_object().cloned().unwrap_or_default();
+            if let Err(e) = self.docs.update(&feed.id, patch).await {
+                log::warn!("feedd: couldn't update a feed: {e}");
+            }
+        }
+    }
+
+    /// What the feed said, kept: the Feed's title (unless it has one), link
+    /// and description; a FeedItem for each item not seen before, and those
+    /// seen before updated if they changed. `read` is the user's, never
+    /// touched. Items that have left the feed are kept.
+    async fn apply(&self, feed: &Doc, p: &Parsed) -> Result<(), String> {
+        let mut patch = Map::new();
+        let has = |k: &str| feed.data.get(k).and_then(Value::as_str).unwrap_or("");
+        if has("title").is_empty() && !p.title.is_empty() {
+            patch.insert("title".into(), p.title.clone().into());
+        }
+        for (k, v) in [("link", &p.link), ("description", &p.description)] {
+            if !v.is_empty() && has(k) != v {
+                patch.insert(k.into(), v.clone().into());
+            }
+        }
+        if !patch.is_empty() {
+            self.docs.update(&feed.id, patch).await?;
+        }
+
+        let q = Query {
+            filter: json!({"feed": {"$link": feed.id}}).as_object().cloned().unwrap_or_default(),
+            limit: Some(10_000),
+            fields: ["key", "title", "link", "author", "summary", "date"].map(String::from).to_vec(),
+            ..Query::all(FEED_ITEM)
+        };
+        let existing: HashMap<String, Doc> = self
+            .docs
+            .query(q)
+            .await?
+            .into_iter()
+            .filter_map(|d| Some((d.data.get("key")?.as_str()?.to_string(), d)))
+            .collect();
+        let now = (self.clock)();
+        let mut seen = BTreeSet::new();
+        // Oldest first, so items without dates sort in the feed's order.
+        for item in p.items.iter().rev() {
+            if !seen.insert(item.key.as_str()) {
+                continue;
+            }
+            let data = item_data(&feed.id, item);
+            match existing.get(&item.key) {
+                None => {
+                    let mut data = data;
+                    data.entry("date").or_insert(now.into());
+                    data.insert("read".into(), false.into());
+                    self.docs.create(FEED_ITEM, data).await?;
+                }
+                Some(old) => {
+                    let changed = ["title", "link", "author", "summary"]
+                        .iter()
+                        .any(|k| old.data.get(*k) != data.get(*k))
+                        || (data.contains_key("date") && old.data.get("date") != data.get("date"));
+                    if changed {
+                        let mut patch = data;
+                        patch.remove("feed");
+                        patch.remove("key");
+                        for k in ["title", "link", "author", "summary", "htmlTree"] {
+                            patch.entry(k).or_insert(Value::Null);
+                        }
+                        self.docs.update(&old.id, patch).await?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A FeedItem's data for `item` of feed `feed`.
+fn item_data(feed: &str, item: &Item) -> Map<String, Value> {
+    let mut m = Map::new();
+    m.insert("feed".into(), json!({"$link": feed}));
+    m.insert("key".into(), item.key.clone().into());
+    put(&mut m, "title", &item.title);
+    put(&mut m, "link", &item.link);
+    put(&mut m, "author", &item.author);
+    put(&mut m, "summary", &item.summary);
+    if let Some(d) = item.date {
+        m.insert("date".into(), d.into());
+    }
+    if let Some(t) = &item.html_tree {
+        m.insert("htmlTree".into(), t.clone());
+    }
+    m
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::docs::StoreDocs;
+    use fetch::{Error, Response};
+    use std::sync::Mutex;
+
+    /// A pretend web: each URL's answer, and the requests made.
+    #[derive(Default)]
+    struct Web {
+        answers: Mutex<HashMap<String, Result<Fetched, Error>>>,
+        asked: Mutex<Vec<Request>>,
+    }
+
+    impl Web {
+        fn serve(&self, url: &str, answer: Result<Fetched, Error>) {
+            self.answers.lock().unwrap().insert(url.into(), answer);
+        }
+        fn rss(&self, url: &str, xml: &str) {
+            let r = Response {
+                status: 200,
+                url: url.into(),
+                etag: Some("\"e1\"".into()),
+                body: xml.as_bytes().to_vec(),
+                ..Response::default()
+            };
+            self.serve(url, Ok(Fetched::Ok(r)));
+        }
+    }
+
+    impl Fetch for Web {
+        fn fetch(&self, req: &Request) -> Result<Fetched, Error> {
+            self.asked.lock().unwrap().push(req.clone());
+            self.answers.lock().unwrap().get(&req.url).cloned().unwrap_or(Err(Error::Dns("no".into())))
+        }
+    }
+
+    const CLOCK: i64 = 1_796_637_600_000;
+
+    fn engine(web: Arc<Web>, clock: Arc<Mutex<i64>>) -> Engine<StoreDocs> {
+        let read: Read = Arc::new(crate::worker::work);
+        Engine::new(StoreDocs::new(), web, read, State::in_memory())
+            .with_clock(move || *clock.lock().unwrap())
+    }
+
+    async fn items(e: &Engine<StoreDocs>) -> Vec<Map<String, Value>> {
+        e.docs.query(Query::all(FEED_ITEM)).await.unwrap().into_iter().map(|d| d.data).collect()
+    }
+
+    async fn feed(e: &Engine<StoreDocs>, id: &str) -> Map<String, Value> {
+        e.docs.query(Query::all(FEED)).await.unwrap().into_iter().find(|d| d.id == id).unwrap().data
+    }
+
+    fn rss(items: &[(&str, &str)]) -> String {
+        let items: String = items
+            .iter()
+            .map(|(guid, title)| format!("<item><guid>{guid}</guid><title>{title}</title><description>&lt;p&gt;{title} text&lt;/p&gt;</description></item>"))
+            .collect();
+        format!(
+            "<rss><channel><title>Tram Notes</title><link>https://tram.example/</link>{items}</channel></rss>"
+        )
+    }
+
+    fn data(v: Value) -> Map<String, Value> {
+        v.as_object().unwrap().clone()
+    }
+
+    #[tokio::test]
+    async fn a_new_feed_is_fetched_and_its_items_kept() {
+        let web = Arc::new(Web::default());
+        let clock = Arc::new(Mutex::new(CLOCK));
+        web.rss("https://tram.example/feed.xml", &rss(&[("2", "Second"), ("1", "First")]));
+        let e = engine(web.clone(), clock.clone());
+        // An http: feed is fetched as https:.
+        let f = e.docs.create(FEED, data(json!({"url": "http://tram.example/feed.xml"}))).await.unwrap();
+        let next = e.refresh(None, false).await.unwrap();
+        assert_eq!(next, Some(CLOCK + REFRESH_SECS as i64 * 1000));
+        let fd = feed(&e, &f.id).await;
+        assert_eq!(fd["title"], "Tram Notes");
+        assert_eq!(fd["link"], "https://tram.example/");
+        let its = items(&e).await;
+        assert_eq!(its.len(), 2);
+        assert_eq!(its[0]["title"], "First");
+        assert_eq!(its[0]["feed"], json!({"$link": f.id}));
+        assert_eq!(its[0]["read"], false);
+        assert_eq!(its[0]["summary"], "First text");
+        assert_eq!(its[0]["date"], CLOCK);
+        assert!(its[0]["htmlTree"].is_object());
+
+        // Not due yet: nothing fetched.
+        e.refresh(None, false).await.unwrap();
+        assert_eq!(web.asked.lock().unwrap().len(), 1);
+
+        // Due: fetched with the ETag; a new item comes, a read one stays read,
+        // a changed one changes.
+        let first = e.docs.query(Query::all(FEED_ITEM)).await.unwrap()[0].id.clone();
+        e.docs.update(&first, data(json!({"read": true}))).await.unwrap();
+        web.rss(
+            "https://tram.example/feed.xml",
+            &rss(&[("3", "Third"), ("2", "Second, fixed"), ("1", "First")]),
+        );
+        *clock.lock().unwrap() += REFRESH_SECS as i64 * 1000;
+        e.refresh(None, false).await.unwrap();
+        assert_eq!(web.asked.lock().unwrap()[1].etag.as_deref(), Some("\"e1\""));
+        let its = items(&e).await;
+        let titles: Vec<_> = its.iter().map(|i| i["title"].as_str().unwrap()).collect();
+        assert_eq!(titles, ["First", "Second, fixed", "Third"]);
+        assert_eq!(its[0]["read"], true);
+
+        // Unchanged: nothing written.
+        web.serve("https://tram.example/feed.xml", Ok(Fetched::NotModified));
+        e.refresh(None, true).await.unwrap();
+        assert_eq!(items(&e).await.len(), 3);
+
+        // Deleted: its items go too.
+        e.docs.delete(&f.id).await.unwrap();
+        e.refresh(None, false).await.unwrap();
+        assert!(items(&e).await.is_empty());
+        assert!(e.status().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_failing_feed_says_why_and_backs_off() {
+        let web = Arc::new(Web::default());
+        let clock = Arc::new(Mutex::new(CLOCK));
+        let e = engine(web.clone(), clock.clone());
+        let f = e.docs.create(FEED, data(json!({"url": "https://nowhere.example/"}))).await.unwrap();
+        e.refresh(None, false).await.unwrap();
+        assert!(feed(&e, &f.id).await["error"].as_str().unwrap().contains("couldn't be found"));
+        let s = &e.status()[0];
+        assert_eq!((s.failures, s.next), (1, Some(CLOCK + FIRST_BACKOFF_SECS as i64 * 1000)));
+        e.refresh(None, true).await.unwrap();
+        assert_eq!(e.status()[0].next, Some(CLOCK + 2 * FIRST_BACKOFF_SECS as i64 * 1000));
+
+        // A 429 waits as long as it says; a page that isn't a feed says so.
+        let busy = Response {
+            status: 429,
+            url: "https://nowhere.example/".into(),
+            retry_after: Some("7200".into()),
+            ..Response::default()
+        };
+        web.serve("https://nowhere.example/", Ok(Fetched::Ok(busy)));
+        e.refresh(None, true).await.unwrap();
+        assert_eq!(e.status()[0].next, Some(CLOCK + 7200 * 1000));
+        web.rss("https://nowhere.example/", "<html><body>a page</body></html>");
+        e.refresh(None, true).await.unwrap();
+        assert_eq!(feed(&e, &f.id).await["error"], "This isn't a feed Feeds can read.");
+
+        // Working again clears the error.
+        web.rss("https://nowhere.example/", &rss(&[("1", "One")]));
+        e.refresh(Some(&f.id), false).await.unwrap();
+        assert!(!feed(&e, &f.id).await.contains_key("error"));
+        assert_eq!(e.status()[0].failures, 0);
+    }
+
+    #[tokio::test]
+    async fn a_feed_moved_for_good_gets_its_new_address() {
+        let web = Arc::new(Web::default());
+        let e = engine(web.clone(), Arc::new(Mutex::new(CLOCK)));
+        let moved = Response {
+            status: 200,
+            url: "https://new.example/rss".into(),
+            moved: true,
+            body: rss(&[("1", "One")]).into_bytes(),
+            ..Response::default()
+        };
+        web.serve("https://old.example/rss", Ok(Fetched::Ok(moved)));
+        let f = e
+            .docs
+            .create(FEED, data(json!({"url": "https://old.example/rss", "title": "Mine"})))
+            .await
+            .unwrap();
+        e.refresh(None, false).await.unwrap();
+        let fd = feed(&e, &f.id).await;
+        assert_eq!(fd["url"], "https://new.example/rss");
+        // The user's own title stays.
+        assert_eq!(fd["title"], "Mine");
+    }
+}
