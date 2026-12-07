@@ -25,6 +25,14 @@ fn main() {
             }
         }
     }
+    // HTML bodies are read by html-worker, from beside maild's own program.
+    if let Some(worker) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("html-worker")))
+        && worker.is_file()
+    {
+        maild::html::set_worker(worker);
+    } else {
+        log::warn!("maild: no html-worker beside maild, so emails keep only their text");
+    }
     service::run("maild", async move {
         let source = if fake {
             log::info!("maild: using a pretend account (--fake)");

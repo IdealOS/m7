@@ -333,6 +333,14 @@ async fn start_services(
     let shell = ptyd::Config { shell: shell(&dir.join("home"))?, dir: dir.join("home") };
     tokio::spawn(ptyd::serve(claim(protocol::pty::SERVICE).await?, shell));
     if mail {
+        // HTML emails are read by html-worker, built into target/debug beside
+        // this example's examples/ folder.
+        let exe = std::env::current_exe().ok();
+        if let Some(worker) = exe.as_deref().and_then(|e| e.parent()?.parent()).map(|d| d.join("html-worker"))
+            && worker.is_file()
+        {
+            maild::html::set_worker(worker);
+        }
         let fake = maild::fake::Fake::sample();
         fake.set_clock(NOW);
         let source = maild::Source::Fake(std::sync::Arc::new(fake));

@@ -1739,6 +1739,11 @@ impl Scene {
     fn set_doc(&mut self, id: NodeId, props: &mut Props) {
         let Some(doc) = props.remove("doc") else { return };
         self.html_laid.remove(&id);
+        if doc.is_null() {
+            // No page (yet): nothing to draw, and nothing wrong.
+            self.html_docs.remove(&id);
+            return;
+        }
         match crate::html::parse(doc) {
             Ok(doc) => {
                 self.html_docs.insert(id, doc);

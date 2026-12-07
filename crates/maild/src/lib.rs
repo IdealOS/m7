@@ -18,6 +18,7 @@ pub mod docs;
 pub mod fake;
 pub mod gmail;
 pub mod google;
+pub mod html;
 pub mod message;
 pub mod people;
 pub mod sync;

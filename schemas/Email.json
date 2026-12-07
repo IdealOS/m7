@@ -64,6 +64,10 @@
       "type": "string",
       "description": "The HTML body. No longer written: maild keeps only the text, so only emails synced before that may have it."
     },
+    "htmlTree": {
+      "type": "object",
+      "description": "The HTML body as a simple HTML tree (the simplehtml crate's Doc), made by maild's sandboxed html-worker, for the compositor's html node. Left out when the email has no HTML or the tree would be too big to keep."
+    },
     "truncated": {
       "type": "boolean",
       "description": "The text was too long to keep in full and was cut."

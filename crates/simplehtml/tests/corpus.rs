@@ -41,3 +41,22 @@ fn corpus_dumps_are_current() {
     }
     assert!(stale.is_empty(), "dumps differ (UPDATE_DUMPS=1 to rewrite): {stale:?}");
 }
+
+#[test]
+fn trees_go_to_json_and_back_and_stay_small() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/corpus");
+    for name in ["newsletter", "reply", "help"] {
+        let html = std::fs::read_to_string(dir.join(format!("{name}.html"))).unwrap();
+        let doc = simplehtml::normalize(&html);
+        let json = serde_json::to_string(&doc).unwrap();
+        let back: simplehtml::Doc = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, doc, "{name}");
+        // Styles keep only what differs from the initial style.
+        assert!(
+            json.len() < 8 * html.len(),
+            "{name}: {} bytes of JSON for {} of HTML",
+            json.len(),
+            html.len()
+        );
+    }
+}

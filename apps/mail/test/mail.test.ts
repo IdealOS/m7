@@ -8,6 +8,7 @@ import {
   forwardDraft,
   inMailbox,
   labelBoxes,
+  linkAction,
   MAILBOXES,
   matches,
   matchingLabels,
@@ -179,4 +180,18 @@ test("a live query that failed is shown, not left as an empty list", () => {
   const tooBig = new Error("limit_exceeded: a 6391066 byte message; the most is 4194304");
   assert.equal(loadProblem([tooBig, undefined]), `Couldn’t load mail: ${tooBig.message}`);
   assert.equal(loadProblem([undefined, new Error("denied")]), "Couldn’t load mail: denied");
+});
+
+test("a mailto link starts a message, a web link is shown, and anything else does nothing", () => {
+  const mail = linkAction("mailto:ada%40example.com?subject=Hello%20there&body=Hi");
+  assert.equal(mail?.kind, "compose");
+  if (mail?.kind === "compose") {
+    assert.equal(mail.draft.to, "ada@example.com");
+    assert.equal(mail.draft.subject, "Hello there");
+    assert.equal(mail.draft.text, "Hi");
+  }
+  assert.deepEqual(linkAction("https://example.com/a?b=c"), { kind: "show", href: "https://example.com/a?b=c" });
+  assert.equal(linkAction("ftp://example.com"), null);
+  const bad = linkAction("mailto:%E0%A4%A");
+  assert.ok(bad?.kind === "compose" && bad.draft.to === "%E0%A4%A", "a bad escape is kept as written");
 });

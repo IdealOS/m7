@@ -131,41 +131,183 @@ impl Border {
 /// Sides in CSS order: top, right, bottom, left.
 pub type Sides<T> = [T; 4];
 
+/// Serialized with only what differs from [`Style::default`]: a document has
+/// thousands of styles, most of them mostly initial values.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Style {
+    #[serde(skip_serializing_if = "initial::display")]
     pub display: Display,
+    #[serde(skip_serializing_if = "initial::color")]
     pub color: Rgba,
+    #[serde(skip_serializing_if = "initial::background")]
     pub background: Rgba,
+    #[serde(skip_serializing_if = "initial::family")]
     pub family: Family,
+    #[serde(skip_serializing_if = "initial::font_size")]
     pub font_size: f32,
+    #[serde(skip_serializing_if = "initial::font_weight")]
     pub font_weight: u16,
+    #[serde(skip_serializing_if = "initial::italic")]
     pub italic: bool,
+    #[serde(skip_serializing_if = "initial::line_height")]
     pub line_height: LineHeight,
+    #[serde(skip_serializing_if = "initial::letter_spacing")]
     pub letter_spacing: f32,
+    #[serde(skip_serializing_if = "initial::text_align")]
     pub text_align: TextAlign,
+    #[serde(skip_serializing_if = "initial::vertical_align")]
     pub vertical_align: VerticalAlign,
+    #[serde(skip_serializing_if = "initial::underline")]
     pub underline: bool,
+    #[serde(skip_serializing_if = "initial::line_through")]
     pub line_through: bool,
+    #[serde(skip_serializing_if = "initial::overline")]
     pub overline: bool,
+    #[serde(skip_serializing_if = "initial::text_transform")]
     pub text_transform: TextTransform,
+    #[serde(skip_serializing_if = "initial::white_space")]
     pub white_space: WhiteSpace,
+    #[serde(skip_serializing_if = "initial::text_indent")]
     pub text_indent: Length,
+    #[serde(skip_serializing_if = "initial::margin")]
     pub margin: Sides<Length>,
+    #[serde(skip_serializing_if = "initial::padding")]
     pub padding: Sides<Length>,
+    #[serde(skip_serializing_if = "initial::border")]
     pub border: Sides<Border>,
+    #[serde(skip_serializing_if = "initial::border_radius")]
     pub border_radius: f32,
+    #[serde(skip_serializing_if = "initial::width")]
     pub width: Length,
+    #[serde(skip_serializing_if = "initial::height")]
     pub height: Length,
+    #[serde(skip_serializing_if = "initial::min_width")]
     pub min_width: Length,
     /// `Auto` is `none`.
+    #[serde(skip_serializing_if = "initial::max_width")]
     pub max_width: Length,
+    #[serde(skip_serializing_if = "initial::list_style")]
     pub list_style: ListStyle,
+    #[serde(skip_serializing_if = "initial::visible")]
     pub visible: bool,
+    #[serde(skip_serializing_if = "initial::overflow_hidden")]
     pub overflow_hidden: bool,
+    #[serde(skip_serializing_if = "initial::opacity")]
     pub opacity: f32,
+    #[serde(skip_serializing_if = "initial::border_collapse")]
     pub border_collapse: bool,
+    #[serde(skip_serializing_if = "initial::border_spacing")]
     pub border_spacing: f32,
+    #[serde(skip_serializing_if = "initial::rtl")]
     pub rtl: bool,
+}
+
+/// Whether each of a style's fields has its initial value, to leave it out.
+mod initial {
+    use super::*;
+
+    fn style() -> &'static Style {
+        static INITIAL: std::sync::OnceLock<Style> = std::sync::OnceLock::new();
+        INITIAL.get_or_init(Style::default)
+    }
+
+    pub fn display(v: &Display) -> bool {
+        *v == style().display
+    }
+    pub fn color(v: &Rgba) -> bool {
+        *v == style().color
+    }
+    pub fn background(v: &Rgba) -> bool {
+        *v == style().background
+    }
+    pub fn family(v: &Family) -> bool {
+        *v == style().family
+    }
+    pub fn font_size(v: &f32) -> bool {
+        *v == style().font_size
+    }
+    pub fn font_weight(v: &u16) -> bool {
+        *v == style().font_weight
+    }
+    pub fn italic(v: &bool) -> bool {
+        *v == style().italic
+    }
+    pub fn line_height(v: &LineHeight) -> bool {
+        *v == style().line_height
+    }
+    pub fn letter_spacing(v: &f32) -> bool {
+        *v == style().letter_spacing
+    }
+    pub fn text_align(v: &TextAlign) -> bool {
+        *v == style().text_align
+    }
+    pub fn vertical_align(v: &VerticalAlign) -> bool {
+        *v == style().vertical_align
+    }
+    pub fn underline(v: &bool) -> bool {
+        *v == style().underline
+    }
+    pub fn line_through(v: &bool) -> bool {
+        *v == style().line_through
+    }
+    pub fn overline(v: &bool) -> bool {
+        *v == style().overline
+    }
+    pub fn text_transform(v: &TextTransform) -> bool {
+        *v == style().text_transform
+    }
+    pub fn white_space(v: &WhiteSpace) -> bool {
+        *v == style().white_space
+    }
+    pub fn text_indent(v: &Length) -> bool {
+        *v == style().text_indent
+    }
+    pub fn margin(v: &Sides<Length>) -> bool {
+        *v == style().margin
+    }
+    pub fn padding(v: &Sides<Length>) -> bool {
+        *v == style().padding
+    }
+    pub fn border(v: &Sides<Border>) -> bool {
+        *v == style().border
+    }
+    pub fn border_radius(v: &f32) -> bool {
+        *v == style().border_radius
+    }
+    pub fn width(v: &Length) -> bool {
+        *v == style().width
+    }
+    pub fn height(v: &Length) -> bool {
+        *v == style().height
+    }
+    pub fn min_width(v: &Length) -> bool {
+        *v == style().min_width
+    }
+    pub fn max_width(v: &Length) -> bool {
+        *v == style().max_width
+    }
+    pub fn list_style(v: &ListStyle) -> bool {
+        *v == style().list_style
+    }
+    pub fn visible(v: &bool) -> bool {
+        *v == style().visible
+    }
+    pub fn overflow_hidden(v: &bool) -> bool {
+        *v == style().overflow_hidden
+    }
+    pub fn opacity(v: &f32) -> bool {
+        *v == style().opacity
+    }
+    pub fn border_collapse(v: &bool) -> bool {
+        *v == style().border_collapse
+    }
+    pub fn border_spacing(v: &f32) -> bool {
+        *v == style().border_spacing
+    }
+    pub fn rtl(v: &bool) -> bool {
+        *v == style().rtl
+    }
 }
 
 impl Default for Style {
@@ -243,7 +385,11 @@ impl Style {
     /// Resolves what waits on the rest of the style (`currentcolor` borders).
     pub fn finish(&mut self) {
         for b in &mut self.border {
-            if b.color.is_none() {
+            if b.used_width() <= 0.0 {
+                // Nothing drawn: all such borders are alike, so styles that
+                // differ only in them are one.
+                *b = Border::NONE;
+            } else if b.color.is_none() {
                 b.color = Some(self.color);
             }
         }
