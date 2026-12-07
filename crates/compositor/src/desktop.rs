@@ -399,6 +399,8 @@ impl Edges {
 /// The part of a window's layers its snow cap is (see [`crate::scene::Layer::key`]):
 /// one no dialog's is.
 const CAP_PART: u32 = u32::MAX;
+/// The draw-list key of snow knocked off windows: over them all.
+const BURST_KEY: (NodeId, u32) = (NodeId::MAX - 1, 0);
 
 /// How far inside and outside a window's edge the pointer can be and still resize
 /// it (mostly outside, so a scrollbar at the edge stays usable), and how far along
@@ -556,6 +558,10 @@ pub struct Desktop {
     /// Each cap's quads as last drawn, with the depths and frame rect they were
     /// drawn for: drawn again only when one changes.
     cap_quads: HashMap<NodeId, (Vec<f32>, Rect, Vec<crate::scene::QuadItem>)>,
+    /// The window being moved, watched for shakes, with when the drag started.
+    shaking: Option<(NodeId, crate::shake::Shake, Instant)>,
+    /// Snow knocked off windows, flying.
+    burst: crate::snowburst::Burst,
     /// Windows hide all of the desktop, as of the last draw list: an animated
     /// background pauses.
     desktop_covered: bool,
@@ -698,6 +704,8 @@ impl Desktop {
             snow_caps: HashMap::new(),
             snowfall: Snowfall::default(),
             cap_quads: HashMap::new(),
+            shaking: None,
+            burst: crate::snowburst::Burst::default(),
             background_meter: crate::stats::BackgroundMeter::default(),
             desktop_covered: false,
             background_drag_pause: true,
@@ -1066,6 +1074,17 @@ impl Desktop {
         let styles_before = self.scene.style_work().time;
         let mut list = self.scene.draw_list();
         self.draw_snow_caps(&mut list);
+        if !self.burst.is_empty() {
+            let mut quads = Vec::new();
+            self.burst.quads(&mut quads);
+            list.layers.push(crate::scene::Layer {
+                key: BURST_KEY,
+                quads,
+                texts: Vec::new(),
+                images: Vec::new(),
+                effect: None,
+            });
+        }
         if self.background.rate().is_some() {
             list.particles = self.background.particles(self.background_clock.seconds());
             let shows = Self::desktop_shows(&list);
@@ -1225,6 +1244,7 @@ impl Desktop {
             Input::Secondary { pressed: false } => Effect::default(),
             Input::Motion { .. } | Input::MotionTo { .. } => {
                 let effect = self.seat.handle(input, &mut self.scene, &mut self.wm);
+                self.watch_shaking(Instant::now());
                 self.motion();
                 self.hover();
                 self.inspect_hover();
@@ -3896,7 +3916,11 @@ impl Desktop {
             self.scene.mark_dirty();
         }
         self.tick_background(now);
-        moving || !self.coasting.is_empty() || reordering
+        if !self.burst.is_empty() {
+            self.burst.step(dt);
+            self.scene.mark_dirty();
+        }
+        moving || !self.coasting.is_empty() || reordering || !self.burst.is_empty()
     }
 
     /// Edits to style sheets arrived: apply each, as a browser would, leaving out
@@ -3973,7 +3997,12 @@ impl Desktop {
     pub fn next_wake(&self, now: Instant) -> Instant {
         let reordering = matches!(self.drag, Some(Drag::Reorder(r)) if r.active && r.speed != 0.0);
         // Images being decoded are looked for each frame until they're all shown.
-        if !self.coasting.is_empty() || self.scene.animating() || reordering || self.decoding_images() {
+        if !self.coasting.is_empty()
+            || self.scene.animating()
+            || reordering
+            || self.decoding_images()
+            || !self.burst.is_empty()
+        {
             return now + Duration::from_millis(16);
         }
         let secs = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
@@ -4145,6 +4174,38 @@ impl Desktop {
         }
     }
 
+    /// After the pointer moved: watch the window being moved, if one is, for
+    /// shakes.
+    fn watch_shaking(&mut self, now: Instant) {
+        match self.wm.dragged().and_then(|f| Some((f, self.scene.local_rect(f)?))) {
+            Some((frame, rect)) => self.shake_window(frame, now, rect.x, rect.y),
+            None => self.shaking = None,
+        }
+    }
+
+    /// Window `frame`, being moved, is at (`x`, `y`) at `now`. A shake knocks
+    /// some of its snow off: flying off with the window's jolt, or, with reduce
+    /// motion on, just gone.
+    fn shake_window(&mut self, frame: NodeId, now: Instant, x: f32, y: f32) {
+        if self.shaking.as_ref().is_none_or(|(f, ..)| *f != frame) {
+            self.shaking = Some((frame, crate::shake::Shake::default(), now));
+        }
+        let Some((_, shake, since)) = &mut self.shaking else { return };
+        let Some(jolt) = shake.moved(now.saturating_duration_since(*since).as_secs_f64(), x, y) else {
+            return;
+        };
+        let Some((cap, _)) = self.snow_caps.get_mut(&frame) else { return };
+        if cap.is_bare() {
+            return;
+        }
+        let mut shed = Vec::new();
+        cap.shed(jolt.share, jolt.lean, &mut shed);
+        if !self.scene.reduce_motion() {
+            self.burst.knock(&shed, [x, y], jolt.velocity);
+        }
+        self.scene.mark_dirty();
+    }
+
     /// Land the snow that fell since the last step on windows' tops: fit each
     /// window's cap to it (made, moved with it, resized, or dropped with the
     /// window), then add the flakes that crossed its edge.
@@ -4201,6 +4262,24 @@ impl Desktop {
                 self.snow_caps.insert(frame, (Cap::full(r.w), r));
             }
         }
+    }
+
+    /// How many clumps of knocked-off snow, and sparkles, are flying.
+    pub fn flying_snow(&self) -> usize {
+        self.burst.len()
+    }
+
+    /// Knock `share` of every window's snow off at once, flying up and right: for
+    /// drag-bench, to picture and price a burst.
+    pub fn knock_snow_off(&mut self, share: f32) {
+        let mut shed = Vec::new();
+        for (&frame, (cap, _)) in &mut self.snow_caps {
+            let Some(r) = self.scene.local_rect(frame) else { continue };
+            shed.clear();
+            cap.shed(share, 0.0, &mut shed);
+            self.burst.knock(&shed, [r.x, r.y], [700.0, -150.0]);
+        }
+        self.scene.mark_dirty();
     }
 
     /// The windows' top edges where snow can land: open where no other window,
@@ -10466,6 +10545,90 @@ mod tests {
         let e = effect((frame, 0)).expect("the window");
         assert!(e.is_some(), "animating");
         assert_eq!(effect((frame, CAP_PART)), Some(e));
+    }
+
+    /// Shake window `frame` side to side, 80 px each way 6 times a second, for
+    /// half a second from `t0`, as a drag would move it.
+    fn shake(d: &mut Desktop, frame: NodeId, t0: Instant) {
+        let r = d.scene.local_rect(frame).unwrap();
+        for i in 0..=50 {
+            let t = i as f64 * 0.01;
+            let x = r.x + 80.0 * (t * 6.0 * std::f64::consts::TAU).sin() as f32;
+            d.shake_window(frame, t0 + Duration::from_secs_f64(t), x, r.y);
+        }
+    }
+
+    #[test]
+    fn shaking_a_window_knocks_its_snow_off_in_a_burst_that_falls_away() {
+        let mut d = desk();
+        let window = open(&mut d, 1, json!([]));
+        let frame = d.apps.frame_of(window).unwrap();
+        d.fill_snow_caps();
+        let full = cap_of(&d, frame).unwrap().area();
+        let t0 = Instant::now();
+        d.tick(t0);
+        shake(&mut d, frame, t0);
+        let left = cap_of(&d, frame).unwrap().area();
+        assert!(left < full * 0.7, "{left} of {full} left");
+        assert!(left > 0.0, "partly, not all at once");
+        assert!(!d.burst.is_empty());
+        let list = d.draw_list();
+        let burst = list.layers.iter().position(|l| l.key == BURST_KEY).expect("drawn");
+        let window_at = list.layers.iter().position(|l| l.key.0 == frame).unwrap();
+        assert!(burst > window_at, "over the window");
+        assert!(!list.layers[burst].quads.is_empty());
+        // It wants frames while it flies, then is gone.
+        let t = t0 + Duration::from_millis(500);
+        assert!(d.tick(t));
+        assert_eq!(d.next_wake(t), t + Duration::from_millis(16));
+        for i in 1..=100 {
+            d.tick(t + Duration::from_millis(16 * i));
+        }
+        assert!(d.burst.is_empty());
+        assert!(d.draw_list().layers.iter().all(|l| l.key != BURST_KEY));
+    }
+
+    #[test]
+    fn moving_a_window_smoothly_keeps_its_snow() {
+        let mut d = desk();
+        let window = open(&mut d, 1, json!([]));
+        let frame = d.apps.frame_of(window).unwrap();
+        d.fill_snow_caps();
+        let full = cap_of(&d, frame).unwrap().area();
+        let r = d.scene.local_rect(frame).unwrap();
+        let t0 = Instant::now();
+        for i in 0..=50 {
+            d.shake_window(frame, t0 + Duration::from_millis(10 * i), r.x + 6.0 * i as f32, r.y);
+        }
+        assert_eq!(cap_of(&d, frame).unwrap().area(), full);
+        assert!(d.burst.is_empty());
+    }
+
+    #[test]
+    fn with_reduce_motion_shaken_snow_just_goes() {
+        let mut d = desk();
+        d.scene.set_reduce_motion(true);
+        let window = open(&mut d, 1, json!([]));
+        let frame = d.apps.frame_of(window).unwrap();
+        d.fill_snow_caps();
+        let full = cap_of(&d, frame).unwrap().area();
+        shake(&mut d, frame, Instant::now());
+        assert!(cap_of(&d, frame).unwrap().area() < full);
+        assert!(d.burst.is_empty());
+    }
+
+    #[test]
+    fn dragging_a_window_by_its_title_bar_watches_it_for_shakes() {
+        let mut d = desk();
+        let window = open(&mut d, 1, json!([]));
+        let frame = d.apps.frame_of(window).unwrap();
+        let r = d.scene.local_rect(frame).unwrap();
+        press_at(&mut d, (r.x + r.w / 2.0, r.y + 10.0));
+        move_to(&mut d, (r.x + r.w / 2.0 + 30.0, r.y + 10.0));
+        assert_eq!(d.shaking.as_ref().map(|(f, ..)| *f), Some(frame));
+        d.input(Input::Button { pressed: false });
+        move_to(&mut d, (r.x, r.y + 200.0));
+        assert!(d.shaking.is_none());
     }
 
     #[test]
