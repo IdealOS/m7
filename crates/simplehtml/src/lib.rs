@@ -17,7 +17,8 @@ pub mod layout;
 mod normalize;
 pub mod style;
 mod tree;
+pub mod url;
 
 pub use color::Rgba;
-pub use normalize::{clean_url, normalize, normalize_with};
+pub use normalize::{clean_url, normalize, normalize_at, normalize_with};
 pub use tree::{Doc, Image, ImageSrc, Kind, Limits, Node, NodeId, Role, VERSION};
