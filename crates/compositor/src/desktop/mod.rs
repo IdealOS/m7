@@ -1448,9 +1448,3 @@ fn insert(parent: NodeId, child: NodeId) -> SceneOp {
 
 #[cfg(test)]
 mod tests;
-
-#[cfg(test)]
-mod terminal_tests;
-
-#[cfg(test)]
-mod surface_tests;

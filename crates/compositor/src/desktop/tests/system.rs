@@ -1,0 +1,308 @@
+//! Asking about the screen, the clipboard, sleeping and waking, shutting down and screen sharing.
+
+use super::*;
+
+#[test]
+fn apps_can_ask_about_the_screen() {
+    let mut d = desk();
+    let out = d.call(request(1, "screen", Value::Null, false));
+    assert_eq!(
+        out,
+        [Out::Respond {
+            id: 1,
+            result: Ok(json!({"width": 1280, "height": 800, "workspaces": 4, "workspace": 1}))
+        }]
+    );
+}
+
+#[test]
+fn reading_the_clipboard_takes_a_grant() {
+    let mut d = desk();
+    d.call(request(1, "set_clipboard", json!({"text": "secret"}), false));
+    let out = d.call(request(2, "get_clipboard", Value::Null, false));
+    assert!(
+        matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == "permission_denied"),
+        "{out:?}"
+    );
+    grant(
+        &mut d,
+        1,
+        json!([{"id": 1, "app": "org.example.test", "capability": "clipboard", "granted": 0, "by": "t"}]),
+    );
+    let out = d.call(request(3, "get_clipboard", Value::Null, false));
+    assert_eq!(out, [Out::Respond { id: 3, result: Ok(json!({"text": "secret"})) }]);
+    // An older table doesn't undo a newer one.
+    grant(&mut d, 0, json!([]));
+    assert!(matches!(
+        &d.call(request(4, "get_clipboard", Value::Null, false))[..],
+        [Out::Respond { result: Ok(_), .. }]
+    ));
+}
+
+#[test]
+fn the_display_sleeps_by_itself_after_no_input_for_the_set_time() {
+    let mut d = desk();
+    d.call(Call::SleepAfter { after: Some(Duration::from_secs(60)) });
+    let t0 = Instant::now();
+    assert!(d.next_wake(t0) <= t0 + Duration::from_secs(60), "the frame loop comes back for it");
+    d.tick(t0 + Duration::from_secs(30));
+    assert!(!d.asleep());
+    // Input puts it off.
+    d.input(Input::Motion { dx: 1.0, dy: 0.0 });
+    let t1 = Instant::now();
+    d.tick(t1 + Duration::from_secs(59));
+    assert!(!d.asleep());
+    d.tick(t1 + Duration::from_secs(60));
+    assert!(d.asleep());
+    // Set to never, it doesn't.
+    d.wake();
+    d.call(Call::SleepAfter { after: None });
+    d.tick(Instant::now() + Duration::from_secs(24 * 60 * 60));
+    assert!(!d.asleep());
+}
+
+#[test]
+fn a_shared_screen_doesnt_sleep_by_itself() {
+    let mut d = desk();
+    d.call(Call::SleepAfter { after: Some(Duration::from_secs(60)) });
+    d.share_available(5900);
+    d.call(share_call(1, Some(Sender::Conn(9)), "share_start", false));
+    assert!(d.share_wanted());
+    let later = Instant::now() + Duration::from_secs(600);
+    d.tick(later);
+    assert!(!d.asleep());
+    assert!(d.next_wake(later) > later, "and nothing's due");
+}
+
+#[test]
+fn apps_may_not_put_the_display_to_sleep() {
+    let mut d = desk();
+    for method in ["sleep", "wake"] {
+        let out = d.call(share_call(1, settings(), method, false));
+        assert!(
+            matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == code::PERMISSION_DENIED),
+            "{out:?}"
+        );
+    }
+    assert!(!d.asleep());
+    // A tool may, and may wake it too.
+    d.call(share_call(2, Some(Sender::Conn(9)), "sleep", false));
+    assert!(d.asleep());
+    let out = d.call(share_call(3, Some(Sender::Conn(9)), "wake", false));
+    assert_eq!(out, [Out::Respond { id: 3, result: Ok(Value::Null) }]);
+    assert!(!d.asleep());
+}
+
+#[test]
+fn the_click_that_wakes_the_display_lands_nowhere() {
+    let mut d = desk();
+    let w = open(&mut d, 7, widgets());
+    let go = global(&d, w, 8);
+    let at = center(&mut d, go);
+    d.input(Input::MotionTo { x: at.0, y: at.1 });
+    sleep_past_grace(&mut d);
+    // Pressed and let go on the button, but the display was dark.
+    let mut out = d.input(Input::Button { pressed: true }).1;
+    out.extend(d.input(Input::Button { pressed: false }).1);
+    assert!(events(&out).is_empty(), "{out:?}");
+    assert!(!d.asleep());
+    assert!(d.scene.is_dirty(), "waking redraws");
+    // Awake, the next click is the button's.
+    let out = click(&mut d, at);
+    assert_eq!(events(&out), [(8, "click".into(), Value::Null)]);
+}
+
+#[test]
+fn the_key_that_wakes_the_display_types_nothing() {
+    let mut d = desk();
+    let w = open(&mut d, 7, widgets());
+    let field = global(&d, w, 7);
+    let at = center(&mut d, field);
+    click(&mut d, at);
+    sleep_past_grace(&mut d);
+    assert!(typed(&mut d, "x").is_empty());
+    assert!(!d.asleep());
+    assert_eq!(prop(&d, field, "_value"), Value::Null, "the waking key typed nothing");
+    let out = typed(&mut d, "y");
+    assert!(events(&out).iter().any(|(_, e, v)| e == "change" && v == "y"), "{out:?}");
+}
+
+#[test]
+fn asleep_media_keys_work_and_input_in_the_grace_period_is_ignored() {
+    let mut d = desk();
+    d.call(share_call(1, Some(Sender::Conn(9)), "sleep", false));
+    // Just gone to sleep: the hand leaving the mouse doesn't wake it.
+    d.input(Input::Motion { dx: 3.0, dy: 1.0 });
+    assert!(d.asleep());
+    let (_, out) = d.input(Input::Media(crate::input::MediaKey::PlayPause));
+    assert!(
+        out.iter().any(|o| matches!(o, Out::Request { to, .. } if to == protocol::audio::SERVICE)),
+        "{out:?}"
+    );
+    assert!(d.asleep(), "media keys don't wake it");
+}
+
+#[test]
+fn shut_down_asks_first_and_then_asks_session() {
+    let shutdowns = |out: &[Out]| {
+        out.iter()
+            .filter(
+                |o| matches!(o, Out::Request { to, method, .. } if to == "session" && method == "shutdown"),
+            )
+            .count()
+    };
+    let mut d = desk();
+    let choose_shut_down = |d: &mut Desktop| {
+        let out = click(d, (20.0, 15.0));
+        answer_apps(d, &out);
+        key(d, Key::End);
+        key(d, Key::Up);
+        key(d, Key::Down);
+        key(d, Key::Down);
+        key(d, Key::Enter)
+    };
+    // Chosen: nothing stops yet; a prompt asks, with Cancel focused.
+    let out = choose_shut_down(&mut d);
+    assert_eq!(shutdowns(&out), 0);
+    assert!(d.scene.node(prompt::PROMPT).is_some(), "asks first");
+    let out = key(&mut d, Key::Enter);
+    assert_eq!(shutdowns(&out), 0, "Enter is Cancel");
+    assert!(d.scene.node(prompt::PROMPT).is_none());
+    // Chosen again and Shut Down pressed: session is asked to shut down.
+    choose_shut_down(&mut d);
+    let shown = d.shown_prompt.unwrap();
+    let (x, y) = (shown.allow.x + 10.0, shown.allow.y + 10.0);
+    d.input(Input::MotionTo { x, y });
+    let mut out = d.input(Input::Button { pressed: true }).1;
+    out.extend(d.input(Input::Button { pressed: false }).1);
+    assert_eq!(shutdowns(&out), 1, "{out:?}");
+    assert!(d.scene.node(prompt::PROMPT).is_none());
+}
+
+fn settings() -> Option<Sender> {
+    Some(Sender::App { app: "org.idealos.settings".into(), conn: 4 })
+}
+
+#[test]
+fn only_tools_and_apps_granted_share_may_turn_sharing_on() {
+    let mut d = desk();
+    d.share_available(5901);
+    let denied = d.call(share_call(1, settings(), "share_start", false));
+    assert!(
+        matches!(&denied[..], [Out::Respond { result: Err(e), .. }] if e.code == code::PERMISSION_DENIED),
+        "{denied:?}"
+    );
+    assert!(!d.share_wanted());
+    grant(
+        &mut d,
+        1,
+        json!([{"id": 1, "app": "org.idealos.settings", "capability": "share", "granted": 0, "by": "t"}]),
+    );
+    assert!(d.call(share_call(2, settings(), "share_start", false)).is_empty(), "waits for the backend");
+    assert!(d.share_wanted());
+    let not_streamed = d.call(share_call(3, settings(), "share_watch", false));
+    assert!(matches!(&not_streamed[..], [Out::Respond { result: Err(_), .. }]), "{not_streamed:?}");
+    // A tool may too.
+    let watch = d.call(share_call(4, Some(Sender::Conn(9)), "share_watch", true));
+    assert_eq!(watch, [Out::Part { id: 4, data: json!({"state": "off", "port": 5901}) }]);
+}
+
+#[test]
+fn sharing_is_unavailable_until_the_backend_says_it_can() {
+    let mut d = desk();
+    let out = d.call(share_call(1, Some(Sender::Conn(9)), "share_start", false));
+    assert!(matches!(&out[..], [Out::Respond { result: Err(e), .. }] if e.code == "unavailable"), "{out:?}");
+    assert!(!d.share_wanted());
+}
+
+#[test]
+fn a_viewer_is_asked_about_and_the_top_bar_stops_sharing() {
+    let mut d = desk();
+    d.share_available(5901);
+    let tool = || Some(Sender::Conn(9));
+    d.call(share_call(1, tool(), "share_start", false));
+    d.share_started(Ok(()));
+    let out = d.take_outs();
+    assert!(matches!(&out[..], [Out::Respond { id: 1, result: Ok(_) }]), "{out:?}");
+    assert_eq!(prop(&d, 25, "label"), "● Sharing");
+    assert_eq!(prop(&d, 25, "hidden"), false);
+
+    // A viewer connects: the trusted prompt asks, and it gets nothing yet.
+    assert!(d.share_viewer_joined(7, "192.168.1.30:51234"));
+    let list = d.draw_list();
+    let top = list.layers.last().unwrap();
+    assert!(top.texts.iter().any(|t| t.text == "Let another computer watch your screen?"));
+    assert!(top.texts.iter().any(|t| t.text == "Connected to screen sharing from 192.168.1.30:51234"));
+    assert!(d.take_share_verdicts().is_empty());
+    // Enter refuses (Don't allow has the focus), and the address can't ask again soon.
+    d.input(Input::Key { key: Key::Enter, mods: Mods::default() });
+    assert_eq!(d.take_share_verdicts(), [(7, false)]);
+    assert!(d.scene.node(prompt::PROMPT).is_none());
+    assert!(!d.share_viewer_joined(8, "192.168.1.30:51300"), "turned down a moment ago");
+    assert!(d.scene.node(prompt::PROMPT).is_none());
+
+    // Another computer, allowed.
+    assert!(d.share_viewer_joined(9, "192.168.1.40:40000"));
+    d.input(Input::Key { key: Key::Tab, mods: Mods::default() });
+    d.input(Input::Key { key: Key::Enter, mods: Mods::default() });
+    assert_eq!(d.take_share_verdicts(), [(9, true)]);
+    d.take_outs();
+    assert_eq!(prop(&d, 25, "label"), "● Sharing, watched");
+
+    // A viewer that leaves while being asked about takes its prompt with it.
+    assert!(d.share_viewer_joined(10, "192.168.1.50:1"));
+    d.share_viewer_left(10);
+    assert!(d.scene.node(prompt::PROMPT).is_none());
+
+    // The indicator stops sharing.
+    let at = center(&mut d, 25);
+    click(&mut d, at);
+    assert!(!d.share_wanted());
+    d.take_outs();
+    assert_eq!(prop(&d, 25, "hidden"), true);
+}
+
+#[test]
+fn stopping_sharing_takes_down_the_viewer_prompt_but_not_permds() {
+    let mut d = desk();
+    d.share_available(5901);
+    d.call(share_call(1, Some(Sender::Conn(9)), "share_start", false));
+    d.share_started(Ok(()));
+    d.call(prompt_call(2, perm()));
+    assert!(d.share_viewer_joined(7, "10.0.0.2:5"));
+    d.call(share_call(3, Some(Sender::Conn(9)), "share_stop", false));
+    assert_eq!(d.prompts.len(), 1, "permd's prompt stays");
+    let (_, out) = d.input(Input::Key { key: Key::Escape, mods: Mods::default() });
+    assert_eq!(out, [Out::Respond { id: 2, result: Ok(json!({"allow": false})) }]);
+    assert!(d.scene.node(prompt::PROMPT).is_none(), "nothing left to ask");
+}
+
+#[test]
+fn the_clipboard_is_shared_with_apps_and_bad_requests_get_errors() {
+    let mut d = desk();
+    grant(
+        &mut d,
+        1,
+        json!([{"id": 1, "app": "org.example.test", "capability": "clipboard", "granted": 0, "by": "t"}]),
+    );
+    d.call(request(1, "set_clipboard", json!({"text": "copied", "doc": "d9"}), false));
+    let out = d.call(request(2, "get_clipboard", Value::Null, false));
+    assert_eq!(out, [Out::Respond { id: 2, result: Ok(json!({"text": "copied", "doc": "d9"})) }]);
+    let err = |out: Vec<Out>| match &out[..] {
+        [Out::Respond { result: Err(e), .. }] => e.message.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert!(err(d.call(request(3, "open_window", json!({"title": "x"}), false))).contains("streamed"));
+    assert!(err(d.call(request(4, "commit", json!({"window": 5, "ops": []}), false))).contains("no window"));
+    assert!(err(d.call(request(5, "explode", Value::Null, false))).contains("no method"));
+    assert!(
+        err(d.call(Call::Request {
+            id: 6,
+            from: None,
+            method: "get_clipboard".into(),
+            params: Value::Null,
+            stream: false
+        }))
+        .contains("sender")
+    );
+}

@@ -1,0 +1,278 @@
+//! Key listeners, focus, the caret and undo, and editing keys.
+
+use super::*;
+
+/// With nothing focused, a window's key listener hears the keys, named as the
+/// web names them, with the modifiers held.
+#[test]
+fn a_key_listener_hears_keys_when_nothing_is_focused() {
+    let mut d = desk();
+    key_window(&mut d, false);
+    assert_eq!(d.focus, None);
+    let out = key(&mut d, Key::Left);
+    let no_mods = json!({"shift": false, "ctrl": false, "alt": false, "logo": false});
+    assert_eq!(keys_heard(&out), [(6, json!({"key": "ArrowLeft", "mods": no_mods}))]);
+    let out = d
+        .input(Input::Key { key: Key::Char('z'), mods: Mods { logo: true, shift: true, ..Mods::default() } })
+        .1;
+    assert_eq!(
+        keys_heard(&out),
+        [(6, json!({"key": "z", "mods": {"shift": true, "ctrl": false, "alt": false, "logo": true}}))]
+    );
+    assert_eq!(keys_heard(&key(&mut d, Key::Escape))[0].1["key"], "Escape", "Escape too, with no dialog");
+}
+
+/// A clicked card is focused; the keys it doesn't use go up to the table.
+/// What a focused widget uses stays with it.
+#[test]
+fn keys_a_focused_node_does_not_use_go_up_to_its_key_listener() {
+    let mut d = desk();
+    let w = key_window(&mut d, false);
+    let (button, field, card) = (global(&d, w, 4), global(&d, w, 5), global(&d, w, 7));
+    let at = center(&mut d, card);
+    click(&mut d, at);
+    assert_eq!(d.focus, Some(card));
+    assert_eq!(
+        keys_heard(&key(&mut d, Key::Enter)),
+        [(6, json!({"key": "Enter", "mods": {"shift": false, "ctrl": false, "alt": false, "logo": false}}))]
+    );
+    // The button is outside the table: Enter presses it, and an arrow goes nowhere.
+    d.set_focus(Some(button));
+    let out = key(&mut d, Key::Enter);
+    assert!(keys_heard(&out).is_empty());
+    assert!(events(&out).iter().any(|(n, e, _)| *n == 4 && e == "click"), "{out:?}");
+    assert!(keys_heard(&key(&mut d, Key::Down)).is_empty(), "no listener above the button");
+    // Typing in the field is the field's.
+    d.set_focus(Some(field));
+    assert!(keys_heard(&typed(&mut d, "ab")).is_empty());
+    assert_eq!(d.text_value(field), "ab");
+}
+
+/// An open dialog keeps the keys: Escape cancels it, and the table behind
+/// hears nothing.
+#[test]
+fn a_dialog_keeps_keys_from_the_listeners_behind_it() {
+    let mut d = desk();
+    let w = key_window(&mut d, false);
+    commit(
+        &mut d,
+        9,
+        w,
+        json!([
+            {"op": "create", "id": 20, "type": "dialog", "props": {}},
+            {"op": "create", "id": 21, "type": "label", "props": {"text": "Won"}},
+            {"op": "insert", "parent": 2, "child": 20, "index": 2},
+            {"op": "insert", "parent": 20, "child": 21, "index": 0},
+            {"op": "listen", "id": 20, "events": ["cancel"]}
+        ]),
+    );
+    assert!(keys_heard(&key(&mut d, Key::Left)).is_empty());
+    let out = key(&mut d, Key::Escape);
+    assert!(keys_heard(&out).is_empty());
+    assert!(events(&out).iter().any(|(n, e, _)| *n == 20 && e == "cancel"), "{out:?}");
+}
+
+/// A slider uses the arrows, and passes the keys it doesn't use on: a video
+/// player's Space reaches its dialog while the seek slider has the focus.
+#[test]
+fn keys_a_focused_slider_does_not_use_go_up_to_its_key_listener() {
+    let mut d = desk();
+    let w = key_window(&mut d, false);
+    commit(
+        &mut d,
+        9,
+        w,
+        json!([
+            {"op": "create", "id": 20, "type": "dialog", "props": {}},
+            {"op": "create", "id": 21, "type": "slider", "props": {"value": 0, "min": 0, "max": 60, "step": 5}},
+            {"op": "insert", "parent": 2, "child": 20, "index": 2},
+            {"op": "insert", "parent": 20, "child": 21, "index": 0},
+            {"op": "listen", "id": 20, "events": ["key"]}
+        ]),
+    );
+    let slider = global(&d, w, 21);
+    assert_eq!(d.focus, Some(slider), "the dialog focused its slider");
+    assert!(keys_heard(&key(&mut d, Key::Right)).is_empty(), "the slider's own");
+    assert_eq!(d.scene.node(slider).unwrap().props.get("value").and_then(Value::as_f64), Some(5.0));
+    assert_eq!(
+        keys_heard(&key(&mut d, Key::Char(' '))),
+        [(20, json!({"key": " ", "mods": {"shift": false, "ctrl": false, "alt": false, "logo": false}}))]
+    );
+    assert_eq!(keys_heard(&key(&mut d, Key::Char('l'))).len(), 1);
+}
+
+/// A key listener marked `focusable` is a Tab stop, so the keyboard can get
+/// back to it from the toolbar; one that isn't, isn't.
+#[test]
+fn a_focusable_key_listener_is_a_tab_stop() {
+    let mut d = desk();
+    let w = key_window(&mut d, true);
+    let (button, field, table) = (global(&d, w, 4), global(&d, w, 5), global(&d, w, 6));
+    let stops: Vec<NodeId> = (0..3)
+        .map(|_| {
+            key(&mut d, Key::Tab);
+            d.focus.unwrap()
+        })
+        .collect();
+    assert_eq!(stops, [button, field, table]);
+    assert_eq!(keys_heard(&key(&mut d, Key::Right))[0].0, 6, "focused, it hears keys");
+    let mut d = desk();
+    let w = key_window(&mut d, false);
+    let stops: Vec<NodeId> = (0..3)
+        .map(|_| {
+            key(&mut d, Key::Tab);
+            d.focus.unwrap()
+        })
+        .collect();
+    assert_eq!(stops, [global(&d, w, 4), global(&d, w, 5), global(&d, w, 4)]);
+}
+
+/// Apps that listen hear where the caret and selection are, and can select
+/// text and focus a field; Command-Up stays in a text area.
+#[test]
+fn apps_hear_and_move_the_caret_and_selection() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "vstack", "props": {"padding": 8, "gap": 8}},
+            {"op": "create", "id": 3, "type": "text_area", "props": {"value": "hello world", "w": 300, "h": 120}},
+            {"op": "create", "id": 4, "type": "text_field", "props": {}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 2, "child": 4, "index": 1},
+            {"op": "listen", "id": 3, "events": ["select"]}
+        ]),
+    );
+    let (area, field) = (global(&d, w, 3), global(&d, w, 4));
+    let commit =
+        |d: &mut Desktop, ops: Value| d.call(request(9, "commit", json!({"window": w, "ops": ops}), false));
+    let out = commit(&mut d, json!([{"op": "set", "id": 3, "props": {"undo_group": "x"}}]));
+    assert!(matches!(out.last(), Some(Out::Respond { result: Err(_), .. })), "{out:?}");
+    let selects = |out: &[Out]| -> Vec<Value> {
+        events(out).into_iter().filter(|(_, e, _)| e == "select").map(|(_, _, v)| v).collect()
+    };
+    let out = commit(&mut d, json!([{"op": "set", "id": 3, "props": {"selection": [6, 11]}}]));
+    assert_eq!(selects(&out), [json!([6, 11])]);
+    assert_eq!(d.edits[&area].selected_text(), "world");
+    assert_eq!(prop(&d, area, "_sel").as_array().map(Vec::len), Some(1), "highlighted, though not focused");
+    assert_eq!(prop(&d, area, "selection"), Value::Null, "a request, not a prop");
+    // The same selection again is no news; a key that moves the caret is.
+    assert!(
+        selects(&commit(&mut d, json!([{"op": "set", "id": 3, "props": {"selection": [6, 11]}}]))).is_empty()
+    );
+    commit(&mut d, json!([{"op": "set", "id": 3, "props": {"focus": true}}]));
+    assert_eq!(d.focus, Some(area));
+    let out = d.input(Input::Key { key: Key::Up, mods: Mods { logo: true, ..Mods::default() } }).1;
+    assert_eq!(selects(&out), [json!([0, 0])], "Command-Up: the text's start");
+    assert!(d.apps.frame_of(w).is_some_and(|f| prop(&d, f, "w").as_f64() != Some(1280.0)), "not maximized");
+    // A field that doesn't listen says nothing; focus moves to it on request.
+    commit(&mut d, json!([{"op": "set", "id": 4, "props": {"focus": true}}]));
+    assert_eq!(d.focus, Some(field));
+    assert!(selects(&typed(&mut d, "hi")).is_empty());
+    let out = commit(&mut d, json!([{"op": "set", "id": 3, "props": {"selection": "all"}}]));
+    assert!(matches!(out.last(), Some(Out::Respond { result: Err(_), .. })), "{out:?}");
+}
+
+/// Command-Z undoes a bound field's last run of typing through db, by its
+/// change sets; Command-Shift-Z undoes the undos.
+#[test]
+fn command_z_undoes_a_bound_fields_edits_through_db() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "text_area", "props": {"bind": {"doc": "d1", "path": "body"}, "w": 300, "h": 120}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0}
+        ]),
+    );
+    let area = global(&d, w, 2);
+    let requests = |out: &[Out], m: &str| -> Vec<(u64, Value)> {
+        out.iter()
+            .filter_map(|o| match o {
+                Out::Request { token, method, params, .. } if method == m => Some((*token, params.clone())),
+                _ => None,
+            })
+            .collect()
+    };
+    let at = center(&mut d, area);
+    click(&mut d, at);
+    let typing = requests(&typed(&mut d, "ab"), "splice");
+    assert_eq!(typing.len(), 2);
+    for (i, (token, _)) in typing.iter().enumerate() {
+        d.call(Call::Reply { token: *token, result: Ok(json!({"change_set": 10 + i})) });
+    }
+    let cmd = |shift| Mods { logo: true, shift, ..Mods::default() };
+    let undos = requests(&d.input(Input::Key { key: Key::Char('z'), mods: cmd(false) }).1, "undo");
+    assert_eq!(
+        undos.iter().map(|(_, p)| p.clone()).collect::<Vec<_>>(),
+        [
+            json!({"change_set": 11, "as": "org.example.test"}),
+            json!({"change_set": 10, "as": "org.example.test"})
+        ],
+        "the run of typing, newest first, as the app"
+    );
+    for (i, (token, _)) in undos.iter().enumerate() {
+        d.call(Call::Reply { token: *token, result: Ok(json!({"change_set": 20 + i})) });
+    }
+    assert!(requests(&d.input(Input::Key { key: Key::Char('z'), mods: cmd(false) }).1, "undo").is_empty());
+    // The app's own change sets (a replace, say) undo as a step too.
+    let ops = json!([{"op": "set", "id": 2, "props": {"undo_group": [30, 31]}}]);
+    d.call(request(9, "commit", json!({"window": w, "ops": ops}), false));
+    let undos = requests(&d.input(Input::Key { key: Key::Char('z'), mods: cmd(false) }).1, "undo");
+    let sets: Vec<Value> = undos.iter().map(|(_, p)| p["change_set"].clone()).collect();
+    assert_eq!(sets, [json!(31), json!(30)]);
+    // Redo waits for db to answer the undo.
+    assert!(requests(&d.input(Input::Key { key: Key::Char('Z'), mods: cmd(true) }).1, "undo").is_empty());
+    for (i, (token, _)) in undos.iter().enumerate() {
+        d.call(Call::Reply { token: *token, result: Ok(json!({"change_set": 40 + i})) });
+    }
+    let redos = requests(&d.input(Input::Key { key: Key::Char('Z'), mods: cmd(true) }).1, "undo");
+    let sets: Vec<Value> = redos.iter().map(|(_, p)| p["change_set"].clone()).collect();
+    assert_eq!(sets, [json!(41), json!(40)], "redo undoes the undos");
+}
+
+#[test]
+fn text_fields_take_emacs_and_mac_keys() {
+    let mut d = desk();
+    let w = open(&mut d, 7, widgets());
+    let field = global(&d, w, 7);
+    let at = center(&mut d, field);
+    click(&mut d, at);
+    for c in "hello world".chars() {
+        key(&mut d, Key::Char(c));
+    }
+    let ctrl = Mods { ctrl: true, ..Mods::default() };
+    let cmd = Mods { logo: true, ..Mods::default() };
+    let alt = Mods { alt: true, ..Mods::default() };
+    let caret = |d: &Desktop| d.edits[&field].caret();
+    key_with(&mut d, Key::Char('a'), ctrl);
+    assert_eq!(caret(&d), 0, "Ctrl-A: the line's start");
+    key_with(&mut d, Key::Char('e'), ctrl);
+    assert_eq!(caret(&d), 11, "Ctrl-E: its end");
+    key_with(&mut d, Key::Char('b'), ctrl);
+    key_with(&mut d, Key::Char('b'), ctrl);
+    key_with(&mut d, Key::Char('f'), ctrl);
+    assert_eq!(caret(&d), 10, "Ctrl-B, -B, -F");
+    key_with(&mut d, Key::Char('d'), ctrl);
+    assert_eq!(d.text_value(field), "hello worl", "Ctrl-D deletes forward");
+    key_with(&mut d, Key::Left, cmd);
+    assert_eq!(caret(&d), 0, "Command-Left");
+    key_with(&mut d, Key::Right, alt);
+    assert_eq!(caret(&d), 5, "Option-Right: a word");
+    key_with(&mut d, Key::Char('k'), ctrl);
+    assert_eq!(d.text_value(field), "hello", "Ctrl-K kills to the end");
+    key_with(&mut d, Key::Char('a'), ctrl);
+    key_with(&mut d, Key::Char('y'), ctrl);
+    assert_eq!(d.text_value(field), " worlhello", "Ctrl-Y yanks it back");
+    key_with(&mut d, Key::Backspace, alt);
+    assert_eq!(d.text_value(field), " hello", "Option-Backspace deletes the word before the caret");
+    // Command-A selects everything; Ctrl-C still copies.
+    key_with(&mut d, Key::Char('a'), cmd);
+    key_with(&mut d, Key::Char('c'), ctrl);
+    assert_eq!(d.clipboard.text, " hello");
+    key_with(&mut d, Key::Char('q'), ctrl);
+    assert_eq!(d.text_value(field), " hello", "other Ctrl letters type nothing");
+}
