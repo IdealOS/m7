@@ -1,0 +1,58 @@
+title: Some("Using Mail")
+lang: Some("en")
+bands: [0]
+
+== from 0px
+Document Block {margin [Px(8.0), Px(8.0), Px(8.0), Px(8.0)]}
+  Navigation Block label="Contents"
+    List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+      ListItem ListItem
+        Link Inline {color #0000ee, underline true} -> #archive
+          "Archiving"
+      ListItem ListItem
+        Link Inline {color #0000ee, underline true} -> labels.html
+          "Labels"
+  Main Block
+    Heading(1) Block {size 32, weight 700, margin [Px(21.44), Px(0.0), Px(21.44), Px(0.0)]}
+      "Using Mail"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Mail keeps your messages in sync with Gmail."
+    Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]} #archive
+      "Archiving"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "Press "
+      Code Inline {Mono}
+        "E"
+      " to archive the open conversation."
+    details open=false
+      Button Block
+        "What happens to archived mail?"
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        "It stays in All Mail."
+    Table Table
+      Caption TableCaption {align Center}
+        "Shortcuts"
+      Generic TableRowGroup {valign Middle}
+        Row TableRow
+          ColumnHeader cell 1x1 TableCell {weight 700, align Center, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+            "Key"
+          ColumnHeader cell 1x1 TableCell {weight 700, align Center, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+            "Action"
+        Row TableRow
+          Cell cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+            Code Inline {Mono}
+              "R"
+          Cell cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+            "Reply"
+    Code Block {Mono, Pre, margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "osctl mail status\n  synced 2,000 emails"
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      img Relative("images/archive.png") alt="The Archive button in the toolbar" NonexNone
+    Heading(3) Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      "A heading by role"
+    Generic Inline #lbl
+      "Close help"
+    Link Inline {color #0000ee, underline true} -> #top label="Close help"
+      "x"
+    Generic Block hidden
+      "decoration"

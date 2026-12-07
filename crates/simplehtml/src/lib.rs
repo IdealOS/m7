@@ -1,0 +1,21 @@
+//! A small HTML renderer for email and help pages.
+//!
+//! Untrusted HTML is first normalized ([`normalize`]): parsed with html5ever,
+//! cut down to the elements and CSS properties the renderer supports, and its
+//! cascade resolved into a bounded [`Doc`] of nodes with computed styles. That
+//! runs in a sandboxed worker; the tree is what's stored and handed on. Layout
+//! and drawing read the tree, never HTML.
+//!
+//! There is no JavaScript, nothing is fetched, and no HTML is ever written
+//! back out, so the tree can only say what the renderer can show.
+
+mod color;
+mod css;
+mod dom;
+mod normalize;
+pub mod style;
+mod tree;
+
+pub use color::Rgba;
+pub use normalize::{clean_url, normalize, normalize_with};
+pub use tree::{Doc, Image, ImageSrc, Kind, Limits, Node, NodeId, Role, VERSION};
