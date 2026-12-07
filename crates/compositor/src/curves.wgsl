@@ -47,7 +47,7 @@ const PROBE: u32 = 0u;
 const SLACK: f32 = 1.0 / 128.0;
 
 struct Instance {
-    @location(0) origin: vec4<f32>, // pen position on the baseline (physical px), px per em, unused
+    @location(0) origin: vec4<f32>, // pen position on the baseline (physical px), px per em, blur (em)
     @location(1) xform: vec4<f32>,  // a 2x2 matrix, columns (x.x, x.y), (y.x, y.y): identity unless transformed
     @location(2) bbox: vec4<f32>,   // the outline's box in em units: min x, min y, max x, max y (y up)
     @location(3) color: vec4<f32>,  // linear, straight alpha
@@ -63,16 +63,18 @@ struct VOut {
     @location(3) @interpolate(flat) color: vec4<f32>,
     @location(4) @interpolate(flat) clip: vec4<f32>,
     @location(5) @interpolate(flat) glyph: vec4<u32>,
+    @location(6) @interpolate(flat) blur: f32,
 };
 
 @vertex
 fn vs_main(@builtin(vertex_index) vi: u32, inst: Instance) -> VOut {
     let corner = vec2<f32>(f32(vi & 1u), f32(vi >> 1u));
     let size = inst.origin.z;
-    // A pixel's worth of room round the box, so edge pixels get their share.
+    // A pixel's worth of room round the box, so edge pixels get their share,
+    // and a blurred edge's reach.
     let m = inst.xform;
     let stretch = max(length(m.xy), length(m.zw));
-    let pad = 1.0 / max(size * stretch * min(globals.aa, 1.0), 1e-6);
+    let pad = 1.0 / max(size * stretch * min(globals.aa, 1.0), 1e-6) + inst.origin.w;
     let lo = inst.bbox.xy - vec2<f32>(pad);
     let hi = inst.bbox.zw + vec2<f32>(pad);
     // Corner 0 is the top left on screen: em y runs up, the screen's down.
@@ -92,6 +94,7 @@ fn vs_main(@builtin(vertex_index) vi: u32, inst: Instance) -> VOut {
     out.color = inst.color;
     out.clip = inst.clip;
     out.glyph = inst.glyph;
+    out.blur = inst.origin.w;
     return out;
 }
 
@@ -151,6 +154,35 @@ fn parity(w: f32) -> f32 {
     return 1.0 - abs(m - 1.0);
 }
 
+// A ray to the right from `em`, through the curves of horizontal band `band`,
+// with `ppe` units an em: how much the crossings cover, a winding number,
+// fractional within half a unit of an edge (a blurred shadow's rows; the
+// unblurred ray in fs_main is the same, inline).
+fn ray_right(em: vec2<f32>, band: u32, ppe: f32) -> f32 {
+    var cov = 0.0;
+    let hband = band_at(band);
+    for (var i = 0u; i < hband.y; i++) {
+        let k = band_at(hband.x + i).x;
+        let p12 = curve_at(k * 2u) - vec4<f32>(em, em);
+        let p3 = curve_at(k * 2u + 1u).xy - em;
+        // The rest are all to the left of the pixel.
+        if (max(max(p12.x, p12.z), p3.x) * ppe < -0.5) {
+            break;
+        }
+        let code = root_code(p12.y, p12.w, p3.y);
+        if (code != 0u) {
+            let r = solve_horizontal(p12, p3) * ppe;
+            if ((code & 1u) != 0u) {
+                cov += saturate(r.x + 0.5);
+            }
+            if (code > 1u) {
+                cov -= saturate(r.y + 0.5);
+            }
+        }
+    }
+    return cov;
+}
+
 @fragment
 fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     // Worked out before any branch, as derivatives need every pixel of the quad.
@@ -166,6 +198,32 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     let n = in.glyph.y;
     let span = max(in.bbox.zw - in.bbox.xy, vec2<f32>(1e-6));
     let at = clamp(vec2<i32>(floor((in.em - in.bbox.xy) / span * f32(n))), vec2<i32>(0), vec2<i32>(i32(n) - 1));
+
+    // A blurred shadow: rays to the right through rows spread over twice the
+    // blur, each fading its edges over that width across, averaged; so the
+    // edge fades the same down as across (a box blur), corners included.
+    if (in.blur > 0.0) {
+        let wide = min(ppe.x, 1.0 / (in.blur * 2.0));
+        // A row every pixel down the blur, up to 32 (a blur over 16 px wide
+        // spaces them out).
+        let taps = u32(clamp(ceil(in.blur * 2.0 * ppe.y), 1.0, 32.0));
+        var sum = 0.0;
+        for (var t = 0u; t < taps; t++) {
+            let dy = ((f32(t) + 0.5) / f32(taps) - 0.5) * in.blur * 2.0;
+            let em = vec2<f32>(in.em.x, in.em.y + dy);
+            let row = clamp(i32(floor((em.y - in.bbox.y) / span.y * f32(n))), 0, i32(n) - 1);
+            var w = ray_right(em, base + u32(row), wide);
+            if ((in.glyph.z & 2u) != 0u) {
+                w = parity(w);
+            }
+            sum += saturate(abs(w));
+        }
+        let coverage = sum / f32(taps);
+        if (coverage <= 0.0) {
+            discard;
+        }
+        return vec4<f32>(in.color.rgb, in.color.a * coverage);
+    }
 
     // A ray to the right, through the curves crossing this pixel's row.
     var xcov = 0.0;

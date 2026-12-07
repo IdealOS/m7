@@ -431,6 +431,7 @@ pub fn draw(
                     highlight: None,
                     runs: None,
                     stroke: None,
+                    effects: None,
                     rect: r,
                     clip,
                 });

@@ -290,6 +290,33 @@ fn glyph_commands(
     Some((shape.path().commands().collect(), unit))
 }
 
+/// A glyph's outline made into another shape to fill, in ems.
+#[derive(Debug, Clone)]
+pub enum GlyphShape {
+    /// Stroked this wide in this style: outlined text.
+    Stroke(std::sync::Arc<crate::paths::Stroke>, f32),
+    /// Grown this far all round: an outline behind it, or its shadow.
+    Spread(f32),
+}
+
+impl GlyphShape {
+    /// What glyph `glyph` made into this shape is kept by.
+    pub fn key(&self, glyph: GlyphKey) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        match self {
+            GlyphShape::Stroke(style, width) => {
+                ("glyph stroke", glyph).hash(&mut h);
+                style.key(h.finish(), *width)
+            }
+            GlyphShape::Spread(by) => {
+                ("glyph spread", glyph, by.to_bits()).hash(&mut h);
+                h.finish()
+            }
+        }
+    }
+}
+
 /// One glyph to draw, as the vertex shader takes it.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable, PartialEq)]
@@ -726,16 +753,15 @@ impl Curves {
         });
     }
 
-    /// Glyph `glyph` stroked `width` em wide in `style`, kept as path `key` (a
-    /// hash of all three) and drawn like one: expanded once, then kept while
-    /// it's drawn, however the text moves or zooms.
-    pub fn add_stroked_glyph(
+    /// Glyph `glyph` stroked or grown (see [`GlyphShape`]), kept as path `key`
+    /// (a hash of the glyph and the shape) and drawn like one: expanded once,
+    /// then kept while it's drawn, however the text moves or zooms.
+    pub fn add_shaped_glyph(
         &mut self,
         fonts: &mut FontSystem,
         key: u64,
         glyph: GlyphKey,
-        style: &crate::paths::Stroke,
-        width: f32,
+        shape: &GlyphShape,
     ) {
         let frame = self.frame;
         if self.glyphs.contains_key(&CurveKey::Path(key)) {
@@ -745,8 +771,15 @@ impl Curves {
         const TOLERANCE: f64 = 0.001;
         let outline = glyph_path(fonts, &mut self.context, glyph)
             .and_then(|path| {
-                let stroked = crate::paths::stroke_path(&path, style, f64::from(width), TOLERANCE);
-                crate::paths::quads(&stroked, TOLERANCE, |v| [v.x as f32, v.y as f32]).ok()
+                let made = match shape {
+                    GlyphShape::Stroke(style, width) => {
+                        crate::paths::stroke_path(&path, style, f64::from(*width), TOLERANCE)
+                    }
+                    GlyphShape::Spread(by) => {
+                        crate::paths::spread_path(&path, false, f64::from(*by), TOLERANCE)
+                    }
+                };
+                crate::paths::quads(&made, TOLERANCE, |v| [v.x as f32, v.y as f32]).ok()
             })
             .and_then(|curves| from_curves(curves, MAX_BANDS))
             .map(std::sync::Arc::new);
@@ -902,6 +935,7 @@ mod gpu_tests {
             highlight: None,
             runs: None,
             stroke: None,
+            effects: None,
             rect,
             clip: rect,
         }

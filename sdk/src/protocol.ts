@@ -1525,7 +1525,9 @@ export type NodeKind =
    * `stroke_cap` (`butt`, `round`, `square`), `stroke_join` (`miter`,
    * `round`, `bevel`), `stroke_miter` (default 4), `stroke_dash` (on and off
    * lengths) and `stroke_dash_offset`. With a stroke and no `fill`, or with
-   * `fill: "none"`, it's only outlined. Path data that
+   * `fill: "none"`, it's only outlined. `outlines` (`[{width, color}]`,
+   * innermost first) ring it behind, and `shadow` (`{dx, dy, blur, spread,
+   * color}`) goes under it, as for a label. Path data that
    * isn't valid, or makes more than 50,000 curves, draws nothing: the commit
    * that sends it inline is refused with why, and a blob's is reported in an
    * `error` event. Without a size, the node is as big as its `view_box`, or

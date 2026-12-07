@@ -528,6 +528,21 @@ A `label` (or `text`) with `stroke` (a colour) is outlined text: a line
 glyph, over it; with `color: "transparent"` only the outline is drawn. Outlined
 text is always drawn from its glyphs' curves, each glyph's outline expanded once
 for its size and kept, so zooming doesn't redo it.
+`outlines` and `shadow` go behind a label's glyphs (and behind a path, below),
+as on an old movie poster. `outlines` is a list of `{width, color}` bands,
+innermost first, each `width` px out past the one inside it: `[{width: 4,
+color: "#dc2626"}, {width: 6, color: "#fff"}, {width: 4, color: "#111"}]` rings
+the text red, then white, then black. Each band is the glyph grown that far
+with round corners, drawn back to front under the fill, so neighbouring
+letters' outlines merge; a hole narrower than twice the reach (the middle of an
+`o`) fills in. `shadow: {dx, dy, blur, spread, color}` draws a copy of the
+glyphs and their outlines moved by `dx`, `dy` (px), grown by `spread`, in
+`color` (default half-transparent black), its edges faded over `blur` px each
+way (a box blur; 0 is a hard shadow): a drop shadow, or with no offset, a glow.
+Each glyph's grown outline is made once for its size and kept, and the blur is
+done as the curves are drawn, with nothing drawn offscreen. At most 16
+outlines; widths, offsets and blurs at most 1000. Text with either is drawn
+from its curves.
 An `image` shows the PNG or JPEG blob its `blob` prop names, fetched as the app
 (so only one the app may read) and decoded once however many images show it;
 setting `blob` to another hash shows that one (a card turned face up).
@@ -547,7 +562,9 @@ turned into an outline once for its path and style and kept, so panning and
 zooming draw it again without redoing that. `stroke_width: 0` is a hairline,
 a device pixel wide at any zoom (redone only when the zoom moves past a quarter
 of an octave). With a stroke and no `fill`, or `fill: "none"`, it's only
-outlined. Unsized, it's as big as its
+outlined. `outlines` and `shadow` work as for a label, in path units: outlines
+go round its fill (and its stroke's outer edge), or round its stroke when it's
+only stroked. Unsized, it's as big as its
 view box, or as the path from (0, 0). Path data that isn't valid, or makes more
 than 50,000 curves, draws nothing: a commit sending it in `d` is refused, saying
 why, and a bad blob is reported in an `error` event, `{message}`.

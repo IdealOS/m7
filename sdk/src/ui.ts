@@ -346,6 +346,33 @@ export interface LabelProps extends Common {
   stroke_width?: Prop<number>;
   /** How its corners are drawn: `miter` (the default), `round` or `bevel`. */
   stroke_join?: Prop<"miter" | "round" | "bevel">;
+  /** Bands round the glyphs, behind them, innermost first: each `width` px
+   * past the one inside it (an old movie poster's title). */
+  outlines?: Prop<readonly Outline[]>;
+  /** A copy of the glyphs and their outlines under them, moved and blurred: a
+   * drop shadow, or with no offset, a glow. */
+  shadow?: Prop<Shadow | undefined>;
+}
+
+/** One band round a label's glyphs or a path, `width` past the one inside it
+ * (px for a label, path units for a path). */
+export interface Outline {
+  width: number;
+  /** `#rrggbb`, `#rrggbbaa` or a theme variable. */
+  color: string;
+}
+
+/** A shadow under a label or path (px for a label, path units for a path). */
+export interface Shadow {
+  /** How far it's moved: right and down. */
+  dx?: number;
+  dy?: number;
+  /** How far its edge fades, each way; 0 (the default) is hard. */
+  blur?: number;
+  /** How much bigger than the shape it is, all round, before it's blurred. */
+  spread?: number;
+  /** Its colour (default `#00000080`). */
+  color?: string;
 }
 
 export function label(props: LabelProps): UiNode {
@@ -701,6 +728,11 @@ export interface PathProps extends Common {
   stroke_dash?: Prop<readonly number[]>;
   /** How far into the dash pattern the line starts. */
   stroke_dash_offset?: Prop<number>;
+  /** Bands round it, behind it, innermost first: each `width` path units past
+   * the one inside it. */
+  outlines?: Prop<readonly Outline[]>;
+  /** A copy of it and its outlines under it, moved and blurred. */
+  shadow?: Prop<Shadow | undefined>;
   /** Its blob's path data couldn't be used. */
   onError?: (error: { message: string }) => void;
 }

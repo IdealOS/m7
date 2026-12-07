@@ -81,6 +81,7 @@ fn text(node: u64, s: &str, size: f32, rect: Rect) -> TextItem {
         highlight: None,
         runs: None,
         stroke: None,
+        effects: None,
         rect,
         clip: rect,
     }

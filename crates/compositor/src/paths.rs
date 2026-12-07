@@ -158,6 +158,121 @@ pub fn stroke_path(path: &BezPath, style: &Stroke, width: f64, tolerance: f64) -
     kurbo::stroke(path.iter(), &kstyle, &kurbo::StrokeOpts::default(), tolerance)
 }
 
+/// `path` grown `by` all round, as a path to fill (nonzero): its shape and a
+/// stroke `by * 2` wide with round joins along it, so it reaches `by` out and
+/// keeps its corners round. Filled by `even_odd` or nonzero, as the path is. A
+/// hole narrower than `by * 2` fills in.
+pub fn spread_path(path: &BezPath, even_odd: bool, by: f64, tolerance: f64) -> BezPath {
+    let mut shape = wound_out(path, even_odd);
+    if by > 0.0 {
+        let round = Stroke { join: kurbo::Join::Round, cap: kurbo::Cap::Round, ..Stroke::default() };
+        shape.extend(stroke_path(&shape, &round, by * 2.0, tolerance));
+    }
+    shape
+}
+
+/// Most subpaths [`wound_out`] looks at one by one; past it, the whole path
+/// is wound by its biggest.
+const MAX_WOUND: usize = 256;
+
+/// `path`'s subpaths, closed and wound so that what it fills winds +1 (or
+/// more) and its holes 0: then a stroke along it, which kurbo always winds +1,
+/// adds to its fill and never cancels it. A shape on its own winds +1, and
+/// what's inside it keeps its winding relative to it; by even-odd, nested
+/// shapes take turns, +1 then -1.
+fn wound_out(path: &BezPath, even_odd: bool) -> BezPath {
+    let mut subpaths: Vec<BezPath> = Vec::new();
+    for el in path.elements() {
+        if matches!(el, PathEl::MoveTo(_)) || subpaths.is_empty() {
+            if let Some(last) = subpaths.last_mut() {
+                last.close_path();
+            }
+            subpaths.push(BezPath::new());
+        }
+        if !matches!(el, PathEl::ClosePath) {
+            subpaths.last_mut().expect("pushed").push(*el);
+        }
+    }
+    if let Some(last) = subpaths.last_mut() {
+        last.close_path();
+    }
+    let areas: Vec<f64> = subpaths.iter().map(Shape::area).collect();
+    let flips: Vec<bool> = if subpaths.len() > MAX_WOUND {
+        let biggest = areas.iter().copied().fold(0.0, |a: f64, b| if b.abs() > a.abs() { b } else { a });
+        vec![biggest < 0.0; subpaths.len()]
+    } else {
+        // Which others each is inside, by a point on it.
+        let start = |p: &BezPath| match p.elements().first() {
+            Some(PathEl::MoveTo(v)) => *v,
+            _ => kurbo::Point::ZERO,
+        };
+        let inside: Vec<Vec<usize>> = subpaths
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let at = start(a);
+                (0..subpaths.len())
+                    .filter(|&j| j != i && areas[j].abs() > areas[i].abs() && subpaths[j].winding(at) != 0)
+                    .collect()
+            })
+            .collect();
+        (0..subpaths.len())
+            .map(|i| {
+                if even_odd {
+                    // Even depth winds +1, odd -1.
+                    (areas[i] < 0.0) == inside[i].len().is_multiple_of(2)
+                } else {
+                    // As the outermost shape round it is flipped.
+                    let top = inside[i].iter().copied().find(|&j| inside[j].is_empty()).unwrap_or(i);
+                    areas[top] < 0.0
+                }
+            })
+            .collect()
+    };
+    let mut out = BezPath::new();
+    for (p, flip) in subpaths.iter().zip(flips) {
+        let p = if flip { p.reverse_subpaths() } else { p.clone() };
+        out.extend(p.iter());
+    }
+    out
+}
+
+/// `g` grown `by` path units all round (see [`spread_path`]), as an outline
+/// to fill: kept, as strokes are. `g` itself when `by` is 0.
+pub fn spread(g: &Arc<Geometry>, even_odd: bool, by: f32) -> Option<Arc<Geometry>> {
+    if by == 0.0 {
+        return Some(g.clone());
+    }
+    let key = {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        ("spread", g.key, even_odd, by.to_bits()).hash(&mut h);
+        h.finish()
+    };
+    let mut cache = STROKED.lock().unwrap_or_else(|e| e.into_inner());
+    let cache = cache.get_or_insert_with(HashMap::new);
+    if let Some(found) = cache.get(&key) {
+        return found.clone();
+    }
+    if cache.len() >= KEEP {
+        cache.clear();
+    }
+    EXPANDED.with(|n| n.set(n.get() + 1));
+    let made = if by.is_finite() && by > 0.0 {
+        let tolerance = TOLERANCE.min(f64::from(by) * 0.05).max(1e-6);
+        match filled(spread_path(&g.path, even_odd, f64::from(by), tolerance), key) {
+            Ok(made) => made.outline.is_some().then(|| Arc::new(made)),
+            Err(e) => {
+                log::warn!("an outline couldn't be drawn: {e}");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    cache.insert(key, made.clone());
+    made
+}
+
 fn hash(d: &str) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     d.hash(&mut h);
@@ -402,6 +517,61 @@ mod tests {
         // There and back: two curves, no area, but harmless to draw.
         assert!(g.outline.is_some());
         assert!(parse("", MAX_D).unwrap().outline.is_none());
+    }
+
+    /// Whether `p` filled nonzero covers `(x, y)`.
+    fn covers(p: &BezPath, x: f64, y: f64) -> bool {
+        p.winding(kurbo::Point::new(x, y)) != 0
+    }
+
+    #[test]
+    fn a_shape_grows_round_by_its_spread_whichever_way_it_winds() {
+        for d in ["M0 0 H100 V100 H0 Z", "M0 0 V100 H100 V0 Z"] {
+            let p = spread_path(&BezPath::from_svg(d).unwrap(), false, 10.0, 0.01);
+            for (x, y) in [(50.0, 50.0), (5.0, 50.0), (-9.0, 50.0), (50.0, 109.0), (-6.0, -6.0)] {
+                assert!(covers(&p, x, y), "{d}: ({x}, {y}) in");
+            }
+            // Round corners: a corner's diagonal reaches 10 out, not 14.
+            for (x, y) in [(-11.0, 50.0), (-8.0, -8.0), (111.0, 111.0)] {
+                assert!(!covers(&p, x, y), "{d}: ({x}, {y}) out");
+            }
+        }
+    }
+
+    #[test]
+    fn a_hole_shrinks_by_the_spread_and_fills_in_once_it_is_narrower() {
+        // A square with a hole 40 across, wound the other way.
+        let d = "M0 0 H100 V100 H0 Z M30 30 V70 H70 V30 Z";
+        let path = BezPath::from_svg(d).unwrap();
+        let p = spread_path(&path, false, 10.0, 0.01);
+        assert!(covers(&p, 35.0, 50.0) && !covers(&p, 50.0, 50.0), "shrunk by 10 each side");
+        assert!(covers(&spread_path(&path, false, 25.0, 0.01), 50.0, 50.0), "filled in");
+        // Wound the same way it's a hole only by even-odd, and grows round as one.
+        let same = BezPath::from_svg("M0 0 H100 V100 H0 Z M30 30 H70 V70 H30 Z").unwrap();
+        let p = spread_path(&same, true, 10.0, 0.01);
+        assert!(covers(&p, 35.0, 50.0) && !covers(&p, 50.0, 50.0), "by even-odd");
+        assert!(covers(&spread_path(&same, false, 10.0, 0.01), 50.0, 50.0), "by nonzero, filled");
+        // Two shapes side by side wound opposite ways both grow.
+        let two = BezPath::from_svg("M0 0 H40 V40 H0 Z M60 0 V40 H100 V0 Z").unwrap();
+        let p = spread_path(&two, false, 5.0, 0.01);
+        assert!(
+            covers(&p, -3.0, 20.0)
+                && covers(&p, 103.0, 20.0)
+                && covers(&p, 43.0, 20.0)
+                && covers(&p, 57.0, 20.0)
+        );
+        assert!(!covers(&p, 50.0, 20.0), "the gap between stays open");
+    }
+
+    #[test]
+    fn a_spread_is_made_once_and_kept() {
+        let g = inline("M0 0 H10 V10 Z").unwrap();
+        assert!(Arc::ptr_eq(&spread(&g, false, 0.0).unwrap(), &g), "no spread is the shape");
+        let made = expansions();
+        let a = spread(&g, false, 2.0).unwrap();
+        let b = spread(&g, false, 2.0).unwrap();
+        assert!(Arc::ptr_eq(&a, &b) && expansions() == made + 1);
+        assert!(a.bounds.x <= -1.9 && a.bounds.w >= 13.9, "{:?}", a.bounds);
     }
 
     #[test]

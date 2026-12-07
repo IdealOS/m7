@@ -174,3 +174,52 @@ fn a_stroked_path_draws_its_fill_then_its_stroke_and_only_its_stroke_unless_fill
     commit(&mut d, 9, w, json!([{"op": "set", "id": 3, "props": {"stroke": "none", "fill": "none"}}]));
     assert!(paths(&mut d).iter().all(|p| p.node != b));
 }
+
+#[test]
+fn outlines_and_a_shadow_go_under_a_path_outermost_first_and_on_a_label() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        7,
+        json!([
+            {"op": "create", "id": 2, "type": "path", "props": {
+                "x": 0, "y": 0, "w": 100, "h": 100, "d": "M10 10 H90 V90 Z", "fill": "#0000ff",
+                "outlines": [{"width": 4, "color": "#ff0000"}, {"width": 0, "color": "#00ff00"},
+                             {"width": 6, "color": "#ffffff"}, {"width": 3}],
+                "shadow": {"dx": 5, "dy": 7, "blur": 2}}},
+            {"op": "create", "id": 3, "type": "label", "props": {
+                "x": 0, "y": 120, "w": 300, "h": 60, "text": "Poster", "size": 40,
+                "outlines": [{"width": 2, "color": "#000000"}], "shadow": {"dx": 1, "dy": 1, "color": "$accent"}}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 1, "child": 3, "index": 1}
+        ]),
+    );
+    d.relayout();
+    let (a, b) = (global(&d, w, 2), global(&d, w, 3));
+    let drawn = paths(&mut d);
+    let mine: Vec<_> = drawn.iter().filter(|p| p.node == a).collect();
+    // The shadow, then the outlines outermost first (a band without a colour or
+    // a width is left out), then the fill.
+    let [shadow, white, red, fill] = &mine[..] else { panic!("{mine:?}") };
+    let spread = |p: &PathItem| match p.paint {
+        Paint::Spread { by, blur, .. } => (by, blur),
+        _ => panic!("{p:?}"),
+    };
+    assert_eq!((spread(shadow), shadow.color), ((10.0, 2.0), Rgba([0, 0, 0, 128])));
+    assert_eq!((spread(white), white.color), ((10.0, 0.0), Rgba([255, 255, 255, 255])));
+    assert_eq!((spread(red), red.color), ((4.0, 0.0), Rgba([255, 0, 0, 255])));
+    assert_eq!(fill.paint, Paint::Fill { even_odd: false });
+    // Moved by its offset, and its box reaching its spread and blur round that.
+    assert_eq!(shadow.origin, (fill.origin.0 + 5.0, fill.origin.1 + 7.0));
+    assert_eq!(shadow.rect.x, fill.rect.x + 5.0 - 12.0);
+    assert_eq!(white.rect.w, fill.rect.w + 20.0);
+    // A label keeps its effects, to draw from its curves.
+    let list = d.draw_list();
+    let text = list.layers.iter().flat_map(|l| &l.texts).find(|t| t.node == b).expect("the label");
+    let fx = text.effects.as_deref().expect("its effects");
+    assert_eq!(fx.outlines, vec![(Rgba([0, 0, 0, 255]), 2.0)]);
+    let h = fx.shadow.expect("its shadow");
+    assert_eq!((h.dx, h.dy, h.blur), (1.0, 1.0, 0.0));
+    assert_ne!(h.color, Rgba([0, 0, 0, 128]), "a theme colour");
+    assert_eq!(text.reach(), 3.0);
+}
