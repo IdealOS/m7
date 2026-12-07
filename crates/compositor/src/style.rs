@@ -54,7 +54,18 @@
 //! The two-layer `background` lays the second gradient under the whole box and
 //! the first over it inside the border, so the border keeps the radius; the
 //! border's colour is drawn over the second, as in CSS. Where a node has both,
-//! the `border-image` is drawn. No other layers, clips or origins.
+//! the `border-image` is drawn.
+//!
+//! Two gradients may also be stacked, the first over the second, as CSS writes
+//! layers: `background: <top>, <gradient> [<colour>]`, or the same two in
+//! `background-image`. A shine or a shadow over stripes, say:
+//!
+//! ```css
+//! .bar { background: linear-gradient(to top, #0005 0px, transparent 12px),
+//!                    repeating-linear-gradient(45deg, red 0 9px, white 10px 19px, red 20px) }
+//! ```
+//!
+//! No other layers, clips or origins.
 //!
 //! `color`, `accent-color` and the font properties inherit down the node tree,
 //! as in CSS.
@@ -173,6 +184,9 @@ enum Decl {
     BorderStyle(bool),
     /// `background-image`: a gradient, or none.
     Image(Option<GradientRef>),
+    /// A second gradient over the image, or none: every `background` and
+    /// `background-image` sets it.
+    TopImage(Option<GradientRef>),
     /// `border-image-source`: a gradient, or none.
     BorderSource(Option<GradientRef>),
     /// `border-image-slice`.
@@ -609,6 +623,7 @@ impl Parser<'_> {
                     d,
                     Decl::Color(..)
                         | Decl::Image(_)
+                        | Decl::TopImage(_)
                         | Decl::BorderSource(_)
                         | Decl::BorderSlice(_)
                         | Decl::BorderLayer(_)
@@ -712,8 +727,8 @@ impl Parser<'_> {
             "border" => self.border(),
             "background" => self.background(),
             "background-image" => {
-                let image = self.value_with(crate::css_gradient::image)?;
-                Ok(vec![Decl::Image(image)])
+                let i = self.value_with(crate::css_gradient::images)?;
+                Ok(vec![Decl::Image(i.image), Decl::TopImage(i.top)])
             }
             "border-image" => {
                 let b = self.value_with(crate::css_gradient::border_image)?;
@@ -760,6 +775,7 @@ impl Parser<'_> {
         Ok(vec![
             Decl::Color(Prop::Background, b.color),
             Decl::Image(b.image),
+            Decl::TopImage(b.top),
             Decl::BorderLayer(b.border_box),
         ])
     }
@@ -1033,6 +1049,9 @@ pub struct Style {
     /// `background-image`: a gradient drawn over `background`. Not inherited.
     /// Shared, as a gradient is big and styles are cloned often.
     pub background_image: Option<Arc<Gradient>>,
+    /// A second gradient drawn over `background_image`: the first of two
+    /// background layers. Not inherited.
+    pub background_top: Option<Arc<Gradient>>,
     /// Its border shaded with a gradient: `border-image`, or the `border-box`
     /// layer of the gradient-border idiom. Not inherited.
     pub border_gradient: Option<Arc<BorderGradient>>,
@@ -1055,6 +1074,7 @@ impl Style {
             && self.font == o.font
             && self.background == o.background
             && self.background_image == o.background_image
+            && self.background_top == o.background_top
             && self.border_gradient == o.border_gradient
             && self.border == o.border
             && self.caret == o.caret
@@ -1067,7 +1087,10 @@ impl Style {
     /// Whether a rule gives it a background (a colour, a gradient or both) or a
     /// gradient border.
     pub fn has_background(&self) -> bool {
-        self.background.is_some() || self.background_image.is_some() || self.border_gradient.is_some()
+        self.background.is_some()
+            || self.background_image.is_some()
+            || self.background_top.is_some()
+            || self.border_gradient.is_some()
     }
 
     /// A variable's colour, or magenta if the sheet forgot it (so it shows).
@@ -1179,6 +1202,7 @@ impl Scope {
                 font: Font::default(),
                 background: None,
                 background_image: None,
+                background_top: None,
                 border_gradient: None,
                 border: None,
                 caret: None,
@@ -1231,6 +1255,7 @@ fn inherit(parent: &Style) -> Style {
         font: parent.font.clone(),
         background: None,
         background_image: None,
+        background_top: None,
         border_gradient: None,
         border: None,
         caret: None,
@@ -1251,6 +1276,8 @@ struct Late {
     no_border: bool,
     /// The last `background-image` a rule set, if any did.
     image: Option<Option<GradientRef>>,
+    /// The last gradient over it a rule set, if any did.
+    top: Option<Option<GradientRef>>,
     /// The last `border-image-source`, `border-image-slice` and `border-box`
     /// background layer rules set, if any did.
     border_source: Option<Option<GradientRef>>,
@@ -1279,6 +1306,9 @@ impl Late {
         }
         if let Some(image) = self.image {
             style.background_image = image.and_then(|g| gradient(&g, &style.vars, c)).map(Arc::new);
+        }
+        if let Some(top) = self.top {
+            style.background_top = top.and_then(|g| gradient(&g, &style.vars, c)).map(Arc::new);
         }
         // A border image is drawn over the background, so it's the one shown.
         let resolve = |g: Option<GradientRef>| g.and_then(|g| gradient(&g, &style.vars, c));
@@ -1347,6 +1377,7 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
             Decl::Radius(r) => style.radius = Some(*r),
             Decl::BorderStyle(drawn) => late.no_border = !drawn,
             Decl::Image(image) => late.image = Some(image.clone()),
+            Decl::TopImage(top) => late.top = Some(top.clone()),
             Decl::BorderSource(g) => late.border_source = Some(g.clone()),
             Decl::BorderSlice(s) => late.border_slice = Some(*s),
             Decl::BorderLayer(g) => late.border_layer = Some(g.clone()),
@@ -1867,6 +1898,35 @@ mod tests {
             let errors = Sheet::parse(css).errors;
             assert!(errors.len() == 1 && errors[0].message.contains(why), "{css}: {errors:?}");
         }
+    }
+
+    #[test]
+    fn a_second_background_layer_goes_over_the_first_and_any_background_resets_it() {
+        let sheet = |css: &str| Arc::new(Sheet::parse(css).strict().unwrap());
+        let s = Scope::system(
+            sheet(
+                ":root { --shade: #00000080 }
+                 button { background: linear-gradient(to top, var(--shade), transparent 10px),
+                                      linear-gradient(#ff0000, #0000ff) #ffffff }
+                 button:hover { background: linear-gradient(#00ff00, #00ff00) }
+                 .pair { background-image: linear-gradient(#111111, #222222), linear-gradient(#333333, #444444) }",
+            ),
+            false,
+        );
+        let first = |g: &Option<Arc<Gradient>>| g.as_deref().map(|g| g.colors().next().unwrap());
+        let b = style_of(&s, NodeKind::Button, json!({}));
+        assert_eq!(first(&b.background_top), Some(hex("#00000080")));
+        assert_eq!(first(&b.background_image), Some(hex("#ff0000")));
+        assert_eq!(b.background, Some(hex("#ffffff")));
+        assert!(!b.same(&Style { background_top: None, ..b.clone() }));
+        let hover = style_of(&s, NodeKind::Button, json!({"_hover": true}));
+        assert_eq!(hover.background_top, None, "one layer clears the top, as in CSS");
+        let pair = style_of(&s, NodeKind::Button, json!({"class": "pair"}));
+        assert_eq!(
+            (first(&pair.background_top), first(&pair.background_image)),
+            (Some(hex("#111111")), Some(hex("#333333")))
+        );
+        assert_eq!(pair.background, Some(hex("#ffffff")), "background-image leaves the colour");
     }
 
     #[test]

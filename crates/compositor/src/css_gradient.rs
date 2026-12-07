@@ -21,6 +21,11 @@
 //!   with the run from the first stop to the last tiling the whole line, as in
 //!   `repeating-linear-gradient(45deg, red 0 10px, white 10px 20px)`.
 //!
+//! - Two gradients stacked, as CSS writes background layers, the first on top:
+//!   `background: <top>, <gradient> [<colour>]` (or `background-image: <top>,
+//!   <gradient>`), the colour under both, as in
+//!   `linear-gradient(to top, #0004 0px, transparent 12px), repeating-linear-gradient(...)`.
+//!
 //! - Gradient borders, the two ways CSS writes them:
 //!   - `border-image: <gradient> [<slice>] [stretch]` (and its `-source` and
 //!     `-slice` longhands): a slice is one number (px) or percentage, 100% if it
@@ -31,8 +36,8 @@
 //!
 //! What it doesn't, each with a message that says so: `conic-gradient()` and
 //! `repeating-conic-gradient()`, colour hints, `in <colorspace>`, other units, and
-//! `url()` and the size, position and repeat parts of `background`; any other
-//! background layers, clip or origin; and `fill`, `round`, `space`, `repeat`,
+//! `url()` and the size, position and repeat parts of `background`; more than
+//! two layers, other clips or origins; and `fill`, `round`, `space`, `repeat`,
 //! more than one slice, and the width and outset of `border-image`.
 
 use crate::scene::{Extent, GradientShape, Length, MAX_STOPS, StopAt};
@@ -59,12 +64,22 @@ pub struct GradientRef {
 /// What a `background` declaration sets: its image (a gradient, or none) and
 /// the colour under it, which as in CSS is `transparent` when it doesn't say;
 /// and, written as `<A> padding-box, <B> border-box`, the gradient B under the
-/// whole box, A being the image.
+/// whole box, A being the image. Written `<A>, <B>`, with no boxes, A is
+/// `top`, a second gradient drawn over the image B.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Background {
     pub image: Option<GradientRef>,
     pub color: ColorRef,
     pub border_box: Option<GradientRef>,
+    pub top: Option<GradientRef>,
+}
+
+/// `background-image`'s layers: the image and, written `<top>, <image>`, a
+/// gradient over it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Images {
+    pub image: Option<GradientRef>,
+    pub top: Option<GradientRef>,
 }
 
 /// What a `border-image` declaration sets: its source (a gradient, or none) and
@@ -74,6 +89,22 @@ pub struct BorderImage {
     pub source: Option<GradientRef>,
     pub slice: Length,
 }
+
+/// `background-image`: a gradient or `none`, or two gradients, the first drawn
+/// over the second.
+pub fn images(text: &str) -> Result<Images, String> {
+    match split_args(text).as_slice() {
+        [one] => Ok(Images { image: image(one)?, top: None }),
+        [top, under] => {
+            let layer = |t: &str| gradient(t)?.ok_or_else(|| format!("{t:?}: {TWO_LAYERS}"));
+            Ok(Images { top: Some(layer(top)?), image: Some(layer(under)?) })
+        }
+        _ => Err(TWO_LAYERS.into()),
+    }
+}
+
+/// What's said of more layers, or a layer that isn't a gradient.
+const TWO_LAYERS: &str = "background-image layers: at most two, each a gradient";
 
 /// `background-image`: a gradient, or `none`.
 pub fn image(text: &str) -> Result<Option<GradientRef>, String> {
@@ -87,13 +118,37 @@ pub fn image(text: &str) -> Result<Option<GradientRef>, String> {
 }
 
 /// The `background` shorthand: a gradient (or `none`) and a colour, in either
-/// order, each at most once; one layer only.
+/// order, each at most once; or two layers, either the gradient-border idiom or
+/// a gradient over that.
 pub fn background(text: &str) -> Result<Background, String> {
     match split_args(text).as_slice() {
-        [_] => {}
-        [top, bottom] => return border_idiom(top, bottom),
-        _ => return Err(LAYERS.into()),
+        [_] => one_layer(text),
+        [top, bottom] if [top, bottom].iter().any(|l| words(l).iter().any(|w| is_box(w))) => {
+            border_idiom(top, bottom)
+        }
+        [top, bottom] => {
+            let alone = || format!("{top:?}: the top layer is one gradient, with no colour");
+            let over = match words(top).as_slice() {
+                [one] => gradient(one)?.ok_or_else(alone)?,
+                _ => return Err(alone()),
+            };
+            let under = one_layer(bottom)?;
+            if under.image.is_none() {
+                return Err(format!("{bottom:?}: a gradient under the top layer"));
+            }
+            Ok(Background { top: Some(over), ..under })
+        }
+        _ => Err(LAYERS.into()),
     }
+}
+
+/// A box keyword, as `background-clip` and `background-origin` take.
+fn is_box(word: &str) -> bool {
+    ["border-box", "padding-box", "content-box"].iter().any(|b| word.eq_ignore_ascii_case(b))
+}
+
+/// One `background` layer: a gradient (or `none`) and a colour.
+fn one_layer(text: &str) -> Result<Background, String> {
     let (mut image, mut color, mut none) = (None, None, false);
     for word in words(text) {
         let lower = word.to_ascii_lowercase();
@@ -115,11 +170,13 @@ pub fn background(text: &str) -> Result<Background, String> {
         image,
         color: color.unwrap_or(ColorRef::Value(crate::scene::Rgba::TRANSPARENT)),
         border_box: None,
+        top: None,
     })
 }
 
-/// What's said of any background with layers but the two the border idiom has.
-const LAYERS: &str = "background layers: only the gradient-border idiom, \
+/// What's said of any background with more layers than two.
+const LAYERS: &str = "background layers: two at most, a gradient over another \
+    (`<gradient>, <gradient> [<colour>]`) or the gradient-border idiom, \
     `<gradient> padding-box, <gradient> border-box`";
 
 /// `background: <top> padding-box, <bottom> border-box`: a gradient in each,
@@ -151,6 +208,7 @@ fn border_idiom(top: &str, bottom: &str) -> Result<Background, String> {
         image: Some(image),
         color: ColorRef::Value(crate::scene::Rgba::TRANSPARENT),
         border_box: Some(border_box),
+        top: None,
     })
 }
 
@@ -758,14 +816,17 @@ mod tests {
         assert_eq!(b.color, ColorRef::Var("under".into(), None));
         assert!(b.image.is_some());
         // A colour alone: no image, as today; a gradient alone: transparent under it.
-        assert_eq!(background("red").unwrap(), Background { image: None, color: red(), border_box: None });
+        assert_eq!(
+            background("red").unwrap(),
+            Background { image: None, color: red(), border_box: None, top: None }
+        );
         assert_eq!(
             background("linear-gradient(red, blue)").unwrap().color,
             ColorRef::Value(Rgba::TRANSPARENT)
         );
         assert_eq!(
             background("none red").unwrap(),
-            Background { image: None, color: red(), border_box: None }
+            Background { image: None, color: red(), border_box: None, top: None }
         );
         for (text, says) in [
             ("url(a.png)", "url() aren't supported"),
@@ -773,8 +834,8 @@ mod tests {
             ("linear-gradient(red, blue) center / cover", "background position"),
             ("linear-gradient(red, blue) 10px 20px", "background position"),
             ("linear-gradient(red, blue) fixed", "attachment"),
-            ("red, blue", "a colour isn't supported with the gradient-border idiom"),
-            ("linear-gradient(red, blue), linear-gradient(red, blue)", "only the gradient-border idiom"),
+            ("red, blue", "the top layer is one gradient"),
+            ("red padding-box, blue border-box", "a colour isn't supported with the gradient-border idiom"),
             ("red blue", "one colour only"),
             ("linear-gradient(red, blue) linear-gradient(red, blue)", "one image only"),
             ("linear-gradient(red)", "at least two"),
@@ -814,6 +875,37 @@ mod tests {
             let e = background(text).expect_err(text);
             assert!(e.contains(says), "{text}: {e:?} should say {says:?}");
         }
+    }
+
+    #[test]
+    fn two_layers_without_boxes_put_a_gradient_over_another() {
+        let b = background(
+            "linear-gradient(to top, #0004 0px, transparent 12px), linear-gradient(red, blue) white",
+        )
+        .unwrap();
+        assert_eq!(b.top.map(|g| g.shape), Some(GradientShape::Linear { angle: 0.0 }));
+        assert_eq!(b.image.map(|g| g.stops.len()), Some(2));
+        assert_eq!(b.color, parse_color_ref("white", true).unwrap());
+        assert_eq!(b.border_box, None);
+        assert_eq!(background("linear-gradient(red, blue)").unwrap().top, None);
+        let i = images("radial-gradient(red, blue), repeating-linear-gradient(red 0 5px, blue 5px 10px)")
+            .unwrap();
+        assert!(i.top.is_some() && i.image.is_some_and(|g| g.repeating));
+        assert_eq!(images("none").unwrap(), Images { image: None, top: None });
+        for (text, says) in [
+            ("red, linear-gradient(red, blue)", "top layer"),
+            ("linear-gradient(red, blue) red, linear-gradient(red, blue)", "top layer"),
+            ("linear-gradient(red, blue), white", "a gradient under"),
+            (
+                "linear-gradient(red, blue), linear-gradient(red, blue), linear-gradient(red, blue)",
+                "two at most",
+            ),
+        ] {
+            let e = background(text).expect_err(text);
+            assert!(e.contains(says), "{text}: {e:?} should say {says:?}");
+        }
+        assert!(images("linear-gradient(red, blue), red").unwrap_err().contains("each a gradient"));
+        assert!(images("linear-gradient(red, blue), none").is_err());
     }
 
     #[test]

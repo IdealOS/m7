@@ -46,6 +46,10 @@
   --candy-stripe-pressed: #a91d1d;
   /* Behind the title on a candy-cane title bar, so it reads over the stripes. */
   --candy-label: #ffffff;
+  /* Shading over the stripes, so a candy-cane title bar looks round: a shadow
+     along its bottom and a soft shine along its top. */
+  --candy-shade: #00000047;
+  --candy-shine: #ffffff66;
   --divider-hover: #93a3b8;
   --terminal: #111827;
   --terminal-text: #e5e7eb;
@@ -124,18 +128,23 @@ toolbar { background: var(--surface-alt); }
    with a 1px blend so their edges aren't jagged. The bar is two rects (its
    rounded top and a filler squaring its bottom), which share their bottom left
    corner; an angle between 0 and 90deg starts the stripes there in both, so they
-   line up. */
+   line up. Over the stripes, a second layer shades them so the bar looks round;
+   its stops are px from the bottom (`to top`), so both rects shade alike. */
 .candy-titlebar {
-  background: repeating-linear-gradient(45deg, var(--candy-stripe) 0px 9px, var(--candy) 10px 19px, var(--candy-stripe) 20px);
+  background: linear-gradient(to top, var(--candy-shade) 0px, transparent 13px, transparent 24px, var(--candy-shine) 35px),
+    repeating-linear-gradient(45deg, var(--candy-stripe) 0px 9px, var(--candy) 10px 19px, var(--candy-stripe) 20px);
 }
 .candy-titlebar:focus {
-  background: repeating-linear-gradient(45deg, var(--candy-stripe-active) 0px 9px, var(--candy-active) 10px 19px, var(--candy-stripe-active) 20px);
+  background: linear-gradient(to top, var(--candy-shade) 0px, transparent 13px, transparent 24px, var(--candy-shine) 35px),
+    repeating-linear-gradient(45deg, var(--candy-stripe-active) 0px 9px, var(--candy-active) 10px 19px, var(--candy-stripe-active) 20px);
 }
 .candy-titlebar:hover {
-  background: repeating-linear-gradient(45deg, var(--candy-stripe-hover) 0px 9px, var(--candy-hover) 10px 19px, var(--candy-stripe-hover) 20px);
+  background: linear-gradient(to top, var(--candy-shade) 0px, transparent 13px, transparent 24px, var(--candy-shine) 35px),
+    repeating-linear-gradient(45deg, var(--candy-stripe-hover) 0px 9px, var(--candy-hover) 10px 19px, var(--candy-stripe-hover) 20px);
 }
 .candy-titlebar:pressed {
-  background: repeating-linear-gradient(45deg, var(--candy-stripe-pressed) 0px 9px, var(--candy-pressed) 10px 19px, var(--candy-stripe-pressed) 20px);
+  background: linear-gradient(to top, var(--candy-shade) 0px, transparent 13px, transparent 24px, var(--candy-shine) 35px),
+    repeating-linear-gradient(45deg, var(--candy-stripe-pressed) 0px 9px, var(--candy-pressed) 10px 19px, var(--candy-stripe-pressed) 20px);
 }
 /* A backing behind the title on a candy-cane title bar, so it reads over the
    stripes; sized to the title. */
@@ -199,6 +208,8 @@ terminal {
     --candy-pressed: #35455f;
     --candy-stripe-pressed: #d33a3a;
     --candy-label: #111827;
+    --candy-shade: #00000080;
+    --candy-shine: #ffffff2e;
     --divider-hover: #64748b;
     --terminal: #0b1220;
     --row-alt: #1b2537;

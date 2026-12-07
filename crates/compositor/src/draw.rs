@@ -202,6 +202,21 @@ impl Out<'_> {
             quad.gradient = style.background_image.as_deref().map(|g| g.over(fill));
             quad.border_gradient = style.border_gradient.as_deref().copied();
         }
+        // The top of two background layers, over the first inside the border,
+        // keeping the corners' curve, so the border still shows over both.
+        if let Some(top) = style.background_top.as_deref() {
+            let inner = Rect {
+                x: rect.x + border_width,
+                y: rect.y + border_width,
+                w: (rect.w - 2.0 * border_width).max(0.0),
+                h: (rect.h - 2.0 * border_width).max(0.0),
+            };
+            let r = (radius - border_width).max(0.0);
+            self.quad_clipped(inner, Rgba::TRANSPARENT, Rgba::TRANSPARENT, 0.0, r, clip);
+            if let Some(quad) = self.layer.quads.last_mut() {
+                quad.gradient = Some(*top);
+            }
+        }
     }
 
     fn quad_clipped(
@@ -1290,6 +1305,34 @@ mod tests {
         assert_eq!((width(&style, 1.0), edge(&style)), (3.0, 3.0));
         assert_eq!(radius(&props(json!({})), &style, 6.0), 0.0);
         assert_eq!(radius(&props(json!({"radius": 12})), &style, 6.0), 12.0, "the prop wins");
+    }
+
+    #[test]
+    fn a_top_background_layer_is_a_second_quad_inside_the_border() {
+        let sheet = std::sync::Arc::new(
+            crate::style::Sheet::parse(
+                ".bar { background: linear-gradient(#ffffff80, transparent), linear-gradient(#ff0000, #0000ff) }",
+            )
+            .strict()
+            .unwrap(),
+        );
+        let scope = crate::style::Scope::system(sheet, false);
+        let root = scope.root(None);
+        let style = scope
+            .compute(&root, &crate::style::NodeInfo::of(NodeKind::Rect, &props(json!({"class": "bar"}))));
+        let mut layer = Layer::default();
+        let mut out = Out { id: 1, clip: Rect { x: 0.0, y: 0.0, w: 500.0, h: 500.0 }, layer: &mut layer };
+        let rect = Rect { x: 10.0, y: 20.0, w: 100.0, h: 30.0 };
+        out.background(rect, &style, Rgba::TRANSPARENT, Rgba::BLACK, 2.0, 9.0);
+        let [under, top] = &layer.quads[..] else { panic!("two quads: {:?}", layer.quads) };
+        assert_eq!(under.rect, rect);
+        assert!(under.gradient.is_some_and(|g| g.colors().next() == Some(Rgba([255, 0, 0, 255]))));
+        assert_eq!(
+            (top.rect, top.radius, top.border_width),
+            (Rect { x: 12.0, y: 22.0, w: 96.0, h: 26.0 }, 7.0, 0.0)
+        );
+        assert_eq!(top.color, Rgba::TRANSPARENT);
+        assert!(top.gradient.is_some_and(|g| g.colors().next() == Some(Rgba([255, 255, 255, 128]))));
     }
 
     #[test]
