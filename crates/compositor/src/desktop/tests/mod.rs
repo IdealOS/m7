@@ -16,6 +16,7 @@ mod images;
 mod inspector;
 mod keys;
 mod lists;
+mod paths;
 mod pointer;
 mod prompts;
 mod scrolling;

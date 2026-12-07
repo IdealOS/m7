@@ -37,7 +37,7 @@ struct Instance {
     @location(2) bbox: vec4<f32>,   // the outline's box in em units: min x, min y, max x, max y (y up)
     @location(3) color: vec4<f32>,  // linear, straight alpha
     @location(4) clip: vec4<f32>,   // x, y, w, h (physical px)
-    @location(5) glyph: vec4<u32>,  // where its bands start, how many each way, flags (1: tint for the overlay)
+    @location(5) glyph: vec4<u32>,  // where its bands start, how many each way, flags (1: tint for the overlay, 2: even-odd)
 };
 
 struct VOut {
@@ -125,6 +125,13 @@ fn solve_vertical(p12: vec4<f32>, p3: vec2<f32>) -> vec2<f32> {
     return vec2<f32>((a.y * t1 - b.y * 2.0) * t1 + p12.y, (a.y * t2 - b.y * 2.0) * t2 + p12.y);
 }
 
+// A winding number, fractional at edges, as even-odd coverage: a triangle
+// wave, 0 at even numbers and 1 at odd.
+fn parity(w: f32) -> f32 {
+    let m = w - 2.0 * floor(w * 0.5);
+    return 1.0 - abs(m - 1.0);
+}
+
 @fragment
 fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     // Worked out before any branch, as derivatives need every pixel of the quad.
@@ -189,6 +196,12 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
         }
     }
 
+    // Even-odd (flag 2, a path's fill rule): inside where the winding is odd.
+    // A fractional winding (a pixel an edge crosses) goes to 1 at odd, 0 at even.
+    if ((in.glyph.z & 2u) != 0u) {
+        xcov = parity(xcov);
+        ycov = parity(ycov);
+    }
     // Nonzero winding: the two rays' estimates, each weighted by how near its
     // closest crossing is, and never less than the smaller of them.
     let blended = abs(xcov * xwgt + ycov * ywgt) / max(xwgt + ywgt, 1.0 / 65536.0);

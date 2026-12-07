@@ -128,6 +128,19 @@ pub enum NodeKind {
     /// centred, clipped to it, and doesn't pan or zoom. Children wholly out of
     /// view aren't drawn.
     Canvas,
+    /// A vector shape, filled: SVG path data in `d` (at most 256 KB), or in
+    /// blob `blob` for big artwork (at most 4 MB), drawn by the GPU straight
+    /// from its curves, sharp at any zoom or turn. Path units are logical px
+    /// from the node's top left, unless `view_box: [x, y, w, h]` names the
+    /// part of path space to show: then that's scaled to fit the node, keeping
+    /// its shape, and centred. `fill` (default: the style's text colour) is its
+    /// colour, and `fill_rule` (`nonzero`, the default, or `evenodd`) says
+    /// which parts of a shape that crosses itself are inside. Path data that
+    /// isn't valid, or makes more than 50,000 curves, draws nothing: the commit
+    /// that sends it inline is refused with why, and a blob's is reported in an
+    /// `error` event. Without a size, the node is as big as its `view_box`, or
+    /// as the path.
+    Path,
 }
 
 /// Most values a `graph` draws; it shows the newest ones past that.

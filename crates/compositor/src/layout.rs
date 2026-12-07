@@ -847,6 +847,13 @@ fn natural(
                 width,
             ],
         ),
+        // Its view box's size, or the path's, from path (0, 0).
+        NodeKind::Path => match crate::draw::view_box(p) {
+            Some([_, _, w, h]) => (w, h),
+            None => crate::draw::path_geometry(p).map_or((0.0, 0.0), |g| {
+                ((g.bounds.x + g.bounds.w).max(0.0), (g.bounds.y + g.bounds.h).max(0.0))
+            }),
+        },
         NodeKind::Vlist => (200.0, 160.0),
         NodeKind::Graph => (120.0, 40.0),
         NodeKind::Shader => (320.0, 200.0),

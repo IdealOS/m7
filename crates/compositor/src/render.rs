@@ -1718,6 +1718,7 @@ impl Renderer {
         // quads, so only the layers in front can hide them.
         let mut texts_shown: Vec<Vec<bool>> = vec![Vec::new(); list.layers.len()];
         let mut images_shown: Vec<Vec<bool>> = vec![Vec::new(); list.layers.len()];
+        let mut paths_shown: Vec<Vec<bool>> = vec![Vec::new(); list.layers.len()];
         for (i, layer) in list.layers.iter().enumerate().rev() {
             if !used[i] {
                 continue;
@@ -1728,6 +1729,8 @@ impl Renderer {
             let drawn = |r: Rect| Px::xywh(phys(layer.transform.map_or(r, |t| t.bounds(r)), scale));
             texts_shown[i] = layer.texts.iter().map(|t| shows(drawn(text_bounds(t)))).collect();
             images_shown[i] = layer.images.iter().map(|m| shows(drawn(m.rect.intersect(&m.clip)))).collect();
+            paths_shown[i] =
+                layer.paths.iter().map(|p| shows(drawn(p.rect.expand(1.0).intersect(&p.clip)))).collect();
             let skip = usize::from(i == 0 && background);
             let quads = &layer.quads[skip..];
             let mut pieces = vec![Vec::new(); quads.len()];
@@ -1948,11 +1951,59 @@ impl Renderer {
             }
         }
 
-        // Every curve glyph's outline in the textures, then their instances, by layer.
-        self.curves.prepare(device, queue, &mut self.font_system, glyphs.iter().map(|(_, g)| g.key));
-        let mut curve_instances: Vec<crate::curves::CurveInstance> = Vec::with_capacity(glyphs.len());
+        // Paths that show, drawn by the same renderer as large text, before it.
+        let mut paths: Vec<(usize, &crate::scene::PathItem)> = Vec::new();
+        for (i, layer) in list.layers.iter().enumerate() {
+            for (j, p) in layer.paths.iter().enumerate() {
+                if paths_shown[i].get(j).copied().unwrap_or(false)
+                    && let Some(outline) = &p.geometry.outline
+                {
+                    self.curves.add_path(p.geometry.key, outline);
+                    paths.push((i, p));
+                }
+            }
+        }
+        // Every curve glyph's and path's outline in the textures, then their
+        // instances, by layer: each layer's paths, then its glyphs.
+        let path_keys = paths.iter().map(|(_, p)| crate::curves::CurveKey::Path(p.geometry.key));
+        self.curves.prepare(
+            device,
+            queue,
+            &mut self.font_system,
+            path_keys.chain(glyphs.iter().map(|(_, g)| g.key)),
+        );
+        let mut curve_instances: Vec<crate::curves::CurveInstance> =
+            Vec::with_capacity(paths.len() + glyphs.len());
+        let mut path_ranges: Vec<std::ops::Range<u32>> = vec![0..0; list.layers.len()];
         let mut curve_ranges: Vec<std::ops::Range<u32>> = vec![0..0; list.layers.len()];
         let flags = u32::from(self.curve_overlay);
+        for (i, p) in &paths {
+            let Some(placed) = self.curves.placed(&crate::curves::CurveKey::Path(p.geometry.key)) else {
+                continue;
+            };
+            let at = curve_instances.len() as u32;
+            let r = &mut path_ranges[*i];
+            if r.start == r.end {
+                *r = at..at;
+            }
+            r.end = at + 1;
+            let transformed = list.layers[*i].transform.is_some();
+            let area = Px::xywh(phys(p.rect.expand(1.0).intersect(&p.clip), scale));
+            let clip = if transformed { area } else { area.intersect(&hull) }.to_xywh();
+            curve_instances.push(crate::curves::CurveInstance {
+                origin: [
+                    (p.origin.0 + p.geometry.at.0 * p.scale) * scale,
+                    (p.origin.1 + p.geometry.at.1 * p.scale) * scale,
+                    p.geometry.unit * p.scale * scale,
+                    0.0,
+                ],
+                xform: crate::curves::CurveInstance::IDENTITY,
+                bbox: placed.bbox,
+                color: p.color.to_linear(),
+                clip,
+                glyph: [placed.bands, placed.n, if p.even_odd { 2 } else { 0 }, 0],
+            });
+        }
         for (i, g) in &glyphs {
             let Some(p) = self.curves.placed(&g.key) else { continue };
             let at = curve_instances.len() as u32;
@@ -2092,6 +2143,7 @@ impl Renderer {
                             pass.draw(0..4, *at..*at + 1);
                         }
                     }
+                    self.curves.draw(&mut pass, globals, path_ranges[i].clone());
                     if let Err(e) = self.text_renderers[i].render(&self.atlas, &self.viewport, &mut pass) {
                         log::error!("text render failed: {e}");
                     }
@@ -2333,7 +2385,7 @@ fn curved(t: &TextItem, scale: f32, threshold: f32) -> bool {
 
 /// A glyph of large text to draw from its curves.
 struct CurveGlyph {
-    key: crate::curves::GlyphKey,
+    key: crate::curves::CurveKey,
     /// Its pen position on the baseline, and its size, in physical pixels.
     origin: [f32; 2],
     size: f32,
@@ -2365,14 +2417,14 @@ fn curve_glyphs(
             for g in run.glyphs {
                 let color = g.color_opt.map_or(t.color, |c| Rgba([c.r(), c.g(), c.b(), c.a()]));
                 out(CurveGlyph {
-                    key: crate::curves::GlyphKey {
+                    key: crate::curves::CurveKey::Glyph(crate::curves::GlyphKey {
                         font: g.font_id,
                         glyph: g.glyph_id,
                         weight: g.font_weight.0,
                         fake_italic: g
                             .cache_key_flags
                             .contains(glyphon::cosmic_text::CacheKeyFlags::FAKE_ITALIC),
-                    },
+                    }),
                     origin: [
                         left + (g.x + g.font_size * g.x_offset) * scale,
                         top + (run.line_y + g.y - g.font_size * g.y_offset) * scale,
@@ -2402,6 +2454,7 @@ pub(crate) fn layer_bounds(l: &crate::scene::Layer) -> Option<Rect> {
     l.quads.iter().for_each(|q| add(q.rect.expand(2.0).intersect(&q.clip)));
     l.texts.iter().for_each(|t| add(text_bounds(t).expand(2.0)));
     l.images.iter().for_each(|i| add(i.rect.expand(2.0).intersect(&i.clip)));
+    l.paths.iter().for_each(|p| add(p.rect.expand(2.0).intersect(&p.clip)));
     // Inside a transform, the box round where it's drawn.
     match l.transform {
         Some(t) => acc.map(|r| t.bounds(r).expand(2.0)),

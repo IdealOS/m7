@@ -1189,6 +1189,7 @@ impl Desktop {
                 quads,
                 texts: Vec::new(),
                 images: Vec::new(),
+                paths: Vec::new(),
                 effect: None,
                 transform: None,
             });
@@ -1281,6 +1282,7 @@ impl Desktop {
                 quads: drawn.2.clone(),
                 texts: Vec::new(),
                 images: Vec::new(),
+                paths: Vec::new(),
                 effect: list.layers[first].effect,
                 transform: None,
             };

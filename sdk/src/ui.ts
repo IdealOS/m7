@@ -73,6 +73,7 @@ const HANDLERS: Record<string, string> = {
   onDragDrop: "drag_drop",
   onLink: "link",
   onView: "view",
+  onError: "error",
 };
 
 /** SDK prop names the compositor spells differently. */
@@ -658,6 +659,34 @@ export interface ImageProps extends Common {
  * compositor decodes it no bigger than it's shown. */
 export function image(props: ImageProps): UiNode {
   return node("image", { ...props });
+}
+
+export interface PathProps extends Common {
+  /** SVG path data (`M`, `L`, `H`, `V`, `C`, `S`, `Q`, `T`, `A`, `Z`, and their
+   * relative forms), at most 256 KB. Data that isn't valid, or makes more than
+   * 50,000 curves, is refused: the commit fails, saying why. */
+  d?: Prop<string>;
+  /** For big artwork instead of `d`: a blob of SVG path data (at most 4 MB),
+   * by its SHA-256. If it isn't valid, `onError` hears why. */
+  blob?: Prop<string>;
+  /** The part of path space to show, `[x, y, w, h]`, scaled to fit the node
+   * keeping its shape, and centred, as SVG's `viewBox` does. Without it, a path
+   * unit is a px from the node's top left. */
+  view_box?: Prop<readonly [number, number, number, number]>;
+  /** Its colour: `#rrggbb`, `#rrggbbaa` or a theme variable (default: the text colour). */
+  fill?: Prop<string>;
+  /** Which parts of a shape that crosses itself, or has holes, are inside:
+   * `nonzero` (the default) or `evenodd`. */
+  fill_rule?: Prop<"nonzero" | "evenodd">;
+  /** Its blob's path data couldn't be used. */
+  onError?: (error: { message: string }) => void;
+}
+
+/** A vector shape, filled, drawn by the GPU straight from its curves: sharp at
+ * any size, zoom or turn. Its size is its `view_box`'s, or the path's, unless
+ * given `w` and `h`. */
+export function path(props: PathProps): UiNode {
+  return node("path", { ...props });
 }
 
 /** A `shader` param's value: a number, a bool, or a colour (`#rrggbb`, or

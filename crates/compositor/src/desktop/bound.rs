@@ -16,6 +16,12 @@ impl Desktop {
                 }
                 continue;
             }
+            if self.kind(node) == Some(NodeKind::Path)
+                && let Some(hash) = self.prop(node, "blob").and_then(Value::as_str).map(str::to_owned)
+            {
+                self.want_path(node, hash);
+                continue;
+            }
             if self.kind(node) == Some(NodeKind::Shader) {
                 for key in ["blob", "backdrop"] {
                     if let Some(hash) = self.prop(node, key).and_then(Value::as_str).map(str::to_owned) {
@@ -77,6 +83,50 @@ impl Desktop {
             _ => {}
         }
         None
+    }
+
+    /// Path node `node`'s geometry from blob `hash`: drawn now if it's parsed
+    /// and the node's app may read it, otherwise fetched as the app.
+    fn want_path(&mut self, node: NodeId, hash: String) {
+        if !is_blob_hash(&hash) {
+            self.event(node, "error", json!({"message": "blob isn't a blob hash"}));
+            return;
+        }
+        let who = self.apps.app_of(node).map(str::to_owned);
+        let key = (who.clone(), hash.clone());
+        if crate::paths::has_blob(&hash) && self.blob_ok.contains(&key) {
+            self.path_arrived(node, &hash);
+        } else {
+            self.set(node, json!({"_path": Value::Null}));
+            if self.fetching.insert(key) {
+                self.outbox.push(Out::FetchBlob { hash, app: who });
+            }
+        }
+    }
+
+    /// Path node `node`'s blob `hash` is parsed (or refused): draw it, or tell
+    /// the app why not.
+    pub(super) fn path_arrived(&mut self, node: NodeId, hash: &str) {
+        match crate::paths::blob(hash) {
+            Some(_) => self.set(node, json!({"_path": true})),
+            None => {
+                self.set(node, json!({"_path": Value::Null}));
+                let why = crate::paths::blob_error(hash).unwrap_or_else(|| "path blob not loaded".into());
+                self.event(node, "error", json!({"message": why}));
+            }
+        }
+    }
+
+    /// The path nodes drawing blob `hash` for `app`.
+    pub(super) fn path_nodes(&self, hash: &str, app: &Option<String>) -> Vec<NodeId> {
+        self.scene
+            .ids()
+            .filter(|&id| {
+                self.kind(id) == Some(NodeKind::Path)
+                    && self.prop(id, "blob").and_then(Value::as_str) == Some(hash)
+                    && app.as_deref() == self.apps.app_of(id)
+            })
+            .collect()
     }
 
     /// Whether node `id` shows blob `hash`: an image's `blob`, a shader's
@@ -226,12 +276,14 @@ impl Desktop {
             .scene
             .ids()
             .filter(|&id| {
-                matches!(self.kind(id), Some(NodeKind::Image | NodeKind::Shader | NodeKind::Html))
-                    && self.apps.app_of(id).is_some_and(|a| old.get(a) != self.grants.get(a))
+                matches!(
+                    self.kind(id),
+                    Some(NodeKind::Image | NodeKind::Shader | NodeKind::Html | NodeKind::Path)
+                ) && self.apps.app_of(id).is_some_and(|a| old.get(a) != self.grants.get(a))
             })
             .collect();
         for &id in &recheck {
-            self.set(id, json!({"_iw": 0, "_ih": 0, "_px": Value::Null}));
+            self.set(id, json!({"_iw": 0, "_ih": 0, "_px": Value::Null, "_path": Value::Null}));
         }
         self.load_bound(&recheck);
     }

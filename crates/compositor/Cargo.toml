@@ -26,6 +26,7 @@ tokio.workspace = true
 wgpu.workspace = true
 glyphon.workspace = true
 swash.workspace = true
+kurbo.workspace = true
 taffy.workspace = true
 pollster.workspace = true
 bytemuck.workspace = true
