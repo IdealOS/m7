@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { applyWatch } from "../src/db.ts";
+import { helpTarget } from "../src/help.ts";
 import { frames, here } from "../src/debug.ts";
 import type { Doc, SceneOp } from "../src/protocol.ts";
 import {
@@ -1005,4 +1006,14 @@ test("asset() gives the hash build-app built in for a file of assets/, and refus
   } finally {
     delete g.__IDEALOS_ASSETS__;
   }
+});
+
+test("links on help pages go to the other pages, ignoring case, ./ and #fragments", () => {
+  const pages = ["compose.html", "index.html", "Search.html"];
+  assert.equal(helpTarget("compose.html", pages), "compose.html");
+  assert.equal(helpTarget("./search.html#filters", pages), "Search.html");
+  assert.equal(helpTarget("INDEX.HTML", pages), "index.html");
+  assert.equal(helpTarget("#top", pages), undefined, "the compositor scrolls to those");
+  assert.equal(helpTarget("https://example.com/compose.html", pages), undefined);
+  assert.equal(helpTarget("missing.html", pages), undefined);
 });

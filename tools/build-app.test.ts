@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { assets, esbuildArgs, manifest } from "./build-app.ts";
+import { assets, esbuildArgs, helpAssets, manifest } from "./build-app.ts";
 
 test("the manifest comes from package.json's idealos section", () => {
   const m = manifest(JSON.stringify({ version: "1.2.0", idealos: { id: "org.idealos.notes", name: "Notes", autostart: true } }));
@@ -67,4 +67,16 @@ test("an app's assets are its files by name, with their SHA-256s built into the 
   const args = esbuildArgs("/r/apps/x", "/r/sdk/src/index.ts", { "back.png": "ab" });
   assert.ok(args.includes('--define:__IDEALOS_ASSETS__={"back.png":"ab"}'));
   assert.ok(esbuildArgs("/r/apps/x", "/r/sdk/src/index.ts").includes("--define:__IDEALOS_ASSETS__={}"), "always defined");
+});
+
+test("an app's help pages are assets named help- and their name", () => {
+  const dir = mkdtempSync(join(tmpdir(), "build-app-help-"));
+  try {
+    writeFileSync(join(dir, "index.html"), "<h1>Help</h1>");
+    writeFileSync(join(dir, "pane.png"), "");
+    assert.deepEqual(helpAssets(dir).map((a) => a.name), ["help-index.html", "help-pane.png"]);
+    assert.deepEqual(helpAssets(join(dir, "none")), []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

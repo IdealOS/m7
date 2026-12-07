@@ -128,7 +128,7 @@ fn a_doc_that_isnt_a_tree_draws_nothing() {
 }
 
 #[test]
-fn a_pages_cid_pictures_load_from_the_blobs_its_images_name() {
+fn a_pages_pictures_load_from_the_blobs_its_images_name() {
     let mut d = desk();
     let mut png = Vec::new();
     {
@@ -138,13 +138,15 @@ fn a_pages_cid_pictures_load_from_the_blobs_its_images_name() {
         enc.write_header().unwrap().write_image_data(&[200u8; 30 * 20 * 3]).unwrap();
     }
     let hash = "ab".repeat(32);
-    let page = r#"<p>Hi</p><img src="cid:Logo@X" alt="Logo"><img src="cid:missing" width="10" height="10">"#;
+    // By Content-ID (an email's) or by relative path (a help page's).
+    let page = r#"<p>Hi</p><img src="cid:Logo@X" alt="Logo"><img src="cid:missing" width="10" height="10">
+        <img src="pics/Pane.png">"#;
     let w = open(
         &mut d,
         1,
         json!([
             {"op": "create", "id": 3, "type": "scroll", "props": {"h": 200}},
-            {"op": "create", "id": 2, "type": "html", "props": {"doc": doc(page), "images": {"logo@x": hash}}},
+            {"op": "create", "id": 2, "type": "html", "props": {"doc": doc(page), "images": {"logo@x": hash, "pics/pane.png": hash}}},
             {"op": "insert", "parent": 1, "child": 3, "index": 0},
             {"op": "insert", "parent": 3, "child": 2, "index": 0},
         ]),
@@ -160,9 +162,9 @@ fn a_pages_cid_pictures_load_from_the_blobs_its_images_name() {
     assert!(pictures(&mut d).is_empty(), "boxes while it decodes");
     assert!(d.finish_decoding(DECODE_WAIT));
     // Matched ignoring case, laid out at its own size, and drawn.
-    assert_eq!(prop(&d, node, "_sizes"), json!({"logo@x": [30, 20]}));
+    assert_eq!(prop(&d, node, "_sizes"), json!({"logo@x": [30, 20], "pics/pane.png": [30, 20]}));
     let drawn = pictures(&mut d);
-    assert_eq!(drawn.len(), 1, "only the picture it has: {drawn:?}");
+    assert_eq!(drawn.len(), 2, "only the pictures it has: {drawn:?}");
     assert_eq!((drawn[0].blob.as_str(), drawn[0].rect.w, drawn[0].rect.h), (hash.as_str(), 30.0, 20.0));
     assert!(drawn[0].pixels.as_ref().is_some_and(|p| p.width == 30));
     // Given no pictures, it draws boxes again.

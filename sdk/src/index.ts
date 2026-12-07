@@ -3,6 +3,7 @@
 export * from "./protocol.ts";
 export * from "./bus.ts";
 export * from "./assets.ts";
+export * from "./help.ts";
 export * as db from "./db.ts";
 export * as opens from "./opens.ts";
 export * as pdf from "./pdf.ts";
