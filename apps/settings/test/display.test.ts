@@ -24,3 +24,12 @@ test("the key is the one the compositor follows", () => {
 test("the candy-cane title bar key is the one the compositor follows", () => {
   assert.equal(CANDY_CANE_KEY, "appearance.candy_cane_title_bars");
 });
+
+test("Settings may write both keys (its manifest grants them)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  const grant = JSON.stringify(manifest);
+  for (const key of [WINDOW_SHADOWS_KEY, CANDY_CANE_KEY]) {
+    assert.ok(grant.includes(JSON.stringify(key)), `${key} isn't in package.json's Setting permission`);
+  }
+});
