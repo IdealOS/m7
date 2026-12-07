@@ -45,6 +45,10 @@ impl Desktop {
                 self.set_buffered_direct_resize(on);
             }
             Call::Background { value } => self.set_background(Background::parse(value.as_ref())),
+            Call::CurveTextOverlay { on } => {
+                log::info!("desktop: curve text overlay {}", if on { "on" } else { "off" });
+                self.set_curve_overlay(on);
+            }
             Call::WindowShadows { on } => {
                 log::info!("desktop: window shadows {}", if on { "on" } else { "off" });
                 self.scene.set_shadows(on);

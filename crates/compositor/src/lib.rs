@@ -26,6 +26,7 @@ pub mod css_color;
 mod css_conformance;
 pub mod css_gradient;
 pub mod cursor;
+pub mod curves;
 pub mod damage;
 pub mod decode;
 pub mod demo;
