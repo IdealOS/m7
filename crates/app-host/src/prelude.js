@@ -93,6 +93,14 @@
         }
       };
     },
+    /** Blob `hash`, an HTML file, as a simple HTML tree for an `html` node. */
+    htmlPage(hash) {
+      return new Promise((resolve, reject) => {
+        const id = nextId++;
+        callbacks.set(id, (kind, data) => (kind === "ok" ? resolve(data) : reject(busError(data))));
+        host.htmlPage(id, String(hash));
+      });
+    },
     exit(code) {
       host.exit(code ?? 0);
     },

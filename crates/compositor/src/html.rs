@@ -50,7 +50,8 @@ pub enum Item {
         font: Font,
         color: Rgba,
     },
-    /// A picture the page names by `cid:` (lower case): drawn from the blob
+    /// A picture the page names by `cid:` or a relative path (in lower case):
+    /// drawn from the blob
     /// the node's `images` gives for it once that's decoded, a box till then.
     Image {
         rect: Rect,
@@ -215,7 +216,8 @@ const IMAGE_FILL: Rgba = Rgba([128, 128, 128, 24]);
 const IMAGE_EDGE: Rgba = Rgba([128, 128, 128, 64]);
 
 /// Lay `doc` out `width` wide with the compositor's fonts. `sizes` gives the
-/// pictures' own sizes by Content-ID (lower case), once they're decoded.
+/// pictures' own sizes by Content-ID or relative path (lower case), once
+/// they're decoded.
 pub fn lay_out(
     doc: &Arc<Doc>,
     width: f32,
@@ -224,9 +226,10 @@ pub fn lay_out(
     cache: &mut Cache,
 ) -> Laid {
     let cid = |node: simplehtml::NodeId| match &doc.nodes.get(node as usize)?.kind {
-        simplehtml::Kind::Image(simplehtml::Image { src: simplehtml::ImageSrc::Cid(c), .. }) => {
-            Some(c.to_ascii_lowercase())
-        }
+        simplehtml::Kind::Image(simplehtml::Image {
+            src: simplehtml::ImageSrc::Cid(c) | simplehtml::ImageSrc::Relative(c),
+            ..
+        }) => Some(c.to_ascii_lowercase()),
         _ => None,
     };
     let laid = hl::layout(doc, width, &mut Measurer { fonts, cache }, &|node| sizes(&cid(node)?));

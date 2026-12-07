@@ -9,6 +9,10 @@
 // dist/assets/, which installing stores as blobs, and each one's SHA-256 is built
 // into the bundle, so the SDK's `asset("back.png")` gives the hash an `image` node
 // shows.
+//
+// Files in its help/ folder (help pages, `index.html` first, and the pictures
+// they show) are assets too, named `help-` and their name: the SDK's
+// `openHelp()` shows them.
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -76,6 +80,12 @@ export function assets(dir: string): { name: string; path: string; hash: string 
     });
 }
 
+/** The app's help files in `dir` (its help/ folder), as assets named `help-`
+ * and their own name. */
+export function helpAssets(dir: string): { name: string; path: string; hash: string }[] {
+  return assets(dir).map((f) => ({ ...f, name: `help-${f.name}` }));
+}
+
 /** esbuild's arguments for the app in `dir`, whose assets have these hashes. */
 export function esbuildArgs(dir: string, sdk: string, hashes: Record<string, string> = {}): string[] {
   return [
@@ -104,7 +114,12 @@ export function esbuildArgs(dir: string, sdk: string, hashes: Record<string, str
 export function build(dir: string): Manifest {
   const m = manifest(readFileSync(join(dir, "package.json"), "utf8"));
   mkdirSync(join(dir, "dist"), { recursive: true });
-  const files = assets(join(dir, "assets"));
+  const files = [...assets(join(dir, "assets")), ...helpAssets(join(dir, "help"))];
+  const names = new Set<string>();
+  for (const f of files) {
+    if (names.has(f.name)) throw new Error(`${f.path}: there's already an asset named ${f.name}`);
+    names.add(f.name);
+  }
   // Copied afresh, so a removed asset isn't installed from an old build.
   rmSync(join(dir, "dist", "assets"), { recursive: true, force: true });
   if (files.length > 0) mkdirSync(join(dir, "dist", "assets"));

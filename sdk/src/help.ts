@@ -1,0 +1,107 @@
+// Help pages: HTML files in the app's help/ folder, which tools/build-app.ts
+// ships as assets named `help-` and their name. `openHelp()` shows them in a
+// window of their own, starting at index.html; links between them go from page
+// to page, Back goes back, and pictures they show by a relative path (such as
+// `<img src="compose.png">`, a file in help/ too) are drawn from their assets.
+//
+//   button({ label: "Help", onClick: () => openHelp({ title: "Mail Help" }) })
+
+import { asset, assetNames } from "./assets.ts";
+import { signal } from "./signals.ts";
+import { button, html, label, openWindow, scroll, toolbar, vstack, type AppWindow } from "./ui.ts";
+
+const PREFIX = "help-";
+
+/** The app's help pages, by name (`index.html` and so on), in name order. */
+export function helpPages(): string[] {
+  return assetNames()
+    .filter((n) => n.startsWith(PREFIX) && /\.html?$/i.test(n))
+    .map((n) => n.slice(PREFIX.length));
+}
+
+/** The other files in help/ (the pictures the pages show): blob hashes by name. */
+export function helpImages(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const n of assetNames()) {
+    if (n.startsWith(PREFIX) && !/\.html?$/i.test(n)) out[n.slice(PREFIX.length)] = asset(n);
+  }
+  return out;
+}
+
+/** Where a link on a help page goes: another of the pages (by name, ignoring
+ * any `#fragment` and a leading `./`), or out of help (`undefined`). */
+export function helpTarget(href: string, pages: readonly string[]): string | undefined {
+  const path = href.split("#")[0].replace(/^\.\//, "");
+  if (path === "" || /^[a-z][a-z0-9+.-]*:/i.test(path)) return undefined;
+  return pages.find((p) => p.toLowerCase() === path.toLowerCase());
+}
+
+/** Help page `name` (a file in help/) as a tree for an `html` node. */
+export function helpPage(name: string): Promise<unknown> {
+  const h = (globalThis as { __idealos?: { htmlPage?(hash: string): Promise<unknown> } }).__idealos;
+  if (!h?.htmlPage) return Promise.reject(new Error("help pages need app-host"));
+  return h.htmlPage(asset(PREFIX + name));
+}
+
+export interface HelpOptions {
+  /** The window's title. Defaults to "Help". */
+  title?: string;
+  /** The page to start at. Defaults to `index.html`. */
+  page?: string;
+}
+
+/** Open the app's help in a window of its own. */
+export function openHelp(options: HelpOptions = {}): Promise<AppWindow> {
+  const pages = helpPages();
+  const start = options.page ?? "index.html";
+  if (!pages.includes(start)) return Promise.reject(new Error(`no help page "${start}": put it in the app's help/ folder`));
+  const images = helpImages();
+  const [history, setHistory] = signal<string[]>([start]);
+  const [tree, setTree] = signal<unknown>(null);
+  const [problem, setProblem] = signal("");
+  const show = (page: string) => {
+    setProblem("");
+    helpPage(page).then(
+      (t) => {
+        const now = history();
+        if (now[now.length - 1] === page) setTree(t);
+      },
+      (e: Error) => setProblem(`This page couldn't be shown: ${e.message}`),
+    );
+  };
+  const go = (page: string) => {
+    setHistory([...history(), page]);
+    show(page);
+  };
+  const back = () => {
+    const now = history();
+    if (now.length < 2) return;
+    const next = now.slice(0, -1);
+    setHistory(next);
+    show(next[next.length - 1]);
+  };
+  show(start);
+  return openWindow({ title: options.title ?? "Help", width: 640, height: 720 }, () =>
+    vstack(
+      { grow: 1 },
+      toolbar(
+        { gap: 8, padding: 8, align: "center" },
+        button({ icon: "arrow-left", label: "Back", onClick: back, hidden: () => history().length < 2 }),
+        button({ label: "Contents", onClick: () => go(start), hidden: () => history()[history().length - 1] === start }),
+      ),
+      vstack({ padding: 12, hidden: () => problem() === "" }, label({ text: problem })),
+      scroll(
+        { grow: 1 },
+        html({
+          doc: tree,
+          images,
+          hidden: () => tree() === null,
+          onLink: (l) => {
+            const page = helpTarget(l.href, pages);
+            if (page) go(page);
+          },
+        }),
+      ),
+    ),
+  );
+}

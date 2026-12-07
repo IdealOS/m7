@@ -142,3 +142,43 @@ async fn load_failures_and_uncaught_errors() {
         "setTimeout(() => { throw new Error('in a timer'); }, 1); setTimeout(() => __idealos.exit(7), 20);";
     assert_eq!(run(&bus, script).await, Exit::Code(7));
 }
+
+/// A help page: a blob read as the app (from a pretend `db`), made a tree.
+#[tokio::test]
+async fn html_pages_are_read_from_blobs_and_made_trees() {
+    let bus = Bus::start("html");
+    let db = bus.client().await;
+    db.claim("db").await.unwrap();
+    let mut requests = db.take_requests().unwrap();
+    let dir = bus.dir.clone();
+    tokio::spawn(async move {
+        while let Some(incoming) = requests.next().await {
+            let Incoming::Request { id, method, params, .. } = incoming else { continue };
+            assert_eq!(method, "get_blob");
+            if params["hash"] != "aa" {
+                let e = protocol::BusError { code: "not_found".into(), message: "no blob".into() };
+                db.respond(id, Err(e)).await.unwrap();
+                continue;
+            }
+            let path = dir.join("page.html");
+            std::fs::write(
+                &path,
+                "<h1>Help</h1><p>See <a href='compose.html'>writing</a>.<script>x()</script>",
+            )
+            .unwrap();
+            let fd = std::os::fd::OwnedFd::from(std::fs::File::open(&path).unwrap());
+            db.respond_with(id, Ok(json!({"hash": "aa", "size": 1})), vec![fd]).await.unwrap();
+        }
+    });
+    let script = r#"
+        const fail = (n) => __idealos.exit(n);
+        const tree = await __idealos.htmlPage("aa");
+        if (JSON.stringify(tree.links) !== '["compose.html"]') fail(1);
+        const texts = JSON.stringify(tree.nodes);
+        if (!texts.includes("Help") || texts.includes("x()")) fail(2);
+        try { await __idealos.htmlPage("bb"); fail(3); }
+        catch (e) { if (e.code !== "not_found") fail(4); }
+        __idealos.exit(0);
+    "#;
+    assert_eq!(run(&bus, script).await, Exit::Code(0));
+}

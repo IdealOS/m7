@@ -21,6 +21,7 @@ import {
   label,
   memo,
   onCleanup,
+  openHelp,
   openWindow,
   rect,
   scroll,
@@ -245,6 +246,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     label({ text: () => me(), size: 12, color: "$muted", truncate: true, hidden: () => me() === "" }),
     label({ text: () => statusText(account(), now()), size: 12, color: "$muted" }),
     label({ text: () => storageText(account()), size: 12, color: "$muted", hidden: () => storageText(account()) === "" }),
+    button({ icon: "circle-help", label: "Help", onClick: () => void openHelp({ title: "Mail Help" }) }),
   );
 
   // --- The threads ---------------------------------------------------------------

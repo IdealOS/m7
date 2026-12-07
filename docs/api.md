@@ -856,6 +856,14 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   document. `asset("back.png")` gives the hash, for an `image`'s `blob`; the
   same hash in many nodes is one picture, decoded and uploaded once.
   `assetNames()` lists them.
+- **Help**: HTML files in an app's `help/` folder, `index.html` first, and the
+  pictures they show, ship as assets named `help-` and their name.
+  `openHelp({title?, page?})` shows them in a window of their own: app-host
+  reads each page as the app and turns it into a simple HTML tree (no scripts,
+  forms or remote content), links between pages go from page to page with
+  Back to return, and pictures named by a relative path are drawn from their
+  assets. `helpPages()` lists the pages and `helpPage(name)` gives one's tree,
+  for an `html` node of the app's own.
 - **Permissions** (`permissions.`): `request(rules, reason?)` asks the user;
   `granted()` lists the app's grants.
 - **Terminals** (`pty.`): `open(cols?, rows?, onTitle?)` gives a session to show

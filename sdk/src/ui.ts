@@ -608,8 +608,9 @@ export interface HtmlProps extends Common {
   /** The page as a simple HTML tree, made from HTML by a sandboxed worker
    * (the `simplehtml` crate's `Doc`, as JSON): an email's body or a help page. */
   doc: Prop<unknown>;
-  /** The pictures `cid:` URLs name (an email's inline parts): blob hashes by
-   * Content-ID, matched ignoring case. Others draw as boxes. */
+  /** The pictures the page names by `cid:` (an email's inline parts) or by a
+   * relative path (a help page's): blob hashes by Content-ID or path, matched
+   * ignoring case. Others draw as boxes. */
   images?: Prop<Record<string, string>>;
   /** A link was clicked, or Enter pressed on the one Tab moved to. Links to a
    * `#name` in the page scroll there instead; the app decides what to do with

@@ -207,6 +207,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "simplehtml",
  "sysmond",
  "tokio",
 ]

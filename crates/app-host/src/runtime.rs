@@ -330,6 +330,27 @@ fn install_host<'js>(ctx: &rquickjs::Ctx<'js>, host: &Rc<RefCell<Host>>) -> rqui
 
     let h = host.clone();
     obj.set(
+        "htmlPage",
+        // Blob `hash` (an HTML file of the app's, such as a help page), read as
+        // the app and normalized into a simple HTML tree for an `html` node.
+        Function::new(ctx.clone(), move |id: u64, hash: String| {
+            let (bus, events) = {
+                let h = h.borrow();
+                (h.bus.clone(), h.events.clone())
+            };
+            let task = tokio::task::spawn_local(async move {
+                let event = match html_page(&bus, &hash).await {
+                    Ok(tree) => Dispatch { id, kind: "ok", data: tree },
+                    Err(e) => Dispatch { id, kind: "err", data: e },
+                };
+                let _ = events.send(event);
+            });
+            h.borrow_mut().tasks.insert(id, task);
+        })?,
+    )?;
+
+    let h = host.clone();
+    obj.set(
         "cancel",
         Function::new(ctx.clone(), move |id: u64| {
             // Aborting drops the request or stream, which tells the broker.
@@ -348,6 +369,29 @@ fn install_host<'js>(ctx: &rquickjs::Ctx<'js>, host: &Rc<RefCell<Host>>) -> rqui
     )?;
 
     ctx.globals().set("__host", obj)
+}
+
+/// The most of an HTML file `htmlPage` reads.
+const MAX_PAGE_BYTES: u64 = 2 * 1024 * 1024;
+
+/// Blob `hash` as a simple HTML tree's JSON, or an error's.
+async fn html_page(bus: &Client, hash: &str) -> Result<String, String> {
+    let reply = bus
+        .request_with("db", "get_blob", serde_json::json!({"hash": hash}), Vec::new(), None)
+        .await
+        .map_err(|e| error_json(&e))?;
+    let failed = |message: String| serde_json::json!({"code": "internal", "message": message}).to_string();
+    let fd = reply.fds.into_iter().next().ok_or_else(|| failed("get_blob sent no descriptor".into()))?;
+    tokio::task::spawn_blocking(move || {
+        use std::io::Read;
+        let mut html = Vec::new();
+        std::fs::File::from(fd).take(MAX_PAGE_BYTES).read_to_end(&mut html).map_err(|e| e.to_string())?;
+        let doc = simplehtml::normalize(&String::from_utf8_lossy(&html));
+        serde_json::to_string(&doc).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| failed(e.to_string()))?
+    .map_err(failed)
 }
 
 fn error_json(e: &bus_client::CallError) -> String {
