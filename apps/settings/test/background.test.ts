@@ -49,7 +49,20 @@ test("each kind reads with its choices, filled in as the compositor fills them",
     palette: "sunset",
     speed: "medium",
   });
-  assert.deepEqual(backgroundOf(doc({ kind: "snow", density: "heavy" })), { kind: "snow", density: "heavy", speed: "medium" });
+  assert.deepEqual(backgroundOf(doc({ kind: "snow", density: "heavy" })), {
+    kind: "snow",
+    density: "heavy",
+    speed: "medium",
+    settle: true,
+  });
+  assert.deepEqual(backgroundOf(doc({ kind: "snow", settle: false })), {
+    kind: "snow",
+    density: "medium",
+    speed: "medium",
+    settle: false,
+  });
+  const notABoolean = backgroundOf(doc({ kind: "snow", settle: "no" }));
+  assert.ok(notABoolean.kind === "snow" && notABoolean.settle, "not a boolean: on, as the compositor reads it");
   assert.deepEqual(backgroundOf(doc({ kind: "photo", blob: HASH.toUpperCase(), fit: "contain" })), {
     kind: "photo",
     blob: HASH,
@@ -70,6 +83,7 @@ test("switching kinds carries a colour over, and a photo waits for one to be pic
   assert.equal(g?.kind === "gradient" && g.colors[0], "#ff0000");
   assert.deepEqual(switchKind(g!, "color"), color);
   assert.equal(switchKind(color, "photo"), null);
+  assert.deepEqual(switchKind(color, "snow"), { kind: "snow", density: "medium", speed: "medium", settle: true });
   assert.deepEqual(switchKind(color, "photo", HASH), { kind: "photo", blob: HASH, fit: "cover", fill: "#000000" });
   assert.deepEqual(switchKind(color, "theme"), { kind: "theme" });
 });
@@ -103,7 +117,7 @@ test("a preview always gives every gradient prop, so none is left from before", 
     { kind: "color", color: "#123456" } as const,
     g3,
     { kind: "drift", palette: "ocean", speed: "slow" } as const,
-    { kind: "snow", density: "light", speed: "fast" } as const,
+    { kind: "snow", density: "light", speed: "fast", settle: true } as const,
     { kind: "photo", blob: HASH, fit: "contain", fill: "#101010" } as const,
   ]) {
     const p = previewOf(b);

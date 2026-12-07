@@ -17,6 +17,7 @@ import {
   signal,
   slider,
   textField,
+  toggle,
   untrack,
   vstack,
   type UiNode,
@@ -344,7 +345,19 @@ export function desktopSection(shown: () => boolean): UiNode {
           if (b.kind === "snow") change({ ...b, speed });
         }),
       ),
+      toggle({
+        label: "Snow settles on windows",
+        checked: () => {
+          const b = bg();
+          return b.kind === "snow" ? b.settle : true;
+        },
+        onChange: (settle) => {
+          const b = bg();
+          if (b.kind === "snow") change({ ...b, settle });
+        },
+      }),
       muted("Snow falling over a night sky. It stops while windows cover the desktop or one is being moved."),
+      muted("Settled snow melts when this is off. Shake a window to knock its snow off."),
     ),
 
     // Photo
