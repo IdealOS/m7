@@ -502,7 +502,9 @@ impl<'a> Engine<'a> {
             w = w.max(self.intrinsic_of(id).0 + pb);
         }
         w = w.max(pb);
-        let free = cw - w;
+        // Auto margins share only room there is: a box wider than its parent
+        // starts at its left edge and overflows to the right, as in CSS.
+        let free = (cw - w).max(0.0);
         let left = match (ml, mr) {
             (Length::Auto, Length::Auto) => free / 2.0,
             (Length::Auto, _) => free - px(mr, cw),
