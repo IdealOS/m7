@@ -665,7 +665,13 @@ mod linux {
                 bound.push(path);
             }
             // Devices it may use: these keep their device nodes, unlike the rest.
+            // Only real ones: a /dev/null that's become a regular file would be one
+            // writable file every sandbox shares.
             for dev in ["/dev/null", "/dev/urandom"] {
+                use std::os::unix::fs::FileTypeExt;
+                if !std::fs::metadata(dev).is_ok_and(|m| m.file_type().is_char_device()) {
+                    continue;
+                }
                 parents(Path::new(dev), &mut steps)?;
                 steps.push(Step::Touch(c(inside(Path::new(dev)))?));
                 steps.push(Step::Bind {
@@ -703,6 +709,10 @@ mod linux {
             // plan owns.
             unsafe {
                 let root = CString::new(ROOT_DIR).expect("no NUL");
+                // The modes below are what they say, whatever umask it was
+                // started with (a root shell's 077 would leave /opt unreadable to
+                // the user it becomes, failing its exec with EACCES).
+                let umask = libc::umask(0);
                 if libc::unshare(libc::CLONE_NEWNS) != 0
                     // Nothing done here may reach the system's mounts.
                     || libc::mount(none, c"/".as_ptr(), none, libc::MS_REC | libc::MS_PRIVATE, std::ptr::null()) != 0
@@ -769,6 +779,8 @@ mod linux {
                 {
                     return fail();
                 }
+                // What it makes itself is as private as its parent meant.
+                libc::umask(umask);
             }
             Ok(())
         }
@@ -1148,8 +1160,14 @@ mod tests {
             .env("SANDBOX_PROBE", "1")
             .env("SANDBOX_PROBE_SOCKET", &socket)
             .current_dir(&dir);
-        // SAFETY: enter only makes system calls.
-        unsafe { cmd.pre_exec(move || sandbox.enter()) };
+        // SAFETY: umask and enter only make system calls. A root shell's umask,
+        // so its root is built right whatever umask it starts with.
+        unsafe {
+            cmd.pre_exec(move || {
+                libc::umask(0o077);
+                sandbox.enter()
+            })
+        };
         let out = cmd.output().unwrap();
         drop(listener);
         let _ = std::fs::remove_file(&socket);
