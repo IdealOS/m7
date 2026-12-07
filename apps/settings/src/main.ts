@@ -3,7 +3,7 @@
 // permd), the display and the desktop's
 // background (through the compositor), sound (through audiod), storage (the
 // database and its snapshots), the mouse and keyboard (through the compositor),
-// backups to a USB drive
+// backups to a USB drive and to a backup server
 // (through backupd) and about.
 //
 // Each section loads when it's shown. The network, Bluetooth and backup sections follow
@@ -20,6 +20,7 @@ import {
   dialog,
   each,
   effect,
+  grid,
   hstack,
   label,
   onCleanup,
@@ -47,6 +48,9 @@ import {
   type Drive,
   type Grant,
   type InfoResult,
+  type OffsiteBackedUp,
+  type OffsiteSetUp,
+  type OffsiteStatus,
   type NetStatus,
   type NetworksResult,
   type OutputDevice,
@@ -64,6 +68,7 @@ import { desktopSection } from "./desktop.ts";
 import { shadowsOn, WINDOW_SHADOWS_KEY } from "./display.ts";
 import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "./format.ts";
 import { latestOnly } from "./latest.ts";
+import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, typedBackProblem } from "./offsite.ts";
 import { AUTOMATIC, chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
 
 const SECTIONS = ["Network", "Bluetooth", "Permissions", "Display", "Desktop", "Sound", "Input", "Storage", "Backup", "About"] as const;
@@ -786,6 +791,7 @@ function backupSection(shown: () => boolean): UiNode {
     const pct = b.total ? Math.floor((100 * b.done) / b.total) : 0;
     return `${b.doing === "backing_up" ? "Backing up to" : "Restoring from"} ${b.drive}: ${pct}%`;
   };
+  const offsite = offsitePart(() => status()?.offsite ?? null);
   const describeDrive = (d: Drive) => {
     const size = `${bytes(d.bytes)}, ${bytes(d.free)} free`;
     if (!d.set_up) return `${d.id} · ${size} · not used for backups`;
@@ -794,7 +800,7 @@ function backupSection(shown: () => boolean): UiNode {
   return vstack(
     { gap: 10, hidden: () => !shown() },
     heading("Backup"),
-    muted("Your documents and files, copied to a USB drive formatted as exFAT. A backup drive gets a backup when it's plugged in and daily while it stays in. Secrets and Wi-Fi passwords aren't included, and backups aren't encrypted."),
+    muted("Your documents and files, copied to a USB drive formatted as exFAT, or to a backup server (below). A backup drive gets a backup when it's plugged in and daily while it stays in. Secrets and Wi-Fi passwords aren't included, and backups aren't encrypted."),
     label({ text: () => (status() ? (status()!.drives.length ? "" : "Plug in a USB drive formatted as exFAT.") : "Asking backupd…"), hidden: () => (status()?.drives.length ?? 0) > 0 }),
     each(
       () => status()?.drives ?? [],
@@ -822,6 +828,7 @@ function backupSection(shown: () => boolean): UiNode {
     label({ text: progress, color: "$muted", size: 13, hidden: () => !status()?.busy }),
     label({ text: () => status()?.error ?? "", color: "$danger", hidden: () => !status()?.error }),
     label({ text: message, color: "$muted", size: 13, hidden: () => message() === "" }),
+    offsite.part,
     each(
       () => listed()?.backups ?? [],
       (b) => b.name,
@@ -856,7 +863,115 @@ function backupSection(shown: () => boolean): UiNode {
         }),
       ),
     ),
+    // Last: a dialog is drawn in order, over what comes before it.
+    offsite.codeDialog,
   );
+}
+
+// The backup server: set up with an invite, then a backup daily and on demand,
+// encrypted on this device. The recovery code is shown once, at setup, and must be
+// typed back before its dialog closes: it's the only way to restore elsewhere.
+/** The part, and the recovery-code dialog to put at the section's top level: a
+ * dialog floats at its parent's place, and the part is low in the section. */
+function offsitePart(offsite: () => OffsiteStatus | null): { part: UiNode; codeDialog: UiNode } {
+  const [server, setServer] = signal("https://");
+  const [invite, setInvite] = signal("");
+  const [message, setMessage] = signal("");
+  const [setUp, setSetUp] = signal<OffsiteSetUp | null>(null);
+  const [typed, setTyped] = signal("");
+  const hour = 60 * 60 * 1000;
+  const o = () => offsite();
+  const isSetUp = () => o()?.set_up ?? false;
+  const words = () => codeWords(setUp()?.recovery_code ?? "");
+  const problem = () => typedBackProblem(typed(), words());
+  const act = async (doing: string, f: () => Promise<string>) => {
+    setMessage(doing);
+    try {
+      setMessage(await f());
+    } catch (e) {
+      setMessage(errorText(e));
+    }
+  };
+  const settings = (params: { leave_out_mail?: boolean; limit?: number }) =>
+    void request("backup", "offsite_settings", params).catch((e: unknown) => setMessage(errorText(e)));
+  const startSetup = () =>
+    act("Setting up with the server…", async () => {
+      const r = await request<OffsiteSetUp>("backup", "offsite_setup", { server: server().trim(), invite: invite().trim() }, { timeoutMs: 120_000 });
+      setInvite("");
+      setTyped("");
+      setSetUp(r);
+      return "";
+    });
+  const backUpNow = () =>
+    act("Backing up to the server…", async () => {
+      const r = await request<OffsiteBackedUp>("backup", "offsite_back_up", null, { timeoutMs: 24 * hour });
+      return `Backed up: ${bytes(r.bytes_uploaded)} sent.`;
+    });
+  const part = vstack(
+    { gap: 8 },
+    label({ text: "Backup server", size: 16, weight: "bold" }),
+    muted("Encrypted on this device before it's sent, so the server can't read it. Backs up daily."),
+    // Not set up: the server and the invite its owner gave you. Nothing until
+    // backupd has said which.
+    vstack(
+      { gap: 6, hidden: () => o() === null || isSetUp() },
+      textField({ placeholder: "https://backup.example.com", value: server, onChange: setServer, w: 360 }),
+      hstack(
+        { gap: 8, align: "center" },
+        textField({ placeholder: "Invite code", value: invite, onChange: setInvite, onSubmit: () => void startSetup(), w: 260 }),
+        button({ label: "Set up", onClick: () => void startSetup() }),
+      ),
+    ),
+    // Set up.
+    vstack(
+      { gap: 6, hidden: () => !isSetUp() },
+      label({ text: () => `Backing up to ${o()?.server ?? "…"}` }),
+      note(() => {
+        const last = o()?.last;
+        return last ? lastLine(last, (ms) => `on ${since(ms)}`, bytes) : "No backup on the server yet.";
+      }),
+      label({ text: () => (o()?.busy ? progressLine(o()!.busy!, bytes) : ""), color: "$muted", size: 13, hidden: () => !o()?.busy }),
+      label({ text: () => o()?.error ?? "", color: "$danger", size: 13, hidden: () => !o()?.error }),
+      hstack(
+        { gap: 8, align: "center" },
+        button({ label: "Back up now", onClick: () => void backUpNow() }),
+        label({ text: "Upload rate", size: 13 }),
+        select({
+          options: LIMITS.map(([, l]) => l),
+          value: () => limitLabel(o()?.limit ?? 0),
+          onChange: (v) => {
+            const limit = limitFrom(v);
+            if (limit !== undefined) settings({ limit });
+          },
+        }),
+      ),
+      toggle({ label: "Include mail", checked: () => !(o()?.leave_out_mail ?? true), onChange: (on) => settings({ leave_out_mail: !on }) }),
+      muted("Mail can be fetched again from its server, so it's left out unless you include it."),
+    ),
+    note(message),
+  );
+  const codeDialog = dialog(
+    { hidden: () => setUp() === null, gap: 10, padding: 16, w: 480 },
+    label({ text: "Your recovery code", size: 16, weight: "bold" }),
+    muted("Write these twelve words down. They're the only way to get your backups back, and they won't be shown again."),
+    grid(
+      { columns: 3, gap: 8 },
+      ...Array.from({ length: 12 }, (_, i) => label({ text: () => (words()[i] ? `${i + 1}. ${words()[i]}` : ""), w: 140 })),
+    ),
+    // The advice in full, which is longer than a small window has room for.
+    scroll({ h: 110, w: 440 }, muted(() => setUp()?.advice ?? "")),
+    muted("Type it back to show you have it written down:"),
+    textField({ placeholder: "The twelve words", value: typed, onChange: setTyped, w: 440 }),
+    note(() => (typed().trim() === "" ? "" : (problem() ?? "That's it."))),
+    button({
+      label: "I've written it down",
+      hidden: () => problem() !== null,
+      onClick: () => {
+        if (problem() === null) setSetUp(null);
+      },
+    }),
+  );
+  return { part, codeDialog };
 }
 
 function aboutSection(shown: () => boolean): UiNode {

@@ -1,0 +1,72 @@
+// The Backup section's offsite part: the recovery code typed back, upload rates,
+// and the lines about backups.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, typedBackProblem } from "../src/offsite.ts";
+
+// As backupd's RecoveryCode::display lays it out.
+const display = [
+  " 1. abandon    2. ability    3. able",
+  " 4. about      5. above      6. absent",
+  " 7. absorb     8. abstract   9. absurd",
+  "10. abuse     11. access    12. accident",
+].join("\n");
+const words = codeWords(display);
+
+test("the code's words come out of its numbered display", () => {
+  assert.equal(words.length, 12);
+  assert.deepEqual(words.slice(0, 3), ["abandon", "ability", "able"]);
+  assert.equal(words[11], "accident");
+});
+
+test("typing the code back is forgiving the way backupd is", () => {
+  assert.equal(typedBackProblem(words.join(" "), words), null);
+  assert.equal(typedBackProblem(display, words), null, "numbered, as shown");
+  assert.equal(typedBackProblem(words.map((w) => w.slice(0, 4).toUpperCase()).join(", "), words), null);
+});
+
+test("typing it back wrong says what's wrong", () => {
+  assert.equal(typedBackProblem("", words), "That's 0 words; the code has 12.");
+  assert.equal(typedBackProblem(words.slice(0, 11).join(" "), words), "That's 11 words; the code has 12.");
+  const swapped = [...words];
+  [swapped[3], swapped[4]] = [swapped[4], swapped[3]];
+  assert.equal(typedBackProblem(swapped.join(" "), words), "Word 4 isn't right.");
+  assert.equal(typedBackProblem(words.map((w, i) => (i === 2 ? "abl" : w)).join(" "), words), "Word 3 isn't right.", "fewer than four letters");
+});
+
+test("upload rates have names both ways", () => {
+  for (const [n, label] of LIMITS) assert.equal(limitFrom(limitLabel(n)), n, label);
+  assert.equal(limitLabel(0), "No limit");
+  assert.equal(limitLabel(1_000_000), "1 MB/s");
+  assert.equal(limitLabel(300_000), "300 KB/s", "one set some other way");
+  assert.equal(limitFrom("fast"), undefined);
+});
+
+const size = (n: number) => `${n} B`;
+
+test("the last backup in a line, mail left out or not", () => {
+  const last = {
+    name: "snapshot-0123456789abcdef-5",
+    taken: 5,
+    docs: 120,
+    blobs: 1,
+    left_out_docs: 3000,
+    left_out_bytes: 900,
+    pieces_uploaded: 4,
+    objects_uploaded: 1,
+    bytes_uploaded: 70,
+    bytes_total: 5000,
+  };
+  assert.equal(
+    lastLine(last, (ms) => `at ${ms}`, size),
+    "Last backup at 5: 120 documents and 1 file, 5000 B in all; 70 B sent. Mail left out: 3000 items, 900 B.",
+  );
+  assert.equal(lastLine({ ...last, left_out_docs: 0, docs: 1, blobs: 2 }, (ms) => `at ${ms}`, size), "Last backup at 5: 1 document and 2 files, 5000 B in all; 70 B sent.");
+});
+
+test("a backup in progress in a line", () => {
+  assert.equal(progressLine({ done: 0, total: 0 }, size), "Backing up offsite: looking for what changed…");
+  assert.equal(progressLine({ done: 25, total: 200 }, size), "Backing up offsite: 12% (25 B of 200 B)");
+});

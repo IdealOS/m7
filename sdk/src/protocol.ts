@@ -355,6 +355,8 @@ export type BackupStatus = {
   busy?: Busy | null;
   /** Why the last backup or restore failed, until the next one succeeds. */
   error?: string | null;
+  /** Offsite backup. */
+  offsite?: OffsiteStatus;
 };
 
 /** Result of `backups`: every backup on the drive, newest first. */
@@ -1465,6 +1467,71 @@ export type NodeKind =
    * An unknown name draws nothing.
    */
   | "icon";
+
+/**
+ * What one offsite backup did. Sizes: `bytes_total` is everything the backup holds
+ * (plaintext), `bytes_uploaded` what this one sent (encrypted).
+ */
+export type OffsiteBackedUp = {
+  /** Its manifest's name on the server: `snapshot-<device>-<taken>`. */
+  name: string;
+  /** When it was taken, in milliseconds since the Unix epoch. */
+  taken: number;
+  /** Documents and blobs it holds. */
+  docs: number;
+  blobs: number;
+  /** Live documents left out (mail), and their stored bytes. */
+  left_out_docs: number;
+  left_out_bytes: number;
+  /**
+   * Pieces (document snapshots and edits, blobs and blob parts) sent this time, in
+   * how many new objects (packs and parts), and the bytes uploaded.
+   */
+  pieces_uploaded: number;
+  objects_uploaded: number;
+  bytes_uploaded: number;
+  bytes_total: number;
+};
+
+/** Bytes done of a total. */
+export type OffsiteProgress = { done: number; total: number };
+
+/**
+ * Result of `offsite_setup`: the recovery code, shown this once, and what to tell
+ * the person about keeping it.
+ */
+export type OffsiteSetUp = {
+  /** Twelve words, numbered. */
+  recovery_code: string;
+  advice: string;
+};
+
+/** Params of `offsite_settings`: what to change; the rest stays. */
+export type OffsiteSettingsParams = { leave_out_mail?: boolean | null; limit?: number | null };
+
+/**
+ * Params of `offsite_setup`: the backup server's address (`https://…`) and an invite
+ * code made on it; `name` is what the server calls this device (its hostname if
+ * not given).
+ */
+export type OffsiteSetupParams = { server: string; invite: string; name?: string | null };
+
+/** Offsite backup: whether it's set up, its settings, and how it's going. */
+export type OffsiteStatus = {
+  set_up: boolean;
+  /** Whether mail is left out (it is unless asked for). */
+  leave_out_mail: boolean;
+  /** The most bytes a second it uploads; 0 for no limit. */
+  limit: number;
+  /** A backup in progress: bytes handled so far, of `total`. */
+  busy?: OffsiteProgress | null;
+  /** Why the last offsite backup failed, until one succeeds. */
+  error?: string | null;
+  /** The newest finished offsite backup. */
+  last?: OffsiteBackedUp | null;
+  /** The backup server's address, once set up. */
+  server?: string | null;
+};
 
 /** Params of `open`: the `Document` to show. */
 export type OpenDocParams = { doc: string };

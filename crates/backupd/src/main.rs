@@ -1,10 +1,12 @@
-//! `backupd [--db-dir DIR] [--dir PATH] [--manual] [--socket PATH]`: run the `backup`
-//! service.
+//! `backupd [--db-dir DIR] [--state-dir DIR] [--dir PATH] [--manual] [--socket PATH]`:
+//! run the `backup` service.
 //!
 //! dbd's snapshots and blobs are read from `DIR/snapshots` and `DIR/blobs`
 //! (`/data/db` on the device, as dbd keeps them). Drives are USB drives holding
 //! exFAT, unless `--dir` makes a directory stand in for one (for development).
-//! `--manual` turns off the automatic backups when a backup drive is plugged in.
+//! `--manual` turns off the automatic backups (when a backup drive is plugged in, and
+//! daily offsite). backupd keeps its own files (the record of offsite uploads) in
+//! `--state-dir` (`/data/backup`).
 //!
 //! Started by session as a `bus=system` service, it uses the bus connection session
 //! made for it; otherwise it connects to the default socket (or `--socket`).
@@ -18,6 +20,7 @@ fn main() {
     let mut socket: Option<PathBuf> = None;
     let mut db_dir = PathBuf::from("/data/db");
     let mut dir: Option<PathBuf> = None;
+    let mut state_dir = PathBuf::from("/data/backup");
     let mut automatic = true;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -26,11 +29,12 @@ fn main() {
             "--socket" => socket = value(),
             "--db-dir" => db_dir = value().unwrap_or(db_dir),
             "--dir" => dir = value(),
+            "--state-dir" => state_dir = value().unwrap_or(state_dir),
             "--manual" => automatic = false,
             other => {
                 eprintln!(
                     "backupd: unknown argument {other}\n\
-                     usage: backupd [--db-dir DIR] [--dir PATH] [--manual] [--socket PATH]"
+                     usage: backupd [--db-dir DIR] [--state-dir DIR] [--dir PATH] [--manual] [--socket PATH]"
                 );
                 std::process::exit(2);
             }
@@ -40,7 +44,14 @@ fn main() {
         Some(path) => Drives::Dir(path),
         None => Drives::Block { mounts: "/run/idealos/backup".into() },
     };
-    let config = backupd::Config { db_dir, drives, automatic };
+    let config = backupd::Config {
+        db_dir,
+        drives,
+        automatic,
+        state_dir,
+        kdf: backup_crypto::KdfParams::DEFAULT,
+        allow_http: false,
+    };
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
     let result = runtime.block_on(async move {
         let bus = match &socket {

@@ -40,6 +40,9 @@ impl Device {
             db_dir: db_dir.clone(),
             drives: Drives::Dir(drive.to_owned()),
             automatic: false,
+            state_dir: dir.join("backup"),
+            kdf: backup_crypto::KdfParams { memory_kib: 64, iterations: 1, parallelism: 1 },
+            allow_http: true,
         };
         tokio::spawn(backupd::serve(backup_bus, config));
         Device { socket, db_dir }
