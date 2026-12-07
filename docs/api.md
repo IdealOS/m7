@@ -513,6 +513,12 @@ remote content). It's laid out at the node's width and is as tall as the page,
 so put it in a `scroll`. Tab moves through its links, with a ring round the one
 it's on; clicking a link, or Enter on it, sends a `link` event, `{href, index}`,
 except a link to a `#name` in the page, which scrolls there.
+A `label` (or `text`) with `runs` instead of `text` is rich text: a list of
+`{text, font, size, weight, italic, color}`, every key but `text` optional and
+the label's own where left out (`font` a family name, `weight` `"bold"`,
+`"normal"` or 100 to 900, `color` as for `color`). The runs read as one text,
+wrapping together, and each row is as tall as its largest run. A label with
+`truncate` draws its runs' text in its own style.
 An `image` shows the PNG or JPEG blob its `blob` prop names, fetched as the app
 (so only one the app may read) and decoded once however many images show it;
 setting `blob` to another hash shows that one (a card turned face up).

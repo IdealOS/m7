@@ -171,6 +171,7 @@ mod tests {
             icon: None,
             truncate: false,
             highlight: None,
+            runs: None,
             rect: r,
             clip: Rect::INFINITE,
         }

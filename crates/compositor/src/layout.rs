@@ -63,6 +63,8 @@ const SIZES_MAX: usize = 16;
 struct Shaped {
     text: String,
     font: FontKey,
+    /// Rich text's runs, which it was shaped with.
+    runs: Option<crate::rich::Runs>,
     buffer: Buffer,
     /// The sizes found so far for this text and font, by width limit (as
     /// [`width_key`] has it), latest last.
@@ -790,10 +792,16 @@ fn natural(
         NodeKind::Text | NodeKind::Label if p.get("truncate").and_then(Value::as_bool) == Some(true) => {
             // One line, as wide as its text, but willing to shrink: the rest
             // becomes "…".
-            let (w, h) = node_text_size(fonts, shaped, id, own, &font, None);
+            let own = crate::draw::label_text(p);
+            let (w, h) = node_text_size(fonts, shaped, id, &own, &font, None, None);
             (width.map_or(w, |limit| w.min(limit)), h)
         }
-        NodeKind::Text | NodeKind::Label => node_text_size(fonts, shaped, id, own, &font, width),
+        NodeKind::Text | NodeKind::Label => match p.get("runs").and_then(|v| crate::rich::parse(v, |_| None))
+        {
+            // Rich text, measured as it's drawn, its colours aside.
+            Some((text, runs)) => node_text_size(fonts, shaped, id, &text, &font, width, Some(runs)),
+            None => node_text_size(fonts, shaped, id, own, &font, width, None),
+        },
         NodeKind::Button => {
             let label = s("label");
             let (tw, _) = label_size(fonts, cache, icon, &label, &font);
@@ -932,16 +940,20 @@ fn node_text_size(
     text: &str,
     font: &Font,
     width: Option<f32>,
+    runs: Option<crate::rich::Runs>,
 ) -> (f32, f32) {
     let key = font_key(font);
-    let fresh = |fonts: &mut FontSystem| Shaped {
-        text: text.to_owned(),
-        font: key.clone(),
-        buffer: shaped_buffer(fonts, text, font),
-        sizes: Vec::new(),
+    let fresh = |fonts: &mut FontSystem| {
+        let mut buffer = shaped_buffer(fonts, text, font);
+        if let Some(r) = &runs {
+            crate::rich::apply(&mut buffer, fonts.db(), font, r);
+        }
+        Shaped { text: text.to_owned(), font: key.clone(), runs: runs.clone(), buffer, sizes: Vec::new() }
     };
     let entry = match shaped.entry(id) {
-        Entry::Occupied(e) if e.get().text == text && e.get().font == key => e.into_mut(),
+        Entry::Occupied(e) if e.get().text == text && e.get().font == key && e.get().runs == runs => {
+            e.into_mut()
+        }
         Entry::Occupied(mut e) => {
             e.insert(fresh(fonts));
             e.into_mut()
@@ -952,7 +964,11 @@ fn node_text_size(
     if let Some(&(_, found)) = entry.sizes.iter().find(|(w, _)| *w == limit) {
         return found;
     }
-    let found = wrapped_size(fonts, &mut entry.buffer, font, width);
+    let mut found = wrapped_size(fonts, &mut entry.buffer, font, width);
+    if entry.runs.is_some() {
+        // Rows as tall as their largest runs.
+        found.1 = crate::rich::height(&entry.buffer).ceil();
+    }
     if entry.sizes.len() >= SIZES_MAX {
         entry.sizes.remove(0);
     }
@@ -978,11 +994,15 @@ impl Layout {
         match node.kind {
             NodeKind::Text | NodeKind::Label => {
                 let truncates = node.props.get("truncate").and_then(Value::as_bool) == Some(true);
-                let text = node.props.get("text").and_then(Value::as_str).unwrap_or_default();
                 let font = crate::draw::text_font(&scene.style(id), &node.props);
                 // A hair over its width, so rounding doesn't wrap text that fitted.
                 let limit = (!truncates).then_some(width + 0.5);
-                Some(node_text_size(&mut self.fonts, &mut self.shaped, id, text, &font, limit))
+                let rich = node.props.get("runs").filter(|_| !truncates);
+                let (text, runs) = match rich.and_then(|v| crate::rich::parse(v, |_| None)) {
+                    Some((text, runs)) => (text, Some(runs)),
+                    None => (crate::draw::label_text(&node.props), None),
+                };
+                Some(node_text_size(&mut self.fonts, &mut self.shaped, id, &text, &font, limit, runs))
             }
             NodeKind::Button | NodeKind::Checkbox | NodeKind::Toggle | NodeKind::Select | NodeKind::Menu => {
                 Some(natural(&mut self.fonts, &mut self.measured, &mut self.shaped, scene, id, None))
@@ -1021,7 +1041,7 @@ impl Layout {
             .get(&node)
             .map(|&syntax| crate::syntax::Highlight { syntax, palette: Default::default() });
         let p = match self.paragraphs.entry(node) {
-            Entry::Occupied(e) if e.get().fits(font, width, None, highlight.as_ref()) => {
+            Entry::Occupied(e) if e.get().fits(font, width, None, highlight.as_ref(), None) => {
                 let p = e.into_mut();
                 p.set_width(width);
                 p.set_text(fonts, text);
@@ -1763,5 +1783,23 @@ mod tests {
         assert_eq!(rect(&s, 18).y, 160.0);
         assert!(s.layout_rect(19).is_none(), "hidden");
         let _ = ROOT;
+    }
+
+    #[test]
+    fn rich_text_rows_are_as_tall_as_their_largest_run() {
+        let label =
+            |id: u64, props: Value| json!({"op": "create", "id": id, "type": "label", "props": props});
+        let s = laid_out(json!([
+            {"op": "create", "id": 2, "type": "vstack", "props": {"w": 400, "gap": 0}},
+            {"op": "insert", "parent": 0, "child": 2, "index": 0},
+            label(3, json!({"size": 16, "runs": [{"text": "small "}, {"text": "BIG", "size": 48}]})),
+            label(4, json!({"size": 16, "text": "small BIG"})),
+            label(5, json!({"size": 16, "runs": [{"text": "one\n"}, {"text": "two", "size": 32}]})),
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "insert", "parent": 2, "child": 4, "index": 1},
+            {"op": "insert", "parent": 2, "child": 5, "index": 2}
+        ]));
+        assert_eq!(rect(&s, 3).h, (48.0_f32 * 1.3).ceil());
+        assert_eq!(rect(&s, 5).h, ((16.0 + 32.0) * 1.3_f32).ceil(), "each row its own height");
     }
 }

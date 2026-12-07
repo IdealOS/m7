@@ -14,15 +14,17 @@
 // - Zoom: a page of type on a canvas, from fine print to a headline, to pan
 //   and zoom with the trackpad or Ctrl+scroll; or the same page as a slide,
 //   fitted to the stage.
+// - Rich text: one label in runs of their own font, size, weight and colour,
+//   wrapping together, one run's size crossing the threshold.
 
 import style from "./style.css";
-import { button, canvas, db, each, group, hstack, label, openWindow, rect, scroll, select, signal, slider, textField, toggle, vstack, type CanvasView, type UiNode } from "@idealos/sdk";
+import { button, canvas, db, each, group, hstack, label, openWindow, rect, scroll, select, signal, slider, textField, toggle, vstack, type CanvasView, type TextRun, type UiNode } from "@idealos/sdk";
 import { FAMILIES, ladder, proseLines, px, sweepSize, THRESHOLD } from "./type.ts";
 
 /** The setting the compositor tints text by (`display.curve_text_overlay`). */
 const OVERLAY_KEY = "display.curve_text_overlay";
 
-type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom";
+type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom" | "rich";
 
 const PANELS: { id: Panel; name: string }[] = [
   { id: "sweep", name: "Size sweep" },
@@ -30,12 +32,10 @@ const PANELS: { id: Panel; name: string }[] = [
   { id: "rotation", name: "Rotation" },
   { id: "card", name: "Slide card" },
   { id: "zoom", name: "Zoom" },
+  { id: "rich", name: "Rich text" },
 ];
 
-const LATER = [
-  { name: "Rich text", needs: "Runs of mixed fonts and sizes in one line." },
-  { name: "Outlined text", needs: "Strokes round glyphs (#100)." },
-];
+const LATER = [{ name: "Outlined text", needs: "Strokes round glyphs (#100)." }];
 
 /** The stage's size: big enough for 400 px text. */
 const STAGE = { w: 900, h: 560 };
@@ -97,6 +97,7 @@ await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
       group({ hidden: () => panel() !== "rotation" }, rotation()),
       group({ hidden: () => panel() !== "card" }, slideCard()),
       group({ hidden: () => panel() !== "zoom" }, zoom()),
+      group({ hidden: () => panel() !== "rich" }, richText()),
     ),
   );
 });
@@ -287,8 +288,20 @@ function slideCard(): UiNode {
         vstack(
           { x: 36, y: 30, w: card.w - 72, gap: 6 },
           label({ text: "Quarterly review", size: 40, weight: "bold", color: "#ffffff", class: "inter" }),
-          label({ text: "Large text, drawn from its curves", size: 20, color: "#fdba74", class: "grotesk" }),
-          label({ text: "Sharp at any angle and scale, with no glyph atlas to fill.", size: 16, color: "#cbd5e1", class: "inter" }),
+          label({
+            class: "inter",
+            size: 16,
+            color: "#cbd5e1",
+            runs: [
+              { text: "Large text, ", size: 20, color: "#fdba74", font: "Space Grotesk" },
+              { text: "drawn from its curves", size: 20, weight: "bold", color: "#fdba74", font: "Space Grotesk" },
+              { text: "\nSharp at " },
+              { text: "any angle", italic: true, color: "#ffffff" },
+              { text: " and scale, with " },
+              { text: "no glyph atlas", font: "Space Mono", color: "#93c5fd" },
+              { text: " to fill." },
+            ],
+          }),
           label({ text: "+38%", size: 72, weight: "bold", color: "#4ade80", class: "grotesk" }),
         ),
       ),
@@ -368,6 +381,50 @@ function zoom(): UiNode {
           ),
           label({ text: fine, size: 2, color: "#334155", w: 560, class: "inter" }),
         ),
+      ),
+    ),
+  );
+}
+
+/** One label in runs of their own font, size, weight, slant and colour. */
+function richText(): UiNode {
+  const [big, setBig] = signal(40);
+  const [width, setWidth] = signal(640);
+  const [turn, setTurn] = signal(false);
+  const runs = (): TextRun[] => [
+    { text: "Type Lab draws " },
+    { text: "rich text", size: big(), weight: "bold", color: "#f97316", font: "Space Grotesk" },
+    { text: " in one label: " },
+    { text: "italic", italic: true },
+    { text: ", " },
+    { text: "bold", weight: "bold" },
+    { text: ", " },
+    { text: "light", weight: 300 },
+    { text: " and " },
+    { text: "monospace", font: "Space Mono", color: "$accent" },
+    { text: " runs wrap together, and each row is as tall as its largest run. " },
+    { text: "Small print stays small.", size: 12, color: "$muted" },
+  ];
+  return vstack(
+    { gap: 10 },
+    hstack(
+      { gap: 8, align: "center", wrap: true },
+      label({ text: "Big run", class: "muted" }),
+      slider({ w: 220, min: 12, max: 160, step: 1, value: big, onChange: setBig }),
+      label({ text: () => px(big()), w: 60 }),
+      label({ text: "Width", class: "muted" }),
+      slider({ w: 180, min: 240, max: STAGE.w - 40, step: 1, value: width, onChange: setWidth }),
+      toggle({ label: "Turn", checked: turn, onChange: setTurn }),
+    ),
+    label({
+      text: `A label is drawn all one way: from curves once its largest run reaches ${THRESHOLD} physical px, or when turned.`,
+      class: "note",
+    }),
+    group(
+      { w: STAGE.w, h: STAGE.h, clip: true, class: "stage" },
+      group(
+        { x: 20, y: 20, w: STAGE.w - 40, h: STAGE.h - 40, rotate: () => (turn() ? -6 : 0), transition: { rotate: 200 } },
+        vstack({ w: width }, label({ runs, size: 22, class: "inter" })),
       ),
     ),
   );

@@ -50,6 +50,7 @@ pub mod paragraphs;
 pub mod prompt;
 pub mod render;
 pub mod reorder;
+pub mod rich;
 pub mod scene;
 pub mod selection;
 pub mod shader;
