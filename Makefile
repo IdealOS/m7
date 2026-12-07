@@ -62,8 +62,8 @@ gallery-shot:      ## The widget gallery's whole window to docs/screenshots/gall
 app-shots:         ## Every app but the web browser, each window alone, to target/app-shots/ (THEME=dark, SCALE=1, APPS="music editor", OUT_DIR=dir)
 	node tools/app-shots.ts --theme $(or $(THEME),light) --scale $(or $(SCALE),2) --out $(or $(OUT_DIR),target/app-shots$(if $(filter dark,$(THEME)),/dark)) $(APPS)
 
-desktop-shots:     ## Whole desktops, the scenes in tools/desktop-shots/, to target/desktop-shots/ (SCALE=1, SCENES="candy-cane-snow", OUT_DIR=dir)
-	node tools/desktop-shots.ts --scale $(or $(SCALE),2) --out $(or $(OUT_DIR),target/desktop-shots) $(SCENES)
+desktop-shots:     ## Whole desktops, the scenes in tools/desktop-shots/, to target/desktop-shots/: pictures, and videos the scenes ask for (needs ffmpeg) (SCALE=1, SCENES="candy-cane-snow", OUT_DIR=dir, VIDEO_DIR=dir or none)
+	node tools/desktop-shots.ts --scale $(or $(SCALE),2) --out $(or $(OUT_DIR),target/desktop-shots) $(if $(VIDEO_DIR),--videos $(VIDEO_DIR)) $(SCENES)
 
 test:
 	cargo test --workspace

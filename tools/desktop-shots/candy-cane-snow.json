@@ -2,6 +2,7 @@
   "size": [1600, 1000],
   "theme": "dark",
   "snow_caps": true,
+  "video": {"seconds": 8, "fps": 30, "scale": 1.2},
   "docs": [
     {"type": "Setting", "data": {"key": "appearance.candy_cane_title_bars", "value": true}},
     {"type": "Setting", "data": {"key": "appearance.theme", "value": "dark"}},

@@ -121,9 +121,16 @@ still, so the same scene gives the same picture every time. CI captures them to
 shots, so that folder's history shows how the desktop evolved. To add a scene,
 add a JSON file to tools/desktop-shots/.
 
+A scene can ask for a video as well, with `"video": {"seconds": 8, "fps": 30,
+"scale": 1.2}`: the same desktop with the snow and animated shaders moving,
+rendered frame by frame and put together by ffmpeg (`brew install ffmpeg`)
+into `NAME.mp4`. The snowy candy-cane scene has one. CI keeps the videos with
+each run (its "desktop-videos" artifact) rather than committing them.
+
 ```sh
 make desktop-shots SCENES="candy-cane-snow shader-lab-wave"   # just these
 make desktop-shots SCALE=1 OUT_DIR=/tmp/desk                  # smaller, elsewhere
+make desktop-shots VIDEO_DIR=none                             # pictures only
 ```
 
 ### Inspecting layout
