@@ -1129,15 +1129,30 @@ impl Desktop {
     /// doesn't change the window's layer (its buffer, its cached draw list). It
     /// moves and fades with the window's effect.
     fn draw_snow_caps(&mut self, list: &mut crate::scene::DrawList) {
+        // Gone (closed, and its ghost faded): forgotten. Resized: fitted now, so snow
+        // spills as the edge passes, not at the next snowfall step.
+        let scene = &self.scene;
+        self.snow_caps.retain(|f, _| scene.node(*f).is_some() || scene.has_ghost(*f));
+        let resized: Vec<(NodeId, Rect)> = self
+            .snow_caps
+            .iter()
+            .filter_map(|(&f, (_, at))| {
+                Some((f, self.scene.local_rect(f)?)).filter(|(_, r)| (r.w - at.w).abs() > 0.01)
+            })
+            .collect();
+        for (frame, r) in resized {
+            self.fit_snow_cap(frame, r);
+        }
         self.cap_quads.retain(|f, _| self.snow_caps.contains_key(f));
         if self.snow_caps.is_empty() {
             return;
         }
-        for (&frame, (cap, _)) in &self.snow_caps {
+        for (&frame, (cap, at)) in &self.snow_caps {
             if cap.is_bare() {
                 continue;
             }
-            let Some(rect) = self.scene.local_rect(frame) else { continue };
+            // A ghost is where the window last was.
+            let rect = self.scene.local_rect(frame).unwrap_or(*at);
             let Some(first) = list.layers.iter().position(|l| l.key.0 == frame) else { continue };
             let drawn =
                 self.cap_quads.entry(frame).or_insert_with(|| (Vec::new(), Rect::INFINITE, Vec::new()));
@@ -3690,6 +3705,7 @@ impl Desktop {
             return;
         }
         log::info!("wm: minimized window {frame}");
+        self.spill_snow_cap(frame);
         self.show_minimized();
         if ghost {
             let entry = shell::minimized_rect(&self.scene, frame);
@@ -3920,7 +3936,11 @@ impl Desktop {
             self.burst.step(dt);
             self.scene.mark_dirty();
         }
-        moving || !self.coasting.is_empty() || reordering || !self.burst.is_empty()
+        let melting = self.snow_caps_melting();
+        if melting {
+            self.melt_snow_caps(dt);
+        }
+        moving || !self.coasting.is_empty() || reordering || !self.burst.is_empty() || melting
     }
 
     /// Edits to style sheets arrived: apply each, as a browser would, leaving out
@@ -4002,6 +4022,7 @@ impl Desktop {
             || reordering
             || self.decoding_images()
             || !self.burst.is_empty()
+            || self.snow_caps_melting()
         {
             return now + Duration::from_millis(16);
         }
@@ -4031,12 +4052,15 @@ impl Desktop {
             return;
         }
         log::info!("desktop: background {bg:?}");
+        // Snow turned to settle or not falls on as it was. Caps that no longer
+        // settle melt away (see Desktop::melt_snow_caps).
+        let same_snow = self.background.same_but_settling(&bg);
         self.background = bg;
+        if same_snow {
+            return;
+        }
         self.background_clock.reset();
         self.snowfall.reset();
-        if self.background.particles(0.0).is_none() {
-            self.snow_caps.clear();
-        }
         self.background_pending = true;
         self.apply_background();
     }
@@ -4210,6 +4234,9 @@ impl Desktop {
     /// window's cap to it (made, moved with it, resized, or dropped with the
     /// window), then add the flakes that crossed its edge.
     fn settle_snow(&mut self) {
+        if !self.background.settles() {
+            return;
+        }
         let Some(snow) = self.background.particles(self.background_clock.seconds()) else { return };
         let Some(screen) = self.scene.local_rect(DESKTOP) else { return };
         let scale = self.pixel_scale;
@@ -4218,7 +4245,8 @@ impl Desktop {
         self.fit_snow_caps();
         let mut landed = Vec::new();
         self.snowfall.step(snow, scale, size, &edges, &mut landed);
-        // What rolls off a cap would fall as knocked-off snow (#282, #283).
+        // What rolls off a full cap just goes: as particles, a full cap in heavy
+        // snow would ask for frames all the time.
         let mut shed = Vec::new();
         for Landing { edge, x, area } in landed {
             if let Some((cap, _)) = self.snow_caps.get_mut(&edges[edge].key) {
@@ -4239,17 +4267,60 @@ impl Desktop {
             .filter_map(|&f| Some((f, self.scene.local_rect(f)?)))
             .collect();
         self.snow_caps.retain(|f, _| windows.iter().any(|(w, _)| w == f));
-        let mut shed = Vec::new();
         for (frame, r) in windows {
-            let (cap, at) = self.snow_caps.entry(frame).or_insert_with(|| (Cap::new(r.w), r));
-            if (at.w - r.w).abs() > 0.01 {
-                // Dragging the left edge moves it and keeps the right one where it
-                // was; any other resize keeps the left one.
-                let right_kept = (at.x + at.w - (r.x + r.w)).abs() < 0.5;
-                cap.resize(if right_kept { r.x - at.x } else { 0.0 }, r.w, &mut shed);
-            }
-            *at = r;
+            self.snow_caps.entry(frame).or_insert_with(|| (Cap::new(r.w), r));
+            self.fit_snow_cap(frame, r);
         }
+    }
+
+    /// Fit window `frame`'s cap to its rect `r`: carried along when it's moved,
+    /// and when it's resized, the snow kept where it is on the screen. What's no
+    /// longer over the window spills off as particles (with reduce motion on, it
+    /// just goes).
+    fn fit_snow_cap(&mut self, frame: NodeId, r: Rect) {
+        let Some((cap, at)) = self.snow_caps.get_mut(&frame) else { return };
+        let mut shed = Vec::new();
+        if (at.w - r.w).abs() > 0.01 {
+            // Dragging the left edge moves it and keeps the right one where it
+            // was; any other resize keeps the left one.
+            let right_kept = (at.x + at.w - (r.x + r.w)).abs() < 0.5;
+            cap.resize(if right_kept { r.x - at.x } else { 0.0 }, r.w, &mut shed);
+        }
+        *at = r;
+        if !shed.is_empty() && !self.scene.reduce_motion() {
+            self.burst.knock(&shed, [r.x, r.y], [0.0, 0.0]);
+            self.scene.mark_dirty();
+        }
+    }
+
+    /// Window `frame` is closing or being minimized: its snow bursts off it all
+    /// at once. With reduce motion on, it fades with the window instead (its
+    /// layer has the window's effect) and is forgotten once the window's gone.
+    fn spill_snow_cap(&mut self, frame: NodeId) {
+        if self.scene.reduce_motion() {
+            return;
+        }
+        let Some((mut cap, at)) = self.snow_caps.remove(&frame) else { return };
+        let r = self.scene.local_rect(frame).unwrap_or(at);
+        let mut shed = Vec::new();
+        cap.shed(1.0, 0.0, &mut shed);
+        self.burst.knock(&shed, [r.x, r.y], [0.0, 0.0]);
+        self.scene.mark_dirty();
+    }
+
+    /// Whether caps are melting away: snow no longer settles (it stopped, or the
+    /// setting was turned off).
+    fn snow_caps_melting(&self) -> bool {
+        !self.snow_caps.is_empty() && !self.background.settles()
+    }
+
+    /// Melt the caps `dt` seconds more, forgetting those all gone.
+    fn melt_snow_caps(&mut self, dt: f32) {
+        for (cap, _) in self.snow_caps.values_mut() {
+            cap.melt(dt);
+        }
+        self.snow_caps.retain(|_, (cap, _)| !cap.is_bare());
+        self.scene.mark_dirty();
     }
 
     /// Give every window as much snow as its top holds, whatever the background
@@ -4421,6 +4492,7 @@ impl Desktop {
                     log::info!("apps: closed a window (request {id} ended)");
                     if let Some(f) = frame {
                         self.revealing.remove(&f);
+                        self.spill_snow_cap(f);
                         if ghost {
                             let a = crate::winanim::close(self.scene.reduce_motion());
                             self.scene.animate_window(f, a);
@@ -10406,10 +10478,118 @@ mod tests {
         let settled = r.settled.expect("settled snow");
         assert_eq!(settled.windows, 1);
         assert!((settled.area - f64::from(cap.area())).abs() < 1e-3);
-        // A still background settles none, and takes away what had.
+        // A still background settles none, and what had melts away.
         background(&mut d, json!({"kind": "color", "color": "#336699"}));
-        snow_for(&mut d, t, 2.0);
+        let t = snow_for(&mut d, t, 1.0);
+        let melting = cap_of(&d, frame).expect("melting, not gone at once").area();
+        assert!(melting < cap.area(), "{melting} of {}", cap.area());
+        assert!(d.tick(t), "it wants frames while it melts");
+        assert_eq!(d.next_wake(t), t + Duration::from_millis(16));
+        let t = snow_for(&mut d, t, 3.0);
         assert!(d.snow_caps.is_empty());
+        assert!(d.next_wake(t) > t + Duration::from_millis(16));
+    }
+
+    #[test]
+    fn turning_settling_off_melts_the_caps_but_the_snow_falls_on() {
+        let mut d = desk();
+        let window = open(&mut d, 1, json!([]));
+        let frame = d.apps.frame_of(window).unwrap();
+        place(&mut d, frame, 300.0, 300.0, 500.0);
+        heavy_snow(&mut d);
+        let t = snow_for(&mut d, Instant::now(), 10.0);
+        let settled = cap_of(&d, frame).unwrap().area();
+        assert!(settled > 0.0);
+        let falling = d.background_clock.seconds();
+        background(&mut d, json!({"kind": "snow", "density": "heavy", "speed": "fast", "settle": false}));
+        assert_eq!(d.background_clock.seconds(), falling, "the snow's clock isn't reset");
+        let t = snow_for(&mut d, t, 1.0);
+        assert!(cap_of(&d, frame).unwrap().area() < settled, "melting");
+        snow_for(&mut d, t, 4.0);
+        assert!(d.snow_caps.is_empty(), "melted, and none settles");
+    }
+
+    /// A window with a full cap, at 300, 300, 500 wide.
+    fn capped(d: &mut Desktop) -> NodeId {
+        let window = open(d, 1, json!([]));
+        let frame = d.apps.frame_of(window).unwrap();
+        place(d, frame, 300.0, 300.0, 500.0);
+        d.relayout();
+        d.fill_snow_caps();
+        frame
+    }
+
+    #[test]
+    fn minimizing_a_window_bursts_its_snow_off() {
+        let mut d = desk();
+        let frame = capped(&mut d);
+        d.minimize_top();
+        assert!(cap_of(&d, frame).is_none());
+        assert!(d.flying_snow() > 0);
+    }
+
+    #[test]
+    fn closing_a_window_bursts_its_snow_off() {
+        let mut d = desk();
+        let window = open(&mut d, 1, json!([]));
+        let frame = d.apps.frame_of(window).unwrap();
+        d.fill_snow_caps();
+        d.call(Call::Cancel { id: 1 });
+        assert!(cap_of(&d, frame).is_none());
+        assert!(d.flying_snow() > 0);
+    }
+
+    #[test]
+    fn with_reduce_motion_a_closing_windows_snow_fades_with_it() {
+        let mut d = desk();
+        d.scene.set_reduce_motion(true);
+        let window = open(&mut d, 1, json!([]));
+        let frame = d.apps.frame_of(window).unwrap();
+        d.fill_snow_caps();
+        d.call(Call::Cancel { id: 1 });
+        assert_eq!(d.flying_snow(), 0);
+        // Its layer fades with the window's ghost, then it's forgotten.
+        let t = Instant::now();
+        d.tick(t);
+        d.tick(t + Duration::from_millis(30));
+        let list = d.draw_list();
+        let effect = |key| list.layers.iter().find(|l| l.key == key).map(|l| l.effect);
+        if let Some(e) = effect((frame, 0)) {
+            assert_eq!(effect((frame, CAP_PART)), Some(e));
+        }
+        d.tick(t + Duration::from_secs(3));
+        d.draw_list();
+        assert!(d.snow_caps.is_empty());
+    }
+
+    #[test]
+    fn narrowing_a_window_spills_its_snow_off_the_end_as_it_goes() {
+        let mut d = desk();
+        let frame = capped(&mut d);
+        let full = cap_of(&d, frame).unwrap().area();
+        place(&mut d, frame, 300.0, 300.0, 300.0);
+        d.draw_list();
+        let left = cap_of(&d, frame).unwrap();
+        assert_eq!(left.heights().len(), 75);
+        assert!(left.area() < full * 0.7);
+        assert!(d.flying_snow() > 0, "spilled at once, not at the next snowfall step");
+        // Widened again, it spills nothing.
+        let flying = d.flying_snow();
+        place(&mut d, frame, 300.0, 300.0, 500.0);
+        d.draw_list();
+        assert_eq!(d.flying_snow(), flying);
+    }
+
+    #[test]
+    fn with_reduce_motion_spilled_snow_just_goes() {
+        let mut d = desk();
+        d.scene.set_reduce_motion(true);
+        let frame = capped(&mut d);
+        place(&mut d, frame, 300.0, 300.0, 300.0);
+        d.draw_list();
+        assert_eq!(cap_of(&d, frame).unwrap().heights().len(), 75);
+        d.minimize_top();
+        assert_eq!(d.flying_snow(), 0);
     }
 
     #[test]

@@ -262,6 +262,9 @@ pub enum Background {
     Snow {
         density: Density,
         speed: Speed,
+        /// Whether it settles on windows' tops (epic #285): on unless the setting
+        /// says `"settle": false`.
+        settle: bool,
     },
     /// A photo from the library, by its blob's SHA-256.
     Photo {
@@ -310,6 +313,7 @@ impl Background {
             Some("snow") => Background::Snow {
                 density: Density::parse(v.get("density")),
                 speed: Speed::parse(v.get("speed")),
+                settle: v.get("settle").and_then(Value::as_bool).unwrap_or(true),
             },
             Some("photo") => {
                 let blob = v.get("blob").and_then(Value::as_str).unwrap_or("");
@@ -389,10 +393,25 @@ impl Background {
         }
     }
 
+    /// Whether snow settles on windows' tops.
+    pub fn settles(&self) -> bool {
+        matches!(self, Background::Snow { settle: true, .. })
+    }
+
+    /// Whether `other` is this but for whether snow settles: the same snow falls.
+    pub fn same_but_settling(&self, other: &Background) -> bool {
+        match (self, other) {
+            (Background::Snow { density, speed, .. }, Background::Snow { density: d, speed: s, .. }) => {
+                density == d && speed == s
+            }
+            _ => false,
+        }
+    }
+
     /// The snow to draw over the desktop, `t` seconds of animation in.
     pub fn particles(&self, t: f32) -> Option<Particles> {
         match self {
-            Background::Snow { density, speed } => {
+            Background::Snow { density, speed, .. } => {
                 Some(Particles { time: t * speed.factor(), per_megapixel: density.per_megapixel() })
             }
             _ => None,
@@ -711,7 +730,16 @@ mod tests {
         );
         assert_eq!(
             Background::parse(Some(&json!({"kind": "snow", "density": "heavy"}))),
-            Background::Snow { density: Density::Heavy, speed: Speed::Medium }
+            Background::Snow { density: Density::Heavy, speed: Speed::Medium, settle: true }
+        );
+        assert_eq!(
+            Background::parse(Some(&json!({"kind": "snow", "settle": false}))),
+            Background::Snow { density: Density::Medium, speed: Speed::Medium, settle: false }
+        );
+        assert_eq!(
+            Background::parse(Some(&json!({"kind": "snow", "settle": "no"}))),
+            Background::Snow { density: Density::Medium, speed: Speed::Medium, settle: true },
+            "not a boolean: the default"
         );
         let hash = "AB".repeat(32);
         assert_eq!(
@@ -739,7 +767,10 @@ mod tests {
         assert_eq!(Background::Theme.rate(), None);
         assert_eq!(Background::Color(Rgba::BLACK).rate(), None);
         assert_eq!(Background::Drift { palette: 0, speed: Speed::Slow }.rate(), Some(DRIFT_RATE));
-        assert_eq!(Background::Snow { density: Density::Light, speed: Speed::Slow }.rate(), Some(SNOW_RATE));
+        assert_eq!(
+            Background::Snow { density: Density::Light, speed: Speed::Slow, settle: true }.rate(),
+            Some(SNOW_RATE)
+        );
     }
 
     #[test]
@@ -776,7 +807,7 @@ mod tests {
                 shape: Shape::Circle,
             },
             Background::Drift { palette: 2, speed: Speed::Medium },
-            Background::Snow { density: Density::Medium, speed: Speed::Medium },
+            Background::Snow { density: Density::Medium, speed: Speed::Medium, settle: true },
             Background::Photo { blob: "0".repeat(64), fit: Fit::Cover, fill: Rgba::BLACK },
         ];
         for k in kinds {
@@ -884,7 +915,9 @@ mod tests {
 
     #[test]
     fn snow_scales_with_the_screen() {
-        let p = Background::Snow { density: Density::Medium, speed: Speed::Fast }.particles(2.0).unwrap();
+        let p = Background::Snow { density: Density::Medium, speed: Speed::Fast, settle: false }
+            .particles(2.0)
+            .unwrap();
         assert_eq!(p.time, 4.0);
         assert_eq!(p.count(1000.0, 1000.0), 260);
         assert_eq!(p.count(3440.0, 1440.0), (260.0f32 * 3440.0 * 1440.0 / 1e6).round() as u32);

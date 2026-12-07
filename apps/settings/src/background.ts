@@ -30,7 +30,7 @@ export type Background =
   | { kind: "color"; color: string }
   | GradientValue
   | { kind: "drift"; palette: string; speed: Speed }
-  | { kind: "snow"; density: Density; speed: Speed }
+  | { kind: "snow"; density: Density; speed: Speed; settle: boolean }
   | { kind: "photo"; blob: string; fit: Fit; fill: string };
 
 export type Kind = Background["kind"];
@@ -135,7 +135,13 @@ export function backgroundOf(doc: { data: { value?: unknown } } | undefined): Ba
       return { kind: "drift", palette, speed: oneOf(o.speed, SPEEDS, "medium") };
     }
     case "snow":
-      return { kind: "snow", density: oneOf(o.density, DENSITIES, "medium"), speed: oneOf(o.speed, SPEEDS, "medium") };
+      return {
+        kind: "snow",
+        density: oneOf(o.density, DENSITIES, "medium"),
+        speed: oneOf(o.speed, SPEEDS, "medium"),
+        // Settling on windows is on unless turned off, as the compositor reads it.
+        settle: typeof o.settle === "boolean" ? o.settle : true,
+      };
     case "photo": {
       if (!isBlob(str("blob"))) return THEME;
       const fill = isColor(str("fill")) ? str("fill") : "#000000";
@@ -165,7 +171,7 @@ export function switchKind(from: Background, kind: Kind, blob?: string): Backgro
     case "drift":
       return { kind: "drift", palette: PALETTES[0]!.name, speed: "medium" };
     case "snow":
-      return { kind: "snow", density: "medium", speed: "medium" };
+      return { kind: "snow", density: "medium", speed: "medium", settle: true };
     case "photo":
       return blob && isBlob(blob) ? { kind: "photo", blob, fit: "cover", fill: "#000000" } : null;
   }
