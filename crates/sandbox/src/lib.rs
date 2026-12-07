@@ -961,7 +961,8 @@ mod tests {
     /// a Unix socket, `p` ptrace, `n` make a namespace, `l` have at most 64
     /// descriptors (a limit was set), `U` make a Unix socket through io_uring,
     /// `C` connect it to a socket outside the sandbox (as an app could the bus's),
-    /// `r` be root, `c` hold or be able to regain any capability, `v` see that
+    /// `r` be root, `c` hold any capability, `b` have any left in its bounding set
+    /// (only root can empty it; with no_new_privs it gives nothing), `v` see that
     /// socket's file or `/etc/passwd` at all (Landlock allows looking, just not
     /// opening; only the sandbox's own root hides them).
     fn probe() -> String {
@@ -1005,8 +1006,11 @@ mod tests {
             let mut data = [0u32; 6];
             libc::syscall(libc::SYS_capget, header.as_ptr(), data.as_mut_ptr());
             let bounding = (0..64).any(|c| libc::prctl(libc::PR_CAPBSET_READ, c, 0, 0, 0) == 1);
-            if data.iter().any(|&d| d != 0) || bounding {
+            if data.iter().any(|&d| d != 0) {
                 could.push('c');
+            }
+            if bounding {
+                could.push('b');
             }
         }
         let seen = |p: &std::ffi::OsStr| std::fs::symlink_metadata(p).is_ok();
@@ -1157,6 +1161,15 @@ mod tests {
         text[start + 6..].split(']').next().unwrap().to_owned()
     }
 
+    /// What a probe could do, but for `b`: without root, whether the bounding set
+    /// gets emptied depends on whether the app ended up owning a user namespace
+    /// (made only where unprivileged ones are allowed, and only without the
+    /// network grant), so it's left out there.
+    fn probe_unless_root(network: bool, helper: bool) -> String {
+        let could = run_probe(network, helper);
+        if root() { could } else { could.replace('b', "") }
+    }
+
     /// Whether this test runs as root, which the user and capability tests need.
     fn root() -> bool {
         // SAFETY: geteuid(2) takes nothing and can't fail.
@@ -1171,13 +1184,13 @@ mod tests {
     fn apps_cannot_open_files_or_sockets_they_were_not_given() {
         // Without root there's no root of its own, so files outside can be seen.
         let r = if root() { "r" } else { "v" };
-        assert_eq!(run_probe(false, false), format!("w{r}"), "only writing its own directory");
+        assert_eq!(probe_unless_root(false, false), format!("w{r}"), "only writing its own directory");
     }
 
     #[test]
     fn the_network_grant_allows_internet_sockets_only() {
         let r = if root() { "r" } else { "v" };
-        assert_eq!(run_probe(true, false), format!("wi{r}"));
+        assert_eq!(probe_unless_root(true, false), format!("wi{r}"));
     }
 
     #[test]
@@ -1204,6 +1217,7 @@ mod tests {
 
     #[test]
     fn helpers_cannot_write_anywhere_and_keep_their_limits() {
-        assert_eq!(run_probe(false, true), "l");
+        let r = if root() { "" } else { "v" };
+        assert_eq!(probe_unless_root(false, true), format!("l{r}"));
     }
 }
