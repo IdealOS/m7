@@ -44,6 +44,8 @@
   --candy-stripe-hover: #c62424;
   --candy-pressed: #f0e6e6;
   --candy-stripe-pressed: #a91d1d;
+  /* Behind the title on a candy-cane title bar, so it reads over the stripes. */
+  --candy-label: #ffffff;
   --divider-hover: #93a3b8;
   --terminal: #111827;
   --terminal-text: #e5e7eb;
@@ -135,6 +137,9 @@ toolbar { background: var(--surface-alt); }
 .candy-titlebar:pressed {
   background: repeating-linear-gradient(45deg, var(--candy-stripe-pressed) 0px 9px, var(--candy-pressed) 10px 19px, var(--candy-stripe-pressed) 20px);
 }
+/* A backing behind the title on a candy-cane title bar, so it reads over the
+   stripes; sized to the title. */
+.candy-title-back { background: var(--candy-label); border-radius: 6px; }
 .titlebar-line { background: var(--border); }
 .window-title { color: var(--muted); }
 .window-title:focus { color: var(--text); }
@@ -193,6 +198,7 @@ terminal {
     --candy-stripe-hover: #c42828;
     --candy-pressed: #35455f;
     --candy-stripe-pressed: #d33a3a;
+    --candy-label: #111827;
     --divider-hover: #64748b;
     --terminal: #0b1220;
     --row-alt: #1b2537;

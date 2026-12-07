@@ -731,7 +731,8 @@ The system's variables: `--desktop`, `--surface`, `--surface-alt`, `--border`,
 `--titlebar`, `--titlebar-active`, `--titlebar-hover`, `--titlebar-pressed`,
 `--candy`, `--candy-active`, `--candy-hover`, `--candy-pressed` (a candy-cane
 title bar's light stripes) and `--candy-stripe`, `--candy-stripe-active`,
-`--candy-stripe-hover`, `--candy-stripe-pressed` (its red ones),
+`--candy-stripe-hover`, `--candy-stripe-pressed` (its red ones), `--candy-label`
+(behind its title),
 `--scrollbar-hover`, `--scrollbar-active`, `--divider-hover`, `--focus`,
 `--selection`, `--danger`, `--backdrop`, `--bar`, `--scrim`, `--scrollbar`,
 `--terminal`, `--terminal-text`, `--terminal-cursor`.
@@ -741,7 +742,9 @@ its window is active, `:hover`, and `:pressed` while it's dragged), `.titlebar-l
 (the line under it) and `.window-title` (`:focus` too), so edits to the system
 sheet can restyle them; an app's own sheet can't reach them. With the
 `appearance.candy_cane_title_bars` setting on (Settings > Display), the bar is
-also `.candy-titlebar`, which the system sheet draws as red and white stripes.
+also `.candy-titlebar`, which the system sheet draws as red and white stripes,
+and the title gets a backing (`.candy-title-back`, `--candy-label`) so it reads
+over them.
 
 ## The app SDK
 
