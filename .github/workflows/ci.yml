@@ -60,7 +60,9 @@ jobs:
   # services and sample documents (make app-shots; see tools/app-shots.ts). The
   # same app gives the same picture, so on main the ones that changed are
   # committed to docs/screenshots/apps/: its history is a record of the apps.
-  # Every run also keeps them as its "screenshots" artifact.
+  # Whole desktops, the scenes in tools/desktop-shots/ (make desktop-shots), go
+  # to docs/screenshots/desktops/ the same way. Every run also keeps both as its
+  # "screenshots" artifact, and the videos scenes ask for as "desktop-videos".
   screenshots:
     runs-on: ubuntu-latest
     permissions:
@@ -73,7 +75,8 @@ jobs:
       - uses: actions/checkout@v4
       # The runner has no GPU: wgpu renders on Mesa's software Vulkan (lavapipe).
       # The stand-in audio service links ALSA, as in the rust job.
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libasound2-dev
+      # ffmpeg puts the desktop videos' frames together.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libasound2-dev ffmpeg
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: pnpm/action-setup@v4
@@ -82,12 +85,21 @@ jobs:
           node-version: 26
       - run: pnpm install --no-frozen-lockfile
       - run: make app-shots OUT_DIR=docs/screenshots/apps
+      - run: make desktop-shots OUT_DIR=docs/screenshots/desktops VIDEO_DIR=target/desktop-videos
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screenshots
-          path: docs/screenshots/apps/
+          path: |
+            docs/screenshots/apps/
+            docs/screenshots/desktops/
           if-no-files-found: error
+      # The videos the scenes ask for: kept with the run, not committed (too big).
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-videos
+          path: target/desktop-videos/
       # A push made with this job's token starts no workflow, so this can't loop.
       # If main moved on meanwhile with only screenshots (an older run's), these
       # go on top of it; if its code changed, that code's own run records it.
@@ -95,9 +107,9 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           record() {
-            git add docs/screenshots/apps
+            git add docs/screenshots/apps docs/screenshots/desktops
             if git diff --cached --quiet; then
-              echo "No app looks different."
+              echo "No app or desktop looks different."
               return 1
             fi
             git diff --cached --stat
@@ -107,7 +119,7 @@ jobs:
           record || exit 0
           git push -q origin HEAD:main && exit 0
           git fetch -q origin main
-          if git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- . ':(exclude)docs/screenshots/apps'; then
+          if git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- . ':(exclude)docs/screenshots/apps' ':(exclude)docs/screenshots/desktops'; then
             git reset -q --soft FETCH_HEAD
             record || exit 0
             git push -q origin HEAD:main

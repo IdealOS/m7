@@ -662,6 +662,15 @@ impl Clock {
         self.elapsed.as_secs_f32()
     }
 
+    /// Stand still at `seconds` of animation time, whatever the time is (see
+    /// [`crate::desktop::Desktop::hold_time`]). Returns whether it moved.
+    pub fn hold(&mut self, seconds: f32) -> bool {
+        let at = Duration::from_secs_f32(seconds.max(0.0));
+        let moved = self.elapsed != at;
+        *self = Clock { elapsed: at, last: None, next: None };
+        moved
+    }
+
     /// Back to the start: for a new background.
     pub fn reset(&mut self) {
         *self = Clock::default();
@@ -674,6 +683,18 @@ mod tests {
 
     fn ms(n: u64) -> Duration {
         Duration::from_millis(n)
+    }
+
+    #[test]
+    fn a_held_clock_stands_where_its_put_whatever_the_time() {
+        let mut c = Clock::default();
+        assert!(c.hold(30.0), "it moved there");
+        assert!(!c.hold(30.0), "and stays");
+        assert_eq!(c.seconds(), 30.0);
+        let t0 = Instant::now();
+        c.tick(t0, true, ms(33));
+        c.tick(t0 + ms(100), true, ms(33));
+        assert!(c.seconds() > 30.0, "ticking moves it on from there");
     }
 
     #[test]

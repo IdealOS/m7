@@ -107,7 +107,10 @@ impl Desktop {
         let animate =
             self.prop(spec.node, "animate") == Some(&Value::Bool(true)) && !self.scene.reduce_motion();
         if animate {
-            spec.seconds = now.duration_since(self.shader_epoch).as_secs_f32() % 3600.0;
+            spec.seconds = match self.held_time {
+                Some((_, seconds)) => seconds,
+                None => now.duration_since(self.shader_epoch).as_secs_f32() % 3600.0,
+            };
         }
         if !spec.code.contains("lab.") || rect.w <= 0.0 || rect.h <= 0.0 {
             return animate;
