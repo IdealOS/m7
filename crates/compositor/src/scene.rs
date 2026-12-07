@@ -606,11 +606,15 @@ impl Geometry {
 /// Its size, and where stops placed by lengths are, depend on the box: it's what
 /// was asked for, laid out for each box by [`Gradient::geometry`] and
 /// [`Gradient::stops`].
+///
+/// A `repeating` one, as CSS's `repeating-linear-gradient()`, starts over past its
+/// last stop and before its first: the run from first to last tiles the line.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Gradient {
     stops: [ColorStop; MAX_STOPS],
     len: usize,
     pub shape: GradientShape,
+    pub repeating: bool,
 }
 
 impl Gradient {
@@ -623,7 +627,12 @@ impl Gradient {
         }
         let mut all = [stops[0]; MAX_STOPS];
         all[..stops.len()].copy_from_slice(stops);
-        Some(Gradient { stops: all, len: stops.len(), shape })
+        Some(Gradient { stops: all, len: stops.len(), shape, repeating: false })
+    }
+
+    /// The same, repeating or not (see [`Gradient`]).
+    pub fn with_repeating(self, repeating: bool) -> Gradient {
+        Gradient { repeating, ..self }
     }
 
     /// The same stops in `colors` instead, as many as it has (a transition
@@ -634,7 +643,7 @@ impl Gradient {
         }
         let stops: Vec<ColorStop> =
             self.color_stops().iter().zip(colors).map(|(s, &color)| ColorStop { color, ..*s }).collect();
-        Gradient::from_stops(&stops, self.shape).unwrap_or(self)
+        Gradient::from_stops(&stops, self.shape).map_or(self, |g| g.with_repeating(self.repeating))
     }
 
     /// The same colours in `shape` instead.

@@ -11338,15 +11338,24 @@ mod tests {
             |d: &Desktop, n: NodeId, k: &str| d.scene.node(n).unwrap().props.get(k) == Some(&json!(true));
         assert!(has(&d, bar(&d, b), "_active") && !has(&d, bar(&d, a), "_active"), "the frontmost is active");
         let s = d.scene.style(bar(&d, b));
-        assert_eq!(s.background, Some(s.var("titlebar-active")));
-        assert_eq!(d.scene.style(bar(&d, a)).background, Some(s.var("titlebar")));
+        // Candy-cane stripes: the state's stripe colour (two stops), then its base, repeating.
+        let stripes = |d: &Desktop, w: u64| {
+            let g = d.scene.style(bar(d, w)).background_image.clone().expect("a striped title bar");
+            let colors: Vec<_> = g.colors().collect();
+            (g.repeating, colors[0], colors[2])
+        };
+        let want = |state: &str| {
+            (true, s.var(&format!("titlebar-stripe{state}")), s.var(&format!("titlebar{state}")))
+        };
+        assert_eq!(stripes(&d, b), want("-active"));
+        assert_eq!(stripes(&d, a), want(""));
         // Hover the active one's title bar, then press it to drag.
         let f = d.scene.local_rect(d.apps.frame_of(b).unwrap()).unwrap();
         d.input(Input::MotionTo { x: f.x + 60.0, y: f.y + 18.0 });
         assert!(has(&d, bar(&d, b), "_hover"));
-        assert_eq!(d.scene.style(bar(&d, b)).background, Some(s.var("titlebar-hover")));
+        assert_eq!(stripes(&d, b), want("-hover"));
         d.input(Input::Button { pressed: true });
-        assert_eq!(d.scene.style(bar(&d, b)).background, Some(s.var("titlebar-pressed")));
+        assert_eq!(stripes(&d, b), want("-pressed"));
         d.input(Input::Button { pressed: false });
         assert!(!has(&d, bar(&d, b), "pressed"));
     }

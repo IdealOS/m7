@@ -77,10 +77,13 @@ impl QuadInstance {
     }
 }
 
-/// What a gradient is, in `GradientInstance::params`'s last slot.
+/// What a gradient is, in `GradientInstance::params`'s last slot. A repeating
+/// one is its kind plus [`KIND_REPEATING`] (see `shape_of` in quad.wgsl), which
+/// keeps the instance within its 16 attributes.
 const KIND_NONE: f32 = 0.0;
 const KIND_LINEAR: f32 = 1.0;
 const KIND_RADIAL: f32 = 2.0;
+const KIND_REPEATING: f32 = 2.0;
 
 /// A quad for the gradient pipeline: a gradient's, or any quad's while plain
 /// quads are off. 15 vertex attributes, within the 16 a GPU need take.
@@ -140,6 +143,7 @@ fn ramp(g: &Gradient, rect: Rect, scale: f32) -> (f32, [f32; 4], [Rgba; MAX_STOP
             (KIND_RADIAL, [cx * scale, cy * scale, rx * scale, ry * scale])
         }
     };
+    let kind = if g.repeating { kind + KIND_REPEATING } else { kind };
     (kind, line, std::array::from_fn(|i| stop(i).color), std::array::from_fn(|i| stop(i).at))
 }
 
@@ -205,7 +209,7 @@ impl BorderInstance {
             };
             let inside = Rect { w: inside.w.max(0.0), h: inside.h.max(0.0), ..inside };
             let (kind, mut line, colors, stops) = ramp(g, inside, scale);
-            if kind == KIND_RADIAL {
+            if kind == KIND_RADIAL || kind == KIND_RADIAL + KIND_REPEATING {
                 line[0] += (inside.x - q.rect.x) * scale;
                 line[1] += (inside.y - q.rect.y) * scale;
             }
@@ -2196,7 +2200,9 @@ pub(crate) fn backdrop(list: &DrawList, (w, h): (u32, u32), scale: f32) -> Optio
             && (r.x + r.w) * scale >= w as f32
             && (r.y + r.h) * scale >= h as f32
     };
-    let opaque = q.color.0[3] == 255 && q.gradient.is_none_or(|g| g.is_opaque());
+    // The backdrop's mesh doesn't repeat a gradient: a repeating one is drawn as
+    // a quad.
+    let opaque = q.color.0[3] == 255 && q.gradient.is_none_or(|g| g.is_opaque() && !g.repeating);
     let plain = opaque && q.radius <= 0.0 && q.border_width <= 0.0 && !q.is_shadow();
     (plain && covers(q.rect) && covers(q.clip)).then_some(q)
 }
@@ -2470,6 +2476,36 @@ mod background_tests {
         let [red, green, blue, _] = img.pixel(128, 8);
         assert!(red >= 253, "{:?}", img.pixel(128, 8));
         assert!(green.abs_diff(blue) <= 2 && (180..=195).contains(&green), "{:?}", img.pixel(128, 8));
+    }
+
+    #[test]
+    fn a_repeating_gradient_starts_over_past_its_last_stop_on_every_path() {
+        // Red then blue, 20px each across 200: the run 0 to 40 tiles the width.
+        let (r, b) = (Rgba([255, 0, 0, 255]), Rgba([0, 0, 255, 255]));
+        let screen = Rect { x: 0.0, y: 0.0, w: 200.0, h: 16.0 };
+        let stripes = |rect: Rect| {
+            let g =
+                Gradient::new(&[r, r, b, b], Some(&[0.0, 0.1, 0.1, 0.2]), 90.0).unwrap().with_repeating(true);
+            QuadItem { gradient: Some(g), ..quad(rect, r) }
+        };
+        let check = |img: &Image, what: &str| {
+            for (x, want) in [(10, r), (30, b), (90, r), (110, b), (170, r), (190, b)] {
+                assert!(near(img.pixel(x, 8), want, 2), "{what}, x {x}: {:?}", img.pixel(x, 8));
+            }
+        };
+        // As a quad, over black; as the whole screen (which isn't the backdrop's
+        // mesh, as that doesn't repeat); and with a solid border, which the border
+        // pipeline draws.
+        let window = QuadItem { radius: 1.0, ..stripes(screen) };
+        let Some(img) = draw(&list(vec![quad(screen, Rgba::BLACK), window]), 200, 16) else { return };
+        check(&img, "a quad");
+        let Some(img) = draw(&list(vec![stripes(screen)]), 200, 16) else { return };
+        check(&img, "the background");
+        let outer = Rect { x: -1.0, y: -1.0, w: 202.0, h: 18.0 };
+        let bordered =
+            QuadItem { border_width: 1.0, border_color: Rgba::BLACK, radius: 1.0, ..stripes(outer) };
+        let Some(img) = draw(&list(vec![quad(screen, Rgba::BLACK), bordered]), 200, 16) else { return };
+        check(&img, "inside a border");
     }
 
     #[test]
