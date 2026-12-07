@@ -437,6 +437,12 @@ pub struct Renderer {
     /// One text renderer per layer, so text draws in stacking order.
     text_renderers: Vec<TextRenderer>,
     texts: HashMap<(NodeId, u32), CachedText>,
+    /// Large text, drawn from its glyphs' outlines (see [`crate::curves`]).
+    curves: crate::curves::Curves,
+    /// Tint text by how it's drawn: glyphon's atlas blue, curves orange.
+    curve_overlay: bool,
+    /// Text this size and above (physical px) is drawn from its curves.
+    curve_threshold: f32,
 
     /// The layout of group 0 (the globals), which the compositing pipeline shares.
     globals_layout: wgpu::BindGroupLayout,
@@ -826,6 +832,9 @@ impl Renderer {
             viewport,
             atlas,
             text_renderers: Vec::new(),
+            curves: crate::curves::Curves::new(device, &bgl, format),
+            curve_overlay: false,
+            curve_threshold: crate::curves::THRESHOLD,
             texts: HashMap::new(),
             globals_layout: bgl,
             buffered: false,
@@ -860,6 +869,33 @@ impl Renderer {
     /// with the gradient one, to compare.
     pub fn set_plain_quads(&mut self, on: bool) {
         self.plain_quads = on;
+    }
+
+    /// Tint text by how it's drawn: atlas text blue, curve text orange.
+    /// Buffered windows are drawn again with it.
+    pub fn set_curve_overlay(&mut self, on: bool) {
+        if on != self.curve_overlay {
+            self.curve_overlay = on;
+            self.layers = None;
+        }
+    }
+
+    pub fn curve_overlay(&self) -> bool {
+        self.curve_overlay
+    }
+
+    /// Draw text from its curves at `px` physical pixels and above, rather than at
+    /// [`crate::curves::THRESHOLD`]: to compare the two ways (`f32::INFINITY` for
+    /// glyphon only) and tune the threshold.
+    pub fn set_curve_threshold(&mut self, px: f32) {
+        self.curve_threshold = px;
+        self.layers = None;
+    }
+
+    /// Glyphs whose curves are cached for large text, and the bytes their
+    /// textures take.
+    pub fn curve_cache(&self) -> (usize, u64) {
+        (self.curves.len(), self.curves.texture_bytes())
     }
 
     pub fn buffered(&self) -> bool {
@@ -1190,6 +1226,7 @@ impl Renderer {
         for cached in self.texts.values_mut() {
             cached.used = false;
         }
+        self.curves.begin_frame();
     }
 
     fn end_frame(&mut self) {
@@ -1204,6 +1241,7 @@ impl Renderer {
         self.video_targets.retain(|set, _| shared.values().any(|s| s.set == *set));
         self.texts.retain(|_, c| c.used);
         self.atlas.trim();
+        self.curves.end_frame();
     }
 
     /// Keep `layer`'s uploaded images and shaped text through this frame although it
@@ -1739,6 +1777,8 @@ impl Renderer {
             ));
         }
         let mut text_count = 0;
+        // Large text's glyphs, drawn from their curves after each layer's other text.
+        let mut glyphs: Vec<(usize, CurveGlyph)> = Vec::new();
         for (i, layer) in list.layers.iter().enumerate() {
             if !used[i] {
                 // Keep its shaped text cached for the next frame that draws it.
@@ -1762,6 +1802,14 @@ impl Renderer {
                 }
             }
             text_count += drawn.len();
+            let threshold = self.curve_threshold;
+            for t in drawn.iter().filter(|t| curved(t, scale, threshold)) {
+                let cached = &self.texts[&(t.node, t.slot)];
+                let bounds = phys(text_bounds(t), scale);
+                let clip = Px::xywh(bounds).intersect(&hull).to_xywh();
+                curve_glyphs(t, cached, scale, clip, |g| glyphs.push((i, g)));
+            }
+            let overlay = self.curve_overlay;
             let text_areas = drawn.into_iter().flat_map(|t| {
                 let clip = phys(text_bounds(t), scale);
                 let cached = &self.texts[&(t.node, t.slot)];
@@ -1772,8 +1820,14 @@ impl Renderer {
                     right: ((clip[0] + clip[2]).ceil() as i32).min(hull.r as i32),
                     bottom: ((clip[1] + clip[3]).ceil() as i32).min(hull.b as i32),
                 };
-                let color = Color::rgba(t.color.0[0], t.color.0[1], t.color.0[2], t.color.0[3]);
-                let text = TextArea {
+                let color = if overlay {
+                    Color::rgba(30, 110, 255, t.color.0[3])
+                } else {
+                    Color::rgba(t.color.0[0], t.color.0[1], t.color.0[2], t.color.0[3])
+                };
+                // Large text is drawn from its curves; only its icon, if any, here.
+                let curve = curved(t, scale, threshold);
+                let text = (!curve).then(|| TextArea {
                     buffer: cached.paras.buffer(),
                     left: t.rect.x * scale,
                     top: (t.rect.y + cached.from) * scale,
@@ -1781,7 +1835,7 @@ impl Renderer {
                     bounds,
                     default_color: color,
                     custom_glyphs: &[],
-                };
+                });
                 let icon = cached.icon.as_ref().map(|(_, _, buffer, (x, top))| TextArea {
                     buffer,
                     left: (t.rect.x + x) * scale,
@@ -1791,7 +1845,7 @@ impl Renderer {
                     default_color: color,
                     custom_glyphs: &[],
                 });
-                std::iter::once(text).chain(icon)
+                text.into_iter().chain(icon)
             });
             if let Err(e) = self.text_renderers[i].prepare(
                 device,
@@ -1805,6 +1859,30 @@ impl Renderer {
                 log::error!("text prepare failed: {e}");
             }
         }
+
+        // Every curve glyph's outline in the textures, then their instances, by layer.
+        self.curves.prepare(device, queue, &mut self.font_system, glyphs.iter().map(|(_, g)| g.key));
+        let mut curve_instances: Vec<crate::curves::CurveInstance> = Vec::with_capacity(glyphs.len());
+        let mut curve_ranges: Vec<std::ops::Range<u32>> = vec![0..0; list.layers.len()];
+        let flags = u32::from(self.curve_overlay);
+        for (i, g) in &glyphs {
+            let Some(p) = self.curves.placed(&g.key) else { continue };
+            let at = curve_instances.len() as u32;
+            let r = &mut curve_ranges[*i];
+            if r.start == r.end {
+                *r = at..at;
+            }
+            r.end = at + 1;
+            curve_instances.push(crate::curves::CurveInstance {
+                origin: [g.origin[0], g.origin[1], g.size, 0.0],
+                xform: crate::curves::CurveInstance::IDENTITY,
+                bbox: p.bbox,
+                color: g.color,
+                clip: g.clip,
+                glyph: [p.bands, p.n, flags, 0],
+            });
+        }
+        self.curves.write_instances(device, queue, &curve_instances);
 
         // The whole frame once, or every layer once per damaged rectangle; and in
         // each, the backdrop only where no opaque quad covers it.
@@ -1911,6 +1989,7 @@ impl Renderer {
                     if let Err(e) = self.text_renderers[i].render(&self.atlas, &self.viewport, &mut pass) {
                         log::error!("text render failed: {e}");
                     }
+                    self.curves.draw(&mut pass, globals, curve_ranges[i].clone());
                 }
             }
         }
@@ -2137,6 +2216,56 @@ fn import_plane(
 /// Where text item `t` may draw: its rect within its clip. A zero width means
 /// the text doesn't wrap (a single-line field), so then only the clip bounds it
 /// across.
+/// Whether a text item is drawn from its glyphs' curves: at `threshold`
+/// physical pixels and above ([`crate::curves::THRESHOLD`] unless comparing).
+fn curved(t: &TextItem, scale: f32, threshold: f32) -> bool {
+    t.font.size * scale >= threshold
+}
+
+/// A glyph of large text to draw from its curves.
+struct CurveGlyph {
+    key: crate::curves::GlyphKey,
+    /// Its pen position on the baseline, and its size, in physical pixels.
+    origin: [f32; 2],
+    size: f32,
+    /// Linear, straight alpha.
+    color: [f32; 4],
+    clip: [f32; 4],
+}
+
+/// Each laid out glyph of a text item, placed as glyphon would place it (but
+/// not snapped to whole pixels, so moving or zooming text glides).
+fn curve_glyphs(
+    t: &TextItem,
+    cached: &CachedText,
+    scale: f32,
+    clip: [f32; 4],
+    mut out: impl FnMut(CurveGlyph),
+) {
+    let left = t.rect.x * scale;
+    let top = (t.rect.y + cached.from) * scale;
+    for run in cached.paras.buffer().layout_runs() {
+        for g in run.glyphs {
+            let color = g.color_opt.map_or(t.color, |c| Rgba([c.r(), c.g(), c.b(), c.a()]));
+            out(CurveGlyph {
+                key: crate::curves::GlyphKey {
+                    font: g.font_id,
+                    glyph: g.glyph_id,
+                    weight: g.font_weight.0,
+                    fake_italic: g.cache_key_flags.contains(glyphon::cosmic_text::CacheKeyFlags::FAKE_ITALIC),
+                },
+                origin: [
+                    left + (g.x + g.font_size * g.x_offset) * scale,
+                    top + (run.line_y + g.y - g.font_size * g.y_offset) * scale,
+                ],
+                size: g.font_size * scale,
+                color: color.to_linear(),
+                clip,
+            });
+        }
+    }
+}
+
 fn text_bounds(t: &TextItem) -> Rect {
     let area = if t.rect.w > 0.0 { t.rect } else { Rect { x: t.clip.x, w: t.clip.w, ..t.rect } };
     area.intersect(&t.clip)

@@ -19,6 +19,8 @@ serde_json = "1"
 wgpu = "30"
 winit = "0.30"
 glyphon = "0.12"
+# Glyph outlines for the curve text renderer (the version cosmic-text uses).
+swash = "0.2"
 taffy = "0.16"
 pollster = "0.4"
 bytemuck = { version = "1", features = ["derive"] }

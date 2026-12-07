@@ -154,6 +154,7 @@ impl App {
             gpu.renderer.set_buffered(self.desktop.buffered_windows());
         }
         gpu.renderer.set_buffering(self.desktop.buffering());
+        gpu.renderer.set_curve_overlay(self.desktop.curve_overlay());
         let stats = gpu.renderer.render(
             &gpu.device,
             &gpu.queue,

@@ -4055,6 +4055,18 @@ fn the_buffered_windows_setting_switches_drawing_and_redraws() {
     assert!(!d.buffered_windows() && d.scene.is_dirty());
 }
 
+#[test]
+fn the_curve_text_overlay_setting_tints_text_from_the_next_frame() {
+    let mut d = desk();
+    assert!(!d.curve_overlay(), "off unless asked for");
+    d.scene.clear_dirty();
+    d.call(Call::CurveTextOverlay { on: true });
+    assert!(d.curve_overlay() && d.scene.is_dirty(), "a frame follows, tinted");
+    d.scene.clear_dirty();
+    d.call(Call::CurveTextOverlay { on: true });
+    assert!(!d.scene.is_dirty(), "the same again draws nothing");
+}
+
 /// The shadow window `frame` casts in `d`'s draw list now: its layer's first
 /// quad, if that's a shadow. Panics if any other quad anywhere is one.
 fn shadow_of(d: &mut Desktop, frame: NodeId) -> Option<crate::scene::QuadItem> {
