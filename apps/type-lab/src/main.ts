@@ -21,16 +21,18 @@
 // - Strokes: every cap and join, dashes and hairlines, on a canvas: zoomed,
 //   strokes scale with it and hairlines stay a pixel wide.
 // - Outlined text: a title with a stroke round each glyph, filled or not.
+// - Outlines and shadows: an old movie poster's stacked outlines and hard
+//   shadow, soft shadows, a neon glow and a shape with outlines, on a canvas.
 
 import style from "./style.css";
-import { button, canvas, db, each, group, hstack, label, openWindow, path, rect, scroll, select, signal, slider, textField, toggle, vstack, type CanvasView, type TextRun, type UiNode } from "@idealos/sdk";
+import { button, canvas, db, each, group, hstack, label, openWindow, path, rect, scroll, select, signal, slider, textField, toggle, vstack, type CanvasView, type Outline, type TextRun, type UiNode } from "@idealos/sdk";
 import { commands, gear, heart, ring, rose, star } from "./shapes.ts";
 import { FAMILIES, ladder, proseLines, px, sweepSize, THRESHOLD } from "./type.ts";
 
 /** The setting the compositor tints text by (`display.curve_text_overlay`). */
 const OVERLAY_KEY = "display.curve_text_overlay";
 
-type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom" | "rich" | "paths" | "strokes" | "outlined";
+type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom" | "rich" | "paths" | "strokes" | "outlined" | "effects";
 
 const PANELS: { id: Panel; name: string }[] = [
   { id: "sweep", name: "Size sweep" },
@@ -42,6 +44,7 @@ const PANELS: { id: Panel; name: string }[] = [
   { id: "paths", name: "Paths" },
   { id: "strokes", name: "Strokes" },
   { id: "outlined", name: "Outlined text" },
+  { id: "effects", name: "Outlines and shadows" },
 ];
 
 const LATER: { name: string; needs: string }[] = [];
@@ -51,6 +54,9 @@ const STAGE = { w: 900, h: 560 };
 
 /** The page the Zoom panel shows, in document units: a 16:9 slide. */
 const PAGE = { w: 1600, h: 900 };
+
+/** The poster title's bands, innermost first, as many as asked for. */
+const POSTER_BANDS = ["#dc2626", "#fff7ed", "#1e3a8a", "#fff7ed", "#dc2626"];
 
 await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
   const [panel, setPanel] = signal<Panel>("sweep");
@@ -110,6 +116,7 @@ await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
       group({ hidden: () => panel() !== "paths" }, paths()),
       group({ hidden: () => panel() !== "strokes" }, strokes()),
       group({ hidden: () => panel() !== "outlined" }, outlined()),
+      group({ hidden: () => panel() !== "effects" }, effects()),
     ),
   );
 });
@@ -636,6 +643,129 @@ function outlined(): UiNode {
             label({ text: "Small text too: 18 px, outlined 1 px.", size: 18, class: "inter", color: "#e2e8f0", stroke: "#f97316", stroke_width: 1 }),
           ),
         ),
+      ),
+    ),
+  );
+}
+
+/** Stacked outlines and shadows behind text and a shape, on a canvas to zoom. */
+function effects(): UiNode {
+  const home: CanvasView = { x: -20, y: -20, zoom: STAGE.w / (PAGE.w + 40) };
+  const [view, setView] = signal<CanvasView>(home);
+  const [bands, setBands] = signal(3);
+  const [width, setWidth] = signal(7);
+  const [offset, setOffset] = signal(12);
+  const [blur, setBlur] = signal(14);
+  const [turn, setTurn] = signal(false);
+  const outlines = (): Outline[] => POSTER_BANDS.slice(0, bands()).map((color) => ({ width: width(), color }));
+  const caption = (x: number, y: number, text: string) => label({ x, y, w: 700, h: 40, text, size: 26, color: "#57534e", class: "inter" });
+  return vstack(
+    { gap: 10 },
+    hstack(
+      { gap: 8, align: "center", wrap: true },
+      button({ label: "Fit", icon: "maximize", onClick: () => setView(home) }),
+      button({ label: "×6", onClick: () => setView({ x: 90, y: 60, zoom: 6 }) }),
+      label({ text: "Bands", class: "muted" }),
+      slider({ w: 90, min: 1, max: 5, step: 1, value: bands, onChange: setBands }),
+      label({ text: "Width", class: "muted" }),
+      slider({ w: 110, min: 1, max: 20, step: 1, value: width, onChange: setWidth }),
+      label({ text: () => px(width()), w: 40 }),
+      label({ text: "Offset", class: "muted" }),
+      slider({ w: 110, min: 0, max: 30, step: 1, value: offset, onChange: setOffset }),
+      label({ text: "Blur", class: "muted" }),
+      slider({ w: 110, min: 0, max: 40, step: 1, value: blur, onChange: setBlur }),
+      label({ text: () => px(blur()), w: 40 }),
+      toggle({ label: "Turn", checked: turn, onChange: setTurn }),
+    ),
+    label({
+      text: "Each outline is the glyphs grown, made once and kept, drawn under the fill. A shadow is a moved copy, blurred as it's drawn.",
+      class: "note",
+    }),
+    group(
+      { w: STAGE.w, h: STAGE.h, clip: true, class: "stage" },
+      canvas(
+        { x: 0, y: 0, w: STAGE.w, h: STAGE.h, view, zoom_min: 0.1, zoom_max: 64, onView: setView },
+        rect({ x: 0, y: 0, w: PAGE.w, h: PAGE.h, radius: 8, color: "#f5ead7" }),
+        rect({ x: 1000, y: 430, w: 600, h: 470, color: "#0b1020" }),
+        group(
+          { x: 60, y: 30, w: 1500, h: 380, rotate: () => (turn() ? -6 : 0), transition: { rotate: 200 } },
+          label({
+            x: 0,
+            y: 0,
+            w: 1500,
+            h: 320,
+            text: "MIDNIGHT",
+            size: 230,
+            weight: "bold",
+            class: "grotesk",
+            color: "#facc15",
+            outlines,
+            shadow: () => ({ dx: offset(), dy: offset(), color: "#1e3a8a" }),
+          }),
+        ),
+        caption(80, 360, "Stacked outlines and a hard shadow"),
+        label({
+          x: 80,
+          y: 450,
+          w: 620,
+          h: 130,
+          text: "Hard shadow",
+          size: 96,
+          weight: "bold",
+          class: "inter",
+          color: "#1c1917",
+          shadow: () => ({ dx: offset() / 2, dy: offset() / 2, color: "#f97316" }),
+        }),
+        label({
+          x: 80,
+          y: 600,
+          w: 620,
+          h: 130,
+          text: "Soft shadow",
+          size: 96,
+          weight: "bold",
+          class: "inter",
+          color: "#1c1917",
+          shadow: () => ({ dx: offset() / 2, dy: offset() / 2 + 2, blur: blur(), color: "#0000005c" }),
+        }),
+        path({
+          x: 740,
+          y: 450,
+          w: 240,
+          h: 240,
+          d: heart(200, 200, 360),
+          view_box: [0, 0, 400, 400],
+          fill: "#e11d48",
+          outlines: [
+            { width: 10, color: "#fff7ed" },
+            { width: 8, color: "#1c1917" },
+          ],
+          shadow: () => ({ dx: offset(), dy: offset(), blur: blur(), color: "#00000066" }),
+        }),
+        caption(80, 760, "Soft shadows on text and a shape; a glow is a shadow with no offset"),
+        label({
+          x: 1060,
+          y: 520,
+          w: 520,
+          h: 210,
+          text: "Neon",
+          size: 170,
+          class: "grotesk",
+          color: "#fdf2f8",
+          outlines: [{ width: 3, color: "#f472b6" }],
+          shadow: () => ({ blur: Math.max(blur(), 4), spread: 3, color: "#ec4899" }),
+        }),
+        label({
+          x: 1060,
+          y: 740,
+          w: 520,
+          h: 60,
+          text: "Glow round 40 px text",
+          size: 40,
+          class: "inter",
+          color: "#e0f2fe",
+          shadow: () => ({ blur: Math.max(blur() / 2, 3), spread: 1, color: "#38bdf8" }),
+        }),
       ),
     ),
   );

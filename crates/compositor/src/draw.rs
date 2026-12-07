@@ -268,6 +268,7 @@ impl Out<'_> {
             highlight: None,
             runs: None,
             stroke: None,
+            effects: None,
             rect,
             clip,
         });
@@ -288,6 +289,7 @@ impl Out<'_> {
             highlight: None,
             runs: None,
             stroke: None,
+            effects: None,
             rect,
             clip,
         });
@@ -521,6 +523,10 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             if let (Some(ink), Some(t)) = (ink.filter(|_| s.width > 0.0), o.layer.texts.last_mut()) {
                 t.stroke = Some((ink, std::sync::Arc::new(s)));
             }
+            // Outlines and a shadow behind the glyphs.
+            if let (Some(fx), Some(t)) = (effects_of(p, style), o.layer.texts.last_mut()) {
+                t.effects = Some(std::sync::Arc::new(fx));
+            }
         }
         NodeKind::Icon => {
             if let Some(icon) = p.get("name").and_then(Value::as_str).and_then(crate::fonts::icon) {
@@ -565,8 +571,48 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                 // Filled when it says how, or when it isn't stroked; then stroked.
                 let given = |k: &str| p.get(k).and_then(Value::as_str);
                 let stroke = given("stroke").filter(|s| *s != "none").and_then(|s| style.resolve(s));
-                if given("fill") != Some("none") && (given("fill").is_some() || stroke.is_none()) {
-                    let even_odd = given("fill_rule") == Some("evenodd");
+                let filled = given("fill") != Some("none") && (given("fill").is_some() || stroke.is_none());
+                let even_odd = given("fill_rule") == Some("evenodd");
+                // Its shadow, then its outlines, outermost first, under it all.
+                if let Some(fx) = effects_of(p, style) {
+                    let s = stroke.map(|_| stroke_of(p)).filter(|s| s.width > 0.0);
+                    // Round what's filled, and its stroke's outer edge; or, only
+                    // stroked, round the stroke's outline.
+                    let (base, even_odd, from) = match &s {
+                        Some(s) if !filled => match crate::paths::stroked(&geometry, s, s.width) {
+                            Some(g) => (g, false, 0.0),
+                            None => (geometry.clone(), even_odd, 0.0),
+                        },
+                        Some(s) => (geometry.clone(), even_odd, s.width / 2.0),
+                        None => (geometry.clone(), even_odd, 0.0),
+                    };
+                    let bb = base.bounds;
+                    let spread = |color, by: f32, blur: f32, (dx, dy): (f32, f32)| {
+                        let reach = from + by + blur;
+                        crate::scene::PathItem {
+                            node: id,
+                            geometry: base.clone(),
+                            origin: (origin.0 + dx * scale, origin.1 + dy * scale),
+                            scale,
+                            color,
+                            paint: crate::scene::Paint::Spread { by: from + by, even_odd, blur },
+                            rect: Rect {
+                                x: origin.0 + (bb.x + dx - reach) * scale,
+                                y: origin.1 + (bb.y + dy - reach) * scale,
+                                w: (bb.w + reach * 2.0) * scale,
+                                h: (bb.h + reach * 2.0) * scale,
+                            },
+                            clip,
+                        }
+                    };
+                    if let Some(h) = fx.shadow {
+                        o.layer.paths.push(spread(h.color, fx.spread() + h.spread, h.blur, (h.dx, h.dy)));
+                    }
+                    for &(color, by) in fx.outlines.iter().rev() {
+                        o.layer.paths.push(spread(color, by, 0.0, (0.0, 0.0)));
+                    }
+                }
+                if filled {
                     let paint = crate::scene::Paint::Fill { even_odd };
                     o.layer.paths.push(item(color(p, "fill", style, style.color), paint, placed(0.0)));
                 }
@@ -1171,6 +1217,41 @@ pub fn stroke_of(p: &Props) -> crate::paths::Stroke {
         dash: crate::paths::Stroke::pattern(&dash),
         dash_offset: n("stroke_dash_offset").unwrap_or(0.0),
     }
+}
+
+/// Most outlines a label or path draws round itself.
+pub const MAX_OUTLINES: usize = 16;
+/// The widest an outline, the furthest a shadow's offset and the most its blur
+/// can be: logical px for a label, path units for a path.
+const MAX_EFFECT: f32 = 1000.0;
+
+/// A label's or path's `outlines` (`[{width, color}, ...]`, innermost first)
+/// and `shadow` (`{dx, dy, blur, spread, color}`). Outlines without a good colour, or
+/// at most 0 wide, are left out; past [`MAX_OUTLINES`], the rest are too.
+pub fn effects_of(p: &Props, style: &Style) -> Option<crate::scene::Effects> {
+    let n = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64).map(|v| v as f32).filter(|v| v.is_finite());
+    let ink = |v: &Value| v.get("color").and_then(Value::as_str).and_then(|c| style.resolve(c));
+    let mut out = 0.0;
+    let outlines: Vec<(Rgba, f32)> = p
+        .get("outlines")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|o| Some((ink(o)?, n(o, "width").filter(|w| *w > 0.0)?.min(MAX_EFFECT))))
+        .take(MAX_OUTLINES)
+        .map(|(c, w)| {
+            out = (out + w).min(MAX_EFFECT);
+            (c, out)
+        })
+        .collect();
+    let shadow = p.get("shadow").filter(|v| v.is_object()).map(|v| crate::scene::Shadow {
+        dx: n(v, "dx").unwrap_or(0.0).clamp(-MAX_EFFECT, MAX_EFFECT),
+        dy: n(v, "dy").unwrap_or(0.0).clamp(-MAX_EFFECT, MAX_EFFECT),
+        blur: n(v, "blur").unwrap_or(0.0).clamp(0.0, MAX_EFFECT),
+        spread: n(v, "spread").unwrap_or(0.0).clamp(0.0, MAX_EFFECT),
+        color: ink(v).unwrap_or(Rgba([0, 0, 0, 128])),
+    });
+    (!outlines.is_empty() || shadow.is_some()).then_some(crate::scene::Effects { outlines, shadow })
 }
 
 /// A path node's `view_box`, `[x, y, w, h]`, if it has a good one.
