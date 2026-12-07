@@ -1,0 +1,37 @@
+Document
+  Image "Corner Bookshop"
+  Heading(1) "Thanks for your order, Sam"
+    Text "Thanks for your order, Sam"
+  Paragraph
+    Text "Order #10482 · 7 December 2026"
+  Table
+    Row
+      ColumnHeader "Item"
+        Text "Item"
+      ColumnHeader "Qty"
+        Text "Qty"
+      ColumnHeader "Price"
+        Text "Price"
+    Row
+      Cell "The Lighthouse Keeper"
+        Text "The Lighthouse Keeper"
+      Cell "1"
+        Text "1"
+      Cell "£12.99"
+        Text "£12.99"
+    Row
+      Cell "Field Notes (3-pack)"
+        Text "Field Notes (3-pack)"
+      Cell "2"
+        Text "2"
+      Cell "£19.00"
+        Text "£19.00"
+    Row
+      Cell "Total"
+        Text "Total"
+      Cell "£31.99"
+        Text "£31.99"
+  Text "Questions? Reply to this email or visit"
+  Link "our help pages" -> https://shop.example.com/help
+    Text "our help pages"
+  Text "."

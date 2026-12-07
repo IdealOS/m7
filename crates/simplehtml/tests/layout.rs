@@ -266,3 +266,17 @@ fn hostile_layouts_finish_and_stay_finite() {
         }
     }
 }
+
+#[test]
+fn a_centred_table_wider_than_the_page_starts_at_its_left_edge() {
+    for html in [
+        "<body style='margin:0'><table width='560' align='center'><tr><td>a</td></tr></table></body>",
+        "<body style='margin:0'><table width='560' style='margin:0 auto'><tr><td>a</td></tr></table></body>",
+        "<body style='margin:0'><center><table width='560'><tr><td>a</td></tr></table></center></body>",
+    ] {
+        let (_, l) = lay(html, 500.0);
+        assert!(text_at(&l, "a").0 >= 0.0, "{html}: {:?}", texts(&l));
+        let (_, l) = lay(html, 800.0);
+        assert!(text_at(&l, "a").0 >= 120.0, "{html} still centres where it fits: {:?}", texts(&l));
+    }
+}

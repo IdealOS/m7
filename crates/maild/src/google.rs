@@ -312,6 +312,10 @@ impl Gmail for Google {
         self.get(&format!("/messages/{}?format={}", enc(id), if full { "full" } else { "minimal" }))
     }
 
+    fn attachment(&self, message: &str, part: &str) -> Result<Vec<u8>> {
+        gmail::attachment_from(&self.get(&format!("/messages/{}/attachments/{}", enc(message), enc(part)))?)
+    }
+
     fn history(&self, start: &str, page: Option<&str>) -> Result<HistoryPage> {
         let mut path = format!(
             "/history?startHistoryId={}&historyTypes=messageAdded&historyTypes=messageDeleted\

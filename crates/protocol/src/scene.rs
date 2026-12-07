@@ -423,6 +423,12 @@ pub struct InspectNode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<InspectSize>,
     pub style: InspectStyle,
+    /// For an `html` node, the page's accessibility tree: a list of nodes, the
+    /// document first, each with its `role`, `name`, `description`, `href`,
+    /// `expanded`, `bounds` (in the node's coordinates) and `children`
+    /// (indexes in the list). See `simplehtml::a11y`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub a11y: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<InspectNode>,
 }

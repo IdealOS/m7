@@ -2824,6 +2824,7 @@ dependencies = [
  "busd",
  "db",
  "dbd",
+ "libc",
  "log",
  "protocol",
  "sandbox",

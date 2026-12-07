@@ -3,6 +3,8 @@
 #   sh draw-bench.sh DIR STAMP RUNS SUM KMS-PROBE-ARGS...
 # Takes the display from the compositor, runs the bench RUNS times, writing each
 # run's JSON to DIR/draw-bench/STAMP-runN.json, then gives the display back.
+# tools/pi-slug-bench runs it too, with BENCH=slug-bench: DIR/bin/slug-bench, its
+# results under DIR/slug-bench, and no JSON.
 set -u
 DIR="$1"
 STAMP="$2"
@@ -10,6 +12,7 @@ RUNS="$3"
 SUM="$4"
 shift 4
 ARGS="$*"
+BENCH="${BENCH:-kms-probe}"
 export XDG_CACHE_HOME=/data/cache
 SAVED=
 SWITCHED=
@@ -50,9 +53,9 @@ state() {
 	echo "$line load $(cut -d' ' -f1-3 /proc/loadavg)"
 }
 
-echo "# Drawing benchmarks"
+echo "# Drawing benchmarks ($BENCH)"
 echo
-echo "- $(date -u '+%Y-%m-%d %H:%M UTC'); kms-probe $SUM; $(uname -r); args: $ARGS"
+echo "- $(date -u '+%Y-%m-%d %H:%M UTC'); $BENCH $SUM; $(uname -r); args: $ARGS"
 f=/sys/devices/system/cpu/cpu0/cpufreq
 [ -r $f/scaling_governor ] && echo "- cpu policy: $(cat $f/scaling_governor) governor, max $(($(cat $f/scaling_max_freq) / 1000)) MHz"
 echo "- memory: $(grep -E '^(MemAvailable|CmaFree)' /proc/meminfo | tr -s ' ' | tr '\n' ' ')"
@@ -77,7 +80,11 @@ run=1
 while [ "$run" -le "$RUNS" ]; do
 	echo "# Run $run of $RUNS"
 	echo
-	"$DIR/bin/kms-probe" "$@" --json "$DIR/draw-bench/$STAMP-run$run.json" 2>&1 || status=$?
+	if [ "$BENCH" = kms-probe ]; then
+		"$DIR/bin/kms-probe" "$@" --json "$DIR/draw-bench/$STAMP-run$run.json" 2>&1 || status=$?
+	else
+		"$DIR/bin/$BENCH" "$@" 2>&1 || status=$?
+	fi
 	echo
 	state "after run $run"
 	echo

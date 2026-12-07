@@ -15,6 +15,8 @@ use crate::people::{self, People, PeoplePage};
 /// When the sample mailbox's newest message came: 2026-11-30 09:00 UTC.
 pub const NEWEST: i64 = 1_796_029_200_000;
 const HOUR: i64 = 3_600_000;
+/// The newsletter's logo, a 64-pixel PNG it shows by `cid:`.
+const LOGO: &[u8] = include_bytes!("fake-logo.png");
 
 /// One message.
 #[derive(Debug, Clone)]
@@ -32,6 +34,8 @@ pub struct Msg {
     pub html: Option<String>,
     /// Name, MIME type and size.
     pub attachments: Vec<(String, String, u64)>,
+    /// Pictures the HTML shows by `cid:`: Content-ID, MIME type and bytes.
+    pub inline: Vec<(String, String, Vec<u8>)>,
 }
 
 struct State {
@@ -161,7 +165,8 @@ impl Fake {
              @media (max-width:480px){.wide{width:100%!important}}</style></head>\
              <body style=\"margin:0;background:#f4f1ea;font-family:Helvetica,Arial,sans-serif\">\
              <table class=\"wide\" width=\"560\" align=\"center\" cellpadding=\"0\" cellspacing=\"0\" bgcolor=\"#ffffff\">\
-             <tr><td style=\"padding:24px\"><h1 style=\"color:#d9480f;margin:0 0 12px\">Winter timetable</h1>\
+             <tr><td style=\"padding:24px\"><img src=\"cid:logo@tram\" width=\"48\" height=\"48\" alt=\"Tram Co\" \
+             style=\"display:block;margin:0 0 12px\"><h1 style=\"color:#d9480f;margin:0 0 12px\">Winter timetable</h1>\
              <p>From December the 28 runs every <b>12 minutes</b>.</p>\
              <table width=\"100%\" cellpadding=\"6\" style=\"border-collapse:collapse;margin-bottom:12px\">\
              <tr style=\"background:#fbe9e0\"><th align=\"left\">Tram</th><th align=\"left\">First</th><th align=\"left\">Last</th></tr>\
@@ -172,6 +177,7 @@ impl Fake {
             at(20),
             &["INBOX"],
         );
+        fake.set_inline_of_last(vec![("logo@tram".into(), "image/png".into(), LOGO.to_vec())]);
         fake.deliver_at(
             "The Corner Bookshop <orders@example.com>",
             "Your order has shipped",
@@ -306,6 +312,7 @@ impl Fake {
             text: Some(text.into()),
             html: None,
             attachments: Vec::new(),
+            inline: Vec::new(),
         })
     }
 
@@ -322,6 +329,14 @@ impl Fake {
         stored.text = None;
         stored.html = Some(html.into());
         stored.clone()
+    }
+
+    fn set_inline_of_last(&self, inline: Vec<(String, String, Vec<u8>)>) {
+        let mut s = self.state.lock().unwrap();
+        let id = format!("m{:04}", s.next_id - 1);
+        if let Some(m) = s.messages.iter_mut().find(|m| m.id == id) {
+            m.inline = inline;
+        }
     }
 
     fn set_attachments_of_last(&self, attachments: Vec<(String, String, u64)>) {
@@ -417,11 +432,22 @@ impl Fake {
         if let Some(h) = &m.html {
             parts.push(body("text/html", h));
         }
-        let content = if parts.len() == 1 {
+        let mut content = if parts.len() == 1 {
             parts.remove(0)
         } else {
             json!({"mimeType": "multipart/alternative", "parts": parts})
         };
+        if !m.inline.is_empty() {
+            // The HTML and its pictures, as multipart/related.
+            let mut related = vec![content];
+            for (i, (cid, mime, bytes)) in m.inline.iter().enumerate() {
+                related.push(json!({"mimeType": mime, "filename": format!("image{i}"),
+                    "headers": [{"name": "Content-ID", "value": format!("<{cid}>")},
+                                {"name": "Content-Disposition", "value": "inline"}],
+                    "body": {"attachmentId": format!("{}-cid{i}", m.id), "size": bytes.len()}}));
+            }
+            content = json!({"mimeType": "multipart/related", "parts": related});
+        }
         let payload = if m.attachments.is_empty() {
             content
         } else {
@@ -672,6 +698,20 @@ impl Gmail for Fake {
         })
     }
 
+    fn attachment(&self, message: &str, part: &str) -> Result<Vec<u8>> {
+        let s = self.state.lock().unwrap();
+        s.check()?;
+        let m = s.messages.iter().find(|m| m.id == message).ok_or(Error::NotFound)?;
+        let index = |prefix: &str| part.strip_prefix(&format!("{}-{prefix}", m.id))?.parse::<usize>().ok();
+        if let Some(i) = index("cid") {
+            return m.inline.get(i).map(|x| x.2.clone()).ok_or(Error::NotFound);
+        }
+        // An attachment's bytes are only its size, in zeros.
+        let i = index("att").ok_or(Error::NotFound)?;
+        let size = m.attachments.get(i).ok_or(Error::NotFound)?.2;
+        Ok(vec![0; size.min(1 << 20) as usize])
+    }
+
     fn message(&self, id: &str, full: bool) -> Result<Value> {
         let s = self.state.lock().unwrap();
         s.check()?;
@@ -762,6 +802,7 @@ impl Gmail for Fake {
             text: Some(body),
             html: None,
             attachments: Vec::new(),
+            inline: Vec::new(),
         });
         Ok(State::brief(&m))
     }

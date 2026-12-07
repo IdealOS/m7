@@ -1000,6 +1000,13 @@ export type InspectNode = {
    */
   props: Record<string, unknown>;
   style: InspectStyle;
+  /**
+   * For an `html` node, the page's accessibility tree: a list of nodes, the
+   * document first, each with its `role`, `name`, `description`, `href`,
+   * `expanded`, `bounds` (in the node's coordinates) and `children`
+   * (indexes in the list). See `simplehtml::a11y`.
+   */
+  a11y?: unknown;
   children?: InspectNode[];
   /** What it's clipped to (a scroll view or split pane around it), if anything. */
   clip?: InspectRect | null;

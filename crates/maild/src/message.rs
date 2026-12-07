@@ -98,6 +98,46 @@ struct Body {
     text: Option<String>,
     html: Option<String>,
     attachments: Vec<Value>,
+    inline: Vec<Inline>,
+}
+
+/// A picture the HTML body shows by `cid:`: a part with a Content-ID.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Inline {
+    /// Its Content-ID, without the angle brackets.
+    pub cid: String,
+    pub mime: String,
+    /// Its bytes, when Gmail sent them with the message.
+    pub data: Option<Vec<u8>>,
+    /// Or its `attachmentId`, to fetch them by.
+    pub part: Option<String>,
+}
+
+/// The pictures [`Inline`] may be: those the compositor decodes.
+const INLINE_TYPES: &[&str] = &["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+/// At most this many inline pictures are kept for a message.
+const MAX_INLINE: usize = 32;
+
+/// Part `part` as an inline picture, if it is one: an image with a Content-ID
+/// not marked as an attachment.
+fn inline_of(part: &Value, mime: &str) -> Option<Inline> {
+    let cid = header(part, "Content-ID")?.trim().trim_start_matches('<').trim_end_matches('>').trim();
+    let disposition = header(part, "Content-Disposition").unwrap_or("").trim_start().to_ascii_lowercase();
+    if cid.is_empty()
+        || cid.len() > 255
+        || !INLINE_TYPES.contains(&mime)
+        || disposition.starts_with("attachment")
+    {
+        return None;
+    }
+    let b = part.get("body");
+    Some(Inline {
+        cid: cid.to_owned(),
+        mime: mime.to_owned(),
+        data: b.and_then(|b| b.get("data")).and_then(Value::as_str).and_then(unbase64),
+        part: b.and_then(|b| b.get("attachmentId")).and_then(Value::as_str).map(str::to_owned),
+    })
 }
 
 /// Walk a part and its parts, taking the first plain and HTML bodies and every
@@ -109,7 +149,11 @@ fn walk(part: &Value, body: &mut Body, depth: u32) {
     let mime = part.get("mimeType").and_then(Value::as_str).unwrap_or("").to_ascii_lowercase();
     let filename = part.get("filename").and_then(Value::as_str).unwrap_or("");
     let data = part.get("body").and_then(|b| b.get("data")).and_then(Value::as_str);
-    if !filename.is_empty() {
+    if let Some(i) = inline_of(part, &mime) {
+        if body.inline.len() < MAX_INLINE && (i.data.is_some() || i.part.is_some()) {
+            body.inline.push(i);
+        }
+    } else if !filename.is_empty() {
         if body.attachments.len() < 100 {
             let b = part.get("body");
             let mut a = json!({"name": cut(filename, 255).0, "type": mime});
@@ -317,6 +361,15 @@ pub fn html_body(msg: &Value) -> Option<String> {
     let mut body = Body::default();
     walk(msg.get("payload")?, &mut body, 0);
     body.html
+}
+
+/// The pictures a Gmail message's HTML body may show by `cid:`.
+pub fn inline_images(msg: &Value) -> Vec<Inline> {
+    let mut body = Body::default();
+    if let Some(p) = msg.get("payload") {
+        walk(p, &mut body, 0);
+    }
+    body.inline
 }
 
 /// An `Email` document's data for a Gmail message (`format=full`), or None if
@@ -725,5 +778,39 @@ mod tests {
         for bad in ["a b@example.com", "nobody", "x@", "<x>@y.z", "a@b\nBcc: c@d"] {
             assert!(Outgoing::from_email(&m(json!({"to": [{"address": bad}]}))).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn pictures_with_a_content_id_are_inline_not_attachments() {
+        let mut m = gmail_message();
+        let parts = m["payload"]["parts"].as_array_mut().unwrap();
+        let cid = |id: &str, disposition: &str| json!([{"name": "Content-ID", "value": id}, {"name": "Content-Disposition", "value": disposition}]);
+        parts.push(json!({"mimeType": "image/png", "filename": "logo.png", "headers": cid("<logo@x>", "inline"), "body": {"attachmentId": "att2", "size": 900}}));
+        parts.push(json!({"mimeType": "image/gif", "filename": "", "headers": cid(" <dot> ", "inline"), "body": {"data": base64(b"GIF89a", true), "size": 6}}));
+        // Marked as an attachment, or not a picture: an attachment still.
+        parts.push(json!({"mimeType": "image/jpeg", "filename": "photo.jpg", "headers": cid("<p@x>", "attachment; filename=photo.jpg"), "body": {"attachmentId": "att3", "size": 9}}));
+        parts.push(json!({"mimeType": "image/svg+xml", "filename": "a.svg", "headers": cid("<svg@x>", "inline"), "body": {"attachmentId": "att4", "size": 9}}));
+        let inline = inline_images(&m);
+        assert_eq!(
+            inline,
+            [
+                Inline {
+                    cid: "logo@x".into(),
+                    mime: "image/png".into(),
+                    data: None,
+                    part: Some("att2".into())
+                },
+                Inline {
+                    cid: "dot".into(),
+                    mime: "image/gif".into(),
+                    data: Some(b"GIF89a".to_vec()),
+                    part: None
+                },
+            ]
+        );
+        let e = Value::from(email_from(&m).unwrap());
+        let names: Vec<&str> =
+            e["attachments"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["menu.pdf", "photo.jpg", "a.svg"]);
     }
 }

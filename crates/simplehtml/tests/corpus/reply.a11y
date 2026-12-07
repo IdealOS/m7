@@ -1,0 +1,12 @@
+Document
+  Text "Sounds good, see you Friday!"
+  Text "Sam"
+  Text "On Mon, Dec 1, 2026 at 9:14 AM Alex <alex@example.com> wrote:"
+  Blockquote
+    Text "Lunch on"
+    Text "Friday"
+    Text "?"
+    Text "We could try"
+    Link "the new café" -> https://maps.example.com/?q=cafe
+      Text "the new café"
+    Text "."
