@@ -628,6 +628,9 @@ pub struct Desktop {
     images: HashMap<String, Cached>,
     /// When shader nodes' clock (`seconds()`) started.
     shader_epoch: Instant,
+    /// The time held still (see [`Desktop::hold_time`]): what the menu bar's
+    /// clock shows, and the seconds shaders and the background stand at.
+    held_time: Option<(SystemTime, f32)>,
     /// The last press of the pointer: where (logical px) and when.
     last_press: Option<((f32, f32), Instant)>,
     /// Each shader node's last click on it, for its effect's `lab.click`.
@@ -770,6 +773,7 @@ impl Desktop {
             outbox: Vec::new(),
             images: HashMap::new(),
             shader_epoch: Instant::now(),
+            held_time: None,
             last_press: None,
             shader_clicks: HashMap::new(),
             shader_live: false,
@@ -946,7 +950,8 @@ impl Desktop {
         self.seat.set_bounds(w, h);
         self.apps.set_work_area(0.0, BAR_HEIGHT, w, h - BAR_HEIGHT);
         shell::install(&mut self.scene, w, self.workspace);
-        shell::set_clock(&mut self.scene, &shell::clock_text(SystemTime::now()));
+        let clock = shell::clock_text(self.wall_clock());
+        shell::set_clock(&mut self.scene, &clock);
         // install puts the media control back as it started: hidden.
         shell::set_media(&mut self.scene, media::shown(self.audio.as_deref()).as_ref());
         self.show_prompt();
@@ -1117,6 +1122,34 @@ impl Desktop {
         }
         self.send(reply);
         self.drain()
+    }
+
+    /// Move window `window` to (`x`, `y`) and size its content `w` by `h`
+    /// logical pixels, as dragging and resizing it would: for pictures of a
+    /// desktop arranged just so (app-host's desktop-shot example).
+    pub fn place_window(&mut self, window: u64, x: f32, y: f32, w: u32, h: u32) -> Vec<Out> {
+        if let Some(frame) = self.apps.frame_of(window) {
+            self.set(frame, json!({"x": x, "y": y}));
+        }
+        let reply = self.apps.resize(&mut self.scene, window, w, h);
+        self.send(reply);
+        self.drain()
+    }
+
+    /// Hold time still, for pictures that come out the same every time
+    /// (app-host's desktop-shot example): the menu bar's clock shows `wall`, and
+    /// animated shaders and the animated background stand at `seconds`.
+    pub fn hold_time(&mut self, wall: SystemTime, seconds: f32) {
+        self.held_time = Some((wall, seconds));
+        if self.scene.node(TOP_BAR).is_some() {
+            shell::set_clock(&mut self.scene, &shell::clock_text(wall));
+        }
+        self.scene.mark_dirty();
+    }
+
+    /// What time the menu bar's clock shows: now, unless it's held.
+    pub(super) fn wall_clock(&self) -> SystemTime {
+        self.held_time.map_or_else(SystemTime::now, |(wall, _)| wall)
     }
 
     /// The scroll views under `id` that aren't inside another scroll view.

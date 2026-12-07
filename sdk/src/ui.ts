@@ -72,6 +72,7 @@ const HANDLERS: Record<string, string> = {
   onKey: "key",
   onDragDrop: "drag_drop",
   onLink: "link",
+  onView: "view",
 };
 
 /** SDK prop names the compositor spells differently. */
@@ -1087,6 +1088,42 @@ export interface GroupProps extends Common {
  * in order: later ones on top. */
 export function group(props: GroupProps, ...children: UiNode[]): UiNode {
   return node("group", { ...props }, children);
+}
+
+/** Where a canvas looks: the document point at its top left, and the zoom. */
+export interface CanvasView {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface CanvasProps extends Common {
+  /**
+   * Where it looks. Setting it moves the view there; the pointer moves it on
+   * from there without asking, and `onView` hears where to.
+   */
+  view?: Prop<CanvasView>;
+  /** How far it zooms out and in: 0.1 and 32 unless set. */
+  zoom_min?: Prop<number>;
+  zoom_max?: Prop<number>;
+  /**
+   * A page `[w, h]` in document units, shown scaled to fit and centred (a
+   * slide), clipped to it. A canvas with a page doesn't pan or zoom; `null`
+   * takes the page away.
+   */
+  page?: Prop<readonly [number, number] | null>;
+  /** The view moved: scrolled, pinched or Ctrl+scrolled. */
+  onView?: (view: CanvasView) => void;
+}
+
+/** A pannable, zoomable area with document coordinates of its own, for
+ * drawings and slides. Children aren't laid out: each places itself with `x`
+ * and `y` in the document (logical px at zoom 1), and may be a transformed
+ * group. Scrolling pans it; pinching and Ctrl+scroll zoom about the pointer.
+ * The compositor does both, so they stay smooth whatever the app is doing.
+ * Text in it is drawn from its glyphs' outlines when zoomed, so it stays sharp. */
+export function canvas(props: CanvasProps, ...children: UiNode[]): UiNode {
+  return node("canvas", { ...props }, children);
 }
 
 /** A column with a row for each item, made by `render` and kept by `key`: an

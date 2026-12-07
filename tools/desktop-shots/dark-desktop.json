@@ -1,0 +1,13 @@
+{
+  "size": [1600, 1000],
+  "theme": "dark",
+  "docs": [
+    {"type": "Setting", "data": {"key": "appearance.theme", "value": "dark"}},
+    {"type": "Setting", "data": {"key": "desktop.background", "value": {"kind": "gradient", "colors": ["#0f172a", "#1e3a8a", "#0ea5e9"], "angle": 150}}}
+  ],
+  "windows": [
+    {"app": "photos", "x": 40, "y": 60, "w": 740, "h": 860},
+    {"app": "editor", "x": 730, "y": 60, "w": 830, "h": 470},
+    {"app": "monitor", "x": 840, "y": 600, "w": 720, "h": 320}
+  ]
+}

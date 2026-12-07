@@ -1,0 +1,10 @@
+{
+  "size": [1440, 900],
+  "theme": "light",
+  "docs": [
+    {"type": "Setting", "data": {"key": "desktop.background", "value": {"kind": "gradient", "colors": ["#1b1f4a", "#5b2a86", "#c2417a"], "angle": 135}}}
+  ],
+  "windows": [
+    {"app": "shader-lab", "x": 30, "y": 50, "w": 1380, "h": 800, "steps": ["Liquid glass", {"move_to": [500, 330]}]}
+  ]
+}

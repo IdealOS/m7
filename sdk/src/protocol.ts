@@ -1489,7 +1489,21 @@ export type NodeKind =
    * `#name` in the page scrolls there instead. A tree that isn't valid draws
    * nothing.
    */
-  | "html";
+  | "html"
+  /**
+   * A pannable, zoomable area with document coordinates of its own, for
+   * drawings and slides. Its children aren't laid out: each sits at its own
+   * `x` and `y` in the document (logical px at zoom 1), and may be a
+   * transformed group. Scrolling and a trackpad pan it; pinching and
+   * Ctrl+scroll zoom it about the pointer. The compositor does both with no
+   * app round trip and sends a `view` event, `{x, y, zoom}`: the document
+   * point at the canvas's top left, and the zoom. Setting `view` moves it
+   * there; `zoom_min` and `zoom_max` (default 0.1 and 32) bound the zoom.
+   * With `page: [w, h]` it shows that page instead, scaled to fit and
+   * centred, clipped to it, and doesn't pan or zoom. Children wholly out of
+   * view aren't drawn.
+   */
+  | "canvas";
 
 /**
  * What one offsite backup did. Sizes: `bytes_total` is everything the backup holds

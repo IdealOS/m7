@@ -932,7 +932,12 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             }
         }
         // Containers draw only what a style gives them: `.card { background: ... }`.
-        NodeKind::Group | NodeKind::Vstack | NodeKind::Hstack | NodeKind::Grid | NodeKind::Toolbar => {
+        NodeKind::Group
+        | NodeKind::Canvas
+        | NodeKind::Vstack
+        | NodeKind::Hstack
+        | NodeKind::Grid
+        | NodeKind::Toolbar => {
             if style.has_background() || style.border.is_some() {
                 o.background(rect, style, fill, border, edge(style), radius(p, style, 0.0));
             }

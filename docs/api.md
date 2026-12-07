@@ -751,6 +751,15 @@ rect({ x: () => (moved() ? 220 : 0), color: () => (moved() ? "#10b981" : "$accen
   from its glyphs' outlines, so it's sharp at any angle. Widgets that follow the
   pointer while it's held (sliders, text selection) still work in the group's
   upright space for now.
+- **Canvases**: a `canvas` is a pannable, zoomable area with document
+  coordinates of its own (`ui.canvas`). Its children aren't laid out; each
+  sits at its own `x`, `y` in the document. Scrolling pans it, and pinching or
+  Ctrl+scroll zooms it about the pointer, in the compositor with no round trip;
+  the app hears a `view` event, `{x, y, zoom}`, and can set `view` to move it.
+  `zoom_min` and `zoom_max` bound the zoom (0.1 and 32). With `page: [w, h]` it
+  shows that page scaled to fit and centred, and doesn't pan or zoom: a slide.
+  Children wholly out of view aren't drawn, and moving the view changes only
+  the transform the rest are drawn through.
 - Size and whole-window opacity don't move yet: they need windows drawn as
   textures.
 

@@ -106,6 +106,7 @@ impl Desktop {
             Input::Button { pressed: false }
             | Input::Secondary { .. }
             | Input::Scroll { .. }
+            | Input::Pinch { .. }
             | Input::Shortcut(_)
             | Input::Modifiers(_) // handled before the prompt
             | Input::Media(_) => Effect::default(),

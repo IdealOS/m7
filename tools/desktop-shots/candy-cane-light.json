@@ -1,0 +1,13 @@
+{
+  "size": [1600, 1000],
+  "theme": "light",
+  "docs": [
+    {"type": "Setting", "data": {"key": "appearance.candy_cane_title_bars", "value": true}},
+    {"type": "Setting", "data": {"key": "desktop.background", "value": {"kind": "gradient", "colors": ["#fde2e4", "#fad2e1", "#bee1e6"], "angle": 160}}}
+  ],
+  "windows": [
+    {"app": "monitor", "x": 40, "y": 60, "w": 760, "h": 520},
+    {"app": "terminal", "x": 850, "y": 70, "w": 700, "h": 250},
+    {"app": "todo", "x": 580, "y": 420, "w": 980, "h": 500}
+  ]
+}

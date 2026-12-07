@@ -8,6 +8,7 @@ use protocol::WindowEvent;
 
 mod animation;
 mod bound;
+mod canvas;
 mod drawing;
 mod effects;
 mod html;

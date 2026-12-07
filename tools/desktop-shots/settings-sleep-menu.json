@@ -1,0 +1,12 @@
+{
+  "size": [1100, 760],
+  "theme": "light",
+  "focus": -1,
+  "docs": [
+    {"type": "Setting", "data": {"key": "appearance.candy_cane_title_bars", "value": true}},
+    {"type": "Setting", "data": {"key": "desktop.background", "value": {"kind": "gradient", "colors": ["#e0e7ff", "#fce7f3"], "angle": 135}}}
+  ],
+  "windows": [
+    {"app": "settings", "x": 50, "y": 60, "w": 1000, "h": 620, "steps": ["Display", "10 minutes"]}
+  ]
+}

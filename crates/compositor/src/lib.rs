@@ -21,6 +21,7 @@ pub mod backend;
 pub mod background;
 pub mod buffered;
 pub mod bus;
+pub mod canvas;
 pub mod css_color;
 #[cfg(test)]
 mod css_conformance;

@@ -142,7 +142,11 @@ impl Desktop {
         }
         let Some(rate) = self.background_rate() else { return };
         let running = self.background_running();
-        if self.background_clock.tick(now, running, rate) {
+        let moved = match self.held_time {
+            Some((_, seconds)) => self.background_clock.hold(seconds),
+            None => self.background_clock.tick(now, running, rate),
+        };
+        if moved {
             self.background_stepped = true;
             if self.background.particles(0.0).is_some() {
                 // The time is in the draw list (see Desktop::draw_list).
