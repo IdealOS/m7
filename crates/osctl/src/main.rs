@@ -77,6 +77,10 @@
 //! osctl [--socket PATH] backup now DRIVE              back up to it now
 //! osctl [--socket PATH] backup list DRIVE             the backups on it, newest first
 //! osctl [--socket PATH] backup restore DRIVE NAME     restore one (saving the current state as a snapshot)
+//! osctl [--socket PATH] backup offsite setup SERVER INVITE [NAME]   set up offsite backup; prints the recovery code, once
+//! osctl [--socket PATH] backup offsite now            back up offsite now (only what changed goes up)
+//! osctl [--socket PATH] backup offsite mail leave-out|include       mail in offsite backups (left out by default)
+//! osctl [--socket PATH] backup offsite limit BYTES    upload rate, bytes a second (0: no limit)
 //! osctl [--socket PATH] mail status                   the account, and how syncing goes
 //! osctl [--socket PATH] mail sync                     sync now
 //! osctl [--socket PATH] mail login --client FILE [--print yes]   sign in to Gmail in the browser (see mail.rs)
@@ -129,6 +133,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] app (install DIR [--watch] | list | launch ID | stop ID | open DOC | logs ID [--follow yes])
        osctl [--socket PATH] perm (list [APP] | grant APP RULE... | revoke ID... | revoke --app APP | audit [--limit N])
        osctl [--socket PATH] backup (status | setup DRIVE | now DRIVE | list DRIVE | restore DRIVE NAME)
+       osctl [--socket PATH] backup offsite (status | setup SERVER INVITE [NAME] | now | mail leave-out|include | limit BYTES)
        osctl [--socket PATH] import (drives | computers | shares HOST USER | login HOST USER | browse SOURCE [PATH] | run SOURCE PATH... [--detach yes] | status | refresh [--detach yes] | undo CHANGE_SET)
        osctl [--socket PATH] pdf render DOC PAGE [--width W] [--height H] [--out FILE.png]
        osctl [--socket PATH] style (get [TARGET] | set TARGET FILE | check FILE | reset TARGET)
@@ -483,6 +488,56 @@ fn backup_command(
         "restore" => {
             arity(2, 2)?;
             (method::RESTORE, json!({"drive": positional[0], "name": positional[1]}), long)
+        }
+        "offsite" => {
+            arity(1, 4)?;
+            let rest = &positional[1..];
+            let none = |n: usize| match rest.len() == n {
+                true => Ok(()),
+                false => Err(format!("backup offsite {} takes {n} more", positional[0])),
+            };
+            match positional[0].as_str() {
+                "status" => {
+                    none(0)?;
+                    (method::STATUS, json!({}), None)
+                }
+                "setup" => {
+                    if !(2..=3).contains(&rest.len()) {
+                        return Err("usage: backup offsite setup SERVER INVITE [NAME]".into());
+                    }
+                    let mut params = json!({"server": rest[0], "invite": rest[1]});
+                    if let Some(name) = rest.get(2) {
+                        params["name"] = json!(name);
+                    }
+                    // Argon2 (about a second on a Pi 4) and a few requests.
+                    (method::OFFSITE_SETUP, params, Some(Duration::from_secs(120)))
+                }
+                "now" => {
+                    none(0)?;
+                    // The first backup sends every blob: hours at a home connection's rate.
+                    (method::OFFSITE_BACK_UP, json!({}), Some(Duration::from_secs(24 * 60 * 60)))
+                }
+                "mail" => {
+                    none(1)?;
+                    let leave_out = match rest[0].as_str() {
+                        "leave-out" => true,
+                        "include" => false,
+                        other => {
+                            return Err(format!(
+                                "backup offsite mail takes leave-out or include, not {other}"
+                            ));
+                        }
+                    };
+                    (method::OFFSITE_SETTINGS, json!({"leave_out_mail": leave_out}), None)
+                }
+                "limit" => {
+                    none(1)?;
+                    let limit: u64 =
+                        rest[0].parse().map_err(|_| format!("a limit is bytes a second, not {}", rest[0]))?;
+                    (method::OFFSITE_SETTINGS, json!({"limit": limit}), None)
+                }
+                other => return Err(format!("unknown backup offsite subcommand {other}")),
+            }
         }
         other => return Err(format!("unknown backup subcommand {other}")),
     };
@@ -921,7 +976,46 @@ mod tests {
             parse_str("backup restore sda1 0123456789abcdef/backup-1-2.db").unwrap().1,
             backup("restore", json!({"drive": "sda1", "name": "0123456789abcdef/backup-1-2.db"}), hour)
         );
-        for bad in ["backup now", "backup list a b", "backup eject sda1", "backup status --limit 2"] {
+        assert_eq!(
+            parse_str("backup offsite setup https://backup.example.com ABCD-EFGH").unwrap().1,
+            backup(
+                "offsite_setup",
+                json!({"server": "https://backup.example.com", "invite": "ABCD-EFGH"}),
+                Some(Duration::from_secs(120))
+            )
+        );
+        assert_eq!(
+            parse_str("backup offsite setup https://b.example ABCD pi").unwrap().1,
+            backup(
+                "offsite_setup",
+                json!({"server": "https://b.example", "invite": "ABCD", "name": "pi"}),
+                Some(Duration::from_secs(120))
+            )
+        );
+        assert_eq!(
+            parse_str("backup offsite now").unwrap().1,
+            backup("offsite_back_up", json!({}), Some(Duration::from_secs(86400)))
+        );
+        assert_eq!(
+            parse_str("backup offsite mail include").unwrap().1,
+            backup("offsite_settings", json!({"leave_out_mail": false}), None)
+        );
+        assert_eq!(
+            parse_str("backup offsite limit 500000").unwrap().1,
+            backup("offsite_settings", json!({"limit": 500000}), None)
+        );
+        for bad in [
+            "backup now",
+            "backup list a b",
+            "backup eject sda1",
+            "backup status --limit 2",
+            "backup offsite",
+            "backup offsite setup https://b.example",
+            "backup offsite mail maybe",
+            "backup offsite limit fast",
+            "backup offsite now please",
+            "backup offsite prune",
+        ] {
             assert!(parse_str(bad).is_err(), "{bad}");
         }
     }

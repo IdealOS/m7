@@ -29,6 +29,7 @@ runs hosted on macOS, in QEMU, and on a Raspberry Pi 4 and 3B+.
 - **[Releases](releases.md)**: how releases will reach beta testers (a plan).
 - **[Backup server](backup-server.md)**: running the offsite backup server, and its API.
 - **[Backup encryption](backup-encryption.md)**: the recovery code, and how offsite backups are encrypted.
+- **[Offsite backup](offsite-backup.md)**: backupd's side: setting it up, what goes up, and how it stays incremental.
 
 The code, the build instructions and the status of each part are in the
 [repository](https://github.com/IdealOS/m7).

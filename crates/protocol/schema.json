@@ -482,6 +482,15 @@
             "string",
             "null"
           ]
+        },
+        "offsite": {
+          "$ref": "#/$defs/OffsiteStatus",
+          "default": {
+            "leave_out_mail": false,
+            "limit": 0,
+            "set_up": false
+          },
+          "description": "Offsite backup."
         }
       },
       "required": [
@@ -3645,6 +3654,215 @@
           "type": "string"
         }
       ]
+    },
+    "OffsiteBackedUp": {
+      "description": "What one offsite backup did. Sizes: `bytes_total` is everything the backup holds\n(plaintext), `bytes_uploaded` what this one sent (encrypted).",
+      "properties": {
+        "blobs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bytes_total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bytes_uploaded": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "docs": {
+          "description": "Documents and blobs it holds.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "left_out_bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "left_out_docs": {
+          "description": "Live documents left out (mail), and their stored bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "description": "Its manifest's name on the server: `snapshot-<device>-<taken>`.",
+          "type": "string"
+        },
+        "objects_uploaded": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pieces_uploaded": {
+          "description": "Pieces (document snapshots and edits, blobs and blob parts) sent this time, in\nhow many new objects (packs and parts), and the bytes uploaded.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "taken": {
+          "description": "When it was taken, in milliseconds since the Unix epoch.",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "taken",
+        "docs",
+        "blobs",
+        "left_out_docs",
+        "left_out_bytes",
+        "pieces_uploaded",
+        "objects_uploaded",
+        "bytes_uploaded",
+        "bytes_total"
+      ],
+      "type": "object"
+    },
+    "OffsiteProgress": {
+      "description": "Bytes done of a total.",
+      "properties": {
+        "done": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "total": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "done",
+        "total"
+      ],
+      "type": "object"
+    },
+    "OffsiteSetUp": {
+      "description": "Result of `offsite_setup`: the recovery code, shown this once, and what to tell\nthe person about keeping it.",
+      "properties": {
+        "advice": {
+          "type": "string"
+        },
+        "recovery_code": {
+          "description": "Twelve words, numbered.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "recovery_code",
+        "advice"
+      ],
+      "type": "object"
+    },
+    "OffsiteSettingsParams": {
+      "description": "Params of `offsite_settings`: what to change; the rest stays.",
+      "properties": {
+        "leave_out_mail": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "limit": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "OffsiteSetupParams": {
+      "description": "Params of `offsite_setup`: the backup server's address (`https://…`) and an invite\ncode made on it; `name` is what the server calls this device (its hostname if\nnot given).",
+      "properties": {
+        "invite": {
+          "type": "string"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "server": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "server",
+        "invite"
+      ],
+      "type": "object"
+    },
+    "OffsiteStatus": {
+      "description": "Offsite backup: whether it's set up, its settings, and how it's going.",
+      "properties": {
+        "busy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OffsiteProgress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A backup in progress: bytes handled so far, of `total`."
+        },
+        "error": {
+          "description": "Why the last offsite backup failed, until one succeeds.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OffsiteBackedUp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The newest finished offsite backup."
+        },
+        "leave_out_mail": {
+          "description": "Whether mail is left out (it is unless asked for).",
+          "type": "boolean"
+        },
+        "limit": {
+          "description": "The most bytes a second it uploads; 0 for no limit.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "server": {
+          "description": "The backup server's address, once set up.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "set_up": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "set_up",
+        "leave_out_mail",
+        "limit"
+      ],
+      "type": "object"
     },
     "OpenDocParams": {
       "description": "Params of `open`: the `Document` to show.",

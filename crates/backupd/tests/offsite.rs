@@ -1,0 +1,402 @@
+//! Offsite backup end to end: a real backup server on a local port, and a device (a
+//! broker, dbd, secretsd and backupd). Set up with an invite code, back up, back up
+//! again (nothing new goes up), change a note (one small piece goes up), then do what a
+//! fresh card would with only the recovery code: find the newest backup, and get every
+//! document and blob back from it. And a backup cut short carries on where it stopped.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use backup_crypto::{KeyFile, ObjectKind, RecoveryCode, VaultKey, decrypt};
+use backup_server::registry::{self, Invite, RegistryFile, Role, Vault};
+use backup_server::server::{self, Config, Server};
+use backupd::drives::Drives;
+use backupd::offsite::client::Client as Http;
+use backupd::offsite::format::{At, Manifest, Piece, pack_index};
+use bus_client::{CallError, Client};
+use protocol::backup::{BackupStatus, OffsiteBackedUp, OffsiteSetUp, code};
+use serde_json::{Value, json};
+use tokio::net::UnixListener;
+
+const FAST_KDF: backup_crypto::KdfParams =
+    backup_crypto::KdfParams { memory_kib: 64, iterations: 1, parallelism: 1 };
+
+struct TempDir(PathBuf);
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn temp(name: &str) -> TempDir {
+    let dir = std::env::temp_dir().join(format!("backupd-offsite-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    TempDir(dir)
+}
+
+/// A backup server on a free port, run on its own thread.
+struct BackupServer {
+    url: String,
+    data: PathBuf,
+    stop: Option<tokio::sync::oneshot::Sender<()>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl BackupServer {
+    fn start(data: PathBuf) -> BackupServer {
+        let mut config = Config::new(data.clone());
+        config.max_object = 64 << 20;
+        let server = Arc::new(Server::open(config).unwrap());
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let thread = std::thread::spawn(move || {
+            let runtime =
+                tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+            runtime.block_on(async {
+                let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+                server::run(listener, server, async {
+                    let _ = stopped.await;
+                })
+                .await;
+            });
+        });
+        BackupServer { url, data, stop: Some(stop), thread: Some(thread) }
+    }
+
+    fn registry(&self) -> RegistryFile {
+        RegistryFile::new(&self.data)
+    }
+
+    fn vault(&self, quota: u64) -> String {
+        let id = registry::new_id();
+        self.registry()
+            .update(backup_server::now(), |r| {
+                r.vaults.insert(id.clone(), Vault { name: "test".into(), quota, created: 0 });
+                Ok(())
+            })
+            .unwrap();
+        id
+    }
+
+    fn set_quota(&self, vault: &str, quota: u64) {
+        self.registry()
+            .update(backup_server::now(), |r| {
+                r.vaults.get_mut(vault).unwrap().quota = quota;
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    fn invite(&self, vault: &str) -> String {
+        let code = registry::new_code();
+        self.registry()
+            .update(backup_server::now(), |r| {
+                r.invites.push(Invite {
+                    code_sha256: registry::code_sha256(&code),
+                    vault: vault.into(),
+                    role: Role::Device,
+                    name: "device".into(),
+                    expires: backup_server::now() + 3600,
+                });
+                Ok(())
+            })
+            .unwrap();
+        code
+    }
+}
+
+impl Drop for BackupServer {
+    fn drop(&mut self) {
+        if let Some(stop) = self.stop.take() {
+            let _ = stop.send(());
+        }
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        let _ = std::fs::remove_dir_all(&self.data);
+    }
+}
+
+/// A device's services on one broker; returns a client of it and its db directory.
+async fn device(dir: &Path, before: impl FnOnce(&mut db::Store, &db::Blobs)) -> (Client, PathBuf) {
+    let socket = dir.join("bus.sock");
+    let db_dir = dir.join("db");
+    std::fs::create_dir_all(&db_dir).unwrap();
+    let path = db_dir.join("idealos.db");
+    {
+        let mut store = db::Store::open(&path).unwrap();
+        before(&mut store, &db::Blobs::new(db_dir.join("blobs")).unwrap());
+    }
+    tokio::spawn(busd::serve(UnixListener::bind(&socket).unwrap(), Box::new(busd::AllowAll), None));
+    let bus = Client::connect(&socket).await.unwrap();
+    bus.claim(protocol::db::SERVICE).await.unwrap();
+    tokio::spawn(dbd::serve(bus, db::Store::open(&path).unwrap(), dbd::Config::beside(&path)));
+    let bus = Client::connect(&socket).await.unwrap();
+    bus.claim(protocol::secrets::SERVICE).await.unwrap();
+    tokio::spawn(secretsd::serve(bus, secretsd::Store::open_in_memory(&[7; 32]).unwrap()));
+    let bus = Client::connect(&socket).await.unwrap();
+    bus.claim(protocol::backup::SERVICE).await.unwrap();
+    let config = backupd::Config {
+        db_dir: db_dir.clone(),
+        drives: Drives::Dir(dir.join("no-drive")),
+        automatic: false,
+        state_dir: dir.join("backup"),
+        kdf: FAST_KDF,
+        allow_http: true,
+    };
+    tokio::spawn(backupd::serve(bus, config));
+    (Client::connect(&socket).await.unwrap(), db_dir)
+}
+
+async fn call(c: &Client, method: &str, params: Value) -> Result<Value, CallError> {
+    c.request_timeout(protocol::backup::SERVICE, method, params, std::time::Duration::from_secs(120)).await
+}
+
+async fn back_up(c: &Client) -> OffsiteBackedUp {
+    serde_json::from_value(call(c, "offsite_back_up", Value::Null).await.unwrap()).unwrap()
+}
+
+fn obj(v: Value) -> serde_json::Map<String, Value> {
+    v.as_object().unwrap().clone()
+}
+
+/// Bytes that don't compress or repeat, `n` of them (xorshift64*).
+fn noise(n: usize, seed: u64) -> Vec<u8> {
+    let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut out = Vec::with_capacity(n + 8);
+    while out.len() < n {
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        out.extend_from_slice(&x.wrapping_mul(0x2545_F491_4F6C_DD1D).to_le_bytes());
+    }
+    out.truncate(n);
+    out
+}
+
+/// Put a blob in, referred to by a document of `doc_type`; returns its hash.
+fn add_blob(store: &mut db::Store, blobs: &db::Blobs, doc_type: &str, data: Value, bytes: &[u8]) -> String {
+    let (h, n) = blobs.write(&mut &bytes[..], db::blobs::MAX_BLOB_BYTES).unwrap();
+    store.add_blob(&h, n).unwrap();
+    let mut data = obj(data);
+    data.insert("file".into(), json!({"$blob": h}));
+    store.create(doc_type, &data, "test").unwrap();
+    h
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn back_up_offsite_then_restore_with_only_the_recovery_code() {
+    let tmp = temp("full");
+    let server = BackupServer::start(tmp.0.join("server"));
+    let vault = server.vault(1 << 30);
+    let small = noise(5000, 1);
+    let big = noise((16 << 20) + 300_000, 2);
+    let attachment = noise(4000, 3);
+    let mut hashes = (String::new(), String::new());
+    let (c, _) = device(&tmp.0.join("pi"), |store, blobs| {
+        store.create("Note", &obj(json!({"title": "Shopping"})), "notes").unwrap();
+        hashes.0 = add_blob(store, blobs, "Note", json!({"title": "Scan"}), &small);
+        hashes.1 = add_blob(store, blobs, "Note", json!({"title": "Video"}), &big);
+        let email = json!({"from": {"address": "a@example.com"}, "date": 1, "subject": "Hello"});
+        add_blob(store, blobs, "Email", email, &attachment);
+    })
+    .await;
+
+    // Not set up yet.
+    assert_eq!(call(&c, "offsite_back_up", Value::Null).await.unwrap_err().code(), code::NOT_SET_UP);
+    let bad = json!({"server": server.url, "invite": "WRONG-CODE"});
+    assert_eq!(call(&c, "offsite_setup", bad).await.unwrap_err().code(), code::REFUSED);
+    let setup = json!({"server": server.url, "invite": server.invite(&vault), "name": "pi"});
+    let set_up: OffsiteSetUp =
+        serde_json::from_value(call(&c, "offsite_setup", setup.clone()).await.unwrap()).unwrap();
+    assert!(set_up.advice.contains("password manager"));
+    let words = set_up.recovery_code.clone();
+    assert_eq!(call(&c, "offsite_setup", setup).await.unwrap_err().code(), code::SET_UP);
+    let status: BackupStatus =
+        serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap();
+    assert!(status.offsite.set_up && status.offsite.leave_out_mail);
+    assert_eq!(status.offsite.server.as_deref(), Some(server.url.as_str()));
+
+    // As fast as the test can go (the default is 1 MB/s).
+    let settings: Value = call(&c, "offsite_settings", json!({"limit": 0})).await.unwrap();
+    assert_eq!(settings["limit"], 0);
+
+    // The first backup: the notes and their blobs; the email and its attachment stay.
+    let first = back_up(&c).await;
+    assert_eq!((first.docs, first.blobs, first.left_out_docs), (3, 2, 1), "{first:?}");
+    assert!(first.left_out_bytes > 0);
+    // One pack (three notes' snapshots, the small blob), the big blob's two parts.
+    assert_eq!(first.objects_uploaded, 3, "{first:?}");
+    assert!(first.bytes_uploaded > big.len() as u64);
+    assert!(first.bytes_total >= (big.len() + small.len()) as u64);
+
+    // Nothing changed: only a manifest goes up.
+    let again = back_up(&c).await;
+    assert_eq!((again.pieces_uploaded, again.objects_uploaded), (0, 0), "{again:?}");
+    assert!(again.bytes_uploaded < 10_000, "{again:?}");
+
+    // An edit: one small piece, one small pack.
+    let notes = c.request(protocol::db::SERVICE, "query", json!({"type": "Note"})).await.unwrap();
+    let shopping =
+        notes["docs"].as_array().unwrap().iter().find(|d| d["data"]["title"] == "Shopping").unwrap();
+    let id = shopping["id"].as_str().unwrap().to_owned();
+    c.request(protocol::db::SERVICE, "update", json!({"id": id, "patch": {"title": "Shopping: milk"}}))
+        .await
+        .unwrap();
+    let edited = back_up(&c).await;
+    assert_eq!((edited.pieces_uploaded, edited.objects_uploaded), (1, 1), "{edited:?}");
+    assert!(edited.bytes_uploaded < 20_000, "{edited:?}");
+    let status: BackupStatus =
+        serde_json::from_value(call(&c, "status", Value::Null).await.unwrap()).unwrap();
+    assert_eq!(status.offsite.last.as_ref(), Some(&edited));
+    assert_eq!(status.offsite.error, None);
+
+    // A fresh card: only the words (as typed) and the server's address.
+    let restored = tokio::task::spawn_blocking({
+        let url = server.url.clone();
+        move || restore(&url, &words)
+    })
+    .await
+    .unwrap();
+    assert_eq!(restored.manifest.device.len(), 16);
+    let titles: Vec<String> = restored.docs.iter().map(|(_, json)| json.clone()).collect();
+    assert!(titles.iter().any(|t| t.contains("Shopping: milk")), "{titles:?}");
+    assert!(!titles.iter().any(|t| t.contains("Hello")), "the email was left out");
+    assert_eq!(restored.docs.len(), 3);
+    assert!(restored.blobs.iter().any(|(h, b)| *h == hashes.0 && *b == small));
+    assert!(restored.blobs.iter().any(|(h, b)| *h == hashes.1 && *b == big));
+    assert_eq!(restored.blobs.len(), 2);
+
+    // Mail in: the next backup takes the email and its attachment too.
+    call(&c, "offsite_settings", json!({"leave_out_mail": false})).await.unwrap();
+    let with_mail = back_up(&c).await;
+    assert_eq!((with_mail.docs, with_mail.blobs, with_mail.left_out_docs), (4, 3, 0), "{with_mail:?}");
+}
+
+/// What a fresh card gets back: the newest manifest, each document's Loro state (as
+/// JSON) and each blob.
+struct Restored {
+    manifest: Manifest,
+    docs: Vec<(String, String)>,
+    blobs: Vec<(String, Vec<u8>)>,
+}
+
+/// Restore as #146 will, with nothing but the recovery code and the server.
+fn restore(url: &str, words: &str) -> Restored {
+    let code = RecoveryCode::parse(words).unwrap();
+    let http = Http::new(url, code.signing_key(), 0);
+    let key_file = http.get("manifests", &code.key_file_name(), 1 << 20).unwrap().unwrap();
+    let vault = KeyFile::from_json(&key_file).unwrap().open(&code).unwrap();
+    let newest = http
+        .list("manifests")
+        .unwrap()
+        .into_iter()
+        .map(|m| m.name)
+        .filter(|n| n.starts_with("snapshot-"))
+        .max_by_key(|n| n.rsplit('-').next().unwrap().parse::<i64>().unwrap())
+        .unwrap();
+    let sealed = http.get("manifests", &newest, 64 << 20).unwrap().unwrap();
+    let manifest: Manifest =
+        serde_json::from_slice(&open(&vault, ObjectKind::Manifest, &newest, &sealed)).unwrap();
+    let mut packs = std::collections::HashMap::new();
+    let mut fetch = |piece: &Piece| -> Vec<u8> {
+        let bytes = match &piece.at {
+            At::Packed { pack, offset } => {
+                let name = &manifest.packs[*pack as usize];
+                let pack = packs.entry(name.clone()).or_insert_with(|| {
+                    let sealed = http.get("objects", name, 64 << 20).unwrap().unwrap();
+                    let plain = open(&vault, ObjectKind::Pack, name, &sealed);
+                    pack_index(&plain).unwrap();
+                    plain
+                });
+                pack[*offset as usize..(*offset + piece.len) as usize].to_vec()
+            }
+            At::Alone { object } => {
+                let sealed = http.get("objects", object, 64 << 20).unwrap().unwrap();
+                open(&vault, ObjectKind::Blob, object, &sealed)
+            }
+        };
+        assert_eq!(protocol::sha256::hex(&bytes), piece.sha256, "a piece came back changed");
+        bytes
+    };
+    let docs = manifest
+        .docs
+        .iter()
+        .map(|d| {
+            let parts: Vec<Vec<u8>> = d.pieces.iter().map(&mut fetch).collect();
+            let doc = loro::LoroDoc::new();
+            doc.import_batch(&parts).unwrap();
+            (d.id.clone(), format!("{:?}", doc.get_deep_value()))
+        })
+        .collect();
+    let blobs = manifest
+        .blobs
+        .iter()
+        .map(|b| (b.hash.clone(), b.pieces.iter().flat_map(&mut fetch).collect::<Vec<u8>>()))
+        .collect();
+    Restored { manifest, docs, blobs }
+}
+
+fn open(vault: &VaultKey, kind: ObjectKind, name: &str, sealed: &[u8]) -> Vec<u8> {
+    let mut plain = Vec::new();
+    decrypt(vault, kind, name, sealed, &mut plain).unwrap();
+    plain
+}
+
+#[test]
+fn a_backup_cut_short_carries_on_where_it_stopped() {
+    use backupd::offsite::run::{Source, Target, back_up};
+    use backupd::offsite::{Error, set_up, state::State};
+
+    let tmp = temp("resume");
+    let server = BackupServer::start(tmp.0.join("server"));
+    let db_dir = tmp.0.join("db");
+    std::fs::create_dir_all(&db_dir).unwrap();
+    let mut store = db::Store::open(&db_dir.join("idealos.db")).unwrap();
+    let blobs = db::Blobs::new(db_dir.join("blobs")).unwrap();
+    let video = noise((40 << 20) + 5, 9);
+    add_blob(&mut store, &blobs, "Note", json!({"title": "Video"}), &video);
+    // Room for the key file and two of the three parts, not the third or the manifest.
+    let vault = server.vault(36 << 20);
+    let (keys, _code) = set_up(&server.url, &server.invite(&vault), "pi", FAST_KDF, true).unwrap();
+    let client = keys.client(0);
+    let mut state = State::open(&tmp.0.join("offsite.db")).unwrap();
+    let source = Source { db: &db_dir.join("idealos.db"), blobs: &db_dir.join("blobs") };
+    let target = Target { vault: &keys.vault, client: &client, left_out: &[] };
+    let spool = tmp.0.join("spool");
+
+    let cut = back_up(&source, &target, &mut state, &spool, 1, &mut |_, _| {}).unwrap_err();
+    assert!(matches!(cut, Error::Full(_)), "{cut:?}");
+    // Sent straight to the server, the refusal comes before the body (Expect:
+    // 100-continue), not as a connection cut off mid-upload.
+    let over = client.put("objects", &"a".repeat(64), &vec![0u8; 20 << 20]);
+    assert!(matches!(over, Err(Error::Full(_))), "{over:?}");
+    assert!(
+        Http::new(&server.url, keys.signing.clone(), 0).list("manifests").unwrap().len() == 1,
+        "only the key file"
+    );
+
+    // More room: the next backup sends only what didn't get there.
+    server.set_quota(&vault, 1 << 30);
+    let report = back_up(&source, &target, &mut state, &spool, 2, &mut |_, _| {}).unwrap();
+    assert_eq!(report.objects_uploaded, 1, "the last part: {report:?}");
+    assert!(report.bytes_uploaded < (20 << 20), "{report:?}");
+    assert!(!spool.exists());
+
+    // The record lost (or the server pruned): a check against the server finds
+    // what's gone, and it goes up again.
+    let gone = std::fs::read_dir(server.data.join("vaults").join(&vault).join("objects"))
+        .unwrap()
+        .flatten()
+        .flat_map(|d| std::fs::read_dir(d.path()).unwrap().flatten())
+        .find(|f| std::fs::metadata(f.path()).unwrap().len() < (1 << 20))
+        .unwrap();
+    std::fs::remove_file(gone.path()).unwrap();
+    assert_eq!(backupd::offsite::run::verify(&client, &mut state).unwrap(), 1, "the pack's one piece");
+    let report = back_up(&source, &target, &mut state, &spool, 3, &mut |_, _| {}).unwrap();
+    assert_eq!(report.objects_uploaded, 1, "{report:?}");
+}

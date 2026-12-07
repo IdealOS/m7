@@ -1,6 +1,6 @@
 [package]
 name = "backupd"
-description = "The backup service: the database and its blobs, to and from a USB drive."
+description = "The backup service: the database and its blobs, to and from a USB drive, and offsite to a backup server."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -17,7 +17,17 @@ log.workspace = true
 tokio.workspace = true
 uuid.workspace = true
 drives = { path = "../drives" }
+# Offsite (#144): encryption and request signing, the record of uploads, HTTPS.
+backup-crypto = { path = "../backup-crypto" }
+ed25519-dalek = "2.2"
+zeroize = "1.8"
+hex = "0.4"
+rusqlite.workspace = true
+ureq.workspace = true
 
 [dev-dependencies]
 busd = { path = "../busd" }
 dbd = { path = "../dbd" }
+backup-server = { path = "../backup-server" }
+secretsd = { path = "../secretsd" }
+loro.workspace = true

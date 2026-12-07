@@ -7,8 +7,9 @@ read but never delete or overwrite, so a compromised device can't destroy old
 backups; pruning takes an admin credential.
 
 **Status:** the server and the encryption (#145, `docs/backup-encryption.md`) are
-built and tested. Devices can't use it yet: the backupd side (#144) comes next. Each device will be given its server's
-address, so anyone can run their own; `backup.josh.earth` is the first.
+built and tested, and `backup.josh.earth` runs it. backupd backs up to it (#144,
+`docs/offsite-backup.md`); restoring onto a device is #146. Each device is given its
+server's address, so anyone can run their own.
 
 ## How it fits together
 

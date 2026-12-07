@@ -1,0 +1,251 @@
+//! What backupd remembers about its offsite backups, in a SQLite file of its own
+//! (`offsite.db` in its state directory): where every uploaded piece is, so it doesn't
+//! ask the server about each one; its settings; and how recent backups went.
+//!
+//! A piece is recorded only once the object holding it is stored on the server, so a
+//! backup cut short (the network drops, the device restarts) loses at most the pack
+//! it was sending, and the next backup carries on from there. Now and then
+//! ([`super::VERIFY_EVERY`]) the record is checked against the server's listing, and
+//! pieces whose object has gone are forgotten, to go up again.
+
+use std::collections::HashSet;
+use std::path::Path;
+
+use rusqlite::{Connection, OptionalExtension, params};
+
+use super::{Error, Result};
+
+const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS pieces (
+    sha256 TEXT PRIMARY KEY,        -- of the piece's plaintext
+    object TEXT NOT NULL,           -- the object holding it, a pack or a big blob's part
+    offset INTEGER NOT NULL,        -- in the pack; 0 for a part
+    len    INTEGER NOT NULL,
+    packed INTEGER NOT NULL         -- 1 for a pack, 0 for an object that's just the piece
+) STRICT;
+CREATE INDEX IF NOT EXISTS pieces_object ON pieces (object);
+-- Big blobs uploaded in parts: their parts' SHA-256s, in order (JSON).
+CREATE TABLE IF NOT EXISTS big_blobs (hash TEXT PRIMARY KEY, parts TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value ANY) STRICT;
+-- Each finished backup's report (JSON), newest kept.
+CREATE TABLE IF NOT EXISTS runs (taken INTEGER PRIMARY KEY, report TEXT NOT NULL) STRICT;
+";
+
+/// Where a piece is on the server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Located {
+    pub object: String,
+    pub offset: u64,
+    pub len: u64,
+    pub packed: bool,
+}
+
+/// Runs kept in `runs`.
+const RUNS_KEPT: i64 = 60;
+
+pub struct State {
+    conn: Connection,
+}
+
+fn db(e: rusqlite::Error) -> Error {
+    Error::Local(format!("backupd's offsite record: {e}"))
+}
+
+impl State {
+    /// The record at `path`, made if it isn't there.
+    pub fn open(path: &Path) -> Result<State> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| Error::Local(format!("{}: {e}", dir.display())))?;
+        }
+        let conn = Connection::open(path).map_err(db)?;
+        conn.pragma_update(None, "journal_mode", "WAL").map_err(db)?;
+        conn.execute_batch(SCHEMA).map_err(db)?;
+        Ok(State { conn })
+    }
+
+    pub fn piece(&self, sha256: &str) -> Result<Option<Located>> {
+        self.conn
+            .prepare_cached("SELECT object, offset, len, packed FROM pieces WHERE sha256 = ?1")
+            .map_err(db)?
+            .query_row([sha256], |r| {
+                Ok(Located {
+                    object: r.get(0)?,
+                    offset: r.get::<_, i64>(1)? as u64,
+                    len: r.get::<_, i64>(2)? as u64,
+                    packed: r.get::<_, i64>(3)? != 0,
+                })
+            })
+            .optional()
+            .map_err(db)
+    }
+
+    /// Record pieces now stored on the server, all at once.
+    pub fn add_pieces(&mut self, pieces: &[(String, Located)]) -> Result<()> {
+        let tx = self.conn.transaction().map_err(db)?;
+        {
+            let mut insert = tx
+                .prepare_cached(
+                    "INSERT OR REPLACE INTO pieces (sha256, object, offset, len, packed) VALUES (?1, ?2, ?3, ?4, ?5)",
+                )
+                .map_err(db)?;
+            for (sha, at) in pieces {
+                insert
+                    .execute(params![sha, at.object, at.offset as i64, at.len as i64, at.packed as i64])
+                    .map_err(db)?;
+            }
+        }
+        tx.commit().map_err(db)
+    }
+
+    /// A big blob's parts' SHA-256s, if it's all uploaded.
+    pub fn big_blob(&self, hash: &str) -> Result<Option<Vec<String>>> {
+        let parts: Option<String> = self
+            .conn
+            .prepare_cached("SELECT parts FROM big_blobs WHERE hash = ?1")
+            .map_err(db)?
+            .query_row([hash], |r| r.get(0))
+            .optional()
+            .map_err(db)?;
+        parts
+            .map(|p| serde_json::from_str(&p).map_err(|e| Error::Local(format!("big blob {hash}: {e}"))))
+            .transpose()
+    }
+
+    pub fn set_big_blob(&mut self, hash: &str, parts: &[String]) -> Result<()> {
+        let parts = serde_json::to_string(parts).expect("strings serialize");
+        self.conn
+            .execute("INSERT OR REPLACE INTO big_blobs (hash, parts) VALUES (?1, ?2)", params![hash, parts])
+            .map_err(db)?;
+        Ok(())
+    }
+
+    /// Forget every piece whose object isn't among `objects` (the server's), and the
+    /// big blobs with such a part. Returns how many pieces went.
+    pub fn keep_only(&mut self, objects: &HashSet<String>) -> Result<u64> {
+        let tx = self.conn.transaction().map_err(db)?;
+        let gone: Vec<(String, String)> = {
+            let mut stmt = tx.prepare("SELECT sha256, object FROM pieces").map_err(db)?;
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(db)?
+                .collect::<rusqlite::Result<Vec<(String, String)>>>()
+                .map_err(db)?
+                .into_iter()
+                .filter(|(_, object)| !objects.contains(object))
+                .collect()
+        };
+        let gone_shas: HashSet<&str> = gone.iter().map(|(s, _)| s.as_str()).collect();
+        for (sha, _) in &gone {
+            tx.execute("DELETE FROM pieces WHERE sha256 = ?1", [sha]).map_err(db)?;
+        }
+        let blobs: Vec<(String, String)> = {
+            let mut stmt = tx.prepare("SELECT hash, parts FROM big_blobs").map_err(db)?;
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(db)?
+                .collect::<rusqlite::Result<_>>()
+                .map_err(db)?
+        };
+        for (hash, parts) in blobs {
+            let parts: Vec<String> = serde_json::from_str(&parts).unwrap_or_default();
+            if parts.is_empty() || parts.iter().any(|p| gone_shas.contains(p.as_str())) {
+                tx.execute("DELETE FROM big_blobs WHERE hash = ?1", [&hash]).map_err(db)?;
+            }
+        }
+        tx.commit().map_err(db)?;
+        Ok(gone.len() as u64)
+    }
+
+    /// Forget everything uploaded (settings stay): for a new vault.
+    pub fn forget_uploads(&mut self) -> Result<()> {
+        self.conn.execute_batch("DELETE FROM pieces; DELETE FROM big_blobs; DELETE FROM runs;").map_err(db)
+    }
+
+    pub fn setting<T: serde::de::DeserializeOwned>(&self, key: &str) -> Result<Option<T>> {
+        let value: Option<String> = self
+            .conn
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0))
+            .optional()
+            .map_err(db)?;
+        Ok(value.and_then(|v| serde_json::from_str(&v).ok()))
+    }
+
+    pub fn set_setting<T: serde::Serialize>(&self, key: &str, value: &T) -> Result<()> {
+        let value = serde_json::to_string(value).expect("settings serialize");
+        self.conn
+            .execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)", params![key, value])
+            .map_err(db)?;
+        Ok(())
+    }
+
+    /// Record a finished backup's report.
+    pub fn add_run<T: serde::Serialize>(&self, taken: i64, report: &T) -> Result<()> {
+        let report = serde_json::to_string(report).expect("reports serialize");
+        self.conn
+            .execute("INSERT OR REPLACE INTO runs (taken, report) VALUES (?1, ?2)", params![taken, report])
+            .map_err(db)?;
+        self.conn
+            .execute(
+                "DELETE FROM runs WHERE taken NOT IN (SELECT taken FROM runs ORDER BY taken DESC LIMIT ?1)",
+                [RUNS_KEPT],
+            )
+            .map_err(db)?;
+        Ok(())
+    }
+
+    /// The newest finished backup's report.
+    pub fn last_run<T: serde::de::DeserializeOwned>(&self) -> Result<Option<T>> {
+        let report: Option<String> = self
+            .conn
+            .query_row("SELECT report FROM runs ORDER BY taken DESC LIMIT 1", [], |r| r.get(0))
+            .optional()
+            .map_err(db)?;
+        Ok(report.and_then(|r| serde_json::from_str(&r).ok()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn located(object: &str) -> Located {
+        Located { object: object.into(), offset: 3, len: 4, packed: true }
+    }
+
+    #[test]
+    fn pieces_whose_object_is_gone_are_forgotten() {
+        let path = std::env::temp_dir().join(format!("backupd-state-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let mut state = State::open(&path).unwrap();
+        state
+            .add_pieces(&[
+                ("a".into(), located("p1")),
+                ("b".into(), located("p2")),
+                ("c".into(), located("o3")),
+            ])
+            .unwrap();
+        state.set_big_blob("big", &["c".into()]).unwrap();
+        state.set_big_blob("other", &["b".into()]).unwrap();
+        assert_eq!(state.piece("a").unwrap(), Some(located("p1")));
+
+        let kept: HashSet<String> = ["p2".to_string()].into();
+        assert_eq!(state.keep_only(&kept).unwrap(), 2);
+        assert_eq!(state.piece("a").unwrap(), None);
+        assert!(state.piece("b").unwrap().is_some());
+        assert_eq!(state.big_blob("big").unwrap(), None, "its part went");
+        assert_eq!(state.big_blob("other").unwrap(), Some(vec!["b".to_string()]));
+
+        state.set_setting("limit", &5u64).unwrap();
+        state.add_run(1, &serde_json::json!({"n": 1})).unwrap();
+        state.add_run(2, &serde_json::json!({"n": 2})).unwrap();
+        drop(state);
+        let mut state = State::open(&path).unwrap();
+        assert_eq!(state.setting::<u64>("limit").unwrap(), Some(5));
+        assert_eq!(state.last_run::<serde_json::Value>().unwrap().unwrap()["n"], 2);
+        state.forget_uploads().unwrap();
+        assert_eq!(state.piece("b").unwrap(), None);
+        assert_eq!(state.setting::<u64>("limit").unwrap(), Some(5), "settings stay");
+        drop(state);
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+    }
+}

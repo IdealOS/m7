@@ -15,6 +15,7 @@
 
 pub mod access;
 pub mod blobs;
+pub mod export;
 mod history;
 pub mod live;
 mod loro_json;

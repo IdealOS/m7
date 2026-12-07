@@ -21,6 +21,14 @@
 //! device keeps its newest [`KEEP`] backups; blobs no kept backup records are
 //! deleted. A backup holds documents and blobs only: not secrets, Wi-Fi passwords
 //! or settings outside the database, and it isn't encrypted.
+//!
+//! **Offsite** (`offsite_*`, #144): backupd also backs up to a backup server
+//! (`docs/backup-server.md`), encrypted on the device under keys from a recovery code
+//! (`docs/backup-encryption.md`). `offsite_setup` enrols this device with the server's
+//! invite code and returns the code, once. Then it backs up daily, and on
+//! `offsite_back_up`: only what changed goes up, document by document, with the blobs
+//! they refer to. Mail is left out unless `offsite_settings` says otherwise: Gmail
+//! still holds it. Uploads are held to a rate (`limit`).
 
 use serde::{Deserialize, Serialize};
 
@@ -43,6 +51,9 @@ pub const FOLDER: &str = "idealos-backup";
 /// | `back_up` | [`DriveParams`]    | [`BackedUp`], once done |
 /// | `backups` | [`DriveParams`]    | [`BackupsResult`] |
 /// | `restore` | [`RestoreBackupParams`]  | [`crate::db::RestoreResult`], once done |
+/// | `offsite_setup` | [`OffsiteSetupParams`] | [`OffsiteSetUp`]: the recovery code, shown once |
+/// | `offsite_back_up` | none | [`OffsiteBackedUp`], once done |
+/// | `offsite_settings` | [`OffsiteSettingsParams`] | [`OffsiteStatus`] |
 pub mod method {
     pub const STATUS: &str = "status";
     pub const WATCH: &str = "watch";
@@ -50,6 +61,9 @@ pub mod method {
     pub const BACK_UP: &str = "back_up";
     pub const BACKUPS: &str = "backups";
     pub const RESTORE: &str = "restore";
+    pub const OFFSITE_SETUP: &str = "offsite_setup";
+    pub const OFFSITE_BACK_UP: &str = "offsite_back_up";
+    pub const OFFSITE_SETTINGS: &str = "offsite_settings";
 }
 
 /// Error codes backupd sends, besides the broker's.
@@ -58,8 +72,17 @@ pub mod code {
     pub const NOT_FOUND: &str = "not_found";
     /// Another backup or restore is in progress.
     pub const BUSY: &str = "busy";
-    /// The drive isn't a backup drive yet (see `setup`).
+    /// The drive isn't a backup drive yet (see `setup`), or offsite backup isn't set
+    /// up (see `offsite_setup`).
     pub const NOT_SET_UP: &str = "not_set_up";
+    /// Offsite backup is set up already.
+    pub const SET_UP: &str = "set_up";
+    /// The backup server couldn't be reached.
+    pub const UNREACHABLE: &str = "unreachable";
+    /// The backup server refused this device's key or the invite code.
+    pub const REFUSED: &str = "refused";
+    /// The offsite vault's quota is used up.
+    pub const FULL: &str = "full";
     /// Reading or writing failed: the drive is full or was unplugged, or a file on
     /// it is damaged.
     pub const FAILED: &str = "failed";
@@ -76,6 +99,9 @@ pub struct BackupStatus {
     /// Why the last backup or restore failed, until the next one succeeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// Offsite backup.
+    #[serde(default)]
+    pub offsite: OffsiteStatus,
 }
 
 /// A drive backupd can use: a plugged-in exFAT drive.
@@ -167,4 +193,90 @@ pub struct BackupsResult {
 pub struct RestoreBackupParams {
     pub drive: String,
     pub name: String,
+}
+
+/// Offsite backup: whether it's set up, its settings, and how it's going.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OffsiteStatus {
+    pub set_up: bool,
+    /// The backup server's address, once set up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<String>,
+    /// Whether mail is left out (it is unless asked for).
+    pub leave_out_mail: bool,
+    /// The most bytes a second it uploads; 0 for no limit.
+    pub limit: u64,
+    /// The newest finished offsite backup.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last: Option<OffsiteBackedUp>,
+    /// A backup in progress: bytes handled so far, of `total`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busy: Option<OffsiteProgress>,
+    /// Why the last offsite backup failed, until one succeeds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// Bytes done of a total.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OffsiteProgress {
+    pub done: u64,
+    pub total: u64,
+}
+
+/// Params of `offsite_setup`: the backup server's address (`https://…`) and an invite
+/// code made on it; `name` is what the server calls this device (its hostname if
+/// not given).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OffsiteSetupParams {
+    pub server: String,
+    pub invite: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// Result of `offsite_setup`: the recovery code, shown this once, and what to tell
+/// the person about keeping it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OffsiteSetUp {
+    /// Twelve words, numbered.
+    pub recovery_code: String,
+    pub advice: String,
+}
+
+/// Params of `offsite_settings`: what to change; the rest stays.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OffsiteSettingsParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leave_out_mail: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u64>,
+}
+
+/// What one offsite backup did. Sizes: `bytes_total` is everything the backup holds
+/// (plaintext), `bytes_uploaded` what this one sent (encrypted).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OffsiteBackedUp {
+    /// Its manifest's name on the server: `snapshot-<device>-<taken>`.
+    pub name: String,
+    /// When it was taken, in milliseconds since the Unix epoch.
+    pub taken: i64,
+    /// Documents and blobs it holds.
+    pub docs: u64,
+    pub blobs: u64,
+    /// Live documents left out (mail), and their stored bytes.
+    pub left_out_docs: u64,
+    pub left_out_bytes: u64,
+    /// Pieces (document snapshots and edits, blobs and blob parts) sent this time, in
+    /// how many new objects (packs and parts), and the bytes uploaded.
+    pub pieces_uploaded: u64,
+    pub objects_uploaded: u64,
+    pub bytes_uploaded: u64,
+    pub bytes_total: u64,
 }

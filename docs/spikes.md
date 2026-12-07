@@ -1215,7 +1215,9 @@ backs up to USB drives only.
 the repo). It stores encrypted objects it never reads.
 
 - **Device side, an offsite target in `backupd`:** take a page snapshot, upload the
-  pages and blobs the server doesn't hold, then the snapshot's page list. Pages are
+  pages and blobs the server doesn't hold, then the snapshot's page list. (Built
+  per document instead, #144: pages can't leave mail out, since every table mixes
+  every type. See `docs/offsite-backup.md`.) Pages are
   ~4 KB, so they go into ~8–16 MB pack files with an index, as restic does. Uploads run
   when the network is idle, throttled and resumable; mail, which Gmail still holds and
   which is most of the 1.2 GB Pi database, can be left out.
