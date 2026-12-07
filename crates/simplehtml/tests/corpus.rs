@@ -1,10 +1,13 @@
 //! The corpus: each `tests/corpus/NAME.html` normalized and dumped at every
-//! width band, compared with `NAME.dump`. A change to normalizing shows up as a
-//! diff to review. `UPDATE_DUMPS=1 cargo test -p simplehtml` writes the dumps.
+//! width band, compared with `NAME.dump`, and laid out at 360, 600 and 900
+//! pixels (with fixed-width stand-in fonts), compared with `NAME.layout`. A
+//! change shows up as a diff to review. `UPDATE_DUMPS=1 cargo test -p
+//! simplehtml` writes the dumps.
 
 use std::fs;
 use std::path::Path;
 
+use simplehtml::layout::{FixedMeasure, layout};
 use simplehtml::{Limits, normalize};
 
 #[test]
@@ -22,11 +25,18 @@ fn corpus_dumps_are_current() {
             dump.push_str(&format!("\n== from {start}px\n"));
             dump.push_str(&doc.dump(b));
         }
-        let path = html.with_extension("dump");
-        if update {
-            fs::write(&path, &dump).unwrap();
-        } else if fs::read_to_string(&path).ok().as_deref() != Some(dump.as_str()) {
-            stale.push(path.display().to_string());
+        let mut laid = String::new();
+        for width in [360.0, 600.0, 900.0] {
+            laid.push_str(&format!("== {width}px\n"));
+            laid.push_str(&layout(&doc, width, &mut FixedMeasure, &|_| None).dump());
+        }
+        for (ext, text) in [("dump", dump), ("layout", laid)] {
+            let path = html.with_extension(ext);
+            if update {
+                fs::write(&path, &text).unwrap();
+            } else if fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
+                stale.push(path.display().to_string());
+            }
         }
     }
     assert!(stale.is_empty(), "dumps differ (UPDATE_DUMPS=1 to rewrite): {stale:?}");

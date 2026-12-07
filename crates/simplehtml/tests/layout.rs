@@ -1,0 +1,253 @@
+//! Layout with a fixed-width stand-in for fonts: every character is half the
+//! font size wide, the ascent is 0.8 of it and the descent 0.2.
+
+use simplehtml::layout::{FixedMeasure as Fixed, Layout, Paint, Rect, layout};
+use simplehtml::{Doc, NodeId, normalize};
+
+fn lay(html: &str, width: f32) -> (Doc, Layout) {
+    let doc = normalize(html);
+    let l = layout(&doc, width, &mut Fixed, &|_| None);
+    (doc, l)
+}
+
+fn texts(l: &Layout) -> Vec<(f32, f32, String)> {
+    l.paints
+        .iter()
+        .filter_map(|p| match p {
+            Paint::Text { x, y, text, .. } => Some((*x, *y, text.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+fn text_at(l: &Layout, word: &str) -> (f32, f32) {
+    texts(l)
+        .into_iter()
+        .find(|t| t.2 == word)
+        .map(|t| (t.0, t.1))
+        .unwrap_or_else(|| panic!("{word} in {:?}", texts(l)))
+}
+
+fn node_with_text(doc: &Doc, text: &str) -> NodeId {
+    let t = doc
+        .nodes
+        .iter()
+        .position(|n| matches!(&n.kind, simplehtml::Kind::Text(s) if s.trim() == text))
+        .unwrap();
+    doc.nodes.iter().position(|n| n.children.contains(&(t as NodeId))).unwrap() as NodeId
+}
+
+#[test]
+fn text_wraps_at_spaces_within_the_width() {
+    // 16px text: 8px a character. 100px holds 12 characters.
+    let (_, l) = lay("<body style='margin:0'><p style='margin:0'>aaaa bbbb cccc dddd</p></body>", 100.0);
+    let t = texts(&l);
+    assert_eq!(t.iter().map(|t| t.2.as_str()).collect::<Vec<_>>(), ["aaaa", "bbbb", "cccc", "dddd"]);
+    // Two words a line; lines 19.2px apart (normal line height 1.2).
+    assert_eq!(text_at(&l, "aaaa").1, text_at(&l, "bbbb").1);
+    assert!((text_at(&l, "cccc").1 - text_at(&l, "aaaa").1 - 19.2).abs() < 0.01);
+    assert_eq!(text_at(&l, "bbbb").0, 40.0, "after 'aaaa' and a space");
+    assert!((l.height - 38.4).abs() < 0.01);
+}
+
+#[test]
+fn a_word_longer_than_the_line_breaks_between_letters() {
+    let (_, l) = lay("<body style='margin:0'>https://example.com/a/very/long/path</body>", 80.0);
+    let t = texts(&l);
+    assert!(t.len() > 1);
+    assert!(t.iter().all(|t| t.2.chars().count() <= 10), "{t:?}");
+}
+
+#[test]
+fn nowrap_and_pre_keep_their_lines() {
+    let (_, l) = lay(
+        "<body style='margin:0'><p style='white-space:nowrap;margin:0'>aaaa bbbb cccc</p><pre style='margin:0'>x  y\nz</pre></body>",
+        50.0,
+    );
+    assert_eq!(text_at(&l, "aaaa").1, text_at(&l, "cccc").1);
+    assert!(text_at(&l, "z").1 > text_at(&l, "x").1);
+}
+
+#[test]
+fn vertical_margins_collapse_between_siblings_and_through_parents() {
+    let (doc, l) = lay(
+        "<body style='margin:0'><div><p style='margin:20px 0'>a</p></div><p style='margin:30px 0'>b</p></body>",
+        200.0,
+    );
+    let a = l.boxes[&node_with_text(&doc, "a")];
+    let b = l.boxes[&node_with_text(&doc, "b")];
+    assert_eq!(a.y, 20.0, "the div's child's margin shows outside the div");
+    assert!((b.y - (a.y + a.h) - 30.0).abs() < 0.01, "20 and 30 collapse to 30");
+}
+
+#[test]
+fn tables_share_width_by_content_and_fixed_widths() {
+    let (doc, l) = lay(
+        "<body style='margin:0'><table cellspacing='0' cellpadding='0' width='400'><tr>\
+         <td width='100'>a</td><td>bbbbbbbbbb</td><td>c</td></tr></table></body>",
+        800.0,
+    );
+    let a = l.boxes[&node_with_text(&doc, "a")];
+    let b = l.boxes[&node_with_text(&doc, "bbbbbbbbbb")];
+    let c = l.boxes[&node_with_text(&doc, "c")];
+    assert_eq!(a.w, 100.0);
+    assert!((a.w + b.w + c.w - 400.0).abs() < 0.01);
+    assert!(b.w > c.w * 5.0, "the wider content gets more: {b:?} {c:?}");
+}
+
+#[test]
+fn colspan_and_rowspan_cover_their_cells() {
+    let (doc, l) = lay(
+        "<body style='margin:0'><table cellspacing='0' cellpadding='0' width='300'>\
+         <tr><td colspan='2'>top</td><td rowspan='2'>side</td></tr>\
+         <tr><td>l</td><td>r</td></tr></table></body>",
+        800.0,
+    );
+    let top = l.boxes[&node_with_text(&doc, "top")];
+    let side = l.boxes[&node_with_text(&doc, "side")];
+    let lft = l.boxes[&node_with_text(&doc, "l")];
+    let r = l.boxes[&node_with_text(&doc, "r")];
+    assert!((top.w - (lft.w + r.w)).abs() < 0.01);
+    assert!((side.h - (top.h + lft.h)).abs() < 0.01);
+    assert_eq!(side.x, r.x + r.w);
+}
+
+#[test]
+fn centred_tables_and_auto_margins() {
+    let (doc, l) = lay(
+        "<body style='margin:0'><table width='100%'><tr><td align='center'>\
+         <table width='200' id='inner'><tr><td>x</td></tr></table></td></tr></table>\
+         <div style='width:100px;margin:0 auto'>y</div></body>",
+        600.0,
+    );
+    let inner = doc.nodes.iter().position(|n| n.anchor.as_deref() == Some("inner")).unwrap() as NodeId;
+    let r = l.boxes[&inner];
+    assert!((r.x + r.w / 2.0 - 300.0).abs() < 3.0, "{r:?}");
+    let y = l.boxes[&node_with_text(&doc, "y")];
+    assert_eq!(y.x, 250.0);
+}
+
+#[test]
+fn responsive_cells_stack_in_the_narrow_band() {
+    let html = "<style>@media (max-width: 480px) { .col { display: block !important; width: 100% !important } }</style>\
+                <body style='margin:0'><table width='100%' cellspacing='0' cellpadding='0'><tr>\
+                <td class='col' width='50%'>left</td><td class='col' width='50%'>right</td></tr></table></body>";
+    let (doc, wide) = lay(html, 600.0);
+    let (_, narrow) = lay(html, 320.0);
+    let (l, r) = (node_with_text(&doc, "left"), node_with_text(&doc, "right"));
+    assert_eq!(wide.boxes[&l].y, wide.boxes[&r].y, "side by side");
+    assert!(narrow.boxes[&r].y > narrow.boxes[&l].y, "stacked");
+    assert_eq!(narrow.boxes[&l].w, 320.0);
+}
+
+#[test]
+fn links_have_boxes_in_document_order() {
+    let (doc, l) = lay(
+        "<body style='margin:0'><p>See <a href='https://a.example'>the first link</a> and \
+         <a href='#end'>another</a>.</p><a href='https://b.example'><div style='height:50px'>block link</div></a>\
+         <h2 id='end'>End</h2></body>",
+        800.0,
+    );
+    assert_eq!(l.links.len(), 3);
+    assert_eq!(doc.links[l.links[0].link as usize], "https://a.example");
+    let (x, y) = text_at(&l, "first");
+    assert_eq!(l.link_at(x + 1.0, y - 5.0).map(|a| a.link), Some(l.links[0].link));
+    assert_eq!(l.link_at(1.0, 1.0), None);
+    assert!(l.links[2].rects[0].h >= 50.0, "a block in a link is all link");
+    assert!(l.anchor("end").unwrap() > 50.0);
+}
+
+#[test]
+fn list_items_get_markers() {
+    let (_, l) = lay("<ol><li>one</li><li>two</li></ol><ul><li>dot</li></ul>", 400.0);
+    let t: Vec<String> = texts(&l).into_iter().map(|t| t.2).collect();
+    assert!(
+        t.contains(&"1.".to_string()) && t.contains(&"2.".to_string()) && t.contains(&"•".to_string()),
+        "{t:?}"
+    );
+    assert!(text_at(&l, "1.").0 < text_at(&l, "one").0);
+    assert_eq!(text_at(&l, "1.").1, text_at(&l, "one").1, "on the first line's baseline");
+}
+
+#[test]
+fn inline_blocks_and_images_sit_on_the_line() {
+    let (doc, l) = lay(
+        "<body style='margin:0'><a href='https://x' style='display:inline-block;padding:10px 20px;background:#e63946'>Go</a>\
+         <img src='cid:a' width='100' height='50' alt='pic'></body>",
+        800.0,
+    );
+    let button = l.boxes[&node_with_text(&doc, "Go")];
+    assert_eq!(button.w, 56.0, "16px of text and 40px of padding");
+    assert!(l.paints.iter().any(|p| matches!(p, Paint::Fill { rect, .. } if *rect == button)));
+    let img = l
+        .paints
+        .iter()
+        .find_map(|p| if let Paint::Image { rect, .. } = p { Some(*rect) } else { None })
+        .unwrap();
+    assert_eq!((img.w, img.h), (100.0, 50.0));
+    assert!(img.x >= button.x + button.w);
+}
+
+#[test]
+fn images_keep_their_shape_and_fit_max_width() {
+    let doc = normalize(
+        "<body style='margin:0'><img src='https://x/a.png' style='width:100%;max-width:300px'></body>",
+    );
+    let l = layout(&doc, 600.0, &mut Fixed, &|_| Some((600.0, 200.0)));
+    let img = l
+        .paints
+        .iter()
+        .find_map(|p| if let Paint::Image { rect, .. } = p { Some(*rect) } else { None })
+        .unwrap();
+    assert_eq!((img.w, img.h), (300.0, 100.0));
+}
+
+#[test]
+fn closed_details_show_only_their_summary() {
+    let (_, l) = lay(
+        "<details><summary>More</summary><p>hidden</p></details><details open><summary>Open</summary><p>shown</p></details>",
+        400.0,
+    );
+    let t: Vec<String> = texts(&l).into_iter().map(|t| t.2).collect();
+    assert!(t.contains(&"More".to_string()) && t.contains(&"▸ ".to_string()));
+    assert!(!t.contains(&"hidden".to_string()));
+    assert!(t.contains(&"shown".to_string()) && t.contains(&"▾ ".to_string()));
+}
+
+#[test]
+fn backgrounds_and_borders_are_painted_under_content() {
+    let (_, l) = lay(
+        "<body style='margin:0'><div style='background:#eee;border:2px solid red;padding:5px'>x</div></body>",
+        100.0,
+    );
+    let fill = l.paints.iter().position(|p| matches!(p, Paint::Fill { .. })).unwrap();
+    let border = l.paints.iter().position(|p| matches!(p, Paint::Border { .. })).unwrap();
+    let text = l.paints.iter().position(|p| matches!(p, Paint::Text { .. })).unwrap();
+    assert!(fill < border && border < text);
+    assert_eq!(text_at(&l, "x").0, 7.0);
+    if let Paint::Fill { rect, .. } = &l.paints[fill] {
+        assert_eq!(*rect, Rect { x: 0.0, y: 0.0, w: 100.0, h: 19.2 + 14.0 });
+    }
+}
+
+#[test]
+fn hostile_layouts_finish_and_stay_finite() {
+    let cells = format!(
+        "<table>{}</table>",
+        "<tr><td colspan='100'>x</td><td rowspan='100'>y</td></tr>".repeat(2000)
+    );
+    let nested = format!("{}x{}", "<table><tr><td>".repeat(30), "</td></tr></table>".repeat(30));
+    let blocks =
+        format!("{}x{}", "<span style='display:inline-block;padding:1px'>".repeat(60), "</span>".repeat(60));
+    for html in [cells, nested, blocks, "<p style='width:99999px;margin-left:-99999px'>w</p>".into()] {
+        let start = std::time::Instant::now();
+        let (_, l) = lay(&html, 600.0);
+        assert!(start.elapsed().as_secs() < 5);
+        assert!(l.height.is_finite() && l.width.is_finite());
+        for p in &l.paints {
+            if let Paint::Text { x, y, .. } = p {
+                assert!(x.is_finite() && y.is_finite());
+            }
+        }
+    }
+}

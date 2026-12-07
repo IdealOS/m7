@@ -1,0 +1,1980 @@
+//! Layout: a simple HTML tree at a width, as boxes, text and images to draw.
+//!
+//! Block flow (with vertical margins collapsing between siblings and through
+//! a parent's top and bottom), inline text broken into lines, inline-blocks
+//! and images, list markers, and HTML tables with automatic column widths,
+//! `colspan` and `rowspan`. Text is measured by the caller ([`Measure`]), so
+//! the compositor measures with the fonts it draws with and tests measure
+//! with a fixed-width stand-in.
+//!
+//! Not supported, by design: floats, positioning, flex and grid (laid out as
+//! blocks), and bidirectional text.
+
+use std::collections::HashMap;
+
+use serde::Serialize;
+
+use crate::color::Rgba;
+use crate::style::{
+    BorderStyle, Display, Family, Length, LineHeight, ListStyle, Style, TextAlign, TextTransform,
+    VerticalAlign, WhiteSpace,
+};
+use crate::tree::{Doc, Image, Kind, NodeId, Role};
+
+/// A rectangle in CSS pixels, from the document's top-left.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl Rect {
+    pub fn contains(&self, x: f32, y: f32) -> bool {
+        x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
+    }
+
+    fn offset(&mut self, dx: f32, dy: f32) {
+        self.x += dx;
+        self.y += dy;
+    }
+}
+
+/// A font as layout asks for it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Font {
+    pub family: Family,
+    pub size: f32,
+    pub weight: u16,
+    pub italic: bool,
+}
+
+impl Font {
+    fn of(s: &Style) -> Font {
+        Font { family: s.family, size: s.font_size, weight: s.font_weight, italic: s.italic }
+    }
+}
+
+/// Text measurement, from whoever draws the text.
+pub trait Measure {
+    /// The advance of `text` set in one line in `font`.
+    fn width(&mut self, text: &str, font: &Font) -> f32;
+    /// How far the font reaches above its baseline.
+    fn ascent(&mut self, font: &Font) -> f32 {
+        font.size * 0.8
+    }
+    /// How far below.
+    fn descent(&mut self, font: &Font) -> f32 {
+        font.size * 0.2
+    }
+}
+
+/// A stand-in for fonts, for tests and tools: every character is half the
+/// font size wide. Layouts measured with it are the same on every machine.
+pub struct FixedMeasure;
+
+impl Measure for FixedMeasure {
+    fn width(&mut self, text: &str, font: &Font) -> f32 {
+        text.chars().count() as f32 * font.size * 0.5
+    }
+}
+
+/// What to draw, in order.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub enum Paint {
+    Fill {
+        rect: Rect,
+        color: Rgba,
+        radius: f32,
+    },
+    Border {
+        rect: Rect,
+        widths: [f32; 4],
+        colors: [Rgba; 4],
+        styles: [BorderStyle; 4],
+        radius: f32,
+    },
+    /// One run of text in one font, on a baseline at `y`.
+    Text {
+        x: f32,
+        y: f32,
+        text: String,
+        font: Font,
+        color: Rgba,
+        letter_spacing: f32,
+        node: NodeId,
+    },
+    /// An image node's picture (or its alt text when it has none) in `rect`.
+    Image {
+        rect: Rect,
+        node: NodeId,
+        opacity: f32,
+    },
+    /// What follows, up to the matching `EndClip`, is cut to `rect`.
+    Clip {
+        rect: Rect,
+    },
+    EndClip,
+}
+
+/// A link's boxes, for clicks, focus and the accessibility tree.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LinkArea {
+    pub node: NodeId,
+    pub link: u32,
+    pub rects: Vec<Rect>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Layout {
+    pub width: f32,
+    pub height: f32,
+    /// The page's background, to fill the whole view with.
+    pub background: Rgba,
+    pub paints: Vec<Paint>,
+    /// Links in document order, which is also their Tab order.
+    pub links: Vec<LinkArea>,
+    /// Where each `#fragment` target starts, by its name.
+    pub anchors: Vec<(String, f32)>,
+    /// Each laid-out node's border box (the first one, for an inline split over lines).
+    pub boxes: HashMap<NodeId, Rect>,
+}
+
+impl Layout {
+    /// The link under a point, if any.
+    pub fn link_at(&self, x: f32, y: f32) -> Option<&LinkArea> {
+        self.links.iter().find(|l| l.rects.iter().any(|r| r.contains(x, y)))
+    }
+
+    pub fn anchor(&self, name: &str) -> Option<f32> {
+        self.anchors.iter().find(|(n, _)| n == name).map(|(_, y)| *y)
+    }
+
+    /// The paints as text, rounded to whole pixels, for tests.
+    pub fn dump(&self) -> String {
+        let r = |r: &Rect| format!("{:.0},{:.0} {:.0}x{:.0}", r.x, r.y, r.w, r.h);
+        let mut out = format!("size {:.0}x{:.0}\n", self.width, self.height);
+        for p in &self.paints {
+            let line = match p {
+                Paint::Fill { rect, color, .. } => format!("fill {} {:?}", r(rect), color.0),
+                Paint::Border { rect, widths, .. } => format!("border {} {:?}", r(rect), widths),
+                Paint::Text { x, y, text, font, .. } => {
+                    format!("text {x:.0},{y:.0} {:.0}px {text:?}", font.size)
+                }
+                Paint::Image { rect, node, .. } => format!("image {} node {node}", r(rect)),
+                Paint::Clip { rect } => format!("clip {}", r(rect)),
+                Paint::EndClip => "end clip".into(),
+            };
+            out.push_str(&line);
+            out.push('\n');
+        }
+        for l in &self.links {
+            out.push_str(&format!(
+                "link {} {}\n",
+                l.link,
+                l.rects.iter().map(r).collect::<Vec<_>>().join(" ")
+            ));
+        }
+        for (name, y) in &self.anchors {
+            out.push_str(&format!("anchor {name} {y:.0}\n"));
+        }
+        out
+    }
+}
+
+/// Lays `doc` out `width` CSS pixels wide. `image_size` gives a decoded
+/// image's natural size, when it has one.
+pub fn layout(
+    doc: &Doc,
+    width: f32,
+    measure: &mut dyn Measure,
+    image_size: &dyn Fn(NodeId) -> Option<(f32, f32)>,
+) -> Layout {
+    let width = width.clamp(1.0, crate::style::MAX_LENGTH);
+    let band = doc.band(width);
+    let mut parents = vec![0 as NodeId; doc.nodes.len()];
+    for (i, n) in doc.nodes.iter().enumerate() {
+        for &c in &n.children {
+            parents[c as usize] = i as NodeId;
+        }
+    }
+    let mut e = Engine {
+        doc,
+        band,
+        m: measure,
+        image_size,
+        sink: Sink::default(),
+        intrinsic: HashMap::new(),
+        parents,
+        aside: HashMap::new(),
+    };
+    let root = e.style(0).clone();
+    let laid = e.block_box(0, 0.0, 0.0, width, 1.0);
+    let margins = e.collapsed_top(0, width) + e.collapsed_bottom(0, width);
+    let sink = std::mem::take(&mut e.sink);
+    let mut out = Layout {
+        width,
+        height: laid.height + margins,
+        background: root.background,
+        paints: sink.paints,
+        links: Vec::new(),
+        anchors: sink.anchors,
+        boxes: sink.boxes,
+    };
+    // The root's own margins: everything moves down by its top margin.
+    let top = e.collapsed_top(0, width);
+    if top != 0.0 {
+        let mut s = Sink { paints: out.paints, anchors: out.anchors, boxes: out.boxes, links: sink.links };
+        s.offset(0.0, top);
+        (out.paints, out.anchors, out.boxes) = (s.paints, s.anchors, s.boxes);
+        out.links = group_links(s.links);
+    } else {
+        out.links = group_links(sink.links);
+    }
+    out
+}
+
+fn group_links(areas: Vec<(NodeId, u32, Rect)>) -> Vec<LinkArea> {
+    let mut out: Vec<LinkArea> = Vec::new();
+    let mut at: HashMap<NodeId, usize> = HashMap::new();
+    for (node, link, rect) in areas {
+        if rect.w <= 0.0 || rect.h <= 0.0 {
+            continue;
+        }
+        match at.get(&node) {
+            Some(&i) => out[i].rects.push(rect),
+            None => {
+                at.insert(node, out.len());
+                out.push(LinkArea { node, link, rects: vec![rect] });
+            }
+        }
+    }
+    out.sort_by_key(|l| l.node);
+    out
+}
+
+/// What laying out puts somewhere, so a part laid out before its place is
+/// known can be moved there.
+#[derive(Clone, Default)]
+struct Sink {
+    paints: Vec<Paint>,
+    links: Vec<(NodeId, u32, Rect)>,
+    anchors: Vec<(String, f32)>,
+    boxes: HashMap<NodeId, Rect>,
+}
+
+impl Sink {
+    fn offset(&mut self, dx: f32, dy: f32) {
+        for p in &mut self.paints {
+            match p {
+                Paint::Fill { rect, .. }
+                | Paint::Border { rect, .. }
+                | Paint::Image { rect, .. }
+                | Paint::Clip { rect } => rect.offset(dx, dy),
+                Paint::Text { x, y, .. } => {
+                    *x += dx;
+                    *y += dy;
+                }
+                Paint::EndClip => {}
+            }
+        }
+        for (_, _, r) in &mut self.links {
+            r.offset(dx, dy);
+        }
+        for (_, y) in &mut self.anchors {
+            *y += dy;
+        }
+        for r in self.boxes.values_mut() {
+            r.offset(dx, dy);
+        }
+    }
+
+    fn append(&mut self, mut other: Sink, dx: f32, dy: f32) {
+        other.offset(dx, dy);
+        self.paints.extend(other.paints);
+        self.links.extend(other.links);
+        self.anchors.extend(other.anchors);
+        for (k, v) in other.boxes {
+            self.boxes.entry(k).or_insert(v);
+        }
+    }
+}
+
+/// What a block's layout tells its parent.
+#[derive(Clone, Copy, Default)]
+struct Laid {
+    /// The border box's height.
+    height: f32,
+    first_baseline: Option<f32>,
+    last_baseline: Option<f32>,
+}
+
+/// A child of a block in flow order, with the link it's inside (if the link
+/// is an inline that holds blocks, as `<a><div>…</div></a>` does).
+#[derive(Clone, Copy)]
+enum Flow {
+    Inline(NodeId, Option<(NodeId, u32)>),
+    Block(NodeId, Option<(NodeId, u32)>),
+}
+
+struct Engine<'a> {
+    doc: &'a Doc,
+    band: usize,
+    m: &'a mut dyn Measure,
+    image_size: &'a dyn Fn(NodeId) -> Option<(f32, f32)>,
+    sink: Sink,
+    /// Each node's (min-content, max-content) widths, once worked out.
+    intrinsic: HashMap<NodeId, (f32, f32)>,
+    parents: Vec<NodeId>,
+    /// Inline-blocks laid out at (0, 0) to learn their size, by node and
+    /// width, so placing one reuses that work (nested ones would otherwise
+    /// cost twice as much at each level).
+    aside: HashMap<(NodeId, u32), (Laid, Sink)>,
+}
+
+fn px(l: Length, of: f32) -> f32 {
+    match l {
+        Length::Px(p) => p,
+        Length::Percent(p) => p / 100.0 * of,
+        Length::Auto => 0.0,
+    }
+}
+
+/// Two margins that touch, as one: the largest positive and the most negative.
+fn collapse(a: f32, b: f32) -> f32 {
+    a.max(0.0).max(b.max(0.0)) + a.min(0.0).min(b.min(0.0))
+}
+
+fn line_height(s: &Style) -> f32 {
+    match s.line_height {
+        LineHeight::Normal => s.font_size * 1.2,
+        LineHeight::Px(p) => p,
+        LineHeight::Factor(f) => f * s.font_size,
+    }
+}
+
+fn faded(c: Rgba, opacity: f32) -> Rgba {
+    Rgba([c.0[0], c.0[1], c.0[2], (c.0[3] as f32 * opacity).round() as u8])
+}
+
+/// One thing on a line: a word, a space, an inline box's edge, or a box.
+#[derive(Clone)]
+enum Piece {
+    Word { node: NodeId, text: String, width: f32, link: Option<(NodeId, u32)> },
+    Space { node: NodeId, width: f32, link: Option<(NodeId, u32)>, keep: bool },
+    Open { node: NodeId, width: f32 },
+    Close { node: NodeId, width: f32 },
+    Atomic { node: NodeId, width: f32, height: f32, baseline: f32, link: Option<(NodeId, u32)> },
+    Break,
+}
+
+struct Line {
+    pieces: Vec<Piece>,
+    width: f32,
+}
+
+impl<'a> Engine<'a> {
+    fn style(&self, id: NodeId) -> &'a Style {
+        self.doc.style(id, self.band)
+    }
+
+    fn node(&self, id: NodeId) -> &'a crate::tree::Node {
+        &self.doc.nodes[id as usize]
+    }
+
+    fn display(&self, id: NodeId) -> Display {
+        match self.node(id).kind {
+            Kind::Text(_) | Kind::Break => Display::Inline,
+            _ => self.style(id).display,
+        }
+    }
+
+    fn is_block(&self, id: NodeId) -> bool {
+        !matches!(self.display(id), Display::Inline | Display::InlineBlock | Display::None)
+    }
+
+    /// The children a node shows: a closed `<details>` shows only its summary.
+    fn shown_children(&self, id: NodeId) -> Vec<NodeId> {
+        let n = self.node(id);
+        let kids = n.children.iter().copied().filter(|&c| self.display(c) != Display::None);
+        if let Kind::Details { open: false } = n.kind {
+            kids.filter(|&c| self.node(c).role == Role::Button).take(1).collect()
+        } else {
+            kids.collect()
+        }
+    }
+
+    /// Does this inline hold a block somewhere inside?
+    fn holds_block(&self, id: NodeId, depth: usize) -> bool {
+        if depth > 8 || matches!(self.display(id), Display::InlineBlock) {
+            return false;
+        }
+        self.shown_children(id).into_iter().any(|c| self.is_block(c) || self.holds_block(c, depth + 1))
+    }
+
+    /// A block container's children in flow order, inlines that hold blocks
+    /// opened up so their blocks lay out as blocks.
+    fn flow(&self, children: &[NodeId], link: Option<(NodeId, u32)>, out: &mut Vec<Flow>) {
+        for &c in children {
+            let link = self.node(c).link.map(|l| (c, l)).or(link);
+            if self.is_block(c) {
+                out.push(Flow::Block(c, link));
+            } else if self.holds_block(c, 0) {
+                self.flow(&self.shown_children(c), link, out);
+            } else {
+                out.push(Flow::Inline(c, link));
+            }
+        }
+    }
+
+    /// The top margin a block shows outside itself: its own, collapsed with
+    /// its first child's when nothing (border, padding) is between them.
+    fn collapsed_top(&self, id: NodeId, cw: f32) -> f32 {
+        let s = self.style(id);
+        let own = px(s.margin[0], cw);
+        if self.is_bfc(id) || s.border[0].used_width() > 0.0 || px(s.padding[0], cw) > 0.0 {
+            return own;
+        }
+        let mut flow = Vec::new();
+        self.flow(&self.shown_children(id), None, &mut flow);
+        match flow.first() {
+            Some(Flow::Block(c, _)) if !self.is_table_part(*c) => collapse(own, self.collapsed_top(*c, cw)),
+            _ => own,
+        }
+    }
+
+    fn collapsed_bottom(&self, id: NodeId, cw: f32) -> f32 {
+        let s = self.style(id);
+        let own = px(s.margin[2], cw);
+        if self.is_bfc(id)
+            || s.border[2].used_width() > 0.0
+            || px(s.padding[2], cw) > 0.0
+            || s.height != Length::Auto
+        {
+            return own;
+        }
+        let mut flow = Vec::new();
+        self.flow(&self.shown_children(id), None, &mut flow);
+        match flow.last() {
+            Some(Flow::Block(c, _)) if !self.is_table_part(*c) => {
+                collapse(own, self.collapsed_bottom(*c, cw))
+            }
+            _ => own,
+        }
+    }
+
+    /// Boxes whose margins never collapse with their children's.
+    fn is_bfc(&self, id: NodeId) -> bool {
+        id == 0
+            || self.style(id).overflow_hidden
+            || matches!(
+                self.display(id),
+                Display::Table | Display::TableCell | Display::InlineBlock | Display::TableCaption
+            )
+            || matches!(self.node(id).kind, Kind::Image(_) | Kind::Placeholder(_))
+    }
+
+    fn is_table_part(&self, id: NodeId) -> bool {
+        matches!(self.display(id), Display::TableRowGroup | Display::TableRow | Display::TableCell)
+    }
+
+    /// The width a block's border box takes in a containing block `cw` wide,
+    /// and its left margin.
+    fn block_width(&mut self, id: NodeId, cw: f32, parent_align: TextAlign) -> (f32, f32) {
+        let s = self.style(id);
+        let pb = self.h_padding_border(s, cw);
+        let (ml, mr) = (s.margin[3], s.margin[1]);
+        let is_table = self.display(id) == Display::Table;
+        let mut w = match s.width {
+            Length::Auto if is_table => self.table_auto_width(id, cw - px(ml, cw) - px(mr, cw)),
+            Length::Auto => cw - px(ml, cw) - px(mr, cw),
+            l => px(l, cw) + pb,
+        };
+        if let Length::Px(_) | Length::Percent(_) = s.max_width {
+            w = w.min(px(s.max_width, cw) + pb);
+        }
+        if let Length::Px(_) | Length::Percent(_) = s.min_width {
+            w = w.max(px(s.min_width, cw) + pb);
+        }
+        if is_table {
+            // A table is never narrower than its content can go.
+            w = w.max(self.intrinsic_of(id).0 + pb);
+        }
+        w = w.max(pb);
+        let free = cw - w;
+        let left = match (ml, mr) {
+            (Length::Auto, Length::Auto) => free / 2.0,
+            (Length::Auto, _) => free - px(mr, cw),
+            _ if is_table
+                && parent_align == TextAlign::Center
+                && ml == Length::Px(0.0)
+                && mr == Length::Px(0.0) =>
+            {
+                // `<td align="center">` and `<center>` centre the tables inside.
+                free / 2.0
+            }
+            _ if is_table
+                && parent_align == TextAlign::Right
+                && ml == Length::Px(0.0)
+                && mr == Length::Px(0.0) =>
+            {
+                free
+            }
+            _ => px(ml, cw),
+        };
+        (w, left)
+    }
+
+    fn h_padding_border(&self, s: &Style, cw: f32) -> f32 {
+        px(s.padding[1], cw) + px(s.padding[3], cw) + s.border[1].used_width() + s.border[3].used_width()
+    }
+
+    /// Lays out block-level `id` with its border box at (`x`, `y`), `w` wide.
+    fn block_box(&mut self, id: NodeId, x: f32, y: f32, w: f32, opacity: f32) -> Laid {
+        let s = self.style(id);
+        let opacity = opacity * s.opacity;
+        if self.display(id) == Display::Table {
+            return self.table(id, x, y, w, opacity);
+        }
+        let paint_start = self.sink.paints.len();
+        let (pt, pr, pb, pl) =
+            (px(s.padding[0], w), px(s.padding[1], w), px(s.padding[2], w), px(s.padding[3], w));
+        let b = s.border.map(|b| b.used_width());
+        let cx = x + b[3] + pl;
+        let cy = y + b[0] + pt;
+        let cwid = (w - b[1] - b[3] - pl - pr).max(0.0);
+        if let Some(a) = &self.node(id).anchor {
+            self.sink.anchors.push((a.clone(), y));
+        }
+        let clip = s.overflow_hidden;
+        if clip {
+            // Filled in once the height is known.
+            self.sink.paints.push(Paint::EndClip);
+        }
+        let kids = self.shown_children(id);
+        let link = self.node(id).link.map(|l| (id, l));
+        let flow = self.content(id, &kids, link, cx, cy, cwid, opacity);
+        let mut height = flow.height + pt + pb + b[0] + b[2];
+        if let Length::Px(_) | Length::Percent(_) = s.height {
+            let want = px(s.height, w) + pt + pb + b[0] + b[2];
+            height = if clip { want } else { height.max(want) };
+        }
+        let rect = Rect { x, y, w, h: height };
+        self.sink.boxes.insert(id, rect);
+        let mut under = self.box_paints(s, rect, opacity);
+        if clip {
+            under.push(Paint::Clip {
+                rect: Rect { x: cx - pl, y: cy - pt, w: cwid + pl + pr, h: height - b[0] - b[2] },
+            });
+            // The placeholder EndClip moves to the end.
+            self.sink.paints.remove(paint_start);
+            self.sink.paints.push(Paint::EndClip);
+        }
+        self.sink.paints.splice(paint_start..paint_start, under);
+        if self.display(id) == Display::ListItem {
+            self.marker(id, x, y, flow.first_baseline, opacity);
+        }
+        Laid { height, first_baseline: flow.first_baseline, last_baseline: flow.last_baseline }
+    }
+
+    /// A box's background and border.
+    fn box_paints(&self, s: &Style, rect: Rect, opacity: f32) -> Vec<Paint> {
+        let mut out = Vec::new();
+        if !s.visible {
+            return out;
+        }
+        if !s.background.is_transparent() {
+            out.push(Paint::Fill { rect, color: faded(s.background, opacity), radius: s.border_radius });
+        }
+        if s.border.iter().any(|b| b.used_width() > 0.0) {
+            out.push(Paint::Border {
+                rect,
+                widths: s.border.map(|b| b.used_width()),
+                colors: s.border.map(|b| faded(b.color.unwrap_or(s.color), opacity)),
+                styles: s.border.map(|b| b.style),
+                radius: s.border_radius,
+            });
+        }
+        out
+    }
+
+    fn marker(&mut self, id: NodeId, x: f32, y: f32, baseline: Option<f32>, opacity: f32) {
+        let s = self.style(id);
+        if !s.visible {
+            return;
+        }
+        let index = self
+            .node(self.parents[id as usize])
+            .children
+            .iter()
+            .take_while(|&&c| c != id)
+            .filter(|&&c| self.display(c) == Display::ListItem)
+            .count()
+            + 1;
+        let text = match s.list_style {
+            ListStyle::None => return,
+            ListStyle::Disc => "•".to_string(),
+            ListStyle::Circle => "◦".to_string(),
+            ListStyle::Square => "▪".to_string(),
+            ListStyle::Decimal => format!("{index}."),
+            ListStyle::LowerAlpha => format!("{}.", alpha(index)),
+            ListStyle::UpperAlpha => format!("{}.", alpha(index).to_uppercase()),
+            ListStyle::LowerRoman => format!("{}.", roman(index)),
+            ListStyle::UpperRoman => format!("{}.", roman(index).to_uppercase()),
+        };
+        let font = Font::of(s);
+        let w = self.m.width(&text, &font);
+        let baseline = baseline.unwrap_or_else(|| y + self.m.ascent(&font));
+        self.sink.paints.push(Paint::Text {
+            x: x - w - font.size * 0.5,
+            y: baseline,
+            text,
+            font,
+            color: faded(s.color, opacity),
+            letter_spacing: 0.0,
+            node: id,
+        });
+    }
+
+    /// Lays out a block container's children from (`x`, `y`), `w` wide:
+    /// blocks stacked with their margins collapsed, inline runs as lines,
+    /// orphan table parts as an anonymous table.
+    #[allow(clippy::too_many_arguments)]
+    fn content(
+        &mut self,
+        container: NodeId,
+        kids: &[NodeId],
+        link: Option<(NodeId, u32)>,
+        x: f32,
+        y: f32,
+        w: f32,
+        opacity: f32,
+    ) -> Laid {
+        let mut flow = Vec::new();
+        self.flow(kids, link, &mut flow);
+        let s = self.style(container);
+        let through_top =
+            !self.is_bfc(container) && s.border[0].used_width() == 0.0 && px(s.padding[0], w) == 0.0;
+        let through_bottom = !self.is_bfc(container)
+            && s.border[2].used_width() == 0.0
+            && px(s.padding[2], w) == 0.0
+            && s.height == Length::Auto;
+        let align = s.text_align;
+        let mut cursor = y;
+        let mut pending = 0.0f32;
+        let mut first = true;
+        let mut out = Laid::default();
+        let mut i = 0;
+        while i < flow.len() {
+            match flow[i] {
+                Flow::Block(c, _) if self.is_table_part(c) => {
+                    // Consecutive orphan rows and cells make one anonymous table.
+                    let start = i;
+                    while i < flow.len() && matches!(flow[i], Flow::Block(c, _) if self.is_table_part(c)) {
+                        i += 1;
+                    }
+                    let parts: Vec<NodeId> = flow[start..i]
+                        .iter()
+                        .map(|f| match f {
+                            Flow::Block(c, _) | Flow::Inline(c, _) => *c,
+                        })
+                        .collect();
+                    cursor += pending;
+                    pending = 0.0;
+                    let laid = self.table_from(container, &parts, x, cursor, w, opacity);
+                    out.first_baseline = out.first_baseline.or(laid.first_baseline);
+                    cursor += laid.height;
+                    first = false;
+                    continue;
+                }
+                Flow::Block(c, blink) => {
+                    let top = self.collapsed_top(c, w);
+                    let m = if first && through_top { 0.0 } else { collapse(pending, top) };
+                    let (bw, left) = self.block_width(c, w, align);
+                    let at = cursor + m;
+                    let before = self.sink.links.len();
+                    let laid = self.block_box(c, x + left, at, bw, opacity);
+                    if let Some((ln, l)) = blink
+                        && self.node(c).link.is_none()
+                    {
+                        // A block inside a link: all of it is the link.
+                        self.sink.links.truncate(before);
+                        self.sink.links.push((ln, l, Rect { x: x + left, y: at, w: bw, h: laid.height }));
+                    }
+                    out.first_baseline = out.first_baseline.or(laid.first_baseline);
+                    out.last_baseline = laid.last_baseline.or(out.last_baseline);
+                    cursor = at + laid.height;
+                    pending = self.collapsed_bottom(c, w);
+                    first = false;
+                    i += 1;
+                }
+                Flow::Inline(..) => {
+                    let start = i;
+                    while i < flow.len() && matches!(flow[i], Flow::Inline(..)) {
+                        i += 1;
+                    }
+                    cursor += pending;
+                    pending = 0.0;
+                    let laid = self.inline_run(container, &flow[start..i], x, cursor, w, first, opacity);
+                    if laid.height > 0.0 {
+                        out.first_baseline = out.first_baseline.or(laid.first_baseline);
+                        out.last_baseline = laid.last_baseline.or(out.last_baseline);
+                        first = false;
+                    }
+                    cursor += laid.height;
+                }
+            }
+        }
+        if !through_bottom {
+            cursor += pending;
+        }
+        out.height = cursor - y;
+        out
+    }
+
+    /// Breaks a run of inline content into lines and places them.
+    #[allow(clippy::too_many_arguments)]
+    fn inline_run(
+        &mut self,
+        container: NodeId,
+        items: &[Flow],
+        x: f32,
+        y: f32,
+        w: f32,
+        first_in_block: bool,
+        opacity: f32,
+    ) -> Laid {
+        let mut pieces = Vec::new();
+        if first_in_block {
+            self.summary_marker(container, None, &mut pieces);
+        }
+        for f in items {
+            if let Flow::Inline(id, link) = *f {
+                self.pieces(id, link, w, &mut pieces);
+            }
+        }
+        // Whitespace alone makes no lines.
+        if pieces
+            .iter()
+            .all(|p| matches!(p, Piece::Space { keep: false, .. } | Piece::Open { .. } | Piece::Close { .. }))
+        {
+            return Laid::default();
+        }
+        let cs = self.style(container);
+        let indent = if first_in_block { px(cs.text_indent, w) } else { 0.0 };
+        let lines = self.break_lines(pieces, w, indent);
+        let mut cursor = y;
+        let mut out = Laid::default();
+        for (n, line) in lines.iter().enumerate() {
+            let line_x = if n == 0 { x + indent } else { x };
+            let line_w = if n == 0 { w - indent } else { w };
+            let baseline = self.place_line(container, line, line_x, cursor, line_w, opacity);
+            out.first_baseline = out.first_baseline.or(Some(baseline.0));
+            out.last_baseline = Some(baseline.0);
+            cursor += baseline.1;
+        }
+        out.height = cursor - y;
+        out
+    }
+
+    /// An inline node as pieces for line breaking.
+    fn pieces(&mut self, id: NodeId, link: Option<(NodeId, u32)>, avail: f32, out: &mut Vec<Piece>) {
+        let n = self.node(id);
+        let s = self.style(id);
+        let link = n.link.map(|l| (id, l)).or(link);
+        match &n.kind {
+            Kind::Text(t) => self.words(id, t, s, link, out),
+            Kind::Break => out.push(Piece::Break),
+            Kind::Image(img) => {
+                let (w, h) = self.image_box(id, img, avail);
+                let edges = self.h_padding_border(s, avail);
+                let v = s.border[0].used_width() + s.border[2].used_width();
+                out.push(Piece::Atomic { node: id, width: w + edges, height: h + v, baseline: h + v, link });
+            }
+            Kind::Placeholder(label) => {
+                let font = Font::of(s);
+                let w = self.m.width(label, &font) + 16.0;
+                let h = line_height(s) + 8.0;
+                out.push(Piece::Atomic {
+                    node: id,
+                    width: w,
+                    height: h,
+                    baseline: h - 4.0 - font.size * 0.3,
+                    link,
+                });
+            }
+            _ if s.display == Display::InlineBlock => {
+                let (min, max) = self.intrinsic_of(id);
+                let edges = self.h_padding_border(s, avail);
+                let w = match s.width {
+                    Length::Auto => (max + edges).min(avail).max(min + edges),
+                    l => px(l, avail) + edges,
+                };
+                let laid = self.laid_aside(id, w).0;
+                let ml = px(s.margin[3], avail).max(0.0);
+                let mr = px(s.margin[1], avail).max(0.0);
+                let baseline = laid.last_baseline.unwrap_or(laid.height);
+                out.push(Piece::Atomic { node: id, width: w + ml + mr, height: laid.height, baseline, link });
+            }
+            _ => {
+                let left =
+                    px(s.padding[3], avail) + s.border[3].used_width() + px(s.margin[3], avail).max(0.0);
+                let right =
+                    px(s.padding[1], avail) + s.border[1].used_width() + px(s.margin[1], avail).max(0.0);
+                out.push(Piece::Open { node: id, width: left });
+                self.summary_marker(id, link, out);
+                for c in self.shown_children(id) {
+                    self.pieces(c, link, avail, out);
+                }
+                out.push(Piece::Close { node: id, width: right });
+            }
+        }
+    }
+
+    /// A `<summary>`'s disclosure triangle, open or closed.
+    fn summary_marker(&mut self, id: NodeId, link: Option<(NodeId, u32)>, out: &mut Vec<Piece>) {
+        if self.node(id).role == Role::Button
+            && let Kind::Details { open } = self.node(self.parents[id as usize]).kind
+        {
+            let marker = if open { "▾ " } else { "▸ " };
+            let width = self.m.width(marker, &Font::of(self.style(id)));
+            out.push(Piece::Word { node: id, text: marker.into(), width, link });
+        }
+    }
+
+    fn words(
+        &mut self,
+        id: NodeId,
+        text: &str,
+        s: &Style,
+        link: Option<(NodeId, u32)>,
+        out: &mut Vec<Piece>,
+    ) {
+        let font = Font::of(s);
+        let text = match s.text_transform {
+            TextTransform::None => text.to_string(),
+            TextTransform::Uppercase => text.to_uppercase(),
+            TextTransform::Lowercase => text.to_lowercase(),
+            TextTransform::Capitalize => {
+                let mut t = String::with_capacity(text.len());
+                let mut start = true;
+                for c in text.chars() {
+                    if start && c.is_alphabetic() {
+                        t.extend(c.to_uppercase());
+                    } else {
+                        t.push(c);
+                    }
+                    start = c.is_whitespace();
+                }
+                t
+            }
+        };
+        let ls = s.letter_spacing;
+        let pre = matches!(s.white_space, WhiteSpace::Pre | WhiteSpace::PreWrap);
+        let space_w = self.m.width(" ", &font) + ls;
+        let mut word = String::new();
+        let flush = |e: &mut Self, word: &mut String, out: &mut Vec<Piece>| {
+            if !word.is_empty() {
+                let width = e.m.width(word, &font) + ls * word.chars().count() as f32;
+                out.push(Piece::Word { node: id, text: std::mem::take(word), width, link });
+            }
+        };
+        for c in text.chars() {
+            match c {
+                '\n' if pre || s.white_space == WhiteSpace::PreLine => {
+                    flush(self, &mut word, out);
+                    out.push(Piece::Break);
+                }
+                ' ' | '\t' | '\n' => {
+                    flush(self, &mut word, out);
+                    let width = if c == '\t' && pre { space_w * 8.0 } else { space_w };
+                    out.push(Piece::Space { node: id, width, link, keep: pre });
+                }
+                c => word.push(c),
+            }
+        }
+        flush(self, &mut word, out);
+    }
+
+    fn can_wrap(&self, node: NodeId) -> bool {
+        matches!(self.style(node).white_space, WhiteSpace::Normal | WhiteSpace::PreWrap | WhiteSpace::PreLine)
+    }
+
+    fn break_lines(&mut self, pieces: Vec<Piece>, w: f32, indent: f32) -> Vec<Line> {
+        let mut lines = Vec::new();
+        let mut line = Line { pieces: Vec::new(), width: 0.0 };
+        let mut has_content = false;
+        let avail = |n: usize| if n == 0 { w - indent } else { w };
+        let finish = |line: &mut Line, lines: &mut Vec<Line>, has: &mut bool| {
+            // Spaces at the end of a line hang outside it.
+            while let Some(Piece::Space { keep: false, width, .. }) = line.pieces.last() {
+                line.width -= width;
+                line.pieces.pop();
+            }
+            lines.push(std::mem::replace(line, Line { pieces: Vec::new(), width: 0.0 }));
+            *has = false;
+        };
+        for p in pieces {
+            match p {
+                Piece::Break => {
+                    line.pieces.push(Piece::Break);
+                    finish(&mut line, &mut lines, &mut has_content);
+                }
+                Piece::Space { keep, width, .. } => {
+                    let after_space = matches!(
+                        line.pieces
+                            .iter()
+                            .rev()
+                            .find(|p| !matches!(p, Piece::Open { .. } | Piece::Close { .. })),
+                        Some(Piece::Space { .. })
+                    );
+                    if !keep && (!has_content || after_space) {
+                        continue;
+                    }
+                    line.width += width;
+                    line.pieces.push(p);
+                }
+                Piece::Open { width, .. } | Piece::Close { width, .. } => {
+                    line.width += width;
+                    line.pieces.push(p);
+                }
+                Piece::Word { node, ref text, width, link } => {
+                    let room = avail(lines.len());
+                    let trailing: f32 = line
+                        .pieces
+                        .iter()
+                        .rev()
+                        .take_while(|p| matches!(p, Piece::Space { keep: false, .. }))
+                        .map(|p| if let Piece::Space { width, .. } = p { *width } else { 0.0 })
+                        .sum();
+                    let wraps = self.can_wrap(node);
+                    if has_content && wraps && line.width + width > room + 0.01 && self.break_allowed(&line) {
+                        finish(&mut line, &mut lines, &mut has_content);
+                    }
+                    let _ = trailing;
+                    let room = avail(lines.len());
+                    if wraps && width > room && line.width < 0.01 {
+                        // Longer than a whole line: broken between letters.
+                        let font = Font::of(self.style(node));
+                        let ls = self.style(node).letter_spacing;
+                        let mut part = String::new();
+                        for c in text.chars() {
+                            part.push(c);
+                            let pw = self.m.width(&part, &font) + ls * part.chars().count() as f32;
+                            if pw > avail(lines.len()) - line.width && part.chars().count() > 1 {
+                                part.pop();
+                                let width = self.m.width(&part, &font) + ls * part.chars().count() as f32;
+                                line.pieces.push(Piece::Word {
+                                    node,
+                                    text: std::mem::take(&mut part),
+                                    width,
+                                    link,
+                                });
+                                line.width += width;
+                                has_content = true;
+                                finish(&mut line, &mut lines, &mut has_content);
+                                part.push(c);
+                            }
+                        }
+                        let width = self.m.width(&part, &font) + ls * part.chars().count() as f32;
+                        line.pieces.push(Piece::Word { node, text: part, width, link });
+                        line.width += width;
+                        has_content = true;
+                        continue;
+                    }
+                    line.width += width;
+                    line.pieces.push(p);
+                    has_content = true;
+                }
+                Piece::Atomic { node, width, .. } => {
+                    let wraps = self.can_wrap(node) || self.parent_wraps(node);
+                    if has_content
+                        && wraps
+                        && line.width + width > avail(lines.len()) + 0.01
+                        && self.break_allowed(&line)
+                    {
+                        finish(&mut line, &mut lines, &mut has_content);
+                    }
+                    line.width += width;
+                    line.pieces.push(p);
+                    has_content = true;
+                }
+            }
+        }
+        if !line.pieces.is_empty() {
+            finish(&mut line, &mut lines, &mut has_content);
+        }
+        // A trailing <br> ends its line; it doesn't start an empty one.
+        lines
+    }
+
+    fn parent_wraps(&self, node: NodeId) -> bool {
+        self.can_wrap(self.parents[node as usize])
+    }
+
+    /// Whether the line ends somewhere a break may go: after a space, or
+    /// between two boxes (images side by side may wrap, as browsers allow).
+    fn break_allowed(&self, line: &Line) -> bool {
+        for p in line.pieces.iter().rev() {
+            match p {
+                Piece::Open { .. } | Piece::Close { .. } => continue,
+                Piece::Space { .. } | Piece::Atomic { .. } => return true,
+                Piece::Word { .. } => return false,
+                Piece::Break => return true,
+            }
+        }
+        true
+    }
+
+    /// Places one line: works out its height from what's on it, aligns it,
+    /// and paints it. Returns its baseline and its height.
+    fn place_line(
+        &mut self,
+        container: NodeId,
+        line: &Line,
+        x: f32,
+        y: f32,
+        w: f32,
+        opacity: f32,
+    ) -> (f32, f32) {
+        let cs = self.style(container);
+        let strut = Font::of(cs);
+        let (sa, sd) = (self.m.ascent(&strut), self.m.descent(&strut));
+        let slh = line_height(cs);
+        let mut above = sa + (slh - sa - sd) / 2.0;
+        let mut below = slh - above;
+        // Vertical metrics of what's on the line.
+        for p in &line.pieces {
+            match p {
+                Piece::Word { node, .. } | Piece::Space { node, .. } => {
+                    let s = self.style(*node);
+                    let f = Font::of(s);
+                    let (a, d) = (self.m.ascent(&f), self.m.descent(&f));
+                    let lh = line_height(s);
+                    let shift = self.shift(s);
+                    let top = a + (lh - a - d) / 2.0 - shift;
+                    above = above.max(top);
+                    below = below.max(lh - top);
+                }
+                Piece::Atomic { node, height, baseline, .. } => {
+                    let s = self.style(*node);
+                    let (a, d) = match s.vertical_align {
+                        VerticalAlign::Middle => {
+                            let mid = cs.font_size * 0.25;
+                            (height / 2.0 + mid, height / 2.0 - mid)
+                        }
+                        _ => (*baseline, height - baseline),
+                    };
+                    above = above.max(a);
+                    below = below.max(d);
+                }
+                _ => {}
+            }
+        }
+        let height = above + below;
+        let baseline = y + above;
+        let free = w - line.width;
+        let ends_paragraph = matches!(line.pieces.last(), Some(Piece::Break));
+        let start = match cs.text_align {
+            TextAlign::Center => free / 2.0,
+            TextAlign::Right => free,
+            TextAlign::Start if cs.rtl => free,
+            _ => 0.0,
+        }
+        .max(0.0);
+        let spaces = line.pieces.iter().filter(|p| matches!(p, Piece::Space { .. })).count();
+        let justify = if cs.text_align == TextAlign::Justify && !ends_paragraph && spaces > 0 && free > 0.0 {
+            free / spaces as f32
+        } else {
+            0.0
+        };
+        let mut pen = x + start;
+        // Inline boxes' extents on this line, painted under the text.
+        let mut open: Vec<(NodeId, f32)> = Vec::new();
+        let mut spans: Vec<(NodeId, f32, f32)> = Vec::new();
+        let mut text_paints = Vec::new();
+        for p in &line.pieces {
+            match p {
+                Piece::Open { node, width } => {
+                    open.push((*node, pen));
+                    pen += width;
+                }
+                Piece::Close { node, width } => {
+                    pen += width;
+                    if let Some(i) = open.iter().rposition(|(n, _)| n == node) {
+                        let (_, x0) = open.remove(i);
+                        spans.push((*node, x0, pen));
+                    }
+                }
+                Piece::Word { node, text, width, link } => {
+                    let s = self.style(*node);
+                    let by = baseline + self.shift(s);
+                    if s.visible {
+                        text_paints.push(Paint::Text {
+                            x: pen,
+                            y: by,
+                            text: text.clone(),
+                            font: Font::of(s),
+                            color: faded(s.color, opacity),
+                            letter_spacing: s.letter_spacing,
+                            node: *node,
+                        });
+                        self.decorate(s, pen, by, *width, opacity, &mut text_paints);
+                    }
+                    if let Some((ln, l)) = link {
+                        let lh = line_height(s);
+                        self.sink.links.push((
+                            *ln,
+                            *l,
+                            Rect { x: pen, y: by - above.min(lh), w: *width, h: lh },
+                        ));
+                    }
+                    pen += width;
+                }
+                Piece::Space { node, width, link, .. } => {
+                    let s = self.style(*node);
+                    let wid = width + justify;
+                    if s.visible {
+                        self.decorate(s, pen, baseline + self.shift(s), wid, opacity, &mut text_paints);
+                    }
+                    if let Some((ln, l)) = link {
+                        let lh = line_height(s);
+                        self.sink.links.push((
+                            *ln,
+                            *l,
+                            Rect { x: pen, y: baseline - above.min(lh), w: wid, h: lh },
+                        ));
+                    }
+                    pen += wid;
+                }
+                Piece::Atomic { node, width, height, baseline: b, link } => {
+                    let s = self.style(*node);
+                    let ml = px(s.margin[3], w).max(0.0);
+                    let top = match s.vertical_align {
+                        VerticalAlign::Middle => baseline - height / 2.0 - cs.font_size * 0.25,
+                        _ => baseline - b,
+                    };
+                    let bw = width - ml - px(s.margin[1], w).max(0.0);
+                    let rect = Rect { x: pen + ml, y: top, w: bw, h: *height };
+                    self.atomic(*node, rect, opacity, &mut text_paints);
+                    if let Some((ln, l)) = link {
+                        self.sink.links.push((*ln, *l, rect));
+                    }
+                    pen += width;
+                }
+                Piece::Break => {}
+            }
+        }
+        // Boxes still open run to the end of the line.
+        for (node, x0) in open {
+            spans.push((node, x0, pen));
+        }
+        for (node, x0, x1) in spans {
+            let s = self.style(node);
+            let f = Font::of(s);
+            let (a, d) = (self.m.ascent(&f), self.m.descent(&f));
+            let (pt, pb) = (px(s.padding[0], w), px(s.padding[2], w));
+            let (bt, bb) = (s.border[0].used_width(), s.border[2].used_width());
+            let rect = Rect { x: x0, y: baseline - a - pt - bt, w: x1 - x0, h: a + d + pt + pb + bt + bb };
+            self.sink.boxes.entry(node).or_insert(rect);
+            if let Some(name) = &self.node(node).anchor
+                && !self.sink.anchors.iter().any(|(n, _)| n == name)
+            {
+                self.sink.anchors.push((name.clone(), y));
+            }
+            let under = self.box_paints(s, rect, opacity);
+            self.sink.paints.extend(under);
+        }
+        self.sink.paints.extend(text_paints);
+        (baseline, height)
+    }
+
+    /// How far a `sub` or `super` baseline moves down (positive) or up.
+    fn shift(&self, s: &Style) -> f32 {
+        match s.vertical_align {
+            VerticalAlign::Sub => s.font_size * 0.3,
+            VerticalAlign::Super => -s.font_size * 0.5,
+            _ => 0.0,
+        }
+    }
+
+    fn decorate(&self, s: &Style, x: f32, baseline: f32, w: f32, opacity: f32, out: &mut Vec<Paint>) {
+        let thick = (s.font_size / 14.0).max(1.0);
+        let color = faded(s.color, opacity);
+        let mut line =
+            |y: f32| out.push(Paint::Fill { rect: Rect { x, y, w, h: thick }, color, radius: 0.0 });
+        if s.underline {
+            line(baseline + s.font_size * 0.12);
+        }
+        if s.line_through {
+            line(baseline - s.font_size * 0.3);
+        }
+        if s.overline {
+            line(baseline - s.font_size * 0.9);
+        }
+    }
+
+    /// Paints an image, placeholder or inline-block in its place.
+    fn atomic(&mut self, node: NodeId, rect: Rect, opacity: f32, out: &mut Vec<Paint>) {
+        let s = self.style(node);
+        self.sink.boxes.insert(node, rect);
+        match &self.node(node).kind {
+            Kind::Image(_) => {
+                out.extend(self.box_paints(s, rect, opacity));
+                let b = s.border.map(|b| b.used_width());
+                let (pt, pl) = (px(s.padding[0], rect.w), px(s.padding[3], rect.w));
+                let inner = Rect {
+                    x: rect.x + b[3] + pl,
+                    y: rect.y + b[0] + pt,
+                    w: (rect.w - b[1] - b[3] - pl - px(s.padding[1], rect.w)).max(0.0),
+                    h: (rect.h - b[0] - b[2] - pt - px(s.padding[2], rect.h)).max(0.0),
+                };
+                if s.visible {
+                    out.push(Paint::Image { rect: inner, node, opacity: opacity * s.opacity });
+                }
+            }
+            Kind::Placeholder(label) => {
+                if s.visible {
+                    let color = faded(s.color, opacity * 0.6);
+                    out.push(Paint::Border {
+                        rect,
+                        widths: [1.0; 4],
+                        colors: [color; 4],
+                        styles: [BorderStyle::Dashed; 4],
+                        radius: 4.0,
+                    });
+                    let font = Font::of(s);
+                    let a = self.m.ascent(&font);
+                    out.push(Paint::Text {
+                        x: rect.x + 8.0,
+                        y: rect.y + 4.0 + (line_height(s) - a - self.m.descent(&font)) / 2.0 + a,
+                        text: label.clone(),
+                        font,
+                        color,
+                        letter_spacing: 0.0,
+                        node,
+                    });
+                }
+            }
+            _ => {
+                // An inline-block: what was laid out aside, moved into place.
+                let (_, mut mine) = self.laid_aside(node, rect.w);
+                mine.offset(rect.x, rect.y);
+                if opacity < 1.0 {
+                    fade_all(&mut mine.paints, opacity);
+                }
+                out.extend(mine.paints);
+                self.sink.links.extend(mine.links);
+                self.sink.anchors.extend(mine.anchors);
+                for (k, v) in mine.boxes {
+                    self.sink.boxes.entry(k).or_insert(v);
+                }
+            }
+        }
+    }
+
+    /// An inline-block laid out at (0, 0), `w` wide, once for each width.
+    fn laid_aside(&mut self, id: NodeId, w: f32) -> (Laid, Sink) {
+        let key = (id, w.to_bits());
+        if let Some(v) = self.aside.get(&key) {
+            return v.clone();
+        }
+        let saved = std::mem::take(&mut self.sink);
+        let laid = self.block_box(id, 0.0, 0.0, w, 1.0);
+        let sink = std::mem::replace(&mut self.sink, saved);
+        self.aside.insert(key, (laid, sink.clone()));
+        (laid, sink)
+    }
+
+    /// An image's content size: its attributes, its style, its picture's
+    /// natural size, scaled to keep its shape when only one side is given.
+    fn image_box(&mut self, id: NodeId, img: &Image, avail: f32) -> (f32, f32) {
+        let s = self.style(id);
+        let natural = (self.image_size)(id);
+        let attr_w = img.width.map(|w| w as f32);
+        let attr_h = img.height.map(|h| h as f32);
+        let w = match s.width {
+            Length::Auto => attr_w,
+            l => Some(px(l, avail)),
+        };
+        let h = match s.height {
+            Length::Auto => attr_h,
+            Length::Percent(_) => None,
+            l => Some(px(l, avail)),
+        };
+        let ratio =
+            natural.filter(|n| n.0 > 0.0 && n.1 > 0.0).map(|n| n.1 / n.0).or(match (attr_w, attr_h) {
+                (Some(w), Some(h)) if w > 0.0 => Some(h / w),
+                _ => None,
+            });
+        let (mut w, mut h) = match (w, h) {
+            (Some(w), Some(h)) => (w, h),
+            (Some(w), None) => (w, ratio.map_or(w, |r| w * r)),
+            (None, Some(h)) => (ratio.map_or(h, |r| if r > 0.0 { h / r } else { h }), h),
+            (None, None) => match natural {
+                Some(n) => n,
+                None => {
+                    // No size and no picture yet: room for the alt text.
+                    let font = Font::of(s);
+                    if img.alt.is_empty() {
+                        (0.0, 0.0)
+                    } else {
+                        (self.m.width(&img.alt, &font) + 4.0, line_height(s))
+                    }
+                }
+            },
+        };
+        if let Length::Px(_) | Length::Percent(_) = s.max_width {
+            let max = px(s.max_width, avail);
+            if w > max {
+                h *= max / w;
+                w = max;
+            }
+        }
+        (w.clamp(0.0, crate::style::MAX_LENGTH), h.clamp(0.0, crate::style::MAX_LENGTH))
+    }
+
+    // ---- Intrinsic widths ----
+
+    /// The (min-content, max-content) widths of a node's content box.
+    fn intrinsic_of(&mut self, id: NodeId) -> (f32, f32) {
+        if let Some(&v) = self.intrinsic.get(&id) {
+            return v;
+        }
+        let v = if self.display(id) == Display::Table {
+            let grid = self.grid(id, &self.shown_children(id));
+            let Columns { min, max, .. } = self.columns(&grid, id);
+            let spacing = self.spacing(id) * (grid.ncols as f32 + 1.0);
+            (min.iter().sum::<f32>() + spacing, max.iter().sum::<f32>() + spacing)
+        } else {
+            let kids = self.shown_children(id);
+            self.content_intrinsic(&kids)
+        };
+        self.intrinsic.insert(id, v);
+        v
+    }
+
+    fn content_intrinsic(&mut self, kids: &[NodeId]) -> (f32, f32) {
+        let mut flow = Vec::new();
+        self.flow(kids, None, &mut flow);
+        let (mut min, mut max) = (0.0f32, 0.0f32);
+        let mut i = 0;
+        while i < flow.len() {
+            match flow[i] {
+                Flow::Block(c, _) => {
+                    let (a, b) = self.contribution(c);
+                    min = min.max(a);
+                    max = max.max(b);
+                    i += 1;
+                }
+                Flow::Inline(..) => {
+                    let start = i;
+                    while i < flow.len() && matches!(flow[i], Flow::Inline(..)) {
+                        i += 1;
+                    }
+                    let mut pieces = Vec::new();
+                    for f in &flow[start..i] {
+                        if let Flow::Inline(id, link) = *f {
+                            self.pieces(id, link, 0.0, &mut pieces);
+                        }
+                    }
+                    let (a, b) = self.pieces_intrinsic(&pieces);
+                    min = min.max(a);
+                    max = max.max(b);
+                }
+            }
+        }
+        (min, max)
+    }
+
+    fn pieces_intrinsic(&self, pieces: &[Piece]) -> (f32, f32) {
+        let (mut min, mut max) = (0.0f32, 0.0f32);
+        let (mut word, mut line) = (0.0f32, 0.0f32);
+        for p in pieces {
+            match p {
+                Piece::Word { node, width, .. } => {
+                    word += width;
+                    line += width;
+                    if !self.can_wrap(*node) {
+                        continue;
+                    }
+                }
+                Piece::Space { node, width, .. } => {
+                    line += width;
+                    if self.can_wrap(*node) {
+                        min = min.max(word);
+                        word = 0.0;
+                    } else {
+                        word += width;
+                    }
+                }
+                Piece::Open { width, .. } | Piece::Close { width, .. } => {
+                    word += width;
+                    line += width;
+                }
+                Piece::Atomic { width, .. } => {
+                    min = min.max(word);
+                    word = *width;
+                    line += width;
+                    min = min.max(word);
+                    word = 0.0;
+                }
+                Piece::Break => {
+                    min = min.max(word);
+                    max = max.max(line);
+                    word = 0.0;
+                    line = 0.0;
+                }
+            }
+        }
+        (min.max(word), max.max(line))
+    }
+
+    /// What a block child adds to its parent's intrinsic widths: its own,
+    /// with its padding, border and fixed margins, or its fixed width.
+    fn contribution(&mut self, id: NodeId) -> (f32, f32) {
+        let s = self.style(id);
+        let edges = px(s.padding[1], 0.0)
+            + px(s.padding[3], 0.0)
+            + s.border[1].used_width()
+            + s.border[3].used_width()
+            + px(s.margin[1], 0.0).max(0.0)
+            + px(s.margin[3], 0.0).max(0.0);
+        if let Length::Px(w) = s.width {
+            let min = if self.display(id) == Display::Table { self.intrinsic_of(id).0.max(w) } else { w };
+            return (min + edges, min.max(w) + edges);
+        }
+        let (min, max) = match &self.node(id).kind {
+            Kind::Image(img) => {
+                let img = img.clone();
+                let (w, _) = self.image_box(id, &img, 0.0);
+                (w, w)
+            }
+            _ => self.intrinsic_of(id),
+        };
+        let mut v = (min + edges, max + edges);
+        if let Length::Px(m) = s.max_width {
+            v.1 = v.1.min(m + edges).max(v.0);
+        }
+        v
+    }
+
+    // ---- Tables ----
+
+    fn spacing(&self, table: NodeId) -> f32 {
+        let s = self.style(table);
+        if s.border_collapse { 0.0 } else { s.border_spacing }
+    }
+
+    /// The width an auto-width table takes: its content's preferred width,
+    /// within what's available, never less than its content's minimum.
+    fn table_auto_width(&mut self, id: NodeId, avail: f32) -> f32 {
+        let s = self.style(id);
+        let pb = self.h_padding_border(s, avail);
+        let (min, max) = self.intrinsic_of(id);
+        (max + pb).min(avail).max(min + pb)
+    }
+
+    fn table(&mut self, id: NodeId, x: f32, y: f32, w: f32, opacity: f32) -> Laid {
+        let kids = self.shown_children(id);
+        self.table_from(id, &kids, x, y, w, opacity)
+    }
+
+    /// Lays out a table whose rows come from `parts` (its children, or the
+    /// orphan table parts of an anonymous table) with its border box at
+    /// (`x`, `y`), `w` wide.
+    fn table_from(&mut self, id: NodeId, parts: &[NodeId], x: f32, y: f32, w: f32, opacity: f32) -> Laid {
+        let anonymous = self.display(id) != Display::Table;
+        let s = self.style(id);
+        let (b, pad) = if anonymous {
+            ([0.0; 4], [0.0; 4])
+        } else {
+            (s.border.map(|b| b.used_width()), s.padding.map(|p| px(p, w)))
+        };
+        let spacing = if anonymous { 0.0 } else { self.spacing(id) };
+        if !anonymous && let Some(a) = &self.node(id).anchor {
+            self.sink.anchors.push((a.clone(), y));
+        }
+        let grid = self.grid(id, parts);
+        let paint_start = self.sink.paints.len();
+        let inner_x = x + b[3] + pad[3];
+        let inner_w = (w - b[1] - b[3] - pad[1] - pad[3]).max(0.0);
+        let mut cursor = y + b[0] + pad[0];
+        // Captions go above, as wide as the table.
+        for &c in &grid.captions {
+            let laid = self.block_box(c, inner_x, cursor, inner_w, opacity);
+            cursor += laid.height;
+        }
+        let widths = self.column_widths(&grid, id, inner_w - spacing * (grid.ncols as f32 + 1.0));
+        let col_x: Vec<f32> = {
+            let mut xs = Vec::with_capacity(grid.ncols + 1);
+            let mut at = inner_x + spacing;
+            for w in &widths {
+                xs.push(at);
+                at += w + spacing;
+            }
+            xs.push(at);
+            xs
+        };
+        // Lay out each cell aside at its width to learn its height.
+        let mut laid_cells: Vec<(usize, &Slot, Sink, f32, Laid)> = Vec::new();
+        let nrows = grid.rows.len();
+        let mut row_h: Vec<f32> =
+            grid.rows.iter().map(|r| r.node.map_or(0.0, |n| px(self.style(n).height, 0.0))).collect();
+        for (ri, row) in grid.rows.iter().enumerate() {
+            for slot in &row.cells {
+                let cw = widths[slot.col..slot.col + slot.colspan].iter().sum::<f32>()
+                    + spacing * (slot.colspan as f32 - 1.0);
+                let saved = std::mem::take(&mut self.sink);
+                let laid = self.cell(slot, cw, opacity);
+                let sink = std::mem::replace(&mut self.sink, saved);
+                if slot.rowspan == 1 {
+                    row_h[ri] = row_h[ri].max(laid.height);
+                }
+                laid_cells.push((ri, slot, sink, cw, laid));
+            }
+        }
+        // Cells over several rows stretch the last row they cover if need be.
+        for (ri, slot, _, _, laid) in &laid_cells {
+            if slot.rowspan > 1 {
+                let end = (ri + slot.rowspan).min(nrows);
+                let have: f32 = row_h[*ri..end].iter().sum::<f32>() + spacing * (end - ri - 1) as f32;
+                if laid.height > have {
+                    row_h[end - 1] += laid.height - have;
+                }
+            }
+        }
+        let mut row_y = Vec::with_capacity(nrows + 1);
+        let mut at = cursor + spacing;
+        for h in &row_h {
+            row_y.push(at);
+            at += h + spacing;
+        }
+        row_y.push(at);
+        let grid_bottom = if nrows == 0 { cursor } else { at };
+        // Row backgrounds, then each cell's box and content.
+        let table_right = col_x[grid.ncols] - spacing;
+        for (ri, row) in grid.rows.iter().enumerate() {
+            if let Some(n) = row.node {
+                let rs = self.style(n);
+                let rect = Rect {
+                    x: inner_x + spacing,
+                    y: row_y[ri],
+                    w: table_right - inner_x - spacing,
+                    h: row_h[ri],
+                };
+                self.sink.boxes.insert(n, rect);
+                if rs.visible && !rs.background.is_transparent() {
+                    self.sink.paints.push(Paint::Fill {
+                        rect,
+                        color: faded(rs.background, opacity),
+                        radius: 0.0,
+                    });
+                }
+            }
+        }
+        let mut first_baseline = None;
+        for (ri, slot, sink, cw, laid) in laid_cells {
+            let end = (ri + slot.rowspan).min(nrows);
+            let h = row_y[end] - spacing - row_y[ri];
+            let rect = Rect { x: col_x[slot.col], y: row_y[ri], w: cw, h };
+            let valign = slot.node.map_or(VerticalAlign::Top, |n| self.style(n).vertical_align);
+            let dy = match valign {
+                VerticalAlign::Middle => (h - laid.height) / 2.0,
+                VerticalAlign::Bottom => h - laid.height,
+                _ => 0.0,
+            }
+            .max(0.0);
+            if let Some(n) = slot.node {
+                let cs = self.style(n);
+                self.sink.boxes.insert(n, rect);
+                let under = self.box_paints(cs, rect, opacity);
+                self.sink.paints.extend(under);
+            }
+            if ri == 0 {
+                first_baseline = first_baseline.or(laid.first_baseline.map(|b| b + rect.y + dy));
+            }
+            self.sink.append(sink, rect.x, rect.y + dy);
+        }
+        let height = grid_bottom - y + pad[2] + b[2];
+        let height = if anonymous { height } else { height.max(px(s.height, 0.0)) };
+        if !anonymous {
+            let rect = Rect { x, y, w, h: height };
+            self.sink.boxes.insert(id, rect);
+            let under = self.box_paints(s, rect, opacity);
+            self.sink.paints.splice(paint_start..paint_start, under);
+        }
+        Laid { height, first_baseline, last_baseline: None }
+    }
+
+    /// Lays out one cell's content at (0, 0), `w` wide (moved into place later).
+    fn cell(&mut self, slot: &Slot, w: f32, opacity: f32) -> Laid {
+        match slot.node {
+            Some(n) => {
+                let s = self.style(n);
+                let b = s.border.map(|b| b.used_width());
+                let pad = s.padding.map(|p| px(p, w));
+                let link = self.node(n).link.map(|l| (n, l));
+                let kids = self.shown_children(n);
+                let cw = (w - b[1] - b[3] - pad[1] - pad[3]).max(0.0);
+                if let Some(a) = &self.node(n).anchor {
+                    self.sink.anchors.push((a.clone(), 0.0));
+                }
+                let mut laid =
+                    self.content(n, &kids, link, b[3] + pad[3], b[0] + pad[0], cw, opacity * s.opacity);
+                laid.height += b[0] + b[2] + pad[0] + pad[2];
+                if let Length::Px(h) = s.height {
+                    laid.height = laid.height.max(h);
+                }
+                laid
+            }
+            None => self.content(slot.style_from, &slot.anon, None, 0.0, 0.0, w, opacity),
+        }
+    }
+
+    /// A table's rows and cells placed on a grid of columns.
+    fn grid(&self, table: NodeId, parts: &[NodeId]) -> Grid {
+        let mut g = Grid { rows: Vec::new(), ncols: 0, captions: Vec::new(), cols: Vec::new() };
+        let mut rows: Vec<(Option<NodeId>, Vec<NodeId>)> = Vec::new();
+        let mut loose: Vec<NodeId> = Vec::new();
+        let flush_loose = |loose: &mut Vec<NodeId>, rows: &mut Vec<(Option<NodeId>, Vec<NodeId>)>| {
+            if !loose.is_empty() {
+                rows.push((None, std::mem::take(loose)));
+            }
+        };
+        for &p in parts {
+            match self.display(p) {
+                Display::TableCaption => g.captions.push(p),
+                Display::TableColumn => {
+                    let kids = self.shown_children(p);
+                    if kids.is_empty() {
+                        g.cols.push(p);
+                    } else {
+                        g.cols.extend(kids);
+                    }
+                }
+                Display::TableRowGroup => {
+                    flush_loose(&mut loose, &mut rows);
+                    for r in self.shown_children(p) {
+                        if self.display(r) == Display::TableRow {
+                            rows.push((Some(r), self.shown_children(r)));
+                        } else {
+                            rows.push((None, vec![r]));
+                        }
+                    }
+                }
+                Display::TableRow => {
+                    flush_loose(&mut loose, &mut rows);
+                    rows.push((Some(p), self.shown_children(p)));
+                }
+                _ => loose.push(p),
+            }
+        }
+        flush_loose(&mut loose, &mut rows);
+        const MAX_COLS: usize = 1000;
+        let mut taken: Vec<usize> = Vec::new(); // rows left for each column, from rowspans above
+        for (node, kids) in rows {
+            let mut cells = Vec::new();
+            let mut col = 0;
+            let mut anon: Vec<NodeId> = Vec::new();
+            let mut place = |slot_node: Option<NodeId>,
+                             anon_kids: Vec<NodeId>,
+                             colspan: usize,
+                             rowspan: usize,
+                             taken: &mut Vec<usize>,
+                             col: &mut usize| {
+                while *col < taken.len() && taken[*col] > 0 {
+                    *col += 1;
+                }
+                if *col >= MAX_COLS {
+                    return;
+                }
+                let colspan = colspan.min(MAX_COLS - *col);
+                if taken.len() < *col + colspan {
+                    taken.resize(*col + colspan, 0);
+                }
+                for t in &mut taken[*col..*col + colspan] {
+                    *t = rowspan;
+                }
+                cells.push(Slot {
+                    node: slot_node,
+                    anon: anon_kids,
+                    style_from: node.unwrap_or(table),
+                    col: *col,
+                    colspan,
+                    rowspan,
+                });
+                *col += colspan;
+            };
+            for k in kids {
+                if let Kind::Cell { colspan, rowspan } = self.node(k).kind
+                    && self.display(k) == Display::TableCell
+                {
+                    if !anon.is_empty() {
+                        place(None, std::mem::take(&mut anon), 1, 1, &mut taken, &mut col);
+                    }
+                    place(Some(k), Vec::new(), colspan as usize, rowspan as usize, &mut taken, &mut col);
+                } else {
+                    anon.push(k);
+                }
+            }
+            if !anon.is_empty() {
+                place(None, anon, 1, 1, &mut taken, &mut col);
+            }
+            g.ncols = g.ncols.max(col).max(taken.len());
+            for t in &mut taken {
+                *t = t.saturating_sub(1);
+            }
+            g.rows.push(Row { node, cells });
+        }
+        let n = g.rows.len();
+        // Rowspans can't reach past the last row.
+        for (ri, row) in g.rows.iter_mut().enumerate() {
+            for c in &mut row.cells {
+                c.rowspan = c.rowspan.min(n - ri).max(1);
+            }
+        }
+        g
+    }
+
+    /// Each column's (min, max) widths, and fixed and percentage widths.
+    fn columns(&mut self, grid: &Grid, table: NodeId) -> Columns {
+        let n = grid.ncols;
+        let mut min = vec![0.0f32; n];
+        let mut max = vec![0.0f32; n];
+        let mut fixed: Vec<Option<f32>> = vec![None; n];
+        let mut pct: Vec<Option<f32>> = vec![None; n];
+        let spacing = self.spacing(table);
+        // <col width>.
+        let mut c = 0;
+        for &col in &grid.cols {
+            let span = match self.node(col).kind {
+                Kind::Column { span } => span as usize,
+                _ => 1,
+            };
+            for i in c..(c + span).min(n) {
+                match self.style(col).width {
+                    Length::Px(p) => fixed[i] = Some(p),
+                    Length::Percent(p) => pct[i] = Some(p),
+                    Length::Auto => {}
+                }
+            }
+            c += span;
+        }
+        let mut multi = Vec::new();
+        for row in &grid.rows {
+            for slot in &row.cells {
+                let (cmin, cmax, cw) = self.cell_intrinsic(slot);
+                if slot.colspan == 1 {
+                    let i = slot.col;
+                    min[i] = min[i].max(cmin);
+                    max[i] = max[i].max(cmax);
+                    match cw {
+                        Length::Px(p) => fixed[i] = Some(fixed[i].map_or(p, |f| f.max(p))),
+                        Length::Percent(p) => pct[i] = Some(pct[i].map_or(p, |f| f.max(p))),
+                        Length::Auto => {}
+                    }
+                } else {
+                    multi.push((slot.col, slot.colspan, cmin, cmax));
+                }
+            }
+        }
+        multi.sort_by_key(|m| m.1);
+        for (col, span, cmin, cmax) in multi {
+            let range = col..(col + span).min(n);
+            let gaps = spacing * (span as f32 - 1.0);
+            // Extra width goes to the columns that want more already.
+            let weights: Vec<f32> = range.clone().map(|i| max[i]).collect();
+            let total: f32 = weights.iter().sum();
+            for (want, have) in [(cmin, &mut min), (cmax, &mut max)] {
+                let sum: f32 = have[range.clone()].iter().sum::<f32>() + gaps;
+                if want > sum {
+                    let extra = want - sum;
+                    for (k, i) in range.clone().enumerate() {
+                        have[i] += if total > 0.0 { extra * weights[k] / total } else { extra / span as f32 };
+                    }
+                }
+            }
+        }
+        for i in 0..n {
+            if let Some(f) = fixed[i] {
+                max[i] = f.max(min[i]);
+            }
+            max[i] = max[i].max(min[i]);
+        }
+        Columns { min, max, fixed, pct }
+    }
+
+    /// A cell's (min, max) border-box widths and its `width`.
+    fn cell_intrinsic(&mut self, slot: &Slot) -> (f32, f32, Length) {
+        match slot.node {
+            Some(n) => {
+                let s = self.style(n);
+                let edges = px(s.padding[1], 0.0)
+                    + px(s.padding[3], 0.0)
+                    + s.border[1].used_width()
+                    + s.border[3].used_width();
+                let (min, max) = self.intrinsic_of(n);
+                let w = match s.width {
+                    Length::Px(p) => Length::Px(p + edges),
+                    l => l,
+                };
+                (min + edges, max + edges, w)
+            }
+            None => {
+                let (min, max) = self.content_intrinsic(&slot.anon);
+                (min, max, Length::Auto)
+            }
+        }
+    }
+
+    /// Shares `avail` among the columns, as browsers' automatic table layout does.
+    fn column_widths(&mut self, grid: &Grid, table: NodeId, avail: f32) -> Vec<f32> {
+        let Columns { min, max, fixed, pct } = self.columns(grid, table);
+        let n = grid.ncols;
+        let avail = avail.max(0.0);
+        let mut w: Vec<f32> = (0..n)
+            .map(|i| match (pct[i], fixed[i]) {
+                (Some(p), _) => (p / 100.0 * avail).max(min[i]),
+                (None, Some(f)) => f.max(min[i]),
+                _ => max[i],
+            })
+            .collect();
+        let sum: f32 = w.iter().sum();
+        if sum < avail {
+            let extra = avail - sum;
+            let auto: Vec<usize> = (0..n).filter(|&i| pct[i].is_none() && fixed[i].is_none()).collect();
+            let grow: Vec<usize> = if auto.is_empty() { (0..n).collect() } else { auto };
+            let total: f32 = grow
+                .iter()
+                .map(|&i| if pct[i].is_some() || fixed[i].is_some() { w[i] } else { max[i] })
+                .sum();
+            for &i in &grow {
+                let weight = if pct[i].is_some() || fixed[i].is_some() { w[i] } else { max[i] };
+                w[i] += if total > 0.0 { extra * weight / total } else { extra / grow.len() as f32 };
+            }
+        } else if sum > avail {
+            // Shrink toward the minimums: automatic columns first, then the others.
+            let mut over = sum - avail;
+            for pass in 0..2 {
+                let which: Vec<usize> =
+                    (0..n).filter(|&i| (pass == 0) == (pct[i].is_none() && fixed[i].is_none())).collect();
+                let room: f32 = which.iter().map(|&i| w[i] - min[i]).sum();
+                if room <= 0.0 {
+                    continue;
+                }
+                let take = over.min(room);
+                for &i in &which {
+                    w[i] -= take * (w[i] - min[i]) / room;
+                }
+                over -= take;
+                if over <= 0.0 {
+                    break;
+                }
+            }
+        }
+        w
+    }
+}
+
+/// A table's columns: content widths, and widths the markup asks for.
+struct Columns {
+    min: Vec<f32>,
+    max: Vec<f32>,
+    fixed: Vec<Option<f32>>,
+    pct: Vec<Option<f32>>,
+}
+
+struct Grid {
+    rows: Vec<Row>,
+    ncols: usize,
+    captions: Vec<NodeId>,
+    cols: Vec<NodeId>,
+}
+
+struct Row {
+    node: Option<NodeId>,
+    cells: Vec<Slot>,
+}
+
+struct Slot {
+    /// The cell, or `None` for an anonymous cell around `anon`.
+    node: Option<NodeId>,
+    anon: Vec<NodeId>,
+    /// Whose style an anonymous cell's content flows in.
+    style_from: NodeId,
+    col: usize,
+    colspan: usize,
+    rowspan: usize,
+}
+
+/// Fades paints laid out at full opacity.
+fn fade_all(paints: &mut [Paint], opacity: f32) {
+    for p in paints {
+        match p {
+            Paint::Fill { color, .. } | Paint::Text { color, .. } => *color = faded(*color, opacity),
+            Paint::Border { colors, .. } => *colors = colors.map(|c| faded(c, opacity)),
+            Paint::Image { opacity: o, .. } => *o *= opacity,
+            Paint::Clip { .. } | Paint::EndClip => {}
+        }
+    }
+}
+
+fn alpha(mut n: usize) -> String {
+    let mut s = Vec::new();
+    while n > 0 {
+        n -= 1;
+        s.push((b'a' + (n % 26) as u8) as char);
+        n /= 26;
+    }
+    s.iter().rev().collect()
+}
+
+fn roman(mut n: usize) -> String {
+    if n == 0 || n >= 4000 {
+        return n.to_string();
+    }
+    let mut s = String::new();
+    for (v, r) in [
+        (1000, "m"),
+        (900, "cm"),
+        (500, "d"),
+        (400, "cd"),
+        (100, "c"),
+        (90, "xc"),
+        (50, "l"),
+        (40, "xl"),
+        (10, "x"),
+        (9, "ix"),
+        (5, "v"),
+        (4, "iv"),
+        (1, "i"),
+    ] {
+        while n >= v {
+            s.push_str(r);
+            n -= v;
+        }
+    }
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_counters() {
+        assert_eq!(alpha(1), "a");
+        assert_eq!(alpha(27), "aa");
+        assert_eq!(roman(14), "xiv");
+        assert_eq!(roman(1999), "mcmxcix");
+    }
+
+    #[test]
+    fn margins_collapse_as_css_does() {
+        assert_eq!(collapse(10.0, 20.0), 20.0);
+        assert_eq!(collapse(-5.0, 20.0), 15.0);
+        assert_eq!(collapse(-5.0, -8.0), -8.0);
+    }
+}

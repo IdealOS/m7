@@ -12,6 +12,7 @@
 mod color;
 mod css;
 mod dom;
+pub mod layout;
 mod normalize;
 pub mod style;
 mod tree;
