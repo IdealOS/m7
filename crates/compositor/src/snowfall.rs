@@ -16,9 +16,10 @@
 use crate::background::{Descent, Flake, PARTICLE_PERIOD, Particles};
 
 /// Square logical pixels of settled snow a flake of radius 1 logical pixel makes
-/// (it goes with the radius squared): at medium density a window's cap fills in
-/// about three minutes.
-pub const SETTLE: f32 = 1.2;
+/// (it goes with the radius squared). At medium density and speed a window's cap
+/// is half full in about three minutes and nearly full in six; light and slow
+/// takes half an hour, heavy and fast under two minutes (`drag-bench --fill`).
+pub const SETTLE: f32 = 0.5;
 
 /// The longest step landing looks across, seconds of snow: longer ones (the time
 /// wrapping round, a jump) land nothing.
@@ -293,7 +294,7 @@ mod tests {
         let (mut s, mut shed, mut out) = (Snowfall::default(), Vec::new(), Vec::new());
         let mut t = 0.0;
         let full = 0.9 * MAX_HEIGHT * 800.0;
-        while cap.area() < full && t < 600.0 {
+        while cap.area() < full && t < 900.0 {
             out.clear();
             s.step(snow(t), 1.0, SCREEN, &edges, &mut out);
             for l in &out {
@@ -301,6 +302,6 @@ mod tests {
             }
             t += 1.0 / 15.0;
         }
-        assert!((90.0..300.0).contains(&t), "full after {t} s");
+        assert!((240.0..600.0).contains(&t), "full after {t} s");
     }
 }

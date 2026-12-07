@@ -40,6 +40,14 @@ const LUMP_OVERLAP: f32 = 1.0;
 const BEHIND: f32 = (LUMP as f32 * COLUMN) / 2.0 + LUMP_OVERLAP;
 /// Less than this deep, a lump isn't drawn, logical pixels.
 const THINNEST: f32 = 0.3;
+/// Lumps are drawn up to this share less deep than their snow, each by its own
+/// fixed amount, so a full cap is still uneven rather than a row of even bumps.
+const VARY: f32 = 0.2;
+
+/// Lump `g`'s share of [`VARY`], 0 to 1: fixed, and unlike its neighbours'.
+fn vary(g: usize) -> f32 {
+    ((g as u32).wrapping_add(1).wrapping_mul(0x9e37_79b9) >> 24) as f32 / 255.0
+}
 /// Snow, and the shade round each lump that makes it show on a light window. Short
 /// of opaque, which no one can see: occlusion culling (`crate::occlusion`) then
 /// leaves the lumps out of what hides what. A cap's many small lumps hide next to
@@ -238,7 +246,7 @@ impl Cap {
 pub fn quads(cap: &Cap, frame: Rect, out: &mut Vec<QuadItem>) {
     let width = LUMP as f32 * COLUMN;
     for (g, lump) in cap.heights.chunks(LUMP).enumerate() {
-        let depth = lump.iter().copied().fold(0.0, f32::max);
+        let depth = lump.iter().copied().fold(0.0, f32::max) * (1.0 - VARY * vary(g));
         let middle = (g as f32 + 0.5) * width;
         if depth < THINNEST || middle >= frame.w {
             continue;
@@ -341,10 +349,16 @@ mod tests {
             // hides the rounding and the snow sits flat.
             assert!(q.rect.y + q.rect.h >= frame.y + q.radius - EPS, "{q:?}");
         }
-        // The middle lumps are as deep as the cap; the ends taper.
-        let middle = &out[lumps / 2];
-        assert!((middle.rect.y - (frame.y - MAX_HEIGHT)).abs() < EPS);
-        assert!(out[0].rect.y > middle.rect.y && out[lumps - 1].rect.y > middle.rect.y);
+        // The middle lumps are nearly as deep as the cap, unevenly; the ends taper.
+        let middles = &out[2..lumps - 2];
+        let depths: Vec<f32> = middles.iter().map(|q| frame.y - q.rect.y).collect();
+        assert!(
+            depths.iter().all(|d| (MAX_HEIGHT * (1.0 - VARY) - EPS..=MAX_HEIGHT + EPS).contains(d)),
+            "{depths:?}"
+        );
+        assert!(depths.windows(2).any(|w| (w[0] - w[1]).abs() > 0.5), "uneven: {depths:?}");
+        let shallowest = middles.iter().map(|q| q.rect.y).fold(f32::MIN, f32::max);
+        assert!(out[0].rect.y > shallowest && out[lumps - 1].rect.y > shallowest);
         // Overlapping, so the lumps make one edge.
         assert!(out[1].rect.x < out[0].rect.x + out[0].rect.w);
     }

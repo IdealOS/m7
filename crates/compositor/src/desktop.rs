@@ -10498,8 +10498,9 @@ mod tests {
         place(&mut d, frame, 300.0, 300.0, 500.0);
         heavy_snow(&mut d);
         let t = snow_for(&mut d, Instant::now(), 10.0);
+        assert!(cap_of(&d, frame).unwrap().area() > 0.0);
+        d.fill_snow_caps();
         let settled = cap_of(&d, frame).unwrap().area();
-        assert!(settled > 0.0);
         let falling = d.background_clock.seconds();
         background(&mut d, json!({"kind": "snow", "density": "heavy", "speed": "fast", "settle": false}));
         assert_eq!(d.background_clock.seconds(), falling, "the snow's clock isn't reset");

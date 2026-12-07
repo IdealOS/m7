@@ -96,12 +96,14 @@ struct Args {
     /// Start every window with a full cap of snow.
     caps: bool,
     burst: bool,
+    fill: bool,
+    snowfall: Option<f32>,
 }
 
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--caps] [--burst] | --landing [--size WxH] [--windows N]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
     );
     std::process::exit(2)
 }
@@ -130,6 +132,8 @@ fn args() -> Args {
         landing: false,
         caps: false,
         burst: false,
+        fill: false,
+        snowfall: None,
     };
     let mut windows = None;
     let mut cycles = 8;
@@ -167,6 +171,11 @@ fn args() -> Args {
             "--no-budget" => a.no_budget = true,
             "--radial" => a.radial = true,
             "--landing" => a.landing = true,
+            "--fill" => a.fill = true,
+            "--snowfall" => {
+                a.snowfall =
+                    Some(value().parse().unwrap_or_else(|_| usage("--snowfall is a number of minutes")))
+            }
             "--caps" => a.caps = true,
             "--burst" => (a.caps, a.burst) = (true, true),
             "--desktop" => {
@@ -198,6 +207,66 @@ fn args() -> Args {
 /// (`compositor::snowfall`, every `SHORTEST_STEP` of snow): heavy snow over
 /// `--windows` windows (20 unless given) staggered down a `--size` screen, at
 /// scale 1. No GPU: it's all CPU work in the desktop's tick.
+/// How fast snow fills a cap, at each density and speed: one window 600 pixels
+/// wide, a third of the way down the screen, with nothing over its edge, under
+/// snow stepped as the desktop steps it. Prints the minutes until the cap holds a
+/// quarter, half and nine tenths of what it can, and how lumpy it is at half (the
+/// spread of its column heights over their mean).
+fn time_fill(a: &Args) {
+    use compositor::background::{Density, Particles, SNOW_RATE, Speed};
+    use compositor::snowcap::Cap;
+    use compositor::snowfall::{Edge, Snowfall};
+    let width = 600.0;
+    let edge = Edge::new(0, (a.w - width) / 2.0, a.h / 3.0, width, std::iter::empty());
+    let full = Cap::full(width).area();
+    let size = (a.w as u32, a.h as u32);
+    println!("fill: {}x{}, a window {width} wide, full at {full:.0} px²", a.w, a.h);
+    println!("{:<7} {:<7} {:>8} {:>8} {:>8} {:>8}", "density", "speed", "quarter", "half", "9/10", "lumpy");
+    for density in [Density::Light, Density::Medium, Density::Heavy] {
+        for speed in [Speed::Slow, Speed::Medium, Speed::Fast] {
+            let (mut s, mut cap, mut out, mut shed) =
+                (Snowfall::default(), Cap::new(width), Vec::new(), Vec::new());
+            let mut at: [Option<f32>; 3] = [None; 3];
+            let mut lumpy = None;
+            let dt = SNOW_RATE.as_secs_f32();
+            let mut t = 0.0;
+            while t < 60.0 * 60.0 && at[2].is_none() {
+                t += dt;
+                out.clear();
+                let snow =
+                    Particles { time: 5.0 + t * speed.factor(), per_megapixel: density.per_megapixel() };
+                s.step(snow, 1.0, size, std::slice::from_ref(&edge), &mut out);
+                for l in &out {
+                    cap.land(l.x, l.area, &mut shed);
+                }
+                let share = cap.area() / full;
+                for (i, goal) in [0.25, 0.5, 0.9].into_iter().enumerate() {
+                    if share >= goal && at[i].is_none() {
+                        at[i] = Some(t / 60.0);
+                        if i == 1 {
+                            let h = cap.heights();
+                            let mean = h.iter().sum::<f32>() / h.len() as f32;
+                            let var = h.iter().map(|x| (x - mean).powi(2)).sum::<f32>() / h.len() as f32;
+                            lumpy = Some(var.sqrt() / mean);
+                        }
+                    }
+                }
+            }
+            let min = |m: Option<f32>| m.map_or("> 60".to_string(), |m| format!("{m:.1}"));
+            println!(
+                "{:<7} {:<7} {:>8} {:>8} {:>8} {:>8}",
+                format!("{density:?}").to_lowercase(),
+                format!("{speed:?}").to_lowercase(),
+                min(at[0]),
+                min(at[1]),
+                min(at[2]),
+                lumpy.map_or("-".into(), |l| format!("{l:.2}"))
+            );
+        }
+    }
+    println!("(minutes)");
+}
+
 fn time_landing(a: &Args) {
     use compositor::background::{Density, Particles};
     use compositor::snowfall::{Edge, SHORTEST_STEP, Snowfall};
@@ -354,6 +423,18 @@ fn desktop(a: &Args) -> (Desktop, u64) {
     d.tick(Instant::now());
     d.tick(Instant::now() + Duration::from_secs(2));
     d.relayout();
+    if let Some(minutes) = a.snowfall {
+        // Snow falls (heavy, unless --background says otherwise) and settles.
+        if a.background.is_none() {
+            d.call(Call::Background { value: Some(json!({"kind": "snow", "density": "heavy"})) });
+        }
+        d.draw_list();
+        let t0 = Instant::now() + Duration::from_secs(3);
+        let steps = (minutes * 60.0 / compositor::background::SNOW_RATE.as_secs_f32()) as u32;
+        for i in 0..steps {
+            d.tick(t0 + compositor::background::SNOW_RATE * i);
+        }
+    }
     if a.caps {
         d.fill_snow_caps();
     }
@@ -668,6 +749,10 @@ fn main() {
     let mut a = args();
     if a.landing {
         time_landing(&a);
+        return;
+    }
+    if a.fill {
+        time_fill(&a);
         return;
     }
     let mut gpu = match Offscreen::new(a.w as u32, a.h as u32, wgpu::TextureFormat::Rgba8UnormSrgb) {
