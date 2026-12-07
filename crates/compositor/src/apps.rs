@@ -128,6 +128,9 @@ pub struct Apps {
     asked: Vec<(NodeId, Asked)>,
     /// A window whose minimize button was clicked, for the desktop to minimize.
     minimize: Option<u64>,
+    /// A window whose maximize button was clicked, for the desktop to maximize
+    /// or put back (animating it).
+    maximize: Option<u64>,
     /// Title bars are candy canes (the `appearance.candy_cane_title_bars`
     /// setting): see [`titlebar_class`].
     pub candy_cane: bool,
@@ -807,6 +810,12 @@ impl Apps {
         self.minimize.take()
     }
 
+    /// The window whose maximize button was just clicked, for the desktop to
+    /// maximize or put back.
+    pub fn take_maximize(&mut self) -> Option<u64> {
+        self.maximize.take()
+    }
+
     /// The frame of the window app request `request` opened, if it's open.
     pub fn frame_of_request(&self, request: u64) -> Option<NodeId> {
         self.by_request.get(&request).and_then(|w| self.windows.get(w)).map(|w| w.frame)
@@ -869,7 +878,10 @@ impl Apps {
                 WindowEvent::Event { node: app_id, event: "click".into(), value: None }
             }
             Target::Close(_) => WindowEvent::Close,
-            Target::Max(window) => return self.toggle_maximize(scene, window),
+            Target::Max(window) => {
+                self.maximize = Some(window);
+                return None;
+            }
             Target::Min(window) => {
                 self.minimize = Some(window);
                 return None;

@@ -416,6 +416,9 @@ impl Desktop {
             if let Some(frame) = self.apps.take_minimize().and_then(|w| self.apps.frame_of(w)) {
                 self.minimize(frame);
             }
+            if let Some(window) = self.apps.take_maximize() {
+                self.toggle_maximize(window);
+            }
             return Effect::default();
         }
         match self.drag.take() {

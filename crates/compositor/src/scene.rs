@@ -86,8 +86,8 @@ pub struct Scene {
     toward: HashMap<NodeId, Toward>,
     /// Windows not drawn yet: opened, waiting for their app's first frame.
     held: HashSet<NodeId>,
-    /// Closed and minimized windows' last layers, bottom to top, until their
-    /// animations end.
+    /// Closed and minimized windows' last layers, and zooming windows' snapshots,
+    /// bottom to top, until their animations end.
     ghosts: Vec<Ghost>,
     /// Each root child's layers from the last draw list, and what changed since.
     draw_cache: RefCell<DrawCache>,
@@ -202,8 +202,15 @@ pub struct WindowAnim {
     pub ease: Ease,
 }
 
+/// The id a window `id`'s [`Scene::snapshot`] goes by: never a node's, since
+/// nodes are numbered from 1 up (apps' from 2^32).
+pub fn snapshot_id(id: NodeId) -> NodeId {
+    id | (1 << 62)
+}
+
 /// A window gone from the scene (closed, or minimized) drawn from its last layers
-/// while it animates away.
+/// while it animates away, or a window's [`Scene::snapshot`] from before it
+/// changed size, crossfading into it.
 #[derive(Debug, Clone)]
 struct Ghost {
     /// The root child it was.
@@ -1204,6 +1211,30 @@ impl Scene {
         self.ghosts.push(Ghost { id, below, frame, layers });
         self.dirty = true;
         true
+    }
+
+    /// Keep root child `id`'s layers as they're drawn now as a ghost drawn just
+    /// above it while it stays shown, under [`snapshot_id`]`(id)` (its layers'
+    /// keys and its animations): what a window looked like before it changed
+    /// size, crossfading into how it looks after. Returns the snapshot's id and
+    /// the window's frame on screen, if there was anything to keep. Any snapshot
+    /// it already had is replaced.
+    pub fn snapshot(&mut self, id: NodeId) -> Option<(NodeId, Rect)> {
+        let snap = snapshot_id(id);
+        self.end_window_animation(snap);
+        if self.held.contains(&id) || self.has_ghost(id) {
+            return None;
+        }
+        let styles = self.styles();
+        let mut layers = Vec::new();
+        let frame = self.child_layers(id, (0.0, 0.0), &styles, &mut layers);
+        let frame = frame.filter(|_| layers.iter().any(|l| !l.quads.is_empty()))?;
+        for l in &mut layers {
+            l.key.0 = snap;
+        }
+        self.ghosts.push(Ghost { id: snap, below: Some(id), frame, layers });
+        self.dirty = true;
+        Some((snap, frame))
     }
 
     /// Drop root child `id`'s ghost, if it has one.
@@ -3292,6 +3323,45 @@ mod tests {
         let e = effect(&scene, 10).expect("the window");
         assert!(e.to.x > 100.0 && e.to.x < 600.0, "from where the ghost was, not from the entry: {e:?}");
         assert_eq!(scene.draw_list().layers.iter().filter(|l| l.key == (10, 0)).count(), 1);
+    }
+
+    #[test]
+    fn a_zooming_windows_snapshot_crossfades_into_it_both_drawn_in_the_same_place() {
+        let mut scene = windowed();
+        let before = scene.draw_list();
+        let t0 = std::time::Instant::now();
+        scene.tick(t0);
+        let (snap, from) = scene.snapshot(10).expect("something to keep");
+        assert_eq!((snap, from), (snapshot_id(10), FRAME));
+        // Maximized: laid out bigger, somewhere else.
+        let to = Rect { x: 0.0, y: 30.0, w: 800.0, h: 500.0 };
+        scene.apply(SceneOp::Set { id: 10, props: props(json!({"x": 0, "y": 30, "w": 800, "h": 500})) });
+        let (out, zoom) = crate::winanim::zoom(false, from, to);
+        scene.animate_window(snap, out);
+        scene.animate_window(10, zoom.unwrap());
+        scene.tick(t0 + std::time::Duration::from_millis(1));
+        let list = scene.draw_list();
+        // The window, then just above it its snapshot, under a key of its own.
+        let at = list.layers.iter().position(|l| l.key == (10, 0)).expect("the window, still shown");
+        assert_eq!(list.layers[at + 1].key, (snap, 0));
+        assert_eq!(list.layers[at + 1].quads, before.layers.iter().find(|l| l.key == (10, 0)).unwrap().quads);
+        // Halfway, both are drawn into one rectangle, between the old and new.
+        scene.tick(t0 + std::time::Duration::from_millis(101));
+        let (w, s) = (effect(&scene, 10).unwrap(), effect(&scene, snap).unwrap());
+        assert_eq!((w.from, s.from), (to, FRAME));
+        for (a, b) in [(w.to.x, s.to.x), (w.to.y, s.to.y), (w.to.w, s.to.w), (w.to.h, s.to.h)] {
+            assert!((a - b).abs() < 1e-3, "{w:?} {s:?}");
+        }
+        assert!(s.to.w > FRAME.w && s.to.w < to.w, "{s:?}");
+        assert!(w.opacity == 1.0 && s.opacity > 0.0 && s.opacity < 1.0, "the snapshot fades: {s:?}");
+        let damage = crate::damage::diff(&list, &scene.draw_list()).expect("layers matched up");
+        assert!(!damage.is_empty());
+        // Once it ends, the snapshot goes and the window is drawn as it is.
+        assert!(!scene.tick(t0 + std::time::Duration::from_millis(220)));
+        assert!(!scene.has_ghost(snap));
+        assert_eq!(effect(&scene, 10), None);
+        assert!(scene.draw_list().layers.iter().all(|l| l.key.0 != snap));
+        assert_eq!(scene.draw_list(), scene.draw_list_from_scratch());
     }
 
     #[test]
