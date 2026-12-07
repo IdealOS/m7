@@ -592,8 +592,11 @@ own, sent with `open_window`. Layout stays in props.
   a border, a gradient is laid out across the inside of the border (CSS's
   padding box) and repeats out under it, with the border's colour over it, as
   CSS's defaults draw it; a Rect's `gradient` prop is drawn so too. A
-  gradient's colours fade with the theme. Not supported, each with a message
-  saying so: `conic-gradient()`, the `repeating-` forms, colour hints,
+  gradient's colours fade with the theme. `repeating-linear-gradient()` and
+  `repeating-radial-gradient()` take the same arguments, and the run from the
+  first stop to the last tiles the line, so `repeating-linear-gradient(45deg,
+  red 0 10px, white 10px 20px)` draws stripes. Not supported, each with a
+  message saying so: `conic-gradient()` and its repeating form, colour hints,
   `in <colorspace>`, other units, `url()`, background size, position and
   repeat, and more layers than the border idiom below. On a Rect, its own
   `gradient` prop beats the sheet's image and its `color` prop replaces the
@@ -720,7 +723,9 @@ The system's variables: `--desktop`, `--surface`, `--surface-alt`, `--border`,
 `--text`, `--muted`, `--accent`, `--accent-text`, `--control`,
 `--control-hover`, `--control-pressed` (a control held down), `--control-border`,
 `--track` (a toggle that's off, a slider beyond its value), `--track-hover`,
-`--titlebar`, `--titlebar-active`, `--titlebar-hover`, `--titlebar-pressed`,
+`--titlebar`, `--titlebar-active`, `--titlebar-hover`, `--titlebar-pressed`
+(a title bar's light stripes) and `--titlebar-stripe`, `--titlebar-stripe-active`,
+`--titlebar-stripe-hover`, `--titlebar-stripe-pressed` (its red ones),
 `--scrollbar-hover`, `--scrollbar-active`, `--divider-hover`, `--focus`,
 `--selection`, `--danger`, `--backdrop`, `--bar`, `--scrim`, `--scrollbar`,
 `--terminal`, `--terminal-text`, `--terminal-cursor`.

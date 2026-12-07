@@ -43,7 +43,7 @@ struct Instance {
 struct GradientInstance {
     @location(0) rect: vec4<f32>,         // x, y, w, h (physical px)
     @location(1) border_color: vec4<f32>, // linear rgba
-    @location(2) params: vec4<f32>,       // radius, border width, blur, kind (0 none, 1 linear, 2 radial)
+    @location(2) params: vec4<f32>,       // radius, border width, blur, kind (0 none, 1 linear, 2 radial, +2 repeating)
     @location(3) clip: vec4<f32>,         // x, y, w, h (physical px)
     // Linear: direction x, y, length (px), unused. Radial: centre x, y from the
     // rect's top left, radii x, y (px).
@@ -195,7 +195,7 @@ fn noise(p: vec2<f32>) -> f32 {
 // GradientInstance's) a pixel `local` from the top left of a rect `size` across
 // is: 0 at its start, 1 at its end.
 fn along(local: vec2<f32>, size: vec2<f32>, kind: f32, line: vec4<f32>) -> f32 {
-    if (kind > 1.5) {
+    if (shape_of(kind) > 1.5) {
         // Radial: which ring it's on, 1 at the radii. A radius of 0 is, as in
         // CSS, a ring too small to see, so all of it is past the last stop.
         return length((local - line.xy) / max(line.zw, vec2<f32>(1e-6)));
@@ -204,6 +204,24 @@ fn along(local: vec2<f32>, size: vec2<f32>, kind: f32, line: vec4<f32>) -> f32 {
         return dot(local - size * 0.5, line.xy) / line.z + 0.5;
     }
     return 0.0;
+}
+
+// A kind's shape (1 linear, 2 radial) without its repeating: 3 is a repeating
+// linear gradient, 4 a repeating radial one (KIND_REPEATING in render.rs).
+fn shape_of(kind: f32) -> f32 {
+    return select(kind, kind - 2.0, kind > 2.5);
+}
+
+// `t` along a gradient of `kind` whose stops run from `first` to `last`: for a
+// repeating one, brought within that run, as it tiles the line; otherwise as is.
+// A run of no length doesn't repeat.
+fn repeated(t: f32, kind: f32, first: f32, last: f32) -> f32 {
+    let run = last - first;
+    if (kind < 2.5 || run <= 1e-6) {
+        return t;
+    }
+    let u = t - first;
+    return first + u - floor(u / run) * run;
 }
 
 // How far `t` is from stop `a` to stop `b`, 0 to 1. Two stops at the same place
@@ -235,7 +253,8 @@ fn fill(in: VOut) -> vec4<f32> {
     var c = in.c0;
     var dither = 0.0;
     if (in.params.w > 0.5) {
-        let t = along(frame_pos(in.pos) - in.rect.xy, in.rect.zw, in.params.w, in.line);
+        let along_t = along(frame_pos(in.pos) - in.rect.xy, in.rect.zw, in.params.w, in.line);
+        let t = repeated(along_t, in.params.w, in.s0.x, in.s1.w);
         c = mix(in.c0, in.c1, between(t, in.s0.x, in.s0.y));
         c = past(c, t, in.s0.y, in.s0.z, in.c1, in.c2);
         c = past(c, t, in.s0.z, in.s0.w, in.c2, in.c3);
@@ -328,7 +347,9 @@ fn unpack(c: u32) -> vec4<f32> {
 
 // The colour at `t` along a gradient with packed colours `a` and `b` (eight in
 // all) at stops `sa` and `sb`, premultiplied sRGB: as fill() blends them.
-fn ramp(t: f32, a: vec4<u32>, b: vec4<u32>, sa: vec4<f32>, sb: vec4<f32>) -> vec4<f32> {
+// A repeating `kind` repeats it (see repeated()).
+fn ramp(along_t: f32, kind: f32, a: vec4<u32>, b: vec4<u32>, sa: vec4<f32>, sb: vec4<f32>) -> vec4<f32> {
+    let t = repeated(along_t, kind, sa.x, sb.w);
     let c0 = unpack(a.x);
     let c1 = unpack(a.y);
     let c2 = unpack(a.z);
@@ -396,7 +417,7 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
     }
     var fill = unpack(in.c0.x);
     if (in.params.z > 0.5) {
-        fill = ramp(along(at, across, in.params.z, in.line), in.c0, in.c1, in.s0, in.s1);
+        fill = ramp(along(at, across, in.params.z, in.line), in.params.z, in.c0, in.c1, in.s0, in.s1);
     }
     var c = vec4<f32>(0.0);
     if (tiled) {
@@ -404,7 +425,7 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
         // gradient is the fill's with the border's colour over it.
         var under = vec4<f32>(0.0);
         if (d + border > -1.0) {
-            under = ramp(along(at, across, in.params.w, in.border_line), in.b0, in.b1, in.bs0, in.bs1);
+            under = ramp(along(at, across, in.params.w, in.border_line), in.params.w, in.b0, in.b1, in.bs0, in.bs1);
         }
         let top = fill * inner;
         c = (top + under * (1.0 - inner)) * coverage;
@@ -414,7 +435,7 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
         // shows through.
         var under = vec4<f32>(0.0);
         if (d + border > -1.0 || fill.a < 1.0) {
-            under = ramp(along(local, size, in.params.w, in.border_line), in.b0, in.b1, in.bs0, in.bs1);
+            under = ramp(along(local, size, in.params.w, in.border_line), in.params.w, in.b0, in.b1, in.bs0, in.bs1);
         }
         let top = fill * inner;
         c = (top + under * (1.0 - top.a)) * coverage;
@@ -428,7 +449,7 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
             let x = sliced(local.x, size.x, border, in.mode.y);
             let y = sliced(local.y, size.y, border, in.mode.z);
             let p = vec2<f32>(x.x, y.x);
-            over = ramp(along(p, size, in.params.w, in.border_line), in.b0, in.b1, in.bs0, in.bs1) * (band * x.y * y.y);
+            over = ramp(along(p, size, in.params.w, in.border_line), in.params.w, in.b0, in.b1, in.bs0, in.bs1) * (band * x.y * y.y);
         }
         c = over + fill * coverage * (1.0 - over.a);
     }

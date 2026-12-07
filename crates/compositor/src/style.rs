@@ -1308,7 +1308,7 @@ fn gradient(g: &GradientRef, vars: &Vars, current: Rgba) -> Option<Gradient> {
             Some(ColorStop { color, at: s.at })
         })
         .collect();
-    Gradient::from_stops(&stops?, g.shape)
+    Gradient::from_stops(&stops?, g.shape).map(|r| r.with_repeating(g.repeating))
 }
 
 fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {

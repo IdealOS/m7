@@ -17,6 +17,9 @@
 //!   px, %).
 //! - Stops: `<color>`, `<color> <pos>` or `<color> <pos> <pos>`, positions in `%`
 //!   or `px`, past either end if need be; at least two, at most [`MAX_STOPS`].
+//! - `repeating-linear-gradient()` and `repeating-radial-gradient()`: the same,
+//!   with the run from the first stop to the last tiling the whole line, as in
+//!   `repeating-linear-gradient(45deg, red 0 10px, white 10px 20px)`.
 //!
 //! - Gradient borders, the two ways CSS writes them:
 //!   - `border-image: <gradient> [<slice>] [stretch]` (and its `-source` and
@@ -26,8 +29,8 @@
 //!     idiom: A fills inside the border, B lies under the whole box and shows in
 //!     the border.
 //!
-//! What it doesn't, each with a message that says so: `conic-gradient()`, the
-//! `repeating-` forms, colour hints, `in <colorspace>`, other units, and
+//! What it doesn't, each with a message that says so: `conic-gradient()` and
+//! `repeating-conic-gradient()`, colour hints, `in <colorspace>`, other units, and
 //! `url()` and the size, position and repeat parts of `background`; any other
 //! background layers, clip or origin; and `fill`, `round`, `space`, `repeat`,
 //! more than one slice, and the width and outset of `border-image`.
@@ -49,6 +52,8 @@ pub struct StopRef {
 pub struct GradientRef {
     pub shape: GradientShape,
     pub stops: Vec<StopRef>,
+    /// Written `repeating-...-gradient()`.
+    pub repeating: bool,
 }
 
 /// What a `background` declaration sets: its image (a gradient, or none) and
@@ -256,12 +261,13 @@ pub fn gradient(text: &str) -> Result<Option<GradientRef>, String> {
     let text = text.trim();
     let Some(open) = text.find('(') else { return Ok(None) };
     let name = text[..open].trim().to_ascii_lowercase();
-    let linear = match name.as_str() {
-        "linear-gradient" => true,
-        "radial-gradient" => false,
-        "conic-gradient" => return Err("conic-gradient() isn't supported: linear or radial only".into()),
-        "repeating-linear-gradient" | "repeating-radial-gradient" | "repeating-conic-gradient" => {
-            return Err(format!("{name}() isn't supported yet: linear-gradient() or radial-gradient()"));
+    let (linear, repeating) = match name.as_str() {
+        "linear-gradient" => (true, false),
+        "radial-gradient" => (false, false),
+        "repeating-linear-gradient" => (true, true),
+        "repeating-radial-gradient" => (false, true),
+        "conic-gradient" | "repeating-conic-gradient" => {
+            return Err(format!("{name}() isn't supported: linear or radial only"));
         }
         // rgb(), var(), url(), ...: not a gradient.
         _ => return Ok(None),
@@ -303,7 +309,7 @@ pub fn gradient(text: &str) -> Result<Option<GradientRef>, String> {
     if stops.len() > MAX_STOPS {
         return Err(format!("{name}(): at most {MAX_STOPS} stops (a colour with two positions is two)"));
     }
-    Ok(Some(GradientRef { shape, stops }))
+    Ok(Some(GradientRef { shape, stops, repeating }))
 }
 
 /// A linear gradient's first argument: an angle or `to <side-or-corner>`.
@@ -637,6 +643,21 @@ mod tests {
     }
 
     #[test]
+    fn repeating_forms_read_as_the_plain_ones_that_repeat() {
+        let r = g("repeating-linear-gradient(45deg, red 0px 9px, white 10px 19px, red 20px)");
+        assert!(r.repeating);
+        assert_eq!(r.shape, GradientShape::Linear { angle: 45.0 });
+        assert_eq!(r.stops.len(), 5);
+        assert_eq!(r.stops[4].at, Some(StopAt::Px(20.0)));
+        let rings = g("Repeating-Radial-Gradient(circle, red, blue 10px)");
+        assert!(rings.repeating && matches!(rings.shape, GradientShape::Radial { circle: true, .. }));
+        assert!(!g("linear-gradient(red, blue)").repeating);
+        // And in a background, with a colour under it.
+        let b = background("repeating-linear-gradient(red 0 5px, blue 5px 10px) white").unwrap();
+        assert!(b.image.is_some_and(|i| i.repeating));
+    }
+
+    #[test]
     fn radial_gradients_take_shapes_sizes_and_positions() {
         let shape = |t: &str| g(t).shape;
         assert_eq!(shape("radial-gradient(red, blue)"), radial(false, MID, Extent::FarthestCorner));
@@ -682,8 +703,7 @@ mod tests {
     fn what_isnt_supported_says_so() {
         for (text, says) in [
             ("conic-gradient(red, blue)", "conic-gradient() isn't supported"),
-            ("repeating-linear-gradient(red, blue 10%)", "isn't supported yet"),
-            ("repeating-radial-gradient(red, blue 10%)", "isn't supported yet"),
+            ("repeating-conic-gradient(red, blue 10%)", "linear or radial only"),
             ("linear-gradient(red, 30%, blue)", "colour hints"),
             ("linear-gradient(in oklab, red, blue)", "in <colorspace>"),
             ("linear-gradient(to right in hsl, red, blue)", "in <colorspace>"),
