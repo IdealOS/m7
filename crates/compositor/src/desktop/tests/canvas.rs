@@ -187,3 +187,88 @@ fn clicks_land_on_what_the_view_shows_there() {
     let out = click(&mut d, (at.x + 160.0, at.y + 230.0));
     assert!(events(&out).iter().any(|(n, e, _)| *n == 4 && e == "click"), "{:?}", events(&out));
 }
+
+/// Screen point for (`x`, `y`) in `node`'s own coordinates.
+fn on_screen(d: &Desktop, node: NodeId, x: f32, y: f32) -> (f32, f32) {
+    d.scene.transform_of(node).apply(x, y)
+}
+
+#[test]
+fn a_slider_in_a_turned_group_follows_the_pointer_along_its_turned_track() {
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "group", "props": {"x": 100, "y": 60, "w": 216, "h": 24, "rotate": 90}},
+        {"op": "create", "id": 3, "type": "slider", "props": {"w": 216, "h": 24, "min": 0, "max": 100, "step": 1, "value": 0}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0},
+        {"op": "insert", "parent": 2, "child": 3, "index": 0}
+    ]);
+    let w = open(&mut d, 7, ops);
+    let slider = global(&d, w, 3);
+    d.relayout();
+    let r = rect_of(&d, slider);
+    let along = |k: f32| (r.x + 8.0 + k * (r.w - 16.0), r.y + r.h / 2.0);
+    // Turned a quarter clockwise, the track runs down the screen.
+    let (a, b) = (
+        on_screen(&d, slider, along(0.25).0, along(0.25).1),
+        on_screen(&d, slider, along(0.75).0, along(0.75).1),
+    );
+    assert!((a.0 - b.0).abs() < 0.5 && b.1 > a.1 + 50.0, "{a:?} {b:?}");
+    let out = press_at(&mut d, a);
+    assert_eq!(prop(&d, slider, "value"), 25.0, "{:?}", events(&out));
+    move_to(&mut d, b);
+    assert_eq!(prop(&d, slider, "value"), 75.0);
+    d.input(Input::Button { pressed: false });
+}
+
+#[test]
+fn a_click_in_a_text_field_on_a_zoomed_canvas_puts_the_caret_where_it_lands() {
+    let mut d = desk();
+    let (w, _, _) = canvas(&mut d, json!({"view": {"x": 0, "y": 0, "zoom": 2}}));
+    let ops = json!([
+        {"op": "create", "id": 4, "type": "text_field", "props": {"x": 10, "y": 10, "w": 180, "h": 32, "value": "hello world"}},
+        {"op": "insert", "parent": 2, "child": 4, "index": 1}
+    ]);
+    commit(&mut d, 9, w, ops);
+    let field = global(&d, w, 4);
+    d.relayout();
+    let r = rect_of(&d, field);
+    // Far right of the field, in its own coordinates: past the text's end.
+    let end = on_screen(&d, field, r.x + r.w - 4.0, r.y + r.h / 2.0);
+    click(&mut d, end);
+    // The caret's place across the text: past its last letter.
+    let caret = |d: &Desktop| prop(d, field, "_caret")[0].as_f64().unwrap();
+    assert!(caret(&d) > 60.0, "at the end: {}", caret(&d));
+    // Near its left edge: before the first letter.
+    let start = on_screen(&d, field, r.x + 2.0, r.y + r.h / 2.0);
+    click(&mut d, start);
+    assert!(caret(&d) < 1.0, "at the start: {}", caret(&d));
+}
+
+#[test]
+fn the_wheel_over_a_scroll_view_on_a_canvas_scrolls_it_not_the_canvas() {
+    let mut d = desk();
+    let (w, c, _) = canvas(&mut d, json!({"view": {"x": 0, "y": 0, "zoom": 2}}));
+    let mut ops = vec![
+        json!({"op": "create", "id": 5, "type": "scroll", "props": {"x": 150, "y": 20, "w": 40, "h": 40, "gap": 0}}),
+        json!({"op": "insert", "parent": 2, "child": 5, "index": 1}),
+    ];
+    for i in 0..10u64 {
+        ops.push(
+            json!({"op": "create", "id": 20 + i, "type": "rect", "props": {"h": 20, "color": "#888888"}}),
+        );
+        ops.push(json!({"op": "insert", "parent": 5, "child": 20 + i, "index": i}));
+    }
+    commit(&mut d, 9, w, Value::Array(ops));
+    let scroll = global(&d, w, 5);
+    d.relayout();
+    let r = rect_of(&d, scroll);
+    // Its middle is at (170, 40) in the document: (340, 80) on the canvas at 2x,
+    // which upright would be outside it.
+    let middle = on_screen(&d, scroll, r.x + r.w / 2.0, r.y + r.h / 2.0);
+    assert!(!r.contains(middle.0, middle.1));
+    d.input(Input::MotionTo { x: middle.0, y: middle.1 });
+    let out = d.input(Input::Scroll { dx: 0.0, dy: 30.0 }).1;
+    assert!(views(&out).is_empty(), "the canvas stays put");
+    assert!(prop(&d, scroll, "_scroll").as_f64().unwrap_or(0.0) > 0.0, "the scroll view scrolled");
+    assert!(prop(&d, c, "_view").is_null());
+}

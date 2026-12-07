@@ -12,14 +12,26 @@
 //!   adds nothing.
 //! - **fill**: the screen filled with lines of large text, still and zooming
 //!   slightly (90% to 110%) every frame.
+//! - **canvas title**: the 300 px title drawn through a zoom from 25% to 800%,
+//!   as a canvas zooms it: the text stays the same size and only its transform
+//!   changes, so the curve cache shouldn't grow at all. Then turned to 0, 30
+//!   and 90 degrees.
+//! - **canvas**: a window-filling canvas of 3,000 children (rects and labels)
+//!   panned and zoomed by scrolling and pinching, as the desktop does it: the
+//!   input, the draw list (culling included) and the drawing, timed apart.
 //!
 //! `slug-bench --size 1280x720 --frames 30` changes the screen and how many
 //! frames each row times.
 
 use std::time::{Duration, Instant};
 
+use compositor::desktop::{Call, Desktop, Out};
 use compositor::headless::Offscreen;
+use compositor::input::{Input, Mods};
 use compositor::scene::{Align, DrawList, Layer, Rect, Rgba, TextItem};
+use compositor::transform::Affine;
+use protocol::Sender;
+use serde_json::{Value, json};
 
 const WHITE: Rgba = Rgba([255, 255, 255, 255]);
 const PROSE: &str = "The light over the harbour was thin and grey when she walked down to the water";
@@ -82,6 +94,106 @@ fn title(a: &Args, size: f32) -> DrawList {
         h: size * 1.4,
     };
     list(vec![text(1, "Curves", size, rect)])
+}
+
+/// The 300 px title drawn through a zoom of `zoom` and a turn of `angle`
+/// degrees about the screen's middle, as a canvas or a turned group draws it.
+fn canvas_title(a: &Args, zoom: f32, angle: f32) -> DrawList {
+    let mut l = title(a, 300.0);
+    let (cx, cy) = (a.w as f32 * 0.5, a.h as f32 * 0.5);
+    let m = Affine::translate(-cx, -cy)
+        .then(&Affine::rotate(angle))
+        .then(&Affine::scale(zoom, zoom))
+        .then(&Affine::translate(cx, cy));
+    l.layers[0].transform = Some(m);
+    l
+}
+
+/// How many children the canvas scene's canvas holds.
+const CANVAS_CHILDREN: usize = 3000;
+
+/// A desktop with one window filling the screen, holding a canvas of
+/// [`CANVAS_CHILDREN`] children: rounded rects in a grid, every tenth a
+/// label. Returns it and the canvas's middle on screen.
+fn canvas_desktop(a: &Args) -> (Desktop, (f32, f32)) {
+    let (w, h) = (a.w as f32, a.h as f32);
+    let mut d = Desktop::with_fonts(w, h, compositor::fonts::ui_only());
+    d.scene.apply_all(compositor::demo::build(w, h, 0));
+    d.set_screen(w, h);
+    let app = Some(Sender::App { app: "org.idealos.slugbench".into(), conn: 1 });
+    let out = d.call(Call::Request {
+        id: 10,
+        from: app.clone(),
+        method: "open_window".into(),
+        params: json!({"title": "Canvas", "width": a.w, "height": a.h}),
+        stream: true,
+    });
+    let window = out
+        .iter()
+        .find_map(|o| match o {
+            Out::Part { data, .. } => data.get("window").and_then(Value::as_u64),
+            _ => None,
+        })
+        .expect("a window");
+    let mut ops = vec![
+        json!({"op": "create", "id": 2, "type": "canvas", "props": {"x": 0, "y": 0, "w": w, "h": h, "view": {"x": 0, "y": 0, "zoom": 0.5}}}),
+        json!({"op": "insert", "parent": 1, "child": 2, "index": 0}),
+    ];
+    for i in 0..CANVAS_CHILDREN {
+        let id = 10 + i as u64;
+        let (x, y) = ((i % 60) as f32 * 120.0, (i / 60) as f32 * 120.0);
+        let node = if i % 10 == 0 {
+            json!({"op": "create", "id": id, "type": "label", "props": {"x": x, "y": y, "w": 100, "text": format!("Item {i}"), "size": 18}})
+        } else {
+            json!({"op": "create", "id": id, "type": "rect", "props": {"x": x, "y": y, "w": 90, "h": 90, "radius": 12, "color": "#334155"}})
+        };
+        ops.push(node);
+        ops.push(json!({"op": "insert", "parent": 2, "child": id, "index": i}));
+    }
+    d.call(Call::Request {
+        id: 11,
+        from: app,
+        method: "commit".into(),
+        params: json!({"window": window, "ops": ops}),
+        stream: false,
+    });
+    let frame = d.apps.frame_of(window).expect("the window's frame");
+    d.scene.end_window_animation(frame);
+    d.relayout();
+    (d, (w * 0.5, h * 0.5))
+}
+
+/// Time the canvas scene: each frame a scroll (panning) or a pinch (zooming)
+/// at the canvas's middle, then the draw list, then drawing it. Gives the mean
+/// input, draw list and drawing times, the worst whole frame, and the most and
+/// fewest layer items a frame drew.
+fn canvas_frames(gpu: &mut Offscreen, a: &Args, zooming: bool) -> ([Duration; 3], Duration, (usize, usize)) {
+    let (mut d, (cx, cy)) = canvas_desktop(a);
+    d.input(Input::MotionTo { x: cx, y: cy });
+    d.input(Input::Modifiers(Mods::default()));
+    gpu.draw(&d.draw_list(), 1.0, WHITE, None).expect("draws");
+    let (mut sums, mut worst, mut items) = ([Duration::ZERO; 3], Duration::ZERO, (0, usize::MAX));
+    for n in 0..a.frames {
+        let t0 = Instant::now();
+        let phase = (n as f32 * 0.15).sin();
+        if zooming {
+            d.input(Input::Pinch { scale: 1.0 + 0.04 * phase });
+        } else {
+            d.input(Input::Scroll { dx: 24.0 * phase, dy: 18.0 });
+        }
+        let t1 = Instant::now();
+        let list = d.draw_list();
+        let t2 = Instant::now();
+        gpu.draw(&list, 1.0, WHITE, None).expect("draws");
+        let t3 = Instant::now();
+        for (sum, d) in sums.iter_mut().zip([t1 - t0, t2 - t1, t3 - t2]) {
+            *sum += d;
+        }
+        worst = worst.max(t3 - t0);
+        let drawn: usize = list.layers.iter().map(|l| l.items()).sum();
+        items = (items.0.max(drawn), items.1.min(drawn));
+    }
+    (sums.map(|s| s / a.frames as u32), worst, items)
 }
 
 /// Lines of prose at `size` px, as many as fill the screen.
@@ -183,6 +295,42 @@ fn main() {
             let zoom = |n: usize| size * (0.9 + 0.2 * ((n as f32 * 0.21).sin() * 0.5 + 0.5));
             row(&format!("fill {size:.0} px, zooming"), way, time(&mut gpu, f, |n| fill(&a, zoom(n))), "");
         }
+    }
+    // The title as a canvas zooms it: one size, through a transform. Curves only:
+    // the atlas can't draw transformed text.
+    gpu.set_curve_threshold(compositor::curves::THRESHOLD);
+    let zoom = |n: usize| {
+        let k = (n % 60) as f32 / 59.0;
+        let k = 1.0 - (1.0 - 2.0 * k).abs();
+        0.25 * (8.0f32 / 0.25).powf(k)
+    };
+    gpu.draw(&canvas_title(&a, 0.25, 0.0), 1.0, WHITE, None).expect("draws");
+    let before = gpu.curve_cache().0;
+    let t = time(&mut gpu, f, |n| canvas_title(&a, zoom(n), 0.0));
+    let after = gpu.curve_cache().0;
+    row(
+        "canvas title, 25%-800%",
+        "curves",
+        t,
+        &format!("{before} glyphs cached at 25%, {after} after the sweep"),
+    );
+    for angle in [0.0, 30.0, 90.0] {
+        let t = time(&mut gpu, f, |_| canvas_title(&a, 1.0, angle));
+        row(&format!("canvas title, turned {angle:.0}°"), "curves", t, "");
+    }
+
+    // A canvas of thousands of children, panned and zoomed through the desktop.
+    println!("\n{:<28} {:>9} {:>9} {:>9} {:>9}  items drawn", "canvas", "input", "list", "draw", "worst");
+    for zooming in [false, true] {
+        let ([input, list, draw], worst, (most, fewest)) = canvas_frames(&mut gpu, &a, zooming);
+        let name = format!("{CANVAS_CHILDREN} children, {}", if zooming { "zooming" } else { "panning" });
+        println!(
+            "{name:<28} {:>9} {:>9} {:>9} {:>9}  {fewest}-{most}",
+            ms(input),
+            ms(list),
+            ms(draw),
+            ms(worst)
+        );
     }
     println!("\n60 fps is 16.67 ms a frame.");
 }

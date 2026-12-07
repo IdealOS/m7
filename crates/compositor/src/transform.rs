@@ -334,6 +334,51 @@ mod gpu_tests {
         assert!((a / b - 1.0).abs() < 0.03, "{a:.0} scaled, {b:.0} at 64 px");
     }
 
+    /// A turned title drawn at 1x against the same drawn at 4x and scaled down
+    /// (a 4x4 box filter): no gaps or dropouts along its edges, and coverage
+    /// that matches to within antialiasing.
+    #[test]
+    fn a_turned_title_matches_a_4x_reference_with_no_dropouts() {
+        let r = Rect { x: 20.0, y: 60.0, w: 360.0, h: 80.0 };
+        let (cx, cy) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+        let m = Affine::translate(-cx, -cy).then(&Affine::rotate(30.0)).then(&Affine::translate(cx, cy));
+        let layer = Layer { texts: vec![text("Curves", 64.0, r)], transform: Some(m), ..Layer::default() };
+        let list = DrawList { layers: vec![layer], ..DrawList::default() };
+        let (w, h) = (400u32, 220u32);
+        let Ok(direct) = crate::headless::render(&list, w, h, 1.0) else {
+            eprintln!("no GPU adapter: skipped");
+            return;
+        };
+        let big = crate::headless::render(&list, w * 4, h * 4, 4.0).unwrap();
+        // Coverage, 0 to 1, from the red channel (white text on black), in sRGB
+        // as both are stored: close enough for a comparison of edges.
+        let cover = |img: &Image, x: u32, y: u32| f32::from(img.pixel(x, y)[0]) / 255.0;
+        let reference = |x: u32, y: u32| {
+            let mut sum = 0.0;
+            for dy in 0..4 {
+                for dx in 0..4 {
+                    sum += cover(&big, x * 4 + dx, y * 4 + dy);
+                }
+            }
+            sum / 16.0
+        };
+        let (mut inked, mut dropouts, mut spills, mut diff) = (0, 0, 0, 0.0f64);
+        for y in 0..h {
+            for x in 0..w {
+                let (a, b) = (cover(&direct, x, y), reference(x, y));
+                inked += usize::from(b > 0.5);
+                // Solid in the reference but missing here, or the other way round.
+                dropouts += usize::from(b > 0.95 && a < 0.5);
+                spills += usize::from(b < 0.05 && a > 0.5);
+                diff += f64::from((a - b).abs());
+            }
+        }
+        assert!(inked > 2000, "the title is drawn: {inked} pixels");
+        assert_eq!((dropouts, spills), (0, 0), "{dropouts} dropouts, {spills} spills");
+        let mean = diff / f64::from(w * h);
+        assert!(mean < 0.02, "mean coverage differs by {mean:.4}");
+    }
+
     #[test]
     fn a_transformed_layer_looks_the_same_buffered() {
         let r = Rect { x: 60.0, y: 40.0, w: 120.0, h: 40.0 };
