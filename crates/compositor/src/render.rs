@@ -18,6 +18,7 @@ use crate::alias::{self, PxRect};
 use crate::backdrop;
 use crate::occlusion::{self, Cover, Px};
 use crate::paragraphs::Paragraphs;
+use crate::transform::Affine;
 use wgpu::util::DeviceExt;
 
 use crate::scene::{
@@ -50,6 +51,41 @@ struct Globals {
     /// for an alias ([`crate::alias`]). Shaders that work from a pixel's position
     /// add it, so a pixel shades as it would drawn on the whole frame.
     origin: [f32; 2],
+    /// A transformed group's layer: the map from where its items are to the frame
+    /// (physical pixels), its 2x2 part by columns then its translation.
+    xform: [f32; 4],
+    xlate: [f32; 2],
+    /// How much it scales lengths: the square root of its determinant, 1 without.
+    aa: f32,
+    /// 1 with a transform, 0 without.
+    transformed: f32,
+    /// The map back.
+    inverse: [f32; 4],
+    inverse_t: [f32; 2],
+    _pad: [f32; 2],
+}
+
+impl Globals {
+    fn new(viewport: [f32; 2], origin: [f32; 2], xf: Option<&Affine>) -> Globals {
+        let m = xf.copied().unwrap_or(Affine::IDENTITY);
+        let inv = m.inverse().unwrap_or(Affine::IDENTITY);
+        Globals {
+            viewport,
+            origin,
+            xform: [m.a, m.b, m.c, m.d],
+            xlate: [m.e, m.f],
+            aa: (m.a * m.d - m.b * m.c).abs().sqrt().max(1e-3),
+            transformed: if xf.is_some() { 1.0 } else { 0.0 },
+            inverse: [inv.a, inv.b, inv.c, inv.d],
+            inverse_t: [inv.e, inv.f],
+            _pad: [0.0; 2],
+        }
+    }
+}
+
+/// A transform's bits, to key the globals made for it.
+fn xf_key(m: &Affine) -> [u32; 6] {
+    [m.a, m.b, m.c, m.d, m.e, m.f].map(f32::to_bits)
 }
 
 /// A quad of a single colour, for the plain pipeline: nearly every quad.
@@ -405,6 +441,9 @@ pub struct Renderer {
     /// frame used them: a buffer each, as writes to one buffer before a submit all
     /// land before it, and keyed by origin, as what's written for one never changes.
     alias_globals: HashMap<AliasKey, (wgpu::Buffer, wgpu::BindGroup, bool)>,
+    /// Likewise the globals for each transformed layer drawn this frame: its
+    /// transform (physical px), at each target origin and size.
+    xf_globals: HashMap<XfKey, (wgpu::Buffer, wgpu::BindGroup, bool)>,
     /// Plain quads' instances, and gradient quads'.
     instances: Instances,
     gradient_instances: Instances,
@@ -501,7 +540,7 @@ impl Renderer {
         });
         let globals = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("globals"),
-            contents: bytemuck::bytes_of(&Globals { viewport: [1.0, 1.0], origin: [0.0; 2] }),
+            contents: bytemuck::bytes_of(&Globals::new([1.0, 1.0], [0.0; 2], None)),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -812,6 +851,7 @@ impl Renderer {
             particle_runs: Vec::new(),
             globals,
             alias_globals: HashMap::new(),
+            xf_globals: HashMap::new(),
             bind_group,
             instances,
             gradient_instances,
@@ -1219,6 +1259,9 @@ impl Renderer {
         for g in self.alias_globals.values_mut() {
             g.2 = false;
         }
+        for g in self.xf_globals.values_mut() {
+            g.2 = false;
+        }
         for gpu in self.images.values_mut() {
             gpu.used = false;
         }
@@ -1231,6 +1274,7 @@ impl Renderer {
 
     fn end_frame(&mut self) {
         self.alias_globals.retain(|_, g| g.2);
+        self.xf_globals.retain(|_, g| g.2);
         self.images.retain(|_, gpu| gpu.used);
         self.shaders.end_frame();
         // A dma-buf stays imported while its surface holds it: each is shown again
@@ -1340,7 +1384,7 @@ impl Renderer {
             queue.write_buffer(
                 &buffer,
                 0,
-                bytemuck::bytes_of(&Globals { viewport: [w as f32, h as f32], origin }),
+                bytemuck::bytes_of(&Globals::new([w as f32, h as f32], origin, None)),
             );
             self.alias_globals.insert(key, (buffer, bind_group, true));
         }
@@ -1348,6 +1392,37 @@ impl Renderer {
 
     /// The globals bind group for a pass on a target of `size`, or on an alias of it
     /// at `origin` ([`Renderer::prepare_alias_globals`] made it ready).
+    /// Make the globals for drawing through transform `xf` (physical px) on a target
+    /// at `origin` (an alias's corner, or the frame's) of `size`.
+    fn prepare_xf_globals(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        origin: Option<(u32, u32)>,
+        (w, h): (u32, u32),
+        xf: &Affine,
+    ) {
+        let key = (origin, (w, h), xf_key(xf));
+        if let Some(g) = self.xf_globals.get_mut(&key) {
+            g.2 = true;
+            return;
+        }
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("transformed globals"),
+            size: std::mem::size_of::<Globals>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("transformed globals"),
+            layout: &self.globals_layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
+        });
+        let at = origin.map_or([0.0; 2], |(x, y)| [x as f32, y as f32]);
+        queue.write_buffer(&buffer, 0, bytemuck::bytes_of(&Globals::new([w as f32, h as f32], at, Some(xf))));
+        self.xf_globals.insert(key, (buffer, bind_group, true));
+    }
+
     pub(crate) fn globals_at(&self, origin: Option<(u32, u32)>, size: (u32, u32)) -> &wgpu::BindGroup {
         match origin {
             Some(o) => &self.alias_globals[&(o, size)].1,
@@ -1371,7 +1446,7 @@ impl Renderer {
         queue.write_buffer(
             &self.globals,
             0,
-            bytemuck::bytes_of(&Globals { viewport: [w as f32, h as f32], origin: [0.0; 2] }),
+            bytemuck::bytes_of(&Globals::new([w as f32, h as f32], [0.0; 2], None)),
         );
     }
 
@@ -1649,16 +1724,25 @@ impl Renderer {
             }
             let shows =
                 |r: Px| overlaps(&r, &areas) && !cut(cover.visible(r.intersect(&hull)), &areas).is_empty();
-            texts_shown[i] =
-                layer.texts.iter().map(|t| shows(Px::xywh(phys(text_bounds(t), scale)))).collect();
-            images_shown[i] = layer
-                .images
-                .iter()
-                .map(|m| shows(Px::xywh(phys(m.rect, scale)).intersect(&Px::xywh(phys(m.clip, scale)))))
-                .collect();
+            // Where an item is drawn on the frame: through its layer's transform, if any.
+            let drawn = |r: Rect| Px::xywh(phys(layer.transform.map_or(r, |t| t.bounds(r)), scale));
+            texts_shown[i] = layer.texts.iter().map(|t| shows(drawn(text_bounds(t)))).collect();
+            images_shown[i] = layer.images.iter().map(|m| shows(drawn(m.rect.intersect(&m.clip)))).collect();
             let skip = usize::from(i == 0 && background);
             let quads = &layer.quads[skip..];
             let mut pieces = vec![Vec::new(); quads.len()];
+            if let Some(t) = layer.transform {
+                // Transformed quads are drawn whole, each within its own clip (in its
+                // own space), and hide nothing: they aren't upright rectangles.
+                for (k, q) in quads.iter().enumerate() {
+                    let area = q.rect.expand(64.0).intersect(&q.clip);
+                    if overlaps(&Px::xywh(phys(t.bounds(area), scale)), &areas) {
+                        pieces[k] = vec![Px::xywh(phys(area, scale))];
+                    }
+                }
+                shown[i] = pieces;
+                continue;
+            }
             for (k, q) in quads.iter().enumerate().rev() {
                 let extent = occlusion::extent(q, scale, &hull);
                 if !overlaps(&extent, &areas) {
@@ -1802,12 +1886,15 @@ impl Renderer {
                 }
             }
             text_count += drawn.len();
-            let threshold = self.curve_threshold;
+            // Inside a transform, all text is drawn from its curves (glyphon can only
+            // draw upright text), within its clip in its own space.
+            let transformed = layer.transform.is_some();
+            let threshold = if transformed { 0.0 } else { self.curve_threshold };
             for t in drawn.iter().filter(|t| curved(t, scale, threshold)) {
                 let cached = &self.texts[&(t.node, t.slot)];
-                let bounds = phys(text_bounds(t), scale);
-                let clip = Px::xywh(bounds).intersect(&hull).to_xywh();
-                curve_glyphs(t, cached, scale, clip, |g| glyphs.push((i, g)));
+                let bounds = Px::xywh(phys(text_bounds(t), scale));
+                let clip = if transformed { bounds } else { bounds.intersect(&hull) }.to_xywh();
+                curve_glyphs(t, cached, scale, clip, transformed, |g| glyphs.push((i, g)));
             }
             let overlay = self.curve_overlay;
             let text_areas = drawn.into_iter().flat_map(|t| {
@@ -1836,15 +1923,16 @@ impl Renderer {
                     default_color: color,
                     custom_glyphs: &[],
                 });
-                let icon = cached.icon.as_ref().map(|(_, _, buffer, (x, top))| TextArea {
-                    buffer,
-                    left: (t.rect.x + x) * scale,
-                    top: (t.rect.y + cached.from + top) * scale,
-                    scale,
-                    bounds,
-                    default_color: color,
-                    custom_glyphs: &[],
-                });
+                let icon =
+                    cached.icon.as_ref().filter(|_| !transformed).map(|(_, _, buffer, (x, top))| TextArea {
+                        buffer,
+                        left: (t.rect.x + x) * scale,
+                        top: (t.rect.y + cached.from + top) * scale,
+                        scale,
+                        bounds,
+                        default_color: color,
+                        custom_glyphs: &[],
+                    });
                 text.into_iter().chain(icon)
             });
             if let Err(e) = self.text_renderers[i].prepare(
@@ -1903,6 +1991,20 @@ impl Renderer {
         let flakes = self.place_particles(device, queue, &pieces);
         if let Target::Aliases(a) = target {
             self.prepare_alias_globals(device, queue, size, a);
+        }
+        // Transformed layers draw through globals of their own, on every target.
+        let xfs: Vec<Option<Affine>> =
+            list.layers.iter().map(|l| l.transform.map(|t| t.physical(scale))).collect();
+        let origins: Vec<Option<(u32, u32)>> = match target {
+            Target::Whole(_) => vec![None],
+            Target::Aliases(a) => a.iter().map(|x| Some((x.rect[0], x.rect[1]))).collect(),
+        };
+        for (i, xf) in xfs.iter().enumerate() {
+            if let Some(xf) = xf.filter(|_| used[i]) {
+                for &o in &origins {
+                    self.prepare_xf_globals(device, queue, o, size, &xf);
+                }
+            }
         }
 
         let [r, g, b, a] = clear.to_linear();
@@ -1964,6 +2066,10 @@ impl Renderer {
                     if !touches[i].get(n).copied().unwrap_or(true) {
                         continue;
                     }
+                    let globals = match &xfs[i] {
+                        Some(xf) => &self.xf_globals[&(origin, size, xf_key(xf))].1,
+                        None => globals,
+                    };
                     for (run, pipe) in runs {
                         // glyphon binds its own pipeline, bind group and vertex buffer
                         // when it draws a layer's text, so rebind ours for every layer.
@@ -2240,28 +2346,39 @@ fn curve_glyphs(
     cached: &CachedText,
     scale: f32,
     clip: [f32; 4],
+    with_icon: bool,
     mut out: impl FnMut(CurveGlyph),
 ) {
     let left = t.rect.x * scale;
     let top = (t.rect.y + cached.from) * scale;
-    for run in cached.paras.buffer().layout_runs() {
-        for g in run.glyphs {
-            let color = g.color_opt.map_or(t.color, |c| Rgba([c.r(), c.g(), c.b(), c.a()]));
-            out(CurveGlyph {
-                key: crate::curves::GlyphKey {
-                    font: g.font_id,
-                    glyph: g.glyph_id,
-                    weight: g.font_weight.0,
-                    fake_italic: g.cache_key_flags.contains(glyphon::cosmic_text::CacheKeyFlags::FAKE_ITALIC),
-                },
-                origin: [
-                    left + (g.x + g.font_size * g.x_offset) * scale,
-                    top + (run.line_y + g.y - g.font_size * g.y_offset) * scale,
-                ],
-                size: g.font_size * scale,
-                color: color.to_linear(),
-                clip,
-            });
+    // A label's icon too, where glyphon won't draw it (inside a transform).
+    let icon = cached
+        .icon
+        .as_ref()
+        .filter(|_| with_icon)
+        .map(|(_, _, buffer, (x, y))| (buffer, left + x * scale, top + y * scale));
+    for (buffer, left, top) in std::iter::once((cached.paras.buffer(), left, top)).chain(icon) {
+        for run in buffer.layout_runs() {
+            for g in run.glyphs {
+                let color = g.color_opt.map_or(t.color, |c| Rgba([c.r(), c.g(), c.b(), c.a()]));
+                out(CurveGlyph {
+                    key: crate::curves::GlyphKey {
+                        font: g.font_id,
+                        glyph: g.glyph_id,
+                        weight: g.font_weight.0,
+                        fake_italic: g
+                            .cache_key_flags
+                            .contains(glyphon::cosmic_text::CacheKeyFlags::FAKE_ITALIC),
+                    },
+                    origin: [
+                        left + (g.x + g.font_size * g.x_offset) * scale,
+                        top + (run.line_y + g.y - g.font_size * g.y_offset) * scale,
+                    ],
+                    size: g.font_size * scale,
+                    color: color.to_linear(),
+                    clip,
+                });
+            }
         }
     }
 }
@@ -2282,7 +2399,11 @@ pub(crate) fn layer_bounds(l: &crate::scene::Layer) -> Option<Rect> {
     l.quads.iter().for_each(|q| add(q.rect.expand(2.0).intersect(&q.clip)));
     l.texts.iter().for_each(|t| add(text_bounds(t).expand(2.0)));
     l.images.iter().for_each(|i| add(i.rect.expand(2.0).intersect(&i.clip)));
-    acc
+    // Inside a transform, the box round where it's drawn.
+    match l.transform {
+        Some(t) => acc.map(|r| t.bounds(r).expand(2.0)),
+        None => acc,
+    }
 }
 
 /// A rectangle of the frame (physical pixels) and a render target holding just it:
@@ -2316,6 +2437,9 @@ fn hull(areas: &[Px]) -> Px {
 
 /// An alias's origin on the frame and the frame's size, physical pixels.
 type AliasKey = ((u32, u32), (u32, u32));
+/// A transformed layer's globals: the target's origin on the frame (an alias's), its
+/// size, and the transform's bits.
+type XfKey = (Option<(u32, u32)>, (u32, u32), [u32; 6]);
 
 /// Where [`Renderer::draw`] draws.
 #[derive(Clone, Copy)]

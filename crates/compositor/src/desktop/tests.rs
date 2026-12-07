@@ -4041,6 +4041,34 @@ fn a_declared_transition_moves_a_prop_to_its_new_value() {
 }
 
 #[test]
+fn a_groups_turn_moves_with_a_transition_from_upright() {
+    let mut d = desk();
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "group", "props": {"x": 0, "y": 0, "w": 40, "h": 20, "transition": {"rotate": [100, "linear"]}}},
+        {"op": "create", "id": 3, "type": "rect", "props": {"w": 40, "h": 20, "color": "#000000"}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0},
+        {"op": "insert", "parent": 2, "child": 3, "index": 0}
+    ]);
+    let window = open(&mut d, 7, ops);
+    let group = global(&d, window, 2);
+    let t0 = Instant::now();
+    d.tick(t0);
+    let turn = |d: &mut Desktop| {
+        let list = d.draw_list();
+        list.layers.iter().find_map(|l| l.transform).map_or(0.0, |t| t.b.atan2(t.a).to_degrees())
+    };
+    assert_eq!(turn(&mut d), 0.0, "upright to start");
+    let set = json!([{"op": "set", "id": 2, "props": {"rotate": 90}}]);
+    d.call(request(9, "commit", json!({"window": window, "ops": set}), false));
+    assert_eq!(d.scene.node(group).unwrap().props["rotate"], 90);
+    d.tick(t0 + Duration::from_millis(50));
+    let mid = turn(&mut d);
+    assert!((mid - 45.0).abs() < 2.0, "halfway round: {mid}");
+    d.tick(t0 + Duration::from_millis(100));
+    assert!((turn(&mut d) - 90.0).abs() < 1e-3);
+}
+
+#[test]
 fn the_buffered_windows_setting_switches_drawing_and_redraws() {
     let mut d = desk();
     assert!(!d.buffered_windows(), "off unless asked for");

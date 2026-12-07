@@ -67,6 +67,7 @@ pub mod terminal;
 pub mod textedit;
 pub mod texthistory;
 pub mod theme;
+pub mod transform;
 pub mod winanim;
 pub mod wm;
 pub mod yuv;

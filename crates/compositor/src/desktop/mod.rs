@@ -1156,6 +1156,7 @@ impl Desktop {
                 texts: Vec::new(),
                 images: Vec::new(),
                 effect: None,
+                transform: None,
             });
         }
         if self.background.rate().is_some() {
@@ -1247,6 +1248,7 @@ impl Desktop {
                 texts: Vec::new(),
                 images: Vec::new(),
                 effect: list.layers[first].effect,
+                transform: None,
             };
             list.layers.insert(first, layer);
         }

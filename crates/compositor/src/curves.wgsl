@@ -15,7 +15,13 @@
 
 struct Globals {
     viewport: vec2<f32>, // physical pixels
-    _pad: vec2<f32>,
+    _origin: vec2<f32>,
+    // A transformed group's map from where its text is to the frame (see
+    // quad.wgsl): curve text is drawn through it, and glyphon's never is.
+    xform: vec4<f32>,
+    xlate: vec2<f32>,
+    aa: f32,
+    transformed: f32,
 };
 
 @group(0) @binding(0) var<uniform> globals: Globals;
@@ -51,14 +57,18 @@ fn vs_main(@builtin(vertex_index) vi: u32, inst: Instance) -> VOut {
     // A pixel's worth of room round the box, so edge pixels get their share.
     let m = inst.xform;
     let stretch = max(length(m.xy), length(m.zw));
-    let pad = 1.0 / max(size * stretch, 1e-6);
+    let pad = 1.0 / max(size * stretch * min(globals.aa, 1.0), 1e-6);
     let lo = inst.bbox.xy - vec2<f32>(pad);
     let hi = inst.bbox.zw + vec2<f32>(pad);
     // Corner 0 is the top left on screen: em y runs up, the screen's down.
     let em = vec2<f32>(mix(lo.x, hi.x, corner.x), mix(hi.y, lo.y, corner.y));
     let local = vec2<f32>(em.x, -em.y) * size;
     let world = inst.origin.xy + m.xy * local.x + m.zw * local.y;
-    let ndc = world / globals.viewport * 2.0 - 1.0;
+    var screen = world;
+    if (globals.transformed > 0.5) {
+        screen = globals.xform.xy * world.x + globals.xform.zw * world.y + globals.xlate;
+    }
+    let ndc = screen / globals.viewport * 2.0 - 1.0;
     var out: VOut;
     out.pos = vec4<f32>(ndc.x, -ndc.y, 0.0, 1.0);
     out.em = em;
