@@ -1974,6 +1974,9 @@ impl Renderer {
                         };
                         (crate::paths::stroked(&p.geometry, s, width), 0)
                     }
+                    crate::scene::Paint::Spread { by, even_odd, .. } => {
+                        (crate::paths::spread(&p.geometry, *even_odd, *by), 0)
+                    }
                 };
                 if let Some(shape) = shape
                     && let Some(outline) = &shape.outline
@@ -1984,8 +1987,8 @@ impl Renderer {
             }
         }
         for (_, g) in &glyphs {
-            if let (crate::curves::CurveKey::Path(key), Some((glyph, style, width))) = (g.key, &g.stroke) {
-                self.curves.add_stroked_glyph(&mut self.font_system, key, *glyph, style, *width);
+            if let (crate::curves::CurveKey::Path(key), Some((glyph, shape))) = (g.key, &g.shape) {
+                self.curves.add_shaped_glyph(&mut self.font_system, key, *glyph, shape);
             }
         }
         // Every curve glyph's and path's outline in the textures, then their
@@ -2020,7 +2023,11 @@ impl Renderer {
                     (p.origin.0 + g.at.0 * p.scale) * scale,
                     (p.origin.1 + g.at.1 * p.scale) * scale,
                     g.unit * p.scale * scale,
-                    0.0,
+                    // A shadow's blur, in its outline's units.
+                    match p.paint {
+                        crate::scene::Paint::Spread { blur, .. } => blur / g.unit,
+                        _ => 0.0,
+                    },
                 ],
                 xform: crate::curves::CurveInstance::IDENTITY,
                 bbox: placed.bbox,
@@ -2038,7 +2045,7 @@ impl Renderer {
             }
             r.end = at + 1;
             curve_instances.push(crate::curves::CurveInstance {
-                origin: [g.origin[0], g.origin[1], g.size, 0.0],
+                origin: [g.origin[0], g.origin[1], g.size, g.blur],
                 xform: crate::curves::CurveInstance::IDENTITY,
                 bbox: p.bbox,
                 color: g.color,
@@ -2405,16 +2412,21 @@ fn import_plane(
 /// physical pixels and above ([`crate::curves::THRESHOLD`] unless comparing).
 fn curved(t: &TextItem, scale: f32, threshold: f32) -> bool {
     // Rich text all one way or the other, by its largest run. Stroked text is
-    // always drawn from its curves: glyphon draws no strokes.
-    t.stroke.is_some() || crate::rich::largest(&t.font, t.runs.as_ref()) * scale >= threshold
+    // always drawn from its curves (glyphon draws no strokes), and so is text
+    // with outlines or a shadow.
+    t.stroke.is_some()
+        || t.effects.is_some()
+        || crate::rich::largest(&t.font, t.runs.as_ref()) * scale >= threshold
 }
 
 /// A glyph of large text to draw from its curves.
 struct CurveGlyph {
     key: crate::curves::CurveKey,
-    /// For a glyph's stroke: the glyph, the style and its width in ems (`key`
-    /// is a path's, a hash of the three).
-    stroke: Option<(crate::curves::GlyphKey, std::sync::Arc<crate::paths::Stroke>, f32)>,
+    /// For a glyph stroked or grown: the glyph and the shape (`key` is a
+    /// path's, a hash of the two).
+    shape: Option<(crate::curves::GlyphKey, crate::curves::GlyphShape)>,
+    /// A shadow's blur, in ems.
+    blur: f32,
     /// Its pen position on the baseline, and its size, in physical pixels.
     origin: [f32; 2],
     size: f32,
@@ -2441,9 +2453,32 @@ fn curve_glyphs(
         .as_ref()
         .filter(|_| with_icon)
         .map(|(_, _, buffer, (x, y))| (buffer, left + x * scale, top + y * scale));
-    // The glyphs, then (over them all) their strokes, if it has one.
-    let passes = if t.stroke.is_some() { 2 } else { 1 };
-    for pass in 0..passes {
+    // Its shadow, its outlines outermost first, the glyphs, then (over them
+    // all) their strokes: each pass over every glyph, so one glyph's outline
+    // never covers the next one's fill.
+    enum Pass {
+        Spread { color: Rgba, by: f32, blur: f32, at: (f32, f32) },
+        Fill,
+        Stroke,
+    }
+    let fx = t.effects.as_deref();
+    // Outlines go round a stroke's outer edge.
+    let from = t.stroke.as_ref().map_or(0.0, |(_, s)| s.width / 2.0);
+    let mut passes: Vec<Pass> = Vec::new();
+    if let Some(fx) = fx {
+        if let Some(h) = fx.shadow {
+            let by = fx.spread() + h.spread + from;
+            passes.push(Pass::Spread { color: h.color, by, blur: h.blur, at: (h.dx * scale, h.dy * scale) });
+        }
+        for &(color, by) in fx.outlines.iter().rev() {
+            passes.push(Pass::Spread { color, by: by + from, blur: 0.0, at: (0.0, 0.0) });
+        }
+    }
+    passes.push(Pass::Fill);
+    if t.stroke.is_some() {
+        passes.push(Pass::Stroke);
+    }
+    for pass in &passes {
         for (buffer, left, top) in std::iter::once((cached.paras.buffer(), left, top)).chain(icon) {
             for run in buffer.layout_runs() {
                 for g in run.glyphs {
@@ -2455,15 +2490,31 @@ fn curve_glyphs(
                             .cache_key_flags
                             .contains(glyphon::cosmic_text::CacheKeyFlags::FAKE_ITALIC),
                     };
-                    let (key, stroke, color) = match (&t.stroke, pass) {
-                        (Some((ink, style)), 1) => {
+                    let shaped = |shape: crate::curves::GlyphShape| {
+                        let key = crate::curves::CurveKey::Path(shape.key(glyph));
+                        (key, Some((glyph, shape)))
+                    };
+                    let ((key, shape), color, blur, at) = match (pass, &t.stroke) {
+                        (Pass::Stroke, Some((ink, style))) => {
                             let width = style.width / g.font_size;
-                            let key = stroke_key(glyph, style, width);
-                            (crate::curves::CurveKey::Path(key), Some((glyph, style.clone(), width)), *ink)
+                            (
+                                shaped(crate::curves::GlyphShape::Stroke(style.clone(), width)),
+                                *ink,
+                                0.0,
+                                (0.0, 0.0),
+                            )
+                        }
+                        (Pass::Spread { color, by, blur, at }, _) => {
+                            let shape = if *by > 0.0 {
+                                shaped(crate::curves::GlyphShape::Spread(by / g.font_size))
+                            } else {
+                                (crate::curves::CurveKey::Glyph(glyph), None)
+                            };
+                            (shape, *color, blur / g.font_size, *at)
                         }
                         _ => {
                             let color = g.color_opt.map_or(t.color, |c| Rgba([c.r(), c.g(), c.b(), c.a()]));
-                            (crate::curves::CurveKey::Glyph(glyph), None, color)
+                            ((crate::curves::CurveKey::Glyph(glyph), None), color, 0.0, (0.0, 0.0))
                         }
                     };
                     // Outlined text with no fill: only its strokes.
@@ -2472,10 +2523,11 @@ fn curve_glyphs(
                     }
                     out(CurveGlyph {
                         key,
-                        stroke,
+                        shape,
+                        blur,
                         origin: [
-                            left + (g.x + g.font_size * g.x_offset) * scale,
-                            top + (run.line_y + g.y - g.font_size * g.y_offset) * scale,
+                            left + at.0 + (g.x + g.font_size * g.x_offset) * scale,
+                            top + at.1 + (run.line_y + g.y - g.font_size * g.y_offset) * scale,
                         ],
                         size: g.font_size * scale,
                         color: color.to_linear(),
@@ -2487,18 +2539,10 @@ fn curve_glyphs(
     }
 }
 
-/// What a glyph stroked `width` ems wide in `style` is kept by.
-fn stroke_key(glyph: crate::curves::GlyphKey, style: &crate::paths::Stroke, width: f32) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    ("glyph stroke", glyph).hash(&mut h);
-    style.key(h.finish(), width)
-}
-
 fn text_bounds(t: &TextItem) -> Rect {
     let area = if t.rect.w > 0.0 { t.rect } else { Rect { x: t.clip.x, w: t.clip.w, ..t.rect } };
     // A stroke reaches out past the glyphs.
-    let reach = t.stroke.as_ref().map_or(0.0, |(_, s)| s.reach());
+    let reach = t.reach();
     area.expand(reach).intersect(&t.clip)
 }
 
@@ -3508,6 +3552,7 @@ mod background_tests {
                 highlight: None,
                 runs: None,
                 stroke: None,
+                effects: None,
                 rect: r,
                 clip: r,
             };
@@ -3815,6 +3860,7 @@ mod text_tests {
             highlight: None,
             runs: None,
             stroke: None,
+            effects: None,
             rect,
             clip,
         }
@@ -3916,6 +3962,150 @@ mod text_tests {
     /// On the GPU when there is one: rich text draws each run in its own
     /// colour, through the glyph atlas when small and from curves when a run
     /// is large, and the large run makes its row taller.
+    /// The box round the pixels `f` picks: min x, min y, max x, max y.
+    fn bbox(img: &crate::headless::Image, f: impl Fn(&[u8]) -> bool) -> Option<[u32; 4]> {
+        let mut b: Option<[u32; 4]> = None;
+        for (i, c) in img.pixels.chunks(4).enumerate() {
+            if f(c) {
+                let (x, y) = (i as u32 % img.width, i as u32 / img.width);
+                b = Some(b.map_or([x, y, x, y], |b| [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)]));
+            }
+        }
+        b
+    }
+
+    /// Text on black, with these effects, and a path square, both at 1x.
+    fn effects_shot(fill: Rgba, fx: crate::scene::Effects) -> Result<crate::headless::Image, String> {
+        use crate::scene::{DrawList, Layer};
+        let clip = Rect { x: 0.0, y: 0.0, w: 400.0, h: 200.0 };
+        let bg = QuadItem {
+            rect: clip,
+            color: Rgba([0, 0, 0, 255]),
+            border_color: Rgba::TRANSPARENT,
+            border_width: 0.0,
+            radius: 0.0,
+            clip: Rect::INFINITE,
+            gradient: None,
+            blur: 0.0,
+            border_gradient: None,
+        };
+        let text = TextItem {
+            text: "HOH".into(),
+            font: crate::style::Font { size: 80.0, ..Default::default() },
+            color: fill,
+            effects: Some(std::sync::Arc::new(fx)),
+            ..item(Rect { x: 60.0, y: 40.0, w: 300.0, h: 120.0 }, clip)
+        };
+        let list = DrawList {
+            layers: vec![Layer { key: (1, 0), quads: vec![bg], texts: vec![text], ..Layer::default() }],
+            ..DrawList::default()
+        };
+        crate::headless::render(&list, 400, 200, 1.0)
+    }
+
+    /// On the GPU when there is one: outlines ring the glyphs behind them,
+    /// each reaching its own width past the one inside, and a hard shadow is
+    /// the glyphs and outlines moved.
+    #[test]
+    fn outlines_ring_text_behind_it_and_a_hard_shadow_moves_them() {
+        use crate::scene::{Effects, Shadow};
+        let (white, red, blue, green) = (
+            Rgba([255, 255, 255, 255]),
+            Rgba([255, 0, 0, 255]),
+            Rgba([0, 0, 255, 255]),
+            Rgba([0, 255, 0, 255]),
+        );
+        let fx = Effects { outlines: vec![(red, 4.0), (blue, 10.0)], shadow: None };
+        let Ok(img) = effects_shot(white, fx) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let is = |want: [u8; 3]| move |c: &[u8]| want.iter().zip(c).all(|(w, c)| w.abs_diff(*c) < 40);
+        let w = bbox(&img, is([255, 255, 255])).expect("the fill");
+        let r = bbox(&img, is([255, 0, 0])).expect("the inner outline");
+        let b = bbox(&img, is([0, 0, 255])).expect("the outer outline");
+        let near = |a: i64, want: i64| (a - want).abs() <= 2;
+        for k in 0..4 {
+            let out = if k < 2 { -1 } else { 1 };
+            let (w, r, b) = (i64::from(w[k]), i64::from(r[k]), i64::from(b[k]));
+            assert!(near(r, w + 4 * out) && near(b, w + 10 * out), "side {k}: fill {w}, red {r}, blue {b}");
+        }
+        let shadow = Shadow { dx: 12.0, dy: 6.0, blur: 0.0, spread: 0.0, color: green };
+        let moved =
+            effects_shot(white, Effects { outlines: vec![(red, 4.0)], shadow: Some(shadow) }).unwrap();
+        let g = bbox(&moved, is([0, 255, 0])).expect("the shadow");
+        // The shadow is the outlined glyphs moved: its far sides are moved out.
+        assert!(
+            near(i64::from(g[2]), i64::from(r[2]) + 12) && near(i64::from(g[3]), i64::from(r[3]) + 6),
+            "{g:?} {r:?}"
+        );
+    }
+
+    /// On the GPU when there is one: a blurred shadow fades out about its blur
+    /// past the glyphs, every way, corners too, and is soft all over its edge.
+    #[test]
+    fn a_blurred_shadow_fades_out_its_blur_past_the_glyphs() {
+        use crate::scene::{Effects, Shadow};
+        let shadow = |blur| Effects {
+            outlines: vec![],
+            shadow: Some(Shadow { dx: 0.0, dy: 0.0, blur, spread: 0.0, color: Rgba([255, 255, 255, 255]) }),
+        };
+        let Ok(hard) = effects_shot(Rgba::TRANSPARENT, shadow(0.0)) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let soft = effects_shot(Rgba::TRANSPARENT, shadow(10.0)).unwrap();
+        let lit = |c: &[u8]| c[0] > 2;
+        let (h, s) = (bbox(&hard, lit).unwrap(), bbox(&soft, lit).unwrap());
+        for k in 0..4 {
+            let grew = (i64::from(s[k]) - i64::from(h[k])).abs();
+            assert!((7..=11).contains(&grew), "side {k}: hard {h:?}, soft {s:?}");
+        }
+        // Soft: far more partly lit pixels than the hard edge's few.
+        let partial =
+            |img: &crate::headless::Image| img.pixels.chunks(4).filter(|c| c[0] > 10 && c[0] < 245).count();
+        assert!(partial(&soft) > partial(&hard) * 5, "{} soft, {} hard", partial(&soft), partial(&hard));
+        // Corners fade too (a blur along rows and columns alone leaves them
+        // dark): a pixel diagonally off the first H's top left lights a little.
+        let at = |x: u32, y: u32| soft.pixels[((y * soft.width + x) * 4) as usize];
+        let corner = at(h[0] - 4, h[1] - 4);
+        assert!(corner > 5, "{corner}");
+    }
+
+    /// On the GPU when there is one: a path grown by its spread reaches that
+    /// far round it, and blurred, its blur further, in path units however
+    /// it's scaled.
+    #[test]
+    fn a_path_spread_and_blurred_reaches_round_it_in_path_units() {
+        use crate::scene::{DrawList, Layer, Paint, PathItem};
+        let shot = |paint: Paint| {
+            let clip = Rect { x: 0.0, y: 0.0, w: 300.0, h: 300.0 };
+            let p = PathItem {
+                node: 2,
+                geometry: crate::paths::inline("M0 0 H50 V50 H0 Z").unwrap(),
+                origin: (100.0, 100.0),
+                scale: 2.0,
+                color: Rgba([255, 255, 255, 255]),
+                paint,
+                rect: Rect { x: 40.0, y: 40.0, w: 220.0, h: 220.0 },
+                clip,
+            };
+            let list = DrawList {
+                layers: vec![Layer { key: (1, 0), paths: vec![p], ..Layer::default() }],
+                ..DrawList::default()
+            };
+            crate::headless::render(&list, 300, 300, 1.0)
+        };
+        let Ok(hard) = shot(Paint::Spread { by: 10.0, even_odd: false, blur: 0.0 }) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        let lit = |c: &[u8]| c[3] > 2 && c[0] > 2;
+        // 50 units square at 2 px a unit from (100, 100), grown 10 units: 20 px.
+        let b = bbox(&hard, lit).unwrap();
+        assert!(b.iter().zip([80, 80, 219, 219]).all(|(a, w)| a.abs_diff(w) <= 1), "{b:?}");
+        let soft = shot(Paint::Spread { by: 10.0, even_odd: false, blur: 5.0 }).unwrap();
+        let s = bbox(&soft, lit).unwrap();
+        assert!(s.iter().zip([70, 70, 229, 229]).all(|(a, w)| a.abs_diff(w) <= 2), "{s:?}");
+    }
+
     #[test]
     fn rich_text_draws_each_run_in_its_colour_and_size() {
         use crate::scene::{DrawList, Layer};
@@ -4006,6 +4196,7 @@ mod culling_tests {
             highlight: None,
             runs: None,
             stroke: None,
+            effects: None,
             rect,
             clip: rect,
         }

@@ -881,8 +881,19 @@ pub struct TextItem {
     /// An outline round each glyph, in this colour (a label's `stroke`): drawn
     /// from its curves, over the glyphs.
     pub stroke: Option<(Rgba, Arc<crate::paths::Stroke>)>,
+    /// Outlines and a shadow behind its glyphs (a label's `outlines` and
+    /// `shadow`), in logical px: drawn from its curves.
+    pub effects: Option<Arc<Effects>>,
     pub rect: Rect,
     pub clip: Rect,
+}
+
+impl TextItem {
+    /// How far its outline, outlines or shadow draw past its glyphs, at most.
+    pub fn reach(&self) -> f32 {
+        let stroke = self.stroke.as_ref().map_or(0.0, |(_, s)| s.reach());
+        stroke.max(self.effects.as_ref().map_or(0.0, |e| e.reach()))
+    }
 }
 
 /// Where text's rows sit across its rectangle.
@@ -932,6 +943,47 @@ pub enum Paint {
     Fill { even_odd: bool },
     /// Its outline drawn along (see [`crate::paths::Stroke`]).
     Stroke(Arc<crate::paths::Stroke>),
+    /// Its shape grown `by` path units all round (an outline behind it, or its
+    /// shadow; see [`crate::paths::spread`]), its edge faded over `blur` path
+    /// units each way.
+    Spread { by: f32, even_odd: bool, blur: f32 },
+}
+
+/// Outlines round a shape and a shadow under it: a label's or path's
+/// `outlines` and `shadow`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Effects {
+    /// Bands round the shape, innermost first: each one's colour and how far
+    /// its outer edge reaches out (each band's width added to those inside).
+    pub outlines: Vec<(Rgba, f32)>,
+    pub shadow: Option<Shadow>,
+}
+
+/// A copy of a shape and its outlines, moved and softened, drawn under it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shadow {
+    pub dx: f32,
+    pub dy: f32,
+    /// How far its edge fades, each way, as CSS's blur radius: 0 is hard.
+    pub blur: f32,
+    /// How much bigger than the shape it is, all round, before it's blurred
+    /// (CSS's spread): a glow round thin text.
+    pub spread: f32,
+    pub color: Rgba,
+}
+
+impl Effects {
+    /// How far the outermost outline reaches out (0 with none).
+    pub fn spread(&self) -> f32 {
+        self.outlines.last().map_or(0.0, |o| o.1)
+    }
+
+    /// How far it draws past the shape, at most, each way.
+    pub fn reach(&self) -> f32 {
+        let s = self.spread();
+        let shadow = self.shadow.map_or(0.0, |h| s + h.spread + h.dx.abs().max(h.dy.abs()) + h.blur);
+        s.max(shadow)
+    }
 }
 
 impl PathItem {

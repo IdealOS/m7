@@ -912,6 +912,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 highlight,
                 runs,
                 stroke,
+                effects,
                 rect,
                 clip,
             } = a;
@@ -927,6 +928,7 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
                 && *highlight == b.highlight
                 && *runs == b.runs
                 && *stroke == b.stroke
+                && *effects == b.effects
                 && *text == b.text
         })
         && images.iter().zip(&screen.images).all(|(a, b)| {
