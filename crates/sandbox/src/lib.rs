@@ -14,14 +14,19 @@
 //! - **seccomp**: no new sockets at all (app-host talks to the bus over the
 //!   connection session hands it; a new Unix socket could reach the broker's
 //!   socket as a system client), or only IPv4 and IPv6 ones with the network
-//!   grant; and none of the calls that change mounts, namespaces, modules or
-//!   other processes (`ptrace`, `mount`, `unshare`, `bpf`, `keyctl`, ...).
+//!   grant; no io_uring, which makes sockets without the call seccomp checks;
+//!   and none of the calls that change mounts, namespaces, modules or other
+//!   processes (`ptrace`, `mount`, `unshare`, `bpf`, `keyctl`, ...).
 //!
-//! Then two more, when session runs as root (on the device):
+//! Then three more, when session runs as root (on the device):
 //!
 //! - **Its own Unix user** ([`app_user`]), so it isn't root: the broker takes
 //!   only root and its own user as system connections, and a file or process
 //!   another user owns is out of reach even past the other layers.
+//! - **A root of its own** (a mount namespace): an empty, read-only file system
+//!   with only the paths Landlock allows bound into it, read-only but for its
+//!   runtime directory. The rest of the system, `/data`, `/proc` and the bus's
+//!   socket among it, isn't there to reach, whatever got past Landlock.
 //! - **No capabilities**: the bounding set is emptied and every capability set
 //!   cleared, so nothing it runs can get one back. This holds without root too,
 //!   for an app made the owner of a user namespace (see `isolate_network`).
@@ -354,6 +359,8 @@ mod linux {
         user: Option<libc::uid_t>,
         /// The highest capability this kernel knows.
         last_cap: libc::c_int,
+        /// How to build its root, when the parent is root.
+        root: Option<Root>,
         limits: Vec<(i32, libc::rlimit)>,
         /// The Landlock ruleset, ready to apply, if the kernel has Landlock.
         ruleset: Option<OwnedFd>,
@@ -484,6 +491,7 @@ mod linux {
             };
             Ok(Sandbox {
                 network: spec.network,
+                root: if root { Some(Root::plan(spec)?) } else { None },
                 runtime_dir: dir,
                 last_cap: last_cap(),
                 user,
@@ -508,8 +516,9 @@ mod linux {
             self.user.is_some()
         }
 
-        /// Enter the sandbox: resource limits, the network namespace, the runtime
-        /// directory, another user, no capabilities, Landlock, then seccomp.
+        /// Enter the sandbox: the network namespace, its own root and runtime
+        /// directory, resource limits, another user, no capabilities, Landlock,
+        /// then seccomp.
         ///
         /// # Safety
         /// Only between fork and exec (a `pre_exec` hook): it makes system calls
@@ -519,19 +528,28 @@ mod linux {
             // SAFETY (the block): plain system calls on descriptors and structs
             // this sandbox owns.
             unsafe {
-                for (resource, limit) in &self.limits {
-                    if libc::setrlimit(*resource as _, limit) != 0 {
-                        return fail();
-                    }
-                }
                 // The namespace first: as root it needs no user namespace.
                 if !self.network {
                     isolate_network();
                 }
-                if let Some(dir) = &self.runtime_dir
-                    && libc::fchdir(dir.as_raw_fd()) != 0
-                {
-                    return fail();
+                match &self.root {
+                    // Its own root, then its directory in it: never the working
+                    // directory it had, which is outside that root.
+                    Some(r) => r.enter()?,
+                    None => {
+                        if let Some(dir) = &self.runtime_dir
+                            && libc::fchdir(dir.as_raw_fd()) != 0
+                        {
+                            return fail();
+                        }
+                    }
+                }
+                // Limits after the root is built, which opens files: a limit on
+                // open files may be below what it already holds.
+                for (resource, limit) in &self.limits {
+                    if libc::setrlimit(*resource as _, limit) != 0 {
+                        return fail();
+                    }
                 }
                 // While it may still: emptying the bounding set needs CAP_SETPCAP.
                 drop_bounding(self.last_cap);
@@ -566,6 +584,188 @@ mod linux {
                     0,
                     0,
                 ) != 0
+                {
+                    return fail();
+                }
+            }
+            Ok(())
+        }
+    }
+
+    /// Where a sandbox's root is built, in its own mount namespace (so it's
+    /// never seen outside it): an empty directory of session's.
+    const ROOT_DIR: &str = "/run/idealos-sandbox";
+
+    fn c(path: impl AsRef<std::path::Path>) -> io::Result<CString> {
+        cstr(path.as_ref())
+    }
+
+    /// One step of building a sandbox's root.
+    enum Step {
+        /// Make a directory (if it isn't there).
+        Mkdir(CString),
+        /// Make an empty file to bind a file over.
+        Touch(CString),
+        /// Make a symbolic link `.1` pointing at `.0`.
+        Symlink(CString, CString),
+        /// Bind `from` over `to`, then remount it with `flags`.
+        Bind { from: CString, to: CString, flags: libc::c_ulong },
+    }
+
+    /// How to build a sandbox's root: see the module docs.
+    struct Root {
+        steps: Vec<Step>,
+        /// Where to work once inside: the runtime directory, or `/`.
+        cwd: CString,
+    }
+
+    impl Root {
+        fn plan(spec: &Spec) -> io::Result<Root> {
+            use std::path::{Path, PathBuf};
+            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(ROOT_DIR)?;
+            let inside = |p: &Path| PathBuf::from(ROOT_DIR).join(p.strip_prefix("/").unwrap_or(p));
+            let mut steps = Vec::new();
+            let mut made: Vec<PathBuf> = Vec::new();
+            // Every directory above `p` inside the root, outermost first.
+            let mut parents = |p: &Path, steps: &mut Vec<Step>| -> io::Result<()> {
+                let mut dirs: Vec<&Path> = p.ancestors().skip(1).filter(|a| *a != Path::new("/")).collect();
+                dirs.reverse();
+                for d in dirs {
+                    if !made.iter().any(|m| m == d) {
+                        steps.push(Step::Mkdir(c(inside(d))?));
+                        made.push(d.to_owned());
+                    }
+                }
+                Ok(())
+            };
+            const RO: libc::c_ulong = libc::MS_RDONLY | libc::MS_NOSUID | libc::MS_NODEV;
+            // Paths to bind, with how; one inside another already bound is left out.
+            let mut binds: Vec<(PathBuf, libc::c_ulong)> =
+                spec.read_exec.iter().map(|p| (p.clone(), RO)).collect();
+            binds.sort();
+            let mut bound: Vec<PathBuf> = Vec::new();
+            for (path, flags) in binds {
+                if !path.is_absolute() || bound.iter().any(|b| path.starts_with(b)) {
+                    continue;
+                }
+                let Ok(meta) = std::fs::symlink_metadata(&path) else { continue }; // absent here
+                parents(&path, &mut steps)?;
+                if meta.file_type().is_symlink() {
+                    // As it is (`/bin` -> `usr/bin`): what it leads to is bound too,
+                    // or it leads nowhere.
+                    steps.push(Step::Symlink(c(std::fs::read_link(&path)?)?, c(inside(&path))?));
+                    continue;
+                }
+                steps.push(if meta.is_dir() {
+                    Step::Mkdir(c(inside(&path))?)
+                } else {
+                    Step::Touch(c(inside(&path))?)
+                });
+                steps.push(Step::Bind { from: c(&path)?, to: c(inside(&path))?, flags });
+                bound.push(path);
+            }
+            // Devices it may use: these keep their device nodes, unlike the rest.
+            for dev in ["/dev/null", "/dev/urandom"] {
+                parents(Path::new(dev), &mut steps)?;
+                steps.push(Step::Touch(c(inside(Path::new(dev)))?));
+                steps.push(Step::Bind {
+                    from: c(dev)?,
+                    to: c(inside(Path::new(dev)))?,
+                    flags: libc::MS_NOSUID | libc::MS_NOEXEC,
+                });
+            }
+            let cwd = match &spec.runtime_dir {
+                Some(dir) => {
+                    let dir = std::fs::canonicalize(dir)?;
+                    parents(&dir, &mut steps)?;
+                    steps.push(Step::Mkdir(c(inside(&dir))?));
+                    steps.push(Step::Bind {
+                        from: c(&dir)?,
+                        to: c(inside(&dir))?,
+                        flags: libc::MS_NOSUID | libc::MS_NODEV | libc::MS_NOEXEC,
+                    });
+                    c(&dir)?
+                }
+                None => c("/")?,
+            };
+            steps.push(Step::Mkdir(c(inside(Path::new("/.old")))?));
+            Ok(Root { steps, cwd })
+        }
+
+        /// Make a mount namespace, build the root in it, and move into it.
+        ///
+        /// # Safety
+        /// Only between fork and exec, as root.
+        unsafe fn enter(&self) -> io::Result<()> {
+            let fail = || Err(io::Error::last_os_error());
+            let none = std::ptr::null::<libc::c_char>();
+            // SAFETY (the block): system calls on NUL-terminated strings this
+            // plan owns.
+            unsafe {
+                let root = CString::new(ROOT_DIR).expect("no NUL");
+                if libc::unshare(libc::CLONE_NEWNS) != 0
+                    // Nothing done here may reach the system's mounts.
+                    || libc::mount(none, c"/".as_ptr(), none, libc::MS_REC | libc::MS_PRIVATE, std::ptr::null()) != 0
+                    || libc::mount(
+                        c"tmpfs".as_ptr(),
+                        root.as_ptr(),
+                        c"tmpfs".as_ptr(),
+                        libc::MS_NOSUID | libc::MS_NODEV,
+                        c"mode=0755,size=64k".as_ptr().cast(),
+                    ) != 0
+                {
+                    return fail();
+                }
+                for step in &self.steps {
+                    let ok = match step {
+                        Step::Mkdir(p) => {
+                            libc::mkdir(p.as_ptr(), 0o755) == 0
+                                || std::io::Error::last_os_error().raw_os_error() == Some(libc::EEXIST)
+                        }
+                        Step::Touch(p) => {
+                            let fd = libc::open(
+                                p.as_ptr(),
+                                libc::O_CREAT | libc::O_WRONLY | libc::O_CLOEXEC,
+                                0o644,
+                            );
+                            fd >= 0 && libc::close(fd) == 0
+                        }
+                        Step::Symlink(target, p) => libc::symlink(target.as_ptr(), p.as_ptr()) == 0,
+                        Step::Bind { from, to, flags } => {
+                            libc::mount(
+                                from.as_ptr(),
+                                to.as_ptr(),
+                                none,
+                                libc::MS_BIND | libc::MS_REC,
+                                std::ptr::null(),
+                            ) == 0
+                                && libc::mount(
+                                    none,
+                                    to.as_ptr(),
+                                    none,
+                                    libc::MS_REMOUNT | libc::MS_BIND | flags,
+                                    std::ptr::null(),
+                                ) == 0
+                        }
+                    };
+                    if !ok {
+                        return fail();
+                    }
+                }
+                let old = CString::new(format!("{ROOT_DIR}/.old")).expect("no NUL");
+                if libc::syscall(libc::SYS_pivot_root, root.as_ptr(), old.as_ptr()) != 0
+                    || libc::chdir(c"/".as_ptr()) != 0
+                    || libc::umount2(c"/.old".as_ptr(), libc::MNT_DETACH) != 0
+                    || libc::rmdir(c"/.old".as_ptr()) != 0
+                    // The root itself can't be written: only the runtime directory.
+                    || libc::mount(
+                        none,
+                        c"/".as_ptr(),
+                        none,
+                        libc::MS_REMOUNT | libc::MS_RDONLY | libc::MS_NOSUID | libc::MS_NODEV,
+                        std::ptr::null(),
+                    ) != 0
+                    || libc::chdir(self.cwd.as_ptr()) != 0
                 {
                     return fail();
                 }
@@ -761,7 +961,9 @@ mod tests {
     /// a Unix socket, `p` ptrace, `n` make a namespace, `l` have at most 64
     /// descriptors (a limit was set), `U` make a Unix socket through io_uring,
     /// `C` connect it to a socket outside the sandbox (as an app could the bus's),
-    /// `r` be root, `c` hold or be able to regain any capability.
+    /// `r` be root, `c` hold or be able to regain any capability, `v` see that
+    /// socket's file or `/etc/passwd` at all (Landlock allows looking, just not
+    /// opening; only the sandbox's own root hides them).
     fn probe() -> String {
         let mut could = String::new();
         if std::fs::read("/etc/hostname").is_ok() || std::fs::read("/etc/passwd").is_ok() {
@@ -806,6 +1008,11 @@ mod tests {
             if data.iter().any(|&d| d != 0) || bounding {
                 could.push('c');
             }
+        }
+        let seen = |p: &std::ffi::OsStr| std::fs::symlink_metadata(p).is_ok();
+        if std::env::var_os("SANDBOX_PROBE_SOCKET").is_some_and(|p| seen(&p)) || seen("/etc/passwd".as_ref())
+        {
+            could.push('v');
         }
         if let Some(fd) = uring_unix_socket() {
             could.push('U');
@@ -962,13 +1169,14 @@ mod tests {
 
     #[test]
     fn apps_cannot_open_files_or_sockets_they_were_not_given() {
-        let r = if root() { "r" } else { "" };
+        // Without root there's no root of its own, so files outside can be seen.
+        let r = if root() { "r" } else { "v" };
         assert_eq!(run_probe(false, false), format!("w{r}"), "only writing its own directory");
     }
 
     #[test]
     fn the_network_grant_allows_internet_sockets_only() {
-        let r = if root() { "r" } else { "" };
+        let r = if root() { "r" } else { "v" };
         assert_eq!(run_probe(true, false), format!("wi{r}"));
     }
 
