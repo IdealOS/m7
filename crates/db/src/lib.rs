@@ -15,6 +15,7 @@
 
 pub mod access;
 pub mod blobs;
+mod cache;
 pub mod export;
 mod history;
 pub mod live;
@@ -30,6 +31,7 @@ pub use protocol::sha256;
 pub mod snapshot;
 
 pub use blobs::{BlobInfo, Blobs};
+pub use cache::CacheUsage;
 pub use history::FieldChange;
 pub use history::{ChangeSet, Version};
 pub use live::Watches;
@@ -161,6 +163,19 @@ const MIGRATIONS: &[&str] = &[
     // nothing for many minutes.
     "CREATE INDEX changes_set ON changes (change_set);
     CREATE INDEX change_sets_undoes ON change_sets (undoes);",
+    // 8: cached blobs (see `cache`): copies of things fetched from elsewhere,
+    // kept until `expires` for the documents in `cache_refs`, which name them
+    // by hash as plain strings, so history never keeps them.
+    "CREATE TABLE cache (
+        hash    TEXT PRIMARY KEY REFERENCES blobs (hash),
+        expires INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX cache_expires ON cache (expires);
+    CREATE TABLE cache_refs (
+        hash TEXT NOT NULL REFERENCES cache (hash),
+        doc  TEXT NOT NULL,         -- the id of the document it's for
+        PRIMARY KEY (hash, doc)
+    ) STRICT;",
 ];
 
 const SCHEMA_VERSION: i64 = 1 + MIGRATIONS.len() as i64;

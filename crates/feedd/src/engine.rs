@@ -401,9 +401,60 @@ impl<D: Docs> Engine<D> {
 
     /// [`Engine::fetch_waiting_pictures`] for `feed`, a failure logged.
     async fn pictures_for(&self, feed: &Doc) {
-        if let Err(e) = self.fetch_waiting_pictures(&feed.id).await {
+        let r = match self.forget_missing_pictures(&feed.id).await {
+            Ok(()) => self.fetch_waiting_pictures(&feed.id).await,
+            Err(e) => Err(e),
+        };
+        if let Err(e) = r {
             log::warn!("feedd: couldn't keep the pictures of a feed's items: {e}");
         }
+    }
+
+    /// Have feed `feed`'s items from the last [`webimage::CACHE_DAYS`] whose
+    /// pictures dbd has let go (the user cleared the cache) fetched again: their
+    /// `htmlImages` go, so [`Engine::fetch_waiting_pictures`] finds them. Older
+    /// items keep boxes. (So are those whose `htmlImages` are blob references,
+    /// from before pictures were a cache: they're fetched again, as cached
+    /// copies.)
+    async fn forget_missing_pictures(&self, feed: &str) -> Result<(), String> {
+        let since = (self.clock)() - webimage::CACHE_DAYS * 24 * 3600 * 1000;
+        let q = Query {
+            filter: json!({
+                "feed": {"$link": feed},
+                "htmlImages": {"$exists": true},
+                "date": {"$gte": since},
+            })
+            .as_object()
+            .cloned()
+            .unwrap_or_default(),
+            limit: Some(1000),
+            fields: vec!["htmlImages".into()],
+            ..Query::all(FEED_ITEM)
+        };
+        let items = self.docs.query(q).await?;
+        let images = |d: &Doc| -> Vec<Value> {
+            d.data
+                .get("htmlImages")
+                .and_then(Value::as_object)
+                .map(|m| m.values().cloned().collect())
+                .unwrap_or_default()
+        };
+        let mut hashes: Vec<String> =
+            items.iter().flat_map(images).filter_map(|v| v.as_str().map(str::to_owned)).collect();
+        hashes.sort();
+        hashes.dedup();
+        let mut missing: BTreeSet<String> = BTreeSet::new();
+        for chunk in hashes.chunks(protocol::db::MAX_MISSING_BLOBS) {
+            missing.extend(self.docs.missing_blobs(chunk.to_vec()).await?);
+        }
+        for item in &items {
+            let redo = images(item).iter().any(|v| v.as_str().is_none_or(|h| missing.contains(h)));
+            if redo {
+                let patch = json!({"htmlImages": null}).as_object().cloned().unwrap_or_default();
+                self.docs.update(&item.id, patch).await?;
+            }
+        }
+        Ok(())
     }
 
     /// Fetch the pictures from the web of feed `feed`'s items that are
@@ -439,7 +490,7 @@ impl<D: Docs> Engine<D> {
 
     /// Fetch the pictures from the web `items` (FeedItem ids, with the URLs
     /// each shows) show, in order, and give each item whose pictures are all
-    /// fetched (or not to be had) its `htmlImages`: blobs by URL, empty if it
+    /// fetched (or not to be had) its `htmlImages`: cached blobs' hashes by URL, empty if it
     /// shows none. One left waiting (out of fetches for this refresh, or with
     /// a picture to try again) is done at the next refresh, which finds it
     /// still without `htmlImages`.
@@ -449,10 +500,15 @@ impl<D: Docs> Engine<D> {
             let mut images = Map::new();
             let mut finished = true;
             for src in srcs {
+                // One fetched lately is cached for this item too, if dbd
+                // still has it (the cache may have been cleared).
                 let known = self.pictures.borrow().got.get(&src).cloned();
                 if let Some(hash) = known {
-                    images.insert(src, json!({"$blob": hash}));
-                    continue;
+                    if self.docs.cache_blob(&hash, &id, webimage::cache_until((self.clock)())).await.is_ok() {
+                        images.insert(src, hash.into());
+                        continue;
+                    }
+                    self.pictures.borrow_mut().got.remove(&src);
                 }
                 if self.pictures.borrow().tries.get(&src).is_some_and(|n| *n >= PICTURE_TRIES) {
                     continue;
@@ -468,7 +524,11 @@ impl<D: Docs> Engine<D> {
                     .await
                     .unwrap_or_else(|e| webimage::Outcome::Later(e.to_string()));
                 let (hash, tries) = match outcome {
-                    webimage::Outcome::Got(bytes) => (Some(self.docs.put_blob(bytes).await?), 0),
+                    webimage::Outcome::Got(bytes) => {
+                        let hash = self.docs.put_blob(bytes).await?;
+                        self.docs.cache_blob(&hash, &id, webimage::cache_until((self.clock)())).await?;
+                        (Some(hash), 0)
+                    }
                     webimage::Outcome::Gone(why) => {
                         log::info!("feedd: no picture from {src}: {why}");
                         (None, PICTURE_TRIES)
@@ -484,7 +544,7 @@ impl<D: Docs> Engine<D> {
                 }
                 match hash {
                     Some(hash) => {
-                        images.insert(src.clone(), json!({"$blob": hash}));
+                        images.insert(src.clone(), hash.clone().into());
                         pictures.got.insert(src, hash);
                     }
                     None => {
@@ -676,7 +736,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_items_pictures_from_the_web_are_fetched_and_kept_as_blobs() {
+    async fn an_items_pictures_from_the_web_are_fetched_and_cached() {
         let web = Arc::new(Web::default());
         let clock = Arc::new(Mutex::new(CLOCK));
         let e = engine(web.clone(), clock.clone());
@@ -722,11 +782,21 @@ mod tests {
         assert_eq!(asked(&web).iter().filter(|u| u.contains("slow")).count(), PICTURE_TRIES as usize);
         assert_eq!(asked(&web).iter().filter(|u| u.contains("1.png")).count(), 1, "fetched once");
         let hash = ::db::sha256::hex(&comic);
-        assert_eq!(items(&e).await[0]["htmlImages"], json!({"http://comics.example/1.png": {"$blob": hash}}));
+        assert_eq!(items(&e).await[0]["htmlImages"], json!({"http://comics.example/1.png": hash}));
         let before = asked(&web).len();
         *clock.lock().unwrap() += REFRESH_SECS as i64 * 1000;
         e.refresh(None, false).await.unwrap();
         assert_eq!(asked(&web).len(), before, "nothing more to fetch");
+
+        // It's a cached copy for the item, which history doesn't keep: once the
+        // user clears the cache it's gone, and the next refresh fetches it again.
+        assert_eq!(e.docs.0.borrow().cache_docs(&hash).unwrap().len(), 1);
+        assert_eq!(e.docs.0.borrow_mut().clear_cache().unwrap(), [(hash.clone(), comic.len() as u64)]);
+        web.serve("https://comics.example/rss", Ok(Fetched::NotModified));
+        e.refresh(None, true).await.unwrap();
+        assert_eq!(asked(&web).iter().filter(|u| u.contains("1.png")).count(), 2, "fetched again");
+        assert_eq!(items(&e).await[0]["htmlImages"], json!({"http://comics.example/1.png": hash}));
+        assert!(e.docs.0.borrow().missing_blobs(std::slice::from_ref(&hash)).unwrap().is_empty());
     }
 
     #[tokio::test]

@@ -27,6 +27,8 @@ export interface Item {
   date: number;
   summary: string;
   read: boolean;
+  /** Its pictures from the web that feedd fetched: cached blob hashes by URL. */
+  images: Record<string, string>;
 }
 
 /** What the sidebar can show: every feed's items, or one feed's. */
@@ -59,6 +61,7 @@ export function itemOf(d: Doc): Item {
     date: num(d.data.date),
     summary: str(d.data.summary),
     read: d.data.read === true,
+    images: htmlImages(d.data.htmlImages),
   };
 }
 
@@ -160,13 +163,14 @@ export function loadProblem(errors: readonly (Error | undefined)[]): string {
 }
 
 /** The pictures from the web an item's HTML shows, from its `htmlImages`:
- * blob hashes by URL, which feedd fetched safely and kept, for the html node.
- * Anything but a blob is left out. */
+ * blob hashes by URL, which feedd fetched safely and keeps as cached copies
+ * (plain hashes; a `{"$blob": hash}` from before then works too), for the
+ * html node. Anything else is left out. */
 export function htmlImages(v: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   if (!v || typeof v !== "object" || Array.isArray(v)) return out;
   for (const [url, ref] of Object.entries(v as Record<string, unknown>)) {
-    const hash = (ref as { $blob?: unknown } | null)?.$blob;
+    const hash = typeof ref === "string" ? ref : (ref as { $blob?: unknown } | null)?.$blob;
     if (typeof hash === "string" && /^[0-9a-f]{64}$/.test(hash)) out[url] = hash;
   }
   return out;

@@ -3,7 +3,10 @@
 
 use bus_client::Client;
 use bus_client::service::to_value;
-use protocol::db::{self, CreateParams, Doc, DocsResult, IdParams, Query, UpdateParams};
+use protocol::db::{
+    self, CacheBlobParams, CreateParams, Doc, DocsResult, IdParams, MissingBlobsParams, MissingBlobsResult,
+    Query, UpdateParams,
+};
 use serde_json::{Map, Value};
 
 pub type Result<T> = std::result::Result<T, String>;
@@ -18,6 +21,10 @@ pub trait Docs {
     async fn delete(&self, id: &str) -> Result<()>;
     /// Store `bytes` as a blob; its hash.
     async fn put_blob(&self, bytes: Vec<u8>) -> Result<String>;
+    /// Keep blob `hash` as a cached copy for document `doc` until `expires`.
+    async fn cache_blob(&self, hash: &str, doc: &str, expires: i64) -> Result<()>;
+    /// Which of `hashes` aren't stored any more.
+    async fn missing_blobs(&self, hashes: Vec<String>) -> Result<Vec<String>>;
 }
 
 /// db, over the bus, as feedd.
@@ -52,6 +59,17 @@ impl Docs for BusDocs {
 
     async fn put_blob(&self, bytes: Vec<u8>) -> Result<String> {
         bus_client::service::put_blob(&self.bus, bytes).await
+    }
+
+    async fn cache_blob(&self, hash: &str, doc: &str, expires: i64) -> Result<()> {
+        let p = CacheBlobParams { hash: hash.into(), doc: doc.into(), expires };
+        self.ask::<Value>(db::method::CACHE_BLOB, to_value(p)).await.map(|_| ())
+    }
+
+    async fn missing_blobs(&self, hashes: Vec<String>) -> Result<Vec<String>> {
+        let r: MissingBlobsResult =
+            self.ask(db::method::MISSING_BLOBS, to_value(MissingBlobsParams { hashes })).await?;
+        Ok(r.missing)
     }
 }
 
@@ -91,5 +109,11 @@ impl Docs for StoreDocs {
         let hash = ::db::sha256::hex(&bytes);
         self.0.borrow_mut().add_blob(&hash, bytes.len() as u64).map_err(|e| e.to_string())?;
         Ok(hash)
+    }
+    async fn cache_blob(&self, hash: &str, doc: &str, expires: i64) -> Result<()> {
+        self.0.borrow_mut().cache_blob(hash, doc, expires).map_err(|e| e.to_string())
+    }
+    async fn missing_blobs(&self, hashes: Vec<String>) -> Result<Vec<String>> {
+        self.0.borrow().missing_blobs(&hashes).map_err(|e| e.to_string())
     }
 }

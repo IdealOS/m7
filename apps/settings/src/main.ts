@@ -58,6 +58,7 @@ import {
   type ScreenInfo,
   type ShareStatus,
   type SnapshotInfo,
+  type CacheUsageResult,
   type Space,
   type StatsResult,
   type UiNode,
@@ -761,13 +762,23 @@ function inputSection(shown: () => boolean): UiNode {
   );
 }
 
+/** The picture cache's line in Storage. */
+function cacheText(c: CacheUsageResult | null): string {
+  if (!c) return "Pictures from the web: …";
+  if (c.blobs === 0) return "Pictures from the web: none kept";
+  return `Pictures from the web: ${bytes(c.bytes)} (${count(c.blobs)} ${c.blobs === 1 ? "picture" : "pictures"})`;
+}
+
 function storageSection(shown: () => boolean): UiNode {
   const [stats, setStats] = signal<StatsResult | null>(null);
+  const [cache, setCache] = signal<CacheUsageResult | null>(null);
   const [snapshots, setSnapshots] = signal<SnapshotInfo[]>([]);
   const [message, setMessage] = signal("");
+  const [cacheMessage, setCacheMessage] = signal("");
   const refresh = async () => {
     try {
       setStats(await request<StatsResult>("db", "stats", null));
+      setCache(await request<CacheUsageResult>("db", "cache_usage", null));
       setSnapshots((await request<{ snapshots: SnapshotInfo[] }>("db", "snapshots", null)).snapshots);
     } catch (e) {
       setMessage(errorText(e));
@@ -781,6 +792,25 @@ function storageSection(shown: () => boolean): UiNode {
     label({ text: () => (s() ? `Database: ${bytes(s()!.db_bytes)}, ${count(s()!.docs)} documents of ${count(s()!.types)} types` : "…") }),
     muted(() => (s() ? `${count(s()!.blobs)} blobs (${bytes(s()!.blob_bytes)}), ${count(s()!.change_sets)} changes in history` : "")),
     muted(() => (s() ? `Snapshots: ${bytes(s()!.snapshot_bytes)}` : "")),
+    hstack(
+      { gap: 10, align: "center" },
+      label({ text: () => cacheText(cache()), grow: 1 }),
+      button({
+        label: "Clear",
+        hidden: () => (cache()?.blobs ?? 0) === 0,
+        onClick: async () => {
+          try {
+            const freed = await request<CacheUsageResult>("db", "clear_cache", null);
+            setCacheMessage(`Cleared ${bytes(freed.bytes)}. Recent posts' pictures are fetched again as feeds refresh.`);
+          } catch (e) {
+            setCacheMessage(errorText(e));
+          }
+          void refresh();
+        },
+      }),
+    ),
+    muted("Pictures from the web in Feeds, and in emails whose pictures you chose to show, are kept for 30 days."),
+    muted(cacheMessage),
     button({
       label: "Take a snapshot now",
       onClick: async () => {

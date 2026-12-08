@@ -2,9 +2,9 @@
 //! an email in Mail. A page names them by `https:` (or `http:`) URL; this finds
 //! them in its simple HTML tree ([`remote_srcs`]), fetches each the one safe
 //! way ([`fetch_one`]), and checks what came back before it's kept
-//! ([`check`]). The service keeps each picture as a blob and gives the page a
-//! map from URL to blob, which the html node draws from like an email's
-//! inline `cid:` pictures.
+//! ([`check`]). The service keeps each picture as a cached blob, for
+//! [`CACHE_DAYS`], and gives the page a map from URL to blob hash, which the
+//! html node draws from like an email's inline `cid:` pictures.
 //!
 //! What keeps this safe:
 //!
@@ -40,6 +40,17 @@ pub const MAX_URL: usize = 2048;
 /// What's asked for: only what the compositor draws, so a server that can
 /// send WebP or AVIF sends JPEG or PNG instead.
 pub const ACCEPT: &str = "image/png, image/jpeg;q=0.9";
+
+/// How long a picture is kept, in days, from when it was fetched. Pictures
+/// are cached blobs (see `protocol::db`'s `cache_blob`): dbd lets them go
+/// after this, or when the user clears the cache in Settings, and the page
+/// shows boxes for them until they're fetched again.
+pub const CACHE_DAYS: i64 = 30;
+
+/// Until when a picture fetched at `now` (ms since the epoch) is kept.
+pub fn cache_until(now: i64) -> i64 {
+    now.saturating_add(CACHE_DAYS * 24 * 3600 * 1000)
+}
 
 /// The kinds of picture kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

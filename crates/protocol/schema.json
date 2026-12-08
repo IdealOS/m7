@@ -752,6 +752,47 @@
       ],
       "type": "string"
     },
+    "CacheBlobParams": {
+      "description": "Params of `cache_blob`: keep blob `hash`, already stored, as a cached copy\nfor document `doc` until `expires` (ms since the epoch).",
+      "properties": {
+        "doc": {
+          "type": "string"
+        },
+        "expires": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "hash": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hash",
+        "doc",
+        "expires"
+      ],
+      "type": "object"
+    },
+    "CacheUsageResult": {
+      "description": "Result of `cache_usage` (the cached blobs) and `clear_cache` (those let go).",
+      "properties": {
+        "blobs": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "blobs",
+        "bytes"
+      ],
+      "type": "object"
+    },
     "CapabilityRule": {
       "description": "A capability: `network`, `clipboard`, `permissions` or `service:NAME`.",
       "properties": {
@@ -3433,6 +3474,36 @@
           "type": "object"
         }
       ]
+    },
+    "MissingBlobsParams": {
+      "description": "Params of `missing_blobs`.",
+      "properties": {
+        "hashes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "hashes"
+      ],
+      "type": "object"
+    },
+    "MissingBlobsResult": {
+      "description": "Result of `missing_blobs`: those of the hashes asked about that aren't stored.",
+      "properties": {
+        "missing": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "missing"
+      ],
+      "type": "object"
     },
     "Mods": {
       "description": "Modifier keys held.",

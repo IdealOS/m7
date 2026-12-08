@@ -83,6 +83,21 @@ pub const SERVICE: &str = "db";
 /// | `compact` | none            | [`CompactResult`] |
 /// | `trim`    | [`TrimParams`]  | [`TrimResult`] |
 /// | `vacuum`  | none            | [`VacuumResult`] |
+/// | `cache_blob` | [`CacheBlobParams`] | null |
+/// | `cache_usage` | none        | [`CacheUsageResult`] |
+/// | `clear_cache` | none        | [`CacheUsageResult`]: what was let go |
+/// | `missing_blobs` | [`MissingBlobsParams`] | [`MissingBlobsResult`] |
+///
+/// A cached blob is a copy of something fetched from elsewhere (a picture from
+/// the web in a feed item or an email), stored with `put_blob` and then kept
+/// for a document until a time with `cache_blob`, which only system services
+/// may call. The document names it by hash as a plain string, not
+/// `{"$blob": ...}`, so neither it nor its history keeps the blob: dbd lets it
+/// go when it expires (with the daily compaction), or when `clear_cache` is
+/// called (by Settings, with the storage capability, as is `cache_usage`). An
+/// app may read a cached blob with `get_blob` if it may read a document it's
+/// for. `missing_blobs` says which of some hashes aren't stored any more, so an
+/// app can tell a picture was let go and ask for it again.
 ///
 /// `compact`, `trim` and `vacuum` are for system services and tools only; an app
 /// may `pin` versions of documents it may change. dbd compacts history once a day
@@ -131,6 +146,10 @@ pub mod method {
     pub const COMPACT: &str = "compact";
     pub const TRIM: &str = "trim";
     pub const VACUUM: &str = "vacuum";
+    pub const CACHE_BLOB: &str = "cache_blob";
+    pub const CACHE_USAGE: &str = "cache_usage";
+    pub const CLEAR_CACHE: &str = "clear_cache";
+    pub const MISSING_BLOBS: &str = "missing_blobs";
 }
 
 /// The methods that take `view_as`, besides `watch`: reading, never changing.
@@ -705,6 +724,41 @@ pub struct TrimResult {
 pub struct VacuumResult {
     pub bytes_before: u64,
     pub bytes_after: u64,
+}
+
+/// Params of `cache_blob`: keep blob `hash`, already stored, as a cached copy
+/// for document `doc` until `expires` (ms since the epoch).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CacheBlobParams {
+    pub hash: String,
+    pub doc: String,
+    pub expires: i64,
+}
+
+/// Result of `cache_usage` (the cached blobs) and `clear_cache` (those let go).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CacheUsageResult {
+    pub blobs: u64,
+    pub bytes: u64,
+}
+
+/// The most hashes one `missing_blobs` may ask about.
+pub const MAX_MISSING_BLOBS: usize = 500;
+
+/// Params of `missing_blobs`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct MissingBlobsParams {
+    pub hashes: Vec<String>,
+}
+
+/// Result of `missing_blobs`: those of the hashes asked about that aren't stored.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct MissingBlobsResult {
+    pub missing: Vec<String>,
 }
 
 /// Params of `get_blob` and `blob_info`.

@@ -16,8 +16,8 @@
     "htmlTree": { "type": "object", "description": "Its HTML content as a simple HTML tree (the simplehtml crate's Doc), with relative links resolved against the feed, for the compositor's html node. Left out when it has no content or the tree would be too big to keep." },
     "htmlImages": {
       "type": "object",
-      "description": "The pictures from the web its HTML shows, fetched by feedd through its sandboxed net-fetch and checked (PNG or JPEG, of a size that can be shown), as blobs by URL. One that couldn't be had is left out, and draws as a box. Left out until feedd has fetched them.",
-      "additionalProperties": { "x-kind": "blob" }
+      "description": "The pictures from the web its HTML shows, fetched by feedd through its sandboxed net-fetch and checked (PNG or JPEG, of a size that can be shown), by URL: each a cached blob's hash (see cache_blob in crates/protocol/src/db.rs), kept 30 days or until the cache is cleared, not a {\"$blob\": ...} reference, so history doesn't keep it. One that couldn't be had is left out, and draws as a box. Left out until feedd has fetched them.",
+      "additionalProperties": { "type": "string", "minLength": 64, "maxLength": 64 }
     },
     "read": { "type": "boolean", "default": false }
   },
