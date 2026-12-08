@@ -1,0 +1,345 @@
+//! Turning a fetched feed into items, in a sandbox.
+//!
+//! A feed is a stranger's XML with a stranger's HTML inside, so feedd never
+//! parses it itself. `feed-worker`, a separate program, does ([`work`]) in the
+//! tightest sandbox: its own user, no network, nowhere to write, capped memory,
+//! killed after [`WORKER_TIME`]. What it says back is checked like anything
+//! untrusted ([`checked`]): every tree must be valid and small enough to keep,
+//! every string within its bounds.
+
+use std::io::{Read, Write};
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::{date, rss};
+
+/// The most feed the worker reads.
+pub const MAX_FEED_BYTES: usize = 8 * 1024 * 1024;
+/// The largest tree kept on an item, as JSON: the item's document must stay
+/// under the database's 1 MB.
+pub const MAX_DOC_BYTES: usize = 512 * 1024;
+/// The most the worker may answer.
+pub const MAX_OUTPUT_BYTES: usize = 64 * 1024 * 1024;
+/// The longest summary.
+pub const MAX_SUMMARY: usize = 300;
+/// The address space the worker may use.
+pub const WORKER_MEMORY: u64 = 512 * 1024 * 1024;
+/// How long one feed may take.
+pub const WORKER_TIME: Duration = Duration::from_secs(15);
+/// The Unix user the worker runs as, when feedd runs as root: it owns nothing.
+pub const WORKER_USER: u32 = 61_010;
+
+/// A feed, read.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Parsed {
+    pub title: String,
+    pub link: String,
+    pub description: String,
+    pub items: Vec<Item>,
+}
+
+/// One item, as a FeedItem keeps it (less `feed` and `read`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Item {
+    pub key: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub link: String,
+    #[serde(default)]
+    pub author: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub date: Option<i64>,
+    #[serde(default)]
+    pub summary: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub html_tree: Option<Value>,
+}
+
+/// What the worker does: `xml`, fetched from `url`, read as RSS, each item's
+/// HTML turned into a simple HTML tree with its links resolved against `url`.
+pub fn work(url: &str, xml: &[u8]) -> Result<Parsed, String> {
+    let channel = rss::parse(xml)?;
+    let base = simplehtml::url::Base::parse(url);
+    let absolute = |link: &str| -> String {
+        let link = link.trim();
+        if link.is_empty() {
+            return String::new();
+        }
+        if simplehtml::url::Base::parse(link).is_some() {
+            return link.to_string();
+        }
+        base.as_ref().and_then(|b| b.join(link)).unwrap_or_default()
+    };
+    let items = channel
+        .items
+        .into_iter()
+        .map(|it| {
+            let link = absolute(&it.link);
+            let key = [&it.guid, &it.link]
+                .into_iter()
+                .map(|s| s.trim())
+                .find(|s| !s.is_empty())
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("{}\n{}", it.title.trim(), it.date.trim()));
+            let html = if it.content.trim().is_empty() { &it.description } else { &it.content };
+            let (summary, html_tree) = if html.trim().is_empty() {
+                (String::new(), None)
+            } else {
+                let doc = simplehtml::normalize_at(html, Some(url), &simplehtml::Limits::default());
+                (summary(&doc), serde_json::to_value(&doc).ok())
+            };
+            Item {
+                key,
+                title: plain(&it.title),
+                link,
+                author: plain(&it.author),
+                date: date::parse(&it.date),
+                summary,
+                html_tree,
+            }
+        })
+        .collect();
+    Ok(Parsed {
+        title: plain(&channel.title),
+        link: absolute(&channel.link),
+        description: plain(&channel.description),
+        items,
+    })
+}
+
+/// A title as text. Some feeds put HTML in titles; its tags are dropped.
+fn plain(s: &str) -> String {
+    if !s.contains('<') {
+        return collapse(s);
+    }
+    summary_of(&simplehtml::normalize(s), usize::MAX)
+}
+
+fn collapse(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The start of `doc`'s text, for a list.
+fn summary(doc: &simplehtml::Doc) -> String {
+    summary_of(doc, MAX_SUMMARY)
+}
+
+fn summary_of(doc: &simplehtml::Doc, max: usize) -> String {
+    let mut out = String::new();
+    for node in &doc.nodes {
+        if let simplehtml::Kind::Text(t) = &node.kind {
+            out.push(' ');
+            out.push_str(t);
+            if out.len() > max.saturating_mul(2) {
+                break;
+            }
+        }
+    }
+    let out = collapse(&out);
+    if out.chars().count() <= max {
+        return out;
+    }
+    let cut: String = out.chars().take(max).collect();
+    let cut = match cut.rfind(' ') {
+        Some(i) if i > max / 2 => cut[..i].to_string(),
+        _ => cut,
+    };
+    format!("{}…", cut.trim_end())
+}
+
+/// Run `program`, the worker, on `xml` fetched from `url`, and check what it
+/// says. It's sandboxed unless `IDEALOS_NO_SANDBOX` is set.
+pub fn run(program: &Path, url: &str, xml: &[u8]) -> Result<Parsed, String> {
+    run_with(program, url, xml, std::env::var_os("IDEALOS_NO_SANDBOX").is_none())
+}
+
+/// [`run`], sandboxed or not.
+pub fn run_with(program: &Path, url: &str, xml: &[u8], sandboxed: bool) -> Result<Parsed, String> {
+    let mut cmd = Command::new(program);
+    cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).current_dir("/");
+    if sandboxed {
+        use sandbox::{Limit, Sandbox, Spec};
+        let limits = vec![
+            (Limit::Memory, WORKER_MEMORY),
+            (Limit::FileSize, 0),
+            (Limit::OpenFiles, 16),
+            (Limit::CoreSize, 0),
+        ];
+        let sb =
+            Sandbox::prepare(&Spec::for_helper(program, WORKER_USER, limits)).map_err(|e| e.to_string())?;
+        use std::os::unix::process::CommandExt;
+        // SAFETY: enter only makes system calls, between fork and exec.
+        unsafe { cmd.pre_exec(move || sb.enter()) };
+    }
+    let mut child = cmd.spawn().map_err(|e| format!("couldn't start the feed worker: {e}"))?;
+    let mut stdin = child.stdin.take().expect("piped");
+    let mut input = url.replace(['\n', '\r'], "").into_bytes();
+    input.push(b'\n');
+    input.extend_from_slice(&xml[..xml.len().min(MAX_FEED_BYTES)]);
+    let writer = std::thread::spawn(move || {
+        let _ = stdin.write_all(&input);
+    });
+    let mut stdout = child.stdout.take().expect("piped");
+    let reader = std::thread::spawn(move || {
+        let mut out = Vec::new();
+        let r = (&mut stdout).take(MAX_OUTPUT_BYTES as u64 + 1).read_to_end(&mut out);
+        r.map(|_| out)
+    });
+    let started = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if started.elapsed() < WORKER_TIME => std::thread::sleep(Duration::from_millis(5)),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("reading it took over {} s", WORKER_TIME.as_secs()));
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    };
+    let _ = writer.join();
+    let out = reader.join().map_err(|_| "the feed worker's reader failed")?.map_err(|e| e.to_string())?;
+    if !status.success() {
+        // The worker writes why on a failed parse, as JSON {"error": ...}.
+        if let Ok(Answer::Error(why)) = serde_json::from_slice::<Answer>(&out) {
+            return Err(cut(&why, 200));
+        }
+        return Err(format!("the feed worker failed ({status})"));
+    }
+    if out.len() > MAX_OUTPUT_BYTES {
+        return Err("the feed was too big to read".into());
+    }
+    checked(&out)
+}
+
+/// What the worker writes.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Answer {
+    Ok(Parsed),
+    Error(String),
+}
+
+/// The worker's answer, with everything in it within bounds: trees valid
+/// (one too big is dropped, the item keeps its summary), strings cut.
+pub fn checked(out: &[u8]) -> Result<Parsed, String> {
+    let Answer::Ok(mut p) =
+        serde_json::from_slice(out).map_err(|e| format!("the feed worker said nonsense: {e}"))?
+    else {
+        return Err("the feed worker said nonsense".into());
+    };
+    p.title = cut(&p.title, rss::MAX_SHORT);
+    p.link = cut(&p.link, rss::MAX_URL);
+    p.description = cut(&p.description, 10 * rss::MAX_SHORT);
+    p.items.truncate(rss::MAX_ITEMS);
+    p.items.retain(|i| !i.key.trim().is_empty());
+    for it in &mut p.items {
+        it.key = cut(&it.key, rss::MAX_URL);
+        it.title = cut(&it.title, rss::MAX_SHORT);
+        it.link = cut(&it.link, rss::MAX_URL);
+        it.author = cut(&it.author, rss::MAX_SHORT);
+        it.summary = cut(&it.summary, 2000);
+        if let Some(tree) = it.html_tree.take() {
+            it.html_tree = kept(tree);
+        }
+    }
+    Ok(p)
+}
+
+/// `tree` if it's a valid simple HTML tree small enough to keep.
+fn kept(tree: Value) -> Option<Value> {
+    let doc: simplehtml::Doc = serde_json::from_value(tree).ok()?;
+    doc.validate(&simplehtml::Limits::default()).ok()?;
+    let json = serde_json::to_vec(&doc).ok()?;
+    if json.len() > MAX_DOC_BYTES {
+        return None;
+    }
+    serde_json::from_slice(&json).ok()
+}
+
+fn cut(s: &str, max: usize) -> String {
+    if s.len() <= max {
+        return s.to_string();
+    }
+    let mut end = max;
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s[..end].to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FEED: &[u8] = br#"<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>
+<title>Tram <i>Notes</i></title><link>/</link><description>Rides</description>
+<item><title>Line 7</title><link>/line-7</link><guid>g7</guid><pubDate>Mon, 07 Dec 2026 10:00:00 GMT</pubDate>
+<content:encoded><![CDATA[<p>Read <a href="more.html">more</a> <img src="/i/7.png" alt="tram"></p>]]></content:encoded></item>
+<item><title>No guid</title><link>https://elsewhere.example/x</link><description>Plain words.</description></item>
+<item><title>Nothing else</title><pubDate>bad date</pubDate></item>
+</channel></rss>"#;
+
+    #[test]
+    fn items_get_keys_absolute_links_and_trees() {
+        let p = work("https://tram.example/blog/feed.xml", FEED).unwrap();
+        assert_eq!(p.title, "Tram Notes");
+        assert_eq!(p.link, "https://tram.example/");
+        let a = &p.items[0];
+        assert_eq!((a.key.as_str(), a.link.as_str()), ("g7", "https://tram.example/line-7"));
+        assert_eq!(a.date, Some(1_796_637_600_000));
+        assert_eq!(a.summary, "Read more");
+        let doc: simplehtml::Doc = serde_json::from_value(a.html_tree.clone().unwrap()).unwrap();
+        assert_eq!(doc.links, ["https://tram.example/blog/more.html"]);
+        let srcs: Vec<_> = doc
+            .nodes
+            .iter()
+            .filter_map(|n| match &n.kind {
+                simplehtml::Kind::Image(i) => Some(i.src.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(srcs, [simplehtml::ImageSrc::Remote("https://tram.example/i/7.png".into())]);
+        let b = &p.items[1];
+        assert_eq!((b.key.as_str(), b.summary.as_str()), ("https://elsewhere.example/x", "Plain words."));
+        let c = &p.items[2];
+        assert_eq!((c.key.as_str(), c.date, c.html_tree.is_none()), ("Nothing else\nbad date", None, true));
+    }
+
+    #[test]
+    fn summaries_are_cut_at_a_word() {
+        let html = format!("<p>{}</p>", "word ".repeat(200));
+        let s = summary(&simplehtml::normalize(&html));
+        assert!(s.ends_with("word…") && s.chars().count() <= MAX_SUMMARY + 1, "{s}");
+    }
+
+    #[test]
+    fn the_workers_answer_is_checked() {
+        let good =
+            serde_json::to_vec(&Answer::Ok(work("https://tram.example/feed.xml", FEED).unwrap())).unwrap();
+        let p = checked(&good).unwrap();
+        assert_eq!(p.items.len(), 3);
+        assert!(p.items[0].html_tree.is_some());
+        // A bad tree is dropped; an empty key drops the item; long strings are cut.
+        let evil = serde_json::json!({"ok": {"title": "x".repeat(5000), "link": "", "description": "", "items": [
+            {"key": "a", "htmlTree": {"version": 1}},
+            {"key": "  ", "title": "gone"},
+            {"key": "b", "title": "é".repeat(2000)}
+        ]}});
+        let p = checked(evil.to_string().as_bytes()).unwrap();
+        assert_eq!(p.title.len(), rss::MAX_SHORT);
+        assert_eq!(p.items.len(), 2);
+        assert!(p.items[0].html_tree.is_none());
+        assert!(p.items[1].title.len() <= rss::MAX_SHORT);
+        assert!(checked(b"not json").is_err());
+        assert!(checked(br#"{"error": "nope"}"#).is_err());
+    }
+}
