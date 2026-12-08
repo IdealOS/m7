@@ -10,6 +10,34 @@ export interface Labeled {
   label?: string;
 }
 
+/** An address: its text (`value`) and, where known, its parts, as vCard's ADR
+ * and Google keep them. With parts, the text is made from them (addressText). */
+export interface Address extends Labeled {
+  street?: string;
+  extended?: string;
+  poBox?: string;
+  city?: string;
+  region?: string;
+  postalCode?: string;
+  country?: string;
+  /** ISO 3166-1 alpha-2, as Google gives it: what says how it's written. */
+  countryCode?: string;
+}
+export type AddressPart = Exclude<keyof Address, "value" | "label">;
+
+/** The parts the editor shows, in the order it shows them. (`poBox` and
+ * `countryCode` are kept as they came but not edited.) */
+export const ADDRESS_FIELDS = [
+  { key: "street", name: "Street" },
+  { key: "extended", name: "Apartment, suite" },
+  { key: "city", name: "City" },
+  { key: "region", name: "State or region" },
+  { key: "postalCode", name: "Postal code" },
+  { key: "country", name: "Country" },
+] as const satisfies readonly { key: AddressPart; name: string }[];
+
+const ALL_PARTS: readonly AddressPart[] = ["street", "extended", "poBox", "city", "region", "postalCode", "country", "countryCode"];
+
 export interface Contact {
   id: string;
   name: string;
@@ -17,7 +45,7 @@ export interface Contact {
   family: string;
   emails: Labeled[];
   phones: Labeled[];
-  addresses: Labeled[];
+  addresses: Address[];
   urls: Labeled[];
   organization: string;
   title: string;
@@ -56,6 +84,58 @@ function labeled(v: unknown): Labeled[] {
   return out;
 }
 
+function addressList(v: unknown): Address[] {
+  if (!Array.isArray(v)) return [];
+  const out: Address[] = [];
+  for (const e of v) {
+    if (!e || typeof e !== "object") continue;
+    const x = e as Record<string, unknown>;
+    const a: Address = { value: str(x.value) };
+    const label = str(x.label);
+    if (label) a.label = label;
+    for (const k of ALL_PARTS) if (str(x[k])) a[k] = str(x[k]);
+    if (!a.value) a.value = addressText(a);
+    if (a.value) out.push(a);
+  }
+  return out;
+}
+
+/** Whether an address has any parts, or is text alone. */
+export function hasParts(a: Address): boolean {
+  return ALL_PARTS.some((k) => k !== "countryCode" && (a[k] ?? "").trim() !== "");
+}
+
+/** Countries that write the postal code before the city (`1100-048 Lisboa`),
+ * by code and by name; most of continental Europe and Latin America. */
+const POSTAL_FIRST = new Set(
+  "AT BE BR CH CZ DE DK ES FI FR GR HU IS IT LU MX NL NO PL PT SE SK SI AR CL HR TR"
+    .split(" ")
+    .concat(
+      ["austria", "belgium", "brazil", "switzerland", "czechia", "czech republic", "germany", "denmark", "spain", "finland", "france", "greece", "hungary", "iceland", "italy", "luxembourg", "mexico", "netherlands", "norway", "poland", "portugal", "sweden", "slovakia", "slovenia", "argentina", "chile", "croatia", "turkey"],
+    ),
+);
+/** Countries that put the postal code on a line of its own, after the city. */
+const POSTAL_OWN_LINE = new Set(["GB", "UK", "united kingdom", "england", "scotland", "wales", "IE", "ireland"]);
+
+/** An address's parts as text, a line each, in the order its country writes
+ * them: `1 Main St / Springfield, IL 62701 / USA`, `Rua Augusta 1 / 1100-048
+ * Lisboa / Portugal`, or with the postal code alone on its line (the UK). */
+export function addressText(a: Address): string {
+  const t = (k: AddressPart) => (a[k] ?? "").trim();
+  const where = [t("countryCode").toUpperCase(), t("country").toLocaleLowerCase()];
+  const is = (set: Set<string>) => where.some((w) => w && set.has(w));
+  let locality: string[];
+  if (is(POSTAL_FIRST)) locality = [[t("postalCode"), t("city")].filter(Boolean).join(" "), t("region")];
+  else if (is(POSTAL_OWN_LINE)) locality = [t("city"), t("region"), t("postalCode")];
+  else locality = [[t("city"), [t("region"), t("postalCode")].filter(Boolean).join(" ")].filter(Boolean).join(", ")];
+  return [t("street"), t("extended"), t("poBox"), ...locality, t("country")].filter(Boolean).join("\n");
+}
+
+/** A contact's address as a link to it on a map. */
+export function mapLink(a: Address): string {
+  return `https://www.openstreetmap.org/search?query=${encodeURIComponent(a.value.replace(/\n/g, ", "))}`;
+}
+
 /** A Contact document as the app uses it. */
 export function contactOf(d: Doc): Contact {
   const x = d.data;
@@ -66,7 +146,7 @@ export function contactOf(d: Doc): Contact {
     family: str(x.family),
     emails: labeled(x.emails),
     phones: labeled(x.phones),
-    addresses: labeled(x.addresses),
+    addresses: addressList(x.addresses),
     urls: labeled(x.urls),
     organization: str(x.organization),
     title: str(x.title),
@@ -94,7 +174,7 @@ export function listed(all: Contact[], search: string): Contact[] {
 }
 
 function haystack(c: Contact): string {
-  return [c.name, c.organization, c.title, ...c.emails.map((e) => e.value), ...c.phones.map((p) => p.value), c.notes]
+  return [c.name, c.organization, c.title, ...c.emails.map((e) => e.value), ...c.phones.map((p) => p.value), ...c.addresses.map((a) => a.value), c.notes]
     .join(" ")
     .toLocaleLowerCase();
 }
@@ -203,7 +283,7 @@ export interface Draft {
   title: string;
   emails: Labeled[];
   phones: Labeled[];
-  addresses: Labeled[];
+  addresses: Address[];
   urls: Labeled[];
   birthday: string;
   notes: string;
@@ -237,6 +317,31 @@ export function setEntry(d: Draft, kind: Kind, i: number, change: Partial<Labele
   return { ...d, [kind]: d[kind].map((e, j) => (j === i ? { ...e, ...change } : e)) };
 }
 
+/**
+ * Draft `d` with part `part` of address `i` changed, and its text made again
+ * from its parts. Changing the country forgets Google's country code, which
+ * was for the old one.
+ */
+export function setAddressPart(d: Draft, i: number, part: AddressPart, value: string): Draft {
+  return {
+    ...d,
+    addresses: d.addresses.map((a, j) => {
+      if (j !== i) return a;
+      const next: Address = { ...a, [part]: value };
+      if (part === "country") delete next.countryCode;
+      return { ...next, value: addressText(next) };
+    }),
+  };
+}
+
+/** Draft `d` with address `i`, kept as text alone, given parts to edit: all
+ * of its text in the street, its lines joined by commas, for the user to move
+ * into the other fields, since text can't be split into parts reliably. */
+export function splitAddress(d: Draft, i: number): Draft {
+  const street = (a: Address) => a.value.split("\n").map((l) => l.trim()).filter(Boolean).join(", ");
+  return { ...d, addresses: d.addresses.map((a, j) => (j === i && !hasParts(a) ? { ...a, street: street(a) } : a)) };
+}
+
 /** Draft `d` with a new, empty entry of `kind`, labeled `label`. */
 export function addEntry(d: Draft, kind: Kind, label: string): Draft {
   return { ...d, [kind]: [...d[kind], label ? { value: "", label } : { value: "" }] };
@@ -260,6 +365,23 @@ function cleaned(list: Labeled[]): Labeled[] {
     .map((e) => (e.label ? e : { value: e.value }));
 }
 
+function cleanedAddresses(list: Address[]): Address[] {
+  const out: Address[] = [];
+  for (const a of list) {
+    const c: Address = { value: "" };
+    for (const k of ALL_PARTS) {
+      const v = (a[k] ?? "").trim();
+      if (v) c[k] = v;
+    }
+    // The text as it is (Google's, or made from the parts as they were edited).
+    c.value = a.value.trim() || (hasParts(c) ? addressText(c) : "");
+    const label = (a.label ?? "").trim();
+    if (label) c.label = label;
+    if (c.value) out.push(c);
+  }
+  return out;
+}
+
 /** The document data for draft `d`, marked pending for maild to write to Google:
  * blank entries dropped, empty fields cleared. A problem instead if it has
  * nothing to show it by, or a birthday that can't be read. */
@@ -278,7 +400,7 @@ export function dataOf(d: Draft): { data: Record<string, unknown> } | { problem:
       title: text(d.title),
       emails: cleaned(d.emails),
       phones: cleaned(d.phones),
-      addresses: cleaned(d.addresses),
+      addresses: cleanedAddresses(d.addresses),
       urls: cleaned(d.urls),
       birthday: birthday === "" ? null : birthday,
       notes: d.notes.trim() === "" ? null : d.notes,

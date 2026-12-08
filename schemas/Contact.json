@@ -11,7 +11,7 @@
     "family": { "type": "string", "description": "Family (last) name." },
     "emails": { "type": "array", "items": { "$ref": "#/$defs/labeled", "required": ["value"] } },
     "phones": { "type": "array", "items": { "$ref": "#/$defs/labeled" } },
-    "addresses": { "type": "array", "items": { "$ref": "#/$defs/labeled" }, "description": "Postal addresses, as text (lines separated by newlines)." },
+    "addresses": { "type": "array", "items": { "$ref": "#/$defs/address" }, "description": "Postal addresses: each as text (`value`, lines separated by newlines) and, where known, its parts, as vCard's ADR and Google keep them." },
     "urls": { "type": "array", "items": { "$ref": "#/$defs/labeled" } },
     "organization": { "type": "string" },
     "title": { "type": "string", "description": "Job title." },
@@ -26,6 +26,22 @@
     "syncError": { "type": "string", "description": "Why Google refused the last change. Changing it again tries again." }
   },
   "$defs": {
+    "address": {
+      "type": "object",
+      "required": ["value"],
+      "properties": {
+        "value": { "type": "string", "description": "The whole address as text, as it's shown. With parts, it's made from them." },
+        "label": { "type": "string", "examples": ["home", "work"] },
+        "street": { "type": "string", "description": "Street and number (lines separated by newlines)." },
+        "extended": { "type": "string", "description": "Apartment, suite, floor." },
+        "poBox": { "type": "string" },
+        "city": { "type": "string" },
+        "region": { "type": "string", "description": "State, province or county." },
+        "postalCode": { "type": "string" },
+        "country": { "type": "string" },
+        "countryCode": { "type": "string", "description": "ISO 3166-1 alpha-2 (PT), as Google gives it." }
+      }
+    },
     "labeled": {
       "type": "object",
       "required": ["value"],

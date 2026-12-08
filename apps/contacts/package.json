@@ -9,7 +9,8 @@
     "autostart": false,
     "permissions": [
       { "type": "Contact", "access": ["read", "write", "create"] },
-      { "type": "MailAccount", "access": ["read"] }
+      { "type": "MailAccount", "access": ["read"] },
+      { "capability": "service:session" }
     ]
   },
   "scripts": {
