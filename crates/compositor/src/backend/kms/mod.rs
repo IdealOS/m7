@@ -68,6 +68,8 @@ mod run;
 pub mod share;
 #[cfg(target_os = "linux")]
 mod signals;
+#[cfg(target_os = "linux")]
+pub mod window_plane;
 
 #[cfg(target_os = "linux")]
 pub use run::run;

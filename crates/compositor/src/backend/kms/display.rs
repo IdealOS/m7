@@ -19,6 +19,7 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::time::{Duration, Instant};
 
 use super::plane::{self, Atomic};
+use super::window_plane::WindowShow;
 use crate::cursor::Bitmap;
 use crate::overlay::Placement;
 
@@ -694,6 +695,19 @@ impl Display {
     /// fail with the video anyway, the frame goes without it, and that placement is
     /// refused from then on (the caller draws it on the GPU).
     pub fn flip_with(&mut self, video: Option<&Placement>) -> Result<Duration, String> {
+        self.flip_with_planes(video, None)
+    }
+
+    /// [`Display::flip_with`], also showing a window on the window plane (or nothing
+    /// there): only one [`Display::prepare_window`] made and
+    /// [`Display::window_fits`] said yes to. Should the commit fail with it anyway,
+    /// the frame goes without it (one frame without the window, which was taken out
+    /// of the frame), and that placement is refused from then on.
+    pub fn flip_with_planes(
+        &mut self,
+        video: Option<&Placement>,
+        window: Option<&WindowShow>,
+    ) -> Result<Duration, String> {
         let waited = self.wait_for_flip()?;
         let fb = self.buffers[self.back].fb;
         let scale = self.video_scale();
@@ -702,18 +716,32 @@ impl Display {
             atomic.primary(&mut req, fb);
             let primary_only = req.clone();
             let mut video = video;
+            let mut window = window;
             if let Some(v) = &mut atomic.video {
                 v.add(&self.card, &mut req, video, scale)?;
             }
+            if let Some(w) = &atomic.window {
+                w.add(&mut req, window);
+            }
             let result = self.card.atomic_commit(plane::FLIP, req);
-            if let (Err(e), Some(p), Some(v)) = (&result, video, &mut atomic.video) {
-                log::warn!(
-                    "kms: a commit with video on its plane failed ({e}); drawing it on the GPU instead"
-                );
-                v.refuse(p, scale);
-                video = None;
+            if let Err(e) = &result
+                && (video.is_some() || window.is_some())
+            {
+                log::warn!("kms: a commit with planes failed ({e}); drawing on the GPU instead");
+                if let (Some(p), Some(v)) = (video, &mut atomic.video) {
+                    v.refuse(p, scale);
+                }
+                if let (Some(s), Some(w)) = (window, &mut atomic.window) {
+                    w.refuse(s);
+                }
+                (video, window) = (None, None);
                 let mut req = primary_only;
-                v.add(&self.card, &mut req, None, scale)?;
+                if let Some(v) = &mut atomic.video {
+                    v.add(&self.card, &mut req, None, scale)?;
+                }
+                if let Some(w) = &atomic.window {
+                    w.add(&mut req, None);
+                }
                 self.card.atomic_commit(plane::FLIP, req).map_err(|e| format!("atomic flip: {e}"))?;
             } else {
                 result.map_err(|e| format!("atomic flip: {e}"))?;
@@ -721,10 +749,13 @@ impl Display {
             if let Some(v) = &mut atomic.video {
                 v.committed(&self.card, video, scale);
             }
+            if let Some(w) = &mut atomic.window {
+                w.committed(window);
+            }
             self.pending = true;
             self.flips_queued += 1;
         } else if self.shown {
-            assert!(video.is_none(), "no video plane without atomic commits");
+            assert!(video.is_none() && window.is_none(), "no planes without atomic commits");
             self.card
                 .page_flip(self.output.crtc, fb, PageFlipFlags::EVENT, None)
                 .map_err(|e| format!("page flip: {e}"))?;
@@ -806,6 +837,91 @@ impl Display {
         self.atomic.as_ref().and_then(|a| a.video.as_ref()).is_some_and(|v| v.changes(video, scale))
     }
 
+    /// Whether there's a plane windows can go on.
+    pub fn has_window_plane(&self) -> bool {
+        self.atomic.as_ref().is_some_and(|a| a.window.is_some())
+    }
+
+    /// Draw `lifted` (a window taken out of the frame) into a buffer of the window
+    /// plane's, if one doesn't hold it already, and say how the plane shows it and
+    /// whether it drew.
+    /// Drawing waits for a pending flip first: the buffer drawn into may be the one
+    /// it takes off screen.
+    pub fn prepare_window(
+        &mut self,
+        target: &mut crate::headless::Offscreen,
+        lifted: &crate::overlay::Lifted,
+        scale: f32,
+    ) -> Result<(WindowShow, bool), String> {
+        let mode = self.video_scale();
+        let needs = self
+            .atomic
+            .as_ref()
+            .and_then(|a| a.window.as_ref())
+            .ok_or("no window plane")?
+            .needs_draw(lifted, scale);
+        if needs {
+            self.wait_for_flip()?;
+        }
+        let w = self.atomic.as_mut().and_then(|a| a.window.as_mut()).ok_or("no window plane")?;
+        Ok((w.prepare(&self.card, target, lifted, scale, mode)?, needs))
+    }
+
+    /// Whether the driver takes `show` on the window plane (a test commit, asked
+    /// once for each size and place).
+    pub fn window_fits(&mut self, show: &WindowShow) -> bool {
+        match self.atomic.as_mut().and_then(|a| a.window.as_mut()) {
+            Some(w) => w.fits(&self.card, show),
+            None => false,
+        }
+    }
+
+    /// Whether showing `window` (or nothing) on the window plane would change it.
+    pub fn window_changes(&self, window: Option<&WindowShow>) -> bool {
+        self.atomic.as_ref().and_then(|a| a.window.as_ref()).is_some_and(|w| w.changes(window))
+    }
+
+    /// Move, fade or take off the window plane (and the video plane) without a new
+    /// desktop frame, if that changes what they show: a dragged window moved, and
+    /// nothing under it needs drawing. Waits for a pending flip first. Returns
+    /// whether it committed.
+    pub fn show_planes(
+        &mut self,
+        video: Option<&Placement>,
+        window: Option<&WindowShow>,
+    ) -> Result<bool, String> {
+        if !self.window_changes(window) {
+            return self.show_video(video);
+        }
+        let scale = self.video_scale();
+        self.wait_for_flip()?;
+        let Some(atomic) = self.atomic.as_mut() else { return Ok(false) };
+        let mut req = drm::control::atomic::AtomicModeReq::new();
+        if let Some(v) = &mut atomic.video {
+            v.add(&self.card, &mut req, video, scale)?;
+        }
+        if let Some(w) = &atomic.window {
+            w.add(&mut req, window);
+        }
+        if let Err(e) = self.card.atomic_commit(plane::FLIP, req) {
+            let Some(s) = window else { return Err(format!("take the window plane off: {e}")) };
+            log::warn!("kms: moving the window plane failed ({e}); drawing it on the GPU instead");
+            if let Some(w) = &mut atomic.window {
+                w.refuse(s);
+            }
+            return Ok(false);
+        }
+        if let Some(v) = &mut atomic.video {
+            v.committed(&self.card, video, scale);
+        }
+        if let Some(w) = &mut atomic.window {
+            w.committed(window);
+        }
+        self.pending = true;
+        self.flips_queued += 1;
+        Ok(true)
+    }
+
     /// Commits queued so far that end in a page-flip event, and events received.
     /// Whatever a commit replaced on screen is free once `flips_done` reaches the
     /// `flips_queued` it was taken off in.
@@ -824,6 +940,13 @@ impl Drop for Display {
         let _ = self.wait_for_flip();
         if let Some(v) = self.atomic.as_mut().and_then(|a| a.video.as_mut()) {
             v.close(&self.card);
+        }
+        if let Some(w) = self.atomic.as_mut().and_then(|a| a.window.as_mut()) {
+            // Off screen before its buffers go.
+            let mut req = drm::control::atomic::AtomicModeReq::new();
+            w.add(&mut req, None);
+            let _ = self.card.atomic_commit(drm::control::AtomicCommitFlags::empty(), req);
+            w.close(&self.card);
         }
         if let Some(cursor) = self.cursor.take() {
             #[allow(deprecated)] // see show_cursor

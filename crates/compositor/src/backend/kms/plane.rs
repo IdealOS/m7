@@ -28,10 +28,10 @@ use crate::overlay::Placement;
 use crate::surface::{SharedBuffer, SharedFormat};
 
 /// A DRM object's properties by name, with their values now.
-struct Props(HashMap<String, (property::Info, u64)>);
+pub(super) struct Props(HashMap<String, (property::Info, u64)>);
 
 impl Props {
-    fn of<H: drm::control::ResourceHandle>(card: &Card, handle: H) -> Result<Props, String> {
+    pub(super) fn of<H: drm::control::ResourceHandle>(card: &Card, handle: H) -> Result<Props, String> {
         let values = card.get_properties(handle).map_err(|e| format!("properties: {e}"))?;
         let mut props = HashMap::new();
         for (&p, &raw) in &values {
@@ -42,18 +42,23 @@ impl Props {
         Ok(Props(props))
     }
 
-    fn handle(&self, name: &str) -> Result<property::Handle, String> {
+    pub(super) fn handle(&self, name: &str) -> Result<property::Handle, String> {
         self.0.get(name).map(|(info, _)| info.handle()).ok_or_else(|| format!("no {name} property"))
     }
 
     /// An enum property's handle and the value of its choice `choice`, if it has both.
     /// Whether enum property `name` is set to its choice `choice` now.
-    fn is(&self, name: &str, choice: &str) -> bool {
+    pub(super) fn is(&self, name: &str, choice: &str) -> bool {
         self.choice(name, choice)
             .is_some_and(|(_, value)| self.0.get(name).is_some_and(|(_, now)| *now == value))
     }
 
-    fn choice(&self, name: &str, choice: &str) -> Option<(property::Handle, u64)> {
+    /// Property `name`'s value now, if it has one.
+    pub(super) fn value(&self, name: &str) -> Option<u64> {
+        self.0.get(name).map(|(_, now)| *now)
+    }
+
+    pub(super) fn choice(&self, name: &str, choice: &str) -> Option<(property::Handle, u64)> {
         let (info, _) = self.0.get(name)?;
         let property::ValueType::Enum(values) = info.value_type() else { return None };
         let (_, choices) = values.values();
@@ -68,6 +73,8 @@ pub struct Atomic {
     primary_fb: property::Handle,
     /// `None` where no overlay plane on this display reads NV12.
     pub video: Option<VideoPlane>,
+    /// The plane a window goes on (`--overlay-windows on`), where there's one.
+    pub window: Option<super::window_plane::WindowPlane>,
 }
 
 impl Atomic {
@@ -93,7 +100,12 @@ impl Atomic {
                 None
             }
         };
-        Ok(Atomic { primary, primary_fb, video })
+        let not = video.as_ref().map(|v| v.plane);
+        let window = super::window_plane::WindowPlane::find(card, crtc, &planes, not).unwrap_or_else(|e| {
+            log::warn!("kms: no window plane ({e})");
+            None
+        });
+        Ok(Atomic { primary, primary_fb, video, window })
     }
 
     /// Show `fb` on the primary plane, in `req`.

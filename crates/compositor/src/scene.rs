@@ -1226,6 +1226,11 @@ impl Scene {
         self.dirty = true;
     }
 
+    /// Whether any window (or ghost) is opening, closing, minimizing or restoring.
+    pub fn windows_animating(&self) -> bool {
+        !self.toward.is_empty()
+    }
+
     /// Whether root child `id` (or its ghost) is animating as a whole window.
     pub fn window_animating(&self, id: NodeId) -> bool {
         let anim = self.anim.borrow();

@@ -13,7 +13,8 @@
 //! The hardware cursor follows input at once, except while the pointer drags
 //! something: then it moves once a frame, with what it drags ([`crate::follow`]).
 //! Each drag is measured from press to release and logged as one `drag (…):` line
-//! ([`DragStats`]).
+//! ([`DragStats`]); so is a drag a tool injected (`--inject`), and so is each run of
+//! window animations (`drag (window animation):`), from the first frame to the last.
 //!
 //! While the desktop sleeps ([`crate::sleep`]) the display is turned off and nothing
 //! is drawn; input, the bus and sharing's devices are still served.
@@ -318,6 +319,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 if dark { c.standby() } else { c.wake() }
             }
         }
+        follow_drag(measured(&desktop), &mut drag, display.refresh_hz());
         let mut drew = false;
         if !dark && (desktop.scene.is_dirty() || opts.continuous) {
             let started = Instant::now();
@@ -329,6 +331,28 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 None
             };
+            // The window being dragged, or one animating, goes on a plane of its own
+            // while nothing covers it: drawn into the plane's buffer (once, unless it
+            // changes), and out of what's drawn. One the plane can't show is put
+            // back. Not with video on a plane (it may be in the window) or sharing.
+            let lifted =
+                if opts.overlay_windows && video.is_none() && share.is_none() && display.has_window_plane() {
+                    crate::overlay::take_window(&mut list, desktop.wm.dragged(), 1.0).and_then(|lifted| {
+                        let show = match display.prepare_window(&mut target, &lifted, 1.0) {
+                            Ok((show, drawn)) if display.window_fits(&show) => return Some((show, drawn)),
+                            Ok(_) => None,
+                            Err(e) => {
+                                log::warn!("kms: {e}; the window is drawn on the GPU");
+                                None
+                            }
+                        };
+                        lifted.restore(&mut list);
+                        show
+                    })
+                } else {
+                    None
+                };
+            let window = lifted.map(|(show, _)| show);
             // A different frame on the plane, for the readout.
             let new_video = video.is_some() && display.video_changes(video.as_ref());
             let screen = (w as f32, h as f32);
@@ -374,7 +398,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 timer.record(cost, stats.quads, stats.texts);
                 desktop.drew_frame(started, cost);
                 // This waits for the last frame's flip first, so that one was shown.
-                display.flip_with(video.as_ref())?;
+                display.flip_with_planes(video.as_ref(), window.as_ref())?;
                 if new_video {
                     timer.record_video_frame();
                 }
@@ -385,8 +409,26 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 note_vblank(&display, &mut seen_vblank, &mut drag, cursor_at);
                 if let Some(d) = &mut drag {
                     d.queued(cost, desktop.seat.cursor(), input_at);
+                    if let Some((_, drawn)) = lifted {
+                        d.on_plane(drawn);
+                    }
                 }
                 drew = true;
+            } else if display.window_changes(window.as_ref()) {
+                // Only the planes changed: the window moved or faded on its plane,
+                // nothing under it to draw.
+                display.show_planes(video.as_ref(), window.as_ref())?;
+                if new_video {
+                    timer.record_video_frame();
+                }
+                note_vblank(&display, &mut seen_vblank, &mut drag, cursor_at);
+                // A frame of the drag all the same: its cost is lifting the window.
+                if let Some(d) = &mut drag {
+                    d.queued(started.elapsed(), desktop.seat.cursor(), input_at);
+                    if let Some((_, drawn)) = lifted {
+                        d.on_plane(drawn);
+                    }
+                }
             } else if display.show_video(video.as_ref())? && new_video {
                 // Only the video changed: a new frame on its plane, nothing drawn.
                 timer.record_video_frame();
@@ -478,20 +520,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(b) = &bridge {
                     b.send(outs);
                 }
-                let holding = desktop.holding();
-                if follow.input(effect.cursor_moved, holding.is_some()) {
+                if follow.input(effect.cursor_moved, desktop.holding().is_some()) {
                     put_cursor(&display, &desktop.seat, &mut cursor_at)?;
                 }
-                match (holding, &drag) {
-                    (Some(what), None) => drag = Some(DragStats::new(what, display.refresh_hz())),
-                    (None, Some(_)) => {
-                        // The drag ended: one line saying how it looked on screen.
-                        if let Some(line) = drag.take().and_then(|d| d.summary()) {
-                            log::info!("{line}");
-                        }
-                    }
-                    _ => {}
-                }
+                follow_drag(measured(&desktop), &mut drag, display.refresh_hz());
                 report(&effect, &desktop.scene);
             }
             let shape = desktop.cursor_shape();
@@ -508,11 +540,37 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             let mut sink = [0u8; 256];
             while matches!(woken.read(&mut sink), Ok(n) if n > 0) {}
             if let Some(b) = &bridge {
+                let cursor = desktop.seat.cursor();
                 for call in b.calls() {
                     b.send(desktop.call(call));
                 }
+                // Input a tool injected (--inject) is measured as a person's is.
+                if desktop.seat.cursor() != cursor {
+                    input_at = Instant::now();
+                }
+                follow_drag(measured(&desktop), &mut drag, display.refresh_hz());
             }
         }
+    }
+}
+
+/// What to measure as a drag: something held, or else a window opening, closing,
+/// minimizing or restoring.
+fn measured(desktop: &Desktop) -> Option<&'static str> {
+    desktop.holding().or_else(|| desktop.scene.windows_animating().then_some("window animation"))
+}
+
+/// Start measuring a drag when something is held, and log how it looked on screen
+/// when it's let go.
+fn follow_drag(holding: Option<&'static str>, drag: &mut Option<DragStats>, refresh_hz: u32) {
+    match (holding, &drag) {
+        (Some(what), None) => *drag = Some(DragStats::new(what, refresh_hz)),
+        (None, Some(_)) => {
+            if let Some(line) = drag.take().and_then(|d| d.summary()) {
+                log::info!("{line}");
+            }
+        }
+        _ => {}
     }
 }
 

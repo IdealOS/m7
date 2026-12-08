@@ -180,6 +180,10 @@ pub struct DragStats {
     /// The frame waiting for its vblank: where the pointer was, and when the newest
     /// input in it was read.
     queued: Option<((f32, f32), Instant)>,
+    /// Frames with the window on an overlay plane, and how many of those drew it
+    /// into the plane's buffer first.
+    on_plane: usize,
+    plane_draws: usize,
 }
 
 impl DragStats {
@@ -192,7 +196,16 @@ impl DragStats {
             latency: Vec::new(),
             gaps: Vec::new(),
             queued: None,
+            on_plane: 0,
+            plane_draws: 0,
         }
+    }
+
+    /// The frame just queued had the window on an overlay plane, `drawn` into its
+    /// buffer for it or not.
+    pub fn on_plane(&mut self, drawn: bool) {
+        self.on_plane += 1;
+        self.plane_draws += usize::from(drawn);
     }
 
     /// A frame that cost `cost` to draw, drawn with the pointer at `pointer` from input
@@ -222,8 +235,13 @@ impl DragStats {
         let draws: Vec<f64> = self.draws.iter().map(|&d| ms(d)).collect();
         let latency: Vec<f64> = self.latency.iter().map(|&d| ms(d)).collect();
         let gaps: Vec<f64> = self.gaps.iter().map(|&g| f64::from(g)).collect();
+        let plane = if self.on_plane > 0 {
+            format!(" · on a plane ×{} (drawn into it ×{})", self.on_plane, self.plane_draws)
+        } else {
+            String::new()
+        };
         Some(format!(
-            "drag ({}): {} frames in {:.2} s · refreshes apart 1 ×{} 2 ×{} 3+ ×{} · draw p50 {:.1} p99 {:.1} max {:.1} ms · input to screen p50 {:.1} p99 {:.1} ms · cursor off by p50 {:.1} max {:.1} px",
+            "drag ({}): {} frames in {:.2} s · refreshes apart 1 ×{} 2 ×{} 3+ ×{} · draw p50 {:.1} p99 {:.1} max {:.1} ms · input to screen p50 {:.1} p99 {:.1} ms · cursor off by p50 {:.1} max {:.1} px{}",
             self.what,
             self.shown.len(),
             (*last - *first).as_secs_f64(),
@@ -237,6 +255,7 @@ impl DragStats {
             percentile(&latency, 0.99),
             percentile(&gaps, 0.5),
             percentile(&gaps, 1.0),
+            plane,
         ))
     }
 }
@@ -346,6 +365,12 @@ mod tests {
         assert!(line.contains("refreshes apart 1 ×2 2 ×1 3+ ×0"), "{line}");
         assert!(line.contains("draw p50 6.0 p99 8.0 max 8.0 ms"), "{line}");
         assert!(line.contains("input to screen p50 12.0 p99 12.0 ms"), "{line}");
+        assert!(!line.contains("plane"), "no frame had a window on a plane: {line}");
+        s.on_plane(true);
+        s.on_plane(false);
+        s.on_plane(false);
+        let line = s.summary().unwrap();
+        assert!(line.ends_with(" · on a plane ×3 (drawn into it ×1)"), "{line}");
         // Pointers 10, 16, 22, 28 against cursors 10, 13, 20, 26: off by 0, 3, 2, 2.
         assert!(line.contains("cursor off by p50 2.0 max 3.0 px"), "{line}");
     }
