@@ -726,6 +726,13 @@ impl<D: Docs> Engine<D> {
         }
         match existing {
             Some(d) => {
+                // The user's choice to see its pictures from the web, and
+                // those fetched, are the app's and maild's own, not Gmail's.
+                for k in ["showWebImages", "webImages"] {
+                    if let Some(v) = d.data.get(k) {
+                        data.entry(k).or_insert_with(|| v.clone());
+                    }
+                }
                 let patch = replacing(&d.data, &data);
                 if !patch.is_empty() {
                     self.docs.update(&d.id, patch).await?;

@@ -16,9 +16,12 @@ log.workspace = true
 tokio.workspace = true
 ureq.workspace = true
 simplehtml = { path = "../simplehtml" }
+fetch = { path = "../fetch" }
+webimage = { path = "../webimage" }
 sandbox = { path = "../sandbox" }
 
 [dev-dependencies]
+png.workspace = true
 db = { path = "../db" }
 busd = { path = "../busd" }
 dbd = { path = "../dbd" }
