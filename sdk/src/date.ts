@@ -1,0 +1,84 @@
+// Calendar dates without times, as ISO 8601 writes them: `1990-04-12`, or
+// `--04-12` for a day of the year without a year (a birthday whose year isn't
+// known, as vCard and Google keep it). What the date picker (datepicker.ts)
+// shows and gives back, apart from the widgets so it can be tested.
+
+/** A day: `year` left out for a day of any year. */
+export interface CalendarDate {
+  year?: number;
+  /** 1 to 12. */
+  month: number;
+  /** 1 to 31. */
+  day: number;
+}
+
+export const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+/** Weekdays' first two letters, from Monday. */
+export const WEEKDAY_SHORT = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] as const;
+
+/** Whether `year` has a 29 February. */
+export function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+/** How many days `month` (1 to 12) has; without a year, February has 29, so
+ * a birthday on 29 February can be chosen. */
+export function daysInMonth(month: number, year?: number): number {
+  if (month === 2) return year === undefined || isLeapYear(year) ? 29 : 28;
+  return [4, 6, 9, 11].includes(month) ? 30 : 31;
+}
+
+/** `1990-04-12` or `--04-12` as a date; null if it isn't one, or is a day the
+ * month doesn't have. */
+export function parseIsoDate(text: string): CalendarDate | null {
+  const m = /^(\d{4}|-)-(\d{2})-(\d{2})$/.exec(text.trim());
+  if (!m) return null;
+  const year = m[1] === "-" ? undefined : Number(m[1]);
+  const [month, day] = [Number(m[2]), Number(m[3])];
+  if (month < 1 || month > 12 || day < 1 || day > daysInMonth(month, year)) return null;
+  return year === undefined ? { month, day } : { year, month, day };
+}
+
+/** A date as ISO 8601 writes it: `1990-04-12`, or `--04-12` without a year. */
+export function formatIsoDate(d: CalendarDate): string {
+  const md = `${String(d.month).padStart(2, "0")}-${String(d.day).padStart(2, "0")}`;
+  return d.year === undefined ? `--${md}` : `${String(d.year).padStart(4, "0")}-${md}`;
+}
+
+/** The weekday of a day, 0 for Monday to 6 for Sunday. */
+export function weekday(year: number, month: number, day: number): number {
+  return (new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 6) % 7;
+}
+
+/**
+ * A month as a calendar shows it: six weeks of seven days from Monday, each
+ * the day of the month it shows or 0 for a day of the month before or after.
+ * Without a year, the month starts on Monday (any weekday would be a guess).
+ */
+export function monthGrid(month: number, year?: number): number[] {
+  const lead = year === undefined ? 0 : weekday(year, month, 1);
+  const days = daysInMonth(month, year);
+  return Array.from({ length: 42 }, (_, i) => (i >= lead && i < lead + days ? i - lead + 1 : 0));
+}
+
+/** The month before (`by` -1) or after (+1) `month` of `year`, as
+ * `[month, year]`; without a year, the year stays left out. */
+export function stepMonth(month: number, year: number | undefined, by: number): [number, number | undefined] {
+  const i = month - 1 + by;
+  const m = ((i % 12) + 12) % 12;
+  return [m + 1, year === undefined ? undefined : year + Math.floor(i / 12)];
+}

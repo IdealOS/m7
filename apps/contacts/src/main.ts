@@ -10,6 +10,7 @@
 import style from "./style.css";
 import {
   button,
+  datePicker,
   db,
   dialog,
   each,
@@ -38,9 +39,12 @@ import {
   initials,
   KINDS,
   listed,
+  parseBirthday,
   removeEntry,
+  serviceText,
   setEntry,
   subtitle,
+  syncServices,
   syncText,
   workText,
   withoutNulls,
@@ -51,6 +55,9 @@ import {
 
 /** A contact's row: two lines and its initials. */
 const ROW = 54;
+
+/** A sync chip's colour: the accent when synced, muted while waiting, red when refused. */
+const chipColor = (state: "synced" | "pending" | "error") => (state === "error" ? "$danger" : state === "pending" ? "$muted" : "$accent");
 
 /** Initials in a circle, `size` across. */
 function avatar(text: () => string, size: number): UiNode {
@@ -77,6 +84,8 @@ await openWindow({ title: "Contacts", width: 980, height: 680, style }, () => {
   const [now, setNow] = signal(Date.now());
   const clock = setInterval(() => setNow(Date.now()), 60_000);
   onCleanup(() => clearInterval(clock));
+
+  const birthdayPicker = datePicker({ title: "Birthday", allowNoYear: true, clearable: true });
 
   const all = memo(() => contactDocs().map(contactOf));
   const shown = memo(() => listed(all(), search()));
@@ -187,6 +196,8 @@ await openWindow({ title: "Contacts", width: 980, height: 680, style }, () => {
 
   // --- The card ------------------------------------------------------------------
 
+  /** The services the open contact syncs with. */
+  const services = memo(() => (opened() ? syncServices(opened()!, accountDocs()[0]) : []));
   /** The open contact's entries of `kind`, each with its label. */
   const entries = (kind: Kind, name: string) => {
     const list = () => opened()?.[kind] ?? [];
@@ -221,7 +232,26 @@ await openWindow({ title: "Contacts", width: 980, height: 680, style }, () => {
         button({ icon: "pencil", label: "Edit", onClick: startEdit }),
         button({ icon: "trash-2", label: "Delete", onClick: () => setConfirming(true) }),
       ),
-      label({ text: "Waiting to sync with Google.", color: "$muted", hidden: () => !opened()?.pending }),
+      // Where it syncs: a chip per service, or that it's only here.
+      hstack(
+        { gap: 8, wrap: true },
+        each(
+          services,
+          (s) => `${s.name}:${s.account}`,
+          (s) =>
+            hstack(
+              { gap: 6, align: "center", padding: [4, 10], class: "chip" },
+              icon({ name: () => (s().state === "error" ? "cloud-alert" : s().state === "pending" ? "refresh-cw" : s().icon), size: 14, color: () => chipColor(s().state) }),
+              label({ text: () => serviceText(s()), size: 12, color: () => chipColor(s().state) }),
+            ),
+          { gap: 8, hidden: () => services().length === 0 },
+        ),
+        hstack(
+          { gap: 6, align: "center", padding: [4, 10], class: "chip", hidden: () => !opened() || services().length > 0 },
+          icon({ name: "hard-drive", size: 14, color: "$muted" }),
+          label({ text: "On this device only", size: 12, color: "$muted" }),
+        ),
+      ),
       label({ text: () => `Google refused the last change: ${opened()?.syncError ?? ""}`, class: "err", hidden: () => !opened()?.syncError }),
       label({ text: problem, class: "err", hidden: () => problem() === "" || editing() !== null }),
       ...KINDS.map((k) => entries(k.key, k.name)),
@@ -309,7 +339,21 @@ await openWindow({ title: "Contacts", width: 980, height: 680, style }, () => {
         hstack({ gap: 8 }, text("organization", "Organization"), text("title", "Job title")),
       ),
       ...KINDS.map(kindFields),
-      vstack({ gap: 6 }, label({ text: "Birthday", size: 12, color: "$muted" }), text("birthday", "1990-04-12, or 04-12")),
+      vstack(
+        { gap: 6 },
+        label({ text: "Birthday", size: 12, color: "$muted" }),
+        hstack(
+          { gap: 8, align: "center" },
+          text("birthday", "1990-04-12, or 04-12"),
+          button({
+            icon: "calendar",
+            label: "Choose",
+            onClick: () =>
+              // The picker keeps a day without a year as --04-12; the form shows 04-12.
+              birthdayPicker.open(parseBirthday(draft()?.birthday ?? "") ?? "", (v) => change((d) => ({ ...d, birthday: v.replace(/^--/, "") }))),
+          }),
+        ),
+      ),
       vstack(
         { gap: 6 },
         label({ text: "Notes", size: 12, color: "$muted" }),
@@ -338,5 +382,6 @@ await openWindow({ title: "Contacts", width: 980, height: 680, style }, () => {
     { grow: 1 },
     split({ ratio: 0.36, grow: 1 }, left, vstack({ grow: 1 }, card, form, nothing)),
     confirm,
+    birthdayPicker.node,
   );
 });
