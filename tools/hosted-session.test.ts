@@ -33,6 +33,16 @@ test("session.conf runs the broker, permd before dbd, pdfd, feedd, devd, and the
   assert.deepEqual(services[8].slice(3), ["/r/target/debug/devd", "--repo", "/r", "--node", "/n/node"]);
 });
 
+test("in demo mode, session.conf runs importd too, allowed the demo library's folder", () => {
+  const conf = sessionConf("/r", "/r/target/hosted-demo", "/n/node", "/r/target/demo-content");
+  const services = conf.split("\n").filter((l) => l && !l.startsWith("#") && !l.startsWith("log ")).map((l) => l.split(/\s+/));
+  const importd = services.find((s) => s[0] === "import");
+  assert.deepEqual(importd, ["import", "always", "bus=system", "/r/target/debug/importd", "--dir", "/r/target/demo-content"]);
+  assert.ok(services.indexOf(importd) < services.findIndex((s) => s[0] === "compositor"), "before the compositor");
+  assert.equal(sessionConf("/r", "/r/target/hosted").includes("importd"), false, "only in demo mode");
+  assert.throws(() => sessionConf("/r", "/tmp/h", "/n/node", "/my demo"), /spaces/);
+});
+
 test("session.conf refuses paths it can't split", () => {
   assert.throws(() => sessionConf("/Users/me/my repo", "/tmp/h"), /spaces/);
   assert.throws(() => sessionConf("/r", "/tmp/my hosted"), /spaces/);
@@ -53,6 +63,9 @@ test("the command line: the APPs named autostart unless --no-autostart, which ma
   assert.deepEqual(parseArgs(["d"]), { dir: "d", named: [], autostart: true });
   assert.equal(parseArgs([]), undefined, "no DIR");
   assert.equal(parseArgs(["d", "--autostart"]), undefined, "an unknown flag isn't taken for an app");
+  assert.deepEqual(parseArgs(["d", "--demo", "lib", "mail"]), { dir: "d", named: ["mail"], autostart: true, demo: "lib" });
+  assert.deepEqual(parseArgs(["--demo", "lib", "d", "--no-autostart"]), { dir: "d", named: [], autostart: false, demo: "lib" });
+  assert.equal(parseArgs(["d", "--demo"]), undefined, "--demo needs its folder");
 });
 
 function fakeRepo(): { root: string; app: string; sdk: string; touch: (path: string, secondsAgo: number) => void } {

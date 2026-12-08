@@ -1,11 +1,17 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: hosted mac mac-default-bus bench text-bench html-bench slug-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf screenshot gallery-shot app-shots desktop-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
+.PHONY: hosted mac demo demo-content mac-default-bus bench text-bench html-bench slug-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf screenshot gallery-shot app-shots desktop-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
 
 mac:               ## The desktop with apps (APPS="music gallery") in a window on this Mac, at its scale (2x on Retina), on a private bus; the apps relaunch as their sources change (WATCH=no: they don't)
 	tools/run-hosted $(if $(filter no,$(WATCH)),--no-watch) $(APPS)
+
+demo:              ## The desktop on this Mac with the demo library: generated music, photos, PDFs and Markdown, and a pretend mailbox, imported on first start (APPS="photos reader"; start over: rm -rf target/hosted-demo)
+	tools/run-hosted --demo $(if $(filter no,$(WATCH)),--no-watch) $(APPS)
+
+demo-content:      ## Write the demo library (all generated, CC0) to target/demo-content, or OUT=dir
+	cargo run -q -p demo-content -- $(or $(OUT),target/demo-content)
 
 mac-default-bus:   ## The same on the default bus (make bus and make db running): your own library plays
 	tools/run-hosted --default-bus $(APPS)
@@ -118,6 +124,9 @@ image-rpi3:        ## Buildroot image for the Pi 3 (software rendering) -> image
 
 image-rpi4:
 	tools/build-image rpi4
+
+image-rpi4-demo:   ## A Pi 4 image that starts with the demo library and a pretend mailbox (any board: DEMO=1 tools/build-image qemu)
+	DEMO=1 tools/build-image rpi4
 
 qemu:              ## Boot the QEMU image (needs: brew install qemu)
 	tools/run-qemu

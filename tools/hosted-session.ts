@@ -1,7 +1,7 @@
 // Sets up the private desktop tools/run-hosted runs under session, as the device
 // does, so the top bar's app menu can list and launch apps:
 //
-//   node tools/hosted-session.ts DIR [--no-autostart] [APP...]
+//   node tools/hosted-session.ts DIR [--no-autostart] [--demo LIBRARY] [APP...]
 //
 // It builds every app in apps/ whose bundle is older than its sources or the SDK,
 // links each into DIR/apps for `app-host --install` (installed apps are what the
@@ -9,8 +9,9 @@
 // all with --no-autostart: run-hosted's watchers launch the APPs instead), and
 // writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, feedd and the
 // compositor, each with the bus connection session makes for it, and devd, which
-// saves the Inspector's edits into this repository's apps. session then
-// answers the menu's `launch` by running `app-host --app ID`.
+// saves the Inspector's edits into this repository's apps. With --demo, importd
+// too, allowed to import from LIBRARY (the demo library demo-content writes).
+// session then answers the menu's `launch` by running `app-host --app ID`.
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -27,9 +28,9 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
  * devd runs ui-save with `node`, this Node unless told otherwise, since session's
  * PATH may not find one.
  */
-export function sessionConf(repo: string, dir: string, node: string = process.execPath): string {
+export function sessionConf(repo: string, dir: string, node: string = process.execPath, demo?: string): string {
   const bin = join(repo, "target", "debug");
-  for (const path of [bin, dir, node]) {
+  for (const path of [bin, dir, node, ...(demo ? [demo] : [])]) {
     if (/\s/.test(path)) throw new Error(`session.conf can't hold a path with spaces: ${path}`);
   }
   return [
@@ -47,6 +48,8 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     `pdf         always  bus=system  ${bin}/pdfd`,
     // Feeds, fetched from the web by its net-fetch, beside it.
     `feed        always  bus=system  ${bin}/feedd`,
+    // Demo mode: imports from the demo library's folder only.
+    ...(demo ? [`import      always  bus=system  ${bin}/importd --dir ${demo}`] : []),
     // Only here, never on the device: it writes into the repository's apps.
     `dev         always  bus=system  ${bin}/devd --repo ${repo} --node ${node}`,
     `compositor  never   bus=system  ${repo}/tools/hosted-compositor ${bin}/compositor --inject`,
@@ -92,14 +95,24 @@ export interface Args {
   named: string[];
   /** Whether the APPs named autostart; false when something else launches them. */
   autostart: boolean;
+  /** The demo library's folder, for importd (--demo). */
+  demo?: string;
 }
 
-/** `DIR [--no-autostart] [APP...]`, or undefined for a bad command line. */
+/** `DIR [--no-autostart] [--demo LIBRARY] [APP...]`, or undefined for a bad command line. */
 export function parseArgs(argv: string[]): Args | undefined {
-  const autostart = !argv.includes("--no-autostart");
-  const [dir, ...named] = argv.filter((a) => a !== "--no-autostart");
-  if (!dir || named.some((a) => a.startsWith("-"))) return undefined;
-  return { dir, named, autostart };
+  const rest = [...argv];
+  let demo: string | undefined;
+  const at = rest.indexOf("--demo");
+  if (at >= 0) {
+    demo = rest[at + 1];
+    if (!demo || demo.startsWith("-")) return undefined;
+    rest.splice(at, 2);
+  }
+  const autostart = !rest.includes("--no-autostart");
+  const [dir, ...named] = rest.filter((a) => a !== "--no-autostart");
+  if (!dir || dir.startsWith("-") || named.some((a) => a.startsWith("-"))) return undefined;
+  return demo === undefined ? { dir, named, autostart } : { dir, named, autostart, demo };
 }
 
 /** Builds what's stale and stages every app under `dir/apps`, autostarting those `named` if `autostart`. */
@@ -129,13 +142,13 @@ function stageApps(dir: string, named: string[], autostart: boolean): void {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const args = parseArgs(process.argv.slice(2));
   if (!args) {
-    console.error("usage: node tools/hosted-session.ts DIR [--no-autostart] [APP...]");
+    console.error("usage: node tools/hosted-session.ts DIR [--no-autostart] [--demo LIBRARY] [APP...]");
     process.exit(2);
   }
   try {
     const out = resolve(args.dir);
     mkdirSync(out, { recursive: true });
-    writeFileSync(join(out, "session.conf"), sessionConf(REPO, out));
+    writeFileSync(join(out, "session.conf"), sessionConf(REPO, out, process.execPath, args.demo && resolve(args.demo)));
     stageApps(out, args.named, args.autostart);
   } catch (e) {
     console.error(e instanceof Error ? e.message : e);
