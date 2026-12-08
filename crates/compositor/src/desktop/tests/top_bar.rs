@@ -122,3 +122,113 @@ fn clicking_whats_playing_shows_music() {
 }
 
 // --- The layout inspector ------------------------------------------------------
+
+/// Open the Apps menu with Notes, Web, Cards (Games), and Settings and Activity
+/// Monitor (System).
+fn open_grouped_apps(d: &mut Desktop) {
+    let out = click(d, (20.0, 15.0));
+    let [Out::Request { token, .. }] = &out[..] else { panic!("{out:?}") };
+    let app = |id: &str, name: &str, category: Option<&str>| {
+        let mut data = json!({"id": id, "name": name});
+        if let Some(c) = category {
+            data["category"] = json!(c);
+        }
+        json!({"id": id, "type": "App", "created": 1, "updated": 1, "data": data})
+    };
+    let docs = json!({"docs": [
+        app("org.idealos.web", "Web", None),
+        app("org.idealos.settings", "Settings", Some("System")),
+        app("org.idealos.cards", "Cards", Some("Games")),
+        app("org.idealos.notes", "Notes", None),
+        app("org.idealos.monitor", "Activity Monitor", Some("System")),
+    ]});
+    d.call(Call::Reply { token: *token, result: Ok(docs) });
+}
+
+fn launched(out: &[Out]) -> Vec<String> {
+    out.iter()
+        .filter_map(|o| match o {
+            Out::Request { to, method, params, .. } if to == "session" && method == "launch" => {
+                params["app"].as_str().map(str::to_owned)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn apps_with_a_category_are_in_its_submenu() {
+    let mut d = desk();
+    open_grouped_apps(&mut d);
+    let m = d.menu.as_ref().expect("open");
+    assert_eq!(
+        m.labels,
+        ["Games", "System", "Notes", "Web", "Sleep", "Shut Down"],
+        "submenus first, by name"
+    );
+    assert!(m.sub.is_none());
+    // Right opens the highlighted item's submenu, and the keys move in it.
+    key(&mut d, Key::Down);
+    key(&mut d, Key::Right);
+    let s = d.menu.as_ref().unwrap().sub.as_ref().expect("the System submenu");
+    assert_eq!(s.labels, ["Activity Monitor", "Settings"]);
+    assert!(d.scene.node(SUBMENU).is_some());
+    key(&mut d, Key::Down);
+    assert_eq!(launched(&key(&mut d, Key::Enter)), ["org.idealos.settings"]);
+    assert!(d.scene.node(MENU).is_none() && d.scene.node(SUBMENU).is_none(), "both close");
+}
+
+#[test]
+fn left_closes_a_submenu_and_the_keys_go_back_to_its_menu() {
+    let mut d = desk();
+    open_grouped_apps(&mut d);
+    key(&mut d, Key::Enter);
+    assert!(d.menu.as_ref().unwrap().sub.is_some(), "Enter opens a submenu too");
+    assert!(d.menu.as_ref().is_some(), "and chooses nothing");
+    key(&mut d, Key::Left);
+    assert!(d.menu.as_ref().unwrap().sub.is_none());
+    assert!(d.scene.node(SUBMENU).is_none());
+    key(&mut d, Key::Down);
+    key(&mut d, Key::Down);
+    assert_eq!(launched(&key(&mut d, Key::Enter)), ["org.idealos.notes"]);
+}
+
+#[test]
+fn hovering_an_item_opens_its_submenu_and_a_click_there_launches() {
+    let mut d = desk();
+    open_grouped_apps(&mut d);
+    let m = d.menu.as_ref().unwrap().rect;
+    let item = |r: Rect, i: usize| (r.x + 20.0, r.y + 4.0 + i as f32 * ROW + ROW / 2.0);
+    move_to(&mut d, item(m, 0));
+    let s = d.menu.as_ref().unwrap().sub.as_ref().expect("Games opens on hover");
+    assert_eq!(s.labels, ["Cards"]);
+    assert!(s.rect.x >= m.x + m.w - 8.0, "beside the menu");
+    assert_eq!(s.rect.y, m.y, "level with its item");
+    // Over a plain item, it closes; over another submenu's item, that one opens.
+    move_to(&mut d, item(m, 3));
+    assert!(d.menu.as_ref().unwrap().sub.is_none());
+    move_to(&mut d, item(m, 1));
+    let s = d.menu.as_ref().unwrap().sub.as_ref().expect("System").rect;
+    assert!(
+        click(&mut d, item(s, 1))
+            .iter()
+            .any(|o| launched(std::slice::from_ref(o)) == ["org.idealos.settings"])
+    );
+    assert!(d.menu.is_none());
+}
+
+#[test]
+fn a_click_on_a_submenu_item_opens_it_without_choosing() {
+    let mut d = desk();
+    open_grouped_apps(&mut d);
+    let m = d.menu.as_ref().unwrap().rect;
+    let out = click(&mut d, (m.x + 20.0, m.y + 4.0 + ROW / 2.0));
+    assert!(launched(&out).is_empty());
+    assert_eq!(
+        d.menu.as_ref().unwrap().sub.as_ref().map(|s| s.labels.clone()),
+        Some(vec!["Cards".to_owned()])
+    );
+    // A click elsewhere closes both.
+    click(&mut d, (900.0, 600.0));
+    assert!(d.menu.is_none() && d.scene.node(SUBMENU).is_none());
+}

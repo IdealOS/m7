@@ -30,6 +30,15 @@ test("permissions pass through, and must be a list of rules", () => {
   assert.throws(() => manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", permissions: ["read:Note"] } })), /list of rules/);
 });
 
+test("category passes through, and must be a short name", () => {
+  const m = manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", category: "Games" } }));
+  assert.equal(m.category, "Games");
+  assert.equal(manifest(JSON.stringify({ idealos: { id: "a.b", name: "X" } })).category, undefined);
+  for (const bad of ["", "  ", 7, ["Games"], "x".repeat(33)]) {
+    assert.throws(() => manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", category: bad } })), /submenu/);
+  }
+});
+
 test("bad manifests are refused", () => {
   assert.throws(() => manifest("{}"), /idealos/);
   assert.throws(() => manifest(JSON.stringify({ idealos: { id: "notes", name: "N" } })), /reverse-DNS/);

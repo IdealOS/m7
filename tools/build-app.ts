@@ -34,6 +34,8 @@ export interface Manifest {
   opens?: string[];
   /** URL schemes the app shows ("https", "http"): session's `open_url` opens an address with one in it. */
   schemes?: string[];
+  /** The Apps menu's submenu the app is listed in, such as "Games": at the top level without one. */
+  category?: string;
 }
 
 /** The manifest from a package.json's text, checked. */
@@ -65,6 +67,12 @@ export function manifest(packageJson: string): Manifest {
       throw new Error('"schemes" is a list of the URL schemes "https" and "http"');
     }
     m.schemes = app.schemes;
+  }
+  if (app.category !== undefined) {
+    if (typeof app.category !== "string" || app.category.trim() === "" || app.category.length > 32) {
+      throw new Error('"category" is the name of an Apps submenu, such as "Games"');
+    }
+    m.category = app.category;
   }
   return m;
 }

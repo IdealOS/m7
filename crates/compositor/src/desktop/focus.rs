@@ -83,7 +83,7 @@ impl Desktop {
 
     /// Keep the top bar and overlays above every window.
     pub(super) fn restack(&mut self) {
-        for id in [TOP_BAR, MENU, SWITCHER, DROP, prompt::PROMPT] {
+        for id in [TOP_BAR, MENU, SUBMENU, SWITCHER, DROP, prompt::PROMPT] {
             if self.scene.node(id).is_some() {
                 self.scene.raise(id);
             }

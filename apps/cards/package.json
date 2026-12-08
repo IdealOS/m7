@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.cards",
     "name": "Cards",
+    "category": "Games",
     "autostart": false,
     "permissions": [
       {
