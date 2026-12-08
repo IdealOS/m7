@@ -136,6 +136,12 @@ pub enum Call {
     CurveTextOverlay {
         on: bool,
     },
+    /// The `display.curve_text_from` setting changed: text drawn from its curves
+    /// from this many physical px up, `None` for the default
+    /// ([`crate::curves::THRESHOLD`]).
+    CurveTextFrom {
+        px: Option<f32>,
+    },
     /// The `input.reverse_scroll` setting changed.
     ReverseScroll {
         on: bool,
@@ -699,6 +705,10 @@ pub struct Desktop {
     /// Tint text by how it's drawn (the `display.curve_text_overlay` setting).
     /// The backends' renderers follow it.
     curve_overlay: bool,
+    /// Text from this many physical px up is drawn from its curves.
+    curve_threshold: f32,
+    /// The frames of the last whole second, for the `screen` method.
+    frame_stats: protocol::scene::FrameStats,
     /// Whether `inspect_input` may feed input in: off unless the backend was
     /// started with `--inject`.
     injected_input: bool,
@@ -805,6 +815,8 @@ impl Desktop {
             buffered_opaque: false,
             buffered_direct_resize: false,
             curve_overlay: false,
+            curve_threshold: crate::curves::THRESHOLD,
+            frame_stats: protocol::scene::FrameStats::default(),
             injected_input: false,
             revealing: HashMap::new(),
         }
@@ -906,6 +918,27 @@ impl Desktop {
             self.curve_overlay = on;
             self.scene.mark_dirty();
         }
+    }
+
+    /// From how many physical px text is drawn from its curves.
+    pub fn curve_threshold(&self) -> f32 {
+        self.curve_threshold
+    }
+
+    /// Draw text from its curves from `px` physical px up (`None`: the default,
+    /// [`crate::curves::THRESHOLD`]), from the next frame: redrawn whole.
+    pub fn set_curve_threshold(&mut self, px: Option<f32>) {
+        let px = px.filter(|p| *p >= 0.0).unwrap_or(crate::curves::THRESHOLD);
+        if px != self.curve_threshold {
+            self.curve_threshold = px;
+            self.scene.mark_dirty();
+        }
+    }
+
+    /// The backends' frame counts for the last whole second, which apps read
+    /// with `screen`.
+    pub fn set_frame_stats(&mut self, stats: protocol::scene::FrameStats) {
+        self.frame_stats = stats;
     }
 
     /// Draw windows into buffers of their own, or not, from the next frame: redrawn

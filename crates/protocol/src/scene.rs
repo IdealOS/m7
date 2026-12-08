@@ -791,6 +791,27 @@ pub struct ScreenInfo {
     pub workspaces: u32,
     /// The workspace showing now, from 1.
     pub workspace: u32,
+    /// Screen pixels per logical pixel: 2 on a Retina display.
+    #[serde(default = "one")]
+    pub scale: f32,
+    /// How the compositor drew over the last whole second.
+    #[serde(default)]
+    pub frames: FrameStats,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+/// The compositor's frames over one second, as the top bar's readout shows them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FrameStats {
+    /// Frames drawn (0 while nothing changed).
+    pub fps: u32,
+    /// The CPU time a frame took, on average and at worst, in ms.
+    pub avg_ms: f32,
+    pub max_ms: f32,
 }
 
 /// Whether screen sharing is on (see the compositor's `share_*` methods).

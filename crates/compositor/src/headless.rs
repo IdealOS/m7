@@ -179,6 +179,10 @@ impl Offscreen {
         self.renderer.curve_overlay()
     }
 
+    pub fn curve_threshold(&self) -> f32 {
+        self.renderer.curve_threshold()
+    }
+
     /// Glyphs cached for curve text, and the bytes their textures take.
     pub fn curve_cache(&self) -> (usize, u64) {
         self.renderer.curve_cache()

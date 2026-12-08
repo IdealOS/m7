@@ -928,8 +928,14 @@ impl Renderer {
     /// [`crate::curves::THRESHOLD`]: to compare the two ways (`f32::INFINITY` for
     /// glyphon only) and tune the threshold.
     pub fn set_curve_threshold(&mut self, px: f32) {
-        self.curve_threshold = px;
-        self.layers = None;
+        if px != self.curve_threshold {
+            self.curve_threshold = px;
+            self.layers = None;
+        }
+    }
+
+    pub fn curve_threshold(&self) -> f32 {
+        self.curve_threshold
     }
 
     /// For profiling: see [`crate::curves::Curves::set_probe`].

@@ -730,6 +730,15 @@ export type FieldChangeInfo = {
   before?: unknown;
 };
 
+/** The compositor's frames over one second, as the top bar's readout shows them. */
+export type FrameStats = {
+  /** Frames drawn (0 while nothing changed). */
+  fps: number;
+  /** The CPU time a frame took, on average and at worst, in ms. */
+  avg_ms: number;
+  max_ms: number;
+};
+
 /** Result of `get`. */
 export type GetResult = { value: string };
 
@@ -1971,6 +1980,10 @@ export type ScreenInfo = {
   workspaces: number;
   /** The workspace showing now, from 1. */
   workspace: number;
+  /** How the compositor drew over the last whole second. */
+  frames?: FrameStats;
+  /** Screen pixels per logical pixel: 2 on a Retina display. */
+  scale?: number;
 };
 
 /**

@@ -10,9 +10,19 @@ fn apps_can_ask_about_the_screen() {
         out,
         [Out::Respond {
             id: 1,
-            result: Ok(json!({"width": 1280, "height": 800, "workspaces": 4, "workspace": 1}))
+            result: Ok(json!({
+                "width": 1280, "height": 800, "workspaces": 4, "workspace": 1, "scale": 1.0,
+                "frames": {"fps": 0, "avg_ms": 0.0, "max_ms": 0.0}
+            }))
         }]
     );
+    // The display's scale and the last second's frames, as the backend says.
+    d.set_pixel_scale(2.0);
+    d.set_frame_stats(protocol::scene::FrameStats { fps: 60, avg_ms: 2.5, max_ms: 4.0 });
+    let out = d.call(request(2, "screen", Value::Null, false));
+    let [Out::Respond { result: Ok(v), .. }] = &out[..] else { panic!("{out:?}") };
+    assert_eq!(v["scale"], 2.0);
+    assert_eq!(v["frames"], json!({"fps": 60, "avg_ms": 2.5, "max_ms": 4.0}));
 }
 
 #[test]
