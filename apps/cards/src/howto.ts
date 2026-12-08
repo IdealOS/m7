@@ -7,7 +7,7 @@ import type { Rules } from "./game.ts";
 export const CONTROLS: readonly string[] = [
   "Click a card to pick it up, with the cards on it, then click where it goes. Or drag it there.",
   "Click a picked-up card again, or double-click a card, to send it where it best goes: a foundation if it can, else another pile.",
-  "Undo and Redo take moves back and make them again. Restart begins the same deal again; New Game deals another.",
+  "Undo and Redo take moves back and make them again. Restart begins the same deal again. New Game lets you choose a game and its variety, and deals it.",
   "Keys: the arrows move the white outline, Space or Enter clicks where it is, D deals from the stock, Escape puts picked-up cards back, Command-Z undoes and Shift-Command-Z redoes.",
 ];
 
