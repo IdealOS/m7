@@ -1,0 +1,65 @@
+{
+  "docs": [
+    {
+      "type": "Document",
+      "data": {
+        "blob": {
+          "$blob": {
+            "file": "screenshot/quick-start.pdf"
+          }
+        },
+        "type": "application/pdf",
+        "title": "Ideal OS Quick Start",
+        "pages": 3,
+        "outline": [
+          {
+            "title": "Welcome",
+            "depth": 0,
+            "page": 1
+          },
+          {
+            "title": "Apps to try",
+            "depth": 0,
+            "page": 2
+          },
+          {
+            "title": "About this demo",
+            "depth": 0,
+            "page": 3
+          }
+        ]
+      }
+    },
+    {
+      "type": "Document",
+      "data": {
+        "blob": {
+          "$blob": {
+            "text": "%PDF-1.7\n% stands in for a PDF: the list shows only titles and page counts\n"
+          }
+        },
+        "type": "application/pdf",
+        "title": "Invoice 2026-0142",
+        "pages": 1
+      }
+    },
+    {
+      "type": "Document",
+      "data": {
+        "blob": {
+          "$blob": {
+            "text": "%PDF-1.7\n% stands in for a PDF: the list shows only titles and page counts\n"
+          }
+        },
+        "type": "application/pdf",
+        "title": "Ridge Loop Trail Guide",
+        "pages": 2
+      }
+    }
+  ],
+  "steps": [
+    "Ideal OS Quick Start"
+  ],
+  "window": "last",
+  "fit": false
+}

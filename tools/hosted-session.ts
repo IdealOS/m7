@@ -48,8 +48,10 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     `pdf         always  bus=system  ${bin}/pdfd`,
     // Feeds, fetched from the web by its net-fetch, beside it.
     `feed        always  bus=system  ${bin}/feedd`,
-    // Demo mode: imports from the demo library's folder only.
-    ...(demo ? [`import      always  bus=system  ${bin}/importd --dir ${demo}`] : []),
+    // Demo mode: imports from the demo library's folder only. Its scratch
+    // files (thumbnails on their way to the database) go in DIR: the default,
+    // /run/idealos/import, can't be made on a Mac.
+    ...(demo ? [`import      always  bus=system  ${bin}/importd --dir ${demo} --mounts ${join(dir, "import")}`] : []),
     // Only here, never on the device: it writes into the repository's apps.
     `dev         always  bus=system  ${bin}/devd --repo ${repo} --node ${node}`,
     `compositor  never   bus=system  ${repo}/tools/hosted-compositor ${bin}/compositor --inject`,

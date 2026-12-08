@@ -2,6 +2,7 @@
 // Each app is built and captured by app-host's app-shot example, with the
 // services standing in for a device and the documents and clicks in the app's
 // screenshot.json, if it has one (see crates/app-host/examples/app-shot.rs).
+// An app may have more pictures: screenshot-NAME.json gives APP-NAME.png.
 // The same app gives the same picture every time.
 //
 // CI captures them into docs/screenshots/apps/ on every push to main and commits
@@ -61,6 +62,19 @@ export function chosen(all: string[], asked: string[]): string[] {
   return asked.length > 0 ? asked : all.filter((a) => !SKIPPED.includes(a)).sort();
 }
 
+/** An app's pictures, from the setup files in its folder (`files`): APP.png
+ * (with screenshot.json, if there is one) and APP-NAME.png for each
+ * screenshot-NAME.json. */
+export function shotsOf(app: string, files: string[]): { name: string; setup?: string }[] {
+  const main = files.includes("screenshot.json") ? { name: app, setup: "screenshot.json" } : { name: app };
+  const more = files
+    .map((f) => /^screenshot-([a-z0-9-]+)\.json$/.exec(f)?.[1])
+    .filter((v): v is string => v !== undefined)
+    .sort()
+    .map((v) => ({ name: `${app}-${v}`, setup: `screenshot-${v}.json` }));
+  return [main, ...more];
+}
+
 /** The apps in apps/: the folders with a package.json. */
 function appNames(): string[] {
   const dir = join(REPO, "apps");
@@ -77,8 +91,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.error(`app-shots: ${(e as Error).message}\nusage: node tools/app-shots.ts [--out DIR] [--scale S] [--theme light|dark] [APP...]`);
     process.exit(2);
   }
-  // Mail's HTML emails are read by maild's html-worker, which app-shot finds beside it.
-  execFileSync("cargo", ["build", "-q", "-p", "app-host", "--example", "app-shot", "-p", "maild", "--bin", "html-worker"], {
+  // Mail's HTML emails are read by maild's html-worker, and PDFs by pdfd's
+  // pdf-worker, which app-shot finds beside it.
+  execFileSync("cargo", ["build", "-q", "-p", "app-host", "--example", "app-shot", "-p", "maild", "--bin", "html-worker", "-p", "pdfd", "--bin", "pdf-worker"], {
     cwd: REPO,
     stdio: "inherit",
   });
@@ -88,16 +103,17 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   for (const app of apps) {
     const dir = join(REPO, "apps", app);
     build(dir);
-    const setup = join(dir, "screenshot.json");
-    const out = join(options.out, `${app}.png`);
-    const args = [join(dir, "dist", "app.js"), out, "--scale", options.scale, "--theme", options.theme];
-    if (existsSync(setup)) args.push("--setup", setup);
-    try {
-      execFileSync(shot, args, { stdio: ["ignore", "ignore", "inherit"], timeout: 90_000 });
-      console.log(`${app}: ${relative(process.cwd(), out)}`);
-    } catch {
-      console.error(`${app}: failed`);
-      failed.push(app);
+    for (const { name, setup } of shotsOf(app, readdirSync(dir))) {
+      const out = join(options.out, `${name}.png`);
+      const args = [join(dir, "dist", "app.js"), out, "--scale", options.scale, "--theme", options.theme];
+      if (setup) args.push("--setup", join(dir, setup));
+      try {
+        execFileSync(shot, args, { stdio: ["ignore", "ignore", "inherit"], timeout: 90_000 });
+        console.log(`${name}: ${relative(process.cwd(), out)}`);
+      } catch {
+        console.error(`${name}: failed`);
+        failed.push(name);
+      }
     }
   }
   if (failed.length > 0) {
