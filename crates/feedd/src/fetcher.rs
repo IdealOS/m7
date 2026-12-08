@@ -1,8 +1,8 @@
 //! Fetching a feed through `net-fetch`, a separate program in a sandbox of
 //! its own: its own user, nothing to write, nothing to read but programs,
-//! libraries and what DNS needs. The fetching rules themselves (HTTPS only,
-//! public addresses only, each redirect checked, time and size capped) are the
-//! `fetch` crate's, which net-fetch runs.
+//! libraries and what DNS needs, and TCP to port 443 only. The fetching rules
+//! themselves (HTTPS only, public addresses only, each redirect checked, time
+//! and size capped) are the `fetch` crate's, which net-fetch runs.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -83,6 +83,8 @@ fn run(program: &Path, req: &Request, sandboxed: bool) -> Result<Result<Fetched,
                 (Limit::OpenFiles, 32),
                 (Limit::CoreSize, 0),
             ],
+            // HTTPS only: Landlock lets it connect to port 443 and nothing else.
+            connect_ports: vec![443],
         };
         let sb = Sandbox::prepare(&spec).map_err(|e| e.to_string())?;
         use std::os::unix::process::CommandExt;
