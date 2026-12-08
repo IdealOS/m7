@@ -17,9 +17,12 @@ import {
   request,
   scroll,
   select,
+  setClipboard,
   signal,
   split,
   textField,
+  treeModel,
+  treeTable,
   untrack,
   vstack,
   type Doc,
@@ -29,14 +32,14 @@ import {
   type UiNode,
 } from "@idealos/sdk";
 import { MAX_PICTURES, pictures } from "./pictures.ts";
-import { initiallyOpen, summary, toggled, treeRows, valueText, type TreeRow } from "./tree.ts";
+import { cellText, documentTree, initiallyOpen, typeText, type Field } from "./tree.ts";
 
-/** How far each level of the tree is indented. */
-const INDENT = 18;
+/** A row of the fields' tree table. */
+const ROW = 24;
 
 /** The colour of a row's value: numbers, true and false, and links stand out;
  * null and the sizes of objects and arrays are muted. */
-function valueColor(r: TreeRow): string {
+function valueColor(r: Field): string {
   if (r.kind !== "value") return "$muted";
   const v = r.value;
   if (v === null) return "$muted";
@@ -115,6 +118,21 @@ await openWindow({ title: "Documents", width: 980, height: 620 }, () => {
   const [links, setLinks] = signal<LinksResult | null>(null);
   const [history, setHistory] = signal<HistoryResult["versions"]>([]);
 
+  // The shown fields, as a tree table. What's open stays open by path as
+  // another version is shown; another document starts with each field's own
+  // object or array open.
+  const picturesIn = (field: string, v: unknown) => pictures(doc()?.type ?? "", field, v);
+  const tree = treeModel<Field>(
+    documentTree(
+      () => shownData() ?? {},
+      (field) => picturesIn(field, (shownData() ?? {})[field]).length > 0,
+    ),
+  );
+  const openFresh = (data: Record<string, unknown>) => {
+    tree.collapseAll();
+    for (const path of initiallyOpen(data)) tree.setOpen(path, true);
+  };
+
   const loadTypes = async () => {
     try {
       const t = await request<TypesResult>("db", "types", null);
@@ -153,9 +171,11 @@ await openWindow({ title: "Documents", width: 980, height: 620 }, () => {
   const open = async (id: string) => {
     try {
       const d = await db.get(id);
+      const fresh = doc()?.id !== d.id;
       setDoc(d);
       setShownData(d.data);
       setVersion(null);
+      if (fresh) openFresh(d.data);
       setLinks(await request<LinksResult>("db", "links", { id }));
       setHistory((await request<HistoryResult>("db", "history", { id })).versions);
     } catch (e) {
@@ -256,27 +276,58 @@ await openWindow({ title: "Documents", width: 980, height: 620 }, () => {
     ),
   );
 
-  // The inspector. Its fields are a tree; what's open belongs to the document
-  // it was opened in, and another starts with each field's own object or array open.
-  const [opened, setOpened] = signal<{ id: string; paths: Set<string> } | null>(null);
-  const openPaths = () => {
-    const o = opened();
-    return o && o.id === doc()?.id ? o.paths : initiallyOpen(shownData() ?? {});
-  };
-  const toggle = (path: string) => {
-    const d = doc();
-    if (d) setOpened({ id: d.id, paths: toggled(openPaths(), path) });
-  };
-  const picturesIn = (field: string, v: unknown) => pictures(doc()?.type ?? "", field, v);
-  const rows = () => {
+  // The inspector: the document's header, its fields as a tree table, and
+  // under them its pictures, links and history.
+  // The row right-clicked (a right-click selects it first): what's copied.
+  const [chosen, setChosen] = signal<Field | undefined>(undefined);
+  const pictureFields = () => {
     const data = shownData() ?? {};
-    return treeRows(data, openPaths(), (field) => picturesIn(field, data[field]).length > 0);
+    return Object.entries(data)
+      .map(([field, v]) => ({ field, hashes: picturesIn(field, v) }))
+      .filter((p) => p.hashes.length > 0);
   };
-  const inspector = scroll(
-    { padding: 10, gap: 8 },
+  const cell = (text: () => string, color: string | (() => string) = "$text") => label({ text, color, truncate: true });
+  const fields = treeTable(
+    {
+      tree,
+      rowHeight: ROW,
+      grow: 1,
+      hidden: () => doc() === null,
+      columns: [
+        { key: "field", title: "Field", width: 100, grow: 1 },
+        { key: "value", title: "Value", width: 132, grow: 2 },
+        { key: "type", title: "Type", width: 64 },
+      ],
+      onSelect: (_, f) => setChosen(f),
+      onActivate: (f) => {
+        const link = (f.value as { $link?: unknown } | null)?.$link;
+        if (f.kind === "value" && typeof link === "string") void open(link);
+      },
+      contextMenu: ["Copy value"],
+      onContextMenu: () => {
+        const f = chosen();
+        if (f && f.kind !== "more") void setClipboard(typeof f.value === "string" ? f.value : String(JSON.stringify(f.value, null, 2)));
+      },
+    },
+    (f) => [
+      label({
+        text: () => (f() ? (f()!.kind === "more" ? `… ${f()!.size} more` : f()!.key) : ""),
+        weight: () => (f()?.kind === "more" ? "normal" : "bold"),
+        color: () => (f()?.kind === "more" ? "$muted" : "$text"),
+        truncate: true,
+      }),
+      cell(
+        () => (f() ? cellText(f()!, f()!.kind === "pictures" ? picturesIn(f()!.key, f()!.value).length : 0) : ""),
+        () => (f() ? valueColor(f()!) : "$text"),
+      ),
+      cell(() => (f() ? typeText(f()!) : ""), "$muted"),
+    ],
+  );
+  const header = vstack(
+    { padding: 10, gap: 6 },
     label({ text: () => (doc() ? `${doc()!.type} ${doc()!.id}` : "Pick a document"), weight: "bold" }),
     small(() => (doc() ? `Created ${when(doc()!.created)}, changed ${when(doc()!.updated)}` : "")),
-    small(() => (version() !== null ? `As it was after change ${version()}` : "")),
+    label({ text: () => `As it was after change ${version()}`, size: 12, color: "$muted", hidden: () => version() === null }),
     button({
       label: "Back to now",
       hidden: () => version() === null,
@@ -288,54 +339,28 @@ await openWindow({ title: "Documents", width: 980, height: 620 }, () => {
         }
       },
     }),
+  );
+  const below = scroll(
+    { padding: 10, gap: 8 },
+    // A picture field shows its pictures (up to MAX_PICTURES), not their hashes.
     each(
-      rows,
-      (r) => r.path,
-      (r) => {
-        const container = () => r().kind === "object" || r().kind === "array";
-        // A picture field shows its pictures (up to MAX_PICTURES), not their hashes.
-        const pics = () => (r().kind === "pictures" ? picturesIn(r().key, r().value) : []);
-        const shown = () => pics().slice(0, MAX_PICTURES).map((hash, i) => ({ hash, key: `${i}:${hash}` }));
-        const more = () => r().kind === "more";
+      pictureFields,
+      (p) => p.field,
+      (p) => {
+        const shown = () => p().hashes.slice(0, MAX_PICTURES).map((hash, i) => ({ hash, key: `${i}:${hash}` }));
         return vstack(
-          { gap: 4, padding: () => [0, 0, 0, r().depth * INDENT] },
-          hstack(
-            { gap: 4, align: "center" },
-            button({
-              icon: () => (r().open ? "chevron-down" : "chevron-right"),
-              class: "flat",
-              w: 24,
-              h: 22,
-              hidden: () => !container(),
-              onClick: () => toggle(r().path),
-            }),
-            // Where a value's chevron would be, so keys line up.
-            vstack({ w: 24, hidden: container }),
-            label({
-              text: () => (more() ? `… ${r().size} more` : r().key),
-              size: 13,
-              weight: () => (more() ? "normal" : "bold"),
-              color: () => (more() ? "$muted" : "$text"),
-            }),
-            label({
-              text: () => (container() ? summary(r()) : r().kind === "value" ? valueText(r().value) : ""),
-              color: () => valueColor(r()),
-              grow: 1,
-            }),
-          ),
-          vstack(
-            { gap: 6, align: "start", padding: [0, 0, 0, 28], hidden: () => pics().length === 0 },
-            each(shown, (p) => p.key, (p) => image({ blob: () => p().hash, max_w: 360, max_h: 360, radius: 6 }), { gap: 6, align: "start" }),
-          ),
+          { gap: 6, align: "start" },
+          label({ text: () => p().field, weight: "bold", size: 13, color: "$muted" }),
+          each(shown, (s) => s.key, (s) => image({ blob: () => s().hash, max_w: 360, max_h: 360, radius: 6 }), { gap: 6, align: "start" }),
           label({
-            text: () => `and ${pics().length - MAX_PICTURES} more`,
+            text: () => `and ${p().hashes.length - MAX_PICTURES} more`,
             size: 12,
             color: "$muted",
-            hidden: () => pics().length <= MAX_PICTURES,
+            hidden: () => p().hashes.length <= MAX_PICTURES,
           }),
         );
       },
-      { gap: 2 },
+      { gap: 8 },
     ),
     label({ text: "Links", weight: "bold", size: 13, color: "$muted", hidden: () => !links() }),
     each(
@@ -362,6 +387,8 @@ await openWindow({ title: "Documents", width: 980, height: 620 }, () => {
       { gap: 4 },
     ),
   );
+
+  const inspector = vstack({ grow: 1 }, header, split({ vertical: true, ratio: 0.6, grow: 1 }, fields, below));
 
   return split({ ratio: 0.2, grow: 1 }, typeList, split({ ratio: 0.5 }, middle, inspector));
 });
