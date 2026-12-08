@@ -23,7 +23,7 @@ mod raster;
 use std::path::Path;
 
 /// Bumped whenever what's written changes, so old copies are written again.
-const VERSION: &str = "1";
+const VERSION: &str = "2";
 const STAMP: &str = ".demo-content-version";
 
 /// The Markdown documents: their paths under `Documents`, and their text.

@@ -59,7 +59,7 @@ and restarts it whenever the app or the SDK changes.
 For showing the system to someone without signing in or importing anything,
 start it with the demo library: eight songs on two albums, twelve photos from
 four trips, seven Markdown documents and three PDFs, plus `maild --fake`'s
-pretend inbox.
+pretend inbox. Reader, started from the app menu, lists the PDFs.
 
 ```sh
 make demo                     # on the Mac: Mail, Photos and Music open (APPS="photos reader")

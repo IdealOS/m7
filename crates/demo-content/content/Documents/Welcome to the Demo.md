@@ -16,7 +16,7 @@ can try every app without setting anything up or importing anything.
 
 - [ ] Play *Paper Satellites* in **Music** and rate your favourite song
 - [ ] Open **Photos** and find the picture of the northern lights
-- [ ] Read the *Ridge Loop Trail Guide* PDF and follow its outline
+- [ ] Open **Reader** from the app menu, pick the *Ridge Loop Trail Guide* and follow its outline
 - [ ] Edit this document: Markdown is styled as you type
 - [ ] Star a message in **Mail**
 

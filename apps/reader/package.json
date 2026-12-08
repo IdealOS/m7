@@ -11,6 +11,7 @@
     "permissions": [
       { "capability": "service:pdf" },
       { "capability": "service:session" },
+      { "type": "Document", "access": ["read"] },
       { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["reader.places"] } } }
     ]
   },
