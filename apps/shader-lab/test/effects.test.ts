@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { CATEGORIES, formatValue, isHex, normalHex, notes, parseMeta, shaderParams, splitUnit, usesProgress, usesTime } from "../src/effects.ts";
+import { CATEGORIES, formatValue, isEdited, isHeavy, isHex, matches, typedNumber, normalHex, notes, parseMeta, shaderParams, splitUnit, usesProgress, usesTime } from "../src/effects.ts";
 
 const DIR = join(import.meta.dirname, "..", "..", "..", "crates", "compositor", "src", "effects");
 const library = readdirSync(DIR)
@@ -78,4 +78,22 @@ test("costs are told apart from the rest, and which effects play open and closed
 test("a label's unit", () => {
   assert.deepEqual(splitUnit("Backdrop blur (px)"), { name: "Backdrop blur", unit: "px" });
   assert.deepEqual(splitUnit("Tint amount"), { name: "Tint amount", unit: "" });
+});
+
+test("heavy effects, edited params, typed numbers and the filter", () => {
+  const src = (f: string) => library.find((e) => e.file === f)!.source;
+  assert.ok(isHeavy(src("frosted.wgsl")));
+  assert.ok(!isHeavy(src("opacity.wgsl")));
+  const { params } = parseMeta('// @param a f32 0 10 0.5 2 "A (px)"\n// @param b bool 0 "B"');
+  assert.ok(!isEdited(params, {}));
+  assert.ok(!isEdited(params, { a: 2, b: false }), "a default isn't an edit");
+  assert.ok(isEdited(params, { a: 3 }));
+  assert.equal(typedNumber(" 4.5 ", params[0]), 4.5);
+  assert.equal(typedNumber("99", params[0]), 10);
+  assert.equal(typedNumber("-1", params[0]), 0);
+  assert.equal(typedNumber("abc", params[0]), null);
+  assert.equal(typedNumber("", params[0]), null);
+  const glass = parseMeta(src("frosted.wgsl"));
+  assert.ok(matches(glass, "") && matches(glass, "FROST") && matches(glass, "glass"));
+  assert.ok(!matches(glass, "ripple"));
 });

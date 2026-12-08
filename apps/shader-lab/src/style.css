@@ -15,3 +15,10 @@
 .note { border-radius: 6px; background: var(--control); color: var(--muted); }
 .note-text { font-size: 12px; }
 .cost { background: var(--cost); color: var(--cost-text); }
+.badge { border-radius: 8px; background: var(--cost); }
+.badge-text { font-size: 10px; color: var(--cost-text); }
+.segment { border-radius: 0px; }
+.segment-on, .segment-on:hover, .segment-on:pressed { border-radius: 0px; background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.mini { background: transparent; border-color: transparent; color: var(--muted); }
+.changed { color: var(--accent); border-color: var(--accent); }
+.hint { color: var(--muted); font-size: 12px; }
