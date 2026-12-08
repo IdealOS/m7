@@ -24,6 +24,7 @@ mod styles;
 mod surfaces;
 mod system;
 mod terminals;
+mod title_bars;
 mod top_bar;
 mod widgets;
 mod windows;

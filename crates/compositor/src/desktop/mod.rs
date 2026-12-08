@@ -210,6 +210,9 @@ enum Ask {
     Viewer { id: u64, address: String },
     /// The Apps menu's Shut Down: shut the system down?
     ShutDown,
+    /// An app menu's About: the app's name, id and version (`None` when it's
+    /// not installed, so there's none to tell).
+    About { name: String, app: Option<String>, version: Option<String> },
 }
 
 impl Ask {
@@ -217,7 +220,7 @@ impl Ask {
     fn perm_id(&self) -> Option<u64> {
         match self {
             Ask::Perm { id, .. } => Some(*id),
-            Ask::Viewer { .. } | Ask::ShutDown => None,
+            Ask::Viewer { .. } | Ask::ShutDown | Ask::About { .. } => None,
         }
     }
 }
@@ -312,6 +315,8 @@ enum Pending {
     /// The installed apps, for the launcher menu: under the Apps button, or at
     /// this point (a secondary click on the desktop).
     Launcher { at: Option<(f32, f32)> },
+    /// The installed app `app`, for window `window`'s About: its name and version.
+    About { window: u64, app: String },
 }
 
 /// A bound text field following its document (see `Desktop::follows`).
@@ -486,6 +491,8 @@ enum MenuFor {
     /// A node's context menu (`context_menu`), opened by a secondary click.
     Context(NodeId),
     Launcher,
+    /// An app window's app menu, from the button at its title bar's right end.
+    App(u64),
 }
 
 /// The Apps menu's "Sleep" item's value. App ids are reverse domain names, so
@@ -493,6 +500,9 @@ enum MenuFor {
 const SLEEP_ITEM: &str = ":sleep";
 /// The Apps menu's "Shut Down" item's value.
 const SHUT_DOWN_ITEM: &str = ":shutdown";
+/// An app menu's "About" item's value; the app's own items' values are their
+/// labels, so it starts with a character none of those can be told apart by.
+const ABOUT_ITEM: &str = "\u{0}about";
 
 /// Whether `s` looks like a blob's name: 64 lowercase hex digits (SHA-256).
 fn is_blob_hash(s: &str) -> bool {
@@ -1210,6 +1220,7 @@ impl Desktop {
         // New windows' title backings fit their titles, measured now that whether
         // each is active is known, so measuring (which works out styles) doesn't
         // make the title's first look a transition.
+        self.fit_title_bars();
         for window in self.apps.unmeasured_titles() {
             self.measure_title(window);
         }
@@ -1489,6 +1500,13 @@ impl Desktop {
                 labels.extend(["Sleep".into(), "Shut Down".into()]);
                 values.extend([SLEEP_ITEM.into(), SHUT_DOWN_ITEM.into()]);
                 self.open_menu(labels, values, 0, rect, MenuFor::Launcher);
+            }
+            (Pending::About { window, app }, result) => {
+                let doc = result.ok().and_then(|found| found.get("docs")?.as_array()?.first().cloned());
+                let data = doc.as_ref().and_then(|d| d.get("data"));
+                let field = |k: &str| data.and_then(|d| d.get(k)).and_then(Value::as_str).map(str::to_owned);
+                let name = field("name").or_else(|| self.window_title(window)).unwrap_or_else(|| app.clone());
+                self.ask(Ask::About { name, app: Some(app), version: field("version") });
             }
             (_, Err(e)) => log::warn!("a compositor request failed: {}: {}", e.code, e.message),
         }

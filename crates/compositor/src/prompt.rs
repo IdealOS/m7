@@ -73,7 +73,8 @@ fn clip(s: &str, max: usize) -> String {
 }
 
 /// What a prompt says: a title, a line under it saying who asks, what would be
-/// allowed (one line each), a note, and its two buttons' labels.
+/// allowed (one line each), a note, and its two buttons' labels (an empty `deny`
+/// leaves that button out).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Text {
     pub title: String,
@@ -129,6 +130,19 @@ impl Text {
             note: powers_off.then(|| "To start it again, unplug its power and plug it back in.".into()),
             allow: "Shut Down",
             deny: "Cancel",
+        }
+    }
+
+    /// An app menu's About: the app's name, its id and its version (from its
+    /// package.json, as installed). Only an OK button.
+    pub fn about(name: &str, app: Option<&str>, version: Option<&str>) -> Text {
+        Text {
+            title: format!("About {}", clip(name, 40)),
+            who: app.map_or_else(|| "Not an installed app".into(), |a| format!("App id {}", clip(a, 60))),
+            asks: vec![format!("Version {}", version.map_or_else(|| "unknown".into(), |v| clip(v, 40)))],
+            note: None,
+            allow: "OK",
+            deny: "",
         }
     }
 }
@@ -190,10 +204,17 @@ pub fn ops(t: &Text, w: f32, h: f32, allow_focused: bool) -> (Vec<SceneOp>, Show
     }
     y += 16.0;
     let allow = Rect { x: cx + CARD_W - PAD - BUTTON_W, y, w: BUTTON_W, h: BUTTON_H };
-    let deny = Rect { x: allow.x - 12.0 - BUTTON_W, y, w: BUTTON_W, h: BUTTON_H };
+    let deny = if t.deny.is_empty() {
+        Rect { x: allow.x, y, w: 0.0, h: 0.0 }
+    } else {
+        Rect { x: allow.x - 12.0 - BUTTON_W, y, w: BUTTON_W, h: BUTTON_H }
+    };
     for (r, label, primary, focused) in
         [(deny, t.deny, false, !allow_focused), (allow, t.allow, true, allow_focused)]
     {
+        if label.is_empty() {
+            continue;
+        }
         let (fill, ink) = if primary { ("$accent", "$accent-text") } else { ("$control", "$text") };
         let border = if focused { "$focus" } else { "$control-border" };
         ops.push(create(next, NodeKind::Rect, json!({"x": r.x, "y": r.y, "w": r.w, "h": r.h, "color": fill, "radius": theme::radius::S, "border_color": border, "border_width": if focused { 3 } else { 1 }})));
@@ -246,6 +267,23 @@ mod tests {
         assert_eq!(texts[0], "“Photos” would like to");
         assert_eq!(texts[1], "App id org.x.photos");
         assert!(texts.iter().any(|t| t.starts_with("It says: “") && t.chars().count() < 160));
+    }
+
+    #[test]
+    fn an_about_has_only_its_ok_button() {
+        let t = Text::about("Notes", Some("org.idealos.notes"), Some("0.3.1"));
+        assert_eq!((t.title.as_str(), t.asks[0].as_str()), ("About Notes", "Version 0.3.1"));
+        let (ops, shown) = ops(&t, 1280.0, 800.0, true);
+        let labels: Vec<&str> = ops
+            .iter()
+            .filter_map(|o| match o {
+                SceneOp::Create { props, .. } => props.get("text").and_then(Value::as_str),
+                _ => None,
+            })
+            .collect();
+        assert!(labels.contains(&"OK") && !labels.contains(&""));
+        assert_eq!(shown.hit(shown.deny.x, shown.deny.y), Some(Choice::Allow), "no Deny to hit");
+        assert_eq!(Text::about("Counter", None, None).asks, ["Version unknown"]);
     }
 
     #[test]

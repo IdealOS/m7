@@ -1,14 +1,22 @@
 //! App windows: what `open_window` and `commit` do to the scene.
 //!
 //! Each app window gets a frame the compositor draws (background, title bar, title,
-//! close, maximize and minimize buttons) and a content area, the app's node 1. An app names nodes with its
+//! close, maximize and minimize buttons at its left end, and the app menu's button
+//! at its right) and a content area, the app's node 1. An app names nodes with its
 //! own ids, per window; they're translated to scene ids here, so an app can only
 //! reach its own nodes and its content area, never another window or the desktop.
 //! A commit is checked whole before any of it is applied, and only the connection
 //! that opened a window may commit to it.
 //!
-//! Pointer presses on nodes an app listens to (and on the close and maximize
-//! buttons) become [`WindowEvent`]s for that app; widgets the desktop drives send
+//! The title bar is as tall as its title's font size says ([`title_bar_height`]),
+//! from the system sheet's `.window-title`, so a style sheet sets it.
+//!
+//! The app menu lists `About` and then the app's own items: the content area's
+//! `app_menu` prop, a list of labels, the one prop an app may set on node 1. A
+//! chosen item is a `menu` event on node 1 with its label.
+//!
+//! Pointer presses on nodes an app listens to (and on the frame's buttons)
+//! become [`WindowEvent`]s for that app; widgets the desktop drives send
 //! theirs through [`Apps::event`]. Windows can be resized and maximized, which
 //! tells the app its new content size. No I/O here: the bus side feeds requests in
 //! and sends the replies out.
@@ -36,8 +44,16 @@ const DEFAULT_SIZE: (u32, u32) = (360, 240);
 /// Space around and between placed windows.
 const MARGIN: f32 = 60.0;
 const GAP: f32 = 24.0;
-/// Room the title bar's buttons take from its title.
-const TITLE_ROOM: f32 = 118.0;
+/// How far the title bar's buttons sit in from the frame's sides.
+const EDGE: f32 = 10.0;
+/// Between the close, maximize and minimize buttons.
+const BUTTON_GAP: f32 = 4.0;
+/// Between the title and the buttons either side of it.
+const TITLE_GAP: f32 = 12.0;
+/// A title bar's height, in the title's font size.
+const BAR_PER_FONT: f32 = 2.75;
+/// The app menu's prop on the content area: its items' labels.
+pub const APP_MENU: &str = "app_menu";
 /// How far a candy-cane title bar's backing (behind the title, so it reads over
 /// the stripes) reaches past the title's text on each side, and above and below.
 const BACK_PAD: (f32, f32) = (8.0, 4.0);
@@ -65,14 +81,15 @@ pub struct Reply {
 struct Window {
     owner: Sender,
     request: u64,
+    /// The app id `open_window` gave, for a connection the broker gave none.
+    app: Option<String>,
     /// The frame (a root child) and the content area, as scene ids.
     frame: NodeId,
     content: NodeId,
-    /// The frame's own parts, which resizing moves: background, title bar, its
-    /// filler (square bottom corners), the line under it, title, close, maximize,
-    /// minimize, and the backing behind the title (shown with candy-cane title
-    /// bars).
-    parts: [NodeId; 9],
+    /// The frame's own parts, which resizing moves.
+    parts: Parts,
+    /// The title bar's height.
+    bar: f32,
     /// How wide the title's text is, logical pixels, once the desktop has measured
     /// it (`None` until then): the backing fits it.
     title_width: Option<f32>,
@@ -82,6 +99,65 @@ struct Window {
     restore: Option<(f32, f32, u32, u32)>,
     /// The app's node ids to scene ids.
     ids: HashMap<NodeId, NodeId>,
+}
+
+/// The scene nodes a window's frame is drawn with.
+#[derive(Debug, Clone, Copy)]
+struct Parts {
+    bg: NodeId,
+    /// The title bar's rounded top, and a filler squaring its bottom corners.
+    bar: NodeId,
+    fill: NodeId,
+    /// The line under the title bar.
+    line: NodeId,
+    title: NodeId,
+    close: NodeId,
+    max: NodeId,
+    min: NodeId,
+    /// The app menu's button.
+    menu: NodeId,
+    /// The backing behind the title (shown with candy-cane title bars).
+    back: NodeId,
+}
+
+/// Where a title bar `bar` tall puts its parts, in a frame `fw` wide.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct BarLayout {
+    /// The buttons' size (they're square) and top.
+    button: f32,
+    button_y: f32,
+    /// The close, maximize and minimize buttons' lefts, and the menu button's.
+    close_x: f32,
+    max_x: f32,
+    min_x: f32,
+    menu_x: f32,
+    /// The title's box.
+    title: (f32, f32, f32, f32),
+}
+
+impl BarLayout {
+    fn new(bar: f32, fw: f32) -> BarLayout {
+        let button = (bar * 2.0 / 3.0).round();
+        let step = button + BUTTON_GAP;
+        let menu_x = fw - EDGE - button;
+        let title_x = EDGE + 3.0 * step - BUTTON_GAP + TITLE_GAP;
+        // A line of text is 1.3 times its font size (see `fonts::set_label`).
+        let line = (bar / BAR_PER_FONT * 1.3).ceil();
+        BarLayout {
+            button,
+            button_y: ((bar - button) / 2.0).round(),
+            close_x: EDGE,
+            max_x: EDGE + step,
+            min_x: EDGE + 2.0 * step,
+            menu_x,
+            title: (title_x, ((bar - line) / 2.0).round(), (menu_x - TITLE_GAP - title_x).max(0.0), line),
+        }
+    }
+}
+
+/// How tall a window's title bar is with its title in a `font_size` font.
+pub fn title_bar_height(font_size: f32) -> f32 {
+    (font_size * BAR_PER_FONT).round().clamp(20.0, 120.0)
 }
 
 /// What a listened-to scene node belongs to.
@@ -95,6 +171,8 @@ enum Target {
     Max(u64),
     /// A window's minimize button.
     Min(u64),
+    /// A window's app menu button.
+    Menu(u64),
 }
 
 #[derive(Default)]
@@ -134,13 +212,17 @@ pub struct Apps {
     /// Title bars are candy canes (the `appearance.candy_cane_title_bars`
     /// setting): see [`titlebar_class`].
     pub candy_cane: bool,
+    /// A window whose app menu button was clicked, for the desktop to open the menu.
+    app_menu: Option<u64>,
+    /// How tall title bars are (see [`Apps::set_title_bar`]).
+    title_bar: f32,
 }
 
-/// How wide the backing behind a title `title` wide is, in a frame `fw` wide: the
+/// How wide the backing behind a title `title` wide is, with `room` for it: the
 /// title's text as far as it's shown, and a margin each side. None before it's
 /// measured.
-fn back_width(title: f32, fw: f32) -> f32 {
-    let shown = title.min((fw - TITLE_ROOM).max(0.0));
+fn back_width(title: f32, room: f32) -> f32 {
+    let shown = title.min(room);
     if shown > 0.0 { shown + 2.0 * BACK_PAD.0 } else { 0.0 }
 }
 
@@ -161,6 +243,7 @@ impl Apps {
             next_spot: (MARGIN, MARGIN),
             work: (0.0, 30.0, 1280.0, 770.0),
             workspace: 1,
+            title_bar: TITLE_BAR_HEIGHT,
             ..Apps::default()
         }
     }
@@ -268,22 +351,7 @@ impl Apps {
             return None;
         }
         win.size = (w, h);
-        let (fw, fh) = (w as f32, h as f32 + TITLE_BAR_HEIGHT);
-        let [bg, bar, fill, line, title, close, max, min, back] = win.parts;
-        let back_w = back_width(win.title_width.unwrap_or(0.0), fw);
-        scene.apply_all([
-            set(back, json!({"w": back_w})),
-            set(win.frame, json!({"w": fw, "h": fh})),
-            set(bg, json!({"w": fw, "h": fh})),
-            set(bar, json!({"w": fw - 2.0})),
-            set(fill, json!({"w": fw - 2.0})),
-            set(line, json!({"w": fw - 2.0})),
-            set(title, json!({"w": (fw - TITLE_ROOM).max(0.0)})),
-            set(close, json!({"x": fw - 34.0})),
-            set(max, json!({"x": fw - 62.0})),
-            set(min, json!({"x": fw - 90.0})),
-            set(win.content, json!({"w": fw, "h": h as f32})),
-        ]);
+        scene.apply_all(frame_ops(win));
         Some(Reply { request: win.request, event: WindowEvent::Resized { width: w, height: h } })
     }
 
@@ -297,7 +365,7 @@ impl Apps {
                 let at = scene.local_rect(frame)?;
                 win.restore = Some((at.x, at.y, win.size.0, win.size.1));
                 let (wx, wy, ww, wh) = self.work;
-                (wx, wy, ww as u32, (wh - TITLE_BAR_HEIGHT).max(60.0) as u32)
+                (wx, wy, ww as u32, (wh - win.bar).max(60.0) as u32)
             }
         };
         // The scene draws no shadow under a maximized window (see
@@ -320,7 +388,7 @@ impl Apps {
 
     /// The backing behind window `window`'s title (see [`Apps::set_title_width`]).
     pub fn title_back(&self, window: u64) -> Option<NodeId> {
-        self.windows.get(&window).map(|w| w.parts[8])
+        self.windows.get(&window).map(|w| w.parts.back)
     }
 
     /// Window `window`'s title text, as the desktop measured it, is `width` wide:
@@ -328,14 +396,87 @@ impl Apps {
     pub fn set_title_width(&mut self, scene: &mut Scene, window: u64, width: f32) {
         let Some(win) = self.windows.get_mut(&window) else { return };
         win.title_width = Some(width.max(0.0));
-        let w = back_width(width.max(0.0), win.size.0 as f32);
-        scene.apply_all([set(win.parts[8], json!({"w": w}))]);
+        let room = BarLayout::new(win.bar, win.size.0 as f32).title.2;
+        scene.apply_all([set(win.parts.back, json!({"w": back_width(width.max(0.0), room)}))]);
+    }
+
+    /// Title bars are `height` tall from now on: new windows', and every open
+    /// window's, whose frames grow or shrink to fit, keeping their content's
+    /// size (a maximized window keeps filling the work area instead). Returns
+    /// the events telling apps their content changed size.
+    pub fn set_title_bar(&mut self, scene: &mut Scene, height: f32) -> Vec<Reply> {
+        if height == self.title_bar {
+            return Vec::new();
+        }
+        self.title_bar = height;
+        let work_h = self.work.3;
+        let mut replies = Vec::new();
+        let ids: Vec<u64> = self.windows.keys().copied().collect();
+        for id in ids {
+            let win = self.windows.get_mut(&id).expect("listed");
+            win.bar = height;
+            if win.restore.is_some() {
+                let (w, h) = (win.size.0, (work_h - height).max(60.0) as u32);
+                if let Some(r) = self.resize(scene, id, w, h) {
+                    replies.push(r);
+                    continue;
+                }
+            }
+            let win = &self.windows[&id];
+            scene.apply_all(frame_ops(win));
+        }
+        replies
+    }
+
+    /// How tall title bars are now.
+    pub fn title_bar(&self) -> f32 {
+        self.title_bar
     }
 
     /// Window `window`'s title bar parts, which take its hover, pressed and active
     /// states: the bar, its filler and the title.
     pub fn title_parts(&self, window: u64) -> Option<[NodeId; 3]> {
-        self.windows.get(&window).map(|w| [w.parts[1], w.parts[2], w.parts[4]])
+        self.windows.get(&window).map(|w| [w.parts.bar, w.parts.fill, w.parts.title])
+    }
+
+    /// Window `window`'s app menu button.
+    pub fn menu_button(&self, window: u64) -> Option<NodeId> {
+        self.windows.get(&window).map(|w| w.parts.menu)
+    }
+
+    /// The id of the app that opened window `window`, if it has one.
+    pub fn app_of_window(&self, window: u64) -> Option<String> {
+        let w = self.windows.get(&window)?;
+        match &w.owner {
+            Sender::App { app, .. } => Some(app.clone()),
+            _ => w.app.clone(),
+        }
+    }
+
+    /// The items window `window`'s app put in its app menu (its content area's
+    /// `app_menu`).
+    pub fn menu_items(&self, scene: &Scene, window: u64) -> Vec<String> {
+        let Some(w) = self.windows.get(&window) else { return Vec::new() };
+        scene
+            .node(w.content)
+            .and_then(|n| n.props.get(APP_MENU))
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+            .unwrap_or_default()
+    }
+
+    /// The event telling window `window`'s app that `item` was chosen from its
+    /// app menu.
+    pub fn menu_chosen(&self, window: u64, item: &str) -> Option<Reply> {
+        let w = self.windows.get(&window)?;
+        let event = WindowEvent::Event { node: CONTENT, event: "menu".into(), value: Some(json!(item)) };
+        Some(Reply { request: w.request, event })
+    }
+
+    /// The window whose app menu button was just clicked, for the desktop to open
+    /// the menu under it.
+    pub fn take_app_menu(&mut self) -> Option<u64> {
+        self.app_menu.take()
     }
 
     /// The scene id of the node window `window`'s app knows as `own` (1 is the
@@ -405,76 +546,43 @@ impl Apps {
         self.next_window += 1;
         let w = params.width.unwrap_or(DEFAULT_SIZE.0).clamp(80, 4096);
         let h = params.height.unwrap_or(DEFAULT_SIZE.1).clamp(40, 4096);
-        let (x, y) = self.place(w as f32, h as f32 + TITLE_BAR_HEIGHT, screen);
-        let [frame, bg, bar, fill, line, title, close, max, min, content, back] =
+        let bar = self.title_bar;
+        let (x, y) = self.place(w as f32, h as f32 + bar, screen);
+        let [frame, bg, bar_top, fill, line, title, close, max, min, menu, content, back] =
             std::array::from_fn(|_| self.alloc());
-        let fw = w as f32;
+        let parts = Parts { bg, bar: bar_top, fill, line, title, close, max, min, menu, back };
+        let titlebar = titlebar_class(self.candy_cane);
+        // Where each part goes and how big it is comes after, from `frame_ops`.
         let ops = [
             create(
                 frame,
                 NodeKind::Group,
-                json!({"window": true, "x": x, "y": y, "w": fw, "h": h as f32 + TITLE_BAR_HEIGHT, "clip": true,
-                       "title": params.title, "workspace": self.workspace}),
+                json!({"window": true, "x": x, "y": y, "clip": true, "title": params.title, "workspace": self.workspace}),
             ),
+            // The frame's border and corners come from the system sheet (`.window`).
             create(
                 bg,
                 NodeKind::Rect,
-                json!({"w": fw, "h": h as f32 + TITLE_BAR_HEIGHT, "color": "$surface", "border_color": "$border", "class": "window"}),
+                json!({"color": "$surface", "border_color": "$border", "class": "window"}),
             ),
-            // The frame's border and corners come from the system sheet (`.window`).
             // The title bar, styled by the system sheet (`.titlebar`, with :hover,
             // :pressed, and :focus while it's the active window): a rounded top,
             // a filler squaring its bottom corners, and a line under it.
-            create(
-                bar,
-                NodeKind::Rect,
-                json!({"x": 1, "y": 1, "w": fw - 2.0, "h": TITLE_BAR_HEIGHT - 1.0, "class": titlebar_class(self.candy_cane)}),
-            ),
-            create(
-                fill,
-                NodeKind::Rect,
-                json!({"x": 1, "y": TITLE_BAR_HEIGHT / 2.0, "w": fw - 2.0, "h": TITLE_BAR_HEIGHT / 2.0, "radius": 0, "class": titlebar_class(self.candy_cane)}),
-            ),
-            create(
-                line,
-                NodeKind::Rect,
-                json!({"x": 1, "y": TITLE_BAR_HEIGHT - 1.0, "w": fw - 2.0, "h": 1, "class": "titlebar-line"}),
-            ),
+            create(bar_top, NodeKind::Rect, json!({"x": 1, "y": 1, "class": titlebar})),
+            create(fill, NodeKind::Rect, json!({"x": 1, "radius": 0, "class": titlebar})),
+            create(line, NodeKind::Rect, json!({"x": 1, "h": 1, "class": "titlebar-line"})),
             // Behind the title: a backing that keeps it readable over candy-cane
             // stripes, hidden otherwise, and sized to the title once it's measured.
-            create(
-                back,
-                NodeKind::Rect,
-                json!({"x": 14.0 - BACK_PAD.0, "y": 10.0 - BACK_PAD.1, "w": 0, "h": 18.0 + 2.0 * BACK_PAD.1,
-                       "class": "candy-title-back", "hidden": !self.candy_cane}),
-            ),
-            create(
-                title,
-                NodeKind::Text,
-                json!({"x": 14, "y": 10, "w": (fw - TITLE_ROOM).max(0.0), "h": 18, "text": params.title, "size": 13, "weight": "bold", "class": "window-title"}),
-            ),
-            create(
-                close,
-                NodeKind::Button,
-                json!({"x": fw - 34.0, "y": 6, "w": 24, "h": 24, "icon": "x", "size": 13}),
-            ),
-            create(
-                max,
-                NodeKind::Button,
-                json!({"x": fw - 62.0, "y": 6, "w": 24, "h": 24, "icon": "square", "size": 11}),
-            ),
-            create(
-                min,
-                NodeKind::Button,
-                json!({"x": fw - 90.0, "y": 6, "w": 24, "h": 24, "icon": "minus", "size": 13}),
-            ),
-            create(
-                content,
-                NodeKind::Group,
-                json!({"y": TITLE_BAR_HEIGHT, "w": fw, "h": h as f32, "clip": true}),
-            ),
+            create(back, NodeKind::Rect, json!({"class": "candy-title-back", "hidden": !self.candy_cane})),
+            // Its font, and so the title bar's height, from the sheet (`.window-title`).
+            create(title, NodeKind::Text, json!({"text": params.title, "class": "window-title"})),
+            create(close, NodeKind::Button, json!({"icon": "x"})),
+            create(max, NodeKind::Button, json!({"icon": "square"})),
+            create(min, NodeKind::Button, json!({"icon": "minus"})),
+            create(menu, NodeKind::Button, json!({"icon": "menu"})),
+            create(content, NodeKind::Group, json!({"clip": true})),
             insert(frame, bg),
-            insert(frame, bar),
+            insert(frame, bar_top),
             insert(frame, fill),
             insert(frame, line),
             insert(frame, back),
@@ -482,6 +590,7 @@ impl Apps {
             insert(frame, close),
             insert(frame, max),
             insert(frame, min),
+            insert(frame, menu),
             insert(frame, content),
             insert(ROOT, frame),
         ];
@@ -489,18 +598,21 @@ impl Apps {
         self.targets.insert(close, Target::Close(window));
         self.targets.insert(max, Target::Max(window));
         self.targets.insert(min, Target::Min(window));
-        let parts = [bg, bar, fill, line, title, close, max, min, back];
+        self.targets.insert(menu, Target::Menu(window));
         let win = Window {
             owner,
             request,
+            app: params.app.clone(),
             frame,
             content,
             parts,
+            bar,
             title_width: None,
             size: (w, h),
             restore: None,
             ids: HashMap::new(),
         };
+        scene.apply_all(frame_ops(&win));
         self.windows.insert(window, win);
         self.by_request.insert(request, window);
         Reply {
@@ -665,7 +777,8 @@ impl Apps {
                 _ => w.ids.get(&id).copied().ok_or_else(|| format!("no node {id} in this window")),
             }
         };
-        // Only `insert` and `remove` may name the content area, as the parent.
+        // Only `insert` and `remove` may name the content area, as the parent, and
+        // `set` its app menu (see `content_props`).
         let own = |w: &Window, id: NodeId| -> Result<NodeId, String> {
             if id <= CONTENT {
                 return Err(format!("node {id} is the window's; use ids above {CONTENT}"));
@@ -690,6 +803,9 @@ impl Apps {
                     }
                 };
                 SceneOp::Create { id: global, kind, props: app_props(props) }
+            }
+            SceneOp::Set { id: CONTENT, props } => {
+                SceneOp::Set { id: w.content, props: content_props(props)? }
             }
             SceneOp::Set { id, props } => {
                 // An app setting a widget's value replaces what the user typed there.
@@ -828,14 +944,20 @@ impl Apps {
         Some(Reply { request: w.request, event })
     }
 
-    /// Window `window`'s close, maximize and minimize buttons.
+    /// Window `window`'s close, maximize, minimize and app menu buttons.
     pub fn frame_buttons(&self, window: u64) -> Vec<NodeId> {
-        self.windows.get(&window).map(|w| vec![w.parts[5], w.parts[6], w.parts[7]]).unwrap_or_default()
+        self.windows
+            .get(&window)
+            .map(|w| vec![w.parts.close, w.parts.max, w.parts.min, w.parts.menu])
+            .unwrap_or_default()
     }
 
-    /// Whether `node` is a window's close or maximize button.
+    /// Whether `node` is one of a window's frame buttons.
     pub fn is_frame_button(&self, node: NodeId) -> bool {
-        matches!(self.targets.get(&node), Some(Target::Close(_) | Target::Max(_) | Target::Min(_)))
+        matches!(
+            self.targets.get(&node),
+            Some(Target::Close(_) | Target::Max(_) | Target::Min(_) | Target::Menu(_))
+        )
     }
 
     /// A click on `node` from the keyboard: the app's event if it listens for clicks.
@@ -868,7 +990,7 @@ impl Apps {
         scene.apply(SceneOp::Set { id: node, props: props(json!({"pressed": false})) });
         let target = *self.targets.get(&node)?;
         let window = match target {
-            Target::Node(w, _) | Target::Close(w) | Target::Max(w) | Target::Min(w) => w,
+            Target::Node(w, _) | Target::Close(w) | Target::Max(w) | Target::Min(w) | Target::Menu(w) => w,
         };
         let w = self.windows.get(&window)?;
         // Dragged off before letting go: no click.
@@ -884,6 +1006,10 @@ impl Apps {
             }
             Target::Min(window) => {
                 self.minimize = Some(window);
+                return None;
+            }
+            Target::Menu(window) => {
+                self.app_menu = Some(window);
                 return None;
             }
         };
@@ -908,6 +1034,53 @@ enum Translated {
 fn app_props(mut p: Props) -> Props {
     p.retain(|k, _| !matches!(k.as_str(), "window" | "workspace" | "pressed") && !k.starts_with('_'));
     p
+}
+
+/// The ops that put window `win`'s frame parts where its size and title bar
+/// height say, and size its frame and content area.
+fn frame_ops(win: &Window) -> Vec<SceneOp> {
+    let (fw, h) = (win.size.0 as f32, win.size.1 as f32);
+    let bar = win.bar;
+    let fh = h + bar;
+    let l = BarLayout::new(bar, fw);
+    let p = &win.parts;
+    let (tx, ty, tw, th) = l.title;
+    let b = l.button;
+    // Each button's icon, sized to the button (13 in a 24px one; the square, 11).
+    let button = |x: f32, icon_size: f32| json!({"x": x, "y": l.button_y, "w": b, "h": b, "size": (b * icon_size / 24.0).round()});
+    vec![
+        set(win.frame, json!({"w": fw, "h": fh, "title_height": bar})),
+        set(p.bg, json!({"w": fw, "h": fh})),
+        set(p.bar, json!({"w": fw - 2.0, "h": bar - 1.0})),
+        set(p.fill, json!({"y": bar / 2.0, "w": fw - 2.0, "h": bar / 2.0})),
+        set(p.line, json!({"y": bar - 1.0, "w": fw - 2.0})),
+        set(
+            p.back,
+            json!({"x": tx - BACK_PAD.0, "y": ty - BACK_PAD.1, "w": back_width(win.title_width.unwrap_or(0.0), tw),
+                   "h": th + 2.0 * BACK_PAD.1}),
+        ),
+        set(p.title, json!({"x": tx, "y": ty, "w": tw, "h": th})),
+        set(p.close, button(l.close_x, 13.0)),
+        set(p.max, button(l.max_x, 11.0)),
+        set(p.min, button(l.min_x, 13.0)),
+        set(p.menu, button(l.menu_x, 13.0)),
+        set(win.content, json!({"y": bar, "w": fw, "h": h})),
+    ]
+}
+
+/// The props an app sets on its content area: only its app menu, a list of
+/// labels (or null for none).
+fn content_props(p: Props) -> Result<Props, String> {
+    for (k, v) in &p {
+        if k != APP_MENU {
+            return Err(format!("node {CONTENT} is the window's; only {APP_MENU} can be set on it"));
+        }
+        let labels = v.as_array().is_some_and(|a| a.len() <= 64 && a.iter().all(Value::is_string));
+        if !(v.is_null() || labels) {
+            return Err(format!("{APP_MENU} is a list of at most 64 labels"));
+        }
+    }
+    Ok(p)
 }
 
 fn set(id: NodeId, v: Value) -> SceneOp {
@@ -1032,7 +1205,8 @@ mod tests {
         lay(&mut scene);
         let frame = apps.windows[&w].frame;
         let r = scene.local_rect(frame).unwrap();
-        let (cx, cy) = (r.x + r.w - 22.0, r.y + 18.0);
+        // The close button is at the title bar's left end.
+        let (cx, cy) = (r.x + 22.0, r.y + 18.0);
         assert!(apps.press(&mut scene, frame, cx, cy));
         assert_eq!(apps.release(&mut scene, cx, cy), Some(Reply { request: 9, event: WindowEvent::Close }));
         assert!(scene.node(frame).is_some(), "the app decides");
@@ -1040,7 +1214,7 @@ mod tests {
         let before = scene.len();
         assert!(apps.close_request(&mut scene, 9));
         assert!(scene.node(frame).is_none());
-        assert_eq!(before - scene.len(), 11 + 3, "the frame's eleven nodes and the app's three");
+        assert_eq!(before - scene.len(), 12 + 3, "the frame's twelve nodes and the app's three");
         assert!(apps.is_empty() && apps.targets.is_empty() && apps.owners.is_empty());
         assert!(!apps.close_request(&mut scene, 9));
     }
@@ -1105,7 +1279,7 @@ mod tests {
         apps.commit(&mut scene, &app(5), Commit { window: w, ops: ops(json!([{"op": "destroy", "id": 2}])) })
             .unwrap();
         assert!(apps.windows[&w].ids.is_empty(), "the stack and its children");
-        assert_eq!(apps.targets.len(), 3, "only the close, maximize and minimize buttons");
+        assert_eq!(apps.targets.len(), 4, "only the close, maximize, minimize and menu buttons");
         // The id can be used again.
         apps.commit(&mut scene, &app(5), Commit { window: w, ops: counter_ui() }).unwrap();
         assert_eq!(text_of(&scene, &apps, w, 3), "Count: 0");

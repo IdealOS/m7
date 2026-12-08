@@ -88,6 +88,45 @@ impl Desktop {
         self.open_menu(options.clone(), options, 0, at, MenuFor::Menu(node));
     }
 
+    /// Open window `window`'s app menu under its button: About, then the app's
+    /// own items.
+    pub(super) fn open_app_menu(&mut self, window: u64) {
+        let Some(rect) =
+            self.apps.menu_button(window).and_then(|b| self.scene.screen_rects().get(&b).map(|r| r.0))
+        else {
+            return;
+        };
+        let mut labels = vec!["About".to_owned()];
+        let mut values = vec![ABOUT_ITEM.to_owned()];
+        let items = self.apps.menu_items(&self.scene, window);
+        labels.extend(items.iter().cloned());
+        values.extend(items);
+        // Its right edge under the button's, as the button is at the window's.
+        let at = Rect { x: rect.x + rect.w - 180.0, y: rect.y + rect.h + 2.0, w: 180.0, h: 0.0 };
+        self.open_menu(labels, values, 0, at, MenuFor::App(window));
+    }
+
+    /// Show window `window`'s app's About: its name and version, from its
+    /// installed App document (which has its package.json's version).
+    pub(super) fn about(&mut self, window: u64) {
+        match self.apps.app_of_window(window) {
+            Some(app) => {
+                let params = json!({"type": "App", "where": {"id": app.clone()}, "limit": 1});
+                self.request(Some(Pending::About { window, app }), "db", "query", params);
+            }
+            None => {
+                let name = self.window_title(window).unwrap_or_default();
+                self.ask(Ask::About { name, app: None, version: None });
+            }
+        }
+    }
+
+    /// Window `window`'s title.
+    pub(super) fn window_title(&self, window: u64) -> Option<String> {
+        let frame = self.apps.frame_of(window)?;
+        self.prop(frame, "title").and_then(Value::as_str).map(str::to_owned)
+    }
+
     pub(super) fn open_menu(
         &mut self,
         labels: Vec<String>,
@@ -194,6 +233,11 @@ impl Desktop {
             MenuFor::Launcher if value == SLEEP_ITEM => self.sleep(),
             MenuFor::Launcher if value == SHUT_DOWN_ITEM => self.ask(Ask::ShutDown),
             MenuFor::Launcher => self.request(None, "session", "launch", json!({"app": value})),
+            MenuFor::App(window) if value == ABOUT_ITEM => self.about(window),
+            MenuFor::App(window) => {
+                let reply = self.apps.menu_chosen(window, &value);
+                self.send(reply);
+            }
         }
     }
 }

@@ -122,7 +122,7 @@ fn holding_says_what_a_press_is_dragging_until_it_lets_go() {
     let f = d.scene.local_rect(d.apps.frame_of(w).unwrap()).unwrap();
     assert_eq!(d.holding(), None);
     // The title bar moves the window.
-    d.input(Input::MotionTo { x: f.x + 60.0, y: f.y + 18.0 });
+    d.input(Input::MotionTo { x: f.x + 150.0, y: f.y + 18.0 });
     assert_eq!(d.holding(), None, "hovering holds nothing");
     d.input(Input::Button { pressed: true });
     assert_eq!(d.holding(), Some("move"));
@@ -221,7 +221,7 @@ fn title_bars_show_hover_pressed_and_which_window_is_active() {
     assert!(s.background_image.is_none(), "plain, without the candy-cane setting");
     // Hover the active one's title bar, then press it to drag.
     let f = d.scene.local_rect(d.apps.frame_of(b).unwrap()).unwrap();
-    d.input(Input::MotionTo { x: f.x + 60.0, y: f.y + 18.0 });
+    d.input(Input::MotionTo { x: f.x + 150.0, y: f.y + 18.0 });
     assert!(has(&d, bar(&d, b), "_hover"));
     assert_eq!(d.scene.style(bar(&d, b)).background, Some(s.var("titlebar-hover")));
     d.input(Input::Button { pressed: true });
@@ -286,7 +286,7 @@ fn the_candy_cane_setting_stripes_every_title_bar_in_each_state_and_back() {
     assert_eq!(stripes(&d, parts(&d, b)[0]), want(""), "no longer the active one");
     // Hovered and pressed.
     let f = d.scene.local_rect(d.apps.frame_of(c).unwrap()).unwrap();
-    d.input(Input::MotionTo { x: f.x + 60.0, y: f.y + 18.0 });
+    d.input(Input::MotionTo { x: f.x + 150.0, y: f.y + 18.0 });
     assert_eq!(stripes(&d, parts(&d, c)[0]), want("-hover"));
     d.input(Input::Button { pressed: true });
     assert_eq!(stripes(&d, parts(&d, c)[0]), want("-pressed"));
