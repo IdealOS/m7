@@ -21,6 +21,7 @@ pub mod google;
 pub mod html;
 pub mod message;
 pub mod people;
+pub mod pictures;
 pub mod sync;
 
 use std::cell::RefCell;
@@ -291,6 +292,26 @@ async fn follow_contacts(s: Rc<Shared>) {
     follow(s, q, "changed contacts").await
 }
 
+/// Fetch an email's pictures from the web when the user asks for them (see
+/// [`pictures`]). Started again if db goes away.
+async fn follow_pictures(s: Rc<Shared>) {
+    let q = protocol::db::Query { fields: vec!["showWebImages".into()], ..pictures::waiting() };
+    let docs = BusDocs { bus: s.bus.clone() };
+    loop {
+        match s.bus.request_stream(db::SERVICE, db::method::WATCH, bus_client::service::to_value(&q)).await {
+            Ok(mut parts) => {
+                while let Some(Ok(_)) = parts.next().await {
+                    if let Err(e) = pictures::load_waiting(&docs).await {
+                        log::info!("maild: couldn't fetch an email's pictures: {e}");
+                    }
+                }
+            }
+            Err(e) => log::info!("maild: can't follow emails' pictures yet: {e}"),
+        }
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    }
+}
+
 async fn follow(s: Rc<Shared>, q: Value, what: &str) {
     loop {
         match s.bus.request_stream(db::SERVICE, db::method::WATCH, q.clone()).await {
@@ -338,6 +359,7 @@ pub async fn serve(bus: Client, source: Source) -> Result<(), String> {
     });
     tokio::task::spawn_local(follow_changes(shared.clone()));
     tokio::task::spawn_local(follow_contacts(shared.clone()));
+    tokio::task::spawn_local(follow_pictures(shared.clone()));
     // Each status change goes to every watcher.
     let s = shared.clone();
     let mut changes = shared.status.subscribe();

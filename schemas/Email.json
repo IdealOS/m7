@@ -73,6 +73,15 @@
       "description": "The pictures the HTML shows by cid: URLs (inline parts of the message), by Content-ID.",
       "additionalProperties": { "x-kind": "blob" }
     },
+    "showWebImages": {
+      "type": "boolean",
+      "description": "Set by Mail when the user asks to see the pictures the HTML loads from the web (off by default, since loading one tells the sender the email was opened). maild then fetches them into webImages."
+    },
+    "webImages": {
+      "type": "object",
+      "description": "The pictures from the web the HTML shows, fetched by maild through its sandboxed net-fetch once showWebImages is set and checked (PNG or JPEG, of a size that can be shown), as blobs by URL. One that couldn't be had is left out.",
+      "additionalProperties": { "x-kind": "blob" }
+    },
     "truncated": {
       "type": "boolean",
       "description": "The text was too long to keep in full and was cut."

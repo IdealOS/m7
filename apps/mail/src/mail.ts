@@ -51,6 +51,10 @@ export interface Email {
   outbox: boolean;
   /** Why Gmail wouldn't send it. */
   sendError: string;
+  /** The user asked to see the pictures its HTML loads from the web. */
+  showWebImages: boolean;
+  /** Those pictures, once maild has fetched them: blob hashes by URL. */
+  webImages: Record<string, string>;
 }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -109,6 +113,8 @@ export function emailOf(doc: Doc): Email {
     attachments,
     outbox: d.outbox === true,
     sendError: str(d.sendError),
+    showWebImages: d.showWebImages === true,
+    webImages: htmlImages(d.webImages),
   };
 }
 
@@ -330,8 +336,9 @@ function unescaped(s: string): string {
   }
 }
 
-/** The pictures an email's HTML shows by `cid:`, from its `htmlImages`: blob
- * hashes by Content-ID, for the html node. Anything but a blob is left out. */
+/** The pictures an email's HTML shows by `cid:`, from its `htmlImages`, or
+ * from the web, from its `webImages`: blob hashes by Content-ID or URL, for
+ * the html node. Anything but a blob is left out. */
 export function htmlImages(v: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   if (!v || typeof v !== "object" || Array.isArray(v)) return out;
@@ -424,4 +431,16 @@ export function outboxEmail(d: Draft, me: string, now: number, thread: string): 
   };
   if (d.replyTo) data.replyTo = { $link: d.replyTo };
   return { data };
+}
+
+/** Whether an HTML tree (a `simplehtml` Doc, as JSON) shows any picture from
+ * the web. Mail doesn't load those until asked: loading one tells the sender
+ * that the email was opened. */
+export function hasWebPictures(tree: unknown): boolean {
+  const nodes = (tree as { nodes?: unknown } | null)?.nodes;
+  if (!Array.isArray(nodes)) return false;
+  return nodes.some((n) => {
+    const src = (n as { kind?: { Image?: { src?: unknown } } } | null)?.kind?.Image?.src;
+    return typeof src === "object" && src !== null && typeof (src as { Remote?: unknown }).Remote === "string";
+  });
 }

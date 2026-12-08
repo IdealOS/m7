@@ -40,6 +40,7 @@ import {
   emailOf,
   forwardDraft,
   fullDate,
+  hasWebPictures,
   htmlImages,
   inMailbox,
   labelBoxes,
@@ -68,7 +69,23 @@ import {
 
 const BOX_ROW = 30;
 /** An email's fields the reader shows. */
-const READER_FIELDS = ["threadId", "from", "to", "cc", "date", "subject", "text", "labels", "read", "truncated", "attachments", "outbox", "sendError"];
+const READER_FIELDS = [
+  "threadId",
+  "from",
+  "to",
+  "cc",
+  "date",
+  "subject",
+  "text",
+  "labels",
+  "read",
+  "truncated",
+  "attachments",
+  "outbox",
+  "sendError",
+  "showWebImages",
+  "webImages",
+];
 /** A thread's row: three lines (who and when, the subject, the snippet). */
 const THREAD_ROW = 78;
 await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
@@ -343,14 +360,18 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     // Its HTML as a tree maild made, if it has one: fetched alone, since a
     // thread's trees together could be too big for one message.
     const [tree, setTree] = signal<unknown>(null);
-    const [images, setImages] = signal<Record<string, string>>({});
+    const [inline, setInline] = signal<Record<string, string>>({});
+    // Its inline pictures, and its pictures from the web once asked for and
+    // fetched by maild (the html node draws boxes for the rest).
+    const images = memo(() => ({ ...inline(), ...(e()?.webImages ?? {}) }));
+    const hidingPictures = () => tree() !== null && e()?.showWebImages !== true && hasWebPictures(tree());
     effect(() => {
       const id = e()?.id;
       if (!id) return;
       db.get(id).then(
         (doc) => {
           if (e()?.id !== id) return;
-          setImages(htmlImages(doc.data.htmlImages));
+          setInline(htmlImages(doc.data.htmlImages));
           setTree(doc.data.htmlTree ?? null);
         },
         () => setTree(null),
@@ -366,6 +387,12 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
       ),
       label({ text: to, size: 12, color: "$muted", hidden: () => to() === "" }),
       label({ text: () => e()?.text || "(no text)", hidden: () => tree() !== null }),
+      hstack(
+        { gap: 8, align: "center", padding: [6, 10], class: "pictures", hidden: () => !hidingPictures() },
+        icon({ name: "image-off", color: "$muted" }),
+        label({ text: "Pictures from the web are hidden, so the sender can't tell you opened this.", size: 12, color: "$muted", grow: 1 }),
+        button({ label: "Show pictures", onClick: () => e() && void db.update(e()!.id, { showWebImages: true }) }),
+      ),
       html({ doc: tree, images, hidden: () => tree() === null, onLink: (l) => followLink(l.href) }),
       label({ text: "This message was too long to keep in full.", size: 12, color: "$muted", hidden: () => !e()?.truncated }),
       hstack(

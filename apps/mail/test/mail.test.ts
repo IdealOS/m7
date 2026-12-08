@@ -5,6 +5,7 @@ import type { Doc } from "@idealos/sdk";
 import {
   dateText,
   emailOf,
+  hasWebPictures,
   forwardDraft,
   inMailbox,
   htmlImages,
@@ -202,4 +203,17 @@ test("an email's inline pictures are blob hashes by Content-ID", () => {
   assert.deepEqual(htmlImages({ "logo@x": { $blob: hash }, bad: { $blob: "nope" }, link: { $link: "d1" } }), { "logo@x": hash });
   assert.deepEqual(htmlImages(undefined), {});
   assert.deepEqual(htmlImages([1]), {});
+});
+
+test("pictures from the web are found in a tree, and kept by URL once fetched", () => {
+  const remote = { nodes: [{ role: "Document" }, { kind: { Image: { src: { Remote: "https://shop.example/a.png" }, alt: "" } } }] };
+  const inline = { nodes: [{ kind: { Image: { src: { Cid: "logo@x" }, alt: "" } } }, { kind: { Text: "hi" } }] };
+  assert.equal(hasWebPictures(remote), true);
+  assert.equal(hasWebPictures(inline), false);
+  assert.equal(hasWebPictures(null), false);
+  assert.equal(hasWebPictures({ nodes: "no" }), false);
+  const hash = "cd".repeat(32);
+  const e = emailOf(doc("Email", { from: { address: "a@example.com" }, showWebImages: true, webImages: { "https://shop.example/a.png": { $blob: hash } } }, "e2"));
+  assert.deepEqual([e.showWebImages, e.webImages], [true, { "https://shop.example/a.png": hash }]);
+  assert.equal(emailOf(doc("Email", { from: { address: "a@example.com" } }, "e3")).showWebImages, false);
 });

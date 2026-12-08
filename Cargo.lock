@@ -2870,7 +2870,9 @@ dependencies = [
  "busd",
  "db",
  "dbd",
+ "fetch",
  "log",
+ "png",
  "protocol",
  "sandbox",
  "serde",
@@ -2878,6 +2880,7 @@ dependencies = [
  "simplehtml",
  "tokio",
  "ureq",
+ "webimage",
 ]
 
 [[package]]

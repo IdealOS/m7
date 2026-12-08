@@ -167,6 +167,8 @@ impl Fake {
              <table class=\"wide\" width=\"560\" align=\"center\" cellpadding=\"0\" cellspacing=\"0\" bgcolor=\"#ffffff\">\
              <tr><td style=\"padding:24px\"><img src=\"cid:logo@tram\" width=\"48\" height=\"48\" alt=\"Tram Co\" \
              style=\"display:block;margin:0 0 12px\"><h1 style=\"color:#d9480f;margin:0 0 12px\">Winter timetable</h1>\
+             <img src=\"https://example.net/img/winter-trams.jpg\" width=\"512\" height=\"200\" \
+             alt=\"Trams in the snow on Rua da Graça\" style=\"display:block;margin:0 0 12px\">\
              <p>From December the 28 runs every <b>12 minutes</b>.</p>\
              <table width=\"100%\" cellpadding=\"6\" style=\"border-collapse:collapse;margin-bottom:12px\">\
              <tr style=\"background:#fbe9e0\"><th align=\"left\">Tram</th><th align=\"left\">First</th><th align=\"left\">Last</th></tr>\
