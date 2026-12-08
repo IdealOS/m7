@@ -13,7 +13,8 @@
 //! The hardware cursor follows input at once, except while the pointer drags
 //! something: then it moves once a frame, with what it drags ([`crate::follow`]).
 //! Each drag is measured from press to release and logged as one `drag (…):` line
-//! ([`DragStats`]).
+//! ([`DragStats`]); so is a drag a tool injected (`--inject`), and so is each run of
+//! window animations (`drag (window animation):`), from the first frame to the last.
 //!
 //! While the desktop sleeps ([`crate::sleep`]) the display is turned off and nothing
 //! is drawn; input, the bus and sharing's devices are still served.
@@ -318,6 +319,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 if dark { c.standby() } else { c.wake() }
             }
         }
+        follow_drag(measured(&desktop), &mut drag, display.refresh_hz());
         let mut drew = false;
         if !dark && (desktop.scene.is_dirty() || opts.continuous) {
             let started = Instant::now();
@@ -511,11 +513,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 if let Some(b) = &bridge {
                     b.send(outs);
                 }
-                let holding = desktop.holding();
-                if follow.input(effect.cursor_moved, holding.is_some()) {
+                if follow.input(effect.cursor_moved, desktop.holding().is_some()) {
                     put_cursor(&display, &desktop.seat, &mut cursor_at)?;
                 }
-                follow_drag(holding, &mut drag, display.refresh_hz());
+                follow_drag(measured(&desktop), &mut drag, display.refresh_hz());
                 report(&effect, &desktop.scene);
             }
             let shape = desktop.cursor_shape();
@@ -540,10 +541,16 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 if desktop.seat.cursor() != cursor {
                     input_at = Instant::now();
                 }
-                follow_drag(desktop.holding(), &mut drag, display.refresh_hz());
+                follow_drag(measured(&desktop), &mut drag, display.refresh_hz());
             }
         }
     }
+}
+
+/// What to measure as a drag: something held, or else a window opening, closing,
+/// minimizing or restoring.
+fn measured(desktop: &Desktop) -> Option<&'static str> {
+    desktop.holding().or_else(|| desktop.scene.windows_animating().then_some("window animation"))
 }
 
 /// Start measuring a drag when something is held, and log how it looked on screen
