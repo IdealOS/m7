@@ -40,7 +40,15 @@ pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
-/// A feed's address as fetched: `http:` becomes `https:`.
+/// What an `http:` feed says when its `https:` version doesn't work.
+pub const NO_HTTPS: &str = "Feeds needs an https:// address, and this site doesn't offer one.";
+
+/// Whether `url` is plain `http:`, which is never fetched.
+pub fn is_http(url: &str) -> bool {
+    url.trim().get(..7).is_some_and(|s| s.eq_ignore_ascii_case("http://"))
+}
+
+/// A feed's address as fetched: an `http:` one is tried once as `https:`.
 pub fn fetch_url(url: &str) -> String {
     let url = url.trim();
     match url.get(..7) {
@@ -167,6 +175,7 @@ impl<D: Docs> Engine<D> {
     }
 
     async fn fetch_one(&self, feed: &Doc) {
+        let insecure = is_http(&self.state.borrow().feeds[&feed.id].url);
         let req = {
             let state = self.state.borrow();
             let st = &state.feeds[&feed.id];
@@ -208,6 +217,7 @@ impl<D: Docs> Engine<D> {
                     }
                 }
             }
+            Ok(Fetched::Ok(_)) | Err(_) if insecure => self.failed(feed, NO_HTTPS.into(), None).await,
             Ok(Fetched::Ok(r)) => {
                 self.failed(feed, status_words(r.status), retry_after(r.retry_after.as_deref())).await
             }
@@ -216,7 +226,8 @@ impl<D: Docs> Engine<D> {
     }
 
     /// A fetch worked: due again in [`REFRESH_SECS`], its error cleared, and
-    /// its address changed if the feed has moved for good.
+    /// its address changed if the feed has moved for good, or was `http:` and
+    /// worked as `https:`.
     async fn worked(&self, feed: &Doc, moved_to: Option<&str>) {
         let now = (self.clock)();
         let mut patch = Map::new();
@@ -227,9 +238,10 @@ impl<D: Docs> Engine<D> {
             st.next = now + REFRESH_SECS as i64 * 1000;
             st.failures = 0;
             st.error = None;
-            if let Some(to) = moved_to.filter(|to| *to != fetch_url(&st.url)) {
-                st.url = to.to_string();
-                patch.insert("url".into(), Value::String(to.into()));
+            let to = moved_to.map(str::to_owned).or_else(|| is_http(&st.url).then(|| fetch_url(&st.url)));
+            if let Some(to) = to.filter(|to| *to != st.url) {
+                patch.insert("url".into(), Value::String(to.clone()));
+                st.url = to;
             }
         }
         if feed.data.contains_key("error") {
@@ -242,7 +254,8 @@ impl<D: Docs> Engine<D> {
         }
     }
 
-    /// A fetch failed: tried again later, later each time.
+    /// A fetch failed: tried again later, later each time. An `http:` feed
+    /// isn't tried again on its own: it has had its one try as `https:`.
     async fn failed(&self, feed: &Doc, why: String, retry_after: Option<u64>) {
         let now = (self.clock)();
         {
@@ -251,7 +264,7 @@ impl<D: Docs> Engine<D> {
             st.failures += 1;
             let backoff = FIRST_BACKOFF_SECS.saturating_mul(1 << (st.failures - 1).min(16));
             let wait = backoff.max(retry_after.unwrap_or(0)).min(MAX_BACKOFF_SECS);
-            st.next = now + wait as i64 * 1000;
+            st.next = if is_http(&st.url) { i64::MAX } else { now + wait as i64 * 1000 };
             st.error = Some(why.clone());
         }
         if feed.data.get("error").and_then(Value::as_str) != Some(why.as_str()) {
@@ -421,11 +434,12 @@ mod tests {
         let clock = Arc::new(Mutex::new(CLOCK));
         web.rss("https://tram.example/feed.xml", &rss(&[("2", "Second"), ("1", "First")]));
         let e = engine(web.clone(), clock.clone());
-        // An http: feed is fetched as https:.
+        // An http: feed is tried as https:, and keeps the https: address.
         let f = e.docs.create(FEED, data(json!({"url": "http://tram.example/feed.xml"}))).await.unwrap();
         let next = e.refresh(None, false).await.unwrap();
         assert_eq!(next, Some(CLOCK + REFRESH_SECS as i64 * 1000));
         let fd = feed(&e, &f.id).await;
+        assert_eq!(fd["url"], "https://tram.example/feed.xml");
         assert_eq!(fd["title"], "Tram Notes");
         assert_eq!(fd["link"], "https://tram.example/");
         let its = items(&e).await;
@@ -501,6 +515,27 @@ mod tests {
         e.refresh(Some(&f.id), false).await.unwrap();
         assert!(!feed(&e, &f.id).await.contains_key("error"));
         assert_eq!(e.status()[0].failures, 0);
+    }
+
+    #[tokio::test]
+    async fn an_http_feed_without_https_says_so_and_isnt_tried_again() {
+        let web = Arc::new(Web::default());
+        let clock = Arc::new(Mutex::new(CLOCK));
+        let e = engine(web.clone(), clock.clone());
+        let f = e.docs.create(FEED, data(json!({"url": "http://plain.example/rss"}))).await.unwrap();
+        e.refresh(None, false).await.unwrap();
+        assert_eq!(web.asked.lock().unwrap()[0].url, "https://plain.example/rss");
+        let fd = feed(&e, &f.id).await;
+        assert_eq!(
+            (fd["url"].as_str(), fd["error"].as_str()),
+            (Some("http://plain.example/rss"), Some(NO_HTTPS))
+        );
+        *clock.lock().unwrap() += 30 * 24 * 3_600_000;
+        e.refresh(None, false).await.unwrap();
+        assert_eq!(web.asked.lock().unwrap().len(), 1);
+        // Asked for, it's tried once more.
+        e.refresh(Some(&f.id), false).await.unwrap();
+        assert_eq!(web.asked.lock().unwrap().len(), 2);
     }
 
     #[tokio::test]

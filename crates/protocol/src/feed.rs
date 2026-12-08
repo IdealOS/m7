@@ -11,8 +11,11 @@
 //! tries again later, waiting longer each time.
 //!
 //! Feeds are fetched by `net-fetch` (the `fetch` crate): HTTPS only, from
-//! public addresses only, each redirect checked, time and size capped. An
-//! `http:` feed is fetched as `https:`. A feed is read by `feed-worker`, in the
+//! public addresses only, each redirect checked, time and size capped. Plain
+//! `http:` is never fetched, and a redirect to it fails: a Feed made with an
+//! `http:` address is tried once as `https:`, and if that works its `url`
+//! becomes the `https:` one; if not, its `error` says the site doesn't offer
+//! https, and it isn't tried again unless asked (`refresh`). A feed is read by `feed-worker`, in the
 //! tightest sandbox, so feedd never parses a stranger's XML or HTML itself.
 //!
 //! feedd claims `feed` for a refresh now and for its status.
