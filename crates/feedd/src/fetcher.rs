@@ -30,6 +30,23 @@ const DNS_FILES: &[&str] = &[
     "/etc/services",
 ];
 
+/// `paths`, and where each that's a symlink leads: the sandbox shows a link
+/// as a link, so its target must be readable too (on the device
+/// /etc/resolv.conf links to NetworkManager's copy under /run).
+fn with_targets<'a>(paths: impl Iterator<Item = &'a Path>) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for p in paths {
+        out.push(p.to_owned());
+        if p.is_symlink()
+            && let Ok(real) = std::fs::canonicalize(p)
+            && !out.contains(&real)
+        {
+            out.push(real);
+        }
+    }
+    out
+}
+
 /// Something that fetches: net-fetch, or a pretend one in tests.
 pub trait Fetch {
     fn fetch(&self, req: &Request) -> Result<Fetched, Error>;
@@ -68,7 +85,8 @@ fn run(program: &Path, req: &Request, sandboxed: bool) -> Result<Result<Fetched,
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).current_dir("/");
     if sandboxed {
         use sandbox::{Limit, SYSTEM_PATHS, Sandbox, Spec};
-        let mut read_exec: Vec<PathBuf> = SYSTEM_PATHS.iter().chain(DNS_FILES).map(PathBuf::from).collect();
+        let mut read_exec: Vec<PathBuf> = SYSTEM_PATHS.iter().map(PathBuf::from).collect();
+        read_exec.extend(with_targets(DNS_FILES.iter().map(Path::new)));
         if let Some(dir) = program.parent().filter(|d| !d.as_os_str().is_empty()) {
             read_exec.push(dir.to_owned());
         }
@@ -147,6 +165,22 @@ fn answer(out: &[u8]) -> Result<Result<Fetched, Error>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dns_file_that_is_a_link_brings_its_target() {
+        let dir = std::env::temp_dir().join(format!("feedd-links-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("run")).unwrap();
+        let real = dir.join("run/resolv.conf");
+        std::fs::write(&real, "nameserver 192.0.2.1\n").unwrap();
+        let link = dir.join("resolv.conf");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink("run/resolv.conf", &link).unwrap();
+        let plain = dir.join("hosts");
+        std::fs::write(&plain, "").unwrap();
+        let got = with_targets([link.as_path(), plain.as_path()].into_iter());
+        assert_eq!(got, [link.clone(), std::fs::canonicalize(&real).unwrap(), plain.clone()]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn net_fetchs_answers_are_read() {
