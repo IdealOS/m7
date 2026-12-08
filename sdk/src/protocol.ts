@@ -1662,14 +1662,19 @@ export type OpenWindowParams = {
   width?: number | null;
 };
 
-/** A part of an app's `opens` stream: a document to show. */
+/**
+ * A part of an app's `opens` stream: a document to show, or (from
+ * `open_url`) a web address, with `doc` and `type` empty.
+ */
 export type OpenedDoc = {
   doc: string;
   /** The document's type, such as `Document`. */
   type: string;
+  /** The web address opened, for `open_url`. */
+  url?: string | null;
 };
 
-/** Result of `open`: the app it was opened in. */
+/** Result of `open` and `open_url`: the app it was opened in. */
 export type OpenedIn = { app: string };
 
 /**

@@ -1,4 +1,4 @@
-//! Feeds: `feedd` keeps the user's RSS feeds fresh as documents.
+//! Feeds: `feedd` keeps the user's feeds (RSS, Atom, JSON Feed) fresh as documents.
 //!
 //! Apps need only the database. To subscribe, create a `Feed` with a `url`; to
 //! unsubscribe, delete it (feedd then deletes its items). feedd fetches each

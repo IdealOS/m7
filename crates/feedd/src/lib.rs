@@ -1,4 +1,4 @@
-//! The `feed` service: keeps the user's RSS feeds fresh as `Feed` and
+//! The `feed` service: keeps the user's feeds (RSS, Atom, JSON Feed) fresh as `Feed` and
 //! `FeedItem` documents (see `protocol::feed`).
 //!
 //! feedd fetches each feed through `net-fetch` ([`fetch::helper`]), sandboxed, and
@@ -8,9 +8,12 @@
 //! ([`state`]). It looks for feeds that are due every minute, at once when a
 //! Feed is made or changed, and when asked to refresh.
 
+pub mod atom;
 pub mod date;
+pub mod discover;
 pub mod docs;
 pub mod engine;
+pub mod jsonfeed;
 pub mod rss;
 pub mod state;
 pub mod worker;

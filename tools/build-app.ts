@@ -32,6 +32,8 @@ export interface Manifest {
   permissions?: object[];
   /** Document types the app shows: session's `open` opens one of these in it. */
   opens?: string[];
+  /** URL schemes the app shows ("https", "http"): session's `open_url` opens an address with one in it. */
+  schemes?: string[];
 }
 
 /** The manifest from a package.json's text, checked. */
@@ -57,6 +59,12 @@ export function manifest(packageJson: string): Manifest {
       throw new Error('"opens" is a list of document types such as "Document"');
     }
     m.opens = app.opens;
+  }
+  if (app.schemes !== undefined) {
+    if (!Array.isArray(app.schemes) || !app.schemes.every((s) => s === "https" || s === "http")) {
+      throw new Error('"schemes" is a list of the URL schemes "https" and "http"');
+    }
+    m.schemes = app.schemes;
   }
   return m;
 }

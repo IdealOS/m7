@@ -14,6 +14,11 @@
 //! of each document on its `opens` stream, which it keeps open while it runs;
 //! documents opened before it asks wait for it.
 //!
+//! `open_url` shows a web address (`https:` or `http:`) in the app whose
+//! manifest lists its scheme in `schemes` (the Web app), the same way: on its
+//! `opens` stream, starting it if it isn't running. No grant is needed, since
+//! an address is not a document.
+//!
 //! `logs` reads what an app printed: session gives each app its own pipe for its
 //! stdout and stderr, copies each line to the system log tagged with the app's id,
 //! and keeps the app's last [`MAX_LOG_RECORDS`] records (at most
@@ -42,7 +47,8 @@ pub const SERVICE: &str = "session";
 /// | `apps`   | none          | [`AppsResult`] |
 /// | `info`   | none          | [`InfoResult`] |
 /// | `open`   | [`OpenInAppParams`] | [`OpenedIn`] |
-/// | `opens`  | none, streamed (apps) | an [`OpenedDoc`] part per document |
+/// | `open_url` | [`OpenUrlParams`] | [`OpenedIn`] |
+/// | `opens`  | none, streamed (apps) | an [`OpenedDoc`] part per document or address |
 /// | `logs`   | [`LogsParams`] | [`LogsResult`]; streamed, a [`LogsResult`] part per batch |
 /// | `shutdown` | none        | null, then everything stops |
 pub mod method {
@@ -51,6 +57,7 @@ pub mod method {
     pub const APPS: &str = "apps";
     pub const INFO: &str = "info";
     pub const OPEN: &str = "open";
+    pub const OPEN_URL: &str = "open_url";
     pub const OPENS: &str = "opens";
     pub const LOGS: &str = "logs";
     pub const SHUTDOWN: &str = "shutdown";
@@ -121,14 +128,26 @@ pub struct OpenInAppParams {
     pub doc: String,
 }
 
-/// Result of `open`: the app it was opened in.
+/// Params of `open_url`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct OpenUrlParams {
+    /// An `https:` or `http:` address, at most [`MAX_URL`] bytes.
+    pub url: String,
+}
+
+/// The longest address `open_url` takes.
+pub const MAX_URL: usize = 4096;
+
+/// Result of `open` and `open_url`: the app it was opened in.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OpenedIn {
     pub app: String,
 }
 
-/// A part of an app's `opens` stream: a document to show.
+/// A part of an app's `opens` stream: a document to show, or (from
+/// `open_url`) a web address, with `doc` and `type` empty.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OpenedDoc {
@@ -136,6 +155,9 @@ pub struct OpenedDoc {
     /// The document's type, such as `Document`.
     #[serde(rename = "type")]
     pub doc_type: String,
+    /// The web address opened, for `open_url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 /// Result of `apps`: the apps session is running.

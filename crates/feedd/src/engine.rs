@@ -19,12 +19,23 @@ use fetch::helper::Fetch;
 pub const FEED: &str = "Feed";
 pub const FEED_ITEM: &str = "FeedItem";
 
+/// The most items kept of one feed: past it, the oldest go (starred ones and
+/// those still in the feed stay).
+pub const KEEP_ITEMS: usize = 500;
+/// How long a read item is kept, in ms: older read ones go (starred ones and
+/// those still in the feed stay).
+pub const KEEP_READ_MS: i64 = 90 * 24 * 3600 * 1000;
+
 /// How long to wait after the first failure, in seconds; it doubles with each.
 pub const FIRST_BACKOFF_SECS: u64 = 5 * 60;
 
 /// What's asked for, as `Accept`.
-const ACCEPT: &str =
-    "application/rss+xml, application/rdf+xml;q=0.9, application/xml;q=0.8, text/xml;q=0.8, */*;q=0.1";
+const ACCEPT: &str = "application/rss+xml, application/atom+xml, application/feed+json, \
+    application/rdf+xml;q=0.9, application/xml;q=0.8, text/xml;q=0.8, application/json;q=0.8, \
+    text/html;q=0.5, */*;q=0.1";
+
+/// What a web page that names no feed Feeds can follow says.
+pub const NO_FEED_FOUND: &str = "This page doesn't name a feed Feeds can read.";
 
 /// Reads a fetched feed: the sandboxed worker, or the parser itself in tests.
 pub type Read = Arc<dyn Fn(&str, &[u8]) -> Result<Parsed, String> + Send + Sync>;
@@ -231,9 +242,13 @@ impl<D: Docs> Engine<D> {
                     .await
                     .unwrap_or_else(|e| Err(e.to_string()));
                 match parsed {
+                    Ok(p) if !p.discovered.is_empty() => self.discovered(feed, &r.url, &p.discovered).await,
                     Ok(p) => {
                         if let Err(e) = self.apply(feed, &p).await {
                             log::warn!("feedd: couldn't keep {}'s items: {e}", r.url);
+                        }
+                        if let Err(e) = self.prune(feed, &p).await {
+                            log::warn!("feedd: couldn't drop {}'s old items: {e}", r.url);
                         }
                         self.pictures_for(feed).await;
                         {
@@ -246,7 +261,12 @@ impl<D: Docs> Engine<D> {
                     }
                     Err(why) => {
                         log::info!("feedd: {} isn't a feed it can read: {why}", r.url);
-                        self.failed(feed, "This isn't a feed Feeds can read.".into(), None).await;
+                        let words = if why.starts_with(crate::worker::NAMES_NO_FEED) {
+                            NO_FEED_FOUND
+                        } else {
+                            "This isn't a feed Feeds can read."
+                        };
+                        self.failed(feed, words.into(), None).await;
                     }
                 }
             }
@@ -255,6 +275,52 @@ impl<D: Docs> Engine<D> {
                 self.failed(feed, status_words(r.status), retry_after(r.retry_after.as_deref())).await
             }
             Err(e) => self.failed(feed, words(&e), None).await,
+        }
+    }
+
+    /// A web page was fetched rather than a feed, naming `found`: the Feed
+    /// moves to the first, and is fetched again at once. A page reached that
+    /// way that is a page again fails, so two pages can't send feedd round.
+    async fn discovered(&self, feed: &Doc, page: &str, found: &[String]) {
+        let came_from = self.state.borrow().feeds[&feed.id].found_from.clone();
+        if came_from.is_some() {
+            log::info!("feedd: {page} was found as a feed, but is a page");
+            return self.failed(feed, NO_FEED_FOUND.into(), None).await;
+        }
+        let to = found[0].clone();
+        log::info!("feedd: {page} is a page; its feed is {to}");
+        let q = Query {
+            filter: json!({"url": to}).as_object().cloned().unwrap_or_default(),
+            limit: Some(2),
+            fields: vec!["url".into()],
+            ..Query::all(FEED)
+        };
+        if let Ok(same) = self.docs.query(q).await
+            && same.iter().any(|d| d.id != feed.id)
+        {
+            log::info!("feedd: {to} is already subscribed to; dropping the copy");
+            if let Err(e) = self.docs.delete(&feed.id).await {
+                log::warn!("feedd: couldn't delete a copy of a feed: {e}");
+            }
+            return;
+        }
+        let mut patch = Map::new();
+        patch.insert("url".into(), Value::String(to.clone()));
+        if feed.data.contains_key("error") {
+            patch.insert("error".into(), Value::Null);
+        }
+        match self.docs.update(&feed.id, patch).await {
+            Ok(_) => {
+                let mut state = self.state.borrow_mut();
+                state.feeds.insert(
+                    feed.id.clone(),
+                    FeedState { url: to, found_from: Some(page.to_string()), ..FeedState::default() },
+                );
+            }
+            Err(e) => {
+                log::warn!("feedd: couldn't move a feed to the one its page names: {e}");
+                self.failed(feed, NO_FEED_FOUND.into(), None).await;
+            }
         }
     }
 
@@ -329,6 +395,35 @@ impl<D: Docs> Engine<D> {
                 log::warn!("feedd: couldn't update a feed: {e}");
             }
         }
+    }
+
+    /// Old items dropped: past the newest [`KEEP_ITEMS`], and read ones older
+    /// than [`KEEP_READ_MS`]. Starred items stay, and so do items still in
+    /// the feed (dropped, they'd come back unread at the next fetch).
+    async fn prune(&self, feed: &Doc, p: &Parsed) -> Result<(), String> {
+        let q = Query {
+            filter: json!({"feed": {"$link": feed.id}}).as_object().cloned().unwrap_or_default(),
+            limit: Some(10_000),
+            fields: ["key", "date", "read", "starred"].map(String::from).to_vec(),
+            order_by: vec![OrderBy("date".into(), Direction::Desc)],
+            ..Query::all(FEED_ITEM)
+        };
+        let items = self.docs.query(q).await?;
+        let current: BTreeSet<&str> = p.items.iter().map(|i| i.key.as_str()).collect();
+        let now = (self.clock)();
+        let flag = |d: &Doc, k: &str| d.data.get(k).and_then(Value::as_bool).unwrap_or(false);
+        for (n, item) in items.iter().enumerate() {
+            let key = item.data.get("key").and_then(Value::as_str).unwrap_or("");
+            if flag(item, "starred") || current.contains(key) {
+                continue;
+            }
+            let date = item.data.get("date").and_then(Value::as_i64).unwrap_or(now);
+            let stale = flag(item, "read") && now - date > KEEP_READ_MS;
+            if n >= KEEP_ITEMS || stale {
+                self.docs.delete(&item.id).await?;
+            }
+        }
+        Ok(())
     }
 
     /// What the feed said, kept: the Feed's title (unless it has one), link
@@ -863,6 +958,9 @@ mod tests {
         assert_eq!(e.status()[0].next, Some(CLOCK + 7200 * 1000));
         web.rss("https://nowhere.example/", "<html><body>a page</body></html>");
         e.refresh(None, true).await.unwrap();
+        assert_eq!(feed(&e, &f.id).await["error"], NO_FEED_FOUND);
+        web.rss("https://nowhere.example/", "not a feed");
+        e.refresh(None, true).await.unwrap();
         assert_eq!(feed(&e, &f.id).await["error"], "This isn't a feed Feeds can read.");
 
         // Working again clears the error.
@@ -931,5 +1029,87 @@ mod tests {
         assert_eq!(fd["url"], "https://new.example/rss");
         // The user's own title stays.
         assert_eq!(fd["title"], "Mine");
+    }
+
+    #[tokio::test]
+    async fn a_sites_page_leads_to_its_feed() {
+        let web = Arc::new(Web::default());
+        let e = engine(web.clone(), Arc::new(Mutex::new(CLOCK)));
+        let page = r#"<!doctype html><html><head><link rel="alternate" type="application/atom+xml" href="/atom.xml"></head></html>"#;
+        web.rss("https://bold.example/", page);
+        web.rss(
+            "https://bold.example/atom.xml",
+            "<feed xmlns='http://www.w3.org/2005/Atom'><title>Bold</title><entry><id>1</id><title>One</title></entry></feed>",
+        );
+        let f = e.docs.create(FEED, data(json!({"url": "https://bold.example/"}))).await.unwrap();
+        e.refresh(None, false).await.unwrap();
+        assert_eq!(feed(&e, &f.id).await["url"], "https://bold.example/atom.xml");
+        assert!(items(&e).await.is_empty(), "the page has no items");
+        // The next look fetches the feed it names.
+        e.refresh(None, false).await.unwrap();
+        let fd = feed(&e, &f.id).await;
+        assert_eq!(fd["title"], "Bold");
+        assert_eq!(items(&e).await[0]["title"], "One");
+    }
+
+    #[tokio::test]
+    async fn a_page_found_as_a_feed_that_is_a_page_again_fails() {
+        let web = Arc::new(Web::default());
+        let e = engine(web.clone(), Arc::new(Mutex::new(CLOCK)));
+        let to = |href: &str| {
+            format!("<html><head><link rel=alternate type=application/rss+xml href={href}></head></html>")
+        };
+        web.rss("https://a.example/", &to("https://b.example/"));
+        web.rss("https://b.example/", &to("https://a.example/"));
+        let f = e.docs.create(FEED, data(json!({"url": "https://a.example/"}))).await.unwrap();
+        e.refresh(None, false).await.unwrap();
+        e.refresh(None, false).await.unwrap();
+        let fd = feed(&e, &f.id).await;
+        assert_eq!(fd["url"], "https://b.example/");
+        assert_eq!(fd["error"], NO_FEED_FOUND);
+        assert_eq!(web.asked.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn old_items_go_but_starred_and_current_ones_stay() {
+        let web = Arc::new(Web::default());
+        let clock = Arc::new(Mutex::new(CLOCK));
+        let e = engine(web.clone(), clock.clone());
+        let f = e.docs.create(FEED, data(json!({"url": "https://tram.example/feed.xml"}))).await.unwrap();
+        let day = 24 * 3600 * 1000;
+        // Three old read items (one starred), one old unread, and more than
+        // KEEP_ITEMS recent ones.
+        for (key, date, read, starred) in [
+            ("old-read", CLOCK - 100 * day, true, false),
+            ("old-starred", CLOCK - 100 * day, true, true),
+            ("old-unread", CLOCK - 100 * day, false, false),
+            ("old-current", CLOCK - 100 * day, true, false),
+        ] {
+            let d =
+                json!({"feed": {"$link": f.id}, "key": key, "date": date, "read": read, "starred": starred});
+            e.docs.create(FEED_ITEM, data(d)).await.unwrap();
+        }
+        for n in 0..KEEP_ITEMS - 10 {
+            let d = json!({"feed": {"$link": f.id}, "key": format!("r{n}"), "date": CLOCK - n as i64 * 1000, "read": false});
+            e.docs.create(FEED_ITEM, data(d)).await.unwrap();
+        }
+        for n in 0..20 {
+            let d = json!({"feed": {"$link": f.id}, "key": format!("ancient{n}"), "date": CLOCK - 200 * day - n, "read": false});
+            e.docs.create(FEED_ITEM, data(d)).await.unwrap();
+        }
+        web.rss("https://tram.example/feed.xml", &rss(&[("old-current", "Still here")]));
+        e.refresh(None, false).await.unwrap();
+        let all = e.docs.query(Query { limit: Some(10_000), ..Query::all(FEED_ITEM) }).await.unwrap();
+        let keys: BTreeSet<String> =
+            all.iter().map(|d| d.data["key"].as_str().unwrap().to_string()).collect();
+        assert!(keys.contains("old-starred"));
+        assert!(keys.contains("old-current"));
+        // Read and old: gone. Unread and among the newest KEEP_ITEMS: kept.
+        assert!(!keys.contains("old-read"));
+        assert!(keys.contains("old-unread"));
+        assert_eq!(keys.iter().filter(|k| k.starts_with('r')).count(), KEEP_ITEMS - 10);
+        // Past the newest KEEP_ITEMS, unread or not, they go: 490 recent and
+        // 4 old come first, so 6 of the 20 ancient ones stay.
+        assert_eq!(keys.iter().filter(|k| k.starts_with("ancient")).count(), 6);
     }
 }

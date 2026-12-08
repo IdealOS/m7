@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use simplehtml::style::{Display, Length};
-use simplehtml::{Doc, ImageSrc, Kind, Limits, NodeId, Rgba, Role, normalize, normalize_with};
+use simplehtml::{Doc, ImageSrc, Kind, Limits, NodeId, Rgba, Role, normalize, normalize_at, normalize_with};
 
 /// The first node whose text is `text`, or that holds it.
 fn find_text(doc: &Doc, text: &str) -> NodeId {
@@ -43,7 +43,42 @@ fn scripts_forms_and_embedded_content_are_dropped() {
             _ => None,
         })
         .collect();
-    assert_eq!(placeholders, ["Embedded content", "Logo"]);
+    assert_eq!(placeholders, ["Embedded content from x", "Logo"]);
+}
+
+#[test]
+fn video_audio_and_embeds_become_cards_that_link_to_them() {
+    let doc = normalize_at(
+        "<iframe src='https://www.youtube-nocookie.com/embed/abc_12-X?rel=0' title='A talk'></iframe>\
+         <iframe src='https://player.vimeo.com/video/123'></iframe>\
+         <iframe src='javascript:evil()'></iframe><embed src='/flash.swf'>\
+         <video controls poster='p.jpg'><source src='/v/clip.mp4' type='video/mp4'>Your browser can't</video>\
+         <audio src='https://cdn.example/ep1.mp3'></audio>\
+         <video><p>no source: fallback</p></video>",
+        Some("https://blog.example/post/"),
+        &Limits::default(),
+    );
+    let cards: Vec<(&str, Option<&str>)> = doc
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Kind::Placeholder(l) => Some((l.as_str(), n.link.map(|i| doc.links[i as usize].as_str()))),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        cards,
+        [
+            ("Video: A talk (youtube.com)", Some("https://www.youtube.com/watch?v=abc_12-X")),
+            ("Video from vimeo.com", Some("https://vimeo.com/123")),
+            ("Embedded content", None),
+            ("Embedded content from blog.example", Some("https://blog.example/flash.swf")),
+            ("Video from blog.example", Some("https://blog.example/v/clip.mp4")),
+            ("Audio from cdn.example", Some("https://cdn.example/ep1.mp3")),
+        ]
+    );
+    assert!(texts(&doc).contains("no source: fallback"));
+    assert!(!texts(&doc).contains("browser can't"));
 }
 
 #[test]

@@ -1,6 +1,6 @@
 [package]
 name = "feedd"
-description = "Feeds: parses RSS in a sandboxed worker into Feed and FeedItem documents."
+description = "Feeds: parses RSS, Atom and JSON Feed in a sandboxed worker into Feed and FeedItem documents."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

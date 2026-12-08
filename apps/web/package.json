@@ -7,8 +7,10 @@
     "id": "org.idealos.web",
     "name": "Web",
     "autostart": false,
+    "schemes": ["https", "http"],
     "permissions": [
       { "capability": "service:web" },
+      { "capability": "service:session" },
       { "type": "Bookmark", "access": ["read", "write", "create"] },
       { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["web.seeded"] } } }
     ]

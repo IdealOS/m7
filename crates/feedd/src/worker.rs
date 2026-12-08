@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{date, rss};
+use crate::{atom, date, discover, jsonfeed, rss};
 
 /// The most feed the worker reads.
 pub const MAX_FEED_BYTES: usize = 8 * 1024 * 1024;
@@ -41,6 +41,10 @@ pub struct Parsed {
     pub link: String,
     pub description: String,
     pub items: Vec<Item>,
+    /// When what was fetched is a web page rather than a feed: the feeds it
+    /// names, absolute, best first (and no items).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discovered: Vec<String>,
 }
 
 /// One item, as a FeedItem keeps it (less `feed` and `read`).
@@ -62,11 +66,48 @@ pub struct Item {
     pub html_tree: Option<Value>,
 }
 
-/// What the worker does: `xml`, fetched from `url`, read as RSS, each item's
-/// HTML turned into a simple HTML tree with its links resolved against `url`.
+/// How the worker's error for a web page with no feed in it starts.
+pub const NAMES_NO_FEED: &str = "a web page that names no feed";
+
+/// The kinds of feed there are, by how they start.
+fn read(bytes: &[u8]) -> Result<rss::Channel, String> {
+    let start = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    let start = &start[start.iter().position(|b| !b.is_ascii_whitespace()).unwrap_or(start.len())..];
+    if start.first() == Some(&b'{') {
+        return jsonfeed::parse(start);
+    }
+    match rss::parse(bytes) {
+        Ok(c) => Ok(c),
+        Err(rss_why) => atom::parse(bytes).map_err(|_| rss_why),
+    }
+}
+
+/// What the worker does: `xml`, fetched from `url`, read as RSS, Atom or JSON
+/// Feed, each item's HTML turned into a simple HTML tree with its links
+/// resolved against `url`. A web page instead gives the feeds it names.
 pub fn work(url: &str, xml: &[u8]) -> Result<Parsed, String> {
-    let channel = rss::parse(xml)?;
     let base = simplehtml::url::Base::parse(url);
+    let channel = match read(xml) {
+        Ok(c) => c,
+        Err(why) if discover::looks_like_html(xml) => {
+            let found: Vec<String> = discover::feeds(xml)
+                .iter()
+                .filter_map(|h| {
+                    if simplehtml::url::Base::parse(h).is_some() {
+                        Some(h.clone())
+                    } else {
+                        base.as_ref().and_then(|b| b.join(h))
+                    }
+                })
+                .filter(|h| h.len() <= rss::MAX_URL)
+                .collect();
+            if found.is_empty() {
+                return Err(format!("{NAMES_NO_FEED} ({why})"));
+            }
+            return Ok(Parsed { discovered: found, ..Parsed::default() });
+        }
+        Err(why) => return Err(why),
+    };
     let absolute = |link: &str| -> String {
         let link = link.trim();
         if link.is_empty() {
@@ -89,10 +130,11 @@ pub fn work(url: &str, xml: &[u8]) -> Result<Parsed, String> {
                 .map(str::to_owned)
                 .unwrap_or_else(|| format!("{}\n{}", it.title.trim(), it.date.trim()));
             let html = if it.content.trim().is_empty() { &it.description } else { &it.content };
+            let html = with_enclosures(html, &it.enclosures);
             let (summary, html_tree) = if html.trim().is_empty() {
                 (String::new(), None)
             } else {
-                let doc = simplehtml::normalize_at(html, Some(url), &simplehtml::Limits::default());
+                let doc = simplehtml::normalize_at(&html, Some(url), &simplehtml::Limits::default());
                 (summary(&doc), serde_json::to_value(&doc).ok())
             };
             Item {
@@ -111,7 +153,33 @@ pub fn work(url: &str, xml: &[u8]) -> Result<Parsed, String> {
         link: absolute(&channel.link),
         description: plain(&channel.description),
         items,
+        discovered: Vec::new(),
     })
+}
+
+/// An item's HTML with its enclosures added after it, as HTML the normalizer
+/// turns into cards that link to them (audio, video) or pictures (images).
+/// One the HTML already names is left out.
+fn with_enclosures(html: &str, enclosures: &[rss::Enclosure]) -> String {
+    let mut out = html.to_string();
+    for e in enclosures {
+        if e.url.is_empty() || html.contains(&e.url) {
+            continue;
+        }
+        let url = e.url.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
+        let mime = e.mime.to_ascii_lowercase();
+        let tag = if mime.starts_with("image/") {
+            format!("<p><img src=\"{url}\" alt=\"\"></p>")
+        } else if mime.starts_with("video/") {
+            format!("<p><video src=\"{url}\"></video></p>")
+        } else if mime.starts_with("audio/") || url.ends_with(".mp3") || url.ends_with(".m4a") {
+            format!("<p><audio src=\"{url}\"></audio></p>")
+        } else {
+            continue;
+        };
+        out.push_str(&tag);
+    }
+    out
 }
 
 /// A title as text. Some feeds put HTML in titles; its tags are dropped.
@@ -240,6 +308,8 @@ pub fn checked(out: &[u8]) -> Result<Parsed, String> {
     p.link = cut(&p.link, rss::MAX_URL);
     p.description = cut(&p.description, 10 * rss::MAX_SHORT);
     p.items.truncate(rss::MAX_ITEMS);
+    p.discovered.truncate(discover::MAX_FOUND);
+    p.discovered.retain(|u| u.len() <= rss::MAX_URL && simplehtml::url::Base::parse(u).is_some());
     p.items.retain(|i| !i.key.trim().is_empty());
     for it in &mut p.items {
         it.key = cut(&it.key, rss::MAX_URL);
@@ -312,6 +382,25 @@ mod tests {
         assert_eq!((b.key.as_str(), b.summary.as_str()), ("https://elsewhere.example/x", "Plain words."));
         let c = &p.items[2];
         assert_eq!((c.key.as_str(), c.date, c.html_tree.is_none()), ("Nothing else\nbad date", None, true));
+    }
+
+    #[test]
+    fn enclosures_become_cards_and_pictures() {
+        let xml = br#"<rss><channel><item><guid>1</guid><description>Episode one</description>
+<enclosure url="https://pod.example/1.mp3" type="audio/mpeg" length="9"/>
+<enclosure url="https://pod.example/1.jpg" type="image/jpeg"/></item></channel></rss>"#;
+        let p = work("https://pod.example/feed", xml).unwrap();
+        let doc: simplehtml::Doc = serde_json::from_value(p.items[0].html_tree.clone().unwrap()).unwrap();
+        let card = doc.nodes.iter().find_map(|n| match &n.kind {
+            simplehtml::Kind::Placeholder(l) => {
+                Some((l.clone(), n.link.map(|i| doc.links[i as usize].clone())))
+            }
+            _ => None,
+        });
+        assert_eq!(card, Some(("Audio from pod.example".into(), Some("https://pod.example/1.mp3".into()))));
+        assert!(doc.nodes.iter().any(|n| matches!(&n.kind,
+            simplehtml::Kind::Image(i) if i.src == simplehtml::ImageSrc::Remote("https://pod.example/1.jpg".into()))));
+        assert_eq!(p.items[0].summary, "Episode one");
     }
 
     #[test]

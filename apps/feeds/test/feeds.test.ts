@@ -32,12 +32,13 @@ test("feeds and items are read from their documents, oddities and all", () => {
   assert.equal(i.feed, "f1");
   assert.equal(i.date, T);
   assert.equal(i.read, false);
+  assert.equal(i.starred, false);
   assert.equal(itemOf(doc("FeedItem", { feed: "f1" })).feed, "");
 });
 
 test("the sidebar's counts and choices pick the right items, newest first", () => {
   const items = [
-    itemOf(doc("FeedItem", { feed: { $link: "a" }, title: "Old tram news", date: 1, read: true }, "1")),
+    itemOf(doc("FeedItem", { feed: { $link: "a" }, title: "Old tram news", date: 1, read: true, starred: true }, "1")),
     itemOf(doc("FeedItem", { feed: { $link: "a" }, title: "New tram news", date: 3 }, "2")),
     itemOf(doc("FeedItem", { feed: { $link: "b" }, title: "Bread", summary: "A sourdough tram", date: 2 }, "3")),
   ];
@@ -46,6 +47,7 @@ test("the sidebar's counts and choices pick the right items, newest first", () =
   assert.deepEqual(ids(shownItems(items, { kind: "all" }, [])), ["2", "3", "1"]);
   assert.deepEqual(ids(shownItems(items, { kind: "unread" }, [])), ["2", "3"]);
   assert.deepEqual(ids(shownItems(items, { kind: "feed", id: "a" }, [])), ["2", "1"]);
+  assert.deepEqual(ids(shownItems(items, { kind: "starred" }, [])), ["1"]);
   assert.deepEqual(ids(shownItems(items, { kind: "all" }, words("  TRAM news "))), ["2", "1"]);
   assert.deepEqual(ids(shownItems(items, { kind: "all" }, words("sourdough"))), ["3"]);
   const feeds = [feedOf(doc("Feed", { url: "https://z.example/", title: "zebra" }, "z")), feedOf(doc("Feed", { url: "https://a.example/", title: "Apple" }, "a"))];

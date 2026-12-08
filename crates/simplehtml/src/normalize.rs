@@ -324,10 +324,31 @@ impl<'a> Builder<'a> {
             | "noframes" | "select" | "textarea" | "input" | "option" | "optgroup" | "datalist" | "param"
             | "source" | "track" | "area" | "map" | "dialog" | "frameset" | "frame" => return,
             "iframe" | "embed" => {
-                if let Some(id) = self.placeholder("Embedded content".into(), parent) {
+                let src = dom.attr(i, "src").map(str::to_owned);
+                if let Some(id) =
+                    self.media_card(MediaKind::Embed, src.as_deref(), dom.attr(i, "title"), parent)
+                {
                     out.push(id);
                 }
                 return;
+            }
+            "video" | "audio" => {
+                // Not played: a card that links to the file, if it names one;
+                // otherwise its fallback content, as before.
+                let src =
+                    dom.attr(i, "src").filter(|s| !s.trim().is_empty()).map(str::to_owned).or_else(|| {
+                        dom.descendants(i)
+                            .find(|&c| dom.is_element(c, local_name!("source")))
+                            .and_then(|c| dom.attr(c, "src"))
+                            .map(str::to_owned)
+                    });
+                let kind = if &*tag == "video" { MediaKind::Video } else { MediaKind::Audio };
+                if src.is_some() {
+                    if let Some(id) = self.media_card(kind, src.as_deref(), dom.attr(i, "title"), parent) {
+                        out.push(id);
+                    }
+                    return;
+                }
             }
             _ => {}
         }
@@ -423,6 +444,46 @@ impl<'a> Builder<'a> {
             title: None,
             a11y_hidden: false,
         }))
+    }
+
+    /// A box standing for content that isn't shown here (a video, an
+    /// embedded player), saying what it is and where from, and linking to it
+    /// when its address is a web one: clicking it opens it elsewhere.
+    fn media_card(
+        &mut self,
+        kind: MediaKind,
+        src: Option<&str>,
+        title: Option<&str>,
+        parent: &[Style],
+    ) -> Option<NodeId> {
+        let url = src.map(|s| self.resolve(s.trim()).into_owned()).and_then(|u| {
+            let lower = u.get(..8).unwrap_or(&u).to_ascii_lowercase();
+            (lower.starts_with("https://") || lower.starts_with("http://")).then_some(u)
+        });
+        let url = url.map(|u| watch_url(&u).unwrap_or(u));
+        let host = url.as_deref().and_then(host_of);
+        let title = title.map(short).filter(|t| !t.is_empty());
+        let what = match (kind, host.as_deref()) {
+            (MediaKind::Embed, Some(h)) if is_video_host(h) => "Video",
+            (MediaKind::Embed, _) => "Embedded content",
+            (MediaKind::Video, _) => "Video",
+            (MediaKind::Audio, _) => "Audio",
+        };
+        let label = match (title, &host) {
+            (Some(t), Some(h)) => format!("{what}: {t} ({h})"),
+            (Some(t), None) => format!("{what}: {t}"),
+            (None, Some(h)) => format!("{what} from {h}"),
+            (None, None) => what.to_string(),
+        };
+        let id = self.placeholder(label, parent)?;
+        let link = url.and_then(|u| self.link(&u));
+        if let Some(Node { link: l, role, .. }) = self.nodes.get_mut(id as usize) {
+            *l = link;
+            if link.is_some() {
+                *role = Role::Link;
+            }
+        }
+        Some(id)
     }
 
     /// Drops whitespace-only text where it can't show: in table parts, and
@@ -1122,6 +1183,52 @@ pub fn clean_url(href: &str) -> Option<String> {
         }
         _ => Some(url),
     }
+}
+
+/// What a media card stands for.
+#[derive(Clone, Copy)]
+enum MediaKind {
+    Embed,
+    Video,
+    Audio,
+}
+
+/// A URL's host, lower case, without `www.`, for a card's label.
+fn host_of(url: &str) -> Option<String> {
+    let rest = url.split_once("://")?.1;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let host = authority.rsplit('@').next()?.split(':').next()?.to_ascii_lowercase();
+    let host = host.strip_prefix("www.").unwrap_or(&host).to_string();
+    (!host.is_empty() && host.len() <= 253).then_some(host)
+}
+
+fn is_video_host(host: &str) -> bool {
+    ["youtube.com", "youtube-nocookie.com", "youtu.be", "vimeo.com", "dailymotion.com", "twitch.tv"]
+        .iter()
+        .any(|v| host == *v || host.ends_with(&format!(".{v}")))
+}
+
+/// A player's page for an embedded player's address, where they differ
+/// (YouTube's and Vimeo's), so the link opens somewhere worth reading.
+fn watch_url(url: &str) -> Option<String> {
+    let host = host_of(url)?;
+    let path = url.split_once("://")?.1.split_once('/').map_or("", |(_, p)| p);
+    let path = path.split(['?', '#']).next().unwrap_or("");
+    let id_ok = |id: &str| {
+        !id.is_empty()
+            && id.len() <= 64
+            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    };
+    if host == "youtube.com" || host == "youtube-nocookie.com" || host == "m.youtube.com" {
+        let id = path.strip_prefix("embed/")?;
+        return id_ok(id).then(|| format!("https://www.youtube.com/watch?v={id}"));
+    }
+    if host == "player.vimeo.com" {
+        let id = path.strip_prefix("video/")?;
+        return (id_ok(id) && id.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| format!("https://vimeo.com/{id}"));
+    }
+    None
 }
 
 fn image_src(src: &str) -> ImageSrc {

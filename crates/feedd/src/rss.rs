@@ -42,7 +42,19 @@ pub struct Item {
     pub description: String,
     /// `content:encoded`, the full HTML, if the feed has it.
     pub content: String,
+    /// Media files it carries (a podcast's episode): `<enclosure>`.
+    pub enclosures: Vec<Enclosure>,
 }
+
+/// A file an item carries, by its address and MIME type.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Enclosure {
+    pub url: String,
+    pub mime: String,
+}
+
+/// The most enclosures kept of one item.
+pub const MAX_ENCLOSURES: usize = 4;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Field {
@@ -151,9 +163,33 @@ pub fn parse(xml: &[u8]) -> Result<Channel, String> {
                 if !seen_root {
                     return Err("not an RSS feed".into());
                 }
-                // `<link/>` and the like carry nothing; `<enclosure/>` and
-                // `<media:*/>` are for later.
-                let _ = e;
+                // `<link/>` and the like carry nothing; an item's
+                // `<enclosure/>` names a media file.
+                if e.name().as_ref() == b"enclosure"
+                    && let Some((it, at)) = item.as_mut()
+                    && stack.len() == *at
+                    && it.enclosures.len() < MAX_ENCLOSURES
+                {
+                    let attr = |n: &[u8]| {
+                        e.try_get_attribute(n)
+                            .ok()
+                            .flatten()
+                            .and_then(|a| {
+                                a.decoded_and_normalized_value(
+                                    quick_xml::XmlVersion::default(),
+                                    reader.decoder(),
+                                )
+                                .ok()
+                            })
+                            .map(|v| v.trim().to_string())
+                            .unwrap_or_default()
+                    };
+                    let url = attr(b"url");
+                    if !url.is_empty() {
+                        it.enclosures
+                            .push(Enclosure { url: cut(&url, MAX_URL), mime: cut(&attr(b"type"), 100) });
+                    }
+                }
             }
             Event::End(_) => {
                 let depth = stack.len();
@@ -235,14 +271,14 @@ fn set(it: &mut Item, field: Field, value: &str) {
 }
 
 /// `s` added to `text`, as long as `text` stays within `max` bytes.
-fn push(text: &mut String, s: &str, max: usize) {
+pub(crate) fn push(text: &mut String, s: &str, max: usize) {
     if text.len() < max {
         text.push_str(&cut(s, max - text.len()));
     }
 }
 
 /// At most `max` bytes of `s`, cut at a character.
-fn cut(s: &str, max: usize) -> String {
+pub(crate) fn cut(s: &str, max: usize) -> String {
     if s.len() <= max {
         return s.to_string();
     }
@@ -255,7 +291,7 @@ fn cut(s: &str, max: usize) -> String {
 
 /// XML's own entities, and the HTML ones feeds use most without declaring.
 /// One not known stays as written.
-fn entity(name: &str) -> Option<&'static str> {
+pub(crate) fn entity(name: &str) -> Option<&'static str> {
     Some(match name {
         "lt" => "<",
         "gt" => ">",

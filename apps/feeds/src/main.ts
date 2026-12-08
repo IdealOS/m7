@@ -1,11 +1,14 @@
-// Feeds: the RSS feeds feedd keeps fresh, read from the database.
+// Feeds: the feeds feedd keeps fresh, read from the database.
 //
-// Feeds down the left (every item, unread items, then each feed with its
-// unread count), the items of the one chosen in the middle (newest first,
+// Feeds down the left (every item, unread items, starred items, then each
+// feed with its unread count), the items of the one chosen in the middle (newest first,
 // live), and the item opened on the right, its article drawn by the html node.
 // The app needs only the database: subscribing makes a Feed, unsubscribing
 // deletes it, and feedd fetches the rest whether the app is open or not.
-// Opening an item marks it read.
+// Web pages (an item's own page, a link in it) open in the Web app, through
+// session's `open_url`.
+// Opening an item marks it read; starring one keeps it (feedd drops old
+// items, but never starred ones).
 
 import style from "./style.css";
 import {
@@ -21,6 +24,7 @@ import {
   onCleanup,
   openHelp,
   openWindow,
+  opens,
   rect,
   request,
   scroll,
@@ -53,7 +57,7 @@ import {
 } from "./feeds.ts";
 
 /** An item's fields the lists and the reader follow: everything but its HTML. */
-const ITEM_FIELDS = ["feed", "key", "title", "link", "author", "date", "summary", "read", "htmlImages"];
+const ITEM_FIELDS = ["feed", "key", "title", "link", "author", "date", "summary", "read", "starred", "htmlImages"];
 const FEED_ROW = 30;
 /** An item's row: three lines (feed and when, the title, the summary). */
 const ITEM_ROW = 78;
@@ -73,7 +77,7 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
   const [typed, setTyped] = signal("");
   const [problem, setProblem] = signal("");
   const [confirming, setConfirming] = signal<string | null>(null);
-  /** A web link followed in an article, shown to copy: Feeds can't open it yet. */
+  /** A web link that couldn't be opened in the Web app, shown to copy. */
   const [shownLink, setShownLink] = signal<string | null>(null);
   const [now, setNow] = signal(Date.now());
   const clock = setInterval(() => setNow(Date.now()), 60_000);
@@ -95,6 +99,18 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
 
   const markRead = (ids: string[], read: boolean) => {
     for (const id of ids) void db.update(id, { read }).catch((e: Error) => setProblem(e.message));
+  };
+  /** Open a web page in the Web app; if that fails, show it to copy. */
+  const openInWeb = (url: string | null) => {
+    if (!url) return;
+    setShownLink(null);
+    opens.openUrl(url).catch((e: Error) => {
+      setShownLink(url);
+      setProblem(`Couldn’t open it in Web: ${e.message}`);
+    });
+  };
+  const star = (id: string, starred: boolean) => {
+    void db.update(id, { starred }).catch((e: Error) => setProblem(e.message));
   };
   const open = (i: Item | undefined) => {
     setOpenId(i?.id ?? null);
@@ -133,18 +149,33 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
 
   // --- The feeds ----------------------------------------------------------------
 
-  /** The sidebar's rows: All, Unread, then each feed. */
-  const rows = memo((): Choice[] => [{ kind: "all" }, { kind: "unread" }, ...feeds().map((f): Choice => ({ kind: "feed", id: f.id }))]);
+  /** The sidebar's rows: All, Unread, Starred, then each feed. */
+  const rows = memo((): Choice[] => [
+    { kind: "all" },
+    { kind: "unread" },
+    { kind: "starred" },
+    ...feeds().map((f): Choice => ({ kind: "feed", id: f.id })),
+  ]);
   const same = (a: Choice, b: Choice) => a.kind === b.kind && (a.kind !== "feed" || (b.kind === "feed" && a.id === b.id));
   const rowName = (c: Choice | undefined) =>
-    !c ? "" : c.kind === "all" ? "All items" : c.kind === "unread" ? "Unread" : feedName(feedById(c.id));
+    !c ? "" : c.kind === "all" ? "All items" : c.kind === "unread" ? "Unread" : c.kind === "starred" ? "Starred" : feedName(feedById(c.id));
   const rowCount = (c: Choice | undefined) => {
-    if (!c || c.kind === "all") return 0;
+    if (!c || c.kind === "all" || c.kind === "starred") return 0;
     if (c.kind === "unread") return [...unread().values()].reduce((a, b) => a + b, 0);
     return unread().get(c.id) ?? 0;
   };
   const rowIcon = (c: Choice | undefined) =>
-    !c ? "rss" : c.kind === "all" ? "inbox" : c.kind === "unread" ? "circle-dot" : feedById(c.id)?.error ? "circle-alert" : "rss";
+    !c
+      ? "rss"
+      : c.kind === "all"
+        ? "inbox"
+        : c.kind === "unread"
+          ? "circle-dot"
+          : c.kind === "starred"
+            ? "star"
+            : feedById(c.id)?.error
+              ? "circle-alert"
+              : "rss";
   const feedRow = (i: number) => {
     const c = () => rows()[i];
     const count = () => rowCount(c());
@@ -205,6 +236,7 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
         hstack(
           { gap: 8, align: "center" },
           label({ text: () => feedName(feedById(it()?.feed ?? "")), size: 12, color: "$muted", truncate: true, grow: 1 }),
+          icon({ name: "star", color: "$accent", hidden: () => !it()?.starred }),
           label({ text: () => (it() ? dateText(it()!.date, now()) : ""), size: 12, color: "$muted" }),
         ),
         label({ text: () => it()?.title || "(no title)", weight, truncate: true }),
@@ -223,6 +255,7 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
     if (shown().length > 0) return "";
     if (search().trim()) return "No items match.";
     if (f && !f.error && !items().some((i) => i.feed === f.id)) return "Fetching…";
+    if (choice().kind === "starred") return "No starred items. Star an item to keep it.";
     return choice().kind === "unread" ? "Nothing unread." : "No items.";
   };
   const middle = vstack(
@@ -262,10 +295,12 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
           const it = shown()[sel[0]];
           if (it && it.id !== openId()) open(it);
         },
-        contextMenu: ["Mark as read", "Mark as unread"],
+        contextMenu: ["Mark as read", "Mark as unread", "Star", "Unstar"],
         onContextMenu: (choiceText) => {
           const it = opened();
-          if (it) markRead([it.id], choiceText === "Mark as read");
+          if (!it) return;
+          if (choiceText === "Star" || choiceText === "Unstar") star(it.id, choiceText === "Star");
+          else markRead([it.id], choiceText === "Mark as read");
         },
       },
       itemRow,
@@ -305,6 +340,8 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
       hstack(
         { gap: 6, padding: 10, align: "center" },
         button({ icon: () => (it().read ? "mail" : "mail-open"), label: () => (it().read ? "Mark as unread" : "Mark as read"), onClick: () => markRead([it().id], !it().read) }),
+        button({ icon: "star", label: () => (it().starred ? "Unstar" : "Star"), class: () => (it().starred ? "primary" : ""), onClick: () => star(it().id, !it().starred) }),
+        button({ icon: "globe", label: "Open in Web", hidden: () => webLink(it().link) === null, onClick: () => openInWeb(webLink(it().link)) }),
         button({ icon: "copy", label: "Copy link", hidden: () => it().link === "", onClick: () => void setClipboard(it().link) }),
       ),
       hstack(
@@ -319,7 +356,7 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
         label({ text: () => it().title || "(no title)", size: 20, weight: "bold" }),
         label({ text: () => byline(it(), feedById(it().feed)), size: 12, color: "$muted" }),
         label({ text: () => it().summary || "(no text)", hidden: () => tree() !== null }),
-        html({ doc: tree, images, hidden: () => tree() === null, onLink: (l) => setShownLink(webLink(l.href)) }),
+        html({ doc: tree, images, hidden: () => tree() === null, onLink: (l) => openInWeb(webLink(l.href)) }),
       ),
     );
   };

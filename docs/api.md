@@ -454,7 +454,8 @@ sandboxed `app-host`.
 | `apps` | none | the running apps | system |
 | `info` | none | version, hostname, kernel, machine, uptime, services | apps with `service:session` |
 | `open` | `{doc}` | `{app}` | system, tools, and apps with `service:session` |
-| `opens` | none, streamed | `{doc, type}` per document opened in the app | apps with `service:session` |
+| `open_url` | `{url}` | `{app}` | system, tools, and apps with `service:session` |
+| `opens` | none, streamed | `{doc, type}` per document opened in the app, `{url}` per address | apps with `service:session` |
 
 `open` shows a document in the app whose manifest lists its type in `opens`
 (the first by app id, if several do), and starts the app if it isn't running.
@@ -463,6 +464,10 @@ access to that one document (`{"type": T, "access": ["read"], "filter": {"$id":
 DOC}}`, in the audit log like any grant), so the Reader needs no standing grant
 to read every PDF. The app hears of each document on its `opens` stream; those
 opened before it listens wait for it (at most 16).
+
+`open_url` shows an `https:` or `http:` address in the app whose manifest lists
+its scheme in `schemes` (the Web app: `"schemes": ["https", "http"]`), in the
+same way, with no grant. Feeds opens items' pages in Web with it.
 
 `osctl app install DIR`, `list`, `launch ID`, `stop ID` and `open DOC` use these.
 

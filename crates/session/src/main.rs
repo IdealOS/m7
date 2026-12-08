@@ -832,6 +832,10 @@ fn main() {
                     todo.extend(opens.open(req.id, req.from.as_ref(), req.params));
                     continue;
                 }
+                if req.method == method::OPEN_URL {
+                    todo.extend(opens.open_url(req.id, req.from.as_ref(), req.params));
+                    continue;
+                }
                 if req.method == method::OPENS {
                     todo.extend(opens.listen(req.id, req.from.as_ref(), req.stream));
                     continue;

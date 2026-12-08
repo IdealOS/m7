@@ -9,6 +9,7 @@
     "autostart": false,
     "permissions": [
       { "capability": "service:feed" },
+      { "capability": "service:session" },
       { "type": "Feed", "access": ["read", "write", "create"] },
       { "type": "FeedItem", "access": ["read", "write"] }
     ]

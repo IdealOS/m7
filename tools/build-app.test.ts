@@ -80,3 +80,11 @@ test("an app's help pages are assets named help- and their name", () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("schemes pass through, and may be only https and http", () => {
+  const m = manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", schemes: ["https", "http"] } }));
+  assert.deepEqual(m.schemes, ["https", "http"]);
+  for (const bad of ["https", ["mailto"], ["javascript"], [1]]) {
+    assert.throws(() => manifest(JSON.stringify({ idealos: { id: "a.b", name: "X", schemes: bad } })), /URL schemes/);
+  }
+});

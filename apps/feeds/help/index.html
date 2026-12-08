@@ -6,14 +6,15 @@ p, li { line-height: 1.45; }
 .tip { background: #eef4ff; padding: 8px 12px; border-radius: 4px; }
 </style></head><body>
 <h1>Feeds Help</h1>
-<p>Feeds follows websites that publish a feed (RSS) and shows their new posts in one
+<p>Feeds follows websites that publish a feed (RSS, Atom or JSON Feed) and shows their new posts in one
 place. It checks each feed about every half hour, whether Feeds is open or not.</p>
 
 <h2 id="subscribe">Subscribing</h2>
 <p>Click <b>Subscribe</b>, type or paste the feed's address, and press Return. The
 address is usually shown on the site as "RSS" or "Feed", and often ends in
-<code>/feed</code>, <code>/rss</code> or <code>.xml</code>. Feeds fetches it straight away
-and names it after the feed's own title.</p>
+<code>/feed</code>, <code>/rss</code> or <code>.xml</code>. You can also paste the site's
+own address: if its page names a feed, Feeds follows that instead. Feeds fetches it
+straight away and names it after the feed's own title.</p>
 <p>To stop following a feed, choose it in the sidebar and click <b>Unsubscribe</b>. Its
 posts are deleted.</p>
 
@@ -22,11 +23,17 @@ posts are deleted.</p>
 <li><b>All items</b> shows every post, newest first. <b>Unread</b> shows only the ones
 you haven't opened. Each feed shows its own, with how many are unread.</li>
 <li>Opening a post marks it read. <b>Mark all read</b> marks everything in the list.</li>
+<li><b>Star</b> a post to keep it. <b>Starred</b> in the sidebar shows every starred post.</li>
 <li>The search box looks in titles, summaries and authors.</li>
 <li>The refresh button checks the chosen feed (or every feed) now.</li>
 </ul>
-<p>Links in a post are shown at the top so you can copy them. Feeds doesn't open web
-pages.</p>
+<p>Feeds keeps the newest 500 posts of each feed, and deletes posts you've read once
+they're 90 days old. Starred posts are never deleted, and neither is a post the feed
+still lists.</p>
+<p><b>Open in Web</b> shows the post's own page in the Web app, for posts that look
+better there or carry only a summary. Links in a post open in the Web app too.
+Videos, audio and embedded players aren't played in Feeds: each shows as a box that
+says what it is and where it's from, and clicking it opens it in the Web app.</p>
 <p>Pictures in a post are fetched along with the feed, in the background, and kept for
 30 days, so they show even when you're offline. Settings shows how much space they
 take, under Storage, and can clear them; recent posts' pictures are then fetched again. Like feeds, they're only fetched from secure
