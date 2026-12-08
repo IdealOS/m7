@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { CATEGORIES, formatValue, isHex, normalHex, notes, parseMeta, shaderParams, usesTime } from "../src/effects.ts";
+import { CATEGORIES, formatValue, isHex, normalHex, notes, parseMeta, shaderParams, splitUnit, usesProgress, usesTime } from "../src/effects.ts";
 
 const DIR = join(import.meta.dirname, "..", "..", "..", "crates", "compositor", "src", "effects");
 const library = readdirSync(DIR)
@@ -58,9 +58,24 @@ test("colours, numbers and notes", () => {
   assert.ok(usesTime("fn effect() { seconds(); }"));
   assert.ok(!usesTime("// seconds()\nfn effect() {}"), "a comment doesn't count");
   const blur = library.find((e) => e.file === "blur.wgsl")!.source;
-  assert.match(notes(blur).join(" "), /64 texture reads/);
+  assert.match(notes(blur).map((n) => n.text).join(" "), /64 texture reads/);
   const lens = library.find((e) => e.file === "lens.wgsl")!.source;
-  assert.match(notes(lens).join(" "), /pointer/);
+  assert.match(notes(lens).map((n) => n.text).join(" "), /pointer/);
   const wobbly = library.find((e) => e.file === "wobbly.wgsl")!.source;
-  assert.match(notes(wobbly).join(" "), /springs/);
+  assert.match(notes(wobbly).map((n) => n.text).join(" "), /springs/);
+});
+
+test("costs are told apart from the rest, and which effects play open and closed", () => {
+  const blur = library.find((e) => e.file === "blur.wgsl")!.source;
+  assert.equal(notes(blur)[0].kind, "cost");
+  const lens = library.find((e) => e.file === "lens.wgsl")!.source;
+  assert.ok(notes(lens).every((n) => n.kind === "info"));
+  const transitions = library.filter((e) => usesProgress(e.source)).map((e) => e.file).sort();
+  assert.deepEqual(transitions, ["dissolve.wgsl", "zoom.wgsl"]);
+  assert.ok(!usesProgress("// progress()\nfn effect() {}"), "a comment doesn't count");
+});
+
+test("a label's unit", () => {
+  assert.deepEqual(splitUnit("Backdrop blur (px)"), { name: "Backdrop blur", unit: "px" });
+  assert.deepEqual(splitUnit("Tint amount"), { name: "Tint amount", unit: "" });
 });

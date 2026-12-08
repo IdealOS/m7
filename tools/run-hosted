@@ -22,7 +22,8 @@
 # the system to someone: crates/demo-content writes eight songs, twelve photos
 # and ten documents (Markdown and PDF) into target/demo-content, all generated
 # and CC0, and importd imports them on a fresh data directory, as if from a
-# USB drive; the mail is maild --fake's. Its data is in target/hosted-demo, apart
+# USB drive; the mail is maild --fake's, and Feeds subscribes to the
+# library's feeds.txt (fetched live). Its data is in target/hosted-demo, apart
 # from the usual desktop's, and the APPs default to mail photos music. Start
 # the demo again from nothing: rm -rf target/hosted-demo
 #
@@ -100,9 +101,10 @@ if [ -z "$shared" ]; then
 		fi
 		sleep 0.1
 	done
-	if [ -n "$fresh" ] && [ -n "$demo" ]; then
-		# The demo library, imported as from a drive, in the background: the apps
-		# show it as it arrives.
+	if [ -n "$demo" ]; then
+		# The demo library, imported as from a drive on a fresh data directory, in
+		# the background: the apps show it as it arrives. Then its RSS feeds, each
+		# once (feedd fetches them over the network).
 		(
 			tries=0
 			until "$BIN/osctl" bus list 2>/dev/null | grep -q "^import "; do
@@ -110,8 +112,15 @@ if [ -z "$shared" ]; then
 				[ "$tries" -lt 100 ] || { echo "run-hosted: no import service; see target/hosted-demo/session.log" >&2; exit 1; }
 				sleep 0.1
 			done
-			"$BIN/osctl" import run "dir:$LIBRARY" Music Photos Documents >import-demo.log 2>&1 ||
-				echo "run-hosted: importing the demo library failed; see target/hosted-demo/import-demo.log" >&2
+			if [ -n "$fresh" ]; then
+				"$BIN/osctl" import run "dir:$LIBRARY" Music Photos Documents >import-demo.log 2>&1 ||
+					echo "run-hosted: importing the demo library failed; see target/hosted-demo/import-demo.log" >&2
+			fi
+			grep -v '^#' "$LIBRARY/feeds.txt" | while read -r url _; do
+				[ -n "$url" ] || continue
+				"$BIN/osctl" db query "{\"type\":\"Feed\",\"where\":{\"url\":\"$url\"}}" 2>/dev/null | grep -q '"id"' ||
+					"$BIN/osctl" db create Feed "{\"url\":\"$url\"}" >/dev/null
+			done
 		) &
 	elif [ -n "$fresh" ]; then
 		node "$REPO/tools/seed-music.ts"

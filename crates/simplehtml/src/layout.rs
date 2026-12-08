@@ -210,7 +210,10 @@ pub fn layout(
         aside: HashMap::new(),
     };
     let root = e.style(0).clone();
-    let laid = e.block_box(0, 0.0, 0.0, width, 1.0);
+    // The root's side margins (the body's `margin`, 8px by default, as in a
+    // browser) inset everything, and `margin: 0 auto` with a width centres it.
+    let (w, left) = e.block_width(0, width, TextAlign::Start);
+    let laid = e.block_box(0, left, 0.0, w, 1.0);
     let margins = e.collapsed_top(0, width) + e.collapsed_bottom(0, width);
     let sink = std::mem::take(&mut e.sink);
     let mut out = Layout {

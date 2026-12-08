@@ -15,8 +15,10 @@ import {
   asset,
   button,
   each,
+  effect,
   group,
   hstack,
+  icon,
   image,
   label,
   memo,
@@ -29,13 +31,42 @@ import {
   slider,
   textField,
   toggle,
+  virtualList,
   vstack,
 } from "@idealos/sdk";
-import { CATEGORIES, formatValue, isHex, normalHex, notes, parseMeta, shaderParams, usesTime, type ParamDef, type ParamValue } from "./effects.ts";
+import {
+  CATEGORIES,
+  formatValue,
+  isHex,
+  normalHex,
+  notes,
+  parseMeta,
+  shaderParams,
+  splitUnit,
+  usesProgress,
+  usesTime,
+  type ParamDef,
+  type ParamValue,
+} from "./effects.ts";
 import { SOURCES } from "./library.ts";
 
-/** The preview, and the room round the window picture in it. */
+/** The window's size to start with. */
+const WINDOW = { width: 1320, height: 760 };
+
+/**
+ * The preview at scale 1, and the room round the window picture in it. The
+ * pictures are drawn at twice this, so the preview grows with the window.
+ */
 const PREVIEW = { w: 640, h: 440, pad: 60 };
+
+/** The panes beside the preview, and what's above and below it. */
+const SIDEBAR_W = 210;
+const INSPECTOR_W = 340;
+const STAGE_PAD = 16;
+const BAR_H = 44;
+
+/** How tall the effect list's rows are. */
+const ROW = 28;
 
 const WINDOWS: Record<string, string> = { Music: "window-music.png", Notes: "window-notes.png" };
 const WALLPAPERS: Record<string, string> = {
@@ -51,7 +82,16 @@ const LIBRARY = Object.entries(SOURCES)
 
 const FIRST = LIBRARY.find((e) => e.id === "frosted")?.id ?? LIBRARY[0].id;
 
-await openWindow({ title: "Shader Lab", width: 1320, height: 760, style }, () => {
+/** The preview's scale that fits the room the stage has in a window this size. */
+function previewScale(size: { width: number; height: number }): number {
+  const w = size.width - SIDEBAR_W - INSPECTOR_W - 2 * STAGE_PAD;
+  const h = size.height - 2 * STAGE_PAD - 2 * BAR_H;
+  return Math.max(0.5, Math.min(w / PREVIEW.w, h / PREVIEW.h));
+}
+
+const [winSize, setWinSize] = signal(WINDOW);
+
+const win = await openWindow({ title: "Shader Lab", ...WINDOW, style }, () => {
   const [selected, setSelected] = signal(FIRST);
   const [values, setValues] = signal<Readonly<Record<string, Readonly<Record<string, ParamValue>>>>>({});
   const [windowPic, setWindowPic] = signal("Music");
@@ -86,131 +126,166 @@ await openWindow({ title: "Shader Lab", width: 1320, height: 760, style }, () =>
     playing = timer;
   };
 
+  // A list for each category, under its name: the selection is the effect
+  // running, in whichever list has it.
+  const categoryList = (category: string) => {
+    const effects = LIBRARY.filter((e) => e.meta.category === category);
+    return [
+      label({ text: category.toUpperCase(), class: "category" }),
+      virtualList(
+        {
+          count: effects.length,
+          rowHeight: ROW,
+          h: effects.length * ROW,
+          selectable: "single",
+          selected: () => {
+            const i = effects.findIndex((e) => e.id === selected());
+            return i >= 0 ? [i] : [];
+          },
+          onSelectionChange: (rows) => {
+            const e = effects[rows[0]];
+            if (e) setSelected(e.id);
+          },
+        },
+        (i) => hstack({ padding: [0, 8], align: "center", h: ROW }, label({ text: effects[i].meta.name, truncate: true, grow: 1 })),
+      ),
+    ];
+  };
+
   const effectList = scroll(
-    { w: 230, class: "sidebar" },
-    vstack(
-      { padding: 10, gap: 2 },
-      ...CATEGORIES.filter((c) => LIBRARY.some((e) => e.meta.category === c)).flatMap((category) => [
-        label({ text: category, class: "category" }),
-        ...LIBRARY.filter((e) => e.meta.category === category).map((e) =>
-          button({
-            label: e.meta.name,
-            w: "fill",
-            class: () => (selected() === e.id ? "current" : "effect"),
-            onClick: () => setSelected(e.id),
-          }),
-        ),
-      ]),
-    ),
+    { w: SIDEBAR_W, class: "sidebar" },
+    vstack({ padding: [6, 8, 12, 8], gap: 2 }, ...CATEGORIES.filter((c) => LIBRARY.some((e) => e.meta.category === c)).flatMap(categoryList)),
   );
 
+  // The preview, as big as the room beside the panes lets it be.
+  const scale = memo(() => previewScale(winSize()));
+  const pw = () => Math.round(PREVIEW.w * scale());
+  const ph = () => Math.round(PREVIEW.h * scale());
+  const pad = () => Math.round(PREVIEW.pad * scale());
+
   const preview = group(
-    { w: PREVIEW.w, h: PREVIEW.h, clip: true, class: "preview" },
-    image({ blob: () => asset(WALLPAPERS[wallpaper()]), x: 0, y: 0, w: PREVIEW.w, h: PREVIEW.h }),
+    { w: pw, h: ph, clip: true, class: "preview" },
+    image({ blob: () => asset(WALLPAPERS[wallpaper()]), x: 0, y: 0, w: pw, h: ph }),
     image({
       blob: () => asset(WINDOWS[windowPic()]),
-      x: PREVIEW.pad,
-      y: PREVIEW.pad,
-      w: PREVIEW.w - 2 * PREVIEW.pad,
-      h: PREVIEW.h - 2 * PREVIEW.pad,
+      x: pad,
+      y: pad,
+      w: () => pw() - 2 * pad(),
+      h: () => ph() - 2 * pad(),
       hidden: () => !original(),
     }),
     shader({
       x: 0,
       y: 0,
-      w: PREVIEW.w,
-      h: PREVIEW.h,
+      w: pw,
+      h: ph,
       effect: selected,
       blob: () => asset(WINDOWS[windowPic()]),
       backdrop: () => asset(WALLPAPERS[wallpaper()]),
       params: () => shaderParams(meta().params, mine()),
       progress,
-      padding: PREVIEW.pad,
+      padding: pad,
       animate: () => usesTime(running()) && !paused(),
       hidden: original,
     }),
   );
 
   const stage = vstack(
-    { grow: 1, padding: 16, gap: 12 },
+    { grow: 1, padding: STAGE_PAD, gap: 0, class: "stage" },
     hstack(
-      { gap: 8, align: "center", wrap: true },
+      { gap: 8, align: "center", h: BAR_H, w: pw },
       label({ text: "Window", class: "muted" }),
       select({ options: Object.keys(WINDOWS), value: windowPic, onChange: setWindowPic }),
       label({ text: "Wallpaper", class: "muted" }),
       select({ options: Object.keys(WALLPAPERS), value: wallpaper, onChange: setWallpaper }),
+      label({ text: "", grow: 1 }),
+      toggle({ label: "Pause", checked: paused, onChange: setPaused, hidden: () => !usesTime(running()) }),
       toggle({ label: "Original", checked: original, onChange: setOriginal }),
-      toggle({ label: "Pause", checked: paused, onChange: setPaused }),
     ),
     preview,
+    // Only a transition plays open and closed.
     hstack(
-      { gap: 8, align: "center" },
-      label({ text: "progress()", class: "muted" }),
-      slider({ w: 220, min: 0, max: 1, step: 0.01, value: progress, onChange: setProgress }),
-      label({ text: () => progress().toFixed(2), w: 40 }),
+      { gap: 8, align: "center", h: BAR_H, w: pw, hidden: () => !usesProgress(running()) },
       button({ label: "Open", icon: "play", onClick: () => play(1) }),
       button({ label: "Close", icon: "rewind", onClick: () => play(0) }),
-    ),
-    label({ text: () => meta().name, size: 18, weight: "bold" }),
-    label({ text: () => meta().description || "No description.", class: "muted" }),
-    label({ text: () => (meta().tier ? `Shader Lab tier: ${meta().tier}` : ""), class: "muted" }),
-    each(
-      () => notes(running()),
-      (n) => n,
-      (n) => label({ text: () => `• ${n()}`, class: "note" }),
-      { gap: 2 },
+      slider({ grow: 1, min: 0, max: 1, step: 0.01, value: progress, onChange: setProgress }),
+      label({ text: () => `${Math.round(progress() * 100)}%`, w: 44, align: "right" }),
     ),
   );
+
+  // A param's name with its unit, if it has one, in grey.
+  const paramName = (def: ParamDef) => {
+    const { name, unit } = splitUnit(def.label);
+    return label({ runs: unit ? [{ text: name }, { text: `  ${unit}`, color: "$muted" }] : [{ text: name }], grow: 1, truncate: true });
+  };
 
   const paramRow = (p: () => ParamDef) => {
     const def = p();
     const value = () => mine()[def.key] ?? def.def;
-    const name = label({ text: def.label, w: 120, truncate: true });
     if (def.type === "bool") {
       return toggle({ label: def.label, checked: () => Boolean(value()), onChange: (on) => setValue(def.key, on) });
     }
     if (def.type === "color") {
       return hstack(
         { gap: 8, align: "center" },
-        name,
-        rect({ w: 22, h: 22, radius: 4, color: () => normalHex(String(value())), class: "swatch" }),
+        paramName(def),
+        rect({ w: 24, h: 24, radius: 5, color: () => normalHex(String(value())), class: "swatch" }),
         textField({
-          w: 96,
+          w: 92,
           value: () => String(value()),
           onChange: (text) => isHex(text.trim()) && setValue(def.key, normalHex(text.trim())),
         }),
       );
     }
-    return hstack(
-      { gap: 8, align: "center" },
-      name,
+    return vstack(
+      { gap: 2 },
+      hstack({ gap: 8, align: "center" }, paramName(def), label({ text: () => formatValue(Number(value()), def.step), align: "right", class: "value" })),
       slider({
-        grow: 1,
+        w: "fill",
         min: def.min,
         max: def.max,
         step: def.step,
         value: () => Number(value()),
         onChange: (v) => setValue(def.key, v),
       }),
-      label({ text: () => formatValue(Number(value()), def.step), w: 48, align: "right" }),
     );
   };
 
-  const inspector = vstack(
-    { w: 380, padding: 16, gap: 10, class: "inspector" },
-    hstack(
-      { gap: 8, align: "center" },
-      label({ text: "Parameters", weight: "bold", grow: 1 }),
-      button({ label: "Reset", icon: "rotate-ccw", onClick: reset }),
+  // What the effect is and costs, then its parameters.
+  const inspector = scroll(
+    { w: INSPECTOR_W, class: "inspector" },
+    vstack(
+      { padding: 16, gap: 10 },
+      label({ text: () => meta().name, size: 18, weight: "bold" }),
+      label({ text: () => meta().description || "No description.", class: "muted" }),
+      each(
+        () => notes(running()),
+        (n) => n.text,
+        (n) =>
+          hstack(
+            { gap: 6, padding: [4, 8], align: "start", class: n().kind === "cost" ? "note cost" : "note" },
+            icon({ name: n().kind === "cost" ? "triangle-alert" : "info", size: 14 }),
+            label({ text: () => n().text, grow: 1, class: "note-text" }),
+          ),
+        { gap: 6 },
+      ),
+      rect({ h: 1, w: "fill", class: "divider" }),
+      hstack(
+        { gap: 8, align: "center" },
+        label({ text: "Parameters", weight: "bold", grow: 1 }),
+        button({ label: "Reset", icon: "rotate-ccw", onClick: reset, hidden: () => meta().params.length === 0 }),
+      ),
+      each(
+        () => meta().params,
+        (p) => `${selected()}:${p.key}:${p.type}`,
+        paramRow,
+        { gap: 12 },
+      ),
+      label({ text: () => (meta().params.length ? "" : "This effect has no parameters."), class: "muted", hidden: () => meta().params.length > 0 }),
     ),
-    each(
-      () => meta().params,
-      (p) => `${selected()}:${p.key}:${p.type}`,
-      paramRow,
-      { gap: 8 },
-    ),
-    label({ text: () => (meta().params.length ? "" : "This effect has no parameters."), class: "muted" }),
   );
 
   return hstack({ grow: 1, h: "fill", align: "stretch" }, effectList, stage, inspector);
 });
+
+effect(() => setWinSize(win.size()));
