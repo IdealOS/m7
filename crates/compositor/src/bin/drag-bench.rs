@@ -24,6 +24,11 @@
 //! column is how many times the quad and backdrop shaders ran per pixel redrawn
 //! (buffered, the pixels drawn into window buffers, per pixel of the screen redrawn).
 //!
+//! A stock desktop draws no gradient quads, so `--candy-cane` turns on candy-cane
+//! title bars (the `appearance.candy_cane_title_bars` setting), which take the
+//! gradient pipeline, and `--candy-border` gives them a solid border as well,
+//! which sends them through the border pipeline instead.
+//!
 //! `--desktop real` is a desktop like the Pi's, not a stack of demo windows: three
 //! app windows, large and barely overlapping, laid out as on its 3440x1440 monitor
 //! (scaled to `--size`), the dragged one a style editor with a long CSS sheet,
@@ -96,6 +101,11 @@ struct Args {
     no_budget: bool,
     /// Make the desktop's gradient radial.
     radial: bool,
+    /// Candy-cane title bars, so gradients are on screen (a stock desktop draws
+    /// none): `--candy-cane`. With `--candy-border` they have a solid border too,
+    /// which sends them through the border pipeline instead of the gradient one.
+    candy_cane: bool,
+    candy_border: bool,
     budget: Option<f64>,
     /// Time landing snow on windows' tops instead (see `time_landing`).
     landing: bool,
@@ -111,7 +121,7 @@ struct Args {
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--edit] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--edit] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--candy-cane] [--candy-border] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
     );
     std::process::exit(2)
 }
@@ -136,6 +146,8 @@ fn args() -> Args {
         keep_animating: false,
         no_budget: false,
         radial: false,
+        candy_cane: false,
+        candy_border: false,
         budget: None,
         landing: false,
         caps: false,
@@ -180,6 +192,8 @@ fn args() -> Args {
             "--keep-animating" => a.keep_animating = true,
             "--no-budget" => a.no_budget = true,
             "--radial" => a.radial = true,
+            "--candy-cane" => a.candy_cane = true,
+            "--candy-border" => (a.candy_cane, a.candy_border) = (true, true),
             "--landing" => a.landing = true,
             "--fill" => a.fill = true,
             "--snowfall" => {
@@ -405,6 +419,13 @@ fn desktop(a: &Args) -> (Desktop, u64) {
     if a.radial {
         let props = json!({"gradient_shape": "ellipse"}).as_object().cloned().unwrap_or_default();
         d.scene.apply(protocol::SceneOp::Set { id: compositor::demo::DESKTOP, props });
+    }
+    if a.candy_cane {
+        d.call(Call::CandyCaneTitleBars { on: true });
+    }
+    if a.candy_border {
+        let css = ".candy-titlebar { border-width: 2px; border-color: #a00000; }";
+        d.call(Call::StyleSheets { sheets: vec![("system".into(), css.into())] });
     }
     d.set_background_drag_pause(!a.keep_animating);
     d.set_animation_budget(a.budget);
