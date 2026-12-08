@@ -287,6 +287,38 @@ Also two wgpu compute shaders (75 and 201 instructions) and v3dv's own event and
 query shaders, all small, 4 threads. The composite pipeline (`composite.wgsl`, made
 only when buffered) and the effects aren't in this run: B3 prints the effects'.
 
+#### After slimming the gradient shaders (#377)
+
+#377 made the gradient and border shaders blend only the segment of the
+gradient a pixel is in (one mix and one division, not seven), and sample the
+border's gradient once. It also made them read their colours and stops from
+the instance buffer, bound as storage, instead of from varyings. V3D loads every
+varying at the start of the fragment shader and keeps it in a register, so 15
+vec4s of them left too few registers for four threads. Renders are byte for byte
+the same. Reports `drag-bench-192.168.86.51-20261207-232335.md` (before, at
+472932f) and `-232306.md` (after, 2aa7b4f):
+
+| Shader | Stage | Before | After |
+|---|---|---|---|
+| `fs_main` (gradient) | fragment | 635, 2 threads, 19:26, 68 temps, 149 uniforms | **481, 4 threads, 0:0**, 37 temps, 93 uniforms |
+| | vertex | 194, 2 threads, 65 temps | 112, 4 threads, 22 temps |
+| `fs_border` | fragment | 2114, 2 threads, 38:198, 69 temps, 832 uniforms | **733, 2 threads, 0:0**, 49 temps, 111 uniforms |
+| | vertex | 184, 2 threads, 60 temps | 104, 4 threads, 19 temps |
+
+`fs_border` is still at 2 threads. Working out both gradient positions before
+sampling either brought it to 44 temps, at the cost of 21 instructions, and it
+still ran 2 threads, so that change wasn't kept. It runs only for gradient
+borders, and for gradients inside a solid border.
+
+GPU time per frame dragging a window at 3440x1440 (`--desktop real`, run 2 of 2):
+with candy-cane title bars (`drag-bench --candy-cane`, gradient pipeline), move
+24.92 → 22.17 ms (−11%) and resize 25.89 → 22.73 ms (−12%). With bordered
+candy-cane bars (`--candy-border`, border pipeline), move 27.14 → 22.53 ms (−17%)
+and resize 28.23 → 23.23 ms (−18%). Window animations with bordered bars: frame
+p50 −6% to −17% (minimize 47.3 → 44.2, restore 55.7 → 46.3, close 48.4 → 45.3,
+open 60.0 → 52.7 ms; three runs each). Throughout, clocks were at 550 MHz,
+temperatures 48.6–52.5 °C, and there was no throttling.
+
 ### A2. Window animations
 
 `drag-bench --animate --cycles 5`, two runs each; reports
