@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "idealos:schema/Feed",
   "title": "Feed",
-  "description": "A feed the user subscribes to (RSS for now). Apps make one to subscribe and delete it to unsubscribe; feedd fills in what the feed says about itself. How and when feedd last fetched it is kept in feedd's own state, not here.",
+  "description": "A feed the user subscribes to: RSS, Atom or JSON Feed, or a web page that names one (feedd then changes url to the feed). Apps make one to subscribe and delete it to unsubscribe; feedd fills in what the feed says about itself. How and when feedd last fetched it is kept in feedd's own state, not here.",
   "type": "object",
   "required": ["url"],
   "properties": {

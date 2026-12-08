@@ -1,4 +1,4 @@
-// Feeds: the RSS feeds feedd keeps fresh, read from the database.
+// Feeds: the feeds feedd keeps fresh, read from the database.
 //
 // Feeds down the left (every item, unread items, then each feed with its
 // unread count), the items of the one chosen in the middle (newest first,

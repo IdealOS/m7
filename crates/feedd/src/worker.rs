@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{date, rss};
+use crate::{atom, date, discover, jsonfeed, rss};
 
 /// The most feed the worker reads.
 pub const MAX_FEED_BYTES: usize = 8 * 1024 * 1024;
@@ -41,6 +41,10 @@ pub struct Parsed {
     pub link: String,
     pub description: String,
     pub items: Vec<Item>,
+    /// When what was fetched is a web page rather than a feed: the feeds it
+    /// names, absolute, best first (and no items).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discovered: Vec<String>,
 }
 
 /// One item, as a FeedItem keeps it (less `feed` and `read`).
@@ -62,11 +66,48 @@ pub struct Item {
     pub html_tree: Option<Value>,
 }
 
-/// What the worker does: `xml`, fetched from `url`, read as RSS, each item's
-/// HTML turned into a simple HTML tree with its links resolved against `url`.
+/// How the worker's error for a web page with no feed in it starts.
+pub const NAMES_NO_FEED: &str = "a web page that names no feed";
+
+/// The kinds of feed there are, by how they start.
+fn read(bytes: &[u8]) -> Result<rss::Channel, String> {
+    let start = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    let start = &start[start.iter().position(|b| !b.is_ascii_whitespace()).unwrap_or(start.len())..];
+    if start.first() == Some(&b'{') {
+        return jsonfeed::parse(start);
+    }
+    match rss::parse(bytes) {
+        Ok(c) => Ok(c),
+        Err(rss_why) => atom::parse(bytes).map_err(|_| rss_why),
+    }
+}
+
+/// What the worker does: `xml`, fetched from `url`, read as RSS, Atom or JSON
+/// Feed, each item's HTML turned into a simple HTML tree with its links
+/// resolved against `url`. A web page instead gives the feeds it names.
 pub fn work(url: &str, xml: &[u8]) -> Result<Parsed, String> {
-    let channel = rss::parse(xml)?;
     let base = simplehtml::url::Base::parse(url);
+    let channel = match read(xml) {
+        Ok(c) => c,
+        Err(why) if discover::looks_like_html(xml) => {
+            let found: Vec<String> = discover::feeds(xml)
+                .iter()
+                .filter_map(|h| {
+                    if simplehtml::url::Base::parse(h).is_some() {
+                        Some(h.clone())
+                    } else {
+                        base.as_ref().and_then(|b| b.join(h))
+                    }
+                })
+                .filter(|h| h.len() <= rss::MAX_URL)
+                .collect();
+            if found.is_empty() {
+                return Err(format!("{NAMES_NO_FEED} ({why})"));
+            }
+            return Ok(Parsed { discovered: found, ..Parsed::default() });
+        }
+        Err(why) => return Err(why),
+    };
     let absolute = |link: &str| -> String {
         let link = link.trim();
         if link.is_empty() {
@@ -111,6 +152,7 @@ pub fn work(url: &str, xml: &[u8]) -> Result<Parsed, String> {
         link: absolute(&channel.link),
         description: plain(&channel.description),
         items,
+        discovered: Vec::new(),
     })
 }
 
@@ -240,6 +282,8 @@ pub fn checked(out: &[u8]) -> Result<Parsed, String> {
     p.link = cut(&p.link, rss::MAX_URL);
     p.description = cut(&p.description, 10 * rss::MAX_SHORT);
     p.items.truncate(rss::MAX_ITEMS);
+    p.discovered.truncate(discover::MAX_FOUND);
+    p.discovered.retain(|u| u.len() <= rss::MAX_URL && simplehtml::url::Base::parse(u).is_some());
     p.items.retain(|i| !i.key.trim().is_empty());
     for it in &mut p.items {
         it.key = cut(&it.key, rss::MAX_URL);

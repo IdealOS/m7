@@ -18,5 +18,9 @@ fn the_worker_reads_a_feed() {
 
 #[test]
 fn the_worker_says_why_a_feed_isnt_one() {
-    assert_eq!(run(b"<html><body>a web page</body></html>"), Err("not an RSS feed".into()));
+    assert_eq!(run(b"just words"), Err("not an RSS feed".into()));
+    assert_eq!(
+        run(b"<html><body>a web page</body></html>"),
+        Err("a web page that names no feed (not an RSS feed)".into())
+    );
 }

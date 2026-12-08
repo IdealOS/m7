@@ -27,6 +27,10 @@ pub struct FeedState {
     pub failures: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// The web page this feed was found on, when the user gave a page's
+    /// address: a feed found that way that is a page too isn't followed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub found_from: Option<String>,
 }
 
 /// Every feed's, by Feed id, and where they're saved.
