@@ -14,6 +14,7 @@ const DISCARD = 1;
 export const golf: Rules = {
   id: "golf",
   name: "Golf",
+  summary: "Clear the seven piles onto the discard pile, a rank up or down at a time. Quick to play.",
   howTo: [
     "Clear all seven piles onto the discard pile at the top.",
     "Play the top card of any pile onto the discard pile if it's a rank higher or lower than the discard's top card, whatever its suit: a 7 goes on a 6 or an 8. A king and an ace don't follow each other.",

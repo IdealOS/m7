@@ -25,6 +25,7 @@ const WASTE = 1;
 export const fortyThieves: Rules = {
   id: "fortythieves",
   name: "Forty Thieves",
+  summary: "Two decks, moved one card at a time. Build down by suit and plan ahead, because runs don't move together.",
   howTo: [
     "Move all 104 cards of two decks to the eight foundations at the top, each built up in one suit from the ace to the king.",
     "Forty cards are dealt face up in ten piles of four. Put a card on the card a rank higher of its own suit, one card at a time: runs don't move together. Any card goes in an empty pile.",

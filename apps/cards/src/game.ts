@@ -58,6 +58,8 @@ export interface Variant {
 export interface Rules {
   readonly id: string;
   readonly name: string;
+  /** What the game is like, a sentence or two, for the New Game dialog. */
+  readonly summary: string;
   /** How to play, a paragraph each: the aim first, then the moves and the stock.
    * Every variant adds its own line (`Variant.howTo`). */
   readonly howTo: readonly string[];

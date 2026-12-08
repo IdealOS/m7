@@ -30,6 +30,7 @@ export function mostThatMove(s: { piles: readonly Pile[] }, to: number): number 
 export const freecell: Rules = {
   id: "freecell",
   name: "FreeCell",
+  summary: "Every card is face up from the start, and four free cells hold cards while you untangle the piles. Almost every deal can be won.",
   howTo: [
     "Move all 52 cards to the four foundations at the top right, each built up in one suit from the ace to the king.",
     "Every card is dealt face up into eight piles. Put a card on one a rank higher of the other colour: a red 6 on a black 7. Each of the four free cells at the top left holds any one card, and any card goes in an empty pile.",

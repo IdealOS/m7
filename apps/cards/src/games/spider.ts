@@ -38,6 +38,7 @@ export function cards(variant: string) {
 export const spider: Rules = {
   id: "spider",
   name: "Spider",
+  summary: "Two decks in ten piles. Build runs from king down to ace in one suit, and each finished run clears away.",
   howTo: [
     "Make eight runs from king down to ace, each in one suit. A finished run is put away by itself.",
     "Two decks are dealt into ten piles, with the top card of each face up. Put a card on any card a rank higher, whatever its suit, but only a run in one suit moves together. Any card or run goes in an empty pile. A face-down card turns over when it's uncovered.",

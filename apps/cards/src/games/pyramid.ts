@@ -48,6 +48,7 @@ export function free(s: State, pile: number): boolean {
 export const pyramid: Rules = {
   id: "pyramid",
   name: "Pyramid",
+  summary: "Pair up uncovered cards that add up to 13 to take the pyramid apart.",
   howTo: [
     "Clear every card from the pyramid.",
     "Take away two uncovered cards that add up to 13 by putting one on the other: an ace counts 1, a jack 11 and a queen 12, so a 6 pairs with a 7 and an ace with a queen. A king is 13 by itself: put it on the discard pile at the top right. A card is uncovered once both cards of the row below that overlap it are gone.",
