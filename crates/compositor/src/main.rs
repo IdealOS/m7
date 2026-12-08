@@ -44,6 +44,10 @@
 //! compositor --backend kms --video-plane off
 //!                                    # draw videos on the GPU, never on an overlay
 //!                                    # plane ("on", the default, when nothing covers one)
+//! compositor --backend kms --overlay-windows on
+//!                                    # show the window being dragged, or one opening,
+//!                                    # closing or minimizing, on an overlay plane while
+//!                                    # nothing covers it ("off", the default, for now)
 //! compositor --buffered on           # draw each window into a buffer of its own and
 //!                                    # put the screen together from them, so moving
 //!                                    # a window draws nothing again; "off" (the
@@ -145,6 +149,13 @@ fn main() -> ExitCode {
                     "on" => true,
                     "off" => false,
                     _ => usage("--video-plane is on or off"),
+                }
+            }
+            "--overlay-windows" => {
+                opts.overlay_windows = match value("--overlay-windows").as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => usage("--overlay-windows is on or off"),
                 }
             }
             "--buffered" => {
@@ -455,7 +466,7 @@ fn usage(err: &str) -> ! {
         eprintln!("error: {err}\n");
     }
     eprintln!(
-        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--mode WxH] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--cursor-sync on|off] [--cec on|off] [--damage-alias on|off] [--video-plane on|off] [--buffered on|off] [--buffered-opaque on|off] [--buffered-resize direct|buffered] [--share-port PORT] [--share-fps N] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--inject] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
+        "usage: compositor [--backend hosted|kms] [--card /dev/dri/cardN] [--mode WxH] [--render-height auto|native|ROWS] [--scanout auto|copy|direct] [--cursor-sync on|off] [--cec on|off] [--damage-alias on|off] [--video-plane on|off] [--overlay-windows on|off] [--buffered on|off] [--buffered-opaque on|off] [--buffered-resize direct|buffered] [--share-port PORT] [--share-fps N] [--theme light|dark] [--windows N] [--size WxH]\n                  [--continuous] [--inject] [--screenshot out.png [--scale S] [--serve-for SECS] [--click LABEL | --click-at X,Y | --right-click LABEL | --press LABEL | --move DY | --move-to LABEL | --release | --type TEXT | --key NAME | --key play-pause|next|previous|volume-up|volume-down|mute]...]"
     );
     std::process::exit(if err.is_empty() { 0 } else { 2 })
 }

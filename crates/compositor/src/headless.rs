@@ -396,6 +396,36 @@ impl Offscreen {
         Ok(stats)
     }
 
+    /// Draw `list` whole into `view` (`size`), cleared to `clear`, and wait for the
+    /// GPU: something drawn beside the frame (a window for an overlay plane). It
+    /// isn't a frame: the window buffers aren't used or let go of, nor are cached
+    /// images and text, which the next frame keeps or drops as it would anyway.
+    pub fn render_aside(
+        &mut self,
+        view: &wgpu::TextureView,
+        size: (u32, u32),
+        list: &DrawList,
+        scale: f32,
+        clear: Rgba,
+    ) -> Result<FrameStats, String> {
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        let stats = self.renderer.draw(
+            &self.device,
+            &self.queue,
+            &mut encoder,
+            view,
+            size,
+            scale,
+            list,
+            clear,
+            None,
+            false,
+        );
+        let index = self.queue.submit(Some(encoder.finish()));
+        self.wait(index)?;
+        Ok(stats)
+    }
+
     /// The first half of [`Offscreen::render_to`]: record the frame and submit it,
     /// without waiting for the GPU. Pass the index to [`Offscreen::wait`] before the
     /// buffer is shown. Sets no [`Offscreen::timing`].

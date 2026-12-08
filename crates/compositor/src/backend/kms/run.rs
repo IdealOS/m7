@@ -329,6 +329,27 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             } else {
                 None
             };
+            // The window being dragged, or one animating, goes on a plane of its own
+            // while nothing covers it: drawn into the plane's buffer (once, unless it
+            // changes), and out of what's drawn. One the plane can't show is put
+            // back. Not with video on a plane (it may be in the window) or sharing.
+            let window =
+                if opts.overlay_windows && video.is_none() && share.is_none() && display.has_window_plane() {
+                    crate::overlay::take_window(&mut list, desktop.wm.dragged(), 1.0).and_then(|lifted| {
+                        let show = match display.prepare_window(&mut target, &lifted, 1.0) {
+                            Ok(show) if display.window_fits(&show) => return Some(show),
+                            Ok(_) => None,
+                            Err(e) => {
+                                log::warn!("kms: {e}; the window is drawn on the GPU");
+                                None
+                            }
+                        };
+                        lifted.restore(&mut list);
+                        show
+                    })
+                } else {
+                    None
+                };
             // A different frame on the plane, for the readout.
             let new_video = video.is_some() && display.video_changes(video.as_ref());
             let screen = (w as f32, h as f32);
@@ -374,7 +395,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 timer.record(cost, stats.quads, stats.texts);
                 desktop.drew_frame(started, cost);
                 // This waits for the last frame's flip first, so that one was shown.
-                display.flip_with(video.as_ref())?;
+                display.flip_with_planes(video.as_ref(), window.as_ref())?;
                 if new_video {
                     timer.record_video_frame();
                 }
@@ -387,6 +408,14 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     d.queued(cost, desktop.seat.cursor(), input_at);
                 }
                 drew = true;
+            } else if display.window_changes(window.as_ref()) {
+                // Only the planes changed: the window moved or faded on its plane,
+                // nothing under it to draw.
+                display.show_planes(video.as_ref(), window.as_ref())?;
+                if new_video {
+                    timer.record_video_frame();
+                }
+                note_vblank(&display, &mut seen_vblank, &mut drag, cursor_at);
             } else if display.show_video(video.as_ref())? && new_video {
                 // Only the video changed: a new frame on its plane, nothing drawn.
                 timer.record_video_frame();

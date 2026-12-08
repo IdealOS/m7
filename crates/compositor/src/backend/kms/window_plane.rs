@@ -1,0 +1,348 @@
+//! A window on an overlay plane (#167, `--overlay-windows on`): the window being
+//! dragged, or one fading or scaling in an animation, drawn once into a buffer the
+//! display scans out, and moved, scaled and faded by the plane's position, size and
+//! `alpha`. Moving a 1280x800 window so cost ~0.1 ms of CPU a frame and no GPU on
+//! a Pi 4, against 17 to 24 ms of GPU to composite it (docs/pi4-gpu-measurements.md,
+//! B4).
+//!
+//! [`crate::overlay::take_window`] picks the window and takes it out of the frame;
+//! this draws it ([`WindowPlane::prepare`]), asks the driver whether it takes the
+//! plane so placed (a test commit, [`WindowPlane::fits`]), and adds the plane's
+//! state to the frame's commit. A window it can't take is put back and drawn on the
+//! GPU, as without planes.
+//!
+//! The buffer is premultiplied ARGB8888, which the renderer's output over a
+//! transparent clear is, and the plane blends it premultiplied. Two buffers, so a
+//! window whose content changes while on the plane is drawn into the one not on
+//! screen. The plane is the overlay with the highest `zpos` that takes ARGB with
+//! alpha and isn't the video plane: above video, under the cursor.
+
+use std::collections::HashMap;
+
+use drm::buffer::{Buffer as _, DrmFourcc};
+use drm::control::atomic::AtomicModeReq;
+use drm::control::dumbbuffer::DumbBuffer;
+use drm::control::{AtomicCommitFlags, Device as ControlDevice, crtc, framebuffer, plane, property};
+
+use super::display::Card;
+use super::plane::Props;
+use crate::headless::Offscreen;
+use crate::overlay::Lifted;
+use crate::scene::{DrawList, Layer, Rgba};
+
+/// Buffers grow in steps of this many pixels a side, so a window a little bigger
+/// than the last one keeps its buffer (making one can stall for tens of ms).
+const STEP: u32 = 64;
+
+/// The plane's properties.
+struct WindowProps {
+    fb: property::Handle,
+    crtc: property::Handle,
+    crtc_x: property::Handle,
+    crtc_y: property::Handle,
+    crtc_w: property::Handle,
+    crtc_h: property::Handle,
+    src_x: property::Handle,
+    src_y: property::Handle,
+    src_w: property::Handle,
+    src_h: property::Handle,
+    /// `alpha`, whose opaque value is 0xffff.
+    alpha: property::Handle,
+    /// `pixel blend mode` and its `Pre-multiplied` value.
+    blend: (property::Handle, u64),
+}
+
+/// A buffer the plane shows: a dumb buffer, its framebuffer, and the same memory
+/// as a texture the GPU draws into.
+struct PlaneBuffer {
+    buffer: DumbBuffer,
+    fb: framebuffer::Handle,
+    view: wgpu::TextureView,
+    _texture: wgpu::Texture,
+    size: (u32, u32),
+    /// What's drawn in it, and at what scale.
+    drawn: Option<(Vec<Layer>, f32)>,
+}
+
+/// What the plane shows, in the mode's pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WindowShow {
+    fb: framebuffer::Handle,
+    /// The buffer's drawn part, from its corner.
+    src: (u32, u32),
+    /// Where on screen, which may be partly off it.
+    dest: (i32, i32, u32, u32),
+    /// 0 (clear) to 0xffff (opaque).
+    alpha: u16,
+}
+
+/// A test commit's answer is the same for the same sizes and place.
+type Shape = ((u32, u32), (i32, i32, u32, u32));
+
+pub struct WindowPlane {
+    plane: plane::Handle,
+    crtc: crtc::Handle,
+    props: WindowProps,
+    buffers: [Option<PlaneBuffer>; 2],
+    /// The buffer the latest commit put on the plane, if it put one.
+    showing: Option<usize>,
+    committed: Option<WindowShow>,
+    tested: HashMap<Shape, bool>,
+}
+
+impl WindowPlane {
+    /// The overlay plane `crtc` can use with the highest `zpos` that takes
+    /// ARGB8888, `alpha` and premultiplied blending, other than `not` (video's).
+    pub fn find(
+        card: &Card,
+        crtc: crtc::Handle,
+        planes: &[plane::Handle],
+        not: Option<plane::Handle>,
+    ) -> Result<Option<WindowPlane>, String> {
+        let res = card.resource_handles().map_err(|e| format!("resource handles: {e}"))?;
+        let mut best: Option<(u64, plane::Handle, WindowProps)> = None;
+        for &plane in planes {
+            if Some(plane) == not {
+                continue;
+            }
+            let info = card.get_plane(plane).map_err(|e| format!("get plane: {e}"))?;
+            if !res.filter_crtcs(info.possible_crtcs()).contains(&crtc)
+                || !info.formats().contains(&(DrmFourcc::Argb8888 as u32))
+            {
+                continue;
+            }
+            let p = Props::of(card, plane)?;
+            if !p.is("type", "Overlay") {
+                continue;
+            }
+            let (Ok(alpha), Some(blend)) =
+                (p.handle("alpha"), p.choice("pixel blend mode", "Pre-multiplied"))
+            else {
+                continue;
+            };
+            let zpos = p.value("zpos").unwrap_or(0);
+            if best.as_ref().is_some_and(|(z, ..)| *z >= zpos) {
+                continue;
+            }
+            let props = WindowProps {
+                fb: p.handle("FB_ID")?,
+                crtc: p.handle("CRTC_ID")?,
+                crtc_x: p.handle("CRTC_X")?,
+                crtc_y: p.handle("CRTC_Y")?,
+                crtc_w: p.handle("CRTC_W")?,
+                crtc_h: p.handle("CRTC_H")?,
+                src_x: p.handle("SRC_X")?,
+                src_y: p.handle("SRC_Y")?,
+                src_w: p.handle("SRC_W")?,
+                src_h: p.handle("SRC_H")?,
+                alpha,
+                blend,
+            };
+            best = Some((zpos, plane, props));
+        }
+        Ok(best.map(|(zpos, plane, props)| {
+            log::info!("kms: windows can go on overlay plane {} (zpos {zpos})", u32::from(plane));
+            WindowPlane {
+                plane,
+                crtc,
+                props,
+                buffers: [None, None],
+                showing: None,
+                committed: None,
+                tested: HashMap::new(),
+            }
+        }))
+    }
+
+    /// Draw `lifted` into a buffer (unless the one on the plane holds it already),
+    /// and say how the plane shows it: `scale` frame pixels to a logical one, frames
+    /// `mode` times smaller than the display's mode. Drawing into a buffer replaced
+    /// by a commit whose flip hasn't happened yet would show on screen: the caller
+    /// waits for pending flips when `needs_draw` says so.
+    pub fn prepare(
+        &mut self,
+        card: &Card,
+        target: &mut Offscreen,
+        lifted: &Lifted,
+        scale: f32,
+        mode: (f64, f64),
+    ) -> Result<WindowShow, String> {
+        let px = |v: f32| (v * scale).round();
+        let size = (px(lifted.bounds.w).max(1.0) as u32, px(lifted.bounds.h).max(1.0) as u32);
+        let index = match self.holding(lifted, scale, size) {
+            Some(i) => i,
+            None => {
+                let i = self.showing.map_or(0, |s| 1 - s);
+                self.draw_into(i, card, target, lifted, scale, size)?;
+                i
+            }
+        };
+        let b = self.buffers[index].as_ref().expect("drawn");
+        let (x0, y0) = (f64::from(px(lifted.dest.x)) * mode.0, f64::from(px(lifted.dest.y)) * mode.1);
+        let x1 = f64::from(px(lifted.dest.x + lifted.dest.w)) * mode.0;
+        let y1 = f64::from(px(lifted.dest.y + lifted.dest.h)) * mode.1;
+        let (x0, y0, x1, y1) = (x0.round(), y0.round(), x1.round(), y1.round());
+        Ok(WindowShow {
+            fb: b.fb,
+            src: size,
+            dest: (x0 as i32, y0 as i32, (x1 - x0).max(1.0) as u32, (y1 - y0).max(1.0) as u32),
+            alpha: (lifted.opacity.clamp(0.0, 1.0) * 65535.0).round() as u16,
+        })
+    }
+
+    /// Whether [`WindowPlane::prepare`] would draw: no buffer holds `lifted` yet.
+    pub fn needs_draw(&self, lifted: &Lifted, scale: f32) -> bool {
+        let px = |v: f32| (v * scale).round().max(1.0) as u32;
+        self.holding(lifted, scale, (px(lifted.bounds.w), px(lifted.bounds.h))).is_none()
+    }
+
+    /// The buffer on the plane, if it holds `lifted` drawn at `scale`, `size` big.
+    fn holding(&self, lifted: &Lifted, scale: f32, size: (u32, u32)) -> Option<usize> {
+        let i = self.showing?;
+        let b = self.buffers[i].as_ref()?;
+        let same = b.drawn.as_ref().is_some_and(|(layers, s)| *s == scale && *layers == lifted.layers);
+        (same && b.size.0 >= size.0 && b.size.1 >= size.1).then_some(i)
+    }
+
+    fn draw_into(
+        &mut self,
+        i: usize,
+        card: &Card,
+        target: &mut Offscreen,
+        lifted: &Lifted,
+        scale: f32,
+        size: (u32, u32),
+    ) -> Result<(), String> {
+        let fits = self.buffers[i].as_ref().is_some_and(|b| b.size.0 >= size.0 && b.size.1 >= size.1);
+        if !fits {
+            if let Some(old) = self.buffers[i].take() {
+                free(card, old);
+            }
+            let grown = (size.0.next_multiple_of(STEP), size.1.next_multiple_of(STEP));
+            self.buffers[i] = Some(make(card, target, grown)?);
+        }
+        let b = self.buffers[i].as_mut().expect("made");
+        let list = DrawList { layers: lifted.layers.clone(), ..DrawList::default() };
+        target.render_aside(&b.view, b.size, &list, scale, Rgba::TRANSPARENT)?;
+        b.drawn = Some((lifted.layers.clone(), scale));
+        Ok(())
+    }
+
+    /// Whether the driver takes `show` on the plane: asked with a test commit, once
+    /// for each size and place.
+    pub fn fits(&mut self, card: &Card, show: &WindowShow) -> bool {
+        let shape = (show.src, show.dest);
+        if let Some(&ok) = self.tested.get(&shape) {
+            return ok;
+        }
+        let mut req = AtomicModeReq::new();
+        self.add(&mut req, Some(show));
+        let ok = match card.atomic_commit(AtomicCommitFlags::TEST_ONLY, req) {
+            Ok(()) => true,
+            Err(e) => {
+                log::info!("kms: the window plane can't show {:?} at {:?}: {e}", show.src, show.dest);
+                false
+            }
+        };
+        if self.tested.len() > 256 {
+            self.tested.clear();
+        }
+        self.tested.insert(shape, ok);
+        ok
+    }
+
+    /// Say that `show` doesn't fit after all (a real commit with it failed).
+    pub fn refuse(&mut self, show: &WindowShow) {
+        self.tested.insert((show.src, show.dest), false);
+    }
+
+    /// Whether showing `show` (or nothing) changes what the plane shows.
+    pub fn changes(&self, show: Option<&WindowShow>) -> bool {
+        self.committed.as_ref() != show
+    }
+
+    /// Add putting `show` on the plane (or taking what's there off) to `req`.
+    pub fn add(&self, req: &mut AtomicModeReq, show: Option<&WindowShow>) {
+        let v = &self.props;
+        let id = self.plane.into();
+        let Some(s) = show else {
+            req.add_raw_property(id, v.fb, 0);
+            req.add_raw_property(id, v.crtc, 0);
+            return;
+        };
+        req.add_raw_property(id, v.fb, u64::from(u32::from(s.fb)));
+        req.add_raw_property(id, v.crtc, u64::from(u32::from(self.crtc)));
+        // CRTC_X and _Y are signed: a window partly off the left or top.
+        req.add_raw_property(id, v.crtc_x, i64::from(s.dest.0) as u64);
+        req.add_raw_property(id, v.crtc_y, i64::from(s.dest.1) as u64);
+        req.add_raw_property(id, v.crtc_w, u64::from(s.dest.2));
+        req.add_raw_property(id, v.crtc_h, u64::from(s.dest.3));
+        // The source is in 16.16 fixed point.
+        req.add_raw_property(id, v.src_x, 0);
+        req.add_raw_property(id, v.src_y, 0);
+        req.add_raw_property(id, v.src_w, u64::from(s.src.0) << 16);
+        req.add_raw_property(id, v.src_h, u64::from(s.src.1) << 16);
+        req.add_raw_property(id, v.alpha, u64::from(s.alpha));
+        req.add_raw_property(id, v.blend.0, v.blend.1);
+    }
+
+    /// A commit with `show` (or nothing) on the plane succeeded.
+    pub fn committed(&mut self, show: Option<&WindowShow>) {
+        self.committed = show.copied();
+        self.showing =
+            show.and_then(|s| self.buffers.iter().position(|b| b.as_ref().is_some_and(|b| b.fb == s.fb)));
+    }
+
+    /// Let go of the buffers (the display is closing).
+    pub fn close(&mut self, card: &Card) {
+        for b in self.buffers.iter_mut().filter_map(Option::take) {
+            free(card, b);
+        }
+    }
+}
+
+/// A `size` buffer: a dumb buffer, its framebuffer, and the GPU's view of it.
+fn make(card: &Card, target: &Offscreen, size: (u32, u32)) -> Result<PlaneBuffer, String> {
+    let buffer = card
+        .create_dumb_buffer(size, DrmFourcc::Argb8888, 32)
+        .map_err(|e| format!("a {}x{} buffer for the window plane: {e}", size.0, size.1))?;
+    let made = (|| {
+        let fb = card.add_framebuffer(&buffer, 32, 32).map_err(|e| format!("a framebuffer: {e}"))?;
+        let fd = match card.buffer_to_prime_fd(buffer.handle(), drm::CLOEXEC | drm::RDWR) {
+            Ok(fd) => fd,
+            Err(e) => {
+                let _ = card.destroy_framebuffer(fb);
+                return Err(format!("export the window plane's buffer: {e}"));
+            }
+        };
+        match target.import_dmabuf_texture(
+            fd,
+            size.0,
+            size.1,
+            buffer.pitch(),
+            0,
+            wgpu::TextureUsages::RENDER_ATTACHMENT,
+        ) {
+            Ok(texture) => Ok((fb, texture)),
+            Err(e) => {
+                let _ = card.destroy_framebuffer(fb);
+                Err(e)
+            }
+        }
+    })();
+    match made {
+        Ok((fb, texture)) => {
+            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            Ok(PlaneBuffer { buffer, fb, view, _texture: texture, size, drawn: None })
+        }
+        Err(e) => {
+            let _ = card.destroy_dumb_buffer(buffer);
+            Err(e)
+        }
+    }
+}
+
+fn free(card: &Card, b: PlaneBuffer) {
+    let _ = card.destroy_framebuffer(b.fb);
+    let _ = card.destroy_dumb_buffer(b.buffer);
+}

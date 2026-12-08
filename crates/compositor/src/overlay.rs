@@ -11,8 +11,17 @@
 //!
 //! One video at a time, the first one found: the display has planes to spare, but
 //! the Pi's memory bandwidth for scanning out more is another question.
+//!
+//! A window on a plane (#167): [`take_window`] lifts out the window being dragged,
+//! or one fading or scaling in an open, close or minimize animation, while nothing
+//! is drawn over it. The backend draws it once into a buffer the display can scan
+//! out, and moves, scales and fades the plane instead of compositing it on the GPU
+//! every frame; the desktop under it is drawn without it, and only when that
+//! changes. It's behind `--overlay-windows on`.
 
 use std::sync::Arc;
+
+use protocol::NodeId;
 
 use crate::scene::{DrawList, ImageItem, Layer, Rect};
 use crate::surface::{SharedBuffer, SharedFormat};
@@ -100,6 +109,109 @@ fn covered(list: &DrawList, layer: usize, image: usize, rect: Rect) -> bool {
             || l.images.iter().any(|m| shows(m.rect, m.clip))
             || l.paths.iter().any(|p| shows(p.rect, p.clip))
     })
+}
+
+/// A window lifted out of a frame to show on an overlay plane.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Lifted {
+    pub window: NodeId,
+    /// Its layers as drawn unmoved and unscaled, moved so that `bounds`' corner is
+    /// at 0, 0: what goes into the plane's buffer.
+    pub layers: Vec<Layer>,
+    /// Where they were drawn unmoved, logical pixels, rounded out to whole
+    /// physical pixels.
+    pub bounds: Rect,
+    /// Where they show this frame (the animation moved and scaled them), and how
+    /// opaque.
+    pub dest: Rect,
+    pub opacity: f32,
+    /// Where the layers were in the list, as they were: [`Lifted::restore`] puts
+    /// them back.
+    at: usize,
+    taken: Vec<Layer>,
+}
+
+impl Lifted {
+    /// Put the window back into `list`, to be drawn on the GPU after all (the plane
+    /// refused it).
+    pub fn restore(self, list: &mut DrawList) {
+        list.layers.splice(self.at..self.at, self.taken);
+    }
+}
+
+/// Take a window out of `list` to show on a plane: the one being `dragged`, or one
+/// animating (its layers have an effect), whose layers nothing drawn after them
+/// overlaps. Its layers must be one run in the list, with no transform (a rotated
+/// group needs the GPU) and one effect between them. `scale` physical pixels to a
+/// logical one. `None` (and `list` untouched) if there is no such window.
+pub fn take_window(list: &mut DrawList, dragged: Option<NodeId>, scale: f32) -> Option<Lifted> {
+    let mut candidates: Vec<NodeId> = dragged.into_iter().collect();
+    for l in list.layers.iter().rev() {
+        if l.effect.is_some() && !candidates.contains(&l.key.0) {
+            candidates.push(l.key.0);
+        }
+    }
+    let (window, at, end, bounds, dest, opacity) = candidates.into_iter().find_map(|window| {
+        let at = list.layers.iter().position(|l| l.key.0 == window)?;
+        let end = at + list.layers[at..].iter().take_while(|l| l.key.0 == window).count();
+        let run = &list.layers[at..end];
+        if list.layers[end..].iter().any(|l| l.key.0 == window) {
+            return None;
+        }
+        let effect = run[0].effect;
+        if run.iter().any(|l| l.transform.is_some() || l.effect != effect) {
+            return None;
+        }
+        let bounds = run.iter().filter_map(crate::render::layer_bounds).reduce(|a, b| a.union(&b))?;
+        let bounds = rounded_out(bounds, scale);
+        let (dest, opacity) = match effect {
+            Some(e) => (e.map(bounds), e.opacity),
+            None => (bounds, 1.0),
+        };
+        if dest.w < 1.0 || dest.h < 1.0 || opacity <= 0.0 {
+            return None;
+        }
+        if list.layers[end..].iter().any(|l| drawn_over(l, dest)) {
+            return None;
+        }
+        Some((window, at, end, bounds, dest, opacity.min(1.0)))
+    })?;
+    let taken: Vec<Layer> = list.layers.drain(at..end).collect();
+    let layers = taken
+        .iter()
+        .map(|l| {
+            let flat = Layer { effect: None, ..l.clone() };
+            crate::buffered::moved(&flat, -bounds.x, -bounds.y)
+        })
+        .collect();
+    Some(Lifted { window, layers, bounds, dest, opacity, at, taken })
+}
+
+/// `r` grown to whole physical pixels.
+fn rounded_out(r: Rect, scale: f32) -> Rect {
+    let x0 = (r.x * scale).floor() / scale;
+    let y0 = (r.y * scale).floor() / scale;
+    let x1 = ((r.x + r.w) * scale).ceil() / scale;
+    let y1 = ((r.y + r.h) * scale).ceil() / scale;
+    Rect { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
+
+/// Whether anything of layer `l` shows over `rect`, where it's drawn this frame and,
+/// moving, where it was.
+fn drawn_over(l: &Layer, rect: Rect) -> bool {
+    let over = |r: Rect, clip: Rect| !r.intersect(&clip).intersect(&rect).is_empty();
+    let shows = |r: Rect, clip: Rect| match &l.effect {
+        Some(e) => over(e.map(r), Rect::INFINITE) || over(r, clip),
+        None => over(r, clip),
+    };
+    let shows = |r: Rect, clip: Rect| match l.transform {
+        Some(t) => over(t.bounds(r), Rect::INFINITE),
+        None => shows(r, clip),
+    };
+    l.quads.iter().any(|q| shows(q.rect.expand(2.0), q.clip))
+        || l.texts.iter().any(|t| shows(t.rect, t.clip))
+        || l.images.iter().any(|m| shows(m.rect, m.clip))
+        || l.paths.iter().any(|p| shows(p.rect, p.clip))
 }
 
 #[cfg(test)]
@@ -311,5 +423,62 @@ mod tests {
         list.layers[1].images[0].uv = rect(0.25, 0.0, 0.5, 1.0);
         let p = take(&mut list, 2.0, (3440, 1440), |_| true).unwrap();
         assert_eq!((p.dest, p.src), ((120, 160, 1920, 1080), (480, 0, 960, 1080)));
+    }
+
+    /// The desktop, a window at (100, 100) 400x300 with a text, and the top bar.
+    fn windows() -> DrawList {
+        let back =
+            Layer { key: (1, 0), quads: vec![quad(rect(0.0, 0.0, 3440.0, 1440.0))], ..Default::default() };
+        let window = Layer {
+            key: (2, 0),
+            quads: vec![quad(rect(100.0, 100.0, 400.0, 300.0))],
+            texts: vec![text(rect(120.0, 110.0, 80.0, 20.0))],
+            ..Default::default()
+        };
+        let bar =
+            Layer { key: (3, 0), quads: vec![quad(rect(0.0, 0.0, 3440.0, 30.0))], ..Default::default() };
+        DrawList { layers: vec![back, window, bar], ..Default::default() }
+    }
+
+    #[test]
+    fn a_dragged_window_nothing_covers_goes_to_a_plane_and_out_of_the_list() {
+        let mut list = windows();
+        let lifted = take_window(&mut list, Some(2), 1.0).expect("on a plane");
+        assert_eq!(list.layers.len(), 2, "the desktop and the bar are left");
+        // Its bounds take in the quads' 2 px of antialiasing.
+        assert_eq!(lifted.bounds, rect(98.0, 98.0, 404.0, 304.0));
+        assert_eq!((lifted.dest, lifted.opacity), (lifted.bounds, 1.0));
+        assert_eq!(lifted.layers[0].quads[0].rect, rect(2.0, 2.0, 400.0, 300.0), "moved to 0, 0");
+        let mut back = list.clone();
+        lifted.restore(&mut back);
+        assert_eq!(back, windows(), "put back as it was");
+    }
+
+    #[test]
+    fn a_window_under_something_or_not_moving_stays_drawn() {
+        // Not dragged and not animating.
+        let mut list = windows();
+        assert_eq!(take_window(&mut list, None, 1.0), None);
+        // Dragged up under the top bar.
+        let mut list = windows();
+        list.layers[1].quads[0].rect.y = 20.0;
+        assert_eq!(take_window(&mut list, Some(2), 1.0), None);
+        assert_eq!(list.layers.len(), 3);
+        // Rotated.
+        let mut list = windows();
+        list.layers[1].transform = Some(crate::transform::Affine::rotate(10.0));
+        assert_eq!(take_window(&mut list, Some(2), 1.0), None);
+    }
+
+    #[test]
+    fn an_animating_window_shows_where_its_effect_puts_it_faded() {
+        let mut list = windows();
+        let from = rect(100.0, 100.0, 400.0, 300.0);
+        let to = rect(120.0, 115.0, 360.0, 270.0);
+        list.layers[1].effect = Some(Effect { opacity: 0.4, from, to });
+        let lifted = take_window(&mut list, None, 1.0).expect("on a plane");
+        assert_eq!(lifted.opacity, 0.4);
+        assert_eq!(lifted.dest, Effect { opacity: 0.4, from, to }.map(lifted.bounds));
+        assert!(lifted.layers[0].effect.is_none(), "drawn into the buffer unfaded");
     }
 }
