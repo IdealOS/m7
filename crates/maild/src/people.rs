@@ -328,13 +328,13 @@ pub fn person_from(c: &Map<String, Value>) -> Value {
     // the text from the parts only when it has none.
     let mut addresses = list("addresses", "formattedValue");
     let given = c.get("addresses").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
-    let with_value = given.iter().filter(|e| {
-        e.get("value").and_then(Value::as_str).is_some_and(|v| !v.trim().is_empty())
-    });
+    let with_value =
+        given.iter().filter(|e| e.get("value").and_then(Value::as_str).is_some_and(|v| !v.trim().is_empty()));
     if let Some(out) = addresses.as_array_mut() {
         for (a, e) in out.iter_mut().zip(with_value) {
             for (ours, theirs) in ADDRESS_PARTS {
-                if let Some(v) = e.get(ours).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                if let Some(v) = e.get(ours).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
+                {
                     a[theirs] = v.into();
                 }
             }
@@ -467,9 +467,14 @@ mod tests {
             json!([{"value": "1 Main St\nSpringfield\nIL", "label": "work", "street": "1 Main St", "city": "Springfield", "region": "IL"}]),
             "no text from Google: the parts, a line each; nothing at all: left out"
         );
-        let text_only = json!({"addresses": [{"value": ""}, {"value": "Somewhere\nFar", "label": "home", "city": " "}]});
+        let text_only =
+            json!({"addresses": [{"value": ""}, {"value": "Somewhere\nFar", "label": "home", "city": " "}]});
         let p = person_from(text_only.as_object().unwrap());
-        assert_eq!(p["addresses"], json!([{"formattedValue": "Somewhere\nFar", "type": "home"}]), "blank parts aren't sent");
+        assert_eq!(
+            p["addresses"],
+            json!([{"formattedValue": "Somewhere\nFar", "type": "home"}]),
+            "blank parts aren't sent"
+        );
     }
 
     #[test]
