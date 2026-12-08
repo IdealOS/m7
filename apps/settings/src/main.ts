@@ -38,8 +38,12 @@ import {
   toggle,
   vstack,
   untrack,
+  table,
+  nextSort,
   virtualList,
   type AboutResult,
+  type Column,
+  type Sort,
   type AudioStatus,
   type AuditEntry,
   type BackedUp,
@@ -79,7 +83,7 @@ import {
   sleepMinutes,
   WINDOW_SHADOWS_KEY,
 } from "./display.ts";
-import { builtFrom, displayLine, stampLine } from "./about.ts";
+import { builtFrom, displayLine, sortPrograms, stampLine } from "./about.ts";
 import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "./format.ts";
 import { type ErrorsByKey, withError } from "./errors.ts";
 import { scrollSpeed, SCROLL_SPEED_MAX, SCROLL_SPEED_MIN, speedLabel } from "./input.ts";
@@ -1190,6 +1194,15 @@ function offsitePart(offsite: () => OffsiteStatus | null): { part: UiNode; codeD
   return { part, codeDialog };
 }
 
+/** The About section's table of programs. */
+const PROGRAM_COLUMNS: Column[] = [
+  { key: "name", title: "Program", width: 110, sortable: true },
+  { key: "from", title: "Built from", width: 140, grow: 1, sortable: true },
+  { key: "built", title: "Built", width: 135, sortable: true },
+  { key: "size", title: "Size", width: 70, align: "right", sortable: true },
+  { key: "deployed", title: "", width: 70 },
+];
+
 function aboutSection(shown: () => boolean): UiNode {
   const [info, setInfo] = signal<InfoResult | null>(null);
   const [about, setAbout] = signal<AboutResult | null>(null);
@@ -1202,6 +1215,9 @@ function aboutSection(shown: () => boolean): UiNode {
   };
   const i = () => info();
   const crates = () => about()?.crates ?? [];
+  const [programSort, setProgramSort] = signal<Sort | undefined>(undefined);
+  // The programs on this system, in the order the table is sorted by.
+  const programs = () => sortPrograms((about()?.binaries ?? []).filter((b) => b.path), programSort());
   whenShown(shown, load);
   return vstack(
     { gap: 8, hidden: () => !shown() },
@@ -1224,21 +1240,27 @@ function aboutSection(shown: () => boolean): UiNode {
     muted(() => (i() ? `Services: ${i()!.services.join(", ")}` : "")),
     subheading("Programs"),
     muted("Each of the system's programs: what it was built from, when, and its size. Deployed means a copy put over the system's, for testing."),
-    each(
-      () => (about()?.binaries ?? []).filter((b) => b.path),
-      (b) => b.name,
-      (b) =>
-        hstack(
-          { gap: 10 },
-          label({ text: () => b().name, w: 120, size: 13 }),
-          label({ text: () => builtFrom(b().build), w: 170, size: 13, truncate: true }),
-          muted(() => {
-            const m = b().modified ?? 0;
-            return m ? since(m) : "";
-          }),
-          muted(() => `${bytes(b().bytes ?? 0)}${b().deployed ? " · deployed" : ""}`),
-        ),
-      { gap: 2 },
+    table(
+      {
+        count: () => programs().length,
+        rowHeight: 24,
+        h: 260,
+        striped: true,
+        columns: PROGRAM_COLUMNS,
+        sort: programSort,
+        onSort: (key) => setProgramSort(nextSort(untrack(programSort), key)),
+      },
+      (n) => {
+        const b = () => programs()[n];
+        return hstack(
+          { align: "center" },
+          label({ text: () => b()?.name ?? "", size: 13, truncate: true }),
+          label({ text: () => (b() ? builtFrom(b()!.build) : ""), size: 13, truncate: true }),
+          label({ text: () => (b()?.modified ? since(b()!.modified!) : ""), size: 13, color: "$muted", truncate: true }),
+          label({ text: () => (b() ? bytes(b()!.bytes ?? 0) : ""), size: 13, color: "$muted", align: "right", truncate: true }),
+          label({ text: () => (b()?.deployed ? "Deployed" : ""), size: 13, color: "$muted", truncate: true }),
+        );
+      },
     ),
     muted(() => {
       const missing = (about()?.binaries ?? []).filter((b) => !b.path).map((b) => b.name);
