@@ -54,6 +54,17 @@
           }
         }
       }
+    },
+    {
+      "type": "Image",
+      "data": {
+        "caption": "white.png",
+        "blob": {
+          "$blob": {
+            "file": "assets/white.png"
+          }
+        }
+      }
     }
   ]
 }
