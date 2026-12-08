@@ -166,3 +166,26 @@ export function splitUnit(label: string): { name: string; unit: string } {
   const m = label.match(/^(.*\S)\s*\(([^()]+)\)$/);
   return m ? { name: m[1], unit: m[2] } : { name: label, unit: "" };
 }
+
+/** Whether the effect is too heavy for every window on a Pi 4: it has a `cost` note. */
+export function isHeavy(source: string): boolean {
+  return notes(source).some((n) => n.kind === "cost");
+}
+
+/** Whether any of `values` differs from its param's default. */
+export function isEdited(params: ParamDef[], values: Readonly<Record<string, ParamValue>>): boolean {
+  return params.some((p) => p.key in values && values[p.key] !== p.def);
+}
+
+/** A number typed for a param, kept in its range; null if it isn't a number. */
+export function typedNumber(text: string, p: ParamDef): number | null {
+  const v = Number(text.trim());
+  if (text.trim() === "" || !Number.isFinite(v)) return null;
+  return Math.min(p.max, Math.max(p.min, v));
+}
+
+/** Whether an effect's name or category has `query` in it, case aside. */
+export function matches(meta: EffectMeta, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  return q === "" || meta.name.toLowerCase().includes(q) || meta.category.toLowerCase().includes(q);
+}
