@@ -843,7 +843,8 @@ impl Display {
     }
 
     /// Draw `lifted` (a window taken out of the frame) into a buffer of the window
-    /// plane's, if one doesn't hold it already, and say how the plane shows it.
+    /// plane's, if one doesn't hold it already, and say how the plane shows it and
+    /// whether it drew.
     /// Drawing waits for a pending flip first: the buffer drawn into may be the one
     /// it takes off screen.
     pub fn prepare_window(
@@ -851,7 +852,7 @@ impl Display {
         target: &mut crate::headless::Offscreen,
         lifted: &crate::overlay::Lifted,
         scale: f32,
-    ) -> Result<WindowShow, String> {
+    ) -> Result<(WindowShow, bool), String> {
         let mode = self.video_scale();
         let needs = self
             .atomic
@@ -863,7 +864,7 @@ impl Display {
             self.wait_for_flip()?;
         }
         let w = self.atomic.as_mut().and_then(|a| a.window.as_mut()).ok_or("no window plane")?;
-        w.prepare(&self.card, target, lifted, scale, mode)
+        Ok((w.prepare(&self.card, target, lifted, scale, mode)?, needs))
     }
 
     /// Whether the driver takes `show` on the window plane (a test commit, asked
