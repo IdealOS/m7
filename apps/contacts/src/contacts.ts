@@ -154,6 +154,45 @@ export function syncText(account: Doc | undefined, count: number, now: number): 
   return `${count} contact${count === 1 ? "" : "s"}${when}`;
 }
 
+/** A service a contact is kept in sync with, as its card shows it. */
+export interface SyncService {
+  /** The service's name: `Google`. */
+  name: string;
+  /** Its icon (a Lucide name). */
+  icon: string;
+  /** The account there, an email address, if known. */
+  account: string;
+  /** Synced, waiting to be written there, or refused there. */
+  state: "synced" | "pending" | "error";
+}
+
+/**
+ * The services contact `c` is synced with, given the account's MailAccount
+ * document. Today that's Google, which maild syncs: a contact with a resource
+ * name is there, and a new one waiting (pending) goes there once an account is
+ * connected. None: it's only on this device. More services (CardDAV, say) add
+ * entries here.
+ */
+export function syncServices(c: Contact, account: Doc | undefined): SyncService[] {
+  const out: SyncService[] = [];
+  if (c.atGoogle || (account && c.pending)) {
+    out.push({
+      name: "Google",
+      icon: "cloud",
+      account: str(account?.data.address),
+      state: c.syncError ? "error" : c.pending ? "pending" : "synced",
+    });
+  }
+  return out;
+}
+
+/** How a sync service reads on the card: `Google · rosa@example.com`, then
+ * whether it's up to date. */
+export function serviceText(s: SyncService): string {
+  const state = s.state === "error" ? "not synced" : s.state === "pending" ? "waiting to sync" : "synced";
+  return [s.name, s.account, state].filter(Boolean).join(" · ");
+}
+
 // --- Editing -----------------------------------------------------------------
 
 /** A contact being edited (or made). */

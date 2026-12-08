@@ -14,8 +14,10 @@ import {
   nameOf,
   parseBirthday,
   removeEntry,
+  serviceText,
   setEntry,
   subtitle,
+  syncServices,
   syncText,
   withoutNulls,
 } from "../src/contacts.ts";
@@ -121,4 +123,18 @@ test("the sync line says how many, when, or what went wrong", () => {
   assert.equal(syncText(account({ count: 9, synced: 0 }), 1, 10), "1 contact", "the ones here now, not the last sync's");
   assert.equal(syncText(account({ synced: 1000 }), 3, 1000 + 5 * 60_000), "3 contacts, synced 5 min ago");
   assert.equal(syncText(account({ synced: 1000, error: "sign in again" }), 3, 0), "sign in again");
+});
+
+test("a card says which services a contact syncs with", () => {
+  const account = { id: "m", type: "MailAccount", created: 0, updated: 0, data: { address: "me@example.com" } };
+  const [google] = syncServices(contactOf(rosa), account);
+  assert.deepEqual(google, { name: "Google", icon: "cloud", account: "me@example.com", state: "synced" });
+  assert.equal(serviceText(google!), "Google · me@example.com · synced");
+  assert.deepEqual(syncServices(contactOf(sam), account), [], "not at Google and not waiting: this device only");
+  assert.deepEqual(syncServices(contactOf(sam), undefined), []);
+  const fresh = contactOf(doc("n", { name: "New", pending: true }));
+  assert.equal(syncServices(fresh, account)[0]?.state, "pending", "a new one goes to Google");
+  assert.deepEqual(syncServices(fresh, undefined), [], "with no account, it stays here");
+  const refused = contactOf(doc("r", { name: "R", resourceName: "people/c2", pending: true, syncError: "bad phone" }));
+  assert.equal(serviceText(syncServices(refused, undefined)[0]!), "Google · not synced", "no account address: left out");
 });

@@ -95,6 +95,14 @@ button:pressed, select:pressed, menu:pressed { background: var(--control-pressed
 .disclosure:hover { background: var(--control-hover); border-color: transparent; }
 .disclosure:pressed { background: var(--control-pressed); border-color: transparent; }
 
+/* A day in the SDK's date picker: flat until hovered; today ringed in the
+   accent. The day chosen is `.primary`. */
+.calendar-day { background: transparent; border-color: transparent; }
+.calendar-day:hover { background: var(--control-hover); border-color: transparent; }
+.calendar-day:pressed { background: var(--control-pressed); border-color: transparent; }
+.calendar-today { border-color: var(--accent); color: var(--accent); }
+.calendar-today:hover { border-color: var(--accent); }
+
 checkbox { background: var(--surface); border-color: var(--control-border); border-width: 1.5px; border-radius: 4px; }
 /* A checked box and a toggle that's on show the accent, hovered or not. */
 checkbox:hover { background: var(--control-hover); }

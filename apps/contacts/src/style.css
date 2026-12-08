@@ -1,4 +1,4 @@
-/* Contacts' look: initials in a soft circle, and a red Delete. */
+/* Contacts' look: initials in a soft circle, sync chips as pills, and a red Delete. */
 :root {
   --avatar: #dbeafe;
   --avatar-text: #1d4ed8;
@@ -14,3 +14,4 @@
 .avatar-text { color: var(--avatar-text); }
 .err { color: var(--danger); }
 .danger { background: var(--danger); border-color: var(--danger); color: #ffffff; }
+.chip { background: var(--surface-alt); border-color: var(--control-border); border-width: 1px; border-radius: 999px; }
