@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.monitor",
     "name": "Activity Monitor",
+    "category": "System",
     "autostart": false,
     "permissions": [{ "capability": "service:sysmon" }]
   },

@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.counter",
     "name": "Counter",
+    "category": "Developer",
     "autostart": true
   },
   "scripts": {

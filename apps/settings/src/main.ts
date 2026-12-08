@@ -38,8 +38,12 @@ import {
   toggle,
   vstack,
   untrack,
+  table,
+  nextSort,
   virtualList,
-  type AppsResult,
+  type AboutResult,
+  type Column,
+  type Sort,
   type AudioStatus,
   type AuditEntry,
   type BackedUp,
@@ -79,8 +83,10 @@ import {
   sleepMinutes,
   WINDOW_SHADOWS_KEY,
 } from "./display.ts";
+import { builtFrom, displayLine, sortPrograms, stampLine } from "./about.ts";
 import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "./format.ts";
 import { type ErrorsByKey, withError } from "./errors.ts";
+import { scrollSpeed, SCROLL_SPEED_MAX, SCROLL_SPEED_MIN, speedLabel } from "./input.ts";
 import { latestOnly } from "./latest.ts";
 import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
@@ -115,6 +121,10 @@ function whenShown(shown: () => boolean, load: () => unknown): void {
 
 function heading(text: string): UiNode {
   return label({ text, size: 18, weight: "bold" });
+}
+
+function subheading(text: string): UiNode {
+  return vstack({ padding: [8, 0, 0, 0] }, label({ text, weight: "bold", size: 14 }));
 }
 
 function muted(text: string | (() => string)): UiNode {
@@ -810,25 +820,61 @@ function soundSection(shown: () => boolean): UiNode {
   );
 }
 
-/** The setting the compositor follows to turn the scroll wheel around. */
+/** The settings the compositor follows for the mouse and keyboard: the scroll
+ * wheel turned around, how far it scrolls (a multiple of its usual step), and
+ * Caps Lock as another Control key. */
 const REVERSE_SCROLL_KEY = "input.reverse_scroll";
+const SCROLL_SPEED_KEY = "input.scroll_speed";
+const CAPS_LOCK_CTRL_KEY = "input.caps_lock_is_control";
 
-/** The mouse and keyboard: for now, which way the scroll wheel scrolls. */
+/** The mouse and keyboard. */
 function inputSection(shown: () => boolean): UiNode {
-  const settings = db.live({ type: "Setting", where: { key: REVERSE_SCROLL_KEY } });
-  const setting = () => settings()[0];
+  const settings = db.live({ type: "Setting", where: { key: { $in: [REVERSE_SCROLL_KEY, SCROLL_SPEED_KEY, CAPS_LOCK_CTRL_KEY] } } });
+  const setting = (key: string) => settings().find((d) => d.data.key === key);
   const { save, errorFor } = settingSaver(setting);
+  // The slider's value while it's dragged, so it doesn't jump back while saves catch up.
+  const [dragged, setDragged] = signal<number | null>(null);
+  const saveSpeed = latestOnly((v: number) => save(SCROLL_SPEED_KEY, v));
+  const speed = () => dragged() ?? scrollSpeed(setting(SCROLL_SPEED_KEY)?.data.value);
   return vstack(
     { gap: 10, hidden: () => !shown() },
     heading("Input"),
     label({ text: "Mouse", weight: "bold", size: 14 }),
     toggle({
       label: "Reverse scrolling direction",
-      checked: () => setting()?.data.value === true,
+      checked: () => setting(REVERSE_SCROLL_KEY)?.data.value === true,
       onChange: (on) => void save(REVERSE_SCROLL_KEY, on),
     }),
     errorFor(REVERSE_SCROLL_KEY),
     muted("Rolling the wheel down moves what's shown down, as dragging it would, rather than moving down the page."),
+    hstack(
+      { gap: 10, align: "center", padding: [8, 0, 0, 0] },
+      label({ text: "Scrolling speed", w: 120 }),
+      muted("Slow"),
+      slider({
+        min: SCROLL_SPEED_MIN,
+        max: SCROLL_SPEED_MAX,
+        step: 0.25,
+        w: 200,
+        value: speed,
+        onChange: (v) => {
+          setDragged(v);
+          saveSpeed(v);
+        },
+      }),
+      muted("Fast"),
+      muted(() => speedLabel(speed())),
+    ),
+    errorFor(SCROLL_SPEED_KEY),
+    muted("How far each turn of the scroll wheel moves what's shown."),
+    vstack({ padding: [8, 0, 0, 0] }, label({ text: "Keyboard", weight: "bold", size: 14 })),
+    toggle({
+      label: "Use Caps Lock as Control",
+      checked: () => setting(CAPS_LOCK_CTRL_KEY)?.data.value === true,
+      onChange: (on) => void save(CAPS_LOCK_CTRL_KEY, on),
+    }),
+    errorFor(CAPS_LOCK_CTRL_KEY),
+    muted("Caps Lock becomes another Control key, for shortcuts such as Ctrl+C, and no longer turns capitals on."),
   );
 }
 
@@ -839,8 +885,8 @@ function cacheText(c: CacheUsageResult | null): string {
   return `Pictures from the web: ${bytes(c.bytes)} (${count(c.blobs)} ${c.blobs === 1 ? "picture" : "pictures"})`;
 }
 
-/** Documents, the app that browses the database. */
-const DOCUMENTS_APP = "org.idealos.browser";
+/** Database, the app that browses the database. */
+const DATABASE_APP = "org.idealos.browser";
 
 function storageSection(shown: () => boolean): UiNode {
   const [stats, setStats] = signal<StatsResult | null>(null);
@@ -860,19 +906,14 @@ function storageSection(shown: () => boolean): UiNode {
   const s = () => stats();
   whenShown(shown, refresh);
   const [browseMessage, setBrowseMessage] = signal("");
-  // Documents, the database browser. session's `launch` restarts an app that's
-  // running, so one that's open already is left as it is.
-  const openDocuments = async () => {
+  // Database, the database browser. session starts it if it isn't running,
+  // and leaves it as it is if it is (it won't start an app again for an app).
+  const openDatabase = async () => {
     try {
-      const { running } = await request<AppsResult>("session", "apps", null);
-      if (running.includes(DOCUMENTS_APP)) {
-        setBrowseMessage("Documents is open already.");
-        return;
-      }
-      await request("session", "launch", { app: DOCUMENTS_APP });
+      await request("session", "launch", { app: DATABASE_APP });
       setBrowseMessage("");
     } catch (e) {
-      setBrowseMessage(`Couldn't open Documents: ${errorText(e)}`);
+      setBrowseMessage(`Couldn't open Database: ${errorText(e)}`);
     }
   };
   return vstack(
@@ -883,7 +924,7 @@ function storageSection(shown: () => boolean): UiNode {
     muted(() => (s() ? `Snapshots: ${bytes(s()!.snapshot_bytes)}` : "")),
     hstack(
       { gap: 10, align: "center" },
-      button({ icon: "database", label: "Browse the database", onClick: () => void openDocuments() }),
+      button({ icon: "database", label: "Browse the database", onClick: () => void openDatabase() }),
       muted(browseMessage),
     ),
     hstack(
@@ -1153,27 +1194,93 @@ function offsitePart(offsite: () => OffsiteStatus | null): { part: UiNode; codeD
   return { part, codeDialog };
 }
 
+/** The About section's table of programs. */
+const PROGRAM_COLUMNS: Column[] = [
+  { key: "name", title: "Program", width: 110, sortable: true },
+  { key: "from", title: "Built from", width: 140, grow: 1, sortable: true },
+  { key: "built", title: "Built", width: 135, sortable: true },
+  { key: "size", title: "Size", width: 70, align: "right", sortable: true },
+  { key: "deployed", title: "", width: 70 },
+];
+
 function aboutSection(shown: () => boolean): UiNode {
   const [info, setInfo] = signal<InfoResult | null>(null);
+  const [about, setAbout] = signal<AboutResult | null>(null);
   const [screen, setScreen] = signal<ScreenInfo | null>(null);
+  const [showCrates, setShowCrates] = signal(false);
   const load = () => {
     void request<InfoResult>("session", "info", null).then(setInfo, () => {});
+    void request<AboutResult>("session", "about", null).then(setAbout, () => {});
     void request<ScreenInfo>("compositor", "screen", null).then(setScreen, () => {});
   };
   const i = () => info();
+  const crates = () => about()?.crates ?? [];
+  const [programSort, setProgramSort] = signal<Sort | undefined>(undefined);
+  // The programs on this system, in the order the table is sorted by.
+  const programs = () => sortPrograms((about()?.binaries ?? []).filter((b) => b.path), programSort());
   whenShown(shown, load);
   return vstack(
     { gap: 8, hidden: () => !shown() },
     heading("About"),
     label({ text: () => (i() ? `idealos ${i()!.version}` : "…"), size: 15 }),
+    muted(() => (about() ? stampLine(about()!.build) : "")),
     muted(() => (i() ? `${i()!.hostname} · ${i()!.kernel} · ${i()!.machine}` : "")),
     muted(() => (i() ? `Up ${Math.floor(i()!.uptime_secs / 3600)} h ${Math.floor((i()!.uptime_secs % 3600) / 60)} min` : "")),
-    label({ text: "Hardware", weight: "bold", size: 14 }),
+    subheading("Hardware"),
     muted(() => i()?.model ?? "Model unknown"),
     muted(() => (i()?.memory ? spaceLine("Memory", i()!.memory!) : "")),
     muted(() => (i()?.disk ? spaceLine("Storage", i()!.disk!) : "")),
-    muted(() => (screen() ? `Display: ${screen()!.width} × ${screen()!.height} (logical pixels)` : "")),
+    muted(() => (screen() ? `Screen: ${screen()!.width} × ${screen()!.height} (logical pixels)` : "")),
+    each(
+      () => about()?.displays ?? [],
+      (d) => d.connector,
+      (d) => muted(() => displayLine(d())),
+      { gap: 2 },
+    ),
     muted(() => (i() ? `Services: ${i()!.services.join(", ")}` : "")),
+    subheading("Programs"),
+    muted("Each of the system's programs: what it was built from, when, and its size. Deployed means a copy put over the system's, for testing."),
+    table(
+      {
+        count: () => programs().length,
+        rowHeight: 24,
+        h: 260,
+        striped: true,
+        columns: PROGRAM_COLUMNS,
+        sort: programSort,
+        onSort: (key) => setProgramSort(nextSort(untrack(programSort), key)),
+      },
+      (n) => {
+        const b = () => programs()[n];
+        return hstack(
+          { align: "center" },
+          label({ text: () => b()?.name ?? "", size: 13, truncate: true }),
+          label({ text: () => (b() ? builtFrom(b()!.build) : ""), size: 13, truncate: true }),
+          label({ text: () => (b()?.modified ? since(b()!.modified!) : ""), size: 13, color: "$muted", truncate: true }),
+          label({ text: () => (b() ? bytes(b()!.bytes ?? 0) : ""), size: 13, color: "$muted", align: "right", truncate: true }),
+          label({ text: () => (b()?.deployed ? "Deployed" : ""), size: 13, color: "$muted", truncate: true }),
+        );
+      },
+    ),
+    muted(() => {
+      const missing = (about()?.binaries ?? []).filter((b) => !b.path).map((b) => b.name);
+      return missing.length ? `Not on this system: ${missing.join(", ")}` : "";
+    }),
+    hstack(
+      { gap: 10, align: "center", padding: [8, 0, 0, 0] },
+      label({ text: "Third-party crates", weight: "bold", size: 14 }),
+      muted(() => (about() ? `${count(crates().length)} in this build` : "")),
+      button({ label: () => (showCrates() ? "Hide" : "Show"), onClick: () => setShowCrates(!untrack(showCrates)) }),
+    ),
+    virtualList(
+      { count: () => crates().length, rowHeight: 22, h: 240, w: 420, hidden: () => !showCrates() },
+      (n) =>
+        hstack(
+          { gap: 10, padding: [0, 8] },
+          label({ text: () => crates()[n]?.name ?? "", size: 13, grow: 1, truncate: true }),
+          muted(() => crates()[n]?.version ?? ""),
+        ),
+    ),
   );
 }
 

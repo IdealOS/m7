@@ -146,6 +146,15 @@ pub enum Call {
     ReverseScroll {
         on: bool,
     },
+    /// The `input.scroll_speed` setting changed: how many times its usual step
+    /// the scroll wheel scrolls.
+    ScrollSpeed {
+        speed: f32,
+    },
+    /// The `input.caps_lock_is_control` setting changed.
+    CapsLockControl {
+        on: bool,
+    },
     /// The `appearance.candy_cane_title_bars` setting changed.
     CandyCaneTitleBars {
         on: bool,
@@ -210,6 +219,9 @@ enum Ask {
     Viewer { id: u64, address: String },
     /// The Apps menu's Shut Down: shut the system down?
     ShutDown,
+    /// An app menu's About: the app's name, id and version (`None` when it's
+    /// not installed, so there's none to tell).
+    About { name: String, app: Option<String>, version: Option<String> },
 }
 
 impl Ask {
@@ -217,7 +229,7 @@ impl Ask {
     fn perm_id(&self) -> Option<u64> {
         match self {
             Ask::Perm { id, .. } => Some(*id),
-            Ask::Viewer { .. } | Ask::ShutDown => None,
+            Ask::Viewer { .. } | Ask::ShutDown | Ask::About { .. } => None,
         }
     }
 }
@@ -312,6 +324,8 @@ enum Pending {
     /// The installed apps, for the launcher menu: under the Apps button, or at
     /// this point (a secondary click on the desktop).
     Launcher { at: Option<(f32, f32)> },
+    /// The installed app `app`, for window `window`'s About: its name and version.
+    About { window: u64, app: String },
 }
 
 /// A bound text field following its document (see `Desktop::follows`).
@@ -474,9 +488,28 @@ enum Over {
 struct Menu {
     labels: Vec<String>,
     values: Vec<String>,
+    /// Each item's submenu, as its items' (label, value): empty for a plain item.
+    subs: Vec<Items>,
     highlight: usize,
     rect: Rect,
     purpose: MenuFor,
+    /// The submenu open beside it, if any.
+    sub: Option<Submenu>,
+}
+
+/// A submenu's items, as (label, value).
+type Items = Vec<(String, String)>;
+
+/// A submenu, open beside the item of its menu that it belongs to.
+struct Submenu {
+    /// The item it belongs to.
+    of: usize,
+    labels: Vec<String>,
+    values: Vec<String>,
+    highlight: usize,
+    rect: Rect,
+    /// Whether the arrow keys move in it, rather than in its menu.
+    active: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -486,6 +519,8 @@ enum MenuFor {
     /// A node's context menu (`context_menu`), opened by a secondary click.
     Context(NodeId),
     Launcher,
+    /// An app window's app menu, from the button at its title bar's right end.
+    App(u64),
 }
 
 /// The Apps menu's "Sleep" item's value. App ids are reverse domain names, so
@@ -493,6 +528,11 @@ enum MenuFor {
 const SLEEP_ITEM: &str = ":sleep";
 /// The Apps menu's "Shut Down" item's value.
 const SHUT_DOWN_ITEM: &str = ":shutdown";
+/// The start of an Apps menu submenu item's value; its category follows.
+const CATEGORY_ITEM: &str = ":category:";
+/// An app menu's "About" item's value; the app's own items' values are their
+/// labels, so it starts with a character none of those can be told apart by.
+const ABOUT_ITEM: &str = "\u{0}about";
 
 /// Whether `s` looks like a blob's name: 64 lowercase hex digits (SHA-256).
 fn is_blob_hash(s: &str) -> bool {
@@ -503,6 +543,9 @@ fn is_blob_hash(s: &str) -> bool {
 /// overlay has its own 10,000, and [`prompt::PROMPT`] has `+ 20_000`: a shared id
 /// would make one overlay's nodes replace another's, and share its styling.
 const MENU: NodeId = 1 << 40;
+/// An open submenu: a root child of its own (so it casts its own shadow), in the
+/// menu's range.
+const SUBMENU: NodeId = MENU + 5_000;
 const SWITCHER: NodeId = (1 << 40) + 10_000;
 /// The line showing where a dragged row would drop, and the outline on the row.
 const DROP: NodeId = (1 << 40) + 30_000;
@@ -667,6 +710,11 @@ pub struct Desktop {
     sleep: Sleep,
     /// The scroll wheel turned around (`input.reverse_scroll`).
     reverse_scroll: bool,
+    /// How many times its usual step the scroll wheel scrolls (`input.scroll_speed`).
+    scroll_speed: f32,
+    /// Caps Lock is another Control key (`input.caps_lock_is_control`); the
+    /// backend reads it, as it turns keys into input.
+    caps_lock_control: bool,
     shown_prompt: Option<prompt::Shown>,
     allow_focused: bool,
     /// Terminal nodes' screens and sessions.
@@ -799,6 +847,8 @@ impl Desktop {
             sharing: Sharing::new(crate::sharing::DEFAULT_PORT),
             sleep: Sleep::default(),
             reverse_scroll: false,
+            scroll_speed: 1.0,
+            caps_lock_control: false,
             shown_prompt: None,
             allow_focused: false,
             terms: HashMap::new(),
@@ -1210,6 +1260,7 @@ impl Desktop {
         // New windows' title backings fit their titles, measured now that whether
         // each is active is known, so measuring (which works out styles) doesn't
         // make the title's first look a transition.
+        self.fit_title_bars();
         for window in self.apps.unmeasured_titles() {
             self.measure_title(window);
         }
@@ -1469,14 +1520,6 @@ impl Desktop {
             }
             (Pending::Launcher { at }, Ok(found)) => {
                 let docs = found.get("docs").and_then(Value::as_array).cloned().unwrap_or_default();
-                let mut apps: Vec<(String, String)> = docs
-                    .iter()
-                    .filter_map(|d| {
-                        let data = d.get("data")?;
-                        Some((data.get("name")?.as_str()?.to_owned(), data.get("id")?.as_str()?.to_owned()))
-                    })
-                    .collect();
-                apps.sort();
                 let rect = match at {
                     Some((x, y)) => Rect { x, y, w: 200.0, h: 0.0 },
                     None => {
@@ -1484,15 +1527,59 @@ impl Desktop {
                         Rect { x: at.x, y: at.y + at.h + 4.0, w: 200.0, h: 0.0 }
                     }
                 };
-                let (mut labels, mut values): (Vec<String>, Vec<String>) = apps.into_iter().unzip();
-                // Last, after the apps: put the display to sleep, or shut down.
-                labels.extend(["Sleep".into(), "Shut Down".into()]);
-                values.extend([SLEEP_ITEM.into(), SHUT_DOWN_ITEM.into()]);
-                self.open_menu(labels, values, 0, rect, MenuFor::Launcher);
+                let (labels, values, subs) = launcher_items(&docs);
+                self.open_menu_with(labels, values, subs, 0, rect, MenuFor::Launcher);
+            }
+            (Pending::About { window, app }, result) => {
+                let doc = result.ok().and_then(|found| found.get("docs")?.as_array()?.first().cloned());
+                let data = doc.as_ref().and_then(|d| d.get("data"));
+                let field = |k: &str| data.and_then(|d| d.get(k)).and_then(Value::as_str).map(str::to_owned);
+                let name = field("name").or_else(|| self.window_title(window)).unwrap_or_else(|| app.clone());
+                self.ask(Ask::About { name, app: Some(app), version: field("version") });
             }
             (_, Err(e)) => log::warn!("a compositor request failed: {}: {}", e.code, e.message),
         }
     }
+}
+
+/// The Apps menu's items from the installed apps' documents: a submenu for each
+/// category apps name (`category`, such as Games), in name order, then the apps
+/// with none, by name, then Sleep and Shut Down. Each submenu lists its apps by
+/// name.
+fn launcher_items(docs: &[Value]) -> (Vec<String>, Vec<String>, Vec<Items>) {
+    let mut top: Items = Vec::new();
+    let mut groups: std::collections::BTreeMap<String, Items> = Default::default();
+    for d in docs {
+        let Some(data) = d.get("data") else { continue };
+        let (Some(name), Some(id)) =
+            (data.get("name").and_then(Value::as_str), data.get("id").and_then(Value::as_str))
+        else {
+            continue;
+        };
+        let app = (name.to_owned(), id.to_owned());
+        match data.get("category").and_then(Value::as_str).map(str::trim).filter(|c| !c.is_empty()) {
+            Some(c) => groups.entry(c.to_owned()).or_default().push(app),
+            None => top.push(app),
+        }
+    }
+    top.sort();
+    let (mut labels, mut values, mut subs) = (Vec::new(), Vec::new(), Vec::new());
+    for (category, mut apps) in groups {
+        apps.sort();
+        values.push(format!("{CATEGORY_ITEM}{category}"));
+        labels.push(category);
+        subs.push(apps);
+    }
+    for (name, id) in top {
+        labels.push(name);
+        values.push(id);
+        subs.push(Vec::new());
+    }
+    // Last, after the apps: put the display to sleep, or shut down.
+    labels.extend(["Sleep".into(), "Shut Down".into()]);
+    values.extend([SLEEP_ITEM.into(), SHUT_DOWN_ITEM.into()]);
+    subs.extend([Vec::new(), Vec::new()]);
+    (labels, values, subs)
 }
 
 fn part(reply: Reply) -> Out {

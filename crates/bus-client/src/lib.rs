@@ -193,6 +193,8 @@ impl Client {
 
     /// Use an already-connected stream, such as one `session` handed over.
     pub fn from_stream(stream: UnixStream) -> Client {
+        // Every binary on the bus carries its build stamp, for session's `about`.
+        protocol::build::keep();
         let (read, write) = stream.into_split();
         let (out, frames) = mpsc::channel(OUTGOING_FRAMES);
         let (requests, requests_rx) = mpsc::unbounded_channel();

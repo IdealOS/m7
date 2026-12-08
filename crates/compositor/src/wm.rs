@@ -14,6 +14,9 @@ use serde_json::{Value, json};
 
 use crate::scene::{Scene, num};
 
+/// A title bar's height until the style sheet says otherwise (see
+/// [`crate::apps::title_bar_height`]). Each window's frame has its own in its
+/// `title_height` prop: see [`title_height`].
 pub const TITLE_BAR_HEIGHT: f32 = 36.0;
 
 #[derive(Debug, Default)]
@@ -48,8 +51,7 @@ impl WindowManager {
         let Some(id) = self.window_at(scene, x, y) else { return };
         scene.raise(id);
         let r = scene.local_rect(id).expect("window exists");
-        let title = num(&scene.node(id).expect("window exists").props, "title_height", TITLE_BAR_HEIGHT);
-        if y - r.y < title {
+        if y - r.y < title_height(scene, id) {
             self.drag = Some(Drag { window: id, grab_dx: x - r.x, grab_dy: y - r.y });
         }
     }
@@ -146,6 +148,11 @@ impl WindowManager {
     pub fn dragged(&self) -> Option<NodeId> {
         self.drag.as_ref().map(|d| d.window)
     }
+}
+
+/// How tall window `id`'s title bar is.
+pub fn title_height(scene: &Scene, id: NodeId) -> f32 {
+    scene.node(id).map_or(TITLE_BAR_HEIGHT, |n| num(&n.props, "title_height", TITLE_BAR_HEIGHT))
 }
 
 /// Whether root child `id` is a window on the current workspace (others are hidden).

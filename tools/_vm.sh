@@ -14,6 +14,13 @@ vm_require() {
 
 # Copy the repo to ~/idealos inside the VM (a path without spaces).
 vm_sync() {
+	# The source synced has no .git, so say which branch and commit it is for the
+	# build stamp each binary carries (crates/protocol/build.rs reads these; the
+	# Buildroot package passes them to cargo).
+	printf 'IDEALOS_BUILD_BRANCH=%s IDEALOS_BUILD_COMMIT=%s IDEALOS_BUILD_TIME=%s\n' \
+		"$(git -C "$REPO" rev-parse --abbrev-ref HEAD 2>/dev/null)" \
+		"$(git -C "$REPO" rev-parse --short=10 HEAD 2>/dev/null)" \
+		"$(git -C "$REPO" log -1 --format=%ct 2>/dev/null)" >"$REPO/build-stamp.env"
 	rsync -a --delete -e "ssh -F $SSH_CONFIG" \
 		--exclude target --exclude node_modules --exclude image/output --exclude .git \
 		"$REPO/" "lima-$VM:idealos/"

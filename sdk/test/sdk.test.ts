@@ -220,6 +220,22 @@ test("a window is built once, committed per microtask, and clicks reach handlers
   await win.closed;
 });
 
+test("a window's app menu items follow a signal, and choosing one calls onMenu", async () => {
+  const host = fresh();
+  const [items, setItems] = signal(["New"]);
+  const chosen: string[] = [];
+  const opened = openWindow({ title: "Menus", menu: items, onMenu: (item) => chosen.push(item) }, () => label({ text: "hi" }));
+  host.streams[0].part({ kind: "opened", window: 2, width: 100, height: 100 });
+  await opened;
+  await tick();
+  assert.ok(host.commits()[0].some((op) => op.op === "set" && op.id === 1 && JSON.stringify(op.props.app_menu) === '["New"]'));
+  setItems(["New", "Export"]);
+  await tick();
+  assert.deepEqual(host.commits()[1], [{ op: "set", id: 1, props: { app_menu: ["New", "Export"] } }]);
+  host.streams[0].part({ kind: "event", node: 1, event: "menu", value: "Export" });
+  assert.deepEqual(chosen, ["Export"]);
+});
+
 test("a window opens despite mistakes in its style, and each is logged as a warning", async () => {
   const host = fresh();
   const warnings: string[] = [];

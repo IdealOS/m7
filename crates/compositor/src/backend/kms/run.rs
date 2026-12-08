@@ -544,6 +544,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 for call in b.calls() {
                     b.send(desktop.call(call));
                 }
+                if let Some(d) = &mut devices {
+                    d.set_caps_lock_control(desktop.caps_lock_control());
+                }
                 // Input a tool injected (--inject) is measured as a person's is.
                 if desktop.seat.cursor() != cursor {
                     input_at = Instant::now();

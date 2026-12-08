@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.terminal",
     "name": "Terminal",
+    "category": "System",
     "autostart": false,
     "permissions": [{ "capability": "service:pty" }]
   },

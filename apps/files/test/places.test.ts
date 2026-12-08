@@ -4,7 +4,18 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { ImportStatus, UsbDrive } from "@idealos/sdk";
-import { addressOf, describe, driveName, inside, loginOf, parseSource, progress, reachOf, shareOn, topOf, trail, up } from "../src/places.ts";
+import {
+  addressOf,
+  computerKey,
+  driveName,
+  fileType,
+  iconOf,
+  loginFor,
+  modifiedText,
+  sidebarRows,
+  sizeText,
+  typedComputer,
+  inside, loginOf, parseSource, progress, reachOf, shareOn, topOf, trail, up } from "../src/places.ts";
 
 test("a computer found on the network is reached by its address", () => {
   const mac = { name: "Mac", host: "Mac.local", port: 445, address: "192.168.86.30" };
@@ -62,11 +73,51 @@ test("paths go in and up, and read as a trail", () => {
 });
 
 test("entries and progress read plainly", () => {
-  assert.equal(describe({ name: "a.mp3", kind: "audio", size: 4_500_000 }), "Music · 4.3 MB");
-  assert.equal(describe({ name: "Manual.pdf", kind: "pdf", size: 2_048 }), "PDF · 2.0 KB");
-  assert.equal(describe({ name: "x.zip", kind: "other", size: 10 }), "10 B · not imported");
+  assert.equal(fileType({ name: "a.mp3", kind: "audio", size: 4_500_000 }), "MP3 audio");
+  assert.equal(sizeText({ name: "a.mp3", kind: "audio", size: 4_500_000 }), "4.3 MB");
+  assert.equal(fileType({ name: "Manual.pdf", kind: "pdf", size: 2_048 }), "PDF document");
+  assert.equal(fileType({ name: "x.zip", kind: "other", size: 10 }), "ZIP archive");
+  assert.equal(iconOf({ name: "x.zip", kind: "other", size: 10 }), "file-archive");
+  assert.equal(fileType({ name: "notes.xyz", kind: "other", size: 10 }), "XYZ file");
+  assert.equal(fileType({ name: "Makefile", kind: "other", size: 10 }), "File");
+  assert.equal(fileType({ name: "song.weird", kind: "audio", size: 10 }), "Music", "importd's kind when the extension is unknown");
+  assert.equal(fileType({ name: "Photos.jpg", kind: "folder", size: 0 }), "Folder");
+  assert.equal(sizeText({ name: "Photos", kind: "folder", size: 0 }), "");
   const s: ImportStatus = { running: true, total: 30, done: 10, imported: 7, skipped: 3, failed: 0, ignored: 0 };
   assert.equal(progress(s), "Importing 10 of 30 · 7 imported, 3 already here");
   assert.equal(progress({ ...s, running: false, done: 30, imported: 27, failed: 1 }), "Done: 30 files · 27 imported, 3 already here, 1 failed");
   assert.equal(progress({ running: false, total: 0, done: 0, imported: 0, skipped: 0, failed: 0, ignored: 0 }), "");
+});
+
+test("modified dates read short", () => {
+  const now = new Date(2026, 10, 30, 12, 0).getTime();
+  assert.equal(modifiedText(new Date(2026, 10, 30, 9, 5).getTime(), now), "Today 09:05");
+  assert.equal(modifiedText(new Date(2026, 2, 4, 9, 5).getTime(), now), "4 Mar");
+  assert.equal(modifiedText(new Date(2024, 2, 4).getTime(), now), "4 Mar 2024");
+  assert.equal(modifiedText(undefined, now), "");
+});
+
+test("a computer typed in by address", () => {
+  assert.deepEqual(typedComputer(" nas.local "), { name: "nas.local", host: "nas.local", port: 445, address: "nas.local" });
+  assert.deepEqual(typedComputer("smb://10.0.2.2:1445"), { name: "10.0.2.2", host: "10.0.2.2", port: 1445, address: "10.0.2.2" });
+  assert.equal(typedComputer("me@nas"), null);
+  assert.equal(typedComputer(""), null);
+});
+
+test("the sidebar lists drives, then computers with their shares under the ones logged in to", () => {
+  const mac = { name: "Mac", host: "Mac.local", port: 445, address: "192.168.86.30" };
+  const nas = { name: "NAS", host: "nas.local", port: 445 };
+  const login = { host: "192.168.86.30", user: "josh" };
+  assert.deepEqual(loginFor(mac, [login]), login);
+  assert.equal(loginFor(nas, [login]), undefined);
+  const drive = { serial: "1A2B-3C4D", label: "PHOTOS", bytes: 1024 };
+  const shares = new Map([[computerKey(mac), [{ name: "Music" }, { name: "Photos" }]]]);
+  const rows = sidebarRows([drive], [mac, nas], [login], shares);
+  assert.deepEqual(
+    rows.map((r) => `${r.kind}:${r.kind === "heading" || r.kind === "note" ? r.text : r.kind === "drive" ? r.drive.serial : r.kind === "computer" ? r.computer.name : r.share.name}`),
+    ["heading:USB drives", "drive:1A2B-3C4D", "heading:Network", "computer:Mac", "share:Music", "share:Photos", "computer:NAS"],
+  );
+  const loading = sidebarRows([], [mac], [login], new Map([[computerKey(mac), "loading" as const]]));
+  assert.deepEqual(loading.map((r) => r.kind), ["heading", "computer", "note"]);
+  assert.deepEqual(sidebarRows([], [], [], new Map()).map((r) => r.kind), ["heading", "note"], "still looking");
 });

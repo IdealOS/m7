@@ -329,6 +329,12 @@ pub const CURVE_FROM_KEY: &str = "display.curve_text_from";
 /// The setting that turns the scroll wheel around (scrolling down moves the
 /// content down, as on a touchpad): `true` or `false`. Off without it.
 pub const REVERSE_SCROLL_KEY: &str = "input.reverse_scroll";
+/// The setting for how far the scroll wheel scrolls, as a multiple of its usual
+/// step: a number from [`crate::input::SCROLL_SPEEDS`]'s least to its most. 1 without it.
+pub const SCROLL_SPEED_KEY: &str = "input.scroll_speed";
+/// The setting that makes Caps Lock another Control key: `true` or `false`. Off
+/// without it. On a device only (the hosted window gets its keys from the OS).
+pub const CAPS_LOCK_CTRL_KEY: &str = "input.caps_lock_is_control";
 /// The setting for how long without input before the display sleeps by itself: a
 /// whole number of minutes, `0` for never. [`crate::sleep::DEFAULT_AFTER`] without it.
 pub const SLEEP_AFTER_KEY: &str = "display.sleep_after_minutes";
@@ -337,13 +343,14 @@ pub const SLEEP_AFTER_KEY: &str = "display.sleep_after_minutes";
 type Switch = (&'static str, fn(bool) -> Call);
 
 /// The settings that are on or off.
-const SWITCHES: [Switch; 8] = [
+const SWITCHES: [Switch; 9] = [
     (MOTION_KEY, |on| Call::ReduceMotion { on }),
     (BUFFERED_KEY, |on| Call::BufferedWindows { on }),
     (BUFFERED_OPAQUE_KEY, |on| Call::BufferedOpaque { on }),
     (BUFFERED_DIRECT_RESIZE_KEY, |on| Call::BufferedDirectResize { on }),
     (WINDOW_SHADOWS_KEY, |on| Call::WindowShadows { on }),
     (REVERSE_SCROLL_KEY, |on| Call::ReverseScroll { on }),
+    (CAPS_LOCK_CTRL_KEY, |on| Call::CapsLockControl { on }),
     (CANDY_CANE_KEY, |on| Call::CandyCaneTitleBars { on }),
     (CURVE_OVERLAY_KEY, |on| Call::CurveTextOverlay { on }),
 ];
@@ -354,10 +361,11 @@ const SWITCHES: [Switch; 8] = [
 /// `--buffered`...). If dbd isn't there (yet, or any more), try again a little later.
 async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
     use protocol::db::{Doc, WatchEvent};
-    let keys: Vec<&str> = [THEME_KEY, crate::background::KEY, SLEEP_AFTER_KEY, CURVE_FROM_KEY]
-        .into_iter()
-        .chain(SWITCHES.iter().map(|(k, _)| *k))
-        .collect();
+    let keys: Vec<&str> =
+        [THEME_KEY, crate::background::KEY, SLEEP_AFTER_KEY, CURVE_FROM_KEY, SCROLL_SPEED_KEY]
+            .into_iter()
+            .chain(SWITCHES.iter().map(|(k, _)| *k))
+            .collect();
     let query = serde_json::json!({"type": "Setting", "where": {"key": {"$in": keys}}});
     let mut warned = false;
     loop {
@@ -379,6 +387,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_background: Option<Option<serde_json::Value>> = None;
         let mut last_sleep_after: Option<Option<std::time::Duration>> = None;
         let mut last_curve_from: Option<Option<f32>> = None;
+        let mut last_scroll_speed: Option<f32> = None;
         let mut last: std::collections::HashMap<&str, bool> = std::collections::HashMap::new();
         while let Some(Ok(part)) = stream.next().await {
             match serde_json::from_value::<WatchEvent>(part) {
@@ -429,6 +438,12 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             if last_curve_from != Some(from) {
                 last_curve_from = Some(from);
                 sent.push(Call::CurveTextFrom { px: from });
+            }
+            let speed =
+                crate::input::scroll_speed(latest(SCROLL_SPEED_KEY).and_then(|d| d.data.get("value")));
+            if last_scroll_speed != Some(speed) {
+                last_scroll_speed = Some(speed);
+                sent.push(Call::ScrollSpeed { speed });
             }
             for (key, call) in SWITCHES {
                 if let Some(on) = latest(key).map(|d| d.data.get("value") == Some(&serde_json::json!(true)))

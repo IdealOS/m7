@@ -18,7 +18,9 @@ import {
   others,
   parseValue,
   pickWindow,
-  rows,
+  items,
+  ancestors,
+  type Item,
   saveLine,
   saveSummary,
   windowName,
@@ -54,28 +56,23 @@ const tree = n({
   ],
 });
 
-test("a tree is rows, parents first, indented, with debug names where they change", () => {
-  const r = rows(tree);
-  assert.deepEqual(
-    r.map((x) => [x.id, x.depth, x.text]),
-    [
-      [1, 0, "group #1"],
-      [2, 1, "noteList: vstack #2"],
-      [3, 2, 'label #3 "Groceries"'],
-      [4, 2, 'noteRow: button #4 "Play"'],
-      [5, 2, `label #5 "${"x".repeat(40)}…"`],
-    ],
-  );
-  assert.deepEqual(
-    r.map((x) => [x.edited, x.hidden]),
-    [
-      [false, false],
-      [false, false],
-      [false, false],
-      [true, false],
-      [false, true],
-    ],
-  );
+test("a tree is items, with debug names where they change, sizes, edits and what isn't drawn", () => {
+  type Flat = [number, number, string, string, boolean, boolean];
+  const flat = (i: Item, depth = 0): Flat[] => [
+    [i.id, depth, i.text, i.size, i.edited, i.hidden],
+    ...i.children.flatMap((c) => flat(c, depth + 1)),
+  ];
+  const size = `${rect.w} × ${rect.h}`;
+  assert.deepEqual(flat(items(tree)), [
+    [1, 0, "group #1", size, false, false],
+    [2, 1, "noteList: vstack #2", size, false, false],
+    [3, 2, 'label #3 "Groceries"', size, false, false],
+    [4, 2, 'noteRow: button #4 "Play"', size, true, false],
+    [5, 2, `label #5 "${"x".repeat(40)}…"`, "", false, true],
+  ]);
+  assert.deepEqual(ancestors(tree, 4), [1, 2], "what a node is inside of, outermost first");
+  assert.deepEqual(ancestors(tree, 1), []);
+  assert.equal(ancestors(tree, 99), undefined);
   assert.equal(find(tree, 4)?.type, "button");
   assert.equal(find(tree, 99), undefined);
   assert.equal(describe(n({ id: 7, type: "rect", system: true })), "rect sys 7");

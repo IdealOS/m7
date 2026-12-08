@@ -5,7 +5,9 @@
 
 import {
   button,
+  colorPicker,
   db,
+  dialog,
   each,
   effect,
   hstack,
@@ -20,12 +22,14 @@ import {
   toggle,
   untrack,
   vstack,
+  type ColorPicker,
   type UiNode,
 } from "@idealos/sdk";
 import {
   BACKGROUND_KEY,
   DENSITIES,
   FITS,
+  GRADIENT_PRESETS,
   KINDS,
   SHAPES,
   MAX_COLORS,
@@ -33,10 +37,12 @@ import {
   SPEEDS,
   SWATCHES,
   addStop,
+  applyPreset,
   backgroundOf,
   isColor,
   moveStop,
   photoOf,
+  presetOf,
   previewOf,
   rowsOf,
   recolor,
@@ -53,6 +59,8 @@ const SAVE_AFTER_MS = 150;
 /** How many of the newest photos the picker offers, in rows of how many. */
 const PHOTOS = 45;
 const PHOTO_COLUMNS = 5;
+/** The ready-made gradients, in rows of how many. */
+const PRESET_COLUMNS = 4;
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -82,29 +90,22 @@ function choose<T extends string>(
 }
 
 /**
- * A colour: its swatch, its hex text (saved once it's a colour), and a row of
- * colours to pick from.
+ * A colour: its swatch, which opens the colour picker on it, and its hex text
+ * (saved once it's a colour).
  */
-function colorPicker(value: () => string, onChange: (c: string) => void): UiNode {
-  return vstack(
-    { gap: 6 },
-    hstack(
-      { gap: 8, align: "center" },
-      rect({ w: 28, h: 28, radius: 6, color: value, border_color: "$border", border_width: 1 }),
-      textField({
-        w: 110,
-        value,
-        placeholder: "#rrggbb",
-        onChange: (s) => {
-          const c = s.trim();
-          if (isColor(c)) onChange(c.toLowerCase());
-        },
-      }),
-    ),
-    hstack(
-      { gap: 4 },
-      ...SWATCHES.map((c) => button({ label: "", color: c, w: 22, h: 22, onClick: () => onChange(c) })),
-    ),
+function colorField(picker: ColorPicker, value: () => string, onChange: (c: string) => void): UiNode {
+  return hstack(
+    { gap: 8, align: "center" },
+    button({ label: "", color: value, w: 28, h: 28, onClick: () => picker.open(value(), onChange) }),
+    textField({
+      w: 110,
+      value,
+      placeholder: "#rrggbb",
+      onChange: (s) => {
+        const c = s.trim();
+        if (isColor(c)) onChange(c.toLowerCase());
+      },
+    }),
   );
 }
 
@@ -147,6 +148,22 @@ export function desktopSection(shown: () => boolean): UiNode {
       pending = null;
       void save(bg());
     }, SAVE_AFTER_MS);
+  };
+
+  // One colour picker for every colour here, drawn last so it's over the gradient editor too.
+  const picker = colorPicker({ swatches: SWATCHES });
+  // The gradient editor's dialog, and the gradient as it was when it opened, for Cancel.
+  const [editing, setEditing] = signal(false);
+  let before: GradientValue | null = null;
+  const openEditor = () => {
+    before = gradient();
+    setEditing(true);
+  };
+  const closeEditor = (keep: boolean) => {
+    picker.close();
+    if (!keep && before) change(before);
+    before = null;
+    setEditing(false);
   };
 
   const kind = () => bg().kind;
@@ -222,7 +239,8 @@ export function desktopSection(shown: () => boolean): UiNode {
     // Colour
     vstack(
       { gap: 8, hidden: is("color") },
-      colorPicker(
+      colorField(
+        picker,
         () => {
           const b = bg();
           return b.kind === "color" ? b.color : "#000000";
@@ -231,47 +249,60 @@ export function desktopSection(shown: () => boolean): UiNode {
       ),
     ),
 
-    // Gradient: each colour with its place along it, then the angle.
+    // Gradient: a ready-made one, or one of its own from the editor; then its
+    // shape, which isn't part of the gradient, so it stays as a preset changes.
     vstack(
       { gap: 10, hidden: is("gradient") },
       each(
-        () => (gradient()?.colors ?? []).map((_, i) => i),
-        (i) => String(i),
-        (i) =>
-          vstack(
-            { gap: 4 },
-            hstack(
-              { gap: 8, align: "center" },
-              label({ text: () => `Colour ${i() + 1}`, w: 70 }),
-              slider({
-                w: 160,
-                min: 0,
-                max: 100,
-                step: 1,
-                value: () => Math.round((gradient()?.stops[i()] ?? 0) * 100),
-                onChange: (v) => editGradient((g) => moveStop(g, i(), v / 100), true),
-              }),
-              label({ text: () => `${Math.round((gradient()?.stops[i()] ?? 0) * 100)}%`, w: 44, color: "$muted" }),
-              button({
-                icon: "x",
-                class: "flat",
-                hidden: () => (gradient()?.colors.length ?? 0) <= 2,
-                onClick: () => editGradient((g) => removeStop(g, i())),
-              }),
-            ),
-            colorPicker(
-              () => gradient()?.colors[i()] ?? "#000000",
-              (c) => editGradient((g) => recolor(g, i(), c)),
-            ),
+        () => rowsOf(GRADIENT_PRESETS.slice(), PRESET_COLUMNS),
+        (r) => r.map((p) => p.name).join(","),
+        (r) =>
+          hstack(
+            { gap: 8 },
+            ...Array.from({ length: PRESET_COLUMNS }, (_, i) => {
+              const p = () => r()[i];
+              const chosen = () => {
+                const g = gradient();
+                return g !== null && p() !== undefined && presetOf(g) === p();
+              };
+              return vstack(
+                { gap: 4, hidden: () => p() === undefined },
+                rect({
+                  w: 76,
+                  h: 44,
+                  radius: 6,
+                  gradient: () => p()?.colors ?? ["#000000", "#000000"],
+                  gradient_stops: () => p()?.stops ?? [0, 1],
+                  gradient_angle: 90,
+                  border_color: () => (chosen() ? "$accent" : "$border"),
+                  border_width: () => (chosen() ? 3 : 1),
+                  onClick: () => {
+                    const it = p();
+                    if (it) editGradient((g) => applyPreset(g, it));
+                  },
+                }),
+                button({
+                  label: () => p()?.name ?? "",
+                  class: () => (chosen() ? "primary" : "flat"),
+                  w: 76,
+                  onClick: () => {
+                    const it = p();
+                    if (it) editGradient((g) => applyPreset(g, it));
+                  },
+                }),
+              );
+            }),
           ),
-        { gap: 12 },
+        { gap: 8 },
       ),
-      button({
-        icon: "plus",
-        label: "Add a colour",
-        hidden: () => (gradient()?.colors.length ?? MAX_COLORS) >= MAX_COLORS,
-        onClick: () => editGradient(addStop),
-      }),
+      hstack(
+        { gap: 10, align: "center" },
+        button({ icon: "pencil", label: "Customize…", onClick: openEditor }),
+        muted(() => {
+          const g = gradient();
+          return g && !presetOf(g) ? "Your own gradient." : "";
+        }),
+      ),
       row(
         "Shape",
         choose(SHAPES, () => gradient()?.shape ?? "linear", (shape) => editGradient((g) => ({ ...g, shape }))),
@@ -384,7 +415,8 @@ export function desktopSection(shown: () => boolean): UiNode {
           },
         },
         label({ text: "Around it" }),
-        colorPicker(
+        colorField(
+          picker,
           () => {
             const b = bg();
             return b.kind === "photo" ? b.fill : "#000000";
@@ -430,5 +462,63 @@ export function desktopSection(shown: () => boolean): UiNode {
         { gap: 8 },
       ),
     ),
+    // The gradient editor: each colour with its place along it. Last but the
+    // picker, so it's drawn over the section.
+    dialog(
+      { hidden: () => !editing(), onCancel: () => closeEditor(false), gap: 12, padding: 16, w: 440 },
+      label({ text: "Edit gradient", size: 16, weight: "bold" }),
+      rect({
+        w: 400,
+        h: 40,
+        radius: 6,
+        gradient: () => gradient()?.colors ?? ["#000000", "#000000"],
+        gradient_stops: () => gradient()?.stops ?? [0, 1],
+        gradient_angle: 90,
+        border_color: "$border",
+        border_width: 1,
+      }),
+      each(
+        () => (gradient()?.colors ?? []).map((_, i) => i),
+        (i) => String(i),
+        (i) =>
+          hstack(
+            { gap: 8, align: "center" },
+            colorField(
+              picker,
+              () => gradient()?.colors[i()] ?? "#000000",
+              (c) => editGradient((g) => recolor(g, i(), c)),
+            ),
+            slider({
+              w: 130,
+              min: 0,
+              max: 100,
+              step: 1,
+              value: () => Math.round((gradient()?.stops[i()] ?? 0) * 100),
+              onChange: (v) => editGradient((g) => moveStop(g, i(), v / 100), true),
+            }),
+            label({ text: () => `${Math.round((gradient()?.stops[i()] ?? 0) * 100)}%`, w: 40, color: "$muted" }),
+            button({
+              icon: "x",
+              class: "flat",
+              hidden: () => (gradient()?.colors.length ?? 0) <= 2,
+              onClick: () => editGradient((g) => removeStop(g, i())),
+            }),
+          ),
+        { gap: 8 },
+      ),
+      button({
+        icon: "plus",
+        label: "Add a colour",
+        hidden: () => (gradient()?.colors.length ?? MAX_COLORS) >= MAX_COLORS,
+        onClick: () => editGradient(addStop),
+      }),
+      muted("Each colour, and where it sits along the gradient. The desktop follows as you edit."),
+      hstack(
+        { gap: 8 },
+        button({ label: "Cancel", onClick: () => closeEditor(false) }),
+        button({ label: "Done", class: "primary", onClick: () => closeEditor(true) }),
+      ),
+    ),
+    picker.node,
   );
 }

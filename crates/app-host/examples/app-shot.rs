@@ -354,6 +354,7 @@ async fn start_services(
     let engine = audiod::Engine::start(&silent);
     tokio::task::spawn_local(audiod::serve(claim(protocol::audio::SERVICE).await?, engine));
     tokio::spawn(serve_sysmon(claim(protocol::sysmon::SERVICE).await?));
+    tokio::spawn(serve_session(claim(protocol::session::SERVICE).await?));
     let network = netd::Backend::Fake(Default::default());
     tokio::spawn(netd::serve(claim(protocol::net::SERVICE).await?, network));
     let bluetooth = btd::Backend::Fake(Default::default());
@@ -517,6 +518,68 @@ async fn serve_sysmon(bus: Client) {
         } else {
             let _ = bus.respond(id, Ok(view(samples.last().expect("a minute of them")))).await;
         }
+    }
+}
+
+/// The workspace's lock file, for the stand-in session's crates.
+const CARGO_LOCK: &str = include_str!("../../../Cargo.lock");
+
+/// Stand in for session's `info` and `about`, as a pretend Raspberry Pi 4 with
+/// one display, so Settings' About shows what a device's does (session's own
+/// answers come from this machine). Anything else is refused, as with no session.
+async fn serve_session(bus: Client) {
+    use protocol::session::{
+        AboutResult, BINARIES, BinaryInfo, BuildStamp, DisplayInfo, InfoResult, Space, method,
+    };
+    let Some(mut requests) = bus.take_requests() else { return };
+    let gb = 1024 * 1024 * 1024;
+    let stamp = BuildStamp {
+        version: env!("CARGO_PKG_VERSION").into(),
+        branch: "main".into(),
+        commit: "0123456789".into(),
+        committed: SEEDED,
+    };
+    while let Some(incoming) = requests.next().await {
+        let bus_client::Incoming::Request { id, method, .. } = incoming else { continue };
+        let answer = match method.as_str() {
+            method::INFO => Ok(serde_json::to_value(InfoResult {
+                version: env!("CARGO_PKG_VERSION").into(),
+                hostname: "idealos".into(),
+                kernel: "Linux 6.12.58".into(),
+                machine: "aarch64".into(),
+                uptime_secs: 3 * 3600 + 25 * 60,
+                services: vec!["busd".into(), "dbd".into(), "compositor".into(), "audiod".into()],
+                model: Some("Raspberry Pi 4 Model B Rev 1.4".into()),
+                memory: Some(Space { total: 8 * gb, free: 5 * gb }),
+                disk: Some(Space { total: 64 * gb, free: 41 * gb }),
+            })),
+            method::ABOUT => Ok(serde_json::to_value(AboutResult {
+                build: stamp.clone(),
+                binaries: BINARIES
+                    .iter()
+                    .enumerate()
+                    .map(|(i, name)| BinaryInfo {
+                        name: (*name).into(),
+                        path: Some(format!("/usr/bin/{name}")),
+                        deployed: false,
+                        bytes: 2_000_000 + 350_000 * i as u64,
+                        modified: SEEDED,
+                        build: Some(stamp.clone()),
+                    })
+                    .collect(),
+                crates: protocol::build::crates(CARGO_LOCK),
+                displays: vec![DisplayInfo {
+                    connector: "HDMI-A-1".into(),
+                    name: Some("DELL U2720Q".into()),
+                    mode: Some("2560x1440".into()),
+                }],
+            })),
+            other => Err(protocol::bus::BusError {
+                code: protocol::bus::code::BAD_REQUEST.into(),
+                message: format!("the stand-in session has no method {other:?}"),
+            }),
+        };
+        let _ = bus.respond(id, answer.map(|v| v.expect("serializes"))).await;
     }
 }
 

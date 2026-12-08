@@ -1,4 +1,5 @@
-//! Permission prompts.
+//! Permission prompts, and the compositor's own questions and notes (Shut Down,
+//! an app's About).
 
 use super::*;
 
@@ -13,9 +14,14 @@ impl Desktop {
             Ask::Viewer { address, .. } => prompt::Text::viewer(address),
             // session turns the power off on a device (Linux), not on a Mac.
             Ask::ShutDown => prompt::Text::shut_down(cfg!(target_os = "linux")),
+            Ask::About { name, app, version } => {
+                prompt::Text::about(name, app.as_deref(), version.as_deref())
+            }
         };
+        // A note with only OK has the focus on it.
+        let focused = self.allow_focused || text.deny.is_empty();
         let (w, h) = self.seat.bounds();
-        let (ops, shown) = prompt::ops(&text, w, h, self.allow_focused);
+        let (ops, shown) = prompt::ops(&text, w, h, focused);
         self.close_menu();
         self.drag = None;
         self.wm.pointer_up();
@@ -47,7 +53,7 @@ impl Desktop {
                     Value::Null,
                 );
             }
-            Ask::ShutDown => {}
+            Ask::ShutDown | Ask::About { .. } => {}
         }
         self.allow_focused = false;
         self.show_prompt();

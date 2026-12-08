@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.shader-lab",
     "name": "Shader Lab",
+    "category": "Developer",
     "autostart": false
   },
   "scripts": {

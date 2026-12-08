@@ -455,13 +455,20 @@ sandboxed `app-host`.
 
 | method | params | result | who |
 | --- | --- | --- | --- |
-| `launch` | `{app}` | null | system |
+| `launch` | `{app}` | null; a running app starts again, except when an app asks, which only starts one that isn't running | system, and apps with `service:session` |
 | `stop` | `{app}` | null | system |
 | `apps` | none | the running apps | system |
 | `info` | none | version, hostname, kernel, machine, uptime, services | apps with `service:session` |
+| `about` | none | session's build stamp; each system binary's path, size, file time and build stamp; the third-party crates (from Cargo.lock); the displays plugged in (from /sys/class/drm, named from their EDID) | apps with `service:session` |
 | `open` | `{doc}` | `{app}` | system, tools, and apps with `service:session` |
 | `open_url` | `{url}` | `{app}` | system, tools, and apps with `service:session` |
 | `opens` | none, streamed | `{doc, type}` per document opened in the app, `{url}` per address | apps with `service:session` |
+
+Every binary that uses the bus carries a build stamp, `{version, branch, commit,
+committed}`, in an ELF section of its own (`.idealos_build`, see
+`crates/protocol/src/build.rs`), which `about` reads off disk without running
+it. A device build gets the branch and commit from `build-stamp.env`, which
+`tools/_vm.sh` writes beside the source it syncs to the build VM.
 
 `open` shows a document in the app whose manifest lists its type in `opens`
 (the first by app id, if several do), and starts the app if it isn't running.
@@ -848,6 +855,20 @@ also `.candy-titlebar`, which the system sheet draws as red and white stripes,
 and the title gets a backing (`.candy-title-back`, `--candy-label`) so it reads
 over them.
 
+The close, maximize and minimize buttons are at the title bar's left end, and
+the app menu's button at its right end. The title bar's height comes from
+`.window-title`'s `font-size`: 2.75 times it (36px for the built-in 13px), with
+the buttons two thirds of that, so `.window-title { font-size: 16px }` in an
+edit to the system sheet (`make style-watch`) makes every title bar 44px tall.
+
+The app menu lists About, which shows the app's name, id and version (its
+package.json's `version`, as installed), then the app's own items: the labels in
+the content area's `app_menu` prop, the one prop an app may `set` on node 1
+(`{"op": "set", "id": 1, "props": {"app_menu": ["New Note", "Export"]}}`, at
+most 64). Choosing one sends a `menu` event on node 1 with its label. In the
+SDK, give `openWindow` `menu` (a list, or a function returning one) and
+`onMenu(item)`.
+
 ## The app SDK
 
 Apps are TypeScript, bundled with `@idealos/sdk` into one module and run in
@@ -883,7 +904,8 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   function is reactive: when a signal it reads changes, the SDK sends a `set` op.
   Ops are sent as one commit per microtask.
 - **Windows and widgets**: `openWindow(options, build)` with `title`, `width`,
-  `height`, `style` and `onClose`; builders `vstack`, `hstack`, `toolbar`,
+  `height`, `style`, `onClose`, and `menu` and `onMenu` (the app menu's items);
+  builders `vstack`, `hstack`, `toolbar`,
   `grid`, `scroll`, `split`, `dialog`, `label`, `button`, `checkbox`, `toggle`,
   `slider`, `select`, `menu`, `textField`, `textArea`, `image`, `path` (with
   `onError`), `rect`, `group`,

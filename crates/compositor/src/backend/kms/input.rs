@@ -51,7 +51,10 @@ impl LibinputInterface for Opener {
 
 pub struct Devices {
     libinput: Libinput,
+    context: xkb::Context,
     keyboard: xkb::State,
+    /// Caps Lock is another Control key (XKB's `ctrl:nocaps` option).
+    caps_lock_control: bool,
     /// The modifiers last reported, to report them again only when they change.
     mods: Mods,
     /// How far the pinch going on has spread, since it began (libinput reports
@@ -66,9 +69,33 @@ impl Devices {
         let mut libinput = Libinput::new_with_udev(Opener);
         libinput.udev_assign_seat(seat).map_err(|()| format!("libinput: cannot assign {seat}"))?;
         let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
-        let keymap = xkb::Keymap::new_from_names(&context, "", "", "", "", None, xkb::COMPILE_NO_FLAGS)
-            .ok_or("xkbcommon: cannot compile the default keymap (is xkeyboard-config installed?)")?;
-        Ok(Devices { libinput, keyboard: xkb::State::new(&keymap), mods: Mods::default(), pinch: 1.0 })
+        let keymap = keymap(&context, false)?;
+        Ok(Devices {
+            libinput,
+            context,
+            keyboard: xkb::State::new(&keymap),
+            caps_lock_control: false,
+            mods: Mods::default(),
+            pinch: 1.0,
+        })
+    }
+
+    /// Make Caps Lock another Control key, or Caps Lock again
+    /// (`input.caps_lock_is_control`). The keymap is compiled again, with
+    /// XKB's `ctrl:nocaps` option or without it, only when that changes; keys
+    /// held as it changes count as let go.
+    pub fn set_caps_lock_control(&mut self, on: bool) {
+        if on == self.caps_lock_control {
+            return;
+        }
+        match keymap(&self.context, on) {
+            Ok(k) => {
+                self.keyboard = xkb::State::new(&k);
+                self.caps_lock_control = on;
+                log::info!("input: Caps Lock is {}", if on { "another Control key" } else { "Caps Lock" });
+            }
+            Err(e) => log::warn!("input: {e}; Caps Lock stays as it was"),
+        }
     }
 
     /// Readable when libinput has events; poll it with the display.
@@ -162,6 +189,14 @@ impl Devices {
         }
         Ok(())
     }
+}
+
+/// The keymap: the layout from `XKB_DEFAULT_LAYOUT` and friends (US by
+/// default), with Caps Lock as Control if `caps_lock_control`.
+fn keymap(context: &xkb::Context, caps_lock_control: bool) -> Result<xkb::Keymap, String> {
+    let options = caps_lock_control.then(|| "ctrl:nocaps".to_owned());
+    xkb::Keymap::new_from_names(context, "", "", "", "", options, xkb::COMPILE_NO_FLAGS)
+        .ok_or_else(|| "xkbcommon: cannot compile the keymap (is xkeyboard-config installed?)".to_owned())
 }
 
 fn modifier(keyboard: &xkb::State, name: &str) -> bool {

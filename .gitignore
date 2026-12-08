@@ -12,3 +12,4 @@ node_modules/
 /fixtures/apps/*/dist/
 # The demo library tools/build-image writes for DEMO=1 images (crates/demo-content)
 /image/board/common/demo-content/
+/build-stamp.env

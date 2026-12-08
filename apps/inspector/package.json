@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.inspector",
     "name": "Inspector",
+    "category": "Developer",
     "autostart": false,
     "permissions": [
       { "capability": "inspect" },

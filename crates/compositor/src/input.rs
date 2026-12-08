@@ -74,6 +74,19 @@ pub enum MediaKey {
     Mute,
 }
 
+/// The scroll wheel's speeds to choose from (`input.scroll_speed`), as multiples
+/// of its usual step: the least and the most it may be.
+pub const SCROLL_SPEEDS: (f32, f32) = (0.25, 4.0);
+
+/// The scroll speed an `input.scroll_speed` setting's value asks for: within
+/// [`SCROLL_SPEEDS`], and 1 without a number.
+pub fn scroll_speed(value: Option<&serde_json::Value>) -> f32 {
+    match value.and_then(serde_json::Value::as_f64) {
+        Some(v) if v.is_finite() => (v as f32).clamp(SCROLL_SPEEDS.0, SCROLL_SPEEDS.1),
+        _ => 1.0,
+    }
+}
+
 /// The media key for an XKB keysym (the `XF86Audio…` ones), if it is one.
 pub fn media_from_keysym(keysym: u32) -> Option<MediaKey> {
     Some(match keysym {
@@ -353,6 +366,16 @@ mod tests {
         assert_eq!(media_from_keysym('a' as u32), None);
         // Media keys type nothing, so they never reach apps as keys.
         assert_eq!(key_from_keysym(0x1008_ff14, 0), None);
+    }
+
+    #[test]
+    fn the_scroll_speed_is_a_number_within_bounds() {
+        use serde_json::json;
+        assert_eq!(scroll_speed(None), 1.0);
+        assert_eq!(scroll_speed(Some(&json!("fast"))), 1.0);
+        assert_eq!(scroll_speed(Some(&json!(2.5))), 2.5);
+        assert_eq!(scroll_speed(Some(&json!(0))), SCROLL_SPEEDS.0);
+        assert_eq!(scroll_speed(Some(&json!(100))), SCROLL_SPEEDS.1);
     }
 
     #[test]

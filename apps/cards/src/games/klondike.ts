@@ -30,6 +30,7 @@ function draws(variant: string): number {
 export const klondike: Rules = {
   id: "klondike",
   name: "Klondike",
+  summary: "The classic patience. Build down the seven piles in alternating colours, turning up hidden cards, and move every card to the foundations.",
   howTo: [
     "Move all 52 cards to the four foundations at the top right, each built up in one suit from the ace to the king.",
     "In the seven piles, put a card on one a rank higher of the other colour: a red 6 on a black 7. A run in that order moves together. Only a king, or a run that starts with one, goes in an empty pile. A face-down card turns over when it's uncovered.",

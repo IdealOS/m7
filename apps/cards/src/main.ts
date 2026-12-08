@@ -23,7 +23,6 @@ import {
   openWindow,
   rect,
   scroll,
-  select,
   signal,
   toolbar,
   vstack,
@@ -31,9 +30,10 @@ import {
 
 import { BACK_FILE, faceFile } from "./cards.ts";
 import { keyAction } from "./cursor.ts";
-import { GAMES, gameNamed } from "./games.ts";
+import { GAMES } from "./games.ts";
 import { CONTROLS, guide } from "./howto.ts";
 import { layout, type CardSpot } from "./layout.ts";
+import { newGameDialog } from "./newgame.ts";
 import { type Stats, winRate } from "./stats.ts";
 import { newSeed, openStore } from "./store.ts";
 
@@ -83,7 +83,8 @@ const win = await openWindow({ title: "Cards", width: 1080, height: 620 }, () =>
     const a = keyAction(e);
     if (a) dispatch(a);
   };
-  const variants = () => session().rules.variants;
+  const chooser = newGameDialog(({ rules, variant }) => dispatch({ type: "new", seed: newSeed(), rules, variant }));
+  const openNewGame = () => chooser.open(session().rules, session().variant);
   const won = () => {
     const s = session();
     return s.state.moves > 0 && s.rules.won(s.state);
@@ -91,21 +92,7 @@ const win = await openWindow({ title: "Cards", width: 1080, height: 620 }, () =>
 
   const bar = toolbar(
     { gap: 8, padding: [6, 10], align: "center" },
-    select({
-      options: GAMES.map((g) => g.name),
-      value: () => session().rules.name,
-      onChange: (name) => dispatch({ type: "new", seed: newSeed(), rules: gameNamed(name) }),
-    }),
-    select({
-      hidden: () => variants().length === 0,
-      options: () => variants().map((v) => v.label),
-      value: () => variants().find((v) => v.name === session().variant)?.label ?? "",
-      onChange: (text) => {
-        const v = variants().find((x) => x.label === text);
-        if (v) dispatch({ type: "new", seed: newSeed(), variant: v.name });
-      },
-    }),
-    button({ label: "New Game", onClick: () => dispatch({ type: "new", seed: newSeed() }) }),
+    button({ icon: "plus", label: "New Game", onClick: openNewGame }),
     button({ label: "Restart", onClick: () => dispatch({ type: "restart" }) }),
     button({ icon: "undo-2", label: "Undo", onClick: () => dispatch({ type: "undo" }) }),
     button({ icon: "redo-2", label: "Redo", onClick: () => dispatch({ type: "redo" }) }),
@@ -211,7 +198,8 @@ const win = await openWindow({ title: "Cards", width: 1080, height: 620 }, () =>
     hstack(
       { gap: 8, justify: "end" },
       button({ label: "Undo", onClick: () => dispatch({ type: "undo" }) }),
-      button({ label: "New Game", class: "primary", onClick: () => dispatch({ type: "new", seed: newSeed() }) }),
+      button({ label: "New Game…", onClick: openNewGame }),
+      button({ label: "Play Again", class: "primary", onClick: () => dispatch({ type: "new", seed: newSeed() }) }),
     ),
   );
 
@@ -277,6 +265,7 @@ const win = await openWindow({ title: "Cards", width: 1080, height: 620 }, () =>
     done,
     statsDialog,
     helpDialog,
+    chooser.node,
   );
 });
 

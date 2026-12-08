@@ -1,4 +1,4 @@
-// Documents: browse the database. Pick a type, search, narrow with filters, and
+// Database: browse the database. Pick a type, search, narrow with filters, and
 // inspect a document: its fields (pictures shown as pictures), its links
 // (followable both ways) and its version history (any version can be shown as
 // it was).
@@ -20,10 +20,12 @@ import {
   setClipboard,
   signal,
   split,
+  table,
   textField,
   treeModel,
   treeTable,
   untrack,
+  virtualList,
   vstack,
   type Doc,
   type HistoryResult,
@@ -104,7 +106,7 @@ function small(text: string | (() => string)): UiNode {
   return label({ text, size: 12, color: "$muted" });
 }
 
-await openWindow({ title: "Documents", width: 980, height: 620 }, () => {
+await openWindow({ title: "Database", width: 980, height: 620 }, () => {
   const [types, setTypes] = signal<[string, number][]>([]);
   const [type, setType] = signal<string | null>(null);
   const [search, setSearch] = signal("");
@@ -202,26 +204,40 @@ await openWindow({ title: "Documents", width: 980, height: 620 }, () => {
   });
   void loadTypes();
 
-  // Types, with counts.
-  const typeList = scroll(
-    { padding: 10, gap: 4 },
-    label({ text: "Types", weight: "bold", size: 13, color: "$muted" }),
-    each(
-      types,
-      ([t]) => t,
-      (entry) =>
-        button({
-          label: () => `${entry()[0]}  ${entry()[1]}`,
-          w: "fill",
-          class: () => (type() === entry()[0] ? "primary" : ""),
-          onClick: () => {
-            setType(entry()[0]);
-            setFilters([]);
-          },
-        }),
-      { gap: 4 },
+  // Types, with counts: the sidebar.
+  const typeRow = (i: number) => types()[i];
+  const typeList = vstack(
+    { gap: 6, padding: 10 },
+    hstack(
+      { gap: 6, align: "center" },
+      label({ text: "Types", weight: "bold", size: 13, color: "$muted", grow: 1 }),
+      button({ icon: "refresh-cw", class: "flat", w: 24, h: 22, onClick: () => void loadTypes() }),
     ),
-    button({ label: "Refresh", onClick: () => void loadTypes() }),
+    virtualList(
+      {
+        count: () => types().length,
+        rowHeight: ROW,
+        grow: 1,
+        selectable: "single",
+        selected: () => {
+          const i = types().findIndex(([t]) => t === type());
+          return i < 0 ? [] : [i];
+        },
+        onSelectionChange: (picked) => {
+          const t = typeRow(picked[0] ?? -1)?.[0];
+          if (t !== undefined && t !== type()) {
+            setType(t);
+            setFilters([]);
+          }
+        },
+      },
+      (i) =>
+        hstack(
+          { gap: 8, align: "center", padding: [0, 8] },
+          label({ text: () => typeRow(i)?.[0] ?? "", truncate: true, grow: 1 }),
+          label({ text: () => String(typeRow(i)?.[1] ?? ""), size: 12, color: "$muted" }),
+        ),
+    ),
   );
 
   // Search, filters, results.
@@ -259,20 +275,35 @@ await openWindow({ title: "Documents", width: 980, height: 620 }, () => {
       { gap: 4 },
     ),
     small(message),
-    scroll(
-      { grow: 1, gap: 4 },
-      each(
-        results,
-        (d) => d.id,
-        (d) =>
-          button({
-            label: () => `${d().type}: ${title(d())}`,
-            w: "fill",
-            color: () => (doc()?.id === d().id ? "$selection" : "$control"),
-            onClick: () => void open(d().id),
-          }),
-        { gap: 4 },
-      ),
+    table(
+      {
+        count: () => results().length,
+        rowHeight: ROW,
+        grow: 1,
+        columns: [
+          { key: "title", title: "Title", width: 100, grow: 1 },
+          { key: "type", title: "Type", width: 80 },
+          { key: "changed", title: "Changed", width: 140 },
+        ],
+        selectable: "single",
+        selected: () => {
+          const i = results().findIndex((d) => d.id === doc()?.id);
+          return i < 0 ? [] : [i];
+        },
+        onSelectionChange: (picked) => {
+          const d = results()[picked[0] ?? -1];
+          if (d && d.id !== doc()?.id) void open(d.id);
+        },
+      },
+      (i) => {
+        const d = () => results()[i];
+        return hstack(
+          { align: "center" },
+          label({ text: () => (d() ? title(d()!) : ""), truncate: true }),
+          label({ text: () => d()?.type ?? "", color: "$muted", truncate: true }),
+          label({ text: () => (d() ? when(d()!.updated).slice(0, 16) : ""), color: "$muted", truncate: true }),
+        );
+      },
     ),
   );
 

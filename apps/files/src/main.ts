@@ -1,238 +1,298 @@
 // Files: browse a USB drive or a share on another computer and import from it,
 // through importd.
 //
-// USB drives plugged in show as buttons along the top (looked for every few
-// seconds); one click opens a drive. Computers sharing files on the network
-// (found with Bonjour) show below them: sign in to one and pick a folder it
-// shares (see computers.ts). Or type a share as smb://user@computer/Share and
-// open it. If importd has no
-// password for that user on that computer, the page asks for one once (importd
-// keeps it in secretsd). Folders open with a click; tick files or folders and
-// import them, or import the folder you're in. Progress shows as it goes, and a
-// finished import can be taken back in one step: it's one change set.
+// The sidebar lists USB drives plugged in and the computers sharing files on the
+// network (found with Bonjour). Choosing a computer asks you to log in to it,
+// unless importd kept a login from before; then the shares it offers you are
+// listed under it. Choosing a drive or share lists what's in it in the main
+// area, as a tree table (see listing.ts).
+//
+// Passwords never stay in this app: it hands one to importd, which checks it
+// against the computer and keeps it in secretsd (encrypted, readable only by
+// importd). The app only learns who is logged in where (`logins`), and logging
+// out has importd forget the password (`logout`).
 
 import {
   button,
-  checkbox,
-  each,
+  dialog,
   hstack,
+  icon,
   label,
+  memo,
   onCleanup,
   openWindow,
   request,
-  scroll,
   signal,
+  split,
   textField,
   vstack,
-  type BrowseResult,
-  type Entry,
-  type ImportStatus,
+  type Computer,
+  type ComputersResult,
   type DrivesResult,
+  type Login,
+  type LoginsResult,
+  type SharesResult,
   type Source,
   type UsbDrive,
 } from "@idealos/sdk";
-import { computersPanel } from "./computers.ts";
-import { addressOf, describe, driveName, inside, loginOf, parseSource, progress, topOf, trail, up } from "./places.ts";
+import { listing } from "./listing.ts";
+import { computerKey, loginFor, reachOf, shareOn, sidebarRows, typedComputer, type Place, type SharesState } from "./places.ts";
+import { sidebar } from "./sidebar.ts";
 
 const IMPORT = "import";
-/** Opening a big folder or starting a big import can take a while over the network. */
-const SLOW = { timeoutMs: 120_000 };
 /** How often to look for USB drives plugged in or taken out. */
 const DRIVES_EVERY_MS = 3000;
+/** How often to ask the network again (each look takes a second or two). */
+const LOOK_EVERY_MS = 15_000;
+/** Logging in to a computer that's slow to answer can take a while. */
+const SLOW = { timeoutMs: 60_000 };
 
-type Failure = Error & { code?: string };
-
-await openWindow({ title: "Files", width: 760, height: 560 }, () => {
-  const [address, setAddress] = signal("");
-  const [source, setSource] = signal<Source | null>(null);
-  const [path, setPath] = signal("");
-  const [entries, setEntries] = signal<Entry[]>([]);
-  const [chosen, setChosen] = signal<ReadonlySet<string>>(new Set());
-  const [needsLogin, setNeedsLogin] = signal(false);
-  const [password, setPassword] = signal("");
-  const [message, setMessage] = signal("");
-  const [status, setStatus] = signal<ImportStatus | null>(null);
-  const [undone, setUndone] = signal(false);
+await openWindow({ title: "Files", width: 900, height: 600 }, () => {
   const [drives, setDrives] = signal<UsbDrive[]>([]);
+  const [found, setFound] = signal<Computer[]>([]);
+  const [typed, setTyped] = signal<Computer[]>([]);
+  const [logins, setLogins] = signal<Login[]>([]);
+  const [shares, setShares] = signal<ReadonlyMap<string, SharesState>>(new Map());
+  const [chosen, setChosen] = signal<Place | undefined>(undefined);
 
-  // USB drives, looked for while the window is open. Only a change is set, so the
-  // buttons aren't rebuilt every time.
-  const lookForDrives = () =>
-    request<DrivesResult>(IMPORT, "drives").then((r) => {
-      const now = JSON.stringify(r.drives);
-      if (now !== JSON.stringify(drives())) setDrives(r.drives);
-    }, () => {});
-  void lookForDrives();
-  const drivesTimer = setInterval(() => void lookForDrives(), DRIVES_EVERY_MS);
-  onCleanup(() => clearInterval(drivesTimer));
+  // The login dialog: which computer it's for, and what's typed.
+  const [loggingIn, setLoggingIn] = signal<Computer | null>(null);
+  const [account, setAccount] = signal("");
+  const [password, setPassword] = signal("");
+  const [asking, setAsking] = signal(false);
+  const [problem, setProblem] = signal("");
+  // The connect dialog, for a computer Bonjour didn't find.
+  const [connecting, setConnecting] = signal(false);
+  const [address, setAddress] = signal("");
 
-  const open = async (src: Source, p: string) => {
-    setMessage("Opening…");
-    try {
-      const r = await request<BrowseResult>(IMPORT, "browse", { source: src, path: p }, SLOW);
-      setSource(src);
-      setPath(p);
-      setEntries(r.entries);
-      setChosen(new Set<string>());
-      setNeedsLogin(false);
-      setMessage(r.entries.length === 0 ? "This folder is empty." : "");
-    } catch (e) {
-      const f = e as Failure;
-      setNeedsLogin(f.code === "unreachable" && /log in|refused/.test(f.message));
-      setMessage(f.message);
-    }
-  };
+  const computers = () => [...found(), ...typed().filter((t) => !found().some((f) => reachOf(f).host === t.host))];
+  const rows = () => sidebarRows(drives(), computers(), logins(), shares());
 
-  const connect = () => {
-    const s = parseSource(address());
-    if (!s) return setMessage("Type a share as smb://you@computer/Share");
-    void open(s, "");
-  };
-
-  const login = async () => {
-    const s = parseSource(address());
-    const who = s && loginOf(s);
-    if (!s || !who) return;
-    try {
-      await request(IMPORT, "login", { ...who, password: password() });
-      setPassword("");
-      await open(s, "");
-    } catch (e) {
-      setMessage((e as Error).message);
-    }
-  };
-
-  // Follow an import while it runs.
-  let timer = -1;
-  const follow = () => {
-    clearInterval(timer);
-    timer = setInterval(() => {
-      request<ImportStatus>(IMPORT, "status").then((s) => {
-        setStatus(s);
-        if (!s.running) clearInterval(timer);
-      }, (e: Error) => setMessage(e.message));
-    }, 500);
-  };
-  onCleanup(() => clearInterval(timer));
-  // One may be running already (started earlier, or from osctl).
-  request<ImportStatus>(IMPORT, "status").then((s) => {
-    setStatus(s);
-    if (s.running) follow();
-  }, (e: Error) => setMessage(e.message));
-
-  const start = async () => {
-    const src = source();
-    if (!src) return;
-    const picked = [...chosen()];
-    const paths = picked.length > 0 ? picked.map((n) => inside(path(), n)) : [path()];
-    try {
-      setUndone(false);
-      setStatus(await request<ImportStatus>(IMPORT, "import", { source: src, paths }, SLOW));
-      follow();
-    } catch (e) {
-      setMessage((e as Error).message);
-    }
-  };
-
-  const undo = async () => {
-    const set = status()?.change_set;
-    if (set === undefined) return;
-    try {
-      await request(IMPORT, "undo", { change_set: set });
-      setUndone(true);
-    } catch (e) {
-      setMessage((e as Error).message);
-    }
-  };
-
-  const toggle = (name: string, on: boolean) =>
-    setChosen((c) => {
-      const next = new Set(c);
-      if (on) next.add(name);
-      else next.delete(name);
+  const setSharesOf = (key: string, s: SharesState | undefined) =>
+    setShares((m) => {
+      const next = new Map(m);
+      if (s === undefined) next.delete(key);
+      else next.set(key, s);
       return next;
     });
 
-  const top = () => {
-    const s = source();
-    return s === null ? "" : topOf(s, drives());
+  // Only a change is set, so the sidebar isn't rebuilt every time.
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const lookForDrives = () =>
+    request<DrivesResult>(IMPORT, "drives").then((r) => !same(r.drives, drives()) && setDrives(r.drives), () => {});
+  const lookForComputers = () =>
+    request<ComputersResult>(IMPORT, "computers", null, SLOW).then(
+      (r) => {
+        if (!same(r.computers, found())) setFound(r.computers);
+        listKnownShares();
+      },
+      () => {},
+    );
+  const readLogins = () =>
+    request<LoginsResult>(IMPORT, "logins").then(
+      (r) => {
+        if (!same(r.logins, logins())) setLogins(r.logins);
+        listKnownShares();
+      },
+      () => {},
+    );
+  void lookForDrives();
+  void lookForComputers();
+  void readLogins();
+  const timers = [
+    setInterval(() => void lookForDrives(), DRIVES_EVERY_MS),
+    setInterval(() => void lookForComputers(), LOOK_EVERY_MS),
+  ];
+  onCleanup(() => timers.forEach(clearInterval));
+
+  /** List the shares of computer `c` as `login`, with the password importd kept. */
+  const listShares = async (c: Computer, login: Login) => {
+    const key = computerKey(c);
+    setSharesOf(key, "loading");
+    try {
+      const r = await request<SharesResult>(IMPORT, "shares", { ...reachOf(c), user: login.user }, SLOW);
+      setSharesOf(key, r.shares);
+    } catch (e) {
+      setSharesOf(key, { failed: (e as Error).message });
+    }
   };
-  const running = () => status()?.running === true;
+  /** Each computer logged in to whose shares aren't listed yet. */
+  const listKnownShares = () => {
+    for (const c of computers()) {
+      const login = loginFor(c, logins());
+      if (login && !shares().has(computerKey(c))) void listShares(c, login);
+    }
+  };
+
+  const askToLogIn = (c: Computer) => {
+    setLoggingIn(c);
+    setPassword("");
+    setProblem("");
+  };
+  const choose = (p: Place) => {
+    setChosen(p);
+    if (p.kind === "computer" && !p.login) askToLogIn(p.computer);
+  };
+
+  const logIn = async () => {
+    const c = loggingIn();
+    const user = account().trim();
+    if (!c || asking()) return;
+    if (!user) return setProblem("Type your account name.");
+    if (!password()) return setProblem("Type your password.");
+    setAsking(true);
+    setProblem("");
+    try {
+      const params = { ...reachOf(c), user, password: password() };
+      const r = await request<SharesResult>(IMPORT, "shares", params, SLOW);
+      setSharesOf(computerKey(c), r.shares);
+      setLogins((l) => [...l.filter((x) => x.host !== reachOf(c).host), { host: reachOf(c).host, user }]);
+      setLoggingIn(null);
+      setPassword("");
+      void readLogins();
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  const logOut = async (c: Computer) => {
+    const login = loginFor(c, logins());
+    if (!login) return;
+    try {
+      await request(IMPORT, "logout", login);
+    } catch {
+      // Forgotten or not, the app stops using it.
+    }
+    const key = computerKey(c);
+    setLogins((l) => l.filter((x) => x !== login));
+    setSharesOf(key, undefined);
+    const p = chosen();
+    if (p && (p.kind === "computer" || p.kind === "share") && computerKey(p.computer) === key) {
+      setChosen({ kind: "computer", key, computer: c });
+    }
+    void readLogins();
+  };
+
+  const connect = () => {
+    const c = typedComputer(address());
+    if (!c) return;
+    setTyped((t) => [...t.filter((x) => x.host !== c.host), c]);
+    setConnecting(false);
+    setAddress("");
+    const login = loginFor(c, logins());
+    setChosen({ kind: "computer", key: computerKey(c), computer: c, ...(login ? { login } : {}) });
+    if (login) void listShares(c, login);
+    else askToLogIn(c);
+  };
+
+  // The chosen row as the sidebar has it now (a computer's login may have changed).
+  const place = () => rows().find((r) => r.key === chosen()?.key) ?? chosen();
+  // Kept while it's the same source, so the listing isn't opened again as the
+  // sidebar changes around it.
+  const source = memo((): Source | null => {
+    const p = place();
+    if (p?.kind === "drive") return { drive: { serial: p.drive.serial } };
+    if (p?.kind === "share") return shareOn(p.computer, p.login.user, p.share.name);
+    return null;
+  }, same);
+  const title = () => {
+    const p = place();
+    if (p?.kind === "drive") return p.drive.label ?? "USB drive";
+    if (p?.kind === "share") return `${p.share.name} on ${p.computer.name}`;
+    return "";
+  };
+  const chosenComputer = () => {
+    const p = place();
+    return p?.kind === "computer" ? p : undefined;
+  };
+  const sharesText = () => {
+    const p = chosenComputer();
+    const s = p && shares().get(p.key);
+    if (!p?.login) return `Log in to ${p?.computer.name ?? "it"} to see the folders it shares.`;
+    if (s === undefined || s === "loading") return "Listing shares…";
+    if ("failed" in s) return `Couldn't list its shares: ${s.failed}`;
+    if (s.length === 0) return `It shares no folders with ${p.login.user}.`;
+    return `It shares ${s.length} folder${s.length === 1 ? "" : "s"}: choose one in the sidebar.`;
+  };
+
+  // A computer: who you're logged in as, and logging in or out.
+  const computerPanel = vstack(
+    { grow: 1, gap: 12, padding: 24, align: "center", justify: "center", hidden: () => chosenComputer() === undefined },
+    icon({ name: "monitor", size: 48, color: "$muted" }),
+    label({ text: () => chosenComputer()?.computer.name ?? "", size: 18, weight: "bold" }),
+    label({
+      text: () => (chosenComputer()?.login ? `Logged in as ${chosenComputer()!.login!.user}` : "Not logged in"),
+      color: "$muted",
+    }),
+    label({ text: sharesText, color: "$muted", size: 13 }),
+    hstack(
+      { gap: 8 },
+      button({
+        icon: "log-in",
+        label: "Log in…",
+        class: "primary",
+        hidden: () => chosenComputer()?.login !== undefined,
+        onClick: () => chosenComputer() && askToLogIn(chosenComputer()!.computer),
+      }),
+      button({
+        icon: "log-out",
+        label: "Log out",
+        hidden: () => chosenComputer()?.login === undefined,
+        onClick: () => chosenComputer() && void logOut(chosenComputer()!.computer),
+      }),
+    ),
+  );
+  const nothing = vstack(
+    { grow: 1, align: "center", justify: "center", hidden: () => place() !== undefined },
+    label({ text: "Choose a drive or a computer on the network.", color: "$muted" }),
+  );
+
+  const loginDialog = dialog(
+    { hidden: () => loggingIn() === null, onCancel: () => setLoggingIn(null), gap: 12, padding: 20, w: 400 },
+    label({ text: () => `Log in to ${loggingIn()?.name ?? ""}`, size: 18, weight: "bold" }),
+    label({ text: "Your account on that computer. Files keeps the password safely, so you only log in once.", color: "$muted", size: 13 }),
+    textField({ placeholder: "Account name", value: account, onChange: setAccount, onSubmit: () => void logIn() }),
+    textField({ placeholder: "Password", secret: true, value: password, onChange: setPassword, onSubmit: () => void logIn() }),
+    label({ text: problem, color: "$danger", size: 13, hidden: () => !problem() }),
+    hstack(
+      { gap: 8, justify: "end" },
+      button({ label: "Cancel", onClick: () => setLoggingIn(null) }),
+      button({ label: () => (asking() ? "Logging in…" : "Log in"), class: "primary", onClick: () => void logIn() }),
+    ),
+  );
+  const connectDialog = dialog(
+    { hidden: () => !connecting(), onCancel: () => setConnecting(false), gap: 12, padding: 20, w: 400 },
+    label({ text: "Connect to server", size: 18, weight: "bold" }),
+    label({ text: "A computer's name or address, for one not listed: nas.local or 192.168.1.20.", color: "$muted", size: 13 }),
+    textField({ placeholder: "Server address", value: address, onChange: setAddress, onSubmit: connect }),
+    hstack(
+      { gap: 8, justify: "end" },
+      button({ label: "Cancel", onClick: () => setConnecting(false) }),
+      button({ label: "Connect", class: "primary", onClick: connect }),
+    ),
+  );
 
   return vstack(
-    { padding: 12, gap: 8, grow: 1 },
-    hstack(
-      { gap: 8, align: "center", hidden: () => drives().length === 0 },
-      label({ text: "USB drives", color: "$muted", size: 12 }),
-      each(
-        drives,
-        (d) => d.serial,
-        (d) => button({ label: () => driveName(d()), onClick: () => void open({ drive: { serial: d().serial } }, "") }),
-        { gap: 8 },
+    { grow: 1 },
+    split(
+      { ratio: 0.28, grow: 1 },
+      sidebar({
+        rows,
+        chosen: () => chosen()?.key,
+        choose,
+        logOut: (p) => (p.kind === "computer" || p.kind === "share") && void logOut(p.computer),
+        connect: () => setConnecting(true),
+      }),
+      vstack(
+        { grow: 1 },
+        listing({ source, title, hidden: () => source() === null }),
+        computerPanel,
+        nothing,
       ),
     ),
-    computersPanel({
-      open: (src) => {
-        setAddress(addressOf(src));
-        void open(src, "");
-      },
-      say: setMessage,
-    }),
-    hstack(
-      { gap: 8, align: "center" },
-      textField({ placeholder: "smb://you@computer/Share", value: address, onChange: setAddress, onSubmit: connect, grow: 1 }),
-      button({ label: "Open", class: "primary", onClick: connect }),
-    ),
-    hstack(
-      { gap: 8, align: "center", hidden: () => !needsLogin() },
-      label({
-        text: () => {
-          const s = parseSource(address());
-          const who = s && loginOf(s);
-          return who ? `Password for ${who.user} on ${who.host}` : "Password";
-        },
-      }),
-      textField({ secret: true, value: password, onChange: setPassword, onSubmit: () => void login(), grow: 1 }),
-      button({ label: "Log in", onClick: () => void login() }),
-    ),
-    label({ text: message, color: "$muted", hidden: () => !message() }),
-    hstack(
-      { gap: 8, align: "center", hidden: () => source() === null },
-      button({ label: "Up", hidden: () => path() === "", onClick: () => void open(source()!, up(path())) }),
-      label({ text: () => trail(path(), top()), grow: 1, weight: "bold" }),
-      label({ text: () => `${entries().length} item${entries().length === 1 ? "" : "s"}`, color: "$muted", size: 12 }),
-    ),
-    scroll(
-      { grow: 1, gap: 2 },
-      each(
-        entries,
-        (e) => e.name,
-        (e) =>
-          hstack(
-            { gap: 8, align: "center" },
-            checkbox({ checked: () => chosen().has(e().name), onChange: (on) => toggle(e().name, on) }),
-            e().kind === "folder"
-              ? button({ label: () => e().name, onClick: () => void open(source()!, inside(path(), e().name)) })
-              : label({ text: () => e().name }),
-            label({ text: "", grow: 1 }),
-            label({ text: () => describe(e()), color: "$muted", size: 12 }),
-          ),
-        { gap: 2 },
-      ),
-    ),
-    hstack(
-      { gap: 8, align: "center", hidden: () => source() === null },
-      button({
-        label: () => (running() ? "Importing…" : chosen().size > 0 ? `Import ${chosen().size} selected` : "Import this folder"),
-        class: "primary",
-        onClick: () => void (running() ? undefined : start()),
-      }),
-      label({ text: () => (undone() ? "Import undone." : status() ? progress(status()!) : ""), grow: 1, size: 13 }),
-      button({
-        label: "Undo import",
-        hidden: () => running() || undone() || status()?.change_set === undefined,
-        onClick: () => void undo(),
-      }),
-    ),
+    loginDialog,
+    connectDialog,
   );
 });

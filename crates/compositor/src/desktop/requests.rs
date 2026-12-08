@@ -64,6 +64,14 @@ impl Desktop {
                 log::info!("desktop: the scroll wheel {}", if on { "reversed" } else { "as it comes" });
                 self.reverse_scroll = on;
             }
+            Call::ScrollSpeed { speed } => {
+                log::info!("desktop: the scroll wheel scrolls {speed}× as far");
+                self.scroll_speed = speed;
+            }
+            Call::CapsLockControl { on } => {
+                log::info!("desktop: Caps Lock is {}", if on { "another Control key" } else { "Caps Lock" });
+                self.caps_lock_control = on;
+            }
             Call::SleepAfter { after } => {
                 match after {
                     Some(a) => log::info!("desktop: sleeps after {} minutes without input", a.as_secs() / 60),

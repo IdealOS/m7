@@ -51,8 +51,8 @@ use protocol::bus::code as bus_code;
 use protocol::db::{self, BlobInfo, Doc, DocsResult, HistoryResult, UndoParams};
 use protocol::import::{
     BrowseParams, BrowseResult, Computer, ComputersResult, DrivesResult, ImportParams, ImportStatus, Kind,
-    LoginParams, MAX_ERRORS, MAX_TEXT_BYTES, Origin, RemoteShare, SOURCE_FIELD, SharesParams, SharesResult,
-    Source, UsbDrive, code, method,
+    Login, LoginParams, LoginsResult, LogoutParams, MAX_ERRORS, MAX_TEXT_BYTES, Origin, RemoteShare,
+    SOURCE_FIELD, SharesParams, SharesResult, Source, UsbDrive, code, method,
 };
 use protocol::secrets;
 use protocol::video::{self, ProbeResult};
@@ -111,6 +111,14 @@ fn secret_name(host: &str, user: &str) -> String {
     format!("smb:{user}@{host}")
 }
 
+/// The computer and user a secret named by [`secret_name`] is for. The user is
+/// up to the last `@` before the host (an account name may hold one; a host
+/// can't).
+fn login_of(name: &str) -> Option<Login> {
+    let (user, host) = name.strip_prefix("smb:")?.rsplit_once('@')?;
+    (!user.is_empty() && !host.is_empty()).then(|| Login { host: host.to_owned(), user: user.to_owned() })
+}
+
 impl Service {
     async fn call(self: &Arc<Self>, method: &str, params: Value) -> Result<Value, BusError> {
         match method {
@@ -165,6 +173,20 @@ impl Service {
                 let p: LoginParams = parse(params)?;
                 let put = json!({"name": secret_name(&p.host, &p.user), "value": p.password});
                 self.ask(secrets::SERVICE, secrets::method::PUT, put).await?;
+                Ok(Value::Null)
+            }
+            method::LOGINS => {
+                let v = self.ask(secrets::SERVICE, secrets::method::LIST, Value::Null).await?;
+                let names: secrets::ListResult = serde_json::from_value(v)
+                    .map_err(|e| error(code::UNREACHABLE, format!("secrets answered oddly: {e}")))?;
+                let mut logins: Vec<Login> = names.names.iter().filter_map(|n| login_of(n)).collect();
+                logins.sort_by(|a, b| (&a.host, &a.user).cmp(&(&b.host, &b.user)));
+                Ok(to_value(LoginsResult { logins }))
+            }
+            method::LOGOUT => {
+                let p: LogoutParams = parse(params)?;
+                let delete = json!({"name": secret_name(&p.host, &p.user)});
+                self.ask(secrets::SERVICE, secrets::method::DELETE, delete).await?;
                 Ok(Value::Null)
             }
             method::BROWSE => {
@@ -940,4 +962,18 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod login_tests {
+    use super::*;
+
+    #[test]
+    fn a_kept_password_names_its_login() {
+        let login = |host: &str, user: &str| Some(Login { host: host.into(), user: user.into() });
+        assert_eq!(login_of(&secret_name("192.168.1.20", "josh")), login("192.168.1.20", "josh"));
+        assert_eq!(login_of("smb:me@work.com@nas.local"), login("nas.local", "me@work.com"));
+        assert_eq!(login_of("oauth:google"), None);
+        assert_eq!(login_of("smb:@host"), None);
+    }
 }

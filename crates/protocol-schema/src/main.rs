@@ -146,6 +146,8 @@ fn document() -> Value {
     g.subschema_for::<protocol::import::SharesParams>();
     g.subschema_for::<protocol::import::SharesResult>();
     g.subschema_for::<protocol::import::LoginParams>();
+    g.subschema_for::<protocol::import::LoginsResult>();
+    g.subschema_for::<protocol::import::LogoutParams>();
     g.subschema_for::<protocol::import::BrowseParams>();
     g.subschema_for::<protocol::import::BrowseResult>();
     g.subschema_for::<protocol::import::ImportParams>();
@@ -155,6 +157,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::mail::ConnectParams>();
     g.subschema_for::<protocol::mail::BackfillParams>();
     g.subschema_for::<protocol::session::InfoResult>();
+    g.subschema_for::<protocol::session::AboutResult>();
     g.subschema_for::<protocol::scene::ScreenInfo>();
     g.subschema_for::<protocol::scene::ShareStatus>();
     g.subschema_for::<protocol::scene::ScreenshotParams>();

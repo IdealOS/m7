@@ -36,7 +36,7 @@
 <rect x="415" y="142" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
 <text x="492.5" y="167" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Settings</text>
 <rect x="580" y="142" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<text x="657.5" y="167" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Documents</text>
+<text x="657.5" y="167" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Database</text>
 <rect x="745" y="142" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
 <text x="822.5" y="167" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Reader</text>
 <rect x="910" y="142" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>

@@ -26,6 +26,9 @@ function yukonRules(bySuit: boolean): Rules {
   return {
     id: bySuit ? "russian" : "yukon",
     name: bySuit ? "Russian" : "Yukon",
+    summary: bySuit
+      ? "Yukon built by suit: move any face-up card, with the cards on it, onto the card a rank higher of its own suit. Harder."
+      : "Like Klondike with no stock: move any face-up card, with everything on it, onto a card a rank higher of the other colour.",
     howTo: [
       "Move all 52 cards to the four foundations at the top right, each built up in one suit from the ace to the king.",
       bySuit

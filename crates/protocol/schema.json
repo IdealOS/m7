@@ -1,6 +1,43 @@
 {
   "$comment": "Generated from crates/protocol by crates/protocol-schema; do not edit. Run `make protocol`.",
   "$defs": {
+    "AboutResult": {
+      "description": "Result of `about`.",
+      "properties": {
+        "binaries": {
+          "description": "Each of `BINARIES`, found or not.",
+          "items": {
+            "$ref": "#/$defs/BinaryInfo"
+          },
+          "type": "array"
+        },
+        "build": {
+          "$ref": "#/$defs/BuildStamp",
+          "description": "session's own build."
+        },
+        "crates": {
+          "description": "The third-party crates in the build (from Cargo.lock), by name.",
+          "items": {
+            "$ref": "#/$defs/CrateInfo"
+          },
+          "type": "array"
+        },
+        "displays": {
+          "description": "The displays plugged in (none known off Linux).",
+          "items": {
+            "$ref": "#/$defs/DisplayInfo"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "build",
+        "binaries",
+        "crates",
+        "displays"
+      ],
+      "type": "object"
+    },
     "Access": {
       "description": "What a data grant allows on the documents it covers.",
       "oneOf": [
@@ -513,6 +550,54 @@
       ],
       "type": "object"
     },
+    "BinaryInfo": {
+      "description": "One of the system's binaries, for `about`.",
+      "properties": {
+        "build": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BuildStamp"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What it says it was built from; none for a binary without a stamp (one\nthat doesn't use the bus, or isn't a Linux binary)."
+        },
+        "bytes": {
+          "default": 0,
+          "description": "Its size, in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "deployed": {
+          "default": false,
+          "description": "A copy deployed over the image's (`/opt/idealos/bin`).",
+          "type": "boolean"
+        },
+        "modified": {
+          "default": 0,
+          "description": "When the file was last changed, in ms since the epoch: when it was built\n(a deployed copy keeps its build's time).",
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "description": "Where it is; none if it isn't on this system.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
     "BlobInfo": {
       "description": "A stored blob.",
       "properties": {
@@ -695,6 +780,35 @@
         "powered",
         "scanning",
         "devices"
+      ],
+      "type": "object"
+    },
+    "BuildStamp": {
+      "description": "Which branch and commit a binary was built from, and when (see\n`protocol::build`).",
+      "properties": {
+        "branch": {
+          "description": "The git branch, such as `main` (empty if it wasn't known).",
+          "type": "string"
+        },
+        "commit": {
+          "description": "The commit, abbreviated (empty if it wasn't known).",
+          "type": "string"
+        },
+        "committed": {
+          "description": "When that commit was made, in ms since the epoch (0 if it wasn't known).\nWhen the binary itself was built is its file's time (`modified`).",
+          "format": "int64",
+          "type": "integer"
+        },
+        "version": {
+          "description": "idealos's version, such as `0.1.0`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "branch",
+        "commit",
+        "committed"
       ],
       "type": "object"
     },
@@ -1162,6 +1276,22 @@
       ],
       "type": "object"
     },
+    "CrateInfo": {
+      "description": "A crate the system is built with.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "type": "object"
+    },
     "CreateParams": {
       "description": "Params of `create`.",
       "properties": {
@@ -1288,6 +1418,33 @@
         "write_rate",
         "read_total",
         "written_total"
+      ],
+      "type": "object"
+    },
+    "DisplayInfo": {
+      "description": "A display plugged in, for `about`.",
+      "properties": {
+        "connector": {
+          "description": "The port it's plugged into, such as `HDMI-A-1`.",
+          "type": "string"
+        },
+        "mode": {
+          "description": "Its best mode, such as `3840x2160`, if known.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "The display's own name, from its EDID, such as `DELL U2720Q`, if it says.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "connector"
       ],
       "type": "object"
     },
@@ -1556,6 +1713,14 @@
       "properties": {
         "kind": {
           "$ref": "#/$defs/Kind"
+        },
+        "modified": {
+          "description": "When it was last changed, in ms since the epoch, if the source says.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "name": {
           "type": "string"
@@ -3074,6 +3239,23 @@
       ],
       "type": "object"
     },
+    "Login": {
+      "description": "A computer and user importd keeps a password for (in secretsd, where only\nimportd can read it): what `LoginsResult` lists. Apps learn who is logged\nin where, never the password.",
+      "properties": {
+        "host": {
+          "description": "The computer's address or name, as `login` or `shares` was given it.",
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "user"
+      ],
+      "type": "object"
+    },
     "LoginParams": {
       "description": "Params of `login`: keep `password` for `user` on computer `host`.",
       "properties": {
@@ -3091,6 +3273,37 @@
         "host",
         "user",
         "password"
+      ],
+      "type": "object"
+    },
+    "LoginsResult": {
+      "description": "Result of `logins`, by computer and then user.",
+      "properties": {
+        "logins": {
+          "items": {
+            "$ref": "#/$defs/Login"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "logins"
+      ],
+      "type": "object"
+    },
+    "LogoutParams": {
+      "description": "Params of `logout`: forget the password kept for `user` on computer `host`.",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "user"
       ],
       "type": "object"
     },
@@ -7103,7 +7316,7 @@
           "type": "object"
         },
         {
-          "description": "Something happened to node `node` (an id from the app's commits): `click`\n(a button it listens to), `change` (a widget's new value: a checkbox's or\ntoggle's boolean, a slider's number, a select's option, a text field's text),\n`submit` (Enter in a text field, with its text), `range` (a virtual list's\nvisible rows, as `[first, last]`), `reorder` (a virtual list's row dragged\nand dropped, as `[from, to]`: the row at `from` belongs at index `to`),\n`choose` (a menu's chosen option), or `cancel` (Escape in a dialog).",
+          "description": "Something happened to node `node` (an id from the app's commits): `click`\n(a button it listens to), `change` (a widget's new value: a checkbox's or\ntoggle's boolean, a slider's number, a select's option, a text field's text),\n`submit` (Enter in a text field, with its text), `range` (a virtual list's\nvisible rows, as `[first, last]`), `reorder` (a virtual list's row dragged\nand dropped, as `[from, to]`: the row at `from` belongs at index `to`),\n`choose` (a menu's chosen option), `cancel` (Escape in a dialog), or `menu`\n(on node 1, the content area: the label of the item chosen from the app\nmenu, which lists the content area's `app_menu` labels after About).",
           "properties": {
             "event": {
               "type": "string"

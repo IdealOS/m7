@@ -11,6 +11,7 @@ import { CONTROLS, guide } from "../src/howto.ts";
 test("every game says how to play it, and every variant what it changes", () => {
   for (const g of GAMES) {
     assert.ok(g.howTo.length >= 2, `${g.name} has an aim and its moves`);
+    assert.ok(g.summary.trim().length > 20 && g.summary.length < 200, `${g.name} has a brief summary`);
     assert.ok(g.howTo.every((p) => p.trim().length > 20), `${g.name}'s paragraphs aren't empty`);
     for (const v of g.variants) {
       assert.ok(v.howTo.startsWith(`${v.label}:`), `${g.name}, ${v.label} starts with its label`);

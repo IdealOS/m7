@@ -21,7 +21,7 @@ import {
   type UiSaveParams,
   type UiSaveResult,
 } from "@idealos/sdk";
-import { find, others, parseValue, pickWindow, rows, type Row } from "./model.ts";
+import { ancestors, find, items, others, parseValue, pickWindow, type Item } from "./model.ts";
 
 /** Equal when they'd look the same: answers fetched again often are, and change nothing. */
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -32,7 +32,10 @@ export interface Store {
   /** The desktop background and what animating it costs, fetched with the windows. */
   background: () => InspectBackgroundResult | null;
   window: () => number | undefined;
-  rows: () => Row[];
+  /** The chosen window's tree, or null before it's fetched (or with no window). */
+  root: () => Item | null;
+  /** The nodes the chosen one is inside of, outermost first: opened to show it. */
+  ancestors: () => number[];
   /** The chosen node, as the compositor last described it. */
   node: () => InspectNode | undefined;
   selected: () => number | undefined;
@@ -76,9 +79,14 @@ export function createStore(): Store {
   const [saving, setSaving] = signal(false);
   const [saved, setSaved] = signal<UiSaveResult | null>(null);
   const windows = memo(() => others(all(), own()), same);
-  const treeRows = memo(() => {
+  const root = memo(() => {
     const t = tree();
-    return t ? rows(t.root) : [];
+    return t ? items(t.root) : null;
+  }, same);
+  const above = memo(() => {
+    const t = tree();
+    const id = selected();
+    return (t && id !== undefined && ancestors(t.root, id)) || [];
   }, same);
   const node = memo(() => {
     const t = tree();
@@ -158,7 +166,8 @@ export function createStore(): Store {
     windows,
     background,
     window,
-    rows: treeRows,
+    root,
+    ancestors: above,
     node,
     selected,
     error,

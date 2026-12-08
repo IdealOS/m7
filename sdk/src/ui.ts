@@ -1320,6 +1320,14 @@ export interface WindowOptions {
   style?: string;
   /** Called when the user clicks the close button; return false to keep the window. */
   onClose?: () => boolean | void;
+  /**
+   * The app's own items in the menu behind the button at the title bar's right
+   * end, after the About item every window has (which shows the app's version,
+   * from its package.json). A function makes them follow signals.
+   */
+  menu?: Prop<string[]>;
+  /** Called with an item's label when the user chooses it from the app menu. */
+  onMenu?: (item: string) => void;
 }
 
 export interface AppWindow {
@@ -1331,6 +1339,21 @@ export interface AppWindow {
   close(): void;
   /** Resolves when the window has closed, by either side. */
   readonly closed: Promise<void>;
+}
+
+/** Put `options.menu` in window `w`'s app menu, following it if it's a function. */
+function appMenu(w: Win, options: WindowOptions) {
+  const { menu, onMenu } = options;
+  if (onMenu) w.on(CONTENT, "menu", (item) => onMenu(String(item)));
+  if (menu === undefined) return;
+  let last = "";
+  effect(() => {
+    const items = typeof menu === "function" ? menu() : menu;
+    const seen = JSON.stringify(items);
+    if (seen === last) return;
+    last = seen;
+    w.send({ op: "set", id: CONTENT, props: { app_menu: items } });
+  });
 }
 
 /** Open a window and build its content with `build`, once. */
@@ -1365,6 +1388,7 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
             try {
               const top = build();
               opened.send({ op: "insert", parent: CONTENT, child: top.id, index: 0 });
+              appMenu(opened, options);
             } finally {
               building = previous;
             }

@@ -46,6 +46,7 @@ impl Desktop {
         let effect = match input {
             Input::Key { key, mods } => self.key(key, mods),
             Input::Scroll { dx, dy } => {
+                let (dx, dy) = (dx * self.scroll_speed, dy * self.scroll_speed);
                 let (dx, dy) = if self.reverse_scroll { (-dx, -dy) } else { (dx, dy) };
                 if !self.surface_wheel(dx, dy) {
                     self.wheel(dx, dy);
@@ -359,7 +360,9 @@ impl Desktop {
             }
             return Effect::default();
         }
-        if dialog.is_some() && y > self.scene.local_rect(window).map_or(0.0, |r| r.y + wm::TITLE_BAR_HEIGHT) {
+        if dialog.is_some()
+            && y > self.scene.local_rect(window).map_or(0.0, |r| r.y + wm::title_height(&self.scene, window))
+        {
             // Clicks outside an open dialog's panel do nothing.
             return Effect::default();
         }
@@ -419,6 +422,9 @@ impl Desktop {
             if let Some(window) = self.apps.take_maximize() {
                 self.toggle_maximize(window);
             }
+            if let Some(window) = self.apps.take_app_menu() {
+                self.open_app_menu(window);
+            }
             return Effect::default();
         }
         match self.drag.take() {
@@ -476,7 +482,7 @@ impl Desktop {
                 // Held, dragged and let go over an item: that's the choice. A plain
                 // click leaves the list open for another click to choose.
                 let moved = (x - from.0).abs().max((y - from.1).abs()) > DRAG_TO_CHOOSE;
-                if moved && self.menu.as_ref().is_some_and(|m| m.rect.contains(x, y)) {
+                if moved && self.menu_contains(x, y) {
                     self.menu_press(x, y);
                 }
                 Effect::default()
@@ -495,13 +501,8 @@ impl Desktop {
         let (x, y) = self.seat.cursor();
         // With a menu or a select's list open, the item under the pointer is the
         // highlighted one (the highlight glides there).
-        if let Some(m) = &mut self.menu {
-            let i = ((y - m.rect.y - 4.0) / ROW).floor();
-            if m.rect.contains(x, y) && i >= 0.0 && (i as usize) < m.values.len() && i as usize != m.highlight
-            {
-                m.highlight = i as usize;
-                self.set(MENU + 2, json!({"y": 4.0 + i * ROW}));
-            }
+        if self.menu.is_some() {
+            self.menu_hover(x, y);
             return;
         }
         let over = self.over(x, y);
@@ -557,6 +558,12 @@ impl Desktop {
             }
             self.thumb = thumb;
         }
+    }
+
+    /// Whether Caps Lock is to be another Control key (`input.caps_lock_is_control`),
+    /// which the KMS backend follows as it reads keys.
+    pub fn caps_lock_control(&self) -> bool {
+        self.caps_lock_control
     }
 
     /// The pointer image to show now.
@@ -700,7 +707,7 @@ impl Desktop {
     pub(super) fn title_at(&self, frame: NodeId, x: f32, y: f32) -> Option<u64> {
         let win = self.apps.window_of(frame)?;
         let r = self.scene.local_rect(frame)?;
-        (r.contains(x, y) && y < r.y + wm::TITLE_BAR_HEIGHT).then_some(win)
+        (r.contains(x, y) && y < r.y + wm::title_height(&self.scene, frame)).then_some(win)
     }
 
     /// Set prop `key` on app window `window`'s title bar parts.
@@ -722,6 +729,27 @@ impl Desktop {
             if let Some(back) = self.apps.title_back(w).filter(|&b| self.scene.node(b).is_some()) {
                 self.set(back, json!({ "hidden": !on }));
             }
+        }
+    }
+
+    /// Make title bars as tall as their titles' font says (see
+    /// [`crate::apps::title_bar_height`]): the system sheet's `.window-title`,
+    /// which is the same for every window, so one window's title tells. A
+    /// changed font measures every title again, for the candy-cane backings.
+    pub(super) fn fit_title_bars(&mut self) {
+        let Some(title) = self.apps.windows().find_map(|w| self.apps.title_parts(w)).map(|p| p[2]) else {
+            return;
+        };
+        let height = crate::apps::title_bar_height(self.font_of(title).size);
+        if height == self.apps.title_bar() {
+            return;
+        }
+        for reply in self.apps.set_title_bar(&mut self.scene, height) {
+            self.send(Some(reply));
+        }
+        let windows: Vec<u64> = self.apps.windows().collect();
+        for window in windows {
+            self.measure_title(window);
         }
     }
 

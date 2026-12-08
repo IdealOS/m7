@@ -150,7 +150,9 @@ toolbar { background: var(--surface-alt); }
    stripes; sized to the title. */
 .candy-title-back { background: var(--candy-label); border-radius: 6px; }
 .titlebar-line { background: var(--border); }
-.window-title { color: var(--muted); }
+/* A window's title. Its font size sets how tall the title bar is: 2.75 times it
+   (36px for 13px), with the buttons two thirds of that. */
+.window-title { color: var(--muted); font-size: 13px; font-weight: bold; }
 .window-title:focus { color: var(--text); }
 dialog { background: var(--surface); border-color: var(--control-border); border-width: 1px; border-radius: 10px; }
 image { background: var(--surface-alt); border-color: var(--control-border); border-width: 1px; border-radius: 4px; }
