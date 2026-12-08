@@ -302,8 +302,8 @@ mod tests {
     impl Rig {
         fn new() -> Rig {
             let shared = Shared::new(0.0);
-            let (_, ring, mut mixer) = output::rings(RATE, Shared::new(1.0), shared.clone());
-            let (voice, events) = Voice::spawn(RATE, shared, ring);
+            let (rings, mut mixer) = output::rings(RATE, Shared::new(1.0), shared.clone());
+            let (voice, events) = Voice::spawn(RATE, shared, rings.sound);
             let stop = Arc::new(AtomicBool::new(false));
             let s = stop.clone();
             std::thread::spawn(move || {

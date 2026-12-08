@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering, fence};
 use std::time::{Duration, Instant};
 
-use protocol::audio::OutputDevice;
+use protocol::audio::{OutputDevice, OutputKind};
 
 /// Seconds of audio the ring holds.
 pub const RING_SECONDS: f64 = 2.0;
@@ -183,28 +183,35 @@ impl Voice {
 pub struct Mixer {
     music: Voice,
     sound: Voice,
+    /// Short sounds of audiod's own, such as the chime (see [`crate::chime`]).
+    chime: Voice,
     step: f32,
     /// The voices summed in stereo, before they're laid out in the output's channels.
     stereo: Vec<f32>,
 }
 
-/// The rings for `rate` Hz output: the music decoder's end, the video sound
-/// decoder's, and the mixer that plays both.
-pub fn rings(
-    rate: u32,
-    music: Arc<Shared>,
-    sound: Arc<Shared>,
-) -> (rtrb::Producer<f32>, rtrb::Producer<f32>, Mixer) {
+/// The writing ends of the mixer's rings: the music decoder's, the video sound
+/// decoder's, and the chime's.
+pub struct Producers {
+    pub music: rtrb::Producer<f32>,
+    pub sound: rtrb::Producer<f32>,
+    pub chime: rtrb::Producer<f32>,
+}
+
+/// The rings for `rate` Hz output, and the mixer that plays them all.
+pub fn rings(rate: u32, music: Arc<Shared>, sound: Arc<Shared>) -> (Producers, Mixer) {
     let (music_in, music) = Voice::new(rate, music);
     let (sound_in, sound) = Voice::new(rate, sound);
+    let (chime_in, chime) = Voice::new(rate, Shared::new(0.0));
     let step = 1.0 / (rate as f64 * RAMP) as f32;
-    (music_in, sound_in, Mixer { music, sound, step, stereo: Vec::with_capacity(2 * 32_768) })
+    let mixer = Mixer { music, sound, chime, step, stereo: Vec::with_capacity(2 * 32_768) };
+    (Producers { music: music_in, sound: sound_in, chime: chime_in }, mixer)
 }
 
 /// A ring for `rate` Hz output with only music: the decoder's end, and the mixer.
 pub fn ring(rate: u32, shared: Arc<Shared>) -> (rtrb::Producer<f32>, Mixer) {
-    let (music, _, mixer) = rings(rate, shared, Shared::new(0.0));
-    (music, mixer)
+    let (p, mixer) = rings(rate, shared, Shared::new(0.0));
+    (p.music, mixer)
 }
 
 impl Mixer {
@@ -220,6 +227,7 @@ impl Mixer {
         let now = protocol::audio::monotonic_ns();
         self.music.begin(now, latency);
         self.sound.begin(now, latency);
+        self.chime.begin(now, latency);
         let v = self.music.shared.volume();
         // Loudness follows the square of the setting more closely than the setting.
         let volume = v * v;
@@ -231,6 +239,10 @@ impl Mixer {
         self.stereo.resize(frames * 2, 0.0);
         self.music.add(&mut self.stereo, volume, self.step);
         self.sound.add(&mut self.stereo, volume, self.step);
+        // The chime only plays now and then: its ring is empty, not starved, between.
+        if self.chime.ring.slots() > 0 {
+            self.chime.add(&mut self.stereo, volume, self.step);
+        }
         let mixed = self.stereo.as_chunks::<2>().0.iter().chain(std::iter::repeat(&[0.0, 0.0]));
         for (frame, [l, r]) in out.chunks_exact_mut(channels).zip(mixed) {
             match channels {
@@ -533,7 +545,29 @@ fn describe(dev: &cpal::Device) -> Option<OutputDevice> {
     use cpal::traits::DeviceTrait;
     let id = dev.id().ok()?.id().to_owned();
     let desc = dev.description().ok()?;
-    Some(OutputDevice { name: friendly(&id, desc.name()), id })
+    Some(OutputDevice { name: friendly(&id, desc.name()), kind: kind_of(&id, usb_card), id })
+}
+
+/// Whether ALSA card `card` is a USB device (ALSA gives those a `usbid`).
+fn usb_card(card: &str) -> bool {
+    std::path::Path::new("/proc/asound").join(card).join("usbid").exists()
+}
+
+/// What sort of thing output `id` plays through, asking `is_usb` about an ALSA card.
+fn kind_of(id: &str, is_usb: impl Fn(&str) -> bool) -> OutputKind {
+    if crate::bluetooth::is_headset(id) {
+        return OutputKind::Bluetooth;
+    }
+    let Some((kind, card)) = alsa_card(id) else { return OutputKind::Other };
+    if kind == "hdmi" || card.starts_with("vc4hdmi") {
+        OutputKind::Hdmi
+    } else if card == "Headphones" {
+        OutputKind::Headphones
+    } else if is_usb(&card) {
+        OutputKind::Usb
+    } else {
+        OutputKind::Other
+    }
 }
 
 /// Of ALSA's many names for each card, the one to offer: see [`outputs`].
@@ -623,7 +657,7 @@ mod tests {
     use super::*;
 
     fn dev(id: &str, name: &str) -> OutputDevice {
-        OutputDevice { id: id.into(), name: name.into() }
+        OutputDevice { id: id.into(), name: name.into(), kind: OutputKind::Other }
     }
 
     #[test]
@@ -692,6 +726,19 @@ mod tests {
         shared.paused.store(true, Ordering::Relaxed);
         mixer.fill(&mut out, 2);
         assert_eq!(shared.fills.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn each_output_is_known_for_what_it_plays_through() {
+        let usb = |card: &str| card == "DAC";
+        assert_eq!(kind_of("hdmi:CARD=vc4hdmi0,DEV=0", usb), OutputKind::Hdmi);
+        assert_eq!(kind_of("sysdefault:CARD=vc4hdmi1", usb), OutputKind::Hdmi);
+        assert_eq!(kind_of("sysdefault:CARD=Headphones", usb), OutputKind::Headphones);
+        assert_eq!(kind_of("plughw:CARD=DAC,DEV=0", usb), OutputKind::Usb);
+        assert_eq!(kind_of("plughw:CARD=4,DEV=0", usb), OutputKind::Other);
+        assert_eq!(kind_of("default", usb), OutputKind::Other);
+        let headset = format!("{}AA_BB_CC_DD_EE_FF", crate::bluetooth::PREFIX);
+        assert_eq!(kind_of(&headset, usb), OutputKind::Bluetooth);
     }
 
     #[test]

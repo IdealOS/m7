@@ -1701,7 +1701,25 @@ export type OutputDevice = {
   id: string;
   /** What to show: "Headphones", "HDMI 1", a USB device's name. */
   name: string;
+  /**
+   * What sort of thing it plays through, to show an icon for (`other`
+   * when it isn't known).
+   */
+  kind?: OutputKind;
 };
+
+/** What sort of thing a sound output plays through. */
+export type OutputKind =
+  /** An HDMI port: the sound plays from the display or TV plugged in there. */
+  | "hdmi"
+  /** A headphone jack (the Raspberry Pi's 3.5 mm socket). */
+  | "headphones"
+  /** A Bluetooth headset or speaker. */
+  | "bluetooth"
+  /** A USB sound card, headset or speaker. */
+  | "usb"
+  /** Anything else, or not known. */
+  | "other";
 
 /** Result of `outputs`. */
 export type OutputsResult = {

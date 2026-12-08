@@ -224,12 +224,18 @@ writes them):
   new one and goes on from where the music was. An output that isn't there plays
   to the default instead. On Linux, `outputs` offers one entry per sound card (of
   ALSA's many names for each: `hdmi:`, else `sysdefault:`, else `plughw:`), the
-  Pi's named "HDMI 1", "HDMI 2" and "Headphones".
+  Pi's named "HDMI 1", "HDMI 2" and "Headphones". Each output says what it
+  plays through as its `kind`: `hdmi`, `headphones` (the Pi's jack),
+  `bluetooth`, `usb` (ALSA lists a `usbid` for the card) or `other`.
 - `audio.leveling`: `off`, `track` (the default) or `album`. Each track's
   samples are scaled by its ReplayGain (a `Track`'s `replayGain`, which importd
   reads from the file's tags), the album's gain with `album` (falling back to the
   track's, and the other way round), never so far that the track's peak would
   clip, nor more than 12 dB up. Tracks without it play as they are.
+
+`chime` (no params) plays a short, soft two-note chime over whatever is playing,
+at the volume, and answers with the status; the queue isn't touched. Settings
+plays it when an output or a volume is chosen, so the choice can be heard.
 
 A video's sound is played by audiod too, for videod only (apps are refused): a
 second voice mixed over the music, which pauses when the video plays.

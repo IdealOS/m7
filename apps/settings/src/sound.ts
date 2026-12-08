@@ -2,7 +2,7 @@
 // which output to play to, and how to level loudness. Both are Setting
 // documents audiod follows (`audio.output`, `audio.leveling`).
 
-import type { Leveling, OutputDevice } from "@idealos/sdk";
+import type { Leveling, OutputDevice, OutputKind } from "@idealos/sdk";
 
 /** The choice that leaves the output to the system. */
 export const AUTOMATIC = "Automatic";
@@ -11,7 +11,27 @@ export const AUTOMATIC = "Automatic";
 export interface OutputChoice {
   label: string;
   id: string | null;
+  /** The icon to show beside it (Lucide's name). */
+  icon: string;
 }
+
+/** The icon for an output that plays through a `kind` of thing. */
+export function outputIcon(kind: OutputKind | undefined): string {
+  switch (kind) {
+    case "hdmi":
+      return "monitor-speaker";
+    case "headphones":
+    case "bluetooth":
+      return "headphones";
+    case "usb":
+      return "usb";
+    default:
+      return "speaker";
+  }
+}
+
+/** The icon for Automatic. */
+export const AUTOMATIC_ICON = "sparkles";
 
 /**
  * The outputs to choose from: Automatic, then each there is now. Two with one
@@ -21,8 +41,13 @@ export interface OutputChoice {
  */
 export function outputChoices(outputs: OutputDevice[], chosen: string | null): OutputChoice[] {
   const named = (o: OutputDevice) => (outputs.filter((x) => x.name === o.name).length > 1 ? `${o.name} (${o.id})` : o.name);
-  const choices: OutputChoice[] = [{ label: AUTOMATIC, id: null }, ...outputs.map((o) => ({ label: named(o), id: o.id }))];
-  if (chosen !== null && !outputs.some((o) => o.id === chosen)) choices.push({ label: `${chosen} (not connected)`, id: chosen });
+  const choices: OutputChoice[] = [
+    { label: AUTOMATIC, id: null, icon: AUTOMATIC_ICON },
+    ...outputs.map((o) => ({ label: named(o), id: o.id, icon: outputIcon(o.kind) })),
+  ];
+  if (chosen !== null && !outputs.some((o) => o.id === chosen)) {
+    choices.push({ label: `${chosen} (not connected)`, id: chosen, icon: "speaker" });
+  }
   return choices;
 }
 

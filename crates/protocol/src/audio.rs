@@ -65,6 +65,7 @@ pub const AUTO_SWITCH_KEY: &str = "audio.auto_switch";
 /// | `shuffle`  | [`ShuffleParams`] | [`AudioStatus`] |
 /// | `repeat`   | [`RepeatParams`]  | [`AudioStatus`] |
 /// | `outputs`  | none              | [`OutputsResult`]: the sound outputs there are now |
+/// | `chime`    | none              | [`AudioStatus`]: a short chime played over whatever plays, at the volume, so an output or a volume can be heard as it's chosen |
 /// | `sound`    | none, and the video's file as a descriptor | streamed [`SoundEvent`]s; services only, not apps |
 /// | `sound_set`| [`SoundSetParams`]| null |
 pub mod method {
@@ -87,6 +88,7 @@ pub mod method {
     pub const REPEAT: &str = "repeat";
     pub const OUTPUTS: &str = "outputs";
     pub const SOUND: &str = "sound";
+    pub const CHIME: &str = "chime";
     pub const SOUND_SET: &str = "sound_set";
 }
 
@@ -202,6 +204,28 @@ pub struct OutputDevice {
     pub id: String,
     /// What to show: "Headphones", "HDMI 1", a USB device's name.
     pub name: String,
+    /// What sort of thing it plays through, to show an icon for (`other`
+    /// when it isn't known).
+    #[serde(default)]
+    pub kind: OutputKind,
+}
+
+/// What sort of thing a sound output plays through.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum OutputKind {
+    /// An HDMI port: the sound plays from the display or TV plugged in there.
+    Hdmi,
+    /// A headphone jack (the Raspberry Pi's 3.5 mm socket).
+    Headphones,
+    /// A Bluetooth headset or speaker.
+    Bluetooth,
+    /// A USB sound card, headset or speaker.
+    Usb,
+    /// Anything else, or not known.
+    #[default]
+    Other,
 }
 
 /// Result of `outputs`.
