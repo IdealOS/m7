@@ -26,6 +26,7 @@ windows, with the widget set and the shell (M5):
 ```sh
 make hosted        # compositor demo in a window: drag title bars, click to raise, Option+Tab
 make mac           # the desktop with Music and the gallery in a window, at 2x on Retina (APPS="music notes")
+make demo          # the desktop with the demo library: music, photos, PDFs, Markdown and a pretend inbox (see below)
 make bench         # release build, redraws every frame, logs frame times
 make text-bench    # a long document in a text area: ms per keystroke, caret move, scroll
 make drag-bench    # moving and resizing a window of text: ms per frame, share of the screen redrawn
@@ -52,6 +53,30 @@ Apps on the Mac, in four terminals: `make bus`, `make db`, `make hosted`, then
 `cargo build -p app-host && cargo run -p osctl -- app install --watch apps/notes`.
 With no session on the bus, `osctl` runs the app itself, and `--watch` rebuilds
 and restarts it whenever the app or the SDK changes.
+
+### Demo mode
+
+For showing the system to someone without signing in or importing anything,
+start it with the demo library: eight songs on two albums, twelve photos from
+four trips, seven Markdown documents and three PDFs, plus `maild --fake`'s
+pretend inbox.
+
+```sh
+make demo                     # on the Mac: Mail, Photos and Music open (APPS="photos reader")
+rm -rf target/hosted-demo     # start the demo over from nothing
+make image-rpi4-demo          # a Pi 4 image that starts in demo mode (any board: DEMO=1 tools/build-image qemu)
+```
+
+Every file in the library is made by `crates/demo-content` (`make demo-content`
+writes it to `target/demo-content`): the songs are synthesized and encoded as
+MP3, the photos are painted from noise as JPEGs with EXIF dates, the PDFs are
+written byte by byte and the Markdown lives in `crates/demo-content/content/`.
+So the repository holds no media files, and the whole library is CC0 (its
+`LICENSE.md` says so). It's imported the way a USB drive would be: on the Mac,
+`make demo` runs importd with `--dir target/demo-content` and imports it into a
+fresh `target/hosted-demo`; a demo image carries it in `/usr/share/idealos/demo`
+and imports it on the first boot (`usr/libexec/idealos/import-demo`; `rm
+/data/demo-imported` and reboot to import it again).
 
 ### Mail and contacts from Gmail
 

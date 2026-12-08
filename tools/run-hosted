@@ -2,7 +2,7 @@
 # The desktop in a window on this Mac, with apps, at the display's own scale
 # (2x on a Retina display).
 #
-# Usage: tools/run-hosted [--no-watch] [APP...]  (default: music gallery; names in apps/)
+# Usage: tools/run-hosted [--no-watch] [--demo] [APP...]  (default: music gallery; names in apps/)
 #        tools/run-hosted --default-bus [APP...]
 #
 # On its own it runs a private desktop under session, as the device does: its own
@@ -18,6 +18,14 @@
 # directory gets 25 pretend songs (tools/seed-music.ts), which don't play.
 # Start again from nothing: rm -rf target/hosted
 #
+# With --demo (make demo) it starts with the demo library instead, for showing
+# the system to someone: crates/demo-content writes eight songs, twelve photos
+# and ten documents (Markdown and PDF) into target/demo-content, all generated
+# and CC0, and importd imports them on a fresh data directory, as if from a
+# USB drive; the mail is maild --fake's. Its data is in target/hosted-demo, apart
+# from the usual desktop's, and the APPs default to mail photos music. Start
+# the demo again from nothing: rm -rf target/hosted-demo
+#
 # With --default-bus it joins the bus that `make bus` and `make db` serve, with
 # your own database (music imported with osctl import plays), and starts only
 # what isn't there already: audiod, feedd, maild (the real one: `osctl mail login`
@@ -30,21 +38,38 @@ set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 shared=
 watch=1
+demo=
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--default-bus) shared=1 ;;
 	--no-watch) watch= ;;
-	-*) echo "usage: tools/run-hosted [--no-watch] [APP...] | --default-bus [APP...]" >&2; exit 2 ;;
+	--demo) demo=1 ;;
+	-*) echo "usage: tools/run-hosted [--no-watch] [--demo] [APP...] | --default-bus [APP...]" >&2; exit 2 ;;
 	*) break ;;
 	esac
 	shift
 done
-APPS="${*:-music gallery}"
+if [ -n "$demo" ] && [ -n "$shared" ]; then
+	echo "run-hosted: --demo makes a desktop of its own; it can't join the default bus" >&2
+	exit 2
+fi
+if [ -n "$demo" ]; then
+	APPS="${*:-mail photos music}"
+else
+	APPS="${*:-music gallery}"
+fi
 cargo build --manifest-path "$REPO/Cargo.toml" -q \
-	-p session -p busd -p permd -p dbd -p audiod -p maild -p feedd -p fetch -p btd -p pdfd -p devd -p compositor -p app-host -p osctl
+	-p session -p busd -p permd -p dbd -p audiod -p maild -p feedd -p fetch -p btd -p pdfd -p devd -p compositor -p app-host -p osctl \
+	${demo:+-p importd -p demo-content}
 
 BIN="$REPO/target/debug"
 DIR="$REPO/target/hosted"
+LIBRARY="$REPO/target/demo-content"
+if [ -n "$demo" ]; then
+	DIR="$REPO/target/hosted-demo"
+	# Written once (about 15 s), then only when demo-content's version changes.
+	"$BIN/demo-content" "$LIBRARY"
+fi
 mkdir -p "$DIR"
 trap 'kill $(jobs -p) 2>/dev/null' EXIT
 trap 'exit 130' INT TERM
@@ -54,7 +79,7 @@ if [ -z "$shared" ]; then
 	# target/hosted/session.conf.
 	# With watchers, they launch the APPs: autostart too would start each twice.
 	# shellcheck disable=SC2086 # one argument per app
-	node "$REPO/tools/hosted-session.ts" "$DIR" ${watch:+--no-autostart} $APPS
+	node "$REPO/tools/hosted-session.ts" "$DIR" ${watch:+--no-autostart} ${demo:+--demo "$LIBRARY"} $APPS
 	fresh=
 	[ -d "$DIR/data" ] || fresh=1
 	mkdir -p "$DIR/data"
@@ -70,16 +95,31 @@ if [ -z "$shared" ]; then
 	until "$BIN/osctl" bus list 2>/dev/null | grep -q "^db "; do
 		tries=$((tries + 1))
 		if [ "$tries" -ge 100 ] || ! kill -0 "$session" 2>/dev/null; then
-			echo "run-hosted: no db on the bus; see target/hosted/session.log"
+			echo "run-hosted: no db on the bus; see ${DIR#"$REPO"/}/session.log"
 			exit 1
 		fi
 		sleep 0.1
 	done
-	[ -z "$fresh" ] || node "$REPO/tools/seed-music.ts"
+	if [ -n "$fresh" ] && [ -n "$demo" ]; then
+		# The demo library, imported as from a drive, in the background: the apps
+		# show it as it arrives.
+		(
+			tries=0
+			until "$BIN/osctl" bus list 2>/dev/null | grep -q "^import "; do
+				tries=$((tries + 1))
+				[ "$tries" -lt 100 ] || { echo "run-hosted: no import service; see target/hosted-demo/session.log" >&2; exit 1; }
+				sleep 0.1
+			done
+			"$BIN/osctl" import run "dir:$LIBRARY" Music Photos Documents >import-demo.log 2>&1 ||
+				echo "run-hosted: importing the demo library failed; see target/hosted-demo/import-demo.log" >&2
+		) &
+	elif [ -n "$fresh" ]; then
+		node "$REPO/tools/seed-music.ts"
+	fi
 	# Installs every app (once permd, session and the compositor are up) and, with
 	# --no-watch, asks session to launch the APPs named.
 	"$BIN/app-host" --install "$DIR/apps" 2>install.log ||
-		echo "run-hosted: installing apps failed; see target/hosted/install.log"
+		echo "run-hosted: installing apps failed; see ${DIR#"$REPO"/}/install.log"
 	if [ -n "$watch" ]; then
 		# One per app, stopped with the rest on exit. Each starts with a build,
 		# so its first launch is the app's start.
@@ -90,7 +130,7 @@ if [ -z "$shared" ]; then
 	else
 		echo "run-hosted: $APPS under session on a private bus; the app menu has every app."
 	fi
-	echo "Logs in target/hosted/session.log. Ctrl-C to stop."
+	echo "Logs in ${DIR#"$REPO"/}/session.log. Ctrl-C to stop."
 	wait "$session"
 	exit
 fi

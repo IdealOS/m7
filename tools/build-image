@@ -1,6 +1,9 @@
 #!/bin/sh
 # Build a device image in the idealos-build VM and copy it to image/output/<board>.
-# Usage: tools/build-image qemu|rpi3|rpi4 [buildroot make args...]
+# Usage: [DEMO=1] tools/build-image qemu|rpi3|rpi4 [buildroot make args...]
+# DEMO=1 makes a demo image: it carries the demo library (crates/demo-content:
+# generated music, photos, PDFs and Markdown, all CC0), imports it on the first
+# boot, and uses a pretend Gmail account (maild --fake).
 set -eu
 . "$(dirname "$0")/_vm.sh"
 BOARD="${1:?usage: tools/build-image qemu|rpi3|rpi4}"
@@ -23,6 +26,14 @@ cp "$KEY.pub" "$REPO/image/board/common/dev-key.pub"
 
 # Bundle the apps here: the VM has no Node. The image installs apps/*/dist.
 node "$REPO/tools/build-app.ts" "$REPO"/apps/*/
+
+# The demo library, written here (post-build.sh bakes it in when it's there).
+DEMO_DIR="$REPO/image/board/common/demo-content"
+if [ "${DEMO:-}" = 1 ]; then
+	cargo run --manifest-path "$REPO/Cargo.toml" -q -p demo-content -- "$DEMO_DIR"
+else
+	rm -rf "$DEMO_DIR"
+fi
 
 vm_require
 # Every board builds with the shared cross-toolchain; make it first if it's missing.

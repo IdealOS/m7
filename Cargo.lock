@@ -1128,6 +1128,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "demo-content"
+version = "0.1.0"
+dependencies = [
+ "jpeg-encoder",
+ "kamadak-exif",
+ "lofty",
+ "pdf",
+ "png",
+ "rusty_mp3",
+]
+
+[[package]]
 name = "der"
 version = "0.7.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4462,6 +4474,12 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "rusty_mp3"
+version = "1.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "30b016f50ad44a82a1f7a5abe8b26f8ba592b4c4c9f433aa4f767aeef445194a"
 
 [[package]]
 name = "safe_arch"

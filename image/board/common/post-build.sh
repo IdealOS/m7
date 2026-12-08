@@ -62,3 +62,24 @@ if [ -f "$BOARD_COMMON/dev-key.pub" ]; then
 else
 	rm -f "$TARGET_DIR/root/.ssh/authorized_keys"
 fi
+
+# Demo images (DEMO=1 tools/build-image, which writes the demo library here with
+# crates/demo-content; it is not in git): bake the library in, and start in demo
+# mode: a pretend Gmail account (maild --fake), importd allowed the library's
+# folder, and import-demo importing it on the first boot.
+CONF="$TARGET_DIR/etc/idealos/session.conf"
+if [ -d "$BOARD_COMMON/demo-content" ]; then
+	rm -rf "$TARGET_DIR/usr/share/idealos/demo"
+	mkdir -p "$TARGET_DIR/usr/share/idealos"
+	cp -R "$BOARD_COMMON/demo-content" "$TARGET_DIR/usr/share/idealos/demo"
+	sed -i \
+		-e 's|dev-exec maild$|dev-exec maild --fake|' \
+		-e 's|dev-exec importd$|dev-exec importd --dir /usr/share/idealos/demo|' \
+		"$CONF"
+	grep -q '^demo ' "$CONF" || cat >>"$CONF" <<'EOF'
+# Demo image: imports the demo library on the first boot (usr/libexec/idealos/import-demo).
+demo           never                          /usr/libexec/idealos/import-demo
+EOF
+else
+	rm -rf "$TARGET_DIR/usr/share/idealos/demo"
+fi

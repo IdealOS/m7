@@ -1,0 +1,28 @@
+#!/bin/sh
+# Demo images only (DEMO=1 tools/build-image): import the demo library baked into
+# the image (/usr/share/idealos/demo, written by crates/demo-content) on the
+# first boot, as if from a USB drive, so Music, Photos and the documents apps
+# start with something in them. session.conf runs this once a boot; it does
+# nothing once the library is in (/data/demo-imported) or on other images.
+# Import it again: rm /data/demo-imported, then reboot.
+library=/usr/share/idealos/demo
+done=/data/demo-imported
+osctl() { /usr/libexec/idealos/dev-exec osctl "$@"; }
+[ -d "$library" ] || exit 0
+[ -e "$done" ] && exit 0
+# importd starts with everything else; wait for it to be on the bus.
+tries=0
+until osctl bus list 2>/dev/null | grep -q '^import '; do
+	tries=$((tries + 1))
+	if [ "$tries" -ge 120 ]; then
+		echo "import-demo: no import service on the bus" >&2
+		exit 1
+	fi
+	sleep 1
+done
+if osctl import run "dir:$library" Music Photos Documents; then
+	touch "$done"
+else
+	echo "import-demo: importing the demo library failed" >&2
+	exit 1
+fi
