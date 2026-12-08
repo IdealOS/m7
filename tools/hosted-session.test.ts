@@ -37,7 +37,7 @@ test("in demo mode, session.conf runs importd too, allowed the demo library's fo
   const conf = sessionConf("/r", "/r/target/hosted-demo", "/n/node", "/r/target/demo-content");
   const services = conf.split("\n").filter((l) => l && !l.startsWith("#") && !l.startsWith("log ")).map((l) => l.split(/\s+/));
   const importd = services.find((s) => s[0] === "import");
-  assert.deepEqual(importd, ["import", "always", "bus=system", "/r/target/debug/importd", "--dir", "/r/target/demo-content"]);
+  assert.deepEqual(importd, ["import", "always", "bus=system", "/r/target/debug/importd", "--dir", "/r/target/demo-content", "--mounts", "/r/target/hosted-demo/import"]);
   assert.ok(services.indexOf(importd) < services.findIndex((s) => s[0] === "compositor"), "before the compositor");
   assert.equal(sessionConf("/r", "/r/target/hosted").includes("importd"), false, "only in demo mode");
   assert.throws(() => sessionConf("/r", "/tmp/h", "/n/node", "/my demo"), /spaces/);
