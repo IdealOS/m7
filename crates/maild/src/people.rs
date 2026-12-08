@@ -113,6 +113,54 @@ fn entries(p: &Value, key: &str, from: &str) -> Value {
     Value::Array(out)
 }
 
+/// An address's parts: the Contact schema's names and Google's.
+const ADDRESS_PARTS: [(&str, &str); 8] = [
+    ("street", "streetAddress"),
+    ("extended", "extendedAddress"),
+    ("poBox", "poBox"),
+    ("city", "city"),
+    ("region", "region"),
+    ("postalCode", "postalCode"),
+    ("country", "country"),
+    ("countryCode", "countryCode"),
+];
+
+/// Addresses as the Contact schema keeps them: `value`, the address as text
+/// (Google's `formattedValue`, or failing that its parts, a line each), the
+/// `label`, and each part Google has, so they go back as they came.
+fn addresses(p: &Value) -> Value {
+    let list = p.get("addresses").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let out: Vec<Value> = list
+        .iter()
+        .filter_map(|e| {
+            let mut m = Map::new();
+            for (ours, theirs) in ADDRESS_PARTS {
+                if let Some(v) = str_at(e, theirs) {
+                    m.insert(ours.into(), cut(v.trim()).into());
+                }
+            }
+            let value = match str_at(e, "formattedValue") {
+                Some(v) => cut(v.trim()),
+                None => ["street", "extended", "poBox", "city", "region", "postalCode", "country"]
+                    .iter()
+                    .filter_map(|k| m.get(*k).and_then(Value::as_str))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            };
+            if value.is_empty() {
+                return None;
+            }
+            m.insert("value".into(), value.into());
+            if let Some(t) = str_at(e, "type") {
+                m.insert("label".into(), cut(t).into());
+            }
+            Some(Value::Object(m))
+        })
+        .take(MAX_ENTRIES)
+        .collect();
+    Value::Array(out)
+}
+
 /// A Contact document's data from Google's `Person`: None without a resource name.
 pub fn contact_from(p: &Value) -> Option<Map<String, Value>> {
     let resource = resource_of(p)?;
@@ -133,7 +181,7 @@ pub fn contact_from(p: &Value) -> Option<Map<String, Value>> {
     }
     c.insert("emails".into(), entries(p, "emailAddresses", "value"));
     c.insert("phones".into(), entries(p, "phoneNumbers", "value"));
-    c.insert("addresses".into(), entries(p, "addresses", "formattedValue"));
+    c.insert("addresses".into(), addresses(p));
     c.insert("urls".into(), entries(p, "urls", "value"));
     if let Some(o) = first(p, "organizations") {
         if let Some(v) = str_at(o, "name") {
@@ -276,7 +324,23 @@ pub fn person_from(c: &Map<String, Value>) -> Value {
     };
     p.insert("emailAddresses".into(), list("emails", "value"));
     p.insert("phoneNumbers".into(), list("phones", "value"));
-    p.insert("addresses".into(), list("addresses", "formattedValue"));
+    // An address goes as its text and its parts: Google keeps both, and builds
+    // the text from the parts only when it has none.
+    let mut addresses = list("addresses", "formattedValue");
+    let given = c.get("addresses").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let with_value = given.iter().filter(|e| {
+        e.get("value").and_then(Value::as_str).is_some_and(|v| !v.trim().is_empty())
+    });
+    if let Some(out) = addresses.as_array_mut() {
+        for (a, e) in out.iter_mut().zip(with_value) {
+            for (ours, theirs) in ADDRESS_PARTS {
+                if let Some(v) = e.get(ours).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                    a[theirs] = v.into();
+                }
+            }
+        }
+    }
+    p.insert("addresses".into(), addresses);
     p.insert("urls".into(), list("urls", "value"));
     let mut org = Map::new();
     if let Some(v) = text("organization") {
@@ -315,7 +379,11 @@ mod tests {
                 {"value": "rosa@work.example", "type": "work"}
             ],
             "phoneNumbers": [{"value": "+351 912 345 678", "canonicalForm": "+351912345678", "type": "mobile"}],
-            "addresses": [{"formattedValue": "Rua Augusta 1\nLisboa", "type": "home"}],
+            "addresses": [{
+                "formattedValue": "Rua Augusta 1\n1100-048 Lisboa\nPortugal", "type": "home",
+                "streetAddress": "Rua Augusta 1", "postalCode": "1100-048", "city": "Lisboa",
+                "country": "Portugal", "countryCode": "PT"
+            }],
             "organizations": [{"name": "Tram 28 Ltd", "title": "Driver"}],
             "birthdays": [{"date": {"month": 4, "day": 12}}],
             "biographies": [{"value": "Met in Lisbon.", "contentType": "TEXT_PLAIN"}],
@@ -334,7 +402,11 @@ mod tests {
                 "name": "Rosa Mendes", "given": "Rosa", "family": "Mendes",
                 "emails": [{"value": "rosa@example.com", "label": "home"}, {"value": "rosa@work.example", "label": "work"}],
                 "phones": [{"value": "+351 912 345 678", "label": "mobile"}],
-                "addresses": [{"value": "Rua Augusta 1\nLisboa", "label": "home"}],
+                "addresses": [{
+                    "value": "Rua Augusta 1\n1100-048 Lisboa\nPortugal", "label": "home",
+                    "street": "Rua Augusta 1", "postalCode": "1100-048", "city": "Lisboa",
+                    "country": "Portugal", "countryCode": "PT"
+                }],
                 "urls": [{"value": "https://rosa.example"}],
                 "organization": "Tram 28 Ltd", "title": "Driver",
                 "birthday": "--04-12",
@@ -360,6 +432,7 @@ mod tests {
         assert_eq!(p["names"], json!([{"givenName": "Rosa", "familyName": "Mendes"}]));
         assert_eq!(p["emailAddresses"][1], json!({"value": "rosa@work.example", "type": "work"}));
         assert_eq!(p["birthdays"], json!([{"date": {"month": 4, "day": 12}}]));
+        assert_eq!(p["addresses"], rosa()["addresses"], "an address goes back with its parts");
         // Read back, it's the same contact (but for what only Google fills in).
         let mut back = p.clone();
         back["resourceName"] = "people/c1".into();
@@ -380,6 +453,23 @@ mod tests {
         assert_eq!(p["organizations"], json!([]));
         assert_eq!(p["birthdays"], json!([]), "a birthday that isn't one");
         assert!(p.get("etag").is_none(), "a new contact");
+    }
+
+    #[test]
+    fn addresses_keep_their_parts_or_just_their_text() {
+        let parts_only = json!({"resourceName": "people/c3", "addresses": [
+            {"streetAddress": "1 Main St", "city": "Springfield", "region": "IL", "type": "work"},
+            {"formattedValue": "  "}
+        ]});
+        let c = contact_from(&parts_only).unwrap();
+        assert_eq!(
+            c["addresses"],
+            json!([{"value": "1 Main St\nSpringfield\nIL", "label": "work", "street": "1 Main St", "city": "Springfield", "region": "IL"}]),
+            "no text from Google: the parts, a line each; nothing at all: left out"
+        );
+        let text_only = json!({"addresses": [{"value": ""}, {"value": "Somewhere\nFar", "label": "home", "city": " "}]});
+        let p = person_from(text_only.as_object().unwrap());
+        assert_eq!(p["addresses"], json!([{"formattedValue": "Somewhere\nFar", "type": "home"}]), "blank parts aren't sent");
     }
 
     #[test]

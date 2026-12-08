@@ -4,6 +4,7 @@ import { test } from "node:test";
 import type { Doc } from "@idealos/sdk";
 import {
   addEntry,
+  addressText,
   birthdayText,
   contactOf,
   dataOf,
@@ -11,11 +12,14 @@ import {
   emptyDraft,
   initials,
   listed,
+  mapLink,
   nameOf,
   parseBirthday,
   removeEntry,
   serviceText,
+  setAddressPart,
   setEntry,
+  splitAddress,
   subtitle,
   syncServices,
   syncText,
@@ -137,4 +141,36 @@ test("a card says which services a contact syncs with", () => {
   assert.deepEqual(syncServices(fresh, undefined), [], "with no account, it stays here");
   const refused = contactOf(doc("r", { name: "R", resourceName: "people/c2", pending: true, syncError: "bad phone" }));
   assert.equal(serviceText(syncServices(refused, undefined)[0]!), "Google · not synced", "no account address: left out");
+});
+
+test("addresses keep their parts, and are written as their country writes them", () => {
+  assert.equal(addressText({ value: "", street: "1 Main St", city: "Springfield", region: "IL", postalCode: "62701", country: "USA" }), "1 Main St\nSpringfield, IL 62701\nUSA");
+  assert.equal(addressText({ value: "", street: "Rua Augusta 1", postalCode: "1100-048", city: "Lisboa", countryCode: "PT" }), "Rua Augusta 1\n1100-048 Lisboa");
+  assert.equal(addressText({ value: "", street: "Rua Augusta 1", postalCode: "1100-048", city: "Lisboa", country: "Portugal" }), "Rua Augusta 1\n1100-048 Lisboa\nPortugal", "by name too");
+  assert.equal(addressText({ value: "", street: "10 Downing St", city: "London", postalCode: "SW1A 2AA", country: "United Kingdom" }), "10 Downing St\nLondon\nSW1A 2AA\nUnited Kingdom");
+
+  const c = contactOf(doc("x", { name: "X", addresses: [{ value: "Rua Augusta 1\nLisboa", label: "home", city: "Lisboa", countryCode: "PT", junk: 1 }, { city: "Porto" }, { value: "" }] }));
+  assert.deepEqual(c.addresses, [{ value: "Rua Augusta 1\nLisboa", label: "home", city: "Lisboa", countryCode: "PT" }, { value: "Porto", city: "Porto" }], "no text: made from the parts");
+  assert.ok(listed([c], "porto").length === 1, "addresses are searched");
+  assert.equal(mapLink(c.addresses[0]!), "https://www.openstreetmap.org/search?query=Rua%20Augusta%201%2C%20Lisboa");
+
+  // Editing a part makes the text again; changing the country forgets its code.
+  let d = draftOf(c);
+  d = setAddressPart(d, 0, "street", "Rua Augusta 2");
+  assert.equal(d.addresses[0]!.value, "Rua Augusta 2\nLisboa");
+  d = setAddressPart(d, 0, "country", "Spain");
+  assert.equal(d.addresses[0]!.countryCode, undefined);
+  const saved = dataOf(d);
+  assert.ok("data" in saved);
+  assert.deepEqual((saved.data.addresses as unknown[])[0], { value: "Rua Augusta 2\nLisboa\nSpain", label: "home", street: "Rua Augusta 2", city: "Lisboa", country: "Spain" });
+
+  // Unedited, Google's text stays as it came, whatever order it's in.
+  const google = draftOf(contactOf(doc("g", { name: "G", addresses: [{ value: "Lisboa\nRua Augusta 1", city: "Lisboa" }] })));
+  const kept = dataOf(google);
+  assert.ok("data" in kept);
+  assert.equal((kept.data.addresses as { value: string }[])[0]!.value, "Lisboa\nRua Augusta 1");
+
+  // Text alone becomes fields with all of it in the street, to be moved.
+  const text = draftOf(contactOf(doc("t", { name: "T", addresses: [{ value: "1 Main St\nSpringfield" }] })));
+  assert.equal(splitAddress(text, 0).addresses[0]!.street, "1 Main St, Springfield");
 });

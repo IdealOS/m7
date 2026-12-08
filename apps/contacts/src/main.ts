@@ -19,6 +19,7 @@ import {
   label,
   memo,
   onCleanup,
+  opens,
   openWindow,
   scroll,
   signal,
@@ -30,24 +31,30 @@ import {
   type UiNode,
 } from "@idealos/sdk";
 import {
+  ADDRESS_FIELDS,
   addEntry,
   birthdayText,
   contactOf,
   dataOf,
   draftOf,
   emptyDraft,
+  hasParts,
   initials,
   KINDS,
   listed,
+  mapLink,
   parseBirthday,
   removeEntry,
+  setAddressPart,
   serviceText,
   setEntry,
+  splitAddress,
   subtitle,
   syncServices,
   syncText,
   workText,
   withoutNulls,
+  type Address,
   type Contact,
   type Draft,
   type Kind,
@@ -196,6 +203,13 @@ await openWindow({ title: "Contacts", width: 980, height: 680, style }, () => {
 
   // --- The card ------------------------------------------------------------------
 
+  const showOnMap = async (a: Address) => {
+    try {
+      await opens.openUrl(mapLink(a));
+    } catch (err) {
+      setProblem(`Couldn't open the map: ${(err as Error).message}`);
+    }
+  };
   /** The services the open contact syncs with. */
   const services = memo(() => (opened() ? syncServices(opened()!, accountDocs()[0]) : []));
   /** The open contact's entries of `kind`, each with its label. */
@@ -212,6 +226,9 @@ await openWindow({ title: "Contacts", width: 980, height: 680, style }, () => {
             { gap: 12 },
             label({ text: () => e().label ?? "", color: "$muted", w: 80, truncate: true }),
             label({ text: () => e().value, grow: 1 }),
+            ...(kind === "addresses"
+              ? [button({ icon: "map-pin", label: "Map", onClick: () => void showOnMap(e() as Address) })]
+              : []),
           ),
         { gap: 4 },
       ),
@@ -279,6 +296,45 @@ await openWindow({ title: "Contacts", width: 980, height: 680, style }, () => {
       onSubmit: () => void save(),
       grow: 1,
     });
+  /** Address `i()` of the draft: a field for each part; or, for one kept as
+   * text alone (as some come from Google), that text and a way to fields. */
+  const addressFields = (i: () => number) => {
+    const a = () => draft()?.addresses[i()];
+    const asText = () => {
+      const x = a();
+      return x !== undefined && x.value !== "" && !hasParts(x);
+    };
+    const part = (f: (typeof ADDRESS_FIELDS)[number]) =>
+      textField({
+        placeholder: f.name,
+        value: () => a()?.[f.key] ?? "",
+        onChange: (v) => change((d) => setAddressPart(d, i(), f.key, v)),
+        onSubmit: () => void save(),
+        // Narrow to start with, so two to a row share the row's width.
+        w: 80,
+        grow: 1,
+      });
+    const [street, extended, city, region, postalCode, country] = ADDRESS_FIELDS.map(part);
+    return vstack(
+      { gap: 6, grow: 1 },
+      vstack(
+        { gap: 6, hidden: () => !asText() },
+        textArea({
+          value: () => a()?.value ?? "",
+          onChange: (v) => change((d) => setEntry(d, "addresses", i(), { value: v })),
+          h: 64,
+        }),
+        hstack({}, button({ icon: "list", label: "Edit as fields", onClick: () => change((d) => splitAddress(d, i())) })),
+      ),
+      vstack(
+        { gap: 6, hidden: asText },
+        hstack({}, street!),
+        hstack({}, extended!),
+        hstack({ gap: 6 }, city!, region!),
+        hstack({ gap: 6 }, postalCode!, country!),
+      ),
+    );
+  };
   const kindFields = (k: (typeof KINDS)[number]) =>
     vstack(
       { gap: 6 },
@@ -288,21 +344,16 @@ await openWindow({ title: "Contacts", width: 980, height: 680, style }, () => {
         (i) => String(i),
         (i) =>
           hstack(
-            { gap: 8, align: "center" },
+            // An address's fields are several rows: its label and Remove stay at the top.
+            { gap: 8, align: k.key === "addresses" ? "start" : "center" },
             textField({
               placeholder: "label",
               value: () => draft()?.[k.key][i()]?.label ?? "",
               onChange: (v) => change((d) => setEntry(d, k.key, i(), { label: v })),
               w: 110,
             }),
-            // An address is lines: a text area, so editing keeps them.
             k.key === "addresses"
-              ? textArea({
-                  value: () => draft()?.[k.key][i()]?.value ?? "",
-                  onChange: (v) => change((d) => setEntry(d, k.key, i(), { value: v })),
-                  h: 64,
-                  grow: 1,
-                })
+              ? addressFields(i)
               : textField({
                   placeholder: k.name,
                   value: () => draft()?.[k.key][i()]?.value ?? "",

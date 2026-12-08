@@ -240,7 +240,11 @@ impl Fake {
             "names": [{"givenName": "Rosa", "familyName": "Mendes"}],
             "emailAddresses": [{"value": "rosa@example.com", "type": "home"}],
             "phoneNumbers": [{"value": "+351 912 345 678", "type": "mobile"}],
-            "addresses": [{"formattedValue": "Rua Augusta 1\n1100-048 Lisboa", "type": "home"}],
+            "addresses": [{
+                "formattedValue": "Rua Augusta 1\n1100-048 Lisboa\nPortugal", "type": "home",
+                "streetAddress": "Rua Augusta 1", "postalCode": "1100-048", "city": "Lisboa",
+                "country": "Portugal", "countryCode": "PT"
+            }],
             "birthdays": [{"date": {"month": 4, "day": 12}}],
             "biographies": [{"value": "Planning the Lisbon trip.", "contentType": "TEXT_PLAIN"}]
         }));
