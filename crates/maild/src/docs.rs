@@ -73,17 +73,34 @@ impl Docs for BusDocs {
     }
 }
 
-/// A file holding `bytes`, read from the start: a memfd, with no path.
+/// A file holding `bytes`, read from the start, with no path: a memfd on
+/// Linux; on macOS, which has no memfd, a temporary file removed at once.
 fn memory_file(bytes: &[u8]) -> std::io::Result<std::os::fd::OwnedFd> {
     use std::io::{Seek, Write};
-    use std::os::fd::FromRawFd;
-    // SAFETY: memfd_create takes a NUL-terminated name and returns a new
-    // descriptor (or -1), which the File then owns.
-    let fd = unsafe { libc::memfd_create(c"maild-blob".as_ptr(), libc::MFD_CLOEXEC) };
-    if fd < 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
+    #[cfg(target_os = "linux")]
+    let mut file = {
+        use std::os::fd::FromRawFd;
+        // SAFETY: memfd_create takes a NUL-terminated name and returns a new
+        // descriptor (or -1), which the File then owns.
+        let fd = unsafe { libc::memfd_create(c"maild-blob".as_ptr(), libc::MFD_CLOEXEC) };
+        if fd < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        unsafe { std::fs::File::from_raw_fd(fd) }
+    };
+    #[cfg(not(target_os = "linux"))]
+    let mut file = {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "maild-blob-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let f = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&path)?;
+        std::fs::remove_file(&path)?;
+        f
+    };
     file.write_all(bytes)?;
     file.rewind()?;
     Ok(file.into())
