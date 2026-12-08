@@ -522,6 +522,12 @@ pub struct Buffering {
     /// and its composite can be timed apart. It stops the CPU and GPU overlapping
     /// while layers are drawn, so it isn't for use.
     pub time_layers: bool,
+    /// Redraw a small change in a layer's buffer as before: one pass over the whole
+    /// buffer, loading it, scissored to the change. Off, the change is drawn into a
+    /// scratch texture the size of the change and copied in (see
+    /// [`crate::buffered`]), which on the Pi costs what the change covers rather
+    /// than 0.6 ms per MB of buffer. For comparing the two.
+    pub load_partial: bool,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -541,6 +547,9 @@ pub struct FrameStats {
     /// Quad draws by pipeline, plain, gradient and border: a quad once per piece
     /// of it that shows.
     pub pipes: [usize; 3],
+    /// Buffered: the layers whose change was drawn into the scratch texture and
+    /// copied into their buffer, not redrawn in place.
+    pub scratched: usize,
 }
 
 impl FrameStats {
@@ -2240,6 +2249,7 @@ impl Renderer {
             shaded,
             flakes,
             pipes: [plain.len(), gradients.len(), borders.len()],
+            scratched: 0,
         }
     }
 

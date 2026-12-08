@@ -14,7 +14,9 @@
 //! `display.buffered_windows` setting does (see `compositor::buffered`), so a moved
 //! window is shown from its buffer, not drawn again. With it, `--opaque` copies
 //! windows' opaque parts without blending and `--direct-resize` draws the window
-//! being resized straight onto the screen, as their settings do.
+//! being resized straight onto the screen, as their settings do, and
+//! `--load-partial` redraws a change in a window's buffer in place, over the whole
+//! buffer, as before changes went through a scratch texture.
 //!
 //! To compare: `--no-occlusion` draws every quad whole, the backdrop too, rather than
 //! only what opaque quads in front leave showing (see `compositor::occlusion`), and
@@ -106,12 +108,15 @@ struct Args {
     snowfall: Option<f32>,
     /// Type into the front window's text instead of dragging it.
     edit: bool,
+    /// Buffered: redraw a change in a window's buffer in place, over the whole
+    /// buffer, as before the scratch texture (`Buffering::load_partial`).
+    load_partial: bool,
 }
 
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--edit] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--edit] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
     );
     std::process::exit(2)
 }
@@ -143,6 +148,7 @@ fn args() -> Args {
         fill: false,
         snowfall: None,
         edit: false,
+        load_partial: false,
     };
     let mut windows = None;
     let mut cycles = 8;
@@ -168,6 +174,7 @@ fn args() -> Args {
             "--shot" => a.shot = Some(value()),
             "--animate" => a.animate = Some(0),
             "--edit" => a.edit = true,
+            "--load-partial" => a.load_partial = true,
             "--cycles" => cycles = value().parse().unwrap_or_else(|_| usage("bad --cycles")),
             "--background" => {
                 let v = value();
@@ -607,6 +614,7 @@ struct Run<'a> {
     screen: (f32, f32),
     /// Time layer updates apart from the composite (`--edit`).
     time_layers: bool,
+    load_partial: bool,
     /// The first frame's quad draws by pipeline (plain, gradient, border).
     pipes: Option<[usize; 3]>,
 }
@@ -621,6 +629,7 @@ impl<'a> Run<'a> {
             buffer: 0,
             screen: (a.w, a.h),
             time_layers: a.edit,
+            load_partial: a.load_partial,
             pipes: None,
         };
         // Fill every buffer, so measured frames are partial ones.
@@ -675,6 +684,7 @@ impl<'a> Run<'a> {
         if let Some(gpu) = self.gpu.as_mut() {
             let mut buffering = self.d.buffering();
             buffering.time_layers = self.time_layers;
+            buffering.load_partial = self.load_partial;
             gpu.set_buffering(buffering);
             let stats = gpu.draw(&list, 1.0, Rgba::BLACK, region.as_deref()).expect("draws");
             f.layer_gpu = ms(gpu.take_layer_gpu());
