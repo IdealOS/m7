@@ -416,6 +416,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                     timer.record_video_frame();
                 }
                 note_vblank(&display, &mut seen_vblank, &mut drag, cursor_at);
+                // A frame of the drag all the same: its cost is lifting the window.
+                if let Some(d) = &mut drag {
+                    d.queued(started.elapsed(), desktop.seat.cursor(), input_at);
+                }
             } else if display.show_video(video.as_ref())? && new_video {
                 // Only the video changed: a new frame on its plane, nothing drawn.
                 timer.record_video_frame();
@@ -511,16 +515,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 if follow.input(effect.cursor_moved, holding.is_some()) {
                     put_cursor(&display, &desktop.seat, &mut cursor_at)?;
                 }
-                match (holding, &drag) {
-                    (Some(what), None) => drag = Some(DragStats::new(what, display.refresh_hz())),
-                    (None, Some(_)) => {
-                        // The drag ended: one line saying how it looked on screen.
-                        if let Some(line) = drag.take().and_then(|d| d.summary()) {
-                            log::info!("{line}");
-                        }
-                    }
-                    _ => {}
-                }
+                follow_drag(holding, &mut drag, display.refresh_hz());
                 report(&effect, &desktop.scene);
             }
             let shape = desktop.cursor_shape();
@@ -537,11 +532,31 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             let mut sink = [0u8; 256];
             while matches!(woken.read(&mut sink), Ok(n) if n > 0) {}
             if let Some(b) = &bridge {
+                let cursor = desktop.seat.cursor();
                 for call in b.calls() {
                     b.send(desktop.call(call));
                 }
+                // Input a tool injected (--inject) is measured as a person's is.
+                if desktop.seat.cursor() != cursor {
+                    input_at = Instant::now();
+                }
+                follow_drag(desktop.holding(), &mut drag, display.refresh_hz());
             }
         }
+    }
+}
+
+/// Start measuring a drag when something is held, and log how it looked on screen
+/// when it's let go.
+fn follow_drag(holding: Option<&'static str>, drag: &mut Option<DragStats>, refresh_hz: u32) {
+    match (holding, &drag) {
+        (Some(what), None) => *drag = Some(DragStats::new(what, refresh_hz)),
+        (None, Some(_)) => {
+            if let Some(line) = drag.take().and_then(|d| d.summary()) {
+                log::info!("{line}");
+            }
+        }
+        _ => {}
     }
 }
 
