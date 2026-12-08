@@ -6,14 +6,15 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use fetch::{Fetched, Request};
-use protocol::db::{Doc, Query};
+use protocol::db::{Direction, Doc, OrderBy, Query};
 use protocol::feed::{FeedStatus, MAX_BACKOFF_SECS, REFRESH_SECS};
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::docs::Docs;
-use crate::fetcher::Fetch;
 use crate::state::{FeedState, State};
 use crate::worker::{Item, Parsed};
+use fetch::helper::Fetch;
 
 pub const FEED: &str = "Feed";
 pub const FEED_ITEM: &str = "FeedItem";
@@ -33,7 +34,28 @@ pub struct Engine<D: Docs> {
     fetch: Arc<dyn Fetch + Send + Sync>,
     read: Read,
     state: RefCell<State>,
+    pictures: RefCell<Pictures>,
     clock: Box<dyn Fn() -> i64>,
+}
+
+/// Most pictures fetched for one feed in one refresh. The items left wait for
+/// the next, newest first, so a feed's first fetch doesn't take an hour.
+pub const PICTURES_PER_REFRESH: usize = 40;
+/// How many times a picture that couldn't be fetched (a timeout, a busy
+/// server) is tried before its item gives up on it.
+pub const PICTURE_TRIES: u32 = 3;
+/// Most pictures remembered, fetched or failed; past it they're forgotten.
+const PICTURES_KEPT: usize = 4096;
+
+/// The pictures fetched lately, so the same one in many items (a feed's logo)
+/// is fetched once, and one fetched before its item was finished isn't
+/// fetched again.
+#[derive(Default)]
+struct Pictures {
+    /// Blob hashes by URL.
+    got: HashMap<String, String>,
+    /// Failed tries by URL, of pictures worth trying again.
+    tries: HashMap<String, u32>,
 }
 
 pub fn now_ms() -> i64 {
@@ -95,7 +117,14 @@ fn put(m: &mut Map<String, Value>, k: &str, v: &str) {
 
 impl<D: Docs> Engine<D> {
     pub fn new(docs: D, fetch: Arc<dyn Fetch + Send + Sync>, read: Read, state: State) -> Engine<D> {
-        Engine { docs, fetch, read, state: RefCell::new(state), clock: Box::new(now_ms) }
+        Engine {
+            docs,
+            fetch,
+            read,
+            state: RefCell::new(state),
+            pictures: RefCell::default(),
+            clock: Box::new(now_ms),
+        }
     }
 
     pub fn with_clock(mut self, clock: impl Fn() -> i64 + 'static) -> Engine<D> {
@@ -191,7 +220,10 @@ impl<D: Docs> Engine<D> {
             .await
             .unwrap_or_else(|e| Err(fetch::Error::Connect(e.to_string())));
         match fetched {
-            Ok(Fetched::NotModified) => self.worked(feed, None).await,
+            Ok(Fetched::NotModified) => {
+                self.pictures_for(feed).await;
+                self.worked(feed, None).await
+            }
             Ok(Fetched::Ok(r)) if r.status == 200 => {
                 let read = self.read.clone();
                 let (url, body) = (r.url.clone(), r.body.clone());
@@ -203,6 +235,7 @@ impl<D: Docs> Engine<D> {
                         if let Err(e) = self.apply(feed, &p).await {
                             log::warn!("feedd: couldn't keep {}'s items: {e}", r.url);
                         }
+                        self.pictures_for(feed).await;
                         {
                             let mut state = self.state.borrow_mut();
                             let st = state.feeds.get_mut(&feed.id).expect("entered");
@@ -354,7 +387,8 @@ impl<D: Docs> Engine<D> {
                         let mut patch = data;
                         patch.remove("feed");
                         patch.remove("key");
-                        for k in ["title", "link", "author", "summary", "htmlTree"] {
+                        // Its pictures are fetched again, for the new tree.
+                        for k in ["title", "link", "author", "summary", "htmlTree", "htmlImages"] {
                             patch.entry(k).or_insert(Value::Null);
                         }
                         self.docs.update(&old.id, patch).await?;
@@ -363,6 +397,118 @@ impl<D: Docs> Engine<D> {
             }
         }
         Ok(())
+    }
+
+    /// [`Engine::fetch_waiting_pictures`] for `feed`, a failure logged.
+    async fn pictures_for(&self, feed: &Doc) {
+        if let Err(e) = self.fetch_waiting_pictures(&feed.id).await {
+            log::warn!("feedd: couldn't keep the pictures of a feed's items: {e}");
+        }
+    }
+
+    /// Fetch the pictures from the web of feed `feed`'s items that are
+    /// waiting for theirs (an HTML tree, and no `htmlImages` yet), newest
+    /// first.
+    async fn fetch_waiting_pictures(&self, feed: &str) -> Result<(), String> {
+        let q = Query {
+            filter: json!({
+                "feed": {"$link": feed},
+                "htmlTree": {"$exists": true},
+                "htmlImages": {"$exists": false},
+            })
+            .as_object()
+            .cloned()
+            .unwrap_or_default(),
+            order_by: vec![OrderBy("date".into(), Direction::Desc)],
+            limit: Some(PICTURES_PER_REFRESH as u32),
+            fields: vec!["htmlTree".into()],
+            ..Query::all(FEED_ITEM)
+        };
+        let waiting = self
+            .docs
+            .query(q)
+            .await?
+            .into_iter()
+            .map(|d| {
+                let srcs = d.data.get("htmlTree").map(picture_srcs).unwrap_or_default();
+                (d.id, srcs)
+            })
+            .collect();
+        self.fetch_pictures(waiting).await
+    }
+
+    /// Fetch the pictures from the web `items` (FeedItem ids, with the URLs
+    /// each shows) show, in order, and give each item whose pictures are all
+    /// fetched (or not to be had) its `htmlImages`: blobs by URL, empty if it
+    /// shows none. One left waiting (out of fetches for this refresh, or with
+    /// a picture to try again) is done at the next refresh, which finds it
+    /// still without `htmlImages`.
+    async fn fetch_pictures(&self, items: Vec<(String, Vec<String>)>) -> Result<(), String> {
+        let mut fetches = 0;
+        for (id, srcs) in items {
+            let mut images = Map::new();
+            let mut finished = true;
+            for src in srcs {
+                let known = self.pictures.borrow().got.get(&src).cloned();
+                if let Some(hash) = known {
+                    images.insert(src, json!({"$blob": hash}));
+                    continue;
+                }
+                if self.pictures.borrow().tries.get(&src).is_some_and(|n| *n >= PICTURE_TRIES) {
+                    continue;
+                }
+                if fetches == PICTURES_PER_REFRESH {
+                    finished = false;
+                    break;
+                }
+                fetches += 1;
+                let fetch = self.fetch.clone();
+                let url = src.clone();
+                let outcome = tokio::task::spawn_blocking(move || webimage::fetch_one(fetch.as_ref(), &url))
+                    .await
+                    .unwrap_or_else(|e| webimage::Outcome::Later(e.to_string()));
+                let (hash, tries) = match outcome {
+                    webimage::Outcome::Got(bytes) => (Some(self.docs.put_blob(bytes).await?), 0),
+                    webimage::Outcome::Gone(why) => {
+                        log::info!("feedd: no picture from {src}: {why}");
+                        (None, PICTURE_TRIES)
+                    }
+                    webimage::Outcome::Later(why) => {
+                        log::info!("feedd: couldn't fetch a picture from {src} now: {why}");
+                        (None, 1)
+                    }
+                };
+                let mut pictures = self.pictures.borrow_mut();
+                if pictures.got.len() + pictures.tries.len() >= PICTURES_KEPT {
+                    *pictures = Pictures::default();
+                }
+                match hash {
+                    Some(hash) => {
+                        images.insert(src.clone(), json!({"$blob": hash}));
+                        pictures.got.insert(src, hash);
+                    }
+                    None => {
+                        let n = pictures.tries.entry(src).or_default();
+                        *n = (*n + tries).min(PICTURE_TRIES);
+                        // One to try again keeps its item waiting for it.
+                        finished &= *n >= PICTURE_TRIES;
+                    }
+                }
+            }
+            if finished {
+                let patch = json!({"htmlImages": images}).as_object().cloned().unwrap_or_default();
+                self.docs.update(&id, patch).await?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The pictures from the web an item's HTML tree shows.
+fn picture_srcs(tree: &Value) -> Vec<String> {
+    match simplehtml::Doc::deserialize(tree) {
+        Ok(doc) => webimage::remote_srcs(&doc),
+        Err(_) => Vec::new(),
     }
 }
 
@@ -504,6 +650,122 @@ mod tests {
         e.refresh(None, false).await.unwrap();
         assert!(items(&e).await.is_empty());
         assert!(e.status().is_empty());
+    }
+
+    fn png(w: u32, h: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut enc = png::Encoder::new(&mut out, w, h);
+        enc.set_color(png::ColorType::Rgb);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(&vec![90u8; (w * h * 3) as usize]).unwrap();
+        out
+    }
+
+    fn picture(web: &Web, url: &str, status: u16, body: Vec<u8>) {
+        let r = Response { status, url: url.into(), body, ..Response::default() };
+        web.serve(url, Ok(Fetched::Ok(r)));
+    }
+
+    /// A feed of one item showing `imgs`.
+    fn picture_feed(imgs: &[&str]) -> String {
+        let imgs: String = imgs.iter().map(|src| format!("&lt;img src=&quot;{src}&quot;&gt;")).collect();
+        format!(
+            "<rss><channel><title>Comics</title><item><guid>1</guid><title>One</title>\
+             <description>&lt;p&gt;Today&lt;/p&gt;{imgs}</description></item></channel></rss>"
+        )
+    }
+
+    #[tokio::test]
+    async fn an_items_pictures_from_the_web_are_fetched_and_kept_as_blobs() {
+        let web = Arc::new(Web::default());
+        let clock = Arc::new(Mutex::new(CLOCK));
+        let e = engine(web.clone(), clock.clone());
+        let comic = png(40, 30);
+        picture(&web, "https://comics.example/1.png", 200, comic.clone());
+        picture(&web, "https://comics.example/gone.png", 404, vec![]);
+        picture(&web, "https://comics.example/page.png", 200, b"<html>not a picture</html>".to_vec());
+        web.serve("https://slow.example/2.png", Err(Error::Timeout));
+        web.rss(
+            "https://comics.example/rss",
+            &picture_feed(&[
+                // http: is fetched as https:, never in the clear.
+                "http://comics.example/1.png",
+                "https://comics.example/gone.png",
+                "https://comics.example/page.png",
+                "https://slow.example/2.png",
+            ]),
+        );
+        e.docs.create(FEED, data(json!({"url": "https://comics.example/rss"}))).await.unwrap();
+        e.refresh(None, false).await.unwrap();
+        let asked = |web: &Web| -> Vec<String> {
+            web.asked.lock().unwrap().iter().map(|r| r.url.clone()).filter(|u| !u.ends_with("rss")).collect()
+        };
+        assert_eq!(
+            asked(&web),
+            [
+                "https://comics.example/1.png",
+                "https://comics.example/gone.png",
+                "https://comics.example/page.png",
+                "https://slow.example/2.png"
+            ]
+        );
+        assert!(web.asked.lock().unwrap()[1].accept.as_deref() == Some(webimage::ACCEPT));
+        // One to try again: the item waits for it.
+        assert!(!items(&e).await[0].contains_key("htmlImages"));
+
+        // Next time only that one is fetched, and once it's had its tries the
+        // item keeps what it got.
+        for _ in 1..PICTURE_TRIES {
+            *clock.lock().unwrap() += REFRESH_SECS as i64 * 1000;
+            e.refresh(None, false).await.unwrap();
+        }
+        assert_eq!(asked(&web).iter().filter(|u| u.contains("slow")).count(), PICTURE_TRIES as usize);
+        assert_eq!(asked(&web).iter().filter(|u| u.contains("1.png")).count(), 1, "fetched once");
+        let hash = ::db::sha256::hex(&comic);
+        assert_eq!(items(&e).await[0]["htmlImages"], json!({"http://comics.example/1.png": {"$blob": hash}}));
+        let before = asked(&web).len();
+        *clock.lock().unwrap() += REFRESH_SECS as i64 * 1000;
+        e.refresh(None, false).await.unwrap();
+        assert_eq!(asked(&web).len(), before, "nothing more to fetch");
+    }
+
+    #[tokio::test]
+    async fn a_refresh_fetches_only_so_many_pictures() {
+        let web = Arc::new(Web::default());
+        let clock = Arc::new(Mutex::new(CLOCK));
+        let e = engine(web.clone(), clock.clone());
+        let items_xml: String = (0..30)
+            .map(|i| {
+                picture(&web, &format!("https://comics.example/{i}a.png"), 200, png(2, 2 + i));
+                picture(&web, &format!("https://comics.example/{i}b.png"), 200, png(3, 2 + i));
+                format!(
+                    "<item><guid>{i}</guid><title>Day {i}</title><pubDate>Mon, 07 Dec 2026 10:{i:02}:00 GMT</pubDate>\
+                     <description>&lt;img src=&quot;https://comics.example/{i}a.png&quot;&gt;\
+                     &lt;img src=&quot;https://comics.example/{i}b.png&quot;&gt;</description></item>"
+                )
+            })
+            .collect();
+        web.rss("https://comics.example/rss", &format!("<rss><channel>{items_xml}</channel></rss>"));
+        e.docs.create(FEED, data(json!({"url": "https://comics.example/rss"}))).await.unwrap();
+        e.refresh(None, false).await.unwrap();
+        let done = |its: &[Map<String, Value>]| its.iter().filter(|i| i.contains_key("htmlImages")).count();
+        assert_eq!(done(&items(&e).await), PICTURES_PER_REFRESH / 2);
+        assert_eq!(web.asked.lock().unwrap().len(), 1 + PICTURES_PER_REFRESH);
+        // The feed's first items (its newest) got theirs first.
+        let its = items(&e).await;
+        assert!(its.iter().find(|i| i["key"] == "29").unwrap().contains_key("htmlImages"));
+        assert!(!its.iter().find(|i| i["key"] == "0").unwrap().contains_key("htmlImages"));
+        // The rest come with the next refresh, though the feed hasn't changed.
+        web.serve("https://comics.example/rss", Ok(Fetched::NotModified));
+        e.refresh(None, true).await.unwrap();
+        assert_eq!(done(&items(&e).await), 30);
+        // An item that changes has its pictures fetched again.
+        picture(&web, "https://comics.example/new.png", 200, png(5, 5));
+        let changed = items_xml.replacen("Day 0<", "Day 0, fixed<", 1).replacen("0a.png", "new.png", 1);
+        web.rss("https://comics.example/rss", &format!("<rss><channel>{changed}</channel></rss>"));
+        e.refresh(None, true).await.unwrap();
+        let day0 = items(&e).await.into_iter().find(|i| i["key"] == "0").unwrap();
+        assert!(day0["htmlImages"].get("https://comics.example/new.png").is_some(), "{day0:?}");
     }
 
     #[tokio::test]

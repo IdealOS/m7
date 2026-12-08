@@ -60,50 +60,8 @@ impl Docs for BusDocs {
     }
 
     async fn put_blob(&self, bytes: Vec<u8>) -> Result<String> {
-        let fd = tokio::task::spawn_blocking(move || memory_file(&bytes))
-            .await
-            .map_err(|e| e.to_string())?
-            .map_err(|e| format!("a file for the blob: {e}"))?;
-        let reply = self
-            .bus
-            .request_with(db::SERVICE, db::method::PUT_BLOB, Value::Null, vec![fd], None)
-            .await
-            .map_err(|e| format!("db: {e}"))?;
-        reply.result["hash"].as_str().map(str::to_owned).ok_or_else(|| "db's put_blob gave no hash".into())
+        bus_client::service::put_blob(&self.bus, bytes).await
     }
-}
-
-/// A file holding `bytes`, read from the start, with no path: a memfd on
-/// Linux; on macOS, which has no memfd, a temporary file removed at once.
-fn memory_file(bytes: &[u8]) -> std::io::Result<std::os::fd::OwnedFd> {
-    use std::io::{Seek, Write};
-    #[cfg(target_os = "linux")]
-    let mut file = {
-        use std::os::fd::FromRawFd;
-        // SAFETY: memfd_create takes a NUL-terminated name and returns a new
-        // descriptor (or -1), which the File then owns.
-        let fd = unsafe { libc::memfd_create(c"maild-blob".as_ptr(), libc::MFD_CLOEXEC) };
-        if fd < 0 {
-            return Err(std::io::Error::last_os_error());
-        }
-        unsafe { std::fs::File::from_raw_fd(fd) }
-    };
-    #[cfg(not(target_os = "linux"))]
-    let mut file = {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "maild-blob-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let f = std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&path)?;
-        std::fs::remove_file(&path)?;
-        f
-    };
-    file.write_all(bytes)?;
-    file.rewind()?;
-    Ok(file.into())
 }
 
 /// The database in memory, as maild's documents (tests).

@@ -1,5 +1,5 @@
 //! Fetching one web resource safely, for a service that reads untrusted URLs
-//! (feedd, and later Mail's remote pictures). [`get`] follows the rules every
+//! (feedd, and Mail's and Feeds' pictures from the web). [`get`] follows the rules every
 //! fetch must keep, whatever the page says:
 //!
 //! - **HTTPS only**, to port 443, with certificates checked against Mozilla's
@@ -17,9 +17,11 @@
 //! - **Conditional**: an `ETag` and `Last-Modified` from the last fetch are
 //!   sent, and a 304 comes back as [`Fetched::NotModified`].
 //!
-//! The `net-fetch` program runs this sandboxed, one fetch per process.
+//! The `net-fetch` program runs this sandboxed, one fetch per process; a
+//! service runs net-fetch with [`helper::NetFetch`].
 
 pub mod addr;
+pub mod helper;
 mod http;
 
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};

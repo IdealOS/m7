@@ -1526,6 +1526,7 @@ dependencies = [
  "db",
  "fetch",
  "log",
+ "png",
  "protocol",
  "quick-xml",
  "sandbox",
@@ -1533,6 +1534,7 @@ dependencies = [
  "serde_json",
  "simplehtml",
  "tokio",
+ "webimage",
 ]
 
 [[package]]
@@ -1540,7 +1542,9 @@ name = "fetch"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "log",
  "rustls",
+ "sandbox",
  "serde",
  "serde_json",
  "webpki-roots",
@@ -2866,7 +2870,6 @@ dependencies = [
  "busd",
  "db",
  "dbd",
- "libc",
  "log",
  "protocol",
  "sandbox",
@@ -5976,6 +5979,16 @@ dependencies = [
  "phf_codegen",
  "string_cache",
  "string_cache_codegen",
+]
+
+[[package]]
+name = "webimage"
+version = "0.1.0"
+dependencies = [
+ "fetch",
+ "jpeg-decoder",
+ "png",
+ "simplehtml",
 ]
 
 [[package]]
