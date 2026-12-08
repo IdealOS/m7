@@ -6,14 +6,14 @@ import { test } from "node:test";
 
 import { appNames, hostedManifest, parseArgs, sessionConf, stale } from "./hosted-session.ts";
 
-test("session.conf runs the broker, permd before dbd, pdfd, devd, and the compositor through its wrapper, taking injected input", () => {
+test("session.conf runs the broker, permd before dbd, pdfd, feedd, devd, and the compositor through its wrapper, taking injected input", () => {
   const conf = sessionConf("/r", "/r/target/hosted", "/n/node");
   const lines = conf.split("\n").filter((l) => l && !l.startsWith("#"));
   assert.equal(lines[0], "log /r/target/hosted/session.log");
   const services = lines.slice(1).map((l) => l.split(/\s+/));
   assert.deepEqual(
     services.map((s) => s[0]),
-    ["bus", "perm", "db", "audio", "mail", "bluetooth", "pdf", "dev", "compositor"],
+    ["bus", "perm", "db", "audio", "mail", "bluetooth", "pdf", "feed", "dev", "compositor"],
   );
   assert.deepEqual(services[0], ["bus", "always", "bus=broker", "/r/target/debug/busd"]);
   for (const s of services.slice(1)) assert.equal(s[2], "bus=system", `${s[0]} gets a system connection`);
@@ -29,7 +29,8 @@ test("session.conf runs the broker, permd before dbd, pdfd, devd, and the compos
   assert.deepEqual(services[4].slice(3), ["/r/target/debug/maild", "--fake"]);
   assert.deepEqual(services[5].slice(3), ["/r/target/debug/btd", "--fake"]);
   assert.deepEqual(services[6].slice(3), ["/r/target/debug/pdfd"]);
-  assert.deepEqual(services[7].slice(3), ["/r/target/debug/devd", "--repo", "/r", "--node", "/n/node"]);
+  assert.deepEqual(services[7].slice(3), ["/r/target/debug/feedd"]);
+  assert.deepEqual(services[8].slice(3), ["/r/target/debug/devd", "--repo", "/r", "--node", "/n/node"]);
 });
 
 test("session.conf refuses paths it can't split", () => {

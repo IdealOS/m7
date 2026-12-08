@@ -7,7 +7,7 @@
 // links each into DIR/apps for `app-host --install` (installed apps are what the
 // menu lists), with autostart on for the APPs named and off for the rest (off for
 // all with --no-autostart: run-hosted's watchers launch the APPs instead), and
-// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd and the
+// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, feedd and the
 // compositor, each with the bus connection session makes for it, and devd, which
 // saves the Inspector's edits into this repository's apps. session then
 // answers the menu's `launch` by running `app-host --app ID`.
@@ -45,6 +45,8 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     `bluetooth   always  bus=system  ${bin}/btd --fake`,
     // Its worker, pdf-worker, is beside it.
     `pdf         always  bus=system  ${bin}/pdfd`,
+    // Feeds, fetched from the web by its net-fetch, beside it.
+    `feed        always  bus=system  ${bin}/feedd`,
     // Only here, never on the device: it writes into the repository's apps.
     `dev         always  bus=system  ${bin}/devd --repo ${repo} --node ${node}`,
     `compositor  never   bus=system  ${repo}/tools/hosted-compositor ${bin}/compositor --inject`,

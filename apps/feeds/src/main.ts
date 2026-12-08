@@ -1,0 +1,325 @@
+// Feeds: the RSS feeds feedd keeps fresh, read from the database.
+//
+// Feeds down the left (every item, unread items, then each feed with its
+// unread count), the items of the one chosen in the middle (newest first,
+// live), and the item opened on the right, its article drawn by the html node.
+// The app needs only the database: subscribing makes a Feed, unsubscribing
+// deletes it, and feedd fetches the rest whether the app is open or not.
+// Opening an item marks it read.
+
+import style from "./style.css";
+import {
+  button,
+  db,
+  each,
+  effect,
+  hstack,
+  html,
+  icon,
+  label,
+  memo,
+  onCleanup,
+  openHelp,
+  openWindow,
+  rect,
+  request,
+  scroll,
+  setClipboard,
+  signal,
+  split,
+  textField,
+  virtualList,
+  vstack,
+  type UiNode,
+} from "@idealos/sdk";
+import {
+  byline,
+  dateText,
+  feedName,
+  feedOf,
+  feedUrl,
+  itemOf,
+  loadProblem,
+  shownItems,
+  sortedFeeds,
+  subscribed,
+  unreadCounts,
+  webLink,
+  words,
+  type Choice,
+  type Feed,
+  type Item,
+} from "./feeds.ts";
+
+/** An item's fields the lists show: everything but its HTML. */
+const ITEM_FIELDS = ["feed", "key", "title", "link", "author", "date", "summary", "read"];
+const FEED_ROW = 30;
+/** An item's row: three lines (feed and when, the title, the summary). */
+const ITEM_ROW = 78;
+
+await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
+  const feedDocs = db.live({ type: "Feed", limit: 1000 });
+  const itemDocs = db.live({ type: "FeedItem", orderBy: [["date", "desc"]], limit: 5000, fields: ITEM_FIELDS });
+  onCleanup(() => {
+    feedDocs.close();
+    itemDocs.close();
+  });
+
+  const [choice, setChoice] = signal<Choice>({ kind: "all" });
+  const [search, setSearch] = signal("");
+  const [openId, setOpenId] = signal<string | null>(null);
+  const [adding, setAdding] = signal(false);
+  const [typed, setTyped] = signal("");
+  const [problem, setProblem] = signal("");
+  const [confirming, setConfirming] = signal<string | null>(null);
+  /** A web link followed in an article, shown to copy: Feeds can't open it yet. */
+  const [shownLink, setShownLink] = signal<string | null>(null);
+  const [now, setNow] = signal(Date.now());
+  const clock = setInterval(() => setNow(Date.now()), 60_000);
+  onCleanup(() => clearInterval(clock));
+
+  const loaded = () => loadProblem([feedDocs.error(), itemDocs.error()]);
+  const feeds = memo(() => sortedFeeds(feedDocs().map(feedOf)));
+  const items = memo(() => itemDocs().map(itemOf));
+  const unread = memo(() => unreadCounts(items()));
+  const feedById = (id: string): Feed | undefined => feeds().find((f) => f.id === id);
+  const shown = memo(() => shownItems(items(), choice(), words(search())));
+  const opened = (): Item | null => items().find((i) => i.id === openId()) ?? null;
+  const chosenFeed = (): Feed | undefined => {
+    const c = choice();
+    return c.kind === "feed" ? feedById(c.id) : undefined;
+  };
+
+  // --- Changing things -------------------------------------------------------
+
+  const markRead = (ids: string[], read: boolean) => {
+    for (const id of ids) void db.update(id, { read }).catch((e: Error) => setProblem(e.message));
+  };
+  const open = (i: Item | undefined) => {
+    setOpenId(i?.id ?? null);
+    setShownLink(null);
+    if (i && !i.read) markRead([i.id], true);
+  };
+  const subscribe = async () => {
+    setProblem("");
+    const r = feedUrl(typed());
+    if ("problem" in r) return setProblem(r.problem);
+    const already = subscribed(feeds(), r.url);
+    if (already) {
+      setChoice({ kind: "feed", id: already.id });
+    } else {
+      try {
+        const doc = await db.put("Feed", { url: r.url });
+        setChoice({ kind: "feed", id: doc.id });
+      } catch (e) {
+        return setProblem(`Couldn’t subscribe: ${(e as Error).message}`);
+      }
+    }
+    setTyped("");
+    setAdding(false);
+  };
+  const unsubscribe = (f: Feed) => {
+    setConfirming(null);
+    setChoice({ kind: "all" });
+    setOpenId(null);
+    void db.remove(f.id).catch((e: Error) => setProblem(e.message));
+  };
+  /** Ask feedd to fetch now: the chosen feed, or every one. */
+  const refresh = () => {
+    const f = chosenFeed();
+    request("feed", "refresh", f ? { feed: f.id } : {}).catch((e: Error) => setProblem(`Couldn’t refresh: ${e.message}`));
+  };
+
+  // --- The feeds ----------------------------------------------------------------
+
+  /** The sidebar's rows: All, Unread, then each feed. */
+  const rows = memo((): Choice[] => [{ kind: "all" }, { kind: "unread" }, ...feeds().map((f): Choice => ({ kind: "feed", id: f.id }))]);
+  const same = (a: Choice, b: Choice) => a.kind === b.kind && (a.kind !== "feed" || (b.kind === "feed" && a.id === b.id));
+  const rowName = (c: Choice | undefined) =>
+    !c ? "" : c.kind === "all" ? "All items" : c.kind === "unread" ? "Unread" : feedName(feedById(c.id));
+  const rowCount = (c: Choice | undefined) => {
+    if (!c || c.kind === "all") return 0;
+    if (c.kind === "unread") return [...unread().values()].reduce((a, b) => a + b, 0);
+    return unread().get(c.id) ?? 0;
+  };
+  const rowIcon = (c: Choice | undefined) =>
+    !c ? "rss" : c.kind === "all" ? "inbox" : c.kind === "unread" ? "circle-dot" : feedById(c.id)?.error ? "circle-alert" : "rss";
+  const feedRow = (i: number) => {
+    const c = () => rows()[i];
+    const count = () => rowCount(c());
+    return hstack(
+      { gap: 10, align: "center", padding: [0, 8], hidden: () => c() === undefined },
+      icon({ name: () => rowIcon(c()), color: "$muted" }),
+      label({ text: () => rowName(c()), truncate: true, grow: 1, weight: () => (count() > 0 ? "bold" : "normal") }),
+      label({ text: () => (count() > 0 ? String(count()) : ""), size: 12, color: "$muted" }),
+    );
+  };
+  const sidebar = vstack(
+    { gap: 8, padding: 10 },
+    button({ icon: "plus", label: "Subscribe", class: "primary", onClick: () => setAdding(!adding()) }),
+    vstack(
+      { gap: 6, hidden: () => !adding() },
+      textField({ placeholder: "Feed address", value: typed, onChange: setTyped, onSubmit: () => void subscribe() }),
+      hstack(
+        { gap: 6 },
+        button({ label: "Add", onClick: () => void subscribe() }),
+        button({ label: "Cancel", onClick: () => (setAdding(false), setTyped(""), setProblem("")) }),
+      ),
+    ),
+    virtualList(
+      {
+        count: () => rows().length,
+        rowHeight: FEED_ROW,
+        grow: 1,
+        selectable: "single",
+        selected: () => {
+          const i = rows().findIndex((r) => same(r, choice()));
+          return i >= 0 ? [i] : [];
+        },
+        onSelectionChange: (sel) => {
+          const r = rows()[sel[0]];
+          if (r && !same(r, choice())) {
+            setChoice(r);
+            setOpenId(null);
+            setConfirming(null);
+          }
+        },
+      },
+      feedRow,
+    ),
+    button({ icon: "circle-help", label: "Help", onClick: () => void openHelp({ title: "Feeds Help" }) }),
+  );
+
+  // --- The items ------------------------------------------------------------------
+
+  const itemRow = (i: number) => {
+    const it = () => shown()[i];
+    const isUnread = () => it() !== undefined && !it()!.read;
+    const weight = () => (isUnread() ? "bold" : "normal");
+    return hstack(
+      { gap: 8, padding: [6, 12], hidden: () => it() === undefined },
+      vstack({ w: 8, padding: [7, 0, 0, 0] }, rect({ w: 8, h: 8, radius: 4, color: "$accent", hidden: () => !isUnread() })),
+      vstack(
+        { gap: 2, grow: 1 },
+        hstack(
+          { gap: 8, align: "center" },
+          label({ text: () => feedName(feedById(it()?.feed ?? "")), size: 12, color: "$muted", truncate: true, grow: 1 }),
+          label({ text: () => (it() ? dateText(it()!.date, now()) : ""), size: 12, color: "$muted" }),
+        ),
+        label({ text: () => it()?.title || "(no title)", weight, truncate: true }),
+        label({ text: () => it()?.summary ?? "", size: 12, color: "$muted", truncate: true }),
+      ),
+    );
+  };
+  const heading = () => {
+    const c = choice();
+    return c.kind === "feed" ? feedName(feedById(c.id)) : rowName(c);
+  };
+  const emptiness = () => {
+    if (!feedDocs.ready() || !itemDocs.ready()) return "";
+    if (feeds().length === 0) return "No feeds yet. Subscribe to one with its address.";
+    const f = chosenFeed();
+    if (shown().length > 0) return "";
+    if (search().trim()) return "No items match.";
+    if (f && !f.error && !items().some((i) => i.feed === f.id)) return "Fetching…";
+    return choice().kind === "unread" ? "Nothing unread." : "No items.";
+  };
+  const middle = vstack(
+    { grow: 1 },
+    hstack(
+      { gap: 6, padding: 10, align: "center" },
+      label({ text: heading, size: 20, weight: "bold", grow: 1, truncate: true }),
+      button({ icon: "check-check", label: "Mark all read", onClick: () => markRead(shown().filter((i) => !i.read).map((i) => i.id), true) }),
+      button({ icon: "refresh-cw", onClick: refresh }),
+    ),
+    hstack(
+      { gap: 8, align: "center", padding: [0, 10, 6, 10], hidden: () => !chosenFeed() },
+      label({ text: () => chosenFeed()?.url ?? "", size: 12, color: "$muted", grow: 1, truncate: true }),
+      button({ label: "Unsubscribe", hidden: () => confirming() !== null, onClick: () => setConfirming(chosenFeed()?.id ?? null) }),
+    ),
+    hstack(
+      { gap: 8, align: "center", padding: [0, 10, 6, 10], hidden: () => confirming() === null },
+      label({ text: () => `Unsubscribe from ${feedName(chosenFeed())}? Its items will be deleted.`, grow: 1, truncate: true }),
+      button({ label: "Unsubscribe", class: "primary", onClick: () => chosenFeed() && unsubscribe(chosenFeed()!) }),
+      button({ label: "Cancel", onClick: () => setConfirming(null) }),
+    ),
+    label({ text: () => chosenFeed()?.error ?? "", class: "err", hidden: () => !chosenFeed()?.error }),
+    hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", value: search, onChange: setSearch, grow: 1 })),
+    label({ text: () => problem() || loaded(), class: "err", hidden: () => problem() === "" && loaded() === "" }),
+    label({ text: emptiness, color: "$muted", hidden: () => emptiness() === "" }),
+    virtualList(
+      {
+        count: () => shown().length,
+        rowHeight: ITEM_ROW,
+        grow: 1,
+        selectable: "single",
+        selected: () => {
+          const i = shown().findIndex((x) => x.id === openId());
+          return i >= 0 ? [i] : [];
+        },
+        onSelectionChange: (sel) => {
+          const it = shown()[sel[0]];
+          if (it && it.id !== openId()) open(it);
+        },
+        contextMenu: ["Mark as read", "Mark as unread"],
+        onContextMenu: (choiceText) => {
+          const it = opened();
+          if (it) markRead([it.id], choiceText === "Mark as read");
+        },
+      },
+      itemRow,
+    ),
+  );
+
+  // --- The open item ----------------------------------------------------------------
+
+  const reader = (first: Item): UiNode => {
+    const it = () => opened() ?? first;
+    // Its HTML as a tree feedd made: fetched alone, since it can be large.
+    const [tree, setTree] = signal<unknown>(null);
+    effect(() => {
+      const id = it().id;
+      db.get(id).then(
+        (doc) => {
+          if (it().id === id) setTree(doc.data.htmlTree ?? null);
+        },
+        () => setTree(null),
+      );
+    });
+    return vstack(
+      { grow: 1 },
+      hstack(
+        { gap: 6, padding: 10, align: "center" },
+        button({ icon: () => (it().read ? "mail" : "mail-open"), label: () => (it().read ? "Mark as unread" : "Mark as read"), onClick: () => markRead([it().id], !it().read) }),
+        button({ icon: "copy", label: "Copy link", hidden: () => it().link === "", onClick: () => void setClipboard(it().link) }),
+      ),
+      hstack(
+        { gap: 8, align: "center", padding: [0, 14, 8, 14], hidden: () => shownLink() === null },
+        icon({ name: "link", color: "$muted" }),
+        label({ text: () => shownLink() ?? "", size: 12, grow: 1, truncate: true }),
+        button({ label: "Copy link", onClick: () => shownLink() && void setClipboard(shownLink()!) }),
+        button({ icon: "x", onClick: () => setShownLink(null) }),
+      ),
+      scroll(
+        { grow: 1, gap: 10, padding: [0, 14, 14, 14] },
+        label({ text: () => it().title || "(no title)", size: 20, weight: "bold" }),
+        label({ text: () => byline(it(), feedById(it().feed)), size: 12, color: "$muted" }),
+        label({ text: () => it().summary || "(no text)", hidden: () => tree() !== null }),
+        html({ doc: tree, hidden: () => tree() === null, onLink: (l) => setShownLink(webLink(l.href)) }),
+      ),
+    );
+  };
+
+  const right = vstack(
+    { grow: 1 },
+    vstack({ padding: 20, hidden: () => opened() !== null }, label({ text: "No item open.", color: "$muted" })),
+    each(
+      () => (opened() ? [opened()!.id] : []),
+      (id) => id,
+      () => reader(opened()!),
+      { grow: 1 },
+    ),
+  );
+
+  return split({ ratio: 0.2, grow: 1 }, sidebar, split({ ratio: 0.4, grow: 1 }, middle, right));
+});
