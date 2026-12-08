@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": [".", "../src/layout.ts", "../src/places.ts", "../src/contents.ts"]
+  "include": [".", "../src/layout.ts", "../src/places.ts", "../src/contents.ts", "../src/shelf.ts"]
 }

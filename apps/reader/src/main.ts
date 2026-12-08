@@ -1,11 +1,12 @@
 // Reader: PDFs (Document documents), opened from Files, Mail or search, or with
-// `osctl open DOC`. session shows each document in the Reader and grants it read
-// access to that one document only; each gets a window, its pages drawn by pdfd.
-// Started from the launcher with nothing to open, it says where documents come
-// from.
+// `osctl open DOC`. session shows each document in the Reader; each gets a
+// window, its pages drawn by pdfd. Started from the launcher with nothing to
+// open, it lists the PDFs in the library (it may read every Document), and one
+// click opens one.
 
-import { label, openWindow, opens, vstack, type AppWindow } from "@idealos/sdk";
+import { button, db, each, hstack, label, memo, onCleanup, openWindow, opens, scroll, vstack, type AppWindow } from "@idealos/sdk";
 import { openReader } from "./reader.ts";
+import { SHELF_FIELDS, shelfFrom } from "./shelf.ts";
 import { places as remembered } from "./store.ts";
 import style from "./style.css";
 
@@ -19,21 +20,27 @@ const shown = new Map<string, Promise<AppWindow | undefined>>();
 let hint: AppWindow | undefined;
 let heard = false;
 
+/** Show Document `doc` in a window of its own, or bring back the one it's in. */
+function show(doc: string): void {
+  if (shown.has(doc)) return;
+  const win = openReader(doc, places).catch((e: unknown) => {
+    console.error("Reader couldn't show a document:", e instanceof Error ? e.message : e);
+    return undefined;
+  });
+  shown.set(doc, win);
+  void win.then(async (w) => {
+    if (w) await w.closed;
+    shown.delete(doc);
+    quitIfDone();
+  });
+}
+
 const stop = opens.onOpen(
   (doc, type) => {
     heard = true;
     if (type !== "Document" || shown.has(doc)) return;
     hint?.close();
-    const win = openReader(doc, places).catch((e: unknown) => {
-      console.error("Reader couldn't show a document:", e instanceof Error ? e.message : e);
-      return undefined;
-    });
-    shown.set(doc, win);
-    void win.then(async (w) => {
-      if (w) await w.closed;
-      shown.delete(doc);
-      quitIfDone();
-    });
+    show(doc);
   },
   (error) => {
     if (error) console.error("Reader stopped hearing of documents:", error.message);
@@ -44,14 +51,38 @@ setTimeout(() => {
   if (!heard && shown.size === 0) void showHint();
 }, NOTHING_AFTER_MS);
 
+/** The PDFs in the library, each a button that opens it. It stays open beside
+ * the documents opened from it, and follows the library as PDFs come and go. */
 async function showHint(): Promise<void> {
-  hint = await openWindow({ title: "Reader", width: 420, height: 140, style }, () =>
-    vstack(
-      { grow: 1, padding: 20, gap: 6, justify: "center" },
-      label({ text: "No document is open", weight: "bold", size: 16 }),
-      label({ text: "Open a PDF from Files, or one attached to an email.", color: "$muted", max_w: 380 }),
-    ),
-  );
+  hint = await openWindow({ title: "Reader", width: 460, height: 440, style }, () => {
+    const docs = db.live({ type: "Document", fields: SHELF_FIELDS, limit: 2_000 });
+    onCleanup(() => docs.close());
+    const shelf = memo(() => shelfFrom(docs()));
+    const empty = () => docs.ready() && shelf().length === 0;
+    return vstack(
+      { grow: 1, padding: 20, gap: 10 },
+      label({ text: "Documents", weight: "bold", size: 16 }),
+      label({
+        text: () => (docs.error() ? "The library can't be read." : "No PDFs in the library yet. Import some with Files, or open one attached to an email."),
+        color: "$muted",
+        max_w: 420,
+        hidden: () => !empty() && !docs.error(),
+      }),
+      scroll(
+        { grow: 1, gap: 2, hidden: empty },
+        each(
+          shelf,
+          (e) => e.id,
+          (e) =>
+            hstack(
+              { gap: 8, align: "center" },
+              button({ label: () => e().title, icon: "file-text", onClick: () => show(e().id) }),
+              label({ text: () => e().detail, color: "$muted", size: 12 }),
+            ),
+        ),
+      ),
+    );
+  });
   await hint.closed;
   hint = undefined;
   quitIfDone();
