@@ -5,7 +5,7 @@
   "type": "module",
   "idealos": {
     "id": "org.idealos.browser",
-    "name": "Documents",
+    "name": "Database",
     "autostart": false,
     "permissions": [{ "type": "*", "access": ["read"] }]
   },
