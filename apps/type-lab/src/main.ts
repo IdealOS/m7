@@ -114,23 +114,33 @@ await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
     ),
   );
 
-  const toolbar = hstack(
-    { gap: 12, align: "center", wrap: true },
-    select({ options: Object.keys(DRAWN_BY), value: byName, onChange: (name) => void setSetting(CURVE_FROM_KEY, curveFrom(DRAWN_BY[name])) }),
-    toggle({ label: "Renderer overlay", checked: overlay, onChange: (on) => void setOverlay(on) }),
-    label({
-      text: () =>
-        overlay()
-          ? "Atlas text is blue, curve text orange."
-          : by() === "auto"
-            ? `Text from ${THRESHOLD} physical px up is drawn from its curves.`
-            : by() === "curves"
-              ? "All text is drawn from its curves."
-              : "All text is drawn from the atlas (up to 2000 px).",
-      class: "muted",
-    }),
-    label({ text: () => readout(display().frames), class: "readout" }),
-    label({ text: settingError, color: "$danger", hidden: () => settingError() === "" }),
+  // Two rows that keep their place whatever the menu says: the controls and
+  // what they mean, then the frame times.
+  const toolbar = vstack(
+    { gap: 6 },
+    hstack(
+      { gap: 12, align: "center" },
+      select({ options: Object.keys(DRAWN_BY), value: byName, onChange: (name) => void setSetting(CURVE_FROM_KEY, curveFrom(DRAWN_BY[name])) }),
+      toggle({ label: "Renderer overlay", checked: overlay, onChange: (on) => void setOverlay(on) }),
+      label({
+        text: () =>
+          overlay()
+            ? "Atlas text is blue, curve text orange."
+            : by() === "auto"
+              ? `Text from ${THRESHOLD} physical px up is drawn from its curves.`
+              : by() === "curves"
+                ? "All text is drawn from its curves."
+                : "All text is drawn from the atlas (up to 2000 px).",
+        class: "muted",
+        w: 440,
+        truncate: true,
+      }),
+    ),
+    hstack(
+      { gap: 12, align: "center" },
+      label({ text: () => readout(display().frames), class: "readout" }),
+      label({ text: settingError, color: "$danger", hidden: () => settingError() === "" }),
+    ),
   );
 
   return hstack(
@@ -252,7 +262,7 @@ function stress(): UiNode {
       toggle({ label: "Move", checked: moving, onChange: move }),
     ),
     label({
-      text: "Switch Move on, then compare frame times (top right) with text drawn all from curves and all from the atlas. `make slug-bench` runs the same scenes without the desktop.",
+      text: "Switch Move on, then compare the frame times in the toolbar with text drawn all from curves and all from the atlas. `make slug-bench` runs the same scenes without the desktop.",
       class: "note",
     }),
     group(
@@ -717,11 +727,13 @@ function effects(): UiNode {
       button({ label: "×6", onClick: () => setView({ x: 90, y: 60, zoom: 6 }) }),
       label({ text: "Bands", class: "muted" }),
       slider({ w: 90, min: 1, max: 5, step: 1, value: bands, onChange: setBands }),
+      label({ text: () => String(bands()), w: 16 }),
       label({ text: "Width", class: "muted" }),
       slider({ w: 110, min: 1, max: 20, step: 1, value: width, onChange: setWidth }),
       label({ text: () => px(width()), w: 40 }),
       label({ text: "Offset", class: "muted" }),
       slider({ w: 110, min: 0, max: 30, step: 1, value: offset, onChange: setOffset }),
+      label({ text: () => px(offset()), w: 40 }),
       label({ text: "Blur", class: "muted" }),
       slider({ w: 110, min: 0, max: 40, step: 1, value: blur, onChange: setBlur }),
       label({ text: () => px(blur()), w: 40 }),
