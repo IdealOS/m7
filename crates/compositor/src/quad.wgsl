@@ -257,10 +257,28 @@ fn between(t: f32, a: f32, b: f32) -> f32 {
     return clamp((t - a) / max(b - a, 1e-6), 0.0, 1.0);
 }
 
-// The colour at `t` once past stop `a`: from `ca` there towards `cb` at `b`.
-// Before `a`, `c` as it was. Stops past the last repeat it, so they change nothing.
-fn past(c: vec4<f32>, t: f32, a: f32, b: f32, ca: vec4<f32>, cb: vec4<f32>) -> vec4<f32> {
-    return select(c, mix(ca, cb, between(t, a, b)), t > a);
+// Which of a gradient's seven segments `t` is in, given its stops `sa` and `sb`:
+// the last stop from the second on that it's past, or else the first segment.
+// Stops past the last repeat it, so they're never past. Its result is the
+// segment's index, 0 to 6, with the stops either end. Only that segment's two
+// colours are then blended, so a pixel costs one blend and one division, not
+// seven; the colour is exactly the one blending every segment in turn and keeping
+// the last it's past would give.
+struct Segment {
+    i: u32,
+    a: f32,
+    b: f32,
+};
+
+fn segment(t: f32, sa: vec4<f32>, sb: vec4<f32>) -> Segment {
+    var s = Segment(0u, sa.x, sa.y);
+    if (t > sa.y) { s = Segment(1u, sa.y, sa.z); }
+    if (t > sa.z) { s = Segment(2u, sa.z, sa.w); }
+    if (t > sa.w) { s = Segment(3u, sa.w, sb.x); }
+    if (t > sb.x) { s = Segment(4u, sb.x, sb.y); }
+    if (t > sb.y) { s = Segment(5u, sb.y, sb.z); }
+    if (t > sb.z) { s = Segment(6u, sb.z, sb.w); }
+    return s;
 }
 
 // sRGB to linear light, exactly. (The usual three-term polynomial is a few 8-bit
@@ -282,13 +300,16 @@ fn fill(in: VOut) -> vec4<f32> {
     if (in.params.w > 0.5) {
         let along_t = along(quad_pos(in.pos) - in.rect.xy, in.rect.zw, in.params.w, in.line);
         let t = repeated(along_t, in.params.w, in.s0.x, in.s1.w);
-        c = mix(in.c0, in.c1, between(t, in.s0.x, in.s0.y));
-        c = past(c, t, in.s0.y, in.s0.z, in.c1, in.c2);
-        c = past(c, t, in.s0.z, in.s0.w, in.c2, in.c3);
-        c = past(c, t, in.s0.w, in.s1.x, in.c3, in.c4);
-        c = past(c, t, in.s1.x, in.s1.y, in.c4, in.c5);
-        c = past(c, t, in.s1.y, in.s1.z, in.c5, in.c6);
-        c = past(c, t, in.s1.z, in.s1.w, in.c6, in.c7);
+        let s = segment(t, in.s0, in.s1);
+        var lo = in.c0;
+        var hi = in.c1;
+        if (s.i == 1u) { lo = in.c1; hi = in.c2; }
+        if (s.i == 2u) { lo = in.c2; hi = in.c3; }
+        if (s.i == 3u) { lo = in.c3; hi = in.c4; }
+        if (s.i == 4u) { lo = in.c4; hi = in.c5; }
+        if (s.i == 5u) { lo = in.c5; hi = in.c6; }
+        if (s.i == 6u) { lo = in.c6; hi = in.c7; }
+        c = mix(lo, hi, between(t, s.a, s.b));
         dither = (noise(frame_pos(in.pos)) - 0.5) / 255.0;
     }
     if (c.a <= 0.0) {
@@ -374,25 +395,20 @@ fn unpack(c: u32) -> vec4<f32> {
 
 // The colour at `t` along a gradient with packed colours `a` and `b` (eight in
 // all) at stops `sa` and `sb`, premultiplied sRGB: as fill() blends them.
-// A repeating `kind` repeats it (see repeated()).
+// A repeating `kind` repeats it (see repeated()). Only the two colours of the
+// segment it's in are unpacked.
 fn ramp(along_t: f32, kind: f32, a: vec4<u32>, b: vec4<u32>, sa: vec4<f32>, sb: vec4<f32>) -> vec4<f32> {
     let t = repeated(along_t, kind, sa.x, sb.w);
-    let c0 = unpack(a.x);
-    let c1 = unpack(a.y);
-    let c2 = unpack(a.z);
-    let c3 = unpack(a.w);
-    let c4 = unpack(b.x);
-    let c5 = unpack(b.y);
-    let c6 = unpack(b.z);
-    let c7 = unpack(b.w);
-    var c = mix(c0, c1, between(t, sa.x, sa.y));
-    c = past(c, t, sa.y, sa.z, c1, c2);
-    c = past(c, t, sa.z, sa.w, c2, c3);
-    c = past(c, t, sa.w, sb.x, c3, c4);
-    c = past(c, t, sb.x, sb.y, c4, c5);
-    c = past(c, t, sb.y, sb.z, c5, c6);
-    c = past(c, t, sb.z, sb.w, c6, c7);
-    return c;
+    let s = segment(t, sa, sb);
+    var lo = a.x;
+    var hi = a.y;
+    if (s.i == 1u) { lo = a.y; hi = a.z; }
+    if (s.i == 2u) { lo = a.z; hi = a.w; }
+    if (s.i == 3u) { lo = a.w; hi = b.x; }
+    if (s.i == 4u) { lo = b.x; hi = b.y; }
+    if (s.i == 5u) { lo = b.y; hi = b.z; }
+    if (s.i == 6u) { lo = b.z; hi = b.w; }
+    return mix(unpack(lo), unpack(hi), between(t, s.a, s.b));
 }
 
 // Where `x`, across a side `size` long with a border `width` wide at each end,
@@ -446,38 +462,43 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
     if (in.params.z > 0.5) {
         fill = ramp(along(at, across, in.params.z, in.line), in.params.z, in.c0, in.c1, in.s0, in.s1);
     }
-    var c = vec4<f32>(0.0);
-    if (tiled) {
-        // A background under a solid border, as CSS draws one: the border's
-        // gradient is the fill's with the border's colour over it.
-        var under = vec4<f32>(0.0);
-        if (d + border > -1.0) {
-            under = ramp(along(at, across, in.params.w, in.border_line), in.params.w, in.b0, in.b1, in.bs0, in.bs1);
-        }
-        let top = fill * inner;
-        c = (top + under * (1.0 - inner)) * coverage;
-    } else if (in.mode.x < 0.5) {
-        // Layered: the border's gradient under the whole rect, the fill over it
-        // inside the border. It's needed only near the border, or under a fill it
-        // shows through.
-        var under = vec4<f32>(0.0);
-        if (d + border > -1.0 || fill.a < 1.0) {
-            under = ramp(along(local, size, in.params.w, in.border_line), in.params.w, in.b0, in.b1, in.bs0, in.bs1);
-        }
-        let top = fill * inner;
-        c = (top + under * (1.0 - top.a)) * coverage;
-    } else {
+    // The border's gradient, sampled once: where depends on the mode, as does
+    // whether it's needed at all. `weight` scales it (an image's border band).
+    var p = at;
+    var needed = d + border > -1.0;
+    var weight = 1.0;
+    if (!tiled && in.mode.x < 0.5) {
+        // Layered, it's needed under a fill it shows through, too.
+        needed = needed || fill.a < 1.0;
+    } else if (!tiled) {
         // An image: the border is square whatever the radius, and lies over the
         // fill, which keeps it.
         let square = sd_round_box(local - half, half, 0.0);
         let band = clamp(0.5 - square, 0.0, 1.0) * (1.0 - clamp(0.5 - (square + border), 0.0, 1.0));
-        var over = vec4<f32>(0.0);
-        if (band > 0.0) {
-            let x = sliced(local.x, size.x, border, in.mode.y);
-            let y = sliced(local.y, size.y, border, in.mode.z);
-            let p = vec2<f32>(x.x, y.x);
-            over = ramp(along(p, size, in.params.w, in.border_line), in.params.w, in.b0, in.b1, in.bs0, in.bs1) * (band * x.y * y.y);
-        }
+        let x = sliced(local.x, size.x, border, in.mode.y);
+        let y = sliced(local.y, size.y, border, in.mode.z);
+        p = vec2<f32>(x.x, y.x);
+        needed = band > 0.0;
+        weight = band * x.y * y.y;
+    }
+    var g = vec4<f32>(0.0);
+    if (needed) {
+        g = ramp(along(p, across, in.params.w, in.border_line), in.params.w, in.b0, in.b1, in.bs0, in.bs1);
+    }
+
+    var c = vec4<f32>(0.0);
+    if (tiled) {
+        // A background under a solid border, as CSS draws one: the border's
+        // gradient is the fill's with the border's colour over it.
+        let top = fill * inner;
+        c = (top + g * (1.0 - inner)) * coverage;
+    } else if (in.mode.x < 0.5) {
+        // Layered: the border's gradient under the whole rect, the fill over it
+        // inside the border.
+        let top = fill * inner;
+        c = (top + g * (1.0 - top.a)) * coverage;
+    } else {
+        let over = g * weight;
         c = over + fill * coverage * (1.0 - over.a);
     }
     if (c.a <= 0.0) {
