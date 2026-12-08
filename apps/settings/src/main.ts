@@ -81,6 +81,7 @@ import {
 } from "./display.ts";
 import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "./format.ts";
 import { type ErrorsByKey, withError } from "./errors.ts";
+import { scrollSpeed, SCROLL_SPEED_MAX, SCROLL_SPEED_MIN, speedLabel } from "./input.ts";
 import { latestOnly } from "./latest.ts";
 import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
@@ -810,25 +811,61 @@ function soundSection(shown: () => boolean): UiNode {
   );
 }
 
-/** The setting the compositor follows to turn the scroll wheel around. */
+/** The settings the compositor follows for the mouse and keyboard: the scroll
+ * wheel turned around, how far it scrolls (a multiple of its usual step), and
+ * Caps Lock as another Control key. */
 const REVERSE_SCROLL_KEY = "input.reverse_scroll";
+const SCROLL_SPEED_KEY = "input.scroll_speed";
+const CAPS_LOCK_CTRL_KEY = "input.caps_lock_is_control";
 
-/** The mouse and keyboard: for now, which way the scroll wheel scrolls. */
+/** The mouse and keyboard. */
 function inputSection(shown: () => boolean): UiNode {
-  const settings = db.live({ type: "Setting", where: { key: REVERSE_SCROLL_KEY } });
-  const setting = () => settings()[0];
+  const settings = db.live({ type: "Setting", where: { key: { $in: [REVERSE_SCROLL_KEY, SCROLL_SPEED_KEY, CAPS_LOCK_CTRL_KEY] } } });
+  const setting = (key: string) => settings().find((d) => d.data.key === key);
   const { save, errorFor } = settingSaver(setting);
+  // The slider's value while it's dragged, so it doesn't jump back while saves catch up.
+  const [dragged, setDragged] = signal<number | null>(null);
+  const saveSpeed = latestOnly((v: number) => save(SCROLL_SPEED_KEY, v));
+  const speed = () => dragged() ?? scrollSpeed(setting(SCROLL_SPEED_KEY)?.data.value);
   return vstack(
     { gap: 10, hidden: () => !shown() },
     heading("Input"),
     label({ text: "Mouse", weight: "bold", size: 14 }),
     toggle({
       label: "Reverse scrolling direction",
-      checked: () => setting()?.data.value === true,
+      checked: () => setting(REVERSE_SCROLL_KEY)?.data.value === true,
       onChange: (on) => void save(REVERSE_SCROLL_KEY, on),
     }),
     errorFor(REVERSE_SCROLL_KEY),
     muted("Rolling the wheel down moves what's shown down, as dragging it would, rather than moving down the page."),
+    hstack(
+      { gap: 10, align: "center", padding: [8, 0, 0, 0] },
+      label({ text: "Scrolling speed", w: 120 }),
+      muted("Slow"),
+      slider({
+        min: SCROLL_SPEED_MIN,
+        max: SCROLL_SPEED_MAX,
+        step: 0.25,
+        w: 200,
+        value: speed,
+        onChange: (v) => {
+          setDragged(v);
+          saveSpeed(v);
+        },
+      }),
+      muted("Fast"),
+      muted(() => speedLabel(speed())),
+    ),
+    errorFor(SCROLL_SPEED_KEY),
+    muted("How far each turn of the scroll wheel moves what's shown."),
+    vstack({ padding: [8, 0, 0, 0] }, label({ text: "Keyboard", weight: "bold", size: 14 })),
+    toggle({
+      label: "Use Caps Lock as Control",
+      checked: () => setting(CAPS_LOCK_CTRL_KEY)?.data.value === true,
+      onChange: (on) => void save(CAPS_LOCK_CTRL_KEY, on),
+    }),
+    errorFor(CAPS_LOCK_CTRL_KEY),
+    muted("Caps Lock becomes another Control key, for shortcuts such as Ctrl+C, and no longer turns capitals on."),
   );
 }
 

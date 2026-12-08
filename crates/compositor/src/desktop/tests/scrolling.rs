@@ -132,6 +132,33 @@ fn the_reverse_scroll_setting_turns_the_wheel_around() {
 }
 
 #[test]
+fn the_scroll_speed_setting_scales_each_turn_of_the_wheel() {
+    let mut d = desk();
+    let (_, list) = song_table(&mut d);
+    let r = list_rect(&mut d, list);
+    d.input(Input::MotionTo { x: r.x + 20.0, y: r.y + 60.0 });
+    let scrolled = |d: &Desktop| prop(d, list, "_scroll").as_f64().unwrap_or(0.0);
+    d.call(Call::ScrollSpeed { speed: 2.0 });
+    d.input(Input::Scroll { dx: 0.0, dy: 30.0 });
+    assert_eq!(scrolled(&d), 60.0);
+    d.call(Call::ScrollSpeed { speed: 0.5 });
+    d.input(Input::Scroll { dx: 0.0, dy: 40.0 });
+    assert_eq!(scrolled(&d), 80.0);
+    // Reversed too: the speed and the direction both apply.
+    d.call(Call::ReverseScroll { on: true });
+    d.input(Input::Scroll { dx: 0.0, dy: 40.0 });
+    assert_eq!(scrolled(&d), 60.0);
+}
+
+#[test]
+fn the_caps_lock_setting_is_kept_for_the_backend() {
+    let mut d = desk();
+    assert!(!d.caps_lock_control());
+    d.call(Call::CapsLockControl { on: true });
+    assert!(d.caps_lock_control());
+}
+
+#[test]
 fn a_list_of_pages_scrolls_to_a_row_asked_for_by_keys_and_over_its_pages() {
     // A document's pages: a list the keyboard scrolls, with no selection,
     // whose rows show surfaces that take no input of their own.
