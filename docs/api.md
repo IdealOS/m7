@@ -848,6 +848,20 @@ also `.candy-titlebar`, which the system sheet draws as red and white stripes,
 and the title gets a backing (`.candy-title-back`, `--candy-label`) so it reads
 over them.
 
+The close, maximize and minimize buttons are at the title bar's left end, and
+the app menu's button at its right end. The title bar's height comes from
+`.window-title`'s `font-size`: 2.75 times it (36px for the built-in 13px), with
+the buttons two thirds of that, so `.window-title { font-size: 16px }` in an
+edit to the system sheet (`make style-watch`) makes every title bar 44px tall.
+
+The app menu lists About, which shows the app's name, id and version (its
+package.json's `version`, as installed), then the app's own items: the labels in
+the content area's `app_menu` prop, the one prop an app may `set` on node 1
+(`{"op": "set", "id": 1, "props": {"app_menu": ["New Note", "Export"]}}`, at
+most 64). Choosing one sends a `menu` event on node 1 with its label. In the
+SDK, give `openWindow` `menu` (a list, or a function returning one) and
+`onMenu(item)`.
+
 ## The app SDK
 
 Apps are TypeScript, bundled with `@idealos/sdk` into one module and run in
@@ -883,7 +897,8 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   function is reactive: when a signal it reads changes, the SDK sends a `set` op.
   Ops are sent as one commit per microtask.
 - **Windows and widgets**: `openWindow(options, build)` with `title`, `width`,
-  `height`, `style` and `onClose`; builders `vstack`, `hstack`, `toolbar`,
+  `height`, `style`, `onClose`, and `menu` and `onMenu` (the app menu's items);
+  builders `vstack`, `hstack`, `toolbar`,
   `grid`, `scroll`, `split`, `dialog`, `label`, `button`, `checkbox`, `toggle`,
   `slider`, `select`, `menu`, `textField`, `textArea`, `image`, `path` (with
   `onError`), `rect`, `group`,

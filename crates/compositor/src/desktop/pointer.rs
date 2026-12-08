@@ -359,7 +359,9 @@ impl Desktop {
             }
             return Effect::default();
         }
-        if dialog.is_some() && y > self.scene.local_rect(window).map_or(0.0, |r| r.y + wm::TITLE_BAR_HEIGHT) {
+        if dialog.is_some()
+            && y > self.scene.local_rect(window).map_or(0.0, |r| r.y + wm::title_height(&self.scene, window))
+        {
             // Clicks outside an open dialog's panel do nothing.
             return Effect::default();
         }
@@ -418,6 +420,9 @@ impl Desktop {
             }
             if let Some(window) = self.apps.take_maximize() {
                 self.toggle_maximize(window);
+            }
+            if let Some(window) = self.apps.take_app_menu() {
+                self.open_app_menu(window);
             }
             return Effect::default();
         }
@@ -695,7 +700,7 @@ impl Desktop {
     pub(super) fn title_at(&self, frame: NodeId, x: f32, y: f32) -> Option<u64> {
         let win = self.apps.window_of(frame)?;
         let r = self.scene.local_rect(frame)?;
-        (r.contains(x, y) && y < r.y + wm::TITLE_BAR_HEIGHT).then_some(win)
+        (r.contains(x, y) && y < r.y + wm::title_height(&self.scene, frame)).then_some(win)
     }
 
     /// Set prop `key` on app window `window`'s title bar parts.
@@ -717,6 +722,27 @@ impl Desktop {
             if let Some(back) = self.apps.title_back(w).filter(|&b| self.scene.node(b).is_some()) {
                 self.set(back, json!({ "hidden": !on }));
             }
+        }
+    }
+
+    /// Make title bars as tall as their titles' font says (see
+    /// [`crate::apps::title_bar_height`]): the system sheet's `.window-title`,
+    /// which is the same for every window, so one window's title tells. A
+    /// changed font measures every title again, for the candy-cane backings.
+    pub(super) fn fit_title_bars(&mut self) {
+        let Some(title) = self.apps.windows().find_map(|w| self.apps.title_parts(w)).map(|p| p[2]) else {
+            return;
+        };
+        let height = crate::apps::title_bar_height(self.font_of(title).size);
+        if height == self.apps.title_bar() {
+            return;
+        }
+        for reply in self.apps.set_title_bar(&mut self.scene, height) {
+            self.send(Some(reply));
+        }
+        let windows: Vec<u64> = self.apps.windows().collect();
+        for window in windows {
+            self.measure_title(window);
         }
     }
 

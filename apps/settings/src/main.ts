@@ -839,8 +839,8 @@ function cacheText(c: CacheUsageResult | null): string {
   return `Pictures from the web: ${bytes(c.bytes)} (${count(c.blobs)} ${c.blobs === 1 ? "picture" : "pictures"})`;
 }
 
-/** Documents, the app that browses the database. */
-const DOCUMENTS_APP = "org.idealos.browser";
+/** Database, the app that browses the database. */
+const DATABASE_APP = "org.idealos.browser";
 
 function storageSection(shown: () => boolean): UiNode {
   const [stats, setStats] = signal<StatsResult | null>(null);
@@ -860,19 +860,19 @@ function storageSection(shown: () => boolean): UiNode {
   const s = () => stats();
   whenShown(shown, refresh);
   const [browseMessage, setBrowseMessage] = signal("");
-  // Documents, the database browser. session's `launch` restarts an app that's
+  // Database, the database browser. session's `launch` restarts an app that's
   // running, so one that's open already is left as it is.
-  const openDocuments = async () => {
+  const openDatabase = async () => {
     try {
       const { running } = await request<AppsResult>("session", "apps", null);
-      if (running.includes(DOCUMENTS_APP)) {
-        setBrowseMessage("Documents is open already.");
+      if (running.includes(DATABASE_APP)) {
+        setBrowseMessage("Database is open already.");
         return;
       }
-      await request("session", "launch", { app: DOCUMENTS_APP });
+      await request("session", "launch", { app: DATABASE_APP });
       setBrowseMessage("");
     } catch (e) {
-      setBrowseMessage(`Couldn't open Documents: ${errorText(e)}`);
+      setBrowseMessage(`Couldn't open Database: ${errorText(e)}`);
     }
   };
   return vstack(
@@ -883,7 +883,7 @@ function storageSection(shown: () => boolean): UiNode {
     muted(() => (s() ? `Snapshots: ${bytes(s()!.snapshot_bytes)}` : "")),
     hstack(
       { gap: 10, align: "center" },
-      button({ icon: "database", label: "Browse the database", onClick: () => void openDocuments() }),
+      button({ icon: "database", label: "Browse the database", onClick: () => void openDatabase() }),
       muted(browseMessage),
     ),
     hstack(

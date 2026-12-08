@@ -245,7 +245,7 @@ const N = [
     facts: [["Grants", "permissions, storage, service:net, service:bluetooth, service:session, service:audio, service:backup, read App documents"]],
     gaps: ["Display settings show the screen but can't change it", "Joining Wi-Fi from Settings hasn't been tried on a Pi yet"],
     rel: ["app-host", "sdk", "netd", "btd", "permd", "dbd", "session", "compositor", "audiod", "backupd"] },
-  { id: "documents", name: "Documents", sub: "apps/browser", layer: "apps", status: "built", ms: ["M7"],
+  { id: "documents", name: "Database", sub: "apps/browser", layer: "apps", status: "built", ms: ["M7"],
     summary: "The document browser: every document type the system holds, searchable and inspectable. It changes nothing.",
     points: ["Types with counts, full-text search, and a filter builder (field, operator, value)", "An inspector with each field, links out and in (followable), and the version history", "Reads every type through a {\"type\": \"*\"} grant"],
     rel: ["app-host", "sdk", "dbd", "compositor"] },

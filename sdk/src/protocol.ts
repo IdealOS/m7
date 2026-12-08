@@ -2597,7 +2597,9 @@ export type WindowEvent =
    * `submit` (Enter in a text field, with its text), `range` (a virtual list's
    * visible rows, as `[first, last]`), `reorder` (a virtual list's row dragged
    * and dropped, as `[from, to]`: the row at `from` belongs at index `to`),
-   * `choose` (a menu's chosen option), or `cancel` (Escape in a dialog).
+   * `choose` (a menu's chosen option), `cancel` (Escape in a dialog), or `menu`
+   * (on node 1, the content area: the label of the item chosen from the app
+   * menu, which lists the content area's `app_menu` labels after About).
    */
   | { kind: "event"; node: number; event: string; value?: unknown }
   /** The window's content area changed size (the user resized or maximized it). */
