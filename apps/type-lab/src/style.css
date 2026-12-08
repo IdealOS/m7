@@ -8,6 +8,7 @@
 .stage { background: var(--surface); }
 .muted { color: var(--muted); }
 .note { color: var(--muted); font-size: 12px; }
+.readout { color: var(--muted); font-size: 12px; font-family: "Space Mono"; }
 .inter { font-family: "Inter Variable"; }
 .grotesk { font-family: "Space Grotesk"; }
 .mono { font-family: "Space Mono"; }

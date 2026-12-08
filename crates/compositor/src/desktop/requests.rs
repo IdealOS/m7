@@ -49,6 +49,13 @@ impl Desktop {
                 log::info!("desktop: curve text overlay {}", if on { "on" } else { "off" });
                 self.set_curve_overlay(on);
             }
+            Call::CurveTextFrom { px } => {
+                match px {
+                    Some(px) => log::info!("desktop: text from {px} physical px drawn from its curves"),
+                    None => log::info!("desktop: curve text from the default size"),
+                }
+                self.set_curve_threshold(px);
+            }
             Call::WindowShadows { on } => {
                 log::info!("desktop: window shadows {}", if on { "on" } else { "off" });
                 self.scene.set_shadows(on);
@@ -329,6 +336,8 @@ impl Desktop {
                     height: h as u32,
                     workspaces: WORKSPACES,
                     workspace: self.workspace,
+                    scale: self.pixel_scale,
+                    frames: self.frame_stats,
                 };
                 self.outbox
                     .push(Out::Respond { id, result: Ok(serde_json::to_value(info).expect("serializes")) });

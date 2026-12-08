@@ -111,6 +111,16 @@ impl FrameTimer {
         *self = FrameTimer { quads, texts, ..Default::default() };
     }
 
+    /// The window's frames as numbers, for the `screen` method.
+    pub fn stats(&self) -> protocol::scene::FrameStats {
+        let avg = if self.frames == 0 { 0.0 } else { self.total.as_secs_f64() * 1000.0 / self.frames as f64 };
+        protocol::scene::FrameStats {
+            fps: self.frames,
+            avg_ms: avg as f32,
+            max_ms: (self.worst.as_secs_f64() * 1000.0) as f32,
+        }
+    }
+
     /// One line for the top bar, e.g. `60 fps · avg 1.8 ms · max 3.1 ms · 412 quads`,
     /// then `· 30 video` while video frames went to the video plane.
     pub fn summary(&self) -> String {

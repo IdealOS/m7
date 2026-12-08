@@ -2,13 +2,18 @@
 // pixels up is drawn straight from its glyphs' outlines (curves) on the GPU
 // rather than from a glyph atlas, so it stays sharp at any size without being
 // rasterized again (see crates/compositor/src/curves.rs). The overlay switch
-// tints atlas text blue and curve text orange, to check which drew what.
+// tints atlas text blue and curve text orange, to check which drew what; the
+// menu beside it draws all text one way or the other, to compare (both are
+// settings the compositor follows). The toolbar shows the compositor's frame
+// times over the last second.
 //
 // Panels:
 // - Size sweep: a line of text at any size from 12 to 600 px, or sweeping
-//   across the threshold; or a ladder of sizes either side of it. Weight and
-//   position shouldn't jump where the drawing changes.
-// - Stress: the window filled with large text, moving, to see what it costs.
+//   across the threshold; or a ladder of sizes either side of it at the
+//   display's scale. Weight and position shouldn't jump where the drawing
+//   changes.
+// - Stress: the window filled with large text, moving, to see what it costs
+//   drawn each way.
 // - Rotation: a title in a turned group, at any angle or spinning.
 // - Slide card: a slide-like card turned, scaled and slanted, text and all.
 // - Zoom: a page of type on a canvas, from fine print to a headline, to pan
@@ -25,12 +30,27 @@
 //   shadow, soft shadows, a neon glow and a shape with outlines, on a canvas.
 
 import style from "./style.css";
-import { button, canvas, db, each, group, layers, hstack, label, openWindow, path, rect, scroll, select, signal, slider, textField, toggle, vstack, type CanvasView, type Outline, type TextRun, type UiNode } from "@idealos/sdk";
+import { button, canvas, db, each, group, layers, hstack, label, openWindow, path, rect, request, scroll, select, signal, slider, textField, toggle, vstack, type CanvasView, type Outline, type TextRun, type UiNode } from "@idealos/sdk";
 import { commands, gear, heart, ring, rose, star } from "./shapes.ts";
-import { FAMILIES, ladder, proseLines, px, sweepSize, THRESHOLD } from "./type.ts";
+import { curveFrom, DRAWN_BY, drawnBy, FAMILIES, ladder, proseLines, px, readout, sweepSize, THRESHOLD, type Frames } from "./type.ts";
 
 /** The setting the compositor tints text by (`display.curve_text_overlay`). */
 const OVERLAY_KEY = "display.curve_text_overlay";
+/** The setting for the size text is drawn from its curves at (`display.curve_text_from`). */
+const CURVE_FROM_KEY = "display.curve_text_from";
+
+/**
+ * The display, as the compositor's `screen` method gives it, asked again every
+ * second: its scale (physical px per logical px) and the last second's frames.
+ */
+const [display, setDisplay] = signal<{ scale: number; frames?: Frames }>({ scale: 1 });
+const askScreen = () =>
+  request<{ scale?: number; frames?: Frames }>("compositor", "screen", null).then(
+    (s) => setDisplay({ scale: s.scale ?? 1, frames: s.frames }),
+    () => {},
+  );
+void askScreen();
+setInterval(askScreen, 1000);
 
 type Panel = "sweep" | "stress" | "rotation" | "card" | "zoom" | "rich" | "paths" | "strokes" | "outlined" | "effects";
 
@@ -61,22 +81,25 @@ const POSTER_BANDS = ["#dc2626", "#fff7ed", "#1e3a8a", "#fff7ed", "#dc2626"];
 await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
   const [panel, setPanel] = signal<Panel>("sweep");
 
-  // The overlay is a setting, so the compositor (which follows it) and Type
-  // Lab agree; Settings doesn't show it.
-  const settings = db.live({ type: "Setting", where: { key: OVERLAY_KEY } });
-  const overlayDoc = () => settings()[0];
-  const overlay = () => overlayDoc()?.data.value === true;
-  const [overlayError, setOverlayError] = signal("");
-  const setOverlay = async (on: boolean) => {
+  // The overlay and the way text is drawn are settings, so the compositor
+  // (which follows them) and Type Lab agree; Settings doesn't show them.
+  const settings = db.live({ type: "Setting", where: { key: { $in: [OVERLAY_KEY, CURVE_FROM_KEY] } } });
+  const settingDoc = (key: string) => settings().find((d) => d.data.key === key);
+  const overlay = () => settingDoc(OVERLAY_KEY)?.data.value === true;
+  const by = () => drawnBy(settingDoc(CURVE_FROM_KEY)?.data.value);
+  const [settingError, setSettingError] = signal("");
+  const setSetting = async (key: string, value: unknown) => {
     try {
-      const doc = overlayDoc();
-      if (doc) await db.update(doc.id, { value: on });
-      else await db.put("Setting", { key: OVERLAY_KEY, value: on });
-      setOverlayError("");
+      const doc = settingDoc(key);
+      if (doc) await db.update(doc.id, { value });
+      else await db.put("Setting", { key, value });
+      setSettingError("");
     } catch (e) {
-      setOverlayError(`Couldn't switch the overlay: ${e instanceof Error ? e.message : String(e)}`);
+      setSettingError(`Couldn't change the setting: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
+  const setOverlay = (on: boolean) => setSetting(OVERLAY_KEY, on);
+  const byName = () => Object.keys(DRAWN_BY).find((k) => DRAWN_BY[k] === by()) ?? Object.keys(DRAWN_BY)[0];
 
   const sidebar = scroll(
     { w: 200, class: "sidebar" },
@@ -93,12 +116,21 @@ await openWindow({ title: "Type Lab", width: 1180, height: 780, style }, () => {
 
   const toolbar = hstack(
     { gap: 12, align: "center", wrap: true },
+    select({ options: Object.keys(DRAWN_BY), value: byName, onChange: (name) => void setSetting(CURVE_FROM_KEY, curveFrom(DRAWN_BY[name])) }),
     toggle({ label: "Renderer overlay", checked: overlay, onChange: (on) => void setOverlay(on) }),
     label({
-      text: () => (overlay() ? "Atlas text is blue, curve text orange." : `Text from ${THRESHOLD} physical px up is drawn from its curves.`),
+      text: () =>
+        overlay()
+          ? "Atlas text is blue, curve text orange."
+          : by() === "auto"
+            ? `Text from ${THRESHOLD} physical px up is drawn from its curves.`
+            : by() === "curves"
+              ? "All text is drawn from its curves."
+              : "All text is drawn from the atlas (up to 2000 px).",
       class: "muted",
     }),
-    label({ text: overlayError, color: "$danger", hidden: () => overlayError() === "" }),
+    label({ text: () => readout(display().frames), class: "readout" }),
+    label({ text: settingError, color: "$danger", hidden: () => settingError() === "" }),
   );
 
   return hstack(
@@ -148,13 +180,18 @@ function sizeSweep(): UiNode {
   // of it: one letter at each size, side by side.
   const line = () => vstack({ x: 16, y: 8, w: STAGE.w - 32 }, label({ text: sample, size, weight, class: cls, truncate: true }));
   const letter = () => [...sample()][0] ?? "a";
-  const rungsView = () =>
+  // Round the threshold in logical px at this display's scale: 256 at 1x, 128
+  // at 2x.
+  const rungsView = (scale: number) =>
     vstack(
       { x: 16, y: 16, gap: 8 },
-      label({ text: `Either side of ${THRESHOLD} px at 1x (${THRESHOLD / 2} px at 2x): from ${THRESHOLD} px up, drawn from curves`, class: "note" }),
+      label({
+        text: `Either side of ${THRESHOLD / scale} px at this display's ${scale}x (${THRESHOLD} physical px): from there up, drawn from curves`,
+        class: "note",
+      }),
       hstack(
         { gap: 0, align: "end" },
-        ...ladder(1).map((s) => vstack({ w: 168 }, label({ text: px(s), class: "note" }), label({ text: letter, size: s, weight, class: cls }))),
+        ...ladder(scale).map((s) => vstack({ w: 168 }, label({ text: px(s), class: "note" }), label({ text: letter, size: s, weight, class: cls }))),
       ),
     );
   return vstack(
@@ -176,9 +213,9 @@ function sizeSweep(): UiNode {
     group(
       { w: STAGE.w, h: STAGE.h, clip: true, class: "stage" },
       layers(
-        () => [rungs()],
+        () => [rungs() ? display().scale : 0],
         (r) => String(r),
-        (r) => (r() ? rungsView() : line()),
+        (r) => (r() ? rungsView(r()) : line()),
       ),
     ),
   );
@@ -187,7 +224,7 @@ function sizeSweep(): UiNode {
 /** The stage filled with lines of large text, drifting so every frame is drawn again. */
 function stress(): UiNode {
   const [lines, setLines] = signal(8);
-  const [size, setSize] = signal(72);
+  const [size, setSize] = signal(300);
   const [moving, setMoving] = signal(false);
   const [offset, setOffset] = signal(0);
 
@@ -214,7 +251,10 @@ function stress(): UiNode {
       label({ text: () => px(size()), w: 60 }),
       toggle({ label: "Move", checked: moving, onChange: move }),
     ),
-    label({ text: "Frame times: the compositor's frame-time readout, or `make slug-bench` for the same scenes without the desktop.", class: "note" }),
+    label({
+      text: "Switch Move on, then compare frame times (top right) with text drawn all from curves and all from the atlas. `make slug-bench` runs the same scenes without the desktop.",
+      class: "note",
+    }),
     group(
       { w: STAGE.w, h: STAGE.h, clip: true, class: "stage" },
       each(

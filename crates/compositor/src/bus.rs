@@ -322,6 +322,10 @@ pub const CANDY_CANE_KEY: &str = "appearance.candy_cane_title_bars";
 /// renderer (see [`crate::curves`]): atlas text blue, curve text orange. `true`
 /// or `false`; off without it. Type Lab writes it.
 pub const CURVE_OVERLAY_KEY: &str = "display.curve_text_overlay";
+/// The setting for the size text is drawn from its curves at and above, in
+/// physical pixels: a number (`0` for all of it). [`crate::curves::THRESHOLD`]
+/// without it. Type Lab writes it, to compare the two ways.
+pub const CURVE_FROM_KEY: &str = "display.curve_text_from";
 /// The setting that turns the scroll wheel around (scrolling down moves the
 /// content down, as on a touchpad): `true` or `false`. Off without it.
 pub const REVERSE_SCROLL_KEY: &str = "input.reverse_scroll";
@@ -350,7 +354,7 @@ const SWITCHES: [Switch; 8] = [
 /// `--buffered`...). If dbd isn't there (yet, or any more), try again a little later.
 async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
     use protocol::db::{Doc, WatchEvent};
-    let keys: Vec<&str> = [THEME_KEY, crate::background::KEY, SLEEP_AFTER_KEY]
+    let keys: Vec<&str> = [THEME_KEY, crate::background::KEY, SLEEP_AFTER_KEY, CURVE_FROM_KEY]
         .into_iter()
         .chain(SWITCHES.iter().map(|(k, _)| *k))
         .collect();
@@ -374,6 +378,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         // The background's value as last passed on; `Some(None)` for none.
         let mut last_background: Option<Option<serde_json::Value>> = None;
         let mut last_sleep_after: Option<Option<std::time::Duration>> = None;
+        let mut last_curve_from: Option<Option<f32>> = None;
         let mut last: std::collections::HashMap<&str, bool> = std::collections::HashMap::new();
         while let Some(Ok(part)) = stream.next().await {
             match serde_json::from_value::<WatchEvent>(part) {
@@ -414,6 +419,16 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             if last_sleep_after != Some(after) {
                 last_sleep_after = Some(after);
                 sent.push(Call::SleepAfter { after });
+            }
+            // Without the document, or with a value that isn't a size, the default.
+            let from = latest(CURVE_FROM_KEY)
+                .and_then(|d| d.data.get("value"))
+                .and_then(serde_json::Value::as_f64)
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .map(|v| v as f32);
+            if last_curve_from != Some(from) {
+                last_curve_from = Some(from);
+                sent.push(Call::CurveTextFrom { px: from });
             }
             for (key, call) in SWITCHES {
                 if let Some(on) = latest(key).map(|d| d.data.get("value") == Some(&serde_json::json!(true)))

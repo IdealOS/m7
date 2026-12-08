@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { THRESHOLD, drawnFromCurves, ladder, proseLines, px, sweepSize, SWEEP } from "../src/type.ts";
+import { THRESHOLD, curveFrom, drawnBy, drawnFromCurves, ladder, proseLines, px, readout, sweepSize, SWEEP } from "../src/type.ts";
 
 test("the threshold is the compositor's", () => {
   const source = readFileSync(join(import.meta.dirname, "..", "..", "..", "crates", "compositor", "src", "curves.rs"), "utf8");
@@ -32,6 +32,19 @@ test("the ladder straddles the threshold at each display scale", () => {
   assert.deepEqual(ladder(1), [255, 255.5, 256, 256.5, 257]);
   assert.deepEqual(ladder(2), [127.5, 127.75, 128, 128.25, 128.5]);
   assert.equal(ladder(1).filter((s) => drawnFromCurves(s, 1)).length, 3);
+});
+
+test("the curves and atlas switch round-trips through the setting", () => {
+  for (const by of ["auto", "curves", "atlas"] as const) assert.equal(drawnBy(curveFrom(by)), by);
+  assert.equal(curveFrom("auto"), null, "the compositor's own threshold");
+  assert.equal(drawnBy("nonsense"), "auto");
+  assert.equal(drawnBy(300), "auto", "another size is still the threshold at work");
+});
+
+test("frame times read as the top bar's do", () => {
+  assert.equal(readout({ fps: 58, avg_ms: 9.06, max_ms: 14 }), "58 fps · avg 9.1 ms · max 14.0 ms");
+  assert.match(readout({ fps: 0, avg_ms: 0, max_ms: 0 }), /^Idle/);
+  assert.match(readout(undefined), /waiting/);
 });
 
 test("prose comes round again for as many lines as asked", () => {

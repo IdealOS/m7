@@ -8,7 +8,7 @@
     "name": "Type Lab",
     "autostart": false,
     "permissions": [
-      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["display.curve_text_overlay"] } } }
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["display.curve_text_overlay", "display.curve_text_from"] } } }
     ]
   },
   "scripts": {

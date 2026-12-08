@@ -1551,6 +1551,32 @@
       ],
       "type": "object"
     },
+    "FrameStats": {
+      "description": "The compositor's frames over one second, as the top bar's readout shows them.",
+      "properties": {
+        "avg_ms": {
+          "description": "The CPU time a frame took, on average and at worst, in ms.",
+          "format": "float",
+          "type": "number"
+        },
+        "fps": {
+          "description": "Frames drawn (0 while nothing changed).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_ms": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "fps",
+        "avg_ms",
+        "max_ms"
+      ],
+      "type": "object"
+    },
     "GetResult": {
       "description": "Result of `get`.",
       "properties": {
@@ -5169,10 +5195,25 @@
     "ScreenInfo": {
       "description": "Result of `screen`: the display, in logical pixels.",
       "properties": {
+        "frames": {
+          "$ref": "#/$defs/FrameStats",
+          "default": {
+            "avg_ms": 0.0,
+            "fps": 0,
+            "max_ms": 0.0
+          },
+          "description": "How the compositor drew over the last whole second."
+        },
         "height": {
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
+        },
+        "scale": {
+          "default": 1.0,
+          "description": "Screen pixels per logical pixel: 2 on a Retina display.",
+          "format": "float",
+          "type": "number"
         },
         "width": {
           "format": "uint32",

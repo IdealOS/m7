@@ -265,6 +265,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             }
             crate::stats::log_phases(&timer, opts.continuous);
             desktop.scene.apply(demo::hud(&summary));
+            desktop.set_frame_stats(timer.stats());
             timer.reset_window();
             if now >= next_alias_report
                 && let Some(line) = aliases.as_mut().and_then(Aliases::report)
@@ -297,6 +298,11 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         // Text tinted by how it's drawn, or not: every buffer redrawn whole.
         if target.curve_overlay() != desktop.curve_overlay() {
             target.set_curve_overlay(desktop.curve_overlay());
+            damage.invalidate();
+        }
+        // So is a new size for curve text (Type Lab's Curves and Atlas switch).
+        if target.curve_threshold() != desktop.curve_threshold() {
+            target.set_curve_threshold(desktop.curve_threshold());
             damage.invalidate();
         }
         // Asleep, the display is off and nothing is drawn (see crate::sleep). The

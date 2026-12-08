@@ -155,6 +155,7 @@ impl App {
         }
         gpu.renderer.set_buffering(self.desktop.buffering());
         gpu.renderer.set_curve_overlay(self.desktop.curve_overlay());
+        gpu.renderer.set_curve_threshold(self.desktop.curve_threshold());
         let stats = gpu.renderer.render(
             &gpu.device,
             &gpu.queue,
@@ -317,6 +318,7 @@ impl ApplicationHandler<Wake> for App {
             }
             crate::stats::log_phases(&self.timer, self.opts.continuous);
             self.desktop.scene.apply(demo::hud(&summary));
+            self.desktop.set_frame_stats(self.timer.stats());
             self.timer.reset_window();
             self.next_hud = now + Duration::from_secs(1);
             if let Some(gpu) = &self.gpu {

@@ -166,6 +166,20 @@ fn the_curve_text_overlay_setting_tints_text_from_the_next_frame() {
 }
 
 #[test]
+fn the_curve_text_size_setting_moves_the_threshold_from_the_next_frame() {
+    let mut d = desk();
+    assert_eq!(d.curve_threshold(), crate::curves::THRESHOLD, "the default unless set");
+    d.scene.clear_dirty();
+    d.call(Call::CurveTextFrom { px: Some(0.0) });
+    assert!(d.curve_threshold() == 0.0 && d.scene.is_dirty(), "all text from curves, from the next frame");
+    d.scene.clear_dirty();
+    d.call(Call::CurveTextFrom { px: Some(0.0) });
+    assert!(!d.scene.is_dirty(), "the same again draws nothing");
+    d.call(Call::CurveTextFrom { px: None });
+    assert_eq!(d.curve_threshold(), crate::curves::THRESHOLD, "back to the default");
+}
+
+#[test]
 fn a_window_casts_a_shadow_under_its_frame_but_not_maximized() {
     use crate::theme::shadow;
     let mut d = desk();
