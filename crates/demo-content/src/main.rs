@@ -4,7 +4,8 @@
 //!
 //! DIR gets `Music` (eight MP3s on two albums, tagged, with covers), `Photos`
 //! (twelve JPEG landscapes with EXIF dates), `Documents` (seven Markdown files
-//! and three PDFs) and `LICENSE.md`. Every file is made here: the songs are
+//! and three PDFs), `feeds.txt` (RSS feeds for the demo to subscribe to) and
+//! `LICENSE.md`. Every file is made here: the songs are
 //! synthesized, the pictures painted from noise, the PDFs written byte by byte
 //! and the Markdown kept in `content/`, so the repository holds no media and the
 //! whole library is CC0. The mail comes from `maild --fake`.
@@ -23,8 +24,19 @@ mod raster;
 use std::path::Path;
 
 /// Bumped whenever what's written changes, so old copies are written again.
-const VERSION: &str = "2";
+const VERSION: &str = "3";
 const STAMP: &str = ".demo-content-version";
+
+/// RSS feeds the demo subscribes to (`feeds.txt`, read by `tools/run-hosted
+/// --demo` and the image's `import-demo`): what Feeds shows, fetched live by
+/// feedd, so their stories belong to their publishers, not to this library.
+/// RSS only: feedd doesn't read Atom yet.
+const FEEDS: &[(&str, &str)] = &[
+    ("https://xkcd.com/rss.xml", "xkcd"),
+    ("https://feeds.bbci.co.uk/news/rss.xml", "BBC News"),
+    ("https://www.nasa.gov/news-release/feed/", "NASA News Releases"),
+    ("https://feeds.npr.org/1001/rss.xml", "NPR News"),
+];
 
 /// The Markdown documents: their paths under `Documents`, and their text.
 const MARKDOWN: &[(&str, &str)] = &[
@@ -48,6 +60,10 @@ encoded by it, the pictures in Photos are painted by it from noise, the PDFs in
 Documents are written by it, and the Markdown documents were written for it.
 None of it is taken from anywhere else, and none of it is anyone's real data.
 The people, places, bands and companies in it are made up.
+
+feeds.txt only names RSS feeds for the demo to subscribe to. Their stories are
+fetched from their publishers when the demo runs, and belong to them: they are
+not part of this library, and CC0 doesn't cover them.
 
 To the extent possible under law, the Ideal OS authors have waived all
 copyright and related or neighboring rights to this library, under CC0 1.0
@@ -100,6 +116,7 @@ fn run(dir: &Path, force: bool) -> std::io::Result<()> {
     }
     let pdfs = pdf::write(&documents)?;
     std::fs::write(dir.join("LICENSE.md"), LICENSE)?;
+    std::fs::write(dir.join("feeds.txt"), feeds_txt())?;
     std::fs::write(&stamp, format!("{VERSION}\n"))?;
     println!(
         "demo-content: {songs} songs, {pictures} photos, {} documents in {}",
@@ -107,6 +124,15 @@ fn run(dir: &Path, force: bool) -> std::io::Result<()> {
         dir.display()
     );
     Ok(())
+}
+
+/// One feed's address a line, then its name; `#` starts a comment.
+fn feeds_txt() -> String {
+    let mut s = String::from("# RSS feeds the demo subscribes to: one address a line, then its name.\n");
+    for (url, name) in FEEDS {
+        s.push_str(&format!("{url} {name}\n"));
+    }
+    s
 }
 
 #[cfg(test)]
@@ -153,6 +179,16 @@ mod tests {
         let exif = exif::Reader::new().read_from_container(&mut std::io::Cursor::new(&jpeg)).expect("EXIF");
         let taken = exif.get_field(exif::Tag::DateTimeOriginal, exif::In::PRIMARY).expect("a date");
         assert_eq!(taken.display_value().to_string(), "2026-03-14 06:42:10");
+    }
+
+    #[test]
+    fn feeds_are_https_one_a_line() {
+        let text = feeds_txt();
+        let lines: Vec<&str> = text.lines().filter(|l| !l.starts_with('#')).collect();
+        assert_eq!(lines.len(), FEEDS.len());
+        for l in lines {
+            assert!(l.starts_with("https://") && !l.split_whitespace().next().unwrap().contains(' '), "{l}");
+        }
     }
 
     #[test]
