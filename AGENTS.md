@@ -43,7 +43,9 @@ it. Take turns on it with a lease, which is kept on the Pi itself:
    `tools/deploy-one`, `tools/pi-report`, `tools/spike-pdf` and
    `PI_HOST=… tools/flash-sd` refuse to run without your exclusive lease. The
    owner is your branch, or `PI_LEASE_OWNER` if you set it.
-2. Keep your files under `/data/<branch>/`, not loose in `/data`.
+2. Keep your files under `/data/<branch>/`, with each `/` in the branch made a
+   `-` (branch `claude/foo` uses `/data/claude-foo/`; `tools/pi-claim` prints
+   it), not loose in `/data`.
 3. Don't overwrite another session's binaries in `/opt/idealos/bin` without an
    exclusive lease.
 4. Say in your notes what you left on the Pi: binaries pushed to

@@ -43,6 +43,11 @@ lease_owner() {
 	printf %s "$o" | tr -c 'A-Za-z0-9._/-' _
 }
 
+# This checkout's own directory on the device (AGENTS.md: "Using the Pi"): /data/
+# and the lease owner with each / made a -, so branch claude/foo keeps its files in
+# /data/claude-foo, one level down, not in a /data/claude/ shared by every branch.
+owner_dir() { printf '/data/%s' "$(lease_owner | tr '/' '-')"; }
+
 # One argument, quoted for the remote shell.
 sh_quote() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
 
