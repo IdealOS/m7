@@ -286,6 +286,7 @@ impl LayerBuffers {
                     stats.quads += drawn.quads;
                     stats.texts += drawn.texts;
                     stats.shaded += drawn.shaded;
+                    stats.add_pipes(&drawn);
                 }
                 None => {
                     r.keep(layer);
@@ -320,6 +321,7 @@ impl LayerBuffers {
                     (drawn.quads, drawn.texts, drawn.shaded) =
                         (drawn.quads + d.quads, drawn.texts + d.texts, drawn.shaded + d.shaded);
                     drawn.flakes += d.flakes;
+                    drawn.add_pipes(&d);
                 }
                 drawn
             }
@@ -328,6 +330,7 @@ impl LayerBuffers {
         stats.texts += drawn.texts;
         stats.shaded += drawn.shaded;
         stats.flakes += drawn.flakes;
+        stats.add_pipes(&drawn);
         stats
     }
 
@@ -578,6 +581,7 @@ impl LayerBuffers {
             (drawn.quads, drawn.texts) = (drawn.quads + stats.quads, drawn.texts + stats.texts);
             drawn.shaded += stats.shaded;
             drawn.flakes += stats.flakes;
+            drawn.add_pipes(&stats);
             queue.submit(own.take().map(wgpu::CommandEncoder::finish));
             from = k + 1;
         }

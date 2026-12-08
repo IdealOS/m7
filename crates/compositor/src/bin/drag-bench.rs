@@ -607,6 +607,8 @@ struct Run<'a> {
     screen: (f32, f32),
     /// Time layer updates apart from the composite (`--edit`).
     time_layers: bool,
+    /// The first frame's quad draws by pipeline (plain, gradient, border).
+    pipes: Option<[usize; 3]>,
 }
 
 impl<'a> Run<'a> {
@@ -619,11 +621,18 @@ impl<'a> Run<'a> {
             buffer: 0,
             screen: (a.w, a.h),
             time_layers: a.edit,
+            pipes: None,
         };
         // Fill every buffer, so measured frames are partial ones.
         for _ in 0..a.buffers {
             run.d.scene.apply(compositor::demo::hud("warming up"));
             run.frame(None);
+        }
+        static COUNTED: std::sync::Once = std::sync::Once::new();
+        if let Some([plain, gradient, border]) = run.pipes {
+            COUNTED.call_once(|| {
+                println!("quad draws in the first full frame, by pipeline: plain {plain}, gradient {gradient}, border {border}")
+            });
         }
         run.d.take_phases();
         run
@@ -669,6 +678,7 @@ impl<'a> Run<'a> {
             gpu.set_buffering(buffering);
             let stats = gpu.draw(&list, 1.0, Rgba::BLACK, region.as_deref()).expect("draws");
             f.layer_gpu = ms(gpu.take_layer_gpu());
+            self.pipes.get_or_insert(stats.pipes);
             f.shade = stats.shaded as f64 / (f.area * screen_area).max(1.0);
             f.encode = ms(gpu.timing.encode);
             f.gpu = ms(gpu.timing.gpu);

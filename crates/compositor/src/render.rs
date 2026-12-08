@@ -538,6 +538,18 @@ pub struct FrameStats {
     pub shaded: u64,
     /// Snowflakes drawn: each once per rectangle of the frame it's drawn in.
     pub flakes: u64,
+    /// Quad draws by pipeline, plain, gradient and border: a quad once per piece
+    /// of it that shows.
+    pub pipes: [usize; 3],
+}
+
+impl FrameStats {
+    /// Add `other`'s quad draws by pipeline to these.
+    pub(crate) fn add_pipes(&mut self, other: &FrameStats) {
+        for (n, d) in self.pipes.iter_mut().zip(other.pipes) {
+            *n += d;
+        }
+    }
 }
 
 impl Renderer {
@@ -2227,6 +2239,7 @@ impl Renderer {
             cached: 0,
             shaded,
             flakes,
+            pipes: [plain.len(), gradients.len(), borders.len()],
         }
     }
 
@@ -3307,6 +3320,30 @@ mod background_tests {
         assert_eq!(inst.colors, [u32::from_le_bytes(GREY.0); MAX_STOPS]);
         assert_eq!(inst.border_colors[0], 0xff28_28dc);
         assert_eq!(std::mem::size_of::<BorderInstance>(), 14 * 16);
+    }
+
+    #[test]
+    fn frame_stats_count_quad_draws_by_pipeline() {
+        let border = bordered(
+            BOXED,
+            GREY,
+            4.0,
+            0.0,
+            &[RED, NAVY],
+            &[0.0, 1.0],
+            BorderMode::Image { slice: Length::px(3.0) },
+        );
+        let quads = vec![
+            quad(Rect { x: 200.0, y: 20.0, w: 40.0, h: 40.0 }, GREY),
+            gradient(Rect { x: 200.0, y: 80.0, w: 40.0, h: 40.0 }, GREY, NAVY, 90.0),
+            border,
+        ];
+        let Ok(mut t) = Offscreen::new(256, 160, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        t.set_plain_quads(true);
+        let stats = t.draw(&list(quads), 1.0, Rgba::BLACK, None).unwrap();
+        assert_eq!(stats.pipes, [1, 1, 1]);
     }
 
     #[test]

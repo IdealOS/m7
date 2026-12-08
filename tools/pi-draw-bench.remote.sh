@@ -6,7 +6,11 @@
 # tools/pi-bench runs it too, with BENCH=NAME (slug-bench, drag-bench...):
 # DIR/bin/NAME, its results under DIR/NAME, and no JSON.
 # BENCH_ENV is a space-separated list of NAME=VALUE (the wrappers' --env), exported
-# before the bench starts.
+# before the bench starts. BENCH_TIMEOUT (seconds, default 1800) caps each run.
+#
+# It runs detached from ssh (setsid, nohup) and streams its output back, so a
+# dropped connection can't strand the Pi on the bench's shell-only session.conf:
+# the detached half gives the display back whenever it ends.
 set -u
 DIR="$1"
 STAMP="$2"
@@ -15,6 +19,21 @@ SUM="$4"
 shift 4
 ARGS="$*"
 BENCH="${BENCH:-kms-probe}"
+if [ -z "${BENCH_LOG:-}" ]; then
+	log="/tmp/bench-run-$$.log"
+	: >"$log"
+	# shellcheck disable=SC2094 # BENCH_LOG only marks the detached half
+	BENCH_LOG="$log" setsid nohup sh "$0" "$DIR" "$STAMP" "$RUNS" "$SUM" "$@" >"$log" 2>&1 </dev/null &
+	child=$!
+	tail -f "$log" &
+	tailer=$!
+	wait "$child"
+	status=$?
+	sleep 1
+	kill "$tailer" 2>/dev/null
+	rm -f "$log"
+	exit "$status"
+fi
 export XDG_CACHE_HOME=/data/cache
 for kv in ${BENCH_ENV:-}; do
 	# shellcheck disable=SC2163 # kv is NAME=VALUE: export it as that
@@ -110,13 +129,14 @@ while [ "$run" -le "$RUNS" ]; do
 	sample_clocks /tmp/bench-clocks &
 	sampler=$!
 	if [ "$BENCH" = kms-probe ]; then
-		"$DIR/bin/kms-probe" "$@" --json "$DIR/draw-bench/$STAMP-run$run.json" 2>&1 || status=$?
+		timeout -k 10 "${BENCH_TIMEOUT:-1800}" "$DIR/bin/kms-probe" "$@" --json "$DIR/draw-bench/$STAMP-run$run.json" 2>&1 || status=$?
 	else
-		"$DIR/bin/$BENCH" "$@" 2>&1 || status=$?
+		timeout -k 10 "${BENCH_TIMEOUT:-1800}" "$DIR/bin/$BENCH" "$@" 2>&1 || status=$?
 	fi
 	kill "$sampler" 2>/dev/null
 	wait "$sampler" 2>/dev/null
 	sampler=
+	[ "$status" = 143 ] && echo "run $run stopped after ${BENCH_TIMEOUT:-1800} s (BENCH_TIMEOUT)"
 	echo
 	[ -s /tmp/bench-clocks ] && echo "- highest clocks during run $run: $(cat /tmp/bench-clocks)"
 	state "after run $run"

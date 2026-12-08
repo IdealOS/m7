@@ -76,7 +76,7 @@ type Kms = compositor::backend::kms::display::Display;
 enum Kms {}
 
 /// The sections, in the order they run; `--only` picks some by these names.
-pub const SECTIONS: [&str; 12] = [
+pub const SECTIONS: [&str; 13] = [
     "floor",
     "rect",
     "alias-check",
@@ -87,6 +87,7 @@ pub const SECTIONS: [&str; 12] = [
     "layer",
     "alloc",
     "effects",
+    "blur-variants",
     "upload",
     "planes",
 ];
@@ -401,6 +402,7 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
             "layer" => b.layer(),
             "alloc" => b.alloc(),
             "effects" => b.effects(),
+            "blur-variants" => b.blur(),
             "upload" => b.upload(),
             _ => b.planes(),
         };

@@ -379,7 +379,17 @@ impl Bench<'_> {
             self.out.push(format!("| {name} | {shown} | {} | {} | {first:.1} ms |", cells[0], cells[1]));
         }
         self.out.push(String::new());
-        self.blur_variants(&picture)
+        Ok(())
+    }
+
+    /// The blur variants, a section of their own: on the Pi they once hung the GPU
+    /// (an MMU fault), which lost every effect timed before them.
+    pub(super) fn blur(&mut self) -> Result<(), String> {
+        self.heading(
+            "blur-variants: three ways to write the blur",
+            "Over the effects section's picture, into targets of each size.",
+        );
+        self.blur_variants(&picture())
     }
 
     /// Today's disk, the same disk from a table, and dual Kawase, in a harness of
@@ -428,6 +438,7 @@ impl Bench<'_> {
                     .flat_map(|f| f.to_ne_bytes())
                     .collect();
                 self.target.queue().write_buffer(&v.uniform, 0, &words);
+                eprintln!("kms-probe: bench blur-variants: radius {r} at {w}x{h}");
                 let disk = self.time_gpu(|enc| pass(enc, &full, &v.disk, &group))?;
                 let table = self.time_gpu(|enc| pass(enc, &full, &v.table, &group))?;
                 let kawase = self.time_gpu(|enc| {
