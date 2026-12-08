@@ -50,8 +50,8 @@ jobs:
       - run: tools/check-tools
       # Type-checks the SDK and its tests, and runs them against a fake app-host.
       - run: sdk/check
-      # Bundles the apps the image ships, as tools/build-image does.
-      - run: node tools/build-app.ts apps/*/
+      # Bundles the apps the image ships, and the test apps, as tools/build-image does.
+      - run: node tools/build-app.ts apps/*/ fixtures/apps/*/
 
   # Lints the shell scripts (tools/check-shell; make lint-sh). shellcheck is pinned,
   # since a newer one finds new things: keep this version in step with the one

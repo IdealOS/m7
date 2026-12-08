@@ -9,6 +9,7 @@ node_modules/
 # Public half of image/output/dev-key, made by tools/build-image
 /image/board/common/dev-key.pub
 /apps/*/dist/
+/fixtures/apps/*/dist/
 # The demo library tools/build-image writes for DEMO=1 images (crates/demo-content)
 /image/board/common/demo-content/
 /build-stamp.env

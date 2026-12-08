@@ -227,12 +227,12 @@ const LAYERS = [
 
 const N = [
   // ----- Apps -----
-  { id: "counter", name: "Counter", sub: "apps/counter", layer: "apps", status: "built", ms: ["M4"],
-    summary: "The first app: a button and a number, built with the SDK's signals. Starts at boot.",
-    points: ["Shows how an app opens a window and reacts to clicks", "Autostarts on the device"],
+  { id: "counter", name: "Counter", sub: "fixtures/apps/counter", layer: "apps", status: "built", ms: ["M4"],
+    summary: "The first app: a button and a number, built with the SDK's signals. Now a test app that only the QEMU image carries.",
+    points: ["Shows how an app opens a window and reacts to clicks", "Starts at boot in the QEMU image, where the smoke test drags its window"],
     rel: ["app-host", "sdk", "compositor"] },
-  { id: "notes", name: "Notes", sub: "apps/notes", layer: "apps", status: "built", ms: ["M4", "M6"],
-    summary: "A live list of Note documents that can add one. Starts at boot.",
+  { id: "notes", name: "Notes", sub: "fixtures/apps/notes", layer: "apps", status: "built", ms: ["M4", "M6"],
+    summary: "A live list of Note documents that can add one. Now a test app that only the QEMU image carries, where it starts at boot. Notes people write are TextDocuments, in the Editor.",
     points: ["Follows a live query (db.live), so new notes appear without polling", "Its manifest asks to read and create notes; installing it grants exactly that", "Runs in its own network namespace under seccomp (checked by the QEMU smoke test)"],
     rel: ["app-host", "sdk", "dbd", "compositor", "permd"] },
   { id: "gallery", name: "Widget Gallery", sub: "apps/gallery", layer: "apps", status: "built", ms: ["M5"],
@@ -267,7 +267,7 @@ const N = [
     summary: "Edits the system's style sheet, or an app's, live: its text area is bound to the StyleSheet document the compositor follows, so each keystroke restyles the screen, with history and undo.",
     rel: ["app-host", "dbd", "compositor"] },
   { id: "editor-app", name: "Editor", sub: "apps/editor", layer: "apps", status: "built", ms: ["M9"],
-    summary: "Writes TextDocuments with no Save button: the title and body are bound to the document, so each keystroke is stored as collaborative text, with history.",
+    summary: "Writes and opens TextDocuments (the demo library's Markdown notes among them) with no Save button: the title and body are bound to the document, so each keystroke is stored as collaborative text, with history.",
     points: ["Documents most recently changed first, with full-text search and filters by format and tag", "Find and replace; word and character counts; the caret's line and column", "A history panel: every version, what each change did, restoring one (undoably), and pinning versions by name", "Markdown with a preview beside it, links between documents (so backlinks show), and images as blobs", "Monospace or serif, a focus mode, and the macOS and Emacs text keys"],
     gaps: ["Markdown's emphasis shows as plain text while editing (no styled runs yet)", "No export to files yet"],
     rel: ["app-host", "dbd", "compositor"] },

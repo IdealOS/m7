@@ -48,12 +48,18 @@ IDEALOS_USERSPACE_PRE_BUILD_HOOKS += IDEALOS_USERSPACE_VENDOR_CRATES
 # The apps that ship with the system, bundled on the host before the build
 # (tools/build-image runs tools/build-app.ts; the VM has no Node). At boot,
 # `app-host --install` puts them in the database and launches the autostart ones.
+# With the test apps option (the QEMU image), fixtures/apps too.
+IDEALOS_USERSPACE_APP_DIRS = $(@D)/apps/*/dist
+ifeq ($(BR2_PACKAGE_IDEALOS_USERSPACE_TEST_APPS),y)
+IDEALOS_USERSPACE_APP_DIRS += $(@D)/fixtures/apps/*/dist
+endif
+
 define IDEALOS_USERSPACE_INSTALL_TARGET_CMDS
 	$(foreach bin,$(IDEALOS_USERSPACE_BINS),
 		$(INSTALL) -D -m 0755 $(@D)/target/$(RUSTC_TARGET_NAME)/release/$(bin) \
 			$(TARGET_DIR)/usr/bin/$(bin)
 	)
-	for d in $(@D)/apps/*/dist; do \
+	for d in $(IDEALOS_USERSPACE_APP_DIRS); do \
 		[ -f $$d/manifest.json ] && [ -f $$d/app.js ] || continue; \
 		name=$$(basename $$(dirname $$d)); \
 		$(INSTALL) -D -m 0644 $$d/app.js $(TARGET_DIR)/usr/share/idealos/apps/$$name/app.js; \

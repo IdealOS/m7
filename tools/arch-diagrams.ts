@@ -200,8 +200,8 @@ export function detailSvg(asOf: string): string {
   const yApps = 76;
   band(yApps, 124, "Apps", ["TypeScript, written", "against @idealos/sdk", "apps/*"]);
   const apps = [
-    ["Notes", "Editor", "Tasks", "Mail", "Contacts", "Music", "Web", "Files"],
-    ["Terminal", "Settings", "Database", "Monitor", "Inspector", "Style Editor", "Gallery", "Counter"],
+    ["Editor", "Tasks", "Mail", "Contacts", "Music", "Photos", "Web", "Files"],
+    ["Terminal", "Settings", "Database", "Reader", "Monitor", "Inspector", "Style Editor", "Gallery"],
   ];
   {
     const gap = 10;

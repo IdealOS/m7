@@ -9,9 +9,12 @@
 // history, a Markdown preview, writing modes and a focus mode. Deleting can be
 // undone: db keeps the document's history, and undoing the delete's change set
 // brings it back.
+//
+// It opens TextDocuments: one opened from Files, search or `osctl app open`
+// (a Markdown note from the demo library, say) is chosen here.
 
 import style from "./style.css";
-import { button, db, each, effect, hstack, label, memo, openWindow, scroll, select, signal, split, textField, vstack } from "@idealos/sdk";
+import { button, db, each, effect, hstack, label, memo, onCleanup, openWindow, opens, scroll, select, signal, split, textField, vstack } from "@idealos/sdk";
 import { allTags, formatName, formatNamed, FORMATS, nextAfter, shown, titleOf, TYPE, type Format } from "./library.ts";
 import { documentPane, type Mode, type Panel } from "./pane.ts";
 
@@ -36,13 +39,31 @@ await openWindow({ title: "Editor", width: 1100, height: 700, style }, () => {
   const current = () => docs().find((d) => d.id === selected());
   const fail = (e: Error) => setProblem(e.message);
 
-  // Open the most recent document once the list first arrives.
+  // Open the most recent document once the list first arrives, unless one was
+  // opened in the app before then.
   let opened = false;
   effect(() => {
     if (opened || !docs.ready()) return;
     opened = true;
     setSelected(docs()[0]?.id ?? null);
   });
+
+  // A document opened in the app: clear the search and filters, so the list
+  // shows it, and choose it.
+  const stopOpens = opens.onOpen(
+    (doc, type) => {
+      if (type !== TYPE) return;
+      opened = true;
+      setWords("");
+      setFormat(null);
+      setTag(null);
+      setSelected(doc);
+    },
+    (error) => {
+      if (error) console.error("Editor stopped hearing of documents:", error.message);
+    },
+  );
+  onCleanup(stopOpens);
 
   // Search again when the words or the documents change; only the newest answer counts.
   let asked = 0;

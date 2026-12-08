@@ -10,7 +10,7 @@
     "autostart": true
   },
   "scripts": {
-    "build": "node ../../tools/build-app.ts .",
+    "build": "node ../../../tools/build-app.ts .",
     "typecheck": "tsc --noEmit -p ."
   },
   "devDependencies": {

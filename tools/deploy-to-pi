@@ -5,7 +5,7 @@
 #   Pi:   tools/deploy-to-pi 192.168.1.50   (its address: Settings → Network)
 #   QEMU: tools/deploy-to-pi localhost 2222
 # Builds first with tools/build-device-bins; NO_BUILD=1 pushes target/device and
-# apps/*/dist as they are.
+# apps/*/dist (and fixtures/apps/*/dist, for QEMU) as they are.
 # Logs in as root with image/output/dev-key, which tools/build-image bakes in.
 # Restarting session disturbs whoever else uses the device, so on a real device it
 # needs this checkout's exclusive lease first (tools/pi-claim).
@@ -37,9 +37,21 @@ done
 # Apps go to /opt/idealos/apps/NAME, the name the image uses under
 # /usr/share/idealos/apps. At boot, install-apps installs each from there in
 # preference to the image's copy.
+# The test apps in fixtures/apps (Counter and Notes) go only to an image that
+# carries them (QEMU's). Elsewhere, copies an earlier deploy pushed, from before
+# they moved out of apps/, are removed, so they stop starting at boot.
+fixtures=""
+if remote '[ -d /usr/share/idealos/apps/notes ]'; then
+	fixtures="$REPO/fixtures/apps/*/dist"
+else
+	remote 'rm -rf /opt/idealos/apps/counter /opt/idealos/apps/notes'
+fi
 apps=0
-for dist in "$REPO"/apps/*/dist; do
+# shellcheck disable=SC2086 # $fixtures is a pattern to expand
+for dist in "$REPO"/apps/*/dist $fixtures; do
 	[ -f "$dist/manifest.json" ] && [ -f "$dist/app.js" ] || continue
+	# A folder left with only an old dist/ (an app moved away) isn't an app.
+	[ -f "$(dirname "$dist")/package.json" ] || continue
 	name="$(basename "$(dirname "$dist")")"
 	push "/opt/idealos/apps/$name/manifest.json" 644 <"$dist/manifest.json"
 	push "/opt/idealos/apps/$name/app.js" 644 <"$dist/app.js"
