@@ -1,0 +1,100 @@
+#!/bin/sh
+# Run one of the compositor's headless benches (crates/compositor/src/bin: slug-bench,
+# drag-bench, text-bench...) on a dev image, and save the report under
+# image/output/reports.
+#
+# Usage: tools/pi-bench BIN HOST [PORT] [--runs N] [--env NAME=VALUE]... [--no-build] [BENCH ARGS...]
+#   tools/pi-bench drag-bench 192.168.86.51 --size 3440x1440 --desktop real --animate --cycles 5
+#   tools/pi-bench slug-bench 192.168.86.51 --runs 1 --env V3D_DEBUG=shaderdb --frames 5
+#   tools/pi-bench drag-bench localhost 2222 --frames 10   (QEMU: checks it runs; not Pi numbers)
+#
+# --runs, --env and --no-build are this script's; every other argument goes to the
+# bench as it is. --env NAME=VALUE (repeatable) sets an environment variable for the
+# bench, such as V3D_DEBUG or MESA_SHADER_CACHE_DISABLE; a VALUE can't hold spaces
+# or quotes.
+#
+# It builds this checkout's BIN in the build VM (as tools/deploy-one does), headless
+# (no window system, and no KMS: it draws offscreen), and pushes it to
+# /data/<branch>/bin, not /opt/idealos/bin, so it replaces nobody's binary. Then,
+# like tools/pi-draw-bench (whose device half it shares), it restarts session without
+# the compositor (the display goes dark) so nothing else uses the GPU, runs the bench
+# --runs times (default 2), puts the session config back and restarts session, and
+# copies the report here. It leaves /data/<branch>/bin/BIN and the reports under
+# /data/<branch>/BIN.
+#
+# It restarts session and times benchmarks, so on a real device it needs this
+# checkout's exclusive lease first (tools/pi-claim).
+set -eu
+. "$(dirname "$0")/_vm.sh"
+USAGE='usage: tools/pi-bench BIN HOST [PORT] [--runs N] [--env NAME=VALUE]... [--no-build] [BENCH ARGS...]'
+NAME="${1:?$USAGE}"
+HOST="${2:?$USAGE}"
+shift 2
+case "$NAME" in "" | *[!A-Za-z0-9_-]*) echo "pi-bench: BIN is a bench's name, such as drag-bench"; exit 2 ;; esac
+[ -f "$REPO/crates/compositor/src/bin/$NAME.rs" ] ||
+	{ echo "pi-bench: no crates/compositor/src/bin/$NAME.rs"; exit 2; }
+PORT=22
+case "${1:-}" in "" | *[!0-9]*) ;; *) PORT="$1"; shift ;; esac
+RUNS=2
+BUILD=1
+BENCH_ENV=
+ARGS=
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--runs) RUNS="${2:?--runs needs a number}"; shift ;;
+	--no-build) BUILD= ;;
+	--env)
+		kv="${2:?--env needs NAME=VALUE}"
+		case "$kv" in
+		[A-Za-z_]*=*) ;;
+		*) echo "pi-bench: --env takes NAME=VALUE, not $kv"; exit 2 ;;
+		esac
+		case "${kv%%=*}" in *[!A-Za-z0-9_]*) echo "pi-bench: bad variable name in $kv"; exit 2 ;; esac
+		case "$kv" in *[[:space:]\'\"\\]*) echo "pi-bench: --env $kv: no spaces or quotes"; exit 2 ;; esac
+		BENCH_ENV="$BENCH_ENV $kv"
+		shift
+		;;
+	*) ARGS="$ARGS $(printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")")" ;;
+	esac
+	shift
+done
+case "$RUNS" in "" | *[!0-9]* | 0) echo "--runs must be a positive number"; exit 2 ;; esac
+. "$REPO/tools/_device.sh"
+require_lease exclusive
+
+# Files on the device go under /data/<branch> (AGENTS.md: "Using the Pi").
+DIR="$(owner_dir)"
+BIN="$REPO/target/device-one/$NAME"
+
+if [ -n "$BUILD" ]; then
+	vm_require
+	vm_sync_src
+	built_in="deploy-out/$(basename "$REPO")"
+	# shellcheck disable=SC2016 # expanded in the VM
+	vm_cargo_shared '$HOME/deploy-target' --release "
+		cargo build --release --locked -p compositor --bin $NAME --no-default-features
+		mkdir -p ~/$built_in
+		cp \"\$CARGO_TARGET_DIR/release/$NAME\" ~/$built_in/$NAME"
+	mkdir -p "$(dirname "$BIN")"
+	rsync -a -e "ssh -F $SSH_CONFIG" "lima-$VM:$built_in/$NAME" "$BIN"
+fi
+[ -f "$BIN" ] || { echo "No $BIN: run without --no-build first."; exit 1; }
+sum=$(shasum -a 256 "$BIN" | cut -c1-12)
+remote "mkdir -p '$DIR/bin' '$DIR/$NAME' && cat > '$DIR/bin/$NAME.new' && chmod 755 '$DIR/bin/$NAME.new' &&
+	mv '$DIR/bin/$NAME.new' '$DIR/bin/$NAME'" <"$BIN"
+echo "Pushed $NAME ($sum) to $HOST:$DIR/bin."
+
+STAMP="$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$REPO/image/output/reports"
+OUT="$REPO/image/output/reports/$NAME-$(printf %s "$HOST" | tr -c 'A-Za-z0-9.-' _)-$STAMP"
+# Copy the device half over first, then run it: piped into sh, what it starts could
+# read the rest of it from stdin.
+{ remote "cat > /tmp/$NAME.sh && BENCH=$NAME BENCH_ENV='$BENCH_ENV' sh /tmp/$NAME.sh '$DIR' '$STAMP' '$RUNS' '$sum'$ARGS" \
+	<"$REPO/tools/pi-draw-bench.remote.sh"; echo $? >"$OUT.status"; } |
+	tee "$OUT.md"
+status=$(cat "$OUT.status")
+rm -f "$OUT.status"
+remote "cp /dev/stdin '$DIR/$NAME/$STAMP.md'" <"$OUT.md" || true
+echo "Saved $OUT.md (also on the device in $DIR/$NAME)."
+echo "Left on $HOST: $DIR/bin/$NAME and $DIR/$NAME/."
+exit "$status"

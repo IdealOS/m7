@@ -490,6 +490,9 @@ pub struct Renderer {
     buffered: bool,
     /// How, while buffered.
     buffering: Buffering,
+    /// GPU time spent on layer updates since [`Renderer::take_layer_gpu`], when
+    /// [`Buffering::time_layers`] is on.
+    layer_gpu: std::time::Duration,
     /// The layers' buffers while buffered; dropped, with their textures, when not.
     layers: Option<crate::buffered::LayerBuffers>,
     /// Not buffered, the buffers of layers with an effect (windows animating), while
@@ -514,6 +517,11 @@ pub struct Buffering {
     /// the stacking order, rather than into buffers: a window being resized, which
     /// changes all over every frame, so a buffer only adds a copy.
     pub direct: Vec<NodeId>,
+    /// Benches only: wait for each layer drawn into its buffer as it's submitted,
+    /// and add the time to [`Renderer::take_layer_gpu`], so a frame's layer updates
+    /// and its composite can be timed apart. It stops the CPU and GPU overlapping
+    /// while layers are drawn, so it isn't for use.
+    pub time_layers: bool,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -530,6 +538,18 @@ pub struct FrameStats {
     pub shaded: u64,
     /// Snowflakes drawn: each once per rectangle of the frame it's drawn in.
     pub flakes: u64,
+    /// Quad draws by pipeline, plain, gradient and border: a quad once per piece
+    /// of it that shows.
+    pub pipes: [usize; 3],
+}
+
+impl FrameStats {
+    /// Add `other`'s quad draws by pipeline to these.
+    pub(crate) fn add_pipes(&mut self, other: &FrameStats) {
+        for (n, d) in self.pipes.iter_mut().zip(other.pipes) {
+            *n += d;
+        }
+    }
 }
 
 impl Renderer {
@@ -879,6 +899,7 @@ impl Renderer {
             globals_layout: bgl,
             buffered: false,
             buffering: Buffering::default(),
+            layer_gpu: std::time::Duration::ZERO,
             layers: None,
             effects: None,
         }
@@ -966,6 +987,16 @@ impl Renderer {
 
     pub(crate) fn buffering(&self) -> &Buffering {
         &self.buffering
+    }
+
+    /// With [`Buffering::time_layers`] on, the GPU time layer updates took since the
+    /// last call (submission to done, each waited for), and start again from zero.
+    pub fn take_layer_gpu(&mut self) -> std::time::Duration {
+        std::mem::take(&mut self.layer_gpu)
+    }
+
+    pub(crate) fn add_layer_gpu(&mut self, d: std::time::Duration) {
+        self.layer_gpu += d;
     }
 
     /// The memory the layers' buffers take, in bytes: 0 when not buffered.
@@ -2208,6 +2239,7 @@ impl Renderer {
             cached: 0,
             shaded,
             flakes,
+            pipes: [plain.len(), gradients.len(), borders.len()],
         }
     }
 
@@ -3291,6 +3323,30 @@ mod background_tests {
     }
 
     #[test]
+    fn frame_stats_count_quad_draws_by_pipeline() {
+        let border = bordered(
+            BOXED,
+            GREY,
+            4.0,
+            0.0,
+            &[RED, NAVY],
+            &[0.0, 1.0],
+            BorderMode::Image { slice: Length::px(3.0) },
+        );
+        let quads = vec![
+            quad(Rect { x: 200.0, y: 20.0, w: 40.0, h: 40.0 }, GREY),
+            gradient(Rect { x: 200.0, y: 80.0, w: 40.0, h: 40.0 }, GREY, NAVY, 90.0),
+            border,
+        ];
+        let Ok(mut t) = Offscreen::new(256, 160, wgpu::TextureFormat::Rgba8UnormSrgb) else {
+            return eprintln!("no GPU adapter: skipped");
+        };
+        t.set_plain_quads(true);
+        let stats = t.draw(&list(quads), 1.0, Rgba::BLACK, None).unwrap();
+        assert_eq!(stats.pipes, [1, 1, 1]);
+    }
+
+    #[test]
     fn a_radial_gradient_shades_in_rings_round_its_centre() {
         // A circle 64 across in a 160 by 128 rect: red at the centre, navy halfway
         // out, grey from the ring 64 out on, which is past the closest side.
@@ -3586,7 +3642,11 @@ mod background_tests {
         let target = |buffered: bool, direct: bool| {
             let mut t = Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb).ok()?;
             t.set_buffered(buffered);
-            t.set_buffering(Buffering { opaque: false, direct: if direct { vec![3] } else { vec![] } });
+            t.set_buffering(Buffering {
+                opaque: false,
+                direct: if direct { vec![3] } else { vec![] },
+                ..Buffering::default()
+            });
             Some(t)
         };
         if target(false, false).is_none() {

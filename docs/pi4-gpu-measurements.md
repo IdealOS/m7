@@ -1,0 +1,618 @@
+# Pi 4 test plan: checking the GPU recommendations
+
+**Status:** run on 2026-12-07 and 8. Part A ran (A3 only partly), and Part B's new
+bench sections (`spikes/kms-probe/src/bench/`, `drag-bench --edit`) ran on the Pi
+except the blur variants, which hang v3dv. Results, a re-ranking of the
+recommendations and what was left on the Pi are under "Results".
+
+## Question
+
+A research pass on the Pi 4's GPU (V3D 4.2, the HVS display planes, and Mesa
+v3dv) ranked ten ways to get more out of it for 2D:
+[Pi 4 GPU: getting the most out of V3D for 2D](https://claude.ai/artifact/TDm3waCN5WMWiGyHeZ5TdK).
+Two of its numbers were measured earlier: overlapping the CPU and GPU saves about
+40% ([pi4-draw-bench.md](pi4-draw-bench.md)), and exact 2x scaling helps
+([pi4-plane-scaling-test.md](pi4-plane-scaling-test.md)). The rest are estimates
+worked out from hardware figures. This plan measures each estimate on the Pi, so
+the list can be re-ranked on real numbers.
+
+| # | Recommendation | Estimate to check | Where |
+|---|---|---|---|
+| R2 | Repaint only the damaged part of a window's buffer | A small change in a large buffered window costs 5 to 6 ms, because the pass loads and stores the whole buffer | B1 |
+| R3 | A texture pool for animations and buffers | Making a texture can stall for up to 200 ms, which lands on an animation's first frame | A2, B2 |
+| R4 | Rewrite the blur | The 64-tap disk blur costs tens of ms on a window-sized node | A1, B3 |
+| R5 | A per-pixel budget for shaders | About 54 instructions per screen pixel at 3440x1440, 60 fps | A1, B3 |
+| R6 | HVS overlay planes for moving windows | Dragging or fading a window on a plane costs almost no GPU time, within the HVS's budget | A4, B4 |
+| R7 | Import uploads as dma-bufs | `write_texture` at 265 MB/s is the bottleneck for images and shm surfaces | B5 |
+| R8 | Fewer submits and passes | Each extra pass or submit costs 0.2 to 1 ms | B1 |
+| R9 | A higher GPU clock | Up to 1.5x on shader-bound work, nothing on load and store | A3 |
+| - | Double-buffered tiles (`V3D_DEBUG=db`) | Unknown: Mesa's own results were mixed | A3 |
+
+R1 (overlap the CPU and GPU) and R10 (exact 2x) already have Pi numbers. They
+need no new run until they're built.
+
+The curve-text items in the research were handled by
+[pi4-curve-shader-profile.md](pi4-curve-shader-profile.md) (#354): shaderdb,
+casting the second ray only near an edge, and one reciprocal per solve. They
+aren't repeated here.
+
+## Ground rules for every run
+
+- Claim the Pi **exclusively** (`tools/pi-claim 192.168.86.51 "<what>"`) and
+  release it afterwards. Everything here times the GPU or restarts `session`.
+- Run each bench twice (`--runs 2`, the wrappers' default). Runs that disagree
+  by more than about 3% get a third.
+- The wrappers record clocks (from debugfs: the image has no `vcgencmd`),
+  temperature and throttling before and after each run. A run that throttled,
+  or went above 70 °C, doesn't count.
+- 3440x1440 at 60 Hz throughout (the test monitor), unless a step says otherwise.
+- Copy each report's tables into "Results" below, with the commit and report
+  file name, as the other Pi notes do.
+- Files go under `/data/<branch>/`, and the notes say what was left on the Pi.
+
+## Part A: runs with what exists today
+
+### Two small changes first
+
+1. **Pass environment variables through the wrappers.** `tools/pi-draw-bench`
+   and `tools/pi-slug-bench` hand only arguments to the bench. Add
+   `--env NAME=VALUE` (repeatable) to both, exported by
+   `pi-draw-bench.remote.sh` before it starts the bench. Steps A1 and A3 need it
+   for `V3D_DEBUG` and `MESA_SHADER_CACHE_DISABLE`.
+2. **A wrapper for drag-bench.** `drag-bench` (`--animate`, `--buffered`) runs
+   headless like slug-bench, but it has no Pi wrapper. Generalize
+   `tools/pi-slug-bench` to `tools/pi-bench BIN [args]`, which builds
+   `compositor --bin BIN` and runs it the same way, keeping `pi-slug-bench` as a
+   thin alias.
+
+### A1. Shader sizes (R4, R5)
+
+Get each pipeline's instruction count, threads and spills from V3D's compiler:
+
+```
+tools/pi-bench drag-bench --runs 1 --env V3D_DEBUG=shaderdb --env MESA_SHADER_CACHE_DISABLE=true \
+    --size 3440x1440 --desktop real --background snow --frames 30
+tools/pi-bench slug-bench --runs 1 --env V3D_DEBUG=shaderdb --env MESA_SHADER_CACHE_DISABLE=true --frames 5
+```
+
+The first covers the quad, gradient, border, image, composite, backdrop,
+particle and glyphon pipelines. The second covers curves. The built-in effects
+build their pipelines only when used, so B3 collects those.
+
+Record one row per shader: stage, instructions, threads, spills and fills, and
+TMU (texture) reads. Use the shader's entry point and the `.wgsl` file to tell
+them apart.
+
+### A2. Window animations, frame by frame (R3)
+
+Window animations haven't been timed on the Pi yet:
+
+```
+tools/pi-bench drag-bench --size 3440x1440 --desktop real --animate --cycles 5
+tools/pi-bench drag-bench --size 3440x1440 --desktop real --animate --cycles 5 --buffered
+tools/pi-bench drag-bench --size 3440x1440 --windows 20 --animate --cycles 5
+```
+
+Record each animation's (minimize, restore, close, open) p50, p95 and worst
+frame, plus the peak temporary-texture size drag-bench reports. **Also record the
+worst frame of the first cycle on its own**: a texture-creation stall shows up
+there and not in later cycles, if wgpu or v3dv reuses the memory.
+
+### A3. GPU clock and double-buffered tiles (R9)
+
+Runs the existing benches at different V3D clocks. It changes the boot
+configuration, so it needs the lease for the whole step and a reboot between
+clocks.
+
+1. Record the current `v3d` and `core` rates from
+   `/sys/kernel/debug/clk/*/clk_rate`, idle and under load (the wrapper does
+   this).
+2. For `v3d_freq` = 500 (the default), 600 and 750, add the line to
+   `config.txt` on the boot partition, reboot, and check the debugfs rate shows
+   it under load. Then run:
+
+   ```
+   tools/pi-draw-bench 192.168.86.51 --only floor,scene,complexity
+   tools/pi-slug-bench 192.168.86.51
+   tools/pi-bench drag-bench --size 3440x1440 --desktop real --animate --cycles 3
+   ```
+
+3. At 500 MHz only, repeat the draw bench with
+   `--env V3D_DEBUG=db` (double-buffered tiles).
+4. **Put `config.txt` back as it was** and reboot. Say in the notes that it was
+   put back.
+
+750 MHz may need `over_voltage` and cooling to stay stable. If the Pi
+throttles or crashes at 750, record that and stop at 600.
+
+### A4. What the planes offer (R6)
+
+`tools/pi-report` already runs `kms-probe --planes` (it lists every plane and
+property), so the plane list comes with A1 and A2's lease, without a separate
+run:
+
+```
+tools/pi-report 192.168.86.51     # needs the exclusive lease: it stops the compositor
+```
+
+Record, for the overlay planes this CRTC can use: their count, formats, and
+whether they have `alpha`, `pixel blend mode` (and its choices), `zpos` (and its
+range) and `rotation`. If `alpha` or premultiplied blending is missing, fading a
+window on a plane is out, and B4 only tests dragging.
+
+## Part B: new bench sections, then runs
+
+Each section below goes into `kms-probe --bench` (`spikes/kms-probe/src/bench.rs`),
+next to `floor` and `rect`, so `tools/pi-draw-bench --only NAME` runs it with the
+compositor stopped and one scanout buffer on screen. Each prints a Markdown table
+and writes JSON rows, like the existing sections.
+
+### B1. `layer`: partial redraws in window buffers (R2, R8)
+
+The question is whether a small change in a buffered window costs the window's
+whole buffer, as the floor section found for the screen.
+
+For layer buffers of 512x512, 1280x800, 1920x1280 and 2560x1408 (sizes rounded
+to `STEP`, as `buffered.rs` makes them), time on the GPU:
+
+| Case | What it does |
+|---|---|
+| load + 16x24 draw | Today's partial redraw: `LoadOp::Load` on the whole buffer, a caret-sized scissored draw |
+| scratch + copy | Draw the caret into a 16x24 (or rounded) scratch texture, then `copy_texture_to_texture` into the buffer |
+| alias | The buffer allocated as a dumb buffer and imported, the caret's rectangle (x rounded to 16) as an alias, cleared and drawn whole |
+| N passes | 1, 2, 4 and 8 load passes in one submit, to price an extra pass |
+| N submits | The same 8 draws as 1, 2, 4 and 8 submits, to price an extra submit |
+
+Then the same in the real renderer: `drag-bench --buffered` gains a `--edit`
+scenario that types one character a frame into the front window's text (a large
+window, `--desktop real`), and reports the layer-update and composite GPU times
+separately.
+
+### B2. `alloc`: what making a texture costs (R3)
+
+For textures of 512x512, 1920x1080 and 3440x1440 in the render format, time
+on the CPU: `create_texture` alone; `create_texture` plus the first pass that
+clears it; and the same after dropping a texture of the same size (does v3dv
+reuse it?). Take 10 of each, and report every sample, not just the median, as
+the stall may be rare. Repeat with 20 textures already alive, as when 20 windows
+are buffered.
+
+### B3. `effects`: each built-in effect on a window (R4, R5)
+
+Run every effect in `shader::EFFECTS` once on a node of 1000x700 and once at
+1920x1080, with their default parameters, over a photo-sized picture. Time GPU
+ms for each. Run blur and frosted at radii 6, 20 and 40 too. Print the
+`V3D_DEBUG=shaderdb` line for each, when it's set.
+
+So the result points to a fix, add two variants for blur only, written in the
+bench and not in `effects/`:
+
+- the same 64-tap disk with its offsets and weights in a constant array;
+- a 2-pass downsample/upsample (dual Kawase) blur at half resolution.
+
+### B4. `planes`: a window on an overlay plane (R6)
+
+Using the plane properties from A4:
+
+1. Fill the primary plane with a still desktop frame. Put a 1280x800 ARGB
+   buffer (a window with a shadow) on an overlay plane, premultiplied.
+2. Move it 10 px a frame for 600 frames (10 s) with one atomic commit per
+   vblank, drawing nothing on the GPU. Record commit time, missed vblanks, and
+   any `vc4`/HVS underrun lines in `dmesg`.
+3. Repeat with plane `alpha` going from 0 to 1 and back, if it exists.
+4. Repeat with 2, 4 and 6 such planes, and with one scaled 0.95x (as a window
+   opening). Use `TEST_ONLY` commits to find the most planes the driver accepts
+   at 3440x1440, unscaled and scaled.
+5. **Watch the screen** for flicker or tearing during each, and note it: an HVS
+   underflow shows on screen before it shows in logs.
+
+### B5. `upload`: getting pixels to the GPU (R7)
+
+For a 1280x800 window and a 4032x3024 photo: `write_texture` into a tiled
+texture; `write_texture` from a worker thread while a frame draws; and a dumb
+buffer filled by the CPU, then imported as a dma-buf (time the fill and the
+import apart). MB/s for each. The `memory` section already has
+`write_texture` for a whole screen, which these compare against.
+
+## Order of work
+
+1. The two wrapper changes, then A1, A2 and A4 in one exclusive lease (about
+   15 minutes together).
+2. A3 (exclusive, about 45 minutes with reboots).
+3. B1 and B2: they decide R2 and R3, the two highest-ranked estimates.
+4. B3, B5, then B4 (the largest change, and it needs someone watching the screen).
+
+## Reading the results
+
+| If… | Then… |
+|---|---|
+| B1: load + caret draw follows the buffer's area (about 5 ms at 2560x1408) | R2 is real. Choose alias or scratch + copy by which is cheaper at the caret's size |
+| B1: load + caret draw is under 1 ms at every size | The floor doesn't apply to layer buffers (v3dv or wgpu clips the render area). Drop R2 |
+| B1: an extra submit costs more than an extra pass | Merging submits (R8) comes before reordering passes |
+| A2 or B2: first-cycle or first-use worst frame over 50 ms | R3 is real: pool textures and pre-warm one screen-sized texture |
+| B2: a re-made texture of the same size is fast | wgpu or v3dv already reuses memory; a pool only needs to cover the first use |
+| A1 or B3: any shader with spills, or fewer than 4 threads | Cut its live values before its instruction count |
+| B3: the constant-table blur is much faster than today's | Ship that first: same look, no special functions per tap |
+| B3: dual Kawase is several times faster again | Replace the disk for radii over about 8 px |
+| A3: slug-bench scales with the clock but the floor doesn't | The shader work is arithmetic, and the floor is memory, as expected. Weigh 600 MHz against heat |
+| A3: `V3D_DEBUG=db` helps the floor | Set it in the session's environment and re-check the scene section |
+| B4: 2 or more planes move without underruns at 3440x1440 | Prototype the dragged window on a plane in the compositor |
+| B4: underruns with one plane, or `TEST_ONLY` refuses | R6 is out on this monitor. Try it at 1920x1080 before dropping it |
+| B5: import is several times faster than `write_texture` | Move shm surfaces and decoded photos to dma-bufs |
+
+## Results
+
+All on the Pi 4 (2 GB) at 192.168.86.51, 3440x1440 at 60 Hz, kernel 6.12.47-v8,
+Mesa's v3dv (`V3D 4.2.14.0`), 47 to 54 °C throughout, no under-voltage or
+throttling. Reports are under `image/output/reports/` in the checkout that ran
+them, and on the Pi under `/data/pi-gpu-measurements/`. Binaries: drag-bench and
+slug-bench from 3509f71 for A1 and A2, drag-bench with the first-cycle line for A3.
+
+**The clocks weren't what the plan assumed.** `config.txt` has
+`hdmi_enable_4kp60=1` (needed for 3440x1440), which raises the core clock to 550
+MHz, and V3D with it: debugfs (`fw-clk-v3d`, not `v3d` as the wrappers read
+before this change) shows V3D at **550 MHz** under load, not 500. The driver drops
+it to 250 MHz when idle. So "the default" below is 550.
+
+### A1. Shader sizes
+
+`V3D_DEBUG=shaderdb MESA_SHADER_CACHE_DISABLE=true`, reports
+`drag-bench-192.168.86.51-20261207-153815.md` and
+`slug-bench-192.168.86.51-20261207-153846.md` (the same pipelines in both: the
+renderer makes them all at start-up). The shaderdb lines name shaders by hash; the
+pipelines are matched by the order `Renderer::new` makes them, and the lazily made
+ones by when they appear. This Mesa's shaderdb line gives no TMU count.
+
+| Pipeline (file, entry) | Stage | Instructions | Threads | Spills:fills | Max temps | Uniforms |
+|---|---|---|---|---|---|---|
+| quad gradient (`quad.wgsl` `fs_main`) | fragment | 635 | **2** | **19:26** | 68 | 149 |
+| | vertex | 194 | 2 | 0:0 | 65 | 142 |
+| quad border (`quad.wgsl` `fs_border`) | fragment | **2114** | **2** | **38:198** | 69 | 832 |
+| | vertex | 184 | 2 | 0:0 | 60 | 132 |
+| plain quad (`quad.wgsl` `fs_plain`) | fragment | 157 | 4 | 0:0 | 24 | 17 |
+| | vertex | 113 | 4 | 0:0 | 24 | 60 |
+| backdrop (`backdrop.wgsl`) | fragment | 37 | 4 | 0:0 | 12 | 6 |
+| particles (`particles.wgsl`) | fragment | 29 | 4 | 0:0 | 6 | 5 |
+| | vertex | 125 | 4 | 0:0 | 24 | 60 |
+| image (`image.wgsl`) | fragment | 78 | 4 | 0:0 | 23 | 7 |
+| curves (`curves.wgsl`) | fragment | 701 (4 loops) | **2** | 0:0 | 54 | 90 |
+| glyphon text (made at the first text) | fragment | 86 | 4 | 0:0 | 12 | 9 |
+| v3dv's texel-buffer copy (`write_texture`) | fragment | 19 | 4 | 0:0 | 4 | 7 |
+
+The two big ones, gradient and border, don't run on the stock desktop: its
+quads all take the plain shader (see "Quad draws by pipeline" in Part B). The
+border pipeline draws only quads with both a border and a gradient.
+
+Also two wgpu compute shaders (75 and 201 instructions) and v3dv's own event and
+query shaders, all small, 4 threads. The composite pipeline (`composite.wgsl`, made
+only when buffered) and the effects aren't in this run: B3 prints the effects'.
+
+### A2. Window animations
+
+`drag-bench --animate --cycles 5`, two runs each; reports
+`drag-bench-192.168.86.51-20261207-153931.md` (real desktop),
+`…-154007.md` (real, `--buffered`) and `…-154045.md` (20 demo windows). Whole-frame
+ms (desktop + draw list + damage + encode + GPU), run 2 (run 1 was within 3% on
+p50s, 10% on worsts); temporary textures peaked at 5.9 MB (real) and 3.1 MB (20
+windows).
+
+| Desktop | Animation | p50 | p99 | worst |
+|---|---|---|---|---|
+| real, drawn on | minimize | 41.2 | 71.0 | 71.0 |
+| | restore | 43.0 | 66.5 | 66.5 |
+| | close | 42.5 | 56.8 | 56.8 |
+| | open | 47.6 | 70.4 | 70.4 |
+| real, buffered | minimize | 15.7 | 29.2 | 29.2 |
+| | restore | 18.7 | 42.1 | 42.1 |
+| | close | 21.5 | 21.9 | 21.9 |
+| | open | 19.6 | 45.3 | 45.3 |
+| 20 windows, drawn on | minimize | 37.5 | 123.7 | 123.7 |
+| | restore | 39.3 | 71.3 | 71.3 |
+| | close | 37.6 | 64.9 | 64.9 |
+| | open | 40.9 | 86.9 | 86.9 |
+
+The first cycle's worst frame on its own (added to drag-bench for this; real
+desktop, drawn on, 3 cycles, from A3's 550 MHz runs,
+`drag-bench-192.168.86.51-20261207-155618.md`), against the later cycles' worst:
+
+| Animation | p50 | p95 | first cycle worst | later cycles worst |
+|---|---|---|---|---|
+| minimize | 41.6 | 59.3 | **78.5** | 59.3 |
+| restore | 43.6 | 68.8 | 76.3 | 68.8 |
+| close | 43.1 | 60.2 | 60.2 | 57.6 |
+| open | 48.0 | 79.8 | 79.8 | 73.2 |
+
+Drawn onto the screen, every animation runs at about 21 to 25 fps on the GPU alone
+(37 to 41 ms GPU p50, `encode` 3 to 7 ms); buffered, 50 to 60 fps at the median.
+The first minimize costs about 16 to 19 ms more than later ones: a first-use cost,
+but nowhere near the 200 ms the estimate feared, and smaller than the frame itself.
+
+### A4. The planes
+
+From `tools/pi-report` (`192.168.86.51-20261207-154105.md`): vc4 offers **16
+overlay planes** to this CRTC (plus its primary and one cursor plane). Every one
+takes every format the primary does (`AR24`, `XR24`, `NV12`, 10-bit and more), and
+has `alpha` (0..=65535), `pixel blend mode` (None, **Pre-multiplied**, Coverage),
+a settable `zpos` (1..=17; the primary's is fixed at 0), `SCALING_FILTER` and
+`rotation` (only 0 is set; the choices aren't listed). So fading a window on a
+plane is possible, and B4 covers both moving and fading.
+
+### A3. GPU clock and double-buffered tiles
+
+Default is 550 MHz (above). Same benches at each setting; run 2 of each (run 1 within
+2%). Reports: 550 `draw-bench-…-154956.md`, `slug-bench-…-155209.md`,
+`drag-bench-…-155618.md`; `v3d_freq=500` `draw-bench-…-155811.md`,
+`slug-bench-…-160021.md`, `drag-bench-…-160425.md`, with `V3D_DEBUG=db`
+`draw-bench-…-160456.md`; `v3d_freq=600` `slug-bench-…-161310.md`,
+`drag-bench-…-161812.md`.
+
+- **`v3d_freq=500` changed nothing:** with `hdmi_enable_4kp60` the firmware pins
+  V3D's minimum and maximum at 550 (`clk_min_rate` = `clk_max_rate` = 550 MHz). Its
+  runs are a second 550 MHz sample.
+- **`v3d_freq=600` worked:** V3D ran 250 to 600 MHz, 600 under load. The draw bench
+  at 600 didn't run: it started before the compositor had finished starting after
+  the reboot, so kms-probe couldn't take the display (both runs failed with "set
+  CRTC: Permission denied"). Only slug-bench and drag-bench have 600 MHz numbers.
+  It wasn't run again: curve text gained only 7 to 8% at 600, and the floor is
+  load and store bound, so another two reboots of the shared Pi weren't worth it.
+- **`v3d_freq=750` didn't boot.** With no `over_voltage`, the Pi didn't come back
+  from the reboot, nor from a power-cycle; the line had to be taken off the card by
+  hand. 750 is out without more voltage and cooling, and wasn't tried again.
+
+| Bench (ms) | 550 MHz | 550 (`v3d_freq=500`) | 600 MHz | 600 vs 550 |
+|---|---|---|---|---|
+| floor: clear, linear scanout | 5.64 | 5.65 | not run | |
+| floor: load, linear scanout | 11.59 | 11.57 | not run | |
+| scene: 20 windows, full frame, GPU | 26.69 | 26.57 | not run | |
+| complexity: 20 windows animated, region damage, GPU | 13.83 | 13.92 | not run | |
+| slug: fill 48 px still, curves | 95.89 | 95.90 | 89.38 | −6.8% |
+| slug: fill 48 px still, atlas | 7.97 | 7.61 | 7.27 | (noise) |
+| slug: shapes 96 px stroked, still | 174.35 | 174.28 | 160.22 | −8.1% |
+| slug: shapes 300 px stroked, still | 141.32 | 141.36 | 129.85 | −8.1% |
+| slug: 3000 children panning, draw | 25.55 | 26.06 | 24.22 | −5% |
+| animate: minimize p50 (frame) | 41.56 | 41.90 | 43.42 | +4% |
+| animate: open p50 (frame) | 47.97 | 48.12 | 48.58 | +1% |
+
+600 is 9% more clock. The curve shader, which is arithmetic, gets 7 to 8% of it.
+The window animations get nothing, slightly worse even: they are load and store
+bound, as the floor predicts (the 600 MHz runs also start with V3D at its idle
+250 MHz and wait for the driver to raise it).
+
+**`V3D_DEBUG=db` at 550:** the floor didn't move (clear 5.63, load 11.62 against
+5.64 and 11.59), the 20-window full frame didn't (26.46 to 26.70 against 26.69), and
+neither did region damage (13.93). The one change: a full frame of the empty
+desktop (one big gradient) went from **17.05 to 14.70 ms GPU**, 14% less. Double
+buffering helps a pass of few large draws, and does nothing for the load and store
+floor.
+
+`config.txt` is back as it was: 750 was taken off the card by hand, and after
+the power-cycle the file matched the backup byte for byte (see "What was left on
+the Pi").
+
+### Part B
+
+Binaries from 79c1ceb plus the fixes in this branch: kms-probe `1e396a2a14e5` for
+B1 and B2, `ebf5afdadf89` (blur variants split off) for B3 to B5; drag-bench
+`de873b09b856` for the edit runs, `c8bccba22159` (pipeline counts) for the count.
+Nobody watched the screen during B4: the plane runs report commit times, missed
+vblanks, failed commits and kernel log lines, not how it looked.
+
+#### B1. `layer`: one caret-sized change in a window's buffer (R2, R8)
+
+`draw-bench-192.168.86.51-20261207-193956.md`, two runs (run 2, which was within
+5% of run 1). GPU p50, a 16x24 change:
+
+| Buffer | MB | Load + draw (today) | Scratch + copy | Alias: clear + draw |
+|---|---|---|---|---|
+| 512x512 | 1.0 | 1.00 | 0.72 | 0.42 |
+| 1280x896 | 4.6 | 2.96 | 0.77 | 0.44 |
+| 1920x1280 | 9.8 | 5.81 | 0.60 | 0.35 |
+| 2560x1408 | 14.4 | 8.44 | 0.94 | 0.57 |
+
+Today's partial redraw costs about **0.6 ms per MB of buffer**, whatever the change:
+the pass loads and stores the whole buffer. Drawing into a scratch texture and
+copying it in costs under 1 ms at every size; an alias, under 0.6 ms.
+
+Passes and submits (the same draw, 1280x896, GPU p50): 1 pass 2.99 ms, 2 passes
+5.45, 4 passes 10.64, 8 passes 21.19; 8 draws in 1, 2, 4 or 8 submits 2.87, 5.48,
+10.86, 21.44. **Every pass costs a whole load and store, and a submit costs the
+same as a pass**: on this tiler a pass is the unit of cost, not a draw.
+
+**Typing** (`drag-bench --edit`, the real desktop, one character a frame into a text
+area, 240 frames; `…-194146.md` buffered, two runs, `…-194228.md` drawn on):
+
+| | Frame p50 | p99 | GPU |
+|---|---|---|---|
+| buffered | 36.0 ms | 38.4 | layer updates 7.5 + composite 13.2 |
+| drawn onto the screen | 21.7 ms | 23.4 | 14.8 |
+
+Buffered is the slower way to type: the window's buffer is loaded and stored (7.5
+ms), then the frame composited (13.2 ms). The buffered `encode` column (11.8 ms)
+includes the bench waiting for each layer to be timed apart, so the frame is a
+little worse than it will be in use. Each keystroke also redraws **12.5% of the
+screen**, far more than a caret and a glyph: the damage is the text area's, not the
+change's. Both are R2's.
+
+**The composite pipeline** (`…-194259.md`, shaderdb): 14 and 36 instructions, 4
+threads, no spills. Compositing costs its loads and stores, not its shader.
+
+#### B2. `alloc`: making a texture (R3)
+
+Same report. CPU ms, 10 samples each (run 2):
+
+| Alive | Size | create | create + clear | re-made + clear |
+|---|---|---|---|---|
+| 0 | 512x512 | 0.01 to 30.4 | 0.9 to 32.4 | 0.9 to 1.0 |
+| 0 | 1920x1080 | 0.01 to 58.1 | 2.9 to 61.9 | 17.5 to 18.4 |
+| 0 | 3440x1440 | 34 to 37 | 40 to 44 | 41 to 48 |
+| 20 | 512x512 | 0.01 to 0.04 | 0.9 to 1.2 | 0.9 |
+| 20 | 1920x1080 | 0.01 to 59.6 | 2.8 to 63.0 | 2.9 to 3.9 |
+| 20 | 3440x1440 | 0.03 to 65.5 | 6.2 to 72.4 | 5.5 to 6.3 |
+
+Making a texture usually costs nothing, then every few makes **30 to 65 ms**
+(more memory from the kernel, in steps), and a screen-sized one costs 35 to 65 ms
+nearly every time. Re-made just after one of the same size was dropped, with
+windows alive, it costs what clearing it does (3 to 6 ms): the memory is reused.
+So a pool would turn the 60 ms stalls into a clear. A2's first-cycle cost (16 to
+19 ms on the first minimize) is this, smaller than feared.
+
+#### B3. `effects`: each built-in effect (R4, R5)
+
+`draw-bench-…-212936.md`: 3 frames a case (with `V3D_DEBUG=shaderdb`, which
+changes compiling, not running). The bench's default 60 frames a case takes about
+11 minutes on the Pi, past the run's timeout, so these are p50s of 3; the spread
+within each was under 1%. GPU ms:
+
+| Effect | 1000x700 | 1920x1080 | first frame | fragment shader |
+|---|---|---|---|---|
+| liquid_glass | **517** | **1525** | 605 | 580 instructions, 3 loops |
+| blur (any radius: 6, 20, 40) | **224** | **659** | 225 to 267 | 194, a 64-tap loop |
+| bloom | **223** | **657** | 294 | 250, a loop |
+| frosted (any blur) | **187** | **547** | 188 to 251 | 328, a loop |
+| edge_neon | 32 | 87 | 141 | 660 |
+| dissolve | 23 | 62 | 196 | 221, a loop |
+| the other 20 | 5 to 10 | 12 to 26 | 31 to 56 | 71 to 169 |
+
+Every effect's shader runs 4 threads with no spills: the cost is texture fetches,
+not instructions. The blurs fetch 64 taps a pixel whatever the radius (so radius 6
+costs what 40 does), about 320 ns a pixel: **a blurred 1000x700 window is 4 fps**,
+and liquid glass is under 2. The 20 simple effects cost 7 to 10 ms on a window,
+which is about a whole pass's load and store plus a little.
+
+**The blur variants hung the GPU.** The bench's own disk, table and dual Kawase
+pipelines (B3's second table) compiled (shaderdb: disk and table small, down 2,
+up 112 instructions, 4 threads) but the first pass never finished, three times:
+once with a kernel MMU fault (`v3d: MMU error from client L2T ... write violation,
+pte invalid`), twice with nothing logged, each until the run's timeout. They work
+on the Mac (Kawase 5 to 7x faster than the disk there). Why v3dv hangs on them is
+not known; until it is, R4's speed-up on the Pi is an estimate from the fetch
+counts (8 + 5 taps at half size against 64: about 10x).
+
+#### B4. `planes`: a window on an overlay plane (R6)
+
+`draw-bench-…-213128.md`: a 1280x800 premultiplied window with its shadow on
+overlay planes over a still 20-window frame, 600 frames a case, one non-blocking
+atomic commit a vblank, nothing drawn by the GPU.
+
+| Case | Commit p50 | p90 | max | Missed vblanks | Failed commits | Kernel log lines |
+|---|---|---|---|---|---|---|
+| move 1 plane | 0.055 ms | 0.065 | 0.18 | 0 | 0 | 0 |
+| move 2 | 0.074 | 0.091 | 0.70 | 0 | 0 | 0 |
+| move 4 | 0.094 | 0.108 | 0.34 | 0 | 0 | 0 |
+| move 6 | 0.113 | 0.128 | 1.20 | 0 | 0 | 0 |
+| fade 1 (alpha 0 to 1 and back) | 0.064 | 0.076 | 0.83 | 0 | 0 | 0 |
+| move 1, scaled 0.95x | 0.065 | 0.075 | 0.86 | 0 | 0 | 0 |
+
+TEST_ONLY: the HVS takes **16 window planes at once** unscaled, **12** scaled
+0.95x (the 13th is refused, ENOSPC). Moving or fading a window on a plane costs
+**a tenth of a millisecond of CPU and no GPU**, against 17 to 24 ms of GPU to
+composite a buffered move today (A2, and the B1 shaderdb run's `move`). No frame
+was missed and the kernel logged nothing.
+
+#### B5. `upload`: getting pixels to the GPU (R7)
+
+`draw-bench-…-212906.md` (and `…-204959.md`, two runs, the same within 2%):
+
+| Picture | write_texture | from a thread | frame meanwhile (alone 39.7 ms) |
+|---|---|---|---|
+| window, 1280x800 (4 MB) | 4.85 ms, 844 MB/s | 5.34 ms | 50.5 ms |
+| photo, 4032x3024 (49 MB) | 236 ms, 206 MB/s | 220 ms | **234 ms** |
+
+A window uploads at 844 MB/s in under 5 ms: not the bottleneck the plan thought
+(it guessed 265 MB/s). A photo is 4x slower a byte (it doesn't fit the caches) and,
+**uploaded from another thread, still holds every frame for its whole 236 ms**:
+the GPU queue is one, so the upload and the frame queue behind each other.
+
+The dumb buffer import failed for both: v3dv refuses a linear dma-buf imported
+with `COPY_SRC` usage ("Unexpected error variant"). The same buffers import as
+render targets (B1's alias, B4's planes), so the copy has to be a draw, not
+`copy_texture_to_texture`; the bench doesn't do that yet.
+
+#### Quad draws by pipeline
+
+The first full frame of the real desktop (drag-bench's new line; the Pi's
+`…-213255.md` and the Mac agree, the draw list being the same): **184 plain, 0
+gradient, 0 border** drawn onto the screen, 217 plain buffered (each layer drawn
+whole into its buffer); 95 plain on the 20-window demo. So the 2114-instruction
+`fs_border` and the 635-instruction gradient shader of A1 never run on the stock
+desktop: a quad goes to the border pipeline only when it has a border and a
+gradient (a gradient border, `border-image`, or a gradient fill inside a solid
+border), and to the gradient pipeline only with a gradient. Window frames are a
+1px solid border on a solid fill, title bars a solid fill (or the candy-cane
+gradient, with no border, which takes the gradient pipeline), the desktop's
+gradient is the backdrop shader's. The spills in A1 cost only the apps that use
+those styles.
+
+#### What didn't run, and what went wrong
+
+- The 600 MHz draw bench (A3), on purpose: see A3.
+- 60-frame effects, and the blur variants: see B3.
+- The upload import: see B5.
+- The run counting pipelines on the Pi then failed an unrelated drag-bench check
+  (the resize scenario's reflow assertion, which assumes many more than the 10
+  frames given); the count was printed first.
+- **The Pi was left without its desktop for about an hour.** The first effects
+  run was cut off when this machine's process restarted; the bench's restore step
+  only ran when its ssh connection ended cleanly, so the Pi stayed on the bench's
+  shell-only `session.conf` with the bench stuck on the hung blur. Found at 04:48
+  UTC and put back by hand. `tools/pi-draw-bench.remote.sh` (which `tools/pi-bench`
+  runs too) now runs detached from ssh (`setsid nohup`) and streams its log back,
+  so it gives the display back whenever it ends; each run is capped by
+  `BENCH_TIMEOUT` (default 1800 s). Tested by killing the ssh mid-run: the bench
+  finished and the desktop came back. It then did the same on its own for the
+  three hung blur runs.
+
+### What it says
+
+The ranking, on the numbers (it replaces the order in the table at the top):
+
+1. **R6, overlay planes for moving windows.** The biggest win: a move or fade on a
+   plane costs 0.1 ms of CPU and no GPU against 17 to 24 ms of composite today, no
+   missed vblanks, 16 planes (12 scaled) to spend. Start with dragging: put the
+   dragged window's buffer on a plane, and back into the composite when it lands.
+2. **R2, repaint only the changed part of a window's buffer.** A caret blink or a
+   keystroke costs 0.6 ms per MB of buffer (3 ms in a 1280x896 window, 8.5 ms in a
+   big one) and makes buffered typing 36 ms a frame against 21.7 drawn on; a scratch
+   texture and a copy costs under 1 ms at any size. With it, fix the damage of a
+   keystroke (12.5% of the screen).
+3. **R4, rewrite the blurs** (blur, frosted, bloom, liquid glass). 190 to 520 ms on
+   a window, the same at every radius: unusable live. Fewer fetches is the whole
+   fix (dual Kawase, or a separable blur at reduced size). First find why v3dv hangs
+   on the bench's variants, since the rewrite will look like them.
+4. **R8, fewer passes and submits.** Every pass and every submit costs a whole load
+   and store: 3 ms each on a window-sized buffer. Anything that draws several
+   layers or effects in separate passes pays it each time. Cheap to look for:
+   merge passes that draw into the same target.
+5. **R3, a texture pool.** Making a texture stalls 30 to 65 ms every few makes, and
+   every time at screen size; one re-made at a size just freed costs a clear (3 to
+   6 ms). It lands on first frames (A2's first minimize, +16 to 19 ms) and on
+   resizes. Keep freed buffers by size for a while.
+6. **R7, uploads.** Window-sized uploads are fine (5 ms, 844 MB/s). Large images
+   aren't: a photo holds every frame for 236 ms, from any thread. Upload big images
+   in strips between frames, or import them as dma-bufs and copy with a draw (v3dv
+   won't import them for `COPY_SRC`).
+7. **R5, a per-pixel budget for shaders.** The stock desktop runs only the plain
+   quad shader; the budget matters for effects and app styles. The effects table
+   is the data for it: about 7 to 10 ms a window is a pass, more than that is
+   fetches.
+8. **R9, a higher clock.** Last: 600 MHz gives 7 to 8% on arithmetic shaders and
+   nothing on the animations, 750 doesn't boot without more voltage, and
+   `hdmi_enable_4kp60` already sets 550.
+
+And the border shader: it never runs on the stock desktop (see "Quad draws by
+pipeline"), so its spills are a cost only for gradient borders, which no longer
+makes it worth a change now.
+
+### What was left on the Pi
+
+- `config.txt` on the boot partition is byte for byte the one from before the
+  sweep (sha256 `154b0e40…`, checked after the power-cycle). It differs from
+  `image/board/rpi4/config.txt` only in a comment the repo has since extended
+  (the headphone jack), which was so before this work.
+- `/data/session.conf` is the Pi's own (3591 bytes); the compositor runs main's
+  `/opt/idealos/bin/compositor`. Nothing under `/opt/idealos` was touched.
+- Under `/data/pi-gpu-measurements/`: `bin/` (kms-probe, drag-bench,
+  slug-bench), the reports in `draw-bench/`, `slug-bench/` and `drag-bench/`, and
+  `config.txt.orig`, the backup of `config.txt`. All safe to delete.
+- `/data/reports/hw-report-20261207-234105.md` from `tools/pi-report` (A4).
+- No lease is held.

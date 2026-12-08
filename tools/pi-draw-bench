@@ -3,10 +3,14 @@
 # bench.rs) on a dev image, and save the report and its JSON under
 # image/output/reports. What it measures: docs/pi4-draw-bench.md.
 #
-# Usage: tools/pi-draw-bench HOST [PORT] [--runs N] [--frames N] [--only SECTIONS] [--no-build]
+# Usage: tools/pi-draw-bench HOST [PORT] [--runs N] [--frames N] [--only SECTIONS] [--env NAME=VALUE]... [--no-build]
 #   tools/pi-draw-bench 192.168.86.51
 #   tools/pi-draw-bench 192.168.86.51 --only floor,rect --runs 1
+#   tools/pi-draw-bench 192.168.86.51 --only floor --env V3D_DEBUG=db
 #   tools/pi-draw-bench localhost 2222          (QEMU: checks it runs; not Pi numbers)
+#
+# --env NAME=VALUE (repeatable) sets an environment variable for kms-probe, such as
+# V3D_DEBUG or MESA_SHADER_CACHE_DISABLE; a VALUE can't hold spaces or quotes.
 #
 # It builds this checkout's kms-probe in the build VM (as tools/deploy-one does) and
 # pushes it to /data/<branch>/bin, not /opt/idealos/bin, so it replaces nobody's
@@ -19,19 +23,31 @@
 # checkout's exclusive lease first (tools/pi-claim). A run takes a few minutes.
 set -eu
 . "$(dirname "$0")/_vm.sh"
-HOST="${1:?usage: tools/pi-draw-bench HOST [PORT] [--runs N] [--frames N] [--only SECTIONS] [--no-build]}"
+HOST="${1:?usage: tools/pi-draw-bench HOST [PORT] [--runs N] [--frames N] [--only SECTIONS] [--env NAME=VALUE]... [--no-build]}"
 shift
 PORT=22
 RUNS=2
 FRAMES=
 ONLY=
 BUILD=1
+BENCH_ENV=
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--runs) RUNS="${2:?--runs needs a number}"; shift ;;
 	--frames) FRAMES="${2:?--frames needs a number}"; shift ;;
 	--only) ONLY="${2:?--only needs sections}"; shift ;;
 	--no-build) BUILD= ;;
+	--env)
+		kv="${2:?--env needs NAME=VALUE}"
+		case "$kv" in
+		[A-Za-z_]*=*) ;;
+		*) echo "pi-draw-bench: --env takes NAME=VALUE, not $kv"; exit 2 ;;
+		esac
+		case "${kv%%=*}" in *[!A-Za-z0-9_]*) echo "pi-draw-bench: bad variable name in $kv"; exit 2 ;; esac
+		case "$kv" in *[[:space:]\'\"\\]*) echo "pi-draw-bench: --env $kv: no spaces or quotes"; exit 2 ;; esac
+		BENCH_ENV="$BENCH_ENV $kv"
+		shift
+		;;
 	*[!0-9]* | "") echo "unknown argument $1"; exit 2 ;;
 	*) PORT="$1" ;;
 	esac
@@ -73,7 +89,7 @@ mkdir -p "$REPO/image/output/reports"
 OUT="$REPO/image/output/reports/draw-bench-$(printf %s "$HOST" | tr -c 'A-Za-z0-9.-' _)-$STAMP"
 # Copy the device half over first, then run it: piped into sh, what it starts could
 # read the rest of it from stdin.
-{ remote "cat > /tmp/draw-bench.sh && sh /tmp/draw-bench.sh '$DIR' '$STAMP' '$RUNS' '$sum' $ARGS" \
+{ remote "cat > /tmp/draw-bench.sh && BENCH_ENV='$BENCH_ENV' sh /tmp/draw-bench.sh '$DIR' '$STAMP' '$RUNS' '$sum' $ARGS" \
 	<"$REPO/tools/pi-draw-bench.remote.sh"; echo $? >"$OUT.status"; } |
 	tee "$OUT.md"
 status=$(cat "$OUT.status")

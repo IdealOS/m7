@@ -16,3 +16,6 @@ wgpu.workspace = true
 # The DRM display code lives in the compositor's KMS backend.
 [target.'cfg(target_os = "linux")'.dependencies]
 compositor = { path = "../../crates/compositor", default-features = false, features = ["kms"] }
+# Dumb buffers and atomic plane commits for the bench's layer, upload and planes
+# sections; the same version the compositor's KMS backend uses.
+drm = "0.15"

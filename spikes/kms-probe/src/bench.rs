@@ -20,6 +20,18 @@
 //!   time (as today) against the CPU encoding the next frame while the GPU draws.
 //! - **memory:** CPU writes into scanout memory, CPU copies, and GPU uploads, in
 //!   MB/s, to put the GPU numbers against what the bus can do.
+//! - **layer:** a caret-sized change in a window's buffer, by method, and what an
+//!   extra pass or an extra submit costs (`layer.rs`).
+//! - **alloc:** what making a texture costs on the CPU, first use and re-use
+//!   (`alloc.rs`).
+//! - **effects:** each built-in shader effect on a window-sized node, and two
+//!   other ways to blur (`effects.rs`).
+//! - **upload:** getting a window's or a photo's pixels to the GPU: `write_texture`,
+//!   from another thread, and a CPU-filled dma-buf imported (`upload.rs`).
+//! - **planes:** a window on an HVS overlay plane, moved or faded by atomic commits
+//!   with no GPU drawing (`planes.rs`). Last, as it changes what's on screen.
+//!
+//! The sections after memory are in files of their own, under `bench/`.
 //!
 //! On Linux with a display it times the real scanout buffers, with one of them on
 //! screen throughout, so the display's own reads compete for memory as they do in
@@ -37,6 +49,14 @@ use compositor::scene::{Rect, Rgba, Scene};
 use serde_json::{Value, json};
 
 use crate::{Options, animate};
+
+mod alloc;
+#[cfg(target_os = "linux")]
+mod dumb;
+mod effects;
+mod layer;
+mod planes;
+mod upload;
 
 /// The scanout format (`compositor::backend::kms::display::RENDER_FORMAT`, which only
 /// exists in KMS builds).
@@ -56,7 +76,21 @@ type Kms = compositor::backend::kms::display::Display;
 enum Kms {}
 
 /// The sections, in the order they run; `--only` picks some by these names.
-pub const SECTIONS: [&str; 7] = ["floor", "rect", "alias-check", "scene", "complexity", "pipeline", "memory"];
+pub const SECTIONS: [&str; 13] = [
+    "floor",
+    "rect",
+    "alias-check",
+    "scene",
+    "complexity",
+    "pipeline",
+    "memory",
+    "layer",
+    "alloc",
+    "effects",
+    "blur-variants",
+    "upload",
+    "planes",
+];
 
 /// Percentiles of a set of timings, in milliseconds.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -364,7 +398,13 @@ pub fn run(o: &Options) -> Result<Vec<String>, String> {
             "scene" => b.scene(),
             "complexity" => b.complexity(),
             "pipeline" => b.pipeline(),
-            _ => b.memory(),
+            "memory" => b.memory(),
+            "layer" => b.layer(),
+            "alloc" => b.alloc(),
+            "effects" => b.effects(),
+            "blur-variants" => b.blur(),
+            "upload" => b.upload(),
+            _ => b.planes(),
         };
         if let Err(e) = result {
             b.out.push(format!("**{section} failed:** {e}"));
@@ -440,6 +480,18 @@ impl Bench<'_> {
     }
 
     fn texture(&self, w: u32, h: u32, label: &str) -> wgpu::Texture {
+        self.texture_with(
+            w,
+            h,
+            label,
+            wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_SRC
+                | wgpu::TextureUsages::COPY_DST,
+        )
+    }
+
+    /// A `w` x `h` texture in the scanout format, for `usage`.
+    fn texture_with(&self, w: u32, h: u32, label: &str, usage: wgpu::TextureUsages) -> wgpu::Texture {
         self.device().create_texture(&wgpu::TextureDescriptor {
             label: Some(label),
             size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
@@ -447,11 +499,22 @@ impl Bench<'_> {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::COPY_SRC
-                | wgpu::TextureUsages::COPY_DST,
+            usage,
             view_formats: &[],
         })
+    }
+
+    /// Wait until the GPU has done everything submitted so far.
+    fn finish(&self) -> Result<(), String> {
+        let index = self.target.queue().submit(None);
+        self.target.wait(index)
+    }
+
+    /// The display's card, to make dumb buffers and commit planes on, if there is
+    /// a display.
+    #[cfg(target_os = "linux")]
+    fn card(&self) -> Option<&compositor::backend::kms::display::Card> {
+        self.kms.as_deref().map(|d| d.card().0)
     }
 
     /// A scanout buffer the bench draws into, as a whole-screen texture (`copy_dst`
