@@ -891,7 +891,7 @@ fn shift(r: Rect, dx: f32, dy: f32) -> Rect {
 
 /// `layer` with every item moved by (`dx`, `dy`), as its buffer holds it: without
 /// its effect, which is how the buffer is shown.
-fn moved(layer: &Layer, dx: f32, dy: f32) -> Layer {
+pub(crate) fn moved(layer: &Layer, dx: f32, dy: f32) -> Layer {
     let mut out = Layer { effect: None, ..layer.clone() };
     // A transformed layer's items stay put inside its transform, which moves.
     if let Some(t) = &mut out.transform {

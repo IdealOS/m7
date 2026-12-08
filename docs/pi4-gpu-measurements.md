@@ -287,6 +287,38 @@ Also two wgpu compute shaders (75 and 201 instructions) and v3dv's own event and
 query shaders, all small, 4 threads. The composite pipeline (`composite.wgsl`, made
 only when buffered) and the effects aren't in this run: B3 prints the effects'.
 
+#### After slimming the gradient shaders (#377)
+
+#377 made the gradient and border shaders blend only the segment of the
+gradient a pixel is in (one mix and one division, not seven), and sample the
+border's gradient once. It also made them read their colours and stops from
+the instance buffer, bound as storage, instead of from varyings. V3D loads every
+varying at the start of the fragment shader and keeps it in a register, so 15
+vec4s of them left too few registers for four threads. Renders are byte for byte
+the same. Reports `drag-bench-192.168.86.51-20261207-232335.md` (before, at
+472932f) and `-232306.md` (after, 2aa7b4f):
+
+| Shader | Stage | Before | After |
+|---|---|---|---|
+| `fs_main` (gradient) | fragment | 635, 2 threads, 19:26, 68 temps, 149 uniforms | **481, 4 threads, 0:0**, 37 temps, 93 uniforms |
+| | vertex | 194, 2 threads, 65 temps | 112, 4 threads, 22 temps |
+| `fs_border` | fragment | 2114, 2 threads, 38:198, 69 temps, 832 uniforms | **733, 2 threads, 0:0**, 49 temps, 111 uniforms |
+| | vertex | 184, 2 threads, 60 temps | 104, 4 threads, 19 temps |
+
+`fs_border` is still at 2 threads. Working out both gradient positions before
+sampling either brought it to 44 temps, at the cost of 21 instructions, and it
+still ran 2 threads, so that change wasn't kept. It runs only for gradient
+borders, and for gradients inside a solid border.
+
+GPU time per frame dragging a window at 3440x1440 (`--desktop real`, run 2 of 2):
+with candy-cane title bars (`drag-bench --candy-cane`, gradient pipeline), move
+24.92 → 22.17 ms (−11%) and resize 25.89 → 22.73 ms (−12%). With bordered
+candy-cane bars (`--candy-border`, border pipeline), move 27.14 → 22.53 ms (−17%)
+and resize 28.23 → 23.23 ms (−18%). Window animations with bordered bars: frame
+p50 −6% to −17% (minimize 47.3 → 44.2, restore 55.7 → 46.3, close 48.4 → 45.3,
+open 60.0 → 52.7 ms; three runs each). Throughout, clocks were at 550 MHz,
+temperatures 48.6–52.5 °C, and there was no throttling.
+
 ### A2. Window animations
 
 `drag-bench --animate --cycles 5`, two runs each; reports
@@ -616,6 +648,55 @@ makes it worth a change now.
   `config.txt.orig`, the backup of `config.txt`. All safe to delete.
 - `/data/reports/hw-report-20261207-234105.md` from `tools/pi-report` (A4).
 - No lease is held.
+
+### R6 on the real desktop: windows on an overlay plane (#167)
+
+`compositor --overlay-windows on` (off by default) takes the dragged window, or one
+opening, closing, minimizing or restoring, out of the frame, draws it once into a
+scannable ARGB buffer (premultiplied, shadow included) and shows it on overlay
+plane 290 (zpos 16, above video's), with its place and alpha set in the atomic
+commit. Each new size and place is asked with a TEST_ONLY commit first; a
+refusal, anything drawn over the window, a transform, video on a plane or sharing
+puts it back on the GPU. A frame where only the plane moves is a plane-only commit
+with nothing drawn.
+
+Measured live on the Pi's own session, 3440x1440, buffered windows and the snow
+background on, with the same build run off then on. 20 app windows; the front
+one (Mail, 1180x796) dragged 1400x600 px and back three times by
+`osctl inspect drag --steps 120 --pace 16` (compositor started with `--inject`);
+then three apps closed and opened again, and all 18 closed. Each drag and each
+run of window animations is one `drag (…):` line (`stats.rs`), now also for
+injected input and animations, with `on a plane ×N (drawn into it ×M)`.
+
+| 6 drags, 20 windows | plane off | plane on |
+|---|---|---|
+| frames | 677 | 724 |
+| draw p50 (median of 6) | 32.2 ms | **5.0 ms** |
+| draw p99 (median of 6) | 63.1 ms | 56.1 ms |
+| frames 1 refresh apart | 8% | **66%** |
+| 2 apart | 57% | 22% |
+| 3 or more apart | 35% | 12% |
+| input to screen p50 | 49.0 ms | **21.2 ms** |
+
+A second plane-on run gave the same (5.1 ms, 66%, 20.9 ms), and showed the window
+on the plane in every frame of every drag, drawn into it once per drag. The p99
+stays high: the drag's first frame (drawing the window into the plane, and the
+desktop where it was) and frames where an app or the snow redraws. "Cursor off
+by" is meaningless for injected drags (they don't move the hardware cursor).
+
+| window animations | plane off | plane on |
+|---|---|---|
+| runs (frames) | 33 (108) | 32 (114) |
+| draw p50 (median) | 49.5 ms | 50.5 ms |
+| frames 1 refresh apart | 1% | 6% |
+
+Animations don't gain yet. The window was on the plane in 22 of 32, but an
+animation is 3 or 4 frames here, and its first frame pays for everything: the
+window drawn into the plane, the desktop around it redrawn, and a new window's
+first content. The rest stayed on the GPU, mostly closes where several windows
+animate at once (one plane) or one is covered. Follow-up: #380 (use the buffered
+window's own buffer as the plane's, more planes, start the animation after the
+first draw).
 
 ### R2 in the renderer: a small change drawn aside and copied in (#369)
 

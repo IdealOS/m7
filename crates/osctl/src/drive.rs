@@ -41,6 +41,9 @@ pub struct Drive {
     /// The window points and nodes are in: `--window N` or `--app ID`.
     pub pick: InspectTreeParams,
     pub settle_ms: u64,
+    /// `--pace MS` (drag only): each step its own request, this far apart, so the
+    /// screen shows the drag as a hand's would be (0: all in one request).
+    pub pace_ms: u64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -135,7 +138,7 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
             Action::Scroll { dx: num(dx)?, dy: num(dy)?, at }
         }
         "drag" => {
-            allowed(&["window", "app", "steps", "settle"])?;
+            allowed(&["window", "app", "steps", "settle", "pace"])?;
             let [x1, y1, x2, y2] = positional else { return Err("inspect drag takes X1 Y1 X2 Y2".into()) };
             let steps = match flag("steps") {
                 None => 8,
@@ -151,7 +154,11 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
         }
         other => return Err(format!("unknown inspect subcommand {other}")),
     };
-    Ok(Drive { action, pick, settle_ms })
+    let pace_ms = match flag("pace") {
+        None => 0,
+        Some(s) => s.parse().ok().filter(|n| *n <= 1000).ok_or("--pace takes 0 to 1000 milliseconds")?,
+    };
+    Ok(Drive { action, pick, settle_ms, pace_ms })
 }
 
 /// `cmd,shift` → Command and Shift held.
@@ -185,16 +192,21 @@ pub async fn run(bus: &Client, d: Drive) -> Result<String, String> {
         None
     };
     let (events, said) = events(&d.action, tree.as_ref().filter(|_| picked), tree.as_ref())?;
-    let v = bus
-        .request(
-            SERVICE,
-            method::INSPECT_INPUT,
-            serde_json::to_value(InspectInputParams { events }).expect("serializes"),
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-    let _: InspectInputResult =
-        serde_json::from_value(v).map_err(|e| format!("the compositor answered oddly: {e}"))?;
+    for (n, batch) in batches(events, d.pace_ms).into_iter().enumerate() {
+        if n > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(d.pace_ms)).await;
+        }
+        let v = bus
+            .request(
+                SERVICE,
+                method::INSPECT_INPUT,
+                serde_json::to_value(InspectInputParams { events: batch }).expect("serializes"),
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+        let _: InspectInputResult =
+            serde_json::from_value(v).map_err(|e| format!("the compositor answered oddly: {e}"))?;
+    }
     if d.settle_ms > 0 {
         tokio::time::sleep(std::time::Duration::from_millis(d.settle_ms)).await;
     }
@@ -264,6 +276,16 @@ pub fn events(
             (ev, format!("dragged from {} to {}", place(a), place(b)))
         }
     })
+}
+
+/// The requests to send `events` in: all in one unpaced, else the press (with the
+/// move to where it starts) and then each event alone.
+fn batches(mut events: Vec<InputEvent>, pace_ms: u64) -> Vec<Vec<InputEvent>> {
+    if pace_ms == 0 || events.len() <= 2 {
+        return vec![events];
+    }
+    let rest = events.split_off(2);
+    std::iter::once(events).chain(rest.into_iter().map(|e| vec![e])).collect()
 }
 
 /// Every node under (and including) `n` that `keep` keeps, in tree order.
@@ -491,5 +513,23 @@ mod tests {
                 InputEvent::Up { button: InputButton::Primary },
             ]
         );
+    }
+
+    #[test]
+    fn a_paced_drag_sends_the_press_then_each_step_alone() {
+        let (ev, _) = events(
+            &Action::Drag { from: Target::Point(0.0, 0.0), to: Target::Point(10.0, 20.0), steps: 2 },
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(batches(ev.clone(), 0), vec![ev.clone()]);
+        let paced = batches(ev.clone(), 16);
+        assert_eq!(paced.iter().map(Vec::len).collect::<Vec<_>>(), vec![2, 1, 1, 1]);
+        assert_eq!(paced.concat(), ev);
+        let d =
+            parse("drag", &["0", "0", "1", "1"].map(String::from), &[("pace".into(), "16".into())]).unwrap();
+        assert_eq!(d.pace_ms, 16);
+        assert!(parse("click", &["0", "0"].map(String::from), &[("pace".into(), "16".into())]).is_err());
     }
 }
