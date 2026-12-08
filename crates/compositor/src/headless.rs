@@ -213,6 +213,11 @@ impl Offscreen {
         self.renderer.set_buffering(b);
     }
 
+    /// See [`Renderer::take_layer_gpu`].
+    pub fn take_layer_gpu(&mut self) -> Duration {
+        self.renderer.take_layer_gpu()
+    }
+
     /// See [`Renderer::buffer_bytes`].
     pub fn buffer_bytes(&self) -> u64 {
         self.renderer.buffer_bytes()

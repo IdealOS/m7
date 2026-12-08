@@ -490,6 +490,9 @@ pub struct Renderer {
     buffered: bool,
     /// How, while buffered.
     buffering: Buffering,
+    /// GPU time spent on layer updates since [`Renderer::take_layer_gpu`], when
+    /// [`Buffering::time_layers`] is on.
+    layer_gpu: std::time::Duration,
     /// The layers' buffers while buffered; dropped, with their textures, when not.
     layers: Option<crate::buffered::LayerBuffers>,
     /// Not buffered, the buffers of layers with an effect (windows animating), while
@@ -514,6 +517,11 @@ pub struct Buffering {
     /// the stacking order, rather than into buffers: a window being resized, which
     /// changes all over every frame, so a buffer only adds a copy.
     pub direct: Vec<NodeId>,
+    /// Benches only: wait for each layer drawn into its buffer as it's submitted,
+    /// and add the time to [`Renderer::take_layer_gpu`], so a frame's layer updates
+    /// and its composite can be timed apart. It stops the CPU and GPU overlapping
+    /// while layers are drawn, so it isn't for use.
+    pub time_layers: bool,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -879,6 +887,7 @@ impl Renderer {
             globals_layout: bgl,
             buffered: false,
             buffering: Buffering::default(),
+            layer_gpu: std::time::Duration::ZERO,
             layers: None,
             effects: None,
         }
@@ -966,6 +975,16 @@ impl Renderer {
 
     pub(crate) fn buffering(&self) -> &Buffering {
         &self.buffering
+    }
+
+    /// With [`Buffering::time_layers`] on, the GPU time layer updates took since the
+    /// last call (submission to done, each waited for), and start again from zero.
+    pub fn take_layer_gpu(&mut self) -> std::time::Duration {
+        std::mem::take(&mut self.layer_gpu)
+    }
+
+    pub(crate) fn add_layer_gpu(&mut self, d: std::time::Duration) {
+        self.layer_gpu += d;
     }
 
     /// The memory the layers' buffers take, in bytes: 0 when not buffered.
@@ -3586,7 +3605,11 @@ mod background_tests {
         let target = |buffered: bool, direct: bool| {
             let mut t = Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb).ok()?;
             t.set_buffered(buffered);
-            t.set_buffering(Buffering { opaque: false, direct: if direct { vec![3] } else { vec![] } });
+            t.set_buffering(Buffering {
+                opaque: false,
+                direct: if direct { vec![3] } else { vec![] },
+                ..Buffering::default()
+            });
             Some(t)
         };
         if target(false, false).is_none() {

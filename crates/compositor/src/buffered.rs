@@ -413,7 +413,12 @@ impl LayerBuffers {
         b.layer = list.layers.into_iter().next().unwrap_or_default();
         // Submitted now: the renderer fills its buffers through the queue, which takes
         // effect at the next submit, so the next layer's draw would overwrite them.
-        queue.submit(Some(encoder.finish()));
+        let index = queue.submit(Some(encoder.finish()));
+        if r.buffering().time_layers {
+            let started = std::time::Instant::now();
+            let _ = device.poll(wgpu::PollType::Wait { submission_index: Some(index), timeout: None });
+            r.add_layer_gpu(started.elapsed());
+        }
         Some(stats)
     }
 

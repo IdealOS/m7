@@ -2516,6 +2516,7 @@ name = "kms-probe"
 version = "0.1.0"
 dependencies = [
  "compositor",
+ "drm",
  "protocol",
  "serde_json",
  "wgpu",

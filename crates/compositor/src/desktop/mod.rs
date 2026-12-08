@@ -974,7 +974,11 @@ impl Desktop {
             Some(Drag::Resize { frame, .. }) if self.buffered_direct_resize => Some(*frame),
             _ => None,
         };
-        crate::render::Buffering { opaque: self.buffered_opaque, direct: resizing.into_iter().collect() }
+        crate::render::Buffering {
+            opaque: self.buffered_opaque,
+            direct: resizing.into_iter().collect(),
+            ..Default::default()
+        }
     }
 
     /// The screen is `w` by `h` (at startup, or after a resize): keep the pointer,

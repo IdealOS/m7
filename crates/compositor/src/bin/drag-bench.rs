@@ -37,6 +37,12 @@
 //! animating window is drawn into a temporary texture first; the peak size of those is
 //! reported.
 //!
+//! `--edit` types one character a frame into the front window's text (the style
+//! editor's sheet with `--desktop real`) instead, as someone typing does. With
+//! `--buffered` it times the layer updates (the window's buffer redrawn where the
+//! text changed) and the composite apart: each layer update is waited for as it's
+//! submitted, which a real frame doesn't do.
+//!
 //! `--background KIND` (or a JSON value of the `desktop.background` setting) puts
 //! that background on the desktop: `snow`, `drift`, `color`... For an animated one,
 //! an `anim` scenario first times its updates with no input, one frame per update
@@ -98,12 +104,14 @@ struct Args {
     burst: bool,
     fill: bool,
     snowfall: Option<f32>,
+    /// Type into the front window's text instead of dragging it.
+    edit: bool,
 }
 
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--edit] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
     );
     std::process::exit(2)
 }
@@ -134,6 +142,7 @@ fn args() -> Args {
         burst: false,
         fill: false,
         snowfall: None,
+        edit: false,
     };
     let mut windows = None;
     let mut cycles = 8;
@@ -158,6 +167,7 @@ fn args() -> Args {
             "--no-shadows" => a.no_shadows = true,
             "--shot" => a.shot = Some(value()),
             "--animate" => a.animate = Some(0),
+            "--edit" => a.edit = true,
             "--cycles" => cycles = value().parse().unwrap_or_else(|_| usage("bad --cycles")),
             "--background" => {
                 let v = value();
@@ -190,6 +200,9 @@ fn args() -> Args {
     }
     if a.frames == 0 || a.buffers == 0 {
         usage("--frames and --buffers are at least 1");
+    }
+    if a.edit && a.animate.is_some() {
+        usage("--edit and --animate are different scenarios");
     }
     if (a.opaque || a.direct_resize) && !a.buffered {
         usage("--opaque and --direct-resize choose how --buffered draws");
@@ -563,6 +576,9 @@ struct Frame {
     /// `compositor::stats::Phases`).
     styles: f64,
     layout: f64,
+    /// Of the GPU's time, with `--edit --buffered`: the layer updates, each waited
+    /// for as it was submitted; `gpu` is then the composite alone.
+    layer_gpu: f64,
     /// Nodes styled and laid out this frame, and draw-list items drawn again
     /// (not kept from the frame before).
     styled: usize,
@@ -573,7 +589,7 @@ struct Frame {
 
 impl Frame {
     fn total(&self) -> f64 {
-        self.desktop + self.draw_list + self.damage + self.encode + self.gpu
+        self.desktop + self.draw_list + self.damage + self.encode + self.gpu + self.layer_gpu
     }
 }
 
@@ -589,6 +605,8 @@ struct Run<'a> {
     buffers: usize,
     buffer: usize,
     screen: (f32, f32),
+    /// Time layer updates apart from the composite (`--edit`).
+    time_layers: bool,
 }
 
 impl<'a> Run<'a> {
@@ -600,6 +618,7 @@ impl<'a> Run<'a> {
             buffers: a.buffers,
             buffer: 0,
             screen: (a.w, a.h),
+            time_layers: a.edit,
         };
         // Fill every buffer, so measured frames are partial ones.
         for _ in 0..a.buffers {
@@ -645,8 +664,11 @@ impl<'a> Run<'a> {
             rects.iter().map(|r| f64::from(r.w * r.h)).sum::<f64>().min(screen_area) / screen_area
         });
         if let Some(gpu) = self.gpu.as_mut() {
-            gpu.set_buffering(self.d.buffering());
+            let mut buffering = self.d.buffering();
+            buffering.time_layers = self.time_layers;
+            gpu.set_buffering(buffering);
             let stats = gpu.draw(&list, 1.0, Rgba::BLACK, region.as_deref()).expect("draws");
+            f.layer_gpu = ms(gpu.take_layer_gpu());
             f.shade = stats.shaded as f64 / (f.area * screen_area).max(1.0);
             f.encode = ms(gpu.timing.encode);
             f.gpu = ms(gpu.timing.gpu);
@@ -714,34 +736,106 @@ fn animate(a: &Args, gpu: &mut Option<Offscreen>, cycles: usize) {
     let names = ["minimize", "restore", "close", "open"];
     let mut frames: [Vec<Frame>; 4] = Default::default();
     let mut peak = 0;
-    let mut take = |i: usize, (f, p): (Vec<Frame>, u64)| {
+    let take = |frames: &mut [Vec<Frame>; 4], peak: &mut u64, i: usize, (f, p): (Vec<Frame>, u64)| {
         frames[i].extend(f);
-        peak = peak.max(p);
+        *peak = (*peak).max(p);
     };
-    for _ in 0..cycles {
+    // How many of each animation's frames the first cycle drew: a texture made for
+    // the first time can stall, and only the first cycle would show it.
+    let mut first = [0; 4];
+    for cycle in 0..cycles {
         let frame = run.d.apps.frame_of(window).expect("the window's frame");
         let cmd_m = Input::Key { key: Key::Char('m'), mods: Mods { logo: true, ..Mods::default() } };
-        take(0, settle(&mut run, frame, Some(cmd_m)));
+        take(&mut frames, &mut peak, 0, settle(&mut run, frame, Some(cmd_m)));
         assert!(run.d.wm.is_minimized(frame), "Command-M minimized the front window");
         let entry = compositor::shell::minimized_rect(&run.d.scene, frame).expect("its entry in the top bar");
         run.frame(Some(Input::MotionTo { x: entry.x + entry.w / 2.0, y: entry.y + entry.h / 2.0 }));
-        take(1, settle(&mut run, frame, Some(Input::Button { pressed: true })));
+        take(&mut frames, &mut peak, 1, settle(&mut run, frame, Some(Input::Button { pressed: true })));
         run.frame(Some(Input::Button { pressed: false }));
         assert!(!run.d.wm.is_minimized(frame), "its entry restored it");
         // The app ending its `open_window` request closes the window, as quitting
         // or crashing does.
         run.d.call(Call::Cancel { id: FRONT * 10 });
-        take(2, settle(&mut run, frame, None));
+        take(&mut frames, &mut peak, 2, settle(&mut run, frame, None));
         assert!(run.d.apps.frame_of(window).is_none(), "closed");
         window = front_window(&mut run.d, a);
         let frame = run.d.apps.frame_of(window).expect("the window's frame");
-        take(3, settle(&mut run, frame, None));
+        take(&mut frames, &mut peak, 3, settle(&mut run, frame, None));
+        if cycle == 0 {
+            first = frames.each_ref().map(Vec::len);
+        }
     }
     for (name, f) in names.iter().zip(&frames) {
         report(name, f);
     }
+    for ((name, f), first) in names.iter().zip(&frames).zip(first) {
+        let worst = |f: &[Frame]| f.iter().filter(|f| !f.skipped).map(Frame::total).fold(0.0, f64::max);
+        let totals: Vec<f64> = f.iter().filter(|f| !f.skipped).map(Frame::total).collect();
+        println!(
+            "{name}: frame p50 {:.2} p95 {:.2} worst {:.2} ms; worst of the first cycle {:.2} ms, of the later ones {:.2} ms",
+            percentile(&totals, 0.5),
+            percentile(&totals, 0.95),
+            percentile(&totals, 1.0),
+            worst(&f[..first]),
+            worst(&f[first..])
+        );
+    }
     if !a.buffered {
         println!("temporary textures for animating windows: at most {:.1} MB", peak as f64 / 1e6);
+    }
+}
+
+/// `--edit`: click into the front window's text, then type one character a frame,
+/// and report the frames, with the layer updates and the composite apart.
+fn edit(a: &Args, gpu: &mut Option<Offscreen>) {
+    let (d, _) = desktop(a);
+    let mut run = Run::new(d, gpu, a);
+    let area = run
+        .d
+        .scene
+        .ids()
+        .find(|&id| run.d.scene.node(id).is_some_and(|n| n.kind == NodeKind::TextArea))
+        .expect("the front window's text area");
+    let r = run.d.scene.screen_rects()[&area].0;
+    run.frame(Some(Input::MotionTo { x: r.x + 60.0, y: r.y + 40.0 }));
+    run.frame(Some(Input::Button { pressed: true }));
+    run.frame(Some(Input::Button { pressed: false }));
+    let length = |run: &Run| {
+        let props = run.d.scene.node(area).map(|n| &n.props);
+        // What it shows: `_value` once edited, the app's `value` until then.
+        let value = props.and_then(|p| p.get("_value").or(p.get("value"))).and_then(Value::as_str);
+        value.map_or(0, str::len)
+    };
+    let before = length(&run);
+    const TYPED: &[u8] = b"the quick brown fox jumps over the lazy dog ";
+    let frames: Vec<Frame> = (0..a.frames)
+        .map(|i| {
+            let c = TYPED[i % TYPED.len()] as char;
+            run.frame(Some(Input::Key { key: Key::Char(c), mods: Mods::default() }))
+        })
+        .collect();
+    assert_eq!(length(&run), before + a.frames, "each key typed a character into the text area");
+    let drawn: Vec<Frame> = frames.iter().copied().filter(|f| !f.skipped).collect();
+    assert!(
+        drawn.len() * 2 >= frames.len(),
+        "typing redrew the text: {} of {} frames drawn",
+        drawn.len(),
+        frames.len()
+    );
+    report("edit", &frames);
+    let pct = |get: fn(&Frame) -> f64| {
+        let v: Vec<f64> = drawn.iter().map(get).collect();
+        (percentile(&v, 0.5), percentile(&v, 0.99), percentile(&v, 1.0))
+    };
+    let (l50, l99, lmax) = pct(|f| f.layer_gpu);
+    let (c50, c99, cmax) = pct(|f| f.gpu);
+    let area = drawn.iter().map(|f| f.area).sum::<f64>() / drawn.len().max(1) as f64;
+    println!(
+        "edit: layer updates GPU p50 {l50:.2} p99 {l99:.2} max {lmax:.2} ms; composite GPU p50 {c50:.2} p99 {c99:.2} max {cmax:.2} ms; {:.2}% of the screen redrawn a frame",
+        area * 100.0
+    );
+    if let Some(g) = run.gpu.as_ref().filter(|g| g.buffered()) {
+        println!("window buffers: {:.1} MB", g.buffer_bytes() as f64 / 1e6);
     }
 }
 
@@ -814,6 +908,14 @@ fn main() {
         animate(&a, &mut gpu, cycles);
         println!(
             "(milliseconds, median and 99th percentile of each animation's frames; redrew: mean share of the screen redrawn)"
+        );
+        return;
+    }
+
+    if a.edit {
+        edit(&a, &mut gpu);
+        println!(
+            "(milliseconds, median and 99th percentile; gpu is the composite alone when buffered, the layer updates timed apart)"
         );
         return;
     }
