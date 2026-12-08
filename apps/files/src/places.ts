@@ -1,7 +1,7 @@
 // The Files app's logic, apart from the widgets so it can be tested: sources
 // written as text, paths inside them, and how entries and progress read.
 
-import type { Computer, Entry, ImportStatus, Source, UsbDrive } from "@idealos/sdk";
+import type { Computer, Entry, ImportStatus, Login, RemoteShare, Source, UsbDrive } from "@idealos/sdk";
 
 /**
  * A source from what was typed: `smb://user@host[:port]/share` (as importd's
@@ -89,24 +89,182 @@ export function size(bytes: number): string {
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 }
 
-/** What an entry is, in a word, and whether importing it makes anything. */
-export function describe(e: Entry): string {
+/** What files are, by their extension, for the Type column. */
+const TYPES: Record<string, string> = {
+  jpg: "JPEG image",
+  jpeg: "JPEG image",
+  png: "PNG image",
+  gif: "GIF image",
+  webp: "WebP image",
+  heic: "HEIC image",
+  tif: "TIFF image",
+  tiff: "TIFF image",
+  bmp: "BMP image",
+  svg: "SVG image",
+  mp3: "MP3 audio",
+  m4a: "AAC audio",
+  aac: "AAC audio",
+  flac: "FLAC audio",
+  wav: "WAV audio",
+  ogg: "Ogg audio",
+  opus: "Opus audio",
+  mp4: "MPEG-4 video",
+  m4v: "MPEG-4 video",
+  mov: "QuickTime movie",
+  mkv: "Matroska video",
+  avi: "AVI video",
+  pdf: "PDF document",
+  txt: "Plain text",
+  md: "Markdown text",
+  rtf: "Rich text",
+  doc: "Word document",
+  docx: "Word document",
+  xls: "Excel spreadsheet",
+  xlsx: "Excel spreadsheet",
+  ppt: "PowerPoint deck",
+  pptx: "PowerPoint deck",
+  pages: "Pages document",
+  numbers: "Numbers spreadsheet",
+  key: "Keynote deck",
+  csv: "CSV table",
+  json: "JSON data",
+  html: "Web page",
+  htm: "Web page",
+  zip: "ZIP archive",
+  gz: "Gzip archive",
+  tar: "Tar archive",
+  dmg: "Disk image",
+  iso: "Disk image",
+  epub: "EPUB book",
+};
+
+/** What each kind importd knows is called when its extension isn't in `TYPES`. */
+const KIND_TYPES: Record<Entry["kind"], string> = {
+  folder: "Folder",
+  text: "Text",
+  image: "Picture",
+  audio: "Music",
+  pdf: "PDF document",
+  video: "Video",
+  other: "File",
+};
+
+/** A name's extension, lower case ("" if it has none). */
+function extension(name: string): string {
+  const i = name.lastIndexOf(".");
+  return i > 0 ? name.slice(i + 1).toLowerCase() : "";
+}
+
+/** What an entry likely is, for people: "JPEG image", "Folder", "ZIP archive". */
+export function fileType(e: Entry): string {
+  if (e.kind === "folder") return "Folder";
+  const ext = extension(e.name);
+  return TYPES[ext] ?? (e.kind === "other" && ext ? `${ext.toUpperCase()} file` : KIND_TYPES[e.kind]);
+}
+
+/** The icon an entry is shown with (Lucide's names). */
+export function iconOf(e: Entry): string {
   switch (e.kind) {
     case "folder":
-      return "Folder";
+      return "folder";
     case "text":
-      return `Text · ${size(e.size)}`;
+      return "file-text";
     case "image":
-      return `Picture · ${size(e.size)}`;
+      return "image";
     case "audio":
-      return `Music · ${size(e.size)}`;
+      return "music";
     case "pdf":
-      return `PDF · ${size(e.size)}`;
+      return "file-text";
     case "video":
-      return `Video · ${size(e.size)}`;
+      return "film";
     default:
-      return `${size(e.size)} · not imported`;
+      return ["zip", "gz", "tar", "dmg", "iso"].includes(extension(e.name)) ? "file-archive" : "file";
   }
+}
+
+/** Whether importing the entry makes anything (a folder may hold things that do). */
+export function importable(e: Entry): boolean {
+  return e.kind !== "other";
+}
+
+/** An entry's size for the Size column: "" for a folder. */
+export function sizeText(e: Entry): string {
+  return e.kind === "folder" ? "" : size(e.size);
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const two = (n: number) => String(n).padStart(2, "0");
+
+/** When an entry last changed, for the Modified column: "Today 09:41", "30 Nov", "30 Nov 2024". */
+export function modifiedText(ms: number | null | undefined, now: number): string {
+  if (!ms || ms <= 0) return "";
+  const d = new Date(ms);
+  const n = new Date(now);
+  if (d.toDateString() === n.toDateString()) return `Today ${two(d.getHours())}:${two(d.getMinutes())}`;
+  if (d.getFullYear() === n.getFullYear()) return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/** Names a computer in the sidebar, the same from one look at the network to the next. */
+export function computerKey(c: Computer): string {
+  return `${c.name}\0${c.host}`;
+}
+
+/** The login importd keeps for computer `c`, if any (the first, if there are several). */
+export function loginFor(c: Computer, logins: readonly Login[]): Login | undefined {
+  const { host } = reachOf(c);
+  return logins.find((l) => l.host === host);
+}
+
+/** A computer typed in by address (one Bonjour didn't find): `nas.local`, `10.0.2.2:1445`. */
+export function typedComputer(text: string): Computer | null {
+  const m = /^(?:smb:\/\/)?(\[[^\]]+\]|[^\s:/@[\]]+)(?::(\d+))?\/?$/.exec(text.trim());
+  if (!m) return null;
+  const host = m[1]!.replace(/^\[|\]$/g, "");
+  const port = m[2] ? Number(m[2]) : 445;
+  if (!(port > 0 && port < 65536)) return null;
+  return { name: host, host, port, address: host };
+}
+
+/** What a sidebar row is. */
+export type Place =
+  | { kind: "heading"; key: string; text: string }
+  | { kind: "note"; key: string; text: string }
+  | { kind: "drive"; key: string; drive: UsbDrive }
+  | { kind: "computer"; key: string; computer: Computer; login?: Login }
+  | { kind: "share"; key: string; computer: Computer; login: Login; share: RemoteShare };
+
+/** What the sidebar knows about a computer's shares: listed, being listed, or why not. */
+export type SharesState = readonly RemoteShare[] | "loading" | { failed: string };
+
+/**
+ * The sidebar's rows: USB drives plugged in, then each computer on the network
+ * with, under it, the shares it offers the account logged in to it.
+ */
+export function sidebarRows(
+  drives: readonly UsbDrive[],
+  computers: readonly Computer[],
+  logins: readonly Login[],
+  shares: ReadonlyMap<string, SharesState>,
+): Place[] {
+  const rows: Place[] = [];
+  if (drives.length > 0) {
+    rows.push({ kind: "heading", key: "h:usb", text: "USB drives" });
+    for (const d of drives) rows.push({ kind: "drive", key: `usb:${d.serial}`, drive: d });
+  }
+  rows.push({ kind: "heading", key: "h:net", text: "Network" });
+  if (computers.length === 0) rows.push({ kind: "note", key: "n:none", text: "Looking for computers…" });
+  for (const c of computers) {
+    const key = computerKey(c);
+    const login = loginFor(c, logins);
+    rows.push({ kind: "computer", key, computer: c, ...(login ? { login } : {}) });
+    if (!login) continue;
+    const s = shares.get(key);
+    if (s === "loading") rows.push({ kind: "note", key: `${key}\0loading`, text: "Listing shares…" });
+    else if (s !== undefined && "failed" in s) rows.push({ kind: "note", key: `${key}\0failed`, text: "Couldn't list shares" });
+    else for (const share of s ?? []) rows.push({ kind: "share", key: `${key}\0${share.name}`, computer: c, login, share });
+  }
+  return rows;
 }
 
 /** An import's progress in a line. */

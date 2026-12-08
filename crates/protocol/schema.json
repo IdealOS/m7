@@ -1557,6 +1557,14 @@
         "kind": {
           "$ref": "#/$defs/Kind"
         },
+        "modified": {
+          "description": "When it was last changed, in ms since the epoch, if the source says.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "name": {
           "type": "string"
         },
@@ -3074,6 +3082,23 @@
       ],
       "type": "object"
     },
+    "Login": {
+      "description": "A computer and user importd keeps a password for (in secretsd, where only\nimportd can read it): what `LoginsResult` lists. Apps learn who is logged\nin where, never the password.",
+      "properties": {
+        "host": {
+          "description": "The computer's address or name, as `login` or `shares` was given it.",
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "user"
+      ],
+      "type": "object"
+    },
     "LoginParams": {
       "description": "Params of `login`: keep `password` for `user` on computer `host`.",
       "properties": {
@@ -3091,6 +3116,37 @@
         "host",
         "user",
         "password"
+      ],
+      "type": "object"
+    },
+    "LoginsResult": {
+      "description": "Result of `logins`, by computer and then user.",
+      "properties": {
+        "logins": {
+          "items": {
+            "$ref": "#/$defs/Login"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "logins"
+      ],
+      "type": "object"
+    },
+    "LogoutParams": {
+      "description": "Params of `logout`: forget the password kept for `user` on computer `host`.",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "host",
+        "user"
       ],
       "type": "object"
     },

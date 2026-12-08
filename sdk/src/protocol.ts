@@ -725,6 +725,8 @@ export type Entry = {
   kind: Kind;
   /** Bytes (0 for a folder). */
   size: number;
+  /** When it was last changed, in ms since the epoch, if the source says. */
+  modified?: number | null;
 };
 
 /**
@@ -1249,8 +1251,25 @@ export type LogRecord = {
   text: string;
 };
 
+/**
+ * A computer and user importd keeps a password for (in secretsd, where only
+ * importd can read it): what `LoginsResult` lists. Apps learn who is logged
+ * in where, never the password.
+ */
+export type Login = {
+  /** The computer's address or name, as `login` or `shares` was given it. */
+  host: string;
+  user: string;
+};
+
 /** Params of `login`: keep `password` for `user` on computer `host`. */
 export type LoginParams = { host: string; user: string; password: string };
+
+/** Result of `logins`, by computer and then user. */
+export type LoginsResult = { logins: Login[] };
+
+/** Params of `logout`: forget the password kept for `user` on computer `host`. */
+export type LogoutParams = { host: string; user: string };
 
 /** Params of `logs`. */
 export type LogsParams = {
