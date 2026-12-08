@@ -157,6 +157,7 @@ async fn files_come_in_once_as_documents_and_blobs() {
             ("song.mp3", Kind::Audio)
         ]
     );
+    assert!(top.entries.iter().all(|e| e.modified.is_some_and(|t| t > 0)), "each entry says when it changed");
     let notes = call(&c, "browse", json!({"source": source, "path": "Notes"})).await.unwrap();
     assert_eq!(notes["entries"].as_array().unwrap().len(), 3);
     let outside = call(&c, "browse", json!({"source": source, "path": "../.."})).await.unwrap_err();
@@ -280,6 +281,18 @@ async fn files_come_in_once_as_documents_and_blobs() {
     let e = call(&c, "browse", json!({"source": share})).await.unwrap_err();
     assert_eq!(e.code(), code::UNREACHABLE);
     assert!(!format!("{e:?}").contains("log in first"), "{e:?}");
+
+    // The login is listed (who and where, never the password), and logging out
+    // forgets it, so the share asks again.
+    let logins = call(&c, "logins", Value::Null).await.unwrap();
+    assert_eq!(logins, json!({"logins": [{"host": "127.0.0.1", "user": "test"}]}));
+    call(&c, "logout", json!({"host": "127.0.0.1", "user": "test"})).await.unwrap();
+    assert_eq!(call(&c, "logins", Value::Null).await.unwrap(), json!({"logins": []}));
+    let e = call(&c, "browse", json!({"source": share})).await.unwrap_err();
+    assert!(format!("{e:?}").contains("log in first"), "{e:?}");
+    call(&c, "logout", json!({"host": "127.0.0.1", "user": "test"}))
+        .await
+        .expect("logging out twice is fine");
 }
 
 /// A reader that dies on every file fails just the music and pictures; text,

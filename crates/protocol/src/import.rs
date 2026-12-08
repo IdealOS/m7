@@ -49,6 +49,8 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | `computers` | none           | [`ComputersResult`]: computers sharing files on the local network |
 /// | `shares` | [`SharesParams`]  | [`SharesResult`]: the shares a computer offers that account |
 /// | `login`  | [`LoginParams`]   | null: the password is kept for that computer and user |
+/// | `logins` | none              | [`LoginsResult`]: the computers and users importd keeps a password for |
+/// | `logout` | [`LogoutParams`]  | null: the kept password is forgotten (there may have been none) |
 /// | `browse` | [`BrowseParams`]  | [`BrowseResult`] |
 /// | `import` | [`ImportParams`]  | [`ImportStatus`]: the import has started |
 /// | `status` | none              | [`ImportStatus`] |
@@ -65,6 +67,8 @@ pub mod method {
     pub const COMPUTERS: &str = "computers";
     pub const SHARES: &str = "shares";
     pub const LOGIN: &str = "login";
+    pub const LOGINS: &str = "logins";
+    pub const LOGOUT: &str = "logout";
     pub const BROWSE: &str = "browse";
     pub const IMPORT: &str = "import";
     pub const STATUS: &str = "status";
@@ -247,6 +251,32 @@ pub struct LoginParams {
     pub password: String,
 }
 
+/// A computer and user importd keeps a password for (in secretsd, where only
+/// importd can read it): what [`LoginsResult`] lists. Apps learn who is logged
+/// in where, never the password.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Login {
+    /// The computer's address or name, as `login` or `shares` was given it.
+    pub host: String,
+    pub user: String,
+}
+
+/// Result of `logins`, by computer and then user.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct LoginsResult {
+    pub logins: Vec<Login>,
+}
+
+/// Params of `logout`: forget the password kept for `user` on computer `host`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct LogoutParams {
+    pub host: String,
+    pub user: String,
+}
+
 /// Params of `browse`: what's in folder `path` of `source` (`""` is its top).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -285,6 +315,9 @@ pub struct Entry {
     pub kind: Kind,
     /// Bytes (0 for a folder).
     pub size: u64,
+    /// When it was last changed, in ms since the epoch, if the source says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified: Option<i64>,
 }
 
 /// Result of `browse`: the folder's entries, folders first, then by name.

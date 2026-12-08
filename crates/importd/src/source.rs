@@ -121,8 +121,13 @@ pub fn list(dir: &Path) -> std::io::Result<Vec<Entry>> {
             continue;
         }
         let (kind, size) = if meta.is_dir() { (Kind::Folder, 0) } else { (kind_of(&name), meta.len()) };
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_millis() as i64);
         if meta.is_dir() || meta.is_file() {
-            entries.push(Entry { name, kind, size });
+            entries.push(Entry { name, kind, size, modified });
         }
     }
     entries.sort_by(|a, b| (a.kind != Kind::Folder, &a.name).cmp(&(b.kind != Kind::Folder, &b.name)));
