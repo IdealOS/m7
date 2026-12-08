@@ -6,8 +6,12 @@ import { test } from "node:test";
 
 import {
   BACKGROUND_KEY,
+  GRADIENT_PRESETS,
   MAX_COLORS,
   addStop,
+  applyPreset,
+  isColor,
+  presetOf,
   backgroundOf,
   moveStop,
   photoOf,
@@ -157,4 +161,26 @@ test("a photo's blobs are read from the database's blob fields", () => {
   assert.deepEqual(photoOf({ id: "p", data: { blob: { $blob: HASH }, thumb: { $blob: thumb } } }), { id: "p", blob: HASH, thumb });
   assert.deepEqual(photoOf({ id: "p", data: { blob: { $blob: HASH } } }), { id: "p", blob: HASH, thumb: HASH });
   assert.equal(photoOf({ id: "p", data: { blob: HASH } }), null, "a bare string isn't a blob field");
+});
+
+test("a preset sets a gradient's colours and stops, not its shape or angle", () => {
+  const g: GradientValue = { kind: "gradient", colors: ["#000000", "#ffffff"], stops: [0, 1], angle: 45, shape: "circle" };
+  const sunset = GRADIENT_PRESETS.find((p) => p.name === "Sunset")!;
+  const next = applyPreset(g, sunset);
+  assert.deepEqual(next.colors, sunset.colors);
+  assert.deepEqual(next.stops, sunset.stops);
+  assert.equal(next.angle, 45);
+  assert.equal(next.shape, "circle");
+  assert.equal(presetOf(next), sunset);
+  assert.equal(presetOf(g), undefined, "a gradient of its own");
+  assert.equal(presetOf(moveStop(next, 1, 0.6)), undefined, "a preset changed is its own");
+});
+
+test("every preset is a gradient the compositor takes", () => {
+  for (const p of GRADIENT_PRESETS) {
+    assert.ok(p.colors.length >= 2 && p.colors.length <= MAX_COLORS, p.name);
+    assert.equal(p.colors.length, p.stops.length, p.name);
+    assert.ok(p.colors.every(isColor), p.name);
+    assert.ok(p.stops.every((s, i) => s >= 0 && s <= 1 && (i === 0 || s >= p.stops[i - 1]!)), p.name);
+  }
 });

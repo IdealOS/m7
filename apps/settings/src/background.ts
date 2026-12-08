@@ -177,6 +177,43 @@ export function switchKind(from: Background, kind: Kind, blob?: string): Backgro
   }
 }
 
+// --- Ready-made gradients --------------------------------------------------------
+
+/** A gradient's colours and where they sit: what a preset sets. Its shape and
+ * angle aren't part of it, and stay as they are. */
+export interface GradientPreset {
+  name: string;
+  colors: string[];
+  stops: number[];
+}
+
+export const GRADIENT_PRESETS: readonly GradientPreset[] = [
+  { name: "Midnight", colors: ["#1e3a8a", "#0f172a"], stops: [0, 1] },
+  { name: "Ocean", colors: ["#0ea5e9", "#2563eb", "#1e3a8a"], stops: [0, 0.5, 1] },
+  { name: "Lagoon", colors: ["#5eead4", "#14b8a6", "#0f766e"], stops: [0, 0.5, 1] },
+  { name: "Forest", colors: ["#86efac", "#16a34a", "#14532d"], stops: [0, 0.45, 1] },
+  { name: "Sunrise", colors: ["#fde68a", "#f97316", "#db2777"], stops: [0, 0.5, 1] },
+  { name: "Sunset", colors: ["#f97316", "#db2777", "#4c1d95"], stops: [0, 0.5, 1] },
+  { name: "Ember", colors: ["#facc15", "#dc2626", "#450a0a"], stops: [0, 0.5, 1] },
+  { name: "Grape", colors: ["#c4b5fd", "#7c3aed", "#2e1065"], stops: [0, 0.5, 1] },
+  { name: "Peach", colors: ["#fff1e6", "#fecaca", "#fb7185"], stops: [0, 0.5, 1] },
+  { name: "Mist", colors: ["#f8fafc", "#e2e8f0", "#94a3b8"], stops: [0, 0.5, 1] },
+  { name: "Aurora", colors: ["#0f172a", "#14b8a6", "#7c3aed", "#0f172a"], stops: [0, 0.35, 0.65, 1] },
+  { name: "Slate", colors: ["#475569", "#1e293b"], stops: [0, 1] },
+];
+
+/** `g` with `p`'s colours and stops, its shape and angle kept. */
+export function applyPreset(g: GradientValue, p: GradientPreset): GradientValue {
+  return { ...g, colors: p.colors.slice(), stops: p.stops.slice() };
+}
+
+/** The preset `g` is, if its colours and stops are one's; else undefined (a gradient of its own). */
+export function presetOf(g: GradientValue): GradientPreset | undefined {
+  const same = (a: readonly (string | number)[], b: readonly (string | number)[]) =>
+    a.length === b.length && a.every((x, i) => (typeof x === "string" ? x.toLowerCase() === String(b[i]).toLowerCase() : Math.abs(x - Number(b[i])) < 0.005));
+  return GRADIENT_PRESETS.find((p) => same(p.colors, g.colors) && same(p.stops, g.stops));
+}
+
 // --- Editing a gradient ----------------------------------------------------------
 
 /** `g` with stop `i` moved to `at`, kept between its neighbours. */
