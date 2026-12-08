@@ -565,12 +565,21 @@ impl Service {
                 let network = link.as_ref().is_some_and(|l| l.has_network(app));
                 let dir = sandbox::runtime_dir(app);
                 let spec =
-                    sandbox::Spec::for_app(std::path::Path::new(&self.spec.argv[0]), dir.clone(), network);
+                    sandbox::Spec::for_app(std::path::Path::new(&self.spec.argv[0]), dir.clone(), network)
+                        .as_user(sandbox::app_user(app));
                 match sandbox::Sandbox::prepare(&spec) {
+                    Ok(s) if !s.limits_files() && cfg!(target_os = "linux") => {
+                        // Without Landlock an app could read every file on the
+                        // device, so it doesn't start. IDEALOS_NO_SANDBOX is the
+                        // way to run apps on such a kernel, knowingly.
+                        say!(
+                            "not starting {}: this kernel has no Landlock, so its sandbox would have no file limits (IDEALOS_NO_SANDBOX=1 runs apps without sandboxes)",
+                            self.spec.name
+                        );
+                        self.schedule_restart(Duration::ZERO);
+                        return;
+                    }
                     Ok(s) => {
-                        if !s.limits_files() && cfg!(target_os = "linux") {
-                            say!("{}: this kernel has no Landlock, so no file limits", self.spec.name);
-                        }
                         cmd.current_dir(&dir)
                             .env("HOME", &dir)
                             .env("TMPDIR", &dir)
