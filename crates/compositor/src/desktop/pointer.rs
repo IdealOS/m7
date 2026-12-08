@@ -46,6 +46,7 @@ impl Desktop {
         let effect = match input {
             Input::Key { key, mods } => self.key(key, mods),
             Input::Scroll { dx, dy } => {
+                let (dx, dy) = (dx * self.scroll_speed, dy * self.scroll_speed);
                 let (dx, dy) = if self.reverse_scroll { (-dx, -dy) } else { (dx, dy) };
                 if !self.surface_wheel(dx, dy) {
                     self.wheel(dx, dy);
@@ -562,6 +563,12 @@ impl Desktop {
             }
             self.thumb = thumb;
         }
+    }
+
+    /// Whether Caps Lock is to be another Control key (`input.caps_lock_is_control`),
+    /// which the KMS backend follows as it reads keys.
+    pub fn caps_lock_control(&self) -> bool {
+        self.caps_lock_control
     }
 
     /// The pointer image to show now.

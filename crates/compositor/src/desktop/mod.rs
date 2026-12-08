@@ -146,6 +146,15 @@ pub enum Call {
     ReverseScroll {
         on: bool,
     },
+    /// The `input.scroll_speed` setting changed: how many times its usual step
+    /// the scroll wheel scrolls.
+    ScrollSpeed {
+        speed: f32,
+    },
+    /// The `input.caps_lock_is_control` setting changed.
+    CapsLockControl {
+        on: bool,
+    },
     /// The `appearance.candy_cane_title_bars` setting changed.
     CandyCaneTitleBars {
         on: bool,
@@ -677,6 +686,11 @@ pub struct Desktop {
     sleep: Sleep,
     /// The scroll wheel turned around (`input.reverse_scroll`).
     reverse_scroll: bool,
+    /// How many times its usual step the scroll wheel scrolls (`input.scroll_speed`).
+    scroll_speed: f32,
+    /// Caps Lock is another Control key (`input.caps_lock_is_control`); the
+    /// backend reads it, as it turns keys into input.
+    caps_lock_control: bool,
     shown_prompt: Option<prompt::Shown>,
     allow_focused: bool,
     /// Terminal nodes' screens and sessions.
@@ -809,6 +823,8 @@ impl Desktop {
             sharing: Sharing::new(crate::sharing::DEFAULT_PORT),
             sleep: Sleep::default(),
             reverse_scroll: false,
+            scroll_speed: 1.0,
+            caps_lock_control: false,
             shown_prompt: None,
             allow_focused: false,
             terms: HashMap::new(),
