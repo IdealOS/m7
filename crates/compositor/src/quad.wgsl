@@ -451,21 +451,19 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
         across = max(size - vec2<f32>(2.0 * border), vec2<f32>(1e-3));
         at = tile(local, across, border);
     }
-    var fill: vec4<f32>;
+    // Where along each gradient the pixel is, worked out before either is
+    // sampled, so that its position needn't be kept while they are: the Pi 4 has
+    // registers for four threads only if few values are live at once. The
+    // border's gradient is sampled at most once: where depends on the mode, as
+    // does whether it's needed at all. `weight` scales it (an image's border band).
+    var fill_t = 0.0;
     if (in.params.z > 0.5) {
-        fill = fill_ramp(in.instance, along(at, across, in.params.z, borders[in.instance].line), in.params.z);
-    } else {
-        fill = unpack(borders[in.instance].colors[0]);
+        fill_t = along(at, across, in.params.z, borders[in.instance].line);
     }
-    // The border's gradient, sampled once: where depends on the mode, as does
-    // whether it's needed at all. `weight` scales it (an image's border band).
     var p = at;
     var needed = d + border > -1.0;
     var weight = 1.0;
-    if (!tiled && mode < 0.5) {
-        // Layered, it's needed under a fill it shows through, too.
-        needed = needed || fill.a < 1.0;
-    } else if (!tiled) {
+    if (!tiled && mode >= 0.5) {
         // An image: the border is square whatever the radius, and lies over the
         // fill, which keeps it.
         let square = sd_round_box(local - half, half, 0.0);
@@ -477,9 +475,21 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
         needed = band > 0.0;
         weight = band * x.y * y.y;
     }
+    let border_t = along(p, across, in.params.w, borders[in.instance].border_line);
+
+    var fill: vec4<f32>;
+    if (in.params.z > 0.5) {
+        fill = fill_ramp(in.instance, fill_t, in.params.z);
+    } else {
+        fill = unpack(borders[in.instance].colors[0]);
+    }
+    if (!tiled && mode < 0.5) {
+        // Layered, it's needed under a fill it shows through, too.
+        needed = needed || fill.a < 1.0;
+    }
     var g = vec4<f32>(0.0);
     if (needed) {
-        g = border_ramp(in.instance, along(p, across, in.params.w, borders[in.instance].border_line), in.params.w);
+        g = border_ramp(in.instance, border_t, in.params.w);
     }
 
     var c = vec4<f32>(0.0);
