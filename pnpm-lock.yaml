@@ -26,12 +26,6 @@ importers:
         specifier: ~5.9.0
         version: 5.9.3
 
-  apps/counter:
-    devDependencies:
-      typescript:
-        specifier: ~5.9.0
-        version: 5.9.3
-
   apps/editor:
     devDependencies:
       typescript:
@@ -75,12 +69,6 @@ importers:
         version: 5.9.3
 
   apps/music:
-    devDependencies:
-      typescript:
-        specifier: ~5.9.0
-        version: 5.9.3
-
-  apps/notes:
     devDependencies:
       typescript:
         specifier: ~5.9.0
@@ -141,6 +129,18 @@ importers:
         version: 5.9.3
 
   apps/web:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
+  fixtures/apps/counter:
+    devDependencies:
+      typescript:
+        specifier: ~5.9.0
+        version: 5.9.3
+
+  fixtures/apps/notes:
     devDependencies:
       typescript:
         specifier: ~5.9.0
