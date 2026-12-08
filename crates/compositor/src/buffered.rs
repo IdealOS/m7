@@ -67,6 +67,7 @@ struct Instance {
 type LayerId = ((NodeId, u32), usize);
 
 struct Buffer {
+    texture: wgpu::Texture,
     view: wgpu::TextureView,
     bind_group: wgpu::BindGroup,
     /// The same, sampling linearly, for drawing it scaled.
@@ -106,7 +107,26 @@ pub(crate) struct LayerBuffers {
     instances: wgpu::Buffer,
     capacity: usize,
     buffers: HashMap<LayerId, Buffer>,
+    /// Where a small change to a buffer is drawn before it's copied in: one for
+    /// every buffer, grown as needed (each layer's update is submitted before the
+    /// next one's is recorded, so they queue up behind each other).
+    scratch: Option<Scratch>,
 }
+
+/// A texture a change is drawn into, then copied into a layer's buffer.
+struct Scratch {
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+    size: (u32, u32),
+}
+
+/// A change to a buffer is drawn through the scratch texture when its bounding box
+/// is at most this share of the buffer shown; a bigger one is drawn in place.
+const SCRATCH_SHARE: u64 = 2;
+/// The scratch texture grows in steps of this many pixels a side, so it isn't made
+/// again for every slightly bigger change (making a texture can stall for 30 to 60
+/// ms on a Pi 4).
+const SCRATCH_STEP: u32 = 256;
 
 /// A layer as the frame shows it, in stacking order.
 enum Shown {
@@ -203,6 +223,7 @@ impl LayerBuffers {
             instances: instance_buffer(device, capacity),
             capacity,
             buffers: HashMap::new(),
+            scratch: None,
         }
     }
 
@@ -286,6 +307,7 @@ impl LayerBuffers {
                     stats.quads += drawn.quads;
                     stats.texts += drawn.texts;
                     stats.shaded += drawn.shaded;
+                    stats.scratched += drawn.scratched;
                     stats.add_pipes(&drawn);
                 }
                 None => {
@@ -401,18 +423,60 @@ impl LayerBuffers {
             device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("layer") });
         // The renderer takes a draw list; lend it the layer for the draw.
         let list = DrawList { layers: vec![std::mem::take(&mut b.layer)], ..DrawList::default() };
-        let stats = r.draw(
-            device,
-            queue,
-            &mut encoder,
-            &b.view,
-            b.capacity,
-            scale,
-            &list,
-            Rgba::TRANSPARENT,
-            damage.as_deref(),
-            false,
-        );
+        // A pass loads and stores every pixel of its target, so a small change drawn
+        // in place costs the whole buffer (0.6 ms a MB on a Pi 4). Drawn into a
+        // scratch texture its size instead, through an alias (the renderer draws the
+        // layer where it would be on the buffer, cleared first), then copied in, it
+        // costs what it covers.
+        let through = damage
+            .as_deref()
+            .filter(|_| !r.buffering().load_partial)
+            .and_then(|rects| bounds_px(rects, scale, size))
+            .filter(|&[_, _, w, h]| {
+                u64::from(w) * u64::from(h) * SCRATCH_SHARE <= u64::from(size.0) * u64::from(size.1)
+            });
+        let stats = if let Some(rect @ [x, y, w, h]) = through {
+            let scratch = scratch_for(&mut self.scratch, device, r.format(), (w, h));
+            let alias = [Alias { rect, view: &scratch.view }];
+            r.prepare_alias_globals(device, queue, b.capacity, &alias);
+            let stats = r.draw_to(
+                device,
+                queue,
+                &mut encoder,
+                Target::Aliases(&alias),
+                b.capacity,
+                scale,
+                &list,
+                Rgba::TRANSPARENT,
+                None,
+                false,
+            );
+            let stats = FrameStats { scratched: 1, ..stats };
+            encoder.copy_texture_to_texture(
+                scratch.texture.as_image_copy(),
+                wgpu::TexelCopyTextureInfo {
+                    texture: &b.texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d { x, y, z: 0 },
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            );
+            stats
+        } else {
+            r.draw(
+                device,
+                queue,
+                &mut encoder,
+                &b.view,
+                b.capacity,
+                scale,
+                &list,
+                Rgba::TRANSPARENT,
+                damage.as_deref(),
+                false,
+            )
+        };
         b.layer = list.layers.into_iter().next().unwrap_or_default();
         // Submitted now: the renderer fills its buffers through the queue, which takes
         // effect at the next submit, so the next layer's draw would overwrite them.
@@ -433,7 +497,9 @@ impl LayerBuffers {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: r.format(),
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -449,6 +515,7 @@ impl LayerBuffers {
         };
         let (bind_group, smooth_group) = (group(&self.sampler), group(&self.smooth));
         Buffer {
+            texture,
             view,
             bind_group,
             smooth_group,
@@ -966,6 +1033,45 @@ fn same_moved(local: &Layer, screen: &Layer, (dx, dy): (f32, f32)) -> bool {
         })
 }
 
+/// The bounding box of `rects` (logical pixels) in physical pixels, within `size`.
+fn bounds_px(rects: &[Rect], scale: f32, size: (u32, u32)) -> Option<[u32; 4]> {
+    rects.iter().filter_map(|r| scissor(*r, scale, size)).reduce(|[ax, ay, aw, ah], [bx, by, bw, bh]| {
+        let (x0, y0) = (ax.min(bx), ay.min(by));
+        let (x1, y1) = ((ax + aw).max(bx + bw), (ay + ah).max(by + bh));
+        [x0, y0, x1 - x0, y1 - y0]
+    })
+}
+
+/// The scratch texture, at least `need` big: `slot`'s, or a new one in its place.
+fn scratch_for<'a>(
+    slot: &'a mut Option<Scratch>,
+    device: &wgpu::Device,
+    format: wgpu::TextureFormat,
+    need: (u32, u32),
+) -> &'a Scratch {
+    let fits = slot.as_ref().is_some_and(|s| s.size.0 >= need.0 && s.size.1 >= need.1);
+    if !fits {
+        let old = slot.as_ref().map_or((0, 0), |s| s.size);
+        let limit = device.limits().max_texture_dimension_2d;
+        let side =
+            |n: u32, had: u32| n.max(had).div_ceil(SCRATCH_STEP).saturating_mul(SCRATCH_STEP).min(limit);
+        let size = (side(need.0, old.0), side(need.1, old.1));
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("layer scratch"),
+            size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        *slot = Some(Scratch { texture, view, size });
+    }
+    slot.as_ref().expect("made")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1200,6 +1306,28 @@ mod tests {
         // its background alone, has none.
         assert_eq!(changed.cached, changed.layers - 2, "{changed:?}");
         assert!(changed.texts >= 1, "the readout's text: {changed:?}");
+    }
+
+    #[test]
+    fn a_small_change_in_a_window_is_drawn_aside_and_copied_in() {
+        let heading = |s: &Scene| front(s) + 21;
+        let retitle = |text: &'static str| {
+            move |s: &mut Scene| {
+                let id = heading(s);
+                s.apply(SceneOp::Set { id, props: json!({"text": text}).as_object().unwrap().clone() });
+            }
+        };
+        let (a, b) = (retitle("Something else"), retitle("And again"));
+        let in_place = Buffering { load_partial: true, ..Buffering::default() };
+        for (buffering, through) in [(Buffering::default(), 1), (in_place, 0)] {
+            let mut scene = demo(1200.0, 800.0);
+            let steps: Vec<(Step, Buffering)> = vec![(&a, buffering.clone()), (&b, buffering.clone())];
+            let stats = frames_with(&mut scene, 1200, 800, buffering, &steps);
+            for changed in stats.iter().skip(1) {
+                assert_eq!(changed.scratched, through, "{changed:?}");
+                assert!(changed.texts >= 1, "the heading: {changed:?}");
+            }
+        }
     }
 
     #[test]
