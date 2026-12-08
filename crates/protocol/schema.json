@@ -6616,6 +6616,19 @@
       ],
       "type": "object"
     },
+    "TimeZoneParams": {
+      "description": "Params of `time_zone`, which only system services and tools may send (the\ncompositor does, following the `time.zone` setting).",
+      "properties": {
+        "zone": {
+          "description": "An IANA time zone's name, such as `Europe/Paris`, that the device's\nzoneinfo database has; `None` for the device's own (`/etc/localtime`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "TrimParams": {
       "description": "Params of `trim`: which documents, and which of their top-level fields to\nremove. It looks at up to `limit` documents of the type, in creation order\nfrom just after `after`, and trims those matching `where`.",
       "properties": {

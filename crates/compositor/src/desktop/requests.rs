@@ -68,6 +68,17 @@ impl Desktop {
                 log::info!("desktop: the scroll wheel scrolls {speed}× as far");
                 self.scroll_speed = speed;
             }
+            Call::TimeZone { name } => {
+                log::info!(
+                    "desktop: the clock shows {}",
+                    name.as_deref().unwrap_or("the device's time zone")
+                );
+                self.time_zone = name.as_deref().and_then(crate::shell::zone_named);
+                if self.scene.node(TOP_BAR).is_some() {
+                    let clock = crate::shell::clock_text(self.wall_clock(), self.time_zone.as_ref());
+                    crate::shell::set_clock(&mut self.scene, &clock);
+                }
+            }
             Call::CapsLockControl { on } => {
                 log::info!("desktop: Caps Lock is {}", if on { "another Control key" } else { "Caps Lock" });
                 self.caps_lock_control = on;

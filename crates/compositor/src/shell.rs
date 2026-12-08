@@ -255,12 +255,30 @@ pub fn launcher_rect(scene: &Scene) -> Rect {
     scene.local_rect(LAUNCHER).unwrap_or(Rect { x: 8.0, y: 3.0, w: 64.0, h: 24.0 })
 }
 
-/// The time of day as `HH:MM`, in the device's local time.
-pub fn clock_text(now: std::time::SystemTime) -> String {
+/// The time of day as `HH:MM`, in `zone` (the `time.zone` setting's), or the
+/// device's own local time without one.
+pub fn clock_text(now: std::time::SystemTime, zone: Option<&jiff::tz::TimeZone>) -> String {
     let secs = now.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-    let local = secs + local_offset(secs);
+    let local = secs + zone.map_or_else(|| local_offset(secs), |z| zone_offset(z, secs));
     let minutes = local.div_euclid(60);
     format!("{:02}:{:02}", minutes.div_euclid(60).rem_euclid(24), minutes.rem_euclid(60))
+}
+
+/// The time zone called `name` (an IANA name, such as `Europe/Paris`), if the
+/// device knows it.
+pub fn zone_named(name: &str) -> Option<jiff::tz::TimeZone> {
+    match jiff::tz::TimeZone::get(name) {
+        Ok(z) => Some(z),
+        Err(e) => {
+            log::warn!("shell: no time zone {name:?}, showing the device's own: {e}");
+            None
+        }
+    }
+}
+
+/// `zone`'s offset from UTC at `secs`, in seconds.
+fn zone_offset(zone: &jiff::tz::TimeZone, secs: i64) -> i64 {
+    jiff::Timestamp::from_second(secs).map_or(0, |t| i64::from(zone.to_offset(t).seconds()))
 }
 
 /// The local time zone's offset from UTC at `secs`, in seconds.
@@ -295,9 +313,22 @@ mod tests {
         set_clock(&mut scene, "09:41");
         assert_eq!(scene.node(CLOCK).unwrap().props["text"], "09:41");
         assert_eq!(press(&scene, MEDIA_X + 40.0, 15.0), None, "the media control hides with nothing queued");
-        let t = clock_text(std::time::SystemTime::now());
+        let t = clock_text(std::time::SystemTime::now(), None);
         assert_eq!(t.len(), 5);
         assert_eq!(&t[2..3], ":");
+    }
+
+    #[test]
+    fn the_clock_shows_the_chosen_time_zone() {
+        // 2026-07-01 12:00 UTC: summer in both.
+        let noon = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_782_907_200);
+        let la = zone_named("America/Los_Angeles").expect("the zoneinfo database");
+        let kolkata = zone_named("Asia/Kolkata").unwrap();
+        assert_eq!(clock_text(noon, Some(&la)), "05:00");
+        assert_eq!(clock_text(noon, Some(&kolkata)), "17:30");
+        assert_eq!(clock_text(noon, Some(&jiff::tz::TimeZone::UTC)), "12:00");
+        assert!(zone_named("Nowhere/Atlantis").is_none());
+        assert!(zone_named("../../etc/passwd").is_none());
     }
 
     #[test]

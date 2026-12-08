@@ -335,6 +335,10 @@ pub const SCROLL_SPEED_KEY: &str = "input.scroll_speed";
 /// The setting that makes Caps Lock another Control key: `true` or `false`. Off
 /// without it. On a device only (the hosted window gets its keys from the OS).
 pub const CAPS_LOCK_CTRL_KEY: &str = "input.caps_lock_is_control";
+/// The setting for the time zone the clock shows: an IANA name, such as
+/// `"Europe/Paris"`. The device's own (`/etc/localtime`) without it. Passed on to
+/// session too, so the apps it starts from then on see it as `TZ`.
+pub const TIME_ZONE_KEY: &str = "time.zone";
 /// The setting for how long without input before the display sleeps by itself: a
 /// whole number of minutes, `0` for never. [`crate::sleep::DEFAULT_AFTER`] without it.
 pub const SLEEP_AFTER_KEY: &str = "display.sleep_after_minutes";
@@ -355,6 +359,12 @@ const SWITCHES: [Switch; 9] = [
     (CURVE_OVERLAY_KEY, |on| Call::CurveTextOverlay { on }),
 ];
 
+/// The `time.zone` setting's value as a zone's name: a non-empty string, or
+/// `None` (the device's own) for anything else.
+fn time_zone(value: Option<&serde_json::Value>) -> Option<String> {
+    value.and_then(serde_json::Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(String::from)
+}
+
 /// Follow the appearance and display settings (the theme, reduce motion, buffered
 /// windows and how) with a live query, passing each change to the frame loop.
 /// Without a setting, things stay as the compositor started (`--theme`,
@@ -362,7 +372,7 @@ const SWITCHES: [Switch; 9] = [
 async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
     use protocol::db::{Doc, WatchEvent};
     let keys: Vec<&str> =
-        [THEME_KEY, crate::background::KEY, SLEEP_AFTER_KEY, CURVE_FROM_KEY, SCROLL_SPEED_KEY]
+        [THEME_KEY, crate::background::KEY, SLEEP_AFTER_KEY, CURVE_FROM_KEY, SCROLL_SPEED_KEY, TIME_ZONE_KEY]
             .into_iter()
             .chain(SWITCHES.iter().map(|(k, _)| *k))
             .collect();
@@ -388,6 +398,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_sleep_after: Option<Option<std::time::Duration>> = None;
         let mut last_curve_from: Option<Option<f32>> = None;
         let mut last_scroll_speed: Option<f32> = None;
+        let mut last_zone: Option<Option<String>> = None;
         let mut last: std::collections::HashMap<&str, bool> = std::collections::HashMap::new();
         while let Some(Ok(part)) = stream.next().await {
             match serde_json::from_value::<WatchEvent>(part) {
@@ -444,6 +455,19 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             if last_scroll_speed != Some(speed) {
                 last_scroll_speed = Some(speed);
                 sent.push(Call::ScrollSpeed { speed });
+            }
+            let zone = time_zone(latest(TIME_ZONE_KEY).and_then(|d| d.data.get("value")));
+            if last_zone.as_ref() != Some(&zone) {
+                last_zone = Some(zone.clone());
+                // Apps started from now on run in it too.
+                let params = serde_json::json!({ "zone": zone });
+                if let Err(e) = bus
+                    .request(protocol::session::SERVICE, protocol::session::method::TIME_ZONE, params)
+                    .await
+                {
+                    log::warn!("bus: cannot tell session the time zone: {e}");
+                }
+                sent.push(Call::TimeZone { name: zone });
             }
             for (key, call) in SWITCHES {
                 if let Some(on) = latest(key).map(|d| d.data.get("value") == Some(&serde_json::json!(true)))

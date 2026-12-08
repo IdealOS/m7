@@ -574,6 +574,8 @@ async fn serve_session(bus: Client) {
                     mode: Some("2560x1440".into()),
                 }],
             })),
+            // The compositor passes the time zone on; nothing here starts processes.
+            method::TIME_ZONE => Ok(Ok(Value::Null)),
             other => Err(protocol::bus::BusError {
                 code: protocol::bus::code::BAD_REQUEST.into(),
                 message: format!("the stand-in session has no method {other:?}"),

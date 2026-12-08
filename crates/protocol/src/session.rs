@@ -52,6 +52,7 @@ pub const SERVICE: &str = "session";
 /// | `opens`  | none, streamed (apps) | an [`OpenedDoc`] part per document or address |
 /// | `logs`   | [`LogsParams`] | [`LogsResult`]; streamed, a [`LogsResult`] part per batch |
 /// | `shutdown` | none        | null, then everything stops |
+/// | `time_zone` | [`TimeZoneParams`] | null: the processes it starts from then on get `TZ` |
 pub mod method {
     pub const LAUNCH: &str = "launch";
     pub const STOP: &str = "stop";
@@ -63,6 +64,7 @@ pub mod method {
     pub const OPENS: &str = "opens";
     pub const LOGS: &str = "logs";
     pub const SHUTDOWN: &str = "shutdown";
+    pub const TIME_ZONE: &str = "time_zone";
 }
 
 /// Most log records session keeps for one app; the oldest go first.
@@ -228,6 +230,16 @@ pub struct Space {
 pub struct AppParams {
     /// The app id, such as `org.idealos.notes`.
     pub app: String,
+}
+
+/// Params of `time_zone`, which only system services and tools may send (the
+/// compositor does, following the `time.zone` setting).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct TimeZoneParams {
+    /// An IANA time zone's name, such as `Europe/Paris`, that the device's
+    /// zoneinfo database has; `None` for the device's own (`/etc/localtime`).
+    pub zone: Option<String>,
 }
 
 /// Params of `open`.

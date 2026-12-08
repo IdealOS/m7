@@ -61,7 +61,7 @@ impl Desktop {
             self.reveal(frame);
         }
         if self.scene.node(TOP_BAR).is_some() {
-            let clock = shell::clock_text(self.wall_clock());
+            let clock = shell::clock_text(self.wall_clock(), self.time_zone.as_ref());
             shell::set_clock(&mut self.scene, &clock);
         }
         if self.inspector.tick(now) {

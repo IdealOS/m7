@@ -2409,6 +2409,18 @@ export type TapEvent = {
 };
 
 /**
+ * Params of `time_zone`, which only system services and tools may send (the
+ * compositor does, following the `time.zone` setting).
+ */
+export type TimeZoneParams = {
+  /**
+   * An IANA time zone's name, such as `Europe/Paris`, that the device's
+   * zoneinfo database has; `None` for the device's own (`/etc/localtime`).
+   */
+  zone?: string | null;
+};
+
+/**
  * Params of `trim`: which documents, and which of their top-level fields to
  * remove. It looks at up to `limit` documents of the type, in creation order
  * from just after `after`, and trims those matching `where`.
