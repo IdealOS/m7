@@ -15,6 +15,7 @@
 
 pub mod auto;
 pub mod bluetooth;
+pub mod chime;
 pub mod decode;
 pub mod gain;
 pub mod output;
@@ -84,6 +85,8 @@ pub struct Engine {
     events: UnboundedReceiver<Event>,
     sound: Voice,
     sound_events: UnboundedReceiver<Event>,
+    /// Where the chime is written, to play over the rest.
+    chime: rtrb::Producer<f32>,
     config: Config,
     /// The output asked for (`config.device`) couldn't be opened, so this is
     /// another one.
@@ -115,13 +118,13 @@ impl Engine {
     fn build(config: &Config, only_chosen: bool) -> Option<Engine> {
         let shared = Shared::new(config.volume.clamp(0.0, 1.0));
         let sound_shared = Shared::new(0.0);
-        type Rings = Arc<Mutex<Option<(rtrb::Producer<f32>, rtrb::Producer<f32>)>>>;
+        type Rings = Arc<Mutex<Option<output::Producers>>>;
         let ring: Rings = Arc::new(Mutex::new(None));
         let make = |shared: Arc<Shared>, ring: Rings| {
             let sound_shared = sound_shared.clone();
             move |rate: u32| {
-                let (music, sound, mixer) = output::rings(rate, shared, sound_shared);
-                *ring.lock().unwrap() = Some((music, sound));
+                let (producers, mixer) = output::rings(rate, shared, sound_shared);
+                *ring.lock().unwrap() = Some(producers);
                 mixer
             }
         };
@@ -150,7 +153,8 @@ impl Engine {
                 }
             }
         };
-        let (producer, sound_producer) = ring.lock().unwrap().take().expect("the output made the rings");
+        let output::Producers { music: producer, sound: sound_producer, chime } =
+            ring.lock().unwrap().take().expect("the output made the rings");
         let (cmds, cmd_rx) = std::sync::mpsc::channel();
         let (event_tx, events) = tokio::sync::mpsc::unbounded_channel();
         // The threads end when their `cmds` are dropped.
@@ -161,7 +165,17 @@ impl Engine {
             output.name.as_deref().unwrap_or("nowhere (silent)"),
             output.rate
         );
-        Some(Engine { output, shared, cmds, events, sound, sound_events, config: config.clone(), fallback })
+        Some(Engine {
+            output,
+            shared,
+            cmds,
+            events,
+            sound,
+            sound_events,
+            chime,
+            config: config.clone(),
+            fallback,
+        })
     }
 }
 
@@ -227,6 +241,9 @@ struct Service {
     sound: Option<Sound>,
     /// Sounds opened, for their ids.
     sounds: u64,
+    /// Where the chime is written (the output's ring for it). In a mutex only
+    /// so that the service is `Sync`, as a ring's end isn't.
+    chime: Mutex<rtrb::Producer<f32>>,
 }
 
 /// What the decoder threads say: the music's, and the video sound's.
@@ -245,7 +262,7 @@ const HEADSETS_EVERY: Duration = Duration::from_secs(2);
 /// Serve `engine` on `bus`, which must already have claimed `audio`.
 pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
-    let Engine { output, shared, cmds, events, sound, sound_events, config, .. } = engine;
+    let Engine { output, shared, cmds, events, sound, sound_events, chime, config, .. } = engine;
     let mut events = Events { music: events, sound: sound_events };
     let (settings_tx, mut settings) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(follow_settings(bus.clone(), settings_tx));
@@ -286,6 +303,7 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
         voice: sound,
         sound: None,
         sounds: 0,
+        chime: Mutex::new(chime),
     };
     let mut output = Some(output);
     let mut tick = tokio::time::interval(TICK);
@@ -483,6 +501,16 @@ impl Service {
                 let p: VolumeParams = parse(params)?;
                 let v = if p.volume.is_finite() { p.volume } else { 0.0 };
                 self.shared.set_volume(v);
+            }
+            method::CHIME => {
+                // Over a chime still playing, the new one plays after it, as far as the ring has room.
+                let samples = chime::samples(self.rate);
+                let mut ring = self.chime.lock().unwrap();
+                let n = samples.len().min(ring.slots()) & !1;
+                if let Ok(chunk) = ring.write_chunk_uninit(n) {
+                    chunk.fill_from_iter(samples.into_iter().take(n));
+                }
+                return Ok(());
             }
             method::SHUFFLE => {
                 let p: ShuffleParams = parse(params)?;
@@ -714,6 +742,7 @@ impl Service {
         self.cmds = engine.cmds;
         *events = Events { music: engine.events, sound: engine.sound_events };
         self.voice = engine.sound;
+        self.chime = Mutex::new(engine.chime);
         if let (Some(s), Some(at)) = (&mut self.sound, sound_at) {
             s.moved(at, &self.voice);
         }

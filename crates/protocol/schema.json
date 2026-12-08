@@ -4179,6 +4179,11 @@
           "description": "What the `audio.output` setting holds to choose it.",
           "type": "string"
         },
+        "kind": {
+          "$ref": "#/$defs/OutputKind",
+          "default": "other",
+          "description": "What sort of thing it plays through, to show an icon for (`other`\nwhen it isn't known)."
+        },
         "name": {
           "description": "What to show: \"Headphones\", \"HDMI 1\", a USB device's name.",
           "type": "string"
@@ -4189,6 +4194,36 @@
         "name"
       ],
       "type": "object"
+    },
+    "OutputKind": {
+      "description": "What sort of thing a sound output plays through.",
+      "oneOf": [
+        {
+          "const": "hdmi",
+          "description": "An HDMI port: the sound plays from the display or TV plugged in there.",
+          "type": "string"
+        },
+        {
+          "const": "headphones",
+          "description": "A headphone jack (the Raspberry Pi's 3.5 mm socket).",
+          "type": "string"
+        },
+        {
+          "const": "bluetooth",
+          "description": "A Bluetooth headset or speaker.",
+          "type": "string"
+        },
+        {
+          "const": "usb",
+          "description": "A USB sound card, headset or speaker.",
+          "type": "string"
+        },
+        {
+          "const": "other",
+          "description": "Anything else, or not known.",
+          "type": "string"
+        }
+      ]
     },
     "OutputsResult": {
       "description": "Result of `outputs`.",

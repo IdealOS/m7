@@ -485,3 +485,14 @@ async fn a_video_sound_plays_over_paused_music_and_tells_its_clock() {
     let e = c.request(protocol::audio::SERVICE, "sound_set", set).await.unwrap_err();
     assert_eq!(code_of(e), code::NOT_FOUND);
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn chimes_over_whatever_plays_without_touching_the_queue() {
+    let dir = TempDir::new("chime");
+    let c = start(&dir.0, 1.0).await;
+    let s = call(&c, "chime", Value::Null).await.unwrap();
+    assert_eq!(s.state, PlayState::Stopped, "the chime isn't music");
+    assert!(s.queue.is_empty());
+    // Twice at once: the second waits its turn in the ring, as far as it has room.
+    call(&c, "chime", Value::Null).await.unwrap();
+}

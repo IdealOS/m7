@@ -83,7 +83,7 @@ import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "
 import { type ErrorsByKey, withError } from "./errors.ts";
 import { latestOnly } from "./latest.ts";
 import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, typedBackProblem } from "./offsite.ts";
-import { AUTOMATIC, chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
+import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
 
 const SECTIONS = ["Network", "Bluetooth", "Permissions", "Display", "Desktop", "Sound", "Input", "Storage", "Backup", "About"] as const;
 type Section = (typeof SECTIONS)[number];
@@ -653,6 +653,13 @@ function screenSharing(address: () => string | null): UiNode {
   );
 }
 
+/** A row of the Sound section's list of outputs, in logical pixels. */
+const OUTPUT_ROW = 32;
+/** How long the volume slider rests, or an output takes to switch to, before the chime. */
+const CHIME_AFTER_MS = 250;
+/** How long to wait for audiod to switch to a chosen output before chiming anyway. */
+const SWITCH_WAIT_MS = 2000;
+
 /** Where sound goes and how loud songs play: two settings audiod follows. */
 function soundSection(shown: () => boolean): UiNode {
   const [outputs, setOutputs] = signal<OutputDevice[]>([]);
@@ -672,11 +679,33 @@ function soundSection(shown: () => boolean): UiNode {
     );
   whenShown(shown, load);
   // What audiod plays to now, as it changes (after a choice, or a device going away).
+  // A short chime, so a new output or volume is heard as it's chosen: the
+  // volume's once its slider rests, an output's once audiod plays to it.
+  const chime = () => void request(AUDIO_SERVICE, "chime", null).catch(() => {});
+  let chimeTimer: number | null = null;
+  const chimeSoon = (ms = CHIME_AFTER_MS) => {
+    if (chimeTimer !== null) clearTimeout(chimeTimer);
+    chimeTimer = setTimeout(() => {
+      chimeTimer = null;
+      chime();
+    }, ms);
+  };
+  // Chosen, but audiod hasn't switched yet: chimes when it has (or after a
+  // while regardless, should the choice not change where sound goes).
+  let switching = false;
+  const chimeWhenSwitched = () => {
+    switching = true;
+    chimeSoon(SWITCH_WAIT_MS);
+  };
   const stop = stream<AudioStatus>(
     AUDIO_SERVICE,
     "watch",
     {},
     (s) => {
+      if (switching && (s.output ?? null) !== untrack(playingTo)) {
+        switching = false;
+        chimeSoon();
+      }
       setPlayingTo(s.output ?? null);
       setVolume(s.volume);
       const d = dragged();
@@ -700,16 +729,37 @@ function soundSection(shown: () => boolean): UiNode {
     label({ text: message, color: "$danger", size: 13, hidden: () => message() === "" }),
     hstack(
       { gap: 10, align: "center" },
-      label({ text: "Output", w: 90 }),
-      select({
-        options: () => choices().map((c) => c.label),
-        value: () => choices().find((c) => c.id === chosen())?.label ?? AUTOMATIC,
-        onChange: (v) => {
-          const c = choices().find((x) => x.label === v);
-          if (c) void save(AUDIO_OUTPUT_KEY, c.id);
-        },
-      }),
+      label({ text: "Output", weight: "bold", size: 14, grow: 1 }),
       button({ label: "Look again", onClick: () => void load() }),
+    ),
+    // The outputs as a list, each with an icon for what it plays through.
+    virtualList(
+      {
+        count: () => choices().length,
+        rowHeight: OUTPUT_ROW,
+        h: () => choices().length * OUTPUT_ROW + 2,
+        w: 420,
+        selectable: "single",
+        selected: () => {
+          const i = choices().findIndex((c) => c.id === chosen());
+          return i >= 0 ? [i] : [];
+        },
+        onSelectionChange: (rows) => {
+          const c = choices()[rows[0]];
+          if (c && c.id !== chosen()) {
+            chimeWhenSwitched();
+            void save(AUDIO_OUTPUT_KEY, c.id);
+          }
+        },
+      },
+      (i) => {
+        const c = () => choices()[i];
+        return hstack(
+          { gap: 10, align: "center", padding: [0, 10], hidden: () => c() === undefined },
+          icon({ name: () => c()?.icon ?? "speaker", color: "$muted" }),
+          label({ text: () => c()?.label ?? "", grow: 1, truncate: true }),
+        );
+      },
     ),
     errorFor(AUDIO_OUTPUT_KEY),
     muted(() => (playingTo() ? `Playing to ${playingTo()}.` : "No sound output: music plays silently.")),
@@ -737,11 +787,12 @@ function soundSection(shown: () => boolean): UiNode {
         onChange: (v) => {
           setDragged(v);
           sendVolume(v);
+          chimeSoon();
         },
       }),
       muted(() => `${Math.round((dragged() ?? volume() ?? 0) * 100)}%`),
     ),
-    muted("How loud everything idealos plays is, as the volume keys and Music set it."),
+    muted("How loud everything idealos plays is, as the volume keys and Music set it. Choosing an output or a volume plays a short chime, so you hear it."),
     hstack(
       { gap: 10, align: "center", padding: [8, 0, 0, 0] },
       label({ text: "Levelling", w: 90 }),
