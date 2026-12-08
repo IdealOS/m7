@@ -99,7 +99,7 @@ export function words(search: string): string[] {
 
 /**
  * What a typed feed address becomes: `https://` added if it has no scheme;
- * `http:` kept (feedd fetches it as `https:`). Anything else, or something that
+ * `http:` kept (feedd tries it once as `https:`, never as `http:`). Anything else, or something that
  * isn't an address, is a problem to show.
  */
 export function feedUrl(typed: string): { url: string } | { problem: string } {
