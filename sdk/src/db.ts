@@ -2,7 +2,7 @@
 // type; queries filter, order and limit them (see protocol.ts `Query`).
 
 import { request, stream } from "./bus.ts";
-import type { AtResult, Doc, DocsResult, HistoryResult, LinksResult, Query, UndoResult, VersionInfo, WatchEvent } from "./protocol.ts";
+import type { AtResult, Doc, DocsResult, HistoryResult, LinksResult, MissingBlobsResult, Query, UndoResult, VersionInfo, WatchEvent } from "./protocol.ts";
 import { signal, untrack } from "./signals.ts";
 
 export type Data = Record<string, unknown>;
@@ -23,6 +23,13 @@ export function put(type: string, data: Data = {}): Promise<Doc> {
 /** Apply a JSON merge patch (a `null` value deletes the field). */
 export function update(id: string, patch: Data): Promise<Doc> {
   return request<Doc>("db", "update", { id, patch });
+}
+
+/** Which of `hashes` aren't stored any more: cached blobs (pictures from the
+ * web) that dbd has let go, so the app can ask for them again. */
+export function missingBlobs(hashes: readonly string[]): Promise<string[]> {
+  if (hashes.length === 0) return Promise.resolve([]);
+  return request<MissingBlobsResult>("db", "missing_blobs", { hashes: hashes.slice(0, 500) }).then((r) => r.missing);
 }
 
 /** Delete a document. Its history stays: the change set returned undoes it. */

@@ -6,9 +6,11 @@
 //! `showWebImages`; maild follows emails so marked that don't have their
 //! `webImages` yet ([`follow`]), fetches each picture the safe way
 //! (`webimage`: through the sandboxed net-fetch, HTTPS to public addresses
-//! only, PNG and JPEG of a size that can be shown) and writes them as blobs by
-//! URL ([`load`]). The html node draws them from those blobs; nothing else
-//! fetches them.
+//! only, PNG and JPEG of a size that can be shown) and writes them by URL
+//! ([`load`]), each a cached blob's hash. The html node draws them from those
+//! blobs; nothing else fetches them. dbd lets them go after
+//! `webimage::CACHE_DAYS`, or when the user clears the cache; Mail then offers
+//! "Show pictures" again, which clears `webImages` so they're fetched anew.
 
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -20,6 +22,10 @@ use serde_json::{Map, Value, json};
 
 use crate::docs::Docs;
 use crate::sync::EMAIL;
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}
 
 /// What fetches pictures: net-fetch, from beside maild's own program.
 static FETCH: OnceLock<Arc<dyn Fetch + Send + Sync>> = OnceLock::new();
@@ -61,7 +67,7 @@ pub async fn load_waiting<D: Docs>(docs: &D) -> Result<(), String> {
 }
 
 /// Fetch the pictures from the web email `id`'s `tree` shows with `fetch`,
-/// and write them to it as `webImages`: blobs by URL. One that can't be had
+/// and write them to it as `webImages`: cached blobs' hashes by URL. One that can't be had
 /// is left out (it draws as a box); one that couldn't be fetched now is tried
 /// [`TRIES`] times, `wait` apart.
 pub async fn load<D: Docs>(
@@ -88,7 +94,8 @@ pub async fn load<D: Docs>(
             match outcome {
                 webimage::Outcome::Got(bytes) => {
                     let hash = docs.put_blob(bytes).await?;
-                    images.insert(src, json!({"$blob": hash}));
+                    docs.cache_blob(&hash, id, webimage::cache_until(now_ms())).await?;
+                    images.insert(src, hash.into());
                 }
                 webimage::Outcome::Gone(why) => log::info!("maild: no picture from {src}: {why}"),
                 webimage::Outcome::Later(why) => {
@@ -175,8 +182,8 @@ mod tests {
         assert_eq!(
             email.data["webImages"],
             json!({
-                "https://shop.example/sale.png": {"$blob": ::db::sha256::hex(&png(20, 10))},
-                "http://slow.example/hero.png": {"$blob": ::db::sha256::hex(&png(8, 8))},
+                "https://shop.example/sale.png": ::db::sha256::hex(&png(20, 10)),
+                "http://slow.example/hero.png": ::db::sha256::hex(&png(8, 8)),
             })
         );
         // The missing one was asked for once; the slow one, as https:, till it came.
@@ -185,5 +192,12 @@ mod tests {
         assert_eq!(urls.iter().filter(|u| *u == "https://slow.example/hero.png").count(), 3);
         assert!(docs.query(waiting()).await.unwrap().is_empty(), "done");
         assert!(!after.iter().find(|d| d.id == plain.id).unwrap().data.contains_key("webImages"));
+        // Cached copies for the email, which its history doesn't keep.
+        let store = docs.0.borrow();
+        assert_eq!(
+            store.cache_docs(&::db::sha256::hex(&png(20, 10))).unwrap(),
+            std::slice::from_ref(&asked.id)
+        );
+        assert_eq!(store.cache_usage().unwrap().blobs, 2);
     }
 }

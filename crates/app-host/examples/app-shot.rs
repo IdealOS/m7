@@ -60,8 +60,9 @@ struct Args {
 /// `docs` are created in order before the app starts:
 /// `{"type": "Track", "as": "dawn", "data": {...}}`. In `data`,
 /// `{"$blob": {"text": "..."}}` or `{"$blob": {"file": "a.jpg"}}` (beside the
-/// setup file) is a blob of that text or file, and `{"$link": "@dawn"}` links
-/// to the document created `"as": "dawn"`. Document `i` (from 0) gets the id
+/// setup file) is a blob of that text or file (`$cached` instead of `$blob`:
+/// a cached copy for the document, named by its hash as a plain string), and
+/// `{"$link": "@dawn"}` links to the document created `"as": "dawn"`. Document `i` (from 0) gets the id
 /// `01960000-0000-7000-8000-<i + 1 in 12 hex digits>` and was created and last
 /// changed at [`SEEDED`] plus `i` minutes.
 ///
@@ -371,6 +372,7 @@ fn seed(store: &mut db::Store, blobs: &Path, docs: &[Value], beside: &Path) -> R
         let at = |why: &str| format!("setup docs[{i}]: {why}");
         let doc_type = entry.get("type").and_then(Value::as_str).ok_or_else(|| at("no \"type\""))?;
         let mut data = entry.get("data").cloned().unwrap_or_else(|| Value::Object(Map::new()));
+        let mut cache: Vec<String> = Vec::new();
         resolve(&mut data, &mut |v| {
             let obj = v.as_object()?;
             if obj.len() != 1 {
@@ -384,7 +386,13 @@ fn seed(store: &mut db::Store, blobs: &Path, docs: &[Value], beside: &Path) -> R
                         .ok_or(format!("no document as {name:?} yet")),
                 );
             }
-            let blob = obj.get("$blob")?.as_object()?;
+            // `$cached` is a cached copy (a picture from the web): its hash as
+            // a plain string, kept for the document (see db's `cache_blob`).
+            let (blob, cached) = match (obj.get("$blob"), obj.get("$cached")) {
+                (Some(Value::Object(b)), None) => (b, false),
+                (None, Some(Value::Object(b))) => (b, true),
+                _ => return None,
+            };
             let bytes = match (blob.get("text"), blob.get("file")) {
                 (Some(Value::String(t)), None) => Ok(t.clone().into_bytes()),
                 (None, Some(Value::String(f))) => {
@@ -395,6 +403,10 @@ fn seed(store: &mut db::Store, blobs: &Path, docs: &[Value], beside: &Path) -> R
             Some(bytes.and_then(|bytes| {
                 let (hash, size) = blobs.write(&mut bytes.as_slice(), u64::MAX).map_err(|e| e.to_string())?;
                 store.add_blob(&hash, size).map_err(|e| e.to_string())?;
+                if cached {
+                    cache.push(hash.clone());
+                    return Ok(Value::String(hash));
+                }
                 Ok(serde_json::json!({ "$blob": hash }))
             }))
         })
@@ -403,6 +415,9 @@ fn seed(store: &mut db::Store, blobs: &Path, docs: &[Value], beside: &Path) -> R
         let doc = store.create(doc_type, data, "app-shot").map_err(|e| at(&e.to_string()))?;
         let id = format!("01960000-0000-7000-8000-{:012x}", i + 1);
         settle(store, &doc.id, &id, SEEDED + 60_000 * i as i64).map_err(|e| at(&e.to_string()))?;
+        for hash in cache {
+            store.cache_blob(&hash, &id, i64::MAX).map_err(|e| at(&e.to_string()))?;
+        }
         if let Some(name) = entry.get("as").and_then(Value::as_str) {
             ids.insert(name.to_string(), id);
         }

@@ -246,6 +246,52 @@ async fn blobs_are_readable_through_a_readable_document() {
 }
 
 #[tokio::test]
+async fn cached_blobs_are_readable_through_their_document_and_cleared_by_settings() {
+    use std::io::Write;
+    let s = Setup::start("cache").await;
+    let tool = s.bus.system().await;
+    let feeds = s.bus.app("org.example.feeds").await;
+    let settings = s.bus.app("org.example.settings").await;
+    let path = s.dir.join("picture");
+    std::fs::File::create(&path).unwrap().write_all(b"a picture from the web").unwrap();
+    let file = std::fs::File::open(&path).unwrap();
+    let put = tool.request_with(SERVICE, "put_blob", Value::Null, vec![file.into()], None).await.unwrap();
+    let hash = put.result["hash"].as_str().unwrap().to_owned();
+    let feed = create(&tool, "Feed", json!({"url": "https://x.example/rss"})).await.unwrap();
+    let item = create(
+        &tool,
+        "FeedItem",
+        json!({"feed": {"$link": feed.id}, "key": "1", "htmlImages": {"https://x.example/a.png": hash}}),
+    )
+    .await
+    .unwrap();
+    // Only a system service may cache, and only a stored blob.
+    let cache = json!({"hash": hash, "doc": item.id, "expires": i64::MAX});
+    assert!(call(&feeds, "cache_blob", cache.clone()).await.is_err());
+    call(&tool, "cache_blob", cache).await.unwrap();
+    let get = |c: Client| {
+        let hash = hash.clone();
+        async move { c.request_with(SERVICE, "get_blob", json!({"hash": hash}), Vec::new(), None).await }
+    };
+    assert!(get(feeds.clone()).await.is_err());
+    s.grant(&[
+        ("org.example.feeds", Rule::data("FeedItem", &[Access::Read])),
+        ("org.example.settings", Rule::capability(perm::capability::STORAGE)),
+    ])
+    .await;
+    assert!(get(feeds.clone()).await.is_ok(), "through the item it's for");
+    // Settings sees the cache and clears it; then it's gone for everyone.
+    assert!(denied(call(&feeds, "cache_usage", Value::Null).await));
+    let usage = call(&settings, "cache_usage", Value::Null).await.unwrap();
+    assert_eq!(usage, json!({"blobs": 1, "bytes": 22}));
+    assert_eq!(call(&settings, "clear_cache", Value::Null).await.unwrap(), json!({"blobs": 1, "bytes": 22}));
+    assert_eq!(call(&settings, "cache_usage", Value::Null).await.unwrap(), json!({"blobs": 0, "bytes": 0}));
+    let missing = call(&feeds, "missing_blobs", json!({"hashes": [hash]})).await.unwrap();
+    assert_eq!(missing["missing"], json!([hash]));
+    assert!(get(feeds).await.is_err());
+}
+
+#[tokio::test]
 async fn an_app_reads_the_blobs_its_own_app_document_lists_and_no_others() {
     use std::io::Write;
     let s = Setup::start("assets").await;

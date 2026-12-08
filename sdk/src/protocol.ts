@@ -456,6 +456,15 @@ export type Busy = {
 /** Which mouse button. */
 export type Button = "left" | "middle" | "right";
 
+/**
+ * Params of `cache_blob`: keep blob `hash`, already stored, as a cached copy
+ * for document `doc` until `expires` (ms since the epoch).
+ */
+export type CacheBlobParams = { hash: string; doc: string; expires: number };
+
+/** Result of `cache_usage` (the cached blobs) and `clear_cache` (those let go). */
+export type CacheUsageResult = { blobs: number; bytes: number };
+
 /** A capability: `network`, `clipboard`, `permissions` or `service:NAME`. */
 export type CapabilityRule = { capability: string };
 
@@ -1343,6 +1352,12 @@ export type Message =
   | { kind: "subscribe"; id: number; topic: string }
   | { kind: "unsubscribe"; id: number; topic: string }
   | { kind: "publish"; topic: string; data?: unknown; fds?: number; from?: Sender | null };
+
+/** Params of `missing_blobs`. */
+export type MissingBlobsParams = { hashes: string[] };
+
+/** Result of `missing_blobs`: those of the hashes asked about that aren't stored. */
+export type MissingBlobsResult = { missing: string[] };
 
 /** Modifier keys held. */
 export type Mods = {

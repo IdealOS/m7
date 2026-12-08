@@ -85,10 +85,10 @@ test("only web links are shown to copy; load errors read as words", () => {
   assert.equal(loadProblem([undefined]), "");
 });
 
-test("an item's pictures from the web are blob hashes by URL", () => {
+test("an item's pictures from the web are cached blobs' hashes by URL", () => {
   const hash = "ab".repeat(32);
-  const v = { "https://imgs.example/1.png": { $blob: hash }, bad: { $blob: "nope" }, link: { $link: "d1" }, none: null };
-  assert.deepEqual(htmlImages(v), { "https://imgs.example/1.png": hash });
+  const v = { "https://imgs.example/1.png": hash, "https://imgs.example/old.png": { $blob: hash }, bad: "nope", link: { $link: "d1" }, none: null };
+  assert.deepEqual(htmlImages(v), { "https://imgs.example/1.png": hash, "https://imgs.example/old.png": hash });
   assert.deepEqual(htmlImages(undefined), {});
   assert.deepEqual(htmlImages([1]), {});
 });

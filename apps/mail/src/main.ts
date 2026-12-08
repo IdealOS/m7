@@ -364,7 +364,20 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     // Its inline pictures, and its pictures from the web once asked for and
     // fetched by maild (the html node draws boxes for the rest).
     const images = memo(() => ({ ...inline(), ...(e()?.webImages ?? {}) }));
-    const hidingPictures = () => tree() !== null && e()?.showWebImages !== true && hasWebPictures(tree());
+    // Pictures fetched once are cached copies: dbd lets them go after a while,
+    // or when the cache is cleared, and then they're offered again.
+    const [picturesGone, setPicturesGone] = signal(false);
+    effect(() => {
+      const id = e()?.id;
+      const hashes = Object.values(e()?.webImages ?? {});
+      setPicturesGone(false);
+      void db.missingBlobs(hashes).then(
+        (missing) => e()?.id === id && setPicturesGone(missing.length > 0),
+        () => {},
+      );
+    });
+    const hidingPictures = () =>
+      tree() !== null && (e()?.showWebImages !== true || picturesGone()) && hasWebPictures(tree());
     effect(() => {
       const id = e()?.id;
       if (!id) return;
@@ -391,7 +404,11 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
         { gap: 8, align: "center", padding: [6, 10], class: "pictures", hidden: () => !hidingPictures() },
         icon({ name: "image-off", color: "$muted" }),
         label({ text: "Pictures from the web are hidden, so the sender can't tell you opened this.", size: 12, color: "$muted", grow: 1 }),
-        button({ label: "Show pictures", onClick: () => e() && void db.update(e()!.id, { showWebImages: true }) }),
+        button({
+          label: "Show pictures",
+          // Asked again after they were let go: maild fetches them anew.
+          onClick: () => e() && void db.update(e()!.id, picturesGone() ? { showWebImages: true, webImages: null } : { showWebImages: true }),
+        }),
       ),
       html({ doc: tree, images, hidden: () => tree() === null, onLink: (l) => followLink(l.href) }),
       label({ text: "This message was too long to keep in full.", size: 12, color: "$muted", hidden: () => !e()?.truncated }),

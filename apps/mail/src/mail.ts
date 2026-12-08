@@ -336,14 +336,15 @@ function unescaped(s: string): string {
   }
 }
 
-/** The pictures an email's HTML shows by `cid:`, from its `htmlImages`, or
- * from the web, from its `webImages`: blob hashes by Content-ID or URL, for
- * the html node. Anything but a blob is left out. */
+/** The pictures an email's HTML shows by `cid:`, from its `htmlImages`
+ * (`{"$blob": hash}`), or from the web, from its `webImages` (cached blobs'
+ * hashes, as plain strings): blob hashes by Content-ID or URL, for the html
+ * node. Anything else is left out. */
 export function htmlImages(v: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   if (!v || typeof v !== "object" || Array.isArray(v)) return out;
   for (const [cid, ref] of Object.entries(v as Record<string, unknown>)) {
-    const hash = (ref as { $blob?: unknown } | null)?.$blob;
+    const hash = typeof ref === "string" ? ref : (ref as { $blob?: unknown } | null)?.$blob;
     if (typeof hash === "string" && /^[0-9a-f]{64}$/.test(hash)) out[cid] = hash;
   }
   return out;

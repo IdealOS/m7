@@ -1768,10 +1768,10 @@ fn creators_are_recorded_and_backfilled_by_the_migration() {
         let d = s.create("Note", &obj(json!({"a": 1})), "org.x.old").unwrap();
         // Make it look like a version 3 database, from before creators (and before
         // version 5's pins and version blobs, version 6's version order and version
-        // 7's change set indexes).
+        // 7's change set indexes and version 8's cache).
         s.connection()
             .execute_batch(
-                "DROP INDEX changes_set; DROP INDEX change_sets_undoes;
+                "DROP TABLE cache_refs; DROP TABLE cache; DROP INDEX changes_set; DROP INDEX change_sets_undoes;
                  DROP INDEX documents_creator; ALTER TABLE documents DROP COLUMN creator;
                  DROP TABLE version_blobs; ALTER TABLE doc_versions DROP COLUMN pinned;
                  DROP INDEX doc_versions_seq; ALTER TABLE doc_versions DROP COLUMN seq; DELETE FROM meta WHERE key = 'version_seq';",
@@ -2021,10 +2021,10 @@ fn upgrading_records_the_blobs_of_existing_versions() {
         let rows = rows(&s);
         assert_eq!(rows.len(), 1 + 2 + 1 + 1, "create, update, update, delete");
         // Back to schema version 4, as a database from before compaction (and
-        // version 6's version order and version 7's change set indexes).
+        // version 6's version order and version 7's change set indexes and version 8's cache).
         s.conn
             .execute_batch(
-                "DROP INDEX changes_set; DROP INDEX change_sets_undoes;
+                "DROP TABLE cache_refs; DROP TABLE cache; DROP INDEX changes_set; DROP INDEX change_sets_undoes;
                  DROP TABLE version_blobs; ALTER TABLE doc_versions DROP COLUMN pinned;
                  DROP INDEX doc_versions_seq; ALTER TABLE doc_versions DROP COLUMN seq; DELETE FROM meta WHERE key = 'version_seq'; PRAGMA user_version = 4;",
             )

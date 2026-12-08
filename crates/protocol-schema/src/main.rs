@@ -63,6 +63,10 @@ fn document() -> Value {
     g.subschema_for::<db::RestoreResult>();
     g.subschema_for::<db::PinParams>();
     g.subschema_for::<db::CompactResult>();
+    g.subschema_for::<db::CacheBlobParams>();
+    g.subschema_for::<db::CacheUsageResult>();
+    g.subschema_for::<db::MissingBlobsParams>();
+    g.subschema_for::<db::MissingBlobsResult>();
     g.subschema_for::<db::TrimParams>();
     g.subschema_for::<db::TrimResult>();
     g.subschema_for::<db::VacuumResult>();

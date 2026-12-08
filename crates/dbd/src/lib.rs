@@ -38,13 +38,13 @@ use db::{Blobs, Error, Snapshots, Store, Watches};
 use protocol::BusError;
 use protocol::bus::{Sender, code as bus_code, valid_app_id};
 use protocol::db::{
-    AtParams, AtResult, BacklinkInfo, BlobInfo, ChangeKind, ChangeSetInfo, ChangesParams, ChangesResult,
-    CompactResult, CreateParams, DEFAULT_QUERY_LIMIT, DiffParams, DiffResult, DocsResult, FieldChangeInfo,
-    HashParams, HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES, MAX_WATCHES, PinParams,
-    Query, RestoreParams, RestoreResult, SchemasResult, SearchParams, SnapshotInfo, SnapshotsResult,
-    SpliceParams, StatsResult, TRIM_BATCH, TrimParams, TrimResult, TypesResult, UndoParams, UndoResult,
-    UpdateParams, UsageParams, UsageResult, VIEW_AS_METHODS, VacuumResult, VersionInfo, WatchEvent, code,
-    method,
+    AtParams, AtResult, BacklinkInfo, BlobInfo, CacheBlobParams, CacheUsageResult, ChangeKind, ChangeSetInfo,
+    ChangesParams, ChangesResult, CompactResult, CreateParams, DEFAULT_QUERY_LIMIT, DiffParams, DiffResult,
+    DocsResult, FieldChangeInfo, HashParams, HistoryResult, IdParams, LinkInfo, LinksResult, MAX_BLOB_BYTES,
+    MAX_MISSING_BLOBS, MAX_WATCHES, MissingBlobsParams, MissingBlobsResult, PinParams, Query, RestoreParams,
+    RestoreResult, SchemasResult, SearchParams, SnapshotInfo, SnapshotsResult, SpliceParams, StatsResult,
+    TRIM_BATCH, TrimParams, TrimResult, TypesResult, UndoParams, UndoResult, UpdateParams, UsageParams,
+    UsageResult, VIEW_AS_METHODS, VacuumResult, VersionInfo, WatchEvent, code, method,
 };
 use protocol::perm::{self, AppGrants, GrantsResult};
 use serde::Serialize;
@@ -173,6 +173,12 @@ fn check(store: &Store, scope: &Scope, id: &str, write: bool) -> Result<(), BusE
 /// Refuse unless some document the app may read refers to blob `hash`.
 fn check_blob(store: &Store, scope: &Scope, hash: &str) -> Result<(), BusError> {
     for id in store.blob_docs(hash).map_err(err)? {
+        if check(store, scope, &id, false).is_ok() {
+            return Ok(());
+        }
+    }
+    // A cached copy, for a document it may read.
+    for id in store.cache_docs(hash).map_err(err)? {
         if check(store, scope, &id, false).is_ok() {
             return Ok(());
         }
@@ -905,6 +911,37 @@ impl Worker {
         reply(done.map(|v| VacuumResult { bytes_before: v.bytes_before, bytes_after: v.bytes_after }))
     }
 
+    /// `cache_blob`: keep a stored blob as a cached copy for a document.
+    fn cache_blob(&mut self, params: Value) -> Result<Value, BusError> {
+        let p: CacheBlobParams = parse(params)?;
+        reply(self.store.cache_blob(&p.hash, &p.doc, p.expires))
+    }
+
+    /// `clear_cache`: let every cached blob go now, deleting the files nothing
+    /// else needs.
+    fn clear_cache(&mut self) -> Result<Value, BusError> {
+        let gone = self.store.clear_cache().map_err(err)?;
+        let mut freed = CacheUsageResult::default();
+        for (hash, size) in gone {
+            if let Err(e) = self.blobs.remove(&hash) {
+                log::warn!("dbd: deleting cached blob {hash}: {e}");
+            }
+            freed.blobs += 1;
+            freed.bytes += size;
+        }
+        log::info!("dbd: cleared the cache: {} blobs, {} KB", freed.blobs, freed.bytes >> 10);
+        Ok(to_value(freed))
+    }
+
+    /// `missing_blobs`: which of the hashes aren't stored.
+    fn missing_blobs(&self, params: Value) -> Result<Value, BusError> {
+        let p: MissingBlobsParams = parse(params)?;
+        if p.hashes.len() > MAX_MISSING_BLOBS {
+            return Err(error(bus_code::BAD_REQUEST, format!("at most {MAX_MISSING_BLOBS} hashes")));
+        }
+        reply(self.store.missing_blobs(&p.hashes).map(|missing| MissingBlobsResult { missing }))
+    }
+
     fn get_blob(&self, hash: &str, caller: &Caller, grants: &Grants) -> Result<(Value, OwnedFd), BusError> {
         match caller {
             Caller::App(app) => check_blob(&self.store, &scope(app, grants), hash)?,
@@ -970,6 +1007,15 @@ fn work(
                         w.trim(origin, params)
                     }
                     method::VACUUM if matches!(caller, Caller::System(_)) => w.vacuum(),
+                    method::CACHE_BLOB if matches!(caller, Caller::System(_)) => w.cache_blob(params),
+                    method::CACHE_USAGE if may_store(&caller, &grants) => crate::reply(
+                        w.store.cache_usage().map(|u| CacheUsageResult { blobs: u.blobs, bytes: u.bytes }),
+                    ),
+                    method::CLEAR_CACHE if may_store(&caller, &grants) => w.clear_cache(),
+                    method::CACHE_USAGE | method::CLEAR_CACHE => {
+                        Err(denied(format!("only Settings (with the storage capability) may {method}")))
+                    }
+                    method::MISSING_BLOBS => w.missing_blobs(params),
                     method::RESTORE if matches!(caller, Caller::System(_)) => {
                         // Not while a snapshot is being copied from the database.
                         let s = w.snapshotter.clone();

@@ -5,6 +5,9 @@
 //! [`Retention::keep_daily`], its last version of each week (weeks start on
 //! Monday, UTC). A document's creation and pinned versions always stay.
 //!
+//! Cached blobs (see `cache`) are deleted once their entries expire,
+//! however recent; nothing in history keeps them.
+//!
 //! Thinning drops rows from `doc_versions`, which is what history lists and undo
 //! works from. It doesn't shrink documents: Loro keeps every operation and can cut
 //! history only at one point, so the space it frees is in blobs. Each version
@@ -71,6 +74,12 @@ pub struct Compacted {
 pub fn compact_history(store: &mut Store, blobs: &Blobs, now: i64, r: &Retention) -> Result<Compacted> {
     let (versions, change_sets) = store.thin_history(now, r)?;
     let mut out = Compacted { versions, change_sets, ..Compacted::default() };
+    // Cached copies past their time go first, whatever their age.
+    for (hash, size) in store.expire_cache(now)? {
+        blobs.remove(&hash)?;
+        out.blobs += 1;
+        out.blob_bytes += size;
+    }
     let before = now - r.blob_grace;
     for (hash, size) in store.unused_blobs(before)? {
         // Forget it first: a crash before the file goes leaves a file the database
@@ -150,6 +159,7 @@ impl Store {
             "SELECT hash, size FROM blobs b WHERE created < ?1 AND created >= ?2
                 AND NOT EXISTS (SELECT 1 FROM blob_refs r WHERE r.hash = b.hash)
                 AND NOT EXISTS (SELECT 1 FROM version_blobs v WHERE v.hash = b.hash)
+                AND NOT EXISTS (SELECT 1 FROM cache c WHERE c.hash = b.hash)
              ORDER BY hash",
         )?;
         let rows =
@@ -162,7 +172,8 @@ impl Store {
         Ok(self.conn.execute(
             "DELETE FROM blobs WHERE hash = ?1
                 AND NOT EXISTS (SELECT 1 FROM blob_refs WHERE hash = ?1)
-                AND NOT EXISTS (SELECT 1 FROM version_blobs WHERE hash = ?1)",
+                AND NOT EXISTS (SELECT 1 FROM version_blobs WHERE hash = ?1)
+                AND NOT EXISTS (SELECT 1 FROM cache WHERE hash = ?1)",
             [hash],
         )? > 0)
     }

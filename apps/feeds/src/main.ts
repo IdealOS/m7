@@ -28,6 +28,7 @@ import {
   signal,
   split,
   textField,
+  untrack,
   virtualList,
   vstack,
   type UiNode,
@@ -38,7 +39,6 @@ import {
   feedName,
   feedOf,
   feedUrl,
-  htmlImages,
   itemOf,
   loadProblem,
   shownItems,
@@ -52,8 +52,8 @@ import {
   type Item,
 } from "./feeds.ts";
 
-/** An item's fields the lists show: everything but its HTML. */
-const ITEM_FIELDS = ["feed", "key", "title", "link", "author", "date", "summary", "read"];
+/** An item's fields the lists and the reader follow: everything but its HTML. */
+const ITEM_FIELDS = ["feed", "key", "title", "link", "author", "date", "summary", "read", "htmlImages"];
 const FEED_ROW = 30;
 /** An item's row: three lines (feed and when, the title, the summary). */
 const ITEM_ROW = 78;
@@ -276,22 +276,28 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
 
   const reader = (first: Item): UiNode => {
     const it = () => opened() ?? first;
-    // Its HTML as a tree feedd made, and the pictures from the web feedd
-    // fetched for it: fetched alone, since they can be large.
+    // Its HTML as a tree feedd made: fetched alone, since it can be large.
     const [tree, setTree] = signal<unknown>(null);
-    const [images, setImages] = signal<Record<string, string>>({});
     effect(() => {
       const id = it().id;
       db.get(id).then(
         (doc) => {
-          if (it().id !== id) return;
-          setTree(doc.data.htmlTree ?? null);
-          setImages(htmlImages(doc.data.htmlImages));
+          if (it().id === id) setTree(doc.data.htmlTree ?? null);
         },
-        () => {
-          setTree(null);
-          setImages({});
+        () => setTree(null),
+      );
+    });
+    // Its pictures from the web, cached copies feedd fetched (live, as feedd
+    // fetches them). If the cache was cleared, feedd fetches them again.
+    const images = () => it().images;
+    effect(() => {
+      const { id, feed } = it();
+      const hashes = Object.values(untrack(images));
+      void db.missingBlobs(hashes).then(
+        (missing) => {
+          if (missing.length > 0 && untrack(it).id === id) void request("feed", "refresh", { feed }).catch(() => {});
         },
+        () => {},
       );
     });
     return vstack(
