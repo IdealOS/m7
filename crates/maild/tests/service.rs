@@ -83,7 +83,10 @@ async fn maild_follows_the_documents_apps_change() {
             // Its logo, an inline part it shows by cid:, is a blob.
             let logo = news.data["htmlImages"]["logo@tram"]["$blob"].as_str().expect("the logo, as a blob");
             let blob = app.request_with("db", "get_blob", json!({"hash": logo}), Vec::new(), None).await.unwrap();
-            let bytes = std::fs::read(format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&blob.fds[0]))).unwrap();
+            // Read from the start with pread, so it works without /proc (macOS).
+            let file = std::fs::File::from(blob.fds[0].try_clone().unwrap());
+            let mut bytes = vec![0; file.metadata().unwrap().len() as usize];
+            std::os::unix::fs::FileExt::read_exact_at(&file, &mut bytes, 0).unwrap();
             assert!(bytes.starts_with(b"\x89PNG"), "the logo's bytes");
             // A plain one has none.
             let lunch = docs(json!({"type": "Email", "where": {"subject": "Lunch on Friday?"}})).await;

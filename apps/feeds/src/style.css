@@ -1,3 +1,2 @@
-/* Feeds' look: the unread dot, and errors. */
+/* Feeds' look: errors. */
 .err { color: var(--danger); }
-.article-head { border-color: var(--border); border-width: 0 0 1px 0; }

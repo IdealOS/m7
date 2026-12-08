@@ -61,6 +61,10 @@ pub struct Spec {
     pub user: Option<u32>,
     /// Resource limits, each set as both the soft and the hard limit.
     pub limits: Vec<(Limit, u64)>,
+    /// With the network, the only TCP ports it may connect to, and it may
+    /// bind none (Landlock ABI 4+; older kernels leave the ports open). Empty:
+    /// any port.
+    pub connect_ports: Vec<u16>,
 }
 
 /// A resource a sandbox can limit.
@@ -88,7 +92,14 @@ impl Spec {
         if let Some(dir) = program_dir(program) {
             read_exec.push(dir);
         }
-        Spec { network, runtime_dir: Some(runtime_dir), read_exec, user: None, limits: Vec::new() }
+        Spec {
+            network,
+            runtime_dir: Some(runtime_dir),
+            read_exec,
+            user: None,
+            limits: Vec::new(),
+            connect_ports: Vec::new(),
+        }
     }
 
     /// Run as Unix user `user` (and its group) when the parent is root.
@@ -210,6 +221,7 @@ mod linux {
     // Landlock (include/uapi/linux/landlock.h).
     const CREATE_RULESET_VERSION: u32 = 1;
     const RULE_PATH_BENEATH: u32 = 1;
+    const RULE_NET_PORT: u32 = 2;
     const FS_EXECUTE: u64 = 1 << 0;
     const FS_WRITE_FILE: u64 = 1 << 1;
     const FS_READ_FILE: u64 = 1 << 2;
@@ -224,6 +236,12 @@ mod linux {
         handled_access_fs: u64,
         handled_access_net: u64,
         scoped: u64,
+    }
+
+    #[repr(C)]
+    struct NetPort {
+        allowed_access: u64,
+        port: u64,
     }
 
     #[repr(C, packed)]
@@ -846,7 +864,11 @@ mod linux {
         let fs = fs_rights(abi);
         let attr = RulesetAttr {
             handled_access_fs: fs,
-            handled_access_net: if abi >= 4 && !spec.network { NET_BIND_TCP | NET_CONNECT_TCP } else { 0 },
+            handled_access_net: if abi >= 4 && (!spec.network || !spec.connect_ports.is_empty()) {
+                NET_BIND_TCP | NET_CONNECT_TCP
+            } else {
+                0
+            },
             scoped: if abi >= 6 { SCOPE_ABSTRACT_UNIX_SOCKET | SCOPE_SIGNAL } else { 0 },
         };
         let size = match abi {
@@ -888,6 +910,24 @@ mod linux {
         };
         for path in &spec.read_exec {
             add(path, FS_EXECUTE | FS_READ_FILE | FS_READ_DIR, FS_EXECUTE | FS_READ_FILE)?;
+        }
+        if abi >= 4 && spec.network {
+            for &port in &spec.connect_ports {
+                let rule = NetPort { allowed_access: NET_CONNECT_TCP, port: u64::from(port) };
+                // SAFETY: a net-port rule struct and a descriptor we own.
+                let r = unsafe {
+                    libc::syscall(
+                        libc::SYS_landlock_add_rule,
+                        rs.as_raw_fd(),
+                        RULE_NET_PORT,
+                        &rule as *const NetPort,
+                        0u32,
+                    )
+                };
+                if r != 0 {
+                    return Err(io::Error::other(format!("port {port}: {}", io::Error::last_os_error())));
+                }
+            }
         }
         add(std::path::Path::new("/dev/null"), 0, FS_READ_FILE | FS_WRITE_FILE)?;
         add(std::path::Path::new("/dev/urandom"), 0, FS_READ_FILE)?;

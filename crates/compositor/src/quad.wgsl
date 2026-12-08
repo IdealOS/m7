@@ -59,8 +59,9 @@ struct Instance {
     @location(4) clip: vec4<f32>,         // x, y, w, h (physical px)
 };
 
-// A gradient quad: 15 attributes, within the 16 a GPU need take; its first
-// colour is c0, premultiplied sRGB like the rest, rather than `color`.
+// A gradient quad, as the vertex shader reads it: the first five of its fifteen
+// vec4s. The fragment shader reads the rest, its colours and stops, from the
+// instance buffer (Gradient, below).
 struct GradientInstance {
     @location(0) rect: vec4<f32>,         // x, y, w, h (physical px)
     @location(1) border_color: vec4<f32>, // linear rgba
@@ -69,19 +70,23 @@ struct GradientInstance {
     // Linear: direction x, y, length (px), unused. Radial: centre x, y from the
     // rect's top left, radii x, y (px).
     @location(4) line: vec4<f32>,
-    // Its colours, premultiplied sRGB; past its last, the last again.
-    @location(5) c0: vec4<f32>,
-    @location(6) c1: vec4<f32>,
-    @location(7) c2: vec4<f32>,
-    @location(8) c3: vec4<f32>,
-    @location(9) c4: vec4<f32>,
-    @location(10) c5: vec4<f32>,
-    @location(11) c6: vec4<f32>,
-    @location(12) c7: vec4<f32>,
-    // Where along it each colour is: 0 at its start, 1 at its end, maybe past.
-    @location(13) s0: vec4<f32>,
-    @location(14) s1: vec4<f32>,
 };
+
+// A gradient quad whole, as the instance buffer holds it: GradientInstance, then
+// its colours, premultiplied sRGB (past its last, the last again; with no
+// gradient, its colour is the first), then where along it each colour is: 0 at
+// its start, 1 at its end, maybe past.
+struct Gradient {
+    rect: vec4<f32>,
+    border_color: vec4<f32>,
+    params: vec4<f32>,
+    clip: vec4<f32>,
+    line: vec4<f32>,
+    colors: array<vec4<f32>, 8>,
+    stops: array<vec4<f32>, 2>,
+};
+
+@group(1) @binding(0) var<storage, read> gradients: array<Gradient>;
 
 // Where vertex `vi` of a quad with `rect` and `clip` goes, physical pixels: its
 // rect and a pixel round it, so the anti-aliased edge isn't cut off, within its
@@ -176,39 +181,24 @@ struct VOut {
     @location(0) @interpolate(flat, either) rect: vec4<f32>,
     // As GradientInstance's.
     @location(1) @interpolate(flat, either) line: vec4<f32>,
-    @location(2) @interpolate(flat, either) border_color: vec4<f32>,
     // Radius, border width, blur, and the kind of gradient.
-    @location(3) @interpolate(flat, either) params: vec4<f32>,
-    @location(4) @interpolate(flat, either) c0: vec4<f32>,
-    @location(5) @interpolate(flat, either) c1: vec4<f32>,
-    @location(6) @interpolate(flat, either) c2: vec4<f32>,
-    @location(7) @interpolate(flat, either) c3: vec4<f32>,
-    @location(8) @interpolate(flat, either) c4: vec4<f32>,
-    @location(9) @interpolate(flat, either) c5: vec4<f32>,
-    @location(10) @interpolate(flat, either) c6: vec4<f32>,
-    @location(11) @interpolate(flat, either) c7: vec4<f32>,
-    @location(12) @interpolate(flat, either) s0: vec4<f32>,
-    @location(13) @interpolate(flat, either) s1: vec4<f32>,
+    @location(2) @interpolate(flat, either) params: vec4<f32>,
+    // Which instance it is, in `gradients`. Only these few values are passed on:
+    // the Pi 4 loads every one at the start of the fragment shader and keeps it,
+    // and with all fifteen vec4s it had too few registers left to run four
+    // threads. The colours and stops are read when needed, and only the two
+    // colours a pixel blends.
+    @location(3) @interpolate(flat, either) instance: u32,
 };
 
 @vertex
-fn vs_main(@builtin(vertex_index) vi: u32, inst: GradientInstance) -> VOut {
+fn vs_main(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32, inst: GradientInstance) -> VOut {
     var out: VOut;
     out.pos = clip_position(corner(vi, inst.rect, inst.clip));
     out.rect = inst.rect;
     out.line = inst.line;
-    out.border_color = inst.border_color;
     out.params = inst.params;
-    out.c0 = inst.c0;
-    out.c1 = inst.c1;
-    out.c2 = inst.c2;
-    out.c3 = inst.c3;
-    out.c4 = inst.c4;
-    out.c5 = inst.c5;
-    out.c6 = inst.c6;
-    out.c7 = inst.c7;
-    out.s0 = inst.s0;
-    out.s1 = inst.s1;
+    out.instance = ii;
     return out;
 }
 
@@ -257,10 +247,28 @@ fn between(t: f32, a: f32, b: f32) -> f32 {
     return clamp((t - a) / max(b - a, 1e-6), 0.0, 1.0);
 }
 
-// The colour at `t` once past stop `a`: from `ca` there towards `cb` at `b`.
-// Before `a`, `c` as it was. Stops past the last repeat it, so they change nothing.
-fn past(c: vec4<f32>, t: f32, a: f32, b: f32, ca: vec4<f32>, cb: vec4<f32>) -> vec4<f32> {
-    return select(c, mix(ca, cb, between(t, a, b)), t > a);
+// Which of a gradient's seven segments `t` is in, given its stops `sa` and `sb`:
+// the last stop from the second on that it's past, or else the first segment.
+// Stops past the last repeat it, so they're never past. Its result is the
+// segment's index, 0 to 6, with the stops either end. Only that segment's two
+// colours are then blended, so a pixel costs one blend and one division, not
+// seven; the colour is exactly the one blending every segment in turn and keeping
+// the last it's past would give.
+struct Segment {
+    i: u32,
+    a: f32,
+    b: f32,
+};
+
+fn segment(t: f32, sa: vec4<f32>, sb: vec4<f32>) -> Segment {
+    var s = Segment(0u, sa.x, sa.y);
+    if (t > sa.y) { s = Segment(1u, sa.y, sa.z); }
+    if (t > sa.z) { s = Segment(2u, sa.z, sa.w); }
+    if (t > sa.w) { s = Segment(3u, sa.w, sb.x); }
+    if (t > sb.x) { s = Segment(4u, sb.x, sb.y); }
+    if (t > sb.y) { s = Segment(5u, sb.y, sb.z); }
+    if (t > sb.z) { s = Segment(6u, sb.z, sb.w); }
+    return s;
 }
 
 // sRGB to linear light, exactly. (The usual three-term polynomial is a few 8-bit
@@ -277,19 +285,19 @@ fn to_linear(s: vec3<f32>) -> vec3<f32> {
 // smooth gradient otherwise shows; the target is sRGB, so the noise goes on before
 // the colour is made linear.
 fn fill(in: VOut) -> vec4<f32> {
-    var c = in.c0;
+    var c: vec4<f32>;
     var dither = 0.0;
     if (in.params.w > 0.5) {
+        let stops = gradients[in.instance].stops;
         let along_t = along(quad_pos(in.pos) - in.rect.xy, in.rect.zw, in.params.w, in.line);
-        let t = repeated(along_t, in.params.w, in.s0.x, in.s1.w);
-        c = mix(in.c0, in.c1, between(t, in.s0.x, in.s0.y));
-        c = past(c, t, in.s0.y, in.s0.z, in.c1, in.c2);
-        c = past(c, t, in.s0.z, in.s0.w, in.c2, in.c3);
-        c = past(c, t, in.s0.w, in.s1.x, in.c3, in.c4);
-        c = past(c, t, in.s1.x, in.s1.y, in.c4, in.c5);
-        c = past(c, t, in.s1.y, in.s1.z, in.c5, in.c6);
-        c = past(c, t, in.s1.z, in.s1.w, in.c6, in.c7);
+        let t = repeated(along_t, in.params.w, stops[0].x, stops[1].w);
+        let s = segment(t, stops[0], stops[1]);
+        let lo = gradients[in.instance].colors[s.i];
+        let hi = gradients[in.instance].colors[s.i + 1u];
+        c = mix(lo, hi, between(t, s.a, s.b));
         dither = (noise(frame_pos(in.pos)) - 0.5) / 255.0;
+    } else {
+        c = gradients[in.instance].colors[0];
     }
     if (c.a <= 0.0) {
         return vec4<f32>(0.0);
@@ -299,7 +307,13 @@ fn fill(in: VOut) -> vec4<f32> {
 
 @fragment
 fn fs_main(in: VOut) -> @location(0) vec4<f32> {
-    return shade(quad_pos(in.pos) - in.rect.xy, in.rect.zw, fill(in), in.border_color, in.params.xyz);
+    // A border's colour only where there's a border, which a gradient quad has
+    // only while plain quads are off.
+    var border_color = vec4<f32>(0.0);
+    if (in.params.y > 0.0) {
+        border_color = gradients[in.instance].border_color;
+    }
+    return shade(quad_pos(in.pos) - in.rect.xy, in.rect.zw, fill(in), border_color, in.params.xyz);
 }
 
 // --- A gradient border --------------------------------------------------------------
@@ -314,55 +328,44 @@ struct BorderInstance {
     // 1 linear, 2 radial).
     @location(1) params: vec4<f32>,
     @location(2) clip: vec4<f32>,
-    @location(3) line: vec4<f32>,
-    @location(4) c0: vec4<u32>,
-    @location(5) c1: vec4<u32>,
-    @location(6) s0: vec4<f32>,
-    @location(7) s1: vec4<f32>,
-    // The border's gradient, laid out across the whole rect.
-    @location(8) border_line: vec4<f32>,
-    @location(9) b0: vec4<u32>,
-    @location(10) b1: vec4<u32>,
-    @location(11) bs0: vec4<f32>,
-    @location(12) bs1: vec4<f32>,
-    // 0 layered, 1 an image, 2 tiled; for an image, how far in it's sliced (px).
-    @location(13) mode: vec4<f32>,
 };
+
+// A border quad whole, as the instance buffer holds it: BorderInstance, then the
+// fill's gradient (its line, colours and stops), then the border's, laid out
+// across the whole rect, then its mode: 0 layered, 1 an image, 2 tiled; for an
+// image, how far in it's sliced (px). As with gradients, the fragment shader
+// reads these from the buffer when it needs them, rather than having them all
+// passed from the vertex shader.
+struct Border {
+    rect: vec4<f32>,
+    params: vec4<f32>,
+    clip: vec4<f32>,
+    line: vec4<f32>,
+    colors: array<u32, 8>,
+    stops: array<vec4<f32>, 2>,
+    border_line: vec4<f32>,
+    border_colors: array<u32, 8>,
+    border_stops: array<vec4<f32>, 2>,
+    mode: vec4<f32>,
+};
+
+@group(1) @binding(0) var<storage, read> borders: array<Border>;
 
 struct BorderOut {
     @builtin(position) pos: vec4<f32>,
     @location(0) @interpolate(flat, either) rect: vec4<f32>,
     @location(1) @interpolate(flat, either) params: vec4<f32>,
-    @location(2) @interpolate(flat, either) line: vec4<f32>,
-    @location(3) @interpolate(flat, either) c0: vec4<u32>,
-    @location(4) @interpolate(flat, either) c1: vec4<u32>,
-    @location(5) @interpolate(flat, either) s0: vec4<f32>,
-    @location(6) @interpolate(flat, either) s1: vec4<f32>,
-    @location(7) @interpolate(flat, either) border_line: vec4<f32>,
-    @location(8) @interpolate(flat, either) b0: vec4<u32>,
-    @location(9) @interpolate(flat, either) b1: vec4<u32>,
-    @location(10) @interpolate(flat, either) bs0: vec4<f32>,
-    @location(11) @interpolate(flat, either) bs1: vec4<f32>,
-    @location(12) @interpolate(flat, either) mode: vec4<f32>,
+    // Which instance it is, in `borders`.
+    @location(2) @interpolate(flat, either) instance: u32,
 };
 
 @vertex
-fn vs_border(@builtin(vertex_index) vi: u32, inst: BorderInstance) -> BorderOut {
+fn vs_border(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32, inst: BorderInstance) -> BorderOut {
     var out: BorderOut;
     out.pos = clip_position(corner(vi, inst.rect, inst.clip));
     out.rect = inst.rect;
     out.params = inst.params;
-    out.line = inst.line;
-    out.c0 = inst.c0;
-    out.c1 = inst.c1;
-    out.s0 = inst.s0;
-    out.s1 = inst.s1;
-    out.border_line = inst.border_line;
-    out.b0 = inst.b0;
-    out.b1 = inst.b1;
-    out.bs0 = inst.bs0;
-    out.bs1 = inst.bs1;
-    out.mode = inst.mode;
+    out.instance = ii;
     return out;
 }
 
@@ -372,27 +375,32 @@ fn unpack(c: u32) -> vec4<f32> {
     return vec4<f32>(v.rgb * v.a, v.a);
 }
 
-// The colour at `t` along a gradient with packed colours `a` and `b` (eight in
-// all) at stops `sa` and `sb`, premultiplied sRGB: as fill() blends them.
-// A repeating `kind` repeats it (see repeated()).
-fn ramp(along_t: f32, kind: f32, a: vec4<u32>, b: vec4<u32>, sa: vec4<f32>, sb: vec4<f32>) -> vec4<f32> {
-    let t = repeated(along_t, kind, sa.x, sb.w);
-    let c0 = unpack(a.x);
-    let c1 = unpack(a.y);
-    let c2 = unpack(a.z);
-    let c3 = unpack(a.w);
-    let c4 = unpack(b.x);
-    let c5 = unpack(b.y);
-    let c6 = unpack(b.z);
-    let c7 = unpack(b.w);
-    var c = mix(c0, c1, between(t, sa.x, sa.y));
-    c = past(c, t, sa.y, sa.z, c1, c2);
-    c = past(c, t, sa.z, sa.w, c2, c3);
-    c = past(c, t, sa.w, sb.x, c3, c4);
-    c = past(c, t, sb.x, sb.y, c4, c5);
-    c = past(c, t, sb.y, sb.z, c5, c6);
-    c = past(c, t, sb.z, sb.w, c6, c7);
-    return c;
+// The colour at `t` along a gradient whose stops are `stops`, as fill() blends
+// them, from the segment it's in; a repeating `kind` repeats it (see
+// repeated()). The segment's colours, packed, are then read and blended by
+// fill_ramp() or border_ramp(), so only those two are read.
+struct At {
+    // The segment, and how far along it.
+    i: u32,
+    f: f32,
+};
+
+fn segment_at(along_t: f32, kind: f32, stops: array<vec4<f32>, 2>) -> At {
+    let t = repeated(along_t, kind, stops[0].x, stops[1].w);
+    let s = segment(t, stops[0], stops[1]);
+    return At(s.i, between(t, s.a, s.b));
+}
+
+// The fill's gradient at `along_t`, premultiplied sRGB.
+fn fill_ramp(i: u32, along_t: f32, kind: f32) -> vec4<f32> {
+    let s = segment_at(along_t, kind, borders[i].stops);
+    return mix(unpack(borders[i].colors[s.i]), unpack(borders[i].colors[s.i + 1u]), s.f);
+}
+
+// The border's gradient at `along_t`, premultiplied sRGB.
+fn border_ramp(i: u32, along_t: f32, kind: f32) -> vec4<f32> {
+    let s = segment_at(along_t, kind, borders[i].border_stops);
+    return mix(unpack(borders[i].border_colors[s.i]), unpack(borders[i].border_colors[s.i + 1u]), s.f);
 }
 
 // Where `x`, across a side `size` long with a border `width` wide at each end,
@@ -435,49 +443,58 @@ fn fs_border(in: BorderOut) -> @location(0) vec4<f32> {
 
     // Tiled, both gradients are laid out across the padding box and repeat out
     // over the border; otherwise across the rect.
-    let tiled = in.mode.x > 1.5;
+    let mode = borders[in.instance].mode.x;
+    let tiled = mode > 1.5;
     var at = local;
     var across = size;
     if (tiled) {
         across = max(size - vec2<f32>(2.0 * border), vec2<f32>(1e-3));
         at = tile(local, across, border);
     }
-    var fill = unpack(in.c0.x);
+    var fill: vec4<f32>;
     if (in.params.z > 0.5) {
-        fill = ramp(along(at, across, in.params.z, in.line), in.params.z, in.c0, in.c1, in.s0, in.s1);
-    }
-    var c = vec4<f32>(0.0);
-    if (tiled) {
-        // A background under a solid border, as CSS draws one: the border's
-        // gradient is the fill's with the border's colour over it.
-        var under = vec4<f32>(0.0);
-        if (d + border > -1.0) {
-            under = ramp(along(at, across, in.params.w, in.border_line), in.params.w, in.b0, in.b1, in.bs0, in.bs1);
-        }
-        let top = fill * inner;
-        c = (top + under * (1.0 - inner)) * coverage;
-    } else if (in.mode.x < 0.5) {
-        // Layered: the border's gradient under the whole rect, the fill over it
-        // inside the border. It's needed only near the border, or under a fill it
-        // shows through.
-        var under = vec4<f32>(0.0);
-        if (d + border > -1.0 || fill.a < 1.0) {
-            under = ramp(along(local, size, in.params.w, in.border_line), in.params.w, in.b0, in.b1, in.bs0, in.bs1);
-        }
-        let top = fill * inner;
-        c = (top + under * (1.0 - top.a)) * coverage;
+        fill = fill_ramp(in.instance, along(at, across, in.params.z, borders[in.instance].line), in.params.z);
     } else {
+        fill = unpack(borders[in.instance].colors[0]);
+    }
+    // The border's gradient, sampled once: where depends on the mode, as does
+    // whether it's needed at all. `weight` scales it (an image's border band).
+    var p = at;
+    var needed = d + border > -1.0;
+    var weight = 1.0;
+    if (!tiled && mode < 0.5) {
+        // Layered, it's needed under a fill it shows through, too.
+        needed = needed || fill.a < 1.0;
+    } else if (!tiled) {
         // An image: the border is square whatever the radius, and lies over the
         // fill, which keeps it.
         let square = sd_round_box(local - half, half, 0.0);
         let band = clamp(0.5 - square, 0.0, 1.0) * (1.0 - clamp(0.5 - (square + border), 0.0, 1.0));
-        var over = vec4<f32>(0.0);
-        if (band > 0.0) {
-            let x = sliced(local.x, size.x, border, in.mode.y);
-            let y = sliced(local.y, size.y, border, in.mode.z);
-            let p = vec2<f32>(x.x, y.x);
-            over = ramp(along(p, size, in.params.w, in.border_line), in.params.w, in.b0, in.b1, in.bs0, in.bs1) * (band * x.y * y.y);
-        }
+        let slice = borders[in.instance].mode.yz;
+        let x = sliced(local.x, size.x, border, slice.x);
+        let y = sliced(local.y, size.y, border, slice.y);
+        p = vec2<f32>(x.x, y.x);
+        needed = band > 0.0;
+        weight = band * x.y * y.y;
+    }
+    var g = vec4<f32>(0.0);
+    if (needed) {
+        g = border_ramp(in.instance, along(p, across, in.params.w, borders[in.instance].border_line), in.params.w);
+    }
+
+    var c = vec4<f32>(0.0);
+    if (tiled) {
+        // A background under a solid border, as CSS draws one: the border's
+        // gradient is the fill's with the border's colour over it.
+        let top = fill * inner;
+        c = (top + g * (1.0 - inner)) * coverage;
+    } else if (mode < 0.5) {
+        // Layered: the border's gradient under the whole rect, the fill over it
+        // inside the border.
+        let top = fill * inner;
+        c = (top + g * (1.0 - top.a)) * coverage;
+    } else {
+        let over = g * weight;
         c = over + fill * coverage * (1.0 - over.a);
     }
     if (c.a <= 0.0) {

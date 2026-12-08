@@ -122,7 +122,8 @@ const KIND_RADIAL: f32 = 2.0;
 const KIND_REPEATING: f32 = 2.0;
 
 /// A quad for the gradient pipeline: a gradient's, or any quad's while plain
-/// quads are off. 15 vertex attributes, within the 16 a GPU need take.
+/// quads are off. The vertex shader reads its first five fields as attributes;
+/// the fragment shader reads the rest from the instance buffer.
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct GradientInstance {
@@ -190,9 +191,9 @@ const MODE_TILED: f32 = 2.0;
 
 /// A quad with a gradient border, for the border pipeline: its fill (one colour
 /// or a gradient) and its border's gradient, drawn in one pass so the two meet
-/// without a seam. 14 vertex attributes: the colours travel as sRGB bytes, as they
-/// were given, four to an attribute, which is what lets two gradients' worth fit
-/// within the 16 attributes and 60 interpolated values a GPU need take.
+/// without a seam. The vertex shader reads its first three fields as attributes;
+/// the fragment shader reads the rest from the instance buffer. The colours are
+/// sRGB bytes, as they were given, four to a u32.
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct BorderInstance {
@@ -311,19 +312,53 @@ struct Instances {
     buffer: wgpu::Buffer,
     /// In bytes.
     capacity: u64,
+    /// For a pipeline whose fragment shader reads its instances from the buffer,
+    /// rather than having them passed from the vertex shader: the layout its bind
+    /// group takes, and the bind group, made again whenever the buffer is.
+    storage: Option<(wgpu::BindGroupLayout, wgpu::BindGroup)>,
 }
 
 impl Instances {
     fn new(device: &wgpu::Device, label: &'static str, capacity: u64) -> Instances {
-        Instances { label, buffer: Self::buffer(device, label, capacity), capacity }
+        Instances { label, buffer: Self::buffer(device, label, capacity, false), capacity, storage: None }
     }
 
-    fn buffer(device: &wgpu::Device, label: &'static str, size: u64) -> wgpu::Buffer {
+    /// Instances that the fragment shader also reads, through a bind group of
+    /// `layout` (group 1).
+    fn readable(
+        device: &wgpu::Device,
+        label: &'static str,
+        capacity: u64,
+        layout: &wgpu::BindGroupLayout,
+    ) -> Instances {
+        let buffer = Self::buffer(device, label, capacity, true);
+        let group = Self::bind_group(device, label, layout, &buffer);
+        Instances { label, buffer, capacity, storage: Some((layout.clone(), group)) }
+    }
+
+    fn buffer(device: &wgpu::Device, label: &'static str, size: u64, storage: bool) -> wgpu::Buffer {
+        let mut usage = wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST;
+        if storage {
+            usage |= wgpu::BufferUsages::STORAGE;
+        }
         device.create_buffer(&wgpu::BufferDescriptor {
             label: Some(label),
             size,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            usage,
             mapped_at_creation: false,
+        })
+    }
+
+    fn bind_group(
+        device: &wgpu::Device,
+        label: &'static str,
+        layout: &wgpu::BindGroupLayout,
+        buffer: &wgpu::Buffer,
+    ) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some(label),
+            layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() }],
         })
     }
 
@@ -331,7 +366,10 @@ impl Instances {
         let bytes: &[u8] = bytemuck::cast_slice(items);
         if bytes.len() as u64 > self.capacity {
             self.capacity = (bytes.len() as u64).next_power_of_two();
-            self.buffer = Self::buffer(device, self.label, self.capacity);
+            self.buffer = Self::buffer(device, self.label, self.capacity, self.storage.is_some());
+            if let Some((layout, group)) = &mut self.storage {
+                *group = Self::bind_group(device, self.label, layout, &self.buffer);
+            }
         }
         if !bytes.is_empty() {
             queue.write_buffer(&self.buffer, 0, bytes);
@@ -595,66 +633,89 @@ impl Renderer {
             bind_group_layouts: &[Some(&bgl)],
             immediate_size: 0,
         });
+        // The gradient and border pipelines' fragment shaders read each quad's
+        // colours and stops from its instance buffer, bound as storage, instead of
+        // taking them from the vertex shader: on the Pi 4 every value passed from vertex to
+        // fragment is loaded at the start of the fragment shader and kept, so 15
+        // vec4s of them leave too few registers to run four threads.
+        let instance_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("quad instances"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            }],
+        });
+        let read_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("quad, reading its instances"),
+            bind_group_layouts: &[Some(&bgl), Some(&instance_bgl)],
+            immediate_size: 0,
+        });
         let plain_attributes = wgpu::vertex_attr_array![
             0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4
         ];
+        // Only what the vertex shader reads: the fragment shader reads the rest.
         let gradient_attributes = wgpu::vertex_attr_array![
-            0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4,
-            5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4,
-            9 => Float32x4, 10 => Float32x4, 11 => Float32x4, 12 => Float32x4,
-            13 => Float32x4, 14 => Float32x4
+            0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4
         ];
-        let quad_pipeline =
-            |label, vertex_entry, entry_point, blend, stride, attributes: &[wgpu::VertexAttribute]| {
-                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                    label: Some(label),
-                    layout: Some(&layout),
-                    vertex: wgpu::VertexState {
-                        module: &shader,
-                        entry_point: Some(vertex_entry),
-                        compilation_options: Default::default(),
-                        buffers: &[Some(wgpu::VertexBufferLayout {
-                            array_stride: stride,
-                            step_mode: wgpu::VertexStepMode::Instance,
-                            attributes,
-                        })],
-                    },
-                    primitive: wgpu::PrimitiveState {
-                        topology: wgpu::PrimitiveTopology::TriangleStrip,
-                        ..Default::default()
-                    },
-                    depth_stencil: None,
-                    multisample: wgpu::MultisampleState::default(),
-                    fragment: Some(wgpu::FragmentState {
-                        module: &shader,
-                        entry_point: Some(entry_point),
-                        compilation_options: Default::default(),
-                        targets: &[Some(wgpu::ColorTargetState {
-                            format,
-                            blend,
-                            write_mask: wgpu::ColorWrites::ALL,
-                        })],
-                    }),
-                    multiview_mask: None,
-                    cache: None,
-                })
-            };
+        let quad_pipeline = |label,
+                             layout: &wgpu::PipelineLayout,
+                             vertex_entry,
+                             entry_point,
+                             blend,
+                             stride,
+                             attributes: &[wgpu::VertexAttribute]| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some(vertex_entry),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: stride,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes,
+                    })],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    ..Default::default()
+                },
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some(entry_point),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
         let pipeline = quad_pipeline(
             "quad gradient",
+            &read_layout,
             "vs_main",
             "fs_main",
             Some(wgpu::BlendState::ALPHA_BLENDING),
             std::mem::size_of::<GradientInstance>() as u64,
             &gradient_attributes,
         );
-        let border_attributes = wgpu::vertex_attr_array![
-            0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4,
-            4 => Uint32x4, 5 => Uint32x4, 6 => Float32x4, 7 => Float32x4,
-            8 => Float32x4, 9 => Uint32x4, 10 => Uint32x4, 11 => Float32x4, 12 => Float32x4,
-            13 => Float32x4
-        ];
+        let border_attributes = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
         let border_pipeline = quad_pipeline(
             "quad border",
+            &read_layout,
             "vs_border",
             "fs_border",
             Some(wgpu::BlendState::ALPHA_BLENDING),
@@ -663,6 +724,7 @@ impl Renderer {
         );
         let plain_pipeline = quad_pipeline(
             "quad",
+            &layout,
             "vs_plain",
             "fs_plain",
             Some(wgpu::BlendState::ALPHA_BLENDING),
@@ -772,10 +834,18 @@ impl Renderer {
         });
         let instances =
             Instances::new(device, "quad instances", 256 * std::mem::size_of::<QuadInstance>() as u64);
-        let gradient_instances =
-            Instances::new(device, "gradient instances", 16 * std::mem::size_of::<GradientInstance>() as u64);
-        let border_instances =
-            Instances::new(device, "border instances", 16 * std::mem::size_of::<BorderInstance>() as u64);
+        let gradient_instances = Instances::readable(
+            device,
+            "gradient instances",
+            16 * std::mem::size_of::<GradientInstance>() as u64,
+            &instance_bgl,
+        );
+        let border_instances = Instances::readable(
+            device,
+            "border instances",
+            16 * std::mem::size_of::<BorderInstance>() as u64,
+            &instance_bgl,
+        );
 
         let image_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("image"),
@@ -2221,6 +2291,9 @@ impl Renderer {
                         pass.set_pipeline(pipeline);
                         pass.set_bind_group(0, globals, &[]);
                         pass.set_vertex_buffer(0, instances.buffer.slice(..));
+                        if let Some((_, group)) = &instances.storage {
+                            pass.set_bind_group(1, group, &[]);
+                        }
                         pass.draw(0..4, run.clone());
                     }
                     if !image_ranges[i].is_empty() {
