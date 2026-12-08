@@ -46,6 +46,7 @@ pub const SERVICE: &str = "session";
 /// | `stop`   | [`AppParams`] | null         |
 /// | `apps`   | none          | [`AppsResult`] |
 /// | `info`   | none          | [`InfoResult`] |
+/// | `about`  | none          | [`AboutResult`]: each binary's build, the third-party crates, the displays |
 /// | `open`   | [`OpenInAppParams`] | [`OpenedIn`] |
 /// | `open_url` | [`OpenUrlParams`] | [`OpenedIn`] |
 /// | `opens`  | none, streamed (apps) | an [`OpenedDoc`] part per document or address |
@@ -56,6 +57,7 @@ pub mod method {
     pub const STOP: &str = "stop";
     pub const APPS: &str = "apps";
     pub const INFO: &str = "info";
+    pub const ABOUT: &str = "about";
     pub const OPEN: &str = "open";
     pub const OPEN_URL: &str = "open_url";
     pub const OPENS: &str = "opens";
@@ -102,6 +104,114 @@ pub struct InfoResult {
     /// and how much is free, in bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disk: Option<Space>,
+}
+
+/// The system's binaries, which `about` describes: the ones tools/build-device-bins
+/// builds (`DEVICE_BINS` in tools/_bins.sh; keep the two in step).
+pub const BINARIES: [&str; 27] = [
+    "session",
+    "busd",
+    "dbd",
+    "permd",
+    "secretsd",
+    "ptyd",
+    "netd",
+    "btd",
+    "sysmond",
+    "backupd",
+    "importd",
+    "import-reader",
+    "pdfd",
+    "pdf-worker",
+    "videod",
+    "audiod",
+    "maild",
+    "html-worker",
+    "feedd",
+    "feed-worker",
+    "net-fetch",
+    "osctl",
+    "compositor",
+    "kms-probe",
+    "share-probe",
+    "decode-probe",
+    "app-host",
+];
+
+/// Which branch and commit a binary was built from, and when (see
+/// `protocol::build`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct BuildStamp {
+    /// idealos's version, such as `0.1.0`.
+    pub version: String,
+    /// The git branch, such as `main` (empty if it wasn't known).
+    pub branch: String,
+    /// The commit, abbreviated (empty if it wasn't known).
+    pub commit: String,
+    /// When that commit was made, in ms since the epoch (0 if it wasn't known).
+    /// When the binary itself was built is its file's time ([`BinaryInfo::modified`]).
+    pub committed: i64,
+}
+
+/// One of the system's binaries, for `about`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct BinaryInfo {
+    pub name: String,
+    /// Where it is; none if it isn't on this system.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// A copy deployed over the image's (`/opt/idealos/bin`).
+    #[serde(default)]
+    pub deployed: bool,
+    /// Its size, in bytes.
+    #[serde(default)]
+    pub bytes: u64,
+    /// When the file was last changed, in ms since the epoch: when it was built
+    /// (a deployed copy keeps its build's time).
+    #[serde(default)]
+    pub modified: i64,
+    /// What it says it was built from; none for a binary without a stamp (one
+    /// that doesn't use the bus, or isn't a Linux binary).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<BuildStamp>,
+}
+
+/// A crate the system is built with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CrateInfo {
+    pub name: String,
+    pub version: String,
+}
+
+/// A display plugged in, for `about`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct DisplayInfo {
+    /// The port it's plugged into, such as `HDMI-A-1`.
+    pub connector: String,
+    /// The display's own name, from its EDID, such as `DELL U2720Q`, if it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Its best mode, such as `3840x2160`, if known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+}
+
+/// Result of `about`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct AboutResult {
+    /// session's own build.
+    pub build: BuildStamp,
+    /// Each of [`BINARIES`], found or not.
+    pub binaries: Vec<BinaryInfo>,
+    /// The third-party crates in the build (from Cargo.lock), by name.
+    pub crates: Vec<CrateInfo>,
+    /// The displays plugged in (none known off Linux).
+    pub displays: Vec<DisplayInfo>,
 }
 
 /// How much of something there is, and how much of it is free, in bytes.

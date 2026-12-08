@@ -1,0 +1,27 @@
+// The About section's lines.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { builtFrom, displayLine, stampLine } from "../src/about.ts";
+
+const stamp = { version: "0.1.0", branch: "main", commit: "1063a22ef8", committed: Date.UTC(2026, 11, 8, 20, 30) };
+
+test("what a program was built from", () => {
+  assert.equal(builtFrom(stamp), "main @ 1063a22ef8");
+  assert.equal(builtFrom({ ...stamp, branch: "" }), "1063a22ef8");
+  assert.equal(builtFrom({ ...stamp, commit: "" }), "main");
+  assert.equal(builtFrom(null), "build not known");
+  assert.equal(builtFrom({ ...stamp, branch: "", commit: "" }), "build not known");
+});
+
+test("the system's build in a line", () => {
+  assert.equal(stampLine(stamp), "Built from main @ 1063a22ef8, committed 2026-12-08 20:30");
+  assert.equal(stampLine({ ...stamp, committed: 0 }), "Built from main @ 1063a22ef8");
+  assert.equal(stampLine({ ...stamp, branch: "", commit: "" }), "");
+});
+
+test("a display in a line", () => {
+  assert.equal(displayLine({ connector: "HDMI-A-1", name: "DELL U2720Q", mode: "3840x2160" }), "HDMI-A-1: DELL U2720Q, 3840x2160");
+  assert.equal(displayLine({ connector: "HDMI-A-2" }), "HDMI-A-2: connected");
+});

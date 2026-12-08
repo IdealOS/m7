@@ -183,6 +183,18 @@ export const WEB_SERVICE = "web";
 /** The node id of a window's content area in that window's commits. */
 export const WINDOW_CONTENT = 1;
 
+/** Result of `about`. */
+export type AboutResult = {
+  /** session's own build. */
+  build: BuildStamp;
+  /** Each of `BINARIES`, found or not. */
+  binaries: BinaryInfo[];
+  /** The third-party crates in the build (from Cargo.lock), by name. */
+  crates: CrateInfo[];
+  /** The displays plugged in (none known off Linux). */
+  displays: DisplayInfo[];
+};
+
 /** What a data grant allows on the documents it covers. */
 export type Access =
   /** Query, get, search and watch them, read their history and blobs. */
@@ -362,6 +374,27 @@ export type BackupStatus = {
 /** Result of `backups`: every backup on the drive, newest first. */
 export type BackupsResult = { backups: BackupInfo[] };
 
+/** One of the system's binaries, for `about`. */
+export type BinaryInfo = {
+  name: string;
+  /**
+   * What it says it was built from; none for a binary without a stamp (one
+   * that doesn't use the bus, or isn't a Linux binary).
+   */
+  build?: BuildStamp | null;
+  /** Its size, in bytes. */
+  bytes?: number;
+  /** A copy deployed over the image's (`/opt/idealos/bin`). */
+  deployed?: boolean;
+  /**
+   * When the file was last changed, in ms since the epoch: when it was built
+   * (a deployed copy keeps its build's time).
+   */
+  modified?: number;
+  /** Where it is; none if it isn't on this system. */
+  path?: string | null;
+};
+
 /** A stored blob. */
 export type BlobInfo = {
   hash: string;
@@ -439,6 +472,24 @@ export type BtStatus = {
    * Unnamed devices a scan finds (beacons, mostly) are left out.
    */
   devices: BtDevice[];
+};
+
+/**
+ * Which branch and commit a binary was built from, and when (see
+ * `protocol::build`).
+ */
+export type BuildStamp = {
+  /** idealos's version, such as `0.1.0`. */
+  version: string;
+  /** The git branch, such as `main` (empty if it wasn't known). */
+  branch: string;
+  /** The commit, abbreviated (empty if it wasn't known). */
+  commit: string;
+  /**
+   * When that commit was made, in ms since the epoch (0 if it wasn't known).
+   * When the binary itself was built is its file's time (`modified`).
+   */
+  committed: number;
 };
 
 /** Why a request failed. `code` is one of the broker's codes or a service's own. */
@@ -589,6 +640,9 @@ export type Cpu = {
   load: number[];
 };
 
+/** A crate the system is built with. */
+export type CrateInfo = { name: string; version: string };
+
 /** Params of `create`. */
 export type CreateParams = {
   type: string;
@@ -631,6 +685,16 @@ export type Disk = {
   /** Bytes since the device started. */
   read_total: number;
   written_total: number;
+};
+
+/** A display plugged in, for `about`. */
+export type DisplayInfo = {
+  /** The port it's plugged into, such as `HDMI-A-1`. */
+  connector: string;
+  /** Its best mode, such as `3840x2160`, if known. */
+  mode?: string | null;
+  /** The display's own name, from its EDID, such as `DELL U2720Q`, if it says. */
+  name?: string | null;
 };
 
 /**
