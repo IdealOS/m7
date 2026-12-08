@@ -1,0 +1,43 @@
+{
+  "docs": [
+    {
+      "type": "Document",
+      "data": {
+        "blob": {
+          "$blob": {
+            "text": "%PDF-1.7\n% stands in for a PDF: the list shows only titles and page counts\n"
+          }
+        },
+        "type": "application/pdf",
+        "title": "Ideal OS Quick Start",
+        "pages": 3
+      }
+    },
+    {
+      "type": "Document",
+      "data": {
+        "blob": {
+          "$blob": {
+            "text": "%PDF-1.7\n% stands in for a PDF: the list shows only titles and page counts\n"
+          }
+        },
+        "type": "application/pdf",
+        "title": "Invoice 2026-0142",
+        "pages": 1
+      }
+    },
+    {
+      "type": "Document",
+      "data": {
+        "blob": {
+          "$blob": {
+            "text": "%PDF-1.7\n% stands in for a PDF: the list shows only titles and page counts\n"
+          }
+        },
+        "type": "application/pdf",
+        "title": "Ridge Loop Trail Guide",
+        "pages": 2
+      }
+    }
+  ]
+}
