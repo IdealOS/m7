@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { chosen, parse } from "./app-shots.ts";
+import { chosen, parse, shotsOf } from "./app-shots.ts";
 
 test("every app but the web browser, unless named", () => {
   const all = ["web", "music", "videos", "gallery", "editor"];
@@ -16,4 +16,12 @@ test("options, with 2x light pictures in target/app-shots by default", () => {
   assert.throws(() => parse(["--theme", "blue"]), /light or dark/);
   assert.throws(() => parse(["--scale"]), /needs a value/);
   assert.throws(() => parse(["--fast"]), /unknown option/);
+});
+
+test("an app's pictures: APP.png, and APP-NAME.png for each screenshot-NAME.json", () => {
+  assert.deepEqual(shotsOf("counter", ["package.json", "src"]), [{ name: "counter" }]);
+  assert.deepEqual(shotsOf("reader", ["screenshot-open.json", "screenshot.json", "screenshot", "screenshot-.json"]), [
+    { name: "reader", setup: "screenshot.json" },
+    { name: "reader-open", setup: "screenshot-open.json" },
+  ]);
 });

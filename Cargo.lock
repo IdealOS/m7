@@ -200,6 +200,7 @@ dependencies = [
  "log",
  "maild",
  "netd",
+ "pdfd",
  "permd",
  "protocol",
  "ptyd",

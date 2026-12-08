@@ -8,7 +8,8 @@
 //! BUNDLE is a built app (apps/NAME/dist/app.js). The services apps use run here
 //! too, standing in for a device: the database, silent audio, a pretend system
 //! monitor, network and Bluetooth devices, a terminal whose shell shows a made-up home folder, an
-//! import service with one USB drive, and (if asked) mail from a pretend Gmail
+//! import service with one USB drive, the pdf service (when pdf-worker is built
+//! beside this example's folder) and (if asked) mail from a pretend Gmail
 //! account. The `--setup` file puts documents in the
 //! database first and says what to click and type before the picture (see [`Setup`]).
 //! `make gallery-shot` captures the widget gallery to docs/screenshots/gallery.png,
@@ -72,13 +73,32 @@ struct Args {
 ///
 /// `mail` runs maild with its pretend account, whose mail it syncs into the
 /// database (other apps would see it, so only an app that asks gets it).
-#[derive(Default)]
 struct Setup {
     docs: Vec<Value>,
     steps: Vec<Step>,
     mail: bool,
+    /// Which window to capture: the first the app opened, or (`"window":
+    /// "last"`) the last, such as a document opened from a list.
+    last_window: bool,
+    /// Whether to grow the window to show all its content (`"fit": false`
+    /// keeps the size the app asked for: a document's pages would make it
+    /// very tall).
+    fit: bool,
     /// Where `{"file": ...}` blobs are.
     dir: PathBuf,
+}
+
+impl Default for Setup {
+    fn default() -> Setup {
+        Setup {
+            docs: Vec::new(),
+            steps: Vec::new(),
+            mail: false,
+            last_window: false,
+            fit: true,
+            dir: PathBuf::from("."),
+        }
+    }
 }
 
 /// One of a setup's steps.
@@ -110,10 +130,22 @@ impl Setup {
             Some(Value::Bool(b)) => *b,
             Some(_) => return Err(at(&"\"mail\" is true or false")),
         };
+        let last_window = match file.get("window").map(Value::as_str) {
+            None | Some(Some("first")) => false,
+            Some(Some("last")) => true,
+            Some(_) => return Err(at(&"\"window\" is \"first\" or \"last\"")),
+        };
+        let fit = match file.get("fit") {
+            None => true,
+            Some(Value::Bool(b)) => *b,
+            Some(_) => return Err(at(&"\"fit\" is true or false")),
+        };
         Ok(Setup {
             docs: list("docs")?,
             steps,
             mail,
+            last_window,
+            fit,
             dir: path.parent().unwrap_or(Path::new(".")).to_path_buf(),
         })
     }
@@ -262,13 +294,17 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
         }
         serve_until_quiet(&mut desktop, &bridge, Instant::now())?;
     }
-    let window = desktop.apps.windows().next().ok_or("no window")?;
+    // Window ids count up, so the newest has the highest.
+    let window = if setup.last_window { desktop.apps.windows().max() } else { desktop.apps.windows().next() };
+    let window = window.ok_or("no window")?;
     // Click its title bar, so it's always shown active (otherwise that depends
     // on whether the desktop looked for the frontmost window before now).
     let frame = desktop.apps.frame_of(window).ok_or("the window closed")?;
     let r = desktop.scene.local_rect(frame).ok_or("the window closed")?;
     click(&mut desktop, &bridge, r.x + r.w / 2.0, r.y + 10.0);
-    bridge.send(desktop.fit_window_to_content(window));
+    if setup.fit {
+        bridge.send(desktop.fit_window_to_content(window));
+    }
     serve_until_quiet(&mut desktop, &bridge, started)?;
 
     // Render a screen big enough for the window and crop to it.
@@ -333,6 +369,12 @@ async fn start_services(
     tokio::spawn(importd::serve(claim(protocol::import::SERVICE).await?, import));
     let shell = ptyd::Config { shell: shell(&dir.join("home"))?, dir: dir.join("home") };
     tokio::spawn(ptyd::serve(claim(protocol::pty::SERVICE).await?, shell));
+    // PDFs are read by pdf-worker, built into target/debug beside this
+    // example's examples/ folder; without it there's no pdf service.
+    if let Some(worker) = beside_examples("pdf-worker") {
+        let config = pdfd::Config::new(worker);
+        tokio::spawn(pdfd::serve(claim(protocol::pdf::SERVICE).await?, config));
+    }
     if mail {
         // HTML emails are read by html-worker, built into target/debug beside
         // this example's examples/ folder.
@@ -348,6 +390,13 @@ async fn start_services(
         tokio::task::spawn_local(maild::serve(claim(protocol::mail::SERVICE).await?, source));
     }
     Ok(())
+}
+
+/// The program `name` in the folder above this example's (target/debug), if built.
+fn beside_examples(name: &str) -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let path = exe.parent()?.parent()?.join(name);
+    path.is_file().then_some(path)
 }
 
 /// A shell for the terminal that shows nothing of this machine: it lists a
