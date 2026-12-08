@@ -1,9 +1,17 @@
-/* Shader Lab's own style, over the system's. */
+/* Shader Lab's own style, over the system's. The panes either side of the
+ * preview are a shade off the stage, so the three read apart. */
 
-.sidebar { background: var(--surface); }
+:root { --cost: #fdf0d8; --cost-text: #8a5300; }
+@dark { :root { --cost: #3d2e12; --cost-text: #fbd38d; } }
+
+.sidebar { background: var(--surface-alt); }
+.inspector { background: var(--surface-alt); }
+.stage { background: var(--surface); }
 .category { font-size: 11px; font-weight: bold; color: var(--muted); }
-.effect { background: transparent; border-color: transparent; }
-.current { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.inspector { background: var(--surface); }
 .muted { color: var(--muted); }
-.note { color: var(--muted); font-size: 12px; }
+.value { color: var(--muted); }
+.divider { background: var(--border); }
+.swatch { border-color: var(--control-border); border-width: 1px; }
+.note { border-radius: 6px; background: var(--control); color: var(--muted); }
+.note-text { font-size: 12px; }
+.cost { background: var(--cost); color: var(--cost-text); }

@@ -130,20 +130,39 @@ export function usesTime(source: string): boolean {
   return /\bseconds\s*\(/.test(source.replace(/\/\/.*$/gm, ""));
 }
 
+/** Whether the effect reads `progress()`: a transition, played open and closed. */
+export function usesProgress(source: string): boolean {
+  return /\bprogress\s*\(/.test(source.replace(/\/\/.*$/gm, ""));
+}
+
+/** A note on an effect: what it costs on a Pi 4 (`cost`), or how it behaves (`info`). */
+export interface Note {
+  kind: "cost" | "info";
+  text: string;
+}
+
 /**
  * What the effect does that bears on what it costs on a Raspberry Pi 4, or on
  * what it needs from the compositor: plain text matching, so a hint.
  */
-export function notes(source: string): string[] {
+export function notes(source: string): Note[] {
   const code = source.replace(/\/\/.*$/gm, "");
-  const out: string[] = [];
+  const out: Note[] = [];
+  const cost = (text: string) => out.push({ kind: "cost", text });
+  const info = (text: string) => out.push({ kind: "info", text });
   const reads = (code.match(/\bsrc\s*\(/g) ?? []).length;
   const blurs = (code.match(/\b(blurSrc|blurBg)\s*\(/g) ?? []).length;
-  if (blurs > 0) out.push(`Blurs with ${blurs * 64} texture reads a pixel: too slow for a whole window on a Pi 4.`);
-  else if (reads > 4) out.push(`${reads} texture reads a pixel: fine here, heavy for every window on a Pi 4.`);
-  if (/\b(bg|bgScreen|blurBg)\s*\(/.test(code)) out.push("Reads what's beneath (the backdrop picture).");
-  if (usesTime(source)) out.push("Moves with time: redrawn every frame (Pause holds it still).");
-  if (/\blab\.wob/.test(code)) out.push("Needs window springs, which only the web lab runs: it holds still here.");
-  else if (/\blab\./.test(code)) out.push("Follows the pointer: move it over the preview, or click.");
+  if (blurs > 0) cost(`Too slow for a whole window on a Pi 4: blurs with ${blurs * 64} texture reads a pixel.`);
+  else if (reads > 4) cost(`Heavy for every window on a Pi 4: ${reads} texture reads a pixel.`);
+  if (/\b(bg|bgScreen|blurBg)\s*\(/.test(code)) info("Reads what's beneath (the backdrop picture).");
+  if (usesTime(source)) info("Moves with time: redrawn every frame (Pause holds it still).");
+  if (/\blab\.wob/.test(code)) info("Needs window springs, which only the web lab runs: it holds still here.");
+  else if (/\blab\./.test(code)) info("Follows the pointer: move it over the preview, or click.");
   return out;
+}
+
+/** A param's label split into its name and its unit, if it ends in one: "Blur (px)" is "Blur" in px. */
+export function splitUnit(label: string): { name: string; unit: string } {
+  const m = label.match(/^(.*\S)\s*\(([^()]+)\)$/);
+  return m ? { name: m[1], unit: m[2] } : { name: label, unit: "" };
 }
