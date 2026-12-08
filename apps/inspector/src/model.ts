@@ -1,5 +1,5 @@
 // What the Inspector shows, worked out from the compositor's answers: a window's
-// tree as rows to list, a node's props to edit, and the text typed into a field
+// tree as items for its tree table, a node's props to edit, and the text typed into a field
 // as the value to send. No UI and no bus here, so it's tested on its own.
 
 import {
@@ -13,15 +13,17 @@ import {
   type UiSaveResult,
 } from "../../../sdk/src/protocol.ts";
 
-/** One line of the tree: a node, how deep it is, and what it says about it. */
-export interface Row {
+/** A node as the tree table shows it: what it says about it, and its children. */
+export interface Item {
   id: number;
-  depth: number;
   text: string;
+  /** Its drawn size, `120 × 26`, or "" when it isn't drawn. */
+  size: string;
   /** The inspector has changed some of its props. */
   edited: boolean;
   /** It isn't drawn (it's hidden, or inside something hidden). */
   hidden: boolean;
+  children: Item[];
 }
 
 /** Props that name what a node shows, quoted in its row. */
@@ -29,21 +31,27 @@ const SHOWN = ["text", "label", "title", "placeholder", "name"];
 /** Longest text quoted in a row. */
 const MAX_TEXT = 40;
 
-/** A window's tree, one row a node, parents before children. */
-export function rows(root: InspectNode): Row[] {
-  const out: Row[] = [];
-  const walk = (n: InspectNode, depth: number, parentName: string | undefined) => {
-    out.push({
-      id: n.id,
-      depth,
-      text: describe(n, parentName),
-      edited: Object.keys(n.overridden ?? {}).length > 0,
-      hidden: n.rect == null,
-    });
-    for (const c of n.children ?? []) walk(c, depth + 1, debugName(n) ?? parentName);
-  };
-  walk(root, 0, undefined);
-  return out;
+/** A window's tree as items, with debug names only where they change from the parent's. */
+export function items(root: InspectNode): Item {
+  const walk = (n: InspectNode, parentName: string | undefined): Item => ({
+    id: n.id,
+    text: describe(n, parentName),
+    size: n.rect ? `${Math.round(n.rect.w)} × ${Math.round(n.rect.h)}` : "",
+    edited: Object.keys(n.overridden ?? {}).length > 0,
+    hidden: n.rect == null,
+    children: (n.children ?? []).map((c) => walk(c, debugName(n) ?? parentName)),
+  });
+  return walk(root, undefined);
+}
+
+/** The ids of the nodes `id` is inside of, outermost first, or undefined if it isn't in `root`'s tree. */
+export function ancestors(root: InspectNode, id: number): number[] | undefined {
+  if (root.id === id) return [];
+  for (const c of root.children ?? []) {
+    const above = ancestors(c, id);
+    if (above) return [root.id, ...above];
+  }
+  return undefined;
 }
 
 /** The node with app id `id` in `root`'s tree, if it's there. */
