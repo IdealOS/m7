@@ -33,6 +33,7 @@ bytemuck.workspace = true
 png.workspace = true
 jpeg-decoder.workspace = true
 log.workspace = true
+jiff.workspace = true
 env_logger.workspace = true
 winit = { workspace = true, optional = true }
 

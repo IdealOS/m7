@@ -151,6 +151,11 @@ pub enum Call {
     ScrollSpeed {
         speed: f32,
     },
+    /// The `time.zone` setting changed: the IANA name of the zone the clock
+    /// shows, `None` for the device's own.
+    TimeZone {
+        name: Option<String>,
+    },
     /// The `input.caps_lock_is_control` setting changed.
     CapsLockControl {
         on: bool,
@@ -712,6 +717,8 @@ pub struct Desktop {
     reverse_scroll: bool,
     /// How many times its usual step the scroll wheel scrolls (`input.scroll_speed`).
     scroll_speed: f32,
+    /// The time zone the menu bar's clock shows (`time.zone`); the device's own without it.
+    time_zone: Option<jiff::tz::TimeZone>,
     /// Caps Lock is another Control key (`input.caps_lock_is_control`); the
     /// backend reads it, as it turns keys into input.
     caps_lock_control: bool,
@@ -848,6 +855,7 @@ impl Desktop {
             sleep: Sleep::default(),
             reverse_scroll: false,
             scroll_speed: 1.0,
+            time_zone: None,
             caps_lock_control: false,
             shown_prompt: None,
             allow_focused: false,
@@ -1037,7 +1045,7 @@ impl Desktop {
         self.seat.set_bounds(w, h);
         self.apps.set_work_area(0.0, BAR_HEIGHT, w, h - BAR_HEIGHT);
         shell::install(&mut self.scene, w, self.workspace);
-        let clock = shell::clock_text(self.wall_clock());
+        let clock = shell::clock_text(self.wall_clock(), self.time_zone.as_ref());
         shell::set_clock(&mut self.scene, &clock);
         // install puts the media control back as it started: hidden.
         shell::set_media(&mut self.scene, media::shown(self.audio.as_deref()).as_ref());
@@ -1229,7 +1237,7 @@ impl Desktop {
     pub fn hold_time(&mut self, wall: SystemTime, seconds: f32) {
         self.held_time = Some((wall, seconds));
         if self.scene.node(TOP_BAR).is_some() {
-            shell::set_clock(&mut self.scene, &shell::clock_text(wall));
+            shell::set_clock(&mut self.scene, &shell::clock_text(wall, self.time_zone.as_ref()));
         }
         self.scene.mark_dirty();
     }

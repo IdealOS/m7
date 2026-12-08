@@ -70,7 +70,7 @@ use std::process::{Child, Command};
 
 use protocol::bus::{BusError, Sender, code};
 use protocol::perm::capability;
-use protocol::session::{AppParams, AppsResult, InfoResult, method};
+use protocol::session::{AppParams, AppsResult, InfoResult, TimeZoneParams, method};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -283,6 +283,25 @@ fn apply_request(
             }
         }
         method::SHUTDOWN => (Ok(Value::Null), Action::ShutDown),
+        method::TIME_ZONE => {
+            let Ok(TimeZoneParams { zone }) = serde_json::from_value::<TimeZoneParams>(params) else {
+                return refuse(
+                    code::BAD_REQUEST,
+                    "time_zone takes {\"zone\": \"<IANA name>\" or null}".into(),
+                );
+            };
+            if let Some(z) = &zone
+                && !known_zone(std::path::Path::new(ZONEINFO), z)
+            {
+                return refuse(code::BAD_REQUEST, format!("{z:?} is not a time zone this device knows"));
+            }
+            say!(
+                "processes started from now on run in {}",
+                zone.as_deref().unwrap_or("the device's time zone")
+            );
+            *TIME_ZONE.lock().unwrap_or_else(|e| e.into_inner()) = zone;
+            (Ok(Value::Null), Action::None)
+        }
         other => refuse(code::BAD_REQUEST, format!("session has no method {other:?}")),
     }
 }
@@ -455,6 +474,25 @@ fn sysctl_u64(name: &str) -> Option<u64> {
     Some(u64::from_ne_bytes(sysctl_raw(name)?.get(..8)?.try_into().ok()?))
 }
 
+/// Where the time zones are, by IANA name.
+const ZONEINFO: &str = "/usr/share/zoneinfo";
+
+/// The time zone the processes session starts run in, as `TZ` (the `time.zone`
+/// setting's, which the compositor passes on); the device's own while `None`.
+static TIME_ZONE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Whether `name` is a time zone in `zoneinfo`: a relative path of plain names
+/// (letters, digits, `_`, `-`, `+`), such as `America/Los_Angeles`, to a file.
+fn known_zone(zoneinfo: &std::path::Path, name: &str) -> bool {
+    name.len() <= 64
+        && name.split('/').all(|part| {
+            !part.is_empty()
+                && !part.starts_with(['.', '-'])
+                && part.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'+'))
+        })
+        && zoneinfo.join(name).is_file()
+}
+
 /// Reverse-DNS app ids, as the broker checks them.
 fn valid_app_id(id: &str) -> bool {
     id.split('.').count() >= 2
@@ -552,6 +590,9 @@ impl Service {
         };
         let mut cmd = Command::new(&self.spec.argv[0]);
         cmd.args(&self.spec.argv[1..]);
+        if let Some(zone) = TIME_ZONE.lock().unwrap_or_else(|e| e.into_inner()).as_deref() {
+            cmd.env("TZ", zone);
+        }
         // Everything else inherits session's stdout and stderr: the log's pipe.
         if self.spec.console
             && let Some(log) = log
@@ -949,6 +990,44 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn time_zones_are_plain_names_of_zoneinfo_files() {
+        let dir = std::env::temp_dir().join(format!("session-zones-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("America")).unwrap();
+        std::fs::write(dir.join("America/Los_Angeles"), b"TZif").unwrap();
+        std::fs::write(dir.join("Etc+1"), b"TZif").unwrap();
+        assert!(known_zone(&dir, "America/Los_Angeles"));
+        assert!(known_zone(&dir, "Etc+1"));
+        assert!(!known_zone(&dir, "America"), "a folder");
+        assert!(!known_zone(&dir, "Europe/Paris"), "not there");
+        for bad in
+            ["", "/etc/passwd", "America/../America/Los_Angeles", "America//Los_Angeles", ".hidden", "a b"]
+        {
+            assert!(!known_zone(&dir, bad), "{bad:?}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn only_services_and_tools_set_the_time_zone() {
+        let mut services = Vec::new();
+        let app = Some(Sender::App { app: "org.x.evil".into(), conn: 9 });
+        let now = Instant::now();
+        let (r, _) = apply_request(&mut services, app.as_ref(), "time_zone", json!({"zone": null}), &[], now);
+        assert_eq!(r.unwrap_err().code, code::PERMISSION_DENIED);
+        let tool = Some(Sender::Conn(1));
+        let (r, _) = apply_request(
+            &mut services,
+            tool.as_ref(),
+            "time_zone",
+            json!({"zone": "No/Such_Zone"}),
+            &[],
+            now,
+        );
+        assert_eq!(r.unwrap_err().code, code::BAD_REQUEST);
+        assert_eq!(*TIME_ZONE.lock().unwrap(), None);
+    }
 
     #[test]
     fn parses_services_and_ignores_comments() {

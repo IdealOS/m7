@@ -20,6 +20,7 @@ import {
   dialog,
   each,
   effect,
+  listControl,
   grid,
   hstack,
   icon,
@@ -88,10 +89,37 @@ import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "
 import { type ErrorsByKey, withError } from "./errors.ts";
 import { scrollSpeed, SCROLL_SPEED_MAX, SCROLL_SPEED_MIN, speedLabel } from "./input.ts";
 import { latestOnly } from "./latest.ts";
+import {
+  cityOf,
+  LOCATION_KEY,
+  offsetsLine,
+  type Place,
+  placeFrom,
+  placeLine,
+  placeOf,
+  searchZones,
+  TIME_ZONE_KEY,
+  typedPlace,
+  zoneLine,
+  zoneNamed,
+} from "./datetime.ts";
 import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
 
-const SECTIONS = ["Network", "Bluetooth", "Permissions", "Display", "Desktop", "Sound", "Input", "Storage", "Backup", "About"] as const;
+const SECTIONS = [
+  "Network",
+  "Bluetooth",
+  "Permissions",
+  "Display",
+  "Desktop",
+  "Sound",
+  "Input",
+  "Date & Time",
+  "Location",
+  "Storage",
+  "Backup",
+  "About",
+] as const;
 type Section = (typeof SECTIONS)[number];
 
 /** Each section's icon in the sidebar (Lucide's names). */
@@ -103,6 +131,8 @@ const SECTION_ICONS: Record<Section, string> = {
   Desktop: "image",
   Sound: "volume-2",
   Input: "keyboard",
+  "Date & Time": "clock",
+  Location: "map-pin",
   Storage: "hard-drive",
   Backup: "archive",
   About: "info",
@@ -878,6 +908,141 @@ function inputSection(shown: () => boolean): UiNode {
   );
 }
 
+/** A list of time zones (or their cities) to pick from: each row's city,
+ * country and offsets. Each time it's shown, it scrolls to the one chosen. */
+function zoneList(
+  shown: () => boolean,
+  rows: () => ReturnType<typeof searchZones>,
+  chosen: () => string | undefined,
+  onPick: (zone: string) => void,
+): UiNode {
+  const control = listControl();
+  // Only as it's shown (not as one is picked or typed for), and once the setting has loaded.
+  let scrolled = false;
+  effect(() => {
+    if (!shown()) {
+      scrolled = false;
+      return;
+    }
+    if (scrolled || chosen() === undefined) return;
+    scrolled = true;
+    untrack(() => {
+      const i = rows().findIndex((z) => z[0] === chosen());
+      if (i >= 0) control.scrollTo(Math.max(0, i - 2));
+    });
+  });
+  return virtualList(
+    {
+      control,
+      count: () => rows().length,
+      rowHeight: 28,
+      h: 224,
+      selectable: "single",
+      selected: () => {
+        const i = rows().findIndex((z) => z[0] === chosen());
+        return i < 0 ? [] : [i];
+      },
+      onSelectionChange: (picked) => {
+        const z = untrack(rows)[picked[0]];
+        if (z && z[0] !== untrack(chosen)) onPick(z[0]);
+      },
+    },
+    (i) =>
+      hstack(
+        { gap: 10, align: "center", padding: [0, 10] },
+        label({ text: () => cityOf(rows()[i]?.[0] ?? ""), w: 170, truncate: true }),
+        label({ text: () => rows()[i]?.[1] ?? "", color: "$muted", size: 13, grow: 1, truncate: true }),
+        label({ text: () => (rows()[i] ? offsetsLine(rows()[i]) : ""), color: "$muted", size: 13 }),
+      ),
+  );
+}
+
+/** The time zone the clock and apps show. */
+function dateTimeSection(shown: () => boolean): UiNode {
+  const settings = db.live({ type: "Setting", where: { key: TIME_ZONE_KEY } });
+  const zone = () => {
+    const v = settings().find((d) => d.data.key === TIME_ZONE_KEY)?.data.value;
+    return typeof v === "string" && v !== "" ? v : undefined;
+  };
+  const { save, errorFor } = settingSaver((key) => settings().find((d) => d.data.key === key));
+  const [query, setQuery] = signal("");
+  const found = () => searchZones(query());
+  return vstack(
+    { gap: 10, hidden: () => !shown() },
+    heading("Date & Time"),
+    hstack({ gap: 10, align: "center" }, label({ text: "Time zone", w: 120 }), label({ text: () => zoneLine(zone()), grow: 1, truncate: true })),
+    errorFor(TIME_ZONE_KEY),
+    textField({ placeholder: "Search by city, region or country", value: query, onChange: setQuery, w: 360 }),
+    zoneList(shown, found, zone, (z) => void save(TIME_ZONE_KEY, z)),
+    note(() => (found().length === 0 ? `No time zone matches “${query()}”.` : "")),
+    hstack(
+      { gap: 10, align: "center" },
+      button({ label: "Use the device's time zone", hidden: () => zone() === undefined, onClick: () => void save(TIME_ZONE_KEY, null) }),
+    ),
+    muted("The clock in the menu bar changes at once. Apps use the new time zone the next time they start."),
+  );
+}
+
+/** Where the device is, for the weather. */
+function locationSection(shown: () => boolean): UiNode {
+  const settings = db.live({ type: "Setting", where: { key: { $in: [LOCATION_KEY, TIME_ZONE_KEY] } } });
+  const setting = (key: string) => settings().find((d) => d.data.key === key);
+  const { save, errorFor } = settingSaver(setting);
+  const place = () => placeFrom(setting(LOCATION_KEY)?.data.value);
+  const zone = () => setting(TIME_ZONE_KEY)?.data.value;
+  const [query, setQuery] = signal("");
+  const found = () => searchZones(query());
+  const [name, setName] = signal("");
+  const [lat, setLat] = signal("");
+  const [lon, setLon] = signal("");
+  const [typedError, setTypedError] = signal("");
+  const choose = (p: Place) => void save(LOCATION_KEY, p);
+  const saveTyped = () => {
+    const p = typedPlace(name(), lat(), lon());
+    if (typeof p === "string") return setTypedError(p);
+    setTypedError("");
+    choose(p);
+  };
+  // The chosen city's own time zone, when it isn't the one set.
+  const otherZone = () => {
+    const z = place()?.zone;
+    return z && z !== zone() && zoneNamed(z) ? z : null;
+  };
+  return vstack(
+    { gap: 10, hidden: () => !shown() },
+    heading("Location"),
+    hstack({ gap: 10, align: "center" }, label({ text: "Location", w: 120 }), label({ text: () => placeLine(place()), grow: 1, truncate: true })),
+    errorFor(LOCATION_KEY),
+    hstack(
+      { gap: 10, align: "center" },
+      button({
+        label: () => `Use ${cityOf(otherZone() ?? "")}'s time zone too`,
+        hidden: () => otherZone() === null,
+        onClick: () => void save(TIME_ZONE_KEY, otherZone()),
+      }),
+      button({ label: "Clear location", hidden: () => place() === null, onClick: () => void save(LOCATION_KEY, null) }),
+    ),
+    errorFor(TIME_ZONE_KEY),
+    subheading("Choose a city"),
+    textField({ placeholder: "Search by city, region or country", value: query, onChange: setQuery, w: 360 }),
+    zoneList(shown, found, () => place()?.zone, (z) => {
+      const row = zoneNamed(z);
+      if (row) choose(placeOf(row));
+    }),
+    note(() => (found().length === 0 ? `No city matches “${query()}”. You can enter its coordinates below.` : "")),
+    subheading("Or enter a place by hand"),
+    hstack(
+      { gap: 10, align: "center" },
+      textField({ placeholder: "Name", value: name, onChange: setName, w: 160 }),
+      textField({ placeholder: "Latitude", value: lat, onChange: setLat, w: 130, onSubmit: saveTyped }),
+      textField({ placeholder: "Longitude", value: lon, onChange: setLon, w: 130, onSubmit: saveTyped }),
+      button({ label: "Save", onClick: saveTyped }),
+    ),
+    label({ text: typedError, color: "$danger", size: 13, hidden: () => typedError() === "" }),
+    muted("Latitude and longitude in degrees, such as 47.61 and -122.33, or 47.61 N and 122.33 W. The location is kept on this device, for the weather."),
+  );
+}
+
 /** The picture cache's line in Storage. */
 function cacheText(c: CacheUsageResult | null): string {
   if (!c) return "Pictures from the web: …";
@@ -1319,6 +1484,8 @@ await openWindow({ title: "Settings", width: 760, height: 520 }, () => {
     desktopSection(pane("Desktop")),
     soundSection(pane("Sound")),
     inputSection(pane("Input")),
+    dateTimeSection(pane("Date & Time")),
+    locationSection(pane("Location")),
     storageSection(pane("Storage")),
     backupSection(pane("Backup")),
     aboutSection(pane("About")),
