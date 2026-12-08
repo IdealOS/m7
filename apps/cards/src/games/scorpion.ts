@@ -23,6 +23,7 @@ const STOCK = 0;
 export const scorpion: Rules = {
   id: "scorpion",
   name: "Scorpion",
+  summary: "Build down by suit, moving any face-up card with everything on top of it, to make four runs from king to ace.",
   howTo: [
     "Make four runs from king down to ace, each in one suit. A finished run is put away by itself.",
     "Seven piles of seven are dealt; the first four have three cards face down. Put any face-up card on the card a rank higher of its own suit, and the cards on top of it go with it, in order or not. Only a king goes in an empty pile. A face-down card turns over when it's uncovered.",

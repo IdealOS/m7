@@ -11,7 +11,3 @@ import { spider } from "./games/spider.ts";
 import { russian, yukon } from "./games/yukon.ts";
 
 export const GAMES: readonly Rules[] = [klondike, freecell, spider, yukon, russian, scorpion, fortyThieves, golf, pyramid];
-
-export function gameNamed(name: string): Rules {
-  return GAMES.find((g) => g.name === name) ?? GAMES[0];
-}
