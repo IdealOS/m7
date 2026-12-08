@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.styles",
     "name": "Style Editor",
+    "category": "Developer",
     "autostart": false,
     "permissions": [
       { "type": "StyleSheet", "access": ["read", "write", "create"] },

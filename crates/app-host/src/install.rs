@@ -43,6 +43,10 @@ pub struct Manifest {
     /// opens an address with one of these in it.
     #[serde(default)]
     pub schemes: Vec<String>,
+    /// The Apps menu's submenu it's listed in, such as `Games`; at the top level
+    /// without one.
+    #[serde(default)]
+    pub category: Option<String>,
 }
 
 impl Manifest {
@@ -170,6 +174,10 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
     // Only apps that open addresses have the field, so others' documents don't change.
     if !manifest.schemes.is_empty() {
         data["schemes"] = json!(manifest.schemes);
+    }
+    // Only apps with a category have the field, so others' documents don't change.
+    if let Some(c) = &manifest.category {
+        data["category"] = json!(c);
     }
     // Only apps with assets have the field, so others' documents don't change.
     if !assets.is_empty() {

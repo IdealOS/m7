@@ -474,9 +474,28 @@ enum Over {
 struct Menu {
     labels: Vec<String>,
     values: Vec<String>,
+    /// Each item's submenu, as its items' (label, value): empty for a plain item.
+    subs: Vec<Items>,
     highlight: usize,
     rect: Rect,
     purpose: MenuFor,
+    /// The submenu open beside it, if any.
+    sub: Option<Submenu>,
+}
+
+/// A submenu's items, as (label, value).
+type Items = Vec<(String, String)>;
+
+/// A submenu, open beside the item of its menu that it belongs to.
+struct Submenu {
+    /// The item it belongs to.
+    of: usize,
+    labels: Vec<String>,
+    values: Vec<String>,
+    highlight: usize,
+    rect: Rect,
+    /// Whether the arrow keys move in it, rather than in its menu.
+    active: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -493,6 +512,8 @@ enum MenuFor {
 const SLEEP_ITEM: &str = ":sleep";
 /// The Apps menu's "Shut Down" item's value.
 const SHUT_DOWN_ITEM: &str = ":shutdown";
+/// The start of an Apps menu submenu item's value; its category follows.
+const CATEGORY_ITEM: &str = ":category:";
 
 /// Whether `s` looks like a blob's name: 64 lowercase hex digits (SHA-256).
 fn is_blob_hash(s: &str) -> bool {
@@ -503,6 +524,9 @@ fn is_blob_hash(s: &str) -> bool {
 /// overlay has its own 10,000, and [`prompt::PROMPT`] has `+ 20_000`: a shared id
 /// would make one overlay's nodes replace another's, and share its styling.
 const MENU: NodeId = 1 << 40;
+/// An open submenu: a root child of its own (so it casts its own shadow), in the
+/// menu's range.
+const SUBMENU: NodeId = MENU + 5_000;
 const SWITCHER: NodeId = (1 << 40) + 10_000;
 /// The line showing where a dragged row would drop, and the outline on the row.
 const DROP: NodeId = (1 << 40) + 30_000;
@@ -1469,14 +1493,6 @@ impl Desktop {
             }
             (Pending::Launcher { at }, Ok(found)) => {
                 let docs = found.get("docs").and_then(Value::as_array).cloned().unwrap_or_default();
-                let mut apps: Vec<(String, String)> = docs
-                    .iter()
-                    .filter_map(|d| {
-                        let data = d.get("data")?;
-                        Some((data.get("name")?.as_str()?.to_owned(), data.get("id")?.as_str()?.to_owned()))
-                    })
-                    .collect();
-                apps.sort();
                 let rect = match at {
                     Some((x, y)) => Rect { x, y, w: 200.0, h: 0.0 },
                     None => {
@@ -1484,15 +1500,52 @@ impl Desktop {
                         Rect { x: at.x, y: at.y + at.h + 4.0, w: 200.0, h: 0.0 }
                     }
                 };
-                let (mut labels, mut values): (Vec<String>, Vec<String>) = apps.into_iter().unzip();
-                // Last, after the apps: put the display to sleep, or shut down.
-                labels.extend(["Sleep".into(), "Shut Down".into()]);
-                values.extend([SLEEP_ITEM.into(), SHUT_DOWN_ITEM.into()]);
-                self.open_menu(labels, values, 0, rect, MenuFor::Launcher);
+                let (labels, values, subs) = launcher_items(&docs);
+                self.open_menu_with(labels, values, subs, 0, rect, MenuFor::Launcher);
             }
             (_, Err(e)) => log::warn!("a compositor request failed: {}: {}", e.code, e.message),
         }
     }
+}
+
+/// The Apps menu's items from the installed apps' documents: a submenu for each
+/// category apps name (`category`, such as Games), in name order, then the apps
+/// with none, by name, then Sleep and Shut Down. Each submenu lists its apps by
+/// name.
+fn launcher_items(docs: &[Value]) -> (Vec<String>, Vec<String>, Vec<Items>) {
+    let mut top: Items = Vec::new();
+    let mut groups: std::collections::BTreeMap<String, Items> = Default::default();
+    for d in docs {
+        let Some(data) = d.get("data") else { continue };
+        let (Some(name), Some(id)) =
+            (data.get("name").and_then(Value::as_str), data.get("id").and_then(Value::as_str))
+        else {
+            continue;
+        };
+        let app = (name.to_owned(), id.to_owned());
+        match data.get("category").and_then(Value::as_str).map(str::trim).filter(|c| !c.is_empty()) {
+            Some(c) => groups.entry(c.to_owned()).or_default().push(app),
+            None => top.push(app),
+        }
+    }
+    top.sort();
+    let (mut labels, mut values, mut subs) = (Vec::new(), Vec::new(), Vec::new());
+    for (category, mut apps) in groups {
+        apps.sort();
+        values.push(format!("{CATEGORY_ITEM}{category}"));
+        labels.push(category);
+        subs.push(apps);
+    }
+    for (name, id) in top {
+        labels.push(name);
+        values.push(id);
+        subs.push(Vec::new());
+    }
+    // Last, after the apps: put the display to sleep, or shut down.
+    labels.extend(["Sleep".into(), "Shut Down".into()]);
+    values.extend([SLEEP_ITEM.into(), SHUT_DOWN_ITEM.into()]);
+    subs.extend([Vec::new(), Vec::new()]);
+    (labels, values, subs)
 }
 
 fn part(reply: Reply) -> Out {

@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.gallery",
     "name": "Widget Gallery",
+    "category": "Developer",
     "autostart": false,
     "permissions": [{ "type": "Note", "access": ["create"] }, { "type": "Image", "access": ["read"] }]
   },

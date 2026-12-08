@@ -6,6 +6,7 @@
   "idealos": {
     "id": "org.idealos.settings",
     "name": "Settings",
+    "category": "System",
     "autostart": false,
     "permissions": [
       { "capability": "service:net" },

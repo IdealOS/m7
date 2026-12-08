@@ -476,7 +476,7 @@ impl Desktop {
                 // Held, dragged and let go over an item: that's the choice. A plain
                 // click leaves the list open for another click to choose.
                 let moved = (x - from.0).abs().max((y - from.1).abs()) > DRAG_TO_CHOOSE;
-                if moved && self.menu.as_ref().is_some_and(|m| m.rect.contains(x, y)) {
+                if moved && self.menu_contains(x, y) {
                     self.menu_press(x, y);
                 }
                 Effect::default()
@@ -495,13 +495,8 @@ impl Desktop {
         let (x, y) = self.seat.cursor();
         // With a menu or a select's list open, the item under the pointer is the
         // highlighted one (the highlight glides there).
-        if let Some(m) = &mut self.menu {
-            let i = ((y - m.rect.y - 4.0) / ROW).floor();
-            if m.rect.contains(x, y) && i >= 0.0 && (i as usize) < m.values.len() && i as usize != m.highlight
-            {
-                m.highlight = i as usize;
-                self.set(MENU + 2, json!({"y": 4.0 + i * ROW}));
-            }
+        if self.menu.is_some() {
+            self.menu_hover(x, y);
             return;
         }
         let over = self.over(x, y);

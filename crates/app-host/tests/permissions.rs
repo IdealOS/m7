@@ -176,6 +176,7 @@ async fn an_installed_apps_assets_are_blobs_it_and_only_it_may_read() {
         permissions: Vec::new(),
         opens: Vec::new(),
         schemes: Vec::new(),
+        category: None,
     };
     let tool = s.tool().await;
     let done = app_host::install::install(&tool, &manifest, &app_dir.join("app.js")).await.unwrap();
