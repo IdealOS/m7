@@ -616,3 +616,43 @@ makes it worth a change now.
   `config.txt.orig`, the backup of `config.txt`. All safe to delete.
 - `/data/reports/hw-report-20261207-234105.md` from `tools/pi-report` (A4).
 - No lease is held.
+
+### R2 in the renderer: a small change drawn aside and copied in (#369)
+
+A buffered window's change now goes through a scratch texture when the box around
+its damage is at most half the window's buffer: the renderer draws the layer
+through an alias of the scratch (cleared, offset to where the box sits), then
+`copy_texture_to_texture` puts it in the buffer. Bigger damage clears and redraws
+the buffer whole, as before. The scratch grows in 256 px steps and is kept.
+`drag-bench --load-partial` keeps the old way (a load pass on the whole buffer)
+to compare with.
+
+On the Pi, 3440x1440, the real desktop, `--buffered`, 240 frames, two runs each
+(run 2; run 1 within 3%). Reports `drag-bench-192.168.86.51-20261207-234029.md`
+and `…-234108.md` (typing), `…-234621.md` and `…-234656.md` (caret):
+
+| | Frame p50 | p99 | Layer updates GPU p50 | Composite GPU p50 | Drawn aside |
+|---|---|---|---|---|---|
+| caret move, in place (before) | 22.1 ms | 32.9 | 3.74 | 10.99 | 0 of 240 |
+| caret move, scratch + copy | **19.3 ms** | 33.8 | **2.10** | 10.90 | 240 of 240 |
+| typing, in place (before) | 36.0 ms | 38.3 | 7.49 | 13.22 | 0 of 240 |
+| typing, scratch + copy | 36.7 ms | 38.5 | 7.93 | 13.11 | 240 of 240 |
+
+`--caret` (new) moves the caret a character a frame with the right arrow: a change
+a few pixels big, 0.33% of the screen. The window's update drops from 3.7 to 2.1
+ms, and the frame by 3 ms. What's left of it is drawing the layer's items through
+the alias, and the composite: the bench composites into a whole-screen target,
+whose load and store alone are about 11 ms here. The KMS backend draws a partial
+frame through aliases of the scanout buffer instead (see A1), so it pays less.
+
+Typing doesn't gain, because a keystroke's damage isn't small: the text area
+is one text item, and any change to its string damages all of what shows of it
+(672x910 here, 12.5% of the screen with the composite's share). The box covers
+most of the buffer, so it costs the same either way. Making typing cheap needs a
+keystroke's damage cut down to the rows it changed. Those are known only to the
+text's layout (`paragraphs.rs`), not to the damage code. That is #382.
+
+R8 (#371), fewer passes and submits: each layer update is one pass on its own
+buffer, and passes on different targets each load and store their own target
+anyway, so merging submits saves nothing there. No easy cut was found; #371 stays
+open.

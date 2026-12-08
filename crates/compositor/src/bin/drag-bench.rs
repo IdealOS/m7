@@ -48,7 +48,8 @@
 //! editor's sheet with `--desktop real`) instead, as someone typing does. With
 //! `--buffered` it times the layer updates (the window's buffer redrawn where the
 //! text changed) and the composite apart: each layer update is waited for as it's
-//! submitted, which a real frame doesn't do.
+//! submitted, which a real frame doesn't do. `--caret` moves the caret a character
+//! a frame instead (the right arrow): a change a few pixels big in a big window.
 //!
 //! `--background KIND` (or a JSON value of the `desktop.background` setting) puts
 //! that background on the desktop: `snow`, `drift`, `color`... For an animated one,
@@ -118,6 +119,7 @@ struct Args {
     snowfall: Option<f32>,
     /// Type into the front window's text instead of dragging it.
     edit: bool,
+    caret: bool,
     /// Buffered: redraw a change in a window's buffer in place, over the whole
     /// buffer, as before the scratch texture (`Buffering::load_partial`).
     load_partial: bool,
@@ -126,7 +128,7 @@ struct Args {
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--edit] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--candy-cane] [--candy-border] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--candy-cane] [--candy-border] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
     );
     std::process::exit(2)
 }
@@ -160,6 +162,7 @@ fn args() -> Args {
         fill: false,
         snowfall: None,
         edit: false,
+        caret: false,
         load_partial: false,
     };
     let mut windows = None;
@@ -186,6 +189,7 @@ fn args() -> Args {
             "--shot" => a.shot = Some(value()),
             "--animate" => a.animate = Some(0),
             "--edit" => a.edit = true,
+            "--caret" => a.caret = true,
             "--load-partial" => a.load_partial = true,
             "--cycles" => cycles = value().parse().unwrap_or_else(|_| usage("bad --cycles")),
             "--background" => {
@@ -221,6 +225,9 @@ fn args() -> Args {
     }
     if a.frames == 0 || a.buffers == 0 {
         usage("--frames and --buffers are at least 1");
+    }
+    if a.caret && !a.edit {
+        usage("--caret moves the caret in --edit's text");
     }
     if a.edit && a.animate.is_some() {
         usage("--edit and --animate are different scenarios");
@@ -612,6 +619,8 @@ struct Frame {
     styled: usize,
     laid_out: usize,
     items: usize,
+    /// Window buffers whose change was drawn in a scratch texture and copied in.
+    scratched: usize,
     skipped: bool,
 }
 
@@ -710,6 +719,7 @@ impl<'a> Run<'a> {
             let stats = gpu.draw(&list, 1.0, Rgba::BLACK, region.as_deref()).expect("draws");
             f.layer_gpu = ms(gpu.take_layer_gpu());
             self.pipes.get_or_insert(stats.pipes);
+            f.scratched = stats.scratched;
             f.shade = stats.shaded as f64 / (f.area * screen_area).max(1.0);
             f.encode = ms(gpu.timing.encode);
             f.gpu = ms(gpu.timing.gpu);
@@ -851,11 +861,12 @@ fn edit(a: &Args, gpu: &mut Option<Offscreen>) {
     const TYPED: &[u8] = b"the quick brown fox jumps over the lazy dog ";
     let frames: Vec<Frame> = (0..a.frames)
         .map(|i| {
-            let c = TYPED[i % TYPED.len()] as char;
-            run.frame(Some(Input::Key { key: Key::Char(c), mods: Mods::default() }))
+            let key = if a.caret { Key::Right } else { Key::Char(TYPED[i % TYPED.len()] as char) };
+            run.frame(Some(Input::Key { key, mods: Mods::default() }))
         })
         .collect();
-    assert_eq!(length(&run), before + a.frames, "each key typed a character into the text area");
+    let typed = if a.caret { 0 } else { a.frames };
+    assert_eq!(length(&run), before + typed, "each key typed a character into the text area, or none");
     let drawn: Vec<Frame> = frames.iter().copied().filter(|f| !f.skipped).collect();
     assert!(
         drawn.len() * 2 >= frames.len(),
@@ -863,7 +874,8 @@ fn edit(a: &Args, gpu: &mut Option<Offscreen>) {
         drawn.len(),
         frames.len()
     );
-    report("edit", &frames);
+    let name = if a.caret { "caret" } else { "edit" };
+    report(name, &frames);
     let pct = |get: fn(&Frame) -> f64| {
         let v: Vec<f64> = drawn.iter().map(get).collect();
         (percentile(&v, 0.5), percentile(&v, 0.99), percentile(&v, 1.0))
@@ -872,8 +884,10 @@ fn edit(a: &Args, gpu: &mut Option<Offscreen>) {
     let (c50, c99, cmax) = pct(|f| f.gpu);
     let area = drawn.iter().map(|f| f.area).sum::<f64>() / drawn.len().max(1) as f64;
     println!(
-        "edit: layer updates GPU p50 {l50:.2} p99 {l99:.2} max {lmax:.2} ms; composite GPU p50 {c50:.2} p99 {c99:.2} max {cmax:.2} ms; {:.2}% of the screen redrawn a frame",
-        area * 100.0
+        "{name}: layer updates GPU p50 {l50:.2} p99 {l99:.2} max {lmax:.2} ms; composite GPU p50 {c50:.2} p99 {c99:.2} max {cmax:.2} ms; {:.2}% of the screen redrawn a frame; drawn aside and copied in {} of {} frames",
+        area * 100.0,
+        drawn.iter().filter(|f| f.scratched > 0).count(),
+        drawn.len()
     );
     if let Some(g) = run.gpu.as_ref().filter(|g| g.buffered()) {
         println!("window buffers: {:.1} MB", g.buffer_bytes() as f64 / 1e6);
