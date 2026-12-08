@@ -1,4 +1,4 @@
-// The Reader's layout and remembered places, apart from the UI.
+// The Reader's layout, remembered places and list of PDFs, apart from the UI.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { GAP, layout, MAX_SIDE, pageTyped, percent, PX_PER_POINT, zoomIn, zoomOut } from "../src/layout.ts";
 import { entriesFrom, entryAt } from "../src/contents.ts";
 import { MAX_PLACES, placesFrom, withPlace, zoomFrom } from "../src/places.ts";
+import { shelfFrom } from "../src/shelf.ts";
 
 const LETTER = { width: 612, height: 792 };
 const LANDSCAPE = { width: 792, height: 612 };
@@ -89,4 +90,19 @@ test("the contents are checked when read, and a page is under the last entry at 
   assert.equal(entryAt(entries, 4), 1);
   assert.equal(entryAt(entries, 9), 4);
   assert.equal(entryAt([{ title: "Late", page: 3, depth: 0 }], 1), undefined);
+});
+
+test("the library's PDFs are listed by title, each with its page count", () => {
+  const shelf = shelfFrom([
+    { id: "b", data: { title: "ridge Loop Trail Guide", pages: 2 } },
+    { id: "a", data: { title: "Invoice 2026-0142", pages: 1 } },
+    { id: "c", data: { title: "  ", pages: 3, source: { path: "Documents/Ideal OS Quick Start.pdf" } } },
+    { id: "d", data: { pages: "many" } },
+  ]);
+  assert.deepEqual(shelf, [
+    { id: "c", title: "Ideal OS Quick Start", detail: "3 pages" },
+    { id: "a", title: "Invoice 2026-0142", detail: "1 page" },
+    { id: "b", title: "ridge Loop Trail Guide", detail: "2 pages" },
+    { id: "d", title: "Untitled document", detail: "" },
+  ]);
 });

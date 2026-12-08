@@ -446,16 +446,16 @@ pub fn quick_start() -> Vec<u8> {
                     "plays the demo albums. Browse by artist or album, rate songs, and make playlists.",
                 ),
                 ("Photos", "shows the pictures by date. Open one to see it large."),
-                ("Reader", "opens PDFs, with an outline of each document’s sections."),
+                (
+                    "Reader",
+                    "lists the PDFs in the library when started from the app menu. Click one to read it.",
+                ),
                 ("Editor", "opens the Markdown documents, styled as you type, with a preview."),
                 (
                     "Mail",
                     "reads the pretend inbox: threads, labels, a starred message and an HTML newsletter.",
                 ),
-                (
-                    "Files",
-                    "browses everything in the library, and imports more from a USB drive or a shared folder.",
-                ),
+                ("Files", "imports more music, photos and documents from a USB drive or a shared folder."),
                 ("Settings", "changes the desktop background, the display and the sound."),
             ],
         );
