@@ -22,6 +22,7 @@ import {
   effect,
   grid,
   hstack,
+  icon,
   label,
   onCleanup,
   openWindow,
@@ -37,6 +38,8 @@ import {
   toggle,
   vstack,
   untrack,
+  virtualList,
+  type AppsResult,
   type AudioStatus,
   type AuditEntry,
   type BackedUp,
@@ -84,6 +87,22 @@ import { AUTOMATIC, chosenOutput, LEVELINGS, levelingFrom, levelingLabel, leveli
 
 const SECTIONS = ["Network", "Bluetooth", "Permissions", "Display", "Desktop", "Sound", "Input", "Storage", "Backup", "About"] as const;
 type Section = (typeof SECTIONS)[number];
+
+/** Each section's icon in the sidebar (Lucide's names). */
+const SECTION_ICONS: Record<Section, string> = {
+  Network: "wifi",
+  Bluetooth: "bluetooth",
+  Permissions: "shield-check",
+  Display: "monitor",
+  Desktop: "image",
+  Sound: "volume-2",
+  Input: "keyboard",
+  Storage: "hard-drive",
+  Backup: "archive",
+  About: "info",
+};
+/** A sidebar row's height, in logical pixels. */
+const NAV_ROW = 32;
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -769,6 +788,9 @@ function cacheText(c: CacheUsageResult | null): string {
   return `Pictures from the web: ${bytes(c.bytes)} (${count(c.blobs)} ${c.blobs === 1 ? "picture" : "pictures"})`;
 }
 
+/** Documents, the app that browses the database. */
+const DOCUMENTS_APP = "org.idealos.browser";
+
 function storageSection(shown: () => boolean): UiNode {
   const [stats, setStats] = signal<StatsResult | null>(null);
   const [cache, setCache] = signal<CacheUsageResult | null>(null);
@@ -786,12 +808,33 @@ function storageSection(shown: () => boolean): UiNode {
   };
   const s = () => stats();
   whenShown(shown, refresh);
+  const [browseMessage, setBrowseMessage] = signal("");
+  // Documents, the database browser. session's `launch` restarts an app that's
+  // running, so one that's open already is left as it is.
+  const openDocuments = async () => {
+    try {
+      const { running } = await request<AppsResult>("session", "apps", null);
+      if (running.includes(DOCUMENTS_APP)) {
+        setBrowseMessage("Documents is open already.");
+        return;
+      }
+      await request("session", "launch", { app: DOCUMENTS_APP });
+      setBrowseMessage("");
+    } catch (e) {
+      setBrowseMessage(`Couldn't open Documents: ${errorText(e)}`);
+    }
+  };
   return vstack(
     { gap: 10, hidden: () => !shown() },
     heading("Storage"),
     label({ text: () => (s() ? `Database: ${bytes(s()!.db_bytes)}, ${count(s()!.docs)} documents of ${count(s()!.types)} types` : "…") }),
     muted(() => (s() ? `${count(s()!.blobs)} blobs (${bytes(s()!.blob_bytes)}), ${count(s()!.change_sets)} changes in history` : "")),
     muted(() => (s() ? `Snapshots: ${bytes(s()!.snapshot_bytes)}` : "")),
+    hstack(
+      { gap: 10, align: "center" },
+      button({ icon: "database", label: "Browse the database", onClick: () => void openDocuments() }),
+      muted(browseMessage),
+    ),
     hstack(
       { gap: 10, align: "center" },
       label({ text: () => cacheText(cache()), grow: 1 }),
@@ -828,7 +871,7 @@ function storageSection(shown: () => boolean): UiNode {
     each(
       snapshots,
       (sn) => sn.name,
-      (sn) => muted(() => `${since(sn().taken)}  ${bytes(sn().bytes)}  (change ${sn().change_set})`),
+      (sn) => muted(() => `${since(sn().taken)}  ${bytes(sn().bytes)}  (change ${count(sn().change_set)})`),
       { gap: 2 },
     ),
   );
@@ -1085,15 +1128,27 @@ function aboutSection(shown: () => boolean): UiNode {
 
 await openWindow({ title: "Settings", width: 760, height: 520 }, () => {
   const [section, setSection] = signal<Section>("Network");
+  // The sections as a list, each with its icon, the one shown selected.
   const nav = vstack(
-    { gap: 4, padding: 10 },
-    ...SECTIONS.map((s) =>
-      button({
-        label: s,
-        w: "fill",
-        class: () => (section() === s ? "primary" : ""),
-        onClick: () => setSection(s),
-      }),
+    { padding: [10, 6] },
+    virtualList(
+      {
+        count: SECTIONS.length,
+        rowHeight: NAV_ROW,
+        grow: 1,
+        selectable: "single",
+        selected: () => [SECTIONS.indexOf(section())],
+        onSelectionChange: (rows) => {
+          const s = SECTIONS[rows[0]];
+          if (s) setSection(s);
+        },
+      },
+      (i) =>
+        hstack(
+          { gap: 10, align: "center", padding: [0, 10] },
+          icon({ name: SECTION_ICONS[SECTIONS[i]], color: "$muted" }),
+          label({ text: SECTIONS[i], grow: 1, truncate: true }),
+        ),
     ),
   );
   const pane = (s: Section) => () => section() === s;
