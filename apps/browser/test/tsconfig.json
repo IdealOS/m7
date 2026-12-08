@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": [".", "../src/pictures.ts", "../src/tree.ts"]
+  "include": [".", "../src/pictures.ts", "../src/tree.ts", "../../../sdk/src/tree.ts"]
 }
