@@ -84,8 +84,10 @@ export function openHelp(options: HelpOptions = {}): Promise<AppWindow> {
   return openWindow({ title: options.title ?? "Help", width: 640, height: 720 }, () =>
     vstack(
       { grow: 1 },
+      // Only once there's somewhere to go back to: on the first page both
+      // buttons are hidden, and an empty bar is a stray strip under the title.
       toolbar(
-        { gap: 8, padding: 8, align: "center" },
+        { gap: 8, padding: 8, align: "center", hidden: () => history().length < 2 },
         button({ icon: "arrow-left", label: "Back", onClick: back, hidden: () => history().length < 2 }),
         button({ label: "Contents", onClick: () => go(start), hidden: () => history()[history().length - 1] === start }),
       ),
