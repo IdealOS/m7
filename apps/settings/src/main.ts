@@ -39,7 +39,7 @@ import {
   vstack,
   untrack,
   virtualList,
-  type AppsResult,
+  type AboutResult,
   type AudioStatus,
   type AuditEntry,
   type BackedUp,
@@ -79,6 +79,7 @@ import {
   sleepMinutes,
   WINDOW_SHADOWS_KEY,
 } from "./display.ts";
+import { builtFrom, displayLine, stampLine } from "./about.ts";
 import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "./format.ts";
 import { type ErrorsByKey, withError } from "./errors.ts";
 import { scrollSpeed, SCROLL_SPEED_MAX, SCROLL_SPEED_MIN, speedLabel } from "./input.ts";
@@ -116,6 +117,10 @@ function whenShown(shown: () => boolean, load: () => unknown): void {
 
 function heading(text: string): UiNode {
   return label({ text, size: 18, weight: "bold" });
+}
+
+function subheading(text: string): UiNode {
+  return vstack({ padding: [8, 0, 0, 0] }, label({ text, weight: "bold", size: 14 }));
 }
 
 function muted(text: string | (() => string)): UiNode {
@@ -897,15 +902,10 @@ function storageSection(shown: () => boolean): UiNode {
   const s = () => stats();
   whenShown(shown, refresh);
   const [browseMessage, setBrowseMessage] = signal("");
-  // Database, the database browser. session's `launch` restarts an app that's
-  // running, so one that's open already is left as it is.
+  // Database, the database browser. session starts it if it isn't running,
+  // and leaves it as it is if it is (it won't start an app again for an app).
   const openDatabase = async () => {
     try {
-      const { running } = await request<AppsResult>("session", "apps", null);
-      if (running.includes(DATABASE_APP)) {
-        setBrowseMessage("Database is open already.");
-        return;
-      }
       await request("session", "launch", { app: DATABASE_APP });
       setBrowseMessage("");
     } catch (e) {
@@ -1192,25 +1192,73 @@ function offsitePart(offsite: () => OffsiteStatus | null): { part: UiNode; codeD
 
 function aboutSection(shown: () => boolean): UiNode {
   const [info, setInfo] = signal<InfoResult | null>(null);
+  const [about, setAbout] = signal<AboutResult | null>(null);
   const [screen, setScreen] = signal<ScreenInfo | null>(null);
+  const [showCrates, setShowCrates] = signal(false);
   const load = () => {
     void request<InfoResult>("session", "info", null).then(setInfo, () => {});
+    void request<AboutResult>("session", "about", null).then(setAbout, () => {});
     void request<ScreenInfo>("compositor", "screen", null).then(setScreen, () => {});
   };
   const i = () => info();
+  const crates = () => about()?.crates ?? [];
   whenShown(shown, load);
   return vstack(
     { gap: 8, hidden: () => !shown() },
     heading("About"),
     label({ text: () => (i() ? `idealos ${i()!.version}` : "…"), size: 15 }),
+    muted(() => (about() ? stampLine(about()!.build) : "")),
     muted(() => (i() ? `${i()!.hostname} · ${i()!.kernel} · ${i()!.machine}` : "")),
     muted(() => (i() ? `Up ${Math.floor(i()!.uptime_secs / 3600)} h ${Math.floor((i()!.uptime_secs % 3600) / 60)} min` : "")),
-    label({ text: "Hardware", weight: "bold", size: 14 }),
+    subheading("Hardware"),
     muted(() => i()?.model ?? "Model unknown"),
     muted(() => (i()?.memory ? spaceLine("Memory", i()!.memory!) : "")),
     muted(() => (i()?.disk ? spaceLine("Storage", i()!.disk!) : "")),
-    muted(() => (screen() ? `Display: ${screen()!.width} × ${screen()!.height} (logical pixels)` : "")),
+    muted(() => (screen() ? `Screen: ${screen()!.width} × ${screen()!.height} (logical pixels)` : "")),
+    each(
+      () => about()?.displays ?? [],
+      (d) => d.connector,
+      (d) => muted(() => displayLine(d())),
+      { gap: 2 },
+    ),
     muted(() => (i() ? `Services: ${i()!.services.join(", ")}` : "")),
+    subheading("Programs"),
+    muted("Each of the system's programs: what it was built from, when, and its size. Deployed means a copy put over the system's, for testing."),
+    each(
+      () => (about()?.binaries ?? []).filter((b) => b.path),
+      (b) => b.name,
+      (b) =>
+        hstack(
+          { gap: 10 },
+          label({ text: () => b().name, w: 120, size: 13 }),
+          label({ text: () => builtFrom(b().build), w: 170, size: 13, truncate: true }),
+          muted(() => {
+            const m = b().modified ?? 0;
+            return m ? since(m) : "";
+          }),
+          muted(() => `${bytes(b().bytes ?? 0)}${b().deployed ? " · deployed" : ""}`),
+        ),
+      { gap: 2 },
+    ),
+    muted(() => {
+      const missing = (about()?.binaries ?? []).filter((b) => !b.path).map((b) => b.name);
+      return missing.length ? `Not on this system: ${missing.join(", ")}` : "";
+    }),
+    hstack(
+      { gap: 10, align: "center", padding: [8, 0, 0, 0] },
+      label({ text: "Third-party crates", weight: "bold", size: 14 }),
+      muted(() => (about() ? `${count(crates().length)} in this build` : "")),
+      button({ label: () => (showCrates() ? "Hide" : "Show"), onClick: () => setShowCrates(!untrack(showCrates)) }),
+    ),
+    virtualList(
+      { count: () => crates().length, rowHeight: 22, h: 240, w: 420, hidden: () => !showCrates() },
+      (n) =>
+        hstack(
+          { gap: 10, padding: [0, 8] },
+          label({ text: () => crates()[n]?.name ?? "", size: 13, grow: 1, truncate: true }),
+          muted(() => crates()[n]?.version ?? ""),
+        ),
+    ),
   );
 }
 

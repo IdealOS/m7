@@ -18,7 +18,10 @@ IDEALOS_USERSPACE_DEPENDENCIES = host-pkgconf libinput libxkbcommon libudev alsa
 # Snapshots read the database page by page, through sqlite_dbpage: the repo's
 # .cargo/config.toml sets this for other builds, but the vendoring hook below
 # replaces that file here.
-IDEALOS_USERSPACE_CARGO_ENV = PKG_CONFIG_ALLOW_CROSS=1 LIBSQLITE3_FLAGS=-DSQLITE_ENABLE_DBPAGE_VTAB
+# The build stamp's branch, commit and its time (crates/protocol/build.rs), which
+# tools/_vm.sh writes beside the source, since the source here has no .git.
+IDEALOS_USERSPACE_CARGO_ENV = PKG_CONFIG_ALLOW_CROSS=1 LIBSQLITE3_FLAGS=-DSQLITE_ENABLE_DBPAGE_VTAB \
+	$(shell cat $(BR2_EXTERNAL_IDEALOS_PATH)/../build-stamp.env 2>/dev/null)
 
 # The device has no window system, so build the compositor with only the KMS
 # backend. `session`, `busd` and `osctl` have no features. kms-probe, db-bench,

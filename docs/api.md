@@ -455,13 +455,20 @@ sandboxed `app-host`.
 
 | method | params | result | who |
 | --- | --- | --- | --- |
-| `launch` | `{app}` | null | system |
+| `launch` | `{app}` | null; a running app starts again, except when an app asks, which only starts one that isn't running | system, and apps with `service:session` |
 | `stop` | `{app}` | null | system |
 | `apps` | none | the running apps | system |
 | `info` | none | version, hostname, kernel, machine, uptime, services | apps with `service:session` |
+| `about` | none | session's build stamp; each system binary's path, size, file time and build stamp; the third-party crates (from Cargo.lock); the displays plugged in (from /sys/class/drm, named from their EDID) | apps with `service:session` |
 | `open` | `{doc}` | `{app}` | system, tools, and apps with `service:session` |
 | `open_url` | `{url}` | `{app}` | system, tools, and apps with `service:session` |
 | `opens` | none, streamed | `{doc, type}` per document opened in the app, `{url}` per address | apps with `service:session` |
+
+Every binary that uses the bus carries a build stamp, `{version, branch, commit,
+committed}`, in an ELF section of its own (`.idealos_build`, see
+`crates/protocol/src/build.rs`), which `about` reads off disk without running
+it. A device build gets the branch and commit from `build-stamp.env`, which
+`tools/_vm.sh` writes beside the source it syncs to the build VM.
 
 `open` shows a document in the app whose manifest lists its type in `opens`
 (the first by app id, if several do), and starts the app if it isn't running.

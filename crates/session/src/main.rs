@@ -59,6 +59,7 @@ macro_rules! say {
     }};
 }
 
+mod about;
 mod applog;
 mod bus;
 mod log;
@@ -209,8 +210,15 @@ fn apply_request(
         let services = services.iter().filter(|s| s.child.is_some()).map(|s| s.spec.name.clone()).collect();
         return (Ok(serde_json::to_value(info(services)).expect("serializes")), Action::None);
     }
-    // Apps may not start or stop each other; system services and tools may.
-    if !matches!(from, Some(Sender::Service(_) | Sender::Conn(_))) {
+    if method == method::ABOUT {
+        return (Ok(serde_json::to_value(about::about()).expect("serializes")), Action::None);
+    }
+    // Apps may not stop each other, nor start one again; system services and
+    // tools may. An app (that may reach session at all, which the broker
+    // checks: `service:session`) may only start an app that isn't running, as
+    // Settings opens Documents.
+    let is_app = matches!(from, Some(Sender::App { .. }));
+    if !matches!(from, Some(Sender::Service(_) | Sender::Conn(_))) && !(is_app && method == method::LAUNCH) {
         return refuse(code::PERMISSION_DENIED, "only system services and tools may manage apps".into());
     }
     let find = |services: &[Service], app: &str| {
@@ -234,6 +242,10 @@ fn apply_request(
             }
             let found = find(services, &app);
             match (method, found) {
+                // Left as it is for an app: it's running already.
+                (method::LAUNCH, Some(i)) if is_app && services[i].child.is_some() => {
+                    (Ok(Value::Null), Action::None)
+                }
                 (method::LAUNCH, Some(i)) => {
                     let svc = &mut services[i];
                     svc.backoff = Duration::ZERO;
@@ -1086,9 +1098,22 @@ mod tests {
         let mut services = Vec::new();
         let host = vec!["app-host".to_string()];
         let app = Some(Sender::App { app: "org.x.evil".into(), conn: 9 });
-        let launch = serde_json::json!({"app": "org.idealos.notes"});
-        let (r, _) = apply_request(&mut services, app.as_ref(), "launch", launch, &host, now);
+        let notes = serde_json::json!({"app": "org.idealos.notes"});
+        let (r, _) = apply_request(&mut services, app.as_ref(), "stop", notes.clone(), &host, now);
         assert_eq!(r.unwrap_err().code, code::PERMISSION_DENIED);
+        let (r, _) = apply_request(&mut services, app.as_ref(), "apps", Value::Null, &host, now);
+        assert_eq!(r.unwrap_err().code, code::PERMISSION_DENIED);
+        // An app may start one that isn't running (Settings opens Documents)...
+        let (r, a) = apply_request(&mut services, app.as_ref(), "launch", notes.clone(), &host, now);
+        assert_eq!((r, a), (Ok(Value::Null), Action::None));
+        assert_eq!(services.len(), 1);
+        // ...but not start a running one again, which would close it.
+        services[0].child = Some(Command::new("true").spawn().unwrap());
+        let (r, a) = apply_request(&mut services, app.as_ref(), "launch", notes, &host, now);
+        assert_eq!((r, a), (Ok(Value::Null), Action::None));
+        assert!(!services[0].relaunch);
+        let _ = services[0].child.take().unwrap().wait();
+        services.clear();
         let (r, _) = apply_request(&mut services, None, "apps", Value::Null, &host, now);
         assert_eq!(r.unwrap_err().code, code::PERMISSION_DENIED);
         for bad in

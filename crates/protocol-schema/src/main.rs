@@ -157,6 +157,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::mail::ConnectParams>();
     g.subschema_for::<protocol::mail::BackfillParams>();
     g.subschema_for::<protocol::session::InfoResult>();
+    g.subschema_for::<protocol::session::AboutResult>();
     g.subschema_for::<protocol::scene::ScreenInfo>();
     g.subschema_for::<protocol::scene::ShareStatus>();
     g.subschema_for::<protocol::scene::ScreenshotParams>();
