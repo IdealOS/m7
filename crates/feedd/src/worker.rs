@@ -130,10 +130,11 @@ pub fn work(url: &str, xml: &[u8]) -> Result<Parsed, String> {
                 .map(str::to_owned)
                 .unwrap_or_else(|| format!("{}\n{}", it.title.trim(), it.date.trim()));
             let html = if it.content.trim().is_empty() { &it.description } else { &it.content };
+            let html = with_enclosures(html, &it.enclosures);
             let (summary, html_tree) = if html.trim().is_empty() {
                 (String::new(), None)
             } else {
-                let doc = simplehtml::normalize_at(html, Some(url), &simplehtml::Limits::default());
+                let doc = simplehtml::normalize_at(&html, Some(url), &simplehtml::Limits::default());
                 (summary(&doc), serde_json::to_value(&doc).ok())
             };
             Item {
@@ -154,6 +155,31 @@ pub fn work(url: &str, xml: &[u8]) -> Result<Parsed, String> {
         items,
         discovered: Vec::new(),
     })
+}
+
+/// An item's HTML with its enclosures added after it, as HTML the normalizer
+/// turns into cards that link to them (audio, video) or pictures (images).
+/// One the HTML already names is left out.
+fn with_enclosures(html: &str, enclosures: &[rss::Enclosure]) -> String {
+    let mut out = html.to_string();
+    for e in enclosures {
+        if e.url.is_empty() || html.contains(&e.url) {
+            continue;
+        }
+        let url = e.url.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
+        let mime = e.mime.to_ascii_lowercase();
+        let tag = if mime.starts_with("image/") {
+            format!("<p><img src=\"{url}\" alt=\"\"></p>")
+        } else if mime.starts_with("video/") {
+            format!("<p><video src=\"{url}\"></video></p>")
+        } else if mime.starts_with("audio/") || url.ends_with(".mp3") || url.ends_with(".m4a") {
+            format!("<p><audio src=\"{url}\"></audio></p>")
+        } else {
+            continue;
+        };
+        out.push_str(&tag);
+    }
+    out
 }
 
 /// A title as text. Some feeds put HTML in titles; its tags are dropped.
@@ -356,6 +382,25 @@ mod tests {
         assert_eq!((b.key.as_str(), b.summary.as_str()), ("https://elsewhere.example/x", "Plain words."));
         let c = &p.items[2];
         assert_eq!((c.key.as_str(), c.date, c.html_tree.is_none()), ("Nothing else\nbad date", None, true));
+    }
+
+    #[test]
+    fn enclosures_become_cards_and_pictures() {
+        let xml = br#"<rss><channel><item><guid>1</guid><description>Episode one</description>
+<enclosure url="https://pod.example/1.mp3" type="audio/mpeg" length="9"/>
+<enclosure url="https://pod.example/1.jpg" type="image/jpeg"/></item></channel></rss>"#;
+        let p = work("https://pod.example/feed", xml).unwrap();
+        let doc: simplehtml::Doc = serde_json::from_value(p.items[0].html_tree.clone().unwrap()).unwrap();
+        let card = doc.nodes.iter().find_map(|n| match &n.kind {
+            simplehtml::Kind::Placeholder(l) => {
+                Some((l.clone(), n.link.map(|i| doc.links[i as usize].clone())))
+            }
+            _ => None,
+        });
+        assert_eq!(card, Some(("Audio from pod.example".into(), Some("https://pod.example/1.mp3".into()))));
+        assert!(doc.nodes.iter().any(|n| matches!(&n.kind,
+            simplehtml::Kind::Image(i) if i.src == simplehtml::ImageSrc::Remote("https://pod.example/1.jpg".into()))));
+        assert_eq!(p.items[0].summary, "Episode one");
     }
 
     #[test]
