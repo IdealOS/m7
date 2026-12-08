@@ -230,6 +230,30 @@ impl<D: Docs> Engine<D> {
     /// worked as `https:`.
     async fn worked(&self, feed: &Doc, moved_to: Option<&str>) {
         let now = (self.clock)();
+        // Moving to an address another Feed already has makes this one a
+        // copy of it: it goes (its items with it, at the next look).
+        let to = {
+            let state = self.state.borrow();
+            let st = &state.feeds[&feed.id];
+            moved_to.map(str::to_owned).or_else(|| is_http(&st.url).then(|| fetch_url(&st.url)))
+        };
+        if let Some(to) = to.as_deref() {
+            let q = Query {
+                filter: json!({"url": to}).as_object().cloned().unwrap_or_default(),
+                limit: Some(2),
+                fields: vec!["url".into()],
+                ..Query::all(FEED)
+            };
+            if let Ok(same) = self.docs.query(q).await
+                && same.iter().any(|d| d.id != feed.id)
+            {
+                log::info!("feedd: {to} is already subscribed to; dropping the copy");
+                if let Err(e) = self.docs.delete(&feed.id).await {
+                    log::warn!("feedd: couldn't delete a copy of a feed: {e}");
+                }
+                return;
+            }
+        }
         let mut patch = Map::new();
         {
             let mut state = self.state.borrow_mut();
@@ -238,7 +262,6 @@ impl<D: Docs> Engine<D> {
             st.next = now + REFRESH_SECS as i64 * 1000;
             st.failures = 0;
             st.error = None;
-            let to = moved_to.map(str::to_owned).or_else(|| is_http(&st.url).then(|| fetch_url(&st.url)));
             if let Some(to) = to.filter(|to| *to != st.url) {
                 patch.insert("url".into(), Value::String(to.clone()));
                 st.url = to;
@@ -536,6 +559,22 @@ mod tests {
         // Asked for, it's tried once more.
         e.refresh(Some(&f.id), false).await.unwrap();
         assert_eq!(web.asked.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn an_http_feed_already_subscribed_as_https_is_dropped() {
+        let web = Arc::new(Web::default());
+        web.rss("https://tram.example/feed.xml", &rss(&[("1", "One")]));
+        let e = engine(web.clone(), Arc::new(Mutex::new(CLOCK)));
+        e.docs.create(FEED, data(json!({"url": "https://tram.example/feed.xml"}))).await.unwrap();
+        e.refresh(None, false).await.unwrap();
+        e.docs.create(FEED, data(json!({"url": "http://tram.example/feed.xml"}))).await.unwrap();
+        e.refresh(None, false).await.unwrap();
+        e.refresh(None, false).await.unwrap();
+        let feeds = e.docs.query(Query::all(FEED)).await.unwrap();
+        assert_eq!(feeds.len(), 1);
+        assert_eq!(feeds[0].data["url"], "https://tram.example/feed.xml");
+        assert_eq!(items(&e).await.len(), 1);
     }
 
     #[tokio::test]
