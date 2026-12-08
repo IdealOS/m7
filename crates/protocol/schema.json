@@ -4094,7 +4094,7 @@
       "type": "object"
     },
     "OpenedDoc": {
-      "description": "A part of an app's `opens` stream: a document to show.",
+      "description": "A part of an app's `opens` stream: a document to show, or (from\n`open_url`) a web address, with `doc` and `type` empty.",
       "properties": {
         "doc": {
           "type": "string"
@@ -4102,6 +4102,13 @@
         "type": {
           "description": "The document's type, such as `Document`.",
           "type": "string"
+        },
+        "url": {
+          "description": "The web address opened, for `open_url`.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -4111,7 +4118,7 @@
       "type": "object"
     },
     "OpenedIn": {
-      "description": "Result of `open`: the app it was opened in.",
+      "description": "Result of `open` and `open_url`: the app it was opened in.",
       "properties": {
         "app": {
           "type": "string"

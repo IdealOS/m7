@@ -5,6 +5,8 @@
 // live), and the item opened on the right, its article drawn by the html node.
 // The app needs only the database: subscribing makes a Feed, unsubscribing
 // deletes it, and feedd fetches the rest whether the app is open or not.
+// Web pages (an item's own page, a link in it) open in the Web app, through
+// session's `open_url`.
 // Opening an item marks it read; starring one keeps it (feedd drops old
 // items, but never starred ones).
 
@@ -22,6 +24,7 @@ import {
   onCleanup,
   openHelp,
   openWindow,
+  opens,
   rect,
   request,
   scroll,
@@ -74,7 +77,7 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
   const [typed, setTyped] = signal("");
   const [problem, setProblem] = signal("");
   const [confirming, setConfirming] = signal<string | null>(null);
-  /** A web link followed in an article, shown to copy: Feeds can't open it yet. */
+  /** A web link that couldn't be opened in the Web app, shown to copy. */
   const [shownLink, setShownLink] = signal<string | null>(null);
   const [now, setNow] = signal(Date.now());
   const clock = setInterval(() => setNow(Date.now()), 60_000);
@@ -96,6 +99,15 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
 
   const markRead = (ids: string[], read: boolean) => {
     for (const id of ids) void db.update(id, { read }).catch((e: Error) => setProblem(e.message));
+  };
+  /** Open a web page in the Web app; if that fails, show it to copy. */
+  const openInWeb = (url: string | null) => {
+    if (!url) return;
+    setShownLink(null);
+    opens.openUrl(url).catch((e: Error) => {
+      setShownLink(url);
+      setProblem(`Couldn’t open it in Web: ${e.message}`);
+    });
   };
   const star = (id: string, starred: boolean) => {
     void db.update(id, { starred }).catch((e: Error) => setProblem(e.message));
@@ -329,6 +341,7 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
         { gap: 6, padding: 10, align: "center" },
         button({ icon: () => (it().read ? "mail" : "mail-open"), label: () => (it().read ? "Mark as unread" : "Mark as read"), onClick: () => markRead([it().id], !it().read) }),
         button({ icon: "star", label: () => (it().starred ? "Unstar" : "Star"), class: () => (it().starred ? "primary" : ""), onClick: () => star(it().id, !it().starred) }),
+        button({ icon: "globe", label: "Open in Web", hidden: () => webLink(it().link) === null, onClick: () => openInWeb(webLink(it().link)) }),
         button({ icon: "copy", label: "Copy link", hidden: () => it().link === "", onClick: () => void setClipboard(it().link) }),
       ),
       hstack(
@@ -343,7 +356,7 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
         label({ text: () => it().title || "(no title)", size: 20, weight: "bold" }),
         label({ text: () => byline(it(), feedById(it().feed)), size: 12, color: "$muted" }),
         label({ text: () => it().summary || "(no text)", hidden: () => tree() !== null }),
-        html({ doc: tree, images, hidden: () => tree() === null, onLink: (l) => setShownLink(webLink(l.href)) }),
+        html({ doc: tree, images, hidden: () => tree() === null, onLink: (l) => openInWeb(webLink(l.href)) }),
       ),
     );
   };

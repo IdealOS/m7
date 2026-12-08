@@ -156,7 +156,7 @@ export function byline(item: Item, feed: Feed | undefined): string {
   return [feedName(feed), item.author, fullDate(item.date)].filter((s) => s !== "").join("  ·  ");
 }
 
-/** A link followed in an article, if it's one to show: Feeds can't open the web yet. */
+/** A link followed in an article, if it's a web page to open in the Web app. */
 export function webLink(href: string): string | null {
   return /^https?:/i.test(href) ? href : null;
 }

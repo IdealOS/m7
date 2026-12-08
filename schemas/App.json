@@ -27,6 +27,11 @@
       "description": "The document types it shows: session's open shows a document of one of these in it.",
       "items": { "type": "string" }
     },
+    "schemes": {
+      "type": "array",
+      "description": "The URL schemes it shows (https, http): session's open_url shows an address with one of these in it.",
+      "items": { "enum": ["https", "http"] }
+    },
     "signature": { "type": "string", "description": "The developer's ed25519 signature over the manifest." }
   },
   "x-indexes": ["id"]

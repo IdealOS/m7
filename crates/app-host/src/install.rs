@@ -39,6 +39,10 @@ pub struct Manifest {
     /// of these in it, granting it read access to that document alone.
     #[serde(default)]
     pub opens: Vec<String>,
+    /// The URL schemes it shows (`https`, `http`): session's `open_url`
+    /// opens an address with one of these in it.
+    #[serde(default)]
+    pub schemes: Vec<String>,
 }
 
 impl Manifest {
@@ -57,6 +61,12 @@ impl Manifest {
         }
         if let Some(bad) = m.opens.iter().find(|t| !protocol::db::valid_type(t)) {
             return Err(format!("{}: opens {bad:?}, which is not a document type", path.display()));
+        }
+        if let Some(bad) = m.schemes.iter().find(|s| !matches!(s.as_str(), "https" | "http")) {
+            return Err(format!(
+                "{}: schemes {bad:?}: only \"https\" and \"http\" can be opened",
+                path.display()
+            ));
         }
         Ok(m)
     }
@@ -157,6 +167,10 @@ pub async fn install(bus: &Client, manifest: &Manifest, bundle: &Path) -> Result
         "permissions": manifest.permissions,
         "opens": manifest.opens,
     });
+    // Only apps that open addresses have the field, so others' documents don't change.
+    if !manifest.schemes.is_empty() {
+        data["schemes"] = json!(manifest.schemes);
+    }
     // Only apps with assets have the field, so others' documents don't change.
     if !assets.is_empty() {
         data["assets"] = Value::Object(assets);

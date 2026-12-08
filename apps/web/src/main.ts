@@ -1,9 +1,11 @@
 // Web: pages drawn by Servo. The app opens a page with the `web` service and
 // shows it in a `surface` node; browser-host draws it and the compositor sends it
 // the pointer and keys, so the app only has the address bar, the buttons and the
-// bookmarks (`Bookmark` documents) in a sidebar.
+// bookmarks (`Bookmark` documents) in a sidebar. Other apps open addresses
+// in it (session's `open_url`, for the `schemes` in its manifest): each one
+// opened goes to the page.
 
-import { button, db, hstack, memo, onCleanup, openWindow, signal, surface, textField, toolbar, vstack, web } from "@idealos/sdk";
+import { button, db, hstack, memo, onCleanup, openWindow, opens, signal, surface, textField, toolbar, vstack, web } from "@idealos/sdk";
 import { BOOKMARK, bookmarkFor, bookmarkOf, SEEDED_KEY, SEEDS, titleFor, type Bookmark } from "./bookmarks.ts";
 import { renameDialog, sidebar } from "./sidebar.ts";
 import style from "./style.css";
@@ -102,9 +104,18 @@ const win = await openWindow({ title: "Web", width: 1024, height: 720, style }, 
   );
 });
 
+// Addresses other apps open here (Feeds' "Open in Web"), the one it was
+// started for first. Without session (run by hand), there are none.
+const stopOpens = opens.onOpen(
+  () => {},
+  () => {},
+  (url) => void page.navigate(url).catch((e: unknown) => console.error("Web couldn't open", url, e)),
+);
+
 // Whichever ends first ends both: closing the window closes the page, and a page
 // that crashed closes the window.
 await Promise.race([win.closed, page.closed]);
+stopOpens();
 page.close();
 win.close();
 
