@@ -27,12 +27,14 @@ export interface Item {
   date: number;
   summary: string;
   read: boolean;
+  /** Kept by the user: feedd never drops it as old. */
+  starred: boolean;
   /** Its pictures from the web that feedd fetched: cached blob hashes by URL. */
   images: Record<string, string>;
 }
 
 /** What the sidebar can show: every feed's items, or one feed's. */
-export type Choice = { kind: "all" } | { kind: "unread" } | { kind: "feed"; id: string };
+export type Choice = { kind: "all" } | { kind: "unread" } | { kind: "starred" } | { kind: "feed"; id: string };
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -61,6 +63,7 @@ export function itemOf(d: Doc): Item {
     date: num(d.data.date),
     summary: str(d.data.summary),
     read: d.data.read === true,
+    starred: d.data.starred === true,
     images: htmlImages(d.data.htmlImages),
   };
 }
@@ -86,7 +89,9 @@ export function unreadCounts(items: Item[]): Map<string, number> {
 /** The items `choice` shows, matching every word of the search, newest first. */
 export function shownItems(items: Item[], choice: Choice, ws: string[]): Item[] {
   return items
-    .filter((i) => (choice.kind === "feed" ? i.feed === choice.id : choice.kind === "unread" ? !i.read : true))
+    .filter((i) =>
+      choice.kind === "feed" ? i.feed === choice.id : choice.kind === "unread" ? !i.read : choice.kind === "starred" ? i.starred : true,
+    )
     .filter((i) => {
       if (ws.length === 0) return true;
       const text = `${i.title} ${i.summary} ${i.author}`.toLowerCase();

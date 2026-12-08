@@ -19,6 +19,13 @@ use fetch::helper::Fetch;
 pub const FEED: &str = "Feed";
 pub const FEED_ITEM: &str = "FeedItem";
 
+/// The most items kept of one feed: past it, the oldest go (starred ones and
+/// those still in the feed stay).
+pub const KEEP_ITEMS: usize = 500;
+/// How long a read item is kept, in ms: older read ones go (starred ones and
+/// those still in the feed stay).
+pub const KEEP_READ_MS: i64 = 90 * 24 * 3600 * 1000;
+
 /// How long to wait after the first failure, in seconds; it doubles with each.
 pub const FIRST_BACKOFF_SECS: u64 = 5 * 60;
 
@@ -240,6 +247,9 @@ impl<D: Docs> Engine<D> {
                         if let Err(e) = self.apply(feed, &p).await {
                             log::warn!("feedd: couldn't keep {}'s items: {e}", r.url);
                         }
+                        if let Err(e) = self.prune(feed, &p).await {
+                            log::warn!("feedd: couldn't drop {}'s old items: {e}", r.url);
+                        }
                         self.pictures_for(feed).await;
                         {
                             let mut state = self.state.borrow_mut();
@@ -385,6 +395,35 @@ impl<D: Docs> Engine<D> {
                 log::warn!("feedd: couldn't update a feed: {e}");
             }
         }
+    }
+
+    /// Old items dropped: past the newest [`KEEP_ITEMS`], and read ones older
+    /// than [`KEEP_READ_MS`]. Starred items stay, and so do items still in
+    /// the feed (dropped, they'd come back unread at the next fetch).
+    async fn prune(&self, feed: &Doc, p: &Parsed) -> Result<(), String> {
+        let q = Query {
+            filter: json!({"feed": {"$link": feed.id}}).as_object().cloned().unwrap_or_default(),
+            limit: Some(10_000),
+            fields: ["key", "date", "read", "starred"].map(String::from).to_vec(),
+            order_by: vec![OrderBy("date".into(), Direction::Desc)],
+            ..Query::all(FEED_ITEM)
+        };
+        let items = self.docs.query(q).await?;
+        let current: BTreeSet<&str> = p.items.iter().map(|i| i.key.as_str()).collect();
+        let now = (self.clock)();
+        let flag = |d: &Doc, k: &str| d.data.get(k).and_then(Value::as_bool).unwrap_or(false);
+        for (n, item) in items.iter().enumerate() {
+            let key = item.data.get("key").and_then(Value::as_str).unwrap_or("");
+            if flag(item, "starred") || current.contains(key) {
+                continue;
+            }
+            let date = item.data.get("date").and_then(Value::as_i64).unwrap_or(now);
+            let stale = flag(item, "read") && now - date > KEEP_READ_MS;
+            if n >= KEEP_ITEMS || stale {
+                self.docs.delete(&item.id).await?;
+            }
+        }
+        Ok(())
     }
 
     /// What the feed said, kept: the Feed's title (unless it has one), link
@@ -1029,5 +1068,48 @@ mod tests {
         assert_eq!(fd["url"], "https://b.example/");
         assert_eq!(fd["error"], NO_FEED_FOUND);
         assert_eq!(web.asked.lock().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn old_items_go_but_starred_and_current_ones_stay() {
+        let web = Arc::new(Web::default());
+        let clock = Arc::new(Mutex::new(CLOCK));
+        let e = engine(web.clone(), clock.clone());
+        let f = e.docs.create(FEED, data(json!({"url": "https://tram.example/feed.xml"}))).await.unwrap();
+        let day = 24 * 3600 * 1000;
+        // Three old read items (one starred), one old unread, and more than
+        // KEEP_ITEMS recent ones.
+        for (key, date, read, starred) in [
+            ("old-read", CLOCK - 100 * day, true, false),
+            ("old-starred", CLOCK - 100 * day, true, true),
+            ("old-unread", CLOCK - 100 * day, false, false),
+            ("old-current", CLOCK - 100 * day, true, false),
+        ] {
+            let d =
+                json!({"feed": {"$link": f.id}, "key": key, "date": date, "read": read, "starred": starred});
+            e.docs.create(FEED_ITEM, data(d)).await.unwrap();
+        }
+        for n in 0..KEEP_ITEMS - 10 {
+            let d = json!({"feed": {"$link": f.id}, "key": format!("r{n}"), "date": CLOCK - n as i64 * 1000, "read": false});
+            e.docs.create(FEED_ITEM, data(d)).await.unwrap();
+        }
+        for n in 0..20 {
+            let d = json!({"feed": {"$link": f.id}, "key": format!("ancient{n}"), "date": CLOCK - 200 * day - n, "read": false});
+            e.docs.create(FEED_ITEM, data(d)).await.unwrap();
+        }
+        web.rss("https://tram.example/feed.xml", &rss(&[("old-current", "Still here")]));
+        e.refresh(None, false).await.unwrap();
+        let all = e.docs.query(Query { limit: Some(10_000), ..Query::all(FEED_ITEM) }).await.unwrap();
+        let keys: BTreeSet<String> =
+            all.iter().map(|d| d.data["key"].as_str().unwrap().to_string()).collect();
+        assert!(keys.contains("old-starred"));
+        assert!(keys.contains("old-current"));
+        // Read and old: gone. Unread and among the newest KEEP_ITEMS: kept.
+        assert!(!keys.contains("old-read"));
+        assert!(keys.contains("old-unread"));
+        assert_eq!(keys.iter().filter(|k| k.starts_with('r')).count(), KEEP_ITEMS - 10);
+        // Past the newest KEEP_ITEMS, unread or not, they go: 490 recent and
+        // 4 old come first, so 6 of the 20 ancient ones stay.
+        assert_eq!(keys.iter().filter(|k| k.starts_with("ancient")).count(), 6);
     }
 }
