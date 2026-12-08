@@ -95,8 +95,8 @@ protocol:          ## Regenerate crates/protocol/schema.json and sdk/src/protoco
 sdk:               ## Type-check the TypeScript SDK and its tests, and run them
 	sdk/check
 
-apps:              ## Bundle every app in apps/ (dist/app.js and dist/manifest.json)
-	node tools/build-app.ts apps/*/
+apps:              ## Bundle every app in apps/ and the test apps in fixtures/apps/ (dist/app.js and dist/manifest.json)
+	node tools/build-app.ts apps/*/ fixtures/apps/*/
 
 apps-check:        ## Type-check and unit-test the apps that have tests (apps/*/check)
 	for c in apps/*/check; do $$c || exit 1; done

@@ -50,7 +50,7 @@ make lint-sh       # shellcheck on the shell scripts (brew install shellcheck)
 ```
 
 Apps on the Mac, in four terminals: `make bus`, `make db`, `make hosted`, then
-`cargo build -p app-host && cargo run -p osctl -- app install --watch apps/notes`.
+`cargo build -p app-host && cargo run -p osctl -- app install --watch fixtures/apps/notes`.
 With no session on the bus, `osctl` runs the app itself, and `--watch` rebuilds
 and restarts it whenever the app or the SDK changes.
 
@@ -128,7 +128,7 @@ make gallery-shot THEME=dark SCALE=1    # to docs/screenshots/gallery-dark.png
 make gallery-shot OUT=/tmp/try.png      # anywhere else, to compare
 make app-shots APPS="music editor"      # just these
 make app-shots THEME=dark               # to target/app-shots/dark/
-cargo run -p app-host --example app-shot -- apps/notes/dist/app.js notes.png --scale 2 --setup apps/notes/screenshot.json
+cargo run -p app-host --example app-shot -- apps/editor/dist/app.js editor.png --scale 2 --setup apps/editor/screenshot.json
 ```
 
 ### Whole desktops as pictures
@@ -197,7 +197,7 @@ waits for the person.
 
 ```sh
 osctl inspect drag 300 12 700 200     # drag a title bar
-osctl inspect click --text Save --app org.idealos.notes
+osctl inspect click --text New --app org.idealos.editor
 osctl inspect key tab --mods alt      # Alt+Tab
 ```
 
@@ -229,7 +229,7 @@ window 5 "Music" (org.idealos.music) 252,124 1120×776, workspace 1, active
 the number `inspect tree` gives it, and `osctl inspect reset` puts it back:
 
 ```sh
-osctl inspect set 12 text="Hello there" --app org.idealos.notes
+osctl inspect set 12 text="Hello there" --app org.idealos.editor
 osctl inspect set 34 icon=pause size=20      # in the frontmost window
 osctl inspect reset 12 text                  # just that prop; no node: the whole window
 ```
@@ -249,9 +249,9 @@ it is in the bundle, `debug_src`, and `dist/app.js.map`, which `build-app.ts`
 writes beside it, leads back to the `.ts`), and writes the new value there:
 
 ```sh
-node tools/ui-save.ts apps/notes --dry-run           # what it would change
-node tools/ui-save.ts apps/notes                     # --window N for an app run by hand
-ssh pi osctl inspect tree --app org.idealos.notes --json yes | node tools/ui-save.ts apps/notes --tree -
+node tools/ui-save.ts apps/editor --dry-run          # what it would change
+node tools/ui-save.ts apps/editor                    # --window N for an app run by hand
+ssh pi osctl inspect tree --app org.idealos.editor --json yes | node tools/ui-save.ts apps/editor --tree -
 ```
 
 ```
@@ -566,7 +566,7 @@ docs/               feature list, implementation plan, architecture.html (an int
 | Widgets so far | `vstack` and `hstack` lay out their children (`gap`, `padding`, sizes from props or content); `label`; `button`, drawn pressed while held, with clicks sent to the app; `rect`, `text`, `group`. Presses go to the topmost window only. New windows open side by side, then in rows. M5 replaced this with taffy layout and the full widget set (below). |
 | `app-host` | One process per app: QuickJS (rquickjs) runs the app's bundle as an ES module after a prelude that provides `console`, timers and `__idealos` (requests, streamed requests and cancels on the bus). Everything runs on one thread; JavaScript and Rust exchange only ids and JSON. It ends when the app exits or has nothing left to wait for; errors in callbacks are logged and the app carries on. 256 MB heap limit. |
 | `@idealos/sdk` | `request`/`stream`; `db` (`query`, `get`, `put`, `update`, `remove`, `search`, and `live`, a signal that follows `watch`); SolidJS-style `signal`, `effect`, `memo`, `batch`, `root`; `openWindow`, `vstack`, `hstack`, `label`, `button`, `rect`, and `each` for keyed lists. UI is built once; function-valued props are reactive, only changed values are sent, and ops go out as one commit per microtask. Tested against a fake app-host (`sdk/check`). |
-| Apps | `apps/counter` and `apps/notes` (a live list of Notes that can add one). `tools/build-app.ts` bundles an app with esbuild (via npx, pinned to 0.28.2, so nothing is installed in the repo) into `dist/app.js` and `dist/manifest.json`. |
+| Apps | Counter and Notes (a live list of Notes that can add one), now test apps in `fixtures/apps`: only the QEMU image carries them, for its smoke test. `tools/build-app.ts` bundles an app with esbuild (via npx, pinned to 0.28.2, so nothing is installed in the repo) into `dist/app.js` and `dist/manifest.json`. |
 | Installing and launching | An installed app is an `App` document whose bundle is a blob. `osctl app install DIR [--watch]` builds, installs and asks session to `launch` it; session runs `app-host --app ID` with an `app:ID` bus connection and restarts it if it crashes, but not when it quits (its last window closed: app-host exits cleanly) until it is launched again (`stop` and `apps` too; only trusted connections may call them). The image ships the apps under `/usr/share/idealos/apps`; `app-host --install` puts them in the database at boot and launches the autostart ones. |
 | Tests | An end-to-end test runs a real broker, dbd, the compositor's bus bridge and an app in app-host, clicks the app's button through the compositor's input path and reads the result off the scene. Visual check: `compositor --screenshot out.png --serve-for N --click LABEL` serves app windows on the bus, presses buttons and renders. The QEMU smoke test checks that session runs both apps and that they opened their windows under their own app ids. |
 | Not done | Memory per app process on the Pi (no Pi yet). App bundles aren't signed. |
@@ -588,7 +588,7 @@ docs/               feature list, implementation plan, architecture.html (an int
 | Transitions | **Built**, without window textures (`crates/compositor/src/anim.rs`): the compositor moves positions and colours to where they're set instead of jumping, so motion never waits on an app. A node's `transition` prop names the props that move and for how long, `{x: 200, color: [150, "ease-in-out"]}` (`x`, `y`, `color`, `text_color`, `border_color`); the prop holds the end value and drawing shows where it is now. A widget's style colours fade when its state changes (hover, focus, and letting go of a press: 120 ms; a press itself shows at once) and when the theme switches (250 ms, the chrome included). The window manager slides windows in when switching workspaces, a new window rises into place, and menus, the window switcher and dialog backdrops fade in. Colours move in Oklab, so fades look even. A value retargeted mid-way starts from where it is, and region damage redraws only what moved. The KMS backend samples motion at the next vblank (from the page-flip timestamps), so it stays smooth when a frame starts late. Settings > Display has **Reduce motion** (`appearance.reduce_motion`), which makes every change instant. Not yet: size, scale, whole-window fades, open and close animations and blur, which need windows drawn as textures. |
 | Buffered windows | **Built, off by default** (`crates/compositor/src/buffered.rs`): each layer of the draw list (a window, the top bar, a menu) is drawn into a texture of its own, kept from frame to frame in its own coordinates, and the screen is put together from them. A window that only moved is shown from its buffer without drawing anything again; a window that changed redraws only what changed in its buffer; and the screen is put together again only where region damage says. The desktop's background is still drawn straight onto the screen. The picture matches drawing straight, but for translucent layers (the top bar) and soft edges, up to two levels off (too little to see), since a buffer stores see-through pixels in 8 bits before they're blended. Buffers cost graphics memory, the size of what each layer covers rounded up to 128 px a side: 18 MB for 20 demo windows at 3440x1440. Turned on by `compositor --buffered on`, or Settings > Display > **Buffered windows** (`display.buffered_windows`), which wins once read and switches it live. Two choices to compare, off unless chosen (Settings > Display, `display.buffered_opaque` and `display.buffered_direct_resize`, or `--buffered-opaque on` and `--buffered-resize direct`): copying windows' opaque middles without blending, and drawing a window being resized straight onto the screen. `drag-bench --buffered [--opaque] [--direct-resize]` measures them, and `--desktop real` drags on a desktop like the Pi's (a style editor, a contact list and a settings page, large and barely overlapping) rather than a stack of demo windows. On a Pi 4 at 3440x1440, `--desktop real`: a move drag's frame is 18 ms buffered against 38 ms; a resize 53 ms either way (text reflow and redrawing the window, not buffering), its worst frame 110 ms buffered against 68 ms; opaque copies change nothing (the GPU blends in tile memory); drawing a resized window directly costs 20 ms more, likely from the render passes it adds, each of which loads and stores the whole screen on a tiled GPU. Not yet: the effects buffers make possible (whole-window fades, open and close animations, blur, thumbnails). |
 | Gallery app | `apps/gallery` shows every widget, with a text area bound to a "Gallery scratchpad" note. It's installed in the image but doesn't start on its own: launch it from the Apps menu. Visual check: `compositor --screenshot out.png --serve-for N` now also takes `--type TEXT`, `--key NAME` and `--scroll PX` steps beside `--click LABEL`. |
-| Editor app | **Built** (M9): `apps/editor` writes `TextDocument`s. The title and body are bound to the document, so there's no Save: each keystroke is stored as collaborative text, with history. On the left, the documents, most recently changed first (`orderBy: [["$updated", "desc"]]`), a full-text search, and filters by format and tag; on the right, the one open. Find and replace (match case, whole word; Replace all is one Cmd-Z). Word and character counts and the caret's line and column. A history panel: a timeline of every version, what each change did, restoring one (as splices, so it can be undone), and pinning versions by name. Markdown is styled as it's typed (headings bold and larger, emphasis, monospaced code, links, quotes, lists, fenced code highlighted in its language; the markup stays, muted), and code documents (Rust, JavaScript, TypeScript, Python, JSON, shell, CSS, C, Go) are highlighted: a text area's `syntax` prop, styled by the compositor a paragraph at a time (`crates/compositor/src/syntax.rs`), so it keeps up with typing. For Markdown, also a preview beside the text (headings, lists, quotes, code, rules, images), links to other documents (`[text](doc:<id>)`, kept in a `links` field so backlinks show as "Linked from"), and images stored as blobs. Sans, serif and monospace modes, and a focus mode with only the page. Delete can be undone. |
+| Editor app | **Built** (M9): `apps/editor` writes `TextDocument`s, and opens them: its manifest lists the type in `opens`, so one opened from Files, search or `osctl app open` (a Markdown note from the demo library) is chosen in it. The title and body are bound to the document, so there's no Save: each keystroke is stored as collaborative text, with history. On the left, the documents, most recently changed first (`orderBy: [["$updated", "desc"]]`), a full-text search, and filters by format and tag; on the right, the one open. Find and replace (match case, whole word; Replace all is one Cmd-Z). Word and character counts and the caret's line and column. A history panel: a timeline of every version, what each change did, restoring one (as splices, so it can be undone), and pinning versions by name. Markdown is styled as it's typed (headings bold and larger, emphasis, monospaced code, links, quotes, lists, fenced code highlighted in its language; the markup stays, muted), and code documents (Rust, JavaScript, TypeScript, Python, JSON, shell, CSS, C, Go) are highlighted: a text area's `syntax` prop, styled by the compositor a paragraph at a time (`crates/compositor/src/syntax.rs`), so it keeps up with typing. For Markdown, also a preview beside the text (headings, lists, quotes, code, rules, images), links to other documents (`[text](doc:<id>)`, kept in a `links` field so backlinks show as "Linked from"), and images stored as blobs. Sans, serif and monospace modes, and a focus mode with only the page. Delete can be undone. |
 | SDK | Builders for every widget above, `onChange`/`onSubmit`/`onChoose`/`onCancel`/`onRange` handlers, `virtualList({count, rowHeight, overscan}, render)`, and a window `size()` that follows resizes. |
 | Not done | Only PNG and JPEG images (a PNG at most 4096 px on a side). The clipboard lives in memory; reading it takes the `clipboard` grant (M6). The KMS backend's new keyboard, wheel and wake handling is checked by clippy and the QEMU smoke test, not by hand on a Pi. |
 

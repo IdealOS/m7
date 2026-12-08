@@ -11,8 +11,9 @@ set -eu
 BOARD="${BOARD:-qemu}"
 BIN="$REPO/target/device"
 
-# Bundle the apps here: the VM has no Node. The image installs apps/*/dist.
-node "$REPO/tools/build-app.ts" "$REPO"/apps/*/
+# Bundle the apps here: the VM has no Node. The image installs apps/*/dist (and
+# the QEMU image fixtures/apps/*/dist, which deploy-to-pi pushes there).
+node "$REPO/tools/build-app.ts" "$REPO"/apps/*/ "$REPO"/fixtures/apps/*/
 
 vm_require
 vm_sync

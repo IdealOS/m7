@@ -12,3 +12,12 @@ config BR2_PACKAGE_IDEALOS_USERSPACE
 	help
 	  Rust userspace from this repository: session, compositor and
 	  (later) the bus, database and system services.
+
+config BR2_PACKAGE_IDEALOS_USERSPACE_TEST_APPS
+	bool "test apps"
+	depends on BR2_PACKAGE_IDEALOS_USERSPACE
+	help
+	  Also install the apps in fixtures/apps (Counter and Notes), which
+	  start at boot. The QEMU smoke test checks their windows, their
+	  sandbox and their permissions, and drags the Counter window. Off
+	  for devices: they aren't apps anyone uses.

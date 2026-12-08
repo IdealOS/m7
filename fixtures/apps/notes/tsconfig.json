@@ -1,14 +1,14 @@
 {
-  "extends": "../../sdk/tsconfig.json",
+  "extends": "../../../sdk/tsconfig.json",
   "compilerOptions": {
     "paths": {
       "@idealos/sdk": [
-        "../../sdk/src/index.ts"
+        "../../../sdk/src/index.ts"
       ]
     }
   },
   "include": [
     "src",
-    "../../sdk/app-env.d.ts"
+    "../../../sdk/app-env.d.ts"
   ]
 }

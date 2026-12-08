@@ -24,8 +24,9 @@ if [ ! -f "$KEY" ]; then
 fi
 cp "$KEY.pub" "$REPO/image/board/common/dev-key.pub"
 
-# Bundle the apps here: the VM has no Node. The image installs apps/*/dist.
-node "$REPO/tools/build-app.ts" "$REPO"/apps/*/
+# Bundle the apps here: the VM has no Node. The image installs apps/*/dist, and
+# the QEMU image fixtures/apps/*/dist too (the smoke test's Counter and Notes).
+node "$REPO/tools/build-app.ts" "$REPO"/apps/*/ "$REPO"/fixtures/apps/*/
 
 # The demo library, written here (post-build.sh bakes it in when it's there).
 DEMO_DIR="$REPO/image/board/common/demo-content"

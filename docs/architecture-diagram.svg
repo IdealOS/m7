@@ -9,24 +9,24 @@
 </defs>
 <rect x="0" y="0" width="1600" height="1220" rx="0" fill="#F2F4F6" stroke="none" stroke-width="0"/>
 <text x="24" y="46" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#17202B" text-anchor="start">IdealOS — high-level architecture</text>
-<text x="1560" y="46" font-family="Menlo, 'SF Mono', monospace" font-size="13" font-weight="400" fill="#5A6574" text-anchor="end">as of 7 Dec 2026</text>
+<text x="1560" y="46" font-family="Menlo, 'SF Mono', monospace" font-size="13" font-weight="400" fill="#5A6574" text-anchor="end">as of 8 Dec 2026</text>
 <rect x="24" y="76" width="1552" height="124" rx="12" fill="#E8ECF0" stroke="none" stroke-width="0"/>
 <text x="44" y="106" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="18" font-weight="700" fill="#17202B" text-anchor="start">Apps</text>
 <text x="44" y="128" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">TypeScript, written</text>
 <text x="44" y="146" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">against @idealos/sdk</text>
 <text x="44" y="164" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">apps/*</text>
 <rect x="250" y="92" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<text x="327.5" y="117" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Notes</text>
+<text x="327.5" y="117" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Editor</text>
 <rect x="415" y="92" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<text x="492.5" y="117" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Editor</text>
+<text x="492.5" y="117" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Tasks</text>
 <rect x="580" y="92" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<text x="657.5" y="117" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Tasks</text>
+<text x="657.5" y="117" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Mail</text>
 <rect x="745" y="92" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<text x="822.5" y="117" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Mail</text>
+<text x="822.5" y="117" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Contacts</text>
 <rect x="910" y="92" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<text x="987.5" y="117" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Contacts</text>
+<text x="987.5" y="117" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Music</text>
 <rect x="1075" y="92" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<text x="1152.5" y="117" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Music</text>
+<text x="1152.5" y="117" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Photos</text>
 <rect x="1240" y="92" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
 <text x="1317.5" y="117" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Web</text>
 <rect x="1405" y="92" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
@@ -38,15 +38,15 @@
 <rect x="580" y="142" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
 <text x="657.5" y="167" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Documents</text>
 <rect x="745" y="142" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<text x="822.5" y="167" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Monitor</text>
+<text x="822.5" y="167" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Reader</text>
 <rect x="910" y="142" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<text x="987.5" y="167" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Inspector</text>
+<text x="987.5" y="167" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Monitor</text>
 <rect x="1075" y="142" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<text x="1152.5" y="167" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Style Editor</text>
+<text x="1152.5" y="167" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Inspector</text>
 <rect x="1240" y="142" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<text x="1317.5" y="167" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Gallery</text>
+<text x="1317.5" y="167" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Style Editor</text>
 <rect x="1405" y="142" width="155" height="40" rx="8" fill="#FFFFFF" stroke="#D3D9E0" stroke-width="1"/>
-<text x="1482.5" y="167" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Counter</text>
+<text x="1482.5" y="167" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="14" font-weight="600" fill="#17202B" text-anchor="middle">Gallery</text>
 <line x1="905" y1="202" x2="905" y2="238" stroke="#5A6574" stroke-width="1.8" marker-end="url(#head-5A6574)"/>
 <text x="917" y="225" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" font-weight="400" fill="#5A6574" text-anchor="start">each app is its own process</text>
 <rect x="24" y="240" width="1552" height="100" rx="12" fill="#E8ECF0" stroke="none" stroke-width="0"/>
