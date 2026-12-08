@@ -24,231 +24,10 @@
         "read": false,
         "author": "Ana Ruiz",
         "htmlTree": {
+          "version": 1,
+          "lang": null,
           "bands": [
             0
-          ],
-          "lang": null,
-          "links": [
-            "https://tram.example/stops/ferry",
-            "https://tram.example/timetables"
-          ],
-          "nodes": [
-            {
-              "children": [
-                1,
-                9,
-                11,
-                18,
-                20
-              ],
-              "role": "Document",
-              "style": 0
-            },
-            {
-              "children": [
-                2,
-                3,
-                5,
-                6,
-                8
-              ],
-              "role": "Paragraph",
-              "style": 1
-            },
-            {
-              "kind": {
-                "Text": "After eleven weeks of track work, "
-              },
-              "role": "Text",
-              "style": 1
-            },
-            {
-              "children": [
-                4
-              ],
-              "style": 2
-            },
-            {
-              "kind": {
-                "Text": "Line 7"
-              },
-              "role": "Text",
-              "style": 2
-            },
-            {
-              "kind": {
-                "Text": " runs along the river again from Monday. The new rails are quieter, and the stops at "
-              },
-              "role": "Text",
-              "style": 1
-            },
-            {
-              "children": [
-                7
-              ],
-              "link": 0,
-              "role": "Link",
-              "style": 3
-            },
-            {
-              "kind": {
-                "Text": "Ferry Quay"
-              },
-              "role": "Text",
-              "style": 3
-            },
-            {
-              "kind": {
-                "Text": " and Mill Lane have level boarding at last."
-              },
-              "role": "Text",
-              "style": 1
-            },
-            {
-              "children": [
-                10
-              ],
-              "role": {
-                "Heading": 2
-              },
-              "style": 4
-            },
-            {
-              "kind": {
-                "Text": "What changes"
-              },
-              "role": "Text",
-              "style": 4
-            },
-            {
-              "children": [
-                12,
-                14,
-                16
-              ],
-              "role": "List",
-              "style": 5
-            },
-            {
-              "children": [
-                13
-              ],
-              "role": "ListItem",
-              "style": 6
-            },
-            {
-              "kind": {
-                "Text": "Trams every 6 minutes at peak, every 10 in the evening."
-              },
-              "role": "Text",
-              "style": 6
-            },
-            {
-              "children": [
-                15
-              ],
-              "role": "ListItem",
-              "style": 6
-            },
-            {
-              "kind": {
-                "Text": "The night service runs on Fridays and Saturdays until 01:30."
-              },
-              "role": "Text",
-              "style": 6
-            },
-            {
-              "children": [
-                17
-              ],
-              "role": "ListItem",
-              "style": 6
-            },
-            {
-              "kind": {
-                "Text": "Replacement buses stop on Sunday."
-              },
-              "role": "Text",
-              "style": 6
-            },
-            {
-              "children": [
-                19
-              ],
-              "role": "Blockquote",
-              "style": 7
-            },
-            {
-              "kind": {
-                "Text": "\"It's the first time I've been able to roll my bike straight on,\" said one rider at Mill Lane."
-              },
-              "role": "Text",
-              "style": 7
-            },
-            {
-              "children": [
-                21,
-                22,
-                24
-              ],
-              "role": "Paragraph",
-              "style": 1
-            },
-            {
-              "kind": {
-                "Text": "The winter timetable is on the "
-              },
-              "role": "Text",
-              "style": 1
-            },
-            {
-              "children": [
-                23
-              ],
-              "link": 1,
-              "role": "Link",
-              "style": 3
-            },
-            {
-              "kind": {
-                "Text": "timetables page"
-              },
-              "role": "Text",
-              "style": 3
-            },
-            {
-              "kind": {
-                "Text": "."
-              },
-              "role": "Text",
-              "style": 1
-            }
-          ],
-          "sets": [
-            [
-              0
-            ],
-            [
-              1
-            ],
-            [
-              2
-            ],
-            [
-              3
-            ],
-            [
-              4
-            ],
-            [
-              5
-            ],
-            [
-              6
-            ],
-            [
-              7
-            ]
           ],
           "styles": [
             {
@@ -298,18 +77,26 @@
               "underline": true
             },
             {
+              "width": {
+                "Px": 600.0
+              },
+              "height": {
+                "Px": 280.0
+              }
+            },
+            {
               "display": "Block",
               "font_size": 24.0,
               "font_weight": 700,
               "margin": [
                 {
-                  "Px": 19.920000076293945
+                  "Px": 19.92
                 },
                 {
                   "Px": 0.0
                 },
                 {
-                  "Px": 19.920000076293945
+                  "Px": 19.92
                 },
                 {
                   "Px": 0.0
@@ -368,8 +155,261 @@
               ]
             }
           ],
-          "truncated": false,
-          "version": 1
+          "sets": [
+            [
+              0
+            ],
+            [
+              1
+            ],
+            [
+              2
+            ],
+            [
+              3
+            ],
+            [
+              4
+            ],
+            [
+              5
+            ],
+            [
+              6
+            ],
+            [
+              7
+            ],
+            [
+              8
+            ]
+          ],
+          "nodes": [
+            {
+              "role": "Document",
+              "style": 0,
+              "children": [
+                1,
+                9,
+                11,
+                13,
+                20,
+                22
+              ]
+            },
+            {
+              "role": "Paragraph",
+              "style": 1,
+              "children": [
+                2,
+                3,
+                5,
+                6,
+                8
+              ]
+            },
+            {
+              "kind": {
+                "Text": "After eleven weeks of track work, "
+              },
+              "role": "Text",
+              "style": 1
+            },
+            {
+              "style": 2,
+              "children": [
+                4
+              ]
+            },
+            {
+              "kind": {
+                "Text": "Line 7"
+              },
+              "role": "Text",
+              "style": 2
+            },
+            {
+              "kind": {
+                "Text": " runs along the river again from Monday. The new rails are quieter, and the stops at "
+              },
+              "role": "Text",
+              "style": 1
+            },
+            {
+              "role": "Link",
+              "style": 3,
+              "children": [
+                7
+              ],
+              "link": 0
+            },
+            {
+              "kind": {
+                "Text": "Ferry Quay"
+              },
+              "role": "Text",
+              "style": 3
+            },
+            {
+              "kind": {
+                "Text": " and Mill Lane have level boarding at last."
+              },
+              "role": "Text",
+              "style": 1
+            },
+            {
+              "role": "Paragraph",
+              "style": 1,
+              "children": [
+                10
+              ]
+            },
+            {
+              "kind": {
+                "Image": {
+                  "src": {
+                    "Remote": "https://tram.example/img/line-7-riverside.jpg"
+                  },
+                  "alt": "A Line 7 tram on the new riverside track at dusk",
+                  "width": 600,
+                  "height": 280
+                }
+              },
+              "role": "Image",
+              "style": 4
+            },
+            {
+              "role": {
+                "Heading": 2
+              },
+              "style": 5,
+              "children": [
+                12
+              ]
+            },
+            {
+              "kind": {
+                "Text": "What changes"
+              },
+              "role": "Text",
+              "style": 5
+            },
+            {
+              "role": "List",
+              "style": 6,
+              "children": [
+                14,
+                16,
+                18
+              ]
+            },
+            {
+              "role": "ListItem",
+              "style": 7,
+              "children": [
+                15
+              ]
+            },
+            {
+              "kind": {
+                "Text": "Trams every 6 minutes at peak, every 10 in the evening."
+              },
+              "role": "Text",
+              "style": 7
+            },
+            {
+              "role": "ListItem",
+              "style": 7,
+              "children": [
+                17
+              ]
+            },
+            {
+              "kind": {
+                "Text": "The night service runs on Fridays and Saturdays until 01:30."
+              },
+              "role": "Text",
+              "style": 7
+            },
+            {
+              "role": "ListItem",
+              "style": 7,
+              "children": [
+                19
+              ]
+            },
+            {
+              "kind": {
+                "Text": "Replacement buses stop on Sunday."
+              },
+              "role": "Text",
+              "style": 7
+            },
+            {
+              "role": "Blockquote",
+              "style": 8,
+              "children": [
+                21
+              ]
+            },
+            {
+              "kind": {
+                "Text": "\"It's the first time I've been able to roll my bike straight on,\" said one rider at Mill Lane."
+              },
+              "role": "Text",
+              "style": 8
+            },
+            {
+              "role": "Paragraph",
+              "style": 1,
+              "children": [
+                23,
+                24,
+                26
+              ]
+            },
+            {
+              "kind": {
+                "Text": "The winter timetable is on the "
+              },
+              "role": "Text",
+              "style": 1
+            },
+            {
+              "role": "Link",
+              "style": 3,
+              "children": [
+                25
+              ],
+              "link": 1
+            },
+            {
+              "kind": {
+                "Text": "timetables page"
+              },
+              "role": "Text",
+              "style": 3
+            },
+            {
+              "kind": {
+                "Text": "."
+              },
+              "role": "Text",
+              "style": 1
+            }
+          ],
+          "links": [
+            "https://tram.example/stops/ferry",
+            "https://tram.example/timetables"
+          ],
+          "truncated": false
+        },
+        "htmlImages": {
+          "https://tram.example/img/line-7-riverside.jpg": {
+            "$blob": {
+              "file": "screenshot/line-7-riverside.jpg"
+            }
+          }
         }
       }
     },

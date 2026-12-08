@@ -158,3 +158,16 @@ export function loadProblem(errors: readonly (Error | undefined)[]): string {
   const e = errors.find((x) => x !== undefined);
   return e ? `Couldn’t load the feeds: ${e.message}` : "";
 }
+
+/** The pictures from the web an item's HTML shows, from its `htmlImages`:
+ * blob hashes by URL, which feedd fetched safely and kept, for the html node.
+ * Anything but a blob is left out. */
+export function htmlImages(v: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+  for (const [url, ref] of Object.entries(v as Record<string, unknown>)) {
+    const hash = (ref as { $blob?: unknown } | null)?.$blob;
+    if (typeof hash === "string" && /^[0-9a-f]{64}$/.test(hash)) out[url] = hash;
+  }
+  return out;
+}

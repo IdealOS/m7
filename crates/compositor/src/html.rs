@@ -50,9 +50,10 @@ pub enum Item {
         font: Font,
         color: Rgba,
     },
-    /// A picture the page names by `cid:` or a relative path (in lower case):
-    /// drawn from the blob
-    /// the node's `images` gives for it once that's decoded, a box till then.
+    /// A picture the page names by `cid:`, a relative path or a web URL (in
+    /// lower case): drawn from the blob the node's `images` gives for it once
+    /// that's decoded, a box till then. The node never fetches anything: a web
+    /// picture shows only if the app's service fetched it and gave its blob.
     Image {
         rect: Rect,
         cid: String,
@@ -216,8 +217,8 @@ const IMAGE_FILL: Rgba = Rgba([128, 128, 128, 24]);
 const IMAGE_EDGE: Rgba = Rgba([128, 128, 128, 64]);
 
 /// Lay `doc` out `width` wide with the compositor's fonts. `sizes` gives the
-/// pictures' own sizes by Content-ID or relative path (lower case), once
-/// they're decoded.
+/// pictures' own sizes by Content-ID, relative path or web URL (lower case),
+/// once they're decoded.
 pub fn lay_out(
     doc: &Arc<Doc>,
     width: f32,
@@ -227,7 +228,8 @@ pub fn lay_out(
 ) -> Laid {
     let cid = |node: simplehtml::NodeId| match &doc.nodes.get(node as usize)?.kind {
         simplehtml::Kind::Image(simplehtml::Image {
-            src: simplehtml::ImageSrc::Cid(c) | simplehtml::ImageSrc::Relative(c),
+            src:
+                simplehtml::ImageSrc::Cid(c) | simplehtml::ImageSrc::Relative(c) | simplehtml::ImageSrc::Remote(c),
             ..
         }) => Some(c.to_ascii_lowercase()),
         _ => None,

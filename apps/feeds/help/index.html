@@ -26,7 +26,13 @@ you haven't opened. Each feed shows its own, with how many are unread.</li>
 <li>The refresh button checks the chosen feed (or every feed) now.</li>
 </ul>
 <p>Links in a post are shown at the top so you can copy them. Feeds doesn't open web
-pages, and pictures from the web aren't shown yet.</p>
+pages.</p>
+<p>Pictures in a post are fetched along with the feed, in the background, and kept, so
+they show even when you're offline. Like feeds, they're only fetched from secure
+(https) addresses on the internet, and only PNG and JPEG pictures of a sensible size
+are kept. A picture that couldn't be fetched, or one in another format, shows as an
+empty box. A feed's first fetch gets pictures for its newest posts first; the rest
+follow over the next few refreshes.</p>
 
 <h2 id="problems">When a feed doesn't work</h2>
 <p>If a feed can't be fetched, a warning sign appears beside it and the reason shows

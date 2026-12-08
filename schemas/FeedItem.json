@@ -14,6 +14,11 @@
     "date": { "type": "integer", "description": "When it was published, in milliseconds since the Unix epoch; when feedd first saw it, if the feed doesn't say." },
     "summary": { "type": "string", "maxLength": 2000, "description": "The start of its text, for lists." },
     "htmlTree": { "type": "object", "description": "Its HTML content as a simple HTML tree (the simplehtml crate's Doc), with relative links resolved against the feed, for the compositor's html node. Left out when it has no content or the tree would be too big to keep." },
+    "htmlImages": {
+      "type": "object",
+      "description": "The pictures from the web its HTML shows, fetched by feedd through its sandboxed net-fetch and checked (PNG or JPEG, of a size that can be shown), as blobs by URL. One that couldn't be had is left out, and draws as a box. Left out until feedd has fetched them.",
+      "additionalProperties": { "x-kind": "blob" }
+    },
     "read": { "type": "boolean", "default": false }
   },
   "x-indexes": ["feed", "date"]

@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use bus_client::service;
 use feedd::engine::{Engine, Read};
-use feedd::fetcher::NetFetch;
 use feedd::state::State;
+use fetch::helper::NetFetch;
 
 fn main() {
     service::init_logging();

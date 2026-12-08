@@ -17,7 +17,9 @@ protocol.workspace = true
 bus-client.workspace = true
 fetch = { path = "../fetch" }
 simplehtml = { path = "../simplehtml" }
+webimage = { path = "../webimage" }
 sandbox = { path = "../sandbox" }
 
 [dev-dependencies]
 db = { path = "../db" }
+png.workspace = true

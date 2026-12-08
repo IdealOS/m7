@@ -9,6 +9,7 @@ import {
   feedOf,
   feedUrl,
   fullDate,
+  htmlImages,
   itemOf,
   loadProblem,
   shownItems,
@@ -82,4 +83,12 @@ test("only web links are shown to copy; load errors read as words", () => {
   assert.equal(webLink("mailto:a@b.example"), null);
   assert.equal(loadProblem([undefined, new Error("too big")]), "Couldn’t load the feeds: too big");
   assert.equal(loadProblem([undefined]), "");
+});
+
+test("an item's pictures from the web are blob hashes by URL", () => {
+  const hash = "ab".repeat(32);
+  const v = { "https://imgs.example/1.png": { $blob: hash }, bad: { $blob: "nope" }, link: { $link: "d1" }, none: null };
+  assert.deepEqual(htmlImages(v), { "https://imgs.example/1.png": hash });
+  assert.deepEqual(htmlImages(undefined), {});
+  assert.deepEqual(htmlImages([1]), {});
 });

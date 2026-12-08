@@ -16,6 +16,8 @@ pub trait Docs {
     /// Apply a JSON merge patch.
     async fn update(&self, id: &str, patch: Map<String, Value>) -> Result<Doc>;
     async fn delete(&self, id: &str) -> Result<()>;
+    /// Store `bytes` as a blob; its hash.
+    async fn put_blob(&self, bytes: Vec<u8>) -> Result<String>;
 }
 
 /// db, over the bus, as feedd.
@@ -46,6 +48,10 @@ impl Docs for BusDocs {
 
     async fn delete(&self, id: &str) -> Result<()> {
         self.ask::<Value>(db::method::DELETE, to_value(IdParams { id: id.into() })).await.map(|_| ())
+    }
+
+    async fn put_blob(&self, bytes: Vec<u8>) -> Result<String> {
+        bus_client::service::put_blob(&self.bus, bytes).await
     }
 }
 
@@ -80,5 +86,10 @@ impl Docs for StoreDocs {
     }
     async fn delete(&self, id: &str) -> Result<()> {
         self.0.borrow_mut().delete(id, "service:feed").map(|_| ()).map_err(|e| e.to_string())
+    }
+    async fn put_blob(&self, bytes: Vec<u8>) -> Result<String> {
+        let hash = ::db::sha256::hex(&bytes);
+        self.0.borrow_mut().add_blob(&hash, bytes.len() as u64).map_err(|e| e.to_string())?;
+        Ok(hash)
     }
 }

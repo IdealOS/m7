@@ -1,15 +1,16 @@
-//! Fetching a feed through `net-fetch`, a separate program in a sandbox of
-//! its own: its own user, nothing to write, nothing to read but programs,
-//! libraries and what DNS needs, and TCP to port 443 only. The fetching rules
-//! themselves (HTTPS only, public addresses only, each redirect checked, time
-//! and size capped) are the `fetch` crate's, which net-fetch runs.
+//! Fetching through `net-fetch`, a separate program in a sandbox of its own:
+//! its own user, nothing to write, nothing to read but programs, libraries and
+//! what DNS needs, and TCP to port 443 only. The fetching rules themselves
+//! (HTTPS only, public addresses only, each redirect checked, time and size
+//! capped) are this crate's, which net-fetch runs. A service (feedd, maild)
+//! finds net-fetch beside its own program and fetches with [`NetFetch`].
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use fetch::{Error, Fetched, Request, Response};
+use crate::{Error, Fetched, Request, Response};
 use serde::Deserialize;
 
 /// How long a fetch may take, all told: net-fetch's own deadline is 30 s.
@@ -18,7 +19,7 @@ pub const FETCH_TIME: Duration = Duration::from_secs(40);
 pub const MAX_ANSWER: usize = 9 * 1024 * 1024;
 /// The address space net-fetch may use.
 pub const FETCH_MEMORY: u64 = 256 * 1024 * 1024;
-/// The Unix user net-fetch runs as, when feedd runs as root.
+/// The Unix user net-fetch runs as, when its service runs as root.
 pub const FETCH_USER: u32 = 61_011;
 /// What DNS reads, besides the system's libraries.
 const DNS_FILES: &[&str] = &[
@@ -61,7 +62,7 @@ pub struct NetFetch {
 impl Fetch for NetFetch {
     fn fetch(&self, req: &Request) -> Result<Fetched, Error> {
         run(&self.program, req, self.sandboxed).map_err(|e| {
-            log::warn!("feedd: net-fetch: {e}");
+            log::warn!("net-fetch: {e}");
             Error::Connect(e)
         })?
     }
@@ -168,7 +169,7 @@ mod tests {
 
     #[test]
     fn a_dns_file_that_is_a_link_brings_its_target() {
-        let dir = std::env::temp_dir().join(format!("feedd-links-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("fetch-links-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("run")).unwrap();
         let real = dir.join("run/resolv.conf");
         std::fs::write(&real, "nameserver 192.0.2.1\n").unwrap();

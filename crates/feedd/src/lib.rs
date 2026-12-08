@@ -1,7 +1,7 @@
 //! The `feed` service: keeps the user's RSS feeds fresh as `Feed` and
 //! `FeedItem` documents (see `protocol::feed`).
 //!
-//! feedd fetches each feed through `net-fetch` ([`fetcher`]), sandboxed, and
+//! feedd fetches each feed through `net-fetch` ([`fetch::helper`]), sandboxed, and
 //! has `feed-worker` read it ([`worker`], [`rss`], [`date`]), sandboxed too;
 //! [`engine`] decides what's due and keeps what the feeds say. What it knows
 //! about each fetch (ETags, failures, when next) is in its own file
@@ -11,7 +11,6 @@
 pub mod date;
 pub mod docs;
 pub mod engine;
-pub mod fetcher;
 pub mod rss;
 pub mod state;
 pub mod worker;

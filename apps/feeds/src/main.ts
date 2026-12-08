@@ -38,6 +38,7 @@ import {
   feedName,
   feedOf,
   feedUrl,
+  htmlImages,
   itemOf,
   loadProblem,
   shownItems,
@@ -275,15 +276,22 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
 
   const reader = (first: Item): UiNode => {
     const it = () => opened() ?? first;
-    // Its HTML as a tree feedd made: fetched alone, since it can be large.
+    // Its HTML as a tree feedd made, and the pictures from the web feedd
+    // fetched for it: fetched alone, since they can be large.
     const [tree, setTree] = signal<unknown>(null);
+    const [images, setImages] = signal<Record<string, string>>({});
     effect(() => {
       const id = it().id;
       db.get(id).then(
         (doc) => {
-          if (it().id === id) setTree(doc.data.htmlTree ?? null);
+          if (it().id !== id) return;
+          setTree(doc.data.htmlTree ?? null);
+          setImages(htmlImages(doc.data.htmlImages));
         },
-        () => setTree(null),
+        () => {
+          setTree(null);
+          setImages({});
+        },
       );
     });
     return vstack(
@@ -305,7 +313,7 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
         label({ text: () => it().title || "(no title)", size: 20, weight: "bold" }),
         label({ text: () => byline(it(), feedById(it().feed)), size: 12, color: "$muted" }),
         label({ text: () => it().summary || "(no text)", hidden: () => tree() !== null }),
-        html({ doc: tree, hidden: () => tree() === null, onLink: (l) => setShownLink(webLink(l.href)) }),
+        html({ doc: tree, images, hidden: () => tree() === null, onLink: (l) => setShownLink(webLink(l.href)) }),
       ),
     );
   };
