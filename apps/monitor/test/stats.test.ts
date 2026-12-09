@@ -5,23 +5,31 @@ import { test } from "node:test";
 
 import type { Sample } from "@idealos/sdk";
 import {
+  FRAME_BUDGET_MS,
   HISTORY,
   MIN_RATE_SCALE,
   bytes,
   cpuDetail,
+  emptyFrameHistories,
   emptyHistories,
+  fpsDetail,
+  fpsHeadline,
+  frameTimeHeadline,
   gpuDetail,
   gpuHeadline,
   memoryDetail,
   memoryHeadline,
   meterWidth,
+  ms,
   percent,
   processCpu,
   processName,
   pushed,
   rate,
   record,
+  recordFrames,
   scaled,
+  scaledTo,
   uptime,
   volumeLine,
   volumeUsed,
@@ -128,4 +136,34 @@ test("the GPU tile says plainly what can't be measured", () => {
 test("apps are listed by id, other processes by program", () => {
   assert.equal(processName({ pid: 1, name: "app-host", app: "org.idealos.notes", cpu: 0, memory: 0, threads: 1 }), "org.idealos.notes");
   assert.equal(processName({ pid: 2, name: "compositor", cpu: 0, memory: 0, threads: 4 }), "compositor");
+});
+
+test("the compositor's frames are kept a minute, a second at a time", () => {
+  let h = emptyFrameHistories();
+  for (let i = 0; i < HISTORY + 5; i++) h = recordFrames(h, { fps: i, avg_ms: 1, max_ms: 2 });
+  assert.equal(h.fps.length, HISTORY);
+  assert.equal(h.fps.at(-1), HISTORY + 4);
+  assert.deepEqual(h.avgMs.slice(0, 2), [1, 1]);
+  assert.deepEqual(h.maxMs.slice(0, 2), [2, 2]);
+});
+
+test("frame graphs are scaled against a full scale that's at least the floor", () => {
+  assert.deepEqual(scaledTo([30, 60], 60), [0.5, 1]);
+  assert.deepEqual(scaledTo([60, 120], 60), [0.5, 1]);
+  assert.deepEqual(scaledTo([], 60), []);
+  assert.ok(Math.abs(FRAME_BUDGET_MS - 16.67) < 0.01);
+});
+
+test("the frame tiles read as rates and times, and say when nothing was drawn", () => {
+  assert.equal(fpsHeadline({ fps: 60, avg_ms: 2.44, max_ms: 5.1 }), "60 fps");
+  assert.equal(fpsHeadline({ fps: 0, avg_ms: 0, max_ms: 0 }), "Idle");
+  assert.equal(fpsHeadline(null), "–");
+  assert.match(fpsDetail({ fps: 60, avg_ms: 2, max_ms: 3 }), /every frame/);
+  assert.match(fpsDetail({ fps: 3, avg_ms: 2, max_ms: 3 }), /only when/);
+  assert.match(fpsDetail({ fps: 0, avg_ms: 0, max_ms: 0 }), /Nothing/);
+  assert.equal(frameTimeHeadline({ fps: 60, avg_ms: 2.44, max_ms: 5.1 }), "2.4 ms");
+  assert.equal(frameTimeHeadline({ fps: 0, avg_ms: 0, max_ms: 0 }), "–");
+  assert.equal(ms(0.04), "0.0 ms");
+  assert.equal(ms(16.66), "16.7 ms");
+  assert.equal(ms(120.4), "120 ms");
 });

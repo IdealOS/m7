@@ -47,6 +47,9 @@ const NOW: i64 = 1_796_040_000_000;
 /// How many samples the stand-in system monitor sends: the minute the monitor
 /// app's graphs show.
 const SAMPLES: u32 = 60;
+/// The compositor's last second of frames, as `screen` gives it: smooth, and
+/// the same every time.
+const FRAMES: protocol::scene::FrameStats = protocol::scene::FrameStats { fps: 60, avg_ms: 2.4, max_ms: 5.1 };
 
 struct Args {
     bundle: PathBuf,
@@ -248,6 +251,9 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     desktop.scene.apply_all(demo::build(w, h, 0));
     desktop.set_screen(w, h);
     desktop.set_pixel_scale(args.scale);
+    // A steady second of frames for the `screen` method, as the hosted and KMS
+    // backends count them, so Activity Monitor's frame tiles have something to show.
+    desktop.set_frame_stats(FRAMES);
 
     // The app, in app-host's runtime on its own thread.
     let name = args.bundle.display().to_string();

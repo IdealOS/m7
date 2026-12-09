@@ -1,8 +1,8 @@
 // Activity Monitor: how busy the device is, from sysmond, about once a second.
 //
-// Tiles along the top show CPU (all cores, then each), memory, the GPU, disk and
-// network throughput, and storage, each with a minute of history drawn by the
-// compositor's graph widget. Below, the busiest processes (or the largest, by
+// Tiles along the top show CPU (all cores, then each), memory, the GPU, the
+// compositor's frame rate and frame time, disk and network throughput, and
+// storage, each with a minute of history drawn by the compositor's graph widget. Below, the busiest processes (or the largest, by
 // memory), with apps named by their id. Where the GPU's driver keeps no busy
 // counter (QEMU's virtio-gpu, a Pi 3), the tile says so rather than guessing.
 
@@ -17,39 +17,56 @@ import {
   onCleanup,
   openWindow,
   rect,
+  request,
   scroll,
   signal,
   stream,
   vstack,
+  type FrameStats,
   type ProcessSort,
   type Sample,
+  type ScreenInfo,
   type UiNode,
 } from "@idealos/sdk";
 import style from "./style.css";
 import {
+  FRAME_BUDGET_MS,
   HISTORY,
+  SMOOTH_FPS,
   bytes,
   cpuDetail,
   diskRates,
+  emptyFrameHistories,
   emptyHistories,
+  fpsDetail,
+  fpsHeadline,
+  frameTimeDetail,
+  frameTimeHeadline,
   gpuDetail,
   gpuHeadline,
   memoryDetail,
   memoryHeadline,
   meterWidth,
+  ms,
   netRates,
   percent,
   processCpu,
   processName,
   rate,
   record,
+  recordFrames,
   scaled,
+  scaledTo,
   uptime,
   volumeLine,
   volumeUsed,
 } from "./stats.ts";
 
 const SYSMON = "sysmon";
+/** The compositor's `screen` method has the last whole second's frames. */
+const COMPOSITOR = "compositor";
+/** How often the compositor is asked for its frames: it counts them a second at a time. */
+const FRAMES_MS = 1000;
 /** Processes listed. */
 const PROCESSES = 40;
 /** Per-core graphs drawn; a device with more cores shows the first ones. */
@@ -57,7 +74,7 @@ const MAX_CORES = 8;
 /** How long to wait before watching again after sysmon goes away. */
 const RETRY_MS = 3000;
 
-await openWindow({ title: "Activity Monitor", width: 900, height: 700, style }, () => {
+await openWindow({ title: "Activity Monitor", width: 1100, height: 720, style }, () => {
   const [sample, setSample] = signal<Sample | null>(null);
   const [hist, setHist] = signal(emptyHistories());
   const [sort, setSort] = signal<ProcessSort>("cpu");
@@ -92,6 +109,24 @@ await openWindow({ title: "Activity Monitor", width: 900, height: 700, style }, 
     cancel();
     clearTimeout(retry);
   });
+  // The compositor's frames, asked for once a second.
+  const [frames, setFrames] = signal<FrameStats | null>(null);
+  const [frameHist, setFrameHist] = signal(emptyFrameHistories());
+  const askFrames = () =>
+    request<ScreenInfo>(COMPOSITOR, "screen", null).then(
+      (info) => {
+        const f = info.frames ?? null;
+        batch(() => {
+          setFrames(f);
+          if (f) setFrameHist((h) => recordFrames(h, f));
+        });
+      },
+      () => setFrames(null),
+    );
+  void askFrames();
+  const framesTimer = setInterval(askFrames, FRAMES_MS);
+  onCleanup(() => clearInterval(framesTimer));
+
   const sortBy = (s: ProcessSort) => {
     if (s === sort()) return;
     setSort(s);
@@ -159,6 +194,26 @@ await openWindow({ title: "Activity Monitor", width: 900, height: 700, style }, 
     label({ text: () => (s() ? gpuDetail(s()!.gpu) : ""), color: "$muted", size: 12 }),
   );
 
+  const fpsTile = tile(
+    "Frame rate",
+    () => fpsHeadline(frames()),
+    chart(() => scaledTo(frameHist().fps, SMOOTH_FPS), "$fps", 56),
+    detail(() => fpsDetail(frames())),
+  );
+
+  const frameTimeTile = tile(
+    "Frame time",
+    () => frameTimeHeadline(frames()),
+    chart(() => scaledTo(frameHist().avgMs, Math.max(FRAME_BUDGET_MS, ...frameHist().maxMs)), "$frame-avg", 26),
+    chart(() => scaledTo(frameHist().maxMs, Math.max(FRAME_BUDGET_MS, ...frameHist().avgMs)), "$frame-max", 26),
+    hstack(
+      { gap: 12 },
+      detail(() => `Average ${frames() ? ms(frames()!.avg_ms) : "–"}`, "$frame-avg"),
+      detail(() => `Worst ${frames() ? ms(frames()!.max_ms) : "–"}`, "$frame-max"),
+    ),
+    detail(frameTimeDetail),
+  );
+
   const diskTile = tile(
     "Disk",
     () => rate(disk().read + disk().write),
@@ -213,7 +268,17 @@ await openWindow({ title: "Activity Monitor", width: 900, height: 700, style }, 
   return vstack(
     { padding: 12, gap: 10, grow: 1 },
     label({ text: message, color: "$muted", hidden: () => !message() }),
-    grid({ columns: 3, gap: 10 }, cpuTile, memoryTile, gpuTile, diskTile, netTile, storageTile),
+    grid(
+      { columns: 4, gap: 10 },
+      cpuTile,
+      memoryTile,
+      gpuTile,
+      fpsTile,
+      diskTile,
+      netTile,
+      storageTile,
+      frameTimeTile,
+    ),
     hstack(
       { align: "center", gap: 8, padding: [0, 8] },
       label({ text: "Process", class: "heading", size: 12, weight: "bold", grow: 1 }),
