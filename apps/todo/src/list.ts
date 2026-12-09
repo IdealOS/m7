@@ -11,6 +11,7 @@ import {
   hstack,
   icon,
   label,
+  listStatus,
   memo,
   menu,
   rect,
@@ -141,7 +142,7 @@ export function listPane(s: Store, props: ListProps): UiNode {
       button({ label: "Undo", onClick: s.undo }),
     ),
     quick,
-    label({ text: emptiness, color: "$muted", hidden: () => emptiness() === "" }),
+    listStatus({ loading: s.loading, empty: emptiness }),
     virtualList(
       {
         count: () => rows().length,

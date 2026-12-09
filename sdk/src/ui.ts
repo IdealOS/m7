@@ -1152,6 +1152,31 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
   return list;
 }
 
+export interface ListStatusProps extends Common {
+  /** The list's rows are on their way, such as a live query's first result
+   * (`db.live(...).loading`): it says "Loading…". */
+  loading: Prop<boolean>;
+  /** Once loaded, why the list has no rows ("No mail yet."), or "" while it
+   * has some. */
+  empty?: Prop<string>;
+}
+
+/**
+ * What a list shows in place of rows: "Loading…" while they're on their way,
+ * then why there are none, so a list still waiting for its query doesn't look
+ * empty. Put it beside the list; it hides itself while the list has rows.
+ */
+export function listStatus(props: ListStatusProps): UiNode {
+  const { loading, empty = "", hidden, ...rest } = props;
+  const text = () => (read(loading) ? "Loading…" : read(empty));
+  return label({
+    color: "$muted",
+    ...rest,
+    text,
+    hidden: () => text() === "" || (hidden !== undefined && read(hidden)),
+  });
+}
+
 /**
  * A table: a virtual list with a header of columns. The compositor draws the
  * header, lays each row's children out into the columns in order (render a

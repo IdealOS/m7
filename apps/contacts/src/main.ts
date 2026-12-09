@@ -17,6 +17,7 @@ import {
   hstack,
   icon,
   label,
+  listStatus,
   memo,
   onCleanup,
   opens,
@@ -177,7 +178,7 @@ await openWindow({ title: "Contacts", width: 980, height: 680, style }, () => {
       button({ icon: "user-plus", label: "New", class: "primary", onClick: startNew }),
     ),
     hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", value: search, onChange: setSearch, grow: 1 })),
-    label({ text: emptiness, color: "$muted", hidden: () => emptiness() === "" }),
+    listStatus({ loading: contactDocs.loading, empty: emptiness }),
     virtualList(
       {
         count: () => shown().length,
