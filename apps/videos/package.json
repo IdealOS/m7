@@ -10,8 +10,11 @@
     "opens": ["Video"],
     "permissions": [
       { "type": "Video", "access": ["read"] },
+      { "type": "JellyfinServer", "access": ["read"] },
+      { "type": "JellyfinItem", "access": ["read"] },
       { "capability": "service:video" },
-      { "capability": "service:session" }
+      { "capability": "service:session" },
+      { "capability": "service:jellyfin" }
     ]
   },
   "scripts": {

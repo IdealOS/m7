@@ -34,6 +34,8 @@ const FILES: &[(&str, &str)] = &[
     ("Feed", include_str!("../../../schemas/Feed.json")),
     ("FeedItem", include_str!("../../../schemas/FeedItem.json")),
     ("Image", include_str!("../../../schemas/Image.json")),
+    ("JellyfinItem", include_str!("../../../schemas/JellyfinItem.json")),
+    ("JellyfinServer", include_str!("../../../schemas/JellyfinServer.json")),
     ("Label", include_str!("../../../schemas/Label.json")),
     ("MailAccount", include_str!("../../../schemas/MailAccount.json")),
     ("Message", include_str!("../../../schemas/Message.json")),

@@ -81,6 +81,10 @@
 //! osctl [--socket PATH] backup offsite now            back up offsite now (only what changed goes up)
 //! osctl [--socket PATH] backup offsite mail leave-out|include       mail in offsite backups (left out by default)
 //! osctl [--socket PATH] backup offsite limit BYTES    upload rate, bytes a second (0: no limit)
+//! osctl [--socket PATH] jellyfin status               the Jellyfin server signed in to, and how syncing goes
+//! osctl [--socket PATH] jellyfin login ADDRESS USER   sign in (the password read from standard input)
+//! osctl [--socket PATH] jellyfin sync                 sync the library now
+//! osctl [--socket PATH] jellyfin logout               sign out, deleting the library's documents
 //! osctl [--socket PATH] mail status                   the account, and how syncing goes
 //! osctl [--socket PATH] mail sync                     sync now
 //! osctl [--socket PATH] mail login --client FILE [--print yes]   sign in to Gmail in the browser (see mail.rs)
@@ -111,6 +115,7 @@ mod commands;
 mod drive;
 mod import;
 mod inspect;
+mod jellyfin;
 mod lint;
 mod mail;
 mod pdf;
@@ -225,6 +230,7 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
                 "audio",
                 "bluetooth",
                 "mail",
+                "jellyfin",
                 "inspect",
             ]
             .contains(&g.as_str()) =>
@@ -360,6 +366,9 @@ fn parse(args: Vec<String>) -> Result<(Option<PathBuf>, Command), String> {
     }
     if group == "mail" {
         return Ok((socket, Command::Mail(mail::parse(&sub, &positional, &flags)?)));
+    }
+    if group == "jellyfin" {
+        return Ok((socket, Command::Jellyfin(jellyfin::parse(&sub, &positional, &flags)?)));
     }
     if group == "inspect" {
         return Ok((socket, Command::Inspect(inspect::parse(&sub, &positional, &flags)?)));

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/JellyfinServer",
+  "title": "JellyfinServer",
+  "description": "The Jellyfin server jellyfind is signed in to, and how its sync is going. There is one while signed in; signing out deletes it. Written only by jellyfind.",
+  "type": "object",
+  "required": ["address", "user"],
+  "properties": {
+    "address": { "type": "string", "maxLength": 2048, "description": "Where the server is: its scheme, host and port." },
+    "serverName": { "type": "string", "maxLength": 1000, "description": "The server's own name." },
+    "user": { "type": "string", "maxLength": 1000, "description": "Who is signed in." },
+    "syncing": { "type": "boolean", "description": "A sync is running." },
+    "progress": {
+      "type": "object",
+      "required": ["done", "total"],
+      "properties": { "done": { "type": "integer", "minimum": 0 }, "total": { "type": "integer", "minimum": 0 } },
+      "description": "How far a running sync has got, in libraries."
+    },
+    "lastSync": { "type": "integer", "description": "When a sync last finished, in milliseconds since the Unix epoch." },
+    "error": { "type": "string", "maxLength": 2000, "description": "Why the last sync failed, in words for the user; none once one works." }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "idealos:schema/JellyfinItem",
+  "title": "JellyfinItem",
+  "description": "A library, film, series, season, episode or video on the Jellyfin server jellyfind is signed in to, as the server last said. Written only by jellyfind, which deletes them all when signed out.",
+  "type": "object",
+  "required": ["jid", "kind", "name"],
+  "properties": {
+    "jid": { "type": "string", "minLength": 1, "maxLength": 64, "description": "The item's id on the server." },
+    "kind": { "enum": ["library", "movie", "series", "season", "episode", "video"] },
+    "name": { "type": "string", "maxLength": 1000 },
+    "sortName": { "type": "string", "maxLength": 1000, "description": "What it sorts by: its name without a leading article, as the server says." },
+    "library": { "type": "string", "maxLength": 64, "description": "The jid of the library it's in (not for a library)." },
+    "collection": { "type": "string", "maxLength": 64, "description": "For a library, what it holds: movies, tvshows, homevideos or mixed." },
+    "series": { "type": "string", "maxLength": 64, "description": "For a season or an episode, its series' jid." },
+    "seriesName": { "type": "string", "maxLength": 1000 },
+    "season": { "type": "string", "maxLength": 64, "description": "For an episode, its season's jid." },
+    "index": { "type": "integer", "description": "A season's or an episode's number." },
+    "parentIndex": { "type": "integer", "description": "An episode's season number." },
+    "year": { "type": "integer" },
+    "overview": { "type": "string", "maxLength": 4000, "description": "What it's about." },
+    "runtime": { "type": "number", "minimum": 0, "description": "Its length, in seconds." },
+    "added": { "type": "integer", "description": "When it was added to the server, in milliseconds since the Unix epoch." },
+    "played": { "type": "boolean", "description": "The user has watched it." },
+    "position": { "type": "number", "minimum": 0, "description": "Where the user stopped watching it, in seconds; none if they haven't started or have finished." },
+    "width": { "type": "integer", "minimum": 1 },
+    "height": { "type": "integer", "minimum": 1 },
+    "poster": { "type": "string", "minLength": 64, "maxLength": 64, "description": "Its poster (a JPEG) as a cached blob's hash (see cache_blob in crates/protocol/src/db.rs), not a {\"$blob\": ...} reference. Left out while it has none or it hasn't been fetched." },
+    "posterTag": { "type": "string", "maxLength": 200, "description": "The server's tag for the poster fetched, so a changed one is fetched again." }
+  },
+  "x-indexes": ["jid", "kind", "library", "series"]
+}
