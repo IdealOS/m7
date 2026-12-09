@@ -17,8 +17,10 @@ use std::time::Duration;
 
 use fetch::helper::Fetch;
 use protocol::db::Query;
+use protocol::progress::Progress;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use tokio::sync::watch;
 
 use crate::docs::Docs;
 use crate::sync::EMAIL;
@@ -57,11 +59,23 @@ pub fn waiting() -> Query {
     }
 }
 
-/// Fetch the pictures of every email waiting for them (see [`waiting`]).
-pub async fn load_waiting<D: Docs>(docs: &D) -> Result<(), String> {
+/// How an email's pictures are coming: none until they start.
+pub type Told = watch::Sender<Option<Progress>>;
+
+/// Fetch the pictures of every email waiting for them (see [`waiting`]),
+/// telling how each email's are coming on `told(id)`, and `done(id)` when
+/// they're written.
+pub async fn load_waiting<D: Docs>(
+    docs: &D,
+    told: impl Fn(&str) -> Told,
+    done: impl Fn(&str),
+) -> Result<(), String> {
     let Some(fetch) = FETCH.get() else { return Ok(()) };
     for email in docs.query(waiting()).await? {
-        load(docs, fetch.clone(), &email.id, email.data.get("htmlTree"), RETRY).await?;
+        let r =
+            load(docs, fetch.clone(), &email.id, email.data.get("htmlTree"), RETRY, &told(&email.id)).await;
+        done(&email.id);
+        r?;
     }
     Ok(())
 }
@@ -76,11 +90,15 @@ pub async fn load<D: Docs>(
     id: &str,
     tree: Option<&Value>,
     wait: Duration,
+    told: &Told,
 ) -> Result<(), String> {
     let srcs = tree
         .and_then(|t| simplehtml::Doc::deserialize(t).ok())
         .map(|doc| webimage::remote_srcs(&doc))
         .unwrap_or_default();
+    let total = srcs.len() as u64;
+    let mut done = 0;
+    told.send_replace(Some(Progress::items(done, Some(total))));
     let mut images = Map::new();
     let mut left: Vec<String> = srcs;
     for attempt in 1..=TRIES {
@@ -88,9 +106,22 @@ pub async fn load<D: Docs>(
         for src in left {
             let f = fetch.clone();
             let url = src.clone();
-            let outcome = tokio::task::spawn_blocking(move || webimage::fetch_one(f.as_ref(), &url))
-                .await
-                .unwrap_or_else(|e| webimage::Outcome::Later(e.to_string()));
+            let bytes = told.clone();
+            let outcome = tokio::task::spawn_blocking(move || {
+                webimage::fetch_up_to_with(f.as_ref(), &url, webimage::MAX_BYTES, &mut |p| {
+                    bytes.send_modify(|now| {
+                        if let Some(now) = now {
+                            now.item = Some(Box::new(p));
+                        }
+                    })
+                })
+            })
+            .await
+            .unwrap_or_else(|e| webimage::Outcome::Later(e.to_string()));
+            if !matches!(outcome, webimage::Outcome::Later(_)) {
+                done += 1;
+            }
+            told.send_replace(Some(Progress::items(done, Some(total))));
             match outcome {
                 webimage::Outcome::Got(bytes) => {
                     let hash = docs.put_blob(bytes).await?;
@@ -177,7 +208,11 @@ mod tests {
         assert_ne!(plain.id, asked.id);
 
         let web = Arc::new(Web::default());
-        load(&docs, web.clone(), &asked.id, Some(&tree), Duration::ZERO).await.unwrap();
+        let told = Told::new(None);
+        let heard = told.subscribe();
+        load(&docs, web.clone(), &asked.id, Some(&tree), Duration::ZERO, &told).await.unwrap();
+        // Three pictures from the web (not the inline one), each dealt with.
+        assert_eq!(*heard.borrow(), Some(Progress::items(3, Some(3))));
         let after = docs.query(Query::all(EMAIL)).await.unwrap();
         let email = after.iter().find(|d| d.id == asked.id).unwrap();
         assert_eq!(

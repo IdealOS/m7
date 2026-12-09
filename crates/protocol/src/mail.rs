@@ -100,6 +100,19 @@ pub mod method {
     pub const DISCONNECT: &str = "disconnect";
     pub const SYNC: &str = "sync";
     pub const BACKFILL: &str = "backfill";
+    /// [`super::PicturesParams`], streamed: how an email's pictures from the
+    /// web are coming, once the app has set its `showWebImages`. Parts are
+    /// [`crate::progress::Part`]s, in pictures, each with how much of the one
+    /// under way has come, in bytes; it ends when they're written to the
+    /// email's `webImages`, or at once if it isn't waiting for them.
+    pub const PICTURES: &str = "pictures";
+}
+
+/// Params of `pictures`: the Email's id.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PicturesParams {
+    pub email: String,
 }
 
 /// Error codes maild sends, besides the broker's.

@@ -25,7 +25,9 @@ import {
   onCleanup,
   openHelp,
   openWindow,
+  progressBar,
   rect,
+  requestWithProgress,
   scroll,
   setClipboard,
   signal,
@@ -33,6 +35,7 @@ import {
   textField,
   virtualList,
   vstack,
+  type Progress,
   type UiNode,
 } from "@idealos/sdk";
 import { composer } from "./compose.ts";
@@ -384,6 +387,25 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     });
     const hidingPictures = () =>
       tree() !== null && (e()?.showWebImages !== true || picturesGone()) && hasWebPictures(tree());
+    // While maild fetches the pictures asked for: how they're coming.
+    const [pictures, setPictures] = signal<Progress | null>(null);
+    let following: string | null = null;
+    let stopFollowing = () => {};
+    effect(() => {
+      const id = e()?.id;
+      const waiting = id !== undefined && e()?.showWebImages === true && Object.keys(e()?.webImages ?? {}).length === 0 && hasWebPictures(tree());
+      const key = waiting ? id! : null;
+      if (key === following) return;
+      stopFollowing();
+      following = key;
+      setPictures(null);
+      if (!key) return;
+      const req = requestWithProgress("mail", "pictures", { email: key }, (p) => following === key && setPictures(p));
+      stopFollowing = req.cancel;
+      const done = () => following === key && setPictures(null);
+      req.result.then(done, done);
+    });
+    onCleanup(() => stopFollowing());
     effect(() => {
       const id = e()?.id;
       if (!id) return;
@@ -430,6 +452,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
           onClick: () => e() && void db.update(e()!.id, picturesGone() ? { showWebImages: true, webImages: null } : { showWebImages: true }),
         }),
       ),
+      progressBar({ value: pictures, noun: "pictures", padding: [6, 10], hidden: () => pictures() === null }),
       html({ doc: tree, images, hidden: () => tree() === null, onLink: (l) => followLink(l.href) }),
       label({ text: "This message was too long to keep in full.", size: 12, color: "$muted", hidden: () => !e()?.truncated }),
       hstack(
