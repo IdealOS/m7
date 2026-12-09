@@ -34,7 +34,7 @@ use bus_client::{CallError, Client, Incoming};
 use protocol::audio::{
     AUTO_SWITCH_KEY, AudioStatus, EnqueueParams, IndexParams, LEVELING_KEY, Leveling, MAX_QUEUE, OUTPUT_KEY,
     OutputsResult, PlayParams, PlayState, QueueItem, Repeat, RepeatParams, SeekParams, ShuffleParams,
-    SoundEvent, SoundSetParams, VolumeParams, code, method,
+    SoundEvent, SoundParams, SoundSetParams, VolumeParams, code, method,
 };
 use protocol::bus::code as bus_code;
 use protocol::db::{self, DocsResult};
@@ -46,7 +46,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use bus_client::service::{bad_request, error, parse, to_value};
 use gain::ReplayGain;
 use output::{Output, Shared, Watchdog};
-use player::{Cmd, Event, Load};
+use player::{Cmd, Event, Input, Load};
 use queue::{Key, Queue, Source, Wrap};
 use sound::{Sound, Voice};
 
@@ -373,7 +373,7 @@ impl Service {
         fds: Vec<std::os::fd::OwnedFd>,
     ) {
         if method == method::SOUND {
-            if let Err(e) = self.open_sound(id, from.as_ref(), stream, fds).await {
+            if let Err(e) = self.open_sound(id, from.as_ref(), stream, params, fds).await {
                 let _ = self.bus.respond(id, Err(e)).await;
             }
             return;
@@ -798,7 +798,7 @@ impl Service {
                 Ok(file) => {
                     let _ = self.cmds.send(Cmd::Start {
                         epoch: self.epoch,
-                        load: Load { key, file, gain: self.gain(key) },
+                        load: Load { key, file: file.into(), gain: self.gain(key) },
                         at,
                     });
                     return;
@@ -967,7 +967,7 @@ impl Service {
                     let _ = self.cmds.send(Cmd::Next {
                         epoch: self.epoch,
                         after,
-                        load: Load { key: k, file, gain: self.gain(k) },
+                        load: Load { key: k, file: file.into(), gain: self.gain(k) },
                     });
                     self.told = Some((after, Some(k)));
                     return;
@@ -1074,6 +1074,7 @@ impl Service {
         id: u64,
         from: Option<&Sender>,
         stream: bool,
+        params: Value,
         fds: Vec<std::os::fd::OwnedFd>,
     ) -> Result<(), BusError> {
         if !stream {
@@ -1083,12 +1084,15 @@ impl Service {
         if matches!(from, Some(Sender::App { .. })) {
             return Err(error(bus_code::PERMISSION_DENIED, "a video's sound is played by videod"));
         }
-        let [fd] =
-            <[_; 1]>::try_from(fds).map_err(|_| bad_request("sound takes one descriptor: the file"))?;
-        let file = File::from(fd);
+        // The file, or with none the address of a stream from a Jellyfin server.
+        let file = match <[_; 1]>::try_from(fds) {
+            Ok([fd]) => Input::File(File::from(fd)),
+            Err(fds) if fds.is_empty() => Input::Url(parse::<SoundParams>(params)?.url),
+            Err(_) => return Err(bad_request("sound takes one descriptor: the file")),
+        };
         let probe = file.try_clone().map_err(|e| error(code::NO_SOUND, e.to_string()))?;
         // Read its header off the request loop: is there sound, and how long?
-        let duration = tokio::task::spawn_blocking(move || decode::Track::open(probe).map(|t| t.duration()))
+        let duration = tokio::task::spawn_blocking(move || probe.open().map(|t| t.duration()))
             .await
             .unwrap_or_else(|e| Err(e.to_string()))
             .map_err(|e| error(code::NO_SOUND, e))?;

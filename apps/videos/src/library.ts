@@ -251,8 +251,18 @@ export function seriesPage(props: {
 }
 
 /** A film's, episode's or video's details, over the library. */
-export function detailsDialog(props: { item: () => Item | null; close: () => void }): UiNode {
+export function detailsDialog(props: {
+  item: () => Item | null;
+  close: () => void;
+  /** Play it, from where it was stopped if `resume`. */
+  play: (it: Item, resume: boolean) => void;
+}): UiNode {
   const it = () => props.item() ?? undefined;
+  const resumable = () => it()?.position !== undefined && it()?.played !== true;
+  const play = (resume: boolean) => {
+    const i = props.item();
+    if (i) props.play(i, resume);
+  };
   return dialog(
     { hidden: () => props.item() === null, onCancel: props.close, gap: 16, padding: 24, w: 640 },
     hstack(
@@ -277,11 +287,16 @@ export function detailsDialog(props: { item: () => Item | null; close: () => voi
         label({ text: () => it()?.overview ?? "", size: 13, hidden: () => !it()?.overview }),
       ),
     ),
-    label({
-      text: "Playing from Jellyfin is coming next: the video service can't stream from the server yet.",
-      color: "$muted",
-      size: 12,
-    }),
-    hstack({ justify: "end", gap: 8 }, button({ label: "Close", class: "primary", onClick: props.close })),
+    hstack(
+      { justify: "end", gap: 8 },
+      button({ label: "Close", onClick: props.close }),
+      button({ icon: "rotate-ccw", label: "From the start", onClick: () => play(false), hidden: () => !resumable() }),
+      button({
+        icon: "play",
+        label: () => (resumable() ? `Resume from ${clock(it()!.position!)}` : "Play"),
+        class: "primary",
+        onClick: () => play(resumable()),
+      }),
+    ),
   );
 }

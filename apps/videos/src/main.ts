@@ -129,6 +129,7 @@ const win = await openWindow({ title: "Videos", width: 1100, height: 720, style 
     if (c) player.open(c.id);
   };
   const playerTitle = () => {
+    if (player.title()) return player.title();
     const id = player.doc();
     return clips().find((c) => c.id === id)?.title ?? "Video";
   };
@@ -226,7 +227,14 @@ const win = await openWindow({ title: "Videos", width: 1100, height: 720, style 
       sidebar({ rows, chosen: place, choose }),
       vstack({ grow: 1, gap: 0 }, device, jellyfin, signInPanel({ hidden: () => place().kind !== "signin" })),
     ),
-    detailsDialog({ item: opened, close: () => setOpened(null) }),
+    detailsDialog({
+      item: opened,
+      close: () => setOpened(null),
+      play: (it, resume) => {
+        setOpened(null);
+        player.openItem(it.jid, it.seriesName ? `${it.seriesName}: ${it.name}` : it.name, resume);
+      },
+    }),
     playerView(player, playerTitle, size),
   );
 });

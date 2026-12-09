@@ -6,7 +6,10 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::api::{Api, Auth, Error, ImageTags, Item, Page, Result, Session, UserData};
+use crate::api::{
+    Api, Auth, Error, ImageTags, Item, MediaSource, MediaStream, Page, PlaybackInfo, Report, Result, Session,
+    UserData,
+};
 
 /// The pretend server's name.
 pub const NAME: &str = "Living room";
@@ -22,6 +25,8 @@ pub struct Fake {
     pub posters: AtomicUsize,
     /// Sign-outs.
     pub logouts: AtomicUsize,
+    /// What it was told of playing.
+    pub reports: Mutex<Vec<(Report, serde_json::Value)>>,
 }
 
 fn item(id: &str, kind: &str, name: &str) -> Item {
@@ -108,6 +113,7 @@ impl Fake {
             library: Mutex::new(vec![(movies, films), (shows, tv), (music, Vec::new())]),
             posters: AtomicUsize::new(0),
             logouts: AtomicUsize::new(0),
+            reports: Mutex::new(Vec::new()),
         }
     }
 
@@ -175,6 +181,40 @@ impl Api for Fake {
     fn logout(&self, s: &Session) -> Result<()> {
         self.check(s)?;
         self.logouts.fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Films are H.264 in MP4 with AAC sound, but Paper Kites is 4K HEVC; episodes
+    /// are H.264 in Matroska with AC-3 sound.
+    fn playback_info(&self, s: &Session, id: &str) -> Result<PlaybackInfo> {
+        self.check(s)?;
+        let stream = |kind: &str, codec: &str, index: i64, size: Option<(i64, i64)>| MediaStream {
+            kind: Some(kind.into()),
+            codec: Some(codec.into()),
+            width: size.map(|s| s.0),
+            height: size.map(|s| s.1),
+            index,
+            is_default: true,
+        };
+        let (container, video, sound) = match id {
+            "m4" => ("mkv", stream("Video", "hevc", 0, Some((3840, 2160))), "eac3"),
+            _ if id.starts_with('e') => ("mkv", stream("Video", "h264", 0, Some((1280, 720))), "ac3"),
+            _ => ("mov,mp4,m4a,3gp,3g2,mj2", stream("Video", "h264", 0, Some((1920, 1080))), "aac"),
+        };
+        Ok(PlaybackInfo {
+            media_sources: vec![MediaSource {
+                id: format!("ms-{id}"),
+                container: Some(container.into()),
+                media_streams: vec![video, stream("Audio", sound, 1, None)],
+                default_audio_stream_index: Some(1),
+            }],
+            play_session_id: Some(format!("ps-{id}")),
+        })
+    }
+
+    fn report(&self, s: &Session, what: Report, body: &serde_json::Value) -> Result<()> {
+        self.check(s)?;
+        self.reports.lock().expect("reports").push((what, body.clone()));
         Ok(())
     }
 }

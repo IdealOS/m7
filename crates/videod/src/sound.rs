@@ -106,18 +106,29 @@ pub struct Set {
     pub seq: u64,
 }
 
-/// Have audiod play the sound in `file`, telling `clock` where it is and passing
+/// Where a video's sound is.
+pub enum From {
+    /// The video's file.
+    File(OwnedFd),
+    /// A file on a web server that takes Range requests.
+    Url(String),
+}
+
+/// Have audiod play the sound in `from`, telling `clock` where it is and passing
 /// on `sets`, until `sets` closes (the video closed) or audiod ends it (there's
 /// no sound, or another video's took over).
-pub async fn link(bus: Client, file: OwnedFd, clock: Arc<SoundClock>, mut sets: UnboundedReceiver<Set>) {
-    let mut stream =
-        match bus.request_stream_with(audio::SERVICE, audio::method::SOUND, Value::Null, vec![file]).await {
-            Ok(s) => s,
-            Err(e) => {
-                log::warn!("videod: no sound: {e:?}");
-                return;
-            }
-        };
+pub async fn link(bus: Client, from: From, clock: Arc<SoundClock>, mut sets: UnboundedReceiver<Set>) {
+    let (params, fds) = match from {
+        From::File(file) => (Value::Null, vec![file]),
+        From::Url(url) => (serde_json::json!({"url": url}), Vec::new()),
+    };
+    let mut stream = match bus.request_stream_with(audio::SERVICE, audio::method::SOUND, params, fds).await {
+        Ok(s) => s,
+        Err(e) => {
+            log::warn!("videod: no sound: {e:?}");
+            return;
+        }
+    };
     let mut id: Option<String> = None;
     // The latest set before audiod opened the sound: sent once it has.
     let mut pending: Option<Set> = None;

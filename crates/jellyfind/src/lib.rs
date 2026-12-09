@@ -15,22 +15,27 @@ pub mod fake;
 pub mod sync;
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bus_client::service::{error, parse, to_value};
 use bus_client::{CallError, Client, Incoming};
 use protocol::BusError;
+use protocol::Sender;
 use protocol::bus::code as bus_code;
 use protocol::db::{Doc, Query};
-use protocol::jellyfin::{LoginParams, SERVER_TYPE, SYNC_SECS, Status, code, method};
+use protocol::jellyfin::{
+    ITEM_TYPE, ItemParams, LoginParams, PlayResult, ProgressParams, RedeemParams, RedeemResult, SERVER_TYPE,
+    SYNC_SECS, Status, TICKET_SECS, code, method,
+};
 use protocol::secrets;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::{Mutex, Notify};
 
-use crate::api::{Api, Session};
+use crate::api::{Api, Report, Session};
 use crate::docs::{BusDocs, Docs};
 use crate::sync::{Stop, blocking};
 
@@ -67,8 +72,24 @@ pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
+/// A ticket from `play`, until videod redeems it.
+struct Ticket {
+    url: String,
+    until: Instant,
+}
+
+/// An item being played, for telling the server.
+struct Playing {
+    media_source: String,
+    play_session: String,
+    /// The server has been told it started.
+    started: bool,
+}
+
 struct Shared {
     bus: Client,
+    tickets: RefCell<HashMap<String, Ticket>>,
+    playing: RefCell<HashMap<String, Playing>>,
     docs: BusDocs,
     api: Arc<dyn Api>,
     kept: RefCell<Option<Kept>>,
@@ -257,12 +278,120 @@ impl Shared {
         }
         self.last_sync.set(None);
         *self.error.borrow_mut() = None;
+        self.tickets.borrow_mut().clear();
+        self.playing.borrow_mut().clear();
         self.clear().await.map_err(|e| error(code::UNREACHABLE, e))?;
         Ok(self.status())
     }
 
-    async fn handle(&self, method: &str, params: Value) -> Result<Value, BusError> {
+    /// The item `jid`'s document.
+    async fn item(&self, jid: &str) -> Result<Option<Doc>, BusError> {
+        let mut q = Query::all(ITEM_TYPE);
+        q.filter.insert("jid".into(), json!(jid));
+        q.limit = Some(1);
+        let docs = self.docs.query(q).await.map_err(|e| error(code::UNREACHABLE, e))?;
+        Ok(docs.into_iter().next())
+    }
+
+    fn kept(&self) -> Result<Kept, BusError> {
+        self.kept
+            .borrow()
+            .clone()
+            .ok_or_else(|| error(code::SIGNED_OUT, "Not signed in to a Jellyfin server."))
+    }
+
+    /// `play`: a ticket for videod to open item `p.item` with.
+    async fn play(&self, p: ItemParams) -> Result<PlayResult, BusError> {
+        let kept = self.kept()?;
+        let doc =
+            self.item(&p.item).await?.ok_or_else(|| error(bus_code::BAD_REQUEST, "There's no such item."))?;
+        let (a, s, id) = (self.api.clone(), kept.session(), p.item.clone());
+        let info = blocking(move || a.playback_info(&s, &id)).await.map_err(api_error)?;
+        let (source, warning) = api::playable(&info).map_err(|why| error(code::NOT_PLAYABLE, why))?;
+        let play_session =
+            info.play_session_id.clone().unwrap_or_else(|| uuid::Uuid::now_v7().simple().to_string());
+        let url = self.api.stream_url(&kept.session(), &p.item, &source.id, &play_session);
+        let ticket = uuid::Uuid::now_v7().simple().to_string();
+        let now = Instant::now();
+        let mut tickets = self.tickets.borrow_mut();
+        tickets.retain(|_, t| t.until > now);
+        tickets.insert(ticket.clone(), Ticket { url, until: now + Duration::from_secs(TICKET_SECS) });
+        self.playing.borrow_mut().insert(
+            p.item.clone(),
+            Playing { media_source: source.id.clone(), play_session, started: false },
+        );
+        let position = doc.data.get("position").and_then(Value::as_f64).filter(|&p| p > 0.0);
+        Ok(PlayResult { ticket, position, warning })
+    }
+
+    /// `redeem`: the stream's address for a ticket, for videod alone.
+    fn redeem(&self, from: Option<&Sender>, p: RedeemParams) -> Result<RedeemResult, BusError> {
+        if !matches!(from, Some(Sender::Service(name)) if name == protocol::video::SERVICE) {
+            return Err(error(bus_code::PERMISSION_DENIED, "tickets are redeemed by videod"));
+        }
+        match self.tickets.borrow_mut().remove(&p.ticket) {
+            Some(t) if t.until > Instant::now() => Ok(RedeemResult { url: t.url }),
+            _ => Err(error(bus_code::BAD_REQUEST, "That ticket has run out: ask for another.")),
+        }
+    }
+
+    /// `progress` and `stopped`: tell the server where playing is.
+    async fn progress(&self, p: ProgressParams, stopped: bool) -> Result<(), BusError> {
+        let kept = self.kept()?;
+        let (what, body) = {
+            let mut playing = self.playing.borrow_mut();
+            let Some(pl) = playing.get_mut(&p.item) else {
+                return Err(error(bus_code::BAD_REQUEST, "That item isn't playing."));
+            };
+            let body = json!({
+                "ItemId": p.item,
+                "MediaSourceId": pl.media_source,
+                "PlaySessionId": pl.play_session,
+                "PositionTicks": (p.position.max(0.0) * 10_000_000.0) as i64,
+                "IsPaused": p.paused,
+                "PlayMethod": "DirectPlay",
+                "CanSeek": true,
+            });
+            let what = if stopped {
+                Report::Stopped
+            } else if pl.started {
+                Report::Progress
+            } else {
+                Report::Started
+            };
+            pl.started = true;
+            if stopped {
+                playing.remove(&p.item);
+            }
+            (what, body)
+        };
+        let (a, s) = (self.api.clone(), kept.session());
+        // The server not hearing it doesn't stop the video: the next sync catches up.
+        if let Err(e) = blocking(move || a.report(&s, what, &body)).await {
+            log::info!("jellyfind: the server didn't hear where playing is: {e}");
+        }
+        if stopped && let Some(doc) = self.item(&p.item).await? {
+            let runtime = doc.data.get("runtime").and_then(Value::as_f64);
+            let mut patch = Map::new();
+            if runtime.is_some_and(|r| r > 0.0 && p.position >= r * 0.9) {
+                patch.insert("played".into(), json!(true));
+                patch.insert("position".into(), Value::Null);
+            } else if p.position > 0.0 {
+                patch.insert("position".into(), json!((p.position * 1000.0).round() / 1000.0));
+            }
+            if !patch.is_empty() {
+                self.docs.update(&doc.id, patch).await.map_err(|e| error(code::UNREACHABLE, e))?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn handle(&self, from: Option<&Sender>, method: &str, params: Value) -> Result<Value, BusError> {
         match method {
+            method::PLAY => self.play(parse(params)?).await.map(to_value),
+            method::REDEEM => self.redeem(from, parse(params)?).map(to_value),
+            method::PROGRESS => self.progress(parse(params)?, false).await.map(|()| Value::Null),
+            method::STOPPED => self.progress(parse(params)?, true).await.map(|()| Value::Null),
             method::LOGIN => self.login(parse(params)?).await.map(to_value),
             method::LOGOUT => self.logout().await.map(to_value),
             method::SYNC => {
@@ -341,6 +470,8 @@ pub async fn serve(bus: Client, api: Arc<dyn Api>) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let shared = Rc::new(Shared {
         bus: bus.clone(),
+        tickets: RefCell::new(HashMap::new()),
+        playing: RefCell::new(HashMap::new()),
         docs: BusDocs { bus: bus.clone() },
         api,
         kept: RefCell::new(None),
@@ -372,10 +503,10 @@ pub async fn serve(bus: Client, api: Arc<dyn Api>) -> Result<(), String> {
         }
     });
     while let Some(incoming) = requests.next().await {
-        if let Incoming::Request { id, method, params, .. } = incoming {
+        if let Incoming::Request { id, from, method, params, .. } = incoming {
             let s = shared.clone();
             tokio::task::spawn_local(async move {
-                let answer = s.handle(&method, params).await;
+                let answer = s.handle(from.as_ref(), &method, params).await;
                 let _ = s.bus.respond(id, answer).await;
             });
         }

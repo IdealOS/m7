@@ -1,0 +1,13 @@
+[package]
+name = "httpfile"
+description = "A file on a web server read as a local one: Read and Seek over HTTP Range requests, read ahead on a thread of its own."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+ureq.workspace = true
+log.workspace = true
+symphonia = { version = "0.6", default-features = false }

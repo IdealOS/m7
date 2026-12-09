@@ -284,7 +284,11 @@ impl Videod {
         self.fetching.insert(req, who.to_owned());
         let (bus, events, who) = (self.bus.clone(), self.events.clone(), who.to_owned());
         tokio::spawn(async move {
-            let result = match fetch(&bus, &who, &p.doc).await {
+            let fetched = match &p.ticket {
+                Some(ticket) => redeem(&bus, ticket).await,
+                None => fetch(&bus, &who, &p.doc).await,
+            };
+            let result = match fetched {
                 Ok(fetched) => tokio::task::spawn_blocking(move || demux(fetched))
                     .await
                     .unwrap_or_else(|e| Err(e.to_string()))
@@ -375,9 +379,9 @@ impl Videod {
             return;
         }
         log::info!("videod: video {session} opening for {owner}");
-        let sound = sound_file.map(|file| {
+        let sound = sound_file.map(|from| {
             let (sets, heard) = mpsc::unbounded_channel();
-            tokio::spawn(sound::link(self.bus.clone(), file, clock, heard));
+            tokio::spawn(sound::link(self.bus.clone(), from, clock, heard));
             sets
         });
         let s = Session {
@@ -574,34 +578,45 @@ fn anon_file(bytes: &[u8]) -> std::io::Result<OwnedFd> {
     Ok(file.into())
 }
 
-/// A Video's stream, as dbd sent it.
-struct Fetched {
-    /// The blob.
-    fd: OwnedFd,
-    /// Its MIME type (the Video's `type`).
-    mime: String,
-    /// What the Video says its frame rate is (a raw stream doesn't say).
-    frame_rate: f64,
+/// A video's stream: a Video's, as dbd sent it, or one on a Jellyfin server.
+enum Fetched {
+    Blob {
+        /// The blob.
+        fd: OwnedFd,
+        /// Its MIME type (the Video's `type`).
+        mime: String,
+        /// What the Video says its frame rate is (a raw stream doesn't say).
+        frame_rate: f64,
+    },
+    /// A container file on a web server that takes Range requests.
+    Http { url: String },
 }
 
-/// A stream read, and the file its sound is in if it may have some.
+/// A stream read, and where its sound is if it may have some.
 struct Read {
     demux: Box<dyn Demux>,
-    sound: Option<OwnedFd>,
+    sound: Option<sound::From>,
 }
 
 /// Read a stream's headers, by its type.
 fn demux(f: Fetched) -> Result<Read, String> {
-    match f.mime.as_str() {
+    let (fd, mime, frame_rate) = match f {
+        Fetched::Blob { fd, mime, frame_rate } => (fd, mime, frame_rate),
+        Fetched::Http { url } => {
+            let demux = Box::new(container::Container::open_from(container::Origin::Http(url.clone()))?);
+            return Ok(Read { demux, sound: Some(sound::From::Url(url)) });
+        }
+    };
+    match mime.as_str() {
         "video/h264" => {
-            let demux = Box::new(Stream::new(Box::new(Blob::map(&f.fd)?), f.frame_rate)?);
+            let demux = Box::new(Stream::new(Box::new(Blob::map(&fd)?), frame_rate)?);
             Ok(Read { demux, sound: None })
         }
         "video/mp4" | "video/x-matroska" => {
             // audiod gets a copy; it's only told what to play, never the doc.
-            let sound = f.fd.try_clone().map_err(|e| e.to_string())?;
-            let demux = Box::new(container::Container::open(std::fs::File::from(f.fd))?);
-            Ok(Read { demux, sound: Some(sound) })
+            let sound = fd.try_clone().map_err(|e| e.to_string())?;
+            let demux = Box::new(container::Container::open(std::fs::File::from(fd))?);
+            Ok(Read { demux, sound: Some(sound::From::File(sound)) })
         }
         other => Err(format!("videos of type {other:?} can't be played")),
     }
@@ -643,5 +658,22 @@ async fn fetch(bus: &Client, who: &str, doc: &str) -> Result<Fetched, BusError> 
         .await
         .map_err(from_db)?;
     let fd = reply.fds.pop().ok_or_else(|| error(code::UNREADABLE, "dbd sent no blob"))?;
-    Ok(Fetched { fd, mime, frame_rate })
+    Ok(Fetched::Blob { fd, mime, frame_rate })
+}
+
+/// Trade a ticket the app had from jellyfind for the stream's address. Only
+/// videod may: the address carries the server's access token.
+async fn redeem(bus: &Client, ticket: &str) -> Result<Fetched, BusError> {
+    let v = bus
+        .request(protocol::jellyfin::SERVICE, protocol::jellyfin::method::REDEEM, json!({"ticket": ticket}))
+        .await
+        .map_err(|e| match e {
+            CallError::Bus(e) => e,
+            CallError::Disconnected => error(bus_code::SERVICE_GONE, "videod lost the bus"),
+        })?;
+    let url = v
+        .get("url")
+        .and_then(Value::as_str)
+        .ok_or_else(|| error(code::UNREADABLE, "jellyfin gave no stream"))?;
+    Ok(Fetched::Http { url: url.to_owned() })
 }

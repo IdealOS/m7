@@ -3,8 +3,6 @@
 //! audiod is handed the open blob, so nothing here opens files. Mono is played on
 //! both sides, and of more than two channels the front left and right are kept.
 
-use std::fs::File;
-
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error;
 use symphonia::core::formats::probe::Hint;
@@ -32,8 +30,8 @@ pub struct Track {
 
 impl Track {
     /// Read `file`'s format and get ready to decode it.
-    pub fn open(file: File) -> Result<Track, String> {
-        let mss = MediaSourceStream::new(Box::new(file), Default::default());
+    pub fn open(source: impl symphonia::core::io::MediaSource + 'static) -> Result<Track, String> {
+        let mss = MediaSourceStream::new(Box::new(source), Default::default());
         let reader = symphonia::default::get_probe()
             .probe(&Hint::new(), mss, FormatOptions::default(), MetadataOptions::default())
             .map_err(|e| format!("not audio symphonia can read: {e}"))?;
@@ -140,6 +138,7 @@ impl Track {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use std::fs::File;
     use std::io::Write;
 
     /// A WAV file of `secs` seconds of a tone at `rate` Hz, with `channels`.

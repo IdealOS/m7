@@ -14,6 +14,16 @@
 //! secretsd, where no app can read it. It's sent only to the server it came
 //! from, and never logged.
 //!
+//! Playing: the app asks for a ticket for an item (`play`), and opens it with
+//! videod (`open` with the ticket, see [`crate::video`]), which trades it with
+//! jellyfind for the stream's address (`redeem`, videod only). The address holds
+//! the access token, so it never reaches the app. The stream is the server's
+//! file as it is ("direct play"): the Pi 4 decodes H.264 up to 1080p, so an item
+//! in another format (HEVC, 4K) can't be played yet, and `play` says why. As it
+//! plays the app says where it is (`progress`, then `stopped`), which jellyfind
+//! tells the server, so the place carries over to the user's other Jellyfin
+//! apps, and keeps on the item's document.
+//!
 //! jellyfind claims `jellyfin`; apps reach it with the `service:jellyfin` grant.
 
 use serde::{Deserialize, Serialize};
@@ -37,12 +47,23 @@ pub const SYNC_SECS: u64 = 15 * 60;
 /// | `logout` | none            | [`Status`]: signed out, the documents deleted |
 /// | `sync`   | none            | [`Status`]: a sync started (or running already) |
 /// | `status` | none            | [`Status`] |
+/// | `play`   | [`ItemParams`]  | [`PlayResult`]: a ticket for videod's `open` |
+/// | `redeem` | [`RedeemParams`] | [`RedeemResult`]: the stream's address; videod only |
+/// | `progress` | [`ProgressParams`] | null: the server is told where playing is |
+/// | `stopped`  | [`ProgressParams`] | null: the server is told playing stopped there |
 pub mod method {
     pub const LOGIN: &str = "login";
     pub const LOGOUT: &str = "logout";
     pub const SYNC: &str = "sync";
     pub const STATUS: &str = "status";
+    pub const PLAY: &str = "play";
+    pub const REDEEM: &str = "redeem";
+    pub const PROGRESS: &str = "progress";
+    pub const STOPPED: &str = "stopped";
 }
+
+/// How long a ticket from `play` lasts, in seconds.
+pub const TICKET_SECS: u64 = 120;
 
 /// Error codes jellyfind answers with, besides the bus's own.
 pub mod code {
@@ -52,6 +73,49 @@ pub mod code {
     pub const DENIED: &str = "denied";
     /// Not signed in.
     pub const SIGNED_OUT: &str = "signed_out";
+    /// The item is in a format this device can't play as it is.
+    pub const NOT_PLAYABLE: &str = "not_playable";
+}
+
+/// Params of `play`: an item, by its id on the server (`jid`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ItemParams {
+    pub item: String,
+}
+
+/// Result of `play`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlayResult {
+    /// For videod's `open`, once, within [`TICKET_SECS`].
+    pub ticket: String,
+    /// Where the user stopped last time, in seconds, if they did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<f64>,
+    /// Something to tell the user: its sound can't be played, say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
+}
+
+/// Params of `redeem`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RedeemParams {
+    pub ticket: String,
+}
+
+/// Result of `redeem`: a file that takes Range requests.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RedeemResult {
+    pub url: String,
+}
+
+/// Params of `progress` and `stopped`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProgressParams {
+    pub item: String,
+    /// Seconds in.
+    pub position: f64,
+    #[serde(default)]
+    pub paused: bool,
 }
 
 /// Params of `login`.

@@ -8,7 +8,6 @@
 //! says moves away from what the last one said (a dry spell, a resume), and
 //! once a second besides; between them, the sound plays at its rate.
 
-use std::fs::File;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
@@ -17,7 +16,7 @@ use protocol::audio::{SoundEvent, monotonic_ns};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use crate::output::Shared;
-use crate::player::{self, Cmd, Event, Load};
+use crate::player::{self, Cmd, Event, Input, Load};
 
 /// A position this close (seconds) to where the sound is plays or pauses it
 /// there, rather than decoding again from it.
@@ -54,7 +53,7 @@ pub struct Sound {
     /// The `sound` request whose stream it answers.
     pub stream: u64,
     pub id: String,
-    file: File,
+    file: Input,
     pub duration: Option<f64>,
     /// Bumped by every start and stop, so the decoder's stale events are ignored.
     epoch: u64,
@@ -78,7 +77,7 @@ pub struct Sound {
 
 impl Sound {
     /// `file`'s sound, paused at the start.
-    pub fn new(stream: u64, id: String, file: File, duration: Option<f64>) -> Sound {
+    pub fn new(stream: u64, id: String, file: Input, duration: Option<f64>) -> Sound {
         Sound {
             stream,
             id,
@@ -348,7 +347,7 @@ mod tests {
     }
 
     fn sound(seconds: f64) -> Sound {
-        Sound::new(1, "1".into(), wav(RATE, 2, seconds), Some(seconds))
+        Sound::new(1, "1".into(), wav(RATE, 2, seconds).into(), Some(seconds))
     }
 
     fn clocks(said: &[SoundEvent]) -> Vec<(f64, u64, bool)> {
