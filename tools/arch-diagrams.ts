@@ -323,7 +323,7 @@ export function detailSvg(asOf: string): string {
     [["ptyd", "Shells on pseudo-terminals"], ["sysmond", "CPU, memory, disk, GPU stats"]],
     [["backupd", "Backs the database up to USB drives"], ["videod", "H.264 on the hardware decoder"]],
     [["weatherd", "Places and weather, from Open-Meteo"], ["pdfd", "PDF pages, read by a sandboxed worker"]],
-    [["browser-host", "Servo, drawing pages offscreen"]],
+    [["jellyfind", "A Jellyfin server's library → documents"], ["browser-host", "Servo, drawing pages offscreen"]],
   ];
   const gapY = 8;
   const ch = (innerH - gapY * (small.length - 1)) / small.length;
