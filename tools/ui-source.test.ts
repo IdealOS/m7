@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { excerpt, source } from "./ui-source.ts";
+
+/** A scratch repository with apps/x, its source, and a map whose line 1 col 1 is src/main.ts 3:5. */
+function scratch(sources = ["../src/main.ts"]) {
+  const repo = mkdtempSync(join(tmpdir(), "ui-source-"));
+  const app = join(repo, "apps", "x");
+  mkdirSync(join(app, "dist"), { recursive: true });
+  mkdirSync(join(app, "src"));
+  writeFileSync(join(app, "src", "main.ts"), "one\ntwo\n  label({ text: \"Hi\" }),\nfour\n");
+  // AAEI: col 0, source 0, line +2, col +4.
+  writeFileSync(join(app, "dist", "app.js.map"), JSON.stringify({ version: 3, sources, mappings: "AAEI" }));
+  const old = new Date(Date.now() - 60_000);
+  utimesSync(join(app, "src", "main.ts"), old, old);
+  return { repo, app };
+}
+
+test("a bundle place leads to the source file, line and text", () => {
+  const { repo, app } = scratch();
+  try {
+    const s = source(app, "1:1", repo);
+    assert.deepEqual({ ...s, text: undefined }, { file: "src/main.ts", line: 3, col: 5, stale: false, text: undefined });
+    assert.ok(s.text.startsWith("one\n"));
+    assert.equal(excerpt(s, 1), "  2  two\n> 3    label({ text: \"Hi\" }),\n  4  four");
+    writeFileSync(join(app, "src", "main.ts"), "changed\n");
+    assert.equal(source(app, "1:1", repo).stale, true, "edited since the build");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("a place the map doesn't know, a bad place, or a file outside the repository is refused", () => {
+  const { repo, app } = scratch(["../../../../etc/passwd"]);
+  try {
+    assert.throws(() => source(app, "1:1", repo), /outside the repository/);
+    assert.throws(() => source(app, "9:1", repo), /nothing at 9:1/);
+    assert.throws(() => source(app, "x", repo), /isn't a place/);
+    assert.throws(() => source(join(repo, "apps", "none"), "1:1", repo), /is missing/);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});

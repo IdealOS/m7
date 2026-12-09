@@ -1,9 +1,10 @@
 //! devd on a real broker, with a pretend compositor and, in a scratch repository,
 //! a stand-in `tools/ui-save.ts` that says what it was given: the app's folder
-//! comes from the window's owner, the tree goes in, the report comes back.
+//! comes from the window's owner, the tree goes in, the report comes back. And
+//! a stand-in `tools/ui-source.ts` that echoes the place it was given.
 
 use busd::testing::TestBus;
-use protocol::dev::UiSaveResult;
+use protocol::dev::{SourceReadResult, UiSaveResult};
 use serde_json::{Value, json};
 
 /// Answers `inspect_windows` and `inspect_tree` as the compositor would.
@@ -22,9 +23,11 @@ async fn fake_compositor(bus: &TestBus) {
                     {"window": 5, "title": "Top bar",
                      "rect": {"x": 0, "y": 0, "w": 100, "h": 100}, "workspace": 1, "active": false},
                 ]})),
-                "inspect_tree" => {
-                    Ok(json!({"window": params["window"], "root": {"id": 1, "type": "group", "props": {}}}))
-                }
+                "inspect_tree" => Ok(
+                    json!({"window": params["window"], "root": {"id": 1, "type": "group", "props": {}, "children": [
+                        {"id": 2, "type": "label", "props": {"debug_src": "40:12", "text": "Hi"}},
+                    ]}}),
+                ),
                 _ => Err(protocol::BusError { code: "bad_request".into(), message: method }),
             };
             let _ = c.respond(id, answer).await;
@@ -50,6 +53,13 @@ if (process.env.DEVD_TEST_FAIL) { console.error("ui-save: dist/app.js.map is mis
 console.log(JSON.stringify({ dry_run: args.includes("--dry-run"), items: [
   { saved: true, what: args.join(" "), where: tree.root.type },
 ] }));
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("tools/ui-source.ts"),
+        r#"const [app, src] = process.argv.slice(2);
+console.log(JSON.stringify({ file: "src/main.ts", line: 7, col: 3, text: `${app} ${src}`, stale: true }));
 "#,
     )
     .unwrap();
@@ -113,5 +123,23 @@ async fn a_failing_ui_save_says_why() {
     assert_eq!(e.code(), "failed");
     assert!(e.to_string().contains("dist/app.js.map is missing"), "{e}");
     assert!(!e.to_string().contains("ui-save: ui-save"), "{e}");
+    let _ = std::fs::remove_dir_all(&repo);
+}
+
+#[tokio::test]
+async fn a_nodes_source_is_read_from_its_place_in_the_bundle() {
+    let (_bus, repo, app) = start("source").await;
+    let r: SourceReadResult = serde_json::from_value(
+        app.request("dev", "source_read", json!({"window": 3, "node": 2})).await.unwrap(),
+    )
+    .unwrap();
+    assert_eq!(r.app, "apps/notes");
+    assert_eq!((r.file.as_str(), r.line, r.col, r.stale), ("src/main.ts", 7, 3, true));
+    assert_eq!(r.text, "apps/notes 40:12", "the folder from the owner's id, the place from the tree");
+    for (node, says) in [(1, "SDK that says where"), (9, "no node 9")] {
+        let e = app.request("dev", "source_read", json!({"window": 3, "node": node})).await.unwrap_err();
+        assert_eq!(e.code(), "not_found", "node {node}");
+        assert!(e.to_string().contains(says), "node {node}: {e}");
+    }
     let _ = std::fs::remove_dir_all(&repo);
 }

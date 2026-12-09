@@ -2298,6 +2298,24 @@ export type Source =
    */
   | { drive: { serial: string } };
 
+/** Params of `source_read`: where node `node` in window `window` was made. */
+export type SourceReadParams = { window: number; node: number };
+
+/** Result of `source_read`. */
+export type SourceReadResult = {
+  /** The app's folder, from the repository: `apps/notes`. */
+  app: string;
+  /** The file the node was made in, from the app's folder: `src/main.ts`. */
+  file: string;
+  /** The call that made it, 1-based. */
+  line: number;
+  col: number;
+  /** The whole file. */
+  text: string;
+  /** The file changed since the app was built, so the line may have moved. */
+  stale?: boolean;
+};
+
 /** How much of something there is, and how much of it is free, in bytes. */
 export type Space = { total: number; free: number };
 

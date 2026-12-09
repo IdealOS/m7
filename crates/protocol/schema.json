@@ -6157,6 +6157,67 @@
         }
       ]
     },
+    "SourceReadParams": {
+      "description": "Params of `source_read`: where node `node` in window `window` was made.",
+      "properties": {
+        "node": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window",
+        "node"
+      ],
+      "type": "object"
+    },
+    "SourceReadResult": {
+      "description": "Result of `source_read`.",
+      "properties": {
+        "app": {
+          "description": "The app's folder, from the repository: `apps/notes`.",
+          "type": "string"
+        },
+        "col": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "file": {
+          "description": "The file the node was made in, from the app's folder: `src/main.ts`.",
+          "type": "string"
+        },
+        "line": {
+          "description": "The call that made it, 1-based.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stale": {
+          "default": false,
+          "description": "The file changed since the app was built, so the line may have moved.",
+          "type": "boolean"
+        },
+        "text": {
+          "description": "The whole file.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "app",
+        "file",
+        "line",
+        "col",
+        "text"
+      ],
+      "type": "object"
+    },
     "Space": {
       "description": "How much of something there is, and how much of it is free, in bytes.",
       "properties": {
