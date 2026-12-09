@@ -18,7 +18,8 @@
 //!
 //! Besides music, audiod plays a video's sound (`sound`), for videod: one at a
 //! time, summed with the music by the mixer, though music pauses when a video's
-//! sound starts playing. videod hands over the video's file; audiod plays its
+//! sound starts playing. videod hands over the video's file (or for a stream from
+//! a Jellyfin server, its address, read over HTTP); audiod plays its
 //! audio track and streams back a [`SoundEvent::Clock`] whenever that changes,
 //! and once a second while it plays. The clock is what's heard (the output's
 //! latency taken off), on [`monotonic_ns`]'s timeline, so videod shows each frame
@@ -66,7 +67,7 @@ pub const AUTO_SWITCH_KEY: &str = "audio.auto_switch";
 /// | `repeat`   | [`RepeatParams`]  | [`AudioStatus`] |
 /// | `outputs`  | none              | [`OutputsResult`]: the sound outputs there are now |
 /// | `chime`    | none              | [`AudioStatus`]: a short chime played over whatever plays, at the volume, so an output or a volume can be heard as it's chosen |
-/// | `sound`    | none, and the video's file as a descriptor | streamed [`SoundEvent`]s; services only, not apps |
+/// | `sound`    | none, and the video's file as a descriptor; or [`SoundParams`] | streamed [`SoundEvent`]s; services only, not apps |
 /// | `sound_set`| [`SoundSetParams`]| null |
 pub mod method {
     pub const STATUS: &str = "status";
@@ -140,6 +141,14 @@ pub enum SoundEvent {
     },
     /// It played to its end, and is paused there.
     Ended,
+}
+
+/// Params of `sound` without a descriptor: the address of a file on a web
+/// server that takes Range requests, to play the sound of.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SoundParams {
+    pub url: String,
 }
 
 /// Params of `sound_set`: play or pause a video's sound from `position` seconds.

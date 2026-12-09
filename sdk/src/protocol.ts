@@ -1728,8 +1728,11 @@ export type OpenParams = { cols: number; rows: number };
 /** Params of `open`: where to start, if anywhere (a blank page otherwise). */
 export type OpenParams2 = { url?: string | null };
 
-/** Params of `open`: the `Video` to play. */
-export type OpenVideoParams = { doc: string };
+/**
+ * Params of `open`: the `Video` to play, or a ticket from jellyfind for a
+ * video on the Jellyfin server.
+ */
+export type OpenVideoParams = { doc?: string; ticket?: string | null };
 
 /** Params of `open_window`. */
 export type OpenWindowParams = {

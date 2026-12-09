@@ -40,8 +40,8 @@ const SNAP: f64 = 0.005;
 
 /// A container's H.264 track.
 pub struct Container {
-    /// The file, to read again from the top after the end.
-    file: File,
+    /// Where it's read from, to read again from the top after the end.
+    origin: Origin,
     reader: Box<dyn FormatReader>,
     /// The reader has read to the end. (symphonia's MP4 reader can't seek after,
     /// so a seek opens it again.)
@@ -69,7 +69,12 @@ pub struct Container {
 impl Container {
     /// Read `file`'s header and its first pictures.
     pub fn open(file: File) -> Result<Container, String> {
-        let reader = reader(&file)?;
+        Container::open_from(Origin::File(file))
+    }
+
+    /// Read the header and first pictures of what `origin` holds.
+    pub fn open_from(origin: Origin) -> Result<Container, String> {
+        let reader = reader(&origin)?;
         let track = reader.default_track(TrackType::Video).ok_or("it has no video")?;
         let Some(CodecParameters::Video(params)) = &track.codec_params else {
             return Err("its video has no codec parameters".into());
@@ -98,7 +103,7 @@ impl Container {
         };
         let mut c = Container {
             track: track.id,
-            file,
+            origin,
             reader,
             at_end: false,
             time_base,
@@ -212,7 +217,7 @@ impl Demux for Container {
         let mut back = SEEK_BACK;
         loop {
             if std::mem::take(&mut self.at_end) {
-                self.reader = reader(&self.file)?;
+                self.reader = reader(&self.origin)?;
             }
             let from = (target - back).max(0.0);
             let time = Time::try_from_secs_f64(from).ok_or("can't seek there")?;
@@ -247,11 +252,31 @@ impl Demux for Container {
     }
 }
 
-/// A reader for `file`, from the top.
-fn reader(file: &File) -> Result<Box<dyn FormatReader>, String> {
-    let file = file.try_clone().map_err(|e| e.to_string())?;
-    let len = file.metadata().map_err(|e| e.to_string())?.len();
-    let mss = MediaSourceStream::new(Box::new(Positioned { file, pos: 0, len }), Default::default());
+/// Where a container is read from.
+pub enum Origin {
+    /// A file here (a blob dbd sent).
+    File(File),
+    /// A file on a web server that takes Range requests (a Jellyfin stream).
+    Http(String),
+}
+
+impl Origin {
+    /// A source of its bytes, from the top.
+    fn source(&self) -> Result<Box<dyn symphonia::core::io::MediaSource>, String> {
+        match self {
+            Origin::File(file) => {
+                let file = file.try_clone().map_err(|e| e.to_string())?;
+                let len = file.metadata().map_err(|e| e.to_string())?.len();
+                Ok(Box::new(Positioned { file, pos: 0, len }))
+            }
+            Origin::Http(url) => Ok(Box::new(httpfile::HttpFile::open(url)?)),
+        }
+    }
+}
+
+/// A reader for what `origin` holds, from the top.
+fn reader(origin: &Origin) -> Result<Box<dyn FormatReader>, String> {
+    let mss = MediaSourceStream::new(origin.source()?, Default::default());
     symphonia::default::get_probe()
         .probe(&Hint::new(), mss, FormatOptions::default(), MetadataOptions::default())
         .map_err(|e| format!("not a container symphonia can read: {e}"))

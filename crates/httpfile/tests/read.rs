@@ -1,0 +1,141 @@
+//! HttpFile against a small server on a loopback port that takes Range
+//! requests: reading straight through, seeking about, a connection dropped part
+//! way, and a server that can't read from the middle.
+
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
+use std::net::TcpListener;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use httpfile::{Config, HttpFile};
+
+/// What the server does.
+#[derive(Clone, Copy)]
+struct Behaviour {
+    ranges: bool,
+    /// Close the first this many connections after sending this many bytes of body.
+    drop_after: Option<(usize, usize)>,
+}
+
+/// Serve `data` on a loopback port: its URL, and how many requests it's had.
+fn serve(data: Arc<Vec<u8>>, how: Behaviour) -> (String, Arc<AtomicUsize>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/file.mp4?api_key=secret", listener.local_addr().unwrap());
+    let count = Arc::new(AtomicUsize::new(0));
+    let c = count.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let n = c.fetch_add(1, Ordering::SeqCst);
+            let data = data.clone();
+            std::thread::spawn(move || {
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut range: Option<u64> = None;
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 {
+                        return;
+                    }
+                    let line = line.trim_end();
+                    if line.is_empty() {
+                        break;
+                    }
+                    if let Some(r) = line.to_ascii_lowercase().strip_prefix("range: bytes=") {
+                        range = r.trim_end_matches('-').parse().ok();
+                    }
+                }
+                let (status, from) = match range {
+                    Some(f) if how.ranges => ("206 Partial Content", f as usize),
+                    _ => ("200 OK", 0),
+                };
+                let body = &data[from.min(data.len())..];
+                let mut head =
+                    format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n", body.len());
+                if status.starts_with("206") {
+                    head.push_str(&format!(
+                        "Content-Range: bytes {from}-{}/{}\r\n",
+                        data.len() - 1,
+                        data.len()
+                    ));
+                }
+                head.push_str("\r\n");
+                if stream.write_all(head.as_bytes()).is_err() {
+                    return;
+                }
+                let body = match how.drop_after {
+                    Some((conns, bytes)) if n < conns => &body[..bytes.min(body.len())],
+                    _ => body,
+                };
+                for part in body.chunks(8192) {
+                    if stream.write_all(part).is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    (url, count)
+}
+
+fn data(len: usize) -> Arc<Vec<u8>> {
+    Arc::new((0..len).map(|i| (i * 7 + i / 251) as u8).collect())
+}
+
+const FAST: Config = Config { connect: Duration::from_secs(5), stall: Duration::from_secs(5), retries: 3 };
+
+#[test]
+fn it_reads_straight_through() {
+    let d = data(3_000_000);
+    let (url, _) = serve(d.clone(), Behaviour { ranges: true, drop_after: None });
+    let mut f = HttpFile::open_with(&url, FAST).unwrap();
+    assert_eq!(f.len(), 3_000_000);
+    let mut all = Vec::new();
+    f.read_to_end(&mut all).unwrap();
+    assert!(all == *d, "the same bytes");
+}
+
+#[test]
+fn it_seeks_about() {
+    let d = data(40_000_000);
+    let (url, count) = serve(d.clone(), Behaviour { ranges: true, drop_after: None });
+    let mut f = HttpFile::open_with(&url, FAST).unwrap();
+    let mut buf = vec![0u8; 5000];
+    // The end (a demuxer looking for an index), the top, far in, a little skip, a step back.
+    for at in [39_990_000u64, 0, 25_000_000, 25_400_000, 25_100_000, 10] {
+        f.seek(SeekFrom::Start(at)).unwrap();
+        f.read_exact(&mut buf).unwrap();
+        assert!(buf[..] == d[at as usize..at as usize + 5000], "at {at}");
+    }
+    f.seek(SeekFrom::End(-3)).unwrap();
+    let mut tail = Vec::new();
+    f.read_to_end(&mut tail).unwrap();
+    assert_eq!(tail, d[d.len() - 3..]);
+    // The little skip and the step back were served from what was held.
+    assert!(count.load(Ordering::SeqCst) <= 6, "{} requests", count.load(Ordering::SeqCst));
+}
+
+#[test]
+fn a_dropped_connection_is_opened_again() {
+    let d = data(2_000_000);
+    let (url, count) = serve(d.clone(), Behaviour { ranges: true, drop_after: Some((2, 300_000)) });
+    let mut f = HttpFile::open_with(&url, FAST).unwrap();
+    let mut all = Vec::new();
+    f.read_to_end(&mut all).unwrap();
+    assert!(all == *d, "the same bytes, across three connections");
+    assert!(count.load(Ordering::SeqCst) >= 3);
+}
+
+#[test]
+fn a_server_without_ranges_reads_only_from_the_top() {
+    let d = data(4_000_000);
+    let (url, _) = serve(d.clone(), Behaviour { ranges: false, drop_after: None });
+    let mut f = HttpFile::open_with(&url, FAST).unwrap();
+    let mut head = vec![0u8; 1000];
+    f.read_exact(&mut head).unwrap();
+    assert_eq!(head, d[..1000]);
+    f.seek(SeekFrom::Start(3_900_000)).unwrap();
+    let e = f.read(&mut head).unwrap_err();
+    assert!(e.to_string().contains("no Range support"), "{e}");
+    assert!(!e.to_string().contains("secret"), "the token isn't in messages");
+}

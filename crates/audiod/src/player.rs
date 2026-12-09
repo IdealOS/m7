@@ -27,8 +27,39 @@ use crate::resample::Resampler;
 /// samples by (its levelling, 1 for none).
 pub struct Load {
     pub key: Key,
-    pub file: File,
+    pub file: Input,
     pub gain: f32,
+}
+
+/// Where a track's bytes are: a file here, or (a video's sound from a Jellyfin
+/// server) a file on a web server that takes Range requests.
+pub enum Input {
+    File(File),
+    Url(String),
+}
+
+impl From<File> for Input {
+    fn from(f: File) -> Input {
+        Input::File(f)
+    }
+}
+
+impl Input {
+    /// Another handle on the same bytes.
+    pub fn try_clone(&self) -> std::io::Result<Input> {
+        match self {
+            Input::File(f) => f.try_clone().map(Input::File),
+            Input::Url(u) => Ok(Input::Url(u.clone())),
+        }
+    }
+
+    /// Open it as a track.
+    pub fn open(self) -> Result<Track, String> {
+        match self {
+            Input::File(f) => Track::open(f),
+            Input::Url(u) => Track::open(httpfile::HttpFile::open(&u)?),
+        }
+    }
 }
 
 pub enum Cmd {
@@ -198,7 +229,7 @@ impl Player {
     /// Start decoding `load` from `at` seconds, straight after what's pushed.
     fn begin(&mut self, load: Load, at: f64) {
         let (key, gain) = (load.key, load.gain);
-        let opened = Track::open(load.file).and_then(|mut t| {
+        let opened = load.file.open().and_then(|mut t| {
             let start = if at > 0.0 { t.seek(at)? } else { 0.0 };
             Ok((t, start))
         });
@@ -391,7 +422,7 @@ mod tests {
             rig.cmds
                 .send(Cmd::Start {
                     epoch: 1,
-                    load: Load { key: 1, file: wav(48_000, 2, 0.3), gain },
+                    load: Load { key: 1, file: wav(48_000, 2, 0.3).into(), gain },
                     at: 0.0,
                 })
                 .unwrap();
@@ -408,13 +439,21 @@ mod tests {
     fn tracks_join_on_the_exact_frame_even_across_rates() {
         let mut rig = Rig::new();
         rig.cmds
-            .send(Cmd::Start { epoch: 1, load: Load { key: 1, file: wav(8000, 1, 1.0), gain: 1.0 }, at: 0.0 })
+            .send(Cmd::Start {
+                epoch: 1,
+                load: Load { key: 1, file: wav(8000, 1, 1.0).into(), gain: 1.0 },
+                at: 0.0,
+            })
             .unwrap();
         assert_eq!(no_duration(rig.next()), began(1, 0));
         assert_eq!(rig.next(), Event::Want { epoch: 1, after: 1 });
         // The same rate: one continuous stream through the resampler.
         rig.cmds
-            .send(Cmd::Next { epoch: 1, after: 1, load: Load { key: 2, file: wav(8000, 2, 1.0), gain: 1.0 } })
+            .send(Cmd::Next {
+                epoch: 1,
+                after: 1,
+                load: Load { key: 2, file: wav(8000, 2, 1.0).into(), gain: 1.0 },
+            })
             .unwrap();
         assert_eq!(no_duration(rig.next()), began(2, 48_000));
         assert_eq!(rig.next(), Event::Want { epoch: 1, after: 2 });
@@ -423,7 +462,7 @@ mod tests {
             .send(Cmd::Next {
                 epoch: 1,
                 after: 2,
-                load: Load { key: 3, file: wav(44_100, 2, 0.5), gain: 1.0 },
+                load: Load { key: 3, file: wav(44_100, 2, 0.5).into(), gain: 1.0 },
             })
             .unwrap();
         assert_eq!(no_duration(rig.next()), began(3, 96_000));
@@ -447,7 +486,11 @@ mod tests {
         // 9600 frames at 48 kHz.
         let mut rig = Rig::new();
         rig.cmds
-            .send(Cmd::Start { epoch: 1, load: Load { key: 1, file: wav(8000, 1, 0.2), gain: 1.0 }, at: 0.0 })
+            .send(Cmd::Start {
+                epoch: 1,
+                load: Load { key: 1, file: wav(8000, 1, 0.2).into(), gain: 1.0 },
+                at: 0.0,
+            })
             .unwrap();
         assert_eq!(no_duration(rig.next()), began(1, 0));
         assert_eq!(rig.next(), Event::Want { epoch: 1, after: 1 });
@@ -480,12 +523,16 @@ mod tests {
             f
         };
         rig.cmds
-            .send(Cmd::Start { epoch: 1, load: Load { key: 1, file: junk, gain: 1.0 }, at: 0.0 })
+            .send(Cmd::Start { epoch: 1, load: Load { key: 1, file: junk.into(), gain: 1.0 }, at: 0.0 })
             .unwrap();
         assert!(matches!(rig.next(), Event::Failed { key: 1, .. }));
         assert_eq!(rig.next(), Event::Want { epoch: 1, after: 1 });
         rig.cmds
-            .send(Cmd::Next { epoch: 1, after: 1, load: Load { key: 2, file: wav(8000, 1, 0.5), gain: 1.0 } })
+            .send(Cmd::Next {
+                epoch: 1,
+                after: 1,
+                load: Load { key: 2, file: wav(8000, 1, 0.5).into(), gain: 1.0 },
+            })
             .unwrap();
         assert_eq!(no_duration(rig.next()), began(2, 0));
     }
@@ -494,12 +541,20 @@ mod tests {
     fn starting_again_drops_the_old_stream_and_seeks() {
         let mut rig = Rig::new();
         rig.cmds
-            .send(Cmd::Start { epoch: 1, load: Load { key: 1, file: wav(8000, 1, 3.0), gain: 1.0 }, at: 0.0 })
+            .send(Cmd::Start {
+                epoch: 1,
+                load: Load { key: 1, file: wav(8000, 1, 3.0).into(), gain: 1.0 },
+                at: 0.0,
+            })
             .unwrap();
         assert_eq!(no_duration(rig.next()), began(1, 0));
         assert_eq!(rig.next(), Event::Want { epoch: 1, after: 1 });
         rig.cmds
-            .send(Cmd::Start { epoch: 2, load: Load { key: 1, file: wav(8000, 1, 3.0), gain: 1.0 }, at: 2.0 })
+            .send(Cmd::Start {
+                epoch: 2,
+                load: Load { key: 1, file: wav(8000, 1, 3.0).into(), gain: 1.0 },
+                at: 2.0,
+            })
             .unwrap();
         assert_eq!(
             no_duration(rig.next()),

@@ -8,6 +8,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use bus_client::{CallError, Client};
+use jellyfind::api::Report;
 use jellyfind::fake::Fake;
 use protocol::db::Doc;
 use protocol::jellyfin::{ITEM_TYPE, SERVER_TYPE, SERVICE, Status};
@@ -35,6 +36,10 @@ fn temp_dir() -> TempDir {
 
 /// A broker, dbd, secretsd and jellyfind with `fake`; a client of them.
 async fn start(dir: &std::path::Path, fake: Arc<Fake>) -> Client {
+    start_with_socket(dir, fake).await.0
+}
+
+async fn start_with_socket(dir: &std::path::Path, fake: Arc<Fake>) -> (Client, PathBuf) {
     let socket = dir.join("bus.sock");
     tokio::spawn(busd::serve(UnixListener::bind(&socket).unwrap(), Box::new(busd::AllowAll), None));
     let path = dir.join("idealos.db");
@@ -47,7 +52,7 @@ async fn start(dir: &std::path::Path, fake: Arc<Fake>) -> Client {
     let bus = Client::connect(&socket).await.unwrap();
     bus.claim(SERVICE).await.unwrap();
     tokio::task::spawn_local(jellyfind::serve(bus, fake));
-    Client::connect(&socket).await.unwrap()
+    (Client::connect(&socket).await.unwrap(), socket)
 }
 
 async fn call(c: &Client, method: &str, params: Value) -> Result<Value, CallError> {
@@ -164,6 +169,75 @@ async fn a_library_is_synced_and_forgotten() {
             assert_eq!(fake.logouts.load(Ordering::Relaxed), 1);
             assert!(docs(&c, ITEM_TYPE).await.is_empty());
             assert!(docs(&c, SERVER_TYPE).await.is_empty());
+        })
+        .await;
+}
+
+#[tokio::test]
+async fn an_item_is_played_and_the_server_told() {
+    tokio::task::LocalSet::new()
+        .run_until(async {
+            let dir = temp_dir();
+            let fake = Arc::new(Fake::sample());
+            let (c, socket) = start_with_socket(&dir.0, fake.clone()).await;
+            let video = Client::connect(&socket).await.unwrap();
+            video.claim(protocol::video::SERVICE).await.unwrap();
+
+            assert_eq!(call(&c, "play", json!({"item": "m1"})).await.unwrap_err().code(), "signed_out");
+            let before = jellyfind::now_ms();
+            let login = json!({"address": "tv.local:8096", "user": "demo", "password": "demo"});
+            call(&c, "login", login).await.unwrap();
+            synced(&c, before).await;
+
+            // A film half watched: a ticket, and where to carry on from.
+            let p = call(&c, "play", json!({"item": "m2"})).await.unwrap();
+            assert_eq!(p["position"], 1860.0);
+            assert!(p.get("warning").is_none());
+            let ticket = p["ticket"].as_str().unwrap().to_string();
+            // Only videod may redeem it, and only once.
+            let other = c.request(SERVICE, "redeem", json!({"ticket": ticket})).await.unwrap_err();
+            assert_eq!(other.code(), "permission_denied");
+            let r = video.request(SERVICE, "redeem", json!({"ticket": ticket})).await.unwrap();
+            let url = r["url"].as_str().unwrap();
+            assert!(url.starts_with("http://tv.local:8096/Videos/m2/stream?static=true"), "{url}");
+            assert!(url.contains("mediaSourceId=ms-m2") && url.contains("api_key="), "{url}");
+            assert!(video.request(SERVICE, "redeem", json!({"ticket": ticket})).await.is_err());
+
+            // Where playing is goes to the server, and the place is kept.
+            call(&c, "progress", json!({"item": "m2", "position": 1900.0, "paused": false})).await.unwrap();
+            call(&c, "progress", json!({"item": "m2", "position": 1910.5, "paused": true})).await.unwrap();
+            call(&c, "stopped", json!({"item": "m2", "position": 2000.25, "paused": false})).await.unwrap();
+            let reports = fake.reports.lock().unwrap().clone();
+            assert_eq!(
+                reports.iter().map(|r| r.0).collect::<Vec<_>>(),
+                [Report::Started, Report::Progress, Report::Stopped]
+            );
+            assert_eq!(reports[1].1["PositionTicks"], 19_105_000_000i64);
+            assert_eq!(reports[1].1["IsPaused"], true);
+            assert_eq!(reports[2].1["PlaySessionId"], "ps-m2");
+            let items = docs(&c, ITEM_TYPE).await;
+            assert_eq!(by_jid(&items, "m2").data["position"], 2000.25);
+            assert_eq!(
+                call(&c, "progress", json!({"item": "m2", "position": 1.0, "paused": false}))
+                    .await
+                    .unwrap_err()
+                    .code(),
+                "bad_request"
+            );
+
+            // Watched to the end: played, nowhere to resume.
+            call(&c, "play", json!({"item": "m1"})).await.unwrap();
+            call(&c, "stopped", json!({"item": "m1", "position": 99999.0, "paused": false})).await.unwrap();
+            let items = docs(&c, ITEM_TYPE).await;
+            assert_eq!(by_jid(&items, "m1").data["played"], true);
+            assert!(by_jid(&items, "m1").data.get("position").is_none());
+
+            // 4K HEVC isn't played, with words for the user; AC-3 plays without sound.
+            let e = call(&c, "play", json!({"item": "m4"})).await.unwrap_err();
+            assert_eq!(e.code(), "not_playable");
+            let ep = call(&c, "play", json!({"item": "e11"})).await.unwrap();
+            assert!(ep["warning"].as_str().is_some_and(|w| !w.is_empty()));
+            assert!(ep.get("position").is_none());
         })
         .await;
 }

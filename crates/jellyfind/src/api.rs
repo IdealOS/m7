@@ -105,6 +105,45 @@ pub struct Page {
     pub total_record_count: u32,
 }
 
+/// What the server says of an item's files, for playing it.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct PlaybackInfo {
+    pub media_sources: Vec<MediaSource>,
+    pub play_session_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct MediaSource {
+    pub id: String,
+    /// Such as `mkv`, or `mov,mp4,m4a,3gp,3g2,mj2` for an MP4.
+    pub container: Option<String>,
+    pub media_streams: Vec<MediaStream>,
+    pub default_audio_stream_index: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct MediaStream {
+    /// `Video`, `Audio`, `Subtitle`.
+    #[serde(rename = "Type")]
+    pub kind: Option<String>,
+    pub codec: Option<String>,
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub index: i64,
+    pub is_default: bool,
+}
+
+/// What playing is at, for the server's `/Sessions/Playing...`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Report {
+    Started,
+    Progress,
+    Stopped,
+}
+
 /// The item types synced from a library.
 pub const ITEM_TYPES: &str = "Movie,Series,Season,Episode,Video";
 /// The fields asked for beyond the usual ones.
@@ -125,6 +164,23 @@ pub trait Api: Send + Sync {
     fn poster(&self, s: &Session, id: &str, tag: &str, height: u32) -> Result<Vec<u8>>;
     /// Sign out: the token stops working.
     fn logout(&self, s: &Session) -> Result<()>;
+    /// An item's files, for playing it.
+    fn playback_info(&self, s: &Session, id: &str) -> Result<PlaybackInfo>;
+    /// The address of an item's file as it is, which takes Range requests.
+    /// It carries the token: it goes only to videod and audiod.
+    fn stream_url(&self, s: &Session, id: &str, media_source: &str, play_session: &str) -> String {
+        format!(
+            "{}/Videos/{}/stream?static=true&mediaSourceId={}&PlaySessionId={}&DeviceId={}&api_key={}",
+            s.address,
+            enc(id),
+            enc(media_source),
+            enc(play_session),
+            enc(&s.device_id),
+            enc(&s.token)
+        )
+    }
+    /// Tell the server where playing an item is.
+    fn report(&self, s: &Session, what: Report, body: &Value) -> Result<()>;
 }
 
 /// A server's address as typed, made `scheme://host[:port]`: `http://` if no
@@ -340,6 +396,84 @@ impl Api for Http {
         let (status, body) = self.post(&url, &authorization(&s.device_id, Some(&s.token)), &json!({}))?;
         checked(status, &body)
     }
+
+    fn playback_info(&self, s: &Session, id: &str) -> Result<PlaybackInfo> {
+        let p = format!("/Items/{}/PlaybackInfo?userId={}", enc(id), enc(&s.user_id));
+        self.get_json(s, &p, &p)
+    }
+
+    fn report(&self, s: &Session, what: Report, body: &Value) -> Result<()> {
+        let path = match what {
+            Report::Started => "/Sessions/Playing",
+            Report::Progress => "/Sessions/Playing/Progress",
+            Report::Stopped => "/Sessions/Playing/Stopped",
+        };
+        let url = format!("{}{path}", s.address);
+        let (status, answer) = self.post(&url, &authorization(&s.device_id, Some(&s.token)), body)?;
+        checked(status, &answer)
+    }
+}
+
+/// Codecs audiod decodes (symphonia's), as Jellyfin names them.
+const SOUND_CODECS: &[&str] = &["aac", "mp3", "flac", "vorbis", "alac"];
+
+/// Which of an item's files to play as it is, and anything to tell the user;
+/// or why none can be, in words for the user.
+pub fn playable(info: &PlaybackInfo) -> std::result::Result<(&MediaSource, Option<String>), String> {
+    let mut why = String::from("The server has no file for it.");
+    for source in &info.media_sources {
+        let container = source.container.as_deref().unwrap_or("").to_ascii_lowercase();
+        let video = source.media_streams.iter().find(|m| m.kind.as_deref() == Some("Video"));
+        let Some(video) = video else {
+            why = "It has no picture.".into();
+            continue;
+        };
+        let codec = video.codec.as_deref().unwrap_or("").to_ascii_lowercase();
+        if !container.split(',').any(|c| matches!(c, "mp4" | "mov" | "m4v" | "mkv" | "matroska")) {
+            why = format!(
+                "It's in a {} file, and this device plays only MP4 and Matroska from the server so far.",
+                container.split(',').next().unwrap_or("?").to_uppercase()
+            );
+            continue;
+        }
+        if codec != "h264" {
+            let name = match codec.as_str() {
+                "hevc" | "h265" => "HEVC (H.265)".to_owned(),
+                "" => "a format the server doesn't name".to_owned(),
+                other => other.to_uppercase(),
+            };
+            why = format!(
+                "It's {name}, and this device decodes only H.264 itself. Having the server convert it isn't supported yet."
+            );
+            continue;
+        }
+        let (w, h) = (video.width.unwrap_or(0), video.height.unwrap_or(0));
+        if w > 1920 || h > 1088 {
+            why = format!("It's {w}×{h}, and this device decodes H.264 only up to 1920×1080.");
+            continue;
+        }
+        let audio: Vec<&MediaStream> =
+            source.media_streams.iter().filter(|m| m.kind.as_deref() == Some("Audio")).collect();
+        let sound = source
+            .default_audio_stream_index
+            .and_then(|i| audio.iter().find(|m| m.index == i))
+            .or_else(|| audio.iter().find(|m| m.is_default))
+            .or_else(|| audio.first());
+        let warning = match sound {
+            None => None,
+            Some(m) => {
+                let c = m.codec.as_deref().unwrap_or("").to_ascii_lowercase();
+                (!SOUND_CODECS.contains(&c.as_str()) && !c.starts_with("pcm")).then(|| {
+                    format!(
+                        "Its sound is {}, which this device can't play yet, so it plays silently.",
+                        c.to_uppercase()
+                    )
+                })
+            }
+        };
+        return Ok((source, warning));
+    }
+    Err(why)
 }
 
 #[cfg(test)]

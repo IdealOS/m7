@@ -4252,15 +4252,18 @@
       "type": "object"
     },
     "OpenVideoParams": {
-      "description": "Params of `open`: the `Video` to play.",
+      "description": "Params of `open`: the `Video` to play, or a ticket from jellyfind for a\nvideo on the Jellyfin server.",
       "properties": {
         "doc": {
           "type": "string"
+        },
+        "ticket": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
-      "required": [
-        "doc"
-      ],
       "type": "object"
     },
     "OpenWindowParams": {

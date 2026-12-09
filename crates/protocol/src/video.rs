@@ -22,6 +22,12 @@
 //! opened it; only that app (or a system service acting for it with `"as"`, as the
 //! compositor does) may steer it or attach to it.
 //!
+//! A video on the Jellyfin server jellyfind is signed in to is opened with a
+//! ticket instead of a document: the app asks jellyfind for one (`play`, see
+//! [`crate::jellyfin`]), and videod trades it with jellyfind for the stream's
+//! address, so the address (which carries the access token) never reaches the
+//! app. videod then reads the stream over HTTP, as it would a file.
+//!
 //! A `Video`'s `video` blob is H.264, raw (Annex B) or in an MP4 or Matroska file,
 //! taken to be at a constant frame rate. A file's sound is played by audiod,
 //! which videod's frames follow ([`crate::audio`]).
@@ -67,11 +73,15 @@ pub mod code {
     pub const NO_DECODER: &str = "no_decoder";
 }
 
-/// Params of `open`: the `Video` to play.
+/// Params of `open`: the `Video` to play, or a ticket from jellyfind for a
+/// video on the Jellyfin server.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OpenVideoParams {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub doc: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ticket: Option<String>,
 }
 
 /// Params of `play` and `pause`: the session, as `opened` named it.

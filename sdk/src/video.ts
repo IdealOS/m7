@@ -37,11 +37,12 @@ export interface VideoListener {
 }
 
 /**
- * Open Video `doc`. Rejects with the error's `code`: `unreadable` (not a stream
+ * Open Video `doc`, or `{ ticket }` from a service that hands out streams (the
+ * `jellyfin` service's `play`): videod redeems it with that service. Rejects with the error's `code`: `unreadable` (not a stream
  * videod can play), `no_decoder` (this device has no hardware decoder), `not_found`
  * or `permission_denied` (the app may not read it), `limit_exceeded`.
  */
-export function open(doc: string, listener: VideoListener = {}): Promise<VideoSession> {
+export function open(doc: string | { ticket: string }, listener: VideoListener = {}): Promise<VideoSession> {
   return new Promise((resolve, reject) => {
     let opened = false;
     let done = (_why?: string) => {};
@@ -49,7 +50,7 @@ export function open(doc: string, listener: VideoListener = {}): Promise<VideoSe
     const cancel = stream<VideoEvent>(
       "video",
       "open",
-      { doc },
+      typeof doc === "string" ? { doc } : { ticket: doc.ticket },
       (event) => {
         switch (event.event) {
           case "opened": {

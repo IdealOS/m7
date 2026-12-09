@@ -63,6 +63,7 @@ export function playerView(player: Player, title: () => string, size: () => { wi
         hidden: () => player.session() === null,
       }),
       label({ text: title, weight: "bold", truncate: true, max_w: 320 }),
+      label({ text: () => player.notice(), color: "$muted", size: 12, truncate: true, max_w: 280, hidden: () => player.notice() === "" }),
       button({ icon: "x", label: "Close", onClick: () => player.close() }),
     ),
     vstack(

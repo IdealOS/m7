@@ -19,6 +19,7 @@ v4l2.workspace = true
 # MP4 and Matroska demuxing; the codecs audiod needs are its own features.
 symphonia = { version = "0.6", default-features = false, features = ["isomp4", "mkv"] }
 # A poster frame as a JPEG, for importd: the encoder importd uses for thumbnails.
+httpfile = { path = "../httpfile" }
 jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
 
 [dev-dependencies]
