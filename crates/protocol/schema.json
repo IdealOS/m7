@@ -2068,6 +2068,17 @@
           "minimum": 0,
           "type": "integer"
         },
+        "progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Progress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How far it has got, in files (for a refresh, pictures): `step` is the\none under way and `item` how much of it has been read, in bytes."
+        },
         "running": {
           "description": "Whether an import is running.",
           "type": "boolean"

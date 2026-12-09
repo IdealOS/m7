@@ -165,10 +165,25 @@ async fn files_come_in_once_as_documents_and_blobs() {
     let elsewhere = call(&c, "browse", json!({"source": {"dir": {"path": "/"}}})).await.unwrap_err();
     assert_eq!(elsewhere.code(), code::NOT_FOUND, "only folders under importd's root");
 
+    // A watch hears the import as it goes, in files, each with how much of it was read.
+    let mut watch = c.request_stream(protocol::import::SERVICE, "watch", Value::Null).await.unwrap();
+    let first: ImportStatus = serde_json::from_value(watch.next().await.unwrap().unwrap()).unwrap();
+    assert!(!first.running, "nothing running yet: {first:?}");
     let paths = ["Notes", "cat.png", "song.mp3", "readme.pdf", "archive.zip", "Album", "Papers"];
     let started = call(&c, "import", json!({"source": source, "paths": paths})).await;
     assert_eq!(started.unwrap()["total"], 12);
     let s = finished(&c).await;
+    let last = loop {
+        let part = tokio::time::timeout(Duration::from_secs(5), watch.next()).await.expect("a part").unwrap();
+        let now: ImportStatus = serde_json::from_value(part.unwrap()).unwrap();
+        if !now.running {
+            break now;
+        }
+        let p = now.progress.expect("a running import says how far it's got");
+        assert_eq!((p.unit, p.total), (protocol::progress::Unit::Items, Some(12)));
+    };
+    assert_eq!(last.progress.map(|p| (p.done, p.total)), Some((12, Some(12))));
+    drop(watch);
     assert_eq!((s.imported, s.skipped, s.failed, s.ignored), (8, 0, 3, 1), "{s:?}");
     let failed = |what: &str| s.errors.iter().any(|e| e.contains(what));
     assert!(failed("latin1.txt: not UTF-8"), "{:?}", s.errors);

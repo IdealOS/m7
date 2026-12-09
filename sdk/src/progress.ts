@@ -7,7 +7,7 @@
 import { type RequestError, stream } from "./bus.ts";
 import type { Progress, ProgressPart } from "./protocol.ts";
 import { signal } from "./signals.ts";
-import { type Common, hstack, label, type Prop, rect, type UiNode, vstack } from "./ui.ts";
+import { hstack, label, type Prop, rect, type StackProps, type UiNode, vstack } from "./ui.ts";
 
 /** A request under way: its answer, and a way to stop waiting for it. */
 export interface ProgressRequest<T> {
@@ -109,7 +109,7 @@ export function progressText(p: Progress | null | undefined, noun?: string): str
   return p.step ? `${p.step} · ${text}` : text;
 }
 
-export interface ProgressBarProps extends Common {
+export interface ProgressBarProps extends StackProps {
   /** What to show; null hides the bar's fill (nothing yet). */
   value: Prop<Progress | null | undefined>;
   /** Show the words (`progressText`) under the bar (default true). */
