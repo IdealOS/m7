@@ -30,9 +30,11 @@ import {
   request,
   signal,
   split,
+  stream,
   toolbar,
   virtualList,
   vstack,
+  type Progress,
 } from "@idealos/sdk";
 import { ITEM, SERVER, SERVICE, continuing, itemOf, libraries, serverOf, shelf, sidebarRows, syncText, type Item, type Place } from "./jellyfin.ts";
 import { detailsDialog, posterGrid, seriesPage, signInPanel } from "./library.ts";
@@ -60,7 +62,15 @@ const win = await openWindow({ title: "Videos", width: 1100, height: 720, style 
     itemDocs.close();
   });
   const clips = memo(() => newestFirst(docs().map(clipOf)));
-  const server = memo(() => serverOf(serverDocs()[0]));
+  // How a sync is going, from jellyfind as it happens (it isn't kept in the document).
+  type JellyfinStatus = { progress?: Progress | null };
+  const [syncing, setSyncing] = signal<JellyfinStatus | null>(null);
+  onCleanup(stream<JellyfinStatus>(SERVICE, "watch", null, setSyncing, () => setSyncing(null)));
+  const server = memo(() => {
+    const s = serverOf(serverDocs()[0]);
+    const p = syncing()?.progress;
+    return s && p ? { ...s, progress: p } : s;
+  });
   const items = memo(() => itemDocs().map(itemOf).filter((i): i is Item => i !== null));
   const libs = memo(() => libraries(items()));
   const started = memo(() => continuing(items()));

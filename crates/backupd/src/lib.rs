@@ -31,11 +31,12 @@ use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::backup::{
     BackedUp, BackupStatus, BackupsResult, Busy, Doing, Drive, DriveParams, KEEP, OffsiteBackedUp,
-    OffsiteProgress, OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus,
-    RestoreBackupParams, code, method,
+    OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus, RestoreBackupParams, code,
+    method,
 };
 use protocol::bus::code as bus_code;
 use protocol::db::{self, RestoreResult, SnapshotInfo, StatsResult};
+use protocol::progress::Progress;
 use protocol::secrets;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -500,7 +501,7 @@ impl Service {
             .offsite_keys()
             .await?
             .ok_or_else(|| error(code::NOT_SET_UP, "offsite backup isn't set up"))?;
-        self.update(|s| s.status.offsite.busy = Some(OffsiteProgress::default()));
+        self.update(|s| s.status.offsite.busy = Some(Progress::bytes(0, None)));
         let result = self.offsite_now(keys).await;
         self.update(|s| {
             let o = &mut s.status.offsite;
@@ -539,7 +540,9 @@ impl Service {
                     return;
                 }
                 last = std::time::Instant::now();
-                this.update(|s| s.status.offsite.busy = Some(OffsiteProgress { done, total }));
+                this.update(|s| {
+                    s.status.offsite.busy = Some(Progress::bytes(done, (total > 0).then_some(total)))
+                });
             }
         };
         Self::blocking(move || {

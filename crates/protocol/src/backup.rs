@@ -210,20 +210,13 @@ pub struct OffsiteStatus {
     /// The newest finished offsite backup.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last: Option<OffsiteBackedUp>,
-    /// A backup in progress: bytes handled so far, of `total`.
+    /// A backup in progress: bytes handled so far, of `total` (none while
+    /// it's still looking for what changed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub busy: Option<OffsiteProgress>,
+    pub busy: Option<crate::progress::Progress>,
     /// Why the last offsite backup failed, until one succeeds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
-}
-
-/// Bytes done of a total.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct OffsiteProgress {
-    pub done: u64,
-    pub total: u64,
 }
 
 /// Params of `offsite_setup`: the backup server's address (`https://…`) and an invite

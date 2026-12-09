@@ -2,7 +2,7 @@
 // typed back, the upload rates offered, and lines about the last backup and one in
 // progress. The UI is in main.ts (backupSection).
 
-import type { OffsiteBackedUp, OffsiteProgress } from "@idealos/sdk";
+import type { OffsiteBackedUp, Progress } from "@idealos/sdk";
 
 /** The recovery code's twelve words, from backupd's numbered display of them. */
 export function codeWords(display: string): string[] {
@@ -54,8 +54,8 @@ export function lastLine(last: OffsiteBackedUp, when: (ms: number) => string, si
 }
 
 /** An offsite backup in progress, in a line. */
-export function progressLine(p: OffsiteProgress, size: (n: number) => string): string {
-  if (p.total === 0) return "Backing up offsite: looking for what changed…";
+export function progressLine(p: Progress, size: (n: number) => string): string {
+  if (!p.total) return "Backing up offsite: looking for what changed…";
   const pct = Math.floor((100 * p.done) / p.total);
   return `Backing up offsite: ${pct}% (${size(p.done)} of ${size(p.total)})`;
 }

@@ -136,10 +136,29 @@ async fn a_library_is_synced_and_forgotten() {
                 assert!(info["size"].as_u64().unwrap() > 0);
             }
 
-            // Again: nothing changed, so nothing is fetched or written.
+            // Again: nothing changed, so nothing is fetched or written. A watch
+            // hears it go, in libraries; the document never holds progress.
+            let mut watch = c.request_stream(protocol::jellyfin::SERVICE, "watch", Value::Null).await.unwrap();
+            let first: protocol::jellyfin::Status =
+                serde_json::from_value(watch.next().await.unwrap().unwrap()).unwrap();
+            assert!(first.signed_in && first.progress.is_none(), "{first:?}");
             let before = jellyfind::now_ms();
             call(&c, "sync", Value::Null).await.unwrap();
-            synced(&c, before).await;
+            let server = synced(&c, before).await;
+            assert!(server.data.get("progress").is_none(), "{:?}", server.data);
+            // (A quick sync's parts run together: the last says it's done.)
+            loop {
+                let part = tokio::time::timeout(Duration::from_secs(5), watch.next()).await.expect("a part");
+                let now: protocol::jellyfin::Status = serde_json::from_value(part.unwrap().unwrap()).unwrap();
+                if let Some(p) = &now.progress {
+                    assert!(now.syncing && p.unit == protocol::progress::Unit::Items, "{now:?}");
+                }
+                if !now.syncing && now.last_sync.is_some_and(|t| t >= before) {
+                    assert!(now.progress.is_none(), "done: {now:?}");
+                    break;
+                }
+            }
+            drop(watch);
             assert_eq!(fake.posters.load(Ordering::Relaxed), 13);
             let again = docs(&c, ITEM_TYPE).await;
             assert_eq!(

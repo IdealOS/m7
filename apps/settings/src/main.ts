@@ -30,6 +30,7 @@ import {
   label,
   onCleanup,
   openWindow,
+  progressBar,
   request,
   scroll,
   select,
@@ -1377,6 +1378,15 @@ function backupSection(shown: () => boolean): UiNode {
       { gap: 12 },
     ),
     label({ text: progress, color: "$muted", size: 13, hidden: () => !status()?.busy }),
+    progressBar({
+      value: () => {
+        const b = status()?.busy;
+        return b ? { done: b.done, total: b.total || null } : null;
+      },
+      text: false,
+      max_w: 360,
+      hidden: () => !status()?.busy,
+    }),
     label({ text: () => status()?.error ?? "", color: "$danger", hidden: () => !status()?.error }),
     label({ text: message, color: "$muted", size: 13, hidden: () => message() === "" }),
     offsite.part,
@@ -1482,6 +1492,7 @@ function offsitePart(offsite: () => OffsiteStatus | null): { part: UiNode; codeD
         return last ? lastLine(last, (ms) => `on ${since(ms)}`, bytes) : "No backup on the server yet.";
       }),
       label({ text: () => (o()?.busy ? progressLine(o()!.busy!, bytes) : ""), color: "$muted", size: 13, hidden: () => !o()?.busy }),
+      progressBar({ value: () => o()?.busy ?? null, text: false, max_w: 360, hidden: () => !o()?.busy }),
       label({ text: () => o()?.error ?? "", color: "$danger", size: 13, hidden: () => !o()?.error }),
       hstack(
         { gap: 8, align: "center" },

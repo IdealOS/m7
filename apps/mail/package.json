@@ -11,7 +11,8 @@
       { "type": "Thread", "access": ["read"] },
       { "type": "Email", "access": ["read", "write", "create"] },
       { "type": "Label", "access": ["read"] },
-      { "type": "MailAccount", "access": ["read"] }
+      { "type": "MailAccount", "access": ["read"] },
+      { "capability": "service:mail" }
     ]
   },
   "scripts": {

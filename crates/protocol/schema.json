@@ -4064,26 +4064,6 @@
       ],
       "type": "object"
     },
-    "OffsiteProgress": {
-      "description": "Bytes done of a total.",
-      "properties": {
-        "done": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "total": {
-          "format": "uint64",
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "required": [
-        "done",
-        "total"
-      ],
-      "type": "object"
-    },
     "OffsiteSetUp": {
       "description": "Result of `offsite_setup`: the recovery code, shown this once, and what to tell\nthe person about keeping it.",
       "properties": {
@@ -4149,13 +4129,13 @@
         "busy": {
           "anyOf": [
             {
-              "$ref": "#/$defs/OffsiteProgress"
+              "$ref": "#/$defs/Progress"
             },
             {
               "type": "null"
             }
           ],
-          "description": "A backup in progress: bytes handled so far, of `total`."
+          "description": "A backup in progress: bytes handled so far, of `total` (none while\nit's still looking for what changed)."
         },
         "error": {
           "description": "Why the last offsite backup failed, until one succeeds.",

@@ -172,7 +172,8 @@ test("the status line reads the account's document", () => {
   const now = new Date(2026, 10, 30, 15, 0).getTime();
   assert.match(statusText(undefined, now), /Not signed in/);
   assert.match(statusText(acct({ signedOut: true }), now), /Not signed in/);
-  assert.equal(statusText(acct({ syncing: true, progress: { done: 300, total: 2000 } }), now), "Syncing 300 of 2000…");
+  assert.equal(statusText(acct({ syncing: true }), now, { done: 300, total: 2000, unit: "items" }), "Syncing 300 of 2000…");
+  assert.equal(statusText(acct({ syncing: true }), now), "Syncing…");
   assert.equal(statusText(acct({ error: "can't reach Gmail" }), now), "Couldn't sync: can't reach Gmail");
   assert.equal(statusText(acct({ lastSync: new Date(2026, 10, 30, 9, 5).getTime() }), now), "Up to date · last change 09:05");
 });
