@@ -20,6 +20,7 @@ import {
   html,
   icon,
   label,
+  listStatus,
   memo,
   onCleanup,
   openHelp,
@@ -280,7 +281,7 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
     label({ text: () => chosenFeed()?.error ?? "", class: "err", hidden: () => !chosenFeed()?.error }),
     hstack({ padding: [0, 10, 6, 10] }, textField({ placeholder: "Search", value: search, onChange: setSearch, grow: 1 })),
     label({ text: () => problem() || loaded(), class: "err", hidden: () => problem() === "" && loaded() === "" }),
-    label({ text: emptiness, color: "$muted", hidden: () => emptiness() === "" }),
+    listStatus({ loading: () => feedDocs.loading() || itemDocs.loading(), empty: emptiness }),
     virtualList(
       {
         count: () => shown().length,

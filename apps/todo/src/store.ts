@@ -35,6 +35,8 @@ export interface Store {
   projects: () => Project[];
   areas: () => Area[];
   ready: () => boolean;
+  /** Whether a query's first result is still on its way (see `Live.loading`). */
+  loading: () => boolean;
   today: () => Day;
   view: () => View;
   go(v: View): void;
@@ -123,6 +125,7 @@ export function createStore(): Store {
     projects,
     areas,
     ready: () => todoDocs.ready() && projectDocs.ready() && areaDocs.ready(),
+    loading: () => todoDocs.loading() || projectDocs.loading() || areaDocs.loading(),
     today,
     view,
     go: (v) =>

@@ -50,6 +50,8 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 const SEEDED: i64 = 1_796_029_200_000;
 const NOW: i64 = 1_796_040_000_000;
 const SAMPLES: u32 = 60;
+/// The compositor's last second of frames, as `screen` gives it (see app-shot).
+const FRAMES: protocol::scene::FrameStats = protocol::scene::FrameStats { fps: 60, avg_ms: 2.4, max_ms: 5.1 };
 /// Where animated shaders and the animated background stand: far enough in that
 /// snow covers the screen.
 const HELD_SECONDS: f32 = 30.0;
@@ -250,6 +252,7 @@ fn capture(
     desktop.scene.apply_all(demo::build(w, h, 0));
     desktop.set_screen(w, h);
     desktop.set_pixel_scale(scale);
+    desktop.set_frame_stats(FRAMES);
     // The menu bar's clock, the snow and animated shaders stand still.
     desktop.hold_time(std::time::UNIX_EPOCH + Duration::from_millis(NOW as u64), HELD_SECONDS);
     // Let the settings (theme, background, title bars) arrive.
