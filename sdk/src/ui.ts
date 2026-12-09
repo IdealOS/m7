@@ -1152,7 +1152,7 @@ export function virtualList(props: VirtualListProps, render: (index: number) => 
   return list;
 }
 
-export interface ListStatusProps extends Common {
+export interface ListStatusProps extends StackProps {
   /** The list's rows are on their way, such as a live query's first result
    * (`db.live(...).loading`): it says "Loading…". */
   loading: Prop<boolean>;
