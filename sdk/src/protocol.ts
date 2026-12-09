@@ -1701,9 +1701,6 @@ export type OffsiteBackedUp = {
   bytes_total: number;
 };
 
-/** Bytes done of a total. */
-export type OffsiteProgress = { done: number; total: number };
-
 /**
  * Result of `offsite_setup`: the recovery code, shown this once, and what to tell
  * the person about keeping it.
@@ -1731,8 +1728,11 @@ export type OffsiteStatus = {
   leave_out_mail: boolean;
   /** The most bytes a second it uploads; 0 for no limit. */
   limit: number;
-  /** A backup in progress: bytes handled so far, of `total`. */
-  busy?: OffsiteProgress | null;
+  /**
+   * A backup in progress: bytes handled so far, of `total` (none while
+   * it's still looking for what changed).
+   */
+  busy?: Progress | null;
   /** Why the last offsite backup failed, until one succeeds. */
   error?: string | null;
   /** The newest finished offsite backup. */

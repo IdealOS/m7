@@ -25,14 +25,19 @@ import {
   onCleanup,
   openHelp,
   openWindow,
+  progressBar,
   rect,
+  requestWithProgress,
   scroll,
   setClipboard,
   signal,
   split,
+  stream,
   textField,
   virtualList,
   vstack,
+  type MailStatus,
+  type Progress,
   type UiNode,
 } from "@idealos/sdk";
 import { composer } from "./compose.ts";
@@ -119,6 +124,17 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
   /** A live query that ended in an error, such as one too big to send. */
   const loaded = () => loadProblem([threadDocs.error(), labelDocs.error(), accountDocs.error()]);
   const account = () => accountDocs()[0];
+  // How far a sync has got: maild tells it as it goes (it isn't kept in the account).
+  const [syncProgress, setSyncProgress] = signal<Progress | null>(null);
+  onCleanup(
+    stream<MailStatus>(
+      "mail",
+      "watch",
+      null,
+      (s) => setSyncProgress(s.progress ?? null),
+      () => setSyncProgress(null),
+    ),
+  );
   const me = () => (typeof account()?.data.address === "string" ? (account()!.data.address as string) : "");
   const threads = memo(() => threadDocs().map(threadOf));
   const userBoxes = memo(() => labelBoxes(labelDocs()));
@@ -263,7 +279,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
       boxRow,
     ),
     label({ text: () => me(), size: 12, color: "$muted", truncate: true, hidden: () => me() === "" }),
-    label({ text: () => statusText(account(), now()), size: 12, color: "$muted" }),
+    label({ text: () => statusText(account(), now(), syncProgress()), size: 12, color: "$muted" }),
     label({ text: () => storageText(account()), size: 12, color: "$muted", hidden: () => storageText(account()) === "" }),
     button({ icon: "circle-help", label: "Help", onClick: () => void openHelp({ title: "Mail Help" }) }),
   );
@@ -384,6 +400,25 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     });
     const hidingPictures = () =>
       tree() !== null && (e()?.showWebImages !== true || picturesGone()) && hasWebPictures(tree());
+    // While maild fetches the pictures asked for: how they're coming.
+    const [pictures, setPictures] = signal<Progress | null>(null);
+    let following: string | null = null;
+    let stopFollowing = () => {};
+    effect(() => {
+      const id = e()?.id;
+      const waiting = id !== undefined && e()?.showWebImages === true && Object.keys(e()?.webImages ?? {}).length === 0 && hasWebPictures(tree());
+      const key = waiting ? id! : null;
+      if (key === following) return;
+      stopFollowing();
+      following = key;
+      setPictures(null);
+      if (!key) return;
+      const req = requestWithProgress("mail", "pictures", { email: key }, (p) => following === key && setPictures(p));
+      stopFollowing = req.cancel;
+      const done = () => following === key && setPictures(null);
+      req.result.then(done, done);
+    });
+    onCleanup(() => stopFollowing());
     effect(() => {
       const id = e()?.id;
       if (!id) return;
@@ -430,6 +465,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
           onClick: () => e() && void db.update(e()!.id, picturesGone() ? { showWebImages: true, webImages: null } : { showWebImages: true }),
         }),
       ),
+      progressBar({ value: pictures, noun: "pictures", padding: [6, 10], hidden: () => pictures() === null }),
       html({ doc: tree, images, hidden: () => tree() === null, onLink: (l) => followLink(l.href) }),
       label({ text: "This message was too long to keep in full.", size: 12, color: "$muted", hidden: () => !e()?.truncated }),
       hstack(

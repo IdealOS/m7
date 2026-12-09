@@ -5,7 +5,7 @@
 // whether it's open or not, and tells Gmail what the app changes (see
 // crates/protocol/src/mail.rs).
 
-import type { Doc } from "@idealos/sdk";
+import type { Doc, Progress } from "@idealos/sdk";
 
 /** An email address, with the name shown for it. */
 export interface Address {
@@ -146,11 +146,12 @@ export function storageText(account: Doc | undefined): string {
   return parts.join(" · ");
 }
 
-/** What the status line says, from the account's document (none: no account). */
-export function statusText(account: Doc | undefined, now: number): string {
+/** What the status line says, from the account's document (none: no account)
+ * and how far a sync has got, which maild tells as it goes (`mail.watch`). */
+export function statusText(account: Doc | undefined, now: number, progress?: Progress | null): string {
   if (!account || account.data.signedOut === true) return "Not signed in. Run osctl mail login on a computer with a browser.";
-  const p = account.data.progress as { done?: unknown; total?: unknown } | undefined;
-  if (account.data.syncing === true) return p ? `Syncing ${num(p.done)} of ${num(p.total)}…` : "Syncing…";
+  const p = progress;
+  if (account.data.syncing === true) return p && p.total ? `Syncing ${p.done} of ${p.total}…` : "Syncing…";
   if (str(account.data.error)) return `Couldn't sync: ${str(account.data.error)}`;
   const last = num(account.data.lastSync);
   return last ? `Up to date · last change ${dateText(last, now)}` : "Up to date";

@@ -50,6 +50,7 @@ pub const SYNC_SECS: u64 = 15 * 60;
 /// | `logout` | none            | [`Status`]: signed out, the documents deleted |
 /// | `sync`   | none            | [`Status`]: a sync started (or running already) |
 /// | `status` | none            | [`Status`] |
+/// | `watch`  | none, streamed  | parts: [`Status`], now and as it changes (at most every 100 ms), with a sync's `progress` |
 /// | `play`   | [`ItemParams`]  | [`PlayResult`]: a ticket for videod's `open` |
 /// | `redeem` | [`RedeemParams`] | [`RedeemResult`]: the stream's address; videod only |
 /// | `progress` | [`ProgressParams`] | null: the server is told where playing is |
@@ -59,6 +60,7 @@ pub mod method {
     pub const LOGOUT: &str = "logout";
     pub const SYNC: &str = "sync";
     pub const STATUS: &str = "status";
+    pub const WATCH: &str = "watch";
     pub const PLAY: &str = "play";
     pub const REDEEM: &str = "redeem";
     pub const PROGRESS: &str = "progress";
@@ -155,4 +157,7 @@ pub struct Status {
     /// Why the last sync failed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// How far the sync under way has got, in libraries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<crate::progress::Progress>,
 }

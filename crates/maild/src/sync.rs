@@ -388,7 +388,8 @@ impl<D: Docs> Engine<D> {
             .collect();
         let total = ids.len() as u32;
         progress(Progress::items(0, Some(total.into())));
-        self.note(json!({"syncing": true, "progress": {"done": 0, "total": total}})).await?;
+        // How far it has got goes to `watch` (the progress callback), not the document.
+        self.note(json!({"syncing": true, "progress": null})).await?;
         // Threads stored since they were last summed up: each batch shows in the
         // apps as soon as it's fetched, not when the whole sync is done.
         let mut threads = BTreeSet::new();
@@ -412,7 +413,6 @@ impl<D: Docs> Engine<D> {
             if (i + 1) % SHOW_EVERY == 0 {
                 self.refresh_threads(std::mem::take(&mut threads)).await?;
                 progress(Progress::items(i as u64 + 1, Some(total.into())));
-                self.note(json!({"progress": {"done": i + 1, "total": total}})).await?;
             }
         }
         self.refresh_threads(threads).await?;
@@ -1594,10 +1594,12 @@ mod tests {
         // Cut short at 45: the 40 of two whole batches were shown before it
         // stopped, and the last 5 when it did.
         fake.limit_fetches(Some(45));
-        assert!(e.sync(&quiet).await.is_err());
+        let seen = RefCell::new(Vec::new());
+        assert!(e.sync(&|p| seen.borrow_mut().push(p)).await.is_err());
         assert_eq!(count(&e, THREAD).await, 45);
+        assert_eq!(seen.borrow().last(), Some(&Progress::items(40, Some(50))));
         let account = e.account().await.unwrap().unwrap();
-        assert_eq!(account.data["progress"], json!({"done": 40, "total": 50}));
+        assert!(account.data.get("progress").is_none(), "progress isn't kept in the account");
     }
 
     #[tokio::test]

@@ -46,7 +46,9 @@ test("a JellyfinItem document is an item, its odd fields left out", () => {
 
 test("the server document says how syncing goes", () => {
   const s = serverOf(doc("s", { address: "http://tv:8096", serverName: "Den", user: "josh", syncing: true, progress: { done: 1, total: 2 } }))!;
-  assert.equal(syncText(s, 0), "Syncing… 1 of 2 libraries");
+  assert.equal(s.progress, undefined, "progress comes from jellyfind's watch, not the document");
+  assert.equal(syncText(s, 0), "Syncing…");
+  assert.equal(syncText({ ...s, progress: { done: 1, total: 2 } }, 0), "Syncing… 1 of 2 libraries");
   assert.equal(syncText({ ...s, syncing: false, lastSync: 0 }, 5 * 60_000), "Synced 5 minutes ago");
   assert.equal(syncText({ ...s, syncing: false, error: "Couldn't sync." }, 0), "Couldn't sync.");
   assert.equal(serverOf(doc("s", { user: "x" })), null);
