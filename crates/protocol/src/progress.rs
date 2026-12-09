@@ -201,6 +201,11 @@ impl<'a, R, F: FnMut(Progress)> CountingReader<'a, R, F> {
     pub fn done(&self) -> u64 {
         self.done
     }
+
+    /// What it reads from.
+    pub fn get_ref(&self) -> &R {
+        &self.inner
+    }
 }
 
 impl<R: Read, F: FnMut(Progress)> Read for CountingReader<'_, R, F> {

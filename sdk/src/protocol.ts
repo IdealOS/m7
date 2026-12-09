@@ -922,6 +922,11 @@ export type ImportStatus = {
   current?: string | null;
   /** Why files failed, the most recent last (at most `MAX_ERRORS`). */
   errors?: string[];
+  /**
+   * How far it has got, in files (for a refresh, pictures): `step` is the
+   * one under way and `item` how much of it has been read, in bytes.
+   */
+  progress?: Progress | null;
   /** The source of the running (or last) import, as `name` gives it. */
   source?: string | null;
 };

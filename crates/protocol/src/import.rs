@@ -54,10 +54,11 @@ pub const MAX_TEXT_BYTES: u64 = 512 * 1024;
 /// | `browse` | [`BrowseParams`]  | [`BrowseResult`] |
 /// | `import` | [`ImportParams`]  | [`ImportStatus`]: the import has started |
 /// | `status` | none              | [`ImportStatus`] |
+/// | `watch`  | none, streamed    | parts: [`ImportStatus`], now and as it changes (at most every 100 ms); it never ends |
 /// | `refresh` | none             | [`ImportStatus`]: the refresh has started |
 /// | `undo`   | [`crate::db::UndoParams`] | [`crate::db::UndoResult`]: an import taken back |
 ///
-/// One import (or refresh) runs at a time; `status` follows it. Everything one
+/// One import (or refresh) runs at a time; `status` tells where it is and `watch` follows it. Everything one
 /// import makes is one change set ([`ImportStatus::change_set`]), which `undo`
 /// takes back (an app can't undo importd's change sets through db itself). A
 /// refresh's `total` is the pictures it reads again, `imported` those it filled
@@ -72,6 +73,7 @@ pub mod method {
     pub const BROWSE: &str = "browse";
     pub const IMPORT: &str = "import";
     pub const STATUS: &str = "status";
+    pub const WATCH: &str = "watch";
     pub const UNDO: &str = "undo";
     pub const REFRESH: &str = "refresh";
 }
@@ -359,6 +361,10 @@ pub struct ImportStatus {
     /// The file being imported now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub current: Option<String>,
+    /// How far it has got, in files (for a refresh, pictures): `step` is the
+    /// one under way and `item` how much of it has been read, in bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<crate::progress::Progress>,
     /// Why files failed, the most recent last (at most [`MAX_ERRORS`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub errors: Vec<String>,
