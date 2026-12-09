@@ -46,7 +46,8 @@ export interface Server {
   name: string;
   user: string;
   syncing: boolean;
-  progress?: { done: number; total: number };
+  /** How far a sync has got, in libraries: from jellyfind's `watch`, not the document. */
+  progress?: { done: number; total?: number | null };
   lastSync?: number;
   error?: string;
 }
@@ -83,8 +84,6 @@ export function serverOf(d: Doc | undefined): Server | null {
   const address = str(data.address);
   if (!address) return null;
   const s: Server = { address, name: str(data.serverName) ?? address, user: str(data.user) ?? "", syncing: data.syncing === true };
-  const p = data.progress as { done?: unknown; total?: unknown } | null | undefined;
-  if (p && isNum(p.done) && isNum(p.total)) s.progress = { done: p.done, total: p.total };
   if (isNum(data.lastSync)) s.lastSync = data.lastSync;
   const e = str(data.error);
   if (e) s.error = e;
@@ -165,7 +164,7 @@ export function ago(then: number, now: number): string {
 export function syncText(s: Server, now: number): string {
   if (s.syncing) {
     const p = s.progress;
-    return p && p.total > 0 ? `Syncing… ${p.done} of ${p.total} libraries` : "Syncing…";
+    return p && p.total ? `Syncing… ${p.done} of ${p.total} libraries` : "Syncing…";
   }
   if (s.error) return s.error;
   return s.lastSync !== undefined ? `Synced ${ago(s.lastSync, now)}` : "Not synced yet";

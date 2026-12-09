@@ -31,10 +31,11 @@ use protocol::jellyfin::{
     ITEM_TYPE, ItemParams, LoginParams, PlayResult, ProgressParams, RedeemParams, RedeemResult, SERVER_TYPE,
     SYNC_SECS, Status, TICKET_SECS, code, method,
 };
+use protocol::progress::Progress;
 use protocol::secrets;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use tokio::sync::{Mutex, Notify};
+use tokio::sync::{Mutex, Notify, watch};
 
 use crate::api::{Api, Report, Session};
 use crate::docs::{BusDocs, Docs};
@@ -107,6 +108,10 @@ struct Shared {
     syncing: Cell<bool>,
     last_sync: Cell<Option<i64>>,
     error: RefCell<Option<String>>,
+    /// How far the sync under way has got, in libraries.
+    progress: RefCell<Option<Progress>>,
+    /// Pinged whenever the status changes, for `watch`.
+    changed: watch::Sender<()>,
 }
 
 fn bus_error(e: CallError) -> BusError {
@@ -134,6 +139,28 @@ impl Shared {
             syncing: self.syncing.get(),
             last_sync: self.last_sync.get(),
             error: self.error.borrow().clone(),
+            progress: self.progress.borrow().clone(),
+        }
+    }
+
+    /// The status changed: tell `watch`ers.
+    fn tell(&self) {
+        self.changed.send_replace(());
+    }
+
+    /// `watch` for stream `id`: the status now, then as it changes (at most
+    /// every 100 ms), until the requester goes.
+    async fn watch(&self, id: u64) {
+        let mut changes = self.changed.subscribe();
+        loop {
+            changes.borrow_and_update();
+            if self.bus.stream(id, to_value(self.status())).await.is_err() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if changes.changed().await.is_err() {
+                break;
+            }
         }
     }
 
@@ -183,6 +210,7 @@ impl Shared {
 
     /// Change the `JellyfinServer` document by `patch`, making it if there's none.
     async fn note(&self, patch: Value) -> Result<(), String> {
+        self.tell();
         let Value::Object(patch) = patch else { return Ok(()) };
         match self.server_doc().await? {
             Some(d) => self.docs.update(&d.id, patch).await.map(|_| ()),
@@ -428,25 +456,23 @@ impl Shared {
         let Some(kept) = self.kept.borrow().clone() else { return };
         let generation = self.generation.get();
         self.syncing.set(true);
-        let _ = self.note(json!({"syncing": true, "progress": {"done": 0, "total": 0}})).await;
+        *self.progress.borrow_mut() = Some(Progress::items(0, None));
+        let _ = self.note(json!({"syncing": true})).await;
         let me = self.clone();
         let cancelled = move || me.generation.get() != generation;
-        let docs = self.docs.clone();
+        // Progress goes to `watch`ers, not into the document.
+        let me = self.clone();
         let mut progress = move |done: u64, total: u64| {
-            let docs = docs.clone();
-            tokio::task::spawn_local(async move {
-                if let Ok(Some(d)) = docs.query(Query::all(SERVER_TYPE)).await.map(|d| d.into_iter().next()) {
-                    let mut p = Map::new();
-                    p.insert("progress".into(), json!({"done": done, "total": total}));
-                    let _ = docs.update(&d.id, p).await;
-                }
-            });
+            *me.progress.borrow_mut() = Some(Progress::items(done, Some(total)));
+            me.tell();
         };
         let started = std::time::Instant::now();
         let result =
             sync::sync(&self.docs, self.api.clone(), &kept.session(), now_ms(), &cancelled, &mut progress)
                 .await;
         self.syncing.set(false);
+        *self.progress.borrow_mut() = None;
+        self.tell();
         let outcome = match result {
             Ok(s) => {
                 log::info!(
@@ -497,6 +523,8 @@ pub async fn serve(bus: Client, api: Arc<dyn Api>) -> Result<(), String> {
         syncing: Cell::new(false),
         last_sync: Cell::new(None),
         error: RefCell::new(None),
+        progress: RefCell::new(None),
+        changed: watch::Sender::new(()),
     });
     let s = shared.clone();
     tokio::task::spawn_local(async move {
@@ -519,8 +547,19 @@ pub async fn serve(bus: Client, api: Arc<dyn Api>) -> Result<(), String> {
         }
     });
     while let Some(incoming) = requests.next().await {
-        if let Incoming::Request { id, from, method, params, .. } = incoming {
+        if let Incoming::Request { id, from, method, params, stream, .. } = incoming {
             let s = shared.clone();
+            if method == method::WATCH {
+                tokio::task::spawn_local(async move {
+                    if stream {
+                        s.watch(id).await;
+                    } else {
+                        let e = error(bus_code::BAD_REQUEST, "watch must be sent as a streamed request");
+                        let _ = s.bus.respond(id, Err(e)).await;
+                    }
+                });
+                continue;
+            }
             tokio::task::spawn_local(async move {
                 let answer = s.handle(from.as_ref(), &method, params).await;
                 let _ = s.bus.respond(id, answer).await;

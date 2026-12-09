@@ -32,9 +32,11 @@ import {
   setClipboard,
   signal,
   split,
+  stream,
   textField,
   virtualList,
   vstack,
+  type MailStatus,
   type Progress,
   type UiNode,
 } from "@idealos/sdk";
@@ -122,6 +124,17 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
   /** A live query that ended in an error, such as one too big to send. */
   const loaded = () => loadProblem([threadDocs.error(), labelDocs.error(), accountDocs.error()]);
   const account = () => accountDocs()[0];
+  // How far a sync has got: maild tells it as it goes (it isn't kept in the account).
+  const [syncProgress, setSyncProgress] = signal<Progress | null>(null);
+  onCleanup(
+    stream<MailStatus>(
+      "mail",
+      "watch",
+      null,
+      (s) => setSyncProgress(s.progress ?? null),
+      () => setSyncProgress(null),
+    ),
+  );
   const me = () => (typeof account()?.data.address === "string" ? (account()!.data.address as string) : "");
   const threads = memo(() => threadDocs().map(threadOf));
   const userBoxes = memo(() => labelBoxes(labelDocs()));
@@ -266,7 +279,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
       boxRow,
     ),
     label({ text: () => me(), size: 12, color: "$muted", truncate: true, hidden: () => me() === "" }),
-    label({ text: () => statusText(account(), now()), size: 12, color: "$muted" }),
+    label({ text: () => statusText(account(), now(), syncProgress()), size: 12, color: "$muted" }),
     label({ text: () => storageText(account()), size: 12, color: "$muted", hidden: () => storageText(account()) === "" }),
     button({ icon: "circle-help", label: "Help", onClick: () => void openHelp({ title: "Mail Help" }) }),
   );
