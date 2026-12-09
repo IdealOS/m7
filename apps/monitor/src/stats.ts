@@ -1,7 +1,7 @@
 // What Activity Monitor shows, worked out from sysmond's samples: the histories
 // the graphs draw, and how numbers read. Kept free of UI so it can be tested.
 
-import type { FrameStats, Gpu, Process, Sample, Volume } from "@idealos/sdk";
+import type { Activity, FrameStats, Gpu, Process, Progress, Sample, Volume } from "@idealos/sdk";
 
 /** How many samples each graph shows: a minute, at one a second. */
 export const HISTORY = 60;
@@ -237,3 +237,21 @@ export function frameTimeHeadline(f: FrameStats | null | undefined): string {
 
 /** What the frame times mean: CPU time, against the time a frame has. */
 export const frameTimeDetail = (): string => `CPU time a frame · ${ms(FRAME_BUDGET_MS)} keeps ${SMOOTH_FPS} fps`;
+
+/** Who's doing a piece of background work, for people: the service's own name, capitalised, or a friendlier one. */
+const SERVICE_NAMES: Record<string, string> = {
+  import: "Import",
+  mail: "Mail",
+  feed: "Feeds",
+  jellyfin: "Jellyfin",
+  backup: "Backup",
+};
+export function serviceName(service: string): string {
+  return SERVICE_NAMES[service] ?? (service ? service[0]!.toUpperCase() + service.slice(1) : "");
+}
+
+/** What a progress bar shows for an activity: its progress, or (when the service can't say) work under way. */
+export const activityProgress = (a: Activity): Progress => a.progress ?? { done: 0, unit: "items" };
+
+/** The tab's label: "Activity", with how many are running. */
+export const activityTab = (n: number): string => (n > 0 ? `Activity (${n})` : "Activity");

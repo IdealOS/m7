@@ -6,6 +6,9 @@ import { test } from "node:test";
 import type { Sample } from "@idealos/sdk";
 import {
   FRAME_BUDGET_MS,
+  activityProgress,
+  activityTab,
+  serviceName,
   HISTORY,
   MIN_RATE_SCALE,
   bytes,
@@ -166,4 +169,16 @@ test("the frame tiles read as rates and times, and say when nothing was drawn", 
   assert.equal(ms(0.04), "0.0 ms");
   assert.equal(ms(16.66), "16.7 ms");
   assert.equal(ms(120.4), "120 ms");
+});
+
+test("background work reads by service, with something to show even without progress", () => {
+  assert.equal(serviceName("import"), "Import");
+  assert.equal(serviceName("weather"), "Weather");
+  assert.equal(serviceName(""), "");
+  const a = { service: "mail", id: "sync", title: "Checking mail" };
+  assert.deepEqual(activityProgress(a), { done: 0, unit: "items" });
+  const p = { done: 3, total: 10, unit: "items" as const };
+  assert.equal(activityProgress({ ...a, progress: p }), p);
+  assert.equal(activityTab(0), "Activity");
+  assert.equal(activityTab(2), "Activity (2)");
 });

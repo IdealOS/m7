@@ -26,6 +26,7 @@
 //! methods); received ones arrive on [`Reply`], [`Incoming::Request`] and
 //! [`Publication`].
 
+pub mod activity;
 pub mod service;
 pub mod wire;
 

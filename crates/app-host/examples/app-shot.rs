@@ -517,6 +517,15 @@ async fn serve_sysmon(bus: Client) {
         .collect();
     while let Some(incoming) = requests.next().await {
         let bus_client::Incoming::Request { id, method, params, stream, .. } = incoming else { continue };
+        if method == method::ACTIVITY {
+            let list = serde_json::to_value(pretend_activity()).expect("activities serialize");
+            if stream {
+                let _ = bus.stream(id, list).await;
+            } else {
+                let _ = bus.respond(id, Ok(list)).await;
+            }
+            continue;
+        }
         let params: SampleParams = serde_json::from_value(params).unwrap_or_default();
         let view = |s| serde_json::to_value(sysmond::reading::view(s, &params)).expect("samples serialize");
         if method == method::WATCH && stream {
@@ -526,6 +535,41 @@ async fn serve_sysmon(bus: Client) {
         } else {
             let _ = bus.respond(id, Ok(view(samples.last().expect("a minute of them")))).await;
         }
+    }
+}
+
+/// The Activity tab's background work: an import part way through a file, mail
+/// pictures loading, and a sync that can't yet say how far it has got.
+fn pretend_activity() -> protocol::activity::ActivityList {
+    use protocol::activity::Activity;
+    use protocol::progress::Progress;
+    let mb = 1024 * 1024;
+    let job = |service: &str, id: &str, title: &str, progress| Activity {
+        service: service.into(),
+        id: id.into(),
+        title: title.into(),
+        progress,
+        ended: false,
+    };
+    protocol::activity::ActivityList {
+        activities: vec![
+            job(
+                "import",
+                "import",
+                "Importing from Photos on nas.local",
+                Some(Progress {
+                    item: Some(Box::new(Progress::bytes(14 * mb, Some(23 * mb)))),
+                    ..Progress::items(128, Some(412)).with_step("IMG_2041.HEIC")
+                }),
+            ),
+            job(
+                "mail",
+                "pictures-88",
+                "Loading pictures in \"Trip photos\"",
+                Some(Progress::items(3, Some(7))),
+            ),
+            job("jellyfin", "sync", "Syncing Jellyfin libraries", None),
+        ],
     }
 }
 

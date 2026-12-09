@@ -22,11 +22,12 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use bus_client::service::{error, parse, to_value};
-use bus_client::{Client, Incoming};
+use bus_client::{Client, Incoming, activity};
 use protocol::BusError;
+use protocol::activity::Activity;
 use protocol::bus::code as bus_code;
 use protocol::db;
-use protocol::feed::{LoadPictureParams, RefreshParams, StatusResult, method};
+use protocol::feed::{LoadPictureParams, RefreshParams, SERVICE, StatusResult, method};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify};
 
@@ -45,16 +46,33 @@ struct Shared {
     wake: Notify,
     /// A feed asked for by `refresh`, or every feed (`Some(None)`).
     asked: std::cell::RefCell<Option<Option<String>>>,
+    /// Numbers the pictures loaded, for their activities.
+    pictures: std::sync::atomic::AtomicU64,
+}
+
+/// The host in `url`, to say where a picture comes from.
+fn host_of(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    rest.split(['/', '?', '#']).next().unwrap_or(rest)
 }
 
 impl Shared {
     async fn run_refresh(&self) {
         let _busy = self.busy.lock().await;
         let asked = self.asked.borrow_mut().take();
+        let mut job = Activity {
+            service: SERVICE.into(),
+            id: "refresh".into(),
+            title: "Checking feeds".into(),
+            ..Activity::default()
+        };
+        activity::publish(&self.bus, &job).await;
         let r = match &asked {
             Some(only) => self.engine.refresh(only.as_deref(), true).await,
             None => self.engine.refresh(None, false).await,
         };
+        job.ended = true;
+        activity::publish(&self.bus, &job).await;
         if let Err(e) = r {
             log::info!("feedd: couldn't look at the feeds: {e}");
         }
@@ -64,14 +82,29 @@ impl Shared {
     /// part says how the picture's coming: a [`protocol::progress::Part`].
     async fn load_picture(&self, params: Value, stream: Option<u64>) -> Result<Value, BusError> {
         let p: LoadPictureParams = parse(params)?;
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<protocol::progress::Progress>();
         let bus = self.bus.clone();
+        let mut job = Activity {
+            service: SERVICE.into(),
+            id: format!("picture-{}", self.pictures.fetch_add(1, std::sync::atomic::Ordering::Relaxed)),
+            title: format!("Loading a picture from {}", host_of(&p.url)),
+            ..Activity::default()
+        };
         let parts = tokio::task::spawn_local(async move {
+            activity::publish(&bus, &job).await;
+            let mut told = std::time::Instant::now();
             while let Some(part) = rx.recv().await {
+                if told.elapsed() >= std::time::Duration::from_millis(protocol::activity::EVERY_MS) {
+                    job.progress = Some(part.clone());
+                    activity::publish(&bus, &job).await;
+                    told = std::time::Instant::now();
+                }
                 if let Some(id) = stream {
                     let _ = bus.stream(id, to_value(protocol::progress::Part::from(part))).await;
                 }
             }
+            job.ended = true;
+            activity::publish(&bus, &job).await;
         });
         let r = self
             .engine
@@ -133,6 +166,7 @@ pub async fn serve(bus: Client, engine: Engine<BusDocs>) -> Result<(), String> {
         busy: Mutex::new(()),
         wake: Notify::new(),
         asked: std::cell::RefCell::new(None),
+        pictures: Default::default(),
     });
     let s = shared.clone();
     tokio::task::spawn_local(async move {

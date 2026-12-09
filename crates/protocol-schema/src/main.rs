@@ -190,6 +190,8 @@ fn document() -> Value {
     g.subschema_for::<db::UsageResult>();
     g.subschema_for::<protocol::sysmon::SampleParams>();
     g.subschema_for::<protocol::sysmon::Sample>();
+    g.subschema_for::<protocol::activity::Activity>();
+    g.subschema_for::<protocol::activity::ActivityList>();
     let mut defs = g.take_definitions(true);
 
     // Broker error codes are string constants (services may send their own), so

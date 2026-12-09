@@ -1009,6 +1009,22 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
         mounts: AtomicU64::new(0),
         reader,
     });
+    // The Activity Monitor hears of each import and refresh.
+    let activity = bus_client::activity::follow(
+        bus.clone(),
+        protocol::import::SERVICE,
+        "import",
+        service.status.subscribe(),
+        |s: &ImportStatus| {
+            s.running.then(|| {
+                let title = match &s.source {
+                    Some(source) => format!("Importing from {source}"),
+                    None => "Refreshing picture details".to_owned(),
+                };
+                bus_client::activity::Work::new(title, s.progress.clone())
+            })
+        },
+    );
     while let Some(incoming) = requests.next().await {
         match incoming {
             Incoming::Request { id, method, stream, .. } if method == method::WATCH => {
@@ -1034,6 +1050,7 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
             }
         }
     }
+    activity.abort();
     Ok(())
 }
 

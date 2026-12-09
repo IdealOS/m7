@@ -3,7 +3,9 @@
 // Tiles along the top show CPU (all cores, then each), memory, the GPU, the
 // compositor's frame rate and frame time, disk and network throughput, and
 // storage, each with a minute of history drawn by the compositor's graph widget. Below, the busiest processes (or the largest, by
-// memory), with apps named by their id. Where the GPU's driver keeps no busy
+// memory), with apps named by their id; or, on the Activity tab, the background
+// work services are doing for apps (imports, syncs, loading pictures), each with
+// its progress. Where the GPU's driver keeps no busy
 // counter (QEMU's virtio-gpu, a Pi 3), the tile says so rather than guessing.
 
 import {
@@ -16,12 +18,14 @@ import {
   label,
   onCleanup,
   openWindow,
+  progressBar,
   rect,
   request,
   scroll,
   signal,
   stream,
   vstack,
+  type ActivityList,
   type FrameStats,
   type ProcessSort,
   type Sample,
@@ -31,6 +35,9 @@ import {
 import style from "./style.css";
 import {
   FRAME_BUDGET_MS,
+  activityProgress,
+  activityTab,
+  serviceName,
   HISTORY,
   SMOOTH_FPS,
   bytes,
@@ -126,6 +133,26 @@ await openWindow({ title: "Activity Monitor", width: 1100, height: 720, style },
   void askFrames();
   const framesTimer = setInterval(askFrames, FRAMES_MS);
   onCleanup(() => clearInterval(framesTimer));
+
+  // The background work going on, as sysmond hears of it, followed for as long
+  // as the window's open.
+  const [activity, setActivity] = signal<ActivityList>({ activities: [] });
+  const [tab, setTab] = signal<"processes" | "activity">("processes");
+  let cancelActivity = () => {};
+  let activityRetry = -1;
+  const followActivity = () => {
+    cancelActivity();
+    cancelActivity = stream<ActivityList>(SYSMON, "activity", null, setActivity, (e) => {
+      if (!e) return;
+      setActivity({ activities: [] });
+      activityRetry = setTimeout(followActivity, RETRY_MS);
+    });
+  };
+  followActivity();
+  onCleanup(() => {
+    cancelActivity();
+    clearTimeout(activityRetry);
+  });
 
   const sortBy = (s: ProcessSort) => {
     if (s === sort()) return;
@@ -265,20 +292,15 @@ await openWindow({ title: "Activity Monitor", width: 1100, height: 720, style },
 
   const cell = (text: () => string, w: number): UiNode => label({ text, w, align: "center", size: 13 });
 
-  return vstack(
-    { padding: 12, gap: 10, grow: 1 },
-    label({ text: message, color: "$muted", hidden: () => !message() }),
-    grid(
-      { columns: 4, gap: 10 },
-      cpuTile,
-      memoryTile,
-      gpuTile,
-      fpsTile,
-      diskTile,
-      netTile,
-      storageTile,
-      frameTimeTile,
-    ),
+  const tabButton = (text: () => string, which: "processes" | "activity"): UiNode =>
+    button({
+      label: text,
+      class: () => (tab() === which ? "flat sorted" : "flat"),
+      onClick: () => setTab(which),
+    });
+
+  const processes = vstack(
+    { grow: 1, gap: 4, hidden: () => tab() !== "processes" },
     hstack(
       { align: "center", gap: 8, padding: [0, 8] },
       label({ text: "Process", class: "heading", size: 12, weight: "bold", grow: 1 }),
@@ -304,5 +326,54 @@ await openWindow({ title: "Activity Monitor", width: 1100, height: 720, style },
         { gap: 0 },
       ),
     ),
+  );
+
+  const activities = vstack(
+    { grow: 1, gap: 4, hidden: () => tab() !== "activity" },
+    hstack(
+      { padding: 8, hidden: () => activity().activities.length > 0 },
+      label({ text: "Nothing is loading in the background.", color: "$muted" }),
+    ),
+    scroll(
+      { grow: 1 },
+      each(
+        () => activity().activities,
+        (a) => `${a.service}/${a.id}`,
+        (a) =>
+          vstack(
+            { class: "tile", padding: 10, gap: 6 },
+            hstack(
+              { align: "center", gap: 8 },
+              label({ text: () => a().title, weight: "bold", size: 13, grow: 1 }),
+              label({ text: () => serviceName(a().service), class: "heading", size: 12 }),
+            ),
+            progressBar({ value: () => activityProgress(a()), text: () => a().progress != null }),
+          ),
+        { gap: 8 },
+      ),
+    ),
+  );
+
+  return vstack(
+    { padding: 12, gap: 10, grow: 1 },
+    label({ text: message, color: "$muted", hidden: () => !message() }),
+    grid(
+      { columns: 4, gap: 10 },
+      cpuTile,
+      memoryTile,
+      gpuTile,
+      fpsTile,
+      diskTile,
+      netTile,
+      storageTile,
+      frameTimeTile,
+    ),
+    hstack(
+      { gap: 4 },
+      tabButton(() => "Processes", "processes"),
+      tabButton(() => activityTab(activity().activities.length), "activity"),
+    ),
+    processes,
+    activities,
   );
 });

@@ -213,6 +213,29 @@ export type Access =
   /** Create documents of the type; each must be covered by the grant's filter. */
   | "create";
 
+/** One piece of background work. */
+export type Activity = {
+  /** The service doing it, as it claims itself on the bus (`import`, `mail`). */
+  service: string;
+  /** Which of the service's jobs it is; unique within the service. */
+  id: string;
+  /** What it is, for people: "Importing from Photos share". */
+  title: string;
+  /**
+   * Set on the last publication, when the work stops (done, failed or
+   * cancelled).
+   */
+  ended?: boolean;
+  /** How far it has got, when the service knows. */
+  progress?: Progress | null;
+};
+
+/** What sysmond's `activity` method sends: everything running now. */
+export type ActivityList = {
+  /** Oldest first. */
+  activities: Activity[];
+};
+
 /** Params of the methods that act on one device. */
 export type AddressParams = { address: string };
 
