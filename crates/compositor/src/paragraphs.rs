@@ -144,7 +144,8 @@ impl Paragraphs {
 
     /// Whether these can be used for `font`, `align` and `highlight`: made for
     /// the same font, alignment and highlight. Any width can be taken with
-    /// [`Paragraphs::set_width`]. Anything else needs new ones.
+    /// [`Paragraphs::set_width`], and plain text takes any size of its font
+    /// with [`Paragraphs::set_font_size`]. Anything else needs new ones.
     pub fn fits(
         &self,
         font: &Font,
@@ -152,10 +153,33 @@ impl Paragraphs {
         highlight: Option<&Highlight>,
         runs: Option<&crate::rich::Runs>,
     ) -> bool {
-        self.font == *font
-            && self.align == align
-            && self.highlight.as_ref() == highlight
-            && self.runs.as_ref() == runs
+        let same_font = self.font == *font
+            || (self.resizes() && self.font == Font { size: self.font.size, ..font.clone() });
+        same_font && self.align == align && self.highlight.as_ref() == highlight && self.runs.as_ref() == runs
+    }
+
+    /// Whether a new size of the font keeps the shaping: plain text, whose
+    /// glyphs' advances are kept in ems and only scaled as it's laid out. A
+    /// highlight or rich text's runs size their spans themselves, and a
+    /// label's icon is shaped at its size.
+    fn resizes(&self) -> bool {
+        self.highlight.is_none() && self.runs.is_none() && self.icon.is_none() && !self.truncate
+    }
+
+    /// Show the text `size` from now on, keeping each paragraph's shaping: it
+    /// is laid out again, at the new size, as it's next shown. An email shown
+    /// smaller to fit a narrowing pane changes size this way, a step at a
+    /// time, and every run of its text would otherwise be shaped again.
+    /// Only for paragraphs that [`Paragraphs::fits`] the font at another size.
+    pub fn set_font_size(&mut self, size: f32) {
+        if self.font.size != size {
+            debug_assert!(self.resizes());
+            self.font.size = size;
+            self.buffer.set_metrics(Metrics::new(size, size * 1.3));
+            for line in &mut self.buffer.lines {
+                line.reset_layout();
+            }
+        }
     }
 
     /// Wrap at `width` from now on. Each paragraph keeps its shaping (the costly
@@ -455,6 +479,35 @@ mod tests {
         // And back.
         p.set_width(Some(400.0));
         assert_eq!(wrapped(&mut p, &mut fonts), wide);
+    }
+
+    #[test]
+    fn a_new_size_lays_out_as_if_shaped_for_it_keeping_the_shaping() {
+        let mut fonts = crate::fonts::ui_only();
+        let text = "the light over the harbour was thin and grey when she walked down to the boats\n\
+                    a gull cried somewhere beyond the breakwater and nobody answered";
+        let mut p = Paragraphs::new(&mut fonts, text, &font(), Some(300.0), None);
+        wrapped(&mut p, &mut fonts);
+        let small = Font { size: 11.5, ..font() };
+        assert!(p.fits(&small, None, None, None), "plain text takes another size of its font");
+        p.set_font_size(small.size);
+        assert!(p.buffer.lines.iter().all(|l| l.shape_opt().is_some()), "the shaping is kept");
+        let mut fresh = Paragraphs::new(&mut fonts, text, &small, Some(300.0), None);
+        assert_eq!(wrapped(&mut p, &mut fonts), wrapped(&mut fresh, &mut fonts));
+        assert_eq!(p.top_of(&mut fonts, 1), fresh.top_of(&mut fonts, 1));
+        let xs = |p: &mut Paragraphs, fonts: &mut FontSystem| -> Vec<(f32, f32)> {
+            let (_, rows) = p.rows(fonts, 0, 1);
+            rows.flat_map(|r| r.glyphs.iter().map(|g| (g.x, g.w)).collect::<Vec<_>>()).collect()
+        };
+        assert_eq!(
+            xs(&mut p, &mut fonts),
+            xs(&mut fresh, &mut fonts),
+            "glyphs go where fresh shaping puts them"
+        );
+        // A highlight sizes its spans itself, so it isn't resized in place.
+        let markdown = Highlight { syntax: Syntax::Markdown, palette: Default::default() };
+        let styled = Paragraphs::styled(&mut fonts, text, &font(), None, None, Some(markdown));
+        assert!(!styled.fits(&small, None, Some(&markdown), None));
     }
 
     #[test]
