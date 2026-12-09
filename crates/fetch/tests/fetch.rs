@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use fetch::{Error, Fetched, Policy, Request, get};
+use fetch::{Error, Fetched, Policy, Progress, Request, get, get_with};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 
@@ -173,6 +173,7 @@ fn an_unchanged_feed_is_not_modified() {
         last_modified: Some("Mon, 07 Dec 2026 10:00:00 GMT".into()),
         accept: None,
         max_body: None,
+        progress: false,
     };
     assert_eq!(get(&req, &policy()), Ok(Fetched::NotModified));
     // A header that would end the line isn't sent.
@@ -319,4 +320,21 @@ fn bodies_and_headers_past_the_caps_are_refused() {
     assert!(matches!(at("/brotli"), Err(Error::Protocol(_))));
     assert!(matches!(at("/garbage"), Err(Error::Protocol(_))));
     assert!(matches!(at("/short"), Err(Error::Protocol(_))));
+}
+
+#[test]
+fn a_bodys_progress_is_told_as_it_comes() {
+    let big = "x".repeat(300 * 1024);
+    let page = big.clone();
+    let port = serve(move |_, _, w| w.write_all(&ok(&page)).unwrap());
+    let mut told = Vec::new();
+    let req = Request { url: format!("https://feeds.test:{port}/big"), ..Request::default() };
+    let roomy = Policy { max_body: 1 << 20, ..policy() };
+    let got = body(get_with(&req, &roomy, &mut |p| told.push(p)));
+    assert_eq!(got.body.len(), big.len());
+    let total = Some(big.len() as u64);
+    assert!(told.len() >= 4, "every 64 KB: {told:?}");
+    assert!(told.windows(2).all(|w| w[0].done < w[1].done), "{told:?}");
+    assert!(told.iter().all(|p| p.total == total));
+    assert_eq!(told.last(), Some(&Progress { done: big.len() as u64, total }));
 }

@@ -10,7 +10,7 @@ use std::time::Instant;
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, StreamOwned};
 
-use crate::{Error, Policy, Request, Url};
+use crate::{Error, Policy, Progress, Request, Url};
 
 /// A response, gzip undone. The body is empty for a redirect or a 304.
 pub(crate) struct Raw {
@@ -30,6 +30,7 @@ impl Raw {
 /// The longest chunk-size or trailer line accepted.
 const MAX_LINE: usize = 1024;
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn get(
     url: &Url,
     addrs: &[SocketAddr],
@@ -37,6 +38,7 @@ pub(crate) fn get(
     conditional: bool,
     policy: &Policy,
     deadline: Instant,
+    progress: &mut dyn FnMut(Progress),
 ) -> Result<Raw, Error> {
     let sock = connect(addrs, deadline)?;
     let mut conn = handshake(url, sock, policy, deadline)?;
@@ -56,7 +58,14 @@ pub(crate) fn get(
     if matches!(status, 204 | 304 | 301 | 302 | 303 | 307 | 308) {
         return Ok(raw);
     }
-    let body = body(&mut r, &raw, policy.max_body, deadline)?;
+    let total = if raw.header("transfer-encoding").is_some() {
+        None
+    } else {
+        raw.header("content-length").and_then(|l| l.parse::<u64>().ok())
+    };
+    let mut counted = Counted { inner: &mut r, done: 0, told: 0, total, on: progress };
+    let body = body(&mut counted, &raw, policy.max_body, deadline)?;
+    counted.tell();
     raw.body = match raw.header("content-encoding").map(|e| e.trim().to_ascii_lowercase()) {
         None => body,
         Some(e) if e.is_empty() || e == "identity" => body,
@@ -313,5 +322,51 @@ fn io_error(e: io::Error, deadline: Instant) -> Error {
         Error::Connect(e.to_string())
     } else {
         Error::Protocol(e.to_string())
+    }
+}
+
+/// How often a body's progress is told, in bytes.
+const PROGRESS_STEP: u64 = 64 * 1024;
+
+/// A body's reader that tells how much of it has come, every
+/// [`PROGRESS_STEP`] bytes.
+struct Counted<'a, R> {
+    inner: R,
+    done: u64,
+    told: u64,
+    total: Option<u64>,
+    on: &'a mut dyn FnMut(Progress),
+}
+
+impl<R> Counted<'_, R> {
+    fn add(&mut self, n: usize) {
+        self.done += n as u64;
+        if self.done - self.told >= PROGRESS_STEP {
+            self.tell();
+        }
+    }
+
+    fn tell(&mut self) {
+        self.told = self.done;
+        (self.on)(Progress { done: self.done, total: self.total });
+    }
+}
+
+impl<R: Read> Read for Counted<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.add(n);
+        Ok(n)
+    }
+}
+
+impl<R: BufRead> BufRead for Counted<'_, R> {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        self.inner.fill_buf()
+    }
+
+    fn consume(&mut self, amt: usize) {
+        self.inner.consume(amt);
+        self.add(amt);
     }
 }

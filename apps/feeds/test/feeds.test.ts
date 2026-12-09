@@ -11,7 +11,7 @@ import {
   fullDate,
   htmlImages,
   itemOf,
-  loadLabel,
+  loadButton,
   loadProblem,
   shownItems,
   sortedFeeds,
@@ -103,9 +103,13 @@ test("pictures too big to fetch unasked offer a button that says how big", () =>
     "https://nasa.example/b.jpg": 0,
   });
   assert.deepEqual(tooBigImages(null), {});
-  assert.equal(loadLabel(20 * 1024 * 1024), "Load picture (20 MB)");
-  assert.equal(loadLabel(6.5 * 1024 * 1024), "Load picture (6.5 MB)");
-  assert.equal(loadLabel(0), "Load picture");
-  assert.equal(loadLabel(0, "loading"), "Loading…");
-  assert.equal(loadLabel(0, "failed"), "Couldn’t load it. Try again");
+  assert.equal(loadButton(20 * 1024 * 1024), "Load picture (20 MB)");
+  assert.equal(loadButton(6.5 * 1024 * 1024), "Load picture (6.5 MB)");
+  assert.equal(loadButton(0), "Load picture");
+  assert.equal(loadButton(0, "failed"), "Couldn’t load it. Try again");
+  // Loading: a bar when the size is known, from the server or feedd.
+  assert.deepEqual(loadButton(0, { done: 4, total: 10 }), { label: "Loading… 40%", progress: 0.4 });
+  assert.deepEqual(loadButton(10, { done: 5 }), { label: "Loading… 50%", progress: 0.5 });
+  assert.equal(loadButton(0, { done: 3.2 * 1024 * 1024 }), "Loading… 3.2 MB");
+  assert.equal(loadButton(0, { done: 0 }), "Loading…");
 });

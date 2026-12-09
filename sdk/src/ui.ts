@@ -651,9 +651,11 @@ export interface HtmlProps extends Common {
    * itself; others draw as boxes. */
   images?: Prop<Record<string, string>>;
   /** Pictures by web URL that are too big to have been fetched unasked: what
-   * the button on each one's box says, such as "Load picture (19 MB)". Its box
-   * is a fixed size until the picture is in `images`. */
-  largeImages?: Prop<Record<string, string>>;
+   * the button on each one's box says, such as "Load picture (19 MB)", or
+   * while it loads, its label and how far along it is (0 to 1), which fills
+   * the button as a bar. Its box is a fixed size until the picture is in
+   * `images`. */
+  largeImages?: Prop<Record<string, string | { label: string; progress: number }>>;
   /** The button on a `largeImages` picture's box was pressed: fetch it (by its
    * URL, as `largeImages` gives it) and put it in `images`. */
   onLoadImage?: (picture: { src: string }) => void;

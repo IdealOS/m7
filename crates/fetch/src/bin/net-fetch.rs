@@ -8,6 +8,9 @@
 //! {"error":{"kind":"forbidden","detail":"…"}}
 //! ```
 //!
+//! A request with `progress` gets `{"progress":{"done":65536,"total":1234567}}`
+//! lines first, as the body comes.
+//!
 //! It exits 0 whatever happened to the fetch, and 2 if the request didn't
 //! parse. The caller runs it sandboxed (its own uid, HTTPS out only).
 
@@ -25,6 +28,7 @@ enum Out {
     },
     NotModified(bool),
     Error(fetch::Error),
+    Progress(fetch::Progress),
 }
 
 fn main() {
@@ -39,7 +43,14 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let (out, body) = match fetch::get(&req, &fetch::Policy::default().for_request(&req)) {
+    let mut tell = |p: fetch::Progress| {
+        if req.progress {
+            let line = serde_json::to_string(&Out::Progress(p)).expect("serializes");
+            let mut stdout = std::io::stdout().lock();
+            let _ = writeln!(stdout, "{line}").and_then(|()| stdout.flush());
+        }
+    };
+    let (out, body) = match fetch::get_with(&req, &fetch::Policy::default().for_request(&req), &mut tell) {
         Ok(fetch::Fetched::Ok(mut response)) => {
             let body = std::mem::take(&mut response.body);
             (Out::Ok { length: body.len(), response }, body)

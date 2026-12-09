@@ -99,6 +99,19 @@ pub struct Request {
     /// gets [`BIG_DEADLINE`] rather than the policy's deadline.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_body: Option<usize>,
+    /// Tell how the body's coming as it comes: net-fetch writes a
+    /// `{"progress": …}` line every so often before its answer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub progress: bool,
+}
+
+/// How much of a body has come: bytes so far, and of how many, if the server
+/// said.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Progress {
+    pub done: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<u64>,
 }
 
 /// The most body a fetch takes, normally.
@@ -286,6 +299,15 @@ impl Url {
 
 /// Fetch `req` under `policy`.
 pub fn get(req: &Request, policy: &Policy) -> Result<Fetched, Error> {
+    get_with(req, policy, &mut |_| {})
+}
+
+/// [`get`], telling `progress` how much of the body has come as it comes.
+pub fn get_with(
+    req: &Request,
+    policy: &Policy,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<Fetched, Error> {
     let started = Instant::now();
     let mut url = Url::parse(&req.url, policy)?;
     let mut moved = true;
@@ -293,7 +315,7 @@ pub fn get(req: &Request, policy: &Policy) -> Result<Fetched, Error> {
         let left = policy.deadline.checked_sub(started.elapsed()).ok_or(Error::Timeout)?;
         let addrs = addresses(&url, policy)?;
         let conditional = hop == 0;
-        let r = http::get(&url, &addrs, req, conditional, policy, Instant::now() + left)?;
+        let r = http::get(&url, &addrs, req, conditional, policy, Instant::now() + left, progress)?;
         match r.status {
             301 | 302 | 303 | 307 | 308 => {
                 let location = r.header("location").ok_or_else(|| Error::Redirects("no Location".into()))?;
