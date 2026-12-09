@@ -19,7 +19,10 @@
 //! jellyfind for the stream's address (`redeem`, videod only). The address holds
 //! the access token, so it never reaches the app. The stream is the server's
 //! file as it is ("direct play"): the Pi 4 decodes H.264 up to 1080p, so an item
-//! in another format (HEVC, 4K) can't be played yet, and `play` says why. As it
+//! in another format (HEVC, 4K) can't be played yet, and `play` says why. Sound
+//! that can't be decoded here (AC-3, DTS: common on DVD rips) the server
+//! converts as it plays, while the picture still comes straight from the file:
+//! `redeem` gives a second address for the sound, a live stream. As it
 //! plays the app says where it is (`progress`, then `stopped`), which jellyfind
 //! tells the server, so the place carries over to the user's other Jellyfin
 //! apps, and keeps on the item's document.
@@ -102,10 +105,14 @@ pub struct RedeemParams {
     pub ticket: String,
 }
 
-/// Result of `redeem`: a file that takes Range requests.
+/// Result of `redeem`: a file that takes Range requests, and when its sound
+/// can't be played as it is, a stream of the sound converted.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RedeemResult {
     pub url: String,
+    /// For audiod's `sound` in place of `url`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound: Option<crate::audio::SoundParams>,
 }
 
 /// Params of `progress` and `stopped`.

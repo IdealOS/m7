@@ -179,6 +179,30 @@ pub trait Api: Send + Sync {
             enc(&s.token)
         )
     }
+    /// The address of a live stream of an item's sound, which the server
+    /// converts to MP3 in stereo as it's read, from audio stream `index`; and the
+    /// query parameter that starts it at a time (in 100 ns ticks). It carries the
+    /// token: it goes only to videod and audiod.
+    fn sound_url(
+        &self,
+        s: &Session,
+        id: &str,
+        media_source: &str,
+        play_session: &str,
+        index: i64,
+    ) -> (String, String) {
+        let url = format!(
+            "{}/Audio/{}/stream.mp3?AudioCodec=mp3&AudioBitRate=192000&MaxAudioChannels=2&AudioStreamIndex={index}\
+             &mediaSourceId={}&PlaySessionId={}&DeviceId={}&api_key={}",
+            s.address,
+            enc(id),
+            enc(media_source),
+            enc(play_session),
+            enc(&s.device_id),
+            enc(&s.token)
+        );
+        (url, "StartTimeTicks".to_owned())
+    }
     /// Tell the server where playing an item is.
     fn report(&self, s: &Session, what: Report, body: &Value) -> Result<()>;
 }
@@ -417,9 +441,16 @@ impl Api for Http {
 /// Codecs audiod decodes (symphonia's), as Jellyfin names them.
 const SOUND_CODECS: &[&str] = &["aac", "mp3", "flac", "vorbis", "alac"];
 
-/// Which of an item's files to play as it is, and anything to tell the user;
-/// or why none can be, in words for the user.
-pub fn playable(info: &PlaybackInfo) -> std::result::Result<(&MediaSource, Option<String>), String> {
+/// How to play an item: which of its files, and if its sound can't be played
+/// as it is, the audio stream for the server to convert.
+#[derive(Debug, PartialEq)]
+pub struct Playable<'a> {
+    pub source: &'a MediaSource,
+    pub convert: Option<i64>,
+}
+
+/// How to play an item; or why it can't be, in words for the user.
+pub fn playable(info: &PlaybackInfo) -> std::result::Result<Playable<'_>, String> {
     let mut why = String::from("The server has no file for it.");
     for source in &info.media_sources {
         let container = source.container.as_deref().unwrap_or("").to_ascii_lowercase();
@@ -439,6 +470,7 @@ pub fn playable(info: &PlaybackInfo) -> std::result::Result<(&MediaSource, Optio
         if codec != "h264" {
             let name = match codec.as_str() {
                 "hevc" | "h265" => "HEVC (H.265)".to_owned(),
+                "mpeg2video" => "MPEG-2".to_owned(),
                 "" => "a format the server doesn't name".to_owned(),
                 other => other.to_uppercase(),
             };
@@ -459,19 +491,13 @@ pub fn playable(info: &PlaybackInfo) -> std::result::Result<(&MediaSource, Optio
             .and_then(|i| audio.iter().find(|m| m.index == i))
             .or_else(|| audio.iter().find(|m| m.is_default))
             .or_else(|| audio.first());
-        let warning = match sound {
-            None => None,
-            Some(m) => {
+        let convert = sound
+            .filter(|m| {
                 let c = m.codec.as_deref().unwrap_or("").to_ascii_lowercase();
-                (!SOUND_CODECS.contains(&c.as_str()) && !c.starts_with("pcm")).then(|| {
-                    format!(
-                        "Its sound is {}, which this device can't play yet, so it plays silently.",
-                        c.to_uppercase()
-                    )
-                })
-            }
-        };
-        return Ok((source, warning));
+                !SOUND_CODECS.contains(&c.as_str()) && !c.starts_with("pcm")
+            })
+            .map(|m| m.index);
+        return Ok(Playable { source, convert });
     }
     Err(why)
 }

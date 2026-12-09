@@ -35,7 +35,14 @@ pub struct Load {
 /// server) a file on a web server that takes Range requests.
 pub enum Input {
     File(File),
+    /// A file on a web server that takes Range requests.
     Url(String),
+    /// A live stream that can't seek: to start at a time, it's asked for again
+    /// with query parameter `start` set to the time in 100 ns ticks.
+    Live {
+        url: String,
+        start: String,
+    },
 }
 
 impl From<File> for Input {
@@ -50,16 +57,37 @@ impl Input {
         match self {
             Input::File(f) => f.try_clone().map(Input::File),
             Input::Url(u) => Ok(Input::Url(u.clone())),
+            Input::Live { url, start } => Ok(Input::Live { url: url.clone(), start: start.clone() }),
         }
     }
 
     /// Open it as a track.
     pub fn open(self) -> Result<Track, String> {
+        self.open_at(0.0).map(|(t, _)| t)
+    }
+
+    /// Open it as a track from `at` seconds in: the track, and where it is.
+    pub fn open_at(self, at: f64) -> Result<(Track, f64), String> {
+        let seek = |mut t: Track| {
+            let start = if at > 0.0 { t.seek(at)? } else { 0.0 };
+            Ok((t, start))
+        };
         match self {
-            Input::File(f) => Track::open(f),
-            Input::Url(u) => Track::open(httpfile::HttpFile::open(&u)?),
+            Input::File(f) => seek(Track::open(f)?),
+            Input::Url(u) => seek(Track::open(httpfile::HttpFile::open(&u)?)?),
+            Input::Live { url, start } => {
+                let at = at.max(0.0);
+                let url = if at > 0.0 { with_query(&url, &start, (at * 1e7).round() as u64) } else { url };
+                Ok((Track::open(httpfile::HttpStream::open(&url)?)?, at))
+            }
         }
     }
+}
+
+/// `url` with query parameter `name` set to `value`.
+fn with_query(url: &str, name: &str, value: u64) -> String {
+    let sep = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{sep}{name}={value}")
 }
 
 pub enum Cmd {
@@ -229,10 +257,7 @@ impl Player {
     /// Start decoding `load` from `at` seconds, straight after what's pushed.
     fn begin(&mut self, load: Load, at: f64) {
         let (key, gain) = (load.key, load.gain);
-        let opened = load.file.open().and_then(|mut t| {
-            let start = if at > 0.0 { t.seek(at)? } else { 0.0 };
-            Ok((t, start))
-        });
+        let opened = load.file.open_at(at);
         match opened {
             Ok((track, start)) => {
                 // A track at another rate needs another resampler: finish the old one.
@@ -566,5 +591,58 @@ mod tests {
         rig.cmds.send(Cmd::Last { epoch: 2, after: 1 }).unwrap();
         // One second was left after the seek.
         assert_eq!(rig.next(), Event::Finished { epoch: 2, frame: 48_000 });
+    }
+
+    /// Serve `body` with no length to each request, as a live stream: the
+    /// address, and the request lines seen.
+    fn serve_live(body: Vec<u8>) -> (String, Arc<std::sync::Mutex<Vec<String>>>) {
+        use std::io::{BufRead, BufReader, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/Audio/1/stream.wav?api_key=k", listener.local_addr().unwrap());
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let s = seen.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut first = String::new();
+                reader.read_line(&mut first).unwrap();
+                s.lock().unwrap().push(first.trim_end().to_owned());
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim_end().is_empty() {
+                        break;
+                    }
+                }
+                let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
+                let _ = stream.write_all(&body);
+            }
+        });
+        (url, seen)
+    }
+
+    #[test]
+    fn a_live_stream_starts_at_a_time_by_asking_again() {
+        // A second of tone as a Jellyfin server converts sound: MP3 from
+        // ffmpeg writing to a pipe, ID3 tags and all.
+        let body = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/tone.mp3")).unwrap();
+        let (url, seen) = serve_live(body);
+        let live = Input::Live { url, start: "StartTimeTicks".into() };
+        let (mut t, at) = live.try_clone().unwrap().open_at(0.0).unwrap();
+        assert_eq!(at, 0.0);
+        assert_eq!(t.rate(), 48_000);
+        let mut frames = 0;
+        while let Some(f) = t.frames().unwrap() {
+            frames += f.len() / 2;
+        }
+        assert!((47_000..50_000).contains(&frames), "about a second: {frames}");
+        let (_, at) = live.open_at(2.5).unwrap();
+        assert_eq!(at, 2.5, "it starts where it was asked for, not seeking");
+        let seen = seen.lock().unwrap();
+        assert!(seen[0].starts_with("GET /Audio/1/stream.wav?api_key=k HTTP"), "{seen:?}");
+        assert!(
+            seen[1].starts_with("GET /Audio/1/stream.wav?api_key=k&StartTimeTicks=25000000 HTTP"),
+            "{seen:?}"
+        );
     }
 }

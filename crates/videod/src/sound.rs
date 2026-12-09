@@ -110,8 +110,8 @@ pub struct Set {
 pub enum From {
     /// The video's file.
     File(OwnedFd),
-    /// A file on a web server that takes Range requests.
-    Url(String),
+    /// A file on a web server that takes Range requests, or a live stream.
+    Url(audio::SoundParams),
 }
 
 /// Have audiod play the sound in `from`, telling `clock` where it is and passing
@@ -120,7 +120,7 @@ pub enum From {
 pub async fn link(bus: Client, from: From, clock: Arc<SoundClock>, mut sets: UnboundedReceiver<Set>) {
     let (params, fds) = match from {
         From::File(file) => (Value::Null, vec![file]),
-        From::Url(url) => (serde_json::json!({"url": url}), Vec::new()),
+        From::Url(p) => (serde_json::to_value(p).unwrap_or(Value::Null), Vec::new()),
     };
     let mut stream = match bus.request_stream_with(audio::SERVICE, audio::method::SOUND, params, fds).await {
         Ok(s) => s,
