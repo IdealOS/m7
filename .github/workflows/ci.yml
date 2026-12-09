@@ -1,3 +1,7 @@
+# The checks on every push and pull request: each one passes or fails the same
+# way every time, so a red run means something broke. Measurements that drift
+# from run to run (wall-clock benchmarks) and long or growing corpora belong in
+# nightly.yml instead; see "What CI runs" in the README.
 name: CI
 
 on:
@@ -50,6 +54,8 @@ jobs:
       - run: tools/check-tools
       # Type-checks the SDK and its tests, and runs them against a fake app-host.
       - run: sdk/check
+      # Type-checks each app's tests and runs them (make apps-check).
+      - run: make apps-check
       # Bundles the apps the image ships, and the test apps, as tools/build-image does.
       - run: node tools/build-app.ts apps/*/ fixtures/apps/*/
 
