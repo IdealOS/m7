@@ -49,6 +49,12 @@ const THREAD_FIELDS: &[&str] = &["threadId", "subject", "snippet", "from", "date
 /// batch about 50 seconds.
 pub const FETCH_GAP: Duration = Duration::from_millis(500);
 
+/// The least time between two counts of the mail stored ([`Engine::note_stored`]),
+/// in milliseconds. Counting reads every email's rows: about 600 MB, 3 s with the
+/// Pi's 114,000 emails in the page cache, far longer from the SD card, and dbd
+/// answers nothing else meanwhile. Syncs come every minute; the count needn't.
+pub const STORED_EVERY_MS: i64 = 15 * 60 * 1000;
+
 /// How many messages a full sync fetches between showing them: summing up
 /// their threads and noting its progress.
 const SHOW_EVERY: usize = 20;
@@ -231,6 +237,8 @@ pub struct Engine<D> {
     pace: Duration,
     /// When the last message was fetched.
     last_fetch: Cell<Option<tokio::time::Instant>>,
+    /// When the mail stored was last counted (by `clock`).
+    last_stored: Cell<Option<i64>>,
 }
 
 /// The Content-IDs HTML names in `cid:` URLs, in lower case.
@@ -251,7 +259,14 @@ fn cids(html: &str) -> HashSet<String> {
 
 impl<D: Docs> Engine<D> {
     pub fn new(docs: D, gmail: Arc<dyn Gmail>) -> Engine<D> {
-        Engine { docs, gmail, clock: Box::new(now_ms), pace: FETCH_GAP, last_fetch: Cell::new(None) }
+        Engine {
+            docs,
+            gmail,
+            clock: Box::new(now_ms),
+            pace: FETCH_GAP,
+            last_fetch: Cell::new(None),
+            last_stored: Cell::new(None),
+        }
     }
 
     /// Fetch messages no closer together than `pace` (a pretend account's
@@ -929,7 +944,13 @@ impl<D: Docs> Engine<D> {
     /// Note how many emails are stored, and the bytes they take, in the account's
     /// document (written only when it changes).
     pub async fn note_stored(&self) -> Result<()> {
+        // At most every STORED_EVERY_MS: the count is costly, and it can wait.
+        let now = (self.clock)();
+        if self.last_stored.get().is_some_and(|at| (0..STORED_EVERY_MS).contains(&(now - at))) {
+            return Ok(());
+        }
         let u = self.docs.usage(EMAIL).await?;
+        self.last_stored.set(Some(now));
         self.note(json!({"stored": {"emails": u.count, "bytes": u.bytes + u.blob_bytes}})).await
     }
 
@@ -1498,6 +1519,36 @@ mod tests {
         let stored = e.account().await.unwrap().unwrap().data["stored"].clone();
         assert_eq!(stored["emails"], FULL_SYNC_MESSAGES as u64 + 250);
         assert!(stored["bytes"].as_u64().unwrap() > 100_000, "{stored}");
+    }
+
+    #[tokio::test]
+    async fn the_mail_stored_is_counted_at_most_every_fifteen_minutes() {
+        // Counting reads every email, and syncs come every minute.
+        let fake = Arc::new(Fake::new("you@example.com"));
+        for i in 0..3 {
+            fake.deliver("Ada <ada@example.com>", &format!("Message {i}"), "Hi");
+        }
+        let now = std::rc::Rc::new(Cell::new(crate::fake::NEWEST));
+        let clock = now.clone();
+        let e = engine(&fake).with_clock(move || clock.get());
+        let stored = async |e: &Engine<StoreDocs>| {
+            e.account().await.unwrap().unwrap().data["stored"]["emails"].clone()
+        };
+        e.sync(&quiet).await.unwrap();
+        e.note_stored().await.unwrap();
+        assert_eq!(stored(&e).await, 3);
+
+        for i in 3..5 {
+            fake.deliver("Ada <ada@example.com>", &format!("Message {i}"), "Hi");
+        }
+        e.sync(&quiet).await.unwrap();
+        now.set(now.get() + STORED_EVERY_MS - 1);
+        e.note_stored().await.unwrap();
+        assert_eq!(stored(&e).await, 3, "not counted again yet");
+
+        now.set(now.get() + 1);
+        e.note_stored().await.unwrap();
+        assert_eq!(stored(&e).await, 5, "counted again fifteen minutes on");
     }
 
     #[tokio::test]
