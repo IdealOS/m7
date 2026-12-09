@@ -53,7 +53,7 @@ pub fn waiting() -> Query {
             .as_object()
             .cloned()
             .unwrap_or_default(),
-        fields: vec!["htmlTree".into()],
+        fields: vec!["htmlTree".into(), "subject".into()],
         limit: Some(PER_PASS),
         ..Query::all(EMAIL)
     }
@@ -67,13 +67,15 @@ pub type Told = watch::Sender<Option<Progress>>;
 /// they're written.
 pub async fn load_waiting<D: Docs>(
     docs: &D,
-    told: impl Fn(&str) -> Told,
+    told: impl Fn(&str, &str) -> Told,
     done: impl Fn(&str),
 ) -> Result<(), String> {
     let Some(fetch) = FETCH.get() else { return Ok(()) };
     for email in docs.query(waiting()).await? {
-        let r =
-            load(docs, fetch.clone(), &email.id, email.data.get("htmlTree"), RETRY, &told(&email.id)).await;
+        let subject = email.data.get("subject").and_then(Value::as_str).unwrap_or("");
+        let told = told(&email.id, subject);
+        let r = load(docs, fetch.clone(), &email.id, email.data.get("htmlTree"), RETRY, &told).await;
+        drop(told);
         done(&email.id);
         r?;
     }

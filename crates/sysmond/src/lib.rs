@@ -8,10 +8,12 @@
 //! [`FIRST_GAP`] apart. Several watchers share each reading, each getting its own
 //! view of the processes.
 
+pub mod activity;
 pub mod fake;
 pub mod parse;
 pub mod reading;
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -113,6 +115,9 @@ struct Watcher {
 pub async fn serve(bus: Client, monitor: Monitor) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
     let monitor = Arc::new(monitor);
+    let activities = activity::Activities::default();
+    activity::follow(&bus, activities.clone()).await?;
+    let followers: Arc<std::sync::Mutex<HashMap<u64, tokio::task::AbortHandle>>> = Arc::default();
     let watchers: Arc<Mutex<Vec<Watcher>>> = Arc::default();
     let wake = Arc::new(Notify::new());
     let ticker = {
@@ -142,6 +147,17 @@ pub async fn serve(bus: Client, monitor: Monitor) -> Result<(), String> {
     };
     while let Some(incoming) = requests.next().await {
         match incoming {
+            Incoming::Request { id, method, stream, .. } if method == method::ACTIVITY => {
+                if stream {
+                    let task =
+                        tokio::spawn(follow_activity(bus.clone(), activities.clone(), id, followers.clone()));
+                    followers.lock().expect("followers").insert(id, task.abort_handle());
+                } else {
+                    let _ = bus
+                        .respond(id, Ok(serde_json::to_value(activities.now()).expect("serializes")))
+                        .await;
+                }
+            }
             Incoming::Request { id, method, params, stream, .. } => {
                 let (bus, monitor, watchers, wake) =
                     (bus.clone(), monitor.clone(), watchers.clone(), wake.clone());
@@ -176,11 +192,41 @@ pub async fn serve(bus: Client, monitor: Monitor) -> Result<(), String> {
                     }
                 });
             }
-            Incoming::Cancel { id } => watchers.lock().await.retain(|w| w.id != id),
+            Incoming::Cancel { id } => {
+                watchers.lock().await.retain(|w| w.id != id);
+                if let Some(task) = followers.lock().expect("followers").remove(&id) {
+                    task.abort();
+                }
+            }
         }
     }
     ticker.abort();
     Ok(())
+}
+
+/// The least time between two parts of an `activity` stream.
+const ACTIVITY_EVERY: Duration = Duration::from_millis(protocol::activity::EVERY_MS);
+
+/// Send the activity list to streamed request `id`: now, then as it changes (at
+/// most every [`ACTIVITY_EVERY`]), until the requester goes.
+async fn follow_activity(
+    bus: Client,
+    activities: activity::Activities,
+    id: u64,
+    followers: Arc<std::sync::Mutex<HashMap<u64, tokio::task::AbortHandle>>>,
+) {
+    let mut changes = activities.subscribe();
+    loop {
+        let now = serde_json::to_value(changes.borrow_and_update().clone()).expect("serializes");
+        if bus.stream(id, now).await.is_err() {
+            break;
+        }
+        tokio::time::sleep(ACTIVITY_EVERY).await;
+        if changes.changed().await.is_err() {
+            break;
+        }
+    }
+    followers.lock().expect("followers").remove(&id);
 }
 
 fn parse(params: Value) -> Result<SampleParams, BusError> {

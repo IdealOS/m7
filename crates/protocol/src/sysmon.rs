@@ -26,9 +26,12 @@ pub const MAX_PROCESSES: u32 = 200;
 /// |----------|------------------|--------|
 /// | `sample` | [`SampleParams`] | [`Sample`] |
 /// | `watch`  | [`SampleParams`] | streamed [`Sample`]s: now, then one every [`INTERVAL_MS`] |
+/// | `activity` | none | [`ActivityList`](crate::activity::ActivityList); streamed: now, then as it changes |
 pub mod method {
     pub const SAMPLE: &str = "sample";
     pub const WATCH: &str = "watch";
+    /// The background work going on across the system (see [`crate::activity`]).
+    pub const ACTIVITY: &str = "activity";
 }
 
 /// How to order the processes in a sample.

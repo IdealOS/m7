@@ -58,6 +58,60 @@
         }
       ]
     },
+    "Activity": {
+      "description": "One piece of background work.",
+      "properties": {
+        "ended": {
+          "description": "Set on the last publication, when the work stops (done, failed or\ncancelled).",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "Which of the service's jobs it is; unique within the service.",
+          "type": "string"
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Progress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How far it has got, when the service knows."
+        },
+        "service": {
+          "description": "The service doing it, as it claims itself on the bus (`import`, `mail`).",
+          "type": "string"
+        },
+        "title": {
+          "description": "What it is, for people: \"Importing from Photos share\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "service",
+        "id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "ActivityList": {
+      "description": "What sysmond's `activity` method sends: everything running now.",
+      "properties": {
+        "activities": {
+          "description": "Oldest first.",
+          "items": {
+            "$ref": "#/$defs/Activity"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "activities"
+      ],
+      "type": "object"
+    },
     "AddressParams": {
       "description": "Params of the methods that act on one device.",
       "properties": {

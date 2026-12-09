@@ -110,8 +110,9 @@ struct Shared {
     error: RefCell<Option<String>>,
     /// How far the sync under way has got, in libraries.
     progress: RefCell<Option<Progress>>,
-    /// Pinged whenever the status changes, for `watch`.
-    changed: watch::Sender<()>,
+    /// Pinged whenever the status changes, for `watch`, with the sync's
+    /// progress (for the Activity Monitor).
+    changed: watch::Sender<Option<Progress>>,
 }
 
 fn bus_error(e: CallError) -> BusError {
@@ -145,7 +146,7 @@ impl Shared {
 
     /// The status changed: tell `watch`ers.
     fn tell(&self) {
-        self.changed.send_replace(());
+        self.changed.send_replace(self.progress.borrow().clone());
     }
 
     /// `watch` for stream `id`: the status now, then as it changes (at most
@@ -457,6 +458,7 @@ impl Shared {
         let generation = self.generation.get();
         self.syncing.set(true);
         *self.progress.borrow_mut() = Some(Progress::items(0, None));
+        self.tell();
         let _ = self.note(json!({"syncing": true})).await;
         let me = self.clone();
         let cancelled = move || me.generation.get() != generation;
@@ -524,8 +526,22 @@ pub async fn serve(bus: Client, api: Arc<dyn Api>) -> Result<(), String> {
         last_sync: Cell::new(None),
         error: RefCell::new(None),
         progress: RefCell::new(None),
-        changed: watch::Sender::new(()),
+        changed: watch::Sender::new(None),
     });
+    let activity = bus_client::activity::follow(
+        bus.clone(),
+        protocol::jellyfin::SERVICE,
+        "sync",
+        shared.changed.subscribe(),
+        |p: &Option<Progress>| {
+            p.as_ref().map(|p| {
+                bus_client::activity::Work::new(
+                    "Syncing Jellyfin libraries",
+                    Some(p.clone()).filter(|p| p.total.is_some()),
+                )
+            })
+        },
+    );
     let s = shared.clone();
     tokio::task::spawn_local(async move {
         // secretsd may still be starting.
@@ -566,5 +582,6 @@ pub async fn serve(bus: Client, api: Arc<dyn Api>) -> Result<(), String> {
             });
         }
     }
+    activity.abort();
     Ok(())
 }

@@ -304,6 +304,7 @@ it). It reads only while asked: for a `sample`, or while a `watch` is open.
 | --- | --- | --- |
 | `sample` | `{processes?, sort?}` | a sample |
 | `watch` | `{processes?, sort?}`, streamed | a sample now, then one every second |
+| `activity` | none; streamed or not | `{activities}`: the background work going on now, then as it changes |
 
 `processes` is how many processes to list (0, the default, lists none; at most
 200), busiest first, or largest first with `sort: "memory"`. A sample is
@@ -332,6 +333,18 @@ reading:
   program's file name; an `app-host` also carries its `app` id. Nothing else
   from a command line is sent. `cpu` is in cores (1.0 is one core kept busy), and
   `memory` is resident bytes.
+
+**Background work.** A service doing slow work for apps (an import, a mail sync,
+loading pictures) publishes `{service, id, title, progress?, ended?}` on
+`activity.<service>` when it starts, as it goes (at most every 250 ms) and with
+`ended: true` when it stops. Only services and tools may publish there.
+`bus_client::activity::follow` does this from a service's own `watch` channel
+of status. sysmond follows `activity.*`, sets `service` to the name the
+publisher holds, forgets a job not heard of for ten minutes, and lists what's
+running for `activity`, oldest first; Activity Monitor shows it on its
+Activity tab. importd, maild (syncs and web pictures), feedd, jellyfind and
+backupd (drive and offsite) publish. It's for showing only: nothing here
+cancels work.
 
 `sysmond --fake` serves a pretend Pi 4 whose numbers move, for a computer without
 `/proc`; `--root DIR` reads a directory laid out like `/`.

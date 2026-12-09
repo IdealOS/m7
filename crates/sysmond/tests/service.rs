@@ -75,3 +75,49 @@ async fn without_proc_it_says_so() {
     assert_eq!(e.code(), "unavailable");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn an_app_sees_the_work_services_publish() {
+    use bus_client::activity::{Work, follow};
+    use protocol::activity::ActivityList;
+    use protocol::progress::Progress;
+
+    let (bus, dir) = start("activity", Source::Fake(Default::default())).await;
+    let app = bus.app("org.idealos.monitor").await;
+    let none: ActivityList =
+        serde_json::from_value(app.request("sysmon", "activity", json!(null)).await.unwrap()).unwrap();
+    assert!(none.activities.is_empty());
+
+    let mut watch = app.request_stream("sysmon", "activity", json!(null)).await.unwrap();
+    let mut next = async || -> ActivityList {
+        let part = tokio::time::timeout(Duration::from_secs(3), watch.next()).await.expect("a part");
+        serde_json::from_value(part.unwrap().unwrap()).unwrap()
+    };
+    assert!(next().await.activities.is_empty());
+
+    // An import service follows its own status; it says it's "someone-else",
+    // but it holds `import`, so that's what it's listed as.
+    let svc = bus.system().await;
+    svc.claim("import").await.unwrap();
+    let (status, rx) = tokio::sync::watch::channel(None::<u64>);
+    let job = follow(svc, "someone-else", "import", rx, |done| {
+        done.map(|d| Work::new("Importing from Photos", Some(Progress::items(d, Some(10)))))
+    });
+    status.send_replace(Some(3));
+    let mut seen = next().await;
+    while seen.activities.first().and_then(|a| a.progress.as_ref()).map(|p| p.done) != Some(3) {
+        seen = next().await;
+    }
+    let a = &seen.activities[0];
+    assert_eq!(
+        (a.service.as_str(), a.id.as_str(), a.title.as_str()),
+        ("import", "import", "Importing from Photos")
+    );
+
+    // When it stops, it's gone.
+    status.send_replace(None);
+    while !next().await.activities.is_empty() {}
+    drop(status);
+    job.await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
