@@ -1,7 +1,8 @@
 // Settings: the network (through netd) and screen sharing (through the
 // compositor), Bluetooth devices (through btd), what apps may do (through
 // permd), the display and the desktop's
-// background (through the compositor), sound (through audiod), storage (the
+// background (through the compositor), sound (through audiod), how far back
+// mail is kept (through maild), storage (the
 // database and its snapshots), the mouse and keyboard (through the compositor),
 // backups to a USB drive and to a backup server
 // (through backupd) and about.
@@ -16,7 +17,9 @@ import {
   AUDIO_SERVICE,
   BLUETOOTH_SERVICE,
   button,
+  datePicker,
   db,
+  MAIL_SERVICE,
   dialog,
   each,
   effect,
@@ -51,6 +54,7 @@ import {
   type BackupInfo,
   type BackupStatus,
   type BackupsResult,
+  type BackfillParams,
   type BtDevice,
   type BtStatus,
   type Drive,
@@ -93,6 +97,7 @@ import { addressLine, connectionLine, count, ffplayCommand, hostAddress } from "
 import { type ErrorsByKey, withError } from "./errors.ts";
 import { scrollSpeed, SCROLL_SPEED_MAX, SCROLL_SPEED_MIN, speedLabel } from "./input.ts";
 import { latestOnly } from "./latest.ts";
+import { choiceParams, dayFromIso, dayIso, keepFrom, keepLabel, keepOptions, storedLine } from "./mail.ts";
 import {
   cityOf,
   detailsLine,
@@ -126,6 +131,7 @@ const SECTIONS = [
   "Input",
   "Date & Time",
   "Location",
+  "Mail",
   "Storage",
   "Backup",
   "About",
@@ -143,6 +149,7 @@ const SECTION_ICONS: Record<Section, string> = {
   Input: "keyboard",
   "Date & Time": "clock",
   Location: "map-pin",
+  Mail: "mail",
   Storage: "hard-drive",
   Backup: "archive",
   About: "info",
@@ -1162,6 +1169,56 @@ function cacheText(c: CacheUsageResult | null): string {
 /** Database, the app that browses the database. */
 const DATABASE_APP = "org.idealos.browser";
 
+// --- Mail ------------------------------------------------------------------------
+
+/** How far back maild keeps mail: what the account's `backfill` says, changed
+ * with maild's `backfill` call (which the account's document then shows). */
+function mailSection(shown: () => boolean): UiNode {
+  const accounts = db.live({ type: "MailAccount", limit: 1 });
+  const account = () => accounts()[0];
+  const keep = () => keepFrom(account()?.data.backfill);
+  const [message, setMessage] = signal("");
+  const picker = datePicker({ title: "Keep mail since" });
+  const backfill = async (params: BackfillParams) => {
+    try {
+      await request(MAIL_SERVICE, "backfill", params);
+      setMessage("");
+    } catch (e) {
+      setMessage(`Couldn't change this: ${errorText(e)}`);
+    }
+  };
+  const choose = (choice: string) => {
+    const p = choiceParams(choice, Date.now());
+    if (p === null) return;
+    if (p !== "date") return void backfill(p);
+    const k = untrack(keep);
+    picker.open(k.kind === "since" ? dayIso(k.since) : "", (iso) => {
+      const since = dayFromIso(iso);
+      if (since !== null) void backfill({ on: true, since });
+    });
+  };
+  const signedIn = () => account() !== undefined && account()!.data.signedOut !== true;
+  return vstack(
+    { gap: 10, hidden: () => !shown() },
+    heading("Mail"),
+    label({ text: () => (typeof account()?.data.address === "string" ? (account()!.data.address as string) : "No mail account is signed in.") }),
+    note(() => storedLine(account()?.data)),
+    vstack(
+      { gap: 6, hidden: () => !signedIn() },
+      hstack(
+        { gap: 8, align: "center" },
+        label({ text: "Keep mail since" }),
+        select({ options: () => keepOptions(keep()), value: () => keepLabel(keep()), onChange: choose }),
+      ),
+      muted("Older mail is fetched back to this day, a batch every few minutes. Mail already here stays."),
+    ),
+    note(message),
+    picker.node,
+  );
+}
+
+// --- Storage ---------------------------------------------------------------------
+
 function storageSection(shown: () => boolean): UiNode {
   const [stats, setStats] = signal<StatsResult | null>(null);
   const [cache, setCache] = signal<CacheUsageResult | null>(null);
@@ -1595,6 +1652,7 @@ await openWindow({ title: "Settings", width: 760, height: 520 }, () => {
     inputSection(pane("Input")),
     dateTimeSection(pane("Date & Time")),
     locationSection(pane("Location")),
+    mailSection(pane("Mail")),
     storageSection(pane("Storage")),
     backupSection(pane("Backup")),
     aboutSection(pane("About")),
