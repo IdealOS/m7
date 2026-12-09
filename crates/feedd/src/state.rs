@@ -31,6 +31,12 @@ pub struct FeedState {
     /// address: a feed found that way that is a page too isn't followed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub found_from: Option<String>,
+    /// The [`crate::engine::PARSER_VERSION`] that last read it. One from an
+    /// older feedd is fetched in full (no ETag) and its items' HTML rebuilt,
+    /// so what a newer parser finds (an enclosure's picture) reaches items
+    /// already kept.
+    #[serde(default)]
+    pub parser: u32,
 }
 
 /// Every feed's, by Feed id, and where they're saved.
