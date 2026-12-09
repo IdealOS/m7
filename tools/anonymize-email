@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""Anonymize an HTML email for the perf corpus, keeping its shape.
+
+Usage: tools/anonymize-email IN.html OUT.html
+       tools/anonymize-email --tree IN.json OUT.json   (a simplehtml tree, as maild keeps)
+       tools/anonymize-email --check OUT            (lists what looks personal)
+
+What an email costs to lay out and draw depends on its structure: its tags,
+nesting, tables, styles and media queries, and how much text it has and how
+long its words are. Who sent it, who it's for and what it says don't matter.
+So this keeps the structure and the styles, and replaces everything that
+names or identifies anyone:
+
+- Every word of text, alt and title becomes a made-up word of the same
+  length and case. The same word always becomes the same made-up word, so
+  repetition (and a shaping cache's hit rate) stays the same. Digits become
+  other digits.
+- Every URL (href, src, background, srcset, action, CSS url()) becomes
+  https://example.com/ plus a path of about the same length. mailto: links
+  become mailto:someone@example.com. data: URIs become a 1x1 GIF.
+- Class and id names are renamed the same way in the attributes and in the
+  <style> sheets, since they often carry a brand's name.
+- Comments, <meta>, <link>, <script> and <base> are dropped.
+
+With --tree, the input is a simplehtml tree (maild's htmlTree: the email
+already normalized, which is what Mail lays out) as JSON, and its text, link
+targets, pictures, alt text, labels, titles and anchors are replaced the same
+way; its styles hold no names, so they stay.
+
+Colours, sizes, fonts, layout and media queries stay as they are. The output
+doesn't depend on the run (made-up words come from a hash of the word and
+the file's name). Run --check on the output before committing it, and read
+it: a brand's name inside an image or a font name isn't caught.
+"""
+
+import hashlib
+import html
+import re
+import sys
+from html.parser import HTMLParser
+
+DROP = {"meta", "link", "script", "base", "noscript"}
+VOID = {"area", "br", "col", "embed", "hr", "img", "input", "source", "track", "wbr"}
+URL_ATTRS = {"href", "src", "background", "action", "poster", "longdesc", "cite"}
+TEXT_ATTRS = {"alt", "title", "aria-label", "placeholder", "summary"}
+DROP_ATTRS_PREFIX = ("data-", "on")
+GIF = "data:image/gif;base64,R0lGODlhAQABAAAAACw="
+
+CONSONANTS = "bcdfghjklmnprstvwz"
+VOWELS = "aeiou"
+
+
+class Namer:
+    """Made-up replacements, the same each time for the same input."""
+
+    def __init__(self, salt):
+        self.salt = salt
+        self.words = {}
+
+    def _rand(self, key):
+        h = hashlib.sha256((self.salt + "\0" + key).encode()).digest()
+        i = 0
+        while True:
+            for b in h:
+                yield b
+            i += 1
+            h = hashlib.sha256(h + bytes([i])).digest()
+
+    def word(self, w):
+        if w in self.words:
+            return self.words[w]
+        r = self._rand(w.lower())
+        out = []
+        for k, c in enumerate(w):
+            if c.isdigit():
+                out.append(str(next(r) % 10))
+            elif c.isalpha():
+                pool = VOWELS if k % 2 else CONSONANTS
+                ch = pool[next(r) % len(pool)]
+                out.append(ch.upper() if c.isupper() else ch)
+            else:
+                out.append(c)
+        self.words[w] = "".join(out)
+        return self.words[w]
+
+    def text(self, s):
+        # Words: runs of letters and digits (any script), each replaced; the
+        # rest (spaces, punctuation, symbols, emoji) kept.
+        return re.sub(r"[^\W_]+", lambda m: self.word(m.group(0)), s)
+
+    def ident(self, s):
+        r = self._rand("id:" + s)
+        return "x" + "".join(CONSONANTS[next(r) % len(CONSONANTS)] for _ in range(max(3, min(len(s), 12))))
+
+    def url(self, u):
+        u = u.strip()
+        low = u.lower()
+        if low.startswith("mailto:"):
+            return "mailto:someone@example.com"
+        if low.startswith("tel:"):
+            return "tel:5550100"
+        if low.startswith("data:"):
+            return GIF
+        if low.startswith("#") or low.startswith("cid:"):
+            return u if low.startswith("#") else "cid:" + self.ident(u)
+        if not u:
+            return u
+        r = self._rand("url:" + u)
+        n = max(4, min(len(u) - 20, 120))
+        path = "".join("abcdefghijklmnopqrstuvwxyz0123456789"[next(r) % 36] for _ in range(n))
+        ext = re.search(r"\.(png|jpe?g|gif|webp|svg)(\?|$)", low)
+        return f"https://example.com/{path}" + (f".{ext.group(1)}" if ext else "")
+
+
+def css(sheet, namer, classes):
+    """A style sheet or style attribute with its URLs and class and id names
+    renamed, and its comments dropped."""
+    sheet = re.sub(r"/\*.*?\*/", "", sheet, flags=re.S)
+    sheet = re.sub(
+        r"url\(\s*(['\"]?)(.*?)\1\s*\)",
+        lambda m: f"url('{namer.url(m.group(2))}')",
+        sheet,
+        flags=re.I,
+    )
+    sheet = re.sub(r"@import[^;]*;", "", sheet, flags=re.I)
+    # @font-face pulls fonts from the sender's site: dropped with it.
+    sheet = re.sub(r"@font-face\s*\{[^}]*\}", "", sheet, flags=re.I)
+    if classes:
+        sheet = re.sub(
+            r"([.#])(-?[_a-zA-Z][\w-]*)",
+            lambda m: m.group(1) + namer.ident(m.group(2)) if m.group(2) in classes else m.group(0),
+            sheet,
+        )
+    return sheet
+
+
+class Collect(HTMLParser):
+    """First pass: every class and id name used."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.names = set()
+
+    def handle_starttag(self, tag, attrs):
+        for k, v in attrs:
+            if k in ("class", "id") and v:
+                self.names.update(v.split())
+
+
+class Anonymize(HTMLParser):
+    def __init__(self, namer, classes):
+        super().__init__(convert_charrefs=True)
+        self.namer = namer
+        self.classes = classes
+        self.out = []
+        self.skip = 0  # inside a dropped element
+        self.in_style = False
+
+    def attr(self, k, v):
+        if v is None:
+            return f" {k}"
+        if k.startswith(DROP_ATTRS_PREFIX):
+            return ""
+        if k in URL_ATTRS:
+            v = self.namer.url(v)
+        elif k == "srcset":
+            v = ", ".join(
+                self.namer.url(part.strip().split()[0]) + (" " + part.strip().split()[1] if len(part.strip().split()) > 1 else "")
+                for part in v.split(",") if part.strip()
+            )
+        elif k in TEXT_ATTRS:
+            v = self.namer.text(v)
+        elif k in ("class", "id"):
+            v = " ".join(self.namer.ident(c) for c in v.split())
+        elif k == "style":
+            v = css(v, self.namer, self.classes)
+        elif k in ("name", "for", "headers", "usemap", "content", "value"):
+            v = self.namer.text(v)
+        return f' {k}="{html.escape(v, quote=True)}"'
+
+    def handle_starttag(self, tag, attrs):
+        if tag in DROP:
+            if tag not in VOID and tag not in ("meta", "link", "base"):
+                self.skip += 1
+            return
+        if self.skip:
+            return
+        self.out.append(f"<{tag}" + "".join(self.attr(k, v) for k, v in attrs) + ">")
+        if tag == "style":
+            self.in_style = True
+
+    def handle_startendtag(self, tag, attrs):
+        if tag in DROP or self.skip:
+            return
+        self.out.append(f"<{tag}" + "".join(self.attr(k, v) for k, v in attrs) + ">")
+
+    def handle_endtag(self, tag):
+        if tag in DROP:
+            if tag not in VOID and tag not in ("meta", "link", "base"):
+                self.skip = max(0, self.skip - 1)
+            return
+        if self.skip:
+            return
+        if tag == "style":
+            self.in_style = False
+        self.out.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        if self.skip:
+            return
+        if self.in_style:
+            self.out.append(css(data, self.namer, self.classes))
+        else:
+            self.out.append(html.escape(self.namer.text(data), quote=False))
+
+    def handle_comment(self, data):
+        pass
+
+    def handle_decl(self, decl):
+        self.out.append(f"<!{decl}>")
+
+
+def anonymize(src, salt):
+    c = Collect()
+    c.feed(src)
+    namer = Namer(salt)
+    a = Anonymize(namer, c.names)
+    a.feed(src)
+    a.close()
+    return "".join(a.out)
+
+
+SUSPECT = [
+    (r"[\w.+-]+@(?!example\.com)[\w-]+\.[\w.]+", "an email address"),
+    (r"https?://(?!example\.com)[\w.-]+", "a URL off example.com"),
+    (r"(?<![\w-])www\.", "a www name"),
+    (r"<!--", "a comment"),
+    (r"<(script|meta|link)\b", "a dropped tag"),
+]
+
+
+def check(text):
+    found = 0
+    for pattern, what in SUSPECT:
+        for m in re.finditer(pattern, text, flags=re.I):
+            found += 1
+            print(f"{what}: {text[max(0, m.start() - 30):m.end() + 30]!r}")
+    return found
+
+
+def anonymize_tree(doc, salt):
+    namer = Namer(salt)
+    if doc.get("title"):
+        doc["title"] = namer.text(doc["title"])
+    doc["links"] = [namer.url(u) for u in doc.get("links", [])]
+    for node in doc.get("nodes", []):
+        kind = node.get("kind")
+        if isinstance(kind, dict):
+            if "Text" in kind:
+                kind["Text"] = namer.text(kind["Text"])
+            elif "Placeholder" in kind:
+                kind["Placeholder"] = namer.text(kind["Placeholder"])
+            elif "Image" in kind:
+                img = kind["Image"]
+                img["alt"] = namer.text(img.get("alt", ""))
+                src = img.get("src")
+                if isinstance(src, dict):
+                    if "Remote" in src:
+                        src["Remote"] = namer.url(src["Remote"])
+                    elif "Cid" in src:
+                        src["Cid"] = namer.ident(src["Cid"])
+                    elif "Relative" in src:
+                        src["Relative"] = namer.ident(src["Relative"]) + ".png"
+                    elif "Data" in src:
+                        img["src"] = {"Remote": namer.url("data-" + src["Data"].get("base64", "")[:32])}
+        for k in ("label", "title"):
+            if node.get(k):
+                node[k] = namer.text(node[k])
+        if node.get("anchor"):
+            node["anchor"] = namer.ident(node["anchor"])
+    return doc
+
+
+def main(argv):
+    if len(argv) == 4 and argv[1] == "--tree":
+        import json
+        doc = json.load(open(argv[2], encoding="utf-8"))
+        out = json.dumps(anonymize_tree(doc, argv[3].rsplit("/", 1)[-1]), ensure_ascii=False, separators=(",", ":"))
+        with open(argv[3], "w", encoding="utf-8") as f:
+            f.write(out + "\n")
+        left = check(out)
+        print(f"{argv[3]}: {len(out.encode()) / 1024:.0f} KB" + (f", {left} to look at" if left else ""))
+        return
+    if len(argv) == 3 and argv[1] == "--check":
+        sys.exit(1 if check(open(argv[2], encoding="utf-8").read()) else 0)
+    if len(argv) != 3:
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        sys.exit(2)
+    src = open(argv[1], encoding="utf-8", errors="replace").read()
+    salt = argv[2].rsplit("/", 1)[-1]
+    out = anonymize(src, salt)
+    with open(argv[2], "w", encoding="utf-8") as f:
+        f.write(out + "\n")
+    left = check(out)
+    print(f"{argv[2]}: {len(src.encode()) / 1024:.0f} KB in, {len(out.encode()) / 1024:.0f} KB out" + (f", {left} to look at" if left else ""))
+
+
+if __name__ == "__main__":
+    main(sys.argv)

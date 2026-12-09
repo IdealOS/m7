@@ -66,3 +66,24 @@ fn an_email_past_the_limits_is_cut_short_not_refused() {
     assert!(doc.truncated);
     assert!(doc.nodes.len() <= Limits::default().nodes);
 }
+
+#[test]
+fn every_email_in_the_perf_corpus_normalizes_and_lays_out() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/perf");
+    let mut n = 0;
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|x| x != "html") {
+            continue;
+        }
+        let doc = normalize(&std::fs::read_to_string(&path).unwrap());
+        doc.validate(&Limits::default()).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        assert!(!doc.truncated, "{}", path.display());
+        for width in [320.0, 600.0, 1000.0] {
+            let l = layout(&doc, width, &mut FixedMeasure, &|_| None);
+            assert!(l.height > 0.0 && !l.paints.is_empty(), "{} at {width}", path.display());
+        }
+        n += 1;
+    }
+    assert_eq!(n, 10, "every email tools/gen-email-corpus writes");
+}
