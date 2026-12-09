@@ -234,9 +234,9 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
       playlistRow,
     ),
     hstack(
-      { gap: 6 },
+      { gap: 6, wrap: true },
       button({ icon: "plus", label: "New playlist", grow: 1, onClick: () => newPlaylist(false) }),
-      button({ icon: "sparkles", label: "Smart", onClick: () => newPlaylist(true) }),
+      button({ icon: "sparkles", label: "Smart", onClick: () => newPlaylist(true), grow: 1}),
     ),
     label({ text: counts, size: 12, color: "$muted" }),
   );
