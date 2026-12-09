@@ -347,7 +347,8 @@ impl Shared {
         let url = self.api.stream_url(&kept.session(), &p.item, &source.id, &play_session);
         let sound = convert.map(|index| {
             let (url, start) = self.api.sound_url(&kept.session(), &p.item, &source.id, &play_session, index);
-            SoundParams { url, start: Some(start) }
+            // videod says where the sound starts: it reads the file's header.
+            SoundParams { url, start: Some(start), first: None }
         });
         let ticket = uuid::Uuid::now_v7().simple().to_string();
         let now = Instant::now();

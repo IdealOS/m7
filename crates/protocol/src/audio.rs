@@ -154,6 +154,11 @@ pub struct SoundParams {
     pub url: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start: Option<String>,
+    /// With `start`: where the stream's first sound is in the video's time, in
+    /// seconds (a film's sound often starts a little after its picture), since a
+    /// live stream doesn't say. A file says itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first: Option<f64>,
 }
 
 /// Params of `sound_set`: play or pause a video's sound from `position` seconds.

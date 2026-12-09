@@ -1089,8 +1089,10 @@ impl Service {
         let file = match <[_; 1]>::try_from(fds) {
             Ok([fd]) => Input::File(File::from(fd)),
             Err(fds) if fds.is_empty() => match parse::<SoundParams>(params)? {
-                SoundParams { url, start: None } => Input::Url(url),
-                SoundParams { url, start: Some(start) } => Input::Live { url, start },
+                SoundParams { url, start: None, .. } => Input::Url(url),
+                SoundParams { url, start: Some(start), first } => {
+                    Input::Live { url, start, first: first.unwrap_or(0.0) }
+                }
             },
             Err(_) => return Err(bad_request("sound takes one descriptor: the file")),
         };
