@@ -86,14 +86,16 @@ fn shown(url: &str) -> &str {
     url.split('?').next().unwrap_or(url)
 }
 
+/// An agent that finds `.local` names (a Jellyfin server at `tv.local`) over mDNS.
 fn agent(config: &Config) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_connect(Some(config.connect))
-        .timeout_recv_response(Some(config.connect))
-        .http_status_as_error(false)
-        .user_agent("idealos-httpfile")
-        .build()
-        .into()
+    mdns::agent(
+        ureq::Agent::config_builder()
+            .timeout_connect(Some(config.connect))
+            .timeout_recv_response(Some(config.connect))
+            .http_status_as_error(false)
+            .user_agent("idealos-httpfile")
+            .build(),
+    )
 }
 
 /// GET `url` from byte `from`: the response, checked to be the part asked for.

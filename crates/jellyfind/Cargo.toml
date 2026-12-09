@@ -15,6 +15,7 @@ serde_json.workspace = true
 log.workspace = true
 tokio.workspace = true
 ureq.workspace = true
+mdns = { path = "../mdns" }
 jiff.workspace = true
 uuid.workspace = true
 png.workspace = true

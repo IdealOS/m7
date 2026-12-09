@@ -9,5 +9,6 @@ publish = false
 
 [dependencies]
 ureq.workspace = true
+mdns = { path = "../mdns" }
 log.workspace = true
 symphonia = { version = "0.6", default-features = false }
