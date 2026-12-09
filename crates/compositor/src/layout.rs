@@ -1056,7 +1056,7 @@ impl Layout {
             .get(&node)
             .map(|&syntax| crate::syntax::Highlight { syntax, palette: Default::default() });
         let p = match self.paragraphs.entry(node) {
-            Entry::Occupied(e) if e.get().fits(font, width, None, highlight.as_ref(), None) => {
+            Entry::Occupied(e) if e.get().fits(font, None, highlight.as_ref(), None) => {
                 let p = e.into_mut();
                 p.set_width(width);
                 p.set_text(fonts, text);

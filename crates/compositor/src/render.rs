@@ -2353,7 +2353,7 @@ impl Renderer {
         };
         let cached = match self.texts.entry((t.node, t.slot)) {
             Entry::Occupied(e)
-                if e.get().paras.fits(&t.font, width, align, t.highlight.as_ref(), t.runs.as_ref())
+                if e.get().paras.fits(&t.font, align, t.highlight.as_ref(), t.runs.as_ref())
                     && e.get().paras.is_label(t.icon, t.truncate) =>
             {
                 let c = e.into_mut();
