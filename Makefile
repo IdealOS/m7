@@ -34,7 +34,7 @@ bus-bench:         ## Round trip and throughput through a running `make bus`
 text-bench:        ## A long document in a text area: time per keystroke, caret move and scroll, at 2 KB to 200 KB (SYNTAX=markdown styles it)
 	cargo run --release -p compositor --bin text-bench -- $(if $(SYNTAX),--syntax $(SYNTAX))
 
-html-bench:        ## HTML email and help pages: ms to normalize, keep, parse, lay out and draw each corpus page and a 400-story newsletter (ARGS="--runs 9")
+html-bench:        ## HTML email and help pages: ms to normalize, keep, parse, lay out and draw each corpus page and perf email (ARGS="--runs 9 --email digest --dir DIR")
 	cargo run --release -p compositor --bin html-bench -- $(ARGS)
 
 slug-bench:        ## Large text drawn from its curves against glyphon's atlas: ms per frame, still and zooming (ARGS="--size 1920x1080 --frames 60")

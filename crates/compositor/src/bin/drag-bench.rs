@@ -40,8 +40,9 @@
 //! `--desktop mail` is a Mail window (1180x760, `--window WxH` for another size)
 //! with an HTML email open: mailboxes, a list of threads and the message in the
 //! splits Mail uses, so a resize lays the email out again at each width. The
-//! email is a generated newsletter of 40 stories in a 600px table (shown smaller
-//! to fit a narrower pane, as Mail does), or `--html FILE`.
+//! email is one from the HTML email perf corpus (crates/simplehtml/tests/perf):
+//! `--email NAME`, stories-40 (40 stories in a 600px table, shown smaller to
+//! fit a narrower pane, as Mail does) unless given; or `--html FILE`.
 //!
 //! `--animate` times whole-window animations instead of drags (see
 //! `compositor::winanim`): the front window minimized into the top bar, restored from
@@ -78,6 +79,9 @@ use compositor::headless::Offscreen;
 use compositor::input::{Input, Key, Mods};
 use compositor::scene::Rgba;
 use compositor::stats::percentile;
+
+#[path = "common/emails.rs"]
+mod emails;
 use protocol::{NodeKind, Sender};
 use serde_json::{Value, json};
 
@@ -92,9 +96,11 @@ struct Args {
     direct_resize: bool,
     real: bool,
     /// The front window built as Mail builds it, an HTML email open (`--desktop
-    /// mail`), from `--html FILE` or a generated newsletter.
+    /// mail`), from `--html FILE` or the perf corpus.
     mail: bool,
     html: Option<String>,
+    /// The email from the perf corpus shown (`--email NAME`), stories-40 unless given.
+    email: String,
     /// The mail window's size (`--window WxH`), 1180x760 unless given.
     window: (u32, u32),
     /// A directory of JPEGs shown as thumbnails in a window behind (`--photos
@@ -143,7 +149,7 @@ struct Args {
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--candy-cane] [--candy-border] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--email NAME | --html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--candy-cane] [--candy-border] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
     );
     std::process::exit(2)
 }
@@ -161,6 +167,7 @@ fn args() -> Args {
         real: false,
         mail: false,
         html: None,
+        email: "stories-40".into(),
         window: (1180, 760),
         photos: None,
         no_occlusion: false,
@@ -241,6 +248,7 @@ fn args() -> Args {
                 }
             }
             "--html" => a.html = Some(value()),
+            "--email" => a.email = value(),
             "--photos" => a.photos = Some(value()),
             "--window" => {
                 let v = value();
@@ -407,27 +415,6 @@ fn css(bytes: usize) -> String {
     s
 }
 
-/// A newsletter of `n` stories, each a picture, a heading, a paragraph and a
-/// button, in a 600px table (as html-bench's).
-fn newsletter(n: usize) -> String {
-    let mut html = String::from(
-        "<html><head><style>.story td{padding:12px;font:15px Arial,sans-serif}\
-         .story h2{font:bold 18px Georgia,serif;margin:0 0 6px}.btn{background:#0f766e;color:#fff;padding:8px 14px}\
-         @media (max-width:480px){.story td{display:block;width:100%!important}}</style></head>\
-         <body style='margin:0;background:#eee'><table width='600' align='center' bgcolor='#ffffff'>",
-    );
-    for i in 0..n {
-        html.push_str(&format!(
-            "<tr class='story'><td width='200'><img src='https://news.example.com/img/{i}.jpg' width='180' height='120' alt='Story {i}'></td>\
-             <td><h2>Story number {i}</h2><p style='margin:0 0 8px;color:#333'>Lorem ipsum dolor sit amet, consectetur \
-             adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam.</p>\
-             <a class='btn' href='https://news.example.com/story/{i}'>Read more</a></td></tr>"
-        ));
-    }
-    html.push_str("</table></body></html>");
-    html
-}
-
 /// About `bytes` of prose in paragraphs, for the window's text to reflow.
 fn prose(bytes: usize) -> String {
     const WORDS: &[&str] = &[
@@ -587,9 +574,16 @@ fn front_window(d: &mut Desktop, a: &Args) -> u64 {
     } else if a.mail {
         let html = match &a.html {
             Some(path) => std::fs::read_to_string(path).unwrap_or_else(|e| usage(&format!("--html: {e}"))),
-            None => newsletter(40),
+            None => emails::email(&a.email)
+                .unwrap_or_else(|| usage(&format!("--email is one of {}", emails::names())))
+                .to_string(),
         };
-        let doc = serde_json::to_value(simplehtml::normalize(&html)).expect("a tree");
+        // A tree (an email as maild keeps it) as it is; HTML normalized first.
+        let doc = if html.trim_start().starts_with('{') {
+            serde_json::from_str(&html).expect("a simplehtml tree")
+        } else {
+            serde_json::to_value(simplehtml::normalize(&html)).expect("a tree")
+        };
         // As apps/mail builds it: mailboxes, a list of threads, and the message,
         // its HTML in a scroll, in splits that keep their shares as it's resized.
         let boxes: Vec<Value> = ["Inbox", "Starred", "Sent", "Drafts", "Archive", "Trash"]

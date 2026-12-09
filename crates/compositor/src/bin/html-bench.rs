@@ -7,8 +7,12 @@
 //! drawing a screenful of it.
 //! Run with `make html-bench`, or on the Pi with `tools/pi-html-bench`.
 //!
-//! The pages are simplehtml's corpus (real-world shapes of email and a help
-//! page) and a generated newsletter of 400 stories, about 180 KB of HTML.
+//! The pages are simplehtml's corpus (small real-world shapes of email and a
+//! help page) and the HTML email perf corpus (crates/simplehtml/tests/perf,
+//! from a builder's nested marketing tables to stories-400, about 180 KB);
+//! `--email NAME` (repeatable) times only those. `--dir DIR` (repeatable)
+//! times every .html in DIR instead (with `--email`, as well): emails of one's
+//! own, such as real advertising mail, which stay out of the repo.
 //! Each step is timed `--runs` times (default 7) and the median printed, in
 //! milliseconds. Starting the sandboxed worker process isn't included: on the
 //! device that is a fork, exec and sandbox setup per email.
@@ -20,6 +24,9 @@ use compositor::headless::Offscreen;
 use compositor::html;
 use compositor::layout::Layout;
 use compositor::scene::{ROOT, Rgba, Scene};
+
+#[path = "common/emails.rs"]
+mod emails;
 use protocol::{NodeKind, SceneOp};
 use serde_json::{Value, json};
 
@@ -37,27 +44,6 @@ const CORPUS: &[(&str, &str)] = &[
 const WIDTH: f32 = 600.0;
 const NARROW: f32 = 360.0;
 const SCREEN_H: u32 = 800;
-
-/// A newsletter of `n` stories, each a picture, a heading, a paragraph and a
-/// button, in a 600px table (as in simplehtml's budget test).
-fn newsletter(n: usize) -> String {
-    let mut html = String::from(
-        "<html><head><style>.story td{padding:12px;font:15px Arial,sans-serif}\
-         .story h2{font:bold 18px Georgia,serif;margin:0 0 6px}.btn{background:#0f766e;color:#fff;padding:8px 14px}\
-         @media (max-width:480px){.story td{display:block;width:100%!important}}</style></head>\
-         <body style='margin:0;background:#eee'><table width='600' align='center' bgcolor='#ffffff'>",
-    );
-    for i in 0..n {
-        html.push_str(&format!(
-            "<tr class='story'><td width='200'><img src='https://news.example.com/img/{i}.jpg' width='180' height='120' alt='Story {i}'></td>\
-             <td><h2>Story number {i}</h2><p style='margin:0 0 8px;color:#333'>Lorem ipsum dolor sit amet, consectetur \
-             adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam.</p>\
-             <a class='btn' href='https://news.example.com/story/{i}?utm_source=email&amp;utm_medium=newsletter'>Read more</a></td></tr>"
-        ));
-    }
-    html.push_str("</table></body></html>");
-    html
-}
 
 /// The median of `runs` timings of `f`.
 fn median(runs: usize, mut f: impl FnMut()) -> Duration {
@@ -103,12 +89,16 @@ fn scene_with(doc: &Value) -> Scene {
 
 fn main() {
     let mut runs = 7;
+    let mut only: Vec<String> = Vec::new();
+    let mut dirs: Vec<String> = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--runs" => runs = args.next().and_then(|n| n.parse().ok()).filter(|&n| n > 0).expect("--runs N"),
+            "--email" => only.push(args.next().expect("--email NAME")),
+            "--dir" => dirs.push(args.next().expect("--dir DIR")),
             other => {
-                eprintln!("usage: html-bench [--runs N] (not {other})");
+                eprintln!("usage: html-bench [--runs N] [--email NAME]... [--dir DIR]... (not {other})");
                 std::process::exit(2);
             }
         }
@@ -123,9 +113,32 @@ fn main() {
             None
         }
     };
-    let big = newsletter(400);
-    let mut pages: Vec<(&str, &str)> = CORPUS.to_vec();
-    pages.push(("400 stories", &big));
+    // Emails of one's own (`--dir`, every .html in it): kept out of the repo.
+    let mut own: Vec<(String, String)> = Vec::new();
+    for dir in &dirs {
+        let mut files: Vec<_> = std::fs::read_dir(dir)
+            .unwrap_or_else(|e| panic!("--dir {dir}: {e}"))
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|x| x == "html"))
+            .collect();
+        files.sort();
+        for f in files {
+            let name = f.file_stem().unwrap().to_string_lossy().into_owned();
+            own.push((name, std::fs::read_to_string(&f).unwrap_or_else(|e| panic!("{}: {e}", f.display()))));
+        }
+    }
+    let mut pages: Vec<(&str, &str)> = CORPUS.iter().chain(emails::EMAILS).copied().collect();
+    if !own.is_empty() && only.is_empty() {
+        pages.clear();
+    }
+    pages.extend(own.iter().map(|(n, h)| (n.as_str(), h.as_str())));
+    if !only.is_empty() {
+        pages.retain(|(name, _)| only.iter().any(|o| o == name));
+        if pages.is_empty() {
+            eprintln!("html-bench: --email is one of {}", emails::names());
+            std::process::exit(2);
+        }
+    }
 
     println!("median of {runs} runs, in ms; layout at {WIDTH} px wide unless it says {NARROW}\n");
     println!(
@@ -134,9 +147,15 @@ fn main() {
     println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
     let mut fonts = compositor::fonts::ui_only();
     for (name, src) in pages {
-        // maild's worker.
-        let normalize = median(runs, || drop(simplehtml::normalize(src)));
-        let doc = simplehtml::normalize(src);
+        // maild's worker. A tree (an email kept as maild keeps it, its HTML
+        // already normalized) has no HTML to time.
+        let tree = src.trim_start().starts_with('{');
+        let normalize = (!tree).then(|| median(runs, || drop(simplehtml::normalize(src))));
+        let doc: simplehtml::Doc = if tree {
+            serde_json::from_str(src).expect("a simplehtml tree")
+        } else {
+            simplehtml::normalize(src)
+        };
         let mut json = Vec::new();
         let to_json = median(runs, || json = serde_json::to_vec(&doc).unwrap());
         let value: Value = serde_json::from_slice(&json).unwrap();
@@ -183,7 +202,7 @@ fn main() {
             "| {name} | {:.0} | {:.0} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
             src.len() as f64 / 1024.0,
             json.len() as f64 / 1024.0,
-            ms(normalize),
+            normalize.map_or("-".into(), ms),
             ms(to_json),
             ms(parse),
             ms(cold),
