@@ -37,6 +37,12 @@
 //! highlighted, beside a preview, the others a contact list and a settings page.
 //! `--windows` adds demo windows behind them.
 //!
+//! `--desktop mail` is a Mail window (1180x760, `--window WxH` for another size)
+//! with an HTML email open: mailboxes, a list of threads and the message in the
+//! splits Mail uses, so a resize lays the email out again at each width. The
+//! email is a generated newsletter of 40 stories in a 600px table (shown smaller
+//! to fit a narrower pane, as Mail does), or `--html FILE`.
+//!
 //! `--animate` times whole-window animations instead of drags (see
 //! `compositor::winanim`): the front window minimized into the top bar, restored from
 //! its entry, closed (its ghost fading out) and opened again, `--cycles` times, every
@@ -85,6 +91,15 @@ struct Args {
     opaque: bool,
     direct_resize: bool,
     real: bool,
+    /// The front window built as Mail builds it, an HTML email open (`--desktop
+    /// mail`), from `--html FILE` or a generated newsletter.
+    mail: bool,
+    html: Option<String>,
+    /// The mail window's size (`--window WxH`), 1180x760 unless given.
+    window: (u32, u32),
+    /// A directory of JPEGs shown as thumbnails in a window behind (`--photos
+    /// DIR`), as Photos shows a library.
+    photos: Option<String>,
     /// Draw every quad whole, not just what opaque quads leave showing.
     no_occlusion: bool,
     /// Draw single-colour quads with the gradient pipeline.
@@ -128,7 +143,7 @@ struct Args {
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--candy-cane] [--candy-border] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--candy-cane] [--candy-border] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
     );
     std::process::exit(2)
 }
@@ -144,6 +159,10 @@ fn args() -> Args {
         opaque: false,
         direct_resize: false,
         real: false,
+        mail: false,
+        html: None,
+        window: (1180, 760),
+        photos: None,
         no_occlusion: false,
         no_plain: false,
         no_shadows: false,
@@ -214,11 +233,22 @@ fn args() -> Args {
             "--caps" => a.caps = true,
             "--burst" => (a.caps, a.burst) = (true, true),
             "--desktop" => {
-                a.real = match value().as_str() {
-                    "real" => true,
-                    "demo" => false,
-                    _ => usage("--desktop is demo or real"),
+                (a.real, a.mail) = match value().as_str() {
+                    "real" => (true, false),
+                    "mail" => (false, true),
+                    "demo" => (false, false),
+                    _ => usage("--desktop is demo, real or mail"),
                 }
+            }
+            "--html" => a.html = Some(value()),
+            "--photos" => a.photos = Some(value()),
+            "--window" => {
+                let v = value();
+                let (w, h) = v.split_once('x').unwrap_or_else(|| usage("--window is WxH"));
+                a.window = (
+                    w.parse().unwrap_or_else(|_| usage("bad --window")),
+                    h.parse().unwrap_or_else(|_| usage("bad --window")),
+                );
             }
             _ => usage(&format!("unknown {flag}")),
         }
@@ -240,7 +270,7 @@ fn args() -> Args {
     }
     a.animate = a.animate.map(|_| cycles);
     // The real desktop has no demo windows unless asked for.
-    a.windows = windows.unwrap_or(if a.real { 0 } else { 12 });
+    a.windows = windows.unwrap_or(if a.real || a.mail { 0 } else { 12 });
     a
 }
 
@@ -377,6 +407,27 @@ fn css(bytes: usize) -> String {
     s
 }
 
+/// A newsletter of `n` stories, each a picture, a heading, a paragraph and a
+/// button, in a 600px table (as html-bench's).
+fn newsletter(n: usize) -> String {
+    let mut html = String::from(
+        "<html><head><style>.story td{padding:12px;font:15px Arial,sans-serif}\
+         .story h2{font:bold 18px Georgia,serif;margin:0 0 6px}.btn{background:#0f766e;color:#fff;padding:8px 14px}\
+         @media (max-width:480px){.story td{display:block;width:100%!important}}</style></head>\
+         <body style='margin:0;background:#eee'><table width='600' align='center' bgcolor='#ffffff'>",
+    );
+    for i in 0..n {
+        html.push_str(&format!(
+            "<tr class='story'><td width='200'><img src='https://news.example.com/img/{i}.jpg' width='180' height='120' alt='Story {i}'></td>\
+             <td><h2>Story number {i}</h2><p style='margin:0 0 8px;color:#333'>Lorem ipsum dolor sit amet, consectetur \
+             adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam.</p>\
+             <a class='btn' href='https://news.example.com/story/{i}'>Read more</a></td></tr>"
+        ));
+    }
+    html.push_str("</table></body></html>");
+    html
+}
+
 /// About `bytes` of prose in paragraphs, for the window's text to reflow.
 fn prose(bytes: usize) -> String {
     const WORDS: &[&str] = &[
@@ -463,6 +514,9 @@ fn desktop(a: &Args) -> (Desktop, u64) {
             .collect();
         open(&mut d, 2, "Settings", size(760.0, 556.0), at(1988.0, 60.0), vstack(settings));
     }
+    if let Some(dir) = &a.photos {
+        photos(&mut d, dir);
+    }
     let window = front_window(&mut d, a);
     d.relayout();
     // Windows fade in as they open: let that finish, so the drags start from rest. A
@@ -530,6 +584,50 @@ fn front_window(d: &mut Desktop, a: &Args) -> u64 {
         ]});
         let at = (1499.0 * sx, 104.0 * sy);
         open(d, FRONT, "Style Editor", ((1148.0 * sx) as u32, (1007.0 * sy) as u32), at, editor)
+    } else if a.mail {
+        let html = match &a.html {
+            Some(path) => std::fs::read_to_string(path).unwrap_or_else(|e| usage(&format!("--html: {e}"))),
+            None => newsletter(40),
+        };
+        let doc = serde_json::to_value(simplehtml::normalize(&html)).expect("a tree");
+        // As apps/mail builds it: mailboxes, a list of threads, and the message,
+        // its HTML in a scroll, in splits that keep their shares as it's resized.
+        let boxes: Vec<Value> = ["Inbox", "Starred", "Sent", "Drafts", "Archive", "Trash"]
+            .iter()
+            .map(|b| json!({"type": "label", "props": {"text": b}}))
+            .collect();
+        let threads: Vec<Value> = (0..14)
+            .map(|i| {
+                json!({"type": "hstack", "props": {"gap": 8, "padding": [6, 12]}, "children": [
+                    {"type": "vstack", "props": {"gap": 2, "grow": 1}, "children": [
+                        {"type": "hstack", "props": {"gap": 8, "align": "center"}, "children": [
+                            {"type": "label", "props": {"text": format!("Sender number {i}"), "truncate": true, "grow": 1}},
+                            {"type": "label", "props": {"text": "Dec 8", "size": 12, "color": "$muted"}}
+                        ]},
+                        {"type": "label", "props": {"text": format!("The subject of thread {i}, long enough to cut"), "truncate": true}},
+                        {"type": "label", "props": {"text": "A snippet of what the message says, longer than the list is wide", "size": 12, "color": "$muted", "truncate": true}}
+                    ]}
+                ]})
+            })
+            .collect();
+        let content = json!({"type": "split", "props": {"ratio": 0.17, "grow": 1}, "children": [
+            {"type": "vstack", "props": {"gap": 4, "padding": 10}, "children": boxes},
+            {"type": "split", "props": {"ratio": 0.42, "grow": 1}, "children": [
+                {"type": "vstack", "props": {"grow": 1}, "children": [
+                    {"type": "label", "props": {"text": "Inbox", "size": 20, "weight": "bold"}},
+                    {"type": "text_field", "props": {"placeholder": "Search"}},
+                    {"type": "scroll", "props": {"grow": 1}, "children": threads}
+                ]},
+                {"type": "scroll", "props": {"grow": 1}, "children": [
+                    {"type": "vstack", "props": {"gap": 6, "padding": 14}, "children": [
+                        {"type": "label", "props": {"text": "News Example", "weight": "bold"}},
+                        {"type": "label", "props": {"text": "To: me@example.com", "size": 12, "color": "$muted"}},
+                        {"type": "html", "props": {"doc": doc}}
+                    ]}
+                ]}
+            ]}
+        ]});
+        open(d, FRONT, "Mail", a.window, (f32::NAN, f32::NAN), content)
     } else {
         // A stack at the top of a window fills it (see `layout`), and the text area
         // fills the stack, as an app's window is built.
@@ -538,6 +636,37 @@ fn front_window(d: &mut Desktop, a: &Args) -> u64 {
         ]});
         open(d, FRONT, "Bench", (900, 600), (f32::NAN, f32::NAN), content)
     }
+}
+
+/// Open a window of thumbnails, one for each JPEG in `dir`, and load them.
+fn photos(d: &mut Desktop, dir: &str) {
+    let mut files: Vec<_> = std::fs::read_dir(dir)
+        .unwrap_or_else(|e| usage(&format!("--photos: {e}")))
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "jpg" || x == "jpeg"))
+        .collect();
+    files.sort();
+    let hash = |i: usize| format!("{:064x}", 0xabcd_0000_u64 + i as u64);
+    let rows: Vec<Value> = files
+        .chunks(8)
+        .enumerate()
+        .map(|(r, row)| {
+            let cells: Vec<Value> = (0..row.len())
+                .map(|c| json!({"type": "image", "props": {"blob": hash(r * 8 + c), "w": 120, "h": 90, "fit": "cover"}}))
+                .collect();
+            json!({"type": "hstack", "props": {"gap": 4}, "children": cells})
+        })
+        .collect();
+    let content = json!({"type": "scroll", "props": {"grow": 1}, "children": [vstack(rows)]});
+    open(d, 4, "Photos", (1040, 700), (40.0, 60.0), content);
+    let app = Some("org.idealos.bench4".to_string());
+    for (i, f) in files.iter().enumerate() {
+        let bytes = std::fs::read(f).unwrap_or_else(|e| usage(&format!("--photos: {e}")));
+        d.call(Call::Blob { hash: hash(i), app: app.clone(), result: Ok(bytes) });
+    }
+    d.finish_decoding(Duration::from_secs(120));
+    println!("photos: {} thumbnails from {dir}", files.len());
 }
 
 /// The app number of the front window (its `open_window` request is `FRONT * 10`).
@@ -924,7 +1053,13 @@ fn main() {
         "screen {}x{}, {} desktop, {} demo windows, {} frames, {} buffers, windows {}, shadows {}",
         a.w,
         a.h,
-        if a.real { "real" } else { "demo" },
+        if a.real {
+            "real"
+        } else if a.mail {
+            "mail"
+        } else {
+            "demo"
+        },
         a.windows,
         a.frames,
         a.buffers,
@@ -1079,8 +1214,10 @@ fn main() {
     run.frame(Some(Input::MotionTo { x: corner.0, y: corner.1 }));
     run.frame(Some(Input::Button { pressed: true }));
     assert_eq!(run.d.holding(), Some("resize"), "the press grabbed the corner");
+    let mail = a.mail;
     let text_width = |d: &Desktop| {
-        let area = d.scene.ids().find(|&id| d.scene.node(id).is_some_and(|n| n.kind == NodeKind::TextArea));
+        let kind = if mail { NodeKind::Html } else { NodeKind::TextArea };
+        let area = d.scene.ids().find(|&id| d.scene.node(id).is_some_and(|n| n.kind == kind));
         d.scene.screen_rects()[&area.expect("the text area")].0.w
     };
     let before = text_width(&run.d);
@@ -1094,7 +1231,14 @@ fn main() {
         })
         .collect();
     // The style editor's sheet is in the split's first pane, which keeps its share.
-    let narrower = if a.real { 300.0 * 0.62 } else { 300.0 };
+    let narrower = if a.real {
+        300.0 * 0.62
+    } else if a.mail {
+        // The message is in the inner split's second pane.
+        300.0 * 0.83 * 0.58
+    } else {
+        300.0
+    };
     assert!(
         (before - narrowest - narrower).abs() < 2.0,
         "the text reflowed to the window: {before} -> {narrowest}"

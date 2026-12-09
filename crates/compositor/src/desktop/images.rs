@@ -90,23 +90,27 @@ impl Desktop {
         self.scene
             .ids()
             .filter(|&id| self.shows_blob(id, hash))
-            .filter_map(|id| {
-                // An html page's pictures decode at their own size.
-                if self.kind(id) == Some(NodeKind::Html) {
-                    return None;
-                }
-                let r = self.scene.layout_rect(id).filter(|r| r.w >= 1.0 && r.h >= 1.0)?;
-                if self.kind(id) == Some(NodeKind::Shader) {
-                    // Stretched over the node.
-                    let s = self.pixel_scale;
-                    return Some(((r.w * s).ceil() as u32, (r.h * s).ceil() as u32));
-                }
-                let p = &self.scene.node(id)?.props;
-                let natural = (crate::scene::num(p, "_iw", 0.0), crate::scene::num(p, "_ih", 0.0));
-                let s = self.pixel_scale;
-                Some(crate::draw::shown_size(r.w * s, r.h * s, natural, crate::draw::Fit::of(p)))
-            })
+            .filter_map(|id| self.node_need(id))
             .reduce(|a, b| (a.0.max(b.0), a.1.max(b.1)))
+    }
+
+    /// The pixels node `id` needs of the blob it shows to look sharp, as laid
+    /// out, in screen pixels: `None` for an html page (its pictures decode at
+    /// their own size) or a node not laid out yet.
+    fn node_need(&self, id: NodeId) -> Option<(u32, u32)> {
+        let kind = self.kind(id)?;
+        if kind == NodeKind::Html {
+            return None;
+        }
+        let r = self.scene.layout_rect(id).filter(|r| r.w >= 1.0 && r.h >= 1.0)?;
+        let s = self.pixel_scale;
+        if kind == NodeKind::Shader {
+            // Stretched over the node.
+            return Some(((r.w * s).ceil() as u32, (r.h * s).ceil() as u32));
+        }
+        let p = &self.scene.node(id)?.props;
+        let natural = (crate::scene::num(p, "_iw", 0.0), crate::scene::num(p, "_ih", 0.0));
+        Some(crate::draw::shown_size(r.w * s, r.h * s, natural, crate::draw::Fit::of(p)))
     }
 
     /// Image nodes laid out bigger than their pixels look sharp at, where the
@@ -114,21 +118,45 @@ impl Desktop {
     /// to decode at the new size. The smaller pixels show meanwhile. A blob is
     /// only ever decoded again bigger, never smaller, so one shown at two sizes
     /// keeps the bigger.
+    ///
+    /// This runs after every layout pass, a window being resized's every frame,
+    /// so it goes over the scene once for all the blobs that could grow, not once
+    /// for each (which, with a library of thumbnails open, was most of a frame).
     pub(super) fn size_images(&mut self) {
-        let grow: Vec<(String, Option<String>)> = self
+        let growable: HashSet<&str> = self
             .images
             .iter()
             .filter(|(_, c)| c.can_grow && c.image.is_some())
-            .map(|(hash, _)| hash.clone())
+            .map(|(hash, _)| hash.as_str())
             .filter(|hash| !self.decodes.has(hash) && !self.arrived.iter().any(|a| a.0 == *hash))
-            .filter(|hash| !self.images[hash].covers(self.image_need(hash)))
-            .filter_map(|hash| {
-                // As the app of a node showing it, which may read it.
-                let node = self.scene.ids().find(|&id| {
-                    self.shows_blob(id, &hash)
-                        && self.blob_ok.contains(&(self.apps.app_of(id).map(str::to_owned), hash.clone()))
-                })?;
-                Some((hash, self.apps.app_of(node).map(str::to_owned)))
+            .collect();
+        if growable.is_empty() {
+            return;
+        }
+        // Each growable blob's need, and the first node showing it as an app
+        // that may read it, which it's fetched as.
+        let mut needs: HashMap<&str, ((u32, u32), Option<NodeId>)> = HashMap::new();
+        for id in self.scene.ids() {
+            for hash in self.blobs_of(id).filter(|h| growable.contains(h)) {
+                let entry = needs.entry(hash).or_insert(((0, 0), None));
+                if let Some((w, h)) = self.node_need(id) {
+                    entry.0 = (entry.0.0.max(w), entry.0.1.max(h));
+                }
+                if entry.1.is_none()
+                    && self.blob_ok.contains(&(self.apps.app_of(id).map(str::to_owned), hash.to_owned()))
+                {
+                    entry.1 = Some(id);
+                }
+            }
+        }
+        let grow: Vec<(String, Option<String>)> = needs
+            .into_iter()
+            .filter(|(hash, (need, _))| {
+                let need = (need.0 > 0 && need.1 > 0).then_some(*need);
+                !self.images[*hash].covers(need)
+            })
+            .filter_map(|(hash, (_, node))| {
+                Some((hash.to_owned(), self.apps.app_of(node?).map(str::to_owned)))
             })
             .collect();
         for (hash, app) in grow {
