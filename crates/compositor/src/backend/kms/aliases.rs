@@ -23,7 +23,13 @@ pub struct Aliases {
     import_time: Duration,
     slowest: Duration,
     reused: u32,
+    /// Imports refused so far.
+    failures: u32,
 }
+
+/// Refused imports after which aliases go off for good: a driver that refuses
+/// these would refuse the next, and each try costs.
+const GIVE_UP: u32 = 8;
 
 struct Kept {
     buffer: usize,
@@ -49,6 +55,7 @@ impl Aliases {
             import_time: Duration::ZERO,
             slowest: Duration::ZERO,
             reused: 0,
+            failures: 0,
         })
     }
 
@@ -76,14 +83,16 @@ impl Aliases {
                 .try_clone()
                 .map_err(|e| format!("dup scanout dma-buf: {e}"))?;
             let started = Instant::now();
-            let texture = target.import_dmabuf_texture(
-                fd,
-                rect[2],
-                rect[3],
-                self.pitch,
-                alias::offset(rect, self.pitch),
-                wgpu::TextureUsages::RENDER_ATTACHMENT,
-            )?;
+            let texture = target
+                .import_dmabuf_texture(
+                    fd,
+                    rect[2],
+                    rect[3],
+                    self.pitch,
+                    alias::offset(rect, self.pitch),
+                    wgpu::TextureUsages::RENDER_ATTACHMENT,
+                )
+                .map_err(|e| format!("{e} (at {},{} in buffer {buffer})", rect[0], rect[1]))?;
             let took = started.elapsed();
             (self.imports, self.import_time) = (self.imports + 1, self.import_time + took);
             self.slowest = self.slowest.max(took);
@@ -95,6 +104,13 @@ impl Aliases {
             }
         }
         Ok(views)
+    }
+
+    /// An import [`Aliases::views`] asked for was refused: whether to give up on
+    /// aliases now.
+    pub fn failed(&mut self) -> bool {
+        self.failures += 1;
+        self.failures >= GIVE_UP
     }
 
     /// A line on imports and reuses since the last report, if there were any.

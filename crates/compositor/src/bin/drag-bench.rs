@@ -794,9 +794,15 @@ impl<'a> Run<'a> {
             pipes: None,
         };
         // Fill every buffer, so measured frames are partial ones.
-        for _ in 0..a.buffers {
+        for i in 0..a.buffers {
             run.d.scene.apply(compositor::demo::hud("warming up"));
-            run.frame(None);
+            let f = run.frame(None);
+            if EACH.load(std::sync::atomic::Ordering::Relaxed) {
+                println!(
+                    "warm-up frame {i}: encode {:.2} ms (shape {:.2}, glyphs {:.2})",
+                    f.encode, f.shape, f.glyphs
+                );
+            }
         }
         static COUNTED: std::sync::Once = std::sync::Once::new();
         if let Some([plain, gradient, border]) = run.pipes {

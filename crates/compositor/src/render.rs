@@ -26,6 +26,10 @@ use crate::scene::{
     TextItem, premultiplied,
 };
 
+/// The glyph atlas's side in pixels from the start (see [`Renderer::grow_atlas`]):
+/// 4 MB, where a desktop's glyphs fit with room for an email's.
+const ATLAS_SIZE: u32 = 2048;
+
 /// What `particles.wgsl` needs besides the globals.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
@@ -932,7 +936,7 @@ impl Renderer {
         let viewport = Viewport::new(device, &cache);
         let atlas = TextAtlas::new(device, queue, &cache, format);
 
-        Renderer {
+        let mut r = Renderer {
             format,
             pipeline,
             plain_pipeline,
@@ -989,7 +993,51 @@ impl Renderer {
             layer_gpu: std::time::Duration::ZERO,
             layers: None,
             effects: None,
+        };
+        r.grow_atlas(device, queue);
+        r
+    }
+
+    /// Grow the glyph atlas to [`ATLAS_SIZE`] now, while it holds no glyphs. glyphon
+    /// starts it at 256 pixels square and doubles it when a frame's glyphs don't
+    /// fit, rasterizing every glyph it holds again into the bigger one: on the Pi,
+    /// opening an HTML email took the desktop's full atlas from 1024 to 2048 and
+    /// spent 250 ms on glyphs in one frame. One glyph too big for a smaller atlas,
+    /// prepared and then let go, grows it straight there; the glyph is the first
+    /// evicted when room is needed.
+    fn grow_atlas(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) {
+        use glyphon::{Attrs, Buffer, Metrics, Shaping};
+        // An M this size is about 1200 pixels square: over 1024, within 2048.
+        let size = ATLAS_SIZE as f32 * 0.8;
+        let fonts = &mut self.font_system;
+        let mut buffer = Buffer::new(fonts, Metrics::new(size, size * 1.2));
+        buffer.set_size(Some(size * 2.0), Some(size * 2.0));
+        buffer.set_text("M", &Attrs::new(), Shaping::Basic, None);
+        buffer.shape_until_scroll(fonts, false);
+        let mut renderer =
+            TextRenderer::new(&mut self.atlas, device, wgpu::MultisampleState::default(), None);
+        let area = TextArea {
+            buffer: &buffer,
+            left: 0.0,
+            top: 0.0,
+            scale: 1.0,
+            bounds: TextBounds { left: 0, top: 0, right: size as i32 * 2, bottom: size as i32 * 2 },
+            default_color: Color::rgb(255, 255, 255),
+            custom_glyphs: &[],
+        };
+        self.viewport.update(queue, Resolution { width: size as u32 * 2, height: size as u32 * 2 });
+        if let Err(e) = renderer.prepare(
+            device,
+            queue,
+            &mut self.font_system,
+            &mut self.atlas,
+            &self.viewport,
+            [area],
+            &mut self.swash_cache,
+        ) {
+            log::warn!("growing the glyph atlas: {e}");
         }
+        self.atlas.trim();
     }
 
     pub fn format(&self) -> wgpu::TextureFormat {

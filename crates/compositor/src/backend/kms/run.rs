@@ -640,9 +640,14 @@ fn draw_direct(
                 rects.iter().zip(&views).map(|(&rect, view)| Alias { rect, view }).collect();
             target.render_aliased(&through, size, list, 1.0, background)
         }
+        // One frame with scissors; aliases go off only if they keep failing.
         Err(e) => {
-            log::warn!("kms: {e}; partial frames drawn with scissors from now on");
-            *aliases = None;
+            if a.failed() {
+                log::warn!("kms: {e}; partial frames drawn with scissors from now on");
+                *aliases = None;
+            } else {
+                log::warn!("kms: {e}; this frame drawn with scissors");
+            }
             target.render_to(view, size, list, 1.0, background, region)
         }
     }

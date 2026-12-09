@@ -101,6 +101,14 @@ struct Scanout {
 /// shorter than that. The rows past the frame are never shown.
 pub const BUFFER_ROW_ALIGN: u32 = 16;
 
+/// Rows past those, so an alias of a rectangle that reaches the bottom of the
+/// frame still fits in the buffer (see [`crate::alias`]). v3dv sizes an imported
+/// image's memory past its last row, rounded up to its alignment, and refuses a
+/// dma-buf shorter than offset plus that. Before these rows, tall rectangles
+/// (552x1294 on a 3440x1440 screen, the buffer exactly the frame's height) were
+/// refused, and that turned aliases off. A tile's rows (64) cover any rounding.
+pub const ALIAS_SLACK_ROWS: u32 = 64;
+
 /// A dumb buffer as the framebuffer sees it: only the frame's rows, not the padding.
 struct Shown<'a>(&'a DumbBuffer, (u32, u32));
 
@@ -120,11 +128,16 @@ impl drm::buffer::Buffer for Shown<'_> {
 }
 
 impl Scanout {
-    /// A buffer to show `size` frames in, with rows padded to [`BUFFER_ROW_ALIGN`].
+    /// A buffer to show `size` frames in, with rows padded to [`BUFFER_ROW_ALIGN`]
+    /// and then [`ALIAS_SLACK_ROWS`] more.
     fn new(card: &Card, size: (u32, u32)) -> Result<Scanout, String> {
         let (w, h) = size;
         let buffer = card
-            .create_dumb_buffer((w, h.next_multiple_of(BUFFER_ROW_ALIGN)), DrmFourcc::Xrgb8888, 32)
+            .create_dumb_buffer(
+                (w, h.next_multiple_of(BUFFER_ROW_ALIGN) + ALIAS_SLACK_ROWS),
+                DrmFourcc::Xrgb8888,
+                32,
+            )
             .map_err(|e| format!("create dumb buffer: {e}"))?;
         match card.add_framebuffer(&Shown(&buffer, size), 24, 32) {
             Ok(fb) => Ok(Scanout { buffer, fb }),
