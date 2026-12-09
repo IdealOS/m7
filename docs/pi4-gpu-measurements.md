@@ -50,6 +50,31 @@ aren't repeated here.
   file name, as the other Pi notes do.
 - Files go under `/data/<branch>/`, and the notes say what was left on the Pi.
 
+## Other tools for GPU performance
+
+Beyond the benches and `V3D_DEBUG=shaderdb`:
+
+- **Per-pipeline compiler output from Vulkan.** v3dv implements
+  `VK_KHR_pipeline_executable_properties` (Mesa 22.2 and later; the image has
+  26.1). A tool that asks for it gets each compiled pipeline's NIR and QPU
+  assembly, plus statistics: instruction count, threads, spills and fills.
+  RenderDoc shows these in its pipeline view, which beats reading shaderdb lines
+  when one pipeline needs a closer look. wgpu doesn't expose the extension, so
+  from our own code shaderdb is still the quick way. A RenderDoc capture, or a
+  small `ash` probe that builds the same pipeline, gets the full output.
+- **GPU super pages A/B** (kernel 6.18 and later, with THP built in). v3d maps
+  large buffers as 64 KB and 1 MB GPU pages. Add `v3d.super_pages=0` to
+  `cmdline.txt` to turn that off and compare. `dmesg | grep v3d` says "Using
+  Transparent Hugepages" when it's on.
+- **Memory bus traffic.** `modprobe raspberrypi_axi_monitor` exposes the
+  firmware's AXI bus watchers (system bus and VPU bus) under
+  `/sys/kernel/debug/`. They count traffic from V3D, the HVS and the ISP, which
+  tells you whether a scene is limited by memory bandwidth rather than shader
+  time.
+- **GPU idle (runtime PM).** Since 6.18, v3d turns its clock off after 50 ms of
+  idle. The first frame after a pause pays a short wake-up cost, so time
+  first frames apart from steady-state frames.
+
 ## Part A: runs with what exists today
 
 ### Two small changes first
