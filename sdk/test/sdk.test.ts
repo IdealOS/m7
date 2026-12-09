@@ -25,6 +25,7 @@ import {
   type KeyEvent,
   label,
   listControl,
+  listStatus,
   memo,
   menu,
   openWindow,
@@ -176,6 +177,40 @@ test("a live query sent in parts changes once, when the last part arrives", () =
   assert.deepEqual(seen, [[], ["a", "b", "c"], ["e", "d", "c", "b"]]);
   assert.deepEqual(notes()[3].data, { v: 2 });
   notes.close();
+});
+
+test("a live query is loading until its first result, or an error, arrives", () => {
+  const host = fresh();
+  const notes = db.live({ type: "Note" });
+  assert.equal(notes.loading(), true);
+  host.streams[0].part({ kind: "initial", docs: [] });
+  assert.equal(notes.loading(), false);
+  const broken = db.live({ type: "Note" });
+  host.streams[1].end(new Error("too big"));
+  assert.equal(broken.loading(), false, "an error isn't loading forever");
+  assert.equal(broken.ready(), false);
+});
+
+test("a list's status says Loading… until its query arrives, then why it's empty", async () => {
+  const host = fresh();
+  const notes = db.live({ type: "Note" });
+  const opened = openWindow({ title: "Notes" }, () =>
+    vstack({}, listStatus({ loading: notes.loading, empty: () => (notes().length === 0 ? "No notes yet." : "") })),
+  );
+  const s = host.streams[1];
+  s.part({ kind: "opened", window: 4, width: 300, height: 240 });
+  await opened;
+  await tick();
+  const sets = () => host.commits().flat().filter((op) => op.op === "set") as { props: Record<string, unknown> }[];
+  const last = (key: string) => sets().filter((op) => key in op.props).at(-1)?.props[key];
+  assert.equal(last("text"), "Loading…");
+  assert.equal(last("hidden") ?? false, false);
+  host.streams[0].part({ kind: "initial", docs: [] });
+  await tick();
+  assert.equal(last("text"), "No notes yet.");
+  host.streams[0].part({ kind: "diff", added: [doc("a")], changed: [], removed: [] });
+  await tick();
+  assert.equal(last("hidden"), true, "hidden while the list has rows");
 });
 
 test("a window is built once, committed per microtask, and clicks reach handlers", async () => {

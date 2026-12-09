@@ -9,7 +9,7 @@
 // `osctl audio`, another window).
 
 import style from "./style.css";
-import { batch, button, db, each, effect, hstack, icon, label, memo, onCleanup, openWindow, signal, split, textField, virtualList, vstack } from "@idealos/sdk";
+import { batch, button, db, each, effect, hstack, icon, label, listStatus, memo, onCleanup, openWindow, signal, split, textField, virtualList, vstack } from "@idealos/sdk";
 import { collection } from "./collection.ts";
 import { playlistDialog, type Draft } from "./dialog.ts";
 import {
@@ -315,7 +315,7 @@ const win = await openWindow({ title: "Music", width: WIDTH, height: 740, style 
       label({ text: () => `Deleted “${c.deleted()?.name ?? ""}”.` }),
       button({ label: "Undo", onClick: c.restore }),
     ),
-    label({ text: emptiness, color: "$muted", hidden: () => emptiness() === "" }),
+    listStatus({ loading: docs.loading, empty: emptiness }),
     each(
       () => [viewKey()],
       (k) => k,

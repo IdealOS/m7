@@ -11,6 +11,7 @@
 
 import style from "./style.css";
 import {
+  batch,
   button,
   db,
   each,
@@ -19,6 +20,7 @@ import {
   html,
   icon,
   label,
+  listStatus,
   memo,
   onCleanup,
   openHelp,
@@ -317,7 +319,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
       label({ text: () => undo()?.text ?? "", grow: 1, truncate: true }),
       button({ label: "Undo", onClick: undoIt }),
     ),
-    label({ text: emptiness, color: "$muted", hidden: () => emptiness() === "" }),
+    listStatus({ loading: threadDocs.loading, empty: emptiness, padding: [4, 12] }),
     virtualList(
       {
         count: () => shown().length,
@@ -360,6 +362,10 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     // Its HTML as a tree maild made, if it has one: fetched alone, since a
     // thread's trees together could be too big for one message.
     const [tree, setTree] = signal<unknown>(null);
+    // Whether its HTML is still being fetched: the body says "Loading…" rather
+    // than showing its text and then swapping it for the HTML.
+    const [fetching, setFetching] = signal(true);
+    let fetched: string | undefined;
     const [inline, setInline] = signal<Record<string, string>>({});
     // Its inline pictures, and its pictures from the web once asked for and
     // fetched by maild (the html node draws boxes for the rest).
@@ -381,13 +387,26 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
     effect(() => {
       const id = e()?.id;
       if (!id) return;
+      // Only a different email is loading; the same one changed (read,
+      // labelled) keeps showing while it's fetched again.
+      if (id !== fetched) setFetching(true);
+      fetched = id;
       db.get(id).then(
         (doc) => {
           if (e()?.id !== id) return;
-          setInline(htmlImages(doc.data.htmlImages));
-          setTree(doc.data.htmlTree ?? null);
+          batch(() => {
+            setInline(htmlImages(doc.data.htmlImages));
+            setTree(doc.data.htmlTree ?? null);
+            setFetching(false);
+          });
         },
-        () => setTree(null),
+        () => {
+          if (e()?.id !== id) return;
+          batch(() => {
+            setTree(null);
+            setFetching(false);
+          });
+        },
       );
     });
     return vstack(
@@ -399,7 +418,8 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
         label({ text: () => (e() ? fullDate(e()!.date) : ""), size: 12, color: "$muted" }),
       ),
       label({ text: to, size: 12, color: "$muted", hidden: () => to() === "" }),
-      label({ text: () => e()?.text || "(no text)", hidden: () => tree() !== null }),
+      listStatus({ loading: fetching }),
+      label({ text: () => e()?.text || "(no text)", hidden: () => fetching() || tree() !== null }),
       hstack(
         { gap: 8, align: "center", padding: [6, 10], class: "pictures", hidden: () => !hidingPictures() },
         icon({ name: "image-off", color: "$muted" }),
@@ -486,6 +506,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
         { grow: 1, gap: 10, padding: [0, 14, 14, 14] },
         label({ text: () => current().subject || "(no subject)", size: 20, weight: "bold" }),
         label({ text: () => chips().join("  ·  "), size: 12, color: "$muted", hidden: () => chips().length === 0 }),
+        listStatus({ loading: emailDocs.loading }),
         each(
           () => emails().map((e) => e.id),
           (id) => id,

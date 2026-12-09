@@ -79,6 +79,9 @@ export interface Live {
   (): Doc[];
   /** Whether the first result has arrived. */
   ready(): boolean;
+  /** Whether the first result is still on its way: not ready, and no error
+   * ended the query. A list it feeds shows "Loading…" meanwhile (`listStatus`). */
+  loading(): boolean;
   /** The error that ended it, if one did. */
   error(): Error | undefined;
   /** Stop following the query. */
@@ -107,7 +110,8 @@ export function live(q: Query): Live {
     },
     (e) => e && setError(e),
   );
-  return Object.assign(() => docs(), { ready, error, close });
+  const loading = () => !ready() && error() === undefined;
+  return Object.assign(() => docs(), { ready, loading, error, close });
 }
 
 /** Apply one `watch` part to a result, as WatchEvent's docs describe. */
