@@ -1,5 +1,5 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: hosted mac demo demo-content mac-default-bus bench text-bench html-bench slug-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf screenshot gallery-shot app-shots desktop-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
+.PHONY: hosted mac demo demo-content mac-default-bus bench text-bench html-bench slug-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
@@ -57,6 +57,9 @@ spike-pdf:         ## Spike H: hayro renders and reads PDFs (fetches pdf.js's te
 	cargo build --release -p pdf-bench
 	target/release/pdf-bench bench target/pdf-corpus/picks/*.pdf
 	target/release/pdf-bench sweep 10 target/pdf-corpus/pdfjs/test/pdfs/*.pdf
+
+pdf-bench:         ## PDFs read through pdf::Document, each in its own process: outcome, open, page render at 1x/2x, text, peak memory (DIR="~/Documents/Papers" times your own folder instead of the checked-in corpus; ARGS="--json base.json", then ARGS="--compare base.json")
+	cargo run --release -q -p pdf --bin pdf-perf -- $(if $(DIR),--dir "$(DIR)") $(ARGS)
 
 spike-kms:         ## Spike A: wgpu -> KMS inside a QEMU VM (needs: brew install lima qemu)
 	tools/spike-kms
