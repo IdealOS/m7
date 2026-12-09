@@ -32,6 +32,7 @@ import {
   setClipboard,
   signal,
   split,
+  stream,
   textField,
   untrack,
   virtualList,
@@ -45,7 +46,7 @@ import {
   feedOf,
   feedUrl,
   itemOf,
-  loadLabel,
+  loadButton,
   loadProblem,
   shownItems,
   sortedFeeds,
@@ -56,12 +57,10 @@ import {
   type Choice,
   type Feed,
   type Item,
+  type LoadState,
 } from "./feeds.ts";
 
 /** An item's fields the lists and the reader follow: everything but its HTML. */
-/** How long feedd may take to load a large picture, in ms (`protocol::feed`). */
-const LOAD_PICTURE_TIMEOUT_MS = 150_000;
-
 const ITEM_FIELDS = ["feed", "key", "title", "link", "author", "date", "summary", "read", "starred", "htmlImages", "htmlImagesTooBig"];
 const FEED_ROW = 30;
 /** An item's row: three lines (feed and when, the title, the summary). */
@@ -341,30 +340,34 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
       );
     });
     // Its pictures too big to fetch unasked: a box with a button each, which
-    // asks feedd for it. While that runs (it can take a while), the button
-    // says so.
-    const [loading, setLoading] = signal<Record<string, "loading" | "failed">>({});
+    // asks feedd for it. While that runs, the button fills as feedd tells how
+    // much has come.
+    const [loading, setLoading] = signal<Record<string, LoadState>>({});
     const largeImages = () => {
       const { tooBig, images } = it();
       const states = loading();
-      const out: Record<string, string> = {};
-      for (const [url, bytes] of Object.entries(tooBig)) if (!(url in images)) out[url] = loadLabel(bytes, states[url]);
+      const out: Record<string, string | { label: string; progress: number }> = {};
+      for (const [url, bytes] of Object.entries(tooBig)) if (!(url in images)) out[url] = loadButton(bytes, states[url]);
       return out;
     };
     const loadImage = ({ src }: { src: string }) => {
       const id = it().id;
-      if (untrack(loading)[src] === "loading") return;
-      setLoading({ ...untrack(loading), [src]: "loading" });
-      const done = (state?: "failed") => {
+      const now = untrack(loading)[src];
+      if (now !== undefined && now !== "failed") return;
+      const set = (state: LoadState | undefined) => {
         if (untrack(it).id !== id) return;
         const next = { ...untrack(loading) };
         if (state) next[src] = state;
         else delete next[src];
         setLoading(next);
       };
-      request("feed", "load_picture", { item: id, url: src }, { timeoutMs: LOAD_PICTURE_TIMEOUT_MS }).then(
-        () => done(),
-        () => done("failed"),
+      set({ done: 0 });
+      stream<{ done: number; total?: number }>(
+        "feed",
+        "load_picture",
+        { item: id, url: src },
+        (part) => set({ done: part.done, total: part.total }),
+        (error) => set(error ? "failed" : undefined),
       );
     };
     return vstack(

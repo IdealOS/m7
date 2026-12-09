@@ -196,12 +196,25 @@ export function tooBigImages(v: unknown): Record<string, number> {
   return out;
 }
 
-/** What the button on a too-big picture's box says: with its size if known,
- * "Loading…" while it's being fetched, or that it couldn't be. */
-export function loadLabel(bytes: number, state?: "loading" | "failed"): string {
-  if (state === "loading") return "Loading…";
-  if (state === "failed") return "Couldn’t load it. Try again";
-  if (bytes <= 0) return "Load picture";
+/** How loading a too-big picture is going: how much has come (bytes, of
+ * how many if the server said), or that it failed. */
+export type LoadState = { done: number; total?: number } | "failed";
+
+const megabytes = (bytes: number): string => {
   const mb = bytes / (1024 * 1024);
-  return `Load picture (${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB)`;
+  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+};
+
+/** The button on a too-big picture's box, for the html node's `largeImages`:
+ * "Load picture (19 MB)"; while loading, how far along, filling as a bar when
+ * the size is known; or that it couldn't be loaded. */
+export function loadButton(bytes: number, state?: LoadState): string | { label: string; progress: number } {
+  if (state === "failed") return "Couldn’t load it. Try again";
+  if (state) {
+    const total = state.total ?? (bytes > 0 ? bytes : undefined);
+    if (total === undefined || total <= 0) return state.done > 0 ? `Loading… ${megabytes(state.done)}` : "Loading…";
+    const progress = Math.min(1, state.done / total);
+    return { label: `Loading… ${Math.floor(progress * 100)}%`, progress };
+  }
+  return bytes > 0 ? `Load picture (${megabytes(bytes)})` : "Load picture";
 }

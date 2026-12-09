@@ -42,7 +42,8 @@ pub mod method {
     /// was too big to fetch unasked (listed in its `htmlImagesTooBig`), because
     /// the user asked. Answers once it's kept in the item's `htmlImages`, or
     /// with an error in words for the user. It can take up to
-    /// [`super::LOAD_PICTURE_TIMEOUT_MS`].
+    /// [`super::LOAD_PICTURE_TIMEOUT_MS`]. Asked as a streamed request, each
+    /// part says how much has come: `{done, total?}` in bytes.
     pub const LOAD_PICTURE: &str = "load_picture";
 }
 

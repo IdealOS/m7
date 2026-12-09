@@ -222,19 +222,38 @@ pub const LARGE_BOX: (f32, f32) = (480.0, 270.0);
 /// Its button's height, and its text's size.
 const LARGE_BUTTON_H: f32 = 30.0;
 const LARGE_BUTTON_TEXT: f32 = 13.0;
+/// The bar under its words while it loads: how tall.
+const LARGE_BAR_H: f32 = 6.0;
 
 /// What the button on large picture `cid`'s box says, if the node's
 /// `largeImages` offers to load it (any case).
 pub fn large_label<'a>(p: &'a Props, cid: &str) -> Option<&'a str> {
-    large(p, cid).map(|(_, label)| label)
+    large(p, cid).map(|l| l.label)
 }
 
-/// Large picture `cid`'s URL as `largeImages` spells it, and its label.
-fn large<'a>(p: &'a Props, cid: &str) -> Option<(&'a str, &'a str)> {
+/// A large picture as `largeImages` gives it: its URL as spelled there, what
+/// its button says, and how far along loading it is (0 to 1), if it's loading.
+struct Large<'a> {
+    url: &'a str,
+    label: &'a str,
+    progress: Option<f32>,
+}
+
+/// Large picture `cid`, if `largeImages` offers it: a label, or
+/// `{"label": …, "progress": 0.4}` while it loads.
+fn large<'a>(p: &'a Props, cid: &str) -> Option<Large<'a>> {
     let large = p.get("largeImages")?.as_object()?;
     let (k, v) =
         large.get_key_value(cid).or_else(|| large.iter().find(|(k, _)| k.eq_ignore_ascii_case(cid)))?;
-    Some((k.as_str(), v.as_str()?))
+    let (label, progress) = match v {
+        Value::String(s) => (s.as_str(), None),
+        Value::Object(o) => (
+            o.get("label")?.as_str()?,
+            o.get("progress").and_then(Value::as_f64).map(|f| (f as f32).clamp(0.0, 1.0)),
+        ),
+        _ => return None,
+    };
+    Some(Large { url: k.as_str(), label, progress })
 }
 
 /// The button on a large picture's box at `r`, for a label `label` long:
@@ -251,9 +270,9 @@ impl Laid {
     pub fn large_at(&self, p: &Props, x: f32, y: f32) -> Option<String> {
         self.items.iter().find_map(|item| match item {
             Item::Image { rect, cid } if image_blob(p, cid).is_none() => {
-                let (url, label) = large(p, cid)?;
-                let b = large_button(*rect, label);
-                (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h).then(|| url.to_string())
+                let l = large(p, cid)?;
+                let b = large_button(*rect, l.label);
+                (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h).then(|| l.url.to_string())
             }
             _ => None,
         })
@@ -505,17 +524,43 @@ pub fn draw(
                             border_width: 1.0,
                             ..plain(r, IMAGE_FILL, clip)
                         });
-                        if let Some(label) = large_label(p, cid) {
+                        if let Some(Large { label, progress, .. }) = large(p, cid) {
                             let b = large_button(r, label);
-                            layer.quads.push(QuadItem { radius: 6.0, ..plain(b, style.accent, clip) });
-                            let font = Font { size: LARGE_BUTTON_TEXT, weight: 600, ..style.font.clone() };
+                            // Loading: its words, dark, over a thin bar that fills.
+                            // Otherwise a button.
                             let line = (LARGE_BUTTON_TEXT * 1.3).ceil();
+                            let (text_rect, ink) = match progress {
+                                Some(f) => {
+                                    let bar = Rect { y: b.y + b.h - LARGE_BAR_H, h: LARGE_BAR_H, ..b };
+                                    let mut track = style.accent;
+                                    track.0[3] = (u16::from(track.0[3]) / 4) as u8;
+                                    let r = LARGE_BAR_H / 2.0;
+                                    layer.quads.push(QuadItem { radius: r, ..plain(bar, track, clip) });
+                                    if f > 0.0 {
+                                        let done = Rect { w: (bar.w * f).max(LARGE_BAR_H), ..bar };
+                                        layer
+                                            .quads
+                                            .push(QuadItem { radius: r, ..plain(done, style.accent, clip) });
+                                    }
+                                    (Rect { y: b.y, h: line, ..b }, style.color)
+                                }
+                                None => {
+                                    layer
+                                        .quads
+                                        .push(QuadItem { radius: 6.0, ..plain(b, style.accent, clip) });
+                                    (
+                                        Rect { y: b.y + (b.h - line) / 2.0, h: line, ..b },
+                                        style.var("accent-text"),
+                                    )
+                                }
+                            };
+                            let font = Font { size: LARGE_BUTTON_TEXT, weight: 600, ..style.font.clone() };
                             layer.texts.push(TextItem {
                                 node: id,
                                 slot: slot as u32,
                                 text: label.to_string(),
                                 font,
-                                color: style.var("accent-text"),
+                                color: ink,
                                 align: Align::Center,
                                 icon: None,
                                 truncate: true,
@@ -523,7 +568,7 @@ pub fn draw(
                                 runs: None,
                                 stroke: None,
                                 effects: None,
-                                rect: Rect { y: b.y + (b.h - line) / 2.0, h: line, ..b },
+                                rect: text_rect,
                                 clip: clip.intersect(&b),
                             });
                         }

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::{Error, Fetched, Request, Response};
+use crate::{Error, Fetched, Progress, Request, Response};
 use serde::Deserialize;
 
 /// How long a fetch may take, all told: net-fetch's own deadline is 30 s.
@@ -62,6 +62,17 @@ fn with_targets<'a>(paths: impl Iterator<Item = &'a Path>) -> Vec<PathBuf> {
 /// Something that fetches: net-fetch, or a pretend one in tests.
 pub trait Fetch {
     fn fetch(&self, req: &Request) -> Result<Fetched, Error>;
+
+    /// [`Fetch::fetch`], telling `progress` how the body's coming as it
+    /// comes, where the fetcher can.
+    fn fetch_with_progress(
+        &self,
+        req: &Request,
+        progress: &mut dyn FnMut(Progress),
+    ) -> Result<Fetched, Error> {
+        let _ = progress;
+        self.fetch(req)
+    }
 }
 
 /// net-fetch, at `program`.
@@ -72,7 +83,15 @@ pub struct NetFetch {
 
 impl Fetch for NetFetch {
     fn fetch(&self, req: &Request) -> Result<Fetched, Error> {
-        run(&self.program, req, self.sandboxed).map_err(|e| {
+        self.fetch_with_progress(req, &mut |_| {})
+    }
+
+    fn fetch_with_progress(
+        &self,
+        req: &Request,
+        progress: &mut dyn FnMut(Progress),
+    ) -> Result<Fetched, Error> {
+        run(&self.program, req, self.sandboxed, progress).map_err(|e| {
             log::warn!("net-fetch: {e}");
             Error::Connect(e)
         })?
@@ -92,7 +111,12 @@ enum Line {
 }
 
 /// Run net-fetch on `req`: the fetch's outcome, or why net-fetch itself failed.
-fn run(program: &Path, req: &Request, sandboxed: bool) -> Result<Result<Fetched, Error>, String> {
+fn run(
+    program: &Path,
+    req: &Request,
+    sandboxed: bool,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<Result<Fetched, Error>, String> {
     let mut cmd = Command::new(program);
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).current_dir("/");
     if sandboxed {
@@ -129,12 +153,13 @@ fn run(program: &Path, req: &Request, sandboxed: bool) -> Result<Result<Fetched,
     });
     let (fetch_time, max_answer) = limits(req);
     let mut stdout = child.stdout.take().expect("piped");
-    let reader = std::thread::spawn(move || {
-        let mut out = Vec::new();
-        (&mut stdout).take(max_answer as u64 + 1).read_to_end(&mut out).map(|_| out)
-    });
+    let (told, heard) = std::sync::mpsc::channel();
+    let reader = std::thread::spawn(move || read_answer(&mut stdout, max_answer, &told));
     let started = Instant::now();
     let status = loop {
+        while let Ok(p) = heard.try_recv() {
+            progress(p);
+        }
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) if started.elapsed() < fetch_time => std::thread::sleep(Duration::from_millis(10)),
@@ -157,6 +182,48 @@ fn run(program: &Path, req: &Request, sandboxed: bool) -> Result<Result<Fetched,
     answer(&out)
 }
 
+/// net-fetch's output, up to `max` bytes past its progress lines (one more if
+/// there's more), each progress line sent on `told` as it comes and left out.
+fn read_answer(
+    r: &mut impl Read,
+    max: usize,
+    told: &std::sync::mpsc::Sender<Progress>,
+) -> std::io::Result<Vec<u8>> {
+    #[derive(Deserialize)]
+    struct Told {
+        progress: Progress,
+    }
+    let mut out = Vec::new();
+    let mut lines_done = false;
+    let mut buf = vec![0u8; 64 * 1024];
+    loop {
+        let n = r.read(&mut buf)?;
+        if n == 0 {
+            return Ok(out);
+        }
+        out.extend_from_slice(&buf[..n]);
+        // Progress lines come first, each whole: peel them off.
+        while !lines_done && let Some(end) = out.iter().position(|&b| b == b'\n') {
+            match serde_json::from_slice::<Told>(&out[..end]) {
+                Ok(t) => {
+                    let _ = told.send(t.progress);
+                    out.drain(..=end);
+                }
+                Err(_) => lines_done = true,
+            }
+        }
+        if !lines_done && out.len() > MAX_PROGRESS_LINE {
+            lines_done = true;
+        }
+        if out.len() > max {
+            return Ok(out);
+        }
+    }
+}
+
+/// The longest a progress line may be.
+const MAX_PROGRESS_LINE: usize = 256;
+
 /// net-fetch's answer: a JSON line, then the body.
 fn answer(out: &[u8]) -> Result<Result<Fetched, Error>, String> {
     let end = out.iter().position(|&b| b == b'\n').ok_or("it answered no line")?;
@@ -178,6 +245,30 @@ fn answer(out: &[u8]) -> Result<Result<Fetched, Error>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn progress_lines_are_told_and_left_out_of_the_answer() {
+        let out = b"{\"progress\":{\"done\":10,\"total\":20}}\n{\"progress\":{\"done\":20,\"total\":20}}\n\
+            {\"ok\":{\"status\":200,\"url\":\"https://a.example/\",\"length\":3}}\nabc";
+        let (told, heard) = std::sync::mpsc::channel();
+        // Read a few bytes at a time, so lines arrive in pieces.
+        struct Drip<'a>(&'a [u8]);
+        impl Read for Drip<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                let n = self.0.len().min(7).min(buf.len());
+                buf[..n].copy_from_slice(&self.0[..n]);
+                self.0 = &self.0[n..];
+                Ok(n)
+            }
+        }
+        let answer_bytes = read_answer(&mut Drip(out), MAX_ANSWER, &told).unwrap();
+        let heard: Vec<Progress> = heard.try_iter().collect();
+        assert_eq!(heard, [Progress { done: 10, total: Some(20) }, Progress { done: 20, total: Some(20) }]);
+        match answer(&answer_bytes).unwrap() {
+            Ok(Fetched::Ok(r)) => assert_eq!(r.body, b"abc"),
+            other => panic!("{other:?}"),
+        }
+    }
 
     #[test]
     fn a_dns_file_that_is_a_link_brings_its_target() {

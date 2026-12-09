@@ -161,6 +161,25 @@ pub fn fetch_one(fetch: &dyn Fetch, src: &str) -> Outcome {
 /// [`fetch_one`], taking a picture of up to `max_bytes` (at most
 /// [`MAX_ASKED_BYTES`]).
 pub fn fetch_up_to(fetch: &dyn Fetch, src: &str, max_bytes: usize) -> Outcome {
+    fetch_inner(fetch, src, max_bytes, None)
+}
+
+/// [`fetch_up_to`], telling `progress` how the picture's coming as it comes.
+pub fn fetch_up_to_with(
+    fetch: &dyn Fetch,
+    src: &str,
+    max_bytes: usize,
+    progress: &mut dyn FnMut(fetch::Progress),
+) -> Outcome {
+    fetch_inner(fetch, src, max_bytes, Some(progress))
+}
+
+fn fetch_inner(
+    fetch: &dyn Fetch,
+    src: &str,
+    max_bytes: usize,
+    progress: Option<&mut dyn FnMut(fetch::Progress)>,
+) -> Outcome {
     let Some(url) = fetch_url(src).filter(|_| src.len() <= MAX_URL) else {
         return Outcome::Gone("not a web address".into());
     };
@@ -169,9 +188,14 @@ pub fn fetch_up_to(fetch: &dyn Fetch, src: &str, max_bytes: usize) -> Outcome {
         url,
         accept: Some(ACCEPT.into()),
         max_body: (max_bytes > fetch::MAX_BODY).then_some(max_bytes),
+        progress: progress.is_some(),
         ..Request::default()
     };
-    match fetch.fetch(&req) {
+    let fetched = match progress {
+        Some(progress) => fetch.fetch_with_progress(&req, progress),
+        None => fetch.fetch(&req),
+    };
+    match fetched {
         Ok(Fetched::Ok(r)) if r.status == 200 && r.body.len() > max_bytes => {
             Outcome::TooBig(Some(r.body.len() as u64))
         }

@@ -236,6 +236,7 @@ impl<D: Docs> Engine<D> {
                 last_modified: st.last_modified.clone().filter(|_| current),
                 accept: Some(ACCEPT.into()),
                 max_body: None,
+                progress: false,
             }
         };
         let fetch = self.fetch.clone();
@@ -708,8 +709,14 @@ impl<D: Docs> Engine<D> {
     /// (listed in its `htmlImagesTooBig`), because the user asked: up to
     /// [`webimage::MAX_ASKED_BYTES`]. Once it's kept it moves to the item's
     /// `htmlImages`. One that can't be shown even so leaves the list, so the
-    /// page stops offering it; the error says why.
-    pub async fn load_picture(&self, item: &str, url: &str) -> Result<(), String> {
+    /// page stops offering it; the error says why. `progress` hears how the
+    /// picture's coming as it comes, on a thread of its own.
+    pub async fn load_picture(
+        &self,
+        item: &str,
+        url: &str,
+        progress: impl Fn(fetch::Progress) + Send + 'static,
+    ) -> Result<(), String> {
         let q = Query {
             filter: json!({"$id": item}).as_object().cloned().unwrap_or_default(),
             limit: Some(1),
@@ -725,7 +732,7 @@ impl<D: Docs> Engine<D> {
         let fetch = self.fetch.clone();
         let src = url.to_string();
         let outcome = tokio::task::spawn_blocking(move || {
-            webimage::fetch_up_to(fetch.as_ref(), &src, webimage::MAX_ASKED_BYTES)
+            webimage::fetch_up_to_with(fetch.as_ref(), &src, webimage::MAX_ASKED_BYTES, &mut |p| progress(p))
         })
         .await
         .unwrap_or_else(|e| webimage::Outcome::Later(e.to_string()));
@@ -815,6 +822,20 @@ mod tests {
         fn fetch(&self, req: &Request) -> Result<Fetched, Error> {
             self.asked.lock().unwrap().push(req.clone());
             self.answers.lock().unwrap().get(&req.url).cloned().unwrap_or(Err(Error::Dns("no".into())))
+        }
+
+        /// The whole body at once, told as one step.
+        fn fetch_with_progress(
+            &self,
+            req: &Request,
+            progress: &mut dyn FnMut(fetch::Progress),
+        ) -> Result<Fetched, Error> {
+            let r = self.fetch(req);
+            if let Ok(Fetched::Ok(resp)) = &r {
+                let n = resp.body.len() as u64;
+                progress(fetch::Progress { done: n, total: Some(n) });
+            }
+            r
         }
     }
 
@@ -1071,16 +1092,26 @@ mod tests {
 
         let id = e.docs.query(Query::all(FEED_ITEM)).await.unwrap()[0].id.clone();
         // Only a picture the item offers.
-        assert!(e.load_picture(&id, "https://comics.example/other.png").await.is_err());
+        assert!(e.load_picture(&id, "https://comics.example/other.png", |_| {}).await.is_err());
         // Asked: fetched with room for it, and kept.
-        e.load_picture(&id, "https://comics.example/big.png").await.unwrap();
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let heard = told.clone();
+        e.load_picture(&id, "https://comics.example/big.png", move |p| heard.lock().unwrap().push(p))
+            .await
+            .unwrap();
+        let total = Some(big.len() as u64);
+        assert_eq!(
+            *told.lock().unwrap(),
+            [fetch::Progress { done: big.len() as u64, total }],
+            "its progress is told"
+        );
         let last = web.asked.lock().unwrap().last().cloned().unwrap();
         assert_eq!(last.max_body, Some(webimage::MAX_ASKED_BYTES));
         let it = &items(&e).await[0];
         assert_eq!(it["htmlImages"]["https://comics.example/big.png"], ::db::sha256::hex(&big));
         assert_eq!(it["htmlImagesTooBig"], json!({"https://comics.example/huge.png": 0}));
         // Too big even when asked: it says so, and stops being offered.
-        let why = e.load_picture(&id, "https://comics.example/huge.png").await.unwrap_err();
+        let why = e.load_picture(&id, "https://comics.example/huge.png", |_| {}).await.unwrap_err();
         assert!(why.contains("too big"), "{why}");
         assert!(!items(&e).await[0].contains_key("htmlImagesTooBig"));
     }

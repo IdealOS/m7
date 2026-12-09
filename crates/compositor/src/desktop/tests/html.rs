@@ -218,3 +218,36 @@ fn a_large_picture_draws_a_box_with_a_button_that_asks_the_app_to_load_it() {
     let out = click(&mut d, (at.x + r.x + 4.0, at.y + r.y + 4.0));
     assert!(events(&out).is_empty(), "{out:?}");
 }
+
+#[test]
+fn a_large_picture_loading_shows_a_bar_that_fills() {
+    let mut d = desk();
+    let src = "https://www.nasa.example/orion.jpg";
+    let tree = doc(&format!(r#"<p><img src="{src}" alt=""></p>"#));
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 2, "type": "scroll", "props": {"h": 400}},
+            {"op": "create", "id": 3, "type": "html", "props": {"doc": tree,
+                "largeImages": {src: {"label": "Loading… 40%", "progress": 0.4}}}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        ]),
+    );
+    d.relayout();
+    let page = global(&d, w, 3);
+    let frame = d.draw_list().layers;
+    let accent = d.scene.style(page).accent;
+    let quads: Vec<_> = frame
+        .iter()
+        .flat_map(|l| l.quads.iter())
+        .filter(|q| q.radius == 3.0 && q.border_width == 0.0)
+        .collect();
+    assert_eq!(quads.len(), 2, "the bar's track and what's done: {quads:?}");
+    let (track, done) = (quads[0], quads[1]);
+    assert_eq!(done.color, accent);
+    assert!(track.color.0[3] < accent.0[3], "the track is fainter");
+    assert!((done.rect.w - track.rect.w * 0.4).abs() < 0.5, "{} of {}", done.rect.w, track.rect.w);
+    assert!(frame.iter().flat_map(|l| l.texts.iter()).any(|t| t.text == "Loading… 40%"));
+}

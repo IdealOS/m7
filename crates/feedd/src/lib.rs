@@ -60,6 +60,32 @@ impl Shared {
         }
     }
 
+    /// `load_picture`; asked as a streamed request (`stream` is its id), each
+    /// part says how the picture's coming: a [`fetch::Progress`].
+    async fn load_picture(&self, params: Value, stream: Option<u64>) -> Result<Value, BusError> {
+        let p: LoadPictureParams = parse(params)?;
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let bus = self.bus.clone();
+        let parts = tokio::task::spawn_local(async move {
+            while let Some(part) = rx.recv().await {
+                if let Some(id) = stream {
+                    let _ = bus.stream(id, to_value(part)).await;
+                }
+            }
+        });
+        let r = self
+            .engine
+            .load_picture(&p.item, &p.url, move |part| {
+                let _ = tx.send(part);
+            })
+            .await;
+        let _ = parts.await;
+        match r {
+            Ok(()) => Ok(json!({})),
+            Err(why) => Err(error(bus_code::BAD_REQUEST, why)),
+        }
+    }
+
     async fn handle(&self, method: &str, params: Value) -> Result<Value, BusError> {
         match method {
             method::REFRESH => {
@@ -74,13 +100,7 @@ impl Shared {
                 Ok(json!({}))
             }
             method::STATUS => Ok(to_value(StatusResult { feeds: self.engine.status() })),
-            method::LOAD_PICTURE => {
-                let p: LoadPictureParams = parse(params)?;
-                match self.engine.load_picture(&p.item, &p.url).await {
-                    Ok(()) => Ok(json!({})),
-                    Err(why) => Err(error(bus_code::BAD_REQUEST, why)),
-                }
-            }
+            method::LOAD_PICTURE => self.load_picture(params, None).await,
             other => Err(error(bus_code::BAD_REQUEST, format!("feed has no method {other:?}"))),
         }
     }
@@ -126,10 +146,14 @@ pub async fn serve(bus: Client, engine: Engine<BusDocs>) -> Result<(), String> {
     });
     tokio::task::spawn_local(follow_feeds(shared.clone()));
     while let Some(incoming) = requests.next().await {
-        if let Incoming::Request { id, method, params, .. } = incoming {
+        if let Incoming::Request { id, method, params, stream, .. } = incoming {
             let s = shared.clone();
             tokio::task::spawn_local(async move {
-                let answer = s.handle(&method, params).await;
+                let answer = if stream && method == method::LOAD_PICTURE {
+                    s.load_picture(params, Some(id)).await
+                } else {
+                    s.handle(&method, params).await
+                };
                 let _ = s.bus.respond(id, answer).await;
             });
         }
