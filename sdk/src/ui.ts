@@ -75,6 +75,7 @@ const HANDLERS: Record<string, string> = {
   onLoadImage: "load_image",
   onView: "view",
   onError: "error",
+  onState: "state",
 };
 
 /** SDK prop names the compositor spells differently. */
@@ -86,7 +87,7 @@ const RENAMED: Record<string, string> = {
 };
 
 /** Events the compositor sends only to apps that ask (`listen`). */
-const LISTENED = new Set(["click", "select", "key"]);
+const LISTENED = new Set(["click", "select", "key", "state"]);
 
 type Handler = (value: unknown) => void;
 
@@ -700,6 +701,10 @@ export interface ImageProps extends Common {
   /** The pointer clicked it. An image takes no keyboard focus, so offer the
    * same action another way too (a button, or a list's Enter). */
   onClick?: () => void;
+  /** Its picture is drawn (`shown`), or can't be (`failed`: not there, or
+   * not a picture). Until then it's a placeholder box; a big photo takes a
+   * moment to read and decode. Told again for each new `blob`. */
+  onState?: (state: "shown" | "failed") => void;
 }
 
 /** An image from a blob; its natural size unless given `w` and `h`. The

@@ -13,6 +13,9 @@ impl Desktop {
                 // (Decoded again bigger if this node needs it: see size_images.)
                 if let Some((w, h)) = self.want_blob(node, hash) {
                     self.set(node, json!({"_iw": w, "_ih": h, "_px": true}));
+                    if self.apps.listens_for_state(node) {
+                        self.event(node, "state", json!("shown"));
+                    }
                 }
                 continue;
             }
