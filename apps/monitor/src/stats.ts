@@ -1,7 +1,7 @@
 // What Activity Monitor shows, worked out from sysmond's samples: the histories
 // the graphs draw, and how numbers read. Kept free of UI so it can be tested.
 
-import type { Gpu, Process, Sample, Volume } from "@idealos/sdk";
+import type { FrameStats, Gpu, Process, Sample, Volume } from "@idealos/sdk";
 
 /** How many samples each graph shows: a minute, at one a second. */
 export const HISTORY = 60;
@@ -181,3 +181,59 @@ export function processName(p: Process): string {
 export function meterWidth(fraction: number): `${number}%` {
   return `${Math.round(Math.min(1, Math.max(0, fraction)) * 100)}%`;
 }
+
+/** The frame rate a smooth screen draws at, and the least a frame-rate graph's
+ * full scale is, so a few frames don't fill it. */
+export const SMOOTH_FPS = 60;
+
+/** The time one frame has at [`SMOOTH_FPS`], in ms: the least a frame-time
+ * graph's full scale is. */
+export const FRAME_BUDGET_MS = 1000 / SMOOTH_FPS;
+
+/** The compositor's last minute of frames, oldest first, one entry a second:
+ * frames drawn, and the CPU time they took on average and at worst (ms). */
+export interface FrameHistories {
+  fps: number[];
+  avgMs: number[];
+  maxMs: number[];
+}
+
+export const emptyFrameHistories = (): FrameHistories => ({ fps: [], avgMs: [], maxMs: [] });
+
+/** The frame histories with the compositor's last second `f` added. */
+export function recordFrames(h: FrameHistories, f: FrameStats): FrameHistories {
+  return { fps: pushed(h.fps, f.fps), avgMs: pushed(h.avgMs, f.avg_ms), maxMs: pushed(h.maxMs, f.max_ms) };
+}
+
+/** Values scaled to 0..1 for a graph, against the largest of them, never less than `floor`. */
+export function scaledTo(values: readonly number[], floor: number): number[] {
+  const top = Math.max(floor, ...values);
+  return values.map((v) => v / top);
+}
+
+/** A time in ms: "0.8 ms", "16.7 ms", "120 ms". */
+export function ms(v: number): string {
+  const t = Math.max(0, v);
+  return t < 100 ? `${t.toFixed(1)} ms` : `${Math.round(t)} ms`;
+}
+
+/** The frame-rate tile's headline: "60 fps", or "Idle" when nothing was drawn. */
+export function fpsHeadline(f: FrameStats | null | undefined): string {
+  if (!f) return "–";
+  return f.fps > 0 ? `${f.fps} fps` : "Idle";
+}
+
+export function fpsDetail(f: FrameStats | null | undefined): string {
+  if (!f) return "";
+  if (f.fps === 0) return "Nothing on screen changed in the last second.";
+  return f.fps >= SMOOTH_FPS - 2 ? "Drawing every frame: something moves." : "Redrawn only when something changes.";
+}
+
+/** The frame-time tile's headline: the average, while anything was drawn. */
+export function frameTimeHeadline(f: FrameStats | null | undefined): string {
+  if (!f) return "–";
+  return f.fps > 0 ? ms(f.avg_ms) : "–";
+}
+
+/** What the frame times mean: CPU time, against the time a frame has. */
+export const frameTimeDetail = (): string => `CPU time a frame · ${ms(FRAME_BUDGET_MS)} keeps ${SMOOTH_FPS} fps`;

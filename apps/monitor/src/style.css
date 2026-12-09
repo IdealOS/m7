@@ -7,6 +7,9 @@
   --write: #ea580c;
   --rx: #0d9488;
   --tx: #db2777;
+  --fps: #ca8a04;
+  --frame-avg: #4f46e5;
+  --frame-max: #dc2626;
 }
 @dark {
   :root {
@@ -17,6 +20,9 @@
     --write: #fb923c;
     --rx: #2dd4bf;
     --tx: #f472b6;
+    --fps: #facc15;
+    --frame-avg: #818cf8;
+    --frame-max: #f87171;
   }
 }
 
