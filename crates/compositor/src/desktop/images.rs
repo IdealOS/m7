@@ -37,6 +37,7 @@ impl Desktop {
             Ok(bytes) => bytes,
             Err(e) => {
                 log::warn!("image {}: {e}", hash.get(..12).unwrap_or(&hash));
+                self.image_failed(&hash, &app);
                 return;
             }
         };
@@ -62,6 +63,7 @@ impl Desktop {
                 Ok(size) => size,
                 Err(e) => {
                     log::warn!("image {}: {e}", hash.get(..12).unwrap_or(&hash));
+                    self.image_failed(&hash, &app);
                     return;
                 }
             };
@@ -70,6 +72,15 @@ impl Desktop {
             }
         }
         self.arrived.push((hash, app, bytes));
+    }
+
+    /// Blob `hash` can't be shown for `app`: tell its image nodes that listen.
+    pub(super) fn image_failed(&mut self, hash: &str, app: &Option<String>) {
+        for id in self.image_nodes(hash, std::slice::from_ref(app)) {
+            if self.apps.listens_for_state(id) {
+                self.event(id, "state", json!("failed"));
+            }
+        }
     }
 
     /// The image nodes showing blob `hash` for any of `apps`.
@@ -194,6 +205,16 @@ impl Desktop {
         self.decodes.retain(|hash| shown.contains(hash));
         let ready = self.decodes.take(self.upload_budget.0, self.upload_budget.1);
         self.show_images(ready);
+        self.tell_failed();
+    }
+
+    /// Tell image nodes whose blobs couldn't be decoded.
+    fn tell_failed(&mut self) {
+        for (hash, apps) in self.decodes.take_failed() {
+            for app in apps {
+                self.image_failed(&hash, &app);
+            }
+        }
     }
 
     /// Decode images on `n` worker threads rather than the default for this
@@ -231,6 +252,7 @@ impl Desktop {
         self.decodes.retain(|hash| shown.contains(hash));
         let ready = self.decodes.take_all();
         self.show_images(ready);
+        self.tell_failed();
         done
     }
 
@@ -276,7 +298,11 @@ impl Desktop {
             })
             .collect();
         for (id, (w, h)) in nodes {
+            let first = self.prop(id, "_px").and_then(Value::as_bool) != Some(true);
             self.set(id, json!({"_iw": w, "_ih": h, "_px": true}));
+            if first && self.apps.listens_for_state(id) {
+                self.event(id, "state", json!("shown"));
+            }
         }
         let pages: Vec<NodeId> = self
             .scene
