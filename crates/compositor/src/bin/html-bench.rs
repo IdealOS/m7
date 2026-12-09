@@ -2,7 +2,9 @@
 //! maild's `html-worker` does (normalize the HTML into a tree), what keeping
 //! it costs (its JSON), what the compositor does when Mail shows it (parse and
 //! check the tree, lay it out with the real fonts, cold and then with words
-//! already measured), its accessibility tree, and drawing a screenful of it.
+//! already measured, and resized: a few pixels narrower or wider, with its
+//! intrinsic widths kept from the layout before), its accessibility tree, and
+//! drawing a screenful of it.
 //! Run with `make html-bench`, or on the Pi with `tools/pi-html-bench`.
 //!
 //! The pages are simplehtml's corpus (real-world shapes of email and a help
@@ -127,9 +129,9 @@ fn main() {
 
     println!("median of {runs} runs, in ms; layout at {WIDTH} px wide unless it says {NARROW}\n");
     println!(
-        "| page | HTML KB | tree KB | normalize | to JSON | parse+check | layout cold | layout warm | layout {NARROW} | a11y | draw |"
+        "| page | HTML KB | tree KB | normalize | to JSON | parse+check | layout cold | layout warm | layout {NARROW} | resized | a11y | draw |"
     );
-    println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+    println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
     let mut fonts = compositor::fonts::ui_only();
     for (name, src) in pages {
         // maild's worker.
@@ -144,12 +146,26 @@ fn main() {
         // Cold: a new word cache each time, as for the first email opened.
         let cold = median(runs, || {
             let mut cache = html::Cache::default();
-            drop(html::lay_out(&parsed, WIDTH, &|_| None, &mut fonts, &mut cache));
+            drop(html::lay_out(&parsed, WIDTH, &|_| None, &mut fonts, &mut cache, &mut Default::default()));
         });
         let mut cache = html::Cache::default();
-        let laid = html::lay_out(&parsed, WIDTH, &|_| None, &mut fonts, &mut cache);
-        let warm = median(runs, || drop(html::lay_out(&parsed, WIDTH, &|_| None, &mut fonts, &mut cache)));
-        let narrow = median(runs, || drop(html::lay_out(&parsed, NARROW, &|_| None, &mut fonts, &mut cache)));
+        let fresh = || simplehtml::layout::Intrinsics::default();
+        let laid = html::lay_out(&parsed, WIDTH, &|_| None, &mut fonts, &mut cache, &mut fresh());
+        let warm = median(runs, || {
+            drop(html::lay_out(&parsed, WIDTH, &|_| None, &mut fonts, &mut cache, &mut fresh()))
+        });
+        let narrow = median(runs, || {
+            drop(html::lay_out(&parsed, NARROW, &|_| None, &mut fonts, &mut cache, &mut fresh()))
+        });
+        // Resized: laid out again a few pixels narrower or wider, its intrinsic
+        // widths kept from the layout before, as a window being resized does.
+        let mut kept = fresh();
+        let mut step = 0;
+        let resized = median(runs, || {
+            step += 1;
+            let w = WIDTH - (step % 2) as f32 * 7.0;
+            drop(html::lay_out(&parsed, w, &|_| None, &mut fonts, &mut cache, &mut kept));
+        });
         let a11y = median(runs, || drop(laid.accessibility()));
         // A screenful drawn: the scene's layout pass, draw list and renderer.
         let draw = gpu.as_mut().map(|gpu| {
@@ -164,7 +180,7 @@ fn main() {
             })
         });
         println!(
-            "| {name} | {:.0} | {:.0} | {} | {} | {} | {} | {} | {} | {} | {} |",
+            "| {name} | {:.0} | {:.0} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
             src.len() as f64 / 1024.0,
             json.len() as f64 / 1024.0,
             ms(normalize),
@@ -173,6 +189,7 @@ fn main() {
             ms(cold),
             ms(warm),
             ms(narrow),
+            ms(resized),
             ms(a11y),
             draw.map_or("-".into(), ms),
         );

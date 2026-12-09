@@ -126,7 +126,11 @@ const WIDTHS_MAX: usize = 32 * 1024;
 /// baseline sits below its top, by font.
 #[derive(Default)]
 pub struct Cache {
-    widths: HashMap<(String, FontKey), f32>,
+    /// By font, then word: looked up by `&str`, so a word already measured
+    /// costs no allocation (a resize looks up every word of the page every frame).
+    widths: HashMap<FontKey, HashMap<String, f32>>,
+    /// How many words `widths` holds, all fonts together.
+    words: usize,
     baselines: HashMap<FontKey, f32>,
     families: HashMap<u8, Arc<[String]>>,
 }
@@ -155,17 +159,18 @@ impl Cache {
     }
 
     fn width(&mut self, fonts: &mut FontSystem, text: &str, f: &hl::Font) -> f32 {
-        let k = (text.to_owned(), key(f));
-        if let Some(&w) = self.widths.get(&k) {
+        if let Some(&w) = self.widths.get(&key(f)).and_then(|m| m.get(text)) {
             return w;
         }
         let font = self.font(f);
         let buffer = line(fonts, text, &font);
         let w = buffer.layout_runs().map(|r| r.line_w).fold(0.0, f32::max);
-        if self.widths.len() >= WIDTHS_MAX {
+        if self.words >= WIDTHS_MAX {
             self.widths.clear();
+            self.words = 0;
         }
-        self.widths.insert(k, w);
+        self.widths.entry(key(f)).or_default().insert(text.to_owned(), w);
+        self.words += 1;
         w
     }
 
@@ -288,6 +293,7 @@ pub fn lay_out(
     sizes: &dyn Fn(&str) -> Option<(f32, f32)>,
     fonts: &mut FontSystem,
     cache: &mut Cache,
+    intrinsics: &mut hl::Intrinsics,
 ) -> Laid {
     let cid = |node: simplehtml::NodeId| match &doc.nodes.get(node as usize)?.kind {
         simplehtml::Kind::Image(simplehtml::Image {
@@ -297,7 +303,13 @@ pub fn lay_out(
         }) => Some(c.to_ascii_lowercase()),
         _ => None,
     };
-    let laid = hl::layout(doc, width, &mut Measurer { fonts, cache }, &|node| sizes(&cid(node)?));
+    let laid = hl::layout_keeping(
+        doc,
+        width,
+        &mut Measurer { fonts, cache },
+        &|node| sizes(&cid(node)?),
+        intrinsics,
+    );
     let boxes_right = laid.boxes.values().fold(0.0_f32, |r, b| r.max(b.x + b.w));
     let boxes = laid.boxes;
     let mut items = Vec::with_capacity(laid.paints.len());
@@ -664,7 +676,7 @@ mod tests {
         .unwrap();
         let mut fonts = crate::fonts::ui_only();
         let mut cache = super::Cache::default();
-        let laid = super::lay_out(&doc, 400.0, &|_| None, &mut fonts, &mut cache);
+        let laid = super::lay_out(&doc, 400.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
         let texts: Vec<_> = laid
             .items
             .iter()
@@ -699,8 +711,8 @@ mod tests {
         let doc = super::parse(serde_json::to_value(simplehtml::normalize(html)).unwrap()).unwrap();
         let mut fonts = crate::fonts::ui_only();
         let mut cache = super::Cache::default();
-        let wide = super::lay_out(&doc, 800.0, &|_| None, &mut fonts, &mut cache);
-        let narrow = super::lay_out(&doc, 400.0, &|_| None, &mut fonts, &mut cache);
+        let wide = super::lay_out(&doc, 800.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
+        let narrow = super::lay_out(&doc, 400.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
         let size = |l: &super::Laid| {
             l.items.iter().find_map(|i| match i {
                 super::Item::Text { font, .. } => Some(font.size),
@@ -715,10 +727,10 @@ mod tests {
         assert!(link.x + link.w <= 400.0, "and its links where they're drawn: {link:?}");
         // A little narrower, it's shown at the same size: zoom goes in steps, so
         // frames of a resize share their text's sizes.
-        let near = super::lay_out(&doc, 398.0, &|_| None, &mut fonts, &mut cache);
+        let near = super::lay_out(&doc, 398.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
         assert_eq!(size(&near), size(&narrow));
         // Never smaller than half.
-        let tiny = super::lay_out(&doc, 200.0, &|_| None, &mut fonts, &mut cache);
+        let tiny = super::lay_out(&doc, 200.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
         assert_eq!(size(&tiny), Some(16.0 * super::MIN_ZOOM));
     }
 
@@ -728,7 +740,14 @@ mod tests {
                     <a href='https://x.example'>Read more</a></td></tr></table></body>";
         let doc = super::parse(serde_json::to_value(simplehtml::normalize(html)).unwrap()).unwrap();
         let mut fonts = crate::fonts::ui_only();
-        let laid = super::lay_out(&doc, 300.0, &|_| None, &mut fonts, &mut super::Cache::default());
+        let laid = super::lay_out(
+            &doc,
+            300.0,
+            &|_| None,
+            &mut fonts,
+            &mut super::Cache::default(),
+            &mut Default::default(),
+        );
         let tree = laid.accessibility();
         let link = tree.iter().find(|n| n.role == simplehtml::Role::Link).expect("the link");
         assert_eq!(

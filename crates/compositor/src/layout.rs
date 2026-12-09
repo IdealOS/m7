@@ -98,8 +98,12 @@ pub struct Layout {
 }
 
 /// Each html node's tree, and it laid out at a few widths, latest last.
-/// Each with the pictures' sizes (`_sizes`) it was laid out with.
-type HtmlKept = HashMap<NodeId, (Arc<simplehtml::Doc>, Value, Vec<Arc<crate::html::Laid>>)>;
+/// Each with the pictures' sizes (`_sizes`) it was laid out with, and its
+/// nodes' intrinsic widths, which hold at any width.
+type HtmlKept = HashMap<
+    NodeId,
+    (Arc<simplehtml::Doc>, Value, Vec<Arc<crate::html::Laid>>, simplehtml::layout::Intrinsics),
+>;
 
 /// Most widths an html node's layout is kept at.
 const HTML_WIDTHS: usize = 4;
@@ -119,11 +123,12 @@ fn html_laid(
     let props = &scene.node(id)?.props;
     // What sizes its pictures: their own, and the large ones' boxes.
     let pictures = serde_json::json!([props.get("_sizes"), props.get("largeImages")]);
-    let entry = kept.entry(id).or_insert_with(|| (doc.clone(), pictures.clone(), Vec::new()));
+    let entry =
+        kept.entry(id).or_insert_with(|| (doc.clone(), pictures.clone(), Vec::new(), Default::default()));
     if !Arc::ptr_eq(&entry.0, doc) || entry.1 != pictures {
-        *entry = (doc.clone(), pictures, Vec::new());
+        *entry = (doc.clone(), pictures, Vec::new(), Default::default());
     }
-    let sizes = &mut entry.2;
+    let (sizes, intrinsics) = (&mut entry.2, &mut entry.3);
     if let Some(i) = sizes.iter().position(|l| l.width == w) {
         let l = sizes.remove(i);
         sizes.push(l.clone());
@@ -133,7 +138,7 @@ fn html_laid(
         crate::html::image_size(props, cid)
             .or_else(|| crate::html::large_label(props, cid).map(|_| crate::html::LARGE_BOX))
     };
-    let l = Arc::new(crate::html::lay_out(doc, w, &size, fonts, cache));
+    let l = Arc::new(crate::html::lay_out(doc, w, &size, fonts, cache, intrinsics));
     if sizes.len() >= HTML_WIDTHS {
         sizes.remove(0);
     }

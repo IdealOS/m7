@@ -305,3 +305,22 @@ fn an_element_shown_as_a_cell_lays_out_as_a_cell() {
         }
     }
 }
+
+#[test]
+fn intrinsic_widths_kept_between_widths_lay_out_as_a_fresh_layout_does() {
+    // Every corpus page, resized narrower step by step through the newsletter's
+    // 480px media query (which changes its styles) and back: laid out keeping
+    // intrinsic widths from the layout before, as a resized window does, each
+    // is laid out just as it is from nothing.
+    for name in ["newsletter", "receipt", "hybrid", "thread", "reply", "rtl", "help"] {
+        let path = format!("{}/tests/corpus/{name}.html", env!("CARGO_MANIFEST_DIR"));
+        let doc = normalize(&std::fs::read_to_string(path).unwrap());
+        let mut kept = simplehtml::layout::Intrinsics::default();
+        for width in (300..=700).rev().step_by(37).chain((300..=700).step_by(41)) {
+            let width = width as f32;
+            let keeping = simplehtml::layout::layout_keeping(&doc, width, &mut Fixed, &|_| None, &mut kept);
+            let fresh = layout(&doc, width, &mut Fixed, &|_| None);
+            assert_eq!(keeping.dump(), fresh.dump(), "{name} at {width}");
+        }
+    }
+}
