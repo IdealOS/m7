@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""Generate the HTML email performance corpus in crates/simplehtml/tests/perf/.
+
+Usage: tools/gen-email-corpus
+
+Each email is a common shape of real-world HTML mail. They're built from
+templates with made-up names, sites (example.com, example.org) and text, so
+nothing in them is anyone's real mail. The output doesn't depend on the run:
+run this again after changing it, and commit the files it writes.
+
+The benches (html-bench, drag-bench --email NAME) and simplehtml's tests
+read these files. See crates/simplehtml/tests/perf/README.md.
+"""
+
+import os
+import random
+
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "crates", "simplehtml", "tests", "perf")
+
+WORDS = (
+    "the a of and to in is for on with as by at from that this it be are was have has will can more new "
+    "city river market garden winter morning evening station library bakery harbour bridge museum island "
+    "weekend season festival concert recipe kitchen bicycle journey forecast neighbourhood volunteer "
+    "update schedule report member event offer story guide season project team community local fresh"
+).split()
+
+
+def words(rng, n):
+    out = [rng.choice(WORDS) for _ in range(n)]
+    out[0] = out[0].capitalize()
+    return " ".join(out)
+
+
+def sentences(rng, n, lo=8, hi=20):
+    return " ".join(words(rng, rng.randint(lo, hi)) + "." for _ in range(n))
+
+
+def head(title, css=""):
+    return (
+        "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+        f"<title>{title}</title><style>{css}</style></head>"
+    )
+
+
+def marketing(rng):
+    """A promotional email built as email builders do: tables nested five and
+    six deep, a 600px frame, spacer cells, font tags, bgcolor attributes,
+    inline styles on everything, and a grid of products."""
+    def spacer(h):
+        return f"<tr><td height='{h}' style='font-size:0;line-height:0'>&nbsp;</td></tr>"
+
+    def product(i):
+        return (
+            "<td width='33%' valign='top' style='padding:6px'>"
+            "<table width='100%' cellpadding='0' cellspacing='0' border='0' bgcolor='#ffffff' "
+            "style='border:1px solid #e5e5e5;border-radius:6px'>"
+            f"<tr><td align='center' style='padding:10px'><img src='https://shop.example.com/p/{i}.jpg' "
+            f"width='160' height='160' alt='Product {i}' style='display:block;border:0'></td></tr>"
+            f"<tr><td align='center' style='padding:0 10px'><font face='Arial, sans-serif' size='2' color='#333333'>"
+            f"<b>{words(rng, 3)}</b></font></td></tr>"
+            f"<tr><td align='center' style='padding:4px 10px;font:13px Arial,sans-serif;color:#888'>"
+            f"<s>${rng.randint(30, 90)}.00</s> <span style='color:#d0021b;font-weight:bold'>${rng.randint(10, 29)}.99</span></td></tr>"
+            f"<tr><td align='center' style='padding:8px 10px 14px'><table cellpadding='0' cellspacing='0' border='0'>"
+            f"<tr><td bgcolor='#111111' style='border-radius:4px;padding:8px 16px'>"
+            f"<a href='https://shop.example.com/p/{i}?utm_source=email&amp;utm_campaign=winter' "
+            "style='color:#ffffff;text-decoration:none;font:bold 12px Arial,sans-serif'>SHOP NOW</a>"
+            "</td></tr></table></td></tr></table></td>"
+        )
+
+    rows = []
+    for r in range(8):
+        rows.append("<tr>" + "".join(product(r * 3 + c) for c in range(3)) + "</tr>")
+    banner = (
+        "<tr><td bgcolor='#0b3d2e' align='center' style='padding:36px 24px'>"
+        "<font face='Georgia, serif' size='6' color='#ffffff'>Winter Sale</font><br>"
+        f"<font face='Arial, sans-serif' size='3' color='#cde8dc'>{words(rng, 12)}</font></td></tr>"
+    )
+    footer = (
+        "<tr><td align='center' style='padding:20px;font:11px Arial,sans-serif;color:#999999;line-height:16px'>"
+        f"{sentences(rng, 3)}<br><a href='https://shop.example.com/unsubscribe' style='color:#999'>Unsubscribe</a> · "
+        "<a href='https://shop.example.com/prefs' style='color:#999'>Preferences</a> · "
+        "<a href='https://shop.example.com/view' style='color:#999'>View in browser</a></td></tr>"
+    )
+    return (
+        head("Winter Sale")
+        + "<body style='margin:0;padding:0;background:#f2f2f2'>"
+        "<table width='100%' cellpadding='0' cellspacing='0' border='0' bgcolor='#f2f2f2'><tr><td align='center'>"
+        "<table width='600' cellpadding='0' cellspacing='0' border='0'>"
+        "<tr><td align='center' style='padding:10px;font:11px Arial,sans-serif;color:#999'>"
+        "Having trouble viewing this email? <a href='https://shop.example.com/view'>View it online</a></td></tr>"
+        "<tr><td bgcolor='#ffffff'><table width='100%' cellpadding='0' cellspacing='0' border='0'>"
+        "<tr><td align='center' style='padding:20px'><img src='https://shop.example.com/logo.png' width='140' "
+        "height='40' alt='Shop'></td></tr>"
+        + banner
+        + spacer(16)
+        + "<tr><td><table width='100%' cellpadding='0' cellspacing='0' border='0'>"
+        + "".join(rows)
+        + "</table></td></tr>"
+        + spacer(16)
+        + "</table></td></tr>"
+        + footer
+        + "</table></td></tr></table></body></html>"
+    )
+
+
+def responsive(rng):
+    """A responsive newsletter: a fluid 640px max-width frame, two-column
+    stories that stack under 480px by media query, web fonts that fall back,
+    and a hero image."""
+    css = (
+        "body{margin:0;background:#eef1f4;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif}"
+        ".wrap{max-width:640px;margin:0 auto;background:#fff}"
+        ".col{display:inline-block;vertical-align:top;width:300px}"
+        "h1{font:bold 28px Georgia,serif;margin:0 0 8px;color:#1b2a3a}"
+        "h2{font:bold 19px Georgia,serif;margin:0 0 6px;color:#1b2a3a}"
+        "p{font-size:15px;line-height:22px;color:#3b4a5a;margin:0 0 12px}"
+        ".btn{display:inline-block;background:#2563eb;color:#fff;padding:10px 18px;border-radius:4px;text-decoration:none}"
+        "@media (max-width:480px){.col{display:block;width:100%!important}h1{font-size:22px}.hide{display:none}}"
+    )
+    stories = []
+    for i in range(16):
+        stories.append(
+            "<div style='padding:16px 20px;border-top:1px solid #e3e8ee'>"
+            f"<div class='col'><img src='https://news.example.org/img/{i}.jpg' width='280' height='180' "
+            f"alt='{words(rng, 4)}' style='max-width:100%;height:auto;border-radius:6px'></div>"
+            f"<div class='col' style='padding-left:10px'><h2>{words(rng, 6)}</h2><p>{sentences(rng, 3)}</p>"
+            f"<a class='btn' href='https://news.example.org/s/{i}'>Read the story</a></div></div>"
+        )
+    return (
+        head("The Weekly", css)
+        + "<body><div class='wrap'>"
+        "<div style='padding:18px 20px;background:#1b2a3a;color:#fff'><span style='font:bold 20px Georgia,serif'>"
+        "The Weekly</span><span class='hide' style='float:right;font-size:12px;opacity:.8'>Issue 214</span></div>"
+        "<img src='https://news.example.org/hero.jpg' width='640' height='300' alt='' style='width:100%;height:auto'>"
+        f"<div style='padding:20px'><h1>{words(rng, 7)}</h1><p>{sentences(rng, 4)}</p></div>"
+        + "".join(stories)
+        + f"<div style='padding:20px;font-size:12px;color:#8a97a5;text-align:center'>{sentences(rng, 2)}<br>"
+        "<a href='https://news.example.org/unsubscribe'>Unsubscribe</a></div></div></body></html>"
+    )
+
+
+def thread(rng):
+    """A long reply chain as desktop mail clients send it: each reply quotes
+    the one before in a blockquote, so the quotes nest twelve deep, with
+    signatures, 'On ... wrote:' lines and some forwarded headers."""
+    names = ["Ada", "Ben", "Chloé", "Dev", "Erin", "Farid"]
+    body = ""
+    for i in range(12):
+        who = names[i % len(names)]
+        reply = (
+            f"<div style='font-family:Calibri,Arial,sans-serif;font-size:14px'><p>{sentences(rng, rng.randint(2, 5))}</p>"
+            f"<p>{sentences(rng, rng.randint(1, 3))}</p>"
+            f"<p>Thanks,<br>{who}</p><div style='color:#777;font-size:12px'>-- <br>{who} · {words(rng, 3)}"
+            f"<br><a href='https://team.example.com/{who.lower()}'>team.example.com/{who.lower()}</a></div></div>"
+        )
+        if body:
+            reply += (
+                f"<div>On Mon, {i + 1} Dec 2026 at 09:{10 + i:02d}, {names[(i + 1) % len(names)]} "
+                f"&lt;{names[(i + 1) % len(names)].lower()}@team.example.com&gt; wrote:</div>"
+                "<blockquote style='margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex'>"
+                + body
+                + "</blockquote>"
+            )
+        body = reply
+    return head("Re: Plans") + "<body>" + body + "</body></html>"
+
+
+def receipt(rng):
+    """An order receipt or statement: one long table of line items (150
+    rows) with right-aligned prices, zebra rows, totals and small print."""
+    rows = []
+    total = 0
+    for i in range(150):
+        q = rng.randint(1, 4)
+        price = rng.randint(199, 9999)
+        total += q * price
+        bg = "#fafafa" if i % 2 else "#ffffff"
+        rows.append(
+            f"<tr bgcolor='{bg}'><td style='padding:6px 8px'>{words(rng, rng.randint(2, 5))}</td>"
+            f"<td style='padding:6px 8px;color:#777'>SKU-{10000 + i}</td>"
+            f"<td align='right' style='padding:6px 8px'>{q}</td>"
+            f"<td align='right' style='padding:6px 8px'>${price / 100:.2f}</td>"
+            f"<td align='right' style='padding:6px 8px'><b>${q * price / 100:.2f}</b></td></tr>"
+        )
+    return (
+        head("Your order")
+        + "<body style='margin:0;background:#f6f6f6;font:13px Arial,sans-serif;color:#222'>"
+        "<table width='640' align='center' cellpadding='0' cellspacing='0' bgcolor='#ffffff' style='margin:20px auto'>"
+        "<tr><td style='padding:24px'><h1 style='font-size:22px;margin:0 0 4px'>Thanks for your order</h1>"
+        f"<p style='color:#666;margin:0 0 16px'>Order #A{rng.randint(100000, 999999)} · {sentences(rng, 1)}</p>"
+        "<table width='100%' cellpadding='0' cellspacing='0' style='border-collapse:collapse'>"
+        "<tr style='background:#222;color:#fff'><th align='left' style='padding:8px'>Item</th>"
+        "<th align='left' style='padding:8px'>SKU</th><th align='right' style='padding:8px'>Qty</th>"
+        "<th align='right' style='padding:8px'>Price</th><th align='right' style='padding:8px'>Total</th></tr>"
+        + "".join(rows)
+        + f"<tr><td colspan='4' align='right' style='padding:10px 8px;border-top:2px solid #222'><b>Total</b></td>"
+        f"<td align='right' style='padding:10px 8px;border-top:2px solid #222'><b>${total / 100:.2f}</b></td></tr>"
+        f"</table><p style='font-size:11px;color:#999;margin-top:20px'>{sentences(rng, 6)}</p>"
+        "</td></tr></table></body></html>"
+    )
+
+
+def digest(rng):
+    """A text-heavy digest (a mailing list or a long letter): about 60 KB of
+    paragraphs, headings, lists and a few links, in one 680px column."""
+    parts = []
+    for s in range(14):
+        parts.append(f"<h2 style='font:bold 20px Georgia,serif;margin:28px 0 8px'>{words(rng, 6)}</h2>")
+        for _ in range(4):
+            parts.append(f"<p>{sentences(rng, rng.randint(4, 8))}</p>")
+        parts.append("<ul>" + "".join(f"<li>{words(rng, rng.randint(6, 14))}</li>" for _ in range(5)) + "</ul>")
+        parts.append(
+            f"<p>{sentences(rng, 2)} <a href='https://list.example.org/topic/{s}'>Read the whole topic</a>.</p>"
+        )
+    return (
+        head("Digest")
+        + "<body style='margin:0;background:#ffffff'>"
+        "<div style='max-width:680px;margin:0 auto;padding:20px;font:16px/1.55 Georgia,serif;color:#222'>"
+        + "".join(parts)
+        + "</div></body></html>"
+    )
+
+
+def photos(rng):
+    """An image-heavy email (a photo update or a catalogue): 60 pictures with
+    sizes in a 3-across table, each with a caption."""
+    cells = []
+    for i in range(60):
+        w, h = rng.choice([(180, 120), (180, 240), (180, 180)])
+        cells.append(
+            f"<td valign='top' style='padding:4px'><img src='https://photos.example.com/{i}.jpg' width='{w}' "
+            f"height='{h}' alt='{words(rng, 3)}' style='display:block'>"
+            f"<div style='font:12px Arial,sans-serif;color:#555;padding-top:4px'>{words(rng, 5)}</div></td>"
+        )
+    rows = "".join("<tr>" + "".join(cells[i:i + 3]) + "</tr>" for i in range(0, len(cells), 3))
+    return (
+        head("Photos")
+        + "<body style='margin:0;background:#111'>"
+        "<table width='600' align='center' cellpadding='0' cellspacing='0' bgcolor='#ffffff'>"
+        f"<tr><td style='padding:16px;font:bold 22px Arial,sans-serif'>{words(rng, 5)}</td></tr>"
+        f"<tr><td><table cellpadding='0' cellspacing='0'>{rows}</table></td></tr></table></body></html>"
+    )
+
+
+def mixed(rng):
+    """Mixed scripts and directions: an English frame with Arabic and Hebrew
+    sections (dir=rtl), Japanese and Greek paragraphs, and emoji, which take
+    the font fallback path."""
+    ar = "مرحبا بكم في النشرة الأسبوعية لهذا الشهر مع آخر الأخبار والتحديثات من فريقنا"
+    he = "ברוכים הבאים לעדכון השבועי שלנו עם כל החדשות מהשבוע האחרון"
+    ja = "今週のお知らせです。新しい機能と改善点についてご紹介します。ぜひご覧ください。"
+    el = "Καλώς ήρθατε στο εβδομαδιαίο ενημερωτικό μας δελτίο με όλα τα νέα της εβδομάδας."
+    parts = []
+    for i in range(10):
+        parts.append(f"<p>{sentences(rng, 2)} 🎉🌍</p>")
+        parts.append(f"<div dir='rtl' style='text-align:right;background:#f7f7f2;padding:8px'>{ar} {i}</div>")
+        parts.append(f"<p dir='rtl'>{he}</p><p>{ja}</p><p>{el}</p>")
+    return (
+        head("International")
+        + "<body style='font:15px Arial,sans-serif;max-width:620px;margin:0 auto'>"
+        + "".join(parts)
+        + "</body></html>"
+    )
+
+
+def nested(rng):
+    """A pathological layout: tables nested fifteen deep, each with padding
+    and a border, around a paragraph and an unbreakable 300-character URL."""
+    url = "https://track.example.com/c/" + "".join(rng.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(300))
+    inner = f"<p>{sentences(rng, 3)}</p><p><a href='{url}'>{url}</a></p>"
+    for d in range(15):
+        inner = (
+            f"<table width='100%' cellpadding='4' cellspacing='0' style='border:1px solid #{(d * 17) % 256:02x}aacc'>"
+            f"<tr><td>{words(rng, 4)}</td></tr><tr><td>{inner}</td></tr></table>"
+        )
+    return head("Nested") + "<body style='font:14px Arial,sans-serif'>" + inner + "</body></html>"
+
+
+def newsletter(n):
+    """html-bench's generated newsletter: `n` stories in a 600px table, each a
+    picture, a heading, a paragraph and a button. 400 stories is about 180 KB."""
+    html = (
+        "<html><head><style>.story td{padding:12px;font:15px Arial,sans-serif}"
+        ".story h2{font:bold 18px Georgia,serif;margin:0 0 6px}.btn{background:#0f766e;color:#fff;padding:8px 14px}"
+        "@media (max-width:480px){.story td{display:block;width:100%!important}}</style></head>"
+        "<body style='margin:0;background:#eee'><table width='600' align='center' bgcolor='#ffffff'>"
+    )
+    for i in range(n):
+        html += (
+            f"<tr class='story'><td width='200'><img src='https://news.example.com/img/{i}.jpg' width='180' height='120' alt='Story {i}'></td>"
+            f"<td><h2>Story number {i}</h2><p style='margin:0 0 8px;color:#333'>Lorem ipsum dolor sit amet, consectetur "
+            "adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam.</p>"
+            f"<a class='btn' href='https://news.example.com/story/{i}?utm_source=email&amp;utm_medium=newsletter'>Read more</a></td></tr>"
+        )
+    return html + "</table></body></html>"
+
+
+EMAILS = [
+    ("marketing", marketing),
+    ("responsive", responsive),
+    ("reply-chain", thread),
+    ("statement", receipt),
+    ("digest", digest),
+    ("photos", photos),
+    ("mixed", mixed),
+    ("nested", nested),
+    ("stories-40", lambda rng: newsletter(40)),
+    ("stories-400", lambda rng: newsletter(400)),
+]
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    for name, make in EMAILS:
+        html = make(random.Random(name))
+        path = os.path.join(OUT, f"{name}.html")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(html + "\n")
+        print(f"{name}.html: {len(html.encode()) / 1024:.0f} KB")
+
+
+if __name__ == "__main__":
+    main()
