@@ -66,6 +66,9 @@ export const IMPORT_SERVICE = "import";
 /** Props inspect_set may change on an app's node. */
 export const INSPECT_EDITABLE = ["text","label","icon","name","class","color","text_color","border_color","border_width","radius","size","weight","align","justify","wrap","truncate","padding","gap","w","h","grow","min_w","min_h","max_w","max_h","hidden"];
 
+/** The Setting that says where the device is, for the weather: a Place. */
+export const LOCATION_KEY = "location.place";
+
 /** How often maild asks Gmail what changed, in seconds. */
 export const MAIL_POLL_SECS = 60;
 
@@ -176,6 +179,9 @@ export const TAP_TOPIC = "bus.tap";
 
 /** The name videod claims. */
 export const VIDEO_SERVICE = "video";
+
+/** The name weatherd claims. */
+export const WEATHER_SERVICE = "weather";
 
 /** The name browser-host claims. */
 export const WEB_SERVICE = "web";
@@ -1843,6 +1849,37 @@ export type PageSizes = { width: number; height: number; count: number };
  */
 export type PinParams = { id: string; change_set: number; pinned?: boolean };
 
+/**
+ * A place on Earth, as `search` finds it and the `LOCATION_KEY` setting
+ * keeps it.
+ */
+export type Place = {
+  /** Its name, such as `Seattle`. */
+  name: string;
+  /** Degrees north (south is negative). */
+  latitude: number;
+  /** Degrees east (west is negative). */
+  longitude: number;
+  /** The country it's in, such as `United States`. */
+  country?: string | null;
+  /** The state, province or region it's in, such as `Washington`. */
+  region?: string | null;
+  /** Its time zone's IANA name, such as `America/Los_Angeles`. */
+  zone?: string | null;
+};
+
+/** `search`'s params. */
+export type PlaceSearchParams = {
+  /**
+   * A city's or town's name, or a postal code, such as `Seattle`; at most
+   * 100 bytes. `Paris, France` narrows it to a country.
+   */
+  name: string;
+};
+
+/** `search`'s answer: the places called that, the likeliest first. */
+export type PlaceSearchResult = { places: Place[] };
+
 /** Params of `play`: replace the queue with `tracks` and play from `start`. */
 export type PlayParams = {
   /** `Track` document ids. */
@@ -2660,6 +2697,38 @@ export type WatchEvent =
      */
     order?: string[] | null;
   };
+
+/** What the weather is like at a place now, and today's high and low. */
+export type Weather = {
+  /** The temperature, in °C. */
+  temperature: number;
+  /** The WMO weather code (0 clear, 3 overcast, 61 slight rain...). */
+  code: number;
+  /** The code in words, such as `Partly cloudy`. */
+  description: string;
+  /** Whether the sun is up there. */
+  isDay: boolean;
+  /** When it was so, in ms since the epoch. */
+  time: number;
+  /** What it feels like, in °C. */
+  feelsLike?: number | null;
+  /** Today's highest temperature there, in °C. */
+  high?: number | null;
+  /** The relative humidity, in percent. */
+  humidity?: number | null;
+  /** Today's lowest temperature there, in °C. */
+  low?: number | null;
+  /** The wind's speed, in km/h. */
+  windSpeed?: number | null;
+};
+
+/** `now`'s params: where. */
+export type WeatherParams = {
+  /** Degrees north, from -90 to 90. */
+  latitude: number;
+  /** Degrees east, from -180 to 180. */
+  longitude: number;
+};
 
 /** A Wi-Fi network in range. */
 export type WifiNetwork = {

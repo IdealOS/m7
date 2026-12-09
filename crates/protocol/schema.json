@@ -4629,6 +4629,80 @@
       ],
       "type": "object"
     },
+    "Place": {
+      "description": "A place on Earth, as `search` finds it and the `LOCATION_KEY` setting\nkeeps it.",
+      "properties": {
+        "country": {
+          "description": "The country it's in, such as `United States`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "latitude": {
+          "description": "Degrees north (south is negative).",
+          "format": "double",
+          "type": "number"
+        },
+        "longitude": {
+          "description": "Degrees east (west is negative).",
+          "format": "double",
+          "type": "number"
+        },
+        "name": {
+          "description": "Its name, such as `Seattle`.",
+          "type": "string"
+        },
+        "region": {
+          "description": "The state, province or region it's in, such as `Washington`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "zone": {
+          "description": "Its time zone's IANA name, such as `America/Los_Angeles`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "latitude",
+        "longitude"
+      ],
+      "type": "object"
+    },
+    "PlaceSearchParams": {
+      "description": "`search`'s params.",
+      "properties": {
+        "name": {
+          "description": "A city's or town's name, or a postal code, such as `Seattle`; at most\n100 bytes. `Paris, France` narrows it to a country.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "PlaceSearchResult": {
+      "description": "`search`'s answer: the places called that, the likeliest first.",
+      "properties": {
+        "places": {
+          "items": {
+            "$ref": "#/$defs/Place"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "places"
+      ],
+      "type": "object"
+    },
     "PlayParams": {
       "description": "Params of `play`: replace the queue with `tracks` and play from `start`.",
       "properties": {
@@ -7241,6 +7315,104 @@
         }
       ]
     },
+    "Weather": {
+      "description": "What the weather is like at a place now, and today's high and low.",
+      "properties": {
+        "code": {
+          "description": "The WMO weather code (0 clear, 3 overcast, 61 slight rain...).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "description": {
+          "description": "The code in words, such as `Partly cloudy`.",
+          "type": "string"
+        },
+        "feelsLike": {
+          "description": "What it feels like, in °C.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "high": {
+          "description": "Today's highest temperature there, in °C.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "humidity": {
+          "description": "The relative humidity, in percent.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "isDay": {
+          "description": "Whether the sun is up there.",
+          "type": "boolean"
+        },
+        "low": {
+          "description": "Today's lowest temperature there, in °C.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "temperature": {
+          "description": "The temperature, in °C.",
+          "format": "double",
+          "type": "number"
+        },
+        "time": {
+          "description": "When it was so, in ms since the epoch.",
+          "format": "int64",
+          "type": "integer"
+        },
+        "windSpeed": {
+          "description": "The wind's speed, in km/h.",
+          "format": "double",
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "temperature",
+        "code",
+        "description",
+        "isDay",
+        "time"
+      ],
+      "type": "object"
+    },
+    "WeatherParams": {
+      "description": "`now`'s params: where.",
+      "properties": {
+        "latitude": {
+          "description": "Degrees north, from -90 to 90.",
+          "format": "double",
+          "type": "number"
+        },
+        "longitude": {
+          "description": "Degrees east, from -180 to 180.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "latitude",
+        "longitude"
+      ],
+      "type": "object"
+    },
     "WifiNetwork": {
       "description": "A Wi-Fi network in range.",
       "properties": {
@@ -7535,6 +7707,10 @@
         "hidden"
       ]
     },
+    "LOCATION_KEY": {
+      "description": "The Setting that says where the device is, for the weather: a Place.",
+      "value": "location.place"
+    },
     "MAIL_POLL_SECS": {
       "description": "How often maild asks Gmail what changed, in seconds.",
       "value": 60
@@ -7674,6 +7850,10 @@
     "VIDEO_SERVICE": {
       "description": "The name videod claims.",
       "value": "video"
+    },
+    "WEATHER_SERVICE": {
+      "description": "The name weatherd claims.",
+      "value": "weather"
     },
     "WEB_SERVICE": {
       "description": "The name browser-host claims.",

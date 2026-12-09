@@ -33,4 +33,5 @@ drives = { path = "../drives" }
 ptyd = { path = "../ptyd" }
 maild = { path = "../maild" }
 pdfd = { path = "../pdfd" }
+weatherd = { path = "../weatherd" }
 rusqlite.workspace = true
