@@ -26,8 +26,11 @@ use fetch::{Error, Fetched, Request};
 
 /// The most pictures one page fetches; past it, the rest draw as boxes.
 pub const MAX_IMAGES: usize = 24;
-/// The largest picture kept, in bytes.
+/// The largest picture fetched without being asked, in bytes. A bigger one
+/// is [`Outcome::TooBig`]: the page offers to load it ([`fetch_up_to`]).
 pub const MAX_BYTES: usize = 5 * 1024 * 1024;
+/// The largest picture fetched when the user asks for it, in bytes.
+pub const MAX_ASKED_BYTES: usize = fetch::MAX_ASKED_BODY;
 /// The longest side a PNG may have: what the compositor shows.
 pub const MAX_SIDE: u32 = 4096;
 /// The longest side a JPEG may have. The compositor decodes a bigger JPEG
@@ -70,7 +73,12 @@ pub struct Checked {
 /// Whether `bytes` is a PNG or JPEG the compositor can show, from its first
 /// bytes and its header: its kind and size, or why not.
 pub fn check(bytes: &[u8]) -> Result<Checked, String> {
-    if bytes.len() > MAX_BYTES {
+    check_up_to(bytes, MAX_BYTES)
+}
+
+/// [`check`], taking up to `max_bytes`.
+pub fn check_up_to(bytes: &[u8], max_bytes: usize) -> Result<Checked, String> {
+    if bytes.len() > max_bytes {
         return Err(format!("{} bytes is too big", bytes.len()));
     }
     let (format, width, height, max_side) = if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
@@ -140,16 +148,34 @@ pub enum Outcome {
     /// It couldn't be fetched now (no network, a slow or busy server): worth
     /// asking again later.
     Later(String),
+    /// It's bigger than was asked for: its size in bytes, when that's known.
+    /// The user may ask for it ([`fetch_up_to`] with [`MAX_ASKED_BYTES`]).
+    TooBig(Option<u64>),
 }
 
 /// Fetch picture `src` with `fetch` (net-fetch, in a service) and check it.
 pub fn fetch_one(fetch: &dyn Fetch, src: &str) -> Outcome {
+    fetch_up_to(fetch, src, MAX_BYTES)
+}
+
+/// [`fetch_one`], taking a picture of up to `max_bytes` (at most
+/// [`MAX_ASKED_BYTES`]).
+pub fn fetch_up_to(fetch: &dyn Fetch, src: &str, max_bytes: usize) -> Outcome {
     let Some(url) = fetch_url(src).filter(|_| src.len() <= MAX_URL) else {
         return Outcome::Gone("not a web address".into());
     };
-    let req = Request { url, accept: Some(ACCEPT.into()), ..Request::default() };
+    let max_bytes = max_bytes.min(MAX_ASKED_BYTES);
+    let req = Request {
+        url,
+        accept: Some(ACCEPT.into()),
+        max_body: (max_bytes > fetch::MAX_BODY).then_some(max_bytes),
+        ..Request::default()
+    };
     match fetch.fetch(&req) {
-        Ok(Fetched::Ok(r)) if r.status == 200 => match check(&r.body) {
+        Ok(Fetched::Ok(r)) if r.status == 200 && r.body.len() > max_bytes => {
+            Outcome::TooBig(Some(r.body.len() as u64))
+        }
+        Ok(Fetched::Ok(r)) if r.status == 200 => match check_up_to(&r.body, max_bytes) {
             Ok(_) => Outcome::Got(r.body),
             Err(why) => Outcome::Gone(why),
         },
@@ -158,6 +184,7 @@ pub fn fetch_one(fetch: &dyn Fetch, src: &str) -> Outcome {
         }
         Ok(Fetched::Ok(r)) => Outcome::Gone(format!("the server answered {}", r.status)),
         Ok(Fetched::NotModified) => Outcome::Later("the server said it hadn't changed".into()),
+        Err(Error::TooBig) => Outcome::TooBig(None),
         Err(e @ (Error::Dns(_) | Error::Connect(_) | Error::Timeout)) => Outcome::Later(format!("{e:?}")),
         Err(e) => Outcome::Gone(format!("{e:?}")),
     }
@@ -242,11 +269,30 @@ mod tests {
         assert!(gone(answer(200, b"<html>".to_vec())), "a page, not a picture");
         assert!(gone(answer(404, vec![])));
         assert!(gone(Err(Error::Forbidden("10.0.0.1".into()))), "the local network");
-        assert!(gone(Err(Error::TooBig)));
         assert!(later(answer(503, vec![])));
         assert!(later(answer(429, vec![])));
         assert!(later(Err(Error::Timeout)));
         assert!(later(Err(Error::Dns("no network".into()))));
         assert!(!gone(answer(200, png(4, 4))));
+    }
+
+    #[test]
+    fn a_big_picture_waits_to_be_asked_for() {
+        let at = |r, max| fetch_up_to(&Web(r, Default::default()), "https://a.example/x.jpg", max);
+        assert_eq!(at(Err(Error::TooBig), MAX_BYTES), Outcome::TooBig(None));
+        assert_eq!(
+            at(answer(200, vec![0; MAX_BYTES + 1]), MAX_BYTES),
+            Outcome::TooBig(Some(MAX_BYTES as u64 + 1))
+        );
+        // Asked for: a bigger body is asked of net-fetch, and taken.
+        let mut big = png(4, 4);
+        big.resize(12 << 20, 0);
+        let web = Web(answer(200, big.clone()), Default::default());
+        assert_eq!(fetch_up_to(&web, "https://a.example/x.png", MAX_ASKED_BYTES), Outcome::Got(big));
+        assert_eq!(web.1.lock().unwrap()[0].max_body, Some(MAX_ASKED_BYTES));
+        // Not asked for: net-fetch's own limit.
+        let web = Web(answer(200, png(4, 4)), Default::default());
+        fetch_one(&web, "https://a.example/x.png");
+        assert_eq!(web.1.lock().unwrap()[0].max_body, None);
     }
 }

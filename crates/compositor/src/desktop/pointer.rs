@@ -300,6 +300,10 @@ impl Desktop {
                         self.set_focus(Some(node));
                         self.set(node, json!({"_link": i}));
                         self.follow_link(node, i);
+                    } else if let Some(src) = self.html_large_at(node, rect, x, y) {
+                        // A large picture's Load button: the app fetches it.
+                        let reply = self.apps.event(node, "load_image", Some(json!({"src": src})));
+                        self.send(reply);
                     }
                 }
                 NodeKind::Surface => {

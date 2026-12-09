@@ -27,7 +27,10 @@ impl Desktop {
                 NodeKind::Surface if !self.inert(id) => return Some((id, kind, rect)),
                 // An html page takes presses on its links; the rest go to what
                 // holds it, so it scrolls.
-                NodeKind::Html if self.html_link_at(id, rect, x, y).is_some() => {
+                NodeKind::Html
+                    if self.html_link_at(id, rect, x, y).is_some()
+                        || self.html_large_at(id, rect, x, y).is_some() =>
+                {
                     return Some((id, kind, rect));
                 }
                 NodeKind::Split => {

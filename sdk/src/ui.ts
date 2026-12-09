@@ -72,6 +72,7 @@ const HANDLERS: Record<string, string> = {
   onKey: "key",
   onDragDrop: "drag_drop",
   onLink: "link",
+  onLoadImage: "load_image",
   onView: "view",
   onError: "error",
 };
@@ -649,6 +650,13 @@ export interface HtmlProps extends Common {
    * Content-ID, path or URL, matched ignoring case. The node fetches nothing
    * itself; others draw as boxes. */
   images?: Prop<Record<string, string>>;
+  /** Pictures by web URL that are too big to have been fetched unasked: what
+   * the button on each one's box says, such as "Load picture (19 MB)". Its box
+   * is a fixed size until the picture is in `images`. */
+  largeImages?: Prop<Record<string, string>>;
+  /** The button on a `largeImages` picture's box was pressed: fetch it (by its
+   * URL, as `largeImages` gives it) and put it in `images`. */
+  onLoadImage?: (picture: { src: string }) => void;
   /** A link was clicked, or Enter pressed on the one Tab moved to. Links to a
    * `#name` in the page scroll there instead; the app decides what to do with
    * the rest (open a browser, ask first). */

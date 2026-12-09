@@ -98,6 +98,7 @@ pub async fn load<D: Docs>(
                     images.insert(src, hash.into());
                 }
                 webimage::Outcome::Gone(why) => log::info!("maild: no picture from {src}: {why}"),
+                webimage::Outcome::TooBig(_) => log::info!("maild: the picture from {src} is too big"),
                 webimage::Outcome::Later(why) => {
                     log::info!("maild: couldn't fetch a picture from {src} now: {why}");
                     again.push(src);

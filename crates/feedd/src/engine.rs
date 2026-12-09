@@ -73,6 +73,9 @@ struct Pictures {
     got: HashMap<String, String>,
     /// Failed tries by URL, of pictures worth trying again.
     tries: HashMap<String, u32>,
+    /// Pictures too big to fetch unasked, with their sizes in bytes (0 when
+    /// unknown), by URL.
+    big: HashMap<String, u64>,
 }
 
 pub fn now_ms() -> i64 {
@@ -232,6 +235,7 @@ impl<D: Docs> Engine<D> {
                 etag: st.etag.clone().filter(|_| current),
                 last_modified: st.last_modified.clone().filter(|_| current),
                 accept: Some(ACCEPT.into()),
+                max_body: None,
             }
         };
         let fetch = self.fetch.clone();
@@ -500,7 +504,15 @@ impl<D: Docs> Engine<D> {
                         patch.remove("feed");
                         patch.remove("key");
                         // Its pictures are fetched again, for the new tree.
-                        for k in ["title", "link", "author", "summary", "htmlTree", "htmlImages"] {
+                        for k in [
+                            "title",
+                            "link",
+                            "author",
+                            "summary",
+                            "htmlTree",
+                            "htmlImages",
+                            "htmlImagesTooBig",
+                        ] {
                             patch.entry(k).or_insert(Value::Null);
                         }
                         self.docs.update(&old.id, patch).await?;
@@ -610,8 +622,13 @@ impl<D: Docs> Engine<D> {
         let mut fetches = 0;
         for (id, srcs) in items {
             let mut images = Map::new();
+            let mut big = Map::new();
             let mut finished = true;
             for src in srcs {
+                if let Some(&bytes) = self.pictures.borrow().big.get(&src) {
+                    big.insert(src, bytes.into());
+                    continue;
+                }
                 // One fetched lately is cached for this item too, if dbd
                 // still has it (the cache may have been cleared).
                 let known = self.pictures.borrow().got.get(&src).cloned();
@@ -635,6 +652,13 @@ impl<D: Docs> Engine<D> {
                 let outcome = tokio::task::spawn_blocking(move || webimage::fetch_one(fetch.as_ref(), &url))
                     .await
                     .unwrap_or_else(|e| webimage::Outcome::Later(e.to_string()));
+                if let webimage::Outcome::TooBig(bytes) = outcome {
+                    log::info!("feedd: the picture from {src} is too big to fetch unasked");
+                    let bytes = bytes.unwrap_or(0);
+                    self.pictures.borrow_mut().big.insert(src.clone(), bytes);
+                    big.insert(src, bytes.into());
+                    continue;
+                }
                 let (hash, tries) = match outcome {
                     webimage::Outcome::Got(bytes) => {
                         let hash = self.docs.put_blob(bytes).await?;
@@ -649,9 +673,10 @@ impl<D: Docs> Engine<D> {
                         log::info!("feedd: couldn't fetch a picture from {src} now: {why}");
                         (None, 1)
                     }
+                    webimage::Outcome::TooBig(_) => unreachable!("handled above"),
                 };
                 let mut pictures = self.pictures.borrow_mut();
-                if pictures.got.len() + pictures.tries.len() >= PICTURES_KEPT {
+                if pictures.got.len() + pictures.tries.len() + pictures.big.len() >= PICTURES_KEPT {
                     *pictures = Pictures::default();
                 }
                 match hash {
@@ -668,11 +693,65 @@ impl<D: Docs> Engine<D> {
                 }
             }
             if finished {
-                let patch = json!({"htmlImages": images}).as_object().cloned().unwrap_or_default();
+                let big = if big.is_empty() { Value::Null } else { big.into() };
+                let patch = json!({"htmlImages": images, "htmlImagesTooBig": big})
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default();
                 self.docs.update(&id, patch).await?;
             }
         }
         Ok(())
+    }
+
+    /// Fetch picture `url` of FeedItem `item`, one too big to fetch unasked
+    /// (listed in its `htmlImagesTooBig`), because the user asked: up to
+    /// [`webimage::MAX_ASKED_BYTES`]. Once it's kept it moves to the item's
+    /// `htmlImages`. One that can't be shown even so leaves the list, so the
+    /// page stops offering it; the error says why.
+    pub async fn load_picture(&self, item: &str, url: &str) -> Result<(), String> {
+        let q = Query {
+            filter: json!({"$id": item}).as_object().cloned().unwrap_or_default(),
+            limit: Some(1),
+            fields: vec!["htmlImages".into(), "htmlImagesTooBig".into()],
+            ..Query::all(FEED_ITEM)
+        };
+        let doc = self.docs.query(q).await?.into_iter().next().ok_or("There's no such item.")?;
+        let field = |k: &str| doc.data.get(k).and_then(Value::as_object).cloned().unwrap_or_default();
+        let (mut images, mut big) = (field("htmlImages"), field("htmlImagesTooBig"));
+        if !big.contains_key(url) {
+            return Err("The item doesn't offer that picture.".into());
+        }
+        let fetch = self.fetch.clone();
+        let src = url.to_string();
+        let outcome = tokio::task::spawn_blocking(move || {
+            webimage::fetch_up_to(fetch.as_ref(), &src, webimage::MAX_ASKED_BYTES)
+        })
+        .await
+        .unwrap_or_else(|e| webimage::Outcome::Later(e.to_string()));
+        let result = match outcome {
+            webimage::Outcome::Got(bytes) => {
+                let hash = self.docs.put_blob(bytes).await?;
+                self.docs.cache_blob(&hash, item, webimage::cache_until((self.clock)())).await?;
+                self.pictures.borrow_mut().got.insert(url.to_string(), hash.clone());
+                images.insert(url.to_string(), hash.into());
+                Ok(())
+            }
+            webimage::Outcome::Later(why) => return Err(format!("Couldn't load the picture now: {why}")),
+            webimage::Outcome::Gone(why) => Err(format!("The picture can't be shown: {why}")),
+            webimage::Outcome::TooBig(_) => Err(format!(
+                "The picture is bigger than {} MB, too big to load.",
+                webimage::MAX_ASKED_BYTES >> 20
+            )),
+        };
+        self.pictures.borrow_mut().big.remove(url);
+        big.remove(url);
+        // A patch merges into the object: a key goes by being null.
+        let big = if big.is_empty() { Value::Null } else { json!({ url: null }) };
+        let patch =
+            json!({"htmlImages": images, "htmlImagesTooBig": big}).as_object().cloned().unwrap_or_default();
+        self.docs.update(item, patch).await?;
+        result
     }
 }
 
@@ -956,6 +1035,54 @@ mod tests {
         let last_feed_fetch =
             web.asked.lock().unwrap().iter().rev().find(|r| r.url.ends_with("iotd")).cloned();
         assert_eq!(last_feed_fetch.unwrap().etag.as_deref(), Some("\"e1\""));
+    }
+
+    #[tokio::test]
+    async fn a_picture_too_big_to_fetch_unasked_is_fetched_when_asked() {
+        let web = Arc::new(Web::default());
+        let clock = Arc::new(Mutex::new(CLOCK));
+        let e = engine(web.clone(), clock.clone());
+        let mut big = png(40, 30);
+        big.resize(webimage::MAX_BYTES + 1, 0);
+        picture(&web, "https://comics.example/big.png", 200, big.clone());
+        web.serve("https://comics.example/huge.png", Err(Error::TooBig));
+        picture(&web, "https://comics.example/small.png", 200, png(4, 4));
+        web.rss(
+            "https://comics.example/rss",
+            &picture_feed(&[
+                "https://comics.example/big.png",
+                "https://comics.example/huge.png",
+                "https://comics.example/small.png",
+            ]),
+        );
+        e.docs.create(FEED, data(json!({"url": "https://comics.example/rss"}))).await.unwrap();
+        e.refresh(None, false).await.unwrap();
+        let it = &items(&e).await[0];
+        assert_eq!(it["htmlImages"].as_object().unwrap().len(), 1, "only the small one");
+        assert_eq!(
+            it["htmlImagesTooBig"],
+            json!({"https://comics.example/big.png": webimage::MAX_BYTES + 1, "https://comics.example/huge.png": 0})
+        );
+        // Not tried again unasked.
+        let asked = web.asked.lock().unwrap().len();
+        *clock.lock().unwrap() += REFRESH_SECS as i64 * 1000;
+        e.refresh(None, false).await.unwrap();
+        assert_eq!(web.asked.lock().unwrap().iter().skip(asked).filter(|r| r.url.contains("big")).count(), 0);
+
+        let id = e.docs.query(Query::all(FEED_ITEM)).await.unwrap()[0].id.clone();
+        // Only a picture the item offers.
+        assert!(e.load_picture(&id, "https://comics.example/other.png").await.is_err());
+        // Asked: fetched with room for it, and kept.
+        e.load_picture(&id, "https://comics.example/big.png").await.unwrap();
+        let last = web.asked.lock().unwrap().last().cloned().unwrap();
+        assert_eq!(last.max_body, Some(webimage::MAX_ASKED_BYTES));
+        let it = &items(&e).await[0];
+        assert_eq!(it["htmlImages"]["https://comics.example/big.png"], ::db::sha256::hex(&big));
+        assert_eq!(it["htmlImagesTooBig"], json!({"https://comics.example/huge.png": 0}));
+        // Too big even when asked: it says so, and stops being offered.
+        let why = e.load_picture(&id, "https://comics.example/huge.png").await.unwrap_err();
+        assert!(why.contains("too big"), "{why}");
+        assert!(!items(&e).await[0].contains_key("htmlImagesTooBig"));
     }
 
     #[tokio::test]

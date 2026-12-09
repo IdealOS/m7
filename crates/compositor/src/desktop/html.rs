@@ -14,6 +14,13 @@ impl Desktop {
         self.scene.html_laid(node)?.link_at(x - rect.x, y - rect.y)
     }
 
+    /// The large picture whose Load button is under (`x`, `y`) in html node
+    /// `node`, which is at `rect`.
+    pub(super) fn html_large_at(&self, node: NodeId, rect: Rect, x: f32, y: f32) -> Option<String> {
+        let p = &self.scene.node(node)?.props;
+        self.scene.html_laid(node)?.large_at(p, x - rect.x, y - rect.y)
+    }
+
     /// How many links html node `node` has.
     pub(super) fn html_links(&self, node: NodeId) -> usize {
         self.scene.html_laid(node).map_or(0, |l| l.links.len())

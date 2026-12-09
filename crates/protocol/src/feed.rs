@@ -38,6 +38,24 @@ pub mod method {
     pub const REFRESH: &str = "refresh";
     /// Each feed's fetching, as a [`super::FeedStatus`] list.
     pub const STATUS: &str = "status";
+    /// [`super::LoadPictureParams`]: fetch one of a FeedItem's pictures that
+    /// was too big to fetch unasked (listed in its `htmlImagesTooBig`), because
+    /// the user asked. Answers once it's kept in the item's `htmlImages`, or
+    /// with an error in words for the user. It can take up to
+    /// [`super::LOAD_PICTURE_TIMEOUT_MS`].
+    pub const LOAD_PICTURE: &str = "load_picture";
+}
+
+/// How long a `load_picture` may take, in ms: ask with this timeout.
+pub const LOAD_PICTURE_TIMEOUT_MS: u64 = 150_000;
+
+/// `load_picture`'s parameters.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoadPictureParams {
+    /// The FeedItem's id.
+    pub item: String,
+    /// The picture's URL, a key of the item's `htmlImagesTooBig`.
+    pub url: String,
 }
 
 /// `refresh`'s parameters.

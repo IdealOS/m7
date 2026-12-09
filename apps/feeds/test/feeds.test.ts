@@ -11,10 +11,12 @@ import {
   fullDate,
   htmlImages,
   itemOf,
+  loadLabel,
   loadProblem,
   shownItems,
   sortedFeeds,
   subscribed,
+  tooBigImages,
   unreadCounts,
   webLink,
   words,
@@ -93,4 +95,17 @@ test("an item's pictures from the web are cached blobs' hashes by URL", () => {
   assert.deepEqual(htmlImages(v), { "https://imgs.example/1.png": hash, "https://imgs.example/old.png": hash });
   assert.deepEqual(htmlImages(undefined), {});
   assert.deepEqual(htmlImages([1]), {});
+});
+
+test("pictures too big to fetch unasked offer a button that says how big", () => {
+  assert.deepEqual(tooBigImages({ "https://nasa.example/a.jpg": 20 * 1024 * 1024, "https://nasa.example/b.jpg": 0, bad: "x", neg: -1 }), {
+    "https://nasa.example/a.jpg": 20 * 1024 * 1024,
+    "https://nasa.example/b.jpg": 0,
+  });
+  assert.deepEqual(tooBigImages(null), {});
+  assert.equal(loadLabel(20 * 1024 * 1024), "Load picture (20 MB)");
+  assert.equal(loadLabel(6.5 * 1024 * 1024), "Load picture (6.5 MB)");
+  assert.equal(loadLabel(0), "Load picture");
+  assert.equal(loadLabel(0, "loading"), "Loading…");
+  assert.equal(loadLabel(0, "failed"), "Couldn’t load it. Try again");
 });

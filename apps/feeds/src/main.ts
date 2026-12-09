@@ -45,6 +45,7 @@ import {
   feedOf,
   feedUrl,
   itemOf,
+  loadLabel,
   loadProblem,
   shownItems,
   sortedFeeds,
@@ -58,7 +59,10 @@ import {
 } from "./feeds.ts";
 
 /** An item's fields the lists and the reader follow: everything but its HTML. */
-const ITEM_FIELDS = ["feed", "key", "title", "link", "author", "date", "summary", "read", "starred", "htmlImages"];
+/** How long feedd may take to load a large picture, in ms (`protocol::feed`). */
+const LOAD_PICTURE_TIMEOUT_MS = 150_000;
+
+const ITEM_FIELDS = ["feed", "key", "title", "link", "author", "date", "summary", "read", "starred", "htmlImages", "htmlImagesTooBig"];
 const FEED_ROW = 30;
 /** An item's row: three lines (feed and when, the title, the summary). */
 const ITEM_ROW = 78;
@@ -336,6 +340,33 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
         () => {},
       );
     });
+    // Its pictures too big to fetch unasked: a box with a button each, which
+    // asks feedd for it. While that runs (it can take a while), the button
+    // says so.
+    const [loading, setLoading] = signal<Record<string, "loading" | "failed">>({});
+    const largeImages = () => {
+      const { tooBig, images } = it();
+      const states = loading();
+      const out: Record<string, string> = {};
+      for (const [url, bytes] of Object.entries(tooBig)) if (!(url in images)) out[url] = loadLabel(bytes, states[url]);
+      return out;
+    };
+    const loadImage = ({ src }: { src: string }) => {
+      const id = it().id;
+      if (untrack(loading)[src] === "loading") return;
+      setLoading({ ...untrack(loading), [src]: "loading" });
+      const done = (state?: "failed") => {
+        if (untrack(it).id !== id) return;
+        const next = { ...untrack(loading) };
+        if (state) next[src] = state;
+        else delete next[src];
+        setLoading(next);
+      };
+      request("feed", "load_picture", { item: id, url: src }, { timeoutMs: LOAD_PICTURE_TIMEOUT_MS }).then(
+        () => done(),
+        () => done("failed"),
+      );
+    };
     return vstack(
       { grow: 1 },
       hstack(
@@ -357,7 +388,7 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
         label({ text: () => it().title || "(no title)", size: 20, weight: "bold" }),
         label({ text: () => byline(it(), feedById(it().feed)), size: 12, color: "$muted" }),
         label({ text: () => it().summary || "(no text)", hidden: () => tree() !== null }),
-        html({ doc: tree, images, hidden: () => tree() === null, onLink: (l) => openInWeb(webLink(l.href)) }),
+        html({ doc: tree, images, largeImages, onLoadImage: loadImage, hidden: () => tree() === null, onLink: (l) => openInWeb(webLink(l.href)) }),
       ),
     );
   };

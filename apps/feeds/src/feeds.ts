@@ -31,6 +31,9 @@ export interface Item {
   starred: boolean;
   /** Its pictures from the web that feedd fetched: cached blob hashes by URL. */
   images: Record<string, string>;
+  /** Its pictures too big for feedd to fetch unasked: sizes in bytes (0 if
+   * unknown) by URL. The page offers to load each. */
+  tooBig: Record<string, number>;
 }
 
 /** What the sidebar can show: every feed's items, or one feed's. */
@@ -65,6 +68,7 @@ export function itemOf(d: Doc): Item {
     read: d.data.read === true,
     starred: d.data.starred === true,
     images: htmlImages(d.data.htmlImages),
+    tooBig: tooBigImages(d.data.htmlImagesTooBig),
   };
 }
 
@@ -179,4 +183,25 @@ export function htmlImages(v: unknown): Record<string, string> {
     if (typeof hash === "string" && /^[0-9a-f]{64}$/.test(hash)) out[url] = hash;
   }
   return out;
+}
+
+/** The pictures too big to fetch unasked, from an item's `htmlImagesTooBig`:
+ * sizes in bytes by URL. Anything else is left out. */
+export function tooBigImages(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+  for (const [url, n] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof n === "number" && Number.isFinite(n) && n >= 0) out[url] = n;
+  }
+  return out;
+}
+
+/** What the button on a too-big picture's box says: with its size if known,
+ * "Loading…" while it's being fetched, or that it couldn't be. */
+export function loadLabel(bytes: number, state?: "loading" | "failed"): string {
+  if (state === "loading") return "Loading…";
+  if (state === "failed") return "Couldn’t load it. Try again";
+  if (bytes <= 0) return "Load picture";
+  const mb = bytes / (1024 * 1024);
+  return `Load picture (${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB)`;
 }

@@ -39,7 +39,7 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let (out, body) = match fetch::get(&req, &fetch::Policy::default()) {
+    let (out, body) = match fetch::get(&req, &fetch::Policy::default().for_request(&req)) {
         Ok(fetch::Fetched::Ok(mut response)) => {
             let body = std::mem::take(&mut response.body);
             (Out::Ok { length: body.len(), response }, body)
