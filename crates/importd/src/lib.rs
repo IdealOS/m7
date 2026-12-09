@@ -54,6 +54,7 @@ use protocol::import::{
     Login, LoginParams, LoginsResult, LogoutParams, MAX_ERRORS, MAX_TEXT_BYTES, Origin, RemoteShare,
     SOURCE_FIELD, SharesParams, SharesResult, Source, UsbDrive, code, method,
 };
+use protocol::progress::{CountingReader, Progress, Reporter};
 use protocol::secrets;
 use protocol::video::{self, ProbeResult};
 use serde::de::DeserializeOwned;
@@ -95,7 +96,10 @@ pub struct Config {
 struct Service {
     bus: Client,
     config: Config,
-    status: Mutex<ImportStatus>,
+    /// What the running (or last) import is doing; `watch` follows it.
+    status: tokio::sync::watch::Sender<ImportStatus>,
+    /// The `watch` streams open, by request id.
+    watchers: Mutex<std::collections::HashMap<u64, tokio::task::AbortHandle>>,
     /// Numbers mount points, so a browse and an import can mount at once.
     mounts: AtomicU64,
     /// Reads music and pictures; started per import (one runs at a time).
@@ -207,7 +211,7 @@ impl Service {
                 let v = self.ask(db::SERVICE, db::method::UNDO, json!({"change_set": p.change_set})).await?;
                 Ok(v)
             }
-            method::STATUS => Ok(to_value(self.status.lock().expect("status").clone())),
+            method::STATUS => Ok(to_value(self.status.borrow().clone())),
             method::REFRESH => self.refresh().await.map(to_value),
             other => Err(error(bus_code::BAD_REQUEST, format!("import has no method {other:?}"))),
         }
@@ -279,21 +283,21 @@ impl Service {
         let (opened, files) = match found {
             Ok(f) => f,
             Err(e) => {
-                self.status.lock().expect("status").running = false;
+                self.update(|s| s.running = false);
                 return Err(e);
             }
         };
-        let status = {
-            let mut s = self.status.lock().expect("status");
+        self.update(|s| {
             s.total = files.len() as u64;
-            s.clone()
-        };
+            s.progress = Some(Progress::items(0, Some(s.total)));
+        });
+        let status = self.status.borrow().clone();
         let (this, from) = (self.clone(), p.source.name());
         tokio::spawn(async move {
             log::info!("importd: importing {} files from {from}", files.len());
             let mut set = None;
             for file in files {
-                this.update(|s| s.current = Some(file.path.clone()));
+                this.begin(&file.path);
                 let outcome = this.import_one(&opened, &from, &file, &mut set).await;
                 if set.is_some() {
                     this.update(|s| s.change_set = set);
@@ -320,16 +324,32 @@ impl Service {
     }
 
     fn update(&self, f: impl FnOnce(&mut ImportStatus)) {
-        f(&mut self.status.lock().expect("status"));
+        self.status.send_modify(f);
+    }
+
+    /// Start on `what`, a file (or picture): it's what the progress says now.
+    fn begin(&self, what: &str) {
+        let name = what.rsplit('/').next().unwrap_or(what).to_owned();
+        self.update(|s| {
+            s.current = Some(what.to_owned());
+            s.progress = Some(Progress::items(s.done, Some(s.total)).with_step(name));
+        });
     }
 
     /// Mark an import (from `source`) or a refresh as running, unless one is.
     fn claim(&self, source: Option<String>) -> Result<(), BusError> {
-        let mut s = self.status.lock().expect("status");
-        if s.running {
+        let mut claimed = false;
+        self.status.send_if_modified(|s| {
+            if s.running {
+                return false;
+            }
+            *s = ImportStatus { running: true, source, ..ImportStatus::default() };
+            claimed = true;
+            true
+        });
+        if !claimed {
             return Err(error(code::BUSY, "an import is already running"));
         }
-        *s = ImportStatus { running: true, source, ..ImportStatus::default() };
         Ok(())
     }
 
@@ -337,6 +357,7 @@ impl Service {
     fn count(&self, what: &str, outcome: Result<Outcome, String>) {
         self.update(|s| {
             s.done += 1;
+            s.progress = Some(Progress::items(s.done, Some(s.total)));
             match outcome {
                 Ok(Outcome::Imported) => s.imported += 1,
                 Ok(Outcome::Skipped) => s.skipped += 1,
@@ -359,22 +380,22 @@ impl Service {
         let images = match self.stale_images().await {
             Ok(i) => i,
             Err(e) => {
-                self.status.lock().expect("status").running = false;
+                self.update(|s| s.running = false);
                 return Err(error(code::UNREACHABLE, e));
             }
         };
-        let status = {
-            let mut s = self.status.lock().expect("status");
+        self.update(|s| {
             s.total = images.len() as u64;
-            s.clone()
-        };
+            s.progress = Some(Progress::items(0, Some(s.total)));
+        });
+        let status = self.status.borrow().clone();
         let this = self.clone();
         tokio::spawn(async move {
             log::info!("importd: refreshing {} pictures", images.len());
             let mut set = None;
             for image in images {
                 let what = image.data[SOURCE_FIELD]["path"].as_str().unwrap_or(&image.id).to_owned();
-                this.update(|s| s.current = Some(what.clone()));
+                this.begin(&what);
                 let outcome = this.refresh_one(&image, &mut set).await;
                 if set.is_some() {
                     this.update(|s| s.change_set = set);
@@ -552,9 +573,21 @@ impl Service {
             ));
         }
         let (root, path) = (opened.root.clone(), file.path.clone());
+        // Reading it for its hash is what takes long over a share: say how far it's got.
+        let (status, size) = (self.status.clone(), file.size);
         let (hash, head, modified) = tokio::task::spawn_blocking(move || {
             let f = source::open_in(&root, &path)?;
-            hash_file(f).map_err(|e| format!("reading it: {e}"))
+            let mut reporter = Reporter::new(|p: Progress| {
+                status.send_modify(|s| {
+                    if let Some(now) = &mut s.progress {
+                        now.item = Some(Box::new(p));
+                    }
+                })
+            });
+            let read = CountingReader::new(f, Some(size), &mut reporter);
+            let hashed = hash_file(read).map_err(|e| format!("reading it: {e}"));
+            reporter.finish();
+            hashed
         })
         .await
         .map_err(|e| e.to_string())??;
@@ -906,8 +939,11 @@ fn connect(host: &str, port: u16) -> Result<std::net::TcpStream, String> {
 /// A file's SHA-256 in hex, its first bytes (all of a text file small enough to
 /// be a document), and when it was last changed, in milliseconds since the
 /// Unix epoch.
-fn hash_file(mut f: std::fs::File) -> std::io::Result<(String, Vec<u8>, Option<i64>)> {
+fn hash_file<F: FnMut(Progress)>(
+    mut f: CountingReader<'_, std::fs::File, F>,
+) -> std::io::Result<(String, Vec<u8>, Option<i64>)> {
     let modified = f
+        .get_ref()
         .metadata()
         .and_then(|m| m.modified())
         .ok()
@@ -939,6 +975,26 @@ fn listed(volumes: Vec<drives::Volume>) -> Vec<UsbDrive> {
         .collect()
 }
 
+/// The least time between two parts of a `watch`.
+const WATCH_EVERY: Duration = Duration::from_millis(100);
+
+/// Follow the import's status for `watch` request `id`: now, then as it
+/// changes, at most every [`WATCH_EVERY`], until the requester goes.
+async fn watch(bus: Client, service: Arc<Service>, id: u64) {
+    let mut changes = service.status.subscribe();
+    loop {
+        let now = to_value(changes.borrow_and_update().clone());
+        if bus.stream(id, now).await.is_err() {
+            break;
+        }
+        tokio::time::sleep(WATCH_EVERY).await;
+        if changes.changed().await.is_err() {
+            break;
+        }
+    }
+    service.watchers.lock().expect("watchers").remove(&id);
+}
+
 /// Serve `config` on `bus`, which must already have claimed `import`.
 pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
@@ -948,17 +1004,34 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     let service = Arc::new(Service {
         bus: bus.clone(),
         config,
-        status: Mutex::default(),
+        status: tokio::sync::watch::Sender::new(ImportStatus::default()),
+        watchers: Mutex::default(),
         mounts: AtomicU64::new(0),
         reader,
     });
     while let Some(incoming) = requests.next().await {
-        if let Incoming::Request { id, method, params, .. } = incoming {
-            let (bus, service) = (bus.clone(), service.clone());
-            tokio::spawn(async move {
-                let answer = service.call(&method, params).await;
-                let _ = bus.respond(id, answer).await;
-            });
+        match incoming {
+            Incoming::Request { id, method, stream, .. } if method == method::WATCH => {
+                if !stream {
+                    let e = error(bus_code::BAD_REQUEST, "watch must be sent as a streamed request");
+                    let _ = bus.respond(id, Err(e)).await;
+                    continue;
+                }
+                let task = tokio::spawn(watch(bus.clone(), service.clone(), id));
+                service.watchers.lock().expect("watchers").insert(id, task.abort_handle());
+            }
+            Incoming::Request { id, method, params, .. } => {
+                let (bus, service) = (bus.clone(), service.clone());
+                tokio::spawn(async move {
+                    let answer = service.call(&method, params).await;
+                    let _ = bus.respond(id, answer).await;
+                });
+            }
+            Incoming::Cancel { id } => {
+                if let Some(task) = service.watchers.lock().expect("watchers").remove(&id) {
+                    task.abort();
+                }
+            }
         }
     }
     Ok(())
