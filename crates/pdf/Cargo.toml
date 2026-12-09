@@ -11,3 +11,4 @@ publish = false
 hayro = "0.7"
 kurbo = "0.13"
 png.workspace = true
+libc = "0.2"
