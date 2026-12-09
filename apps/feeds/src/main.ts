@@ -28,11 +28,11 @@ import {
   opens,
   rect,
   request,
+  requestWithProgress,
   scroll,
   setClipboard,
   signal,
   split,
-  stream,
   textField,
   untrack,
   virtualList,
@@ -362,12 +362,11 @@ await openWindow({ title: "Feeds", width: 1180, height: 760, style }, () => {
         setLoading(next);
       };
       set({ done: 0 });
-      stream<{ done: number; total?: number }>(
-        "feed",
-        "load_picture",
-        { item: id, url: src },
-        (part) => set({ done: part.done, total: part.total }),
-        (error) => set(error ? "failed" : undefined),
+      requestWithProgress("feed", "load_picture", { item: id, url: src }, (p) =>
+        set({ done: p.done, ...(p.total != null ? { total: p.total } : {}) }),
+      ).result.then(
+        () => set(undefined),
+        () => set("failed"),
       );
     };
     return vstack(

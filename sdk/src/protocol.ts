@@ -1924,8 +1924,38 @@ export type ProcessSort =
   /** Largest resident memory first. */
   | "memory";
 
-/** How far a full sync has got. */
-export type Progress = { done: number; total: number };
+/** How far something has got: `done` of `total` (if known) `unit`s. */
+export type Progress = {
+  /** How much is done. */
+  done: number;
+  /**
+   * For work made of items that each take a while (files imported, each
+   * copied in bytes): how far the item under way has got.
+   */
+  item?: Progress | null;
+  /**
+   * What it's doing now, when that's worth showing: "Connecting", or the
+   * name of the file being copied.
+   */
+  step?: string | null;
+  /**
+   * Of how much, if known. Without it, show that something is happening,
+   * not how far it has got.
+   */
+  total?: number | null;
+  /** What `done` and `total` count; bytes if left out. */
+  unit?: ProgressUnit;
+};
+
+/** A part of a streamed answer that tells how the work is going. */
+export type ProgressPart = { progress: Progress };
+
+/** What `Progress` counts. */
+export type ProgressUnit =
+  /** Bytes: a download, a file copied. */
+  | "bytes"
+  /** Things: files imported, messages synced. */
+  | "items";
 
 /**
  * Params of `prompt`: app `app` (called `name`) asks for these things, each in

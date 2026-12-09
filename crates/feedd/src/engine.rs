@@ -833,7 +833,7 @@ mod tests {
             let r = self.fetch(req);
             if let Ok(Fetched::Ok(resp)) = &r {
                 let n = resp.body.len() as u64;
-                progress(fetch::Progress { done: n, total: Some(n) });
+                progress(fetch::Progress::bytes(n, Some(n)));
             }
             r
         }
@@ -1102,7 +1102,7 @@ mod tests {
         let total = Some(big.len() as u64);
         assert_eq!(
             *told.lock().unwrap(),
-            [fetch::Progress { done: big.len() as u64, total }],
+            [fetch::Progress::bytes(big.len() as u64, total)],
             "its progress is told"
         );
         let last = web.asked.lock().unwrap().last().cloned().unwrap();

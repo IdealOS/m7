@@ -1549,6 +1549,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "log",
+ "protocol",
  "rustls",
  "sandbox",
  "serde",

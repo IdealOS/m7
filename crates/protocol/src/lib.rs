@@ -20,6 +20,7 @@ pub mod mail;
 pub mod net;
 pub mod pdf;
 pub mod perm;
+pub mod progress;
 pub mod pty;
 pub mod scene;
 pub mod secrets;

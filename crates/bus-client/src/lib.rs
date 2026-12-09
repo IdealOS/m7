@@ -125,7 +125,13 @@ struct Sub {
 
 /// What a [`Stream`] receives: a part and the descriptors that came with it, or
 /// the error that ended it.
-type StreamItem = Result<(Value, Vec<OwnedFd>), CallError>;
+/// What a streamed request hears: a part, its answer (which ends it), or the
+/// error that ended it.
+enum StreamItem {
+    Part(Value, Vec<OwnedFd>),
+    End(Value),
+    Err(CallError),
+}
 
 struct State {
     pending: HashMap<u64, oneshot::Sender<Result<Reply, CallError>>>,
@@ -314,7 +320,7 @@ impl Client {
             }
             state.streams.insert(id, tx);
         }
-        let stream = Stream { rx, id, shared: self.shared.clone() };
+        let stream = Stream { rx, id, shared: self.shared.clone(), result: None };
         self.send(Message::stream_request(id, to, method, params), fds).await?;
         Ok(stream)
     }
@@ -489,6 +495,8 @@ pub struct Stream {
     rx: mpsc::UnboundedReceiver<StreamItem>,
     id: u64,
     shared: Arc<Shared>,
+    /// The service's answer, once it has ended the stream.
+    result: Option<Value>,
 }
 
 impl Stream {
@@ -500,7 +508,20 @@ impl Stream {
 
     /// Like [`Stream::next`], with the descriptors that came with the part.
     pub async fn next_with_fds(&mut self) -> Option<Result<(Value, Vec<OwnedFd>), CallError>> {
-        self.rx.recv().await
+        match self.rx.recv().await? {
+            StreamItem::Part(data, fds) => Some(Ok((data, fds))),
+            StreamItem::Err(e) => Some(Err(e)),
+            StreamItem::End(result) => {
+                self.result = Some(result);
+                None
+            }
+        }
+    }
+
+    /// The service's answer, once [`Stream::next`] has said the stream ended
+    /// normally (null if the service answered with nothing).
+    pub fn result(&self) -> Option<&Value> {
+        self.result.as_ref()
     }
 }
 
@@ -586,7 +607,7 @@ async fn read_frames(mut reader: FrameReader, state: Arc<Mutex<State>>) {
         let _ = waiter.send(Err(CallError::Disconnected));
     }
     for (_, stream) in state.streams.drain() {
-        let _ = stream.send(Err(CallError::Disconnected));
+        let _ = stream.send(StreamItem::Err(CallError::Disconnected));
     }
     state.subs.clear();
     state.requests = None;
@@ -605,15 +626,17 @@ fn dispatch(state: &mut State, msg: Message, fds: Vec<OwnedFd>) {
                 let answer =
                     if ok { Ok(Reply { result: result.unwrap_or(Value::Null), fds }) } else { Err(error()) };
                 let _ = waiter.send(answer);
-            } else if let Some(stream) = state.streams.remove(&id)
-                && !ok
-            {
-                let _ = stream.send(Err(error()));
+            } else if let Some(stream) = state.streams.remove(&id) {
+                let _ = stream.send(if ok {
+                    StreamItem::End(result.unwrap_or(Value::Null))
+                } else {
+                    StreamItem::Err(error())
+                });
             }
         }
         Message::Stream { id, data, .. } => {
             if let Some(stream) = state.streams.get(&id) {
-                let _ = stream.send(Ok((data, fds)));
+                let _ = stream.send(StreamItem::Part(data, fds));
             }
         }
         Message::Publish { topic, data, from, .. } => {

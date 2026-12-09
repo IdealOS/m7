@@ -387,7 +387,7 @@ impl<D: Docs> Engine<D> {
             .filter_map(|d| Some((text(&d, "gmailId")?.to_owned(), d)))
             .collect();
         let total = ids.len() as u32;
-        progress(Progress { done: 0, total });
+        progress(Progress::items(0, Some(total.into())));
         self.note(json!({"syncing": true, "progress": {"done": 0, "total": total}})).await?;
         // Threads stored since they were last summed up: each batch shows in the
         // apps as soon as it's fetched, not when the whole sync is done.
@@ -411,12 +411,12 @@ impl<D: Docs> Engine<D> {
             }
             if (i + 1) % SHOW_EVERY == 0 {
                 self.refresh_threads(std::mem::take(&mut threads)).await?;
-                progress(Progress { done: i as u32 + 1, total });
+                progress(Progress::items(i as u64 + 1, Some(total.into())));
                 self.note(json!({"progress": {"done": i + 1, "total": total}})).await?;
             }
         }
         self.refresh_threads(threads).await?;
-        progress(Progress { done: total, total });
+        progress(Progress::items(total.into(), Some(total.into())));
         self.save_account(&profile.email, &from).await?;
         self.note(json!({"syncing": null, "progress": null, "fullSync": null})).await?;
         // With none of the newest stored (an inbox as big as a full sync), the
@@ -1171,7 +1171,7 @@ mod tests {
         let seen = RefCell::new(Vec::new());
         let address = e.sync(&|p| seen.borrow_mut().push(p)).await.unwrap();
         assert_eq!(address, "you@example.com");
-        assert_eq!(seen.borrow().last(), Some(&Progress { done: 12, total: 12 }));
+        assert_eq!(seen.borrow().last(), Some(&Progress::items(12, Some(12))));
         assert_eq!((count(&e, EMAIL).await, count(&e, THREAD).await, count(&e, LABEL).await), (12, 10, 10));
 
         let inbox = e.threads(json!({"labels": {"$contains": "INBOX"}})).await.unwrap();

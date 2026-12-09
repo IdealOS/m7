@@ -333,8 +333,11 @@ fn a_bodys_progress_is_told_as_it_comes() {
     let got = body(get_with(&req, &roomy, &mut |p| told.push(p)));
     assert_eq!(got.body.len(), big.len());
     let total = Some(big.len() as u64);
-    assert!(told.len() >= 4, "every 64 KB: {told:?}");
+    // A body this quick to come is told as it starts and as it ends; a slow one
+    // every 64 KB, at most every 100 ms (protocol::progress::Reporter).
+    assert!(told.len() >= 2, "as it starts and ends: {told:?}");
+    assert!(told[0].done < big.len() as u64, "told before it all came: {told:?}");
     assert!(told.windows(2).all(|w| w[0].done < w[1].done), "{told:?}");
     assert!(told.iter().all(|p| p.total == total));
-    assert_eq!(told.last(), Some(&Progress { done: big.len() as u64, total }));
+    assert_eq!(told.last(), Some(&Progress::bytes(big.len() as u64, total)));
 }

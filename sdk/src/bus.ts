@@ -19,7 +19,7 @@ export interface Host {
     method: string,
     params: unknown,
     onPart: (part: unknown) => void,
-    onEnd: (error?: RequestError) => void,
+    onEnd: (error?: RequestError, result?: unknown) => void,
   ): () => void;
   exit(code?: number): void;
   /** Which app this is, as app-host says. */
@@ -43,15 +43,16 @@ export function request<T = unknown>(to: string, method: string, params?: unknow
   return (options ? h.request(to, method, params ?? null, options) : h.request(to, method, params ?? null)) as Promise<T>;
 }
 
-/** A streamed request: `onPart` for each part, `onEnd` once. Returns a function that cancels it. */
-export function stream<T = unknown>(
+/** A streamed request: `onPart` for each part, `onEnd` once (with the error,
+ * or with the service's answer). Returns a function that cancels it. */
+export function stream<T = unknown, R = unknown>(
   to: string,
   method: string,
   params: unknown,
   onPart: (part: T) => void,
-  onEnd?: (error?: RequestError) => void,
+  onEnd?: (error?: RequestError, result?: R) => void,
 ): () => void {
-  return host().stream(to, method, params, onPart as (p: unknown) => void, onEnd ?? (() => {}));
+  return host().stream(to, method, params, onPart as (p: unknown) => void, (onEnd ?? (() => {})) as (e?: RequestError, r?: unknown) => void);
 }
 
 /** End the app's process. */

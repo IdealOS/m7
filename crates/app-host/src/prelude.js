@@ -76,14 +76,15 @@
         else host.request(id, to, method, JSON.stringify(params ?? null), Number(timeout));
       });
     },
-    /** A streamed request: `onPart(data)` for each part, `onEnd(error?)` once. Returns a cancel function. */
+    /** A streamed request: `onPart(data)` for each part, `onEnd(error?, result?)` once. Returns a cancel function. */
     stream(to, method, params, onPart, onEnd) {
       const id = nextId++;
       let open = true;
       callbacks.set(id, (kind, data) => {
         if (kind === "part") return onPart(data);
         open = false;
-        onEnd?.(kind === "err" ? busError(data) : undefined);
+        if (kind === "err") onEnd?.(busError(data));
+        else onEnd?.(undefined, data);
       });
       host.stream(id, to, method, JSON.stringify(params ?? null));
       return () => {
