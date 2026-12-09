@@ -34,6 +34,12 @@ const ACCEPT: &str = "application/rss+xml, application/atom+xml, application/fee
     application/rdf+xml;q=0.9, application/xml;q=0.8, text/xml;q=0.8, application/json;q=0.8, \
     text/html;q=0.5, */*;q=0.1";
 
+/// Which version of how feeds are read made the items kept. Raise it when a
+/// change to the worker changes the HTML it makes for an item (enclosures
+/// became pictures in 2): each feed is then fetched in full once more, and
+/// items still in it whose HTML differs get the new HTML, and their pictures.
+pub const PARSER_VERSION: u32 = 2;
+
 /// What a web page that names no feed Feeds can follow says.
 pub const NO_FEED_FOUND: &str = "This page doesn't name a feed Feeds can read.";
 
@@ -219,10 +225,12 @@ impl<D: Docs> Engine<D> {
         let req = {
             let state = self.state.borrow();
             let st = &state.feeds[&feed.id];
+            // One an older feedd read is fetched in full, to be read again.
+            let current = st.parser == PARSER_VERSION;
             Request {
                 url: fetch_url(&st.url),
-                etag: st.etag.clone(),
-                last_modified: st.last_modified.clone(),
+                etag: st.etag.clone().filter(|_| current),
+                last_modified: st.last_modified.clone().filter(|_| current),
                 accept: Some(ACCEPT.into()),
             }
         };
@@ -256,6 +264,7 @@ impl<D: Docs> Engine<D> {
                             let st = state.feeds.get_mut(&feed.id).expect("entered");
                             st.etag = r.etag.clone();
                             st.last_modified = r.last_modified.clone();
+                            st.parser = PARSER_VERSION;
                         }
                         self.worked(feed, r.moved.then_some(r.url.as_str())).await;
                     }
@@ -445,10 +454,17 @@ impl<D: Docs> Engine<D> {
             self.docs.update(&feed.id, patch).await?;
         }
 
+        // Read by an older feedd: its items' trees are compared too, and
+        // rebuilt where the new parser makes different ones.
+        let reread = self.state.borrow().feeds.get(&feed.id).is_some_and(|st| st.parser != PARSER_VERSION);
+        let mut fields = ["key", "title", "link", "author", "summary", "date"].map(String::from).to_vec();
+        if reread {
+            fields.push("htmlTree".into());
+        }
         let q = Query {
             filter: json!({"feed": {"$link": feed.id}}).as_object().cloned().unwrap_or_default(),
             limit: Some(10_000),
-            fields: ["key", "title", "link", "author", "summary", "date"].map(String::from).to_vec(),
+            fields,
             ..Query::all(FEED_ITEM)
         };
         let existing: HashMap<String, Doc> = self
@@ -477,7 +493,8 @@ impl<D: Docs> Engine<D> {
                     let changed = ["title", "link", "author", "summary"]
                         .iter()
                         .any(|k| old.data.get(*k) != data.get(*k))
-                        || (data.contains_key("date") && old.data.get("date") != data.get("date"));
+                        || (data.contains_key("date") && old.data.get("date") != data.get("date"))
+                        || (reread && old.data.get("htmlTree") != data.get("htmlTree"));
                     if changed {
                         let mut patch = data;
                         patch.remove("feed");
@@ -892,6 +909,53 @@ mod tests {
         assert_eq!(asked(&web).iter().filter(|u| u.contains("1.png")).count(), 2, "fetched again");
         assert_eq!(items(&e).await[0]["htmlImages"], json!({"http://comics.example/1.png": hash}));
         assert!(e.docs.0.borrow().missing_blobs(std::slice::from_ref(&hash)).unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn items_an_older_feedd_kept_get_the_pictures_it_missed() {
+        // NASA's Image of the Day: the picture is only an enclosure, which
+        // feedd before PARSER_VERSION 2 left out of the item's HTML.
+        let web = Arc::new(Web::default());
+        let clock = Arc::new(Mutex::new(CLOCK));
+        let e = engine(web.clone(), clock.clone());
+        let photo = png(40, 30);
+        picture(&web, "https://www.nasa.example/1.png", 200, photo.clone());
+        web.rss(
+            "https://www.nasa.example/iotd",
+            "<rss><channel><title>Image of the Day</title><item><guid>1</guid><title>Orion</title>\
+             <description>The crew inspects Orion.</description>\
+             <enclosure url=\"https://www.nasa.example/1.png\" length=\"9\" type=\"image/png\"/>\
+             </item></channel></rss>",
+        );
+        let f = e.docs.create(FEED, data(json!({"url": "https://www.nasa.example/iotd"}))).await.unwrap();
+        e.refresh(None, false).await.unwrap();
+        let hash = ::db::sha256::hex(&photo);
+        assert_eq!(items(&e).await[0]["htmlImages"], json!({"https://www.nasa.example/1.png": hash}));
+
+        // As an older feedd left it: text only, no pictures, read by version 1.
+        let id = e.docs.query(Query::all(FEED_ITEM)).await.unwrap()[0].id.clone();
+        let old_tree = serde_json::to_value(simplehtml::normalize("The crew inspects Orion.")).unwrap();
+        e.docs.update(&id, data(json!({"htmlTree": old_tree, "htmlImages": {}}))).await.unwrap();
+        e.state.borrow_mut().feeds.get_mut(&f.id).unwrap().parser = 1;
+
+        // Fetched in full (no ETag), its HTML rebuilt and its picture fetched.
+        *clock.lock().unwrap() += REFRESH_SECS as i64 * 1000;
+        e.refresh(None, false).await.unwrap();
+        let last_feed_fetch =
+            web.asked.lock().unwrap().iter().rev().find(|r| r.url.ends_with("iotd")).cloned();
+        assert_eq!(last_feed_fetch.unwrap().etag, None);
+        let it = &items(&e).await[0];
+        let srcs = picture_srcs(&it["htmlTree"]);
+        assert_eq!(srcs, ["https://www.nasa.example/1.png"]);
+        assert_eq!(it["htmlImages"], json!({"https://www.nasa.example/1.png": hash}));
+        assert_eq!(e.state.borrow().feeds[&f.id].parser, PARSER_VERSION);
+
+        // Current now: the ETag is sent again, and the item is left alone.
+        *clock.lock().unwrap() += REFRESH_SECS as i64 * 1000;
+        e.refresh(None, false).await.unwrap();
+        let last_feed_fetch =
+            web.asked.lock().unwrap().iter().rev().find(|r| r.url.ends_with("iotd")).cloned();
+        assert_eq!(last_feed_fetch.unwrap().etag.as_deref(), Some("\"e1\""));
     }
 
     #[tokio::test]
