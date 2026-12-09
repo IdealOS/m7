@@ -20,6 +20,7 @@ pub mod decode;
 pub mod gain;
 pub mod output;
 pub mod player;
+pub mod priority;
 pub mod queue;
 pub mod resample;
 pub mod sound;
