@@ -100,10 +100,19 @@ pub struct Layout {
 /// Each html node's tree, and it laid out at a few widths, latest last.
 /// Each with the pictures' sizes (`_sizes`) it was laid out with, and its
 /// nodes' intrinsic widths, which hold at any width.
-type HtmlKept = HashMap<
-    NodeId,
-    (Arc<simplehtml::Doc>, Value, Vec<Arc<crate::html::Laid>>, simplehtml::layout::Intrinsics),
->;
+type HtmlKept = HashMap<NodeId, (Arc<simplehtml::Doc>, Value, Vec<HtmlAt>, simplehtml::layout::Intrinsics)>;
+
+/// An html node's tree laid out at one width (in a view of one media query
+/// band) at its own size, and as last shown smaller to fit a view, at that
+/// zoom. A page wider than its view is laid out at its fitting width
+/// whatever the view's width, so a window resized narrower lays it out once
+/// and only shows it at another zoom.
+struct HtmlAt {
+    width: f32,
+    band: usize,
+    laid: crate::html::Laid,
+    shown: Option<(f32, Arc<crate::html::Laid>)>,
+}
 
 /// Most widths an html node's layout is kept at.
 const HTML_WIDTHS: usize = 4;
@@ -129,21 +138,33 @@ fn html_laid(
         *entry = (doc.clone(), pictures, Vec::new(), Default::default());
     }
     let (sizes, intrinsics) = (&mut entry.2, &mut entry.3);
-    if let Some(i) = sizes.iter().position(|l| l.width == w) {
-        let l = sizes.remove(i);
-        sizes.push(l.clone());
-        return Some(l);
-    }
     let size = |cid: &str| {
         crate::html::image_size(props, cid)
             .or_else(|| crate::html::large_label(props, cid).map(|_| crate::html::LARGE_BOX))
     };
-    let l = Arc::new(crate::html::lay_out(doc, w, &size, fonts, cache, intrinsics));
-    if sizes.len() >= HTML_WIDTHS {
-        sizes.remove(0);
-    }
-    sizes.push(l.clone());
-    Some(l)
+    let at = crate::html::fitting_width(doc, w, &size, fonts, cache, intrinsics);
+    let band = doc.band(w);
+    let mut kept = match sizes.iter().position(|l| l.width == at && l.band == band) {
+        Some(i) => sizes.remove(i),
+        None => {
+            if sizes.len() >= HTML_WIDTHS {
+                sizes.remove(0);
+            }
+            let laid = crate::html::lay_out_at(doc, at, w, &size, fonts, cache, intrinsics);
+            HtmlAt { width: at, band, laid, shown: None }
+        }
+    };
+    let zoom = kept.laid.zoom_in(w);
+    let shown = match &kept.shown {
+        Some((z, l)) if *z == zoom => l.clone(),
+        _ => {
+            let l = Arc::new(kept.laid.clone().fitted(w));
+            kept.shown = Some((zoom, l.clone()));
+            l
+        }
+    };
+    sizes.push(kept);
+    Some(shown)
 }
 
 /// What a layout pass found, for the scene to keep.
@@ -1235,6 +1256,27 @@ mod tests {
         }
         Layout::new(crate::fonts::ui_only()).run(&mut scene);
         scene
+    }
+
+    #[test]
+    fn an_email_shown_smaller_to_fit_is_laid_out_once_as_its_view_narrows() {
+        let html = "<body style='margin:0'><p>Having trouble reading this email? View it online.</p>\
+                    <table width='600'><tr><td>A fixed-width table</td></tr></table></body>";
+        let doc = serde_json::to_value(simplehtml::normalize(html)).unwrap();
+        let mut scene = Scene::new();
+        scene.apply(op(json!({"op": "create", "id": 1, "type": "html", "props": {"doc": doc}})));
+        scene.apply(op(json!({"op": "insert", "parent": 0, "child": 1, "index": 0})));
+        let mut layout = Layout::new(crate::fonts::ui_only());
+        let mut at = |w: f32| {
+            html_laid(&mut layout.fonts, &mut layout.html_cache, &mut layout.html, &scene, 1, Some(w))
+                .unwrap()
+        };
+        let (a, b, c) = (at(430.0), at(429.0), at(400.0));
+        assert!(Arc::ptr_eq(&a, &b), "a pixel narrower, the same zoom step: shown as it was");
+        assert!(c.items.len() == a.items.len() && !Arc::ptr_eq(&a, &c), "smaller, from the same layout");
+        let kept = &layout.html[&1].2;
+        assert_eq!(kept.len(), 1, "laid out once, at its fitting width");
+        assert_eq!(kept[0].width, 600.0);
     }
 
     #[test]

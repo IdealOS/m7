@@ -85,6 +85,8 @@ pub struct Laid {
     pub anchors: Vec<(String, f32)>,
     /// Each laid-out node's border box, for the accessibility tree.
     pub boxes: HashMap<simplehtml::NodeId, hl::Rect>,
+    /// How far right anything it draws reaches, at its own size.
+    pub wide: f32,
 }
 
 impl Laid {
@@ -286,9 +288,9 @@ impl Laid {
     }
 }
 
-/// Lay `doc` out `width` wide with the compositor's fonts. `sizes` gives the
-/// pictures' own sizes by Content-ID, relative path or web URL (lower case),
-/// once they're decoded.
+/// Lay `doc` out for a view `width` wide with the compositor's fonts, shown
+/// smaller to fit if it's wider. `sizes` gives the pictures' own sizes by
+/// Content-ID, relative path or web URL (lower case), once they're decoded.
 pub fn lay_out(
     doc: &Arc<Doc>,
     width: f32,
@@ -297,17 +299,52 @@ pub fn lay_out(
     cache: &mut Cache,
     intrinsics: &mut hl::Intrinsics,
 ) -> Laid {
-    let cid = |node: simplehtml::NodeId| match &doc.nodes.get(node as usize)?.kind {
+    let at = fitting_width(doc, width, sizes, fonts, cache, intrinsics);
+    lay_out_at(doc, at, width, sizes, fonts, cache, intrinsics).fitted(width)
+}
+
+/// The width `doc` is laid out at for a view `width` wide (see
+/// [`hl::fitting_width`]): the view's, or wider where the page can't be narrower.
+pub fn fitting_width(
+    doc: &Arc<Doc>,
+    width: f32,
+    sizes: &dyn Fn(&str) -> Option<(f32, f32)>,
+    fonts: &mut FontSystem,
+    cache: &mut Cache,
+    intrinsics: &mut hl::Intrinsics,
+) -> f32 {
+    let cid = |node| image_cid(doc, node);
+    hl::fitting_width(doc, width, &mut Measurer { fonts, cache }, &|node| sizes(&cid(node)?), intrinsics)
+}
+
+/// A picture's Content-ID, relative path or web URL, lower case.
+fn image_cid(doc: &Doc, node: simplehtml::NodeId) -> Option<String> {
+    match &doc.nodes.get(node as usize)?.kind {
         simplehtml::Kind::Image(simplehtml::Image {
             src:
                 simplehtml::ImageSrc::Cid(c) | simplehtml::ImageSrc::Relative(c) | simplehtml::ImageSrc::Remote(c),
             ..
         }) => Some(c.to_ascii_lowercase()),
         _ => None,
-    };
-    let laid = hl::layout_keeping(
+    }
+}
+
+/// Lay `doc` out `width` wide, its media queries as for a view `view` wide,
+/// at its own size: [`Laid::fitted`] shows it in the view.
+pub fn lay_out_at(
+    doc: &Arc<Doc>,
+    width: f32,
+    view: f32,
+    sizes: &dyn Fn(&str) -> Option<(f32, f32)>,
+    fonts: &mut FontSystem,
+    cache: &mut Cache,
+    intrinsics: &mut hl::Intrinsics,
+) -> Laid {
+    let cid = |node| image_cid(doc, node);
+    let laid = hl::layout_in_view(
         doc,
         width,
+        view,
         &mut Measurer { fonts, cache },
         &|node| sizes(&cid(node)?),
         intrinsics,
@@ -399,18 +436,14 @@ pub fn lay_out(
             .collect(),
         anchors: laid.anchors,
         boxes,
+        wide: 0.0,
     };
-    // An email laid out wider than the view (a fixed 600px table in a narrow
-    // pane) is shown smaller to fit, as mail apps do, rather than cut off.
-    let wide = out.items.iter().fold(boxes_right, |r, i| match i {
+    out.wide = out.items.iter().fold(boxes_right, |r, i| match i {
         Item::Quad { rect, .. } | Item::Image { rect, .. } => r.max(rect.x + rect.w),
         // A run's rectangle has room to spare; its text ends a font size sooner.
         Item::Text { rect, font, .. } => r.max(rect.x + rect.w - font.size),
         _ => r,
     });
-    if wide > width + 0.5 {
-        out.scale(zoom_to_fit(width / wide));
-    }
     out
 }
 
@@ -431,6 +464,23 @@ fn zoom_to_fit(fits: f32) -> f32 {
 }
 
 impl Laid {
+    /// How much smaller it's shown in a view `width` wide: an email laid out
+    /// wider than the view (a fixed 600px table in a narrow pane) is shown
+    /// smaller to fit, as mail apps do, rather than cut off.
+    pub fn zoom_in(&self, width: f32) -> f32 {
+        if self.wide > width + 0.5 { zoom_to_fit(width / self.wide) } else { 1.0 }
+    }
+
+    /// Shown in a view `width` wide: smaller to fit if need be.
+    pub fn fitted(mut self, width: f32) -> Laid {
+        let zoom = self.zoom_in(width);
+        if zoom != 1.0 {
+            self.scale(zoom);
+        }
+        self.width = width;
+        self
+    }
+
     /// Shown `s` times its size: everything placed and sized by it.
     fn scale(&mut self, s: f32) {
         let r = |r: &mut Rect| *r = Rect { x: r.x * s, y: r.y * s, w: r.w * s, h: r.h * s };
@@ -459,6 +509,7 @@ impl Laid {
             *b = hl::Rect { x: b.x * s, y: b.y * s, w: b.w * s, h: b.h * s };
         }
         self.height *= s;
+        self.wide *= s;
     }
 }
 
