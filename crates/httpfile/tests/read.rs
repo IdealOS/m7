@@ -139,3 +139,54 @@ fn a_server_without_ranges_reads_only_from_the_top() {
     assert!(e.to_string().contains("no Range support"), "{e}");
     assert!(!e.to_string().contains("secret"), "the token isn't in messages");
 }
+
+/// Serve `data` once per connection with no length, closing at its end, as a
+/// server converting a stream as it goes does.
+fn serve_live(data: Arc<Vec<u8>>) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/Audio/1/stream.mp3?api_key=secret", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let data = data.clone();
+            std::thread::spawn(move || {
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim_end().is_empty() {
+                        break;
+                    }
+                }
+                let _ = stream
+                    .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nConnection: close\r\n\r\n");
+                for part in data.chunks(5000) {
+                    if stream.write_all(part).is_err() {
+                        return;
+                    }
+                    std::thread::sleep(Duration::from_micros(200));
+                }
+            });
+        }
+    });
+    url
+}
+
+#[test]
+fn a_live_stream_is_read_once_from_the_top() {
+    let d = data(700_000);
+    let url = serve_live(d.clone());
+    let mut s = httpfile::HttpStream::open_with(&url, FAST).unwrap();
+    assert!(s.seek(SeekFrom::Start(10)).is_err(), "it can't seek");
+    let mut all = Vec::new();
+    s.read_to_end(&mut all).unwrap();
+    assert!(all == *d, "the same bytes");
+}
+
+#[test]
+fn a_live_stream_that_isnt_there_says_so_without_its_key() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/Audio/1/stream.mp3?api_key=secret", listener.local_addr().unwrap());
+    drop(listener);
+    let e = httpfile::HttpStream::open_with(&url, FAST).err().unwrap();
+    assert!(!e.contains("secret"), "{e}");
+}

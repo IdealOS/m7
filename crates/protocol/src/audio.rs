@@ -144,11 +144,16 @@ pub enum SoundEvent {
 }
 
 /// Params of `sound` without a descriptor: the address of a file on a web
-/// server that takes Range requests, to play the sound of.
+/// server that takes Range requests, to play the sound of. Or, with `start`, of
+/// a live stream the server makes as it's read (a Jellyfin server converting a
+/// film's sound), which can't seek: to play from a time, audiod asks for it
+/// again with the query parameter `start` set to the time in 100 ns ticks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SoundParams {
     pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<String>,
 }
 
 /// Params of `sound_set`: play or pause a video's sound from `position` seconds.

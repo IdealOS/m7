@@ -12,6 +12,12 @@
 //! than [`Config::stall`] fails too, so a dead server doesn't hang the player.
 //!
 //! The URL may carry a token (Jellyfin's `api_key`): it's never logged.
+//!
+//! [`HttpStream`] reads a stream the server makes as it goes, which has no
+//! length and can't seek.
+
+mod live;
+pub use live::HttpStream;
 
 use std::collections::VecDeque;
 use std::io::{self, Read, Seek, SeekFrom};

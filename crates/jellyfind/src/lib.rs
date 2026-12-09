@@ -24,6 +24,7 @@ use bus_client::service::{error, parse, to_value};
 use bus_client::{CallError, Client, Incoming};
 use protocol::BusError;
 use protocol::Sender;
+use protocol::audio::SoundParams;
 use protocol::bus::code as bus_code;
 use protocol::db::{Doc, Query};
 use protocol::jellyfin::{
@@ -75,6 +76,8 @@ pub fn now_ms() -> i64 {
 /// A ticket from `play`, until videod redeems it.
 struct Ticket {
     url: String,
+    /// The sound converted, when the file's can't be played.
+    sound: Option<SoundParams>,
     until: Instant,
 }
 
@@ -82,6 +85,8 @@ struct Ticket {
 struct Playing {
     media_source: String,
     play_session: String,
+    /// The server converts its sound.
+    converted: bool,
     /// The server has been told it started.
     started: bool,
 }
@@ -307,21 +312,31 @@ impl Shared {
             self.item(&p.item).await?.ok_or_else(|| error(bus_code::BAD_REQUEST, "There's no such item."))?;
         let (a, s, id) = (self.api.clone(), kept.session(), p.item.clone());
         let info = blocking(move || a.playback_info(&s, &id)).await.map_err(api_error)?;
-        let (source, warning) = api::playable(&info).map_err(|why| error(code::NOT_PLAYABLE, why))?;
+        let api::Playable { source, convert } =
+            api::playable(&info).map_err(|why| error(code::NOT_PLAYABLE, why))?;
         let play_session =
             info.play_session_id.clone().unwrap_or_else(|| uuid::Uuid::now_v7().simple().to_string());
         let url = self.api.stream_url(&kept.session(), &p.item, &source.id, &play_session);
+        let sound = convert.map(|index| {
+            let (url, start) = self.api.sound_url(&kept.session(), &p.item, &source.id, &play_session, index);
+            SoundParams { url, start: Some(start) }
+        });
         let ticket = uuid::Uuid::now_v7().simple().to_string();
         let now = Instant::now();
         let mut tickets = self.tickets.borrow_mut();
         tickets.retain(|_, t| t.until > now);
-        tickets.insert(ticket.clone(), Ticket { url, until: now + Duration::from_secs(TICKET_SECS) });
+        tickets.insert(ticket.clone(), Ticket { url, sound, until: now + Duration::from_secs(TICKET_SECS) });
         self.playing.borrow_mut().insert(
             p.item.clone(),
-            Playing { media_source: source.id.clone(), play_session, started: false },
+            Playing {
+                media_source: source.id.clone(),
+                play_session,
+                converted: convert.is_some(),
+                started: false,
+            },
         );
         let position = doc.data.get("position").and_then(Value::as_f64).filter(|&p| p > 0.0);
-        Ok(PlayResult { ticket, position, warning })
+        Ok(PlayResult { ticket, position, warning: None })
     }
 
     /// `redeem`: the stream's address for a ticket, for videod alone.
@@ -330,7 +345,7 @@ impl Shared {
             return Err(error(bus_code::PERMISSION_DENIED, "tickets are redeemed by videod"));
         }
         match self.tickets.borrow_mut().remove(&p.ticket) {
-            Some(t) if t.until > Instant::now() => Ok(RedeemResult { url: t.url }),
+            Some(t) if t.until > Instant::now() => Ok(RedeemResult { url: t.url, sound: t.sound }),
             _ => Err(error(bus_code::BAD_REQUEST, "That ticket has run out: ask for another.")),
         }
     }
@@ -349,7 +364,8 @@ impl Shared {
                 "PlaySessionId": pl.play_session,
                 "PositionTicks": (p.position.max(0.0) * 10_000_000.0) as i64,
                 "IsPaused": p.paused,
-                "PlayMethod": "DirectPlay",
+                // The picture still comes as it is; only the sound is converted.
+                "PlayMethod": if pl.converted { "Transcode" } else { "DirectPlay" },
                 "CanSeek": true,
             });
             let what = if stopped {

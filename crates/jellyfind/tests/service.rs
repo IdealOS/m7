@@ -201,6 +201,7 @@ async fn an_item_is_played_and_the_server_told() {
             let url = r["url"].as_str().unwrap();
             assert!(url.starts_with("http://tv.local:8096/Videos/m2/stream?static=true"), "{url}");
             assert!(url.contains("mediaSourceId=ms-m2") && url.contains("api_key="), "{url}");
+            assert!(r.get("sound").is_none(), "its AAC plays as it is");
             assert!(video.request(SERVICE, "redeem", json!({"ticket": ticket})).await.is_err());
 
             // Where playing is goes to the server, and the place is kept.
@@ -232,12 +233,26 @@ async fn an_item_is_played_and_the_server_told() {
             assert_eq!(by_jid(&items, "m1").data["played"], true);
             assert!(by_jid(&items, "m1").data.get("position").is_none());
 
-            // 4K HEVC isn't played, with words for the user; AC-3 plays without sound.
+            // 4K HEVC isn't played, with words for the user.
             let e = call(&c, "play", json!({"item": "m4"})).await.unwrap_err();
             assert_eq!(e.code(), "not_playable");
+            assert!(e.to_string().contains("HEVC"), "{e}");
+            // AC-3 sound the server converts, while the picture comes as it is.
             let ep = call(&c, "play", json!({"item": "e11"})).await.unwrap();
-            assert!(ep["warning"].as_str().is_some_and(|w| !w.is_empty()));
+            assert!(ep.get("warning").is_none());
             assert!(ep.get("position").is_none());
+            let r = video.request(SERVICE, "redeem", json!({"ticket": ep["ticket"]})).await.unwrap();
+            assert!(r["url"].as_str().unwrap().contains("/Videos/e11/stream?static=true"));
+            let sound = r["sound"]["url"].as_str().unwrap();
+            assert!(sound.starts_with("http://tv.local:8096/Audio/e11/stream.mp3?"), "{sound}");
+            assert!(
+                sound.contains("AudioStreamIndex=1") && sound.contains("PlaySessionId=ps-e11"),
+                "{sound}"
+            );
+            assert_eq!(r["sound"]["start"], "StartTimeTicks");
+            call(&c, "stopped", json!({"item": "e11", "position": 10.0, "paused": true})).await.unwrap();
+            let last = fake.reports.lock().unwrap().last().unwrap().1.clone();
+            assert_eq!(last["PlayMethod"], "Transcode");
         })
         .await;
 }

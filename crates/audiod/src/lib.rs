@@ -1087,15 +1087,24 @@ impl Service {
         // The file, or with none the address of a stream from a Jellyfin server.
         let file = match <[_; 1]>::try_from(fds) {
             Ok([fd]) => Input::File(File::from(fd)),
-            Err(fds) if fds.is_empty() => Input::Url(parse::<SoundParams>(params)?.url),
+            Err(fds) if fds.is_empty() => match parse::<SoundParams>(params)? {
+                SoundParams { url, start: None } => Input::Url(url),
+                SoundParams { url, start: Some(start) } => Input::Live { url, start },
+            },
             Err(_) => return Err(bad_request("sound takes one descriptor: the file")),
         };
         let probe = file.try_clone().map_err(|e| error(code::NO_SOUND, e.to_string()))?;
-        // Read its header off the request loop: is there sound, and how long?
-        let duration = tokio::task::spawn_blocking(move || probe.open().map(|t| t.duration()))
-            .await
-            .unwrap_or_else(|e| Err(e.to_string()))
-            .map_err(|e| error(code::NO_SOUND, e))?;
+        // Read its header off the request loop: is there sound, and how long? Not
+        // a live stream's: opening it has the server start converting, and it
+        // doesn't say how long anyway; it's opened once, to play.
+        let duration = if matches!(probe, Input::Live { .. }) {
+            None
+        } else {
+            tokio::task::spawn_blocking(move || probe.open().map(|t| t.duration()))
+                .await
+                .unwrap_or_else(|e| Err(e.to_string()))
+                .map_err(|e| error(code::NO_SOUND, e))?
+        };
         if let Some(old) = self.sound.take() {
             self.end_sound(old, Err(error(code::REPLACED, "another video's sound took over"))).await;
         }

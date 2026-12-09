@@ -589,7 +589,8 @@ enum Fetched {
         frame_rate: f64,
     },
     /// A container file on a web server that takes Range requests.
-    Http { url: String },
+    /// The file on the server, and where its sound comes from if not the file.
+    Http { url: String, sound: Option<protocol::audio::SoundParams> },
 }
 
 /// A stream read, and where its sound is if it may have some.
@@ -602,9 +603,10 @@ struct Read {
 fn demux(f: Fetched) -> Result<Read, String> {
     let (fd, mime, frame_rate) = match f {
         Fetched::Blob { fd, mime, frame_rate } => (fd, mime, frame_rate),
-        Fetched::Http { url } => {
+        Fetched::Http { url, sound } => {
             let demux = Box::new(container::Container::open_from(container::Origin::Http(url.clone()))?);
-            return Ok(Read { demux, sound: Some(sound::From::Url(url)) });
+            let sound = sound.unwrap_or(protocol::audio::SoundParams { url, start: None });
+            return Ok(Read { demux, sound: Some(sound::From::Url(sound)) });
         }
     };
     match mime.as_str() {
@@ -671,9 +673,7 @@ async fn redeem(bus: &Client, ticket: &str) -> Result<Fetched, BusError> {
             CallError::Bus(e) => e,
             CallError::Disconnected => error(bus_code::SERVICE_GONE, "videod lost the bus"),
         })?;
-    let url = v
-        .get("url")
-        .and_then(Value::as_str)
-        .ok_or_else(|| error(code::UNREADABLE, "jellyfin gave no stream"))?;
-    Ok(Fetched::Http { url: url.to_owned() })
+    let r: protocol::jellyfin::RedeemResult =
+        serde_json::from_value(v).map_err(|_| error(code::UNREADABLE, "jellyfin gave no stream"))?;
+    Ok(Fetched::Http { url: r.url, sound: r.sound })
 }
