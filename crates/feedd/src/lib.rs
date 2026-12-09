@@ -61,7 +61,7 @@ impl Shared {
     }
 
     /// `load_picture`; asked as a streamed request (`stream` is its id), each
-    /// part says how the picture's coming: a [`fetch::Progress`].
+    /// part says how the picture's coming: a [`protocol::progress::Part`].
     async fn load_picture(&self, params: Value, stream: Option<u64>) -> Result<Value, BusError> {
         let p: LoadPictureParams = parse(params)?;
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
@@ -69,7 +69,7 @@ impl Shared {
         let parts = tokio::task::spawn_local(async move {
             while let Some(part) = rx.recv().await {
                 if let Some(id) = stream {
-                    let _ = bus.stream(id, to_value(part)).await;
+                    let _ = bus.stream(id, to_value(protocol::progress::Part::from(part))).await;
                 }
             }
         });

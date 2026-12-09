@@ -263,7 +263,7 @@ mod tests {
         }
         let answer_bytes = read_answer(&mut Drip(out), MAX_ANSWER, &told).unwrap();
         let heard: Vec<Progress> = heard.try_iter().collect();
-        assert_eq!(heard, [Progress { done: 10, total: Some(20) }, Progress { done: 20, total: Some(20) }]);
+        assert_eq!(heard, [Progress::bytes(10, Some(20)), Progress::bytes(20, Some(20))]);
         match answer(&answer_bytes).unwrap() {
             Ok(Fetched::Ok(r)) => assert_eq!(r.body, b"abc"),
             other => panic!("{other:?}"),

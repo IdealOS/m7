@@ -18,7 +18,14 @@ service, a tool, or an app by its id), so no one can pretend to be someone else.
 - **Requests** go to a service by name and get one answer: a result, or an
   error with a `code` and a `message`. A **streamed** request gets any number of
   parts until either side cancels it, which is how live queries, windows and
-  terminals work.
+  terminals work. The service's answer ends it.
+- **Progress**: a method that can take a while (a big picture from the web,
+  files from a share) tells how it's going the same way everywhere. Asked as a
+  streamed request, it sends `{"progress": {"done", "total"?, "unit"?, "step"?,
+  "item"?}}` parts (`unit` is `bytes`, the default, or `items`; `item` is the
+  item under way, for an import), at most every 100 ms, then answers. Asked as
+  a plain request it just answers. Services throttle with
+  `protocol::progress::Reporter`. Progress goes on streams, never into documents.
 - **Descriptors** (open files, shared memory) can travel with a request, a
   response, a publication or a streamed part, passed by the kernel, never as JSON:
   blobs go to and from db this way, and a surface's frame buffers.
@@ -908,7 +915,15 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
 ```
 
 - **Bus**: `request(to, method, params?, {timeoutMs?})`, `stream(to, method,
-  params, onPart, onEnd)` (returns a cancel function), `exit(code?)`.
+  params, onPart, onEnd)` (returns a cancel function; `onEnd(error?, answer?)`),
+  `exit(code?)`.
+- **Progress**: `requestWithProgress(to, method, params, onProgress)` gives `{
+  result, cancel }`; `loadWithProgress(to, method, params?)` keeps it in signals
+  (`progress()`, `state()`: `loading`, `done` or `failed`, `error()`).
+  `progressBar({ value, noun?, text?, thickness? })` fills as it goes (a soft
+  stripe without a total, a thin second bar for `item`), and
+  `progressText(p, noun?)` says it in words ("1.2 MB of 4.5 MB", "12 of 40
+  files"); `progressFraction(p)`, `byteText(n)`.
 - **Database** (`db.`): `query(q)`, `get(id)`, `put(type, data)`, `update(id,
   patch)`, `remove(id)` (giving the change set), `undo(changeSet)`, `splice(id,
   path, at, del, insert)`, `history(id)`, `at(id, changeSet)`, `pin(id,

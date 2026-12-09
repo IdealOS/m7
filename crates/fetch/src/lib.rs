@@ -106,13 +106,8 @@ pub struct Request {
 }
 
 /// How much of a body has come: bytes so far, and of how many, if the server
-/// said.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Progress {
-    pub done: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub total: Option<u64>,
-}
+/// said. The same [`protocol::progress::Progress`] every service tells.
+pub use protocol::progress::Progress;
 
 /// The most body a fetch takes, normally.
 pub const MAX_BODY: usize = 8 * 1024 * 1024;

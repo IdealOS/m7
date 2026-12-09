@@ -8,8 +8,9 @@
 //! {"error":{"kind":"forbidden","detail":"…"}}
 //! ```
 //!
-//! A request with `progress` gets `{"progress":{"done":65536,"total":1234567}}`
-//! lines first, as the body comes.
+//! A request with `progress` gets `{"progress":{"done":65536,"total":1234567,"unit":"bytes"}}`
+//! lines first, as the body comes (a [`fetch::Progress`], throttled by
+//! `protocol::progress::Reporter`).
 //!
 //! It exits 0 whatever happened to the fetch, and 2 if the request didn't
 //! parse. The caller runs it sandboxed (its own uid, HTTPS out only).

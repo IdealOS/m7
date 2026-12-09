@@ -10,6 +10,8 @@ use std::time::Instant;
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, StreamOwned};
 
+use protocol::progress::Reporter;
+
 use crate::{Error, Policy, Progress, Request, Url};
 
 /// A response, gzip undone. The body is empty for a redirect or a 304.
@@ -63,9 +65,10 @@ pub(crate) fn get(
     } else {
         raw.header("content-length").and_then(|l| l.parse::<u64>().ok())
     };
-    let mut counted = Counted { inner: &mut r, done: 0, told: 0, total, on: progress };
+    let mut reporter = Reporter::new(progress);
+    let mut counted = Counted { inner: &mut r, done: 0, total, reporter: &mut reporter };
     let body = body(&mut counted, &raw, policy.max_body, deadline)?;
-    counted.tell();
+    counted.end();
     raw.body = match raw.header("content-encoding").map(|e| e.trim().to_ascii_lowercase()) {
         None => body,
         Some(e) if e.is_empty() || e == "identity" => body,
@@ -325,34 +328,29 @@ fn io_error(e: io::Error, deadline: Instant) -> Error {
     }
 }
 
-/// How often a body's progress is told, in bytes.
-const PROGRESS_STEP: u64 = 64 * 1024;
-
-/// A body's reader that tells how much of it has come, every
-/// [`PROGRESS_STEP`] bytes.
-struct Counted<'a, R> {
+/// A body's reader that tells a [`Reporter`] how much of it has come.
+struct Counted<'a, 'b, R> {
     inner: R,
     done: u64,
-    told: u64,
     total: Option<u64>,
-    on: &'a mut dyn FnMut(Progress),
+    reporter: &'a mut Reporter<&'b mut dyn FnMut(Progress)>,
 }
 
-impl<R> Counted<'_, R> {
+impl<R> Counted<'_, '_, R> {
     fn add(&mut self, n: usize) {
-        self.done += n as u64;
-        if self.done - self.told >= PROGRESS_STEP {
-            self.tell();
+        if n > 0 {
+            self.done += n as u64;
+            self.reporter.tell(Progress::bytes(self.done, self.total));
         }
     }
 
-    fn tell(&mut self) {
-        self.told = self.done;
-        (self.on)(Progress { done: self.done, total: self.total });
+    /// The body has all come.
+    fn end(&mut self) {
+        self.reporter.end(Progress::bytes(self.done, self.total));
     }
 }
 
-impl<R: Read> Read for Counted<'_, R> {
+impl<R: Read> Read for Counted<'_, '_, R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let n = self.inner.read(buf)?;
         self.add(n);
@@ -360,7 +358,7 @@ impl<R: Read> Read for Counted<'_, R> {
     }
 }
 
-impl<R: BufRead> BufRead for Counted<'_, R> {
+impl<R: BufRead> BufRead for Counted<'_, '_, R> {
     fn fill_buf(&mut self) -> io::Result<&[u8]> {
         self.inner.fill_buf()
     }

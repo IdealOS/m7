@@ -15,3 +15,4 @@ webpki-roots = "1"
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 log.workspace = true
 sandbox = { path = "../sandbox" }
+protocol = { path = "../protocol" }

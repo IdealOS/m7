@@ -4819,24 +4819,78 @@
       ]
     },
     "Progress": {
-      "description": "How far a full sync has got.",
+      "description": "How far something has got: `done` of `total` (if known) `unit`s.",
       "properties": {
         "done": {
-          "format": "uint32",
+          "description": "How much is done.",
+          "format": "uint64",
           "minimum": 0,
           "type": "integer"
         },
+        "item": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Progress"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For work made of items that each take a while (files imported, each\ncopied in bytes): how far the item under way has got."
+        },
+        "step": {
+          "description": "What it's doing now, when that's worth showing: \"Connecting\", or the\nname of the file being copied.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "total": {
-          "format": "uint32",
+          "description": "Of how much, if known. Without it, show that something is happening,\nnot how far it has got.",
+          "format": "uint64",
           "minimum": 0,
-          "type": "integer"
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "unit": {
+          "$ref": "#/$defs/ProgressUnit",
+          "default": "bytes",
+          "description": "What `done` and `total` count; bytes if left out."
         }
       },
       "required": [
-        "done",
-        "total"
+        "done"
       ],
       "type": "object"
+    },
+    "ProgressPart": {
+      "description": "A part of a streamed answer that tells how the work is going.",
+      "properties": {
+        "progress": {
+          "$ref": "#/$defs/Progress"
+        }
+      },
+      "required": [
+        "progress"
+      ],
+      "type": "object"
+    },
+    "ProgressUnit": {
+      "description": "What `Progress` counts.",
+      "oneOf": [
+        {
+          "const": "bytes",
+          "description": "Bytes: a download, a file copied.",
+          "type": "string"
+        },
+        {
+          "const": "items",
+          "description": "Things: files imported, messages synced.",
+          "type": "string"
+        }
+      ]
     },
     "PromptParams": {
       "description": "Params of `prompt`: app `app` (called `name`) asks for these things, each in\nwords (see `describe`), for `reason`.",

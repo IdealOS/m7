@@ -315,7 +315,12 @@ fn install_host<'js>(ctx: &rquickjs::Ctx<'js>, host: &Rc<RefCell<Host>>) -> rqui
                     let event = match stream.next().await {
                         Some(Ok(part)) => Dispatch { id, kind: "part", data: part.to_string() },
                         Some(Err(e)) => Dispatch { id, kind: "err", data: error_json(&e) },
-                        None => Dispatch { id, kind: "end", data: String::new() },
+                        // The service's answer goes with the end.
+                        None => Dispatch {
+                            id,
+                            kind: "end",
+                            data: stream.result().map(|r| r.to_string()).unwrap_or_default(),
+                        },
                     };
                     let last = event.kind != "part";
                     let _ = events.send(event);

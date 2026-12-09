@@ -160,6 +160,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::import::ImportParams>();
     g.subschema_for::<protocol::import::ImportStatus>();
     g.subschema_for::<protocol::import::Origin>();
+    g.subschema_for::<protocol::progress::Part>();
     g.subschema_for::<protocol::mail::MailStatus>();
     g.subschema_for::<protocol::mail::ConnectParams>();
     g.subschema_for::<protocol::mail::BackfillParams>();

@@ -126,13 +126,8 @@ pub enum MailState {
     Error,
 }
 
-/// How far a full sync has got.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-pub struct Progress {
-    pub done: u32,
-    pub total: u32,
-}
+/// How far a full sync has got, in messages.
+pub use crate::progress::Progress;
 
 /// Result of `status`, and each part of `watch`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

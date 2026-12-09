@@ -22,6 +22,7 @@ import {
   scroll,
   select,
   signal,
+  progressBar,
   slider,
   split,
   table,
@@ -298,6 +299,18 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style }, ()
       section(
         "Slider",
         hstack({ gap: 12 }, slider({ value: volume, min: 0, max: 100, step: 5, w: 220, onChange: setVolume }), label({ text: () => `Volume ${volume()}` })),
+      ),
+      section(
+        "Progress bar (bytes following the slider; no total yet; files, with the one under way)",
+        vstack(
+          { gap: 12, w: 320 },
+          progressBar({ value: () => ({ done: Math.round((volume() / 100) * 4_500_000), total: 4_500_000 }) }),
+          progressBar({ value: { done: 3_100_000 } }),
+          progressBar({
+            value: { done: 12, total: 40, unit: "items", step: "IMG_2041.HEIC", item: { done: 2_300_000, total: 3_800_000 } },
+            noun: "files",
+          }),
+        ),
       ),
       section("Text area (saved to the database)", textArea({ bind: { doc: note, path: "body" }, h: 100 })),
       section(

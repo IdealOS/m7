@@ -559,11 +559,13 @@ async fn a_streamed_request_gets_parts_in_order_until_the_service_ends_it() {
     for n in 0..100 {
         svc.stream(id, json!(n)).await.unwrap();
     }
-    svc.respond(id, Ok(Value::Null)).await.unwrap();
+    svc.respond(id, Ok(json!({"kept": true}))).await.unwrap();
     for n in 0..100 {
         assert_eq!(stream.next().await.unwrap().unwrap(), json!(n));
     }
+    assert_eq!(stream.result(), None, "not ended yet");
     assert!(stream.next().await.is_none(), "ended normally");
+    assert_eq!(stream.result(), Some(&json!({"kept": true})), "with the service's answer");
 
     // An error response ends a stream with that error.
     let mut failing = client.request_stream("live", "watch", Value::Null).await.unwrap();
