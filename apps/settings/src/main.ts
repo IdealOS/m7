@@ -63,6 +63,10 @@ import {
   type NetworksResult,
   type OutputDevice,
   type OutputsResult,
+  type Place as FoundPlace,
+  type PlaceSearchResult,
+  type Weather,
+  WEATHER_SERVICE,
   type ScreenInfo,
   type ShareStatus,
   type SnapshotInfo,
@@ -91,9 +95,13 @@ import { scrollSpeed, SCROLL_SPEED_MAX, SCROLL_SPEED_MIN, speedLabel } from "./i
 import { latestOnly } from "./latest.ts";
 import {
   cityOf,
+  detailsLine,
+  FAHRENHEIT_KEY,
+  fahrenheitFor,
   LOCATION_KEY,
   offsetsLine,
   type Place,
+  placeFound,
   placeFrom,
   placeLine,
   placeOf,
@@ -101,6 +109,8 @@ import {
   TIME_ZONE_KEY,
   typedPlace,
   zoneLine,
+  weatherIcon,
+  weatherLine,
   zoneNamed,
 } from "./datetime.ts";
 import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, typedBackProblem } from "./offsite.ts";
@@ -937,6 +947,7 @@ function zoneList(
       count: () => rows().length,
       rowHeight: 28,
       h: 224,
+      hidden: () => rows().length === 0,
       selectable: "single",
       selected: () => {
         const i = rows().findIndex((z) => z[0] === chosen());
@@ -983,19 +994,26 @@ function dateTimeSection(shown: () => boolean): UiNode {
   );
 }
 
-/** Where the device is, for the weather. */
+/** Where the device is, for the weather, and the weather there now. */
 function locationSection(shown: () => boolean): UiNode {
-  const settings = db.live({ type: "Setting", where: { key: { $in: [LOCATION_KEY, TIME_ZONE_KEY] } } });
+  const settings = db.live({ type: "Setting", where: { key: { $in: [LOCATION_KEY, TIME_ZONE_KEY, FAHRENHEIT_KEY] } } });
   const setting = (key: string) => settings().find((d) => d.data.key === key);
   const { save, errorFor } = settingSaver(setting);
   const place = () => placeFrom(setting(LOCATION_KEY)?.data.value);
   const zone = () => setting(TIME_ZONE_KEY)?.data.value;
+  const fahrenheit = () => fahrenheitFor(setting(FAHRENHEIT_KEY)?.data.value, place());
   const [query, setQuery] = signal("");
   const found = () => searchZones(query());
+  // What weatherd found for the query, and how the search went.
+  const [online, setOnline] = signal<FoundPlace[]>([]);
+  const [searchNote, setSearchNote] = signal("");
   const [name, setName] = signal("");
   const [lat, setLat] = signal("");
   const [lon, setLon] = signal("");
   const [typedError, setTypedError] = signal("");
+  // The weather at the place, or why it isn't known.
+  const [weather, setWeather] = signal<Weather | null>(null);
+  const [weatherNote, setWeatherNote] = signal("");
   const choose = (p: Place) => void save(LOCATION_KEY, p);
   const saveTyped = () => {
     const p = typedPlace(name(), lat(), lon());
@@ -1003,6 +1021,37 @@ function locationSection(shown: () => boolean): UiNode {
     setTypedError("");
     choose(p);
   };
+  const searchOnline = async () => {
+    const q = untrack(query).trim();
+    if (q === "") return;
+    setSearchNote("Searching…");
+    try {
+      const r = await request<PlaceSearchResult>(WEATHER_SERVICE, "search", { name: q });
+      if (untrack(query).trim() !== q) return;
+      setOnline(r.places);
+      setSearchNote(r.places.length === 0 ? `Nothing called “${q}” was found.` : "");
+    } catch (e) {
+      setOnline([]);
+      setSearchNote(`Couldn't search: ${errorText(e)}`);
+    }
+  };
+  // Fetch the weather each time the section is shown, and when the place changes.
+  effect(() => {
+    const p = place();
+    if (!shown()) return;
+    setWeather(null);
+    if (!p) return setWeatherNote("");
+    setWeatherNote("Finding the weather…");
+    const at = { latitude: p.latitude, longitude: p.longitude };
+    request<Weather>(WEATHER_SERVICE, "now", at)
+      .then((w) => {
+        const now = untrack(place);
+        if (now?.latitude !== at.latitude || now?.longitude !== at.longitude) return;
+        setWeather(w);
+        setWeatherNote("");
+      })
+      .catch((e: unknown) => setWeatherNote(`Couldn't get the weather: ${errorText(e)}`));
+  });
   // The chosen city's own time zone, when it isn't the one set.
   const otherZone = () => {
     const z = place()?.zone;
@@ -1014,6 +1063,17 @@ function locationSection(shown: () => boolean): UiNode {
     hstack({ gap: 10, align: "center" }, label({ text: "Location", w: 120 }), label({ text: () => placeLine(place()), grow: 1, truncate: true })),
     errorFor(LOCATION_KEY),
     hstack(
+      { gap: 10, align: "center", hidden: () => weather() === null },
+      label({ text: "Weather", w: 120 }),
+      icon({ name: () => weatherIcon(weather()?.code ?? 3, weather()?.isDay ?? true), color: "$muted" }),
+      vstack(
+        { gap: 2, grow: 1 },
+        label({ text: () => { const w = weather(); return w ? weatherLine(w, fahrenheit()) : ""; } }),
+        muted(() => { const w = weather(); return w ? detailsLine(w, fahrenheit()) : ""; }),
+      ),
+    ),
+    note(weatherNote),
+    hstack(
       { gap: 10, align: "center" },
       button({
         label: () => `Use ${cityOf(otherZone() ?? "")}'s time zone too`,
@@ -1023,13 +1083,61 @@ function locationSection(shown: () => boolean): UiNode {
       button({ label: "Clear location", hidden: () => place() === null, onClick: () => void save(LOCATION_KEY, null) }),
     ),
     errorFor(TIME_ZONE_KEY),
-    subheading("Choose a city"),
-    textField({ placeholder: "Search by city, region or country", value: query, onChange: setQuery, w: 360 }),
+    toggle({
+      label: "Show temperatures in Fahrenheit",
+      checked: fahrenheit,
+      onChange: (on) => void save(FAHRENHEIT_KEY, on),
+    }),
+    errorFor(FAHRENHEIT_KEY),
+    subheading("Find a place"),
+    hstack(
+      { gap: 10, align: "center" },
+      textField({
+        placeholder: "A city, town or postal code",
+        value: query,
+        onChange: (q) => {
+          setQuery(q);
+          setOnline([]);
+          setSearchNote("");
+        },
+        onSubmit: () => void searchOnline(),
+        w: 300,
+      }),
+      button({ label: "Search online", icon: "search", onClick: () => void searchOnline() }),
+    ),
+    note(searchNote),
+    virtualList(
+      {
+        count: () => online().length,
+        rowHeight: 28,
+        h: () => Math.min(online().length, 6) * 28,
+        hidden: () => online().length === 0,
+        selectable: "single",
+        selected: () => [],
+        onSelectionChange: (rows) => {
+          const f = untrack(online)[rows[0]];
+          if (f) choose(placeFound(f));
+        },
+      },
+      (i) =>
+        hstack(
+          { gap: 10, align: "center", padding: [0, 10] },
+          label({ text: () => online()[i]?.name ?? "", w: 170, truncate: true }),
+          label({
+            text: () => [online()[i]?.region, online()[i]?.country].filter(Boolean).join(", "),
+            color: "$muted",
+            size: 13,
+            grow: 1,
+            truncate: true,
+          }),
+        ),
+    ),
+    muted("Search online for any place, or pick one of these cities, which works offline."),
     zoneList(shown, found, () => place()?.zone, (z) => {
       const row = zoneNamed(z);
       if (row) choose(placeOf(row));
     }),
-    note(() => (found().length === 0 ? `No city matches “${query()}”. You can enter its coordinates below.` : "")),
+    note(() => (found().length === 0 ? `No city in the list matches “${query()}”.` : "")),
     subheading("Or enter a place by hand"),
     hstack(
       { gap: 10, align: "center" },
@@ -1039,7 +1147,8 @@ function locationSection(shown: () => boolean): UiNode {
       button({ label: "Save", onClick: saveTyped }),
     ),
     label({ text: typedError, color: "$danger", size: 13, hidden: () => typedError() === "" }),
-    muted("Latitude and longitude in degrees, such as 47.61 and -122.33, or 47.61 N and 122.33 W. The location is kept on this device, for the weather."),
+    muted("Latitude and longitude in degrees, such as 47.61 and -122.33, or 47.61 N and 122.33 W."),
+    muted("The location is kept on this device. The weather comes from Open-Meteo (open-meteo.com), which is sent the place's name when you search and its latitude and longitude, to about a kilometre, for the weather."),
   );
 }
 

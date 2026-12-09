@@ -5,6 +5,13 @@ import { test } from "node:test";
 
 import {
   cityOf,
+  degreesLine,
+  detailsLine,
+  fahrenheitFor,
+  placeFound,
+  placeName,
+  weatherIcon,
+  weatherLine,
   coordinatesLine,
   offsetLabel,
   offsetsLine,
@@ -71,4 +78,38 @@ test("typed coordinates", () => {
   assert.match(typedPlace("", "1", "2") as string, /name/);
   assert.match(typedPlace("Home", "x", "2") as string, /latitude/);
   assert.match(typedPlace("Home", "1", "200") as string, /longitude/);
+});
+
+test("places weatherd found", () => {
+  const seattle = placeFound({ name: "Seattle", region: "Washington", country: "United States", latitude: 47.6, longitude: -122.33, zone: "America/Los_Angeles" });
+  assert.deepEqual(seattle, { name: "Seattle", region: "Washington", country: "United States", latitude: 47.6, longitude: -122.33, zone: "America/Los_Angeles" });
+  assert.equal(placeName(seattle), "Seattle, Washington, United States");
+  assert.deepEqual(placeFrom(seattle), seattle, "the region is kept");
+  assert.deepEqual(placeFound({ name: "Monaco", country: "Monaco", region: null, zone: null, latitude: 43.7, longitude: 7.4 }), {
+    name: "Monaco",
+    country: "Monaco",
+    latitude: 43.7,
+    longitude: 7.4,
+  });
+  assert.equal(placeName({ name: "Monaco", country: "Monaco", latitude: 0, longitude: 0 }), "Monaco");
+});
+
+test("the weather in words", () => {
+  const w = { temperature: 8.4, feelsLike: 5.9, humidity: 81, windSpeed: 12.2, code: 2, description: "Partly cloudy", isDay: true, high: 10.1, low: 4.3, time: 0 };
+  assert.equal(weatherLine(w, false), "Partly cloudy, 8°C (feels like 6°C). Today 4°C to 10°C.");
+  assert.equal(weatherLine(w, true), "Partly cloudy, 47°F (feels like 43°F). Today 40°F to 50°F.");
+  assert.equal(weatherLine({ ...w, feelsLike: 8.2, high: null }, false), "Partly cloudy, 8°C.");
+  assert.equal(detailsLine(w, false), "Humidity 81%, wind 12 km/h");
+  assert.equal(detailsLine(w, true), "Humidity 81%, wind 8 mph");
+  assert.equal(detailsLine({ ...w, humidity: null, windSpeed: null }, true), "");
+  assert.equal(degreesLine(-0.3, false), "0°C", "no minus zero");
+  assert.equal(fahrenheitFor(undefined, { name: "Seattle", country: "United States", latitude: 0, longitude: 0 }), true);
+  assert.equal(fahrenheitFor(undefined, { name: "Paris", country: "France", latitude: 0, longitude: 0 }), false);
+  assert.equal(fahrenheitFor(false, { name: "Seattle", country: "United States", latitude: 0, longitude: 0 }), false);
+  assert.equal(fahrenheitFor(undefined, null), false);
+  assert.equal(weatherIcon(0, true), "sun");
+  assert.equal(weatherIcon(1, false), "moon");
+  assert.equal(weatherIcon(63, true), "cloud-rain");
+  assert.equal(weatherIcon(73, true), "cloud-snow");
+  assert.equal(weatherIcon(95, false), "cloud-lightning");
 });

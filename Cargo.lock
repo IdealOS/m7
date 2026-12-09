@@ -211,6 +211,7 @@ dependencies = [
  "simplehtml",
  "sysmond",
  "tokio",
+ "weatherd",
 ]
 
 [[package]]
@@ -5969,6 +5970,19 @@ dependencies = [
  "log",
  "once_cell",
  "pkg-config",
+]
+
+[[package]]
+name = "weatherd"
+version = "0.1.0"
+dependencies = [
+ "bus-client",
+ "fetch",
+ "log",
+ "protocol",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

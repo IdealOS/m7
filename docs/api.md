@@ -270,6 +270,23 @@ NAME] [--start N]`, `enqueue ID... [--next yes]`, `pause`, `resume`, `toggle`,
 | `forget` | `{ssid}` | null |
 | `set_wifi` | `{enabled}` | null |
 
+## weather
+
+`weatherd` finds places by name and says what the weather is like at one,
+from [Open-Meteo](https://open-meteo.com) (no account), fetched through
+`net-fetch`: HTTPS only, sandboxed. It sends only a place's name for
+`search`, and a latitude and longitude rounded to hundredths of a degree for
+`now`, whose answers it keeps 10 minutes. Apps need `service:weather`.
+
+| method | params | result |
+| --- | --- | --- |
+| `search` | `{name}` | `{places}`: each `{name, region?, country?, latitude, longitude, zone?}`, at most 10 |
+| `now` | `{latitude, longitude}` | `{temperature, feelsLike?, humidity?, windSpeed?, code, description, isDay, high?, low?, time}`, in °C and km/h |
+
+Settings keeps where the device is in the `location.place` setting, a place as
+`search` gives it; `weather.fahrenheit` says whether to show °F. `weatherd
+--fake` answers without the network.
+
 ## sysmon: how busy the device is
 
 `sysmond` reads `/proc` and `/sys`, which apps can't see, and reports CPU, memory,

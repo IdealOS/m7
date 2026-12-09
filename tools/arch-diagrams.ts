@@ -173,7 +173,7 @@ export function overviewSvg(): string {
 
 export function detailSvg(asOf: string): string {
   const W = 1600;
-  const H = 1220;
+  const H = 1260;
   const X0 = 250; // content's left edge; each layer's label sits left of it
   const X1 = 1560;
   const s = new Svg(W, H);
@@ -261,7 +261,7 @@ export function detailSvg(asOf: string): string {
 
   // ---- System services ----
   const ySvc = 516;
-  const svcH = 320;
+  const svcH = 360;
   band(ySvc, svcH, "System services", ["Rust daemons; each", "claims a name on the bus", "crates/*"]);
   const compW = 400;
   const dbW = 330;
@@ -322,7 +322,8 @@ export function detailSvg(asOf: string): string {
     [["btd", "Bluetooth pairing, over BlueZ"], ["feedd", "RSS feeds, fetched and read sandboxed"]],
     [["ptyd", "Shells on pseudo-terminals"], ["sysmond", "CPU, memory, disk, GPU stats"]],
     [["backupd", "Backs the database up to USB drives"], ["videod", "H.264 on the hardware decoder"]],
-    [["pdfd", "PDF pages, read by a sandboxed worker"], ["browser-host", "Servo, drawing pages offscreen"]],
+    [["weatherd", "Places and weather, from Open-Meteo"], ["pdfd", "PDF pages, read by a sandboxed worker"]],
+    [["browser-host", "Servo, drawing pages offscreen"]],
   ];
   const gapY = 8;
   const ch = (innerH - gapY * (small.length - 1)) / small.length;
@@ -357,7 +358,7 @@ export function detailSvg(asOf: string): string {
   }
 
   // ---- Supervisor ----
-  const ySes = 886;
+  const ySes = 926;
   band(ySes, 86, "Supervisor", ["First process", "after init"]);
   s.rect(X0, ySes + 14, X1 - X0, 56, C.panel);
   s.strip(X0, ySes + 24, 36);
@@ -370,7 +371,7 @@ export function detailSvg(asOf: string): string {
   );
 
   // ---- Platform ----
-  const yPf = 992;
+  const yPf = 1032;
   band(yPf, 96, "Platform", ["Linux, built with", "Buildroot (image/)"]);
   const plat: [string, string][] = [
     ["KMS / DRM + Mesa", "compositor, browser-host"],
@@ -393,7 +394,7 @@ export function detailSvg(asOf: string): string {
   }
 
   // ---- Targets ----
-  const yT = 1108;
+  const yT = 1148;
   band(yT, 64, "Runs on", ["Dev and device targets"]);
   const targets: [string, string][] = [
     ["macOS, hosted", "winit window · cargo run"],
