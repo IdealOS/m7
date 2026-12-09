@@ -73,10 +73,12 @@ fn every_email_in_the_perf_corpus_normalizes_and_lays_out() {
     let mut n = 0;
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
-        if path.extension().is_none_or(|x| x != "html") {
-            continue;
-        }
-        let doc = normalize(&std::fs::read_to_string(&path).unwrap());
+        let text = std::fs::read_to_string(&path).unwrap();
+        let doc: simplehtml::Doc = match path.extension().and_then(|x| x.to_str()) {
+            Some("html") => normalize(&text),
+            Some("json") => serde_json::from_str(&text).unwrap_or_else(|e| panic!("{}: {e}", path.display())),
+            _ => continue,
+        };
         doc.validate(&Limits::default()).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         assert!(!doc.truncated, "{}", path.display());
         for width in [320.0, 600.0, 1000.0] {
@@ -85,5 +87,5 @@ fn every_email_in_the_perf_corpus_normalizes_and_lays_out() {
         }
         n += 1;
     }
-    assert_eq!(n, 10, "every email tools/gen-email-corpus writes");
+    assert_eq!(n, 25, "every email tools/gen-email-corpus writes, and the 15 ads");
 }

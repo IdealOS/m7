@@ -17,6 +17,13 @@ run it again and commit what it writes.
 | nested | Tables nested 15 deep around an unbreakable 300-character URL |
 | stories-40 | 40 stories in a 600px table (drag-bench's default email) |
 | stories-400 | The same with 400 stories, about 180 KB |
+| ad-01 … ad-15 | Real advertising mail (retail, software, gaming, streaming, travel, food and loyalty marketing, 18–126 KB, 94–1,477 nodes), anonymized |
+
+The ads are trees, not HTML: simplehtml trees as maild keeps an email (its
+HTML already normalized, which is what Mail lays out), so html-bench has no
+normalize time for them. They came from a real mailbox and went through
+`tools/anonymize-email --tree`, which keeps every node, style and word length
+and replaces every word, link, picture and name.
 
 Using them:
 
@@ -27,6 +34,7 @@ Using them:
 - `simplehtml`'s tests lay out every email, as a check.
 
 Real emails, such as advertising mail from a mailbox, carry their recipient's
-address and tracking links. Keep them out of the repo: put them in a directory
+address and tracking links. Anonymize them before they go in (and read the
+result), or keep them out of the repo: put them in a directory
 of their own (on the Pi, under `/data/<branch>/`) and pass
 `html-bench --dir DIR` or `drag-bench --html FILE`.
