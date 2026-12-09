@@ -7,17 +7,28 @@ import { button, effect, hstack, label, textArea, textControl, untrack, vstack, 
 import { lineRange, sourceTitle } from "./source.ts";
 import type { SourceStore } from "./sourceStore.ts";
 
+/** Lines after the call kept in view below it. */
+const CONTEXT = 12;
+
 /** `reason()` says why there's no source to show, or "" when there may be. */
 export function sourcePane(src: SourceStore, reason: () => string): UiNode {
   const code = textControl();
   const text = () => src.source()?.text ?? "";
   // Each new answer is scrolled to its line. After the text has gone out: the
-  // selection counts characters in the text the area has.
+  // selection counts characters in the text the area has. A line further down
+  // is selected first, so the call ends up with some of what follows it in view
+  // rather than at the bottom edge.
   effect(() => {
     const s = src.source();
     if (!s) return;
     const [from, to] = lineRange(s.text, s.line);
-    setTimeout(() => untrack(() => code.select(from, to)), 0);
+    const [below] = lineRange(s.text, s.line + CONTEXT);
+    setTimeout(() => {
+      untrack(() => {
+        code.select(below);
+        code.select(from, to);
+      });
+    }, 0);
   });
   const empty = () => reason() || src.error() || (src.loading() && !src.source() ? "Reading…" : "");
   return vstack(
