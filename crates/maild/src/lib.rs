@@ -172,6 +172,9 @@ impl Shared {
             if let Err(e) = engine.backfill().await {
                 log::info!("maild: older mail waits: {e}");
             }
+            if let Err(e) = engine.prune().await {
+                log::info!("maild: removing old mail waits: {e}");
+            }
             let _ = engine.note_stored().await;
         }
         // And the contacts: their own errors go in MailAccount.contacts.

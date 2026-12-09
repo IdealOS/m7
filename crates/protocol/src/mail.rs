@@ -71,6 +71,11 @@ pub const FULL_SYNC_MESSAGES: u32 = 2000;
 /// [`POLL_SECS`], until it has it all (or reaches the date set with `backfill`).
 pub const BACKFILL_BATCH: usize = 100;
 
+/// How many emails older than the day set with `backfill` maild removes from
+/// this device at each look (Gmail keeps them), so a big cut doesn't hold the
+/// database for long.
+pub const PRUNE_BATCH: usize = 500;
+
 /// How often maild asks Gmail what changed, in seconds.
 pub const POLL_SECS: u64 = 60;
 
@@ -87,7 +92,7 @@ pub const MAX_BODY_BYTES: usize = 256 * 1024;
 /// | `connect`    | [`ConnectParams`]   | [`MailStatus`]: signed in, and a sync started |
 /// | `disconnect` | none                | null: the tokens are forgotten (the mail stays) |
 /// | `sync`       | none                | null: a sync has started (or one is running) |
-/// | `backfill`   | [`BackfillParams`]  | null: older mail is fetched (back to `since`), or not |
+/// | `backfill`   | [`BackfillParams`]  | null: older mail is fetched (back to `since`), or not; mail before `since` is removed here (not from Gmail) |
 pub mod method {
     pub const STATUS: &str = "status";
     pub const WATCH: &str = "watch";
