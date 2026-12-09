@@ -59,6 +59,8 @@ pub struct Decodes {
     pending: HashMap<String, Pending>,
     /// Decoded ones, oldest first, waiting to be taken.
     ready: VecDeque<String>,
+    /// Ones that couldn't be decoded, and for which apps, waiting to be taken.
+    failed: Vec<(String, Apps)>,
 }
 
 impl Default for Decodes {
@@ -79,7 +81,12 @@ fn default_threads() -> usize {
 impl Decodes {
     /// Decodes on up to `threads` workers, started when first needed.
     pub fn new(threads: usize) -> Decodes {
-        Decodes { pool: Pool::new(threads), pending: HashMap::new(), ready: VecDeque::new() }
+        Decodes {
+            pool: Pool::new(threads),
+            pending: HashMap::new(),
+            ready: VecDeque::new(),
+            failed: Vec::new(),
+        }
     }
 
     /// Decode blob `hash`'s `bytes` for `app`, to show at `need` pixels (or as big
@@ -118,7 +125,7 @@ impl Decodes {
     }
 
     /// Collect what the workers have finished, without waiting. Failures are
-    /// logged and dropped.
+    /// logged and kept for [`Decodes::take_failed`].
     pub fn poll(&mut self) {
         while let Some(done) = self.pool.try_recv() {
             self.finished(done);
@@ -138,9 +145,17 @@ impl Decodes {
             }
             Err(e) => {
                 log::warn!("image {}: {e}", done.hash.get(..12).unwrap_or(&done.hash));
-                self.pending.remove(&done.hash);
+                if let Some(p) = self.pending.remove(&done.hash) {
+                    self.failed.push((done.hash, p.apps));
+                }
             }
         }
+    }
+
+    /// The blobs that couldn't be decoded since this was last called, each with
+    /// the apps it was for.
+    pub fn take_failed(&mut self) -> Vec<(String, Apps)> {
+        std::mem::take(&mut self.failed)
     }
 
     /// Wait up to `timeout` for every decode in flight to finish (for tools and
