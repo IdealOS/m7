@@ -7,3 +7,5 @@
     --warn: #fbbf24;
   }
 }
+/* The Source tab's code. */
+.code { font-family: "DejaVu Sans Mono", monospace; font-size: 13px; }

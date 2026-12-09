@@ -12,13 +12,15 @@
 // what the window's app printed, as session keeps it, following it as it prints
 // more. The Data tab shows the database as that app sees it, and its grants.
 // The Bus tab shows the messages that app sends and gets, as the broker taps them.
+// The Source tab shows the TypeScript file the chosen node was made in, at the
+// call that made it, read through devd (so, like Save, only on a Mac's desktop).
 //
 // It takes the `inspect` capability: the compositor's inspect_* methods show
 // what's in every window, so other apps may not use them. Reading other apps'
 // logs takes `inspect_logs` (and `service:session`, to ask session for them),
 // reading the database as another app does, and its grants, `inspect_data`,
-// following another app's bus traffic `inspect_bus`, and saving takes
-// `service:dev`, for devd's ui_save.
+// following another app's bus traffic `inspect_bus`, and saving and showing
+// source take `service:dev`, for devd's ui_save and source_read.
 
 import { button, effect, hstack, label, memo, onCleanup, openWindow, select, signal, split, toolbar, vstack } from "@idealos/sdk";
 import { noBusReason } from "./bus.ts";
@@ -33,6 +35,9 @@ import { logsPane } from "./logsPane.ts";
 import { backgroundLine, memoryLine, windowName } from "./model.ts";
 import { propsPane } from "./props.ts";
 import { saveReport } from "./saveReport.ts";
+import { noSourceReason, sourceKey } from "./source.ts";
+import { sourcePane } from "./sourcePane.ts";
+import { createSourceStore } from "./sourceStore.ts";
 import { createStore } from "./store.ts";
 import style from "./style.css";
 import { treePane } from "./tree.ts";
@@ -40,9 +45,10 @@ import { treePane } from "./tree.ts";
 /** How often the tree is fetched again, to follow the app as it changes. */
 const REFRESH_EVERY = 1000;
 
-type Tab = "Layout" | "Logs" | "Data" | "Bus";
+type Tab = "Layout" | "Source" | "Logs" | "Data" | "Bus";
 const TABS: { tab: Tab; icon: string }[] = [
   { tab: "Layout", icon: "list-tree" },
+  { tab: "Source", icon: "file-code" },
   { tab: "Logs", icon: "scroll-text" },
   { tab: "Data", icon: "database" },
   { tab: "Bus", icon: "arrow-left-right" },
@@ -52,6 +58,7 @@ const s = createStore();
 const logs = createLogStore();
 const data = createDataStore();
 const bus = createBusStore();
+const source = createSourceStore();
 
 const win = await openWindow({ title: "Inspector", width: 900, height: 600, style }, () => {
   const [tab, setTab] = signal<Tab>("Layout");
@@ -71,12 +78,19 @@ const win = await openWindow({ title: "Inspector", width: 900, height: 600, styl
   // And its bus traffic, while the Bus tab shows.
   const busApp = memo(() => (tab() === "Bus" ? appOf(chosen()) : undefined));
   effect(() => bus.watch(busApp()));
+  // And where the chosen node was made, while the Source tab shows.
+  const sourceOf = memo(
+    () => (tab() === "Source" && s.canSave() ? sourceKey(s.window(), s.node()) : undefined),
+    (a, b) => a?.window === b?.window && a?.src === b?.src,
+  );
+  effect(() => source.watch(sourceOf()));
   // Fetching stops when the window closes, with its effects.
   onCleanup(() => {
     clearInterval(timer);
     logs.watch(undefined);
     data.watch(undefined);
     bus.watch(undefined);
+    source.watch(undefined);
   });
   const icons = iconPicker(s);
   const memory = () => memoryLine(chosen()?.memory);
@@ -109,6 +123,7 @@ const win = await openWindow({ title: "Inspector", width: 900, height: 600, styl
           logs.watch(logApp());
           data.refresh();
           bus.watch(busApp());
+          source.reload();
         },
       }),
       hstack({ grow: 1 }),
@@ -137,6 +152,7 @@ const win = await openWindow({ title: "Inspector", width: 900, height: 600, styl
     ),
     split({ ratio: 0.45, grow: 1, hidden: () => tab() !== "Layout" }, treePane(s), propsPane(s, icons.open)),
     vstack({ hidden: () => tab() !== "Layout" }, saveReport(s)),
+    vstack({ grow: 1, hidden: () => tab() !== "Source" }, sourcePane(source, () => noSourceReason(s.canSave(), s.node()))),
     vstack({ grow: 1, hidden: () => tab() !== "Logs" }, logsPane(logs, () => noLogsReason(chosen()))),
     vstack({ grow: 1, hidden: () => tab() !== "Data" }, dataPane(data, () => noDataReason(chosen()))),
     vstack({ grow: 1, hidden: () => tab() !== "Bus" }, busPane(bus, () => noBusReason(chosen()))),

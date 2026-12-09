@@ -1,9 +1,10 @@
 //! The `dev` service ([`protocol::dev`]): what the Inspector needs from the
 //! computer it's developed on, which an app can't do itself. Today that's
 //! `ui_save`, writing the inspector's edits into an app's source by running
-//! `tools/ui-save.ts` from the repository devd was given.
+//! `tools/ui-save.ts` from the repository devd was given, and `source_read`,
+//! showing where a node was made by running `tools/ui-source.ts`.
 //!
-//! devd takes nothing from the requester but a window id. The app's folder comes
+//! devd takes nothing from the requester but a window id (and a node id). The app's folder comes
 //! from the window's owner, matched against each `apps/*/package.json`'s
 //! `idealos.id`, so a request can't point ui-save at any other folder.
 
@@ -16,7 +17,9 @@ use bus_client::service::error;
 use bus_client::{CallError, Client, Incoming};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
-use protocol::dev::{UiSaveItem, UiSaveParams, UiSaveResult, code, method};
+use protocol::dev::{
+    SourceReadParams, SourceReadResult, UiSaveItem, UiSaveParams, UiSaveResult, code, method,
+};
 use protocol::scene::{self, InspectWindowsResult};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -40,6 +43,7 @@ pub async fn serve(bus: Client, dev: Dev) -> Result<(), String> {
             tokio::spawn(async move {
                 let answer = match method.as_str() {
                     method::UI_SAVE => ui_save(&bus, &dev, params).await.map(|r| json!(r)),
+                    method::SOURCE_READ => source_read(&bus, &dev, params).await.map(|r| json!(r)),
                     other => Err(error(bus_code::BAD_REQUEST, format!("dev has no method {other}"))),
                 };
                 let _ = bus.respond(id, answer).await;
@@ -49,10 +53,9 @@ pub async fn serve(bus: Client, dev: Dev) -> Result<(), String> {
     Ok(())
 }
 
-/// Saves the inspector's edits in the window `params` names.
-async fn ui_save(bus: &Client, dev: &Dev, params: Value) -> Result<UiSaveResult, BusError> {
-    let p: UiSaveParams = serde_json::from_value(params)
-        .map_err(|e| error(bus_code::BAD_REQUEST, format!("bad ui_save params: {e}")))?;
+/// The folder of the app that owns window `window`, from the repository, and
+/// the window's tree, as the compositor gives it.
+async fn window_app(bus: &Client, dev: &Dev, window_id: u64) -> Result<(String, Value), BusError> {
     let windows: InspectWindowsResult = serde_json::from_value(
         bus.request(scene::SERVICE, scene::method::INSPECT_WINDOWS, json!({})).await.map_err(compositor)?,
     )
@@ -60,25 +63,97 @@ async fn ui_save(bus: &Client, dev: &Dev, params: Value) -> Result<UiSaveResult,
     let window = windows
         .windows
         .iter()
-        .find(|w| w.window == p.window)
-        .ok_or_else(|| error(code::NOT_FOUND, format!("no window {}", p.window)))?;
+        .find(|w| w.window == window_id)
+        .ok_or_else(|| error(code::NOT_FOUND, format!("no window {window_id}")))?;
     let owner = window
         .owner
         .as_deref()
-        .ok_or_else(|| error(code::NOT_FOUND, format!("window {} is a service's, not an app's", p.window)))?;
+        .ok_or_else(|| error(code::NOT_FOUND, format!("window {window_id} is a service's, not an app's")))?;
     let app = app_dir(&dev.repo, owner).ok_or_else(|| {
         error(code::NOT_FOUND, format!("no app in {}/apps has the id {owner}", dev.repo.display()))
     })?;
     let tree = bus
-        .request(scene::SERVICE, scene::method::INSPECT_TREE, json!({"window": p.window}))
+        .request(scene::SERVICE, scene::method::INSPECT_TREE, json!({"window": window_id}))
         .await
         .map_err(compositor)?;
+    Ok((app, tree))
+}
+
+/// Saves the inspector's edits in the window `params` names.
+async fn ui_save(bus: &Client, dev: &Dev, params: Value) -> Result<UiSaveResult, BusError> {
+    let p: UiSaveParams = serde_json::from_value(params)
+        .map_err(|e| error(bus_code::BAD_REQUEST, format!("bad ui_save params: {e}")))?;
+    let (app, tree) = window_app(bus, dev, p.window).await?;
     let (dev, folder) = (dev.clone(), app.clone());
     let out = tokio::task::spawn_blocking(move || run_ui_save(&dev, &folder, &tree, p.dry_run))
         .await
         .map_err(|e| error(code::FAILED, format!("ui-save didn't finish: {e}")))??;
     let report = parse_report(&out)?;
     Ok(UiSaveResult { app, dry_run: report.dry_run, items: report.items })
+}
+
+/// Where the node `params` names was made, and its file's text.
+async fn source_read(bus: &Client, dev: &Dev, params: Value) -> Result<SourceReadResult, BusError> {
+    let p: SourceReadParams = serde_json::from_value(params)
+        .map_err(|e| error(bus_code::BAD_REQUEST, format!("bad source_read params: {e}")))?;
+    let (app, tree) = window_app(bus, dev, p.window).await?;
+    let node = find_node(tree.get("root").unwrap_or(&tree), p.node)
+        .ok_or_else(|| error(code::NOT_FOUND, format!("window {} has no node {}", p.window, p.node)))?;
+    let src = debug_src(node).ok_or_else(|| {
+        error(
+            code::NOT_FOUND,
+            if node.get("system").and_then(Value::as_bool) == Some(true) {
+                "the compositor drew this node itself; it has no source".to_string()
+            } else {
+                "the app wasn't built with an SDK that says where nodes are made".to_string()
+            },
+        )
+    })?;
+    let (dev, folder) = (dev.clone(), app.clone());
+    let out = tokio::task::spawn_blocking(move || run_ui_source(&dev, &folder, &src))
+        .await
+        .map_err(|e| error(code::FAILED, format!("ui-source didn't finish: {e}")))??;
+    parse_source(&app, &out)
+}
+
+/// The node with id `id` in the tree under `n`.
+pub fn find_node(n: &Value, id: u64) -> Option<&Value> {
+    if n.get("id").and_then(Value::as_u64) == Some(id) {
+        return Some(n);
+    }
+    n.get("children")?.as_array()?.iter().find_map(|c| find_node(c, id))
+}
+
+/// Where in the app's bundle the call that made `node` is, `LINE:COL`, as the
+/// SDK sends it; nothing else is passed to ui-source.
+pub fn debug_src(node: &Value) -> Option<String> {
+    let src = node.get("props")?.get("debug_src")?.as_str()?;
+    let ok =
+        !src.is_empty() && src.split(':').count() <= 2 && src.split(':').all(|p| p.parse::<u32>().is_ok());
+    ok.then(|| src.to_string())
+}
+
+/// Reads ui-source's `--json` output, for the app in `app`.
+pub fn parse_source(app: &str, out: &str) -> Result<SourceReadResult, BusError> {
+    #[derive(Deserialize)]
+    struct Source {
+        file: String,
+        line: u64,
+        col: u64,
+        text: String,
+        #[serde(default)]
+        stale: bool,
+    }
+    let s: Source = serde_json::from_str(out.trim())
+        .map_err(|e| error(code::FAILED, format!("ui-source's answer made no sense: {e}")))?;
+    Ok(SourceReadResult {
+        app: app.to_string(),
+        file: s.file,
+        line: s.line,
+        col: s.col,
+        text: s.text,
+        stale: s.stale,
+    })
 }
 
 /// The folder, from the repository (`apps/notes`), of the app whose
@@ -152,6 +227,27 @@ fn run_ui_save(dev: &Dev, app: &str, tree: &Value, dry_run: bool) -> Result<Stri
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// Runs `node tools/ui-source.ts APP LINE:COL --json` in the repository; its
+/// standard output if it worked.
+fn run_ui_source(dev: &Dev, app: &str, src: &str) -> Result<String, BusError> {
+    let out = Command::new(&dev.node)
+        .current_dir(&dev.repo)
+        .arg("tools/ui-source.ts")
+        .args([app, src, "--json"])
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| error(code::FAILED, format!("can't run {}: {e}", dev.node.display())))?;
+    if !out.status.success() {
+        let said = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        let said = said.strip_prefix("ui-source: ").unwrap_or(&said).to_string();
+        return Err(error(
+            code::FAILED,
+            if said.is_empty() { format!("ui-source failed ({})", out.status) } else { said },
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
 /// An error from asking the compositor, passed on.
 fn compositor(e: CallError) -> BusError {
     match e {
@@ -190,6 +286,34 @@ mod tests {
         assert_eq!(app_dir(&dir, "conn:4"), None, "an app run by hand has no folder");
         assert_eq!(app_dir(&dir.join("nowhere"), "org.idealos.notes"), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_nodes_place_is_found_in_the_tree_and_checked() {
+        let tree = json!({"id": 1, "type": "vstack", "props": {}, "children": [
+            {"id": 2, "type": "label", "props": {"debug_src": "40:12"}},
+            {"id": 3, "type": "label", "props": {"debug_src": "--evil"}},
+            {"id": 4, "type": "label", "props": {"debug_src": "41"}},
+        ]});
+        assert_eq!(find_node(&tree, 2).and_then(debug_src).as_deref(), Some("40:12"));
+        assert_eq!(find_node(&tree, 4).and_then(debug_src).as_deref(), Some("41"));
+        assert_eq!(find_node(&tree, 3).and_then(debug_src), None, "only a place goes to ui-source");
+        assert_eq!(find_node(&tree, 1).and_then(debug_src), None);
+        assert!(find_node(&tree, 9).is_none());
+    }
+
+    #[test]
+    fn a_source_is_read_or_refused() {
+        let r = parse_source(
+            "apps/notes",
+            r#"{"file":"src/main.ts","line":7,"col":5,"text":"a\nb","stale":false}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            (r.app.as_str(), r.file.as_str(), r.line, r.text.as_str()),
+            ("apps/notes", "src/main.ts", 7, "a\nb")
+        );
+        assert_eq!(parse_source("apps/notes", "nope").unwrap_err().code, code::FAILED);
     }
 
     #[test]

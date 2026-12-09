@@ -12,6 +12,12 @@
 //! `tools/ui-save.ts` on it. What was saved and what wasn't, and why, comes back
 //! line by line. The edits stay on screen: the running app is the old build until
 //! it's built again.
+//!
+//! `source_read` shows where one node was made: devd finds the node's
+//! `debug_src` (the call that made it, in the app's bundle) in the window's
+//! tree, and `tools/ui-source.ts` leads it back through the app's source map to
+//! the TypeScript file and line, and reads the file. Only files in the
+//! repository are read.
 
 use serde::{Deserialize, Serialize};
 
@@ -23,13 +29,15 @@ pub const SERVICE: &str = "dev";
 /// | method    | params             | result |
 /// |-----------|--------------------|--------|
 /// | `ui_save` | [`UiSaveParams`]   | [`UiSaveResult`] |
+/// | `source_read` | [`SourceReadParams`] | [`SourceReadResult`] |
 pub mod method {
     pub const UI_SAVE: &str = "ui_save";
+    pub const SOURCE_READ: &str = "source_read";
 }
 
 /// Error codes of devd's methods, beside the bus's own.
 pub mod code {
-    /// No window has that id, or no app in the repository has the window's
+    /// No window has that id, no node in it has the id asked for, or no app in the repository has the window's
     /// owner's id (a service's window, an app run by hand, or one installed from
     /// elsewhere).
     pub const NOT_FOUND: &str = "not_found";
@@ -75,6 +83,32 @@ pub struct UiSaveItem {
     /// Why it wasn't saved.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+}
+
+/// Params of `source_read`: where node `node` in window `window` was made.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SourceReadParams {
+    pub window: u64,
+    pub node: u64,
+}
+
+/// Result of `source_read`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SourceReadResult {
+    /// The app's folder, from the repository: `apps/notes`.
+    pub app: String,
+    /// The file the node was made in, from the app's folder: `src/main.ts`.
+    pub file: String,
+    /// The call that made it, 1-based.
+    pub line: u64,
+    pub col: u64,
+    /// The whole file.
+    pub text: String,
+    /// The file changed since the app was built, so the line may have moved.
+    #[serde(default)]
+    pub stale: bool,
 }
 
 #[cfg(test)]
