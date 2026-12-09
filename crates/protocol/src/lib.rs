@@ -29,6 +29,7 @@ pub mod surface;
 pub mod sysmon;
 pub mod unix;
 pub mod video;
+pub mod weather;
 pub mod web;
 
 pub use bus::{BROKER, BusError, Message, Sender};

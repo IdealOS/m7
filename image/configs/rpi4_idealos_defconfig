@@ -20,6 +20,10 @@ BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/patches"
 
 BR2_TARGET_GENERIC_HOSTNAME="idealos"
 BR2_TARGET_GENERIC_ISSUE="idealos (Phase 0, Raspberry Pi 4)"
+# The time zones, in /usr/share/zoneinfo, for the time.zone setting: the
+# compositor's clock and the TZ session gives apps both look them up there.
+BR2_TARGET_TZ_INFO=y
+BR2_TARGET_LOCALTIME="Etc/UTC"
 BR2_INIT_BUSYBOX=y
 BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/busybox.fragment"
 BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_IDEALOS_PATH)/board/common/rootfs-overlay"

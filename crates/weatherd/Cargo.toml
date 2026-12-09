@@ -1,0 +1,17 @@
+[package]
+name = "weatherd"
+description = "The weather: finds places by name and says what the weather is like there, from Open-Meteo, fetched through net-fetch."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+tokio.workspace = true
+protocol.workspace = true
+bus-client.workspace = true
+fetch = { path = "../fetch" }
