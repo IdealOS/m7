@@ -205,6 +205,13 @@ pub enum Call {
     Audio(Option<Box<protocol::audio::AudioStatus>>),
 }
 
+/// An open `inspect_highlight` request: its bus id, and the node it boxes.
+#[derive(Debug, Clone, Copy)]
+struct Highlight {
+    id: u64,
+    node: protocol::scene::InspectPicked,
+}
+
 /// An open `inspect_pick` request.
 #[derive(Debug, Clone, Copy)]
 struct Picking {
@@ -745,6 +752,8 @@ pub struct Desktop {
     pub inspector: crate::inspect::Inspector,
     /// The open `inspect_pick` request, waiting for the user to click a node.
     picking: Option<Picking>,
+    /// The open `inspect_highlight` request, boxing the node chosen in the Inspector.
+    highlight: Option<Highlight>,
     /// The press a pick took: its release goes nowhere either.
     swallow_release: bool,
     /// Windows are drawn into buffers of their own (see [`crate::buffered`]): the
@@ -868,6 +877,7 @@ impl Desktop {
             replaced: Vec::new(),
             inspector: Default::default(),
             picking: None,
+            highlight: None,
             swallow_release: false,
             buffered: false,
             buffered_opaque: false,
@@ -1316,6 +1326,7 @@ impl Desktop {
         }
         self.shader_live = live;
         self.shader_clicks.retain(|_, (_, at)| now.duration_since(*at) < SHADER_CLICK);
+        self.inspect_chosen();
         if self.inspector.active() {
             self.inspector.note_frame(&list, Instant::now());
             // Layout may have moved things under a pointer that stayed put.

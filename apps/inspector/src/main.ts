@@ -12,6 +12,8 @@
 // what the window's app printed, as session keeps it, following it as it prints
 // more. The Data tab shows the database as that app sees it, and its grants.
 // The Bus tab shows the messages that app sends and gets, as the broker taps them.
+// The node chosen in the tree is boxed in its window on screen, as the pointer's
+// is while picking, edged in blue, so the two can be matched up.
 // The Source tab shows the TypeScript file the chosen node was made in, at the
 // call that made it, read through devd (so, like Save, only on a Mac's desktop).
 //
@@ -84,6 +86,8 @@ const win = await openWindow({ title: "Inspector", width: 900, height: 600, styl
     (a, b) => a?.window === b?.window && a?.src === b?.src,
   );
   effect(() => source.watch(sourceOf()));
+  // The chosen node is boxed on screen, to find it in the app's window.
+  effect(() => s.highlight(s.window(), s.selected()));
   // Fetching stops when the window closes, with its effects.
   onCleanup(() => {
     clearInterval(timer);
@@ -91,6 +95,7 @@ const win = await openWindow({ title: "Inspector", width: 900, height: 600, styl
     data.watch(undefined);
     bus.watch(undefined);
     source.watch(undefined);
+    s.highlight(undefined, undefined);
   });
   const icons = iconPicker(s);
   const memory = () => memoryLine(chosen()?.memory);

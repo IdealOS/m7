@@ -212,6 +212,7 @@ pub const SERVICE: &str = "compositor";
 /// | `inspect_set` | [`InspectSetParams`] | [`InspectNode`] |
 /// | `inspect_reset` | [`InspectResetParams`] | [`InspectResetResult`] |
 /// | `inspect_pick` | none                | streamed [`InspectPicked`] |
+/// | `inspect_highlight` | [`InspectPicked`] | streamed, nothing sent |
 /// | `inspect_input` | [`InspectInputParams`] | [`InspectInputResult`] |
 /// | `inspect_background` | none          | [`InspectBackgroundResult`] |
 /// | `share_start` | none                 | [`ShareStatus`] |
@@ -243,6 +244,11 @@ pub const SERVICE: &str = "compositor";
 /// the user point at a node: while it's open the overlay boxes what's under the
 /// pointer, and the next click on an app's node goes to no app but comes back
 /// as an [`InspectPicked`], ending the request; Escape ends it with nothing.
+/// `inspect_highlight`, also streamed, boxes one of an app's nodes on screen
+/// (window and the app's own id, as an [`InspectPicked`]) for as long as it's
+/// open, so what's chosen in the Inspector's tree can be found in the window. It
+/// sends nothing; it ends when it's cancelled, when another takes its place, or
+/// when the window closes.
 /// They are for tools, system services and apps granted `inspect` (the
 /// Inspector); `screenshot` only for tools and system services.
 ///
@@ -289,6 +295,7 @@ pub mod method {
     pub const INSPECT_SET: &str = "inspect_set";
     pub const INSPECT_RESET: &str = "inspect_reset";
     pub const INSPECT_PICK: &str = "inspect_pick";
+    pub const INSPECT_HIGHLIGHT: &str = "inspect_highlight";
     pub const INSPECT_INPUT: &str = "inspect_input";
     pub const INSPECT_BACKGROUND: &str = "inspect_background";
     pub const SHARE_START: &str = "share_start";
