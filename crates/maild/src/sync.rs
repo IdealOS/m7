@@ -25,7 +25,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use protocol::db::{Direction, Doc, OrderBy, Query};
-use protocol::mail::{BACKFILL_BATCH, FULL_SYNC_MESSAGES, Progress};
+use protocol::mail::{BACKFILL_BATCH, FULL_SYNC_MESSAGES, PRUNE_BATCH, Progress};
 use serde_json::{Map, Value, json};
 
 use crate::docs::{Docs, replacing};
@@ -892,6 +892,40 @@ impl<D: Docs> Engine<D> {
         Ok(true)
     }
 
+    /// Remove from this device up to [`PRUNE_BATCH`] emails older than the day
+    /// set with `backfill` (`backfill.since`), and their threads' summaries with
+    /// them. Gmail keeps them: a local delete is never told to Gmail. Emails with
+    /// changes not yet told to Gmail (`pending`, `outbox`) stay until they are.
+    /// Returns how many it removed.
+    pub async fn prune(&self) -> Result<usize> {
+        let b = self.backfill_state().await?;
+        let Some(since) = b.get("since").and_then(Value::as_i64) else { return Ok(0) };
+        let q = Query {
+            limit: Some(PRUNE_BATCH as u32),
+            fields: vec!["threadId".into(), "pending".into(), "outbox".into()],
+            ..query(EMAIL, json!({"date": {"$lt": since}}))
+        };
+        let (mut gone, mut threads) = (0, BTreeSet::new());
+        for d in self.docs.query(q).await? {
+            if d.data.get("pending") == Some(&Value::Bool(true))
+                || d.data.get("outbox") == Some(&Value::Bool(true))
+            {
+                continue;
+            }
+            threads.extend(text(&d, "threadId").map(str::to_owned));
+            self.docs.delete(&d.id).await?;
+            gone += 1;
+        }
+        if gone > 0 {
+            self.refresh_threads(threads).await?;
+            log::info!(
+                "maild: removed {gone} emails from before {} (Gmail keeps them)",
+                message::rfc5322_date(since)
+            );
+        }
+        Ok(gone)
+    }
+
     /// Note how many emails are stored, and the bytes they take, in the account's
     /// document (written only when it changes).
     pub async fn note_stored(&self) -> Result<()> {
@@ -1576,6 +1610,44 @@ mod tests {
         while e.backfill().await.unwrap() {}
         assert_eq!(count(&e, EMAIL).await, FULL_SYNC_MESSAGES as usize + 20);
         assert_eq!(e.backfill_state().await.unwrap()["done"], true);
+    }
+
+    #[tokio::test]
+    async fn mail_older_than_the_day_kept_is_removed_here_but_not_from_gmail() {
+        let fake = Arc::new(Fake::new("you@example.com"));
+        for i in 0..30i64 {
+            fake.deliver_at(
+                "Ada <ada@example.com>",
+                &format!("Message {i}"),
+                "Hi",
+                crate::fake::NEWEST - 3_600_000 * (30 - i),
+                &["INBOX"],
+                None,
+            );
+        }
+        let e = engine(&fake);
+        e.sync(&quiet).await.unwrap();
+        assert_eq!((count(&e, EMAIL).await, count(&e, THREAD).await), (30, 30));
+        assert_eq!(e.prune().await.unwrap(), 0, "nothing without a day set");
+        // One old email has a change not yet told to Gmail: it stays.
+        let old = e.one(EMAIL, json!({"subject": "Message 0"})).await.unwrap().unwrap();
+        e.docs.update(&old.id, json!({"pending": true}).as_object().cloned().unwrap()).await.unwrap();
+        // Keep the newest 10 hours: messages 20 to 29.
+        e.set_backfill(json!({"since": crate::fake::NEWEST - 3_600_000 * 10})).await.unwrap();
+        let mut removed = 0;
+        loop {
+            let n = e.prune().await.unwrap();
+            if n == 0 {
+                break;
+            }
+            removed += n;
+        }
+        assert_eq!(removed, 19);
+        assert_eq!((count(&e, EMAIL).await, count(&e, THREAD).await), (11, 11), "their threads go too");
+        assert_eq!(fake.messages().len(), 30, "Gmail keeps them all");
+        // A sync after doesn't bring them back.
+        e.sync(&quiet).await.unwrap();
+        assert_eq!(count(&e, EMAIL).await, 11);
     }
 
     #[tokio::test]

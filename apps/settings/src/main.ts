@@ -1210,7 +1210,7 @@ function mailSection(shown: () => boolean): UiNode {
         label({ text: "Keep mail since" }),
         select({ options: () => keepOptions(keep()), value: () => keepLabel(keep()), onChange: choose }),
       ),
-      muted("Older mail is fetched back to this day, a batch every few minutes. Mail already here stays."),
+      muted("Older mail is fetched back to this day, and mail from before it is removed from this device, a batch every few minutes. Gmail keeps all of it."),
     ),
     note(message),
     picker.node,
