@@ -134,6 +134,13 @@ fn shade(local: vec2<f32>, size: vec2<f32>, fill: vec4<f32>, border_color: vec4<
     let half = size * 0.5;
     let radius = min(params.x, min(half.x, half.y));
     let border = params.y;
+    // Well inside the rect, clear of its corners, its border and a pixel of
+    // anti-aliasing, it's the fill, exactly as below works out: most of a
+    // big rect's pixels, so they skip the distance field.
+    let inset = max(radius, border) + 1.0 / globals.aa;
+    if (all(abs(local - half) < half - vec2<f32>(inset))) {
+        return fill;
+    }
     // In frame pixels, so the edge stays a pixel wide however it's scaled.
     let d = sd_round_box(local - half, half, radius) * globals.aa;
     let coverage = clamp(0.5 - d, 0.0, 1.0);
