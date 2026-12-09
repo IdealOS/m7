@@ -342,7 +342,9 @@ loading pictures) publishes `{service, id, title, progress?, ended?}` on
 of status. sysmond follows `activity.*`, sets `service` to the name the
 publisher holds, forgets a job not heard of for ten minutes, and lists what's
 running for `activity`, oldest first; Activity Monitor shows it on its
-Activity tab. It's for showing only: nothing here cancels work.
+Activity tab. importd, maild (syncs and web pictures), feedd, jellyfind and
+backupd (drive and offsite) publish. It's for showing only: nothing here
+cancels work.
 
 `sysmond --fake` serves a pretend Pi 4 whose numbers move, for a computer without
 `/proc`; `--root DIR` reads a directory laid out like `/`.

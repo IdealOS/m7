@@ -27,12 +27,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use bus_client::{Client, Incoming};
+use bus_client::{Client, Incoming, activity};
 use protocol::BusError;
 use protocol::backup::{
     BackedUp, BackupStatus, BackupsResult, Busy, Doing, Drive, DriveParams, KEEP, OffsiteBackedUp,
-    OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus, RestoreBackupParams, code,
-    method,
+    OffsiteSetUp, OffsiteSettingsParams, OffsiteSetupParams, OffsiteStatus, RestoreBackupParams, SERVICE,
+    code, method,
 };
 use protocol::bus::code as bus_code;
 use protocol::db::{self, RestoreResult, SnapshotInfo, StatsResult};
@@ -680,10 +680,45 @@ pub async fn serve(bus: Client, config: Config) -> Result<(), String> {
     let pushing = {
         let (service, watchers) = (service.clone(), watchers.clone());
         tokio::spawn(async move {
+            // The Activity Monitor hears of drive and offsite backups.
+            let seen = tokio::sync::watch::Sender::new(service.status());
+            let _drive = activity::follow(
+                service.bus.clone(),
+                SERVICE,
+                "drive",
+                seen.subscribe(),
+                |s: &BackupStatus| {
+                    s.busy.as_ref().map(|b| {
+                        let title = match b.doing {
+                            Doing::BackingUp => format!("Backing up to drive {}", b.drive),
+                            Doing::Restoring => format!("Restoring from drive {}", b.drive),
+                        };
+                        let total = (b.total > 0).then_some(b.total);
+                        activity::Work::new(title, Some(Progress::bytes(b.done, total)))
+                    })
+                },
+            );
+            let _offsite = activity::follow(
+                service.bus.clone(),
+                SERVICE,
+                "offsite",
+                seen.subscribe(),
+                |s: &BackupStatus| {
+                    s.offsite
+                        .busy
+                        .as_ref()
+                        .map(|p| activity::Work::new("Backing up offsite", Some(p.clone())))
+                },
+            );
             let mut last = None;
             loop {
                 service.changed.notified().await;
                 let now = service.status();
+                seen.send_if_modified(|s| {
+                    let changed = *s != now;
+                    *s = now.clone();
+                    changed
+                });
                 if last.as_ref() != Some(&now) {
                     let v = to_value(&now);
                     for &w in watchers.lock().await.iter() {

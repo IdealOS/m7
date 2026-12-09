@@ -565,7 +565,7 @@ fn pretend_activity() -> protocol::activity::ActivityList {
             job(
                 "mail",
                 "pictures-88",
-                "Loading pictures in \"Trip photos\"",
+                "Loading pictures in \u{201c}Trip photos\u{201d}",
                 Some(Progress::items(3, Some(7))),
             ),
             job("jellyfin", "sync", "Syncing Jellyfin libraries", None),

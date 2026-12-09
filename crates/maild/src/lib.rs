@@ -354,7 +354,26 @@ async fn follow_pictures(s: Rc<Shared>) {
         match s.bus.request_stream(db::SERVICE, db::method::WATCH, bus_client::service::to_value(&q)).await {
             Ok(mut parts) => {
                 while let Some(Ok(_)) = parts.next().await {
-                    let told = |id: &str| s.told(id);
+                    let told = |id: &str, subject: &str| {
+                        let told = s.told(id);
+                        // The Activity Monitor hears of it while it loads; the
+                        // task ends when the last sender goes, after `done`.
+                        let title = match subject.trim() {
+                            "" => "Loading pictures in an email".to_owned(),
+                            subject => format!("Loading pictures in \u{201c}{subject}\u{201d}"),
+                        };
+                        bus_client::activity::follow(
+                            s.bus.clone(),
+                            protocol::mail::SERVICE,
+                            &format!("pictures-{id}"),
+                            told.subscribe(),
+                            move |p: &Option<protocol::progress::Progress>| {
+                                p.as_ref()
+                                    .map(|p| bus_client::activity::Work::new(title.clone(), Some(p.clone())))
+                            },
+                        );
+                        told
+                    };
                     let done = |id: &str| drop(s.pictures.borrow_mut().remove(id));
                     if let Err(e) = pictures::load_waiting(&docs, told, done).await {
                         log::info!("maild: couldn't fetch an email's pictures: {e}");
@@ -416,6 +435,22 @@ pub async fn serve(bus: Client, source: Source) -> Result<(), String> {
     tokio::task::spawn_local(follow_changes(shared.clone()));
     tokio::task::spawn_local(follow_contacts(shared.clone()));
     tokio::task::spawn_local(follow_pictures(shared.clone()));
+    // The Activity Monitor hears of each sync.
+    let _activity = bus_client::activity::follow(
+        bus.clone(),
+        protocol::mail::SERVICE,
+        "sync",
+        shared.status.subscribe(),
+        |s: &MailStatus| {
+            (s.state == MailState::Syncing).then(|| {
+                let title = match &s.account {
+                    Some(address) => format!("Checking mail for {address}"),
+                    None => "Checking mail".to_owned(),
+                };
+                bus_client::activity::Work::new(title, s.progress.clone())
+            })
+        },
+    );
     // Each status change goes to every watcher.
     let s = shared.clone();
     let mut changes = shared.status.subscribe();
