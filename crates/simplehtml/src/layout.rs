@@ -191,8 +191,36 @@ pub fn layout(
     measure: &mut dyn Measure,
     image_size: &dyn Fn(NodeId) -> Option<(f32, f32)>,
 ) -> Layout {
+    layout_keeping(doc, width, measure, image_size, &mut Intrinsics::default())
+}
+
+/// Nodes' intrinsic (min-content, max-content) widths, kept from one layout of
+/// a page to the next. They don't depend on the width a page is laid out at,
+/// only on its styles (which can change with the width, by media query band:
+/// then they're worked out again) and its pictures' sizes, so a page laid out
+/// at width after width (a window being resized) measures each table's
+/// columns once. Keep one per page, and a new one when its pictures' sizes
+/// change.
+#[derive(Debug, Default, Clone)]
+pub struct Intrinsics {
+    band: Option<usize>,
+    widths: HashMap<NodeId, (f32, f32)>,
+}
+
+/// [`layout`], with intrinsic widths kept in `kept` from earlier layouts of
+/// the same page with the same pictures' sizes.
+pub fn layout_keeping(
+    doc: &Doc,
+    width: f32,
+    measure: &mut dyn Measure,
+    image_size: &dyn Fn(NodeId) -> Option<(f32, f32)>,
+    kept: &mut Intrinsics,
+) -> Layout {
     let width = width.clamp(1.0, crate::style::MAX_LENGTH);
     let band = doc.band(width);
+    if kept.band != Some(band) {
+        *kept = Intrinsics { band: Some(band), widths: HashMap::new() };
+    }
     let mut parents = vec![0 as NodeId; doc.nodes.len()];
     for (i, n) in doc.nodes.iter().enumerate() {
         for &c in &n.children {
@@ -205,7 +233,7 @@ pub fn layout(
         m: measure,
         image_size,
         sink: Sink::default(),
-        intrinsic: HashMap::new(),
+        intrinsic: std::mem::take(&mut kept.widths),
         parents,
         aside: HashMap::new(),
     };
@@ -216,6 +244,7 @@ pub fn layout(
     let laid = e.block_box(0, left, 0.0, w, 1.0);
     let margins = e.collapsed_top(0, width) + e.collapsed_bottom(0, width);
     let sink = std::mem::take(&mut e.sink);
+    kept.widths = std::mem::take(&mut e.intrinsic);
     let mut out = Layout {
         width,
         height: laid.height + margins,
