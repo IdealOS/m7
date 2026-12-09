@@ -49,6 +49,21 @@ make tools-check   # type-check and unit-test the TypeScript tools in tools/
 make lint-sh       # shellcheck on the shell scripts (brew install shellcheck)
 ```
 
+### What CI runs
+
+CI has two suites. **Every push and pull request** (`.github/workflows/ci.yml`)
+runs the checks that guard against breakage, each passing or failing the same
+way every time: `make lint` and `make test`, `make sdk`, `make apps-check`,
+`make tools-check`, `make lint-sh`, a bundle of every app, and the app and
+desktop screenshots. **Nightly** (`.github/workflows/nightly.yml`, or Run
+workflow on its Actions page) measures performance over time: `make html-bench`,
+`pdf-bench`, `text-bench`, `drag-bench` and `db-bench`, their tables in the
+run's summary and its `bench` artifact. Wall-clock times on a shared runner
+vary too much to fail a build, so nothing there gates a PR. A new check that
+is repeatable belongs in `ci.yml`; a measurement, or a corpus that takes long
+or keeps growing, belongs in `nightly.yml`. Device checks (`smoke-qemu`,
+`lint-device`, `check-defconfigs`) and the Pi benches run by hand.
+
 Apps on the Mac, in four terminals: `make bus`, `make db`, `make hosted`, then
 `cargo build -p app-host && cargo run -p osctl -- app install --watch fixtures/apps/notes`.
 With no session on the bus, `osctl` runs the app itself, and `--watch` rebuilds

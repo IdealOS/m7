@@ -1,0 +1,59 @@
+# Long-term performance and compliance: numbers to watch over time, not checks
+# that guard a pull request. Wall-clock times on a shared runner vary 10 to 20%
+# from run to run, so nothing here fails on a slower number; each run writes its
+# tables to the run's summary and keeps them as the "bench" artifact. What
+# guards against breakage runs on every PR, in ci.yml.
+#
+# Planned here as they land (see #454 and #465): hour-long fuzzing with a
+# growing corpus (#460), the web-platform-tests CSS pass rate (#473). The Pi 4
+# numbers come from a self-hosted runner (#463), and instruction-count gates,
+# being repeatable, go in ci.yml (#462).
+name: Nightly
+
+on:
+  schedule:
+    - cron: "17 9 * * *" # 09:17 UTC, 01:17 Pacific
+  workflow_dispatch:
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    # The runner has no GPU and no Vulkan driver here: the benches time their
+    # CPU work (layout, text, the desktop's draw list) and skip drawing. GPU
+    # times are only meaningful on the device.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p compositor --bin html-bench --bin text-bench --bin drag-bench -p pdf --bin pdf-perf -p db --bin store-bench
+      # Each bench prints Markdown (or a plain table, fenced): into the summary
+      # and the artifact. One failing doesn't stop the others.
+      - name: Run the benches
+        run: |
+          mkdir -p target/bench
+          status=0
+          run() {
+            name=$1 fence=$2; shift 2
+            echo "::group::$name"
+            if "$@" > "target/bench/$name.md" 2>&1; then :; else echo "::error::$name failed"; status=1; fi
+            cat "target/bench/$name.md"
+            echo "::endgroup::"
+            {
+              echo "## $name"
+              [ "$fence" = fence ] && echo '```'
+              cat "target/bench/$name.md"
+              [ "$fence" = fence ] && echo '```'
+              echo
+            } >> "$GITHUB_STEP_SUMMARY"
+          }
+          run html-bench md target/release/html-bench
+          run pdf-bench md target/release/pdf-perf --json target/bench/pdf-bench.json
+          run text-bench fence target/release/text-bench
+          run drag-bench fence target/release/drag-bench
+          run db-bench fence target/release/store-bench
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench
+          path: target/bench/
