@@ -25,6 +25,7 @@ pub mod pictures;
 pub mod sync;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -32,13 +33,15 @@ use std::time::Duration;
 use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
-use protocol::mail::{BackfillParams, ConnectParams, MailState, MailStatus, POLL_SECS, code, method};
+use protocol::mail::{
+    BackfillParams, ConnectParams, MailState, MailStatus, POLL_SECS, PicturesParams, code, method,
+};
 use protocol::{db, secrets};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify, watch};
 
 use crate::contacts::Contacts;
-use crate::docs::BusDocs;
+use crate::docs::{BusDocs, Docs};
 use crate::gmail::Gmail;
 use crate::people::People;
 use crate::sync::Engine;
@@ -85,6 +88,9 @@ struct Shared {
     /// An app changed mail: push now.
     push: Notify,
     watchers: RefCell<Vec<u64>>,
+    /// How each email's pictures are coming, while they're fetched (or asked
+    /// after with `pictures`): by Email id.
+    pictures: RefCell<HashMap<String, pictures::Told>>,
 }
 
 fn signed_out() -> MailStatus {
@@ -92,6 +98,50 @@ fn signed_out() -> MailStatus {
 }
 
 impl Shared {
+    /// Where how email `id`'s pictures are coming is told.
+    fn told(&self, id: &str) -> pictures::Told {
+        self.pictures.borrow_mut().entry(id.to_owned()).or_insert_with(|| pictures::Told::new(None)).clone()
+    }
+
+    /// `pictures` for stream `id`: how email `p.email`'s pictures are coming,
+    /// until they're written (at most every 100 ms).
+    async fn follow_pictures_of(&self, id: u64, params: Value) -> Result<Value, BusError> {
+        let p: PicturesParams = parse(params)?;
+        let docs = BusDocs { bus: self.bus.clone() };
+        let waiting = protocol::db::Query {
+            limit: Some(500),
+            fields: vec!["showWebImages".into()],
+            ..pictures::waiting()
+        };
+        let still = docs
+            .query(waiting)
+            .await
+            .map_err(|e| error(bus_code::SERVICE_GONE, e))?
+            .iter()
+            .any(|d| d.id == p.email);
+        if !still {
+            return Ok(json!({}));
+        }
+        let mut heard = self.told(&p.email).subscribe();
+        loop {
+            let now = heard.borrow_and_update().clone();
+            if let Some(now) = now
+                && self
+                    .bus
+                    .stream(id, bus_client::service::to_value(protocol::progress::Part::from(now)))
+                    .await
+                    .is_err()
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if heard.changed().await.is_err() {
+                break;
+            }
+        }
+        Ok(json!({}))
+    }
+
     /// The time: a pretend account's, or the real one.
     fn now(&self) -> i64 {
         match &self.source {
@@ -304,7 +354,9 @@ async fn follow_pictures(s: Rc<Shared>) {
         match s.bus.request_stream(db::SERVICE, db::method::WATCH, bus_client::service::to_value(&q)).await {
             Ok(mut parts) => {
                 while let Some(Ok(_)) = parts.next().await {
-                    if let Err(e) = pictures::load_waiting(&docs).await {
+                    let told = |id: &str| s.told(id);
+                    let done = |id: &str| drop(s.pictures.borrow_mut().remove(id));
+                    if let Err(e) = pictures::load_waiting(&docs, told, done).await {
                         log::info!("maild: couldn't fetch an email's pictures: {e}");
                     }
                 }
@@ -344,6 +396,7 @@ pub async fn serve(bus: Client, source: Source) -> Result<(), String> {
         wake: Notify::new(),
         push: Notify::new(),
         watchers: RefCell::new(Vec::new()),
+        pictures: RefCell::new(HashMap::new()),
     });
     let tokens = shared.tokens().await;
     shared.use_gmail(shared.source.gmail(tokens.as_ref())).await;
@@ -383,6 +436,11 @@ pub async fn serve(bus: Client, source: Source) -> Result<(), String> {
             Incoming::Request { id, method, params, stream, .. } => {
                 let s = shared.clone();
                 tokio::task::spawn_local(async move {
+                    if method == method::PICTURES && stream {
+                        let answer = s.follow_pictures_of(id, params).await;
+                        let _ = s.bus.respond(id, answer).await;
+                        return;
+                    }
                     if method == method::WATCH {
                         if !stream {
                             let e = error(bus_code::BAD_REQUEST, "watch must be sent as a streamed request");
