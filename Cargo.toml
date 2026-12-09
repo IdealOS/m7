@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/protocol", "crates/protocol-schema", "crates/db", "crates/dbd", "crates/permd", "crates/secretsd", "crates/ptyd", "crates/netd", "crates/btd", "crates/sysmond", "crates/devd", "crates/drives", "crates/backupd", "crates/backup-server", "crates/backup-crypto", "crates/importd", "crates/demo-content", "crates/pdf", "crates/simplehtml", "crates/fetch", "crates/httpfile", "crates/webimage",
     "crates/feedd", "crates/weatherd", "crates/pdfd", "crates/videod", "crates/maild", "crates/jellyfind", "crates/audiod", "crates/app-host", "crates/busd", "crates/bus-client", "crates/osctl", "crates/compositor", "crates/session", "crates/sandbox", "crates/v4l2", "spikes/db-bench", "spikes/js-bench", "spikes/kms-probe", "spikes/pdf-bench", "spikes/photo-bench", "spikes/share-probe", "spikes/decode-probe"]
 # These build on their own: Servo is hundreds of crates only they need.
-exclude = ["spikes/servo-offscreen", "crates/browser-host", "vendor/glyphon"]
+exclude = ["spikes/servo-offscreen", "crates/browser-host", "third_party/glyphon"]
 
 [workspace.package]
 version = "0.1.0"
@@ -21,8 +21,8 @@ serde_json = "1"
 wgpu = "30"
 winit = "0.30"
 # glyphon 0.12 patched to upload a frame's new glyphs in one write (see
-# vendor/glyphon/M7.md).
-glyphon = { path = "vendor/glyphon" }
+# third_party/glyphon/M7.md).
+glyphon = { path = "third_party/glyphon" }
 # Glyph outlines for the curve text renderer (the version cosmic-text uses).
 swash = "0.2"
 # Paths for the curve renderer: SVG path data, cubics to quadratics, strokes to
