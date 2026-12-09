@@ -271,13 +271,16 @@ impl Default for Http {
 
 impl Http {
     pub fn new() -> Http {
-        let agent = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(60)))
-            .timeout_connect(Some(Duration::from_secs(10)))
-            .http_status_as_error(false)
-            .user_agent(format!("idealos-jellyfind/{VERSION}"))
-            .build()
-            .into();
+        // A server on the home network is often at a `.local` name, which only
+        // mDNS finds here.
+        let agent = mdns::agent(
+            ureq::Agent::config_builder()
+                .timeout_global(Some(Duration::from_secs(60)))
+                .timeout_connect(Some(Duration::from_secs(10)))
+                .http_status_as_error(false)
+                .user_agent(format!("idealos-jellyfind/{VERSION}"))
+                .build(),
+        );
         Http { agent }
     }
 
