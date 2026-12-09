@@ -26,7 +26,7 @@ use bus_client::{Client, Incoming};
 use protocol::BusError;
 use protocol::bus::code as bus_code;
 use protocol::db;
-use protocol::feed::{RefreshParams, StatusResult, method};
+use protocol::feed::{LoadPictureParams, RefreshParams, StatusResult, method};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, Notify};
 
@@ -74,6 +74,13 @@ impl Shared {
                 Ok(json!({}))
             }
             method::STATUS => Ok(to_value(StatusResult { feeds: self.engine.status() })),
+            method::LOAD_PICTURE => {
+                let p: LoadPictureParams = parse(params)?;
+                match self.engine.load_picture(&p.item, &p.url).await {
+                    Ok(()) => Ok(json!({})),
+                    Err(why) => Err(error(bus_code::BAD_REQUEST, why)),
+                }
+            }
             other => Err(error(bus_code::BAD_REQUEST, format!("feed has no method {other:?}"))),
         }
     }

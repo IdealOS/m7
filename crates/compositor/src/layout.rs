@@ -117,7 +117,8 @@ fn html_laid(
     let doc = scene.html_doc(id)?;
     let w = crate::html::layout_width(width);
     let props = &scene.node(id)?.props;
-    let pictures = props.get("_sizes").cloned().unwrap_or(Value::Null);
+    // What sizes its pictures: their own, and the large ones' boxes.
+    let pictures = serde_json::json!([props.get("_sizes"), props.get("largeImages")]);
     let entry = kept.entry(id).or_insert_with(|| (doc.clone(), pictures.clone(), Vec::new()));
     if !Arc::ptr_eq(&entry.0, doc) || entry.1 != pictures {
         *entry = (doc.clone(), pictures, Vec::new());
@@ -128,7 +129,11 @@ fn html_laid(
         sizes.push(l.clone());
         return Some(l);
     }
-    let l = Arc::new(crate::html::lay_out(doc, w, &|cid| crate::html::image_size(props, cid), fonts, cache));
+    let size = |cid: &str| {
+        crate::html::image_size(props, cid)
+            .or_else(|| crate::html::large_label(props, cid).map(|_| crate::html::LARGE_BOX))
+    };
+    let l = Arc::new(crate::html::lay_out(doc, w, &size, fonts, cache));
     if sizes.len() >= HTML_WIDTHS {
         sizes.remove(0);
     }

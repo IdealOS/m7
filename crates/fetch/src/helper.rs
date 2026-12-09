@@ -17,6 +17,17 @@ use serde::Deserialize;
 pub const FETCH_TIME: Duration = Duration::from_secs(40);
 /// The most net-fetch may answer: its line, then the body (at most 8 MB).
 pub const MAX_ANSWER: usize = 9 * 1024 * 1024;
+
+/// How long a fetch of `req` may take, and the most net-fetch may answer:
+/// more of each for one that asked for a bigger body.
+fn limits(req: &Request) -> (Duration, usize) {
+    match req.max_body.filter(|&m| m > crate::MAX_BODY) {
+        Some(m) => {
+            (crate::BIG_DEADLINE + Duration::from_secs(10), m.min(crate::MAX_ASKED_BODY) + 1024 * 1024)
+        }
+        None => (FETCH_TIME, MAX_ANSWER),
+    }
+}
 /// The address space net-fetch may use.
 pub const FETCH_MEMORY: u64 = 256 * 1024 * 1024;
 /// The Unix user net-fetch runs as, when its service runs as root.
@@ -116,16 +127,17 @@ fn run(program: &Path, req: &Request, sandboxed: bool) -> Result<Result<Fetched,
     let writer = std::thread::spawn(move || {
         let _ = stdin.write_all(&input);
     });
+    let (fetch_time, max_answer) = limits(req);
     let mut stdout = child.stdout.take().expect("piped");
     let reader = std::thread::spawn(move || {
         let mut out = Vec::new();
-        (&mut stdout).take(MAX_ANSWER as u64 + 1).read_to_end(&mut out).map(|_| out)
+        (&mut stdout).take(max_answer as u64 + 1).read_to_end(&mut out).map(|_| out)
     });
     let started = Instant::now();
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
-            Ok(None) if started.elapsed() < FETCH_TIME => std::thread::sleep(Duration::from_millis(10)),
+            Ok(None) if started.elapsed() < fetch_time => std::thread::sleep(Duration::from_millis(10)),
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -139,7 +151,7 @@ fn run(program: &Path, req: &Request, sandboxed: bool) -> Result<Result<Fetched,
     if !status.success() {
         return Err(format!("it failed ({status})"));
     }
-    if out.len() > MAX_ANSWER {
+    if out.len() > max_answer {
         return Ok(Err(Error::TooBig));
     }
     answer(&out)

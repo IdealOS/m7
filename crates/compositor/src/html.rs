@@ -216,6 +216,50 @@ fn rect(r: hl::Rect) -> Rect {
 const IMAGE_FILL: Rgba = Rgba([128, 128, 128, 24]);
 const IMAGE_EDGE: Rgba = Rgba([128, 128, 128, 64]);
 
+/// The box a large picture (one the node's `largeImages` offers to load)
+/// takes while its own size isn't known.
+pub const LARGE_BOX: (f32, f32) = (480.0, 270.0);
+/// Its button's height, and its text's size.
+const LARGE_BUTTON_H: f32 = 30.0;
+const LARGE_BUTTON_TEXT: f32 = 13.0;
+
+/// What the button on large picture `cid`'s box says, if the node's
+/// `largeImages` offers to load it (any case).
+pub fn large_label<'a>(p: &'a Props, cid: &str) -> Option<&'a str> {
+    large(p, cid).map(|(_, label)| label)
+}
+
+/// Large picture `cid`'s URL as `largeImages` spells it, and its label.
+fn large<'a>(p: &'a Props, cid: &str) -> Option<(&'a str, &'a str)> {
+    let large = p.get("largeImages")?.as_object()?;
+    let (k, v) =
+        large.get_key_value(cid).or_else(|| large.iter().find(|(k, _)| k.eq_ignore_ascii_case(cid)))?;
+    Some((k.as_str(), v.as_str()?))
+}
+
+/// The button on a large picture's box at `r`, for a label `label` long:
+/// centred, as wide as its text with room either side, within the box.
+fn large_button(r: Rect, label: &str) -> Rect {
+    let w = (label.chars().count() as f32 * LARGE_BUTTON_TEXT * 0.6 + 32.0).min(r.w - 16.0).max(0.0);
+    let h = LARGE_BUTTON_H.min(r.h - 8.0).max(0.0);
+    Rect { x: r.x + (r.w - w) / 2.0, y: r.y + (r.h - h) / 2.0, w, h }
+}
+
+impl Laid {
+    /// The large picture (its URL as `largeImages` spells it) whose Load
+    /// button is under (`x`, `y`), if it isn't shown yet.
+    pub fn large_at(&self, p: &Props, x: f32, y: f32) -> Option<String> {
+        self.items.iter().find_map(|item| match item {
+            Item::Image { rect, cid } if image_blob(p, cid).is_none() => {
+                let (url, label) = large(p, cid)?;
+                let b = large_button(*rect, label);
+                (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h).then(|| url.to_string())
+            }
+            _ => None,
+        })
+    }
+}
+
 /// Lay `doc` out `width` wide with the compositor's fonts. `sizes` gives the
 /// pictures' own sizes by Content-ID, relative path or web URL (lower case),
 /// once they're decoded.
@@ -455,11 +499,35 @@ pub fn draw(
                         uv: Rect::UNIT,
                         shader: None,
                     }),
-                    None => layer.quads.push(QuadItem {
-                        border_color: IMAGE_EDGE,
-                        border_width: 1.0,
-                        ..plain(r, IMAGE_FILL, clip)
-                    }),
+                    None => {
+                        layer.quads.push(QuadItem {
+                            border_color: IMAGE_EDGE,
+                            border_width: 1.0,
+                            ..plain(r, IMAGE_FILL, clip)
+                        });
+                        if let Some(label) = large_label(p, cid) {
+                            let b = large_button(r, label);
+                            layer.quads.push(QuadItem { radius: 6.0, ..plain(b, style.accent, clip) });
+                            let font = Font { size: LARGE_BUTTON_TEXT, weight: 600, ..style.font.clone() };
+                            let line = (LARGE_BUTTON_TEXT * 1.3).ceil();
+                            layer.texts.push(TextItem {
+                                node: id,
+                                slot: slot as u32,
+                                text: label.to_string(),
+                                font,
+                                color: style.var("accent-text"),
+                                align: Align::Center,
+                                icon: None,
+                                truncate: true,
+                                highlight: None,
+                                runs: None,
+                                stroke: None,
+                                effects: None,
+                                rect: Rect { y: b.y + (b.h - line) / 2.0, h: line, ..b },
+                                clip: clip.intersect(&b),
+                            });
+                        }
+                    }
                 }
             }
             Item::Clip(r) => clips.push(at(r).intersect(&clip)),

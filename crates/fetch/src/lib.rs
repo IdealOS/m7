@@ -66,7 +66,7 @@ impl Default for Policy {
             deadline: Duration::from_secs(30),
             redirects: 5,
             max_headers: 64 * 1024,
-            max_body: 8 * 1024 * 1024,
+            max_body: MAX_BODY,
             user_agent: "IdealOS-Feeds/0.1".into(),
             roots: Arc::new(roots),
             port: Some(443),
@@ -94,6 +94,30 @@ pub struct Request {
     /// What `Accept` says, if not `*/*`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub accept: Option<String>,
+    /// A bigger body than the policy's is wanted: at most this many bytes,
+    /// up to [`MAX_ASKED_BODY`] (a picture the user asked for). Such a fetch
+    /// gets [`BIG_DEADLINE`] rather than the policy's deadline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_body: Option<usize>,
+}
+
+/// The most body a fetch takes, normally.
+pub const MAX_BODY: usize = 8 * 1024 * 1024;
+/// The most body a [`Request`] may ask for.
+pub const MAX_ASKED_BODY: usize = 64 * 1024 * 1024;
+/// How long a fetch that asked for a bigger body may take.
+pub const BIG_DEADLINE: Duration = Duration::from_secs(120);
+
+impl Policy {
+    /// This policy as `req` asks to bend it: a bigger body, and longer for it.
+    pub fn for_request(&self, req: &Request) -> Policy {
+        let mut p = self.clone();
+        if let Some(max) = req.max_body.filter(|&m| m > p.max_body) {
+            p.max_body = max.min(MAX_ASKED_BODY);
+            p.deadline = p.deadline.max(BIG_DEADLINE);
+        }
+        p
+    }
 }
 
 /// What a fetch got.
@@ -315,6 +339,19 @@ fn addresses(url: &Url, policy: &Policy) -> Result<Vec<SocketAddr>, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_may_ask_for_a_bigger_body_within_bounds() {
+        let p = Policy::default();
+        let plain = p.for_request(&Request::default());
+        assert_eq!((plain.max_body, plain.deadline), (MAX_BODY, p.deadline));
+        let small = p.for_request(&Request { max_body: Some(1024), ..Request::default() });
+        assert_eq!(small.max_body, MAX_BODY, "never less than the policy's");
+        let big = p.for_request(&Request { max_body: Some(20 << 20), ..Request::default() });
+        assert_eq!((big.max_body, big.deadline), (20 << 20, BIG_DEADLINE));
+        let huge = p.for_request(&Request { max_body: Some(usize::MAX), ..Request::default() });
+        assert_eq!(huge.max_body, MAX_ASKED_BODY);
+    }
 
     #[test]
     fn only_https_urls_to_port_443_parse() {

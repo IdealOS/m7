@@ -172,6 +172,7 @@ fn an_unchanged_feed_is_not_modified() {
         etag: Some("\"v1\"".into()),
         last_modified: Some("Mon, 07 Dec 2026 10:00:00 GMT".into()),
         accept: None,
+        max_body: None,
     };
     assert_eq!(get(&req, &policy()), Ok(Fetched::NotModified));
     // A header that would end the line isn't sent.

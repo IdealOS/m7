@@ -19,6 +19,11 @@
       "description": "The pictures from the web its HTML shows, fetched by feedd through its sandboxed net-fetch and checked (PNG or JPEG, of a size that can be shown), by URL: each a cached blob's hash (see cache_blob in crates/protocol/src/db.rs), kept 30 days or until the cache is cleared, not a {\"$blob\": ...} reference, so history doesn't keep it. One that couldn't be had is left out, and draws as a box. Left out until feedd has fetched them.",
       "additionalProperties": { "type": "string", "minLength": 64, "maxLength": 64 }
     },
+    "htmlImagesTooBig": {
+      "type": "object",
+      "description": "The pictures from the web its HTML shows that were too big to fetch without being asked (over 5 MB), by URL: each its size in bytes, 0 if unknown. They draw as boxes offering to load them; an app asks feedd's load_picture for one when the user does, and feedd moves it to htmlImages, or drops it from here if it can't be shown. Left out when there are none.",
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
     "read": { "type": "boolean", "default": false },
     "starred": { "type": "boolean", "default": false, "description": "Kept by the user: never dropped as old." }
   },

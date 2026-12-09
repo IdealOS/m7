@@ -178,3 +178,43 @@ fn a_pages_pictures_load_from_the_blobs_its_images_name() {
 }
 
 const DECODE_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
+#[test]
+fn a_large_picture_draws_a_box_with_a_button_that_asks_the_app_to_load_it() {
+    let mut d = desk();
+    let src = "https://www.nasa.example/Uploads/Orion.jpg";
+    let tree = doc(&format!(r#"<p>The crew inspects Orion.</p><p><img src="{src}" alt=""></p>"#));
+    let label = "Load picture (19 MB)";
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 2, "type": "scroll", "props": {"h": 600}},
+            {"op": "create", "id": 3, "type": "html", "props": {"doc": tree, "largeImages": {src: label}}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        ]),
+    );
+    d.relayout();
+    let page = global(&d, w, 3);
+    // Unsized and without alt text it would take no room; offered, it gets a box.
+    let laid = d.scene.html_laid(page).unwrap().clone();
+    let r = laid
+        .items
+        .iter()
+        .find_map(|i| match i {
+            crate::html::Item::Image { rect, .. } => Some(*rect),
+            _ => None,
+        })
+        .expect("the picture");
+    assert!(r.w > 100.0 && r.h > 50.0, "{r:?}");
+    let drawn = d.draw_list().layers;
+    assert!(drawn.iter().flat_map(|l| l.texts.iter()).any(|t| t.node == page && t.text == label));
+    // Its button, in the middle of the box, asks the app, with the URL as given.
+    let (at, _) = d.scene.screen_rects()[&page];
+    let out = click(&mut d, (at.x + r.x + r.w / 2.0, at.y + r.y + r.h / 2.0));
+    assert_eq!(events(&out), vec![(3, "load_image".into(), json!({"src": src}))]);
+    // The box's corner isn't the button.
+    let out = click(&mut d, (at.x + r.x + 4.0, at.y + r.y + 4.0));
+    assert!(events(&out).is_empty(), "{out:?}");
+}
