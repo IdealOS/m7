@@ -9,9 +9,11 @@ import {
   button,
   dialog,
   each,
+  group,
   hstack,
   image,
   label,
+  progressBar,
   signal,
   slider,
   textField,
@@ -37,8 +39,34 @@ function fact(name: string, value: () => string): UiNode {
   );
 }
 
+/** Whether the photo shown is drawn yet. */
+type Shown = "loading" | "shown" | "failed";
+
+/**
+ * A photo at `w` by `h`. A big one takes a moment to read and decode, so its
+ * thumbnail (already decoded for the grid) stands in, stretched and soft,
+ * until the photo itself is drawn; `onState` hears when it is (the toolbar
+ * says it's loading meanwhile).
+ */
+function stage(p: Photo, w: () => number, h: () => number, onState: (s: Shown) => void): UiNode {
+  const [state, setState] = signal<Shown>("loading");
+  onState("loading");
+  const thumb = p.thumb !== undefined && p.thumb !== p.blob ? p.thumb : null;
+  const box = { x: 0, y: 0, w, h, fit: "contain" as const };
+  const told = (s: Shown) => {
+    setState(s);
+    onState(s);
+  };
+  return group(
+    { w, h },
+    image({ ...box, blob: p.blob, onState: told }),
+    ...(thumb ? [image({ ...box, blob: thumb, hidden: () => state() === "shown" })] : []),
+  );
+}
+
 export function viewer(lib: Library, size: () => { width: number; height: number }): UiNode {
   const [info, setInfo] = signal(false);
+  const [shown, setShown] = signal<Shown>("loading");
   // Which photo was last made the background, to say so on its button.
   const [background, setBackground] = signal<string | null>(null);
   const photo = () => lib.current();
@@ -71,6 +99,12 @@ export function viewer(lib: Library, size: () => { width: number; height: number
       button({ icon: "chevron-left", class: "flat", onClick: () => lib.step(-1) }),
       button({ icon: "chevron-right", class: "flat", onClick: () => lib.step(1) }),
       label({ text: () => takenText(photo()?.taken), weight: "bold", align: "center", grow: 1, truncate: true }),
+      // A big photo takes a moment: its thumbnail stands in meanwhile.
+      vstack(
+        { w: 150, gap: 3, hidden: () => shown() === "shown" },
+        progressBar({ value: () => (shown() === "loading" ? { done: 0 } : null), text: false, thickness: 4 }),
+        label({ text: () => (shown() === "failed" ? "Couldn’t show it" : "Loading full size…"), size: 11, color: "$muted" }),
+      ),
       // A delete here is undone here: the library's own Undo is behind the viewer.
       button({ icon: "undo-2", label: "Undo", hidden: () => lib.undoable() === null, onClick: () => lib.undo() }),
       toggle({
@@ -110,10 +144,10 @@ export function viewer(lib: Library, size: () => { width: number; height: number
       each(
         () => {
           const p = photo();
-          return p ? [p.blob] : [];
+          return p ? [p] : [];
         },
-        (hash) => hash,
-        (hash) => image({ blob: hash(), w: shownW, h: shownH, fit: "contain" }),
+        (p) => p.blob,
+        (p) => stage(p(), shownW, shownH, setShown),
         { w: shownW, h: shownH, class: "stage" },
       ),
       vstack(

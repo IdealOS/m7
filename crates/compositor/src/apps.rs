@@ -202,6 +202,8 @@ pub struct Apps {
     selects: HashSet<NodeId>,
     /// Nodes whose apps listen for their `key` events (see `Desktop::key_to_listener`).
     keys: HashSet<NodeId>,
+    /// Image nodes whose apps listen for their `state` events (shown, failed).
+    states: HashSet<NodeId>,
     /// What apps asked of their widgets in commits, not yet done.
     asked: Vec<(NodeId, Asked)>,
     /// A window whose minimize button was clicked, for the desktop to minimize.
@@ -759,6 +761,11 @@ impl Apps {
                 } else {
                     self.keys.remove(&global);
                 }
+                if events.iter().any(|e| e == "state") {
+                    self.states.insert(global);
+                } else {
+                    self.states.remove(&global);
+                }
             }
             self.asked.extend(asked);
         }
@@ -852,6 +859,7 @@ impl Apps {
         self.reported.retain(|g, _| scene.node(*g).is_some());
         self.selects.retain(|g| scene.node(*g).is_some());
         self.keys.retain(|g| scene.node(*g).is_some());
+        self.states.retain(|g| scene.node(*g).is_some());
     }
 
     /// Whether `node`'s app listens for its `key` events.
@@ -862,6 +870,11 @@ impl Apps {
     /// Whether `node`'s app listens for its `select` events.
     pub fn listens_for_select(&self, node: NodeId) -> bool {
         self.selects.contains(&node)
+    }
+
+    /// Whether `node`'s app listens for its `state` events (an image's).
+    pub fn listens_for_state(&self, node: NodeId) -> bool {
+        self.states.contains(&node)
     }
 
     /// What apps asked of their widgets since this was last called, in order.
@@ -879,6 +892,7 @@ impl Apps {
         self.owners.retain(|g, _| scene.node(*g).is_some());
         self.selects.retain(|g| scene.node(*g).is_some());
         self.keys.retain(|g| scene.node(*g).is_some());
+        self.states.retain(|g| scene.node(*g).is_some());
         if self.pressed.is_some_and(|p| scene.node(p).is_none()) {
             self.pressed = None;
         }
