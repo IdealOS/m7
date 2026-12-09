@@ -152,6 +152,9 @@ pub fn spawn(
     std::thread::Builder::new()
         .name("audiod-decode".into())
         .spawn(move || {
+            if let Err(e) = crate::priority::raise_decoder_thread() {
+                log::info!("audiod: decoder keeps its priority: {e}");
+            }
             let mut p = Player {
                 rate,
                 shared,

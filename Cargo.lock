@@ -340,6 +340,7 @@ dependencies = [
  "db",
  "dbd",
  "httpfile",
+ "libc",
  "log",
  "protocol",
  "rtrb",

@@ -433,7 +433,9 @@ impl Output {
                             config,
                             {
                                 let mut mixer = mixer;
+                                let mut promoted = false;
                                 move |data: &mut [f32], info: &cpal::OutputCallbackInfo| {
+                                    promote_once(&mut promoted);
                                     mixer.fill_with_latency(data, channels, latency(info))
                                 }
                             },
@@ -636,6 +638,20 @@ fn latency(info: &cpal::OutputCallbackInfo) -> u64 {
     t.playback.duration_since(t.callback).as_nanos().min(u128::from(u64::MAX)) as u64
 }
 
+/// On the output's first callback, on the thread cpal calls it from, raise that
+/// thread above everything ordinary, so a busy CPU can't starve the device: see
+/// [`crate::priority`]. Once, as a callback's thread doesn't change.
+fn promote_once(done: &mut bool) {
+    if *done {
+        return;
+    }
+    *done = true;
+    match crate::priority::promote_output_thread() {
+        Ok(how) => log::info!("audiod: sound output thread runs {how}"),
+        Err(e) => log::warn!("audiod: sound output thread keeps its priority: {e}"),
+    }
+}
+
 /// A callback for devices that take integer samples: mix as `f32`, then convert.
 fn converting<T: Copy + Default>(
     mut mixer: Mixer,
@@ -643,7 +659,9 @@ fn converting<T: Copy + Default>(
     convert: impl Fn(f32) -> T + Send + 'static,
 ) -> impl FnMut(&mut [T], &cpal::OutputCallbackInfo) + Send + 'static {
     let mut scratch: Vec<f32> = Vec::with_capacity(16_384);
+    let mut promoted = false;
     move |data: &mut [T], info| {
+        promote_once(&mut promoted);
         scratch.resize(data.len(), 0.0);
         mixer.fill_with_latency(&mut scratch, channels, latency(info));
         for (d, s) in data.iter_mut().zip(&scratch) {
