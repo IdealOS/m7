@@ -6,17 +6,17 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { editsFrom, line, literal, lookup, patchCall, report, type Edit, type TreeNode } from "./ui-save.ts";
+import { chainOf, editsFrom, findCall, line, literal, lookup, patchCall, report, save, type Edit, type TreeNode } from "./ui-save.ts";
 
 /** Patch the call at the first `needle` in `src` (line and column found from it). */
-function patch(src: string, needle: string, prop: string, value: unknown, nth = 0) {
+function patch(src: string, needle: string, prop: string, value: unknown, nth = 0, chain?: string[]) {
   let at = -1;
   for (let i = 0; i <= nth; i++) at = src.indexOf(needle, at + 1);
   assert.ok(at >= 0, `no ${needle}`);
   const before = src.slice(0, at);
   const line = before.split("\n").length;
   const col = at - before.lastIndexOf("\n");
-  return patchCall(src, line, col, prop, value);
+  return patchCall(src, line, col, prop, value, chain);
 }
 
 const text = (r: ReturnType<typeof patchCall>) => {
@@ -205,6 +205,102 @@ test("--json prints the report and exits 0, even with edits it couldn't save", (
       encoding: "utf8",
     });
     assert.deepEqual(JSON.parse(none), { dry_run: false, items: [] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// QuickJS puts a call's frame at the last place it marked before calling, which
+// for a stack is its last argument: an hstack and the button in it come with the
+// same debug_src. Seen in Music, where `wrap: true` on an hstack was written
+// into its button.
+const music = [
+  "const main = vstack(",
+  "  { grow: 1 },",
+  "  hstack(",
+  '    { gap: 10, align: "center" },',
+  '    label({ text: heading, size: 20 }),',
+  '    button({ icon: "chevron-left", label: "Back", onClick: back }),',
+  "  ),",
+  ");",
+].join("\n");
+
+test("a stack sharing its last child's place is edited, not the child", () => {
+  // The place both come with: `button(`.
+  assert.equal(text(patch(music, "button(", "wrap", true, 0, ["button", "hstack"])), music.replace('align: "center" }', 'align: "center", wrap: true }'));
+  // The button itself is still the button.
+  assert.equal(text(patch(music, "button(", "label", "Go", 0, ["button"])), music.replace('"Back"', '"Go"'));
+  // The vstack around both shares it too, and is the next call out.
+  assert.equal(text(patch(music, "button(", "gap", 4, 0, ["button", "hstack", "vstack"])), music.replace("{ grow: 1 }", "{ grow: 1, gap: 4 }"));
+});
+
+test("the call is found by the node's kind, out through the calls around the place", () => {
+  const at = (src: string, needle: string, chain: string[]) => src.slice(findCall(src, src.indexOf(needle), chain)).split("(")[0];
+  // A stack inside a stack: each is past the one in it.
+  const nested = `hstack({ a: 1 }, hstack({ b: 2 }, label({ text: ")" })))`;
+  assert.equal(findCall(nested, nested.indexOf("label("), ["label", "hstack", "hstack"]), 0);
+  assert.equal(findCall(nested, nested.indexOf("label("), ["label", "hstack"]), nested.indexOf("hstack", 1));
+  // A last argument that isn't a call: QuickJS gives the place of the name.
+  assert.equal(at(`ui.hstack({ gap: 1 },\n  control)`, "control", ["hstack"]), "ui.hstack");
+  // Kinds named differently from their functions.
+  assert.equal(at(`textField({ value: v })`, "textField", ["text_field"]), "textField");
+  assert.equal(at(`table({ rows: 3 }, (i) => row(i))`, "table", ["vlist"]), "table");
+  // A kind with nothing to match (the SDK's listStatus makes an hstack) leaves the call there.
+  assert.equal(at(`vstack({}, listStatus({ loading }))`, "listStatus", ["hstack"]), "listStatus");
+  assert.equal(at(`vstack({}, listStatus({ loading }))`, "listStatus", ["hstack", "vstack"]), "vstack");
+});
+
+test("the kinds sharing a node's place come from its children", () => {
+  const tree = node({
+    id: 1,
+    type: "vstack",
+    props: { debug_src: "6:5" },
+    children: [
+      node({ id: 2, props: { debug_src: "5:5" } }),
+      node({ id: 3, type: "hstack", props: { debug_src: "6:5" }, children: [node({ id: 4, type: "button", props: { debug_src: "6:5" } })] }),
+    ],
+  });
+  assert.deepEqual(chainOf(tree), ["button", "hstack", "vstack"]);
+  assert.deepEqual(chainOf(tree.children![1]), ["button", "hstack"]);
+  assert.deepEqual(chainOf(tree.children![0]), ["label"]);
+  // The same prop on the hstack and its button are two edits, not a conflict.
+  tree.children![1].props.wrap = true;
+  tree.children![1].overridden = { wrap: false };
+  tree.children![1].children![0].props.wrap = false;
+  tree.children![1].children![0].overridden = { wrap: true };
+  const { edits, problems } = editsFrom(tree);
+  assert.deepEqual(problems, []);
+  assert.deepEqual(
+    edits.map((e) => [e.node, e.value, e.chain]),
+    [
+      ["hstack #3", true, ["button", "hstack"]],
+      ["button #4", false, ["button"]],
+    ],
+  );
+});
+
+test("saving an hstack's wrap writes it into the hstack's call in the source", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ui-save-"));
+  try {
+    mkdirSync(join(dir, "src"));
+    mkdirSync(join(dir, "dist"));
+    writeFileSync(join(dir, "src", "main.ts"), music);
+    // Bundle line 1, column 1 is the source's `button(` (line 6, column 5).
+    writeFileSync(join(dir, "dist", "app.js.map"), JSON.stringify({ version: 3, sources: ["../src/main.ts"], mappings: "AAKI" }));
+    const tree = node({
+      id: 1,
+      type: "hstack",
+      props: { debug_src: "1:1", wrap: true },
+      overridden: { wrap: false },
+      children: [node({ id: 2, type: "button", props: { debug_src: "1:1" } })],
+    });
+    const { edits } = editsFrom(tree);
+    const { outcomes, files } = save(dir, edits, true);
+    assert.deepEqual(
+      outcomes.map((o) => [o.where, o.error]),
+      [["src/main.ts:4", undefined]],
+    );
+    assert.equal([...files.values()][0], music.replace('align: "center" }', 'align: "center", wrap: true }'));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

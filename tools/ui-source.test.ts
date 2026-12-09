@@ -46,3 +46,19 @@ test("a place the map doesn't know, a bad place, or a file outside the repositor
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test("with the node's kinds, the place is the call that made it, not the last one in its arguments", () => {
+  const repo = mkdtempSync(join(tmpdir(), "ui-source-"));
+  const app = join(repo, "apps", "x");
+  try {
+    mkdirSync(join(app, "dist"), { recursive: true });
+    mkdirSync(join(app, "src"));
+    writeFileSync(join(app, "src", "main.ts"), 'hstack(\n  { gap: 4 },\n  button({ label: "Go" }),\n);\n');
+    // Line 1 col 1 is src/main.ts 3:3, the `button(` QuickJS gives the hstack too.
+    writeFileSync(join(app, "dist", "app.js.map"), JSON.stringify({ version: 3, sources: ["../src/main.ts"], mappings: "AAEE" }));
+    assert.deepEqual([source(app, "1:1", repo, ["button"]).line, source(app, "1:1", repo, ["button"]).col], [3, 3]);
+    assert.deepEqual([source(app, "1:1", repo, ["button", "hstack"]).line, source(app, "1:1", repo, ["button", "hstack"]).col], [1, 1]);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});

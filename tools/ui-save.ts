@@ -244,15 +244,113 @@ function lineOf(t: string, i: number): number {
   return n;
 }
 
+// --- Which call made a node --------------------------------------------------------
+//
+// QuickJS doesn't say where a call starts: a frame's column is the last place it
+// marked before the call, which for `hstack({ gap: 4 }, label(...), button(...))`
+// is the last argument, `button(`. So a stack and the last thing made in its
+// arguments come with the same `debug_src`, and the call there is the innermost
+// one. Which call made a node is told by its type: from that place, out through
+// the calls around it, the first `hstack(` (the node's kind, as `textField` is
+// `text_field`). Stacks inside stacks share it too, so each is looked for past
+// the call of the one in it: `chain` lists the kinds from the innermost out.
+
+/** Node kinds whose SDK function isn't named for them. */
+const BUILDERS: Record<string, string[]> = { vlist: ["virtualList", "table"] };
+
+/** Whether a call to `name` makes a node of kind `kind`. */
+function makes(name: string, kind: string): boolean {
+  const norm = (s: string) => s.toLowerCase().replace(/_/g, "");
+  return norm(name) === norm(kind) || (BUILDERS[kind]?.includes(name) ?? false);
+}
+
+/** A call in the source: where its callee starts, its name (the last part of `ui.hstack`), and its `(`. */
+interface Call {
+  start: number;
+  name: string;
+  open: number;
+}
+
+/** The call whose callee starts at `i`, if one does. */
+function callAt(t: string, i: number): Call | undefined {
+  const callee = /^[A-Za-z_$][\w$.]*/.exec(t.slice(i, i + 200));
+  if (!callee) return undefined;
+  let open = skipSpace(t, i + callee[0].length);
+  if (t[open] === "<") open = skipSpace(t, closingAngle(t, open) + 1);
+  if (t[open] !== "(") return undefined;
+  return { start: i, name: callee[0].slice(callee[0].lastIndexOf(".") + 1), open };
+}
+
+/** The calls whose parentheses are open at `at`, innermost first. */
+function callsAround(t: string, at: number): Call[] {
+  const open: (Call | null)[] = [];
+  for (let i = 0; i < at; ) {
+    const past = skipToken(t, i);
+    if (past !== i) {
+      i = past;
+      continue;
+    }
+    const c = t[i];
+    if (c === "(") open.push(calleeBefore(t, i));
+    else if (c === "[" || c === "{") open.push(null);
+    else if (c === ")" || c === "]" || c === "}") open.pop();
+    i++;
+  }
+  return open.filter((c): c is Call => c !== null).reverse();
+}
+
+/** The call whose `(` is at `paren`, by the name before it; null for a `(` that isn't a call's. */
+function calleeBefore(t: string, paren: number): Call | null {
+  let j = paren - 1;
+  while (j >= 0 && /\s/.test(t[j])) j--;
+  if (t[j] === ">") {
+    // Type arguments: back to their `<`.
+    for (let depth = 0; j >= 0; j--) {
+      if (t[j] === ">") depth++;
+      else if (t[j] === "<" && --depth === 0) break;
+    }
+    j--;
+    while (j >= 0 && /\s/.test(t[j])) j--;
+  }
+  const end = j + 1;
+  while (j >= 0 && /[\w$.?]/.test(t[j])) j--;
+  const callee = t.slice(j + 1, end).replace(/^[.?]+/, "");
+  if (!/^[A-Za-z_$]/.test(callee)) return null;
+  return { start: end - callee.length, name: callee.slice(callee.lastIndexOf(".") + 1), open: paren };
+}
+
+/**
+ * The offset of the call that made a node, from the place its `debug_src` leads
+ * to (`at`) and the kinds of the nodes there, innermost first, ending with its
+ * own. A kind with no call to match (the SDK's `listStatus` makes an hstack) is
+ * passed over, leaving the call found so far.
+ */
+export function findCall(t: string, at: number, chain: string[]): number {
+  const around = callsAround(t, at);
+  const here = callAt(t, at);
+  let found: Call | undefined;
+  for (const kind of chain) {
+    const candidates = found === undefined ? [...(here ? [here] : []), ...around] : around.filter((c) => c.open < found!.start);
+    found = candidates.find((c) => makes(c.name, kind)) ?? found;
+  }
+  return found?.start ?? at;
+}
+
 export type Patched = { text: string; line: number } | { error: string; line?: number };
 
 /**
  * Set prop `prop` to `value` (null: remove it) in the call at `line`:`col` of
  * `t`, which must be `name({ ... })` with its props written out as an object.
- * `line` in the answer is where the change (or the problem) is.
+ * With `chain` (the node's kinds, as `findCall` takes them), the call is the one
+ * around that place that made the node. `line` in the answer is where the
+ * change (or the problem) is.
  */
-export function patchCall(t: string, line: number, col: number, prop: string, value: unknown): Patched {
+export function patchCall(t: string, line: number, col: number, prop: string, value: unknown, chain?: string[]): Patched {
   let i = offsetOf(t, line, col);
+  if (chain) {
+    i = findCall(t, i, chain);
+    line = lineOf(t, i);
+  }
   const callee = /^[A-Za-z_$][\w$.]*/.exec(t.slice(i, i + 200));
   if (!callee) return { error: "there's no call there; was the source changed since the app was built?", line };
   i = skipSpace(t, i + callee[0].length);
@@ -332,6 +430,18 @@ export interface Edit {
   value: unknown;
   /** The node, for messages: `label #2`. */
   node: string;
+  /** The kinds of the nodes made at `src`, innermost first, ending with this one's (see `findCall`). */
+  chain?: string[];
+}
+
+/**
+ * The kinds of the nodes whose calls share `n`'s place, innermost first, ending
+ * with `n`'s own: a child made at the same place was made in `n`'s arguments.
+ */
+export function chainOf(n: TreeNode): string[] {
+  const src = n.props.debug_src;
+  const inner = src === undefined ? undefined : n.children?.find((c) => c.props.debug_src === src);
+  return inner ? [...chainOf(inner), n.type] : [n.type];
 }
 
 /** Longest string inspect_tree gives whole; past it, the text is cut with "…". */
@@ -357,7 +467,8 @@ export function editsFrom(root: TreeNode): { edits: Edit[]; problems: Problem[] 
       } else if (typeof value === "string" && [...value].length > MAX_STRING && value.endsWith("…")) {
         problems.push({ what: `${name} ${prop}`, error: `over ${MAX_STRING} characters, too long to read back from the inspector` });
       } else {
-        const key = `${src} ${prop}`;
+        const chain = chainOf(n);
+        const key = `${src} ${chain.join(" ")} ${prop}`;
         const before = edits.get(key);
         if (before && JSON.stringify(before.value) !== JSON.stringify(value)) {
           problems.push({
@@ -365,7 +476,7 @@ export function editsFrom(root: TreeNode): { edits: Edit[]; problems: Problem[] 
             error: `made by the same call as ${before.node}, which was changed to ${literal(before.value)}, not ${literal(value)}`,
           });
         } else if (!before) {
-          edits.set(key, { src, prop, value, node: name });
+          edits.set(key, { src, prop, value, node: name, chain });
         }
       }
     }
@@ -410,6 +521,20 @@ export function save(appDir: string, edits: Edit[], dryRun: boolean): { outcomes
     } else {
       located.push({ edit, file, line: place.line, col: place.col });
     }
+  }
+  // Each edit's call, by its node's kind: a stack shares its place with the last
+  // node made in its arguments.
+  for (const l of located) {
+    if (!l.edit.chain) continue;
+    const text = readFileSync(l.file, "utf8");
+    let at: number;
+    try {
+      at = findCall(text, offsetOf(text, l.line, l.col), l.edit.chain);
+    } catch {
+      continue; // patchCall says what's wrong with the place
+    }
+    l.line = lineOf(text, at);
+    l.col = at - text.lastIndexOf("\n", at - 1);
   }
   // Last in each file first, so an edit never moves the places of those still to do.
   located.sort((a, b) => a.file.localeCompare(b.file) || b.line - a.line || b.col - a.col);

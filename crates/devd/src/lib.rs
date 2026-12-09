@@ -109,8 +109,9 @@ async fn source_read(bus: &Client, dev: &Dev, params: Value) -> Result<SourceRea
             },
         )
     })?;
+    let chain = chain_of(node).join(",");
     let (dev, folder) = (dev.clone(), app.clone());
-    let out = tokio::task::spawn_blocking(move || run_ui_source(&dev, &folder, &src))
+    let out = tokio::task::spawn_blocking(move || run_ui_source(&dev, &folder, &src, &chain))
         .await
         .map_err(|e| error(code::FAILED, format!("ui-source didn't finish: {e}")))??;
     parse_source(&app, &out)
@@ -122,6 +123,31 @@ pub fn find_node(n: &Value, id: u64) -> Option<&Value> {
         return Some(n);
     }
     n.get("children")?.as_array()?.iter().find_map(|c| find_node(c, id))
+}
+
+/// The kinds of the nodes made at `node`'s `debug_src`, innermost first, ending
+/// with its own: QuickJS gives a stack the place of the last call in its
+/// arguments, so a child made there shares it. ui-source picks the node's call by
+/// them (findCall in tools/ui-save.ts). Only plain kinds (`text_field`) are kept.
+pub fn chain_of(node: &Value) -> Vec<String> {
+    let mut chain = Vec::new();
+    let src = debug_src(node);
+    let mut n = node;
+    while let Some(inner) = src
+        .as_ref()
+        .and_then(|src| n.get("children")?.as_array()?.iter().find(|c| debug_src(c).as_ref() == Some(src)))
+    {
+        chain.push(inner);
+        n = inner;
+    }
+    chain.reverse();
+    chain.push(node);
+    chain
+        .iter()
+        .filter_map(|n| n.get("type")?.as_str())
+        .filter(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'))
+        .map(str::to_string)
+        .collect()
 }
 
 /// Where in the app's bundle the call that made `node` is, `LINE:COL`, as the
@@ -229,11 +255,15 @@ fn run_ui_save(dev: &Dev, app: &str, tree: &Value, dry_run: bool) -> Result<Stri
 
 /// Runs `node tools/ui-source.ts APP LINE:COL --json` in the repository; its
 /// standard output if it worked.
-fn run_ui_source(dev: &Dev, app: &str, src: &str) -> Result<String, BusError> {
+fn run_ui_source(dev: &Dev, app: &str, src: &str, chain: &str) -> Result<String, BusError> {
+    let mut args = vec![app, src, "--json"];
+    if !chain.is_empty() {
+        args.extend(["--chain", chain]);
+    }
     let out = Command::new(&dev.node)
         .current_dir(&dev.repo)
         .arg("tools/ui-source.ts")
-        .args([app, src, "--json"])
+        .args(args)
         .stdin(Stdio::null())
         .output()
         .map_err(|e| error(code::FAILED, format!("can't run {}: {e}", dev.node.display())))?;
@@ -300,6 +330,21 @@ mod tests {
         assert_eq!(find_node(&tree, 3).and_then(debug_src), None, "only a place goes to ui-source");
         assert_eq!(find_node(&tree, 1).and_then(debug_src), None);
         assert!(find_node(&tree, 9).is_none());
+    }
+
+    #[test]
+    fn a_stack_sharing_its_place_with_its_last_child_says_so() {
+        // QuickJS gives `vstack({}, hstack({}, button(...)))` all three the button's place.
+        let tree = json!({"id": 1, "type": "vstack", "props": {"debug_src": "9:5"}, "children": [
+            {"id": 2, "type": "label", "props": {"debug_src": "8:5"}},
+            {"id": 3, "type": "hstack", "props": {"debug_src": "9:5"}, "children": [
+                {"id": 4, "type": "button", "props": {"debug_src": "9:5"}},
+            ]},
+        ]});
+        assert_eq!(chain_of(find_node(&tree, 1).unwrap()), ["button", "hstack", "vstack"]);
+        assert_eq!(chain_of(find_node(&tree, 3).unwrap()), ["button", "hstack"]);
+        assert_eq!(chain_of(find_node(&tree, 2).unwrap()), ["label"]);
+        assert_eq!(chain_of(&json!({"id": 5, "type": "--evil", "props": {}})), Vec::<String>::new());
     }
 
     #[test]
