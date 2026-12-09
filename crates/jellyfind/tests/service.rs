@@ -138,7 +138,8 @@ async fn a_library_is_synced_and_forgotten() {
 
             // Again: nothing changed, so nothing is fetched or written. A watch
             // hears it go, in libraries; the document never holds progress.
-            let mut watch = c.request_stream(protocol::jellyfin::SERVICE, "watch", Value::Null).await.unwrap();
+            let mut watch =
+                c.request_stream(protocol::jellyfin::SERVICE, "watch", Value::Null).await.unwrap();
             let first: protocol::jellyfin::Status =
                 serde_json::from_value(watch.next().await.unwrap().unwrap()).unwrap();
             assert!(first.signed_in && first.progress.is_none(), "{first:?}");
