@@ -5,7 +5,7 @@
 #   Pi:   tools/deploy-to-pi 192.168.1.50   (its address: Settings → Network)
 #   QEMU: tools/deploy-to-pi localhost 2222
 # Builds first with tools/build-device-bins; NO_BUILD=1 pushes target/device and
-# apps/*/dist (and fixtures/apps/*/dist, for QEMU) as they are.
+# apps/*/dist (and fixtures/apps/*/dist, to an image that carries them) as they are.
 # Logs in as root with image/output/dev-key, which tools/build-image bakes in.
 # Restarting session disturbs whoever else uses the device, so on a real device it
 # needs this checkout's exclusive lease first (tools/pi-claim).
@@ -37,12 +37,19 @@ done
 # Apps go to /opt/idealos/apps/NAME, the name the image uses under
 # /usr/share/idealos/apps. At boot, install-apps installs each from there in
 # preference to the image's copy.
-# The test apps in fixtures/apps (Counter and Notes) go only to an image that
-# carries them (QEMU's). Elsewhere, copies an earlier deploy pushed, from before
-# they moved out of apps/, are removed, so they stop starting at boot.
+# The test apps in fixtures/apps (Counter and Notes) are only for an image that
+# carries them. QEMU's does, to start them at boot for its smoke test, so they go
+# there as they are. A Raspberry Pi image built before they moved out of apps/
+# carries them too, but there they are only in the way: they still go, so the
+# copies here replace the image's, but with autostart off. Anywhere else, copies
+# an earlier deploy pushed are removed.
 fixtures=""
+quiet_fixtures=""
 if remote '[ -d /usr/share/idealos/apps/notes ]'; then
 	fixtures="$REPO/fixtures/apps/*/dist"
+	if remote "grep -qs 'Raspberry Pi' /proc/device-tree/model"; then
+		quiet_fixtures=1
+	fi
 else
 	remote 'rm -rf /opt/idealos/apps/counter /opt/idealos/apps/notes'
 fi
@@ -53,7 +60,14 @@ for dist in "$REPO"/apps/*/dist $fixtures; do
 	# A folder left with only an old dist/ (an app moved away) isn't an app.
 	[ -f "$(dirname "$dist")/package.json" ] || continue
 	name="$(basename "$(dirname "$dist")")"
-	push "/opt/idealos/apps/$name/manifest.json" 644 <"$dist/manifest.json"
+	quiet=""
+	case "$dist" in "$REPO"/fixtures/*) quiet="$quiet_fixtures" ;; esac
+	if [ -n "$quiet" ]; then
+		sed 's/"autostart": *true/"autostart": false/' "$dist/manifest.json" |
+			push "/opt/idealos/apps/$name/manifest.json" 644
+	else
+		push "/opt/idealos/apps/$name/manifest.json" 644 <"$dist/manifest.json"
+	fi
 	push "/opt/idealos/apps/$name/app.js" 644 <"$dist/app.js"
 	# The images it ships with (see tools/build-app.ts), stored as blobs at install.
 	for asset in "$dist"/assets/*; do
