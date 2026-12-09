@@ -12,6 +12,7 @@ license = "MIT OR Apache-2.0"
 rust-version = "1.90"
 
 [workspace.dependencies]
+rustc-hash = "2"
 protocol = { path = "crates/protocol" }
 bus-client = { path = "crates/bus-client" }
 v4l2 = { path = "crates/v4l2" }

@@ -20,6 +20,7 @@ simplehtml = { path = "../simplehtml" }
 protocol.workspace = true
 serde_json.workspace = true
 serde.workspace = true
+rustc-hash.workspace = true
 libc = "0.2"
 bus-client.workspace = true
 tokio.workspace = true
