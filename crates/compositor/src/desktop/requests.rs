@@ -113,6 +113,7 @@ impl Desktop {
                 }
             }
             Call::Cancel { id } if self.picking.is_some_and(|p| p.id == id) => self.end_pick(None, false),
+            Call::Cancel { id } if self.highlight.is_some_and(|h| h.id == id) => self.end_highlight(false),
             Call::Cancel { id } => {
                 // A window shown leaves a ghost that fades and shrinks away, its
                 // app gone or not (it crashed, or was killed).
@@ -129,6 +130,7 @@ impl Desktop {
                         }
                     }
                     self.forget_gone();
+                    self.inspect_chosen();
                     self.mark_active();
                 }
             }
@@ -390,6 +392,14 @@ impl Desktop {
                 Err(e) => self.outbox.push(Out::Respond { id, result: Err(e) }),
                 Ok(()) if !stream => self.outbox.push(fail("inspect_pick is a streamed request".into())),
                 Ok(()) => self.start_pick(id),
+            },
+            method::INSPECT_HIGHLIGHT => match self.may_inspect(&from) {
+                Err(e) => self.outbox.push(Out::Respond { id, result: Err(e) }),
+                Ok(()) if !stream => self.outbox.push(fail("inspect_highlight is a streamed request".into())),
+                Ok(()) => match parse::<protocol::scene::InspectPicked>(params) {
+                    Ok(node) => self.start_highlight(id, node),
+                    Err(e) => self.outbox.push(fail(e)),
+                },
             },
             method::SHARE_START | method::SHARE_STOP | method::SHARE_WATCH => {
                 if let Err(e) = self.may_share(&from) {

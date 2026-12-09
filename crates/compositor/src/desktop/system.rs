@@ -149,6 +149,45 @@ impl Desktop {
         });
     }
 
+    /// Start `inspect_highlight` request `id`: box `node` on screen while it's
+    /// open. One that was open ends, its place taken.
+    pub(super) fn start_highlight(&mut self, id: u64, node: protocol::scene::InspectPicked) {
+        if self.apps.scene_node(node.window, node.node).is_none() {
+            let message = format!("window {} has no node {}", node.window, node.node);
+            let e = BusError { code: "not_found".into(), message };
+            return self.outbox.push(Out::Respond { id, result: Err(e) });
+        }
+        self.end_highlight(true);
+        self.highlight = Some(super::Highlight { id, node });
+        self.inspect_chosen();
+    }
+
+    /// End the open `inspect_highlight`, if there is one, answering it unless it
+    /// was cancelled, and take its box off the screen.
+    pub(super) fn end_highlight(&mut self, answer: bool) {
+        let Some(h) = self.highlight.take() else { return };
+        if answer {
+            self.outbox.push(Out::Respond { id: h.id, result: Ok(Value::Null) });
+        }
+        self.inspect_chosen();
+    }
+
+    /// Point the chosen box at the highlighted node, as its scene id now (an app
+    /// may make it again); a highlight whose window closed ends.
+    pub(super) fn inspect_chosen(&mut self) {
+        if let Some(h) = self.highlight
+            && self.apps.frame_of(h.node.window).is_none()
+        {
+            self.highlight = None;
+            self.outbox.push(Out::Respond { id: h.id, result: Ok(Value::Null) });
+        }
+        let chosen = self.highlight.and_then(|h| self.apps.scene_node(h.node.window, h.node.node));
+        if chosen != self.inspector.chosen {
+            self.inspector.chosen = chosen;
+            self.scene.mark_dirty();
+        }
+    }
+
     /// The app node at (`x`, `y`) for a pick: the innermost node there that's an
     /// app's own (or a window's content area), as its window and the app's id.
     pub(super) fn pick_at(&self, x: f32, y: f32) -> Option<protocol::scene::InspectPicked> {

@@ -514,3 +514,54 @@ fn flashing_tints_what_a_frame_redraws_for_a_moment() {
     let left = flashes(&mut d);
     assert!(left.is_empty(), "the flash is over: {left:?}");
 }
+
+fn highlight(d: &mut Desktop, id: u64, window: u64, node: u64) -> Vec<Out> {
+    d.call(Call::Request {
+        id,
+        from: Some(Sender::Conn(9)),
+        method: "inspect_highlight".into(),
+        params: json!({"window": window, "node": node}),
+        stream: true,
+    })
+}
+
+#[test]
+fn a_highlight_boxes_the_chosen_node_until_it_ends() {
+    let mut d = desk();
+    let w = inspected(&mut d);
+    assert!(highlight(&mut d, 70, w, 3).is_empty(), "open: it sends nothing");
+    assert_eq!(d.inspector.chosen, Some(global(&d, w, 3)));
+    let list = d.draw_list();
+    let layer = overlay(&list).expect("an overlay layer, with no other part on");
+    let (button, _) = d.scene.screen_rects()[&global(&d, w, 3)];
+    assert!(layer.quads.iter().any(|q| q.rect == button && q.border_width == 2.0), "the button, edged");
+    let texts: Vec<&str> = layer.texts.iter().map(|t| t.text.as_str()).collect();
+    assert!(texts.iter().any(|t| t.starts_with("button #3 · ")), "labelled: {texts:?}");
+    assert!(!texts.iter().any(|t| t.starts_with("Inspector:")), "no line of parts that are on: {texts:?}");
+
+    // Another takes its place, and the first ends.
+    assert_eq!(highlight(&mut d, 71, w, 2), [Out::Respond { id: 70, result: Ok(Value::Null) }]);
+    assert_eq!(d.inspector.chosen, Some(global(&d, w, 2)));
+    // A node the window hasn't got is refused, and the box stays.
+    let out = highlight(&mut d, 72, w, 99);
+    assert!(
+        matches!(&out[..], [Out::Respond { id: 72, result: Err(e) }] if e.code == "not_found"),
+        "{out:?}"
+    );
+    assert_eq!(d.inspector.chosen, Some(global(&d, w, 2)));
+
+    // Cancelled: gone, unanswered.
+    assert!(d.call(Call::Cancel { id: 71 }).is_empty());
+    assert_eq!(d.inspector.chosen, None);
+    assert!(overlay(&d.draw_list()).is_none());
+
+    // Its window closing ends it.
+    highlight(&mut d, 73, w, 3);
+    let out = d.call(Call::Cancel { id: 1 });
+    assert!(out.contains(&Out::Respond { id: 73, result: Ok(Value::Null) }), "{out:?}");
+    assert_eq!(d.inspector.chosen, None);
+
+    // Not streamed: refused.
+    let out = d.call(tool(74, "inspect_highlight", json!({"window": w, "node": 3})));
+    assert!(matches!(&out[..], [Out::Respond { result: Err(_), .. }]), "{out:?}");
+}

@@ -55,6 +55,11 @@ export interface Store {
   resetAll: () => Promise<void>;
   /** Start picking a node on screen, or stop. */
   togglePick: () => void;
+  /**
+   * Box node `node` of window `window` on screen, so it can be found in the
+   * app; undefined for either takes the box off.
+   */
+  highlight: (window: number | undefined, node: number | undefined) => void;
   /** devd is on the bus, so the window's edits can be saved to its app's source. */
   canSave: () => boolean;
   /** A save or preview is under way. */
@@ -94,6 +99,7 @@ export function createStore(): Store {
     return t && id !== undefined ? find(t.root, id) : undefined;
   }, same);
   let stopPick: (() => void) | null = null;
+  let stopHighlight: (() => void) | null = null;
   let fetching = false;
 
   const message = (e: unknown) => (e as RequestError).message ?? String(e);
@@ -199,6 +205,18 @@ export function createStore(): Store {
     saved,
     save,
     dismissSaved: () => setSaved(null),
+    highlight: (w, n) => {
+      stopHighlight?.();
+      stopHighlight = null;
+      if (w === undefined || n === undefined) return;
+      // Open while the node is chosen; the compositor ends it if the window
+      // closes. An older compositor has no such method, and a node gone since
+      // the tree was fetched can't be boxed: neither is worth an error line.
+      const stop = stream<null>("compositor", "inspect_highlight", { window: w, node: n }, () => {}, () => {
+        if (stopHighlight === stop) stopHighlight = null;
+      });
+      stopHighlight = stop;
+    },
     togglePick: () => {
       if (stopPick) {
         stopPick();

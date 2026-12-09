@@ -56,6 +56,9 @@ const CONTENT: Rgba = Rgba([111, 168, 220, 102]);
 const PADDING: Rgba = Rgba([147, 196, 125, 115]);
 const GAP: Rgba = Rgba([194, 123, 160, 102]);
 const EDGE: Rgba = Rgba([246, 178, 107, 255]);
+/// The edge of the node chosen in the Inspector (`inspect_highlight`).
+const CHOSEN: Rgba = Rgba([59, 130, 246, 255]);
+const CHOSEN_WIDTH: f32 = 2.0;
 const PARENT: Rgba = Rgba([246, 178, 107, 128]);
 pub(crate) const FLASH_FILL: Rgba = Rgba([255, 0, 255, 38]);
 const FLASH_EDGE: Rgba = Rgba([255, 0, 255, 179]);
@@ -76,6 +79,8 @@ pub struct Inspector {
     pub state: InspectOverlayState,
     /// The node the hover box is on.
     pub target: Option<NodeId>,
+    /// The node `inspect_highlight` boxes, whatever parts are on.
+    pub chosen: Option<NodeId>,
     /// Redrawn rectangles still tinted, and when each stops being.
     flashes: Vec<(Rect, Instant)>,
     /// The last frame's draw list, without the overlay, to find what the next
@@ -86,7 +91,7 @@ pub struct Inspector {
 impl Inspector {
     /// Whether any part of the overlay is on.
     pub fn active(&self) -> bool {
-        self.state.hover || self.state.outlines || self.state.flash
+        self.state.hover || self.state.outlines || self.state.flash || self.chosen.is_some()
     }
 
     /// Turn parts on or off; those `p` leaves out stay as they are.
@@ -160,10 +165,24 @@ impl Inspector {
             hover_box(scene, target, rect, &rects, &mut layer);
             texts.push(Label::near(label_text(scene, apps, target, rect), rect, screen, &mut measure));
         }
+        // The node chosen in the Inspector: its box model and label (once, if the
+        // hover box is on it already), edged in blue.
+        if let Some(chosen) = self.chosen
+            && let Some(&(rect, _)) = rects.get(&chosen)
+        {
+            if !(self.state.hover && self.target == Some(chosen)) {
+                hover_box(scene, chosen, rect, &rects, &mut layer);
+                texts.push(Label::near(label_text(scene, apps, chosen, rect), rect, screen, &mut measure));
+            }
+            layer.quads.push(quad(rect, Rgba::TRANSPARENT, CHOSEN, CHOSEN_WIDTH));
+        }
         for &(r, _) in &self.flashes {
             layer.quads.push(quad(r, FLASH_FILL, FLASH_EDGE, 1.0));
         }
-        texts.push(Label::corner(self.state, screen, &mut measure));
+        // What's on, unless it's only the chosen node's box.
+        if self.state.hover || self.state.outlines || self.state.flash {
+            texts.push(Label::corner(self.state, screen, &mut measure));
+        }
         for (i, label) in texts.into_iter().enumerate() {
             layer.quads.push(QuadItem { radius: 4.0, ..quad(label.rect, LABEL_BG, Rgba::TRANSPARENT, 0.0) });
             let text = Node {
