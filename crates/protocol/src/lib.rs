@@ -15,6 +15,7 @@ pub mod db;
 pub mod dev;
 pub mod feed;
 pub mod import;
+pub mod jellyfin;
 pub mod mail;
 pub mod net;
 pub mod pdf;

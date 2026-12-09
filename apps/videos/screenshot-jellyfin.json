@@ -1,0 +1,239 @@
+{
+  "docs": [
+    {
+      "type": "JellyfinServer",
+      "data": {
+        "address": "http://media.local:8096",
+        "serverName": "Living room",
+        "user": "sam",
+        "lastSync": 1796039700000
+      }
+    },
+    {
+      "type": "JellyfinItem",
+      "data": {
+        "jid": "L1",
+        "kind": "library",
+        "name": "Movies",
+        "collection": "movies"
+      }
+    },
+    {
+      "type": "JellyfinItem",
+      "data": {
+        "jid": "L2",
+        "kind": "library",
+        "name": "Shows",
+        "collection": "tvshows"
+      }
+    },
+    {
+      "type": "JellyfinItem",
+      "data": {
+        "jid": "m1",
+        "kind": "movie",
+        "name": "Harbour Lights",
+        "library": "L1",
+        "year": 2019,
+        "runtime": 6720,
+        "overview": "A ferry captain's last season on the fjord.",
+        "played": false,
+        "poster": {
+          "$cached": {
+            "file": "screenshot/harbour.png"
+          }
+        }
+      }
+    },
+    {
+      "type": "JellyfinItem",
+      "data": {
+        "jid": "m2",
+        "kind": "movie",
+        "name": "Northern Lights",
+        "library": "L1",
+        "year": 2021,
+        "runtime": 5760,
+        "overview": "A road trip to the top of the world, in an old van.",
+        "played": false,
+        "poster": {
+          "$cached": {
+            "file": "screenshot/northern.png"
+          }
+        },
+        "position": 1860
+      }
+    },
+    {
+      "type": "JellyfinItem",
+      "data": {
+        "jid": "m3",
+        "kind": "movie",
+        "name": "The Orchard",
+        "library": "L1",
+        "year": 2018,
+        "runtime": 6240,
+        "overview": "Three summers on a family farm.",
+        "played": true,
+        "poster": {
+          "$cached": {
+            "file": "screenshot/orchard.png"
+          }
+        },
+        "sortName": "Orchard"
+      }
+    },
+    {
+      "type": "JellyfinItem",
+      "data": {
+        "jid": "m4",
+        "kind": "movie",
+        "name": "Paper Kites",
+        "library": "L1",
+        "year": 2023,
+        "runtime": 5280,
+        "overview": "Two brothers build kites for a festival by the sea.",
+        "played": false,
+        "poster": {
+          "$cached": {
+            "file": "screenshot/kites.png"
+          }
+        }
+      }
+    },
+    {
+      "type": "JellyfinItem",
+      "data": {
+        "jid": "show",
+        "kind": "series",
+        "name": "The Lighthouse Keepers",
+        "sortName": "Lighthouse Keepers",
+        "library": "L2",
+        "year": 2022,
+        "overview": "Keepers of a remote lighthouse, and the ships they watch over through the long winter.",
+        "poster": {
+          "$cached": {
+            "file": "screenshot/keepers.png"
+          }
+        }
+      }
+    },
+    {
+      "type": "JellyfinItem",
+      "data": {
+        "jid": "s1",
+        "kind": "season",
+        "name": "Season 1",
+        "library": "L2",
+        "series": "show",
+        "seriesName": "The Lighthouse Keepers",
+        "index": 1
+      }
+    },
+    {
+      "type": "JellyfinItem",
+      "data": {
+        "jid": "s2",
+        "kind": "season",
+        "name": "Season 2",
+        "library": "L2",
+        "series": "show",
+        "seriesName": "The Lighthouse Keepers",
+        "index": 2
+      }
+    },
+    {
+      "type": "JellyfinItem",
+      "data": {
+        "jid": "e11",
+        "kind": "episode",
+        "name": "First Light",
+        "library": "L2",
+        "series": "show",
+        "seriesName": "The Lighthouse Keepers",
+        "season": "s1",
+        "index": 1,
+        "parentIndex": 1,
+        "runtime": 2520,
+        "overview": "A new keeper arrives on the island with a crate of books.",
+        "played": true,
+        "poster": {
+          "$cached": {
+            "file": "screenshot/ep1.png"
+          }
+        }
+      }
+    },
+    {
+      "type": "JellyfinItem",
+      "data": {
+        "jid": "e12",
+        "kind": "episode",
+        "name": "Fog Horn",
+        "library": "L2",
+        "series": "show",
+        "seriesName": "The Lighthouse Keepers",
+        "season": "s1",
+        "index": 2,
+        "parentIndex": 1,
+        "runtime": 2520,
+        "overview": "Fog rolls in for a week, and the horn must sound every minute.",
+        "played": false,
+        "poster": {
+          "$cached": {
+            "file": "screenshot/ep2.png"
+          }
+        },
+        "position": 1100
+      }
+    },
+    {
+      "type": "JellyfinItem",
+      "data": {
+        "jid": "e13",
+        "kind": "episode",
+        "name": "The Storm",
+        "library": "L2",
+        "series": "show",
+        "seriesName": "The Lighthouse Keepers",
+        "season": "s1",
+        "index": 3,
+        "parentIndex": 1,
+        "runtime": 2520,
+        "overview": "A trawler loses its way on the worst night of the year.",
+        "played": false,
+        "poster": {
+          "$cached": {
+            "file": "screenshot/ep3.png"
+          }
+        }
+      }
+    },
+    {
+      "type": "JellyfinItem",
+      "data": {
+        "jid": "e21",
+        "kind": "episode",
+        "name": "New Keeper",
+        "library": "L2",
+        "series": "show",
+        "seriesName": "The Lighthouse Keepers",
+        "season": "s2",
+        "index": 1,
+        "parentIndex": 2,
+        "runtime": 2520,
+        "overview": "Spring, and a letter from the mainland changes everything.",
+        "played": false,
+        "poster": {
+          "$cached": {
+            "file": "screenshot/ep4.png"
+          }
+        }
+      }
+    }
+  ],
+  "steps": [
+    "Movies"
+  ],
+  "fit": false
+}

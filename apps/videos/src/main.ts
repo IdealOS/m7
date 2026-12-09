@@ -1,11 +1,17 @@
-// Videos: the videos importd has brought in, and a player for them.
+// Videos: the videos on this device, and a Jellyfin server's films and shows.
 //
-// The window is the library: every `Video` from one live query, the latest
-// imported first, each with its poster frame, title, length and size. Enter or a
-// double-click on one, or Play, opens it in the player (player view.ts), a
-// panel over the library: videod decodes it on the device's hardware and the
-// compositor shows its frames in a surface. One video plays at a time; opening
-// another, here or from Files, closes the one before. Escape goes back.
+// The sidebar picks which. "Videos" is every `Video` importd has brought in,
+// from one live query, the latest imported first, each with its poster frame,
+// title, length and size. Enter or a double-click on one, or Play, opens it in
+// the player (player view.ts), a panel over the library: videod decodes it on
+// the device's hardware and the compositor shows its frames in a surface. One
+// video plays at a time; opening another, here or from Files, closes the one
+// before. Escape goes back.
+//
+// Under it, once signed in to a Jellyfin server (library.ts), are the
+// server's libraries as posters, which jellyfind keeps as documents; a series
+// opens to its seasons and episodes, and a film or episode to its details.
+// Signed out, a row there signs in.
 
 import style from "./style.css";
 import {
@@ -21,12 +27,17 @@ import {
   openWindow,
   opens,
   rect,
+  request,
   signal,
+  split,
   toolbar,
   virtualList,
   vstack,
 } from "@idealos/sdk";
+import { ITEM, SERVER, SERVICE, continuing, itemOf, libraries, serverOf, shelf, sidebarRows, syncText, type Item, type Place } from "./jellyfin.ts";
+import { detailsDialog, posterGrid, seriesPage, signInPanel } from "./library.ts";
 import { createPlayer } from "./player.ts";
+import { sidebar } from "./sidebar.ts";
 import { clipOf, countText, details, FIELDS, newestFirst } from "./videos.ts";
 import { playerView } from "./view.ts";
 
@@ -35,24 +46,96 @@ const POSTER_W = 128;
 const POSTER_H = 72;
 const ROW = POSTER_H + 16;
 
-const [size, setSize] = signal({ width: 1000, height: 680 });
+const [size, setSize] = signal({ width: 1100, height: 720 });
+const [ratio, setRatio] = signal(0.2);
 const player = createPlayer();
 
-const win = await openWindow({ title: "Videos", width: 1000, height: 680, style }, () => {
+const win = await openWindow({ title: "Videos", width: 1100, height: 720, style }, () => {
   const docs = db.live({ type: "Video", fields: FIELDS, limit: 10_000 });
-  onCleanup(() => docs.close());
+  const serverDocs = db.live({ type: SERVER, limit: 1 });
+  const itemDocs = db.live({ type: ITEM, limit: 10_000 });
+  onCleanup(() => {
+    docs.close();
+    serverDocs.close();
+    itemDocs.close();
+  });
   const clips = memo(() => newestFirst(docs().map(clipOf)));
+  const server = memo(() => serverOf(serverDocs()[0]));
+  const items = memo(() => itemDocs().map(itemOf).filter((i): i is Item => i !== null));
+  const libs = memo(() => libraries(items()));
+  const started = memo(() => continuing(items()));
+  const rows = memo(() => sidebarRows(server(), libs(), started().length));
+
+  // Where the window is: what the user chose, or until they choose, Jellyfin
+  // when signed in (it's what Videos is mostly for), else this device's videos.
+  const [chosen, setChosen] = signal<Place | null>(null);
+  const place = (): Place => {
+    const c = chosen();
+    const s = server();
+    if (c && (c.kind === "device" || (c.kind === "signin" && !s))) return c;
+    if (c && s && (c.kind === "continue" ? started().length > 0 : c.kind === "library" && libs().some((l) => l.jid === c.jid))) return c;
+    if (s) {
+      if (started().length > 0) return { kind: "continue" };
+      const first = libs()[0];
+      if (first) return { kind: "library", jid: first.jid };
+      return { kind: "continue" };
+    }
+    return clips().length > 0 || !docs.ready() ? { kind: "device" } : { kind: "signin" };
+  };
+  const [series, setSeries] = signal<string | null>(null);
+  const [opened, setOpened] = signal<Item | null>(null);
+  const choose = (p: Place) => {
+    setChosen(p);
+    setSeries(null);
+  };
+  const seriesItem = () => {
+    const jid = series();
+    return jid ? (items().find((i) => i.jid === jid && i.kind === "series") ?? null) : null;
+  };
+  const openItem = (it: Item) => {
+    if (it.kind === "series") setSeries(it.jid);
+    else setOpened(it);
+  };
+  const onJellyfin = () => place().kind === "continue" || place().kind === "library";
+  const shown = memo(() => {
+    const p = place();
+    if (p.kind === "continue") return started();
+    if (p.kind === "library") return shelf(items(), p.jid);
+    return [];
+  });
+  const title = () => {
+    const p = place();
+    if (p.kind === "continue") return "Continue watching";
+    if (p.kind === "library") return libs().find((l) => l.jid === p.jid)?.name ?? "";
+    return "";
+  };
+  const [now, setNow] = signal(Date.now());
+  const tick = setInterval(() => setNow(Date.now()), 30_000);
+  onCleanup(() => clearInterval(tick));
+  const signOut = async () => {
+    setSeries(null);
+    setOpened(null);
+    setChosen(null);
+    try {
+      await request(SERVICE, "logout", null, { timeoutMs: 60_000 });
+    } catch (e) {
+      console.error("Videos couldn't sign out of Jellyfin:", e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const [selected, setSelected] = signal(0);
   const open = (row: number) => {
     const c = clips()[row];
     if (c) player.open(c.id);
   };
-  const title = () => {
+  const playerTitle = () => {
     const id = player.doc();
     return clips().find((c) => c.id === id)?.title ?? "Video";
   };
-  return vstack(
-    { grow: 1, gap: 0 },
+
+  // This device's videos.
+  const device = vstack(
+    { grow: 1, gap: 0, hidden: () => place().kind !== "device" },
     toolbar(
       { align: "center" },
       label({ text: () => (docs.ready() ? countText(clips().length) : "Loading…"), color: "$muted", grow: 1 }),
@@ -103,7 +186,48 @@ const win = await openWindow({ title: "Videos", width: 1000, height: 680, style 
         );
       },
     ),
-    playerView(player, title, size),
+  );
+
+  // The Jellyfin server's library.
+  const jellyfin = vstack(
+    { grow: 1, gap: 0, hidden: () => !onJellyfin() },
+    toolbar(
+      { align: "center" },
+      label({ text: title, weight: "bold", truncate: true, max_w: 320 }),
+      label({
+        text: () => (server() ? syncText(server()!, now()) : ""),
+        color: () => (server()?.error && !server()?.syncing ? "$danger" : "$muted"),
+        size: 13,
+        truncate: true,
+        grow: 1,
+      }),
+      button({ icon: "refresh-cw", label: "Sync", onClick: () => void request(SERVICE, "sync").catch(() => {}) }),
+      button({ icon: "log-out", label: "Sign out", onClick: () => void signOut() }),
+    ),
+    posterGrid({
+      items: shown,
+      width: () => size().width * (1 - ratio()),
+      open: openItem,
+      empty: () =>
+        server()?.syncing
+          ? "Fetching the library from the server…"
+          : place().kind === "continue"
+            ? "Nothing started yet."
+            : "Nothing in this library.",
+      hidden: () => series() !== null,
+    }),
+    seriesPage({ items, series: seriesItem, open: openItem, back: () => setSeries(null) }),
+  );
+
+  return vstack(
+    { grow: 1, gap: 0 },
+    split(
+      { ratio, onChange: setRatio, grow: 1 },
+      sidebar({ rows, chosen: place, choose }),
+      vstack({ grow: 1, gap: 0 }, device, jellyfin, signInPanel({ hidden: () => place().kind !== "signin" })),
+    ),
+    detailsDialog({ item: opened, close: () => setOpened(null) }),
+    playerView(player, playerTitle, size),
   );
 });
 

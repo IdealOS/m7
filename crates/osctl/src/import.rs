@@ -204,7 +204,7 @@ async fn follow(bus: &Client, out: &mut impl Write, line: fn(&ImportStatus) -> S
 }
 
 /// A line from standard input, not shown as it's typed when it's a terminal.
-fn read_password() -> std::io::Result<String> {
+pub fn read_password() -> std::io::Result<String> {
     let fd = libc::STDIN_FILENO;
     let mut was: libc::termios = unsafe { std::mem::zeroed() };
     // SAFETY: `was` is a valid termios to fill; a failure just means not a terminal.

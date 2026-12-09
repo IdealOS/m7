@@ -3,3 +3,9 @@
 /* A video plays on black. */
 .player { background: #000000; }
 .stage { background: #000000; }
+
+/* A Jellyfin item without a poster: a plain tile with its name. */
+.noposter { background: var(--control); border-radius: 6px; font-size: 13px; }
+/* A poster's name, under it: a button, so it opens it from the keyboard too. */
+.caption { background: transparent; border-color: transparent; font-weight: bold; font-size: 13px; }
+.caption:hover { background: var(--control-hover); border-color: transparent; }

@@ -65,7 +65,7 @@ fi
 
 # Demo images (DEMO=1 tools/build-image, which writes the demo library here with
 # crates/demo-content; it is not in git): bake the library in, and start in demo
-# mode: a pretend Gmail account (maild --fake), importd allowed the library's
+# mode: a pretend Gmail account (maild --fake) and Jellyfin server (jellyfind --fake), importd allowed the library's
 # folder, and import-demo importing it on the first boot.
 CONF="$TARGET_DIR/etc/idealos/session.conf"
 if [ -d "$BOARD_COMMON/demo-content" ]; then
@@ -74,6 +74,7 @@ if [ -d "$BOARD_COMMON/demo-content" ]; then
 	cp -R "$BOARD_COMMON/demo-content" "$TARGET_DIR/usr/share/idealos/demo"
 	sed -i \
 		-e 's|dev-exec maild$|dev-exec maild --fake|' \
+		-e 's|dev-exec jellyfind$|dev-exec jellyfind --fake|' \
 		-e 's|dev-exec importd$|dev-exec importd --dir /usr/share/idealos/demo|' \
 		"$CONF"
 	grep -q '^demo ' "$CONF" || cat >>"$CONF" <<'EOF'

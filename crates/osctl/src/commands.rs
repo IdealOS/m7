@@ -97,6 +97,8 @@ pub enum Command {
     },
     /// Drive importd.
     Import(crate::import::Import),
+    /// Drive jellyfind.
+    Jellyfin(crate::jellyfin::Jellyfin),
     Pdf(crate::pdf::Pdf),
     Audio(crate::audio::Audio),
     Bluetooth(crate::bluetooth::Bluetooth),
@@ -149,6 +151,7 @@ pub async fn run(bus: &Client, path: &Path, command: Command, out: &mut impl Wri
             write_list(&list, out).map_err(w)
         }
         Command::Import(what) => crate::import::run(bus, what, out).await,
+        Command::Jellyfin(what) => crate::jellyfin::run(bus, what, out).await,
         Command::Pdf(what) => crate::pdf::run(bus, what, out).await,
         Command::Audio(what) => crate::audio::run(bus, what, out).await,
         Command::Bluetooth(what) => crate::bluetooth::run(bus, what, out).await,
