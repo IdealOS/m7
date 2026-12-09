@@ -13,8 +13,10 @@ import {
   label,
   loadChildren,
   onCleanup,
+  progressBar,
   request,
   signal,
+  stream,
   treeModel,
   treeTable,
   untrack,
@@ -104,29 +106,16 @@ export function listing(props: ListingProps): UiNode {
       return next;
     });
 
-  // Follow an import while it runs.
-  let timer = -1;
-  const follow = () => {
-    clearInterval(timer);
-    timer = setInterval(() => {
-      request<ImportStatus>(IMPORT, "status").then(
-        (s) => {
-          setStatus(s);
-          if (!s.running) clearInterval(timer);
-        },
-        (e: Error) => setMessage(e.message),
-      );
-    }, 500);
-  };
-  onCleanup(() => clearInterval(timer));
-  // One may be running already (started earlier, or from osctl).
-  request<ImportStatus>(IMPORT, "status").then(
-    (s) => {
-      setStatus(s);
-      if (s.running) follow();
-    },
-    () => {},
+  // Follow the import (one may be running already: started earlier, or from
+  // osctl): importd tells each change as it happens.
+  const stopWatching = stream<ImportStatus>(
+    IMPORT,
+    "watch",
+    null,
+    (s) => setStatus(s),
+    (e) => e && setMessage(e.message),
   );
+  onCleanup(stopWatching);
 
   /** What Import takes: the ticked rows, else the chosen one, else everything. */
   const what = (): string[] => {
@@ -146,7 +135,6 @@ export function listing(props: ListingProps): UiNode {
     try {
       setUndone(false);
       setStatus(await request<ImportStatus>(IMPORT, "import", { source: src, paths: what() }, SLOW));
-      follow();
     } catch (e) {
       setMessage((e as Error).message);
     }
@@ -197,6 +185,14 @@ export function listing(props: ListingProps): UiNode {
         label({ text: () => (i() ? modifiedText(i()!.entry.modified, now) : ""), color: "$muted", size: 13 }),
       ],
     ),
+    // While it runs: how many files, and how much of the one under way has
+    // been read (a big video over the network takes a while).
+    progressBar({
+      value: () => (status()?.running ? (status()!.progress ?? null) : null),
+      noun: "files",
+      padding: [8, 12, 0, 12],
+      hidden: () => status()?.running !== true,
+    }),
     hstack(
       { gap: 8, align: "center", padding: [8, 12] },
       button({ label: importLabel, class: "primary", onClick: () => void start() }),
