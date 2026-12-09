@@ -395,13 +395,26 @@ pub fn lay_out(
         _ => r,
     });
     if wide > width + 0.5 {
-        out.scale((width / wide).max(MIN_ZOOM));
+        out.scale(zoom_to_fit(width / wide));
     }
     out
 }
 
 /// The smallest a page is shown to fit its view; past it, it's cut off.
 pub const MIN_ZOOM: f32 = 0.5;
+
+/// Steps a page is shown smaller in to fit its view: 1/32, so text is a half
+/// pixel smaller at 16px a step.
+const ZOOM_STEPS: f32 = 32.0;
+
+/// How much smaller a page `fits` times its size fits its view is shown: the
+/// step at or below it, never below [`MIN_ZOOM`]. While a window is resized
+/// its every frame has a new width, and a zoom of its own would give every run
+/// of text a new size, which the renderer shapes and rasterizes afresh; in
+/// steps, frames in a row share a size and the renderer keeps what it drew.
+fn zoom_to_fit(fits: f32) -> f32 {
+    ((fits * ZOOM_STEPS).floor() / ZOOM_STEPS).max(MIN_ZOOM)
+}
 
 impl Laid {
     /// Shown `s` times its size: everything placed and sized by it.
@@ -696,10 +709,14 @@ mod tests {
         };
         assert_eq!(size(&wide), Some(16.0), "where it fits, its own size");
         let s = size(&narrow).unwrap() / 16.0;
-        assert!((s - 400.0 / 600.0).abs() < 0.01, "two thirds: {s}");
+        assert!(s <= 400.0 / 600.0 && s > 400.0 / 600.0 - 1.0 / 32.0, "about two thirds: {s}");
         assert!((narrow.height - wide.height * s).abs() < 0.5);
         let link = narrow.links[0].rects[0];
         assert!(link.x + link.w <= 400.0, "and its links where they're drawn: {link:?}");
+        // A little narrower, it's shown at the same size: zoom goes in steps, so
+        // frames of a resize share their text's sizes.
+        let near = super::lay_out(&doc, 398.0, &|_| None, &mut fonts, &mut cache);
+        assert_eq!(size(&near), size(&narrow));
         // Never smaller than half.
         let tiny = super::lay_out(&doc, 200.0, &|_| None, &mut fonts, &mut cache);
         assert_eq!(size(&tiny), Some(16.0 * super::MIN_ZOOM));
