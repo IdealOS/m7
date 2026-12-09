@@ -336,8 +336,11 @@ fn line(s: &MailStatus) -> String {
     let account = s.account.as_deref().unwrap_or("no account");
     match s.state {
         protocol::mail::MailState::SignedOut => "signed out (osctl mail login signs in)".into(),
-        protocol::mail::MailState::Syncing => match s.progress {
-            Some(p) => format!("{account}: syncing, {} of {}", p.done, p.total),
+        protocol::mail::MailState::Syncing => match &s.progress {
+            Some(p) => match p.total {
+                Some(total) => format!("{account}: syncing, {} of {total}", p.done),
+                None => format!("{account}: syncing, {}", p.done),
+            },
             None => format!("{account}: syncing"),
         },
         protocol::mail::MailState::Idle => format!("{account}: up to date"),
