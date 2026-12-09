@@ -1169,12 +1169,11 @@ export interface ListStatusProps extends Common {
 export function listStatus(props: ListStatusProps): UiNode {
   const { loading, empty = "", hidden, ...rest } = props;
   const text = () => (read(loading) ? "Loading…" : read(empty));
-  return label({
-    color: "$muted",
-    ...rest,
-    text,
-    hidden: () => text() === "" || (hidden !== undefined && read(hidden)),
-  });
+  // In a stack of its own, so it can be padded to line up with the rows.
+  return hstack(
+    { ...rest, hidden: () => text() === "" || (hidden !== undefined && read(hidden)) },
+    label({ text, color: "$muted" }),
+  );
 }
 
 /**

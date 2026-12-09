@@ -319,7 +319,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
       label({ text: () => undo()?.text ?? "", grow: 1, truncate: true }),
       button({ label: "Undo", onClick: undoIt }),
     ),
-    listStatus({ loading: threadDocs.loading, empty: emptiness }),
+    listStatus({ loading: threadDocs.loading, empty: emptiness, padding: [4, 12] }),
     virtualList(
       {
         count: () => shown().length,
