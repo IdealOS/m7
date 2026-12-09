@@ -25,6 +25,7 @@ import {
   scroll,
   signal,
   toolbar,
+  untrack,
   vstack,
 } from "@idealos/sdk";
 
@@ -34,6 +35,7 @@ import { GAMES } from "./games.ts";
 import { CONTROLS, guide } from "./howto.ts";
 import { layout, type CardSpot } from "./layout.ts";
 import { newGameDialog } from "./newgame.ts";
+import { type Frame, frames } from "./playback.ts";
 import { type Stats, winRate } from "./stats.ts";
 import { newSeed, openStore } from "./store.ts";
 
@@ -41,6 +43,8 @@ import { newSeed, openStore } from "./store.ts";
 const BAR = 44;
 /** How long a card takes to slide to its new place, in milliseconds. */
 const SLIDE = 180;
+/** How long after one card sets off for the foundations the next one does. */
+const STEP = 110;
 
 const { session, dispatch, stats, problem } = await openStore();
 const [area, setArea] = signal({ width: 1080, height: 620 - BAR });
@@ -72,10 +76,38 @@ function current(): Stats | undefined {
 
 const back = asset(BACK_FILE);
 
+// The table shows `shown`: the session's cards, except while a change plays out
+// one card at a time (playback.ts), when it steps through the states between.
+// `playing` stays true until the last card has landed, so "You won!" waits.
+const [shown, setShown] = signal<Frame>({ state: session().state, moved: session().moved });
+const [playing, setPlaying] = signal(false);
+{
+  let last = session().state;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  effect(() => {
+    const s = session();
+    untrack(() => {
+      if (timer !== undefined) clearTimeout(timer);
+      const before = last;
+      last = s.state;
+      // Anything but a change of cards (a pick-up, the cursor) finishes it at once.
+      const queue = s.state === before || s.between.length === 0 ? [] : frames(before, s);
+      const next = () => {
+        const f = queue.shift();
+        setShown(f ?? { state: s.state, moved: s.moved });
+        setPlaying(f !== undefined);
+        if (f) timer = setTimeout(next, queue.length > 0 ? STEP : SLIDE);
+      };
+      next();
+    });
+  });
+}
+
 const win = await openWindow({ title: "Cards", width: 1080, height: 620 }, () => {
   const table = () => {
     const s = session();
-    return layout(s.state, s.rules.places(s.variant), s.rules.columns, area(), s.selected, s.moved, s.rules.rows, s.cursor);
+    const f = shown();
+    return layout(f.state, s.rules.places(s.variant), s.rules.columns, area(), s.selected, f.moved, s.rules.rows, s.cursor);
   };
   // Keys come here from the table, or from the toolbar when a key isn't one its
   // focused control uses (the arrows past a button, say).
@@ -140,7 +172,7 @@ const win = await openWindow({ title: "Cards", width: 1080, height: 620 }, () =>
       drag: () => {
         const { pile, index } = spot();
         const s = session();
-        return s.rules.canPick(s.state, pile, index) ? { group: String(pile), rank: index } : null;
+        return !playing() && s.rules.canPick(s.state, pile, index) ? { group: String(pile), rank: index } : null;
       },
       dropTarget: () => String(spot().pile),
       onClick: () => dispatch({ type: "card", id: spot().card.id }),
@@ -185,7 +217,7 @@ const win = await openWindow({ title: "Cards", width: 1080, height: 620 }, () =>
   const felt = rect({ w: () => area().width, h: () => area().height, gradient: ["#2f7a4f", "#1d5536"], gradient_angle: 160 });
 
   const done = dialog(
-    { hidden: () => !won(), gap: 14, padding: 22, w: 320 },
+    { hidden: () => !won() || playing(), gap: 14, padding: 22, w: 320 },
     label({ text: "You won!", size: 22, weight: "bold" }),
     label({ text: () => `${session().rules.name} game ${session().seed}, in ${session().state.moves} moves.` }),
     label({
