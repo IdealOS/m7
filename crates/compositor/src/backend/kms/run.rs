@@ -324,6 +324,7 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
         if !dark && (desktop.scene.is_dirty() || opts.continuous) {
             let started = Instant::now();
             let mut list = desktop.draw_list();
+            let listed = started.elapsed();
             // A video nothing covers goes on its own plane and out of what's drawn.
             // Not while sharing, which sends what's drawn: the plane isn't in it.
             let video = if opts.video_plane && share.is_none() {
@@ -395,6 +396,18 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 desktop.set_buffer_bytes(target.buffer_bytes_by_root());
                 // Drawing, plus readback and copy on the copy path: a frame's cost.
                 let cost = started.elapsed();
+                if cost >= SLOW {
+                    let t = &target.timing;
+                    log::info!(
+                        "kms: slow frame, {:.0} ms: draw list {:.1} ms, encode {:.1} ms (shaping {:.1}, glyphs {:.1}), gpu {:.1} ms",
+                        ms(cost),
+                        ms(listed),
+                        ms(t.encode),
+                        ms(stats.shape),
+                        ms(stats.glyphs),
+                        ms(t.gpu)
+                    );
+                }
                 timer.record(cost, stats.quads, stats.texts);
                 desktop.drew_frame(started, cost);
                 // This waits for the last frame's flip first, so that one was shown.
@@ -516,7 +529,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             d.read((w, h), &mut inputs)?;
             input_at = Instant::now();
             for input in inputs.drain(..) {
+                let took = Instant::now();
                 let (effect, outs) = desktop.input(input);
+                slow("input", took);
                 if let Some(b) = &bridge {
                     b.send(outs);
                 }
@@ -542,7 +557,9 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
             if let Some(b) = &bridge {
                 let cursor = desktop.seat.cursor();
                 for call in b.calls() {
+                    let took = Instant::now();
                     b.send(desktop.call(call));
+                    slow("a call", took);
                 }
                 if let Some(d) = &mut devices {
                     d.set_caps_lock_control(desktop.caps_lock_control());
@@ -554,6 +571,22 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 follow_drag(measured(&desktop), &mut drag, display.refresh_hz());
             }
         }
+    }
+}
+
+/// A frame, input or call that took this long is logged, with where the time
+/// went: one that stalls the screen this long is worth finding.
+const SLOW: Duration = Duration::from_millis(50);
+
+fn ms(d: Duration) -> f64 {
+    d.as_secs_f64() * 1000.0
+}
+
+/// Log handling `what` if it took [`SLOW`] or longer since `started`.
+fn slow(what: &str, started: Instant) {
+    let took = started.elapsed();
+    if took >= SLOW {
+        log::info!("kms: slow {what}, {:.0} ms", ms(took));
     }
 }
 

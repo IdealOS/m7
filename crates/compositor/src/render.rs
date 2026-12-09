@@ -588,14 +588,22 @@ pub struct FrameStats {
     /// Buffered: the layers whose change was drawn into the scratch texture and
     /// copied into their buffer, not redrawn in place.
     pub scratched: usize,
+    /// The CPU shaping text (or laying shaped text out again at a new width or
+    /// size).
+    pub shape: std::time::Duration,
+    /// The CPU preparing text's glyphs: rasterizing those not in the atlas yet (a
+    /// size not drawn before has none there) and growing the atlas when it fills.
+    pub glyphs: std::time::Duration,
 }
 
 impl FrameStats {
-    /// Add `other`'s quad draws by pipeline to these.
+    /// Add `other`'s quad draws by pipeline, and its text times, to these.
     pub(crate) fn add_pipes(&mut self, other: &FrameStats) {
         for (n, d) in self.pipes.iter_mut().zip(other.pipes) {
             *n += d;
         }
+        self.shape += other.shape;
+        self.glyphs += other.glyphs;
     }
 }
 
@@ -1991,6 +1999,7 @@ impl Renderer {
             ));
         }
         let mut text_count = 0;
+        let (mut shape_time, mut glyph_time) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
         // Large text's glyphs, drawn from their curves after each layer's other text.
         let mut glyphs: Vec<(usize, CurveGlyph)> = Vec::new();
         for (i, layer) in list.layers.iter().enumerate() {
@@ -2007,6 +2016,7 @@ impl Renderer {
             // prepared; the rest
             // keeps what it shaped for the next frame that draws it.
             let mut drawn: Vec<&TextItem> = Vec::with_capacity(layer.texts.len());
+            let shaping = std::time::Instant::now();
             for (j, t) in layer.texts.iter().enumerate() {
                 if texts_shown[i].get(j).copied().unwrap_or(false) {
                     self.shape(t);
@@ -2016,6 +2026,7 @@ impl Renderer {
                 }
             }
             text_count += drawn.len();
+            shape_time += shaping.elapsed();
             // Inside a transform, all text is drawn from its curves (glyphon can only
             // draw upright text), within its clip in its own space.
             let transformed = layer.transform.is_some();
@@ -2065,6 +2076,7 @@ impl Renderer {
                     });
                 text.into_iter().chain(icon)
             });
+            let preparing = std::time::Instant::now();
             if let Err(e) = self.text_renderers[i].prepare(
                 device,
                 queue,
@@ -2076,6 +2088,7 @@ impl Renderer {
             ) {
                 log::error!("text prepare failed: {e}");
             }
+            glyph_time += preparing.elapsed();
         }
 
         // Paths that show, drawn by the same renderer as large text, before it:
@@ -2323,6 +2336,8 @@ impl Renderer {
             flakes,
             pipes: [plain.len(), gradients.len(), borders.len()],
             scratched: 0,
+            shape: shape_time,
+            glyphs: glyph_time,
         }
     }
 
