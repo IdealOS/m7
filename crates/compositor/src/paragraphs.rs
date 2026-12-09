@@ -142,13 +142,12 @@ impl Paragraphs {
         self.icon == icon && self.truncate == truncate
     }
 
-    /// Whether these can be used for `font`, `width`, `align` and `highlight`:
-    /// made for the same font, alignment and highlight, and either for `width` or
-    /// able to take it ([`Paragraphs::set_width`]). Anything else needs new ones.
+    /// Whether these can be used for `font`, `align` and `highlight`: made for
+    /// the same font, alignment and highlight. Any width can be taken with
+    /// [`Paragraphs::set_width`]. Anything else needs new ones.
     pub fn fits(
         &self,
         font: &Font,
-        width: Option<f32>,
         align: Option<Align>,
         highlight: Option<&Highlight>,
         runs: Option<&crate::rich::Runs>,
@@ -157,17 +156,15 @@ impl Paragraphs {
             && self.align == align
             && self.highlight.as_ref() == highlight
             && self.runs.as_ref() == runs
-            && (self.width == width || (self.icon.is_none() && !self.truncate))
     }
 
     /// Wrap at `width` from now on. Each paragraph keeps its shaping (the costly
     /// part: fonts, glyphs and their advances) and is only wrapped again, as it's
     /// next laid out, so a window being resized doesn't reshape its text every
-    /// frame. A label with an icon or truncation is shaped for its width, so check
-    /// [`Paragraphs::fits`] first.
+    /// frame. A truncated label is cut short with its ellipsis then too: cosmic-text
+    /// ellipsizes as it lays a line out, from the line's shaping.
     pub fn set_width(&mut self, width: Option<f32>) {
         if self.width != width {
-            debug_assert!(self.icon.is_none() && !self.truncate, "a label is shaped for its width");
             self.width = width;
             self.buffer.set_size(width, None);
             // set_size only marks the width as changed, and line_layout (which
@@ -442,7 +439,7 @@ mod tests {
                     a gull cried somewhere beyond the breakwater and nobody answered";
         let mut p = Paragraphs::new(&mut fonts, text, &font(), Some(400.0), None);
         let wide = wrapped(&mut p, &mut fonts);
-        assert!(p.fits(&font(), Some(180.0), None, None, None), "a width alone needs no new paragraphs");
+        assert!(p.fits(&font(), None, None, None), "a width alone needs no new paragraphs");
         p.set_width(Some(180.0));
         assert!(p.buffer.lines.iter().all(|l| l.shape_opt().is_some()), "the shaping is kept");
         let narrow = wrapped(&mut p, &mut fonts);
@@ -461,13 +458,26 @@ mod tests {
     }
 
     #[test]
-    fn a_label_shaped_for_its_width_needs_new_paragraphs() {
+    fn a_truncated_label_takes_a_new_width_without_shaping_again() {
         let mut fonts = crate::fonts::ui_only();
-        let p = Paragraphs::label(&mut fonts, None, "A long title", &font(), Some(80.0), None, true);
-        assert!(p.fits(&font(), Some(80.0), None, None, None));
-        assert!(!p.fits(&font(), Some(60.0), None, None, None), "truncation depends on the width");
-        let p = Paragraphs::label(&mut fonts, Some('\u{e000}'), "Open", &font(), Some(80.0), None, false);
-        assert!(!p.fits(&font(), Some(60.0), None, None, None), "so does an icon's place");
+        let text = "A long title that will not fit";
+        let shown = |p: &mut Paragraphs, fonts: &mut FontSystem| {
+            p.show(fonts, 0.0, 100.0);
+            let run = p.buffer.layout_runs().next().expect("a line");
+            (run.glyphs.len(), run.line_w.round())
+        };
+        for icon in [None, Some('\u{e000}')] {
+            let mut p = Paragraphs::label(&mut fonts, icon, text, &font(), Some(200.0), None, true);
+            let wide = shown(&mut p, &mut fonts);
+            assert!(p.fits(&font(), None, None, None));
+            p.set_width(Some(90.0));
+            assert!(p.buffer.lines.iter().all(|l| l.shape_opt().is_some()), "the shaping is kept");
+            let narrow = shown(&mut p, &mut fonts);
+            let mut fresh = Paragraphs::label(&mut fonts, icon, text, &font(), Some(90.0), None, true);
+            assert_eq!(narrow, shown(&mut fresh, &mut fonts), "cut short as a new one is");
+            assert!(narrow.1 <= 90.0 && narrow.0 < wide.0, "{narrow:?} vs {wide:?}");
+            assert_eq!(p.icon_x().is_some(), icon.is_some());
+        }
     }
 
     #[test]
