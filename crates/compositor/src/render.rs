@@ -2357,6 +2357,7 @@ impl Renderer {
                     && e.get().paras.is_label(t.icon, t.truncate) =>
             {
                 let c = e.into_mut();
+                c.paras.set_font_size(t.font.size);
                 c.paras.set_width(width);
                 c.paras.set_text(fonts, &t.text);
                 c
