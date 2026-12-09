@@ -411,3 +411,51 @@ fn decodes_for_images_gone_are_cancelled() {
     assert!(d.finish_decoding(DECODE_WAIT));
     assert!(more.iter().all(|h| !d.images.contains_key(h)));
 }
+
+#[test]
+fn an_image_that_listens_is_told_when_it_shows_or_fails() {
+    let mut d = desk();
+    let (good, junk, gone) = ("ab".repeat(32), "cd".repeat(32), "ef".repeat(32));
+    let out = d.call(request(7, "open_window", json!({"title": "Pics"}), true));
+    let window = match &out[..] {
+        [Out::Part { data, .. }] => data["window"].as_u64().unwrap(),
+        other => panic!("{other:?}"),
+    };
+    let ops = json!([
+        {"op": "create", "id": 2, "type": "vstack", "props": {}},
+        {"op": "create", "id": 3, "type": "image", "props": {"blob": good}},
+        {"op": "create", "id": 4, "type": "image", "props": {"blob": junk}},
+        {"op": "create", "id": 5, "type": "image", "props": {"blob": gone}},
+        {"op": "create", "id": 6, "type": "image", "props": {"blob": good}},
+        {"op": "insert", "parent": 1, "child": 2, "index": 0},
+        {"op": "insert", "parent": 2, "child": 3, "index": 0},
+        {"op": "insert", "parent": 2, "child": 4, "index": 1},
+        {"op": "insert", "parent": 2, "child": 5, "index": 2},
+        {"op": "insert", "parent": 2, "child": 6, "index": 3},
+        {"op": "listen", "id": 3, "events": ["state"]},
+        {"op": "listen", "id": 4, "events": ["state"]},
+        {"op": "listen", "id": 5, "events": ["state"]}
+    ]);
+    d.call(request(8, "commit", json!({"window": window, "ops": ops}), false));
+    let me = Some("org.example.test".to_owned());
+    let mut out = d.call(Call::Blob { hash: good.clone(), app: me.clone(), result: Ok(grey_png(3, 2)) });
+    out.extend(d.call(Call::Blob { hash: junk.clone(), app: me.clone(), result: Ok(b"junk".to_vec()) }));
+    out.extend(d.call(Call::Blob { hash: gone.clone(), app: me.clone(), result: Err("gone".into()) }));
+    assert!(d.finish_decoding(DECODE_WAIT));
+    out.extend(d.take_outs());
+    let mut told: Vec<_> =
+        events(&out).into_iter().filter(|(_, e, _)| e == "state").map(|(n, _, v)| (n, v)).collect();
+    told.sort_by_key(|(n, _)| *n);
+    // Node 6 shows the same picture but doesn't listen.
+    assert_eq!(told, [(3, json!("shown")), (4, json!("failed")), (5, json!("failed"))]);
+    // A new image of a picture already decoded is told at once.
+    let ops = json!([
+        {"op": "create", "id": 7, "type": "image", "props": {"blob": good}},
+        {"op": "insert", "parent": 2, "child": 7, "index": 4},
+        {"op": "listen", "id": 7, "events": ["state"]}
+    ]);
+    let out = d.call(request(9, "commit", json!({"window": window, "ops": ops}), false));
+    let told: Vec<_> =
+        events(&out).into_iter().filter(|(_, e, _)| e == "state").map(|(n, _, v)| (n, v)).collect();
+    assert_eq!(told, [(7, json!("shown"))]);
+}
