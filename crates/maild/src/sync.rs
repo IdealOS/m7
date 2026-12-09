@@ -915,9 +915,13 @@ impl<D: Docs> Engine<D> {
     pub async fn prune(&self) -> Result<usize> {
         let b = self.backfill_state().await?;
         let Some(since) = b.get("since").and_then(Value::as_i64) else { return Ok(0) };
+        // Oldest first: ordered by `date`, its index finds the batch at once. In
+        // the default (creation) order SQLite walks the newer mail first, reading
+        // every email it passes: 1.4 GB, 13 s for each batch on the Pi.
         let q = Query {
             limit: Some(PRUNE_BATCH as u32),
             fields: vec!["threadId".into(), "pending".into(), "outbox".into()],
+            order_by: vec![OrderBy("date".into(), Direction::Asc)],
             ..query(EMAIL, json!({"date": {"$lt": since}}))
         };
         let (mut gone, mut threads) = (0, BTreeSet::new());
@@ -1699,6 +1703,26 @@ mod tests {
         // A sync after doesn't bring them back.
         e.sync(&quiet).await.unwrap();
         assert_eq!(count(&e, EMAIL).await, 11);
+    }
+
+    #[tokio::test]
+    async fn old_mail_is_removed_oldest_first() {
+        // Ordered by date, the query uses the date index. (Synced newest first,
+        // creation order is the reverse of it.)
+        let fake = Arc::new(Fake::new("you@example.com"));
+        let total = PRUNE_BATCH as i64 + 100;
+        let at = |i: i64| crate::fake::NEWEST - 3_600_000 * (total - i);
+        for i in 0..total {
+            fake.deliver_at("Ada <ada@example.com>", &format!("Message {i}"), "Hi", at(i), &["INBOX"], None);
+        }
+        let e = engine(&fake);
+        e.sync(&quiet).await.unwrap();
+        e.set_backfill(json!({"since": crate::fake::NEWEST})).await.unwrap();
+        assert_eq!(e.prune().await.unwrap(), PRUNE_BATCH);
+        let mut left: Vec<i64> =
+            e.all(EMAIL, json!({})).await.unwrap().iter().map(|d| d.data["date"].as_i64().unwrap()).collect();
+        left.sort();
+        assert_eq!(left, (PRUNE_BATCH as i64..total).map(at).collect::<Vec<_>>(), "the newest 100 are left");
     }
 
     #[tokio::test]
