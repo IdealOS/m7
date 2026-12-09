@@ -151,8 +151,11 @@ fn main() {
         // already normalized) has no HTML to time.
         let tree = src.trim_start().starts_with('{');
         let normalize = (!tree).then(|| median(runs, || drop(simplehtml::normalize(src))));
-        let doc: simplehtml::Doc =
-            if tree { serde_json::from_str(src).expect("a simplehtml tree") } else { simplehtml::normalize(src) };
+        let doc: simplehtml::Doc = if tree {
+            serde_json::from_str(src).expect("a simplehtml tree")
+        } else {
+            simplehtml::normalize(src)
+        };
         let mut json = Vec::new();
         let to_json = median(runs, || json = serde_json::to_vec(&doc).unwrap());
         let value: Value = serde_json::from_slice(&json).unwrap();
