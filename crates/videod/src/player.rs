@@ -13,7 +13,8 @@
 //! With sound, the sound's clock is the master: a frame is shown when its moment
 //! is heard ([`SoundClock`]). Each play, pause, seek and end is passed on
 //! ([`Out::Sound`]), and frames wait for the sound to say where it is after it
-//! (for [`SOUND_WAIT`] at most, then the player keeps time itself until the next).
+//! (for [`SOUND_WAIT`] at most, longer for a sound from a server, then the
+//! player keeps time itself until the sound says, or the next set).
 
 use std::collections::VecDeque;
 use std::os::fd::OwnedFd;
@@ -270,14 +271,22 @@ impl Player {
     /// What frames are timed by now: the sound, unless there's none (or it
     /// didn't say where it was in time).
     fn follow(&mut self) -> Follow {
+        let f = self.sound.follow(monotonic_ns());
         if self.own {
+            // A sound slow to start (one a server converts as it plays takes a
+            // second or two) is followed once it says where it is, rather than
+            // left to run that far off the picture.
+            if let Follow::At { .. } = f {
+                log::info!("videod: the sound said where it is at last; following it again");
+                self.own = false;
+                return f;
+            }
             return Follow::Own;
         }
-        let f = self.sound.follow(monotonic_ns());
         match f {
             Follow::Wait if self.playing => {
                 let since = *self.waiting.get_or_insert_with(Instant::now);
-                if since.elapsed() >= SOUND_WAIT {
+                if since.elapsed() >= self.sound.patience() {
                     log::info!("videod: the sound didn't say where it is; keeping time without it");
                     self.own = true;
                     self.clock = None;
@@ -583,6 +592,40 @@ pub(crate) mod tests {
         shown(&rx);
         assert!(t.elapsed() >= SOUND_WAIT, "waited: {:?}", t.elapsed());
         assert!(t.elapsed() < SOUND_WAIT + Duration::from_millis(500), "then went on: {:?}", t.elapsed());
+    }
+
+    #[test]
+    fn a_sound_slow_to_start_is_followed_once_it_does() {
+        let clock = Arc::new(SoundClock::default());
+        clock.opened();
+        let Run { tx, rx, said, .. } = start_with(300, 30.0, clock.clone());
+        let Out::Ready { buffers, .. } = next(&rx) else { panic!() };
+        let first = shown(&rx);
+        tx.send(Command::Release(first)).unwrap();
+        tx.send(Command::Play).unwrap();
+        let (_, _, seq) = said.recv_timeout(Duration::from_secs(1)).unwrap();
+        // No word from the sound: after a while frames go on by the player's own clock.
+        let mut frame = 0;
+        let t = Instant::now();
+        while t.elapsed() < SOUND_WAIT + Duration::from_millis(300) {
+            if let Ok(Out::Show(i)) = rx.recv_timeout(Duration::from_millis(50)) {
+                frame = fake::frame_in(&buffers[i as usize]);
+                tx.send(Command::Release(i)).unwrap();
+            }
+        }
+        assert!(frame > 0, "went on without the sound");
+        // Then the sound starts, five seconds in (well ahead of the picture):
+        // frames catch up with it rather than keep their own time.
+        clock.heard(5.0, monotonic_ns(), true, seq);
+        let t = Instant::now();
+        while frame < 150 && t.elapsed() < Duration::from_secs(2) {
+            if let Ok(Out::Show(i)) = rx.recv_timeout(Duration::from_millis(50)) {
+                frame = fake::frame_in(&buffers[i as usize]);
+                tx.send(Command::Release(i)).unwrap();
+            }
+        }
+        assert!(frame >= 150, "caught up with the sound: frame {frame} after {:?}", t.elapsed());
+        assert!(t.elapsed() < Duration::from_millis(1500), "at once: {:?}", t.elapsed());
     }
 
     #[test]

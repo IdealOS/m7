@@ -28,6 +28,8 @@ pub enum Follow {
 
 #[derive(Debug, Default)]
 struct State {
+    /// How long frames wait for the sound after a set, if not the default.
+    patience: Option<std::time::Duration>,
     /// audiod has the sound open.
     open: bool,
     /// The sound has played to its end since the last set.
@@ -69,6 +71,16 @@ impl SoundClock {
                 Follow::At { position: position + since, playing }
             }
         }
+    }
+
+    /// How long frames wait for the sound to say where it is after a play or
+    /// seek: longer for a sound from a server, which can take seconds to start.
+    pub fn patience(&self) -> std::time::Duration {
+        self.0.lock().unwrap().patience.unwrap_or(crate::player::SOUND_WAIT)
+    }
+
+    pub(crate) fn set_patience(&self, wait: std::time::Duration) {
+        self.0.lock().unwrap().patience = Some(wait);
     }
 
     pub(crate) fn opened(&self) {
@@ -114,13 +126,20 @@ pub enum From {
     Url(audio::SoundParams),
 }
 
+/// How long frames wait for a sound from a server to start after a play or seek.
+pub const NETWORK_SOUND_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
 /// Have audiod play the sound in `from`, telling `clock` where it is and passing
 /// on `sets`, until `sets` closes (the video closed) or audiod ends it (there's
 /// no sound, or another video's took over).
 pub async fn link(bus: Client, from: From, clock: Arc<SoundClock>, mut sets: UnboundedReceiver<Set>) {
     let (params, fds) = match from {
         From::File(file) => (Value::Null, vec![file]),
-        From::Url(p) => (serde_json::to_value(p).unwrap_or(Value::Null), Vec::new()),
+        From::Url(p) => {
+            // A server converting the sound as it plays may take seconds to start.
+            clock.set_patience(NETWORK_SOUND_WAIT);
+            (serde_json::to_value(p).unwrap_or(Value::Null), Vec::new())
+        }
     };
     let mut stream = match bus.request_stream_with(audio::SERVICE, audio::method::SOUND, params, fds).await {
         Ok(s) => s,
