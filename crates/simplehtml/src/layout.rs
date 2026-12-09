@@ -10,7 +10,10 @@
 //! Not supported, by design: floats, positioning, flex and grid (laid out as
 //! blocks), and bidirectional text.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
+
+use rustc_hash::FxHashMap;
 
 use serde::Serialize;
 
@@ -204,7 +207,7 @@ pub fn layout(
 #[derive(Debug, Default, Clone)]
 pub struct Intrinsics {
     band: Option<usize>,
-    widths: HashMap<NodeId, (f32, f32)>,
+    widths: FxHashMap<NodeId, (f32, f32)>,
 }
 
 /// [`layout`], with intrinsic widths kept in `kept` from earlier layouts of
@@ -219,7 +222,7 @@ pub fn layout_keeping(
     let width = width.clamp(1.0, crate::style::MAX_LENGTH);
     let band = doc.band(width);
     if kept.band != Some(band) {
-        *kept = Intrinsics { band: Some(band), widths: HashMap::new() };
+        *kept = Intrinsics { band: Some(band), ..Intrinsics::default() };
     }
     let mut parents = vec![0 as NodeId; doc.nodes.len()];
     for (i, n) in doc.nodes.iter().enumerate() {
@@ -235,7 +238,7 @@ pub fn layout_keeping(
         sink: Sink::default(),
         intrinsic: std::mem::take(&mut kept.widths),
         parents,
-        aside: HashMap::new(),
+        aside: FxHashMap::default(),
     };
     let root = e.style(0).clone();
     // The root's side margins (the body's `margin`, 8px by default, as in a
@@ -252,18 +255,20 @@ pub fn layout_keeping(
         paints: sink.paints,
         links: Vec::new(),
         anchors: sink.anchors,
-        boxes: sink.boxes,
+        boxes: HashMap::new(),
     };
+    let mut boxes = sink.boxes;
     // The root's own margins: everything moves down by its top margin.
     let top = e.collapsed_top(0, width);
     if top != 0.0 {
-        let mut s = Sink { paints: out.paints, anchors: out.anchors, boxes: out.boxes, links: sink.links };
+        let mut s = Sink { paints: out.paints, anchors: out.anchors, boxes, links: sink.links };
         s.offset(0.0, top);
-        (out.paints, out.anchors, out.boxes) = (s.paints, s.anchors, s.boxes);
+        (out.paints, out.anchors, boxes) = (s.paints, s.anchors, s.boxes);
         out.links = group_links(s.links);
     } else {
         out.links = group_links(sink.links);
     }
+    out.boxes = box_map(boxes);
     out
 }
 
@@ -293,23 +298,62 @@ struct Sink {
     paints: Vec<Paint>,
     links: Vec<(NodeId, u32, Rect)>,
     anchors: Vec<(String, f32)>,
-    boxes: HashMap<NodeId, Rect>,
+    /// Each node's border box, in the order found: a later one replaces an
+    /// earlier one for the same node if its flag says so.
+    boxes: Vec<(NodeId, Rect, bool)>,
+}
+
+/// A table cell laid out aside in the sink: the places held for its box's
+/// paints, and what it put between two marks.
+struct Held {
+    under_at: usize,
+    under_n: usize,
+    from: Mark,
+    to: Mark,
+}
+
+/// Where a [`Sink`]'s lists had got to.
+#[derive(Clone, Copy)]
+struct Mark {
+    paints: usize,
+    links: usize,
+    anchors: usize,
+    boxes: usize,
+}
+
+impl Paint {
+    fn offset(&mut self, dx: f32, dy: f32) {
+        match self {
+            Paint::Fill { rect, .. }
+            | Paint::Border { rect, .. }
+            | Paint::Image { rect, .. }
+            | Paint::Clip { rect } => rect.offset(dx, dy),
+            Paint::Text { x, y, .. } => {
+                *x += dx;
+                *y += dy;
+            }
+            Paint::EndClip => {}
+        }
+    }
+}
+
+/// The boxes as a map, each node's first unless a later one replaces it.
+fn box_map(boxes: Vec<(NodeId, Rect, bool)>) -> HashMap<NodeId, Rect> {
+    let mut out = HashMap::with_capacity(boxes.len());
+    for (n, r, replace) in boxes {
+        if replace {
+            out.insert(n, r);
+        } else {
+            out.entry(n).or_insert(r);
+        }
+    }
+    out
 }
 
 impl Sink {
     fn offset(&mut self, dx: f32, dy: f32) {
         for p in &mut self.paints {
-            match p {
-                Paint::Fill { rect, .. }
-                | Paint::Border { rect, .. }
-                | Paint::Image { rect, .. }
-                | Paint::Clip { rect } => rect.offset(dx, dy),
-                Paint::Text { x, y, .. } => {
-                    *x += dx;
-                    *y += dy;
-                }
-                Paint::EndClip => {}
-            }
+            p.offset(dx, dy);
         }
         for (_, _, r) in &mut self.links {
             r.offset(dx, dy);
@@ -317,18 +361,34 @@ impl Sink {
         for (_, y) in &mut self.anchors {
             *y += dy;
         }
-        for r in self.boxes.values_mut() {
+        for (_, r, _) in &mut self.boxes {
             r.offset(dx, dy);
         }
     }
 
-    fn append(&mut self, mut other: Sink, dx: f32, dy: f32) {
-        other.offset(dx, dy);
-        self.paints.extend(other.paints);
-        self.links.extend(other.links);
-        self.anchors.extend(other.anchors);
-        for (k, v) in other.boxes {
-            self.boxes.entry(k).or_insert(v);
+    /// How much of each list is filled so far.
+    fn mark(&self) -> Mark {
+        Mark {
+            paints: self.paints.len(),
+            links: self.links.len(),
+            anchors: self.anchors.len(),
+            boxes: self.boxes.len(),
+        }
+    }
+
+    /// Moves what was put between two marks.
+    fn offset_between(&mut self, from: Mark, to: Mark, dx: f32, dy: f32) {
+        for p in &mut self.paints[from.paints..to.paints] {
+            p.offset(dx, dy);
+        }
+        for (_, _, r) in &mut self.links[from.links..to.links] {
+            r.offset(dx, dy);
+        }
+        for (_, y) in &mut self.anchors[from.anchors..to.anchors] {
+            *y += dy;
+        }
+        for (_, r, _) in &mut self.boxes[from.boxes..to.boxes] {
+            r.offset(dx, dy);
         }
     }
 }
@@ -357,12 +417,12 @@ struct Engine<'a> {
     image_size: &'a dyn Fn(NodeId) -> Option<(f32, f32)>,
     sink: Sink,
     /// Each node's (min-content, max-content) widths, once worked out.
-    intrinsic: HashMap<NodeId, (f32, f32)>,
+    intrinsic: FxHashMap<NodeId, (f32, f32)>,
     parents: Vec<NodeId>,
     /// Inline-blocks laid out at (0, 0) to learn their size, by node and
     /// width, so placing one reuses that work (nested ones would otherwise
     /// cost twice as much at each level).
-    aside: HashMap<(NodeId, u32), (Laid, Sink)>,
+    aside: FxHashMap<(NodeId, u32), (Laid, Sink)>,
 }
 
 fn px(l: Length, of: f32) -> f32 {
@@ -392,17 +452,40 @@ fn faded(c: Rgba, opacity: f32) -> Rgba {
 
 /// One thing on a line: a word, a space, an inline box's edge, or a box.
 #[derive(Clone)]
-enum Piece {
-    Word { node: NodeId, text: String, width: f32, link: Option<(NodeId, u32)> },
-    Space { node: NodeId, width: f32, link: Option<(NodeId, u32)>, keep: bool },
-    Open { node: NodeId, width: f32 },
-    Close { node: NodeId, width: f32 },
-    Atomic { node: NodeId, width: f32, height: f32, baseline: f32, link: Option<(NodeId, u32)> },
+enum Piece<'a> {
+    /// A word: borrowed from the page's text unless a transform changed it.
+    Word {
+        node: NodeId,
+        text: Cow<'a, str>,
+        width: f32,
+        link: Option<(NodeId, u32)>,
+    },
+    Space {
+        node: NodeId,
+        width: f32,
+        link: Option<(NodeId, u32)>,
+        keep: bool,
+    },
+    Open {
+        node: NodeId,
+        width: f32,
+    },
+    Close {
+        node: NodeId,
+        width: f32,
+    },
+    Atomic {
+        node: NodeId,
+        width: f32,
+        height: f32,
+        baseline: f32,
+        link: Option<(NodeId, u32)>,
+    },
     Break,
 }
 
-struct Line {
-    pieces: Vec<Piece>,
+struct Line<'a> {
+    pieces: Vec<Piece<'a>>,
     width: f32,
 }
 
@@ -582,8 +665,11 @@ impl<'a> Engine<'a> {
             self.sink.anchors.push((a.clone(), y));
         }
         let clip = s.overflow_hidden;
+        // The box's own paints (and its clip) go under its content; they're
+        // held here and filled in once the height is known, so the content
+        // needn't move to make room.
+        let under_n = self.reserve_box_paints(s);
         if clip {
-            // Filled in once the height is known.
             self.sink.paints.push(Paint::EndClip);
         }
         let kids = self.shown_children(id);
@@ -595,17 +681,14 @@ impl<'a> Engine<'a> {
             height = if clip { want } else { height.max(want) };
         }
         let rect = Rect { x, y, w, h: height };
-        self.sink.boxes.insert(id, rect);
-        let mut under = self.box_paints(s, rect, opacity);
+        self.sink.boxes.push((id, rect, true));
+        self.fill_box_paints(paint_start, under_n, s, rect, opacity);
         if clip {
-            under.push(Paint::Clip {
+            self.sink.paints[paint_start + under_n] = Paint::Clip {
                 rect: Rect { x: cx - pl, y: cy - pt, w: cwid + pl + pr, h: height - b[0] - b[2] },
-            });
-            // The placeholder EndClip moves to the end.
-            self.sink.paints.remove(paint_start);
+            };
             self.sink.paints.push(Paint::EndClip);
         }
-        self.sink.paints.splice(paint_start..paint_start, under);
         if self.display(id) == Display::ListItem {
             self.marker(id, x, y, flow.first_baseline, opacity);
         }
@@ -613,6 +696,23 @@ impl<'a> Engine<'a> {
     }
 
     /// A box's background and border.
+    /// Holds places for a box's paints, whose rect isn't known yet: as many
+    /// as [`Self::box_paints`] makes for this style, whatever the rect.
+    fn reserve_box_paints(&mut self, s: &Style) -> usize {
+        let n = self.box_paints(s, Rect::default(), 1.0).len();
+        self.sink.paints.extend(std::iter::repeat_n(Paint::EndClip, n));
+        n
+    }
+
+    /// Fills the places [`Self::reserve_box_paints`] held, from `at`.
+    fn fill_box_paints(&mut self, at: usize, n: usize, s: &Style, rect: Rect, opacity: f32) {
+        let paints = self.box_paints(s, rect, opacity);
+        debug_assert_eq!(paints.len(), n);
+        for (slot, p) in self.sink.paints[at..at + n].iter_mut().zip(paints) {
+            *slot = p;
+        }
+    }
+
     fn box_paints(&self, s: &Style, rect: Rect, opacity: f32) -> Vec<Paint> {
         let mut out = Vec::new();
         if !s.visible {
@@ -813,7 +913,7 @@ impl<'a> Engine<'a> {
     }
 
     /// An inline node as pieces for line breaking.
-    fn pieces(&mut self, id: NodeId, link: Option<(NodeId, u32)>, avail: f32, out: &mut Vec<Piece>) {
+    fn pieces(&mut self, id: NodeId, link: Option<(NodeId, u32)>, avail: f32, out: &mut Vec<Piece<'a>>) {
         let n = self.node(id);
         let s = self.style(id);
         let link = n.link.map(|l| (id, l)).or(link);
@@ -867,29 +967,29 @@ impl<'a> Engine<'a> {
     }
 
     /// A `<summary>`'s disclosure triangle, open or closed.
-    fn summary_marker(&mut self, id: NodeId, link: Option<(NodeId, u32)>, out: &mut Vec<Piece>) {
+    fn summary_marker(&mut self, id: NodeId, link: Option<(NodeId, u32)>, out: &mut Vec<Piece<'a>>) {
         if self.node(id).role == Role::Button
             && let Kind::Details { open } = self.node(self.parents[id as usize]).kind
         {
             let marker = if open { "▾ " } else { "▸ " };
             let width = self.m.width(marker, &Font::of(self.style(id)));
-            out.push(Piece::Word { node: id, text: marker.into(), width, link });
+            out.push(Piece::Word { node: id, text: Cow::Borrowed(marker), width, link });
         }
     }
 
     fn words(
         &mut self,
         id: NodeId,
-        text: &str,
+        text: &'a str,
         s: &Style,
         link: Option<(NodeId, u32)>,
-        out: &mut Vec<Piece>,
+        out: &mut Vec<Piece<'a>>,
     ) {
         let font = Font::of(s);
-        let text = match s.text_transform {
-            TextTransform::None => text.to_string(),
-            TextTransform::Uppercase => text.to_uppercase(),
-            TextTransform::Lowercase => text.to_lowercase(),
+        let text: Cow<'a, str> = match s.text_transform {
+            TextTransform::None => Cow::Borrowed(text),
+            TextTransform::Uppercase => Cow::Owned(text.to_uppercase()),
+            TextTransform::Lowercase => Cow::Owned(text.to_lowercase()),
             TextTransform::Capitalize => {
                 let mut t = String::with_capacity(text.len());
                 let mut start = true;
@@ -901,46 +1001,55 @@ impl<'a> Engine<'a> {
                     }
                     start = c.is_whitespace();
                 }
-                t
+                Cow::Owned(t)
             }
         };
         let ls = s.letter_spacing;
         let pre = matches!(s.white_space, WhiteSpace::Pre | WhiteSpace::PreWrap);
         let space_w = self.m.width(" ", &font) + ls;
-        let mut word = String::new();
-        let flush = |e: &mut Self, word: &mut String, out: &mut Vec<Piece>| {
-            if !word.is_empty() {
-                let width = e.m.width(word, &font) + ls * word.chars().count() as f32;
-                out.push(Piece::Word { node: id, text: std::mem::take(word), width, link });
+        // Each word is a slice of the text, borrowed when the text is the
+        // page's own: no copy for every word at every width.
+        let word_at = |a: usize, b: usize| match &text {
+            Cow::Borrowed(t) => Cow::Borrowed(&t[a..b]),
+            Cow::Owned(t) => Cow::Owned(t[a..b].to_string()),
+        };
+        let mut start = 0;
+        let flush = |e: &mut Self, end: usize, start: usize, out: &mut Vec<Piece<'a>>| {
+            if end > start {
+                let word = word_at(start, end);
+                let width = e.m.width(&word, &font) + ls * word.chars().count() as f32;
+                out.push(Piece::Word { node: id, text: word, width, link });
             }
         };
-        for c in text.chars() {
+        for (i, c) in text.char_indices() {
             match c {
                 '\n' if pre || s.white_space == WhiteSpace::PreLine => {
-                    flush(self, &mut word, out);
+                    flush(self, i, start, out);
+                    start = i + 1;
                     out.push(Piece::Break);
                 }
                 ' ' | '\t' | '\n' => {
-                    flush(self, &mut word, out);
+                    flush(self, i, start, out);
+                    start = i + 1;
                     let width = if c == '\t' && pre { space_w * 8.0 } else { space_w };
                     out.push(Piece::Space { node: id, width, link, keep: pre });
                 }
-                c => word.push(c),
+                _ => {}
             }
         }
-        flush(self, &mut word, out);
+        flush(self, text.len(), start, out);
     }
 
     fn can_wrap(&self, node: NodeId) -> bool {
         matches!(self.style(node).white_space, WhiteSpace::Normal | WhiteSpace::PreWrap | WhiteSpace::PreLine)
     }
 
-    fn break_lines(&mut self, pieces: Vec<Piece>, w: f32, indent: f32) -> Vec<Line> {
+    fn break_lines(&mut self, pieces: Vec<Piece<'a>>, w: f32, indent: f32) -> Vec<Line<'a>> {
         let mut lines = Vec::new();
         let mut line = Line { pieces: Vec::new(), width: 0.0 };
         let mut has_content = false;
         let avail = |n: usize| if n == 0 { w - indent } else { w };
-        let finish = |line: &mut Line, lines: &mut Vec<Line>, has: &mut bool| {
+        let finish = |line: &mut Line<'a>, lines: &mut Vec<Line<'a>>, has: &mut bool| {
             // Spaces at the end of a line hang outside it.
             while let Some(Piece::Space { keep: false, width, .. }) = line.pieces.last() {
                 line.width -= width;
@@ -1001,7 +1110,7 @@ impl<'a> Engine<'a> {
                                 let width = self.m.width(&part, &font) + ls * part.chars().count() as f32;
                                 line.pieces.push(Piece::Word {
                                     node,
-                                    text: std::mem::take(&mut part),
+                                    text: Cow::Owned(std::mem::take(&mut part)),
                                     width,
                                     link,
                                 });
@@ -1012,7 +1121,7 @@ impl<'a> Engine<'a> {
                             }
                         }
                         let width = self.m.width(&part, &font) + ls * part.chars().count() as f32;
-                        line.pieces.push(Piece::Word { node, text: part, width, link });
+                        line.pieces.push(Piece::Word { node, text: Cow::Owned(part), width, link });
                         line.width += width;
                         has_content = true;
                         continue;
@@ -1171,7 +1280,7 @@ impl<'a> Engine<'a> {
                             text_paints.push(Paint::Text {
                                 x: pen,
                                 y: by,
-                                text: text.clone(),
+                                text: text.to_string(),
                                 font,
                                 color,
                                 letter_spacing: s.letter_spacing,
@@ -1249,7 +1358,7 @@ impl<'a> Engine<'a> {
             let (pt, pb) = (px(s.padding[0], w), px(s.padding[2], w));
             let (bt, bb) = (s.border[0].used_width(), s.border[2].used_width());
             let rect = Rect { x: x0, y: baseline - a - pt - bt, w: x1 - x0, h: a + d + pt + pb + bt + bb };
-            self.sink.boxes.entry(node).or_insert(rect);
+            self.sink.boxes.push((node, rect, false));
             if let Some(name) = &self.node(node).anchor
                 && !self.sink.anchors.iter().any(|(n, _)| n == name)
             {
@@ -1290,7 +1399,7 @@ impl<'a> Engine<'a> {
     /// Paints an image, placeholder or inline-block in its place.
     fn atomic(&mut self, node: NodeId, rect: Rect, opacity: f32, out: &mut Vec<Paint>) {
         let s = self.style(node);
-        self.sink.boxes.insert(node, rect);
+        self.sink.boxes.push((node, rect, true));
         match &self.node(node).kind {
             Kind::Image(_) => {
                 out.extend(self.box_paints(s, rect, opacity));
@@ -1339,9 +1448,7 @@ impl<'a> Engine<'a> {
                 out.extend(mine.paints);
                 self.sink.links.extend(mine.links);
                 self.sink.anchors.extend(mine.anchors);
-                for (k, v) in mine.boxes {
-                    self.sink.boxes.entry(k).or_insert(v);
-                }
+                self.sink.boxes.extend(mine.boxes.into_iter().map(|(k, v, _)| (k, v, false)));
             }
         }
     }
@@ -1569,7 +1676,9 @@ impl<'a> Engine<'a> {
             self.sink.anchors.push((a.clone(), y));
         }
         let grid = self.grid(id, parts);
+        // The table's own paints go first, filled in once its height is known.
         let paint_start = self.sink.paints.len();
+        let table_n = if anonymous { 0 } else { self.reserve_box_paints(s) };
         let inner_x = x + b[3] + pad[3];
         let inner_w = (w - b[1] - b[3] - pad[1] - pad[3]).max(0.0);
         let mut cursor = y + b[0] + pad[0];
@@ -1589,8 +1698,22 @@ impl<'a> Engine<'a> {
             xs.push(at);
             xs
         };
-        // Lay out each cell aside at its width to learn its height.
-        let mut laid_cells: Vec<(usize, &Slot, Sink, f32, Laid)> = Vec::new();
+        // Row backgrounds, then each cell's box and content. Each cell is
+        // laid out where it ends up in the lists, at (0, 0), to learn its
+        // height, then moved into place: places are held for the boxes'
+        // paints, so nothing laid out needs copying.
+        let row_bg: Vec<Option<usize>> = grid
+            .rows
+            .iter()
+            .map(|r| {
+                let rs = self.style(r.node?);
+                (rs.visible && !rs.background.is_transparent()).then(|| {
+                    self.sink.paints.push(Paint::EndClip);
+                    self.sink.paints.len() - 1
+                })
+            })
+            .collect();
+        let mut laid_cells: Vec<(usize, &Slot, Held, f32, Laid)> = Vec::new();
         let nrows = grid.rows.len();
         let mut row_h: Vec<f32> =
             grid.rows.iter().map(|r| r.node.map_or(0.0, |n| px(self.style(n).height, 0.0))).collect();
@@ -1598,17 +1721,19 @@ impl<'a> Engine<'a> {
             for slot in &row.cells {
                 let cw = widths[slot.col..slot.col + slot.colspan].iter().sum::<f32>()
                     + spacing * (slot.colspan as f32 - 1.0);
-                let saved = std::mem::take(&mut self.sink);
+                let under_at = self.sink.paints.len();
+                let under_n = slot.node.map_or(0, |n| self.reserve_box_paints(self.style(n)));
+                let from = self.sink.mark();
                 let laid = self.cell(slot, cw, opacity);
-                let sink = std::mem::replace(&mut self.sink, saved);
+                let to = self.sink.mark();
                 if slot.rowspan == 1 {
                     row_h[ri] = row_h[ri].max(laid.height);
                 }
-                laid_cells.push((ri, slot, sink, cw, laid));
+                laid_cells.push((ri, slot, Held { under_at, under_n, from, to }, cw, laid));
             }
         }
         // Cells over several rows stretch the last row they cover if need be.
-        for (ri, slot, _, _, laid) in &laid_cells {
+        for (ri, slot, .., laid) in &laid_cells {
             if slot.rowspan > 1 {
                 let end = (ri + slot.rowspan).min(nrows);
                 let have: f32 = row_h[*ri..end].iter().sum::<f32>() + spacing * (end - ri - 1) as f32;
@@ -1625,7 +1750,6 @@ impl<'a> Engine<'a> {
         }
         row_y.push(at);
         let grid_bottom = if nrows == 0 { cursor } else { at };
-        // Row backgrounds, then each cell's box and content.
         let table_right = col_x[grid.ncols] - spacing;
         for (ri, row) in grid.rows.iter().enumerate() {
             if let Some(n) = row.node {
@@ -1636,18 +1760,15 @@ impl<'a> Engine<'a> {
                     w: table_right - inner_x - spacing,
                     h: row_h[ri],
                 };
-                self.sink.boxes.insert(n, rect);
-                if rs.visible && !rs.background.is_transparent() {
-                    self.sink.paints.push(Paint::Fill {
-                        rect,
-                        color: faded(rs.background, opacity),
-                        radius: 0.0,
-                    });
+                self.sink.boxes.push((n, rect, true));
+                if let Some(i) = row_bg[ri] {
+                    self.sink.paints[i] =
+                        Paint::Fill { rect, color: faded(rs.background, opacity), radius: 0.0 };
                 }
             }
         }
         let mut first_baseline = None;
-        for (ri, slot, sink, cw, laid) in laid_cells {
+        for (ri, slot, Held { under_at, under_n, from, to }, cw, laid) in laid_cells {
             let end = (ri + slot.rowspan).min(nrows);
             let h = row_y[end] - spacing - row_y[ri];
             let rect = Rect { x: col_x[slot.col], y: row_y[ri], w: cw, h };
@@ -1659,23 +1780,20 @@ impl<'a> Engine<'a> {
             }
             .max(0.0);
             if let Some(n) = slot.node {
-                let cs = self.style(n);
-                self.sink.boxes.insert(n, rect);
-                let under = self.box_paints(cs, rect, opacity);
-                self.sink.paints.extend(under);
+                self.sink.boxes.push((n, rect, true));
+                self.fill_box_paints(under_at, under_n, self.style(n), rect, opacity);
             }
             if ri == 0 {
                 first_baseline = first_baseline.or(laid.first_baseline.map(|b| b + rect.y + dy));
             }
-            self.sink.append(sink, rect.x, rect.y + dy);
+            self.sink.offset_between(from, to, rect.x, rect.y + dy);
         }
         let height = grid_bottom - y + pad[2] + b[2];
         let height = if anonymous { height } else { height.max(px(s.height, 0.0)) };
         if !anonymous {
             let rect = Rect { x, y, w, h: height };
-            self.sink.boxes.insert(id, rect);
-            let under = self.box_paints(s, rect, opacity);
-            self.sink.paints.splice(paint_start..paint_start, under);
+            self.sink.boxes.push((id, rect, true));
+            self.fill_box_paints(paint_start, table_n, s, rect, opacity);
         }
         Laid { height, first_baseline, last_baseline: None }
     }

@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 html5ever = "0.40"
 serde.workspace = true
+rustc-hash.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true

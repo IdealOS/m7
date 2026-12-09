@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use glyphon::{Buffer, FontSystem, Metrics, Shaping};
 use protocol::{NodeId, Props};
+use rustc_hash::FxHashMap;
 use serde_json::Value;
 use simplehtml::layout::{self as hl, Measure, Paint};
 use simplehtml::style::{BorderStyle, Family};
@@ -128,7 +129,8 @@ const WIDTHS_MAX: usize = 32 * 1024;
 pub struct Cache {
     /// By font, then word: looked up by `&str`, so a word already measured
     /// costs no allocation (a resize looks up every word of the page every frame).
-    widths: HashMap<FontKey, HashMap<String, f32>>,
+    /// Hashed with FxHash: SipHash on every word was a tenth of a layout.
+    widths: FxHashMap<FontKey, FxHashMap<String, f32>>,
     /// How many words `widths` holds, all fonts together.
     words: usize,
     baselines: HashMap<FontKey, f32>,
