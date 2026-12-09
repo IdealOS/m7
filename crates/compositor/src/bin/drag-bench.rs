@@ -67,6 +67,10 @@
 //! screen through the same colours, to compare a full-screen radial gradient
 //! (the backdrop's rings) with a linear one (its bands).
 //!
+//! `--each` prints every frame's parts as well, with the CPU's text work split
+//! into shaping and preparing glyphs (rasterizing those new to the atlas), to
+//! find the frames that cost more than the rest, such as a drag's first.
+//!
 //! This times the work, not the display: refresh pacing, input latency and where the
 //! cursor is are in the KMS backend's `drag (…)` log lines.
 
@@ -228,6 +232,7 @@ fn args() -> Args {
             }
             "--keep-animating" => a.keep_animating = true,
             "--no-budget" => a.no_budget = true,
+            "--each" => EACH.store(true, std::sync::atomic::Ordering::Relaxed),
             "--radial" => a.radial = true,
             "--candy-cane" => a.candy_cane = true,
             "--candy-border" => (a.candy_cane, a.candy_border) = (true, true),
@@ -744,6 +749,9 @@ struct Frame {
     items: usize,
     /// Window buffers whose change was drawn in a scratch texture and copied in.
     scratched: usize,
+    /// Of `encode`: shaping text, and preparing its glyphs (rasterizing new ones).
+    shape: f64,
+    glyphs: f64,
     skipped: bool,
 }
 
@@ -786,9 +794,15 @@ impl<'a> Run<'a> {
             pipes: None,
         };
         // Fill every buffer, so measured frames are partial ones.
-        for _ in 0..a.buffers {
+        for i in 0..a.buffers {
             run.d.scene.apply(compositor::demo::hud("warming up"));
-            run.frame(None);
+            let f = run.frame(None);
+            if EACH.load(std::sync::atomic::Ordering::Relaxed) {
+                println!(
+                    "warm-up frame {i}: encode {:.2} ms (shape {:.2}, glyphs {:.2})",
+                    f.encode, f.shape, f.glyphs
+                );
+            }
         }
         static COUNTED: std::sync::Once = std::sync::Once::new();
         if let Some([plain, gradient, border]) = run.pipes {
@@ -845,6 +859,8 @@ impl<'a> Run<'a> {
             f.scratched = stats.scratched;
             f.shade = stats.shaded as f64 / (f.area * screen_area).max(1.0);
             f.encode = ms(gpu.timing.encode);
+            f.shape = ms(stats.shape);
+            f.glyphs = ms(stats.glyphs);
             f.gpu = ms(gpu.timing.gpu);
         }
         self.damage.drew(self.buffer);
@@ -854,9 +870,27 @@ impl<'a> Run<'a> {
     }
 }
 
+/// `--each`: print every frame's parts too, before each scenario's line.
+static EACH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Print one scenario's line: median and 99th percentile of each part.
 fn report(name: &str, frames: &[Frame]) {
     let drawn: Vec<Frame> = frames.iter().copied().filter(|f| !f.skipped).collect();
+    if EACH.load(std::sync::atomic::Ordering::Relaxed) {
+        for (i, f) in drawn.iter().enumerate() {
+            println!(
+                "{name} frame {i}: {:.2} ms; desktop {:.2} (layout {:.2}), draw list {:.2}, encode {:.2} (shape {:.2}, glyphs {:.2}), gpu {:.2}",
+                f.total(),
+                f.desktop,
+                f.layout,
+                f.draw_list,
+                f.encode,
+                f.shape,
+                f.glyphs,
+                f.gpu
+            );
+        }
+    }
     let col = |get: fn(&Frame) -> f64| {
         let v: Vec<f64> = drawn.iter().map(get).collect();
         format!("{:>6.2} {:>6.2}", percentile(&v, 0.5), percentile(&v, 0.99))

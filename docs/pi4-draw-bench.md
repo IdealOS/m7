@@ -184,8 +184,10 @@ cleared and drawn whole, the viewport moved to its corner, and `Globals.origin`
 telling the shaders that shade from a pixel's position (corners, gradients, dither)
 where the alias sits on the frame. Buffered windows composite into each alias the
 same way. More than 60% of the screen after rounding is a whole frame (clear).
-An alias that fails to import turns aliases off, logged once, and partial frames
-go back to scissors on the whole buffer. `--damage-alias off` does that from the
+An alias that fails to import draws that frame with scissors on the whole
+buffer; after 8 refusals aliases go off, logged once. (Tall rectangles reaching
+the bottom of the screen were refused until the scanout buffers got 64 rows
+past the frame: `ALIAS_SLACK_ROWS`.) `--damage-alias off` does that from the
 start, to compare.
 
 Scene section, same run, today's path against aliases (GPU p50; report
