@@ -41,6 +41,10 @@ export interface Session {
   readonly cursor: Selection | null;
   /** Cards that changed pile in the last change, drawn above the rest as they move. */
   readonly moved: readonly string[];
+  /** The states the last change passed through on its way to `state`: after the
+   * player's move, then after each safe move but the last, so they can be shown
+   * one card at a time. Empty when it went straight there. */
+  readonly between: readonly State[];
 }
 
 export type Action =
@@ -63,7 +67,7 @@ export type Action =
 /** A new session: game `seed` of `rules`' variant `variant` (its first if not given). */
 export function start(rules: Rules, seed: number, variant = rules.variants[0]?.name ?? ""): Session {
   const state = rules.deal(seed, variant);
-  return { rules, variant, seed, state, past: [], future: [], steps: [], undone: [], played: false, won: false, selected: null, cursor: null, moved: [] };
+  return { rules, variant, seed, state, past: [], future: [], steps: [], undone: [], played: false, won: false, selected: null, cursor: null, moved: [], between: [] };
 }
 
 /** Game `seed` of `rules`' variant `variant`, rebuilt by making `steps`, then
@@ -84,7 +88,7 @@ export function resume(rules: Rules, seed: number, variant: string, steps: reado
     redoable++;
   }
   for (let i = 0; i < redoable; i++) s = reduce(s, { type: "undo" });
-  return { ...s, moved: [] };
+  return { ...s, moved: [], between: [] };
 }
 
 /** `s` with `step` made, or null if it can't be. */
@@ -140,7 +144,7 @@ function act(s: Session, a: Action): Session {
       return ok ? play(s, move) : { ...s, selected: null };
     }
     case "restart":
-      return change(s, s.rules.deal(s.seed, s.variant), "restart");
+      return change(s, [s.rules.deal(s.seed, s.variant)], "restart");
     case "undo": {
       const before = s.past[s.past.length - 1];
       const step = s.steps[s.steps.length - 1];
@@ -154,6 +158,7 @@ function act(s: Session, a: Action): Session {
         undone: [step, ...s.undone],
         selected: null,
         moved: movedBetween(s.state, before),
+        between: [],
       };
     }
     case "redo": {
@@ -170,6 +175,7 @@ function act(s: Session, a: Action): Session {
         won: s.won || s.rules.won(after),
         selected: null,
         moved: movedBetween(s.state, after),
+        between: [],
       };
     }
     case "pile":
@@ -239,18 +245,23 @@ function play(s: Session, m: Move): Session {
   return change(s, settleAndPlay(s.rules, s.rules.settle(apply(s.state, m), m)), [m.from, m.index, m.to]);
 }
 
-/** `state`, with the rules' safe moves to the foundations made. */
-function settleAndPlay(rules: Rules, state: State): State {
+/** `state`, then the states after each of the rules' safe moves to the
+ * foundations, one at a time: the last is where they end. */
+function settleAndPlay(rules: Rules, state: State): State[] {
+  const out = [state];
   for (let i = 0; i < 200; i++) {
     const m = rules.autoplay(state);
     if (!m) break;
     state = rules.settle(apply(state, m), m);
+    out.push(state);
   }
-  return state;
+  return out;
 }
 
-/** `s` moved on to `next` by `step`, with the old state kept for undo. */
-function change(s: Session, next: State, step: Step): Session {
+/** `s` moved on by `step` to `states`' last, passing through the others, with
+ * the old state kept for undo. */
+function change(s: Session, states: readonly State[], step: Step): Session {
+  const next = states[states.length - 1];
   return {
     ...s,
     state: next,
@@ -262,6 +273,7 @@ function change(s: Session, next: State, step: Step): Session {
     won: s.won || s.rules.won(next),
     selected: null,
     moved: movedBetween(s.state, next),
+    between: states.slice(0, -1),
   };
 }
 
