@@ -1699,13 +1699,17 @@ impl<'a> Engine<'a> {
                 }
                 Display::TableRowGroup => {
                     flush_loose(&mut loose, &mut rows);
+                    // Loose cells between rows share one anonymous row, as in CSS.
+                    let mut loose_cells: Vec<NodeId> = Vec::new();
                     for r in self.shown_children(p) {
                         if self.display(r) == Display::TableRow {
+                            flush_loose(&mut loose_cells, &mut rows);
                             rows.push((Some(r), self.shown_children(r)));
                         } else {
-                            rows.push((None, vec![r]));
+                            loose_cells.push(r);
                         }
                     }
+                    flush_loose(&mut loose_cells, &mut rows);
                 }
                 Display::TableRow => {
                     flush_loose(&mut loose, &mut rows);
@@ -1751,13 +1755,19 @@ impl<'a> Engine<'a> {
                 *col += colspan;
             };
             for k in kids {
-                if let Kind::Cell { colspan, rowspan } = self.node(k).kind
-                    && self.display(k) == Display::TableCell
-                {
+                // Anything shown as a cell gets a cell of its own, a `<td>` or
+                // not (`<span style="display: table-cell">`). Wrapped in an
+                // anonymous cell instead, its content would be itself, which
+                // makes the same anonymous table again, without end.
+                if self.display(k) == Display::TableCell {
+                    let (colspan, rowspan) = match self.node(k).kind {
+                        Kind::Cell { colspan, rowspan } => (colspan as usize, rowspan as usize),
+                        _ => (1, 1),
+                    };
                     if !anon.is_empty() {
                         place(None, std::mem::take(&mut anon), 1, 1, &mut taken, &mut col);
                     }
-                    place(Some(k), Vec::new(), colspan as usize, rowspan as usize, &mut taken, &mut col);
+                    place(Some(k), Vec::new(), colspan, rowspan, &mut taken, &mut col);
                 } else {
                     anon.push(k);
                 }

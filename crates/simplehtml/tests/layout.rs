@@ -280,3 +280,28 @@ fn a_centred_table_wider_than_the_page_starts_at_its_left_edge() {
         assert!(text_at(&l, "a").0 >= 120.0, "{html} still centres where it fits: {:?}", texts(&l));
     }
 }
+
+/// GitHub's Actions notifications put each job's annotation count in a
+/// `<span style="display: table-cell">` inside a link: a cell that isn't a
+/// `<td>`. It used to wrap itself in an anonymous cell, whose content made the
+/// same anonymous table again, until the stack overflowed and took the
+/// compositor with it.
+#[test]
+fn an_element_shown_as_a_cell_lays_out_as_a_cell() {
+    for html in [
+        "<table><tr><td style='white-space: nowrap'><a href='x'><img src='r.png' width='16' height='16'>\
+         <span style='display: table-cell; vertical-align: middle'> 1 </span></a></td></tr></table>",
+        "<div><span style='display: table-cell'>1</span><span style='display: table-cell'>2</span></div>",
+        "<div style='display: table-row'><span style='display: table-cell'>1</span>\
+         <span style='display: table-cell'>2</span></div>",
+        "<div style='display: table'><div style='display: table-row-group'>\
+         <span style='display: table-cell'>1</span><b style='display: table-cell'>2</b></div></div>",
+    ] {
+        let (_, l) = lay(html, 600.0);
+        let (x1, y1) = text_at(&l, "1");
+        if html.contains("2</") {
+            let (x2, y2) = text_at(&l, "2");
+            assert!(x2 > x1 && (y2 - y1).abs() < 0.5, "{html}: cells side by side: {:?}", texts(&l));
+        }
+    }
+}
