@@ -32,8 +32,9 @@ png = "0.18"
 # Without rayon: covers and photos decode on one thread, with no other crates.
 jpeg-decoder = { version = "0.3", default-features = false }
 log = "0.4"
-# Time zones by IANA name, from /usr/share/zoneinfo: the clock follows the `time.zone` setting.
-jiff = "1"
+# Time zones by IANA name, from /usr/share/zoneinfo, or a copy built in where
+# that is missing: the clock follows the `time.zone` setting.
+jiff = { version = "1", features = ["tzdb-bundle-always"] }
 env_logger = "0.11"
 loro = "1.18"
 rusqlite = { version = "0.43", features = ["bundled"] }

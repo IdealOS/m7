@@ -264,8 +264,9 @@ pub fn clock_text(now: std::time::SystemTime, zone: Option<&jiff::tz::TimeZone>)
     format!("{:02}:{:02}", minutes.div_euclid(60).rem_euclid(24), minutes.rem_euclid(60))
 }
 
-/// The time zone called `name` (an IANA name, such as `Europe/Paris`), if the
-/// device knows it.
+/// The time zone called `name` (an IANA name, such as `Europe/Paris`): from
+/// /usr/share/zoneinfo, or jiff's built-in copy of the database where a device
+/// has none (images before tzdata was added).
 pub fn zone_named(name: &str) -> Option<jiff::tz::TimeZone> {
     match jiff::tz::TimeZone::get(name) {
         Ok(z) => Some(z),
