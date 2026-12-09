@@ -219,27 +219,42 @@ pub fn layout_keeping(
     image_size: &dyn Fn(NodeId) -> Option<(f32, f32)>,
     kept: &mut Intrinsics,
 ) -> Layout {
+    layout_in_view(doc, width, width, measure, image_size, kept)
+}
+
+/// The width a page is best laid out at in a view `view` wide: the view's
+/// width, or the page's min-content width where that's wider (a 600px table
+/// in a narrower view). Laid out narrower than that, it would overflow its
+/// width anyway, and only what flows beside the overflowing part would wrap
+/// to the view; laid out at it, the page keeps one shape at every narrower
+/// width of the view (in one media query band), to be shown smaller to fit.
+/// Intrinsic widths are kept in `kept` as for [`layout_keeping`].
+pub fn fitting_width(
+    doc: &Doc,
+    view: f32,
+    measure: &mut dyn Measure,
+    image_size: &dyn Fn(NodeId) -> Option<(f32, f32)>,
+    kept: &mut Intrinsics,
+) -> f32 {
+    let view = view.clamp(1.0, crate::style::MAX_LENGTH);
+    let mut e = Engine::new(doc, view, measure, image_size, kept);
+    let (min, _) = e.contribution(0);
+    kept.widths = std::mem::take(&mut e.intrinsic);
+    view.max(min.ceil()).min(crate::style::MAX_LENGTH)
+}
+
+/// [`layout_keeping`] at `width`, with its media queries matched as for a
+/// view `view` wide: for a page laid out at its [`fitting_width`].
+pub fn layout_in_view(
+    doc: &Doc,
+    width: f32,
+    view: f32,
+    measure: &mut dyn Measure,
+    image_size: &dyn Fn(NodeId) -> Option<(f32, f32)>,
+    kept: &mut Intrinsics,
+) -> Layout {
     let width = width.clamp(1.0, crate::style::MAX_LENGTH);
-    let band = doc.band(width);
-    if kept.band != Some(band) {
-        *kept = Intrinsics { band: Some(band), ..Intrinsics::default() };
-    }
-    let mut parents = vec![0 as NodeId; doc.nodes.len()];
-    for (i, n) in doc.nodes.iter().enumerate() {
-        for &c in &n.children {
-            parents[c as usize] = i as NodeId;
-        }
-    }
-    let mut e = Engine {
-        doc,
-        band,
-        m: measure,
-        image_size,
-        sink: Sink::default(),
-        intrinsic: std::mem::take(&mut kept.widths),
-        parents,
-        aside: FxHashMap::default(),
-    };
+    let mut e = Engine::new(doc, view.clamp(1.0, crate::style::MAX_LENGTH), measure, image_size, kept);
     let root = e.style(0).clone();
     // The root's side margins (the body's `margin`, 8px by default, as in a
     // browser) inset everything, and `margin: 0 auto` with a width centres it.
@@ -490,6 +505,37 @@ struct Line<'a> {
 }
 
 impl<'a> Engine<'a> {
+    /// An engine for `doc` in a view `view` wide (which picks its media query
+    /// band), with the intrinsic widths kept in `kept` for that band.
+    fn new(
+        doc: &'a Doc,
+        view: f32,
+        m: &'a mut dyn Measure,
+        image_size: &'a dyn Fn(NodeId) -> Option<(f32, f32)>,
+        kept: &mut Intrinsics,
+    ) -> Engine<'a> {
+        let band = doc.band(view);
+        if kept.band != Some(band) {
+            *kept = Intrinsics { band: Some(band), ..Intrinsics::default() };
+        }
+        let mut parents = vec![0 as NodeId; doc.nodes.len()];
+        for (i, n) in doc.nodes.iter().enumerate() {
+            for &c in &n.children {
+                parents[c as usize] = i as NodeId;
+            }
+        }
+        Engine {
+            doc,
+            band,
+            m,
+            image_size,
+            sink: Sink::default(),
+            intrinsic: std::mem::take(&mut kept.widths),
+            parents,
+            aside: FxHashMap::default(),
+        }
+    }
+
     fn style(&self, id: NodeId) -> &'a Style {
         self.doc.style(id, self.band)
     }

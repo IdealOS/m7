@@ -324,3 +324,39 @@ fn intrinsic_widths_kept_between_widths_lay_out_as_a_fresh_layout_does() {
         }
     }
 }
+
+#[test]
+fn a_page_that_cant_be_narrower_fits_at_its_min_content_width() {
+    let html = "<body style='margin:8px'><p>Having trouble reading this email? View it in your browser.</p>\
+                <table width='600' cellpadding='0' cellspacing='0'><tr><td>A fixed-width table</td></tr></table></body>";
+    let doc = normalize(html);
+    let mut kept = simplehtml::layout::Intrinsics::default();
+    let fit = |w: f32, kept: &mut _| simplehtml::layout::fitting_width(&doc, w, &mut Fixed, &|_| None, kept);
+    // The table and the body's margins: no narrower than that.
+    assert_eq!(fit(400.0, &mut kept), 616.0);
+    assert_eq!(fit(300.0, &mut kept), 616.0, "the same at any narrower view");
+    // Wider views take their own width.
+    assert_eq!(fit(800.0, &mut kept), 800.0);
+    // A page that can wrap to anything fits any view.
+    let fluid = normalize("<p>Words that wrap anywhere at all.</p>");
+    let mut kept = simplehtml::layout::Intrinsics::default();
+    assert_eq!(simplehtml::layout::fitting_width(&fluid, 300.0, &mut Fixed, &|_| None, &mut kept), 300.0);
+}
+
+#[test]
+fn media_queries_follow_the_view_not_the_width_laid_out_at() {
+    // Laid out 600 wide for a 400px view, a page has the 400px view's styles.
+    let doc = normalize("<style>@media (max-width:480px){.t{font-size:30px}}</style><p class=t>Hi</p>");
+    let lay = |view: f32| {
+        let mut kept = simplehtml::layout::Intrinsics::default();
+        simplehtml::layout::layout_in_view(&doc, 600.0, view, &mut Fixed, &|_| None, &mut kept)
+    };
+    let size = |l: &Layout| {
+        l.paints.iter().find_map(|p| match p {
+            Paint::Text { font, .. } => Some(font.size),
+            _ => None,
+        })
+    };
+    assert_eq!(size(&lay(400.0)), Some(30.0));
+    assert_eq!(size(&lay(600.0)), Some(16.0));
+}
