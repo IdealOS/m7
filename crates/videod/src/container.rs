@@ -59,6 +59,10 @@ pub struct Container {
     size: Option<(u32, u32)>,
     duration: Option<f64>,
     sound: bool,
+    /// The sound track, its time base, and where its first packet is, in
+    /// seconds, once read past.
+    sound_track: Option<(u32, Option<TimeBase>)>,
+    sound_start: Option<f64>,
     /// The next unit goes after the parameter sets.
     params_first: bool,
     /// Video packets read already: at the start, to tell the rate; by a seek,
@@ -89,7 +93,8 @@ impl Container {
             .ok_or("its H.264 has no decoder configuration (avcC)")?;
         let (length_size, parameter_sets) = avc_config(&avcc.data)?;
         let size = params.width.zip(params.height).map(|(w, h)| (u32::from(w), u32::from(h)));
-        let sound = reader.default_track(TrackType::Audio).is_some();
+        let sound_track = reader.default_track(TrackType::Audio).map(|t| (t.id, t.time_base));
+        let sound = sound_track.is_some();
         let time_base = track.time_base.ok_or("its video has no time base")?;
         let duration = match track.duration {
             Some(d) => time_base.calc_time(Timestamp::from(d.get() as i64)).map(|t| t.as_secs_f64()),
@@ -114,6 +119,8 @@ impl Container {
             size: size.filter(|&(w, h)| w > 0 && h > 0),
             duration: duration.filter(|d| d.is_finite() && *d >= 0.0),
             sound,
+            sound_track,
+            sound_start: None,
             params_first: true,
             ahead: VecDeque::new(),
         };
@@ -155,12 +162,27 @@ impl Container {
         self.sound
     }
 
+    /// Where its sound starts, in seconds, if its first packet has been read
+    /// past (the first pictures are read on opening, and the sound comes
+    /// between them): a film's sound often starts a little after its picture.
+    pub fn sound_start(&self) -> Option<f64> {
+        self.sound_start
+    }
+
     /// The next of the track's packets, or `None` at the end.
     fn read(&mut self) -> Result<Option<Packet>, String> {
         loop {
             match self.reader.next_packet() {
                 Ok(Some(p)) if p.track_id == self.track => return Ok(Some(p)),
-                Ok(Some(_)) => {}
+                Ok(Some(p)) => {
+                    if self.sound_start.is_none()
+                        && let Some((id, tb)) = self.sound_track
+                        && p.track_id == id
+                    {
+                        let secs = tb.and_then(|tb| tb.calc_time(p.pts).map(|t| t.as_secs_f64()));
+                        self.sound_start = Some(secs.unwrap_or(0.0).max(0.0));
+                    }
+                }
                 Ok(None) => {
                     self.at_end = true;
                     return Ok(None);

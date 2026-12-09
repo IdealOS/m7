@@ -99,3 +99,11 @@ fn a_server_that_isnt_there_says_so_without_its_key() {
     let e = Container::open_from(Origin::Http(url)).err().unwrap();
     assert!(!e.contains("secret"), "{e}");
 }
+
+#[test]
+fn a_films_late_sound_is_noticed() {
+    let film = Container::open(File::open(testdata("late-sound.mkv")).unwrap()).unwrap();
+    assert!(film.has_sound());
+    let start = film.sound_start().expect("read past on opening");
+    assert!((start - 0.479).abs() < 0.002, "{start}");
+}

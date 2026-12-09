@@ -38,10 +38,12 @@ pub enum Input {
     /// A file on a web server that takes Range requests.
     Url(String),
     /// A live stream that can't seek: to start at a time, it's asked for again
-    /// with query parameter `start` set to the time in 100 ns ticks.
+    /// with query parameter `start` set to the time in 100 ns ticks. Its sound
+    /// starts at `first` seconds (the stream itself doesn't say).
     Live {
         url: String,
         start: String,
+        first: f64,
     },
 }
 
@@ -57,7 +59,9 @@ impl Input {
         match self {
             Input::File(f) => f.try_clone().map(Input::File),
             Input::Url(u) => Ok(Input::Url(u.clone())),
-            Input::Live { url, start } => Ok(Input::Live { url: url.clone(), start: start.clone() }),
+            Input::Live { url, start, first } => {
+                Ok(Input::Live { url: url.clone(), start: start.clone(), first: *first })
+            }
         }
     }
 
@@ -68,17 +72,19 @@ impl Input {
 
     /// Open it as a track from `at` seconds in: the track, and where it is.
     pub fn open_at(self, at: f64) -> Result<(Track, f64), String> {
+        // From the top, it starts where its first sound is, not at 0.
         let seek = |mut t: Track| {
-            let start = if at > 0.0 { t.seek(at)? } else { 0.0 };
+            let start = if at > t.first() { t.seek(at)? } else { t.first() };
             Ok((t, start))
         };
         match self {
             Input::File(f) => seek(Track::open(f)?),
             Input::Url(u) => seek(Track::open(httpfile::HttpFile::open(&u)?)?),
-            Input::Live { url, start } => {
-                let at = at.max(0.0);
-                let url = if at > 0.0 { with_query(&url, &start, (at * 1e7).round() as u64) } else { url };
-                Ok((Track::open(httpfile::HttpStream::open(&url)?)?, at))
+            Input::Live { url, start, first } => {
+                // Before its first sound, the stream from the top starts there.
+                let first = first.max(0.0);
+                let url = if at > first { with_query(&url, &start, (at * 1e7).round() as u64) } else { url };
+                Ok((Track::open(httpfile::HttpStream::open(&url)?)?, at.max(first)))
             }
         }
     }
@@ -630,7 +636,7 @@ mod tests {
         // ffmpeg writing to a pipe, ID3 tags and all.
         let body = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/tone.mp3")).unwrap();
         let (url, seen) = serve_live(body);
-        let live = Input::Live { url, start: "StartTimeTicks".into() };
+        let live = Input::Live { url, start: "StartTimeTicks".into(), first: 0.0 };
         let (mut t, at) = live.try_clone().unwrap().open_at(0.0).unwrap();
         assert_eq!(at, 0.0);
         assert_eq!(t.rate(), 48_000);
@@ -647,5 +653,29 @@ mod tests {
             seen[1].starts_with("GET /Audio/1/stream.wav?api_key=k&StartTimeTicks=25000000 HTTP"),
             "{seen:?}"
         );
+    }
+
+    #[test]
+    fn a_films_sound_starts_where_it_says() {
+        let film = concat!(env!("CARGO_MANIFEST_DIR"), "/../videod/testdata/late-sound.mkv");
+        let file = || Input::File(File::open(film).unwrap());
+        let (_, at) = file().open_at(0.0).unwrap();
+        assert!((at - 0.479).abs() < 0.002, "from the top, it starts at its first sound: {at}");
+        let (_, at) = file().open_at(1.0).unwrap();
+        assert_eq!(at, 1.0);
+    }
+
+    #[test]
+    fn a_live_stream_before_its_first_sound_starts_from_the_top() {
+        let body = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/tone.mp3")).unwrap();
+        let (url, seen) = serve_live(body);
+        let live = Input::Live { url, start: "StartTimeTicks".into(), first: 0.5 };
+        let (_, at) = live.try_clone().unwrap().open_at(0.2).unwrap();
+        assert_eq!(at, 0.5);
+        let (_, at) = live.open_at(1.0).unwrap();
+        assert_eq!(at, 1.0);
+        let seen = seen.lock().unwrap();
+        assert!(!seen[0].contains("StartTimeTicks"), "{seen:?}");
+        assert!(seen[1].contains("StartTimeTicks=10000000"), "{seen:?}");
     }
 }

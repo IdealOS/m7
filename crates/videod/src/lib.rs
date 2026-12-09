@@ -604,9 +604,13 @@ fn demux(f: Fetched) -> Result<Read, String> {
     let (fd, mime, frame_rate) = match f {
         Fetched::Blob { fd, mime, frame_rate } => (fd, mime, frame_rate),
         Fetched::Http { url, sound } => {
-            let demux = Box::new(container::Container::open_from(container::Origin::Http(url.clone()))?);
-            let sound = sound.unwrap_or(protocol::audio::SoundParams { url, start: None });
-            return Ok(Read { demux, sound: Some(sound::From::Url(sound)) });
+            let c = container::Container::open_from(container::Origin::Http(url.clone()))?;
+            let sound = match sound {
+                // A live stream doesn't say where its sound starts: the file does.
+                Some(live) => protocol::audio::SoundParams { first: live.first.or(c.sound_start()), ..live },
+                None => protocol::audio::SoundParams { url, start: None, first: None },
+            };
+            return Ok(Read { demux: Box::new(c), sound: Some(sound::From::Url(sound)) });
         }
     };
     match mime.as_str() {

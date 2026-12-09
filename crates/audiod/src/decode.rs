@@ -9,10 +9,13 @@ use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
+use symphonia::core::packet::Packet;
 use symphonia::core::units::{Time, TimeBase, Timestamp};
 
 /// Decode errors in a row after which a track is given up on.
 const MAX_BAD_PACKETS: u32 = 16;
+/// Packets read at most looking for a track's first.
+const PEEK_PACKETS: usize = 500;
 
 pub struct Track {
     reader: Box<dyn FormatReader>,
@@ -23,6 +26,11 @@ pub struct Track {
     duration: Option<f64>,
     /// Frames still to drop after a seek landed early.
     skip: u64,
+    /// Where its first sound is, in seconds: a film's sound often starts a
+    /// little after its picture.
+    first: f64,
+    /// The first packet, read to learn `first`, still to decode.
+    pending: Option<Packet>,
     /// The decoded packet, interleaved in its own channels, then as stereo.
     raw: Vec<f32>,
     stereo: Vec<f32>,
@@ -43,7 +51,7 @@ impl Track {
             .map_err(|e| format!("no decoder for it: {e}"))?;
         let rate = params.sample_rate.filter(|&r| r > 0).ok_or("its audio has no sample rate")?;
         let duration = track.num_frames.map(|n| n as f64 / rate as f64);
-        Ok(Track {
+        let mut t = Track {
             track_id: track.id,
             time_base: track.time_base,
             rate,
@@ -51,9 +59,38 @@ impl Track {
             reader,
             decoder,
             skip: 0,
+            first: 0.0,
+            pending: None,
             raw: Vec::new(),
             stereo: Vec::new(),
-        })
+        };
+        // Its first packet says where its sound starts. Other tracks' packets
+        // (a film's pictures) come between; give up looking after a while.
+        for _ in 0..PEEK_PACKETS {
+            match t.reader.next_packet() {
+                Ok(Some(p)) if p.track_id == t.track_id => {
+                    t.first = t.secs(p.pts);
+                    t.pending = Some(p);
+                    break;
+                }
+                Ok(Some(_)) => {}
+                _ => break,
+            }
+        }
+        Ok(t)
+    }
+
+    /// `ts` of its own in seconds, not before 0.
+    fn secs(&self, ts: Timestamp) -> f64 {
+        match self.time_base {
+            Some(tb) if ts.get() > 0 => tb.calc_time(ts).map_or(0.0, |t| t.as_secs_f64()),
+            _ => 0.0,
+        }
+    }
+
+    /// Where its first sound is, in seconds.
+    pub fn first(&self) -> f64 {
+        self.first
     }
 
     /// Its sample rate.
@@ -72,6 +109,7 @@ impl Track {
         let to = SeekTo::Time { time, track_id: Some(self.track_id) };
         let seeked = self.reader.seek(SeekMode::Accurate, to).map_err(|e| format!("seeking: {e}"))?;
         self.decoder.reset();
+        self.pending = None;
         // An accurate seek lands at or before the time asked for: decode from there
         // and drop what comes before.
         self.skip = match self.time_base {
@@ -89,7 +127,11 @@ impl Track {
     pub fn frames(&mut self) -> Result<Option<&[f32]>, String> {
         let mut bad = 0;
         loop {
-            let packet = match self.reader.next_packet() {
+            let next = match self.pending.take() {
+                Some(p) => Ok(Some(p)),
+                None => self.reader.next_packet(),
+            };
+            let packet = match next {
                 Ok(Some(p)) => p,
                 Ok(None) => return Ok(None),
                 // A file cut short ends where it ends.
@@ -222,5 +264,22 @@ pub mod tests {
         use std::io::Seek;
         f.rewind().unwrap();
         assert!(Track::open(f).is_err());
+    }
+
+    #[test]
+    fn a_films_sound_says_where_it_starts() {
+        // Its picture starts at 0 and its sound about half a second in, as a
+        // DVD rip's often does.
+        let film = concat!(env!("CARGO_MANIFEST_DIR"), "/../videod/testdata/late-sound.mkv");
+        let mut t = Track::open(File::open(film).unwrap()).unwrap();
+        assert!((t.first() - 0.479).abs() < 0.002, "{}", t.first());
+        // The packet read to learn it is still played.
+        let mut frames = 0;
+        while let Some(f) = t.frames().unwrap() {
+            frames += f.len() / 2;
+        }
+        assert!(frames as f64 > 1.4 * t.rate() as f64, "{frames}");
+        // A plain file starts at 0.
+        assert_eq!(Track::open(wav(8000, 1, 1.0)).unwrap().first(), 0.0);
     }
 }
