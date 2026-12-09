@@ -97,6 +97,9 @@ struct Args {
     html: Option<String>,
     /// The mail window's size (`--window WxH`), 1180x760 unless given.
     window: (u32, u32),
+    /// A directory of JPEGs shown as thumbnails in a window behind (`--photos
+    /// DIR`), as Photos shows a library.
+    photos: Option<String>,
     /// Draw every quad whole, not just what opaque quads leave showing.
     no_occlusion: bool,
     /// Draw single-colour quads with the gradient pipeline.
@@ -140,7 +143,7 @@ struct Args {
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--html FILE] [--window WxH]] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--candy-cane] [--candy-border] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--shot FILE.png] [--animate [--cycles N]] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--candy-cane] [--candy-border] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
     );
     std::process::exit(2)
 }
@@ -159,6 +162,7 @@ fn args() -> Args {
         mail: false,
         html: None,
         window: (1180, 760),
+        photos: None,
         no_occlusion: false,
         no_plain: false,
         no_shadows: false,
@@ -237,6 +241,7 @@ fn args() -> Args {
                 }
             }
             "--html" => a.html = Some(value()),
+            "--photos" => a.photos = Some(value()),
             "--window" => {
                 let v = value();
                 let (w, h) = v.split_once('x').unwrap_or_else(|| usage("--window is WxH"));
@@ -509,6 +514,9 @@ fn desktop(a: &Args) -> (Desktop, u64) {
             .collect();
         open(&mut d, 2, "Settings", size(760.0, 556.0), at(1988.0, 60.0), vstack(settings));
     }
+    if let Some(dir) = &a.photos {
+        photos(&mut d, dir);
+    }
     let window = front_window(&mut d, a);
     d.relayout();
     // Windows fade in as they open: let that finish, so the drags start from rest. A
@@ -628,6 +636,37 @@ fn front_window(d: &mut Desktop, a: &Args) -> u64 {
         ]});
         open(d, FRONT, "Bench", (900, 600), (f32::NAN, f32::NAN), content)
     }
+}
+
+/// Open a window of thumbnails, one for each JPEG in `dir`, and load them.
+fn photos(d: &mut Desktop, dir: &str) {
+    let mut files: Vec<_> = std::fs::read_dir(dir)
+        .unwrap_or_else(|e| usage(&format!("--photos: {e}")))
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "jpg" || x == "jpeg"))
+        .collect();
+    files.sort();
+    let hash = |i: usize| format!("{:064x}", 0xabcd_0000_u64 + i as u64);
+    let rows: Vec<Value> = files
+        .chunks(8)
+        .enumerate()
+        .map(|(r, row)| {
+            let cells: Vec<Value> = (0..row.len())
+                .map(|c| json!({"type": "image", "props": {"blob": hash(r * 8 + c), "w": 120, "h": 90, "fit": "cover"}}))
+                .collect();
+            json!({"type": "hstack", "props": {"gap": 4}, "children": cells})
+        })
+        .collect();
+    let content = json!({"type": "scroll", "props": {"grow": 1}, "children": [vstack(rows)]});
+    open(d, 4, "Photos", (1040, 700), (40.0, 60.0), content);
+    let app = Some("org.idealos.bench4".to_string());
+    for (i, f) in files.iter().enumerate() {
+        let bytes = std::fs::read(f).unwrap_or_else(|e| usage(&format!("--photos: {e}")));
+        d.call(Call::Blob { hash: hash(i), app: app.clone(), result: Ok(bytes) });
+    }
+    d.finish_decoding(Duration::from_secs(120));
+    println!("photos: {} thumbnails from {dir}", files.len());
 }
 
 /// The app number of the front window (its `open_window` request is `FRONT * 10`).

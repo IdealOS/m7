@@ -26,6 +26,11 @@ impl Desktop {
     /// Attach each surface once laid out, and tell its service when its size in
     /// screen pixels changes.
     pub(super) fn size_surfaces(&mut self) {
+        // Placing every node on the screen isn't free, and this runs after every
+        // layout pass: not at all when there are no surfaces.
+        if self.surfaces.is_empty() {
+            return;
+        }
         let nodes: Vec<NodeId> = self.surfaces.keys().copied().collect();
         let rects = self.scene.screen_rects();
         for node in nodes {
@@ -187,6 +192,9 @@ impl Desktop {
 
     /// Tell each terminal's session how many cells now fit, if that changed.
     pub(super) fn size_terminals(&mut self) {
+        if self.terms.is_empty() {
+            return;
+        }
         let nodes: Vec<NodeId> = self.terms.keys().copied().collect();
         let rects = self.scene.screen_rects();
         for node in nodes {
