@@ -1,0 +1,37 @@
+{
+ "width": 600,
+ "boxes": {
+  "a": [8, 8, 400, 20],
+  "b": [8, 36, 400, 60],
+  "c": [8, 104, 400, 20],
+  "d": [8, 132, 400, 20]
+ },
+ "texts": [
+  {
+   "text": "Spaced letters",
+   "rects": [
+    [8, 10, 252, 16]
+   ]
+  },
+  {
+   "text": "Indented first line of a paragraph that ",
+   "rects": [
+    [48, 38, 352, 16],
+    [8, 58, 352, 16],
+    [8, 78, 288, 16]
+   ]
+  },
+  {
+   "text": "upper case",
+   "rects": [
+    [8, 106, 160, 16]
+   ]
+  },
+  {
+   "text": "word spacing ignored",
+   "rects": [
+    [8, 134, 340, 16]
+   ]
+  }
+ ]
+}

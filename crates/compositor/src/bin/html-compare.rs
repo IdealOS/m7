@@ -10,7 +10,9 @@
 //! pictures and where they differ. Cases are ordered by how different they
 //! look: the mean difference in brightness of 4 by 4 pixel blocks, so a font's
 //! shapes count for less than a box in the wrong place. Chrome is told it can't
-//! reach any host, so neither side shows remote pictures.
+//! reach any host, so neither side shows remote pictures. Where a directory has
+//! an `expectations.txt` (as `crates/simplehtml/tests/ahem` does), the cases it
+//! marks `fail: REASON` come first, with their reason.
 //!
 //! CHROME names the browser if it isn't in the usual place.
 
@@ -25,6 +27,20 @@ const BLOCK: u32 = 4;
 struct Case {
     name: String,
     html: PathBuf,
+    /// Why it's expected to differ from Chrome, if its directory's
+    /// `expectations.txt` says it is.
+    fails: Option<String>,
+}
+
+/// The cases `dir/expectations.txt` marks `NAME: fail: REASON`, by name.
+fn expected_failures(dir: &Path) -> std::collections::HashMap<String, String> {
+    let text = std::fs::read_to_string(dir.join("expectations.txt")).unwrap_or_default();
+    text.lines()
+        .filter_map(|l| {
+            let (name, outcome) = l.split_once(": ")?;
+            Some((name.to_string(), outcome.strip_prefix("fail: ")?.to_string()))
+        })
+        .collect()
 }
 
 /// Every `.html` under `dir`, named by its path from `dir` without `.html`.
@@ -34,12 +50,15 @@ fn cases(dir: &Path, root: &Path, out: &mut Vec<Case>) {
         .filter_map(|e| e.ok().map(|e| e.path()))
         .collect();
     entries.sort();
+    let fails = expected_failures(dir);
     for path in entries {
         if path.is_dir() {
             cases(&path, root, out);
         } else if path.extension().is_some_and(|e| e == "html") {
             let rel = path.strip_prefix(root).unwrap_or(&path).with_extension("");
-            out.push(Case { name: rel.to_string_lossy().replace('\\', "/"), html: path });
+            let stem = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let fails = fails.get(&stem).cloned();
+            out.push(Case { name: rel.to_string_lossy().replace('\\', "/"), html: path, fails });
         }
     }
 }
@@ -170,6 +189,7 @@ fn escape(s: &str) -> String {
 
 struct Row {
     name: String,
+    fails: Option<String>,
     html: PathBuf,
     score: Option<f32>,
     file: String,
@@ -269,13 +289,25 @@ fn main() {
                 Err(e) => (None, e),
             },
         };
+        let note = match &c.fails {
+            Some(why) => format!("expected to differ: {why} · {note}"),
+            None => note,
+        };
         println!("{}: {}", c.name, score.map_or_else(|| note.clone(), |s| format!("{s:.1}")));
-        rows.push(Row { name: c.name.clone(), html: c.html.clone(), score, file, note });
+        rows.push(Row {
+            name: c.name.clone(),
+            fails: c.fails.clone(),
+            html: c.html.clone(),
+            score,
+            file,
+            note,
+        });
     }
-    // Failures first, then the most different.
+    // Failures first (drawing failed, then expected to differ), then the most different.
     rows.sort_by(|a, b| {
-        let key = |r: &Row| r.score.unwrap_or(f32::INFINITY);
-        key(b).total_cmp(&key(a)).then_with(|| a.name.cmp(&b.name))
+        let key = |r: &Row| (r.score.is_none(), r.fails.is_some(), r.score.unwrap_or(0.0));
+        let (ka, kb) = (key(a), key(b));
+        kb.0.cmp(&ka.0).then(kb.1.cmp(&ka.1)).then(kb.2.total_cmp(&ka.2)).then_with(|| a.name.cmp(&b.name))
     });
 
     let mut page = String::new();

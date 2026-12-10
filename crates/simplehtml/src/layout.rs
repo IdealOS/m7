@@ -83,6 +83,17 @@ impl Measure for FixedMeasure {
     }
 }
 
+/// The Ahem test font's metrics (every glyph, the space included, a square
+/// 1em wide, 0.8em above the baseline and 0.2em below), for comparing layouts
+/// with a browser's drawing of the same page in Ahem (`tests/ahem.rs`).
+pub struct AhemMeasure;
+
+impl Measure for AhemMeasure {
+    fn width(&mut self, text: &str, font: &Font) -> f32 {
+        text.chars().count() as f32 * font.size
+    }
+}
+
 /// What to draw, in order.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub enum Paint {

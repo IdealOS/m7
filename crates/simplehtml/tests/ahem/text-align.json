@@ -1,0 +1,37 @@
+{
+ "width": 600,
+ "boxes": {
+  "a": [8, 8, 320, 20],
+  "b": [8, 36, 320, 20],
+  "c": [8, 64, 320, 20],
+  "d": [8, 92, 320, 60]
+ },
+ "texts": [
+  {
+   "text": "Left aligned text",
+   "rects": [
+    [8, 10, 272, 16]
+   ]
+  },
+  {
+   "text": "Centred text",
+   "rects": [
+    [72, 38, 192, 16]
+   ]
+  },
+  {
+   "text": "Right aligned",
+   "rects": [
+    [120, 66, 208, 16]
+   ]
+  },
+  {
+   "text": "Centred over two lines of text that wrap",
+   "rects": [
+    [40, 94, 256, 16],
+    [24, 114, 288, 16],
+    [128, 134, 80, 16]
+   ]
+  }
+ ]
+}

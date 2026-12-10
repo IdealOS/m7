@@ -7,11 +7,21 @@
 //
 //   node tools/css-conformance.ts            # every case
 //   node tools/css-conformance.ts radial-    # only cases whose name starts so
+//   node tools/css-conformance.ts --layout [PREFIX]
+//
+// --layout writes layout references instead: each page in
+// crates/simplehtml/tests/ahem/ (NAME.html) is loaded at 600 px wide with
+// every font made Ahem (the web-platform-tests font whose every glyph is a 1em
+// square, public domain, checked in beside them), and NAME.json gets the
+// border box of each element with an `id` (getBoundingClientRect) and the line
+// boxes of each text node (Range.getClientRects). simplehtml's `ahem` test lays
+// the same page out with `AhemMeasure` and compares, to within 1 px, as
+// expectations.txt says each page should.
 //
 // CHROME names the browser if it isn't in the usual place.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -109,7 +119,104 @@ function render(chrome: string, c: Case, out: string) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+const AHEM_DIR = join(REPO, "crates", "simplehtml", "tests", "ahem");
+export const LAYOUT_WIDTH = 600;
+
+/**
+ * A layout case's page as Chrome loads it: every font Ahem, and a script that,
+ * once the font is in, measures the page and replaces it with the result as
+ * JSON in `#ahem-result`, for `--dump-dom` to print.
+ */
+export function measuringPage(html: string, fontUrl: string): string {
+  const head =
+    `<style>@font-face{font-family:Ahem;src:url("${fontUrl}")}` + `*{font-family:Ahem !important}</style>`;
+  const script = `<script>
+document.fonts.load("16px Ahem").then(() => document.fonts.ready).then(() => {
+  const r = (b) => [b.x, b.y, b.width, b.height].map((v) => Math.round(v * 100) / 100);
+  const out = { width: innerWidth, boxes: {}, texts: [] };
+  for (const el of document.body.querySelectorAll("[id]")) out.boxes[el.id] = r(el.getBoundingClientRect());
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walk.nextNode()); ) {
+    if (!n.data.trim()) continue;
+    // Text that isn't drawn has boxes, but nothing to compare.
+    if (getComputedStyle(n.parentElement).visibility !== "visible") continue;
+    // Without the spaces at either end, which simplehtml's runs of text
+    // leave out (a space between two words of one run stays).
+    const range = document.createRange();
+    range.setStart(n, n.data.search(/\\S/));
+    range.setEnd(n, n.data.trimEnd().length);
+    const rects = [...range.getClientRects()].filter((b) => b.width > 0 && b.height > 0).map(r);
+    if (rects.length) out.texts.push({ text: n.data.replace(/\\s+/g, " ").trim().slice(0, 40), rects });
+  }
+  document.body.innerHTML = '<pre id="ahem-result"></pre>';
+  document.getElementById("ahem-result").textContent = JSON.stringify(out);
+});
+</script>`;
+  const withHead = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + head) : head + html;
+  return /<\/body>/i.test(withHead) ? withHead.replace(/<\/body>/i, script + "</body>") : withHead + script;
+}
+
+/** The JSON a measured page left in `#ahem-result`, from Chrome's `--dump-dom`. */
+export function resultOf(dom: string): unknown {
+  const m = dom.match(/<pre id="ahem-result">([\s\S]*?)<\/pre>/);
+  if (!m) throw new Error("no #ahem-result: the page didn't finish measuring");
+  const text = m[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  return JSON.parse(text);
+}
+
+/** `v` as JSON, indented, with each rectangle (a list of numbers) on one line. */
+export function formatted(v: unknown): string {
+  return JSON.stringify(v, null, 1).replace(/\[\s*(-?[\d.]+(?:,\s*-?[\d.]+)*)\s*\]/g, (_, nums: string) =>
+    `[${nums.split(/,\s*/).join(", ")}]`,
+  ) + "\n";
+}
+
+function measure(chrome: string, html: string): unknown {
+  const dir = mkdtempSync(join(tmpdir(), "css-layout-"));
+  try {
+    const file = join(dir, "page.html");
+    writeFileSync(file, measuringPage(html, `file://${join(AHEM_DIR, "Ahem.ttf")}`));
+    const r = spawnSync(
+      chrome,
+      [
+        "--headless=new",
+        "--disable-gpu",
+        "--hide-scrollbars",
+        "--force-device-scale-factor=1",
+        "--allow-file-access-from-files",
+        "--host-resolver-rules=MAP * ~NOTFOUND",
+        `--user-data-dir=${join(dir, "profile")}`,
+        `--window-size=${LAYOUT_WIDTH},800`,
+        "--virtual-time-budget=5000",
+        "--dump-dom",
+        `file://${file}`,
+      ],
+      { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+    );
+    return resultOf(r.stdout);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function layoutReferences(only: string) {
+  const chrome = findChrome();
+  const names = readdirSync(AHEM_DIR)
+    .filter((f) => f.endsWith(".html") && f.startsWith(only))
+    .map((f) => f.slice(0, -5))
+    .sort();
+  for (const name of names) {
+    const result = measure(chrome, readFileSync(join(AHEM_DIR, `${name}.html`), "utf8")) as { width: number };
+    if (result.width !== LAYOUT_WIDTH) throw new Error(`${name}: Chrome's viewport is ${result.width} px wide`);
+    writeFileSync(join(AHEM_DIR, `${name}.json`), formatted(result));
+    console.log(name);
+  }
+  console.log(`wrote ${names.length} layout references to ${AHEM_DIR}`);
+}
+
+if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === "--layout") {
+  layoutReferences(process.argv[3] ?? "");
+} else if (import.meta.url === `file://${process.argv[1]}`) {
   const only = process.argv[2] ?? "";
   const chrome = findChrome();
   const out = join(DIR, "chromium");

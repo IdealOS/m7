@@ -1,0 +1,57 @@
+{
+ "width": 600,
+ "boxes": {
+  "a": [8, 8, 300, 96],
+  "b": [8, 104, 300, 75],
+  "c": [8, 179, 300, 48]
+ },
+ "texts": [
+  {
+   "text": "Words wrap at the width of the paragraph",
+   "rects": [
+    [8, 10, 260, 20],
+    [8, 34, 240, 20],
+    [8, 58, 260, 20],
+    [8, 82, 280, 20]
+   ]
+  },
+  {
+   "text": "Mixed",
+   "rects": [
+    [8, 106, 100, 20]
+   ]
+  },
+  {
+   "text": "bold",
+   "rects": [
+    [128, 106, 80, 20]
+   ]
+  },
+  {
+   "text": "and",
+   "rects": [
+    [228, 106, 60, 20]
+   ]
+  },
+  {
+   "text": "small",
+   "rects": [
+    [8, 138, 50, 10]
+   ]
+  },
+  {
+   "text": "text on lines",
+   "rects": [
+    [78, 130, 140, 20],
+    [8, 157, 100, 20]
+   ]
+  },
+  {
+   "text": "Averyveryverylongwordthatcannotbreak the",
+   "rects": [
+    [8, 181, 720, 20],
+    [8, 205, 180, 20]
+   ]
+  }
+ ]
+}
