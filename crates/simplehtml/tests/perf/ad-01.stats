@@ -1,0 +1,45 @@
+
+== 360px
+fuel 1048
+allocations 5062
+allocated_bytes 640706
+boxes 316
+text_runs 152
+words 843
+intrinsic_hits 276
+intrinsic_misses 297
+aside_hits 6
+aside_misses 6
+table_passes 280
+lines 100
+paints 179
+
+== 600px
+fuel 1091
+allocations 5079
+allocated_bytes 664221
+boxes 333
+text_runs 168
+words 906
+intrinsic_hits 281
+intrinsic_misses 308
+aside_hits 14
+aside_misses 10
+table_passes 272
+lines 97
+paints 178
+
+== 900px
+fuel 1071
+allocations 5019
+allocated_bytes 655259
+boxes 330
+text_runs 166
+words 898
+intrinsic_hits 289
+intrinsic_misses 295
+aside_hits 10
+aside_misses 8
+table_passes 274
+lines 99
+paints 186
