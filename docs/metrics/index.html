@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IdealOS metrics</title>
+<!--
+  Charts of the project's numbers over time, from metrics.jsonl on the metrics
+  branch (tools/metrics.ts, .github/workflows/metrics.yml). Served by GitHub Pages
+  at https://idealos.github.io/m7/metrics/. ?data=URL reads another file (a local
+  backfill, say: python3 -m http.server in docs/, then ?data=/metrics.jsonl).
+  No libraries: the charts are SVG drawn below.
+-->
+<style>
+  :root {
+    color-scheme: light;
+    --surface-1: #ffffff;
+    --surface-2: #f6f6f6;
+    --grid: #e6e6e6;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --series-1: #257de0;
+    --series-2: #f47230;
+    --series-3: #00b894;
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --surface-1: #191919;
+      --surface-2: #222222;
+      --grid: #333333;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --series-1: #338ced;
+      --series-2: #e76624;
+      --series-3: #00a888;
+    }
+  }
+  body { margin: 0; background: var(--surface-2); color: var(--text-primary); }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px 20px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 32px 0 12px; color: var(--text-secondary); font-weight: 600; }
+  .sub { color: var(--text-secondary); margin: 0 0 20px; }
+  .sub a { color: inherit; }
+  .filters { display: flex; gap: 6px; margin: 0 0 20px; align-items: center; }
+  .filters button {
+    font: inherit; padding: 4px 12px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--grid); background: var(--surface-1); color: var(--text-primary);
+  }
+  .filters button[aria-pressed="true"] { font-weight: 600; border-color: var(--text-secondary); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .tile { background: var(--surface-1); border-radius: 10px; padding: 12px 14px; }
+  .tile .label { color: var(--text-secondary); font-size: 12px; }
+  .tile .value { font-size: 24px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .tile .delta { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; }
+  .card { background: var(--surface-1); border-radius: 10px; padding: 14px 14px 8px; position: relative; }
+  .card h3 { font-size: 14px; margin: 0; font-weight: 600; }
+  .card .note { color: var(--text-secondary); font-size: 12px; margin: 2px 0 6px; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; }
+  .legend span::before {
+    content: ""; display: inline-block; width: 14px; height: 2px; border-radius: 1px;
+    background: var(--key); vertical-align: middle; margin-right: 6px;
+  }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+  svg .end { fill: var(--text-primary); font-weight: 600; }
+  .tip {
+    position: absolute; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+    border: 1px solid var(--grid); border-radius: 8px; padding: 6px 10px; font-size: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,.12); white-space: nowrap; display: none; z-index: 2;
+  }
+  .tip .when { color: var(--text-secondary); }
+  .tip .row { display: flex; align-items: center; gap: 6px; }
+  .tip .row b { font-variant-numeric: tabular-nums; }
+  .tip .row i { display: inline-block; width: 12px; height: 2px; background: var(--key); }
+  .tip .row span { color: var(--text-secondary); }
+  details { margin-top: 32px; background: var(--surface-1); border-radius: 10px; padding: 12px 14px; }
+  summary { cursor: pointer; font-weight: 600; }
+  table { border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; }
+  td, th { padding: 3px 14px 3px 0; text-align: left; border-bottom: 1px solid var(--grid); font-size: 12px; }
+  td.n { text-align: right; }
+  .error { color: var(--text-primary); background: var(--surface-1); padding: 12px; border-radius: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>IdealOS metrics</h1>
+  <p class="sub" id="sub">Loading…</p>
+  <div class="filters" role="group" aria-label="Time range">
+    <button data-days="0" aria-pressed="true">All</button>
+    <button data-days="30" aria-pressed="false">Last 30 days</button>
+    <button data-days="7" aria-pressed="false">Last 7 days</button>
+  </div>
+  <div class="tiles" id="tiles"></div>
+  <h2>Code</h2>
+  <div class="grid" id="code"></div>
+  <h2>Builds</h2>
+  <div class="grid" id="builds"></div>
+  <h2>On the device</h2>
+  <div class="grid" id="device"></div>
+  <details>
+    <summary>Every number at the latest commit</summary>
+    <table id="table"></table>
+  </details>
+</main>
+<script type="module">
+const DATA = new URLSearchParams(location.search).get("data")
+  ?? "https://raw.githubusercontent.com/IdealOS/m7/metrics/metrics.jsonl";
+const SERIES = ["var(--series-1)", "var(--series-2)", "var(--series-3)"];
+const NS = "http://www.w3.org/2000/svg";
+
+// One point per commit: its records merged, a later recording winning.
+function byCommit(records) {
+  const map = new Map();
+  for (const r of records.sort((a, b) => a.recorded.localeCompare(b.recorded))) {
+    const p = map.get(r.sha) ?? { sha: r.sha, date: new Date(r.date), subject: r.subject, metrics: {} };
+    Object.assign(p.metrics, r.metrics);
+    map.set(r.sha, p);
+  }
+  return [...map.values()].sort((a, b) => a.date - b.date);
+}
+
+const compact = (v) => {
+  const a = Math.abs(v);
+  if (a >= 1e9) return (v / 1e9).toFixed(1).replace(/\.0$/, "") + "G";
+  if (a >= 1e6) return (v / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+  if (a >= 1e4) return (v / 1e3).toFixed(a >= 1e5 ? 0 : 1).replace(/\.0$/, "") + "K";
+  return Number.isInteger(v) ? v.toLocaleString() : v.toFixed(v < 10 ? 2 : 1);
+};
+const bytes = (v) => {
+  const a = Math.abs(v);
+  if (a >= 1 << 30) return (v / (1 << 30)).toFixed(2) + " GiB";
+  if (a >= 1 << 20) return (v / (1 << 20)).toFixed(1) + " MiB";
+  if (a >= 1 << 10) return (v / (1 << 10)).toFixed(0) + " KiB";
+  return v + " B";
+};
+const fmtDate = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+
+function niceTicks(lo, hi, n = 4) {
+  if (lo === hi) { lo = lo === 0 ? 0 : lo * 0.9; hi = hi === 0 ? 1 : hi * 1.1; }
+  const raw = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((s) => s * mag).find((s) => s >= raw);
+  const ticks = [];
+  for (let t = Math.floor(lo / step) * step; t <= hi + step * 1e-9; t += step) ticks.push(t);
+  if (ticks.at(-1) < hi) ticks.push(ticks.at(-1) + step);
+  return ticks;
+}
+
+function el(name, attrs = {}, parent) {
+  const e = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  parent?.appendChild(e);
+  return e;
+}
+
+// A line chart: series [{key, label}], points with metrics; fmt formats values.
+function lineChart(container, { title, note, series, fmt = compact, zero = true }, points) {
+  const card = document.createElement("div");
+  card.className = "card";
+  const h = document.createElement("h3"); h.textContent = title; card.append(h);
+  if (note) { const p = document.createElement("p"); p.className = "note"; p.textContent = note; card.append(p); }
+  const pts = points.filter((p) => series.some((s) => p.metrics[s.key] !== undefined));
+  if (pts.length === 0) {
+    const p = document.createElement("p"); p.className = "note"; p.textContent = "No numbers yet.";
+    card.append(p); container.append(card); return;
+  }
+  if (series.length > 1) {
+    const lg = document.createElement("div"); lg.className = "legend";
+    series.forEach((s, i) => { const sp = document.createElement("span"); sp.style.setProperty("--key", SERIES[i]); sp.textContent = s.label; lg.append(sp); });
+    card.append(lg);
+  }
+  const W = 360, H = 170, L = 44, R = 64, T = 8, B = 22;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": title });
+  const xs = pts.map((p) => +p.date);
+  let x0 = Math.min(...xs), x1 = Math.max(...xs);
+  if (x0 === x1) { x0 -= 864e5; x1 += 864e5; }
+  const vals = pts.flatMap((p) => series.map((s) => p.metrics[s.key]).filter((v) => v !== undefined));
+  const ticks = niceTicks(zero ? Math.min(0, ...vals) : Math.min(...vals), Math.max(...vals));
+  const y0 = ticks[0], y1 = ticks.at(-1);
+  const X = (t) => L + ((t - x0) / (x1 - x0)) * (W - L - R);
+  const Y = (v) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  for (const t of ticks) {
+    el("line", { x1: L, x2: W - R, y1: Y(t), y2: Y(t), stroke: "var(--grid)", "stroke-width": 1 }, svg);
+    const tx = el("text", { x: L - 6, y: Y(t) + 4, "text-anchor": "end" }, svg); tx.textContent = fmt(t);
+  }
+  const days = (x1 - x0) / 864e5, step = Math.max(1, Math.ceil(days / 5));
+  const start = new Date(x0); start.setHours(0, 0, 0, 0);
+  for (let d = new Date(start); +d <= x1; d.setDate(d.getDate() + step)) {
+    if (+d < x0) continue;
+    const tx = el("text", { x: X(+d), y: H - 6, "text-anchor": "middle" }, svg); tx.textContent = fmtDate(d);
+  }
+  const ends = [];
+  series.forEach((s, i) => {
+    const sp = pts.filter((p) => p.metrics[s.key] !== undefined);
+    if (sp.length === 0) return;
+    const d = sp.map((p, j) => `${j ? "L" : "M"}${X(+p.date).toFixed(1)},${Y(p.metrics[s.key]).toFixed(1)}`).join("");
+    el("path", { d, fill: "none", stroke: SERIES[i], "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+    const last = sp.at(-1);
+    el("circle", { cx: X(+last.date), cy: Y(last.metrics[s.key]), r: 4, fill: SERIES[i], stroke: "var(--surface-1)", "stroke-width": 2 }, svg);
+    ends.push({ y: Y(last.metrics[s.key]), x: X(+last.date), v: last.metrics[s.key] });
+  });
+  // End labels, kept apart; past a collision they're left to the tooltip.
+  ends.sort((a, b) => a.y - b.y);
+  let prev = -Infinity;
+  for (const e of ends) {
+    if (e.y - prev < 12) continue;
+    const tx = el("text", { x: e.x + 8, y: e.y + 4, class: "end" }, svg); tx.textContent = fmt(e.v);
+    prev = e.y;
+  }
+  // Crosshair and tooltip: snaps to the nearest commit.
+  const hair = el("line", { y1: T, y2: H - B, stroke: "var(--text-secondary)", "stroke-width": 1, visibility: "hidden" }, svg);
+  const hit = el("rect", { x: L, y: 0, width: W - L - R + 8, height: H, fill: "transparent", tabindex: 0 }, svg);
+  const tip = document.createElement("div"); tip.className = "tip";
+  const show = (p) => {
+    const x = X(+p.date);
+    hair.setAttribute("x1", x); hair.setAttribute("x2", x); hair.setAttribute("visibility", "visible");
+    tip.replaceChildren();
+    const when = document.createElement("div"); when.className = "when";
+    when.textContent = `${p.date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} · ${p.sha.slice(0, 7)}`;
+    const subj = document.createElement("div"); subj.className = "when"; subj.textContent = p.subject.length > 60 ? p.subject.slice(0, 57) + "…" : p.subject;
+    tip.append(when, subj);
+    series.forEach((s, i) => {
+      const v = p.metrics[s.key]; if (v === undefined) return;
+      const row = document.createElement("div"); row.className = "row";
+      const key = document.createElement("i"); key.style.setProperty("--key", SERIES[i]);
+      const b = document.createElement("b"); b.textContent = fmt(v);
+      const lab = document.createElement("span"); lab.textContent = s.label;
+      row.append(key, b, lab); tip.append(row);
+    });
+    tip.style.display = "block";
+    const scale = svg.getBoundingClientRect().width / W;
+    const left = svg.offsetLeft + x * scale;
+    tip.style.left = Math.min(left + 12, card.clientWidth - tip.offsetWidth - 4) + "px";
+    tip.style.top = svg.offsetTop + 4 + "px";
+  };
+  let focusIdx = pts.length - 1;
+  hit.addEventListener("pointermove", (ev) => {
+    const r = svg.getBoundingClientRect();
+    const t = x0 + (((ev.clientX - r.left) / r.width) * W - L) / (W - L - R) * (x1 - x0);
+    let best = 0;
+    pts.forEach((p, i) => { if (Math.abs(+p.date - t) < Math.abs(+pts[best].date - t)) best = i; });
+    focusIdx = best; show(pts[best]);
+  });
+  const hide = () => { tip.style.display = "none"; hair.setAttribute("visibility", "hidden"); };
+  hit.addEventListener("pointerleave", hide);
+  hit.addEventListener("blur", hide);
+  hit.addEventListener("focus", () => show(pts[focusIdx]));
+  hit.addEventListener("keydown", (ev) => {
+    if (ev.key === "ArrowLeft") focusIdx = Math.max(0, focusIdx - 1);
+    else if (ev.key === "ArrowRight") focusIdx = Math.min(pts.length - 1, focusIdx + 1);
+    else return;
+    ev.preventDefault(); show(pts[focusIdx]);
+  });
+  card.append(svg, tip);
+  container.append(card);
+}
+
+const CODE = [
+  { title: "Lines of code", note: "Non-blank lines; third_party, generated bundles and lockfiles left out.",
+    series: [{ key: "loc.rust", label: "Rust" }, { key: "loc.typescript", label: "TypeScript" }, { key: "loc.other", label: "Shaders, shell, CSS, HTML" }] },
+  { title: "Tests", note: "#[test] functions and test() calls.",
+    series: [{ key: "tests.rust", label: "Rust" }, { key: "tests.typescript", label: "TypeScript" }] },
+  { title: "Crates and apps", series: [{ key: "crates", label: "Crates" }, { key: "apps", label: "Apps" }, { key: "services", label: "Services" }] },
+  { title: "Rust dependencies", note: "Packages in Cargo.lock, ours included.", series: [{ key: "deps.cargo", label: "Packages" }] },
+  { title: "Documentation", note: "Non-blank lines of Markdown.", series: [{ key: "loc.docs", label: "Markdown" }] },
+];
+const BUILDS = [
+  { title: "App bundles", note: "Every app's dist/app.js together, recorded by CI on each merge.", series: [{ key: "bundle.total_bytes", label: "Apps" }], fmt: bytes },
+  { title: "Device programs", note: "The image's programs built for release, x86 in CI nightly: a trend, not the Pi's sizes.", series: [{ key: "bin.total_bytes", label: "Programs" }], fmt: bytes },
+  { title: "Device image", note: "The built Pi image, recorded by tools/metrics.ts record.", series: [{ key: "image.rpi4_bytes", label: "rpi4" }], fmt: bytes },
+];
+// Prefixes charted above or too many to chart one by one (they're in the table).
+const KNOWN = /^(loc|files|tests|bundle|bin|repo|deps)\.|^(crates|apps|services|image\.rpi4_bytes)$/;
+const unit = (k) => /_bytes$/.test(k) ? bytes : /_kib$/.test(k) ? (v) => bytes(v * 1024) : compact;
+
+let ALL = [];
+function render(days) {
+  const cutoff = days ? Date.now() - days * 864e5 : -Infinity;
+  const pts = ALL.filter((p) => +p.date >= cutoff);
+  for (const id of ["tiles", "code", "builds", "device"]) document.getElementById(id).replaceChildren();
+  // Stat tiles: the latest value, and its change over the range shown.
+  const tiles = [["Lines of code", "loc.total"], ["Tests", "tests.total"], ["Crates", "crates"], ["Apps", "apps"], ["Rust dependencies", "deps.cargo"], ["Commits", "repo.commits"]];
+  for (const [label, key] of tiles) {
+    const have = pts.filter((p) => p.metrics[key] !== undefined);
+    if (have.length === 0) continue;
+    const v = have.at(-1).metrics[key], d = v - have[0].metrics[key];
+    const t = document.createElement("div"); t.className = "tile";
+    const a = document.createElement("div"); a.className = "label"; a.textContent = label;
+    const b = document.createElement("div"); b.className = "value"; b.textContent = compact(v);
+    const c = document.createElement("div"); c.className = "delta";
+    c.textContent = `${d >= 0 ? "+" : "−"}${compact(Math.abs(d))} since ${fmtDate(have[0].date)}`;
+    t.append(a, b, c); document.getElementById("tiles").append(t);
+  }
+  for (const c of CODE) lineChart(document.getElementById("code"), c, pts);
+  for (const c of BUILDS) lineChart(document.getElementById("builds"), c, pts);
+  const deviceKeys = [...new Set(pts.flatMap((p) => Object.keys(p.metrics)))].filter((k) => !KNOWN.test(k)).sort();
+  if (deviceKeys.length === 0) {
+    const p = document.createElement("p"); p.className = "note";
+    p.textContent = "Nothing from the Pi yet: frame times and memory go in with node tools/metrics.ts record --source pi …";
+    document.getElementById("device").append(p);
+  }
+  for (const k of deviceKeys) lineChart(document.getElementById("device"), { title: k, series: [{ key: k, label: k }], fmt: unit(k), zero: false }, pts);
+}
+
+function table() {
+  const last = {};
+  for (const p of ALL) Object.assign(last, p.metrics);
+  const tb = document.getElementById("table");
+  const head = tb.insertRow(); for (const h of ["Metric", "Latest"]) { const th = document.createElement("th"); th.textContent = h; head.append(th); }
+  for (const k of Object.keys(last).sort()) {
+    const r = tb.insertRow();
+    r.insertCell().textContent = k;
+    const c = r.insertCell(); c.className = "n"; c.textContent = unit(k)(last[k]);
+  }
+}
+
+try {
+  const res = await fetch(DATA, { cache: "no-cache" });
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  const records = (await res.text()).split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l));
+  ALL = byCommit(records);
+  for (const p of ALL) {
+    const m = p.metrics;
+    if (m["loc.total"] !== undefined) m["loc.other"] = m["loc.total"] - (m["loc.rust"] ?? 0) - (m["loc.typescript"] ?? 0);
+  }
+  const last = ALL.at(-1);
+  const sub = document.getElementById("sub");
+  sub.textContent = `${ALL.length} commits measured, the latest ${last.date.toLocaleString()} (${last.sha.slice(0, 7)}). `;
+  const a = document.createElement("a"); a.href = DATA; a.textContent = "The data (JSON lines)";
+  sub.append(a, ".");
+  render(0);
+  table();
+} catch (e) {
+  const sub = document.getElementById("sub");
+  sub.className = "error"; sub.textContent = `Couldn't read ${DATA}: ${e.message}`;
+}
+for (const b of document.querySelectorAll(".filters button")) {
+  b.addEventListener("click", () => {
+    for (const o of document.querySelectorAll(".filters button")) o.setAttribute("aria-pressed", String(o === b));
+    render(Number(b.dataset.days));
+  });
+}
+</script>
+</body>
+</html>
