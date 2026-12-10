@@ -6,6 +6,10 @@ apps on a Mac.
 
 ## 1. Unpack the SDK
 
+Download the latest `idealos-sdk-VERSION.tar.gz` from the [SDK
+releases](https://github.com/IdealOS/m7/releases?q=sdk-v) (releases tagged
+`sdk-v`), then:
+
 ```sh
 tar -xzf idealos-sdk-0.1.0.tar.gz
 cd idealos-sdk-0.1.0

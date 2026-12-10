@@ -9,6 +9,9 @@ example apps, and this guide.
 
 ## What's in the download
 
+Download it from the [SDK releases](https://github.com/IdealOS/m7/releases?q=sdk-v)
+on GitHub, or build it from the repository with `make sdk-pack`.
+
 ```
 idealos-sdk-0.1.0/
   idealos              the command line (see cli.md)
