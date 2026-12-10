@@ -1,0 +1,99 @@
+title: Some("Tozopu Rezohabu")
+lang: None
+bands: [0]
+
+== from 0px
+Document Block {color #89898d, bg #ffffff, Sans, align Left}
+  LayoutTable Table {bg #ffffff, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {padding [Px(50.0), Px(0.0), Px(50.0), Px(0.0)], valign Top}
+          Generic Block {align Center}
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {align Left, width Px(180.0), border [0.0, 1.0, 0.0, 0.0], valign Middle}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(30.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                            img Remote("https://example.com/pxwpfohjoaycawi9xidtg4jam553ccuhobwrs4g4ugstpm1b321l8is5o3.gif") alt="bore" Some(40)xSome(31) {width Px(40.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Top}
+                            Generic Inline {weight 700}
+                              Generic Inline
+                                "Tegalaf Ne"
+                            " "
+                            br
+                            " "
+                            Generic Inline
+                              "0512 Venoz Heni Cidasuse, NI V7K 8U0"
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {width Px(299.0), valign Middle}
+                            img Remote("https://example.com/lej1ffwihx8skn51xn2iupc5q9gti8wfpqthy9jfgc9xr6888lwlsdbruti8i3sln1p50fljji.png") alt="rosaf bore" Some(180)xSome(299) {width Px(180.0)}
+                  Presentation cell 1x1 TableCell {align Left, valign Top}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(60.0), Px(14.0), Px(0.0), Px(30.0)], valign Top}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            LayoutTable Table {width Percent(100.0)}
+                                              Generic TableRowGroup {valign Middle}
+                                                Presentation TableRow
+                                                  Presentation cell 1x1 TableCell {width Px(90.0), valign Middle}
+                                                    img Remote("https://example.com/7wjhg900lj1eo6s7810rckymlvfji7g2hq0tedvgpixmx69v4dmb0q.gif") alt="" NonexNone {width Px(90.0)}
+                                                  Presentation cell 1x1 TableCell {width Px(90.0), valign Middle}
+                                                    img Remote("https://example.com/7tptn8edxx33wh6qcvplv2wdlvt619ehe012qs1rrko9jmiqibii87.gif") alt="" NonexNone {width Px(90.0)}
+                                                  Presentation cell 1x1 TableCell {width Px(90.0), valign Middle}
+                                                    img Remote("https://example.com/t7kqsobb0hl3wox4m89ktj66gg3ysqr4h3d2huywu9sa7g1cza9z5j.gif") alt="" NonexNone {width Px(90.0)}
+                                                  Presentation cell 1x1 TableCell {width Px(90.0), valign Middle}
+                                                    img Remote("https://example.com/w2aau45dr35laxesy163ltcklua3vgk4102wcbielmv3cjln0fbymb.gif") alt="" NonexNone {width Px(90.0)}
+                                                Presentation TableRow
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    "Kevu Map"
+                                                  Presentation cell 1x1 TableCell {valign Middle}
+                                                    "Kevu Sas"
+                                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(0.0), Px(10.0)], valign Middle}
+                                                    "Kevu Bakom"
+                                                  Presentation cell 1x1 TableCell {align Right, valign Middle}
+                                                    Generic Inline {weight 700}
+                                                      "Nofe!"
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            Generic Inline {weight 700}
+                                              "Bupepe Gabamebe!"
+                                            br
+                                            " Vewi bibedol tel wukepevefegu mode wudaton! Cogeg mumus nu licesu pe bupepe pavuruw! "
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {width Px(94.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            " \u{a0} "
+                                          Presentation cell 1x1 TableCell {width Px(150.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            Generic Block {bg #48be19, align Center}
+                                              Link Inline {color #0000ee, underline true} -> #
+                                                LayoutTable Table {width Percent(100.0)}
+                                                  Generic TableRowGroup {valign Middle}
+                                                    Presentation TableRow
+                                                      Presentation cell 1x1 InlineBlock {color #ffffff, bg #48be19, width Px(150.0), valign Middle, underline false}
+                                                        Generic Inline
+                                                          "Bu bibedol"
+                                          Presentation cell 1x1 TableCell {width Px(94.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            " \u{a0} "
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {align Center, padding [Px(30.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                            img Remote("https://example.com/qg4es5x03658kv3s3r1to63ioagxom88y29ieti9yj63kkxy6730icrjw7o0yw9o5odzlw1ve.png") alt="cidegadil" NonexNone
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow

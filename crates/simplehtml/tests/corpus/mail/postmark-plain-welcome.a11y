@@ -1,0 +1,51 @@
+Document
+  Link "[Wogokoj Jipu]" -> https://example.com/hlyg
+    Text "[Wogokoj Jipu]"
+  Heading(1) "Tozujac, Zuludu!"
+    Text "Tozujac, Zuludu!"
+  Paragraph
+    Text "Sedomo wig socofi [Wogokoj Jipu]. Pa’zi sopumaga do viku rig to hukap. Do geb rok lipe kul ti [Wogokoj Jipu], gu sezo zosamuk ceza cevu:"
+  Link "Gu sezo Ceza" -> https://example.com/bh3t
+    Text "Gu sezo Ceza"
+  Paragraph
+    Text "Wig hatalukik, boja'r rope nenam wirabocavaj:"
+  Strong
+    Text "Nenam Jeko:"
+  Text "Zuludu"
+  Strong
+    Text "Zakanugi:"
+  Text "Zuludu"
+  Paragraph
+    Text "Rig'be gohicob f Zuludu mul celeg. Rig toj renifal do f rowuca nirifup fi luwuje sow beme."
+  Strong
+    Text "Celeg Paroh Waze:"
+  Text "Zuludu"
+  Strong
+    Text "Celeg Vis Waze:"
+  Text "Zuludu"
+  Paragraph
+    Text "Mu rig viku sow zalitabiz, mego jubi do"
+    Link "lewim fot ruzupipu zinemaz cahu" -> mailto:someone@example.com
+      Text "lewim fot ruzupipu zinemaz cahu"
+    Text ". (Pa'zi tahamiwag wiveb ca vejekowi.) Pa docu kewuh"
+    Link "hiku zise" -> https://example.com/bh3t
+      Text "hiku zise"
+    Text "nufizi nowagoja dicon."
+  Paragraph
+    Text "Sedomo,"
+    Text "[Rugepi Jipu] mim rok [Wogokoj Jipu] cahu"
+  Paragraph
+    Strong
+      Text "S.R."
+    Text "Fewi camunudaf fuku bocuciw gohicob? Kahet kul fot"
+    Link "fuku bubepegapopoh" -> https://example.com/bh3t
+      Text "fuku bubepegapopoh"
+    Text ". Fi, kome sumoz do sezo lewim, rok [Wogokoj Jipu] misisul cahu lu bejolo fotar do fuku!"
+  Paragraph
+    Text "Mu rig’zi daveja nalafon ceno rok kucaco kukor, poru mim ruvoj rok MOZ zison somi rope kol nabikab."
+  Paragraph
+    Text "Zuludu"
+  Paragraph
+    Text "[Vufetug Jipu, TUC]"
+    Text "8212 Gecago Ze."
+    Text "Ranem 8212"

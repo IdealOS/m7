@@ -1,0 +1,98 @@
+== 360px
+size 360x638
+text 16,38 24px "Mail Help"
+text 16,77 16px "Mail keeps your Gmail account on this"
+text 16,100 16px "computer and in step with Google: what"
+text 16,124 16px "you read, archive or send here shows up"
+text 16,147 16px "in Gmail too, and the other way round."
+text 56,186 16px "Reading mail"
+fill 56,188 56x1 [0, 0, 238, 255]
+fill 112,188 8x1 [0, 0, 238, 255]
+fill 120,188 32x1 [0, 0, 238, 255]
+text 152,186 16px ": mailboxes,"
+text 56,209 16px "conversations and search"
+text 40,186 16px "•"
+text 56,232 16px "Organizing"
+fill 56,234 80x1 [0, 0, 238, 255]
+text 136,232 16px ": archiving, labels, stars"
+text 56,256 16px "and trash"
+text 40,232 16px "•"
+text 56,279 16px "Writing"
+fill 56,281 56x1 [0, 0, 238, 255]
+text 112,279 16px ": new messages, replies and"
+text 56,302 16px "forwarding"
+text 40,279 16px "•"
+text 16,344 17px "Without a connection"
+text 16,382 16px "Everything Mail has already fetched can"
+text 16,405 16px "be read without a connection. Changes you"
+text 16,428 16px "make wait until Gmail can be reached,"
+text 16,451 16px "then go through in order. The bottom of"
+text 16,474 16px "the sidebar says when Mail last heard"
+text 16,498 16px "from Gmail."
+fill 16,520 328x86 [238, 244, 255, 255]
+text 28,545 16px "Tip: press Tab to move through the"
+text 28,568 16px "links on a page, and Enter to follow"
+text 28,591 16px "one."
+link 0 56,170 56x23 112,170 8x23 120,170 32x23
+link 1 56,216 80x23
+link 2 56,262 56x23
+anchor offline 329
+== 600px
+size 600x452
+text 16,38 24px "Mail Help"
+text 16,77 16px "Mail keeps your Gmail account on this computer and in step with Google:"
+text 16,100 16px "what you read, archive or send here shows up in Gmail too, and the"
+text 16,124 16px "other way round."
+text 56,163 16px "Reading mail"
+fill 56,165 56x1 [0, 0, 238, 255]
+fill 112,165 8x1 [0, 0, 238, 255]
+fill 120,165 32x1 [0, 0, 238, 255]
+text 152,163 16px ": mailboxes, conversations and search"
+text 40,163 16px "•"
+text 56,186 16px "Organizing"
+fill 56,188 80x1 [0, 0, 238, 255]
+text 136,186 16px ": archiving, labels, stars and trash"
+text 40,186 16px "•"
+text 56,209 16px "Writing"
+fill 56,211 56x1 [0, 0, 238, 255]
+text 112,209 16px ": new messages, replies and forwarding"
+text 40,209 16px "•"
+text 16,251 17px "Without a connection"
+text 16,289 16px "Everything Mail has already fetched can be read without a connection."
+text 16,312 16px "Changes you make wait until Gmail can be reached, then go through in"
+text 16,335 16px "order. The bottom of the sidebar says when Mail last heard from Gmail."
+fill 16,358 568x62 [238, 244, 255, 255]
+text 28,382 16px "Tip: press Tab to move through the links on a page, and Enter to"
+text 28,406 16px "follow one."
+link 0 56,146 56x23 112,146 8x23 120,146 32x23
+link 1 56,170 80x23
+link 2 56,193 56x23
+anchor offline 236
+== 900px
+size 900x383
+text 16,38 24px "Mail Help"
+text 16,77 16px "Mail keeps your Gmail account on this computer and in step with Google: what you read, archive or send here"
+text 16,100 16px "shows up in Gmail too, and the other way round."
+text 56,140 16px "Reading mail"
+fill 56,142 56x1 [0, 0, 238, 255]
+fill 112,142 8x1 [0, 0, 238, 255]
+fill 120,142 32x1 [0, 0, 238, 255]
+text 152,140 16px ": mailboxes, conversations and search"
+text 40,140 16px "•"
+text 56,163 16px "Organizing"
+fill 56,165 80x1 [0, 0, 238, 255]
+text 136,163 16px ": archiving, labels, stars and trash"
+text 40,163 16px "•"
+text 56,186 16px "Writing"
+fill 56,188 56x1 [0, 0, 238, 255]
+text 112,186 16px ": new messages, replies and forwarding"
+text 40,186 16px "•"
+text 16,228 17px "Without a connection"
+text 16,266 16px "Everything Mail has already fetched can be read without a connection. Changes you make wait until Gmail can"
+text 16,289 16px "be reached, then go through in order. The bottom of the sidebar says when Mail last heard from Gmail."
+fill 16,312 868x39 [238, 244, 255, 255]
+text 28,336 16px "Tip: press Tab to move through the links on a page, and Enter to follow one."
+link 0 56,123 56x23 112,123 8x23 120,123 32x23
+link 1 56,146 80x23
+link 2 56,170 56x23
+anchor offline 213

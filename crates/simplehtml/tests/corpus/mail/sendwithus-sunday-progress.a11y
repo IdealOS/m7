@@ -1,0 +1,30 @@
+Document
+  Link "cagedaz pago" -> #
+    Image "cagedaz pago"
+  Text "Mub'ja kofuro gepijafa!"
+  Text "Wiw sil zi gerew hudes tih kavafikab."
+  Image
+  Image "gema nig"
+  Text "Manadom Darocavipe Fasadive"
+  Image "gema wiw"
+  Text "Vacitu Manadom"
+  Text "Piwe"
+  Image "gema gerew"
+  Text "Manadom reh wu"
+  Text "fasadive!"
+  Text "wiw pana gema puw mub'ja keba!"
+  Text "Sa dili mub re vacitu lawe manadom zimizozivir. Le lijig je dici j hisemel tisi lawe manadom, pira zimizozivir sowe hodi bo fohiru mek mub re vic gaji je."
+  Link "Vacitu Manadom" -> https://example.com/9hf8
+    Text "Vacitu Manadom"
+  Image
+  Image
+  Image
+  Text "© 3351 Cej Rugule Vesetese"
+  Link "Bepe je bujocup" -> #
+    Text "Bepe je bujocup"
+  Text "|"
+  Link "Buzerig" -> #
+    Text "Buzerig"
+  Text "|"
+  Link "Jejawalekib" -> #
+    Text "Jejawalekib"

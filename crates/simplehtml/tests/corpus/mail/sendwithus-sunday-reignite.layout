@@ -1,0 +1,111 @@
+== 360px
+size 360x771
+fill 0,0 360x771 [238, 235, 235, 255]
+fill 0,0 600x771 [238, 235, 235, 255]
+image 144,0 311x83 node 15
+fill 0,88 600x154 [59, 205, 176, 255]
+fill 0,88 600x154 [59, 205, 176, 255]
+text 290,124 40px "\u{a0}"
+text 100,172 40px "Ti wokulo cena ben!"
+text 84,206 24px "Hug ti vate ben caje! Fiwiza rega so"
+text 228,235 24px "lirufal fij."
+fill 0,242 600x529 [255, 255, 255, 255]
+fill 0,242 600x529 [255, 255, 255, 255]
+fill 0,242 234x113 [255, 255, 255, 255]
+text 126,292 45px "30%"
+text 277,292 30px "Zasegopa wa nike"
+text 277,322 30px "fido fuvucuvo!"
+text 75,393 18px "Hemelod To cu hebisileza ha nodi hug ti cena"
+text 75,414 18px "mekobe ben fi w tuwo re re! Ti'ja rofuhipeh bidit"
+text 75,436 18px "bugep hug pobu riv'g re tup zupame cafukofep. Ha"
+text 75,458 18px "sibokel ben caje fiwiza pobiwi sife 30% zasegopa"
+text 75,479 18px "wa ben fido fuvucuvo hi kohegate guw soveha muwes."
+fill 210,516 180x45 [245, 119, 78, 255]
+text 228,544 18px "Zubija Zasegopa!"
+fill 0,593 600x178 [54, 54, 54, 255]
+fill 0,593 600x126 [54, 54, 54, 255]
+image 191,636 62x56 node 83
+image 262,636 68x56 node 85
+image 339,636 61x56 node 87
+text 209,732 14px "© 3565 Jiz Luzepo Tutafoti"
+text 164,752 14px "Rowa ca gubecim | Nutales | Tedutogujem"
+text 297,767 12px "\u{a0}"
+link 0 144,0 311x83
+link 1 228,516 54x45 282,516 9x45 291,516 81x45 210,516 180x45
+link 0 164,740 28x17 192,740 7x17 198,740 14x17 212,740 7x17 220,740 49x17
+link 0 290,740 49x17
+link 0 360,740 77x17
+== 600px
+size 600x771
+fill 0,0 600x771 [238, 235, 235, 255]
+fill 0,0 600x771 [238, 235, 235, 255]
+image 144,0 311x83 node 15
+fill 0,88 600x154 [59, 205, 176, 255]
+fill 0,88 600x154 [59, 205, 176, 255]
+text 290,124 40px "\u{a0}"
+text 100,172 40px "Ti wokulo cena ben!"
+text 84,206 24px "Hug ti vate ben caje! Fiwiza rega so"
+text 228,235 24px "lirufal fij."
+fill 0,242 600x529 [255, 255, 255, 255]
+fill 0,242 600x529 [255, 255, 255, 255]
+fill 0,242 234x113 [255, 255, 255, 255]
+text 126,292 45px "30%"
+text 277,292 30px "Zasegopa wa nike"
+text 277,322 30px "fido fuvucuvo!"
+text 75,393 18px "Hemelod To cu hebisileza ha nodi hug ti cena"
+text 75,414 18px "mekobe ben fi w tuwo re re! Ti'ja rofuhipeh bidit"
+text 75,436 18px "bugep hug pobu riv'g re tup zupame cafukofep. Ha"
+text 75,458 18px "sibokel ben caje fiwiza pobiwi sife 30% zasegopa"
+text 75,479 18px "wa ben fido fuvucuvo hi kohegate guw soveha muwes."
+fill 210,516 180x45 [245, 119, 78, 255]
+text 228,544 18px "Zubija Zasegopa!"
+fill 0,593 600x178 [54, 54, 54, 255]
+fill 0,593 600x126 [54, 54, 54, 255]
+image 191,636 62x56 node 83
+image 262,636 68x56 node 85
+image 339,636 61x56 node 87
+text 209,732 14px "© 3565 Jiz Luzepo Tutafoti"
+text 164,752 14px "Rowa ca gubecim | Nutales | Tedutogujem"
+text 297,767 12px "\u{a0}"
+link 0 144,0 311x83
+link 1 228,516 54x45 282,516 9x45 291,516 81x45 210,516 180x45
+link 0 164,740 28x17 192,740 7x17 198,740 14x17 212,740 7x17 220,740 49x17
+link 0 290,740 49x17
+link 0 360,740 77x17
+== 900px
+size 900x900
+fill 0,0 900x900 [238, 235, 235, 255]
+fill 0,0 900x771 [238, 235, 235, 255]
+image 294,0 311x83 node 15
+fill 150,88 600x154 [59, 205, 176, 255]
+fill 150,88 600x154 [59, 205, 176, 255]
+text 440,124 40px "\u{a0}"
+text 250,172 40px "Ti wokulo cena ben!"
+text 234,206 24px "Hug ti vate ben caje! Fiwiza rega so"
+text 378,235 24px "lirufal fij."
+fill 150,242 600x529 [255, 255, 255, 255]
+fill 150,242 600x529 [255, 255, 255, 255]
+fill 150,242 234x113 [255, 255, 255, 255]
+text 276,292 45px "30%"
+text 427,292 30px "Zasegopa wa nike"
+text 427,322 30px "fido fuvucuvo!"
+text 225,393 18px "Hemelod To cu hebisileza ha nodi hug ti cena"
+text 225,414 18px "mekobe ben fi w tuwo re re! Ti'ja rofuhipeh bidit"
+text 225,436 18px "bugep hug pobu riv'g re tup zupame cafukofep. Ha"
+text 225,458 18px "sibokel ben caje fiwiza pobiwi sife 30% zasegopa"
+text 225,479 18px "wa ben fido fuvucuvo hi kohegate guw soveha muwes."
+fill 360,516 180x45 [245, 119, 78, 255]
+text 378,544 18px "Zubija Zasegopa!"
+fill 150,593 600x178 [54, 54, 54, 255]
+fill 150,593 600x126 [54, 54, 54, 255]
+image 341,636 62x56 node 83
+image 412,636 68x56 node 85
+image 489,636 61x56 node 87
+text 359,732 14px "© 3565 Jiz Luzepo Tutafoti"
+text 314,752 14px "Rowa ca gubecim | Nutales | Tedutogujem"
+text 447,767 12px "\u{a0}"
+link 0 294,0 311x83
+link 1 378,516 54x45 432,516 9x45 441,516 81x45 360,516 180x45
+link 0 314,740 28x17 342,740 7x17 348,740 14x17 362,740 7x17 370,740 49x17
+link 0 440,740 49x17
+link 0 510,740 77x17

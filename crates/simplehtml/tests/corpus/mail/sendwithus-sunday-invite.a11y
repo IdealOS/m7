@@ -1,0 +1,28 @@
+Document
+  Link "sucehal lofo" -> #
+    Image "sucehal lofo"
+  Text "Jakez leva jeg!"
+  Text "Coka jakez jeg ko pebar na Rahilog Ho!"
+  Image
+  Image "Timi Durimob"
+  Text "Timi:"
+  Link "Het Kat" -> #
+    Text "Het Kat"
+  Text "Waci ce bup ves cebubij s 16% mibibuti!"
+  Text "N hok ce pa Rahilog Ho durimob fitep N jif bi tisi gu caneni rahilog pebar. N zasu vaf di gugetav pi re va jif dika ho gelep!"
+  Text "Hiperiw N hofikag vaf, vaf'ni bup cebubij 16% kic vego vaf waci ce. Res vaf halu!"
+  Text "Kugu Kat"
+  Link "Waci ce!" -> https://example.com/ar86
+    Text "Waci ce!"
+  Image
+  Image
+  Image
+  Text "© 8420 Wep Lefaha Gogonunu"
+  Link "Fuje ho revafic" -> #
+    Text "Fuje ho revafic"
+  Text "|"
+  Link "Dawipel" -> #
+    Text "Dawipel"
+  Text "|"
+  Link "Lizopapifeh" -> #
+    Text "Lizopapifeh"

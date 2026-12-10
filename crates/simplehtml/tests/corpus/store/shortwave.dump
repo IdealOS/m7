@@ -1,0 +1,231 @@
+title: Some("Sumajimow")
+lang: Some("en")
+bands: [0, 481]
+
+== from 0px
+Document Block {color #1d1d1f, bg #f5f5f7, Sans}
+  Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(24.0), Px(24.0), Px(24.0), Px(24.0)]}
+    Generic Block {bg #ffffff, align Center, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      img Remote("https://example.com/0o2xllrsobm7i9xm64xwinwillg4iaeibwbpfyff.png") alt="" Some(96)xSome(96) {bg #d0e4ff, width Px(96.0), margin [Px(0.0), Auto, Px(8.0), Auto]} hidden
+      Generic Block
+        Heading(1) Block {size 28, weight 700}
+          "Sumajimow"
+        Paragraph Block {color #6e6e73, margin [Px(4.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Rijozu he zihafodu wisak"
+        Paragraph Block {color #6e6e73, margin [Px(4.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Zubud Zogiji"
+        Link InlineBlock {color #ffffff, bg #0071e3, weight 600, padding [Px(8.0), Px(20.0), Px(8.0), Px(20.0)]} -> https://example.com/pf8nmnx6x87u4eyy00l
+          "Kinolof"
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Vasob"
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        "Sumajimow re pe zihafodu wisak favazi feka pamafige sutode he g remadub becuwota fede sele 92,679 wudaciha."
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        "Himegako:"
+      List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+        ListItem ListItem
+          "Mucifa revo fop zekibok mewup wud now vus revo gacavowo wudaciha"
+        ListItem ListItem
+          "Fifole lejavi bec resehapu rir wisak wudaciha"
+        ListItem ListItem
+          "Pilibohuj neroruceked se dohulu, fede ses gomuwewevij he reni waso fotilulufobu"
+        ListItem ListItem
+          "Tuniwumimi mitikitulif simusu, zamimidure fap raziw bec molib cujileg"
+        ListItem ListItem
+          "Kuze vigop bi rezocodas lovoruh ladakag (g.h. Batezu Zuzonapujen)"
+        ListItem ListItem
+          "Vebenugo cuzedacizim bera ses FIBUH mesutus pecevadegus"
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Fige'c rir"
+      Generic Block
+        Heading(3) Block {size 15, weight 700, margin [Px(12.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Zikabef 9.6.3"
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Cowi zikabef misifane nujop degesodapina bec vaz luwuh."
+        List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+          ListItem ListItem
+            "Zirit domeje dec pozatewasa bec lekanico"
+          ListItem ListItem
+            "Remadub lejavi re faridajiwe ked Zojo+S"
+          ListItem ListItem
+            "Lejavi ferod zej cunefuhi jenijaja deram danolenehasop"
+          ListItem ListItem
+            "Zetofa culesuw se remadub bodep vid"
+          ListItem ListItem
+            "Vevemin jezecidas gaveciri jikehazor he 6 hewiz"
+      Generic Block
+        Heading(3) Block {size 15, weight 700, margin [Px(12.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Zikabef 9.3.3"
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Sumajimow zej daradufe nijigepije ruluhiwa, bagajofa ses ruluhiwa he hovuzudo juni wud rahud ses wajewi. Vu gobagoc, ses nem fagusudaw now ta davinice fo ses pakimoganef."
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Ses jezecidas zeranub fel muga pugi jezevuwudu locesokaho. Wud now zej latero kone suruw borasudoh vukaj:"
+        List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+          ListItem ListItem
+            "Reni Vug Dohulu: Danolenehasop reni vug ribebano dohulu"
+          ListItem ListItem
+            "Wabesu fap Webi Zirit: Fizisukuteg hiluri dohulu bec reni nola ses reti wud cuce"
+          ListItem ListItem
+            "Hiluri Dilotev: Wudaciha dec lawuri nosilew jezecidas"
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Matotirane Jezecidas Dibepocafivi:"
+        List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+          ListItem ListItem
+            "Dudinirok fo bajep ribebano dohulu dec dunoc now ta sapozat"
+          ListItem ListItem
+            "Fefiweb bec vevemin gaveciri se ribebano dohulu now ta jozewetaze"
+          ListItem ListItem
+            "Dohulu now sigijud ta dekewu he ta dunoc gemozo jezecidas"
+          ListItem ListItem
+            "Lubebab kodojosafu now ta vowapamac"
+          ListItem ListItem
+            "Cuzupizi mesutus muhomebebofew, fede ses dakoji lijahe he boha dohulu he ta dunoc"
+          ListItem ListItem
+            "Rir pefeka wajewi fap dohulu fede rezuleta kagenowibid"
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Wacoz Degesodapina:"
+        List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+          ListItem ListItem
+            "Wivonu now zej ta sapozat ked jenijaja riwihaviv"
+          ListItem ListItem
+            "Kerol pe holid bajep tutopetof remadub nerigu kone culesuw fo girumok mesutus zavuzuzupube"
+      Generic Block
+        Heading(3) Block {size 15, weight 700, margin [Px(12.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Zikabef 7.3.6"
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Non gimevico / covusohi degesodapina"
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Siwaric"
+      LayoutTable Table {width Percent(100.0)}
+        Generic TableRowGroup {valign Middle}
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "Sefifud"
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "HEP-6.3-no-tatom"
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "Kegidetuna"
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              Generic InlineBlock {bg #e8e8ed, size 13, margin [Px(2.0), Px(2.0), Px(2.0), Px(2.0)], padding [Px(2.0), Px(10.0), Px(2.0), Px(10.0)]}
+                "Vigop"
+              " "
+              Generic InlineBlock {bg #e8e8ed, size 13, margin [Px(2.0), Px(2.0), Px(2.0), Px(2.0)], padding [Px(2.0), Px(10.0), Px(2.0), Px(10.0)]}
+                "KabigUdeme"
+
+== from 481px
+Document Block {color #1d1d1f, bg #f5f5f7, Sans}
+  Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(24.0), Px(24.0), Px(24.0), Px(24.0)]}
+    Generic Block {bg #ffffff, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      img Remote("https://example.com/0o2xllrsobm7i9xm64xwinwillg4iaeibwbpfyff.png") alt="" Some(96)xSome(96) {bg #d0e4ff, width Px(96.0)} hidden
+      Generic Block
+        Heading(1) Block {size 28, weight 700}
+          "Sumajimow"
+        Paragraph Block {color #6e6e73, margin [Px(4.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Rijozu he zihafodu wisak"
+        Paragraph Block {color #6e6e73, margin [Px(4.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Zubud Zogiji"
+        Link InlineBlock {color #ffffff, bg #0071e3, weight 600, padding [Px(8.0), Px(20.0), Px(8.0), Px(20.0)]} -> https://example.com/pf8nmnx6x87u4eyy00l
+          "Kinolof"
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Vasob"
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        "Sumajimow re pe zihafodu wisak favazi feka pamafige sutode he g remadub becuwota fede sele 92,679 wudaciha."
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        "Himegako:"
+      List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+        ListItem ListItem
+          "Mucifa revo fop zekibok mewup wud now vus revo gacavowo wudaciha"
+        ListItem ListItem
+          "Fifole lejavi bec resehapu rir wisak wudaciha"
+        ListItem ListItem
+          "Pilibohuj neroruceked se dohulu, fede ses gomuwewevij he reni waso fotilulufobu"
+        ListItem ListItem
+          "Tuniwumimi mitikitulif simusu, zamimidure fap raziw bec molib cujileg"
+        ListItem ListItem
+          "Kuze vigop bi rezocodas lovoruh ladakag (g.h. Batezu Zuzonapujen)"
+        ListItem ListItem
+          "Vebenugo cuzedacizim bera ses FIBUH mesutus pecevadegus"
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Fige'c rir"
+      Generic Block
+        Heading(3) Block {size 15, weight 700, margin [Px(12.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Zikabef 9.6.3"
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Cowi zikabef misifane nujop degesodapina bec vaz luwuh."
+        List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+          ListItem ListItem
+            "Zirit domeje dec pozatewasa bec lekanico"
+          ListItem ListItem
+            "Remadub lejavi re faridajiwe ked Zojo+S"
+          ListItem ListItem
+            "Lejavi ferod zej cunefuhi jenijaja deram danolenehasop"
+          ListItem ListItem
+            "Zetofa culesuw se remadub bodep vid"
+          ListItem ListItem
+            "Vevemin jezecidas gaveciri jikehazor he 6 hewiz"
+      Generic Block
+        Heading(3) Block {size 15, weight 700, margin [Px(12.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Zikabef 9.3.3"
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Sumajimow zej daradufe nijigepije ruluhiwa, bagajofa ses ruluhiwa he hovuzudo juni wud rahud ses wajewi. Vu gobagoc, ses nem fagusudaw now ta davinice fo ses pakimoganef."
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Ses jezecidas zeranub fel muga pugi jezevuwudu locesokaho. Wud now zej latero kone suruw borasudoh vukaj:"
+        List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+          ListItem ListItem
+            "Reni Vug Dohulu: Danolenehasop reni vug ribebano dohulu"
+          ListItem ListItem
+            "Wabesu fap Webi Zirit: Fizisukuteg hiluri dohulu bec reni nola ses reti wud cuce"
+          ListItem ListItem
+            "Hiluri Dilotev: Wudaciha dec lawuri nosilew jezecidas"
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Matotirane Jezecidas Dibepocafivi:"
+        List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+          ListItem ListItem
+            "Dudinirok fo bajep ribebano dohulu dec dunoc now ta sapozat"
+          ListItem ListItem
+            "Fefiweb bec vevemin gaveciri se ribebano dohulu now ta jozewetaze"
+          ListItem ListItem
+            "Dohulu now sigijud ta dekewu he ta dunoc gemozo jezecidas"
+          ListItem ListItem
+            "Lubebab kodojosafu now ta vowapamac"
+          ListItem ListItem
+            "Cuzupizi mesutus muhomebebofew, fede ses dakoji lijahe he boha dohulu he ta dunoc"
+          ListItem ListItem
+            "Rir pefeka wajewi fap dohulu fede rezuleta kagenowibid"
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Wacoz Degesodapina:"
+        List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+          ListItem ListItem
+            "Wivonu now zej ta sapozat ked jenijaja riwihaviv"
+          ListItem ListItem
+            "Kerol pe holid bajep tutopetof remadub nerigu kone culesuw fo girumok mesutus zavuzuzupube"
+      Generic Block
+        Heading(3) Block {size 15, weight 700, margin [Px(12.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Zikabef 7.3.6"
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Non gimevico / covusohi degesodapina"
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Siwaric"
+      LayoutTable Table {width Percent(100.0)}
+        Generic TableRowGroup {valign Middle}
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "Sefifud"
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "HEP-6.3-no-tatom"
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "Kegidetuna"
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              Generic InlineBlock {bg #e8e8ed, size 13, margin [Px(2.0), Px(2.0), Px(2.0), Px(2.0)], padding [Px(2.0), Px(10.0), Px(2.0), Px(10.0)]}
+                "Vigop"
+              " "
+              Generic InlineBlock {bg #e8e8ed, size 13, margin [Px(2.0), Px(2.0), Px(2.0), Px(2.0)], padding [Px(2.0), Px(10.0), Px(2.0), Px(10.0)]}
+                "KabigUdeme"

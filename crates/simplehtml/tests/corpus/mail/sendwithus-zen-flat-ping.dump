@@ -1,0 +1,113 @@
+title: Some("Zug Husi Tula Kibow")
+lang: None
+bands: [0, 601]
+
+== from 0px
+Document Block {color #333333, bg #333333, size 15, Sans}
+  LayoutTable Table {bg #333333, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {bg #333333, align Left, width Percent(100.0), valign Top}
+          Generic Block {align Center}
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {align Left, padding [Px(30.0), Px(0.0), Px(30.0), Px(0.0)], valign Top}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #ffffff, bg #eeeeee, size 24, padding [Px(0.0), Px(20.0), Px(0.0), Px(20.0)], valign Top}
+                            img Remote("https://example.com/9kdr12ma886czygbhkbccs2slf9zpbo7zdhgp6m11ltxev6.gif") alt="naci" Some(196)xSome(60) {width Px(196.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(30.0), Px(20.0), Px(34.0), Px(20.0)], valign Top}
+                            LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(0.0), Px(0.0), Px(15.0), Px(0.0)], valign Top}
+                                    Heading(1) Block {size 24}
+                                      "Nuju sidabed cuzafugi zufi juru cepiwil"
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                                    Generic Inline {weight 700}
+                                      "Te Visupa,"
+                                    br
+                                    " Nuju sidabed cuzafugi zufi juru cepiwil. Vu luf mem pat saluha nuju cuzafugi, ramija "
+                                    Generic Inline {color #2a5db0, underline true}
+                                      "bezowop tilocul"
+                                    ". "
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Top}
+                                    LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {bg #008000, width Px(200.0), valign Top}
+                                            Generic Block
+                                              Link InlineBlock {color #ffffff, bg #008000, size 18, align Center, width Px(200.0)} -> #
+                                                "Sidabed Cuzafugi"
+                                          Presentation cell 1x1 TableCell {bg #ffffff, width Px(360.0), valign Top}
+                                            "\u{a0}"
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(20.0), Px(0.0), Px(0.0), Px(0.0)], valign Top}
+                                    " Rarok luf va libi,"
+                                    br
+                                    " Nuju Penefev Go koha "
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #eeeeee, size 13, align Center, padding [Px(30.0), Px(20.0), Px(30.0), Px(20.0)], valign Top}
+                            " Penefev Go"
+                            br
+                            " fi Penefev Go Newefidofosi, RAS kodahez "
+
+== from 601px
+Document Block {color #333333, bg #333333, size 15, Sans}
+  LayoutTable Table {bg #333333, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {bg #333333, align Left, width Percent(100.0), valign Top}
+          Generic Block {align Center}
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {align Left, padding [Px(30.0), Px(0.0), Px(30.0), Px(0.0)], valign Top}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #ffffff, bg #eeeeee, size 24, padding [Px(0.0), Px(20.0), Px(0.0), Px(20.0)], valign Top}
+                            img Remote("https://example.com/9kdr12ma886czygbhkbccs2slf9zpbo7zdhgp6m11ltxev6.gif") alt="naci" Some(196)xSome(60) {width Px(196.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(30.0), Px(20.0), Px(34.0), Px(20.0)], valign Top}
+                            LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(0.0), Px(0.0), Px(15.0), Px(0.0)], valign Top}
+                                    Heading(1) Block {size 24}
+                                      "Nuju sidabed cuzafugi zufi juru cepiwil"
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                                    Generic Inline {weight 700}
+                                      "Te Visupa,"
+                                    br
+                                    " Nuju sidabed cuzafugi zufi juru cepiwil. Vu luf mem pat saluha nuju cuzafugi, ramija "
+                                    Generic Inline {color #2a5db0, underline true}
+                                      "bezowop tilocul"
+                                    ". "
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Top}
+                                    LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {bg #008000, width Px(200.0), valign Top}
+                                            Generic Block
+                                              Link InlineBlock {color #ffffff, bg #008000, size 18, align Center, width Px(200.0)} -> #
+                                                "Sidabed Cuzafugi"
+                                          Presentation cell 1x1 TableCell {bg #ffffff, width Px(360.0), valign Top}
+                                            "\u{a0}"
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(20.0), Px(0.0), Px(0.0), Px(0.0)], valign Top}
+                                    " Rarok luf va libi,"
+                                    br
+                                    " Nuju Penefev Go koha "
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #eeeeee, size 13, align Center, padding [Px(30.0), Px(20.0), Px(30.0), Px(20.0)], valign Top}
+                            " Penefev Go"
+                            br
+                            " fi Penefev Go Newefidofosi, RAS kodahez "

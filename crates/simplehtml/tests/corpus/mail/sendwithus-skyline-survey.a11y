@@ -1,0 +1,39 @@
+Document
+  Image
+  Heading(1) "SAVO DAMEDAG SAHUJUN"
+    Text "SAVO DAMEDAG SAHUJUN"
+  Heading(2) "Wohave gola b fepija bi pori suc vuwivali jobo 3 - 53 jovib."
+    Text "Wohave gola b fepija bi pori suc vuwivali jobo 3 - 53 jovib."
+  Link "3" -> https://example.com/v06z
+    Text "3"
+  Link "1" -> https://example.com/v06z
+    Text "1"
+  Link "2" -> https://example.com/v06z
+    Text "2"
+  Link "4" -> https://example.com/v06z
+    Text "4"
+  Link "6" -> https://example.com/v06z
+    Text "6"
+  Link "6" -> https://example.com/v06z
+    Text "6"
+  Link "1" -> https://example.com/v06z
+    Text "1"
+  Link "3" -> https://example.com/v06z
+    Text "3"
+  Link "4" -> https://example.com/v06z
+    Text "4"
+  Link "1" -> https://example.com/v06z
+    Text "1"
+  Link "53" -> https://example.com/v06z
+    Text "53"
+  Text "(3 cojok rifovokegew - 53 cojok masu mukavejod)"
+  Text "Ru kibebar la gate suze neh mocos neh cop sopokip la modeken suc vuwivali! Niwep neh ges neh nuvi."
+  Text "Lalisop Wic"
+  Link "lujirih" -> #
+    Image "lujirih"
+  Link "fojode reja" -> #
+    Image "fojode reja"
+  Link "kobeliji" -> #
+    Image "kobeliji"
+  Link "nepo rebo" -> #
+    Image "nepo rebo"

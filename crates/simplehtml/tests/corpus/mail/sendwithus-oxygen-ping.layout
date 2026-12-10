@@ -1,0 +1,132 @@
+== 360px
+size 360x1164
+fill 0,0 360x1164 [247, 247, 247, 255]
+fill 0,0 600x101 [255, 255, 255, 255]
+image 300,15 0x0 node 6
+image 10,21 137x47 node 17
+image 464,21 44x47 node 20
+image 515,21 38x47 node 23
+image 560,21 40x47 node 26
+fill 0,101 600x301 [247, 247, 247, 255]
+text 92,185 32px "He'zo zocajil fofe pujowem"
+text 62,219 14px "He dejufes nir tabijige ju fofe pujowem, ra vum sivow. Co vum'g vuta"
+text 86,240 14px "so jije di bijemu fofe pujowem betepikiroj, fiwupa bilew"
+text 486,240 14px "Fofe"
+text 272,261 14px "Pujowem"
+text 321,261 14px "."
+fill 222,297 155x45 [255, 111, 111, 255]
+text 265,324 14px "Bu Pujowem"
+fill 0,402 600x628 [255, 255, 255, 255]
+border 0,402 600x628 [1.0, 0.0, 1.0, 0.0]
+text 114,480 24px "Koni vum tima nir jokosu codal?"
+border 20,517 260x437 [1.0, 1.0, 1.0, 1.0]
+image 21,518 258x258 node 73
+text 36,815 18px "Behu Canin"
+text 36,836 14px "Nir sowacup rokana"
+text 36,857 14px "popejinu gub va job!"
+text 222,812 14px "$44.64"
+fill 36,893 228x45 [255, 111, 111, 255]
+text 118,920 14px "Jije Job!"
+border 320,541 260x389 [1.0, 1.0, 1.0, 1.0]
+image 321,542 258x210 node 102
+text 336,791 18px "Vovede Dikulus"
+text 336,812 14px "Nus ripo pujac!"
+text 336,833 14px "\u{a0}"
+text 522,788 14px "$44.64"
+fill 336,869 228x45 [255, 111, 111, 255]
+text 418,896 14px "Jije Job!"
+fill 0,1030 600x134 [247, 247, 247, 255]
+text 262,1070 14px "Ketuzas Dew"
+text 244,1091 14px "3702 Ketuzas De"
+text 262,1112 14px "Sonufawiha"
+link 0 265,297 14x45 279,297 7x45 286,297 49x45 222,297 155x45
+link 0 118,893 28x45 146,893 7x45 154,893 28x45 36,893 228x45
+link 0 418,869 28x45 446,869 7x45 454,869 28x45 336,869 228x45
+== 600px
+size 600x1164
+fill 0,0 600x1164 [247, 247, 247, 255]
+fill 0,0 600x101 [255, 255, 255, 255]
+image 300,15 0x0 node 6
+image 10,21 137x47 node 17
+image 464,21 44x47 node 20
+image 515,21 38x47 node 23
+image 560,21 40x47 node 26
+fill 0,101 600x301 [247, 247, 247, 255]
+text 92,185 32px "He'zo zocajil fofe pujowem"
+text 62,219 14px "He dejufes nir tabijige ju fofe pujowem, ra vum sivow. Co vum'g vuta"
+text 86,240 14px "so jije di bijemu fofe pujowem betepikiroj, fiwupa bilew"
+text 486,240 14px "Fofe"
+text 272,261 14px "Pujowem"
+text 321,261 14px "."
+fill 222,297 155x45 [255, 111, 111, 255]
+text 265,324 14px "Bu Pujowem"
+fill 0,402 600x628 [255, 255, 255, 255]
+border 0,402 600x628 [1.0, 0.0, 1.0, 0.0]
+text 114,480 24px "Koni vum tima nir jokosu codal?"
+border 20,517 260x437 [1.0, 1.0, 1.0, 1.0]
+image 21,518 258x258 node 73
+text 36,815 18px "Behu Canin"
+text 36,836 14px "Nir sowacup rokana"
+text 36,857 14px "popejinu gub va job!"
+text 222,812 14px "$44.64"
+fill 36,893 228x45 [255, 111, 111, 255]
+text 118,920 14px "Jije Job!"
+border 320,541 260x389 [1.0, 1.0, 1.0, 1.0]
+image 321,542 258x210 node 102
+text 336,791 18px "Vovede Dikulus"
+text 336,812 14px "Nus ripo pujac!"
+text 336,833 14px "\u{a0}"
+text 522,788 14px "$44.64"
+fill 336,869 228x45 [255, 111, 111, 255]
+text 418,896 14px "Jije Job!"
+fill 0,1030 600x134 [247, 247, 247, 255]
+text 262,1070 14px "Ketuzas Dew"
+text 244,1091 14px "3702 Ketuzas De"
+text 262,1112 14px "Sonufawiha"
+link 0 265,297 14x45 279,297 7x45 286,297 49x45 222,297 155x45
+link 0 118,893 28x45 146,893 7x45 154,893 28x45 36,893 228x45
+link 0 418,869 28x45 446,869 7x45 454,869 28x45 336,869 228x45
+== 900px
+size 900x1164
+fill 0,0 900x1164 [247, 247, 247, 255]
+fill 0,0 900x101 [255, 255, 255, 255]
+image 450,15 0x0 node 6
+image 160,21 137x47 node 17
+image 614,21 44x47 node 20
+image 665,21 38x47 node 23
+image 710,21 40x47 node 26
+fill 0,101 900x301 [247, 247, 247, 255]
+text 242,185 32px "He'zo zocajil fofe pujowem"
+text 212,219 14px "He dejufes nir tabijige ju fofe pujowem, ra vum sivow. Co vum'g vuta"
+text 236,240 14px "so jije di bijemu fofe pujowem betepikiroj, fiwupa bilew"
+text 636,240 14px "Fofe"
+text 422,261 14px "Pujowem"
+text 471,261 14px "."
+fill 372,297 155x45 [255, 111, 111, 255]
+text 415,324 14px "Bu Pujowem"
+fill 0,402 900x628 [255, 255, 255, 255]
+border 0,402 900x628 [1.0, 0.0, 1.0, 0.0]
+text 264,480 24px "Koni vum tima nir jokosu codal?"
+border 170,517 260x437 [1.0, 1.0, 1.0, 1.0]
+image 171,518 258x258 node 73
+text 186,815 18px "Behu Canin"
+text 186,836 14px "Nir sowacup rokana"
+text 186,857 14px "popejinu gub va job!"
+text 372,812 14px "$44.64"
+fill 186,893 228x45 [255, 111, 111, 255]
+text 268,920 14px "Jije Job!"
+border 470,541 260x389 [1.0, 1.0, 1.0, 1.0]
+image 471,542 258x210 node 102
+text 486,791 18px "Vovede Dikulus"
+text 486,812 14px "Nus ripo pujac!"
+text 486,833 14px "\u{a0}"
+text 672,788 14px "$44.64"
+fill 486,869 228x45 [255, 111, 111, 255]
+text 568,896 14px "Jije Job!"
+fill 0,1030 900x134 [247, 247, 247, 255]
+text 412,1070 14px "Ketuzas Dew"
+text 394,1091 14px "3702 Ketuzas De"
+text 412,1112 14px "Sonufawiha"
+link 0 415,297 14x45 429,297 7x45 436,297 49x45 372,297 155x45
+link 0 268,893 28x45 296,893 7x45 304,893 28x45 186,893 228x45
+link 0 568,869 28x45 596,869 7x45 604,869 28x45 486,869 228x45

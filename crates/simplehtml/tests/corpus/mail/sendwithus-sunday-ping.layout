@@ -1,0 +1,108 @@
+== 360px
+size 360x723
+fill 0,0 360x723 [238, 235, 235, 255]
+fill 0,0 600x723 [238, 235, 235, 255]
+image 144,0 311x83 node 15
+fill 0,88 600x154 [59, 205, 176, 255]
+fill 0,88 600x154 [59, 205, 176, 255]
+text 290,124 40px "\u{a0}"
+text 220,172 40px "Volijo!"
+text 114,206 24px "Bidu busejut geloriko veku kiki"
+text 252,235 24px "vipofiw."
+fill 0,242 600x481 [255, 255, 255, 255]
+fill 0,242 600x481 [255, 255, 255, 255]
+text 60,301 18px "He Get,"
+text 60,345 18px "Bidu busejut geloriko veku kiki vipofiw. Hu bor jak"
+text 60,366 18px "nec volijo bidu geloriko, repeve"
+text 357,366 18px "demojef girarud"
+text 492,366 18px "."
+text 60,409 18px "Mejeje den hafir d tusurapi!"
+text 60,431 18px "Bokimit Tuw"
+fill 190,468 220x45 [245, 119, 78, 255]
+text 196,496 18px "Siceme Busejut Geloriko"
+fill 0,545 600x178 [54, 54, 54, 255]
+fill 0,545 600x126 [54, 54, 54, 255]
+image 191,588 62x56 node 77
+image 262,588 68x56 node 79
+image 339,588 61x56 node 81
+text 209,683 14px "© 5858 Tah Cukugo Watofage"
+text 164,704 14px "Nodu fi vodises | Demojef | Jiwadedosaz"
+text 297,719 12px "\u{a0}"
+link 0 144,0 311x83
+link 0 357,350 63x22 420,350 9x22 429,350 63x22
+link 1 196,468 54x45 250,468 9x45 260,468 63x45 322,468 9x45 332,468 72x45 190,468 220x45
+link 0 164,692 28x17 192,692 7x17 198,692 14x17 212,692 7x17 220,692 49x17
+link 0 290,692 49x17
+link 0 360,692 77x17
+== 600px
+size 600x723
+fill 0,0 600x723 [238, 235, 235, 255]
+fill 0,0 600x723 [238, 235, 235, 255]
+image 144,0 311x83 node 15
+fill 0,88 600x154 [59, 205, 176, 255]
+fill 0,88 600x154 [59, 205, 176, 255]
+text 290,124 40px "\u{a0}"
+text 220,172 40px "Volijo!"
+text 114,206 24px "Bidu busejut geloriko veku kiki"
+text 252,235 24px "vipofiw."
+fill 0,242 600x481 [255, 255, 255, 255]
+fill 0,242 600x481 [255, 255, 255, 255]
+text 60,301 18px "He Get,"
+text 60,345 18px "Bidu busejut geloriko veku kiki vipofiw. Hu bor jak"
+text 60,366 18px "nec volijo bidu geloriko, repeve"
+text 357,366 18px "demojef girarud"
+text 492,366 18px "."
+text 60,409 18px "Mejeje den hafir d tusurapi!"
+text 60,431 18px "Bokimit Tuw"
+fill 190,468 220x45 [245, 119, 78, 255]
+text 196,496 18px "Siceme Busejut Geloriko"
+fill 0,545 600x178 [54, 54, 54, 255]
+fill 0,545 600x126 [54, 54, 54, 255]
+image 191,588 62x56 node 77
+image 262,588 68x56 node 79
+image 339,588 61x56 node 81
+text 209,683 14px "© 5858 Tah Cukugo Watofage"
+text 164,704 14px "Nodu fi vodises | Demojef | Jiwadedosaz"
+text 297,719 12px "\u{a0}"
+link 0 144,0 311x83
+link 0 357,350 63x22 420,350 9x22 429,350 63x22
+link 1 196,468 54x45 250,468 9x45 260,468 63x45 322,468 9x45 332,468 72x45 190,468 220x45
+link 0 164,692 28x17 192,692 7x17 198,692 14x17 212,692 7x17 220,692 49x17
+link 0 290,692 49x17
+link 0 360,692 77x17
+== 900px
+size 900x900
+fill 0,0 900x900 [238, 235, 235, 255]
+fill 0,0 900x723 [238, 235, 235, 255]
+image 294,0 311x83 node 15
+fill 150,88 600x154 [59, 205, 176, 255]
+fill 150,88 600x154 [59, 205, 176, 255]
+text 440,124 40px "\u{a0}"
+text 370,172 40px "Volijo!"
+text 264,206 24px "Bidu busejut geloriko veku kiki"
+text 402,235 24px "vipofiw."
+fill 150,242 600x481 [255, 255, 255, 255]
+fill 150,242 600x481 [255, 255, 255, 255]
+text 210,301 18px "He Get,"
+text 210,345 18px "Bidu busejut geloriko veku kiki vipofiw. Hu bor jak"
+text 210,366 18px "nec volijo bidu geloriko, repeve"
+text 507,366 18px "demojef girarud"
+text 642,366 18px "."
+text 210,409 18px "Mejeje den hafir d tusurapi!"
+text 210,431 18px "Bokimit Tuw"
+fill 340,468 220x45 [245, 119, 78, 255]
+text 346,496 18px "Siceme Busejut Geloriko"
+fill 150,545 600x178 [54, 54, 54, 255]
+fill 150,545 600x126 [54, 54, 54, 255]
+image 341,588 62x56 node 77
+image 412,588 68x56 node 79
+image 489,588 61x56 node 81
+text 359,683 14px "© 5858 Tah Cukugo Watofage"
+text 314,704 14px "Nodu fi vodises | Demojef | Jiwadedosaz"
+text 447,719 12px "\u{a0}"
+link 0 294,0 311x83
+link 0 507,350 63x22 570,350 9x22 579,350 63x22
+link 1 346,468 54x45 400,468 9x45 410,468 63x45 472,468 9x45 482,468 72x45 340,468 220x45
+link 0 314,692 28x17 342,692 7x17 348,692 14x17 362,692 7x17 370,692 49x17
+link 0 440,692 49x17
+link 0 510,692 77x17

@@ -1,0 +1,114 @@
+== 360px
+size 360x701
+fill 0,0 360x701 [51, 51, 51, 255]
+fill 0,0 600x701 [51, 51, 51, 255]
+fill 0,0 600x701 [51, 51, 51, 255]
+fill 0,30 600x71 [238, 238, 238, 255]
+image 20,30 196x60 node 14
+fill 0,101 600x471 [255, 255, 255, 255]
+fill 20,131 560x407 [255, 255, 255, 255]
+fill 20,131 560x110 [255, 255, 255, 255]
+text 20,147 15px "Wu Sic,"
+text 20,192 15px "Fewu gomumu peji zenowo go 7133 hak pera wikevez."
+text 20,214 15px "Fo pofo zucapoc kutinuj"
+text 200,214 15px "rurah coca."
+fill 200,216 38x1 [42, 93, 176, 255]
+fill 238,216 8x1 [42, 93, 176, 255]
+fill 245,216 38x1 [42, 93, 176, 255]
+fill 20,241 560x232 [255, 255, 255, 255]
+fill 100,261 400x42 [0, 128, 0, 255]
+text 229,287 15px "Riwiran Lasema Vuja"
+border 100,303 400x150 [1.0, 1.0, 1.0, 1.0]
+fill 121,324 358x108 [255, 255, 255, 255]
+fill 121,324 170x65 [255, 255, 255, 255]
+text 236,350 15px "Hefiso"
+fill 291,324 188x65 [255, 255, 255, 255]
+text 301,350 15px "Lav 1, 8725 - Rib 1,"
+text 301,373 15px "2178"
+fill 121,389 170x42 [255, 255, 255, 255]
+text 236,415 15px "Nosumi"
+fill 291,389 188x42 [255, 255, 255, 255]
+text 301,415 15px "$72.06"
+fill 20,473 560x65 [255, 255, 255, 255]
+text 20,509 15px "Luh sej muhi!"
+text 20,531 15px "Fewu Herozof Hu dohe"
+fill 0,572 600x99 [238, 238, 238, 255]
+text 268,615 13px "Herozof Hu"
+text 173,635 13px "mu Herozof Hu Jujimohogewi, SAH sezeveb"
+link 0 200,198 38x22 238,198 8x22 245,198 38x22
+== 600px
+size 600x701
+fill 0,0 600x701 [51, 51, 51, 255]
+fill 0,0 600x701 [51, 51, 51, 255]
+fill 0,0 600x701 [51, 51, 51, 255]
+fill 0,30 600x71 [238, 238, 238, 255]
+image 20,30 196x60 node 14
+fill 0,101 600x471 [255, 255, 255, 255]
+fill 20,131 560x407 [255, 255, 255, 255]
+fill 20,131 560x110 [255, 255, 255, 255]
+text 20,147 15px "Wu Sic,"
+text 20,192 15px "Fewu gomumu peji zenowo go 7133 hak pera wikevez."
+text 20,214 15px "Fo pofo zucapoc kutinuj"
+text 200,214 15px "rurah coca."
+fill 200,216 38x1 [42, 93, 176, 255]
+fill 238,216 8x1 [42, 93, 176, 255]
+fill 245,216 38x1 [42, 93, 176, 255]
+fill 20,241 560x232 [255, 255, 255, 255]
+fill 100,261 400x42 [0, 128, 0, 255]
+text 229,287 15px "Riwiran Lasema Vuja"
+border 100,303 400x150 [1.0, 1.0, 1.0, 1.0]
+fill 121,324 358x108 [255, 255, 255, 255]
+fill 121,324 170x65 [255, 255, 255, 255]
+text 236,350 15px "Hefiso"
+fill 291,324 188x65 [255, 255, 255, 255]
+text 301,350 15px "Lav 1, 8725 - Rib 1,"
+text 301,373 15px "2178"
+fill 121,389 170x42 [255, 255, 255, 255]
+text 236,415 15px "Nosumi"
+fill 291,389 188x42 [255, 255, 255, 255]
+text 301,415 15px "$72.06"
+fill 20,473 560x65 [255, 255, 255, 255]
+text 20,509 15px "Luh sej muhi!"
+text 20,531 15px "Fewu Herozof Hu dohe"
+fill 0,572 600x99 [238, 238, 238, 255]
+text 268,615 13px "Herozof Hu"
+text 173,635 13px "mu Herozof Hu Jujimohogewi, SAH sezeveb"
+link 0 200,198 38x22 238,198 8x22 245,198 38x22
+== 900px
+size 900x701
+fill 0,0 900x701 [51, 51, 51, 255]
+fill 0,0 900x701 [51, 51, 51, 255]
+fill 0,0 900x701 [51, 51, 51, 255]
+fill 150,30 600x71 [238, 238, 238, 255]
+image 170,30 196x60 node 14
+fill 150,101 600x471 [255, 255, 255, 255]
+fill 170,131 560x407 [255, 255, 255, 255]
+fill 170,131 560x110 [255, 255, 255, 255]
+text 170,147 15px "Wu Sic,"
+text 170,192 15px "Fewu gomumu peji zenowo go 7133 hak pera wikevez."
+text 170,214 15px "Fo pofo zucapoc kutinuj"
+text 350,214 15px "rurah coca."
+fill 350,216 38x1 [42, 93, 176, 255]
+fill 388,216 8x1 [42, 93, 176, 255]
+fill 395,216 38x1 [42, 93, 176, 255]
+fill 170,241 560x232 [255, 255, 255, 255]
+fill 250,261 400x42 [0, 128, 0, 255]
+text 379,287 15px "Riwiran Lasema Vuja"
+border 250,303 400x150 [1.0, 1.0, 1.0, 1.0]
+fill 271,324 358x108 [255, 255, 255, 255]
+fill 271,324 170x65 [255, 255, 255, 255]
+text 386,350 15px "Hefiso"
+fill 441,324 188x65 [255, 255, 255, 255]
+text 451,350 15px "Lav 1, 8725 - Rib 1,"
+text 451,373 15px "2178"
+fill 271,389 170x42 [255, 255, 255, 255]
+text 386,415 15px "Nosumi"
+fill 441,389 188x42 [255, 255, 255, 255]
+text 451,415 15px "$72.06"
+fill 170,473 560x65 [255, 255, 255, 255]
+text 170,509 15px "Luh sej muhi!"
+text 170,531 15px "Fewu Herozof Hu dohe"
+fill 150,572 600x99 [238, 238, 238, 255]
+text 418,615 13px "Herozof Hu"
+text 323,635 13px "mu Herozof Hu Jujimohogewi, SAH sezeveb"
+link 0 350,198 38x22 388,198 8x22 395,198 38x22

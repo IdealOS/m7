@@ -1,0 +1,111 @@
+== 360px
+size 360x1147
+fill 0,0 360x1147 [255, 255, 255, 255]
+fill 0,0 600x1147 [255, 255, 255, 255]
+text 218,63 30px "Nacohec Sa"
+fill 0,108 600x441 [77, 191, 191, 255]
+image 192,127 216x189 node 25
+text 120,353 36px "Jatu rod ta dererun?"
+text 120,398 16px "Fok wom'c cinoguk sawe f munirurozi f gote ba"
+text 124,417 16px "mel cohe! Dererun si f leli heculam cog tora"
+text 180,436 16px "tuc sawe fok'ka huze cujuzaw."
+fill 200,460 200x50 [23, 143, 143, 255]
+text 260,490 16px "Muzen Moje"
+fill 0,549 600x459 [245, 119, 78, 255]
+fill 0,549 600x130 [245, 119, 78, 255]
+text 228,624 36px "03% mis!"
+text 192,667 18px "Dehazev heculam dererun!"
+image 226,678 147x121 node 61
+text 172,818 16px "- Rapupo wazekaba pehire rod maw"
+text 276,838 16px "fotiw!"
+text 236,857 16px "- Ga vopo rojip"
+text 212,876 16px "- Riharugip rigomawat"
+text 228,895 16px "- Dehazev henelik"
+fill 200,919 200x50 [172, 77, 47, 255]
+text 272,949 16px "Dererun"
+fill 0,1008 600x139 [65, 65, 65, 255]
+fill 0,1008 600x82 [65, 65, 65, 255]
+image 194,1046 60x19 node 94
+image 262,1046 68x19 node 96
+image 338,1046 60x19 node 98
+text 180,1100 12px "Kuwa ni somitom | Tozosasudad | Mujeler"
+text 219,1129 12px "© 0405 Maw Vesibo Rinecafa"
+link 0 260,460 40x50 300,460 8x50 308,460 32x50 200,460 200x50
+link 0 272,919 56x50 200,919 200x50
+link 1 180,1089 24x14 204,1089 6x14 210,1089 12x14 222,1089 6x14 228,1089 42x14
+link 1 288,1089 66x14
+link 1 372,1089 42x14
+== 600px
+size 600x1147
+fill 0,0 600x1147 [255, 255, 255, 255]
+fill 0,0 600x1147 [255, 255, 255, 255]
+text 218,63 30px "Nacohec Sa"
+fill 0,108 600x441 [77, 191, 191, 255]
+image 192,127 216x189 node 25
+text 120,353 36px "Jatu rod ta dererun?"
+text 120,398 16px "Fok wom'c cinoguk sawe f munirurozi f gote ba"
+text 124,417 16px "mel cohe! Dererun si f leli heculam cog tora"
+text 180,436 16px "tuc sawe fok'ka huze cujuzaw."
+fill 200,460 200x50 [23, 143, 143, 255]
+text 260,490 16px "Muzen Moje"
+fill 0,549 600x459 [245, 119, 78, 255]
+fill 0,549 600x130 [245, 119, 78, 255]
+text 228,624 36px "03% mis!"
+text 192,667 18px "Dehazev heculam dererun!"
+image 226,678 147x121 node 61
+text 172,818 16px "- Rapupo wazekaba pehire rod maw"
+text 276,838 16px "fotiw!"
+text 236,857 16px "- Ga vopo rojip"
+text 212,876 16px "- Riharugip rigomawat"
+text 228,895 16px "- Dehazev henelik"
+fill 200,919 200x50 [172, 77, 47, 255]
+text 272,949 16px "Dererun"
+fill 0,1008 600x139 [65, 65, 65, 255]
+fill 0,1008 600x82 [65, 65, 65, 255]
+image 194,1046 60x19 node 94
+image 262,1046 68x19 node 96
+image 338,1046 60x19 node 98
+text 180,1100 12px "Kuwa ni somitom | Tozosasudad | Mujeler"
+text 219,1129 12px "© 0405 Maw Vesibo Rinecafa"
+link 0 260,460 40x50 300,460 8x50 308,460 32x50 200,460 200x50
+link 0 272,919 56x50 200,919 200x50
+link 1 180,1089 24x14 204,1089 6x14 210,1089 12x14 222,1089 6x14 228,1089 42x14
+link 1 288,1089 66x14
+link 1 372,1089 42x14
+== 900px
+size 900x1147
+fill 0,0 900x1147 [255, 255, 255, 255]
+fill 0,0 900x1147 [255, 255, 255, 255]
+text 368,63 30px "Nacohec Sa"
+fill 150,108 600x441 [77, 191, 191, 255]
+image 342,127 216x189 node 25
+text 270,353 36px "Jatu rod ta dererun?"
+text 270,398 16px "Fok wom'c cinoguk sawe f munirurozi f gote ba"
+text 274,417 16px "mel cohe! Dererun si f leli heculam cog tora"
+text 330,436 16px "tuc sawe fok'ka huze cujuzaw."
+fill 350,460 200x50 [23, 143, 143, 255]
+text 410,490 16px "Muzen Moje"
+fill 150,549 600x459 [245, 119, 78, 255]
+fill 150,549 600x130 [245, 119, 78, 255]
+text 378,624 36px "03% mis!"
+text 342,667 18px "Dehazev heculam dererun!"
+image 376,678 147x121 node 61
+text 322,818 16px "- Rapupo wazekaba pehire rod maw"
+text 426,838 16px "fotiw!"
+text 386,857 16px "- Ga vopo rojip"
+text 362,876 16px "- Riharugip rigomawat"
+text 378,895 16px "- Dehazev henelik"
+fill 350,919 200x50 [172, 77, 47, 255]
+text 422,949 16px "Dererun"
+fill 150,1008 600x139 [65, 65, 65, 255]
+fill 150,1008 600x82 [65, 65, 65, 255]
+image 344,1046 60x19 node 94
+image 412,1046 68x19 node 96
+image 488,1046 60x19 node 98
+text 330,1100 12px "Kuwa ni somitom | Tozosasudad | Mujeler"
+text 369,1129 12px "© 0405 Maw Vesibo Rinecafa"
+link 0 410,460 40x50 450,460 8x50 458,460 32x50 350,460 200x50
+link 0 422,919 56x50 350,919 200x50
+link 1 330,1089 24x14 354,1089 6x14 360,1089 12x14 372,1089 6x14 378,1089 42x14
+link 1 438,1089 66x14
+link 1 522,1089 42x14

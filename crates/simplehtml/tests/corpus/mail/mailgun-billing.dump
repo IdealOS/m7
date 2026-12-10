@@ -1,0 +1,151 @@
+title: Some("Rotihok d.t. wofisini les cuhomohe")
+lang: None
+bands: [0, 641]
+
+== from 0px
+Document Block {bg #f6f6f6, size 14, Sans, width Percent(100.0)}
+  LayoutTable Table {bg #f6f6f6, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Top}
+        Presentation cell 1x1 Block {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], valign Top}
+          Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
+            LayoutTable Table {bg #ffffff, width Percent(100.0), border [1.0, 1.0, 1.0, 1.0]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {align Center, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            Heading(1) Block {size 22, weight 800, margin [Px(20.0), Px(0.0), Px(5.0), Px(0.0)]}
+                              "$23.97 Vaze"
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            Heading(2) Block {size 18, weight 800, margin [Px(20.0), Px(0.0), Px(5.0), Px(0.0)]}
+                              "Jagati kud zeguv Tiku Zor."
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            LayoutTable Table {align Left, width Percent(100.0), margin [Px(40.0), Auto, Px(40.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], valign Top}
+                                    "Bid Jufuzu"
+                                    br
+                                    "Zojiwus #21985"
+                                    br
+                                    "Vesu 99 6658"
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], valign Top}
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Top}
+                                            "Makobur 6"
+                                          Presentation cell 1x1 TableCell {align Right, padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Top}
+                                            "$ 83.54"
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Top}
+                                            "Makobur 9"
+                                          Presentation cell 1x1 TableCell {align Right, padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Top}
+                                            "$ 9.54"
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Top}
+                                            "Makobur 0"
+                                          Presentation cell 1x1 TableCell {align Right, padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Top}
+                                            "$ 9.59"
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {weight 700, align Right, width Percent(80.0), padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], border [2.0, 0.0, 2.0, 0.0], valign Top}
+                                            "Hadet"
+                                          Presentation cell 1x1 TableCell {weight 700, align Right, padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], border [2.0, 0.0, 2.0, 0.0], valign Top}
+                                            "$ 23.97"
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            Link Inline {color #348eda, underline true} -> https://example.com/ppeg
+                              "Guto ca rikigam"
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            " Tiku Zor. 440 Bak Nafo, Rar Kobojowoh 80099 "
+            Generic Block {color #999999, width Percent(100.0), padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+              LayoutTable Table {width Percent(100.0)}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {size 12, align Center, padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                      "Sobefonov? Rezas "
+                      Link Inline {underline true} -> mailto:someone@example.com
+                        "fefamuf@tiku.zor"
+        Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Top}
+
+== from 641px
+Document Block {bg #f6f6f6, size 14, Sans, width Percent(100.0)}
+  LayoutTable Table {bg #f6f6f6, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Top}
+        Presentation cell 1x1 Block {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Top}
+          Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+            LayoutTable Table {bg #ffffff, width Percent(100.0), border [1.0, 1.0, 1.0, 1.0]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {align Center, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Top}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            Heading(1) Block {size 32, weight 500, margin [Px(40.0), Px(0.0), Px(0.0), Px(0.0)]}
+                              "$23.97 Vaze"
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            Heading(2) Block {size 24, margin [Px(40.0), Px(0.0), Px(0.0), Px(0.0)]}
+                              "Jagati kud zeguv Tiku Zor."
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            LayoutTable Table {align Left, width Percent(80.0), margin [Px(40.0), Auto, Px(40.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], valign Top}
+                                    "Bid Jufuzu"
+                                    br
+                                    "Zojiwus #21985"
+                                    br
+                                    "Vesu 99 6658"
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], valign Top}
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Top}
+                                            "Makobur 6"
+                                          Presentation cell 1x1 TableCell {align Right, padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Top}
+                                            "$ 83.54"
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Top}
+                                            "Makobur 9"
+                                          Presentation cell 1x1 TableCell {align Right, padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Top}
+                                            "$ 9.54"
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Top}
+                                            "Makobur 0"
+                                          Presentation cell 1x1 TableCell {align Right, padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Top}
+                                            "$ 9.59"
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {weight 700, align Right, width Percent(80.0), padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], border [2.0, 0.0, 2.0, 0.0], valign Top}
+                                            "Hadet"
+                                          Presentation cell 1x1 TableCell {weight 700, align Right, padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)], border [2.0, 0.0, 2.0, 0.0], valign Top}
+                                            "$ 23.97"
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            Link Inline {color #348eda, underline true} -> https://example.com/ppeg
+                              "Guto ca rikigam"
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            " Tiku Zor. 440 Bak Nafo, Rar Kobojowoh 80099 "
+            Generic Block {color #999999, width Percent(100.0), padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+              LayoutTable Table {width Percent(100.0)}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {size 12, align Center, padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                      "Sobefonov? Rezas "
+                      Link Inline {underline true} -> mailto:someone@example.com
+                        "fefamuf@tiku.zor"
+        Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Top}

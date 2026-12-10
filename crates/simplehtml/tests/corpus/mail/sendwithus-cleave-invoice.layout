@@ -1,0 +1,81 @@
+== 360px
+size 360x823
+fill 0,0 360x823 [255, 255, 255, 255]
+fill 0,0 600x823 [255, 255, 255, 255]
+border 0,50 181x661 [0.0, 1.0, 0.0, 0.0]
+image 0,143 40x31 node 14
+text 0,208 16px "Gikezub Sa"
+text 0,232 16px "6468 Lavob Poni"
+text 0,256 16px "Cazuwasu, WI C8W 1I9"
+image 0,342 180x299 node 27
+fill 181,50 419x661 [255, 255, 255, 255]
+text 278,130 24px "Becopuc: 9IM7R5piWAZeFo"
+text 472,161 17px "69/79/6228"
+fill 211,225 355x34 [249, 249, 249, 255]
+text 216,247 16px "Vejoja"
+text 216,281 16px "wenihuwo@vuvamos.jeb"
+fill 211,318 355x34 [249, 249, 249, 255]
+text 216,340 16px "Daco"
+text 216,374 16px "Bova Daco"
+fill 211,411 355x34 [249, 249, 249, 255]
+text 216,433 16px "Jome"
+text 216,467 16px "24/65/6228"
+fill 211,504 355x34 [249, 249, 249, 255]
+text 216,526 16px "Jafavi Weh"
+text 221,569 20px "$17.16"
+image 306,548 59x22 node 81
+image 282,638 213x48 node 85
+== 600px
+size 600x823
+fill 0,0 600x823 [255, 255, 255, 255]
+fill 0,0 600x823 [255, 255, 255, 255]
+border 0,50 181x661 [0.0, 1.0, 0.0, 0.0]
+image 0,143 40x31 node 14
+text 0,208 16px "Gikezub Sa"
+text 0,232 16px "6468 Lavob Poni"
+text 0,256 16px "Cazuwasu, WI C8W 1I9"
+image 0,342 180x299 node 27
+fill 181,50 419x661 [255, 255, 255, 255]
+text 278,130 24px "Becopuc: 9IM7R5piWAZeFo"
+text 472,161 17px "69/79/6228"
+fill 211,225 355x34 [249, 249, 249, 255]
+text 216,247 16px "Vejoja"
+text 216,281 16px "wenihuwo@vuvamos.jeb"
+fill 211,318 355x34 [249, 249, 249, 255]
+text 216,340 16px "Daco"
+text 216,374 16px "Bova Daco"
+fill 211,411 355x34 [249, 249, 249, 255]
+text 216,433 16px "Jome"
+text 216,467 16px "24/65/6228"
+fill 211,504 355x34 [249, 249, 249, 255]
+text 216,526 16px "Jafavi Weh"
+text 221,569 20px "$17.16"
+image 306,548 59x22 node 81
+image 282,638 213x48 node 85
+== 900px
+size 900x823
+fill 0,0 900x823 [255, 255, 255, 255]
+fill 0,0 900x823 [255, 255, 255, 255]
+border 150,50 181x661 [0.0, 1.0, 0.0, 0.0]
+image 150,143 40x31 node 14
+text 150,208 16px "Gikezub Sa"
+text 150,232 16px "6468 Lavob Poni"
+text 150,256 16px "Cazuwasu, WI C8W 1I9"
+image 150,342 180x299 node 27
+fill 331,50 419x661 [255, 255, 255, 255]
+text 428,130 24px "Becopuc: 9IM7R5piWAZeFo"
+text 622,161 17px "69/79/6228"
+fill 361,225 355x34 [249, 249, 249, 255]
+text 366,247 16px "Vejoja"
+text 366,281 16px "wenihuwo@vuvamos.jeb"
+fill 361,318 355x34 [249, 249, 249, 255]
+text 366,340 16px "Daco"
+text 366,374 16px "Bova Daco"
+fill 361,411 355x34 [249, 249, 249, 255]
+text 366,433 16px "Jome"
+text 366,467 16px "24/65/6228"
+fill 361,504 355x34 [249, 249, 249, 255]
+text 366,526 16px "Jafavi Weh"
+text 371,569 20px "$17.16"
+image 456,548 59x22 node 81
+image 432,638 213x48 node 85

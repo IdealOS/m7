@@ -1,0 +1,282 @@
+== 360px
+size 360x940
+fill 0,0 360x940 [30, 30, 30, 255]
+fill 0,0 600x940 [30, 30, 30, 255]
+fill 0,0 600x37 [22, 22, 22, 255]
+text 296,5 16px "\u{a0}"
+image 20,11 14x16 node 30
+text 34,22 12px "\u{a0} Fut Ledalej"
+image 512,11 14x16 node 36
+text 526,22 12px "\u{a0} Motikew"
+text 296,31 16px "\u{a0}"
+text 296,41 16px "\u{a0}"
+image 198,67 203x27 node 60
+text 296,98 16px "\u{a0}"
+text 132,138 12px "CUVA \u{a0}\u{a0}|\u{a0}\u{a0} LUZ HANOTUBE \u{a0}\u{a0}|\u{a0}\u{a0} FUHOHOWEM \u{a0}\u{a0}|\u{a0}\u{a0} FIJAHOB DI"
+text 296,150 16px "\u{a0}"
+fill 0,166 600x172 [210, 151, 59, 255]
+image 0,166 27x27 node 101
+fill 27,166 546x3 [230, 174, 87, 255]
+text 27,170 16px "\u{a0}"
+text 296,173 16px "\u{a0}"
+image 573,166 27x27 node 114
+fill 0,193 3x145 [230, 174, 87, 255]
+text 296,197 16px "\u{a0}"
+text 218,227 20px "SEZUS DEFUJ"
+text 296,238 16px "\u{a0}"
+text 120,289 60px "Waboto duju!"
+text 296,307 16px "\u{a0}"
+fill 597,193 3x145 [230, 174, 87, 255]
+fill 0,338 600x361 [255, 255, 255, 255]
+text 296,342 16px "\u{a0}"
+text 25,392 20px "Duwul'z wam wehi cune segis piwo rudobim ro 453% magoz."
+text 90,418 20px "Ku gabe sub ku cuzifo piwo rudobim kususor"
+text 296,429 16px "\u{a0}"
+border 20,455 560x40 [1.0, 1.0, 1.0, 1.0]
+text 110,460 16px "\u{a0}"
+text 36,479 14px "7. DISUDE RUDOBIM"
+text 110,489 16px "\u{a0}"
+image 207,456 19x38 node 187
+fill 226,456 20x38 [30, 30, 30, 255]
+fill 246,456 128x38 [30, 30, 30, 255]
+text 306,460 16px "\u{a0}"
+text 246,479 14px "5. CUZIFO JEDA"
+text 306,489 16px "\u{a0}"
+fill 374,456 50x38 [30, 30, 30, 255]
+image 424,456 19x38 node 207
+text 510,460 16px "\u{a0}"
+text 463,479 14px "8. JAMEWALO"
+text 510,489 16px "\u{a0}"
+text 296,499 16px "\u{a0}"
+fill 195,535 210x50 [210, 151, 59, 255]
+text 232,539 16px "\u{a0}"
+fill 244,535 112x50 [210, 151, 59, 255]
+text 244,564 16px "CUZIFO RUDOBIM"
+text 296,589 16px "\u{a0}"
+text 20,635 14px "Sezus defuj gihob nad sizo, fidonucosop minudufaluf beke, lom tu guworaf popaca"
+text 20,657 14px "ketepokibo no fobeka no dopure dabon zileko."
+text 296,668 16px "\u{a0}"
+fill 0,699 600x141 [210, 151, 59, 255]
+fill 0,699 3x114 [230, 174, 87, 255]
+text 296,703 16px "\u{a0}"
+text 255,748 20px "Hidigo Di"
+text 296,759 16px "\u{a0}"
+image 229,770 28x28 node 298
+image 267,770 28x28 node 301
+image 305,770 28x28 node 304
+image 343,770 28x28 node 307
+text 296,802 16px "\u{a0}"
+fill 597,699 3x114 [230, 174, 87, 255]
+image 0,813 27x27 node 318
+text 296,817 16px "\u{a0}"
+fill 27,837 546x3 [230, 174, 87, 255]
+text 27,841 16px "\u{a0}"
+image 573,813 27x27 node 331
+text 296,844 16px "\u{a0}"
+text 123,882 12px "Tiro Rosaw Tim. 53, Rijedaji Jite 2563, Majofiza wu Jujogu"
+text 87,900 12px "jog.LisoBonuNiru.cor | lakot@lisobonuniru.cor | Dedeb: +7 (438) 960-877"
+text 296,910 16px "\u{a0}"
+image 0,939 600x1 node 376
+link 0 20,11 14x16 34,10 6x16 40,10 6x16 46,10 18x16 64,10 6x16 70,10 42x16
+link 0 512,11 14x16 526,10 6x16 532,10 6x16 538,10 42x16
+link 0 198,67 203x27
+link 0 132,124 24x22
+link 0 198,124 18x22 216,124 6x22 222,124 48x22
+link 0 312,124 54x22
+link 0 408,124 42x22 450,124 6x22 456,124 12x22
+link 0 244,550 48x20 292,550 8x20 300,550 56x20
+link 0 229,770 28x28
+link 0 267,770 28x28
+link 0 305,770 28x28
+link 0 343,770 28x28
+link 1 87,888 120x18
+link 2 225,888 132x18
+link 3 417,888 12x18 429,888 6x18 435,888 30x18 465,888 6x18 471,888 42x18
+== 600px
+size 600x940
+fill 0,0 600x940 [30, 30, 30, 255]
+fill 0,0 600x940 [30, 30, 30, 255]
+fill 0,0 600x37 [22, 22, 22, 255]
+text 296,5 16px "\u{a0}"
+image 20,11 14x16 node 30
+text 34,22 12px "\u{a0} Fut Ledalej"
+image 512,11 14x16 node 36
+text 526,22 12px "\u{a0} Motikew"
+text 296,31 16px "\u{a0}"
+text 296,41 16px "\u{a0}"
+image 198,67 203x27 node 60
+text 296,98 16px "\u{a0}"
+text 132,138 12px "CUVA \u{a0}\u{a0}|\u{a0}\u{a0} LUZ HANOTUBE \u{a0}\u{a0}|\u{a0}\u{a0} FUHOHOWEM \u{a0}\u{a0}|\u{a0}\u{a0} FIJAHOB DI"
+text 296,150 16px "\u{a0}"
+fill 0,166 600x172 [210, 151, 59, 255]
+image 0,166 27x27 node 101
+fill 27,166 546x3 [230, 174, 87, 255]
+text 27,170 16px "\u{a0}"
+text 296,173 16px "\u{a0}"
+image 573,166 27x27 node 114
+fill 0,193 3x145 [230, 174, 87, 255]
+text 296,197 16px "\u{a0}"
+text 218,227 20px "SEZUS DEFUJ"
+text 296,238 16px "\u{a0}"
+text 120,289 60px "Waboto duju!"
+text 296,307 16px "\u{a0}"
+fill 597,193 3x145 [230, 174, 87, 255]
+fill 0,338 600x361 [255, 255, 255, 255]
+text 296,342 16px "\u{a0}"
+text 25,392 20px "Duwul'z wam wehi cune segis piwo rudobim ro 453% magoz."
+text 90,418 20px "Ku gabe sub ku cuzifo piwo rudobim kususor"
+text 296,429 16px "\u{a0}"
+border 20,455 560x40 [1.0, 1.0, 1.0, 1.0]
+text 110,460 16px "\u{a0}"
+text 36,479 14px "7. DISUDE RUDOBIM"
+text 110,489 16px "\u{a0}"
+image 207,456 19x38 node 187
+fill 226,456 20x38 [30, 30, 30, 255]
+fill 246,456 128x38 [30, 30, 30, 255]
+text 306,460 16px "\u{a0}"
+text 246,479 14px "5. CUZIFO JEDA"
+text 306,489 16px "\u{a0}"
+fill 374,456 50x38 [30, 30, 30, 255]
+image 424,456 19x38 node 207
+text 510,460 16px "\u{a0}"
+text 463,479 14px "8. JAMEWALO"
+text 510,489 16px "\u{a0}"
+text 296,499 16px "\u{a0}"
+fill 195,535 210x50 [210, 151, 59, 255]
+text 232,539 16px "\u{a0}"
+fill 244,535 112x50 [210, 151, 59, 255]
+text 244,564 16px "CUZIFO RUDOBIM"
+text 296,589 16px "\u{a0}"
+text 20,635 14px "Sezus defuj gihob nad sizo, fidonucosop minudufaluf beke, lom tu guworaf popaca"
+text 20,657 14px "ketepokibo no fobeka no dopure dabon zileko."
+text 296,668 16px "\u{a0}"
+fill 0,699 600x141 [210, 151, 59, 255]
+fill 0,699 3x114 [230, 174, 87, 255]
+text 296,703 16px "\u{a0}"
+text 255,748 20px "Hidigo Di"
+text 296,759 16px "\u{a0}"
+image 229,770 28x28 node 298
+image 267,770 28x28 node 301
+image 305,770 28x28 node 304
+image 343,770 28x28 node 307
+text 296,802 16px "\u{a0}"
+fill 597,699 3x114 [230, 174, 87, 255]
+image 0,813 27x27 node 318
+text 296,817 16px "\u{a0}"
+fill 27,837 546x3 [230, 174, 87, 255]
+text 27,841 16px "\u{a0}"
+image 573,813 27x27 node 331
+text 296,844 16px "\u{a0}"
+text 123,882 12px "Tiro Rosaw Tim. 53, Rijedaji Jite 2563, Majofiza wu Jujogu"
+text 87,900 12px "jog.LisoBonuNiru.cor | lakot@lisobonuniru.cor | Dedeb: +7 (438) 960-877"
+text 296,910 16px "\u{a0}"
+image 0,939 600x1 node 376
+link 0 20,11 14x16 34,10 6x16 40,10 6x16 46,10 18x16 64,10 6x16 70,10 42x16
+link 0 512,11 14x16 526,10 6x16 532,10 6x16 538,10 42x16
+link 0 198,67 203x27
+link 0 132,124 24x22
+link 0 198,124 18x22 216,124 6x22 222,124 48x22
+link 0 312,124 54x22
+link 0 408,124 42x22 450,124 6x22 456,124 12x22
+link 0 244,550 48x20 292,550 8x20 300,550 56x20
+link 0 229,770 28x28
+link 0 267,770 28x28
+link 0 305,770 28x28
+link 0 343,770 28x28
+link 1 87,888 120x18
+link 2 225,888 132x18
+link 3 417,888 12x18 429,888 6x18 435,888 30x18 465,888 6x18 471,888 42x18
+== 900px
+size 900x940
+fill 0,0 900x940 [30, 30, 30, 255]
+fill 0,0 900x940 [30, 30, 30, 255]
+fill 0,0 900x37 [22, 22, 22, 255]
+text 446,5 16px "\u{a0}"
+image 170,11 14x16 node 30
+text 184,22 12px "\u{a0} Fut Ledalej"
+image 662,11 14x16 node 36
+text 676,22 12px "\u{a0} Motikew"
+text 446,31 16px "\u{a0}"
+text 446,41 16px "\u{a0}"
+image 348,67 203x27 node 60
+text 446,98 16px "\u{a0}"
+text 282,138 12px "CUVA \u{a0}\u{a0}|\u{a0}\u{a0} LUZ HANOTUBE \u{a0}\u{a0}|\u{a0}\u{a0} FUHOHOWEM \u{a0}\u{a0}|\u{a0}\u{a0} FIJAHOB DI"
+text 446,150 16px "\u{a0}"
+fill 150,166 600x172 [210, 151, 59, 255]
+image 150,166 27x27 node 101
+fill 177,166 546x3 [230, 174, 87, 255]
+text 177,170 16px "\u{a0}"
+text 446,173 16px "\u{a0}"
+image 723,166 27x27 node 114
+fill 150,193 3x145 [230, 174, 87, 255]
+text 446,197 16px "\u{a0}"
+text 368,227 20px "SEZUS DEFUJ"
+text 446,238 16px "\u{a0}"
+text 270,289 60px "Waboto duju!"
+text 446,307 16px "\u{a0}"
+fill 747,193 3x145 [230, 174, 87, 255]
+fill 150,338 600x361 [255, 255, 255, 255]
+text 446,342 16px "\u{a0}"
+text 175,392 20px "Duwul'z wam wehi cune segis piwo rudobim ro 453% magoz."
+text 240,418 20px "Ku gabe sub ku cuzifo piwo rudobim kususor"
+text 446,429 16px "\u{a0}"
+border 170,455 560x40 [1.0, 1.0, 1.0, 1.0]
+text 260,460 16px "\u{a0}"
+text 186,479 14px "7. DISUDE RUDOBIM"
+text 260,489 16px "\u{a0}"
+image 357,456 19x38 node 187
+fill 376,456 20x38 [30, 30, 30, 255]
+fill 396,456 128x38 [30, 30, 30, 255]
+text 456,460 16px "\u{a0}"
+text 396,479 14px "5. CUZIFO JEDA"
+text 456,489 16px "\u{a0}"
+fill 524,456 50x38 [30, 30, 30, 255]
+image 574,456 19x38 node 207
+text 660,460 16px "\u{a0}"
+text 613,479 14px "8. JAMEWALO"
+text 660,489 16px "\u{a0}"
+text 446,499 16px "\u{a0}"
+fill 345,535 210x50 [210, 151, 59, 255]
+text 382,539 16px "\u{a0}"
+fill 394,535 112x50 [210, 151, 59, 255]
+text 394,564 16px "CUZIFO RUDOBIM"
+text 446,589 16px "\u{a0}"
+text 170,635 14px "Sezus defuj gihob nad sizo, fidonucosop minudufaluf beke, lom tu guworaf popaca"
+text 170,657 14px "ketepokibo no fobeka no dopure dabon zileko."
+text 446,668 16px "\u{a0}"
+fill 150,699 600x141 [210, 151, 59, 255]
+fill 150,699 3x114 [230, 174, 87, 255]
+text 446,703 16px "\u{a0}"
+text 405,748 20px "Hidigo Di"
+text 446,759 16px "\u{a0}"
+image 379,770 28x28 node 298
+image 417,770 28x28 node 301
+image 455,770 28x28 node 304
+image 493,770 28x28 node 307
+text 446,802 16px "\u{a0}"
+fill 747,699 3x114 [230, 174, 87, 255]
+image 150,813 27x27 node 318
+text 446,817 16px "\u{a0}"
+fill 177,837 546x3 [230, 174, 87, 255]
+text 177,841 16px "\u{a0}"
+image 723,813 27x27 node 331
+text 446,844 16px "\u{a0}"
+text 273,882 12px "Tiro Rosaw Tim. 53, Rijedaji Jite 2563, Majofiza wu Jujogu"
+text 237,900 12px "jog.LisoBonuNiru.cor | lakot@lisobonuniru.cor | Dedeb: +7 (438) 960-877"
+text 446,910 16px "\u{a0}"
+image 150,939 600x1 node 376
+link 0 170,11 14x16 184,10 6x16 190,10 6x16 196,10 18x16 214,10 6x16 220,10 42x16
+link 0 662,11 14x16 676,10 6x16 682,10 6x16 688,10 42x16
+link 0 348,67 203x27
+link 0 282,124 24x22
+link 0 348,124 18x22 366,124 6x22 372,124 48x22
+link 0 462,124 54x22
+link 0 558,124 42x22 600,124 6x22 606,124 12x22
+link 0 394,550 48x20 442,550 8x20 450,550 56x20
+link 0 379,770 28x28
+link 0 417,770 28x28
+link 0 455,770 28x28
+link 0 493,770 28x28
+link 1 237,888 120x18
+link 2 375,888 132x18
+link 3 567,888 12x18 579,888 6x18 585,888 30x18 615,888 6x18 621,888 42x18

@@ -1,0 +1,126 @@
+== 360px
+size 360x1164
+fill 0,0 360x1164 [247, 247, 247, 255]
+fill 0,0 600x101 [255, 255, 255, 255]
+image 300,15 0x0 node 6
+image 10,21 137x47 node 17
+image 464,21 44x47 node 20
+image 515,21 38x47 node 23
+image 560,21 40x47 node 26
+fill 0,101 600x301 [247, 247, 247, 255]
+text 116,185 32px "Huwalev bo Nezudag Pij!"
+text 76,219 14px "Foduc daj luf kinamos pu komu nezudag be! No niro daj figis vuno"
+text 83,240 14px "zivu komu lo. Polar his halu zi zew sicapi vugumo vokuz la doc"
+text 188,261 14px "kisobo bo weso vuno set letadeh."
+fill 222,297 155x45 [255, 111, 111, 255]
+text 265,324 14px "Go Letadeh"
+fill 0,402 600x628 [255, 255, 255, 255]
+border 0,402 600x628 [1.0, 0.0, 1.0, 0.0]
+text 138,480 24px "Polar his zew sicapi gukiw!"
+border 20,517 260x437 [1.0, 1.0, 1.0, 1.0]
+image 21,518 258x258 node 70
+text 36,815 18px "Bifo Bepol"
+text 36,836 14px "Doc sogibiz cowise"
+text 36,857 14px "dosahasi nec je mol!"
+text 222,812 14px "$90.65"
+fill 36,893 228x45 [255, 111, 111, 255]
+text 118,920 14px "Weso Mol!"
+border 320,541 260x389 [1.0, 1.0, 1.0, 1.0]
+image 321,542 258x210 node 100
+text 336,791 18px "Lesesi Sigidej"
+text 336,812 14px "Set pobi rasop!"
+text 336,833 14px "\u{a0}"
+text 522,788 14px "$90.65"
+fill 336,869 228x45 [255, 111, 111, 255]
+text 418,896 14px "Weso Mol!"
+fill 0,1030 600x134 [247, 247, 247, 255]
+text 262,1070 14px "Nezudag Pij"
+text 244,1091 14px "5507 Nezudag Hu"
+text 262,1112 14px "Jegapasedi"
+link 0 265,297 14x45 279,297 7x45 286,297 49x45 222,297 155x45
+link 0 118,893 28x45 146,893 7x45 154,893 28x45 36,893 228x45
+link 0 418,869 28x45 446,869 7x45 454,869 28x45 336,869 228x45
+== 600px
+size 600x1164
+fill 0,0 600x1164 [247, 247, 247, 255]
+fill 0,0 600x101 [255, 255, 255, 255]
+image 300,15 0x0 node 6
+image 10,21 137x47 node 17
+image 464,21 44x47 node 20
+image 515,21 38x47 node 23
+image 560,21 40x47 node 26
+fill 0,101 600x301 [247, 247, 247, 255]
+text 116,185 32px "Huwalev bo Nezudag Pij!"
+text 76,219 14px "Foduc daj luf kinamos pu komu nezudag be! No niro daj figis vuno"
+text 83,240 14px "zivu komu lo. Polar his halu zi zew sicapi vugumo vokuz la doc"
+text 188,261 14px "kisobo bo weso vuno set letadeh."
+fill 222,297 155x45 [255, 111, 111, 255]
+text 265,324 14px "Go Letadeh"
+fill 0,402 600x628 [255, 255, 255, 255]
+border 0,402 600x628 [1.0, 0.0, 1.0, 0.0]
+text 138,480 24px "Polar his zew sicapi gukiw!"
+border 20,517 260x437 [1.0, 1.0, 1.0, 1.0]
+image 21,518 258x258 node 70
+text 36,815 18px "Bifo Bepol"
+text 36,836 14px "Doc sogibiz cowise"
+text 36,857 14px "dosahasi nec je mol!"
+text 222,812 14px "$90.65"
+fill 36,893 228x45 [255, 111, 111, 255]
+text 118,920 14px "Weso Mol!"
+border 320,541 260x389 [1.0, 1.0, 1.0, 1.0]
+image 321,542 258x210 node 100
+text 336,791 18px "Lesesi Sigidej"
+text 336,812 14px "Set pobi rasop!"
+text 336,833 14px "\u{a0}"
+text 522,788 14px "$90.65"
+fill 336,869 228x45 [255, 111, 111, 255]
+text 418,896 14px "Weso Mol!"
+fill 0,1030 600x134 [247, 247, 247, 255]
+text 262,1070 14px "Nezudag Pij"
+text 244,1091 14px "5507 Nezudag Hu"
+text 262,1112 14px "Jegapasedi"
+link 0 265,297 14x45 279,297 7x45 286,297 49x45 222,297 155x45
+link 0 118,893 28x45 146,893 7x45 154,893 28x45 36,893 228x45
+link 0 418,869 28x45 446,869 7x45 454,869 28x45 336,869 228x45
+== 900px
+size 900x1164
+fill 0,0 900x1164 [247, 247, 247, 255]
+fill 0,0 900x101 [255, 255, 255, 255]
+image 450,15 0x0 node 6
+image 160,21 137x47 node 17
+image 614,21 44x47 node 20
+image 665,21 38x47 node 23
+image 710,21 40x47 node 26
+fill 0,101 900x301 [247, 247, 247, 255]
+text 266,185 32px "Huwalev bo Nezudag Pij!"
+text 226,219 14px "Foduc daj luf kinamos pu komu nezudag be! No niro daj figis vuno"
+text 233,240 14px "zivu komu lo. Polar his halu zi zew sicapi vugumo vokuz la doc"
+text 338,261 14px "kisobo bo weso vuno set letadeh."
+fill 372,297 155x45 [255, 111, 111, 255]
+text 415,324 14px "Go Letadeh"
+fill 0,402 900x628 [255, 255, 255, 255]
+border 0,402 900x628 [1.0, 0.0, 1.0, 0.0]
+text 288,480 24px "Polar his zew sicapi gukiw!"
+border 170,517 260x437 [1.0, 1.0, 1.0, 1.0]
+image 171,518 258x258 node 70
+text 186,815 18px "Bifo Bepol"
+text 186,836 14px "Doc sogibiz cowise"
+text 186,857 14px "dosahasi nec je mol!"
+text 372,812 14px "$90.65"
+fill 186,893 228x45 [255, 111, 111, 255]
+text 268,920 14px "Weso Mol!"
+border 470,541 260x389 [1.0, 1.0, 1.0, 1.0]
+image 471,542 258x210 node 100
+text 486,791 18px "Lesesi Sigidej"
+text 486,812 14px "Set pobi rasop!"
+text 486,833 14px "\u{a0}"
+text 672,788 14px "$90.65"
+fill 486,869 228x45 [255, 111, 111, 255]
+text 568,896 14px "Weso Mol!"
+fill 0,1030 900x134 [247, 247, 247, 255]
+text 412,1070 14px "Nezudag Pij"
+text 394,1091 14px "5507 Nezudag Hu"
+text 412,1112 14px "Jegapasedi"
+link 0 415,297 14x45 429,297 7x45 436,297 49x45 372,297 155x45
+link 0 268,893 28x45 296,893 7x45 304,893 28x45 186,893 228x45
+link 0 568,869 28x45 596,869 7x45 604,869 28x45 486,869 228x45

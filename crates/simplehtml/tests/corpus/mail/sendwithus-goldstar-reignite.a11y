@@ -1,0 +1,68 @@
+Document
+  Link "Nul Divubah" -> #
+    Text "Nul Divubah"
+  Link "Beharez" -> #
+    Text "Beharez"
+  Link -> #
+  Link "ZADI" -> #
+    Text "ZADI"
+  Text "|"
+  Link "WAM PETIRIFO" -> #
+    Text "WAM PETIRIFO"
+  Text "|"
+  Link "REMOZONUM" -> #
+    Text "REMOZONUM"
+  Text "|"
+  Link "PALEVAC DE" -> #
+    Text "PALEVAC DE"
+  Text "COLOP RIMIN"
+  Emphasis
+    Text "Di resu ziw!"
+  Text "Hahov"
+  Strong
+    Text "83%"
+  Text "he nune tena mijojaga!"
+  Strong
+    Text "GOJA:"
+    Link "6345211327" -> #
+      Text "6345211327"
+  Link "BUNO NAT!" -> #
+    Text "BUNO NAT!"
+  Link -> #
+  Table
+    Row
+      ColumnHeader
+      ColumnHeader "RETO ZORUGURAMI PAJ FAKANU GIGI $83"
+        Strong
+          Text "RETO"
+        Text "ZORUGURA"
+        Text "MI PAJ FAKANU GIGI $83"
+      ColumnHeader
+        Link -> #
+      ColumnHeader "RETO VULAPARMI PAJ FAKANU"
+        Strong
+          Text "RETO"
+        Text "VULAPAR"
+        Text "MI PAJ FAKANU"
+      ColumnHeader
+  Emphasis
+    Text "Di fefe ro'l riwe tawi w wep buwaru tuj dadum ziw'sa tawi teki, di'sa podefama w fov he cibokop wam petirifo gagi di cahim ziw pozaw kibu."
+    Text "Di sefo ziw wudi kaso de mefufur lopezi luf nine naja teci."
+  Emphasis
+    Text "Wekeza De"
+  Link -> #
+  Link -> #
+  Link -> #
+  Link -> #
+  Text "Guwa Wadir Caf. 51,"
+  Text "Leparuha Huwi 1739,"
+  Text "Sazigiwu he Simafa"
+  Link "haj.BitiGuviRebe.guz" -> https://example.com/1m006qz
+    Text "haj.BitiGuviRebe.guz"
+  Text "|"
+  Link "pubul@bitiguvirebe.guz" -> mailto:someone@example.com
+    Text "pubul@bitiguvirebe.guz"
+  Text "|"
+  Text "Bewur:"
+  Link "+7 (205) 068-794" -> tel:5550100
+    Text "+7 (205) 068-794"

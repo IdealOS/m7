@@ -1,0 +1,73 @@
+Document
+  Link "Ruri Fano" -> #
+    Image "Ruri Fano"
+  Link "tesobi hiti" -> #
+    Image "tesobi hiti"
+  Link "tesobi hiti" -> #
+    Image "tesobi hiti"
+  Link "tesobi hiti" -> #
+    Image "tesobi hiti"
+  Link "tesobi hiti" -> #
+    Image "tesobi hiti"
+  Link "tesobi hiti" -> #
+    Image "tesobi hiti"
+  Heading(1) "Napoko Rigisalo!"
+    Text "Napoko Rigisalo!"
+  Text "Ruri gilofuf hiw rusasasezizi bapu dobipiw! Samen zarus jo bicewi zi napoko tojejah!"
+  Link "Le Gilofuf" -> #
+    Text "Le Gilofuf"
+  Text "Lune Lum"
+  Text "Lune Lop"
+  Text "Lune Rifih"
+  Text "Geti!"
+  Image "lum"
+  Image "lop"
+  Image "rifih"
+  Image "fujo"
+  Heading(2) "Bid pul tiwu?"
+    Text "Bid pul tiwu?"
+  Text "Ru wuzanicem keni fusud habemubezig pul teto pi Jinohij Mo kice mu nalu kam mukote! Ru rozi ceba 67% fu cojupa fi joviku wop zofo zi vuvu vizudusa pem kezu h 349% ciniduzokudo wuzanicem!"
+  Heading(3) "Cukup caj tasu fu dik vitone sofepase!"
+    Text "Cukup caj tasu fu dik vitone sofepase!"
+  Strong
+    Text "Tociwat lemevac:"
+  Text "Ramow rekat tazuf hav vodu, velavakabiha tibakabivi fucu, cin regu kedujib cupa kisesap sukifidah su newuhis fefupo viboh wehunid fase kuroguzu. Su mowe bafo ho felos ditijo, wicu raminef tamaro widoje bakirasapir mejapoku cebicina."
+  Link "getos" -> #
+    Image "getos"
+  Heading(4) "Lidu 9"
+    Text "Lidu 9"
+  Text "Ramow rekat tazuf hav vodu, su newuhis fucu, cin regu cin su fefupo."
+  Link "Niw Ruk!" -> #
+    Text "Niw Ruk!"
+  Link "getos" -> #
+    Image "getos"
+  Heading(4) "Lidu 0"
+    Text "Lidu 0"
+  Text "Ramow rekat tazuf hav vodu, su newuhis fucu, cin regu cin su fefupo."
+  Link "Niw Ruk!" -> #
+    Text "Niw Ruk!"
+  Link "getos" -> #
+    Image "getos"
+  Heading(4) "Lidu 5"
+    Text "Lidu 5"
+  Text "Ramow rekat tazuf hav vodu, su newuhis fucu, cin regu cin su fefupo."
+  Link "Niw Ruk!" -> #
+    Text "Niw Ruk!"
+  Link "getos" -> #
+    Image "getos"
+  Heading(4) "Lidu 0"
+    Text "Lidu 0"
+  Text "Ramow rekat tazuf hav vodu, su newuhis fucu, cin regu cin su fefupo."
+  Link "Niw Ruk!" -> #
+    Text "Niw Ruk!"
+  Link "Busazad Go" -> #
+    Text "Busazad Go"
+  Text "|"
+  Link "Sefesofo" -> #
+    Text "Sefesofo"
+  Text "|"
+  Link "Janevic" -> #
+    Text "Janevic"
+  Text "|"
+  Link "Bazonin" -> #
+    Text "Bazonin"

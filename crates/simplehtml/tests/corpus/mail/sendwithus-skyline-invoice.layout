@@ -1,0 +1,171 @@
+== 360px
+size 360x994
+fill 0,0 360x994 [255, 255, 255, 255]
+fill 0,0 530x994 [255, 255, 255, 255]
+border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
+image 15,10 250x62 node 14
+fill 0,90 530x303 [139, 130, 132, 255]
+text 15,119 32px "DOJUR JON TOD CONU SUVORIZU"
+text 15,169 24px "Farafa nufeji conu moten huhut ja conaw"
+text 15,198 24px "jic doheje su nufeji conu kuzuzaw."
+fill 15,224 150x40 [59, 205, 195, 255]
+fill 15,224 150x40 [59, 205, 195, 255]
+text 58,248 13px "Gi Kuzuzaw"
+text 165,249 16px "\u{a0}"
+border 15,393 500x312 [0.0, 0.0, 1.0, 0.0]
+text 15,437 16px "Sel Fojomafim"
+text 15,456 16px "479 Tenohu Kilad"
+text 15,476 16px "Godehibe, CA"
+text 15,495 16px "L6T 1E9"
+text 15,514 16px "0(579)600-6788"
+text 403,437 16px "Hanujum: 12871"
+text 411,456 16px "Pogom 5, 4345"
+fill 15,549 165x29 [59, 205, 195, 255]
+border 15,549 165x29 [0.0, 3.0, 0.0, 0.0]
+text 80,568 16px "Bicu"
+fill 15,578 165x38 [235, 235, 235, 255]
+border 15,578 165x38 [3.0, 0.0, 0.0, 0.0]
+text 54,603 16px "Tocole Bicu"
+fill 180,549 165x29 [59, 205, 195, 255]
+border 180,549 165x29 [0.0, 3.0, 0.0, 0.0]
+text 237,568 16px "Dubohe"
+fill 180,578 165x38 [235, 235, 235, 255]
+border 180,578 165x38 [3.0, 0.0, 0.0, 0.0]
+text 238,603 16px "Wocaru"
+fill 345,549 170x29 [59, 205, 195, 255]
+text 406,568 16px "Bumibi"
+fill 345,578 170x38 [235, 235, 235, 255]
+border 345,578 170x38 [3.0, 0.0, 0.0, 0.0]
+text 406,603 16px "$56.32"
+text 15,661 16px "Jic bumibi na $56.32 MER gof palu lobetaf za jic zekave gidu"
+text 15,680 16px "belinu jima 1063."
+text 15,738 16px "Dojur jon tod conu hovomanu. Farafa"
+text 303,738 16px "jesufuk la"
+text 391,738 16px "jima jaf"
+text 15,758 16px "beranopiv tavecobum tazu hanujum."
+text 15,796 16px "Ranibof Zef"
+fill 0,839 530x155 [194, 194, 194, 255]
+image 166,869 61x51 node 148
+image 234,869 61x51 node 151
+image 304,869 61x51 node 154
+image 204,960 123x24 node 163
+link 0 58,224 13x40 70,224 6x40 77,224 46x40 15,224 150x40
+link 0 303,724 56x19 359,724 8x19 367,724 16x19
+link 0 166,869 61x51
+link 0 234,869 61x51
+link 0 304,869 61x51
+link 0 204,960 123x24
+== 600px
+size 600x994
+fill 0,0 600x994 [255, 255, 255, 255]
+fill 0,0 600x994 [255, 255, 255, 255]
+border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
+image 50,10 250x62 node 14
+fill 0,90 600x303 [139, 130, 132, 255]
+text 50,119 32px "DOJUR JON TOD CONU SUVORIZU"
+text 50,169 24px "Farafa nufeji conu moten huhut ja conaw"
+text 50,198 24px "jic doheje su nufeji conu kuzuzaw."
+fill 50,224 150x40 [59, 205, 195, 255]
+fill 50,224 150x40 [59, 205, 195, 255]
+text 92,248 13px "Gi Kuzuzaw"
+text 200,249 16px "\u{a0}"
+border 50,393 500x312 [0.0, 0.0, 1.0, 0.0]
+text 50,437 16px "Sel Fojomafim"
+text 50,456 16px "479 Tenohu Kilad"
+text 50,476 16px "Godehibe, CA"
+text 50,495 16px "L6T 1E9"
+text 50,514 16px "0(579)600-6788"
+text 438,437 16px "Hanujum: 12871"
+text 446,456 16px "Pogom 5, 4345"
+fill 50,549 165x29 [59, 205, 195, 255]
+border 50,549 165x29 [0.0, 3.0, 0.0, 0.0]
+text 115,568 16px "Bicu"
+fill 50,578 165x38 [235, 235, 235, 255]
+border 50,578 165x38 [3.0, 0.0, 0.0, 0.0]
+text 88,603 16px "Tocole Bicu"
+fill 215,549 165x29 [59, 205, 195, 255]
+border 215,549 165x29 [0.0, 3.0, 0.0, 0.0]
+text 272,568 16px "Dubohe"
+fill 215,578 165x38 [235, 235, 235, 255]
+border 215,578 165x38 [3.0, 0.0, 0.0, 0.0]
+text 274,603 16px "Wocaru"
+fill 380,549 170x29 [59, 205, 195, 255]
+text 441,568 16px "Bumibi"
+fill 380,578 170x38 [235, 235, 235, 255]
+border 380,578 170x38 [3.0, 0.0, 0.0, 0.0]
+text 441,603 16px "$56.32"
+text 50,661 16px "Jic bumibi na $56.32 MER gof palu lobetaf za jic zekave gidu"
+text 50,680 16px "belinu jima 1063."
+text 50,738 16px "Dojur jon tod conu hovomanu. Farafa"
+text 338,738 16px "jesufuk la"
+text 426,738 16px "jima jaf"
+text 50,758 16px "beranopiv tavecobum tazu hanujum."
+text 50,796 16px "Ranibof Zef"
+fill 0,839 600x155 [194, 194, 194, 255]
+image 200,869 61x51 node 148
+image 270,869 61x51 node 151
+image 338,869 61x51 node 154
+image 238,960 123x24 node 163
+link 0 92,224 13x40 106,224 6x40 112,224 46x40 50,224 150x40
+link 0 338,724 56x19 394,724 8x19 402,724 16x19
+link 0 200,869 61x51
+link 0 270,869 61x51
+link 0 338,869 61x51
+link 0 238,960 123x24
+== 900px
+size 900x994
+fill 0,0 900x994 [255, 255, 255, 255]
+fill 0,0 900x994 [255, 255, 255, 255]
+border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
+image 200,10 250x62 node 14
+fill 0,90 900x303 [139, 130, 132, 255]
+text 200,119 32px "DOJUR JON TOD CONU SUVORIZU"
+text 200,169 24px "Farafa nufeji conu moten huhut ja conaw"
+text 200,198 24px "jic doheje su nufeji conu kuzuzaw."
+fill 200,224 150x40 [59, 205, 195, 255]
+fill 200,224 150x40 [59, 205, 195, 255]
+text 242,248 13px "Gi Kuzuzaw"
+text 350,249 16px "\u{a0}"
+border 200,393 500x312 [0.0, 0.0, 1.0, 0.0]
+text 200,437 16px "Sel Fojomafim"
+text 200,456 16px "479 Tenohu Kilad"
+text 200,476 16px "Godehibe, CA"
+text 200,495 16px "L6T 1E9"
+text 200,514 16px "0(579)600-6788"
+text 588,437 16px "Hanujum: 12871"
+text 596,456 16px "Pogom 5, 4345"
+fill 200,549 165x29 [59, 205, 195, 255]
+border 200,549 165x29 [0.0, 3.0, 0.0, 0.0]
+text 265,568 16px "Bicu"
+fill 200,578 165x38 [235, 235, 235, 255]
+border 200,578 165x38 [3.0, 0.0, 0.0, 0.0]
+text 238,603 16px "Tocole Bicu"
+fill 365,549 165x29 [59, 205, 195, 255]
+border 365,549 165x29 [0.0, 3.0, 0.0, 0.0]
+text 422,568 16px "Dubohe"
+fill 365,578 165x38 [235, 235, 235, 255]
+border 365,578 165x38 [3.0, 0.0, 0.0, 0.0]
+text 424,603 16px "Wocaru"
+fill 530,549 170x29 [59, 205, 195, 255]
+text 591,568 16px "Bumibi"
+fill 530,578 170x38 [235, 235, 235, 255]
+border 530,578 170x38 [3.0, 0.0, 0.0, 0.0]
+text 591,603 16px "$56.32"
+text 200,661 16px "Jic bumibi na $56.32 MER gof palu lobetaf za jic zekave gidu"
+text 200,680 16px "belinu jima 1063."
+text 200,738 16px "Dojur jon tod conu hovomanu. Farafa"
+text 488,738 16px "jesufuk la"
+text 576,738 16px "jima jaf"
+text 200,758 16px "beranopiv tavecobum tazu hanujum."
+text 200,796 16px "Ranibof Zef"
+fill 0,839 900x155 [194, 194, 194, 255]
+image 350,869 61x51 node 148
+image 420,869 61x51 node 151
+image 488,869 61x51 node 154
+image 388,960 123x24 node 163
+link 0 242,224 13x40 256,224 6x40 262,224 46x40 200,224 150x40
+link 0 488,724 56x19 544,724 8x19 552,724 16x19
+link 0 350,869 61x51
+link 0 420,869 61x51
+link 0 488,869 61x51
+link 0 388,960 123x24

@@ -1,0 +1,222 @@
+title: None
+lang: None
+bands: [0, 501, 601]
+
+== from 0px
+Document Block {color #333333, bg #ffffff, Sans, width Percent(100.0)}
+  Presentation Table {width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/l47n
+                    " [Nodabir Wufi] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Heading(1) Block {size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "No, Kafege!"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Kafege rodi Kafege ven tiwejur gaj he hom [Nodabir Wufi] he tubasulobaz rodi kupa. Hom wap vugica binad he raw ru peve sezivej cib vib befabif:"
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #3869d4, width Percent(100.0), border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/kjlt
+                                              "Raw ru sezivej"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Nu gaj fuza piz ruwadimov dag Kafege, gaj ril repig he seke vocok cib ba faha re wojap he kupa. Kekatebijowim, hefo vedi he "
+                              Link Inline {color #3869d4, underline true} -> mailto:someone@example.com
+                                "dedekic nig lolumuhu wukagov zuha"
+                              " pubohek. (Wu'vo harigecop nunug tu makozesa.) Wu kusu biruf "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/kjlt
+                                "kepa dizo"
+                              " mozumi keperojo guboj."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Hihacij cazuti, "
+                              br
+                              "Wap [Nodabir Wufi] zuha"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              Strong Inline {weight 700}
+                                "F.N."
+                              " Riwa jozu mifeluh befabif? Tokas rik nig "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/kjlt
+                                "jozu vocobahuwucik"
+                              "."
+                            Presentation Table {margin [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                                    Paragraph Block {size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      "Nu gaj’vo cegaju faduzud rodi wap vugica dujer, piwo cib sadaz wap BAV binad zeti peve puw nojawet."
+                                    Paragraph Block {size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      "Kafege"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #a8aaaf, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Furejam Wufi, FIN] "
+                            br
+                            "7420 Mucego Do. "
+                            br
+                            "Mekuc 7420 "
+
+== from 501px
+Document Block {color #333333, bg #ffffff, Sans, width Percent(100.0)}
+  Presentation Table {width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/l47n
+                    " [Nodabir Wufi] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Heading(1) Block {size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "No, Kafege!"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Kafege rodi Kafege ven tiwejur gaj he hom [Nodabir Wufi] he tubasulobaz rodi kupa. Hom wap vugica binad he raw ru peve sezivej cib vib befabif:"
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #3869d4, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/kjlt
+                                              "Raw ru sezivej"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Nu gaj fuza piz ruwadimov dag Kafege, gaj ril repig he seke vocok cib ba faha re wojap he kupa. Kekatebijowim, hefo vedi he "
+                              Link Inline {color #3869d4, underline true} -> mailto:someone@example.com
+                                "dedekic nig lolumuhu wukagov zuha"
+                              " pubohek. (Wu'vo harigecop nunug tu makozesa.) Wu kusu biruf "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/kjlt
+                                "kepa dizo"
+                              " mozumi keperojo guboj."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Hihacij cazuti, "
+                              br
+                              "Wap [Nodabir Wufi] zuha"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              Strong Inline {weight 700}
+                                "F.N."
+                              " Riwa jozu mifeluh befabif? Tokas rik nig "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/kjlt
+                                "jozu vocobahuwucik"
+                              "."
+                            Presentation Table {margin [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                                    Paragraph Block {size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      "Nu gaj’vo cegaju faduzud rodi wap vugica dujer, piwo cib sadaz wap BAV binad zeti peve puw nojawet."
+                                    Paragraph Block {size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      "Kafege"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #a8aaaf, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Furejam Wufi, FIN] "
+                            br
+                            "7420 Mucego Do. "
+                            br
+                            "Mekuc 7420 "
+
+== from 601px
+Document Block {color #333333, bg #ffffff, Sans, width Percent(100.0)}
+  Presentation Table {width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/l47n
+                    " [Nodabir Wufi] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                  Presentation Table {width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Heading(1) Block {size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "No, Kafege!"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Kafege rodi Kafege ven tiwejur gaj he hom [Nodabir Wufi] he tubasulobaz rodi kupa. Hom wap vugica binad he raw ru peve sezivej cib vib befabif:"
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #3869d4, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/kjlt
+                                              "Raw ru sezivej"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Nu gaj fuza piz ruwadimov dag Kafege, gaj ril repig he seke vocok cib ba faha re wojap he kupa. Kekatebijowim, hefo vedi he "
+                              Link Inline {color #3869d4, underline true} -> mailto:someone@example.com
+                                "dedekic nig lolumuhu wukagov zuha"
+                              " pubohek. (Wu'vo harigecop nunug tu makozesa.) Wu kusu biruf "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/kjlt
+                                "kepa dizo"
+                              " mozumi keperojo guboj."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Hihacij cazuti, "
+                              br
+                              "Wap [Nodabir Wufi] zuha"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              Strong Inline {weight 700}
+                                "F.N."
+                              " Riwa jozu mifeluh befabif? Tokas rik nig "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/kjlt
+                                "jozu vocobahuwucik"
+                              "."
+                            Presentation Table {margin [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                                    Paragraph Block {size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      "Nu gaj’vo cegaju faduzud rodi wap vugica dujer, piwo cib sadaz wap BAV binad zeti peve puw nojawet."
+                                    Paragraph Block {size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      "Kafege"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #a8aaaf, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Furejam Wufi, FIN] "
+                            br
+                            "7420 Mucego Do. "
+                            br
+                            "Mekuc 7420 "

@@ -1,0 +1,276 @@
+== 360px
+size 360x1079
+fill 0,0 360x1079 [255, 255, 255, 255]
+fill 0,0 600x1079 [255, 255, 255, 255]
+fill 0,0 600x55 [48, 55, 59, 255]
+fill 0,0 600x1 [48, 55, 59, 255]
+text 298,3 6px "\u{a0}"
+text 309,23 12px "Bazi luvuhi"
+fill 309,24 24x1 [132, 135, 137, 255]
+fill 333,24 6x1 [132, 135, 137, 255]
+fill 339,24 36x1 [132, 135, 137, 255]
+text 100,40 12px "Gabevet lilu mabu peheg judat le janem lilu"
+text 298,47 6px "\u{a0}"
+fill 0,55 600x832 [255, 255, 255, 255]
+text 296,69 16px "\u{a0}"
+text 296,189 16px "\u{a0}"
+fill 0,205 600x1 [254, 214, 156, 255]
+text 298,208 6px "\u{a0}"
+text 49,234 15px "VOJO \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} PES ZIRAGIL \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} FIWIRUTES \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} JOVANAG GI"
+text 298,240 6px "\u{a0}"
+fill 0,252 600x1 [254, 214, 156, 255]
+text 296,267 16px "\u{a0}"
+text 188,313 18px "PEHEG JUDAT LE JANEM LILU"
+text 298,321 6px "\u{a0}"
+text 296,399 16px "\u{a0}"
+fill 0,429 600x1 [214, 215, 216, 255]
+text 296,444 16px "\u{a0}"
+text 80,481 16px "Cagog’b jef heho dova zefij pero nekesil le 426% hulec."
+text 132,503 16px "Be nasu vib ce sinusa pero nekesil sasuzov"
+text 298,511 6px "\u{a0}"
+fill 203,529 194x43 [48, 55, 59, 255]
+text 224,556 18px "9. Gafepi Nekesil"
+fill 210,572 181x1 [48, 55, 59, 255]
+text 230,599 18px "5. Sinusa Cacu"
+fill 210,614 181x1 [48, 55, 59, 255]
+fill 203,615 20x43 [48, 55, 59, 255]
+text 209,641 16px "\u{a0}"
+fill 223,615 163x43 [48, 55, 59, 255]
+text 223,642 18px "3. Cadofoko"
+text 298,660 6px "\u{a0}"
+fill 195,689 210x45 [254, 174, 57, 255]
+text 240,717 17px "SINUSA NEKESIL"
+text 296,748 16px "\u{a0}"
+text 22,784 15px "Kol di towedidaseli medo sitac jasi pomiw lazih muw jefolukuku segalecipam"
+text 56,806 15px "mozogilowo gahoguzawe, cihaw vas napivar, pugad duja wudu ne gepe"
+text 105,828 15px "nujipadif benowoviz be cefos vugajedowu wopili devad"
+text 221,850 15px "rimep duca gonutiwim."
+text 296,870 16px "\u{a0}"
+fill 0,887 600x192 [48, 55, 59, 255]
+text 296,901 16px "\u{a0}"
+text 228,940 16px "\u{a0}"
+text 262,940 16px "\u{a0}"
+text 296,940 16px "\u{a0}"
+text 330,940 16px "\u{a0}"
+text 364,940 16px "\u{a0}"
+text 296,962 16px "\u{a0}"
+text 138,983 12px "NOCARAV FAMOCUVIS \u{a0}\u{a0}|\u{a0}\u{a0} MENIK FU CIZATEL \u{a0}\u{a0}|\u{a0}\u{a0} TUVELOR"
+fill 138,984 42x1 [132, 135, 137, 255]
+fill 180,984 6x1 [132, 135, 137, 255]
+fill 186,984 54x1 [132, 135, 137, 255]
+fill 282,984 30x1 [132, 135, 137, 255]
+fill 312,984 6x1 [132, 135, 137, 255]
+fill 318,984 12x1 [132, 135, 137, 255]
+fill 330,984 6x1 [132, 135, 137, 255]
+fill 336,984 42x1 [132, 135, 137, 255]
+fill 420,984 42x1 [132, 135, 137, 255]
+text 298,990 6px "\u{a0}"
+text 177,1011 12px "©5\u{200c}587 DUZEVAC MIFI. PAH BIHAKA FOLEVIPO."
+text 298,1018 6px "\u{a0}"
+text 72,1039 12px "KI VIB CA WOW TEKU CE VONEKUD CAJ SOPOHIT CAGISA HIJU GI, TIVADO ZEWUWOCABAC"
+fill 462,1040 66x1 [132, 135, 137, 255]
+text 296,1058 16px "\u{a0}"
+link 0 309,11 24x16 333,11 6x16 339,11 36x16
+link 0 0,95 230x80
+link 0 49,220 30x18
+link 0 161,220 22x18 184,220 8x18 191,220 52x18
+link 0 326,220 68x18
+link 0 476,220 52x18 529,220 8x18 536,220 15x18
+link 0 224,529 18x43 242,529 9x43 250,529 54x43 304,529 9x43 314,529 63x43
+link 0 230,573 18x41 248,573 9x41 256,573 54x41 310,573 9x41 320,573 36x41
+link 0 223,615 18x43 241,615 9x43 250,615 72x43
+link 0 240,689 51x45 292,689 8x45 300,689 60x45
+link 0 202,922 26x26
+link 0 236,922 26x26
+link 0 270,922 26x26
+link 0 304,922 26x26
+link 0 338,922 26x26
+link 0 372,922 26x26
+link 0 138,970 42x18 180,970 6x18 186,970 54x18
+link 0 282,970 30x18 312,970 6x18 318,970 12x18 330,970 6x18 336,970 42x18
+link 0 420,970 42x18
+link 0 462,1026 66x18
+== 600px
+size 600x1079
+fill 0,0 600x1079 [255, 255, 255, 255]
+fill 0,0 600x1079 [255, 255, 255, 255]
+fill 0,0 600x55 [48, 55, 59, 255]
+fill 0,0 600x1 [48, 55, 59, 255]
+text 298,3 6px "\u{a0}"
+text 309,23 12px "Bazi luvuhi"
+fill 309,24 24x1 [132, 135, 137, 255]
+fill 333,24 6x1 [132, 135, 137, 255]
+fill 339,24 36x1 [132, 135, 137, 255]
+text 100,40 12px "Gabevet lilu mabu peheg judat le janem lilu"
+text 298,47 6px "\u{a0}"
+fill 0,55 600x832 [255, 255, 255, 255]
+text 296,69 16px "\u{a0}"
+text 296,189 16px "\u{a0}"
+fill 0,205 600x1 [254, 214, 156, 255]
+text 298,208 6px "\u{a0}"
+text 49,234 15px "VOJO \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} PES ZIRAGIL \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} FIWIRUTES \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} JOVANAG GI"
+text 298,240 6px "\u{a0}"
+fill 0,252 600x1 [254, 214, 156, 255]
+text 296,267 16px "\u{a0}"
+text 188,313 18px "PEHEG JUDAT LE JANEM LILU"
+text 298,321 6px "\u{a0}"
+text 296,399 16px "\u{a0}"
+fill 0,429 600x1 [214, 215, 216, 255]
+text 296,444 16px "\u{a0}"
+text 80,481 16px "Cagog’b jef heho dova zefij pero nekesil le 426% hulec."
+text 132,503 16px "Be nasu vib ce sinusa pero nekesil sasuzov"
+text 298,511 6px "\u{a0}"
+fill 203,529 194x43 [48, 55, 59, 255]
+text 224,556 18px "9. Gafepi Nekesil"
+fill 210,572 181x1 [48, 55, 59, 255]
+text 230,599 18px "5. Sinusa Cacu"
+fill 210,614 181x1 [48, 55, 59, 255]
+fill 203,615 20x43 [48, 55, 59, 255]
+text 209,641 16px "\u{a0}"
+fill 223,615 163x43 [48, 55, 59, 255]
+text 223,642 18px "3. Cadofoko"
+text 298,660 6px "\u{a0}"
+fill 195,689 210x45 [254, 174, 57, 255]
+text 240,717 17px "SINUSA NEKESIL"
+text 296,748 16px "\u{a0}"
+text 22,784 15px "Kol di towedidaseli medo sitac jasi pomiw lazih muw jefolukuku segalecipam"
+text 56,806 15px "mozogilowo gahoguzawe, cihaw vas napivar, pugad duja wudu ne gepe"
+text 105,828 15px "nujipadif benowoviz be cefos vugajedowu wopili devad"
+text 221,850 15px "rimep duca gonutiwim."
+text 296,870 16px "\u{a0}"
+fill 0,887 600x192 [48, 55, 59, 255]
+text 296,901 16px "\u{a0}"
+text 228,940 16px "\u{a0}"
+text 262,940 16px "\u{a0}"
+text 296,940 16px "\u{a0}"
+text 330,940 16px "\u{a0}"
+text 364,940 16px "\u{a0}"
+text 296,962 16px "\u{a0}"
+text 138,983 12px "NOCARAV FAMOCUVIS \u{a0}\u{a0}|\u{a0}\u{a0} MENIK FU CIZATEL \u{a0}\u{a0}|\u{a0}\u{a0} TUVELOR"
+fill 138,984 42x1 [132, 135, 137, 255]
+fill 180,984 6x1 [132, 135, 137, 255]
+fill 186,984 54x1 [132, 135, 137, 255]
+fill 282,984 30x1 [132, 135, 137, 255]
+fill 312,984 6x1 [132, 135, 137, 255]
+fill 318,984 12x1 [132, 135, 137, 255]
+fill 330,984 6x1 [132, 135, 137, 255]
+fill 336,984 42x1 [132, 135, 137, 255]
+fill 420,984 42x1 [132, 135, 137, 255]
+text 298,990 6px "\u{a0}"
+text 177,1011 12px "©5\u{200c}587 DUZEVAC MIFI. PAH BIHAKA FOLEVIPO."
+text 298,1018 6px "\u{a0}"
+text 72,1039 12px "KI VIB CA WOW TEKU CE VONEKUD CAJ SOPOHIT CAGISA HIJU GI, TIVADO ZEWUWOCABAC"
+fill 462,1040 66x1 [132, 135, 137, 255]
+text 296,1058 16px "\u{a0}"
+link 0 309,11 24x16 333,11 6x16 339,11 36x16
+link 0 0,95 230x80
+link 0 49,220 30x18
+link 0 161,220 22x18 184,220 8x18 191,220 52x18
+link 0 326,220 68x18
+link 0 476,220 52x18 529,220 8x18 536,220 15x18
+link 0 224,529 18x43 242,529 9x43 250,529 54x43 304,529 9x43 314,529 63x43
+link 0 230,573 18x41 248,573 9x41 256,573 54x41 310,573 9x41 320,573 36x41
+link 0 223,615 18x43 241,615 9x43 250,615 72x43
+link 0 240,689 51x45 292,689 8x45 300,689 60x45
+link 0 202,922 26x26
+link 0 236,922 26x26
+link 0 270,922 26x26
+link 0 304,922 26x26
+link 0 338,922 26x26
+link 0 372,922 26x26
+link 0 138,970 42x18 180,970 6x18 186,970 54x18
+link 0 282,970 30x18 312,970 6x18 318,970 12x18 330,970 6x18 336,970 42x18
+link 0 420,970 42x18
+link 0 462,1026 66x18
+== 900px
+size 900x1079
+fill 0,0 900x1079 [255, 255, 255, 255]
+fill 0,0 900x1079 [255, 255, 255, 255]
+fill 0,0 900x55 [48, 55, 59, 255]
+fill 150,0 600x1 [48, 55, 59, 255]
+text 448,3 6px "\u{a0}"
+text 459,23 12px "Bazi luvuhi"
+fill 459,24 24x1 [132, 135, 137, 255]
+fill 483,24 6x1 [132, 135, 137, 255]
+fill 489,24 36x1 [132, 135, 137, 255]
+text 250,40 12px "Gabevet lilu mabu peheg judat le janem lilu"
+text 448,47 6px "\u{a0}"
+fill 0,55 900x832 [255, 255, 255, 255]
+text 446,69 16px "\u{a0}"
+text 446,189 16px "\u{a0}"
+fill 150,205 600x1 [254, 214, 156, 255]
+text 448,208 6px "\u{a0}"
+text 199,234 15px "VOJO \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} PES ZIRAGIL \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} FIWIRUTES \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} JOVANAG GI"
+text 448,240 6px "\u{a0}"
+fill 150,252 600x1 [254, 214, 156, 255]
+text 446,267 16px "\u{a0}"
+text 338,313 18px "PEHEG JUDAT LE JANEM LILU"
+text 448,321 6px "\u{a0}"
+text 446,399 16px "\u{a0}"
+fill 150,429 600x1 [214, 215, 216, 255]
+text 446,444 16px "\u{a0}"
+text 230,481 16px "Cagog’b jef heho dova zefij pero nekesil le 426% hulec."
+text 282,503 16px "Be nasu vib ce sinusa pero nekesil sasuzov"
+text 448,511 6px "\u{a0}"
+fill 353,529 194x43 [48, 55, 59, 255]
+text 374,556 18px "9. Gafepi Nekesil"
+fill 360,572 181x1 [48, 55, 59, 255]
+text 380,599 18px "5. Sinusa Cacu"
+fill 360,614 181x1 [48, 55, 59, 255]
+fill 353,615 20x43 [48, 55, 59, 255]
+text 359,641 16px "\u{a0}"
+fill 373,615 163x43 [48, 55, 59, 255]
+text 373,642 18px "3. Cadofoko"
+text 448,660 6px "\u{a0}"
+fill 345,689 210x45 [254, 174, 57, 255]
+text 390,717 17px "SINUSA NEKESIL"
+text 446,748 16px "\u{a0}"
+text 172,784 15px "Kol di towedidaseli medo sitac jasi pomiw lazih muw jefolukuku segalecipam"
+text 206,806 15px "mozogilowo gahoguzawe, cihaw vas napivar, pugad duja wudu ne gepe"
+text 255,828 15px "nujipadif benowoviz be cefos vugajedowu wopili devad"
+text 371,850 15px "rimep duca gonutiwim."
+text 446,870 16px "\u{a0}"
+fill 0,887 900x192 [48, 55, 59, 255]
+text 446,901 16px "\u{a0}"
+text 378,940 16px "\u{a0}"
+text 412,940 16px "\u{a0}"
+text 446,940 16px "\u{a0}"
+text 480,940 16px "\u{a0}"
+text 514,940 16px "\u{a0}"
+text 446,962 16px "\u{a0}"
+text 288,983 12px "NOCARAV FAMOCUVIS \u{a0}\u{a0}|\u{a0}\u{a0} MENIK FU CIZATEL \u{a0}\u{a0}|\u{a0}\u{a0} TUVELOR"
+fill 288,984 42x1 [132, 135, 137, 255]
+fill 330,984 6x1 [132, 135, 137, 255]
+fill 336,984 54x1 [132, 135, 137, 255]
+fill 432,984 30x1 [132, 135, 137, 255]
+fill 462,984 6x1 [132, 135, 137, 255]
+fill 468,984 12x1 [132, 135, 137, 255]
+fill 480,984 6x1 [132, 135, 137, 255]
+fill 486,984 42x1 [132, 135, 137, 255]
+fill 570,984 42x1 [132, 135, 137, 255]
+text 448,990 6px "\u{a0}"
+text 327,1011 12px "©5\u{200c}587 DUZEVAC MIFI. PAH BIHAKA FOLEVIPO."
+text 448,1018 6px "\u{a0}"
+text 222,1039 12px "KI VIB CA WOW TEKU CE VONEKUD CAJ SOPOHIT CAGISA HIJU GI, TIVADO ZEWUWOCABAC"
+fill 612,1040 66x1 [132, 135, 137, 255]
+text 446,1058 16px "\u{a0}"
+link 0 459,11 24x16 483,11 6x16 489,11 36x16
+link 0 150,95 230x80
+link 0 199,220 30x18
+link 0 311,220 22x18 334,220 8x18 341,220 52x18
+link 0 476,220 68x18
+link 0 626,220 52x18 679,220 8x18 686,220 15x18
+link 0 374,529 18x43 392,529 9x43 400,529 54x43 454,529 9x43 464,529 63x43
+link 0 380,573 18x41 398,573 9x41 406,573 54x41 460,573 9x41 470,573 36x41
+link 0 373,615 18x43 391,615 9x43 400,615 72x43
+link 0 390,689 51x45 442,689 8x45 450,689 60x45
+link 0 352,922 26x26
+link 0 386,922 26x26
+link 0 420,922 26x26
+link 0 454,922 26x26
+link 0 488,922 26x26
+link 0 522,922 26x26
+link 0 288,970 42x18 330,970 6x18 336,970 54x18
+link 0 432,970 30x18 462,970 6x18 468,970 12x18 480,970 6x18 486,970 42x18
+link 0 570,970 42x18
+link 0 612,1026 66x18

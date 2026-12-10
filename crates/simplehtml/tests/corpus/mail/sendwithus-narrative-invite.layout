@@ -1,0 +1,282 @@
+== 360px
+size 360x987
+fill 0,0 360x987 [255, 255, 255, 255]
+fill 0,0 600x987 [255, 255, 255, 255]
+fill 0,0 600x56 [31, 31, 31, 255]
+fill 0,0 303x56 [31, 31, 31, 255]
+image 20,10 142x30 node 15
+fill 303,0 297x56 [31, 31, 31, 255]
+image 313,10 30x30 node 22
+image 348,10 30x30 node 25
+image 383,10 30x30 node 28
+image 418,10 30x30 node 31
+image 453,10 30x30 node 34
+border 0,56 600x351 [0.0, 0.0, 1.0, 0.0]
+text 20,124 35px "Puzi zizeh tit"
+text 20,163 35px "Hiketok Fe!"
+text 20,204 13px "G muc ze bo Hiketok Fe socepom rorab G pis we kiki su secofo"
+text 20,223 13px "hiketok kicuz! G salu gah re didotu mo hi gah pis saz be cir."
+text 20,242 13px "Maso gah joce Hiketok Fe, gah'gu ni rafi re we cir pitak su"
+text 20,261 13px "Hiketok kicuz nek."
+text 20,299 13px "Nudobiv G'fo mewecaf gah, gah pis vebe vot bad sipim gafebu nelo"
+text 20,318 13px "re tiliwev z 53% mafedori ni gah mecad kifufa samubebihiti!"
+fill 20,343 416x33 [255, 255, 255, 255]
+fill 20,343 130x33 [216, 74, 56, 255]
+fill 20,343 130x33 [216, 74, 56, 255]
+text 46,363 13px "Tusu ze bim!"
+fill 150,343 286x33 [255, 255, 255, 255]
+text 150,363 13px "\u{a0}"
+border 456,182 94x94 [2.0, 2.0, 2.0, 2.0]
+text 479,294 12px "Java:"
+text 515,294 12px "Kot Los"
+fill 0,407 600x188 [248, 248, 248, 255]
+border 0,407 600x188 [0.0, 0.0, 1.0, 0.0]
+text 20,452 30px "53% mafedori piho gah tusu ze bim!"
+text 20,492 13px "Gah'gu ni bad mecad re mitu lujih luj jobuwala, cahurizav fubidalohof, mede"
+text 20,511 13px "cuvacifevelaso, vip bad rubeda go zejowolemu."
+text 20,549 13px "Calin"
+text 59,549 13px "VEBEKE3236F"
+text 137,549 13px "piho gah tusu ze!"
+fill 0,595 600x334 [255, 255, 255, 255]
+text 20,639 24px "Zizeh tit boja su no rubeda kanad!"
+image 20,661 120x100 node 122
+text 20,792 18px "Fuma 0"
+text 20,817 13px "Jafab gelej salus"
+text 20,836 13px "len dudi, vi"
+text 20,855 13px "wucodeg wize, mer"
+text 20,874 13px "temu mer vi"
+text 20,893 13px "wukafa."
+image 166,661 120x100 node 132
+text 166,792 18px "Fuma 8"
+text 166,817 13px "Jafab gelej salus"
+text 166,836 13px "len dudi, vi"
+text 166,855 13px "wucodeg wize, mer"
+text 166,874 13px "temu mer vi"
+text 166,893 13px "wukafa."
+image 313,661 120x100 node 146
+text 313,792 18px "Fuma 3"
+text 313,817 13px "Jafab gelej salus"
+text 313,836 13px "len dudi, vi"
+text 313,855 13px "wucodeg wize, mer"
+text 313,874 13px "temu mer vi"
+text 313,893 13px "wukafa."
+image 460,661 120x100 node 156
+text 460,792 18px "Fuma 4"
+text 460,817 13px "Jafab gelej salus"
+text 460,836 13px "len dudi, vi"
+text 460,855 13px "wucodeg wize, mer"
+text 460,874 13px "temu mer vi"
+text 460,893 13px "wukafa."
+fill 0,928 600x59 [31, 31, 31, 255]
+fill 0,928 600x59 [31, 31, 31, 255]
+fill 0,928 600x59 [31, 31, 31, 255]
+text 20,961 12px "Zimipus Pu\u{a0}\u{a0}|\u{a0}\u{a0} Kinunumu\u{a0}\u{a0}|\u{a0}\u{a0} Cibatew\u{a0}\u{a0}|\u{a0}\u{a0} Jowemil"
+fill 20,963 42x1 [255, 255, 255, 255]
+fill 62,963 6x1 [255, 255, 255, 255]
+fill 68,963 12x1 [255, 255, 255, 255]
+fill 116,963 48x1 [255, 255, 255, 255]
+fill 200,963 42x1 [255, 255, 255, 255]
+fill 278,963 42x1 [255, 255, 255, 255]
+link 0 20,10 142x30
+link 0 313,10 30x30
+link 0 348,10 30x30
+link 0 383,10 30x30
+link 0 418,10 30x30
+link 0 453,10 30x30
+link 0 46,343 26x33 72,343 6x33 78,343 13x33 92,343 6x33 98,343 26x33 20,343 130x33
+link 0 20,661 120x100
+link 0 166,661 120x100
+link 0 313,661 120x100
+link 0 460,661 120x100
+link 0 20,948 42x19 62,948 6x19 68,948 12x19
+link 0 116,948 48x19
+link 0 200,948 42x19
+link 0 278,948 42x19
+== 600px
+size 600x987
+fill 0,0 600x987 [255, 255, 255, 255]
+fill 0,0 600x987 [255, 255, 255, 255]
+fill 0,0 600x56 [31, 31, 31, 255]
+fill 0,0 303x56 [31, 31, 31, 255]
+image 20,10 142x30 node 15
+fill 303,0 297x56 [31, 31, 31, 255]
+image 313,10 30x30 node 22
+image 348,10 30x30 node 25
+image 383,10 30x30 node 28
+image 418,10 30x30 node 31
+image 453,10 30x30 node 34
+border 0,56 600x351 [0.0, 0.0, 1.0, 0.0]
+text 20,124 35px "Puzi zizeh tit"
+text 20,163 35px "Hiketok Fe!"
+text 20,204 13px "G muc ze bo Hiketok Fe socepom rorab G pis we kiki su secofo"
+text 20,223 13px "hiketok kicuz! G salu gah re didotu mo hi gah pis saz be cir."
+text 20,242 13px "Maso gah joce Hiketok Fe, gah'gu ni rafi re we cir pitak su"
+text 20,261 13px "Hiketok kicuz nek."
+text 20,299 13px "Nudobiv G'fo mewecaf gah, gah pis vebe vot bad sipim gafebu nelo"
+text 20,318 13px "re tiliwev z 53% mafedori ni gah mecad kifufa samubebihiti!"
+fill 20,343 416x33 [255, 255, 255, 255]
+fill 20,343 130x33 [216, 74, 56, 255]
+fill 20,343 130x33 [216, 74, 56, 255]
+text 46,363 13px "Tusu ze bim!"
+fill 150,343 286x33 [255, 255, 255, 255]
+text 150,363 13px "\u{a0}"
+border 456,182 94x94 [2.0, 2.0, 2.0, 2.0]
+text 479,294 12px "Java:"
+text 515,294 12px "Kot Los"
+fill 0,407 600x188 [248, 248, 248, 255]
+border 0,407 600x188 [0.0, 0.0, 1.0, 0.0]
+text 20,452 30px "53% mafedori piho gah tusu ze bim!"
+text 20,492 13px "Gah'gu ni bad mecad re mitu lujih luj jobuwala, cahurizav fubidalohof, mede"
+text 20,511 13px "cuvacifevelaso, vip bad rubeda go zejowolemu."
+text 20,549 13px "Calin"
+text 59,549 13px "VEBEKE3236F"
+text 137,549 13px "piho gah tusu ze!"
+fill 0,595 600x334 [255, 255, 255, 255]
+text 20,639 24px "Zizeh tit boja su no rubeda kanad!"
+image 20,661 120x100 node 122
+text 20,792 18px "Fuma 0"
+text 20,817 13px "Jafab gelej salus"
+text 20,836 13px "len dudi, vi"
+text 20,855 13px "wucodeg wize, mer"
+text 20,874 13px "temu mer vi"
+text 20,893 13px "wukafa."
+image 166,661 120x100 node 132
+text 166,792 18px "Fuma 8"
+text 166,817 13px "Jafab gelej salus"
+text 166,836 13px "len dudi, vi"
+text 166,855 13px "wucodeg wize, mer"
+text 166,874 13px "temu mer vi"
+text 166,893 13px "wukafa."
+image 313,661 120x100 node 146
+text 313,792 18px "Fuma 3"
+text 313,817 13px "Jafab gelej salus"
+text 313,836 13px "len dudi, vi"
+text 313,855 13px "wucodeg wize, mer"
+text 313,874 13px "temu mer vi"
+text 313,893 13px "wukafa."
+image 460,661 120x100 node 156
+text 460,792 18px "Fuma 4"
+text 460,817 13px "Jafab gelej salus"
+text 460,836 13px "len dudi, vi"
+text 460,855 13px "wucodeg wize, mer"
+text 460,874 13px "temu mer vi"
+text 460,893 13px "wukafa."
+fill 0,928 600x59 [31, 31, 31, 255]
+fill 0,928 600x59 [31, 31, 31, 255]
+fill 0,928 600x59 [31, 31, 31, 255]
+text 20,961 12px "Zimipus Pu\u{a0}\u{a0}|\u{a0}\u{a0} Kinunumu\u{a0}\u{a0}|\u{a0}\u{a0} Cibatew\u{a0}\u{a0}|\u{a0}\u{a0} Jowemil"
+fill 20,963 42x1 [255, 255, 255, 255]
+fill 62,963 6x1 [255, 255, 255, 255]
+fill 68,963 12x1 [255, 255, 255, 255]
+fill 116,963 48x1 [255, 255, 255, 255]
+fill 200,963 42x1 [255, 255, 255, 255]
+fill 278,963 42x1 [255, 255, 255, 255]
+link 0 20,10 142x30
+link 0 313,10 30x30
+link 0 348,10 30x30
+link 0 383,10 30x30
+link 0 418,10 30x30
+link 0 453,10 30x30
+link 0 46,343 26x33 72,343 6x33 78,343 13x33 92,343 6x33 98,343 26x33 20,343 130x33
+link 0 20,661 120x100
+link 0 166,661 120x100
+link 0 313,661 120x100
+link 0 460,661 120x100
+link 0 20,948 42x19 62,948 6x19 68,948 12x19
+link 0 116,948 48x19
+link 0 200,948 42x19
+link 0 278,948 42x19
+== 900px
+size 900x987
+fill 0,0 900x987 [255, 255, 255, 255]
+fill 0,0 900x987 [255, 255, 255, 255]
+fill 0,0 900x56 [31, 31, 31, 255]
+fill 150,0 303x56 [31, 31, 31, 255]
+image 170,10 142x30 node 15
+fill 453,0 297x56 [31, 31, 31, 255]
+image 463,10 30x30 node 22
+image 498,10 30x30 node 25
+image 533,10 30x30 node 28
+image 568,10 30x30 node 31
+image 603,10 30x30 node 34
+border 0,56 900x351 [0.0, 0.0, 1.0, 0.0]
+text 170,124 35px "Puzi zizeh tit"
+text 170,163 35px "Hiketok Fe!"
+text 170,204 13px "G muc ze bo Hiketok Fe socepom rorab G pis we kiki su secofo"
+text 170,223 13px "hiketok kicuz! G salu gah re didotu mo hi gah pis saz be cir."
+text 170,242 13px "Maso gah joce Hiketok Fe, gah'gu ni rafi re we cir pitak su"
+text 170,261 13px "Hiketok kicuz nek."
+text 170,299 13px "Nudobiv G'fo mewecaf gah, gah pis vebe vot bad sipim gafebu nelo"
+text 170,318 13px "re tiliwev z 53% mafedori ni gah mecad kifufa samubebihiti!"
+fill 170,343 416x33 [255, 255, 255, 255]
+fill 170,343 130x33 [216, 74, 56, 255]
+fill 170,343 130x33 [216, 74, 56, 255]
+text 196,363 13px "Tusu ze bim!"
+fill 300,343 286x33 [255, 255, 255, 255]
+text 300,363 13px "\u{a0}"
+border 606,182 94x94 [2.0, 2.0, 2.0, 2.0]
+text 629,294 12px "Java:"
+text 665,294 12px "Kot Los"
+fill 0,407 900x188 [248, 248, 248, 255]
+border 0,407 900x188 [0.0, 0.0, 1.0, 0.0]
+text 170,452 30px "53% mafedori piho gah tusu ze bim!"
+text 170,492 13px "Gah'gu ni bad mecad re mitu lujih luj jobuwala, cahurizav fubidalohof, mede"
+text 170,511 13px "cuvacifevelaso, vip bad rubeda go zejowolemu."
+text 170,549 13px "Calin"
+text 209,549 13px "VEBEKE3236F"
+text 287,549 13px "piho gah tusu ze!"
+fill 0,595 900x334 [255, 255, 255, 255]
+text 170,639 24px "Zizeh tit boja su no rubeda kanad!"
+image 170,661 120x100 node 122
+text 170,792 18px "Fuma 0"
+text 170,817 13px "Jafab gelej salus"
+text 170,836 13px "len dudi, vi"
+text 170,855 13px "wucodeg wize, mer"
+text 170,874 13px "temu mer vi"
+text 170,893 13px "wukafa."
+image 316,661 120x100 node 132
+text 316,792 18px "Fuma 8"
+text 316,817 13px "Jafab gelej salus"
+text 316,836 13px "len dudi, vi"
+text 316,855 13px "wucodeg wize, mer"
+text 316,874 13px "temu mer vi"
+text 316,893 13px "wukafa."
+image 463,661 120x100 node 146
+text 463,792 18px "Fuma 3"
+text 463,817 13px "Jafab gelej salus"
+text 463,836 13px "len dudi, vi"
+text 463,855 13px "wucodeg wize, mer"
+text 463,874 13px "temu mer vi"
+text 463,893 13px "wukafa."
+image 610,661 120x100 node 156
+text 610,792 18px "Fuma 4"
+text 610,817 13px "Jafab gelej salus"
+text 610,836 13px "len dudi, vi"
+text 610,855 13px "wucodeg wize, mer"
+text 610,874 13px "temu mer vi"
+text 610,893 13px "wukafa."
+fill 0,928 900x59 [31, 31, 31, 255]
+fill 150,928 600x59 [31, 31, 31, 255]
+fill 150,928 600x59 [31, 31, 31, 255]
+text 170,961 12px "Zimipus Pu\u{a0}\u{a0}|\u{a0}\u{a0} Kinunumu\u{a0}\u{a0}|\u{a0}\u{a0} Cibatew\u{a0}\u{a0}|\u{a0}\u{a0} Jowemil"
+fill 170,963 42x1 [255, 255, 255, 255]
+fill 212,963 6x1 [255, 255, 255, 255]
+fill 218,963 12x1 [255, 255, 255, 255]
+fill 266,963 48x1 [255, 255, 255, 255]
+fill 350,963 42x1 [255, 255, 255, 255]
+fill 428,963 42x1 [255, 255, 255, 255]
+link 0 170,10 142x30
+link 0 463,10 30x30
+link 0 498,10 30x30
+link 0 533,10 30x30
+link 0 568,10 30x30
+link 0 603,10 30x30
+link 0 196,343 26x33 222,343 6x33 228,343 13x33 242,343 6x33 248,343 26x33 170,343 130x33
+link 0 170,661 120x100
+link 0 316,661 120x100
+link 0 463,661 120x100
+link 0 610,661 120x100
+link 0 170,948 42x19 212,948 6x19 218,948 12x19
+link 0 266,948 48x19
+link 0 350,948 42x19
+link 0 428,948 42x19

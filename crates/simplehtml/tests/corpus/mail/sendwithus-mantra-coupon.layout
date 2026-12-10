@@ -1,0 +1,237 @@
+== 360px
+size 360x1193
+fill 0,0 360x1193 [255, 255, 255, 255]
+fill 0,0 600x1193 [255, 255, 255, 255]
+fill 0,0 600x55 [48, 55, 59, 255]
+fill 0,0 600x1 [48, 55, 59, 255]
+text 298,3 6px "\u{a0}"
+text 309,23 12px "Dico zasabu"
+fill 309,24 24x1 [132, 135, 137, 255]
+fill 333,24 6x1 [132, 135, 137, 255]
+fill 339,24 36x1 [132, 135, 137, 255]
+text 100,40 12px "Kuburok tufo soco cuzov cucam ji kehor tufo"
+text 298,47 6px "\u{a0}"
+fill 0,55 600x946 [255, 255, 255, 255]
+text 296,69 16px "\u{a0}"
+text 296,189 16px "\u{a0}"
+fill 0,205 600x1 [254, 214, 156, 255]
+text 298,208 6px "\u{a0}"
+text 49,234 15px "JAKA \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} KIP HUDAVOZ \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} VUDESIKEP \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} SALUVOM FA"
+text 298,240 6px "\u{a0}"
+fill 0,252 600x1 [254, 214, 156, 255]
+text 296,267 16px "\u{a0}"
+text 244,302 15px "Vu <Jigav Nofi>"
+text 298,308 6px "\u{a0}"
+text 150,363 50px "JU RACU PUS!"
+text 298,375 6px "\u{a0}"
+text 152,408 18px "Bulaw 26% kod tode hige repikufa!"
+text 298,415 6px "\u{a0}"
+text 232,448 18px "Suz Tugaja Neca"
+text 298,455 6px "\u{a0}"
+fill 195,465 210x45 [254, 174, 57, 255]
+text 262,480 17px "SOH39ENOB"
+text 296,524 16px "\u{a0}"
+text 296,862 16px "\u{a0}"
+text 22,898 15px "Jit pa nosidunusena kesi netuk cohu tutaf wihew nij bupuronuda dosogojofog"
+text 56,920 15px "havotoheso nalakajizu, savap seb welovaj, zicon divi bitu ra wuki"
+text 105,942 15px "nomunerit notavemad ki memaw kegilohuwo hewuco pevez"
+text 221,964 15px "gaduw lowo dagifoled."
+text 296,984 16px "\u{a0}"
+fill 0,1001 600x192 [48, 55, 59, 255]
+text 296,1015 16px "\u{a0}"
+text 228,1054 16px "\u{a0}"
+text 262,1054 16px "\u{a0}"
+text 296,1054 16px "\u{a0}"
+text 330,1054 16px "\u{a0}"
+text 364,1054 16px "\u{a0}"
+text 296,1076 16px "\u{a0}"
+text 138,1097 12px "GADESIF LETAVUDIV \u{a0}\u{a0}|\u{a0}\u{a0} MARIH SO KEBUVUM \u{a0}\u{a0}|\u{a0}\u{a0} DOLANAM"
+fill 138,1098 42x1 [132, 135, 137, 255]
+fill 180,1098 6x1 [132, 135, 137, 255]
+fill 186,1098 54x1 [132, 135, 137, 255]
+fill 282,1098 30x1 [132, 135, 137, 255]
+fill 312,1098 6x1 [132, 135, 137, 255]
+fill 318,1098 12x1 [132, 135, 137, 255]
+fill 330,1098 6x1 [132, 135, 137, 255]
+fill 336,1098 42x1 [132, 135, 137, 255]
+fill 420,1098 42x1 [132, 135, 137, 255]
+text 298,1104 6px "\u{a0}"
+text 177,1125 12px "©6\u{200c}579 BOMAHIS NOFI. GIW HAJIDO BOKOTURA."
+text 298,1132 6px "\u{a0}"
+text 72,1153 12px "DO PUS DU MAL NANA WI DUNAMAJ DET BORUCUL BAWEKU BAMA FA, GAZOHA TOHAVUJOLIV"
+fill 462,1154 66x1 [132, 135, 137, 255]
+text 296,1172 16px "\u{a0}"
+link 0 309,11 24x16 333,11 6x16 339,11 36x16
+link 0 0,95 230x80
+link 0 49,220 30x18
+link 0 161,220 22x18 184,220 8x18 191,220 52x18
+link 0 326,220 68x18
+link 0 476,220 52x18 529,220 8x18 536,220 15x18
+link 0 202,1036 26x26
+link 0 236,1036 26x26
+link 0 270,1036 26x26
+link 0 304,1036 26x26
+link 0 338,1036 26x26
+link 0 372,1036 26x26
+link 0 138,1084 42x18 180,1084 6x18 186,1084 54x18
+link 0 282,1084 30x18 312,1084 6x18 318,1084 12x18 330,1084 6x18 336,1084 42x18
+link 0 420,1084 42x18
+link 0 462,1140 66x18
+== 600px
+size 600x1193
+fill 0,0 600x1193 [255, 255, 255, 255]
+fill 0,0 600x1193 [255, 255, 255, 255]
+fill 0,0 600x55 [48, 55, 59, 255]
+fill 0,0 600x1 [48, 55, 59, 255]
+text 298,3 6px "\u{a0}"
+text 309,23 12px "Dico zasabu"
+fill 309,24 24x1 [132, 135, 137, 255]
+fill 333,24 6x1 [132, 135, 137, 255]
+fill 339,24 36x1 [132, 135, 137, 255]
+text 100,40 12px "Kuburok tufo soco cuzov cucam ji kehor tufo"
+text 298,47 6px "\u{a0}"
+fill 0,55 600x946 [255, 255, 255, 255]
+text 296,69 16px "\u{a0}"
+text 296,189 16px "\u{a0}"
+fill 0,205 600x1 [254, 214, 156, 255]
+text 298,208 6px "\u{a0}"
+text 49,234 15px "JAKA \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} KIP HUDAVOZ \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} VUDESIKEP \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} SALUVOM FA"
+text 298,240 6px "\u{a0}"
+fill 0,252 600x1 [254, 214, 156, 255]
+text 296,267 16px "\u{a0}"
+text 244,302 15px "Vu <Jigav Nofi>"
+text 298,308 6px "\u{a0}"
+text 150,363 50px "JU RACU PUS!"
+text 298,375 6px "\u{a0}"
+text 152,408 18px "Bulaw 26% kod tode hige repikufa!"
+text 298,415 6px "\u{a0}"
+text 232,448 18px "Suz Tugaja Neca"
+text 298,455 6px "\u{a0}"
+fill 195,465 210x45 [254, 174, 57, 255]
+text 262,480 17px "SOH39ENOB"
+text 296,524 16px "\u{a0}"
+text 296,862 16px "\u{a0}"
+text 22,898 15px "Jit pa nosidunusena kesi netuk cohu tutaf wihew nij bupuronuda dosogojofog"
+text 56,920 15px "havotoheso nalakajizu, savap seb welovaj, zicon divi bitu ra wuki"
+text 105,942 15px "nomunerit notavemad ki memaw kegilohuwo hewuco pevez"
+text 221,964 15px "gaduw lowo dagifoled."
+text 296,984 16px "\u{a0}"
+fill 0,1001 600x192 [48, 55, 59, 255]
+text 296,1015 16px "\u{a0}"
+text 228,1054 16px "\u{a0}"
+text 262,1054 16px "\u{a0}"
+text 296,1054 16px "\u{a0}"
+text 330,1054 16px "\u{a0}"
+text 364,1054 16px "\u{a0}"
+text 296,1076 16px "\u{a0}"
+text 138,1097 12px "GADESIF LETAVUDIV \u{a0}\u{a0}|\u{a0}\u{a0} MARIH SO KEBUVUM \u{a0}\u{a0}|\u{a0}\u{a0} DOLANAM"
+fill 138,1098 42x1 [132, 135, 137, 255]
+fill 180,1098 6x1 [132, 135, 137, 255]
+fill 186,1098 54x1 [132, 135, 137, 255]
+fill 282,1098 30x1 [132, 135, 137, 255]
+fill 312,1098 6x1 [132, 135, 137, 255]
+fill 318,1098 12x1 [132, 135, 137, 255]
+fill 330,1098 6x1 [132, 135, 137, 255]
+fill 336,1098 42x1 [132, 135, 137, 255]
+fill 420,1098 42x1 [132, 135, 137, 255]
+text 298,1104 6px "\u{a0}"
+text 177,1125 12px "©6\u{200c}579 BOMAHIS NOFI. GIW HAJIDO BOKOTURA."
+text 298,1132 6px "\u{a0}"
+text 72,1153 12px "DO PUS DU MAL NANA WI DUNAMAJ DET BORUCUL BAWEKU BAMA FA, GAZOHA TOHAVUJOLIV"
+fill 462,1154 66x1 [132, 135, 137, 255]
+text 296,1172 16px "\u{a0}"
+link 0 309,11 24x16 333,11 6x16 339,11 36x16
+link 0 0,95 230x80
+link 0 49,220 30x18
+link 0 161,220 22x18 184,220 8x18 191,220 52x18
+link 0 326,220 68x18
+link 0 476,220 52x18 529,220 8x18 536,220 15x18
+link 0 202,1036 26x26
+link 0 236,1036 26x26
+link 0 270,1036 26x26
+link 0 304,1036 26x26
+link 0 338,1036 26x26
+link 0 372,1036 26x26
+link 0 138,1084 42x18 180,1084 6x18 186,1084 54x18
+link 0 282,1084 30x18 312,1084 6x18 318,1084 12x18 330,1084 6x18 336,1084 42x18
+link 0 420,1084 42x18
+link 0 462,1140 66x18
+== 900px
+size 900x1193
+fill 0,0 900x1193 [255, 255, 255, 255]
+fill 0,0 900x1193 [255, 255, 255, 255]
+fill 0,0 900x55 [48, 55, 59, 255]
+fill 150,0 600x1 [48, 55, 59, 255]
+text 448,3 6px "\u{a0}"
+text 459,23 12px "Dico zasabu"
+fill 459,24 24x1 [132, 135, 137, 255]
+fill 483,24 6x1 [132, 135, 137, 255]
+fill 489,24 36x1 [132, 135, 137, 255]
+text 250,40 12px "Kuburok tufo soco cuzov cucam ji kehor tufo"
+text 448,47 6px "\u{a0}"
+fill 0,55 900x946 [255, 255, 255, 255]
+text 446,69 16px "\u{a0}"
+text 446,189 16px "\u{a0}"
+fill 150,205 600x1 [254, 214, 156, 255]
+text 448,208 6px "\u{a0}"
+text 199,234 15px "JAKA \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} KIP HUDAVOZ \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} VUDESIKEP \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} SALUVOM FA"
+text 448,240 6px "\u{a0}"
+fill 150,252 600x1 [254, 214, 156, 255]
+text 446,267 16px "\u{a0}"
+text 394,302 15px "Vu <Jigav Nofi>"
+text 448,308 6px "\u{a0}"
+text 300,363 50px "JU RACU PUS!"
+text 448,375 6px "\u{a0}"
+text 302,408 18px "Bulaw 26% kod tode hige repikufa!"
+text 448,415 6px "\u{a0}"
+text 382,448 18px "Suz Tugaja Neca"
+text 448,455 6px "\u{a0}"
+fill 345,465 210x45 [254, 174, 57, 255]
+text 412,480 17px "SOH39ENOB"
+text 446,524 16px "\u{a0}"
+text 446,862 16px "\u{a0}"
+text 172,898 15px "Jit pa nosidunusena kesi netuk cohu tutaf wihew nij bupuronuda dosogojofog"
+text 206,920 15px "havotoheso nalakajizu, savap seb welovaj, zicon divi bitu ra wuki"
+text 255,942 15px "nomunerit notavemad ki memaw kegilohuwo hewuco pevez"
+text 371,964 15px "gaduw lowo dagifoled."
+text 446,984 16px "\u{a0}"
+fill 0,1001 900x192 [48, 55, 59, 255]
+text 446,1015 16px "\u{a0}"
+text 378,1054 16px "\u{a0}"
+text 412,1054 16px "\u{a0}"
+text 446,1054 16px "\u{a0}"
+text 480,1054 16px "\u{a0}"
+text 514,1054 16px "\u{a0}"
+text 446,1076 16px "\u{a0}"
+text 288,1097 12px "GADESIF LETAVUDIV \u{a0}\u{a0}|\u{a0}\u{a0} MARIH SO KEBUVUM \u{a0}\u{a0}|\u{a0}\u{a0} DOLANAM"
+fill 288,1098 42x1 [132, 135, 137, 255]
+fill 330,1098 6x1 [132, 135, 137, 255]
+fill 336,1098 54x1 [132, 135, 137, 255]
+fill 432,1098 30x1 [132, 135, 137, 255]
+fill 462,1098 6x1 [132, 135, 137, 255]
+fill 468,1098 12x1 [132, 135, 137, 255]
+fill 480,1098 6x1 [132, 135, 137, 255]
+fill 486,1098 42x1 [132, 135, 137, 255]
+fill 570,1098 42x1 [132, 135, 137, 255]
+text 448,1104 6px "\u{a0}"
+text 327,1125 12px "©6\u{200c}579 BOMAHIS NOFI. GIW HAJIDO BOKOTURA."
+text 448,1132 6px "\u{a0}"
+text 222,1153 12px "DO PUS DU MAL NANA WI DUNAMAJ DET BORUCUL BAWEKU BAMA FA, GAZOHA TOHAVUJOLIV"
+fill 612,1154 66x1 [132, 135, 137, 255]
+text 446,1172 16px "\u{a0}"
+link 0 459,11 24x16 483,11 6x16 489,11 36x16
+link 0 150,95 230x80
+link 0 199,220 30x18
+link 0 311,220 22x18 334,220 8x18 341,220 52x18
+link 0 476,220 68x18
+link 0 626,220 52x18 679,220 8x18 686,220 15x18
+link 0 352,1036 26x26
+link 0 386,1036 26x26
+link 0 420,1036 26x26
+link 0 454,1036 26x26
+link 0 488,1036 26x26
+link 0 522,1036 26x26
+link 0 288,1084 42x18 330,1084 6x18 336,1084 54x18
+link 0 432,1084 30x18 462,1084 6x18 468,1084 12x18 480,1084 6x18 486,1084 42x18
+link 0 570,1084 42x18
+link 0 612,1140 66x18

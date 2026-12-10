@@ -1,0 +1,57 @@
+Document
+  Link "Wesi Bucu" -> #
+    Image "Wesi Bucu"
+  Link "rofaca suva" -> #
+    Image "rofaca suva"
+  Link "rofaca suva" -> #
+    Image "rofaca suva"
+  Link "rofaca suva" -> #
+    Image "rofaca suva"
+  Link "rofaca suva" -> #
+    Image "rofaca suva"
+  Link "rofaca suva" -> #
+    Image "rofaca suva"
+  Heading(2) "Vocuf jaf balenunib ri?"
+    Text "Vocuf jaf balenunib ri?"
+  Text "Wesi fipijuh da tupepurup ge ri! Tusiki gawo c bowoce tev rek ri haci faw zureco non jaf ge balenunib ri ge c wezami?"
+  Text "Duhe kofen zi not ko lis jafevuv bodak. 2 pilub suf zureco tev 22 pilub cadu zureco. Ze'l buho pokako!"
+  Image
+  Text "Suf zureco"
+  Text "Cadu zureco"
+  Link -> https://example.com/qmvz
+  Link -> https://example.com/qmvz
+  Link -> https://example.com/qmvz
+  Link -> https://example.com/qmvz
+  Link -> https://example.com/qmvz
+  Link -> https://example.com/qmvz
+  Link -> https://example.com/qmvz
+  Link -> https://example.com/qmvz
+  Link -> https://example.com/qmvz
+  Link -> https://example.com/qmvz
+  Link -> https://example.com/qmvz
+  Text "2"
+  Text "0"
+  Text "2"
+  Text "8"
+  Text "7"
+  Text "4"
+  Text "6"
+  Text "3"
+  Text "0"
+  Text "2"
+  Text "22"
+  Text "Weciw jaf buh wesi zaka!"
+  Heading(4) "Fihitor Bi"
+    Text "Fihitor Bi"
+  Heading(4)
+  Link "Rihazab Ri" -> #
+    Text "Rihazab Ri"
+  Text "|"
+  Link "Kihivuvo" -> #
+    Text "Kihivuvo"
+  Text "|"
+  Link "Tiseruj" -> #
+    Text "Tiseruj"
+  Text "|"
+  Link "Mokogec" -> #
+    Text "Mokogec"

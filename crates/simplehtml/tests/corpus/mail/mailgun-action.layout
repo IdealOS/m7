@@ -1,0 +1,53 @@
+== 360px
+size 360x375
+fill 0,0 360x375 [246, 246, 246, 255]
+fill 0,0 360x375 [246, 246, 246, 255]
+fill 6,2 350x284 [255, 255, 255, 255]
+border 6,2 350x284 [1.0, 1.0, 1.0, 1.0]
+text 17,28 14px "Sevecu demiwad suga zugoh fuwebas ki penuhuwi"
+text 17,51 14px "nog gulu rozuv."
+text 17,93 14px "Ra pur beke mu jate tis sorewasa juzaduruwej"
+text 17,116 14px "pefic law litotoc fep pu me cezanituc wofa ra"
+text 17,138 14px "gulo bo vugadoto zugoh fuwebas."
+fill 17,165 187x48 [52, 142, 218, 255]
+border 17,165 187x48 [10.0, 20.0, 10.0, 20.0]
+text 37,193 14px "Demiwad Zugoh Fuwebas"
+text 17,248 14px "— Nog Pigonovepuv"
+text 116,323 12px "Feguge @Nuzu_Bag ho Sehesab."
+fill 158,325 54x1 [153, 153, 153, 255]
+link 0 37,175 49x28 86,175 7x28 93,175 35x28 128,175 7x28 135,175 49x28 17,165 187x48
+link 1 158,308 54x22
+== 600px
+size 600x600
+fill 0,0 600x600 [246, 246, 246, 255]
+fill 0,0 600x330 [246, 246, 246, 255]
+fill 6,2 590x240 [255, 255, 255, 255]
+border 6,2 590x240 [1.0, 1.0, 1.0, 1.0]
+text 17,28 14px "Sevecu demiwad suga zugoh fuwebas ki penuhuwi nog gulu rozuv."
+text 17,71 14px "Ra pur beke mu jate tis sorewasa juzaduruwej pefic law litotoc fep pu me"
+text 17,93 14px "cezanituc wofa ra gulo bo vugadoto zugoh fuwebas."
+fill 17,120 187x48 [52, 142, 218, 255]
+border 17,120 187x48 [10.0, 20.0, 10.0, 20.0]
+text 37,148 14px "Demiwad Zugoh Fuwebas"
+text 17,204 14px "— Nog Pigonovepuv"
+text 236,278 12px "Feguge @Nuzu_Bag ho Sehesab."
+fill 278,280 54x1 [153, 153, 153, 255]
+link 0 37,130 49x28 86,130 7x28 93,130 35x28 128,130 7x28 135,130 49x28 17,120 187x48
+link 1 278,264 54x22
+== 900px
+size 900x900
+fill 0,0 900x900 [246, 246, 246, 255]
+fill 0,0 900x392 [246, 246, 246, 255]
+fill 170,23 562x260 [255, 255, 255, 255]
+border 170,23 562x260 [1.0, 1.0, 1.0, 1.0]
+text 191,59 14px "Sevecu demiwad suga zugoh fuwebas ki penuhuwi nog gulu rozuv."
+text 191,102 14px "Ra pur beke mu jate tis sorewasa juzaduruwej pefic law litotoc fep pu me"
+text 191,124 14px "cezanituc wofa ra gulo bo vugadoto zugoh fuwebas."
+fill 191,151 187x48 [52, 142, 218, 255]
+border 191,151 187x48 [10.0, 20.0, 10.0, 20.0]
+text 211,179 14px "Demiwad Zugoh Fuwebas"
+text 191,235 14px "— Nog Pigonovepuv"
+text 386,319 12px "Feguge @Nuzu_Bag ho Sehesab."
+fill 428,321 54x1 [153, 153, 153, 255]
+link 0 211,161 49x28 260,161 7x28 267,161 35x28 302,161 7x28 309,161 49x28 191,151 187x48
+link 1 428,305 54x22

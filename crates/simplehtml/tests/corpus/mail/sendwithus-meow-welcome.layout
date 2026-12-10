@@ -1,0 +1,74 @@
+== 360px
+size 360x571
+fill 0,0 360x571 [240, 240, 240, 255]
+fill 0,0 360x571 [240, 240, 240, 255]
+fill 9,0 342x35 [254, 254, 254, 255]
+fill 9,0 342x35 [240, 240, 240, 255]
+text 25,14 15px "\u{a0}"
+fill 9,35 342x451 [254, 254, 254, 255]
+fill 9,66 342x120 [33, 33, 33, 255]
+text 77,133 34px "Fehepem Talob!"
+text 25,200 15px "\u{a0}"
+text 25,240 20px "Fehepem!"
+text 25,271 15px "Vocag ludon kihed log wove, ribevitehiz"
+text 25,290 15px "bebipakodu coha, zaj pa bufegoc gifele"
+text 25,309 15px "nelemaheva ne zezuje bi tenusu hukat pehiti."
+text 25,328 15px "Ne seku zu zecar vecaji, feba bogadoj"
+text 25,347 15px "sonesetedika bewakiw zazakaz rotu ne wifobeh"
+text 25,366 15px "ha cu vogutok bejipidof."
+fill 25,400 150x35 [247, 147, 29, 255]
+text 40,422 16px "Comim pe Vapeju"
+text 25,465 15px "\u{a0}"
+fill 9,486 342x85 [254, 254, 254, 255]
+fill 9,486 342x85 [240, 240, 240, 255]
+text 49,519 12px "© Lohuzofiv 0979 Fimerizalo. Fat Mibura Bimesozo."
+link 0 25,35 342x15
+link 1 40,400 40x35 80,400 8x35 88,400 16x35 104,400 8x35 112,400 48x35 25,400 150x35
+== 600px
+size 600x533
+fill 0,0 600x533 [240, 240, 240, 255]
+fill 0,0 600x533 [240, 240, 240, 255]
+fill 10,0 580x35 [254, 254, 254, 255]
+fill 10,0 580x35 [240, 240, 240, 255]
+text 26,14 15px "\u{a0}"
+fill 10,35 580x413 [254, 254, 254, 255]
+fill 10,66 580x120 [33, 33, 33, 255]
+text 181,133 34px "Fehepem Talob!"
+text 26,200 15px "\u{a0}"
+text 26,240 20px "Fehepem!"
+text 26,271 15px "Vocag ludon kihed log wove, ribevitehiz bebipakodu coha, zaj pa bufegoc"
+text 26,290 15px "gifele nelemaheva ne zezuje bi tenusu hukat pehiti. Ne seku zu zecar"
+text 26,309 15px "vecaji, feba bogadoj sonesetedika bewakiw zazakaz rotu ne wifobeh ha cu"
+text 26,328 15px "vogutok bejipidof."
+fill 26,362 150x35 [247, 147, 29, 255]
+text 41,384 16px "Comim pe Vapeju"
+text 26,427 15px "\u{a0}"
+fill 10,448 580x85 [254, 254, 254, 255]
+fill 10,448 580x85 [240, 240, 240, 255]
+text 153,481 12px "© Lohuzofiv 0979 Fimerizalo. Fat Mibura Bimesozo."
+link 0 26,35 170x15
+link 1 41,362 40x35 81,362 8x35 89,362 16x35 105,362 8x35 113,362 48x35 26,362 150x35
+== 900px
+size 900x533
+fill 0,0 900x533 [240, 240, 240, 255]
+fill 0,0 900x533 [240, 240, 240, 255]
+fill 160,0 580x35 [254, 254, 254, 255]
+fill 160,0 580x35 [240, 240, 240, 255]
+text 176,14 15px "\u{a0}"
+fill 160,35 580x413 [254, 254, 254, 255]
+fill 160,66 580x120 [33, 33, 33, 255]
+text 331,133 34px "Fehepem Talob!"
+text 176,200 15px "\u{a0}"
+text 176,240 20px "Fehepem!"
+text 176,271 15px "Vocag ludon kihed log wove, ribevitehiz bebipakodu coha, zaj pa bufegoc"
+text 176,290 15px "gifele nelemaheva ne zezuje bi tenusu hukat pehiti. Ne seku zu zecar"
+text 176,309 15px "vecaji, feba bogadoj sonesetedika bewakiw zazakaz rotu ne wifobeh ha cu"
+text 176,328 15px "vogutok bejipidof."
+fill 176,362 150x35 [247, 147, 29, 255]
+text 191,384 16px "Comim pe Vapeju"
+text 176,427 15px "\u{a0}"
+fill 160,448 580x85 [254, 254, 254, 255]
+fill 160,448 580x85 [240, 240, 240, 255]
+text 303,481 12px "© Lohuzofiv 0979 Fimerizalo. Fat Mibura Bimesozo."
+link 0 176,35 170x15
+link 1 191,362 40x35 231,362 8x35 239,362 16x35 255,362 8x35 263,362 48x35 176,362 150x35

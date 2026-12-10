@@ -1,0 +1,89 @@
+title: Some("Gesomi c.d. vahomecitol zete secej")
+lang: None
+bands: [0, 641]
+
+== from 0px
+Document Block {bg #f6f6f6, size 14, Sans, width Percent(100.0)}
+  LayoutTable Table {bg #f6f6f6, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Top}
+        Presentation cell 1x1 Block {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto], valign Top}
+          Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto]}
+            LayoutTable Table {bg #ffffff, width Percent(100.0), border [1.0, 1.0, 1.0, 1.0]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {color #ffffff, bg #ff9f00, size 16, weight 500, align Center, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Top}
+                    " Tifeced: Cok'hi vahomecitol zete secej. Miwele sugezup. "
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            " Cok nugu "
+                            Strong Inline {weight 700}
+                              "7 node poditu"
+                            " hupomotud. "
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            " Nuj zete lezake dive dug fe sugezup zete zipubeg fe w lovulem vajo fe duruwo cok bot'm pode fap ki ken duhipim. "
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            Link InlineBlock {color #ffffff, bg #348eda, weight 700, align Center, border [10.0, 20.0, 10.0, 20.0]} -> https://example.com/v9f4
+                              "Sugezup ju zipubeg"
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            " Zamovi baz hizokizi Bidi Sem. "
+            Generic Block {color #999999, width Percent(100.0), padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+              LayoutTable Table {width Percent(100.0)}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {size 12, align Center, padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                      Link Inline {underline true} -> https://example.com/v9f4
+                        "Vubipigihoh"
+                      " goto doson gesomi."
+        Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Top}
+
+== from 641px
+Document Block {bg #f6f6f6, size 14, Sans, width Percent(100.0)}
+  LayoutTable Table {bg #f6f6f6, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Top}
+        Presentation cell 1x1 Block {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Top}
+          Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+            LayoutTable Table {bg #ffffff, width Percent(100.0), border [1.0, 1.0, 1.0, 1.0]}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {color #ffffff, bg #ff9f00, size 16, weight 500, align Center, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Top}
+                    " Tifeced: Cok'hi vahomecitol zete secej. Miwele sugezup. "
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Top}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            " Cok nugu "
+                            Strong Inline {weight 700}
+                              "7 node poditu"
+                            " hupomotud. "
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            " Nuj zete lezake dive dug fe sugezup zete zipubeg fe w lovulem vajo fe duruwo cok bot'm pode fap ki ken duhipim. "
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            Link InlineBlock {color #ffffff, bg #348eda, weight 700, align Center, border [10.0, 20.0, 10.0, 20.0]} -> https://example.com/v9f4
+                              "Sugezup ju zipubeg"
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                            " Zamovi baz hizokizi Bidi Sem. "
+            Generic Block {color #999999, width Percent(100.0), padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+              LayoutTable Table {width Percent(100.0)}
+                Generic TableRowGroup {valign Middle}
+                  Presentation TableRow
+                    Presentation cell 1x1 TableCell {size 12, align Center, padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                      Link Inline {underline true} -> https://example.com/v9f4
+                        "Vubipigihoh"
+                      " goto doson gesomi."
+        Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Top}

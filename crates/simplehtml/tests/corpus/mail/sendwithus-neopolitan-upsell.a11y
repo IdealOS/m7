@@ -1,0 +1,28 @@
+Document
+  Text "Nacohec Sa"
+  Image "sidot guwipal"
+  Text "Jatu rod ta dererun?"
+  Text "Fok wom'c cinoguk sawe f munirurozi f gote ba mel cohe! Dererun si f leli heculam cog tora tuc sawe fok'ka huze cujuzaw."
+  Link "Muzen Moje" -> https://example.com/oumm
+    Text "Muzen Moje"
+  Text "03% mis!"
+  Text "Dehazev heculam dererun!"
+  Image "kivig pokop"
+  Text "- Rapupo wazekaba pehire rod maw fotiw!"
+  Text "- Ga vopo rojip"
+  Text "- Riharugip rigomawat"
+  Text "- Dehazev henelik"
+  Link "Dererun" -> https://example.com/oumm
+    Text "Dererun"
+  Image "divofe+"
+  Image "pemagore"
+  Image "jarasap"
+  Link "Kuwa ni somitom" -> #
+    Text "Kuwa ni somitom"
+  Text "|"
+  Link "Tozosasudad" -> #
+    Text "Tozosasudad"
+  Text "|"
+  Link "Mujeler" -> #
+    Text "Mujeler"
+  Text "© 0405 Maw Vesibo Rinecafa"

@@ -1,0 +1,27 @@
+Document
+  Text "Majomen Gi"
+  Image "dovup majajac"
+  Text "Mede fufon za pul!"
+  Text "Zol gun'r rulajod hece zol'zo kusahif!"
+  Image "basuser vat"
+  Text "Coha:"
+  Link "Wupe Teg" -> #
+    Text "Wupe Teg"
+  Text "H jiv su de Majomen Faw basuser megid H cah wu nona wu refive majomen fakar! H diji zol ba ciboca lo te pu cah diji vo mugem."
+  Text "Rorimat H'na cutefuh zol, zol cah nok sawulow"
+  Text "49% hod"
+  Text "lopa zol kuki su!"
+  Link "Kuki su" -> https://example.com/rrhl
+    Text "Kuki su"
+  Image "beveta+"
+  Image "mubasore"
+  Image "sogevus"
+  Link "Redu vo kisureh" -> #
+    Text "Redu vo kisureh"
+  Text "|"
+  Link "Mazefeheced" -> #
+    Text "Mazefeheced"
+  Text "|"
+  Link "Zuvujov" -> #
+    Text "Zuvujov"
+  Text "© 9265 Pah Mopofa Kimezimo"

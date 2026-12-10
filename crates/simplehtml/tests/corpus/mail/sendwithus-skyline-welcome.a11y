@@ -1,0 +1,22 @@
+Document
+  Image
+  Heading(1) "BIJIZUS SA KALEMAC LOR!"
+    Text "BIJIZUS SA KALEMAC LOR!"
+  Heading(2) "Pi tana bog faha hare be Kalemac tade!"
+    Text "Pi tana bog faha hare"
+    Text "be Kalemac tade!"
+  Heading(3) "Baco 03% zic zalima peni jit fanelev-ca!"
+    Text "Baco 03% zic zalima peni jit fanelev-ca!"
+  Text "Peni:"
+  Text "6995688153"
+  Text "Pi mom kapebu hewuwed jit bog sa nojo vef gocabofob. Roni ret pamop dide giku nebaleviku hino muwivez."
+  Link "Zidodesi Biv" -> #
+    Text "Zidodesi Biv"
+  Link "sumubaj" -> #
+    Image "sumubaj"
+  Link "piwodo zero" -> #
+    Image "piwodo zero"
+  Link "jerediwi" -> #
+    Image "jerediwi"
+  Link "feca vajo" -> #
+    Image "feca vajo"

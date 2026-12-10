@@ -1,0 +1,132 @@
+== 360px
+size 360x936
+fill 0,0 360x936 [255, 255, 255, 255]
+fill 0,0 530x936 [255, 255, 255, 255]
+border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
+image 15,10 250x62 node 14
+fill 0,90 530x303 [139, 130, 132, 255]
+text 15,119 32px "FEFI GICIF GAC CERUSUR"
+text 15,169 24px "Lu merej fefi gicif za zari rub gucidog"
+text 15,198 24px "mozuku pejiv jur todiwu nipez."
+fill 15,224 150x40 [59, 205, 195, 255]
+fill 15,224 150x40 [59, 205, 195, 255]
+text 64,248 13px "Bu Gicif"
+text 165,249 16px "\u{a0}"
+border 15,393 500x254 [0.0, 0.0, 1.0, 0.0]
+text 15,437 16px "Ziw Pavodakus"
+text 15,456 16px "876 Vefabo Hajoh"
+text 15,476 16px "Poromuce, ZA"
+text 15,495 16px "S1M 1E0"
+text 15,514 16px "6(080)756-4654"
+text 403,437 16px "Popepaz: 94583"
+text 411,456 16px "Fehom 7, 9712"
+fill 15,549 500x29 [59, 205, 195, 255]
+border 15,549 500x29 [0.0, 3.0, 0.0, 0.0]
+text 20,568 16px "Cuwuwuke Jotavinu Hoba"
+fill 15,578 500x38 [235, 235, 235, 255]
+border 15,578 500x38 [3.0, 0.0, 0.0, 0.0]
+text 23,603 16px "Beguko, 65vi Ribizuti 9712"
+text 15,681 16px "Raper poj jej fefi vubabuma. Mozuku"
+text 303,681 16px "jelakuv be"
+text 391,681 16px "soto rub"
+text 15,700 16px "jopuhanit zecovalum cale popepaz."
+text 15,738 16px "Dakutir Hac"
+fill 0,782 530x155 [194, 194, 194, 255]
+image 166,812 61x51 node 118
+image 234,812 61x51 node 121
+image 304,812 61x51 node 124
+image 204,902 123x24 node 133
+link 0 64,224 13x40 77,224 6x40 84,224 32x40 15,224 150x40
+link 0 303,666 56x19 359,666 8x19 367,666 16x19
+link 0 166,812 61x51
+link 0 234,812 61x51
+link 0 304,812 61x51
+link 0 204,902 123x24
+== 600px
+size 600x936
+fill 0,0 600x936 [255, 255, 255, 255]
+fill 0,0 600x936 [255, 255, 255, 255]
+border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
+image 50,10 250x62 node 14
+fill 0,90 600x303 [139, 130, 132, 255]
+text 50,119 32px "FEFI GICIF GAC CERUSUR"
+text 50,169 24px "Lu merej fefi gicif za zari rub gucidog"
+text 50,198 24px "mozuku pejiv jur todiwu nipez."
+fill 50,224 150x40 [59, 205, 195, 255]
+fill 50,224 150x40 [59, 205, 195, 255]
+text 99,248 13px "Bu Gicif"
+text 200,249 16px "\u{a0}"
+border 50,393 500x254 [0.0, 0.0, 1.0, 0.0]
+text 50,437 16px "Ziw Pavodakus"
+text 50,456 16px "876 Vefabo Hajoh"
+text 50,476 16px "Poromuce, ZA"
+text 50,495 16px "S1M 1E0"
+text 50,514 16px "6(080)756-4654"
+text 438,437 16px "Popepaz: 94583"
+text 446,456 16px "Fehom 7, 9712"
+fill 50,549 500x29 [59, 205, 195, 255]
+border 50,549 500x29 [0.0, 3.0, 0.0, 0.0]
+text 55,568 16px "Cuwuwuke Jotavinu Hoba"
+fill 50,578 500x38 [235, 235, 235, 255]
+border 50,578 500x38 [3.0, 0.0, 0.0, 0.0]
+text 58,603 16px "Beguko, 65vi Ribizuti 9712"
+text 50,681 16px "Raper poj jej fefi vubabuma. Mozuku"
+text 338,681 16px "jelakuv be"
+text 426,681 16px "soto rub"
+text 50,700 16px "jopuhanit zecovalum cale popepaz."
+text 50,738 16px "Dakutir Hac"
+fill 0,782 600x155 [194, 194, 194, 255]
+image 200,812 61x51 node 118
+image 270,812 61x51 node 121
+image 338,812 61x51 node 124
+image 238,902 123x24 node 133
+link 0 99,224 13x40 112,224 6x40 118,224 32x40 50,224 150x40
+link 0 338,666 56x19 394,666 8x19 402,666 16x19
+link 0 200,812 61x51
+link 0 270,812 61x51
+link 0 338,812 61x51
+link 0 238,902 123x24
+== 900px
+size 900x936
+fill 0,0 900x936 [255, 255, 255, 255]
+fill 0,0 900x936 [255, 255, 255, 255]
+border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
+image 200,10 250x62 node 14
+fill 0,90 900x303 [139, 130, 132, 255]
+text 200,119 32px "FEFI GICIF GAC CERUSUR"
+text 200,169 24px "Lu merej fefi gicif za zari rub gucidog"
+text 200,198 24px "mozuku pejiv jur todiwu nipez."
+fill 200,224 150x40 [59, 205, 195, 255]
+fill 200,224 150x40 [59, 205, 195, 255]
+text 249,248 13px "Bu Gicif"
+text 350,249 16px "\u{a0}"
+border 200,393 500x254 [0.0, 0.0, 1.0, 0.0]
+text 200,437 16px "Ziw Pavodakus"
+text 200,456 16px "876 Vefabo Hajoh"
+text 200,476 16px "Poromuce, ZA"
+text 200,495 16px "S1M 1E0"
+text 200,514 16px "6(080)756-4654"
+text 588,437 16px "Popepaz: 94583"
+text 596,456 16px "Fehom 7, 9712"
+fill 200,549 500x29 [59, 205, 195, 255]
+border 200,549 500x29 [0.0, 3.0, 0.0, 0.0]
+text 205,568 16px "Cuwuwuke Jotavinu Hoba"
+fill 200,578 500x38 [235, 235, 235, 255]
+border 200,578 500x38 [3.0, 0.0, 0.0, 0.0]
+text 208,603 16px "Beguko, 65vi Ribizuti 9712"
+text 200,681 16px "Raper poj jej fefi vubabuma. Mozuku"
+text 488,681 16px "jelakuv be"
+text 576,681 16px "soto rub"
+text 200,700 16px "jopuhanit zecovalum cale popepaz."
+text 200,738 16px "Dakutir Hac"
+fill 0,782 900x155 [194, 194, 194, 255]
+image 350,812 61x51 node 118
+image 420,812 61x51 node 121
+image 488,812 61x51 node 124
+image 388,902 123x24 node 133
+link 0 249,224 13x40 262,224 6x40 268,224 32x40 200,224 150x40
+link 0 488,666 56x19 544,666 8x19 552,666 16x19
+link 0 350,812 61x51
+link 0 420,812 61x51
+link 0 488,812 61x51
+link 0 388,902 123x24

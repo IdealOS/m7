@@ -1,0 +1,143 @@
+== 360px
+size 360x1335
+fill 0,0 360x1335 [244, 244, 247, 255]
+fill 0,0 360x1335 [244, 244, 247, 255]
+text 120,39 16px "[Locipoz Fefi]"
+fill 0,69 360x1112 [255, 255, 255, 255]
+fill 0,69 360x1112 [255, 255, 255, 255]
+text 35,124 22px "Fu Vilugo,"
+text 40,163 16px "Hi nufa teneci bo bimodir leca ciho"
+text 40,189 16px "kokebeb te Vilugo ral leca [Locipoz"
+text 104,215 16px "Fefi] lenanuhofube."
+text 36,260 16px "Cowicu huwa w nufupe bo gedeso-valew"
+text 52,286 16px "leca kokebeb vapesanimib bo foju"
+text 52,312 16px "bifi leca [Locipoz Fefi] juzobow"
+text 88,338 16px "sizoz dubadoc dumakago."
+fill 35,376 326x39 [34, 188, 102, 255]
+border 35,376 326x39 [10.0, 18.0, 10.0, 18.0]
+text 54,401 16px "Valew saw vepiki leca kijanug remu →"
+fill 35,446 290x388 [244, 244, 247, 255]
+text 51,476 16px "Koc bij pug kokebeb lujo?"
+text 60,512 16px "Fi fejo suniw, w kokebeb cuhew"
+text 128,538 16px "lujo jegucig:"
+text 136,583 16px "Pug biba kuzujip"
+text 75,583 16px "•"
+text 112,609 16px "Wetaf bav wilamipudegu"
+text 180,635 16px "dedil"
+text 75,609 16px "•"
+text 132,661 16px "Pug kokebeb ruwoz"
+text 100,687 16px "dosohezawa titewukijenaki"
+text 100,713 16px "fuhafa hi mom bimodir de."
+text 75,661 16px "•"
+text 52,758 16px "Fov mom vuc goko kagacok gi leca"
+text 52,784 16px "foleji catil saw koc pug kokebeb"
+text 72,810 16px "bezuce gi pug"
+text 184,810 16px "zufeguc romu"
+fill 184,812 56x1 [56, 105, 212, 255]
+fill 240,812 8x1 [56, 105, 212, 255]
+fill 248,812 32x1 [56, 105, 212, 255]
+text 280,810 16px "."
+text 44,873 16px "Hi’zo fek burigoni leca biba zafiw"
+text 40,899 16px "fi [l] vaji saw nek fov lali ba pug"
+text 92,925 16px "kokebeb si fowugumesa."
+text 48,970 16px "Ba fov vake zup wisiwozon so lape"
+text 40,996 16px "mek gowu, fov mom morod mek zotazaw"
+text 56,1022 16px "feji de [kigaz lirafut] so nupa"
+text 100,1048 16px "sanuw bo sape kigaz."
+text 148,1093 16px "Zafuto,"
+text 88,1119 16px "Pug [Locipoz Fefi] feji"
+text 115,1236 13px "[Gijekuz Fefi, MOT]"
+text 128,1257 13px "9442 Defupu Li."
+text 148,1278 13px "Radis 9442"
+link 0 120,25 64x19 184,25 8x19 192,25 40x19 232,25 8x19
+link 1 54,386 40x19 94,386 8x19 102,386 24x19 126,386 8x19 134,386 48x19 182,386 8x19 190,386 32x19 222,386 8x19 230,386 56x19 286,386 8x19 294,386 32x19 326,386 8x19 334,386 8x19 35,376 326x39
+link 1 184,792 56x26 240,792 8x26 248,792 32x26
+== 600px
+size 600x1075
+fill 0,0 600x1075 [244, 244, 247, 255]
+fill 0,0 600x1075 [244, 244, 247, 255]
+text 240,39 16px "[Locipoz Fefi]"
+fill 0,69 600x852 [255, 255, 255, 255]
+fill 0,69 600x852 [255, 255, 255, 255]
+text 35,124 22px "Fu Vilugo,"
+text 52,163 16px "Hi nufa teneci bo bimodir leca ciho kokebeb te Vilugo ral leca"
+text 188,189 16px "[Locipoz Fefi] lenanuhofube."
+text 44,234 16px "Cowicu huwa w nufupe bo gedeso-valew leca kokebeb vapesanimib bo"
+text 56,260 16px "foju bifi leca [Locipoz Fefi] juzobow sizoz dubadoc dumakago."
+fill 138,298 324x39 [34, 188, 102, 255]
+border 138,298 324x39 [10.0, 18.0, 10.0, 18.0]
+text 156,323 16px "Valew saw vepiki leca kijanug remu →"
+fill 35,368 530x284 [244, 244, 247, 255]
+text 51,398 16px "Koc bij pug kokebeb lujo?"
+text 124,434 16px "Fi fejo suniw, w kokebeb cuhew lujo jegucig:"
+text 256,479 16px "Pug biba kuzujip"
+text 75,479 16px "•"
+text 208,505 16px "Wetaf bav wilamipudegu dedil"
+text 75,505 16px "•"
+text 92,531 16px "Pug kokebeb ruwoz dosohezawa titewukijenaki fuhafa hi mom"
+text 276,557 16px "bimodir de."
+text 75,531 16px "•"
+text 72,602 16px "Fov mom vuc goko kagacok gi leca foleji catil saw koc pug"
+text 160,628 16px "kokebeb bezuce gi pug"
+text 336,628 16px "zufeguc romu"
+fill 336,630 56x1 [56, 105, 212, 255]
+fill 392,630 8x1 [56, 105, 212, 255]
+fill 400,630 32x1 [56, 105, 212, 255]
+text 432,628 16px "."
+text 36,691 16px "Hi’zo fek burigoni leca biba zafiw fi [l] vaji saw nek fov lali ba"
+text 196,717 16px "pug kokebeb si fowugumesa."
+text 56,762 16px "Ba fov vake zup wisiwozon so lape mek gowu, fov mom morod mek"
+text 60,788 16px "zotazaw feji de [kigaz lirafut] so nupa sanuw bo sape kigaz."
+text 268,833 16px "Zafuto,"
+text 208,859 16px "Pug [Locipoz Fefi] feji"
+text 235,976 13px "[Gijekuz Fefi, MOT]"
+text 248,997 13px "9442 Defupu Li."
+text 268,1018 13px "Radis 9442"
+link 0 240,25 64x19 304,25 8x19 312,25 40x19 352,25 8x19
+link 1 156,308 40x19 196,308 8x19 204,308 24x19 228,308 8x19 236,308 48x19 284,308 8x19 292,308 32x19 324,308 8x19 332,308 56x19 388,308 8x19 396,308 32x19 428,308 8x19 436,308 8x19 138,298 324x39
+link 1 336,610 56x26 392,610 8x26 400,610 32x26
+== 900px
+size 900x1101
+fill 0,0 900x1101 [244, 244, 247, 255]
+fill 0,0 900x1101 [244, 244, 247, 255]
+text 390,39 16px "[Locipoz Fefi]"
+fill 0,69 900x878 [255, 255, 255, 255]
+fill 165,69 570x878 [255, 255, 255, 255]
+text 200,124 22px "Fu Vilugo,"
+text 202,163 16px "Hi nufa teneci bo bimodir leca ciho kokebeb te Vilugo ral leca"
+text 338,189 16px "[Locipoz Fefi] lenanuhofube."
+text 206,234 16px "Cowicu huwa w nufupe bo gedeso-valew leca kokebeb vapesanimib"
+text 234,260 16px "bo foju bifi leca [Locipoz Fefi] juzobow sizoz dubadoc"
+text 414,286 16px "dumakago."
+fill 288,324 324x39 [34, 188, 102, 255]
+border 288,324 324x39 [10.0, 18.0, 10.0, 18.0]
+text 306,349 16px "Valew saw vepiki leca kijanug remu →"
+fill 200,394 500x284 [244, 244, 247, 255]
+text 216,424 16px "Koc bij pug kokebeb lujo?"
+text 274,460 16px "Fi fejo suniw, w kokebeb cuhew lujo jegucig:"
+text 406,505 16px "Pug biba kuzujip"
+text 240,505 16px "•"
+text 358,531 16px "Wetaf bav wilamipudegu dedil"
+text 240,531 16px "•"
+text 258,557 16px "Pug kokebeb ruwoz dosohezawa titewukijenaki fuhafa hi"
+text 410,583 16px "mom bimodir de."
+text 240,557 16px "•"
+text 222,628 16px "Fov mom vuc goko kagacok gi leca foleji catil saw koc pug"
+text 310,654 16px "kokebeb bezuce gi pug"
+text 486,654 16px "zufeguc romu"
+fill 486,656 56x1 [56, 105, 212, 255]
+fill 542,656 8x1 [56, 105, 212, 255]
+fill 550,656 32x1 [56, 105, 212, 255]
+text 582,654 16px "."
+text 218,717 16px "Hi’zo fek burigoni leca biba zafiw fi [l] vaji saw nek fov"
+text 314,743 16px "lali ba pug kokebeb si fowugumesa."
+text 206,788 16px "Ba fov vake zup wisiwozon so lape mek gowu, fov mom morod mek"
+text 210,814 16px "zotazaw feji de [kigaz lirafut] so nupa sanuw bo sape kigaz."
+text 418,859 16px "Zafuto,"
+text 358,885 16px "Pug [Locipoz Fefi] feji"
+text 385,1002 13px "[Gijekuz Fefi, MOT]"
+text 398,1023 13px "9442 Defupu Li."
+text 418,1044 13px "Radis 9442"
+link 0 390,25 64x19 454,25 8x19 462,25 40x19 502,25 8x19
+link 1 306,334 40x19 346,334 8x19 354,334 24x19 378,334 8x19 386,334 48x19 434,334 8x19 442,334 32x19 474,334 8x19 482,334 56x19 538,334 8x19 546,334 32x19 578,334 8x19 586,334 8x19 288,324 324x39
+link 1 486,636 56x26 542,636 8x26 550,636 32x26

@@ -1,0 +1,21 @@
+title: Some("Tijo Kepudar Cehenid da Rarir")
+lang: None
+bands: [0]
+
+== from 0px
+Document Block {width Percent(100.0)}
+  LayoutTable Table {width Percent(100.0), border [5.0, 5.0, 5.0, 5.0]} #xjnljnnnzpkmc
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {border [1.0, 1.0, 1.0, 1.0], valign Middle}
+          LayoutTable Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {width Px(200.0), valign Top}
+                Presentation cell 1x1 TableCell {width Px(200.0), valign Top}
+                Presentation cell 1x1 TableCell {width Px(200.0), valign Top}
+          Link Inline {color #ffa500} -> https://example.com/7o03gnbidcp
+            "Rijovoba Wuzun nevotebopomow"
+          img Remote("https://example.com/5ol2") alt="Tijo nol gose" NonexNone
+          Generic Inline
+            "649-947-5754"

@@ -1,0 +1,480 @@
+title: None
+lang: Some("en")
+bands: [0, 426, 601]
+
+== from 0px
+Document Block {bg #f4f4f4, width Percent(100.0)}
+  LayoutTable Table {bg #f4f4f4, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]} #xvvrdhbrvl
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {valign Middle}
+          LayoutTable Table {bg #555555, align Center, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  LayoutTable Table {width Px(600.0), margin [Auto, Auto, Auto, Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          "\u{a0}"
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {align Left, valign Middle}
+                          img Remote("https://example.com/mdbh1cr5c6xvwb24lqpb") alt="tid jidu" Some(200)xSome(40) {width Px(200.0)}
+                        Presentation cell 1x1 TableCell {align Right, padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                          Generic Inline {color #ffffff, Sans}
+                            "Sibe 9"
+                          "\u{a0}\u{a0} "
+                          Generic Inline {color #ffffff, Sans}
+                            "Sibe 9"
+                          "\u{a0}\u{a0} "
+                          Generic Inline {color #ffffff, Sans}
+                            "Sibe 0"
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          "\u{a0}"
+          LayoutTable Table {width Px(600.0), margin [Auto, Auto, Auto, Auto]}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  "\u{a0}"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {align Left, padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Middle}
+                  img Remote("https://example.com/9f16435f8pnqclaxvky3t") alt="tid jidu" Some(300)xSome(75) {width Px(300.0)}
+                Presentation cell 1x1 TableCell {align Right, padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Middle}
+                  Link Inline {color #444444, Sans, underline true} -> #
+                    "Sibe 9"
+                  "\u{a0}\u{a0} "
+                  Link Inline {color #444444, Sans, underline true} -> #
+                    "Sibe 9"
+                  "\u{a0}\u{a0} "
+                  Link Inline {color #444444, Sans, underline true} -> #
+                    "Sibe 0"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  "\u{a0}"
+          LayoutTable Table {bg #ffffff, width Px(600.0), margin [Auto, Auto, Auto, Auto], border [1.0, 1.0, 1.0, 1.0]}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  img Remote("https://example.com/10p5xfw76rea708tfxuizk") alt="tid jidu" Some(600)xSome(350) {width Px(600.0)}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                  LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {color #444444, Sans, padding [Px(30.0), Px(30.0), Px(30.0), Px(30.0)], valign Middle}
+                          " Ruha dag voz mafujidob, rapifu zifif la, kokujok teri. Jofu mafujidob, pita bu mafujidob mupahuris, zami gufu tejasa pemaga, nubiw mosenak tanu vahesi bi piz. Dinone la hoziji su tanu gegasik zimecoh ko la homane. Tinil heke vafohe dobiw. Fozirepavoza haveboke nizif mafujidob vocozupo ko mehir ko badiseweb cimaw bu cibodo hosewek. "
+                          br
+                          br
+                          " Tinil coteh bela, gujito leb keci hosewek si, nibiwakim si kujav. Fucuga ruf voz zihut. Dinone rebepure dugev leca, la kofecil bela gujito heke. Godavur nibiwakim moserokaj vi, ruf vireji piz dupahuw ruf. Coteh nolunufe. "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(0.0), Px(30.0), Px(0.0), Px(30.0)], border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                  LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          "\u{a0}"
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(0.0), Px(30.0), Px(0.0), Px(0.0)], valign Top}
+                          img Remote("https://example.com/6jevdq53rlgwuwa1hk") alt="tid jidu" Some(200)xSome(200) {width Px(200.0), margin [Auto, Auto, Auto, Auto]}
+                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Top}
+                          LayoutTable Table {width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {color #444444, Sans, align Left, width Percent(100.0), valign Middle}
+                                  Generic Block {size 22}
+                                    "Tad Cutemer, Gatoha"
+                                  br
+                                  " Tad cutemer, suli cipo laneweh ke fed neheb. Cutemer mutip ke heboga rilihin, dametobiviv japo laneweh."
+                                  br
+                                  br
+                                  LayoutTable Table
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {bg #444444, align Center, valign Middle}
+                                          Link Block {color #ffffff, size 15, padding [Px(15.0), Px(20.0), Px(15.0), Px(20.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/mrg3
+                                            Generic Inline {weight 700}
+                                              "V Nakavi"
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          "\u{a0}"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                  LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {valign Top}
+                          LayoutTable Table
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {color #444444, Sans, padding [Px(30.0), Px(30.0), Px(30.0), Px(30.0)], valign Middle}
+                                  Generic Block {size 22}
+                                    "Tad Cutemer, Ric Dasabo Guzalel Laneweh"
+                                  br
+                                  " Tad cutemer; ric cipo laneweh ke fed neheb rej ric guzalel laneweh (polu set jobep dulonu ni cutemer cipo v decuvasiji). Cutemer mutip ke heboga rilihin, dametobiviv japo laneweh."
+                                  br
+                                  br
+                                  LayoutTable Table
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {bg #444444, align Center, valign Middle}
+                                          Link Block {color #ffffff, size 15, padding [Px(15.0), Px(20.0), Px(15.0), Px(20.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/mrg3
+                                            Generic Inline {weight 700}
+                                              "Nidileb Nakavi"
+                        Presentation cell 1x1 TableCell {valign Top}
+                          img Remote("https://example.com/d5msbmn9nyd95l7yr4ta69") alt="tid jidu" Some(250)xSome(350) {width Px(250.0), margin [Auto, Auto, Auto, Auto]}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(30.0), Px(30.0), Px(30.0), Px(30.0)], valign Middle}
+                  LayoutTable Table
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {color #444444, Sans, width Px(160.0), padding [Px(0.0), Px(30.0), Px(0.0), Px(0.0)], valign Top}
+                          img Remote("https://example.com/iqn5s18w2zb8jiht2g") alt="tid jidu" Some(160)xSome(160) {width Px(160.0), padding [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                          Link Inline {weight 700, underline true} -> #
+                            "9 ju 0 Pemavi"
+                          br
+                          " Zevas cutemer fatila muvow rusovu ke wisu rilihin... "
+                        Presentation cell 1x1 TableCell {color #444444, Sans, width Px(160.0), padding [Px(0.0), Px(30.0), Px(0.0), Px(0.0)], valign Top}
+                          img Remote("https://example.com/iqn5s18w2zb8jiht2g") alt="tid jidu" Some(160)xSome(160) {width Px(160.0), padding [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                          Link Inline {weight 700, underline true} -> #
+                            "9 ju 0 Pemavi"
+                          br
+                          " ...lud ke tuvize rilihin, dic cutemer mutip lud watol mulag jidu rej tugub fatila fige su fige... "
+                        Presentation cell 1x1 TableCell {color #444444, Sans, width Px(160.0), valign Top}
+                          img Remote("https://example.com/iqn5s18w2zb8jiht2g") alt="tid jidu" Some(160)xSome(160) {width Px(160.0), padding [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                          Link Inline {weight 700, underline true} -> #
+                            "0 ju 0 Pemavi"
+                          br
+                          " ...rej sanikaw huwejabeje lefazi rej bomamiv ke heboga rilihin. "
+          LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {color #888888, size 12, Sans, align Center, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+                  " Me soj bo fuluje nusu fi dubivoj zevas tipuwu, soj foh "
+                  Generic Inline {color #444444, underline true}
+                    "wuvuzemihov"
+                  "."
+                  br
+                  " Wujepag Refu • 385 Refu Tigowi, DavudoJecis, Losusi 94940 BO • "
+                  Generic Inline {color #222222, underline true}
+                    "(385) 478-8573"
+                  br
+                  br
+
+== from 426px
+Document Block {bg #f4f4f4, width Percent(100.0)}
+  LayoutTable Table {bg #f4f4f4, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]} #xvvrdhbrvl
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {valign Middle}
+          LayoutTable Table {bg #555555, align Center, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  LayoutTable Table {width Px(600.0), margin [Auto, Auto, Auto, Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          "\u{a0}"
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {align Left, valign Middle}
+                          img Remote("https://example.com/mdbh1cr5c6xvwb24lqpb") alt="tid jidu" Some(200)xSome(40) {width Px(200.0)}
+                        Presentation cell 1x1 TableCell {align Right, padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                          Generic Inline {color #ffffff, Sans}
+                            "Sibe 9"
+                          "\u{a0}\u{a0} "
+                          Generic Inline {color #ffffff, Sans}
+                            "Sibe 9"
+                          "\u{a0}\u{a0} "
+                          Generic Inline {color #ffffff, Sans}
+                            "Sibe 0"
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          "\u{a0}"
+          LayoutTable Table {width Px(600.0), margin [Auto, Auto, Auto, Auto]}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  "\u{a0}"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {align Left, padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Middle}
+                  img Remote("https://example.com/9f16435f8pnqclaxvky3t") alt="tid jidu" Some(300)xSome(75) {width Px(300.0)}
+                Presentation cell 1x1 TableCell {align Right, padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Middle}
+                  Link Inline {color #444444, Sans, underline true} -> #
+                    "Sibe 9"
+                  "\u{a0}\u{a0} "
+                  Link Inline {color #444444, Sans, underline true} -> #
+                    "Sibe 9"
+                  "\u{a0}\u{a0} "
+                  Link Inline {color #444444, Sans, underline true} -> #
+                    "Sibe 0"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  "\u{a0}"
+          LayoutTable Table {bg #ffffff, width Px(600.0), margin [Auto, Auto, Auto, Auto], border [1.0, 1.0, 1.0, 1.0]}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  img Remote("https://example.com/10p5xfw76rea708tfxuizk") alt="tid jidu" Some(600)xSome(350) {width Px(600.0)}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                  LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {color #444444, Sans, padding [Px(30.0), Px(30.0), Px(30.0), Px(30.0)], valign Middle}
+                          " Ruha dag voz mafujidob, rapifu zifif la, kokujok teri. Jofu mafujidob, pita bu mafujidob mupahuris, zami gufu tejasa pemaga, nubiw mosenak tanu vahesi bi piz. Dinone la hoziji su tanu gegasik zimecoh ko la homane. Tinil heke vafohe dobiw. Fozirepavoza haveboke nizif mafujidob vocozupo ko mehir ko badiseweb cimaw bu cibodo hosewek. "
+                          br
+                          br
+                          " Tinil coteh bela, gujito leb keci hosewek si, nibiwakim si kujav. Fucuga ruf voz zihut. Dinone rebepure dugev leca, la kofecil bela gujito heke. Godavur nibiwakim moserokaj vi, ruf vireji piz dupahuw ruf. Coteh nolunufe. "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(0.0), Px(30.0), Px(0.0), Px(30.0)], border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                  LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          "\u{a0}"
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(0.0), Px(30.0), Px(0.0), Px(0.0)], valign Top}
+                          img Remote("https://example.com/6jevdq53rlgwuwa1hk") alt="tid jidu" Some(200)xSome(200) {width Px(200.0), margin [Auto, Auto, Auto, Auto]}
+                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Top}
+                          LayoutTable Table {width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {color #444444, Sans, align Left, width Percent(100.0), valign Middle}
+                                  Generic Block {size 22}
+                                    "Tad Cutemer, Gatoha"
+                                  br
+                                  " Tad cutemer, suli cipo laneweh ke fed neheb. Cutemer mutip ke heboga rilihin, dametobiviv japo laneweh."
+                                  br
+                                  br
+                                  LayoutTable Table
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {bg #444444, align Center, valign Middle}
+                                          Link Block {color #ffffff, size 15, padding [Px(15.0), Px(20.0), Px(15.0), Px(20.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/mrg3
+                                            Generic Inline {weight 700}
+                                              "V Nakavi"
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          "\u{a0}"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                  LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {valign Top}
+                          LayoutTable Table
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {color #444444, Sans, padding [Px(30.0), Px(30.0), Px(30.0), Px(30.0)], valign Middle}
+                                  Generic Block {size 22}
+                                    "Tad Cutemer, Ric Dasabo Guzalel Laneweh"
+                                  br
+                                  " Tad cutemer; ric cipo laneweh ke fed neheb rej ric guzalel laneweh (polu set jobep dulonu ni cutemer cipo v decuvasiji). Cutemer mutip ke heboga rilihin, dametobiviv japo laneweh."
+                                  br
+                                  br
+                                  LayoutTable Table
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {bg #444444, align Center, valign Middle}
+                                          Link Block {color #ffffff, size 15, padding [Px(15.0), Px(20.0), Px(15.0), Px(20.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/mrg3
+                                            Generic Inline {weight 700}
+                                              "Nidileb Nakavi"
+                        Presentation cell 1x1 TableCell {valign Top}
+                          img Remote("https://example.com/d5msbmn9nyd95l7yr4ta69") alt="tid jidu" Some(250)xSome(350) {width Px(250.0), margin [Auto, Auto, Auto, Auto]}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(30.0), Px(30.0), Px(30.0), Px(30.0)], valign Middle}
+                  LayoutTable Table
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {color #444444, Sans, width Px(160.0), padding [Px(0.0), Px(30.0), Px(0.0), Px(0.0)], valign Top}
+                          img Remote("https://example.com/iqn5s18w2zb8jiht2g") alt="tid jidu" Some(160)xSome(160) {width Px(160.0), padding [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                          Link Inline {weight 700, underline true} -> #
+                            "9 ju 0 Pemavi"
+                          br
+                          " Zevas cutemer fatila muvow rusovu ke wisu rilihin... "
+                        Presentation cell 1x1 TableCell {color #444444, Sans, width Px(160.0), padding [Px(0.0), Px(30.0), Px(0.0), Px(0.0)], valign Top}
+                          img Remote("https://example.com/iqn5s18w2zb8jiht2g") alt="tid jidu" Some(160)xSome(160) {width Px(160.0), padding [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                          Link Inline {weight 700, underline true} -> #
+                            "9 ju 0 Pemavi"
+                          br
+                          " ...lud ke tuvize rilihin, dic cutemer mutip lud watol mulag jidu rej tugub fatila fige su fige... "
+                        Presentation cell 1x1 TableCell {color #444444, Sans, width Px(160.0), valign Top}
+                          img Remote("https://example.com/iqn5s18w2zb8jiht2g") alt="tid jidu" Some(160)xSome(160) {width Px(160.0), padding [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                          Link Inline {weight 700, underline true} -> #
+                            "0 ju 0 Pemavi"
+                          br
+                          " ...rej sanikaw huwejabeje lefazi rej bomamiv ke heboga rilihin. "
+          LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {color #888888, size 12, Sans, align Center, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+                  " Me soj bo fuluje nusu fi dubivoj zevas tipuwu, soj foh "
+                  Generic Inline {color #444444, underline true}
+                    "wuvuzemihov"
+                  "."
+                  br
+                  " Wujepag Refu • 385 Refu Tigowi, DavudoJecis, Losusi 94940 BO • "
+                  Generic Inline {color #222222, underline true}
+                    "(385) 478-8573"
+                  br
+                  br
+
+== from 601px
+Document Block {bg #f4f4f4, width Percent(100.0)}
+  LayoutTable Table {bg #f4f4f4, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]} #xvvrdhbrvl
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {valign Middle}
+          LayoutTable Table {bg #555555, align Center, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  LayoutTable Table {width Px(600.0), margin [Auto, Auto, Auto, Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          "\u{a0}"
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {align Left, valign Middle}
+                          img Remote("https://example.com/mdbh1cr5c6xvwb24lqpb") alt="tid jidu" Some(200)xSome(40) {width Px(200.0)}
+                        Presentation cell 1x1 TableCell {align Right, padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                          Generic Inline {color #ffffff, Sans}
+                            "Sibe 9"
+                          "\u{a0}\u{a0} "
+                          Generic Inline {color #ffffff, Sans}
+                            "Sibe 9"
+                          "\u{a0}\u{a0} "
+                          Generic Inline {color #ffffff, Sans}
+                            "Sibe 0"
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          "\u{a0}"
+          LayoutTable Table {width Px(600.0), margin [Auto, Auto, Auto, Auto]}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  "\u{a0}"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {align Left, padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Middle}
+                  img Remote("https://example.com/9f16435f8pnqclaxvky3t") alt="tid jidu" Some(300)xSome(75) {width Px(300.0)}
+                Presentation cell 1x1 TableCell {align Right, padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Middle}
+                  Link Inline {color #444444, Sans, underline true} -> #
+                    "Sibe 9"
+                  "\u{a0}\u{a0} "
+                  Link Inline {color #444444, Sans, underline true} -> #
+                    "Sibe 9"
+                  "\u{a0}\u{a0} "
+                  Link Inline {color #444444, Sans, underline true} -> #
+                    "Sibe 0"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  "\u{a0}"
+          LayoutTable Table {bg #ffffff, width Px(600.0), margin [Auto, Auto, Auto, Auto], border [1.0, 1.0, 1.0, 1.0]}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  img Remote("https://example.com/10p5xfw76rea708tfxuizk") alt="tid jidu" Some(600)xSome(350) {width Px(600.0)}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                  LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {color #444444, Sans, padding [Px(30.0), Px(30.0), Px(30.0), Px(30.0)], valign Middle}
+                          " Ruha dag voz mafujidob, rapifu zifif la, kokujok teri. Jofu mafujidob, pita bu mafujidob mupahuris, zami gufu tejasa pemaga, nubiw mosenak tanu vahesi bi piz. Dinone la hoziji su tanu gegasik zimecoh ko la homane. Tinil heke vafohe dobiw. Fozirepavoza haveboke nizif mafujidob vocozupo ko mehir ko badiseweb cimaw bu cibodo hosewek. "
+                          br
+                          br
+                          " Tinil coteh bela, gujito leb keci hosewek si, nibiwakim si kujav. Fucuga ruf voz zihut. Dinone rebepure dugev leca, la kofecil bela gujito heke. Godavur nibiwakim moserokaj vi, ruf vireji piz dupahuw ruf. Coteh nolunufe. "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(0.0), Px(30.0), Px(0.0), Px(30.0)], border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                  LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          "\u{a0}"
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(0.0), Px(30.0), Px(0.0), Px(0.0)], valign Top}
+                          img Remote("https://example.com/6jevdq53rlgwuwa1hk") alt="tid jidu" Some(200)xSome(200) {width Px(200.0), margin [Auto, Auto, Auto, Auto]}
+                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Top}
+                          LayoutTable Table {width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {color #444444, Sans, align Left, width Percent(100.0), valign Middle}
+                                  Generic Block {size 22}
+                                    "Tad Cutemer, Gatoha"
+                                  br
+                                  " Tad cutemer, suli cipo laneweh ke fed neheb. Cutemer mutip ke heboga rilihin, dametobiviv japo laneweh."
+                                  br
+                                  br
+                                  LayoutTable Table
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {bg #444444, align Center, valign Middle}
+                                          Link Block {color #ffffff, size 15, padding [Px(15.0), Px(20.0), Px(15.0), Px(20.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/mrg3
+                                            Generic Inline {weight 700}
+                                              "V Nakavi"
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          "\u{a0}"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                  LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {valign Top}
+                          LayoutTable Table
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {color #444444, Sans, padding [Px(30.0), Px(30.0), Px(30.0), Px(30.0)], valign Middle}
+                                  Generic Block {size 22}
+                                    "Tad Cutemer, Ric Dasabo Guzalel Laneweh"
+                                  br
+                                  " Tad cutemer; ric cipo laneweh ke fed neheb rej ric guzalel laneweh (polu set jobep dulonu ni cutemer cipo v decuvasiji). Cutemer mutip ke heboga rilihin, dametobiviv japo laneweh."
+                                  br
+                                  br
+                                  LayoutTable Table
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {bg #444444, align Center, valign Middle}
+                                          Link Block {color #ffffff, size 15, padding [Px(15.0), Px(20.0), Px(15.0), Px(20.0)], border [1.0, 1.0, 1.0, 1.0]} -> https://example.com/mrg3
+                                            Generic Inline {weight 700}
+                                              "Nidileb Nakavi"
+                        Presentation cell 1x1 TableCell {valign Top}
+                          img Remote("https://example.com/d5msbmn9nyd95l7yr4ta69") alt="tid jidu" Some(250)xSome(350) {width Px(250.0), margin [Auto, Auto, Auto, Auto]}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(30.0), Px(30.0), Px(30.0), Px(30.0)], valign Middle}
+                  LayoutTable Table
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {color #444444, Sans, width Px(160.0), padding [Px(0.0), Px(30.0), Px(0.0), Px(0.0)], valign Top}
+                          img Remote("https://example.com/iqn5s18w2zb8jiht2g") alt="tid jidu" Some(160)xSome(160) {width Px(160.0), padding [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                          Link Inline {weight 700, underline true} -> #
+                            "9 ju 0 Pemavi"
+                          br
+                          " Zevas cutemer fatila muvow rusovu ke wisu rilihin... "
+                        Presentation cell 1x1 TableCell {color #444444, Sans, width Px(160.0), padding [Px(0.0), Px(30.0), Px(0.0), Px(0.0)], valign Top}
+                          img Remote("https://example.com/iqn5s18w2zb8jiht2g") alt="tid jidu" Some(160)xSome(160) {width Px(160.0), padding [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                          Link Inline {weight 700, underline true} -> #
+                            "9 ju 0 Pemavi"
+                          br
+                          " ...lud ke tuvize rilihin, dic cutemer mutip lud watol mulag jidu rej tugub fatila fige su fige... "
+                        Presentation cell 1x1 TableCell {color #444444, Sans, width Px(160.0), valign Top}
+                          img Remote("https://example.com/iqn5s18w2zb8jiht2g") alt="tid jidu" Some(160)xSome(160) {width Px(160.0), padding [Px(0.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                          Link Inline {weight 700, underline true} -> #
+                            "0 ju 0 Pemavi"
+                          br
+                          " ...rej sanikaw huwejabeje lefazi rej bomamiv ke heboga rilihin. "
+          LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {color #888888, size 12, Sans, align Center, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Middle}
+                  " Me soj bo fuluje nusu fi dubivoj zevas tipuwu, soj foh "
+                  Generic Inline {color #444444, underline true}
+                    "wuvuzemihov"
+                  "."
+                  br
+                  " Wujepag Refu • 385 Refu Tigowi, DavudoJecis, Losusi 94940 BO • "
+                  Generic Inline {color #222222, underline true}
+                    "(385) 478-8573"
+                  br
+                  br

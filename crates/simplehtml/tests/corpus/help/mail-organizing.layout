@@ -1,0 +1,118 @@
+== 360px
+size 360x724
+text 16,38 24px "Organizing"
+text 16,77 16px "The buttons above an open conversation"
+text 16,100 16px "act on all of its messages."
+fill 16,123 328x31 [241, 241, 241, 255]
+text 22,144 16px "Button"
+text 109,144 16px "What it does"
+text 22,194 16px "Archive"
+text 109,175 16px "Takes it out of the Inbox."
+text 109,194 16px "It stays in All Mail and its"
+text 109,213 16px "labels."
+text 22,244 16px "Move to"
+text 22,264 16px "Inbox"
+text 109,244 16px "Brings an archived, spam or"
+text 109,264 16px "trashed conversation back."
+text 22,304 16px "Trash"
+text 109,295 16px "Moves it to the Trash. Gmail"
+text 109,314 16px "deletes it after 30 days."
+text 22,355 16px "Label as"
+text 109,345 16px "Adds or removes your labels,"
+text 109,364 16px "keeping it where it is."
+text 22,405 16px "Move to"
+text 109,396 16px "Gives it a label and takes"
+text 109,415 16px "it out of the Inbox."
+text 22,446 16px "Envelope"
+text 109,446 16px "Marks it read or unread."
+text 22,496 16px "Star"
+text 109,477 16px "Stars it, or takes the star"
+text 109,496 16px "off. Starred conversations"
+text 109,516 16px "are in Starred."
+text 16,562 17px "Undo"
+text 16,599 16px "After archiving or trashing,"
+text 248,599 16px "Undo"
+text 288,599 16px "appears"
+text 16,622 16px "for a few seconds and puts the"
+text 16,646 16px "conversation back where it was."
+text 16,685 16px "Back to Mail Help"
+fill 16,687 32x1 [0, 0, 238, 255]
+fill 48,687 8x1 [0, 0, 238, 255]
+fill 56,687 16x1 [0, 0, 238, 255]
+fill 72,687 8x1 [0, 0, 238, 255]
+fill 80,687 32x1 [0, 0, 238, 255]
+fill 112,687 8x1 [0, 0, 238, 255]
+fill 120,687 32x1 [0, 0, 238, 255]
+link 0 16,668 32x23 48,668 8x23 56,668 16x23 72,668 8x23 80,668 32x23 112,668 8x23 120,668 32x23
+== 600px
+size 600x581
+text 16,38 24px "Organizing"
+text 16,77 16px "The buttons above an open conversation act on all of its messages."
+fill 16,100 568x31 [241, 241, 241, 255]
+text 22,120 16px "Button"
+text 128,120 16px "What it does"
+text 22,161 16px "Archive"
+text 128,152 16px "Takes it out of the Inbox. It stays in All Mail and its"
+text 128,171 16px "labels."
+text 22,202 16px "Move to"
+text 22,221 16px "Inbox"
+text 128,212 16px "Brings an archived, spam or trashed conversation back."
+text 22,252 16px "Trash"
+text 128,252 16px "Moves it to the Trash. Gmail deletes it after 30 days."
+text 22,284 16px "Label as"
+text 128,284 16px "Adds or removes your labels, keeping it where it is."
+text 22,315 16px "Move to"
+text 128,315 16px "Gives it a label and takes it out of the Inbox."
+text 22,346 16px "Envelope"
+text 128,346 16px "Marks it read or unread."
+text 22,387 16px "Star"
+text 128,377 16px "Stars it, or takes the star off. Starred conversations"
+text 128,396 16px "are in Starred."
+text 16,442 17px "Undo"
+text 16,480 16px "After archiving or trashing,"
+text 248,480 16px "Undo"
+text 288,480 16px "appears for a few seconds and puts"
+text 16,503 16px "the conversation back where it was."
+text 16,542 16px "Back to Mail Help"
+fill 16,544 32x1 [0, 0, 238, 255]
+fill 48,544 8x1 [0, 0, 238, 255]
+fill 56,544 16x1 [0, 0, 238, 255]
+fill 72,544 8x1 [0, 0, 238, 255]
+fill 80,544 32x1 [0, 0, 238, 255]
+fill 112,544 8x1 [0, 0, 238, 255]
+fill 120,544 32x1 [0, 0, 238, 255]
+link 0 16,526 32x23 48,526 8x23 56,526 16x23 72,526 8x23 80,526 32x23 112,526 8x23 120,526 32x23
+== 900px
+size 900x500
+text 16,38 24px "Organizing"
+text 16,77 16px "The buttons above an open conversation act on all of its messages."
+fill 16,100 688x31 [241, 241, 241, 255]
+text 22,120 16px "Button"
+text 138,120 16px "What it does"
+text 22,152 16px "Archive"
+text 138,152 16px "Takes it out of the Inbox. It stays in All Mail and its labels."
+text 22,183 16px "Move to Inbox"
+text 138,183 16px "Brings an archived, spam or trashed conversation back."
+text 22,214 16px "Trash"
+text 138,214 16px "Moves it to the Trash. Gmail deletes it after 30 days."
+text 22,245 16px "Label as"
+text 138,245 16px "Adds or removes your labels, keeping it where it is."
+text 22,276 16px "Move to"
+text 138,276 16px "Gives it a label and takes it out of the Inbox."
+text 22,308 16px "Envelope"
+text 138,308 16px "Marks it read or unread."
+text 22,339 16px "Star"
+text 138,339 16px "Stars it, or takes the star off. Starred conversations are in Starred."
+text 16,385 17px "Undo"
+text 16,422 16px "After archiving or trashing,"
+text 248,422 16px "Undo"
+text 288,422 16px "appears for a few seconds and puts the conversation back where it was."
+text 16,462 16px "Back to Mail Help"
+fill 16,464 32x1 [0, 0, 238, 255]
+fill 48,464 8x1 [0, 0, 238, 255]
+fill 56,464 16x1 [0, 0, 238, 255]
+fill 72,464 8x1 [0, 0, 238, 255]
+fill 80,464 32x1 [0, 0, 238, 255]
+fill 112,464 8x1 [0, 0, 238, 255]
+fill 120,464 32x1 [0, 0, 238, 255]
+link 0 16,445 32x23 48,445 8x23 56,445 16x23 72,445 8x23 80,445 32x23 112,445 8x23 120,445 32x23

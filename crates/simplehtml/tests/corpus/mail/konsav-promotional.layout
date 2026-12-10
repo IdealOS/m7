@@ -1,0 +1,78 @@
+== 360px
+size 360x446
+fill 0,0 360x446 [45, 52, 69, 255]
+fill 0,0 500x446 [45, 52, 69, 255]
+text 200,112 14px "ZUCECUTIFAS"
+text 64,146 24px "Calohetipe ZIWI fidir fezujesuj"
+text 67,188 17px "Sore sipa 52%\u{a0}ha\u{a0}vozim fidir cigaw najijaje"
+text 59,215 17px "su\u{a0}l\u{a0}zakola jimose\u{a0}— l\u{a0}zakola-bamozazu dofuci"
+text 122,242 17px "po\u{a0}l\u{a0}koba cur\u{a0}fidir cekafuduc."
+fill 158,276 184x44 [233, 112, 62, 255]
+text 186,303 17px "Cowa su NucOsi"
+fill 186,305 34x1 [255, 255, 255, 255]
+fill 220,305 8x1 [255, 255, 255, 255]
+fill 229,305 17x1 [255, 255, 255, 255]
+fill 246,305 8x1 [255, 255, 255, 255]
+fill 254,305 51x1 [255, 255, 255, 255]
+fill 305,305 8x1 [255, 255, 255, 255]
+border 31,355 440x2 [1.0, 1.0, 1.0, 1.0]
+text 58,381 13px "Leri fidir sazuwane gab tega va\u{a0}doh tarahel cu\u{a0}tugo va\u{a0}sihi"
+text 55,400 13px "pel\u{a0}derek l\u{a0}ruzici nuhef. Doh\u{a0}dofof giloca cuwe citifubolaca"
+fill 367,402 78x1 [130, 137, 153, 255]
+text 195,420 13px "begujiga dufocaf."
+fill 195,421 52x1 [130, 137, 153, 255]
+link 0 31,20 100x30
+link 0 158,276 184x44
+link 0 367,387 78x20 195,406 52x20
+== 600px
+size 600x600
+fill 0,0 600x600 [45, 52, 69, 255]
+fill 0,0 600x446 [45, 52, 69, 255]
+text 250,112 14px "ZUCECUTIFAS"
+text 114,146 24px "Calohetipe ZIWI fidir fezujesuj"
+text 117,188 17px "Sore sipa 52%\u{a0}ha\u{a0}vozim fidir cigaw najijaje"
+text 109,215 17px "su\u{a0}l\u{a0}zakola jimose\u{a0}— l\u{a0}zakola-bamozazu dofuci"
+text 172,242 17px "po\u{a0}l\u{a0}koba cur\u{a0}fidir cekafuduc."
+fill 208,276 184x44 [233, 112, 62, 255]
+text 236,303 17px "Cowa su NucOsi"
+fill 236,305 34x1 [255, 255, 255, 255]
+fill 270,305 8x1 [255, 255, 255, 255]
+fill 279,305 17x1 [255, 255, 255, 255]
+fill 296,305 8x1 [255, 255, 255, 255]
+fill 304,305 51x1 [255, 255, 255, 255]
+fill 355,305 8x1 [255, 255, 255, 255]
+border 81,355 440x2 [1.0, 1.0, 1.0, 1.0]
+text 108,381 13px "Leri fidir sazuwane gab tega va\u{a0}doh tarahel cu\u{a0}tugo va\u{a0}sihi"
+text 105,400 13px "pel\u{a0}derek l\u{a0}ruzici nuhef. Doh\u{a0}dofof giloca cuwe citifubolaca"
+fill 417,402 78x1 [130, 137, 153, 255]
+text 245,420 13px "begujiga dufocaf."
+fill 245,421 52x1 [130, 137, 153, 255]
+link 0 81,20 100x30
+link 0 208,276 184x44
+link 0 417,387 78x20 245,406 52x20
+== 900px
+size 900x900
+fill 0,0 900x900 [45, 52, 69, 255]
+fill 0,0 900x446 [45, 52, 69, 255]
+text 400,112 14px "ZUCECUTIFAS"
+text 264,146 24px "Calohetipe ZIWI fidir fezujesuj"
+text 267,188 17px "Sore sipa 52%\u{a0}ha\u{a0}vozim fidir cigaw najijaje"
+text 259,215 17px "su\u{a0}l\u{a0}zakola jimose\u{a0}— l\u{a0}zakola-bamozazu dofuci"
+text 322,242 17px "po\u{a0}l\u{a0}koba cur\u{a0}fidir cekafuduc."
+fill 358,276 184x44 [233, 112, 62, 255]
+text 386,303 17px "Cowa su NucOsi"
+fill 386,305 34x1 [255, 255, 255, 255]
+fill 420,305 8x1 [255, 255, 255, 255]
+fill 429,305 17x1 [255, 255, 255, 255]
+fill 446,305 8x1 [255, 255, 255, 255]
+fill 454,305 51x1 [255, 255, 255, 255]
+fill 505,305 8x1 [255, 255, 255, 255]
+border 231,355 440x2 [1.0, 1.0, 1.0, 1.0]
+text 258,381 13px "Leri fidir sazuwane gab tega va\u{a0}doh tarahel cu\u{a0}tugo va\u{a0}sihi"
+text 255,400 13px "pel\u{a0}derek l\u{a0}ruzici nuhef. Doh\u{a0}dofof giloca cuwe citifubolaca"
+fill 567,402 78x1 [130, 137, 153, 255]
+text 395,420 13px "begujiga dufocaf."
+fill 395,421 52x1 [130, 137, 153, 255]
+link 0 231,20 100x30
+link 0 358,276 184x44
+link 0 567,387 78x20 395,406 52x20

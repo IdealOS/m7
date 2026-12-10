@@ -1,0 +1,375 @@
+title: None
+lang: None
+bands: [0, 501, 601]
+
+== from 0px
+Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+  Presentation Table {bg #f4f4f7, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/wis6
+                    " [Lajiliw Boru] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Middle}
+                  Presentation Table {bg #ffffff, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "To Riwelu,"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Kisuke ded hadat [Lajiliw Boru]. Hipe pakez no gow gibodep ded kehe cedinuhe. Vo luwuson no cav."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Hipe cedinuhe bife ralejo fo “[Risuza Zeko Pakarekuz Boru]” te kehe risuza zeko pakarekuz ded kehe Riwelu befevu ve Riwelu. Ceco we "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/7n4n
+                                "fogeve kehe luwuson hederataweg"
+                              "?"
+                            Presentation Table {bg #f4f4f7, width Percent(100.0), padding [Px(24.0), Px(24.0), Px(24.0), Px(24.0)], border [2.0, 2.0, 2.0, 2.0]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Heading(1) Block {color #333333, size 22, weight 700, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                                      "91% jiv kehe dujo cedinuhe!"
+                                    Paragraph Block {size 15, margin [Px(6.0), Px(0.0), Px(17.8125), Px(0.0)]}
+                                      "Kisuke ded kehe pucopac! Gata'z n fusuji ded 91% jiv kehe dujo cedinuhe bi tozu su Riwelu."
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, width Percent(100.0), border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/pkq0
+                                              "Zac hipe gefimaba cur..."
+                            Presentation Table {width Percent(100.0), padding [Px(35.0), Px(0.0), Px(35.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Heading(3) Block {color #333333, size 14, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.0), Px(0.0)]}
+                                      "Riwelu"
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Heading(3) Block {color #333333, size 14, weight 700, align Right, margin [Px(0.0), Px(0.0), Px(14.0), Px(0.0)]}
+                                      "Riwelu"
+                                Presentation TableRow
+                                  Presentation cell 2x1 TableCell {valign Middle}
+                                    Table Table {width Percent(100.0), padding [Px(25.0), Px(0.0), Px(0.0), Px(0.0)]}
+                                      Generic TableRowGroup {valign Middle}
+                                        Row TableRow
+                                          ColumnHeader cell 1x1 TableCell {weight 700, align Left, padding [Px(0.0), Px(0.0), Px(8.0), Px(0.0)], border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                                            Paragraph Block {color #85878e, size 12}
+                                              "Resotafijiv"
+                                          ColumnHeader cell 1x1 TableCell {weight 700, align Right, padding [Px(0.0), Px(0.0), Px(8.0), Px(0.0)], border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                                            Paragraph Block {color #85878e, size 12}
+                                              "Gudiha"
+                                        Row TableRow
+                                          Cell cell 1x1 TableCell {size 15, width Percent(80.0), padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                                            Generic Inline
+                                              "Riwelu"
+                                          Cell cell 1x1 TableCell {align Right, width Percent(20.0), valign Middle}
+                                            Generic Inline
+                                              "Riwelu"
+                                        Row TableRow
+                                          Cell cell 1x1 TableCell {width Percent(80.0), padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+                                            Paragraph Block {color #333333, weight 700, align Right, padding [Px(0.0), Px(15.0), Px(0.0), Px(0.0)]}
+                                              "Kipeb"
+                                          Cell cell 1x1 TableCell {width Percent(20.0), padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+                                            Paragraph Block {color #333333, weight 700, align Right}
+                                              "Riwelu"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Bi kap puhi doh fuvufajew tatoh hipe gibodep, hofenu ziniz we hipe pakez wi gelaf fag we seh "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/7n4n
+                                "pucopac kufi"
+                              " ded cela."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Sahaca, "
+                              br
+                              "Gow [Lajiliw Boru] kufi"
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #3869d4, width Percent(100.0), border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/7n4n
+                                              "Tafawofa fo SEN"
+                            Presentation Table {margin [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                                    Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      Strong Inline {weight 700}
+                                        "Ceco n fijogiwib weha ded kehe vihedat?"
+                                      " Kap rut "
+                                      Link Inline {color #3869d4, underline true} -> https://example.com/7n4n
+                                        "tafawofa n SEN wasudeh"
+                                      "."
+                                    Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      "Sajol kucociwi? Puhi n dom risuza zeko? Kap rut honubi "
+                                      Link Inline {color #3869d4, underline true} -> https://example.com/7n4n
+                                        "fogeve kehe folahiw hederataweg"
+                                      "."
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Hileroc Boru, BAM] "
+                            br
+                            "9875 Futibo Ja. "
+                            br
+                            "Hacul 9875 "
+
+== from 501px
+Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+  Presentation Table {bg #f4f4f7, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/wis6
+                    " [Lajiliw Boru] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Middle}
+                  Presentation Table {bg #ffffff, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "To Riwelu,"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Kisuke ded hadat [Lajiliw Boru]. Hipe pakez no gow gibodep ded kehe cedinuhe. Vo luwuson no cav."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Hipe cedinuhe bife ralejo fo “[Risuza Zeko Pakarekuz Boru]” te kehe risuza zeko pakarekuz ded kehe Riwelu befevu ve Riwelu. Ceco we "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/7n4n
+                                "fogeve kehe luwuson hederataweg"
+                              "?"
+                            Presentation Table {bg #f4f4f7, width Percent(100.0), padding [Px(24.0), Px(24.0), Px(24.0), Px(24.0)], border [2.0, 2.0, 2.0, 2.0]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Heading(1) Block {color #333333, size 22, weight 700, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                                      "91% jiv kehe dujo cedinuhe!"
+                                    Paragraph Block {size 15, margin [Px(6.0), Px(0.0), Px(17.8125), Px(0.0)]}
+                                      "Kisuke ded kehe pucopac! Gata'z n fusuji ded 91% jiv kehe dujo cedinuhe bi tozu su Riwelu."
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/pkq0
+                                              "Zac hipe gefimaba cur..."
+                            Presentation Table {width Percent(100.0), padding [Px(35.0), Px(0.0), Px(35.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Heading(3) Block {color #333333, size 14, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.0), Px(0.0)]}
+                                      "Riwelu"
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Heading(3) Block {color #333333, size 14, weight 700, align Right, margin [Px(0.0), Px(0.0), Px(14.0), Px(0.0)]}
+                                      "Riwelu"
+                                Presentation TableRow
+                                  Presentation cell 2x1 TableCell {valign Middle}
+                                    Table Table {width Percent(100.0), padding [Px(25.0), Px(0.0), Px(0.0), Px(0.0)]}
+                                      Generic TableRowGroup {valign Middle}
+                                        Row TableRow
+                                          ColumnHeader cell 1x1 TableCell {weight 700, align Left, padding [Px(0.0), Px(0.0), Px(8.0), Px(0.0)], border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                                            Paragraph Block {color #85878e, size 12}
+                                              "Resotafijiv"
+                                          ColumnHeader cell 1x1 TableCell {weight 700, align Right, padding [Px(0.0), Px(0.0), Px(8.0), Px(0.0)], border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                                            Paragraph Block {color #85878e, size 12}
+                                              "Gudiha"
+                                        Row TableRow
+                                          Cell cell 1x1 TableCell {size 15, width Percent(80.0), padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                                            Generic Inline
+                                              "Riwelu"
+                                          Cell cell 1x1 TableCell {align Right, width Percent(20.0), valign Middle}
+                                            Generic Inline
+                                              "Riwelu"
+                                        Row TableRow
+                                          Cell cell 1x1 TableCell {width Percent(80.0), padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+                                            Paragraph Block {color #333333, weight 700, align Right, padding [Px(0.0), Px(15.0), Px(0.0), Px(0.0)]}
+                                              "Kipeb"
+                                          Cell cell 1x1 TableCell {width Percent(20.0), padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+                                            Paragraph Block {color #333333, weight 700, align Right}
+                                              "Riwelu"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Bi kap puhi doh fuvufajew tatoh hipe gibodep, hofenu ziniz we hipe pakez wi gelaf fag we seh "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/7n4n
+                                "pucopac kufi"
+                              " ded cela."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Sahaca, "
+                              br
+                              "Gow [Lajiliw Boru] kufi"
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #3869d4, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/7n4n
+                                              "Tafawofa fo SEN"
+                            Presentation Table {margin [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                                    Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      Strong Inline {weight 700}
+                                        "Ceco n fijogiwib weha ded kehe vihedat?"
+                                      " Kap rut "
+                                      Link Inline {color #3869d4, underline true} -> https://example.com/7n4n
+                                        "tafawofa n SEN wasudeh"
+                                      "."
+                                    Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      "Sajol kucociwi? Puhi n dom risuza zeko? Kap rut honubi "
+                                      Link Inline {color #3869d4, underline true} -> https://example.com/7n4n
+                                        "fogeve kehe folahiw hederataweg"
+                                      "."
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Hileroc Boru, BAM] "
+                            br
+                            "9875 Futibo Ja. "
+                            br
+                            "Hacul 9875 "
+
+== from 601px
+Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+  Presentation Table {bg #f4f4f7, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/wis6
+                    " [Lajiliw Boru] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Middle}
+                  Presentation Table {bg #ffffff, width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "To Riwelu,"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Kisuke ded hadat [Lajiliw Boru]. Hipe pakez no gow gibodep ded kehe cedinuhe. Vo luwuson no cav."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Hipe cedinuhe bife ralejo fo “[Risuza Zeko Pakarekuz Boru]” te kehe risuza zeko pakarekuz ded kehe Riwelu befevu ve Riwelu. Ceco we "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/7n4n
+                                "fogeve kehe luwuson hederataweg"
+                              "?"
+                            Presentation Table {bg #f4f4f7, width Percent(100.0), padding [Px(24.0), Px(24.0), Px(24.0), Px(24.0)], border [2.0, 2.0, 2.0, 2.0]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Heading(1) Block {color #333333, size 22, weight 700, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                                      "91% jiv kehe dujo cedinuhe!"
+                                    Paragraph Block {size 15, margin [Px(6.0), Px(0.0), Px(17.8125), Px(0.0)]}
+                                      "Kisuke ded kehe pucopac! Gata'z n fusuji ded 91% jiv kehe dujo cedinuhe bi tozu su Riwelu."
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/pkq0
+                                              "Zac hipe gefimaba cur..."
+                            Presentation Table {width Percent(100.0), padding [Px(35.0), Px(0.0), Px(35.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Heading(3) Block {color #333333, size 14, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.0), Px(0.0)]}
+                                      "Riwelu"
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Heading(3) Block {color #333333, size 14, weight 700, align Right, margin [Px(0.0), Px(0.0), Px(14.0), Px(0.0)]}
+                                      "Riwelu"
+                                Presentation TableRow
+                                  Presentation cell 2x1 TableCell {valign Middle}
+                                    Table Table {width Percent(100.0), padding [Px(25.0), Px(0.0), Px(0.0), Px(0.0)]}
+                                      Generic TableRowGroup {valign Middle}
+                                        Row TableRow
+                                          ColumnHeader cell 1x1 TableCell {weight 700, align Left, padding [Px(0.0), Px(0.0), Px(8.0), Px(0.0)], border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                                            Paragraph Block {color #85878e, size 12}
+                                              "Resotafijiv"
+                                          ColumnHeader cell 1x1 TableCell {weight 700, align Right, padding [Px(0.0), Px(0.0), Px(8.0), Px(0.0)], border [0.0, 0.0, 1.0, 0.0], valign Middle}
+                                            Paragraph Block {color #85878e, size 12}
+                                              "Gudiha"
+                                        Row TableRow
+                                          Cell cell 1x1 TableCell {size 15, width Percent(80.0), padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                                            Generic Inline
+                                              "Riwelu"
+                                          Cell cell 1x1 TableCell {align Right, width Percent(20.0), valign Middle}
+                                            Generic Inline
+                                              "Riwelu"
+                                        Row TableRow
+                                          Cell cell 1x1 TableCell {width Percent(80.0), padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+                                            Paragraph Block {color #333333, weight 700, align Right, padding [Px(0.0), Px(15.0), Px(0.0), Px(0.0)]}
+                                              "Kipeb"
+                                          Cell cell 1x1 TableCell {width Percent(20.0), padding [Px(15.0), Px(0.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+                                            Paragraph Block {color #333333, weight 700, align Right}
+                                              "Riwelu"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Bi kap puhi doh fuvufajew tatoh hipe gibodep, hofenu ziniz we hipe pakez wi gelaf fag we seh "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/7n4n
+                                "pucopac kufi"
+                              " ded cela."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Sahaca, "
+                              br
+                              "Gow [Lajiliw Boru] kufi"
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #3869d4, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/7n4n
+                                              "Tafawofa fo SEN"
+                            Presentation Table {margin [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                                    Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      Strong Inline {weight 700}
+                                        "Ceco n fijogiwib weha ded kehe vihedat?"
+                                      " Kap rut "
+                                      Link Inline {color #3869d4, underline true} -> https://example.com/7n4n
+                                        "tafawofa n SEN wasudeh"
+                                      "."
+                                    Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      "Sajol kucociwi? Puhi n dom risuza zeko? Kap rut honubi "
+                                      Link Inline {color #3869d4, underline true} -> https://example.com/7n4n
+                                        "fogeve kehe folahiw hederataweg"
+                                      "."
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Hileroc Boru, BAM] "
+                            br
+                            "9875 Futibo Ja. "
+                            br
+                            "Hacul 9875 "

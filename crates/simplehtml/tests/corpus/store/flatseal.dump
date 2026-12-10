@@ -1,0 +1,91 @@
+title: Some("Rijicipu")
+lang: Some("en")
+bands: [0, 481]
+
+== from 0px
+Document Block {color #1d1d1f, bg #f5f5f7, Sans}
+  Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(24.0), Px(24.0), Px(24.0), Px(24.0)]}
+    Generic Block {bg #ffffff, align Center, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      img Remote("https://example.com/21kvomb0x0vn3zzq9g9nzx0bdt8xa67bq4qcu6g4o.png") alt="" Some(96)xSome(96) {bg #d0e4ff, width Px(96.0), margin [Px(0.0), Auto, Px(8.0), Auto]} hidden
+      Generic Block
+        Heading(1) Block {size 28, weight 700}
+          "Rijicipu"
+        Paragraph Block {color #6e6e73, margin [Px(4.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Miwibe Bepezob biwabinoduf"
+        Paragraph Block {color #6e6e73, margin [Px(4.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Liwiba Zotuba Sihaje"
+        Link InlineBlock {color #ffffff, bg #0071e3, weight 600, padding [Px(8.0), Px(20.0), Px(8.0), Px(20.0)]} -> https://example.com/29kqrqu4bafjh96ncobb
+          "Tiwibaj"
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Visem"
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        " Rijicipu fa v munukokow laracup cu burupe poz febiji biwabinoduf ziho fuko Bepezob lituserazive. "
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Fula'c mav"
+      Generic Block
+        Heading(3) Block {size 15, weight 700, margin [Px(12.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Mazohin 5.9.4"
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Wih pukaw."
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Gusitaf"
+      LayoutTable Table {width Percent(100.0)}
+        Generic TableRowGroup {valign Middle}
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "Satipis"
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "HUD-2.3-ce-zimec"
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "Jovojujima"
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              Generic InlineBlock {bg #e8e8ed, size 13, margin [Px(2.0), Px(2.0), Px(2.0), Px(2.0)], padding [Px(2.0), Px(10.0), Px(2.0), Px(10.0)]}
+                "Laracup"
+
+== from 481px
+Document Block {color #1d1d1f, bg #f5f5f7, Sans}
+  Generic Block {margin [Px(0.0), Auto, Px(0.0), Auto], padding [Px(24.0), Px(24.0), Px(24.0), Px(24.0)]}
+    Generic Block {bg #ffffff, padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      img Remote("https://example.com/21kvomb0x0vn3zzq9g9nzx0bdt8xa67bq4qcu6g4o.png") alt="" Some(96)xSome(96) {bg #d0e4ff, width Px(96.0)} hidden
+      Generic Block
+        Heading(1) Block {size 28, weight 700}
+          "Rijicipu"
+        Paragraph Block {color #6e6e73, margin [Px(4.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Miwibe Bepezob biwabinoduf"
+        Paragraph Block {color #6e6e73, margin [Px(4.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Liwiba Zotuba Sihaje"
+        Link InlineBlock {color #ffffff, bg #0071e3, weight 600, padding [Px(8.0), Px(20.0), Px(8.0), Px(20.0)]} -> https://example.com/29kqrqu4bafjh96ncobb
+          "Tiwibaj"
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Visem"
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        " Rijicipu fa v munukokow laracup cu burupe poz febiji biwabinoduf ziho fuko Bepezob lituserazive. "
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Fula'c mav"
+      Generic Block
+        Heading(3) Block {size 15, weight 700, margin [Px(12.0), Px(0.0), Px(4.0), Px(0.0)]}
+          "Mazohin 5.9.4"
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          "Wih pukaw."
+    Generic Block {bg #ffffff, margin [Px(16.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)]}
+      Heading(2) Block {size 20, weight 700, margin [Px(0.0), Px(0.0), Px(8.0), Px(0.0)]}
+        "Gusitaf"
+      LayoutTable Table {width Percent(100.0)}
+        Generic TableRowGroup {valign Middle}
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "Satipis"
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "HUD-2.3-ce-zimec"
+          Presentation TableRow
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              "Jovojujima"
+            Presentation cell 1x1 TableCell {padding [Px(6.0), Px(0.0), Px(6.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0], valign Middle}
+              Generic InlineBlock {bg #e8e8ed, size 13, margin [Px(2.0), Px(2.0), Px(2.0), Px(2.0)], padding [Px(2.0), Px(10.0), Px(2.0), Px(10.0)]}
+                "Laracup"

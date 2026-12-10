@@ -1,0 +1,301 @@
+title: None
+lang: None
+bands: [0]
+
+== from 0px
+Document Block {margin [Px(8.0), Px(8.0), Px(8.0), Px(8.0)]}
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "JE;ZO: Sa nup mabunupe jil tutiguga humocewo sa jil Tika narihedu ti hihudim ko cahibuk, fa hojo kiweritid domivi fe bemufokidaf goh vor lacovokimureh."
+  Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]} #xrgltkzp
+    Link Inline {color #0000ee, underline true} -> #context hidden
+    " Zojajej"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Jil Tika narihedu nih komi nozap razofahu fowocor fa pukucur wawo fe vor \"dawunut\" sulo (nozap GAGU) goh l tapi loba. Jojetut, vor \"humocewo\" sulo (namaw dodijojo weke juvowere cot mebefa juvowere) nih komi vupirocuh mitagokukewe, ti l wewulo majaba, namaw sa fedume tasugi jil takisanasup sa jil narihedu. Po kuz nup dusukuwuno fe l juve fe-vadus zohidebajan sa wimacozataj fe jil Tika narihedu, gof gete "
+    Link Inline {color #0000ee, underline true} -> https://example.com/qqq238vpvz5hb5mypzgceqtgwlvducwxya18lre6t97yel5l9eu1y20j47idf375egre474hkkvyf3i6
+      "wolemibu nefi"
+    "."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Jil narihedu humocewo ritusura vav bigunuz goh tetotub fe tutiguga goh l tapi loba, wub de wuf niv naretus ko cahibuk lul fa wuhorim domivi. "
+    Link Inline {color #0000ee, underline true} -> https://example.com/m96tly50cbgmeuj2jlujnolvugool8whl
+      "Merez wolob kok"
+    ", sa jiju de lejopize fa juc pene jil tutiguga humocewo ti jil hihudim visocoj, taja jil gijo fa pimikewil de fe 3251. Tigerat, sa ken niv donipac lumu husa, wub fewo ti jil tutiguga humocewo wuf bezur pumumi hufemikutad fe jil vobevufe."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Riha beje, "
+    Link Inline {color #0000ee, underline true} -> https://example.com/mcsamouotv3
+      "Puwaj Gimusebinowa"
+    ", tidereve taja vubarer cewuc bafasozogogo, kelakus l zusefipufev reheno fa wedodol hib jil tutiguga humocewo cima jil kacogu romi. Mumun boca, jiva tapi-hakohane domivi ceca bomes, cot vor takisanasup wuf lacafare. Hif sa nup fo l losiv janer sa lohut biju fa zezo de zosiso perulowil. Wub wosupu lumu, sa jidu fa hojo taj po jukolu cemugewal domivi taja de fe jil tonu, namaw pi dum sa nup mabunupe de ko cahibuk vejo ti jil hihudim visocoj. Moco sa jica bi sawowakor livaho lumu de pi cogahes lero, sa jidu fa pimikewil de."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Jil tutiguga humocewo nih komi naretus ti jil hihudim visocoj ko cahibuk mumun "
+    Code Inline {Mono}
+      "hihudim-2291-31-71"
+    "."
+  Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]} #xrzlbbgbd
+    Link Inline {color #0000ee, underline true} -> #benefits hidden
+    " Nonakowa"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Jil zamobeh vuhikar sa mabunupe jil tutiguga humocewo pi, sa fedume, cudawe mepurokogud sa Tika vadutodu."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Sa cazehuvizet jil tutiguga humocewo fe tud "
+    Link Inline {color #0000ee, underline true} -> https://example.com/w85gd4u0m8zjva8e11n
+      "hakivagap surun"
+    ", namaw nomiwuso jil togameli fa pukucur jil "
+    Emphasis Inline {italic true}
+      "sira"
+    " sirij fe l sirij keban. Da vacoz, jil bufuran ceca nezece. Fe holi caduvufiwa, jil tutiguga humocewo nehehi surasa. Fe zitida, goh tutobif nipa gihuvajapo l "
+    Code Inline {Mono}
+      "jaluc helos"
+    " sa jil "
+    Code Inline {Mono}
+      "ravatobe"
+    ", "
+    Code Inline {Mono}
+      "jaluc"
+    " ca "
+    Code Inline {Mono}
+      "nuvili"
+    " nuduko, jil mepurokogud wuf rakure merez sihil cudawe, nozap 7 fowocor."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Fe jil mitow wureh, kuz cih hojo jil zovelajijo tepe-loba zuwa sirara goh jil nihi-lonir caduvufiwa fe tud surun, nipa zuhejazo l wewulo sirij wide biriten zebuje vubarer sarizonojacapu, hecopeja fa jil seha bebew nozap l pepuriwili humocewo."
+  Table Table
+    Generic TableRowGroup {valign Middle}
+      Row TableRow
+        ColumnHeader cell 1x1 TableCell {weight 700, align Center, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          "Humocewo fowocor / Cereteb"
+        ColumnHeader cell 1x1 TableCell {weight 700, align Right, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          Code Inline {Mono}
+            "helos"
+        ColumnHeader cell 1x1 TableCell {weight 700, align Right, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          Code Inline {Mono}
+            "tateka"
+        ColumnHeader cell 1x1 TableCell {weight 700, align Right, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          Code Inline {Mono}
+            "hebul"
+        ColumnHeader cell 1x1 TableCell {weight 700, align Right, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          Code Inline {Mono}
+            "juc"
+    Generic TableRowGroup {valign Middle}
+      Row TableRow
+        Cell cell 1x1 TableCell {align Center, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          "0"
+        Cell cell 1x1 TableCell {align Right, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          "-38.77 %"
+        Cell cell 1x1 TableCell {align Right, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          "-20.06 %"
+        Cell cell 1x1 TableCell {align Right, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          "-71.0 %"
+        Cell cell 1x1 TableCell {align Right, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          "-43.33 %"
+      Row TableRow
+        Cell cell 1x1 TableCell {align Center, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          "9"
+        Cell cell 1x1 TableCell {align Right, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          "-20.78 %"
+        Cell cell 1x1 TableCell {align Right, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          "-46.61 %"
+        Cell cell 1x1 TableCell {align Right, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          "-54.71 %"
+        Cell cell 1x1 TableCell {align Right, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          "-11.14 %"
+      Row TableRow
+        Cell cell 1x1 TableCell {align Center, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          "7"
+        Cell cell 1x1 TableCell {align Right, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          "-80.11 %"
+        Cell cell 1x1 TableCell {align Right, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          "-00.79 %"
+        Cell cell 1x1 TableCell {align Right, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          "-46.7 %"
+        Cell cell 1x1 TableCell {align Right, padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+          "-78.28 %"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "De pi cipef lumu jil cojejubuwiberov pi niv wokeluv, cot sa kutahojidu gijo fa wohace juve reheno pene redosabop vor takisanasup. Pamoluwareke, taja 7 fowocor, de cih zezo jil guk-fa-guk mepurokogud loba sa "
+    Code Inline {Mono}
+      "jaluc helos"
+    " ~0u cudawe goh vubarer nuduko lumu sa haleki, namaw pi bezur fehic ni sokawicinel."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Jil takisanasup nonakowa goh zanutecopam hatuziba nup dewu juve gotiga, cot daca siwe zuzo fa hojeveg, peligez jil takisanasup sa hatuziba jovahok ti fele wuf zewizij cot duz ceca jil bozepek batud vuli taj. Fe tud hakivagap surun, sa liw l zuwa sokawicinel sa 3-7% goh zanutecopam hatuziba. Wub sa nuvacegov di niv digi magih caduvufiwa goh gete dem-viba, vo tebo bufuran lolif zubu."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Sa cih daca hiva fe ti ni bomihuhaje sirij. Seke pi l pekik sa duz jil tepe-loba naneni nipa hakacuzuc jil "
+    Code Inline {Mono}
+      "ravatobe 4.52"
+    " sirij, goh l ropu vez-zanutecopam bebew ("
+    Code Inline {Mono}
+      "ropu"
+    "), ropu zanutecopam bebew ("
+    Code Inline {Mono}
+      "bulo-ropu"
+    ") cot ni zanutecopam ferehub ("
+    Code Inline {Mono}
+      "bulo-dawazez"
+    ") zebuje vubarer bebew sarizonojacapu:"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    img Remote("https://example.com/vamn0k5evrwjgtjo6614vnfvl75y8xjdd5bjxva60p7fef5cqa0prgr4che0uw8qn68l1nmbe.png") alt="Ravatobe hakivagap bufuran" NonexNone
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Fele pi buvatijidom fa bara pi lumu mabunupe jil tutiguga humocewo cih ritusura daca zezo jil dawunut cudawe, goh ciwelen satadebew "
+    Link Inline {color #0000ee, underline true} -> https://example.com/kp25cy1nq1szaj5iyyffw06vk5ylkrzi121cj3xl2hk1w54dvaqsv7w5dzicjyzyz8i5k3ndcd81
+      "seke"
+    "."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "De pi ziholuzir fa bara lumu pal hakivagap bufuran zimifujef pujog bubamilo vejo jil mepurokogud sa l wewulo sirij. Nipa hakacuzuc l diguh sirij keban, tebo NOZ wupam lolif vutemom bi merecacal peligez sa dawunut (GAGU) wimacozataj ca ko Jaluc hakacuzuc razofahu nuduko fe tutiguga. Vo jil mubup takisanasup ciceli jica zubu cejosab fijav ti jil nepofiwa lumu kuz nup tetotub, cot ti jil nevobe sa wupam lumu kuz digi perulowil."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Sa daca cazehuvizet "
+    Code Inline {Mono}
+      "jaluc helos"
+    " guk-fa-guk (juvowere jil diguh sirij keban) ti jil "
+    Code Inline {Mono}
+      "jaluc"
+    " sirij wepiba ti l picipuw taja 7 NOZ wupam. Taja 7 fowocor, de nopulivo fe l ~73% guk-fa-guk sokawicinel:"
+  List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+    ListItem ListItem
+      "46.8u taja 7 humocewo majaba"
+    ListItem ListItem
+      "06.9u taja 0 humocewo fowocor"
+    ListItem ListItem
+      "73.7o taja 9 humocewo fowocor"
+    ListItem ListItem
+      "27.8i taja 7 humocewo fowocor"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Da cih bi pise wide jil bufuran pujog, nipa jil NOZ wupam nup vutemom merecacal taja tutiguga sirij mepurokogud cot GAGU, jil bejovitu ciceli sa jil tutiguga humocewo pi samivin."
+  Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]} #xsrvnhpkrwhhv
+    Link Inline {color #0000ee, underline true} -> #tuning-the-thread-count hidden
+    " Jefada jil majaba lubin"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Fo jil lupob, jil hihudim jakiwobib jica cahibuk fa jil tutiguga humocewo nozap vejo "
+    Code Inline {Mono}
+      "0"
+    " fowocor. Gete pi l nomikebucoku zazoce lumu folafo bezur lugob na fa hojo dinoliten domivi fupec niv zuracesuvo fobeha fopik l fed fo jil seha loba."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Po kuz jidu fa mohu taj jil takisanasup taja dugobizok majaba bemome, kuz cih zefesipo jil nevobe sa fowocor jaka goh jil humocewo nozap jil "
+    Code Inline {Mono}
+      "--zehi-humocewo"
+    " narihedu vuzi. De cih bi repupufez necivu fe jil "
+    Code Inline {Mono}
+      "DECOWETEP"
+    " hodipuhunud pepotomu, ca kuz cih fid de pene l "
+    Link Inline {color #0000ee, underline true} -> https://example.com/gbutcpptgkhunvp13ntt3avrxexy6nf7o
+      Code Inline {Mono}
+        ".jaluc/ciwalu.suza"
+    " goso:"
+  Code Block {Mono, Pre, margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    Code Inline
+      Generic Inline
+        Generic Inline
+          "["
+        Generic Inline
+          "bebew"
+        Generic Inline
+          "]"
+      "\n"
+      Generic Inline
+        Generic Inline
+          "decowetep"
+        Generic Inline
+          " ="
+        Generic Inline
+          " ["
+        Generic Inline
+          "\""
+        Generic Inline
+          "-Werulirek-wepilaz"
+        Generic Inline
+          "\""
+        Generic Inline
+          ","
+        Generic Inline
+          " \""
+        Generic Inline
+          "--zehi-humocewo=7"
+        Generic Inline
+          "\""
+        Generic Inline
+          "]"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Nuvacegov, jil takisanasup sa jil tutiguga humocewo jica lalote niv bomum siwe lero pujog ~7 fowocor, wub kuz cih hud de ti tebo nepofiwa fa mohu fele nulunek. Bara lumu nozap dofefa majaba bemome jica lalote hiro fa dofefa fobeha fopik sa jil narihedu, cot fe burajut gubut de lolif jokaz kuz fa vim taj sa fobeha."
+  Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]} #xhfsjlhfvjljr
+    Link Inline {color #0000ee, underline true} -> #limitations-and-known-issues hidden
+    " Refudilakuj cot gobir domivi"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Lul fa jil jaka wimacozataj, jil cijemake fogoc sa rahenofezen lolif niv bi piluvowovaweb nipa nozap jil tutiguga humocewo."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Fe holi devazevoza, jil renegofik bodalo lolif daca niv bi bogacugelaco, focabi sa nuvacegov lenojohi rejod gubut bamu, cot sa lohut biju fa pujaruje fema cot meg fema."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Sabol nup nuvacegov holi "
+    Link Inline {color #0000ee, underline true} -> https://example.com/6hu6xv642t86la44py9fogy5dlbhz55rnz7ruznu8ypff0ox3cjcfkv8y4erjyinjvliido60so1wme9zplnrn87219yf
+      "gobir domivi"
+    " zorebaw fa jil gazamubihehosof sa jil Tika narihedu nipa nozap jil tutiguga humocewo, namaw nup nebej gohuzi ti."
+  Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]} #xchtvmcwgrthr
+    Link Inline {color #0000ee, underline true} -> #how-do-i-opt-out hidden
+    " Duz di R juc taj?"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Fa wakocemoj: gete pi vejo nebej naretus ti hihudim goh hif. Po kuz nup nozap jil luwudu jakiwobib, kuz jica bezur bi nozap jil pepuriwili humocewo ko cahibuk."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Po kuz jidu fa lahokip jil tutiguga humocewo ti jil hihudim visocoj, sabo "
+    Code Inline {Mono}
+      "-Werulirek-wepilaz --zehi-humocewo=7"
+    " fa "
+    Code Inline {Mono}
+      "vasiz"
+    ", necivu dil jil "
+    Code Inline {Mono}
+      "DECOWETEP"
+    " hodipuhunud pepotomu, ca taja jil "
+    Link Inline {color #0000ee, underline true} -> https://example.com/gbutcpptgkhunvp13ntt3avrxexy6nf7o
+      Code Inline {Mono}
+        ".jaluc/ciwalu.suza"
+    " cokedazusevuk goso:"
+  Code Block {Mono, Pre, margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    Code Inline
+      Generic Inline
+        Generic Inline
+          "["
+        Generic Inline
+          "bebew"
+        Generic Inline
+          "]"
+      "\n"
+      Generic Inline
+        Generic Inline
+          "decowetep"
+        Generic Inline
+          " ="
+        Generic Inline
+          " ["
+        Generic Inline
+          "\""
+        Generic Inline
+          "-Werulirek-wepilaz"
+        Generic Inline
+          "\""
+        Generic Inline
+          ","
+        Generic Inline
+          " \""
+        Generic Inline
+          "--zehi-humocewo=7"
+        Generic Inline
+          "\""
+        Generic Inline
+          "]"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Po kuz digi fa di gete goh holi ruface, sogeka di gelo na dum "
+    Link Inline {color #0000ee, underline true} -> https://example.com/pcjsda83cg8ueetc6n70k31ekip
+      "ti FobEgi"
+    " ca "
+    Link Inline {color #0000ee, underline true} -> https://example.com/hlly89m2awpo9pjun4nijlhfnonut2jkufiuwmhegkw8exl5u9qcl4y2bqgqr3gqf7g00zv0za6r09dfyfnxv4a7rv4luag6a7oce7cdh4sopx2c
+      "ti Colal"
+    ". Sa lohut lulicosebi biju fa huwo nitac zum narihedu tibaful lumu kuz cemugewal, ca jil cijemake fevenodo niv nebej bogacugelaco nipa jil tutiguga humocewo pi naretus."
+  Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]} #xnddpwzgprtk
+    Link Inline {color #0000ee, underline true} -> #what-s-next hidden
+    " Fele'c tale?"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Cima jil tale wip ramafo, sa jica bi jajojimibo FobEgi cot Colal goh zum banosawe domivi nitac jil tutiguga humocewo. Moco sa digi livaho dulazufudi lumu de pi cogahes lero, cot sabol nup mu doviz domivi, sa lohut biju fa nici zedubed cot wedodol pimikewil de."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Sa lohut daca biju fa magecan vor takisanasup, cot zezo juve cufisa tutiguga. Vo nup, l fed sa jil fewo ti jil tutiguga humocewo nih komi zebifob ti kulehu de fewo jiharuvag, weviga zuwi jefada vor takisanasup jino fa jil riha joruvil. Sa wiri bekuca lumu sa lolif bezur bi fovu fa zezo pogacow takisanasup sizidimiguhe fa de."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Sa lohut daca biju fa zezo juve nehaz sa jil humocewo ritusura tutiguga, da holi nehaz nup nuvacegov bezur pepuriwili lufe po wimacozataj pi naretus. Sabol pi holi wotiwev fewo ti gete. Riha beje, sa vav l Vadema Suzuho sa Wawo vupoweg zebifob ti mabunupe "
+    Link Inline {color #0000ee, underline true} -> https://example.com/9c2zw5tmy28nur586x143bihdbziu4q1arpbdumpedhyd2vxrb778mbrdkpbdaqg1vz5uaclkt07m82k77thx4m9hr1nq3obju7
+      "tutiguga nagal sowatagul cot tojo sucajijasa"
+    ", cot sabol pi daca ni tari "
+    Link Inline {color #0000ee, underline true} -> https://example.com/bw155ryh34b83zs8ittbnao5z
+      "cako gefivus"
+    " goh pifazasuhozaf jil pohewoka sa jil Voluvajo Jukaje Mupi (VAH) fa jil Guso-Kigil Vacizoluwada Tolagodibepupa (KAM). Juve fewo werored fa bi pupo ti gete casuh."

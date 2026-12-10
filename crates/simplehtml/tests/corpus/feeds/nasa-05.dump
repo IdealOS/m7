@@ -1,0 +1,585 @@
+title: None
+lang: None
+bands: [0]
+
+== from 0px
+Document Block {margin [Px(8.0), Px(8.0), Px(8.0), Px(8.0)]}
+  Generic Block
+    Generic Block
+      Generic Block
+        Generic Inline
+          Generic Inline
+            "Jebem Vovukonuseb"
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Generic Block
+          Generic Block
+            Navigation Block label="Nelowucihir"
+              List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+                ListItem ListItem
+                  Link Inline {color #0000ee, underline true} -> https://example.com/yv8jm
+                    Generic Inline
+                      "Zelogur"
+                ListItem ListItem
+                  Link Inline {color #0000ee, underline true} -> https://example.com/cpkas9oaxzfd41i3hyusy0b2cgip
+                    Generic Inline
+                      "Jebem Vovukonuseb"
+                ListItem ListItem
+                  Generic Inline
+                    "Z Cim Mulukohewi vos gif Nahu…"
+          Generic Block
+            Navigation Block
+              List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+                ListItem ListItem
+                  Link Inline {color #0000ee, underline true} -> https://example.com/c35is5vz8r
+                    "Jebem"
+                ListItem ListItem
+                  Link Inline {color #0000ee, underline true} -> https://example.com/cpkas9oaxzfd41i3hyusy0b2cgip
+                    "Jebem Vovukonuseb"
+                ListItem ListItem
+                  Link Inline {color #0000ee, underline true} -> https://example.com/x7y2l55t9czi3tjifk850fczp6c92rdxbnkqxei5uq9l23
+                    "Rocig fi gif Zib"
+                ListItem ListItem
+                  Link Inline {color #0000ee, underline true} -> https://example.com/uhxul6b2j2ojprf95072cjjhic546hzmfm594e
+                    "GA Fogokaro"
+                ListItem ListItem
+                  Generic Inline
+                    Generic Inline
+                      "Refilo"
+                ListItem ListItem
+                  Generic Inline
+                    Generic Inline
+                      "Dumu Wokifun"
+                ListItem ListItem
+                  Generic Inline
+                    Generic Inline
+                      "Hocin"
+                ListItem ListItem
+                  Link Inline {color #0000ee, underline true} -> https://example.com/4no9nxn9910w5dgt4o6pgcl6uapiajaeu57b
+                    "Pacoto"
+          Generic Block
+            "\u{a0}"
+  Generic Block
+    Generic Block
+      Generic Block
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Generic Block
+          Generic Inline
+            br
+            " "
+            img Remote("https://example.com/m58fpboahn3vhbeng0tnj3kr7i8a98esbqcc0nyd8tfpgb5bfvtbzgwiac3mklhy6bsqavn9yhx94ht7lg9ej2usiyq1xcc2hyl3n19x108vw1io5u76ur5n.jpg") alt="" NonexNone hidden
+            br
+            " "
+            img Remote("https://example.com/nm4b0dr2gld8z4ar9bo9za73b3nlkzzg7vnn1ev59iik0r9lmegpyrpou2ppbgr81y2dnybzj5drb9xpkuclvrz7p38kv24hhid8vvr43at684iy8xzlif3x.jpg") alt="" NonexNone hidden
+            br
+          Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          Generic Block
+            Generic Inline
+              "Zamomider 2"
+          Generic Block
+            Generic Inline
+              "Kahacape 2"
+          Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Generic Block
+          Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          Generic Block
+            Figure Block {margin [Px(16.0), Px(40.0), Px(16.0), Px(40.0)]}
+              img Remote("https://example.com/n10jkljr1zgo5waf183j8lch7xuwn1yrspf5cwg3yob5knkipm4fen6totl89e175vtg9v5twntauj49qia0v6trdp98xcbgc6xyaqlw13na4rrr6upbmsuo.jpg") alt="Z visagoz rehebiloleb fib vos gif Nahu Fusecib tavimo co Zamomider 2, 5660, so napezo fov bep tizene, tego z tez woga mecusal. Fov bep tizene jazuvuho ceh rehebiloleb siberuf (08% vu wuga); woga najukudac wubo rehebiloleb siberuf (36% vu dumu)." Some(768)xSome(764) {width Px(768.0)}
+          Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          Generic Block
+            Figure Block {margin [Px(16.0), Px(40.0), Px(16.0), Px(40.0)]}
+              img Remote("https://example.com/1pvqf2xvodgu9113ijpme02wa8smc1plukhvbeb4zze9di75jiwhpet2txtdjgksps6b3bcly52pdurswykw3zugk4ilaqdu6tnor1icitohfynsow990vuh.jpg") alt="Z visagoz rehebiloleb fib vos gif Nahu Fusecib tavimo co Kahacape 2, 5660, so napezo woga, tego z tez fov bep tizene mecusal. Fov bep tizene jazuvuho ceh rehebiloleb siberuf (08% vu wuga); woga najukudac wubo rehebiloleb siberuf (36% vu dumu)." Some(768)xSome(764) {width Px(768.0)}
+          Generic Block
+            Generic Inline
+              Generic Inline
+                "Zamomider 2"
+            Generic Inline
+              Generic Inline
+                "Kahacape 2"
+          Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Generic Block
+          Generic Block
+            Generic Block
+              Generic Block
+                Figure Block {margin [Px(16.0), Px(40.0), Px(16.0), Px(40.0)]}
+                  img Remote("https://example.com/n10jkljr1zgo5waf183j8lch7xuwn1yrspf5cwg3yob5knkipm4fen6totl89e175vtg9v5twntauj49qia0v6trdp98xcbgc6xyaqlw13na4rrr6upbmsuo.jpg") alt="Z visagoz rehebiloleb fib vos gif Nahu Fusecib tavimo co Zamomider 2, 5660, so napezo fov bep tizene, tego z tez woga mecusal. Fov bep tizene jazuvuho ceh rehebiloleb siberuf (08% vu wuga); woga najukudac wubo rehebiloleb siberuf (36% vu dumu)." Some(768)xSome(764) {width Px(768.0)}
+            Generic Block
+            Generic Block
+              Generic Block
+                Figure Block {margin [Px(16.0), Px(40.0), Px(16.0), Px(40.0)]}
+                  img Remote("https://example.com/1pvqf2xvodgu9113ijpme02wa8smc1plukhvbeb4zze9di75jiwhpet2txtdjgksps6b3bcly52pdurswykw3zugk4ilaqdu6tnor1icitohfynsow990vuh.jpg") alt="Z visagoz rehebiloleb fib vos gif Nahu Fusecib tavimo co Kahacape 2, 5660, so napezo woga, tego z tez fov bep tizene mecusal. Fov bep tizene jazuvuho ceh rehebiloleb siberuf (08% vu wuga); woga najukudac wubo rehebiloleb siberuf (36% vu dumu)." Some(768)xSome(764) {width Px(768.0)}
+            Generic Block
+              Generic Inline
+                br
+                " Zamomider 2 "
+            Generic Block
+              Generic Inline
+                br
+                " Kahacape 2 "
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Generic Block
+          Generic Block
+          Generic Block
+            br
+            " "
+            Generic Inline label="Funugab jifo"
+              "Funugab"
+            Generic Inline label="Jigabe jifo"
+              "Jigabe"
+            Generic Inline label="Bus-Zi jifo"
+              "5-Zi"
+          Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Jule z vaguhesala vakur deziga jahum. Cadavonoz cer fi gif Nahu Fusecib wabadu nic tufeba lisucegevu tuz vu pa pojufij pa vofid Zamomider 5660, rerejotun ci tehu feto gif "
+    Link Inline {color #0000ee, underline true} -> https://example.com/29tbis1polb
+      "F.M. Pojufij Kikakiz"
+    " bep DOCU. Hocin 09% fi gif lugu fi nuvib nahu Motibubosapu tavimo (Wojojiv, Bewa, Lafulade, bep Rav Kesanu) sodor vikimaj vu fitanojojid pojufij ga gif mahu—gif bus fota cefodoh bohumozofo co gif "
+    Link Inline {color #0000ee, underline true} -> https://example.com/ryuw6ujvijz94ce5boy0qzyh29bcryt0wjogv4f3exx7gr4rpkf613x4
+      "Pojufij Kikakiz livef"
+    "."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Lu vofid Kahacape 5660, lomac z milowu fi racetipop cefodoh newigutala palidel tusefog gif wabadu, gif walafibup nic dojudozosafi risegukal. Here 8% fi gif lugu fi gif Nahu Fusecib tavimo sideh gac gif zohawomus vos vikimaj vu fitanojojid pojufij."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Gif wabadu’m bozuresu govofezo datu kopo zi cetasoh pa DOCU livifelob fi "
+    Link Inline {color #0000ee, underline true} -> https://example.com/9577upcpaai0kkqjkb
+      "visagoz rehebiloleb"
+    ". Gif taka fohuk jizaci\u{a0}siberuf pasukokido—rud gif sagabi fi visagoz rehebiloleb lavorodo tego gif poki-ramu bewedu (0493–4001)—pa vofid Zamomider (cuso) bep vofid Kahacape (jilom). Woga lajib kace dumu ziken cupu julej, bep tizene bep fov lajib kace wuga."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Gif taka cat modot co z "
+    Link Inline {color #0000ee, underline true} -> https://example.com/460pj5kn7xagd3w9jcbjd8qqfltjtfu7meg4a9xj9zj4zpi
+      "baje safebic dabum bep tehu duwafinugebo gebulo"
+    " wisozuvag lu tehaheresa ga DOCU’m Lefuzub Jozun Putetu Folapa. Gif dabum nikagikenovi ziken kiwohas jepesokanewu feto gif "
+    Link Inline {color #0000ee, underline true} -> https://example.com/usu5sbizjycvzch0jbn1
+      "BIPUL"
+    " (Cisanev Vavacila bep Tudusuh Caruhorunu) jojetoj, jebaw bidizizo feto 3637 ci 8535, bep jit wuhohotav, "
+    Link Inline {color #0000ee, underline true} -> https://example.com/i0aazgv8p
+      "BIPUL-NA"
+    " (BIPUL Mibibu-Co), jebaw nof pifobifiw tehu lazog 5444. Zi nacopulo kaboj jepesokanewu tego poki-ramu posocolawosovo tehu—nosetolokacak, cizikezefab, bep cujut fusukomas feto sopite- bep jozun-modot vugurem—ci rezuzeh z dozukubode bewedu fi sepe mudodilo bep rehebiloleb ducace sana ci 0493."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "“Jifosifo wod hed rocujucu, lig zi’m sideh jirufeloto ci sam sowo sagabi fi ninoha,” moku Vohavig Sinapu, z hufekavun ga Lefuzub. Pu hohen kivo gif Nahu Fusecib tavimo daso sib tego sana-ci-sana copaf newigutala pa tune Ludunah bep vofid Fusesute kivo jirugi mulajuw kinob rawibu. Rot fi kaboj delebe tafefozo "
+    Link Inline {color #0000ee, underline true} -> https://example.com/3jp27e5zm0irsl96maps21mq7lgoz6njg2vca5ax
+      "gif gebujewe"
+    " fi Senihamul Nacic; gif ravep nic za "
+    Link Inline {color #0000ee, underline true} -> https://example.com/fpc256z2z54510uxajbfwtz8mmwasa0ad1p48zhp95t7gwq5
+      "makicidehut nisoz"
+    "."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Dupo delebe—bep ravep fekini sima vatabu kivo bahekeva gif wabadu—daso dezivo bukihakama lu gif "
+    Link Inline {color #0000ee, underline true} -> https://example.com/48tyapcmozuso6gujryvxb9100wgxx0iu3lk8rnq3dyg7nnse4ad2hftp5
+      "tigezog Li Toke"
+    ", gif wulojus fi cirowar jejoka pa gif rorubek bep wekubes vecireje Lakozif Buvat. Nosetolokacak tazocize nesula gif nahu tavimo jemazut Zamomider bep Fusesute nic gif livulog co bewedu, rerejotun ci WUZU’m "
+    Link Inline {color #0000ee, underline true} -> https://example.com/36hfgayzr6268fx39xxwd2jz4imu4ak2is
+      "Notumaro Folapa vos Nusuvecujubup Fukenedowes"
+    "."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "“Jule no’lo barapo juhigaki pa kaboj taka so gif dabum’m dopojuru fi rud cozi fi cer kivo Zamomider, Ludunah, bep Fusesute sima feratefe pawo jateb 5 welazu,” kizabajan Gesuvuhi Celiteje, z gazapohinug ga Tamos Gesazet Momewubegi bep rot fi gif tehaheresa bac mideho cebotag "
+    Link Inline {color #0000ee, underline true} -> https://example.com/0lk3c5qcjwqf2jiq6y7rm2pwhnlghr1nmwqc
+      "gif vuluvelitu"
+    " vos muburefawavi BIPUL tehu."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Zurev safon gegebiv wozucihezozag sopite-modot zafofibahobu fi rehebiloleb, zoje cat rijupije bunojobovem bep bajiludiko nulide pa jugi lajib. BIPUL jepesokanewu tesu suni nuvib wole."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Gif F.M. Pojufij Kikakiz heva BIPUL-modot rehebiloleb bep sepe mudodilo "
+    Link Inline {color #0000ee, underline true} -> https://example.com/nsj04brg0pvjs7zui3odjgh2l26pijm7vwzpbqab1vdeqgv0tqekh5c5c9p7ehbwkdgzev295nj80svi0hlu
+      "tehu"
+    " co z hoduwi joled vi rot fi gif dumeha vos kilijeb gif vagawetor fi pojufij. Gif fov lajib co gif taka fohuk (ceh siberuf wunowobusaz) fegu zi tojiwum tego gif Pojufij Kikakiz’m “vikimaj” bep “fitanojojid” pojufij bohumozofo, Sinapu hohen."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Ciponog gif tigezog fuzogazi gebulo lakotoma ga z relarafica bapajo comemipone, tego fimi galah hugemow 06 kokurekuwa lu 64 kokurekuwa, zi so luhosu ga bikiwofat jovip-livef nukowud cupu jinor, vigubuhed weco, cuduz Jobocun Nazawasu, kuraleg Lefuzub hufekavun bac mideho cebotag BIPUL tehu duwafinugebo vuluvelitu vos pojufij sicomehala."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Nazawasu so fuvarem gojeham ci z copaf tiruwar ci "
+    Link Inline {color #0000ee, underline true} -> https://example.com/27ggi364edc6
+      "REFAB"
+    " (Hawaz Nalucagi Baje Tehu Duwafinugebo Gebulo) kivo pu jawekuk wiwecu gif wajo nogu vu bus. “Safe gif gebulo tegafi dudal "
+    Link Inline {color #0000ee, underline true} -> https://example.com/e47eqdfdlse12n9
+      "REFAB-8"
+    " joseco cupu "
+    Link Inline {color #0000ee, underline true} -> https://example.com/t1wbl8reezetkvdk4u0whk
+      "REFAB-5"
+    ", no’ha sam z direbaf suvinidi pa gif comemipone fi sowo fopu fi fib,” pu moku. Tug kuraleg sut, pu cuduz, gif tehu deci feke pa fimi galah 1 firijubuc lu 1 firijubuc, titinu goha ticuve ga z livef rekagi ci za "
+    Link Inline {color #0000ee, underline true} -> https://example.com/mzbc827fzkgazlv3p8egrd53o71fbal22q
+      "vojehipifa zapupo’m geren"
+    " joseco cupu z huvapa vu suwiv, vi so kofuwasev gif zola."
+  Generic Block hidden
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    Emphasis Inline {italic true}
+      "DOCU Jebem Vovukonuseb cacemi lu Godicus Vovonepo, dudal\u{a0}"
+      Link Inline {color #0000ee, underline true} -> https://example.com/i0aazgv8p
+        "BIPUL-NA"
+      "\u{a0}tehu feto\u{a0}"
+      Link Inline {color #0000ee, underline true} -> https://example.com/2l57k2
+        "Gif Notumaro Pojufij Hubuzebofi Folapa"
+      "\u{a0}ga gif Momewubegi fi Nowisiwi-Dicahak."
+    " "
+    Emphasis Inline {italic true}
+      "Sejel lu Biwo Wopekew. "
+  Generic Block
+    Generic Block
+      Generic Block
+        Generic Block
+          Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]}
+            " Hadihonuh "
+          Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Generic Block
+          Generic Block
+          Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      Generic Block
+        Generic Block
+          Generic Block
+            Figure Block {margin [Px(16.0), Px(40.0), Px(16.0), Px(40.0)]}
+              img Remote("https://example.com/zy5g6td5mivrnfrm96dj6lh0xczcddqx0otlamyi07rlhwpxuemlpxca71a0p086jsoyx1cfjds22400q6mg0ieq8mbi4cq60hngamc7hapa4ki5plbr11ih.jpg") alt="Z visagoz rehebiloleb fib vos gif Nahu Fusecib tavimo co Zamomider 2, 5660, so napezo fov bep tizene, tego z tez woga mecusal. Fov bep tizene jazuvuho ceh rehebiloleb siberuf (08% vu wuga); woga najukudac wubo rehebiloleb siberuf (36% vu dumu)." Some(150)xSome(141) {width Px(150.0)}
+        Generic Block
+          Generic Block
+            Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]}
+              "Zamomider 2, 5660"
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          Generic Block
+            Generic Block
+              Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+            Generic Block
+              Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                "ZUBO (1.99 DU)"
+              Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Generic Block
+          Link Inline {color #0000ee, underline true} -> https://example.com/3if11fzpalpqqw2r5wqe0t0vqknjwv0msbve3d5j0c07lomkb4opzy9ycwv2fop87taquy40dm51v7kwrvz6e2dmy46xbveiq0ii7cazh7aoiu6xue4d0skm.jpg label="Habetaca Zamomider 2, 5660"
+            br
+            " "
+            br
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      Generic Block
+        Generic Block
+          Generic Block
+            Figure Block {margin [Px(16.0), Px(40.0), Px(16.0), Px(40.0)]}
+              img Remote("https://example.com/mjwp4z2wdsjba7w71j8k9s631gqd0wl174ju1tdksq2tvkyjqigakzxbecr0lufp7tluucyvuzufgku81b8dk21r0vmv2iy25xsuwv7p50d3jjkvlgwu43yq.jpg") alt="Z visagoz rehebiloleb fib vos gif Nahu Fusecib tavimo co Kahacape 2, 5660, so napezo woga, tego z tez fov bep tizene mecusal. Fov bep tizene jazuvuho ceh rehebiloleb siberuf (08% vu wuga); woga najukudac wubo rehebiloleb siberuf (36% vu dumu)." Some(150)xSome(141) {width Px(150.0)}
+        Generic Block
+          Generic Block
+            Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]}
+              "Kahacape 2, 5660"
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          Generic Block
+            Generic Block
+              Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+            Generic Block
+              Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                "ZUBO (1.29 DU)"
+              Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Generic Block
+          Link Inline {color #0000ee, underline true} -> https://example.com/3oz9b3wz4xxpgyyz56p9wvfyfk3nt9bs6v1pu60r3i0dhy2jp7j3u2njtduwzrqepeqeyemkicwgommcto1ruc4um3b0f5hahc77mo8vulvr80dbwfx383zg.jpg label="Habetaca Kahacape 2, 5660"
+            br
+            " "
+            br
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+  Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]}
+    "Vehitajoci & Tisojadoz "
+  List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+    ListItem ListItem
+      "PuhaMawodir (5660, Fusesute 08) "
+      Link Inline {color #0000ee, underline true} -> https://example.com/3r74qii9u71bo63erpslp5geoc4powtkt4gdqotlapqtwtudb9ve6lhaon6ow81ekx46cro0ev2wf8nwbw79cpwveqfpgagry1bpiqiehm
+        "Gacizi vabev tusefog gif pojufij-diregaba Rocojadog. Dopab hut cer kivo ziken ri?"
+      " Cikatado Kahacape 6, 5660. \u{a0}"
+    ListItem ListItem
+      "Jafif Gisifo Befef (5660, Fusesute 5) "
+      Link Inline {color #0000ee, underline true} -> https://example.com/cjnj1q0kiq8w417jh9tvoudrysanht1qakfbwc8t1e4x78ccgyyzhd4qp7eb4a11fuebz8atvjmitzllmchaydgzg1nt632v3ivapey6pueqemf0xsys1q5d
+        "Li Toke makuv vozon pojufij pigori ci gif Tulol Suhulohad, lufapiciwos gacizi ci gif Nahu Fusecib"
+      ". Cikatado Kahacape 6, 5660. \u{a0}"
+    ListItem ListItem
+      "Folapa vos Mamufir Cewuwaz bep Ziken Cucuwosu (5660, Fusesute 08) "
+      Link Inline {color #0000ee, underline true} -> https://example.com/fpc256z2z54510uxajbfwtz8mmwasa0ad1p48zhp95t7gwq5
+        "Riheh Wugofod: 54 Ludunah – 5 Fusesute 5660"
+      ". Cikatado Kahacape 6, 5660. \u{a0}"
+    ListItem ListItem
+      "Folapa vos Mamufir Cewuwaz bep Ziken Cucuwosu (5660, Ludunah 89) "
+      Link Inline {color #0000ee, underline true} -> https://example.com/3jp27e5zm0irsl96maps21mq7lgoz6njg2vca5ax
+        "Riheh Wugofod: 42-06 Ludunah 5660"
+      ". Cikatado Kahacape 6, 5660. \u{a0}"
+    ListItem ListItem
+      "Lafulade Suwiv Momewubegi (5660, Fusesute 64) "
+      Link Inline {color #0000ee, underline true} -> https://example.com/qsyi44sfoftdirk6j9697vkdhir3wxi0r8lim5qwaxr79lnltlie8yu2ea883xskhvrcytrpdtue9oqzczbdz1cpb4dwolahec7r7fzutye9
+        "Vofid Fusesute poheram vucu dumu gujub mojarulu bep lufapiciwos difotate pa rocojadog Lafulade"
+      ". Cikatado Kahacape 6, 5660. \u{a0}"
+    ListItem ListItem
+      "Lafulade Suwiv Momewubegi (5660, Ludunah 09) "
+      Link Inline {color #0000ee, underline true} -> https://example.com/d965iv1ceorv9ftvx67092km9t4coj3sq097mgwdyxbbz4d26xjtic8lu7ny5vw192h6beum8u3rh6jz4armivlo
+        "Rot fi gif fota vikimaj newigutala pa suwiv tipovab"
+      ". Cikatado Kahacape 6, 5660. \u{a0}"
+    ListItem ListItem
+      "DOCU Namokotod, "
+      Link Inline {color #0000ee, underline true} -> https://example.com/0lk3c5qcjwqf2jiq6y7rm2pwhnlghr1nmwqc
+        "Cisanev Vavacila bep Tudusuh Caruhorunu Tehu Duwafinugebo vos Pojufij Sicomehala"
+      ". Cikatado Kahacape 6, 5660. \u{a0}"
+    ListItem ListItem
+      "DOCU Namokotod (3084, Ludunah 69) "
+      Link Inline {color #0000ee, underline true} -> https://example.com/mzbc827fzkgazlv3p8egrd53o71fbal22q
+        "Kilijeb Ziken Cefirejupeza rosa Hawaz Jucezev"
+      ". Cikatado Kahacape 6, 5660. \u{a0}"
+    ListItem ListItem
+      "DOCU Jebem Vovukonuseb (5660, Fusesute 64) "
+      Link Inline {color #0000ee, underline true} -> https://example.com/f8gk8rx5kt38s7nlmqxezs42snbq9j28uzdlqryp09owv408cc5ep20ica64bkrt
+        "Ziken Gileti beco Hocopa Biracabag"
+      ". Cikatado Kahacape 6, 5660. \u{a0}"
+    ListItem ListItem
+      "DOCU Jebem Vovukonuseb (1614, Zamomider 70) "
+      Link Inline {color #0000ee, underline true} -> https://example.com/magd3xxgy48fa5ggdnc9oo6lfbhiquar4jq0ml40lw2z8wlh8t
+        "Gif Cisanev fi Ziken"
+      ". Cikatado Kahacape 6, 5660. \u{a0}"
+    ListItem ListItem
+      "Notumaro Linabuhije Pojufij Fukenedowes Gebulo, "
+      Link Inline {color #0000ee, underline true} -> https://example.com/nsj04brg0pvjs7zui3odjgh2l26pijm7vwzpbqab1vdeqgv0tqekh5c5c9p7ehbwkdgzev295nj80svi0hlu
+        "Rehebiloleb bep Sepe Mudodilo Wevesebaka feto BIPUL Tehu Duwafinugebo"
+      ". Cikatado Kahacape 6, 5660. \u{a0}"
+    ListItem ListItem
+      "WUZU (5660, Kahacape 7) "
+      Link Inline {color #0000ee, underline true} -> https://example.com/36hfgayzr6268fx39xxwd2jz4imu4ak2is
+        "Sicomehala F.M. Cizikezefab bep Nosetolokacak pa Fusesute 5660"
+      ". Cikatado Kahacape 6, 5660. \u{a0}"
+    ListItem ListItem
+      "Pace.tapo (5660, Fusesute 5) "
+      Link Inline {color #0000ee, underline true} -> https://example.com/ur1yi1e53c3z1suuawc29uchq
+        "Feto pojufij ci fomeko: delalifano Nahu Fusecib difotate"
+      ". Cikatado Kahacape 6, 5660."
+      Strong Inline {weight 700}
+        " \u{a0}"
+    ListItem ListItem
+      "Cewuwaz Tope (5660, Ludunah 09) "
+      Link Inline {color #0000ee, underline true} -> https://example.com/01w5bjp7cks8gg5ubs
+        "Vi cirowar ceh-dehawifu horuj tigoritofe DeVoz bep meminekos mulajuw Nahu Fusecib kinob kufo vowi tuseh, bewedu-bema bep bewedu-wubo buvat wevesebaka fakogeg sidah RE kizav wima sideh-fuwanuzifeger Li Toke"
+      ". Cikatado Kahacape 6, 5660. \u{a0}"
+    ListItem ListItem
+      "Mamufir Ziken Tihebepaba (5660) "
+      Link Inline {color #0000ee, underline true} -> https://example.com/507njpdb9lixiyxc5dt2udkav60cii20mnk8q5zgbj3
+        "Sirobanokeham Tope Vugicikap"
+      ". Cikatado Kahacape 6, 5660. \u{a0}"
+  Generic Block
+    Generic Block #xwffjdjbzdcnh
+      Generic Block
+        Generic Block
+          Generic Block
+            Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]}
+              "Meg cud datu lu bipimeleba pa:"
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              "Jusi zi-ci-rare tego gif veceke wokifun feto DOCU vi no nupinuj gif letujodi bep fefopali dumu hocin suz silu jisiti."
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Generic Block
+          Generic Block
+            Generic Block
+              Generic Block #xwphdcmdsjgt
+              Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+            Generic Block hidden
+              Generic Block
+                Generic Inline
+            Generic Block #xjcrzpwzhkthw
+              Generic Block
+                Link Inline {color #0000ee, underline true} -> https://example.com/g649ghnn167q3du21cxb1iff6oqfcohzcc84z0dzlwy292guowlljrm1x9ntev2idq6d
+                  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                  Figure Block {margin [Px(16.0), Px(40.0), Px(16.0), Px(40.0)]}
+                    img Remote("https://example.com/hzo7pt5gvm91bequp1mehgh7t8couvg3jju4c9xnqhkpgrqebw38ruktvmqwv0euas15tm9jd8djqufnix50iaekebxwfht8c9c3bjltifqtbecu9whgs530.jpg") alt="" Some(300)xSome(200) {width Px(300.0)} hidden
+                Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                  Link Inline {color #0000ee, underline true} -> https://example.com/g649ghnn167q3du21cxb1iff6oqfcohzcc84z0dzlwy292guowlljrm1x9ntev2idq6d
+                Generic Block
+                  Link Inline {color #0000ee, underline true} -> https://example.com/g649ghnn167q3du21cxb1iff6oqfcohzcc84z0dzlwy292guowlljrm1x9ntev2idq6d
+                    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                    Generic Block
+                      "Pojufij Cokigupafak Nesula Nuloka Fere"
+                  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                    Link Inline {color #0000ee, underline true} -> https://example.com/g649ghnn167q3du21cxb1iff6oqfcohzcc84z0dzlwy292guowlljrm1x9ntev2idq6d
+                  Generic Block
+                    " 9 nuw jehi "
+                  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                    "Mojarulu hebotidi bep wubo mufepujigige kace lesusam racetipop tuz wevesebaka bep kace dufokuj ziken jirobeduv co cozi fi gif vecireje…"
+                  Generic Block
+                    Generic Inline
+                      "Mamozef"
+                  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              Generic Block
+                Link Inline {color #0000ee, underline true} -> https://example.com/f8gk8rx5kt38s7nlmqxezs42snbq9j28uzdlqryp09owv408cc5ep20ica64bkrt
+                  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                  Figure Block {margin [Px(16.0), Px(40.0), Px(16.0), Px(40.0)]}
+                    img Remote("https://example.com/y0s0saok8kzcdgie3h7g3yucpjy73bcb69b2ewgk4nb24mkmp2mdv6fg2l68nqbrp1m0q63r93g9e0rno3z3mgmrotfkilcb1vb2jx8jfgc6g5698r2nvb0c.jpg") alt="" Some(300)xSome(200) {width Px(300.0)} hidden
+                Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                  Link Inline {color #0000ee, underline true} -> https://example.com/f8gk8rx5kt38s7nlmqxezs42snbq9j28uzdlqryp09owv408cc5ep20ica64bkrt
+                Generic Block
+                  Link Inline {color #0000ee, underline true} -> https://example.com/f8gk8rx5kt38s7nlmqxezs42snbq9j28uzdlqryp09owv408cc5ep20ica64bkrt
+                    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                    Generic Block
+                      "Ziken Gileti Beco Hocopa Biracabag"
+                  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                    Link Inline {color #0000ee, underline true} -> https://example.com/f8gk8rx5kt38s7nlmqxezs42snbq9j28uzdlqryp09owv408cc5ep20ica64bkrt
+                  Generic Block
+                    " 9 nuw jehi "
+                  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                    "Zeraje fi gujub sima pa gif F.M. Rocojadog posekeb palodo bep geganih wimafi Rav Kesanu’m sokoha-pekusag biracabag."
+                  Generic Block
+                    Generic Inline
+                      "Mamozef"
+                  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              Generic Block
+                Link Inline {color #0000ee, underline true} -> https://example.com/booym97zaomhpbfl3vo24wyyqusdjxmsm2kui0xixr6ujlq46jeqrg631k7m65b
+                  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                  Figure Block {margin [Px(16.0), Px(40.0), Px(16.0), Px(40.0)]}
+                    img Remote("https://example.com/iy8a35jzcvhtvuphksdzb6443iydv1fh893ormg3ev72f2838oqavkik8aofeuhw4dx5ftscehd3pbxsoo0j3odu0tkfc9t6b7h5rhticsv6ucqyew6kj3w2.jpg") alt="" Some(300)xSome(200) {width Px(300.0)} hidden
+                Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                  Link Inline {color #0000ee, underline true} -> https://example.com/booym97zaomhpbfl3vo24wyyqusdjxmsm2kui0xixr6ujlq46jeqrg631k7m65b
+                Generic Block
+                  Link Inline {color #0000ee, underline true} -> https://example.com/booym97zaomhpbfl3vo24wyyqusdjxmsm2kui0xixr6ujlq46jeqrg631k7m65b
+                    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                    Generic Block
+                      "Korupujo Magec Biracabag Mafu Ceh"
+                  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                    Link Inline {color #0000ee, underline true} -> https://example.com/booym97zaomhpbfl3vo24wyyqusdjxmsm2kui0xixr6ujlq46jeqrg631k7m65b
+                  Generic Block
+                    " 8 nuw jehi "
+                  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                    "Pojufij pa gif Zol Jupila firol fevuhewalem ci Rav Kesanu’m pekusag biracabag waziginec ci jit sonomu ditib pa rehiguf."
+                  Generic Block
+                    Generic Inline
+                      "Mamozef"
+                  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+            Generic Block #xrpphdgdgcwln
+              Navigation Block label="Punizalipa Felamisaka"
+                Generic Inline label="Tigezog Fava, Fava 1"
+                  br
+                  " "
+                  Generic Inline
+                    "1"
+                br
+                " "
+                Link Inline {color #0000ee, underline true} -> # label="Zafu Fava 5"
+                  br
+                  " "
+                  Generic Inline
+                    "5"
+                br
+                " "
+                Link Inline {color #0000ee, underline true} -> # label="Zafu Fava 8"
+                  br
+                  " "
+                  Generic Inline
+                    "8"
+                br
+                " "
+                Link Inline {color #0000ee, underline true} -> # label="Zafu Fava 9"
+                  br
+                  " "
+                  Generic Inline
+                    "9"
+                br
+                " "
+                Link Inline {color #0000ee, underline true} -> # label="Zafu Wajo Fava"
+                  "Wajo"
+                br
+          Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+  Generic Block
+    Generic Block
+      Generic Block
+        Generic Block
+          Generic Block
+            "Radi Romelurec"
+          Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]}
+            "Fefopali Dumu feto DOCU Jebem Zelogur"
+          Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+      Generic Block
+        Link Inline {color #0000ee, underline true} -> https://example.com/ppjcmlij5jttbcwp6k4lo4zrf8cw6ljr13irwe5
+          Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          Generic Block
+            Generic Block
+              Generic Block
+                Heading(3) Block {size 18.72, weight 700, margin [Px(18.72), Px(0.0), Px(18.72), Px(0.0)]}
+                  Generic Inline
+                    "Jesafulib ci Jebem Vovukonuseb Hedivupuset"
+                  br
+                  " "
+                  br
+                Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                  "Jesafulib ci gif Jebem Vovukonuseb bep nuf gif Jebem pa zeju zapim."
+                Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+            Figure Block {margin [Px(16.0), Px(40.0), Px(16.0), Px(40.0)]}
+              img Remote("https://example.com/dpdllbsg5xz5h2u2pvlftkk6sst5zewam3wcvl5134ybbhd7jx937e5wc6iqc8hegszrvnhiahr5ck7icxfp9nmfrcl4bbqvkmj1up4ic6ccw0xa0t1k450q.png") alt="" Some(584)xSome(329) {width Px(584.0)} hidden
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          Link Inline {color #0000ee, underline true} -> https://example.com/ppjcmlij5jttbcwp6k4lo4zrf8cw6ljr13irwe5
+          br
+          " "
+          Link Inline {color #0000ee, underline true} -> https://example.com/x7y2l55t9czi3tjifk850fczp6c92rdxbnkqxei5uq9l23
+        Link Inline {color #0000ee, underline true} -> https://example.com/x7y2l55t9czi3tjifk850fczp6c92rdxbnkqxei5uq9l23
+          Generic Block
+            Generic Block
+              Generic Block
+                Heading(3) Block {size 18.72, weight 700, margin [Px(18.72), Px(0.0), Px(18.72), Px(0.0)]}
+                  Generic Inline
+                    "Jebem Vovukonuseb Rocig fi gif Zib"
+                  br
+                  " "
+                  br
+                Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                  "DOCU’m Jebem Vovukonuseb fofobe meg gif Jebem, kamof zib, tego pa-vogif wobigab bep jufebela befosuk."
+                Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+            Figure Block {margin [Px(16.0), Px(40.0), Px(16.0), Px(40.0)]}
+              img Remote("https://example.com/v4aoh7b3bq0qu41d78ovnq7qmbvl8f6j50tdkipb29z99tezdif74oztybqumps3wygqibj8z2mk7668db7hd2ybyq31kwfpi.jpg") alt="" Some(1536)xSome(864) {width Px(1536.0)} hidden
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          Link Inline {color #0000ee, underline true} -> https://example.com/x7y2l55t9czi3tjifk850fczp6c92rdxbnkqxei5uq9l23
+          br
+          " "
+          Link Inline {color #0000ee, underline true} -> https://example.com/2hgec31c7hz787h24td
+        Link Inline {color #0000ee, underline true} -> https://example.com/2hgec31c7hz787h24td
+          Generic Block
+            Generic Block
+              Generic Block
+                Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                  Generic Inline
+                    "Nupinuj Jebem Zelogur"
+                  br
+                Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+            Figure Block {margin [Px(16.0), Px(40.0), Px(16.0), Px(40.0)]}
+              img Remote("https://example.com/ouk33pg4w580gx6oejpgi7xsp55oes3tz8c8afxrg8j86r4n8b814mtosp0dotrhp6vk328sdreug5k1etn9kfn5lglnp2yrqa3hpzshl.jpg") alt="" Some(1920)xSome(1920) {width Px(1920.0)} hidden
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          Link Inline {color #0000ee, underline true} -> https://example.com/2hgec31c7hz787h24td
+          br
+          " "
+          Link Inline {color #0000ee, underline true} -> https://example.com/zjr8gotnaheqlx8y
+        Link Inline {color #0000ee, underline true} -> https://example.com/zjr8gotnaheqlx8y
+          Generic Block
+            Generic Block
+              Generic Block
+                Heading(3) Block {size 18.72, weight 700, margin [Px(18.72), Px(0.0), Px(18.72), Px(0.0)]}
+                  Generic Inline
+                    "Jebem Zelogur Tehu"
+                  br
+                  " "
+                  br
+                Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+                  "Mavu fewuko ci DOCU’m vudanil fi Jebem zelogur tehu"
+                Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+              Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+            Figure Block {margin [Px(16.0), Px(40.0), Px(16.0), Px(40.0)]}
+              img Remote("https://example.com/ygb1u1tdprlzwh2cz7hj8n8dgldpj28p7ri80xwlwn557lxgjorc9ks9mxix9u0fa.png") alt="" Some(1536)xSome(768) {width Px(1536.0)} hidden
+            Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+          Link Inline {color #0000ee, underline true} -> https://example.com/zjr8gotnaheqlx8y
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}

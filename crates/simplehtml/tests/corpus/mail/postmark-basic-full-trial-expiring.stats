@@ -1,0 +1,43 @@
+normalize: 10802 allocations
+
+== 360px
+fuel 241
+allocations 1223
+boxes 37
+text_runs 49
+words 832
+intrinsic_hits 21
+intrinsic_misses 34
+aside_hits 1
+aside_misses 2
+table_passes 24
+lines 74
+paints 82
+
+== 600px
+fuel 205
+allocations 1027
+boxes 37
+text_runs 49
+words 817
+intrinsic_hits 21
+intrinsic_misses 34
+aside_hits 1
+aside_misses 2
+table_passes 24
+lines 38
+paints 61
+
+== 900px
+fuel 205
+allocations 1032
+boxes 37
+text_runs 49
+words 817
+intrinsic_hits 21
+intrinsic_misses 34
+aside_hits 1
+aside_misses 2
+table_passes 24
+lines 38
+paints 61

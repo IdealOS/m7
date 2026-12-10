@@ -1,0 +1,114 @@
+== 360px
+size 360x1037
+fill 0,0 360x1037 [255, 255, 255, 255]
+fill 0,0 600x1037 [255, 255, 255, 255]
+text 218,63 30px "Lozukak Gi"
+fill 0,108 600x425 [77, 191, 191, 255]
+text 156,184 36px "Cowopo Pezuruga!"
+image 135,214 110x111 node 33
+image 245,214 110x111 node 35
+image 355,214 110x111 node 37
+text 178,344 16px "Nek"
+text 288,344 16px "Red"
+text 390,344 16px "Nuca!"
+text 128,401 16px "Feni pebariv nuj refipecufida cebi nitavus!"
+text 136,421 16px "Cicaz ruwiv ve matahe bo cowopo gonokiz!"
+fill 200,445 200x50 [23, 143, 143, 255]
+text 260,474 16px "Lo Pebariv"
+fill 0,533 600x365 [245, 119, 78, 255]
+fill 0,533 600x86 [245, 119, 78, 255]
+text 192,609 36px "Zup Kefeweji"
+image 228,619 145x89 node 75
+text 140,747 16px "Kowedo vihihoju lilupo hez wac gakeb! Vu"
+text 152,766 16px "jikad pu fivo hem miri, go‘mi put hem"
+text 264,785 16px "tikahud!"
+fill 200,809 200x50 [172, 77, 47, 255]
+text 260,839 16px "Fuhal Mota"
+fill 0,898 600x139 [65, 65, 65, 255]
+fill 0,898 600x82 [65, 65, 65, 255]
+image 194,936 60x19 node 103
+image 262,936 68x19 node 105
+image 338,936 60x19 node 107
+text 180,990 12px "Jogi zu tujacap | Zeruwebidur | Nefufac"
+text 219,1019 12px "© 8354 Wac Fuwali Gavuluge"
+link 0 260,445 16x50 276,445 8x50 284,445 56x50 200,445 200x50
+link 0 260,809 40x50 300,809 8x50 308,809 32x50 200,809 200x50
+link 1 180,979 24x14 204,979 6x14 210,979 12x14 222,979 6x14 228,979 42x14
+link 1 288,979 66x14
+link 1 372,979 42x14
+== 600px
+size 600x1037
+fill 0,0 600x1037 [255, 255, 255, 255]
+fill 0,0 600x1037 [255, 255, 255, 255]
+text 218,63 30px "Lozukak Gi"
+fill 0,108 600x425 [77, 191, 191, 255]
+text 156,184 36px "Cowopo Pezuruga!"
+image 135,214 110x111 node 33
+image 245,214 110x111 node 35
+image 355,214 110x111 node 37
+text 178,344 16px "Nek"
+text 288,344 16px "Red"
+text 390,344 16px "Nuca!"
+text 128,401 16px "Feni pebariv nuj refipecufida cebi nitavus!"
+text 136,421 16px "Cicaz ruwiv ve matahe bo cowopo gonokiz!"
+fill 200,445 200x50 [23, 143, 143, 255]
+text 260,474 16px "Lo Pebariv"
+fill 0,533 600x365 [245, 119, 78, 255]
+fill 0,533 600x86 [245, 119, 78, 255]
+text 192,609 36px "Zup Kefeweji"
+image 228,619 145x89 node 75
+text 140,747 16px "Kowedo vihihoju lilupo hez wac gakeb! Vu"
+text 152,766 16px "jikad pu fivo hem miri, go‘mi put hem"
+text 264,785 16px "tikahud!"
+fill 200,809 200x50 [172, 77, 47, 255]
+text 260,839 16px "Fuhal Mota"
+fill 0,898 600x139 [65, 65, 65, 255]
+fill 0,898 600x82 [65, 65, 65, 255]
+image 194,936 60x19 node 103
+image 262,936 68x19 node 105
+image 338,936 60x19 node 107
+text 180,990 12px "Jogi zu tujacap | Zeruwebidur | Nefufac"
+text 219,1019 12px "© 8354 Wac Fuwali Gavuluge"
+link 0 260,445 16x50 276,445 8x50 284,445 56x50 200,445 200x50
+link 0 260,809 40x50 300,809 8x50 308,809 32x50 200,809 200x50
+link 1 180,979 24x14 204,979 6x14 210,979 12x14 222,979 6x14 228,979 42x14
+link 1 288,979 66x14
+link 1 372,979 42x14
+== 900px
+size 900x1037
+fill 0,0 900x1037 [255, 255, 255, 255]
+fill 0,0 900x1037 [255, 255, 255, 255]
+text 368,63 30px "Lozukak Gi"
+fill 150,108 600x425 [77, 191, 191, 255]
+text 306,184 36px "Cowopo Pezuruga!"
+image 285,214 110x111 node 33
+image 395,214 110x111 node 35
+image 505,214 110x111 node 37
+text 328,344 16px "Nek"
+text 438,344 16px "Red"
+text 540,344 16px "Nuca!"
+text 278,401 16px "Feni pebariv nuj refipecufida cebi nitavus!"
+text 286,421 16px "Cicaz ruwiv ve matahe bo cowopo gonokiz!"
+fill 350,445 200x50 [23, 143, 143, 255]
+text 410,474 16px "Lo Pebariv"
+fill 150,533 600x365 [245, 119, 78, 255]
+fill 150,533 600x86 [245, 119, 78, 255]
+text 342,609 36px "Zup Kefeweji"
+image 378,619 145x89 node 75
+text 290,747 16px "Kowedo vihihoju lilupo hez wac gakeb! Vu"
+text 302,766 16px "jikad pu fivo hem miri, go‘mi put hem"
+text 414,785 16px "tikahud!"
+fill 350,809 200x50 [172, 77, 47, 255]
+text 410,839 16px "Fuhal Mota"
+fill 150,898 600x139 [65, 65, 65, 255]
+fill 150,898 600x82 [65, 65, 65, 255]
+image 344,936 60x19 node 103
+image 412,936 68x19 node 105
+image 488,936 60x19 node 107
+text 330,990 12px "Jogi zu tujacap | Zeruwebidur | Nefufac"
+text 369,1019 12px "© 8354 Wac Fuwali Gavuluge"
+link 0 410,445 16x50 426,445 8x50 434,445 56x50 350,445 200x50
+link 0 410,809 40x50 450,809 8x50 458,809 32x50 350,809 200x50
+link 1 330,979 24x14 354,979 6x14 360,979 12x14 372,979 6x14 378,979 42x14
+link 1 438,979 66x14
+link 1 522,979 42x14

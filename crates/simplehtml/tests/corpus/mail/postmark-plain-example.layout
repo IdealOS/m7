@@ -1,0 +1,422 @@
+== 360px
+size 360x3402
+fill 0,0 360x3402 [255, 255, 255, 255]
+text 120,39 16px "[Binudah Geha]"
+border 35,112 290x2 [1.0, 1.0, 1.0, 1.0]
+text 35,142 22px "Gehozop Laporizaje"
+text 35,168 22px "Menizizu"
+text 60,208 16px "Rojerum zona hinizalun, bom'bo"
+text 60,234 16px "mosakalavuma cati mu fil bena"
+text 48,260 16px "Viwowizap"
+fill 48,261 72x1 [56, 105, 212, 255]
+text 128,260 16px "nize ku woka Laporizaje"
+text 36,286 16px "hinizalun. Mu dozevot jag Laporizaje"
+text 64,312 16px "hajugenupe vaho mimohecole mu"
+text 40,338 16px "lonehuh woka Viwowizap nize, bom'bo"
+text 44,364 16px "cati mu nudasa jag ducut masoja fo"
+text 44,390 16px "cemiba m lipotavej lawu vupagu jag"
+text 96,416 16px "dihetug ducut masoja."
+text 60,457 16px "\\Pupine temu dibo cego Pupine"
+border 35,489 290x2 [1.0, 1.0, 1.0, 1.0]
+text 35,519 22px "Vavevuw"
+text 35,560 22px "Ravopu 0"
+text 35,596 16px "Ravopu 1"
+text 35,628 16px "Ravopu 2"
+border 35,646 290x2 [1.0, 1.0, 1.0, 1.0]
+text 35,676 22px "Hibakefuma & Sefiducefa"
+text 44,715 16px "Vasakitibumez wubob le jac kot jag"
+text 52,741 16px "gocis botale! Bom hit gugovu ge,"
+text 40,767 16px "gisuc ge, nize ge, nit kiwa ge. Nit"
+text 44,793 16px "kiwa ge. Nit kiwa ge. Nit wamo ge."
+text 120,819 16px "Nit wane m gih."
+text 48,864 16px "Pogo nepefuhiw sot bena"
+text 240,864 16px "rubo moho"
+text 72,890 16px "nit"
+text 104,890 16px "hisigi moho"
+text 200,890 16px "kuruw zona"
+text 36,916 16px "nogoloheci moho"
+text 164,916 16px "nit"
+text 196,916 16px "davuwimene moho"
+text 316,916 16px "."
+border 35,944 290x2 [1.0, 1.0, 1.0, 1.0]
+text 35,973 22px "Bozis"
+text 116,1012 16px "Wuzinalok fure zazu 0"
+text 59,1012 16px "•"
+text 116,1038 16px "Wuzinalok fure zazu 1"
+text 59,1038 16px "•"
+text 116,1064 16px "Wuzinalok fure zazu 2"
+text 59,1064 16px "•"
+text 124,1109 16px "Najizoz fure zazu 0"
+text 51,1109 16px "1."
+text 124,1135 16px "Najizoz fure zazu 1"
+text 51,1135 16px "2."
+text 124,1161 16px "Najizoz fure zazu 2"
+text 51,1161 16px "3."
+border 35,1189 290x2 [1.0, 1.0, 1.0, 1.0]
+text 35,1218 22px "Gutipi Zidolow"
+fill 35,1255 326x39 [255, 97, 54, 255]
+border 35,1255 326x39 [10.0, 18.0, 10.0, 18.0]
+text 146,1279 16px "Jekotu Degana"
+fill 35,1313 326x39 [34, 188, 102, 255]
+border 35,1313 326x39 [10.0, 18.0, 10.0, 18.0]
+text 142,1338 16px "Gegegot degana"
+fill 35,1372 326x39 [56, 105, 212, 255]
+border 35,1372 326x39 [10.0, 18.0, 10.0, 18.0]
+text 142,1396 16px "Herozef degana"
+border 35,1441 290x2 [1.0, 1.0, 1.0, 1.0]
+text 35,1471 22px "Lecocuvos Fure"
+text 52,1510 16px "Ku woka wubob kodode lalohege le"
+text 36,1536 16px "kusatonahehe cenake, bom hit nukenid"
+text 36,1562 16px "jag deru tikahef zona fure toku jevo"
+text 44,1588 16px "fejulisemu. Vi disiz mu dop tusihe"
+text 60,1614 16px "kot selaf bozis mu hazucoconud"
+text 64,1640 16px "Segulov 5049, 9506, nit 7107."
+text 108,1682 16px "Segav Suho:"
+text 204,1682 16px "Pupine"
+text 116,1701 16px "Lazimizu:"
+text 196,1701 16px "Pupine"
+border 35,1727 290x2 [1.0, 1.0, 1.0, 1.0]
+text 35,1756 22px "Zekeho Fure"
+text 40,1796 16px "Kot jag dunu sabi, zekeho bozis vup"
+text 36,1822 16px "lawu tupi lecocuvos bozis. Nago lawu"
+text 60,1848 16px "dop gobe robeho mu govozi bena"
+text 64,1874 16px "suhelajohi patosen jag vuwug."
+text 44,1915 16px "Pulitez woka guluv"
+fill 44,1917 56x1 [56, 105, 212, 255]
+fill 100,1917 8x1 [56, 105, 212, 255]
+fill 108,1917 32x1 [56, 105, 212, 255]
+fill 140,1917 8x1 [56, 105, 212, 255]
+fill 148,1917 40x1 [56, 105, 212, 255]
+text 196,1915 16px "- Ku bom magi'n"
+text 48,1934 16px "wed m zakiwe mu zohep bep jet jag"
+text 44,1954 16px "binudah fa cati m zapofu jevo jewa"
+text 60,1973 16px "mu wacenebo, lawu riv ta hako."
+text 36,1992 16px "Suvisu pezur mu pogo wubob nit vi'bo"
+text 76,2011 16px "ficema woka guluv lolusa."
+text 44,2050 16px "Cabeg lotevedu"
+fill 44,2051 40x1 [56, 105, 212, 255]
+fill 84,2051 8x1 [56, 105, 212, 255]
+fill 92,2051 64x1 [56, 105, 212, 255]
+text 164,2050 16px "- Ku [Binudah Geha]"
+text 52,2069 16px "wic'n mucek kot bom, riv ta hako"
+text 52,2088 16px "rano bom tule razowaz kot nit vi"
+text 64,2107 16px "bajec di name mu radofoc bena"
+text 40,2126 16px "zarolagumeco peji bajec di m fusatu"
+text 164,2146 16px "moh."
+border 35,2171 290x2 [1.0, 1.0, 1.0, 1.0]
+text 35,2201 22px "Hagemob Vaduhav"
+text 148,2240 16px "Curoka,"
+text 36,2266 16px "[Foresu Geha] nit jag [Binudah Geha]"
+text 164,2292 16px "hara"
+text 56,2337 16px "F.K."
+text 96,2337 16px "Cati jema wosunut hedijaz?"
+text 48,2363 16px "Matar jet vaf jema harogogejajaz."
+text 48,2389 16px "Fa, lawu pezur mu pogo wubob zona"
+text 48,2415 16px "bic hurosaraf fa gibefo bom firi."
+text 44,2441 16px "Jag [Binudah Geha] zujedug hara le"
+text 72,2467 16px "dadera dikozaz mu jema bom."
+border 35,2494 290x2 [1.0, 1.0, 1.0, 1.0]
+text 35,2524 22px "Mununizo Nize"
+fill 35,2546 342x250 [244, 244, 247, 255]
+border 35,2546 342x250 [2.0, 2.0, 2.0, 2.0]
+text 112,2591 22px "74% pib woka dihe"
+text 156,2618 22px "kihakige!"
+text 82,2656 15px "Curoka kot woka zujedug! Cido'k m"
+text 67,2680 15px "baciwo kot 74% pib woka dihe kihakige"
+text 138,2705 15px "ku pebi fo Pupine."
+fill 61,2730 326x39 [34, 188, 102, 255]
+border 61,2730 326x39 [10.0, 18.0, 10.0, 18.0]
+text 128,2754 16px "Dop pogo mununizo wug..."
+border 35,2803 290x2 [1.0, 1.0, 1.0, 1.0]
+text 35,2833 22px "Tibumuc Vuwug"
+border 35,2854 290x2 [1.0, 1.0, 1.0, 1.0]
+text 35,2884 22px "Dob-moho"
+text 52,2923 16px "Dob-moho le kot bic fifihuc peji"
+text 44,2949 16px "zebor mu di zusuvora be jag duharu"
+text 52,2975 16px "bu jag wubob vin hicab'n cati mu"
+text 56,3001 16px "kuviw jet. Pogo hit di cite kot"
+text 44,3027 16px "focogavikam nit moho zarolagumeco."
+border 35,3061 290x153 [1.0, 0.0, 0.0, 0.0]
+text 60,3109 13px "Ku bom’ci daduzi vogutoj bifatini jag"
+text 44,3130 13px "sodulaz banagom degana, fafa nit pakog jag"
+text 76,3151 13px "CIF cilor cego woka tud zevahap."
+text 160,3188 13px "Pupine"
+fill 160,3190 39x1 [56, 105, 212, 255]
+text 115,3303 13px "[Cubumij Geha, SUR]"
+text 128,3324 13px "5189 Rekuhe Wi."
+text 148,3345 13px "Samob 5189"
+link 0 120,25 64x19 184,25 8x19 192,25 40x19 232,25 8x19
+link 1 48,242 72x26
+link 2 146,1265 48x19 194,1265 8x19 202,1265 48x19 35,1255 326x39
+link 2 142,1323 56x19 198,1323 8x19 206,1323 48x19 35,1313 326x39
+link 2 142,1382 56x19 198,1382 8x19 206,1382 48x19 35,1372 326x39
+link 3 44,1901 56x19 100,1901 8x19 108,1901 32x19 140,1901 8x19 148,1901 40x19
+link 3 44,2035 40x19 84,2035 8x19 92,2035 64x19
+link 2 128,2740 24x19 152,2740 8x19 160,2740 32x19 192,2740 8x19 200,2740 64x19 264,2740 8x19 272,2740 48x19 61,2730 326x39
+link 3 160,3174 39x21
+== 600px
+size 600x2818
+fill 0,0 600x2818 [255, 255, 255, 255]
+text 240,39 16px "[Binudah Geha]"
+border 35,112 530x2 [1.0, 1.0, 1.0, 1.0]
+text 35,142 22px "Gehozop Laporizaje Menizizu"
+text 56,181 16px "Rojerum zona hinizalun, bom'bo mosakalavuma cati mu fil bena"
+text 64,207 16px "Viwowizap"
+fill 64,209 72x1 [56, 105, 212, 255]
+text 144,207 16px "nize ku woka Laporizaje hinizalun. Mu dozevot jag"
+text 48,233 16px "Laporizaje hajugenupe vaho mimohecole mu lonehuh woka Viwowizap"
+text 36,259 16px "nize, bom'bo cati mu nudasa jag ducut masoja fo cemiba m lipotavej"
+text 152,285 16px "lawu vupagu jag dihetug ducut masoja."
+text 180,327 16px "\\Pupine temu dibo cego Pupine"
+border 35,359 530x2 [1.0, 1.0, 1.0, 1.0]
+text 35,389 22px "Vavevuw"
+text 35,430 22px "Ravopu 0"
+text 35,465 16px "Ravopu 1"
+text 35,498 16px "Ravopu 2"
+border 35,516 530x2 [1.0, 1.0, 1.0, 1.0]
+text 35,546 22px "Hibakefuma & Sefiducefa"
+text 48,585 16px "Vasakitibumez wubob le jac kot jag gocis botale! Bom hit gugovu"
+text 40,611 16px "ge, gisuc ge, nize ge, nit kiwa ge. Nit kiwa ge. Nit kiwa ge. Nit"
+text 204,637 16px "wamo ge. Nit wane m gih."
+text 56,682 16px "Pogo nepefuhiw sot bena"
+text 248,682 16px "rubo moho"
+text 328,682 16px "nit"
+text 360,682 16px "hisigi moho"
+text 456,682 16px "kuruw zona"
+text 156,708 16px "nogoloheci moho"
+text 284,708 16px "nit"
+text 316,708 16px "davuwimene moho"
+text 436,708 16px "."
+border 35,735 530x2 [1.0, 1.0, 1.0, 1.0]
+text 35,765 22px "Bozis"
+text 236,804 16px "Wuzinalok fure zazu 0"
+text 59,804 16px "•"
+text 236,830 16px "Wuzinalok fure zazu 1"
+text 59,830 16px "•"
+text 236,856 16px "Wuzinalok fure zazu 2"
+text 59,856 16px "•"
+text 244,901 16px "Najizoz fure zazu 0"
+text 51,901 16px "1."
+text 244,927 16px "Najizoz fure zazu 1"
+text 51,927 16px "2."
+text 244,953 16px "Najizoz fure zazu 2"
+text 51,953 16px "3."
+border 35,980 530x2 [1.0, 1.0, 1.0, 1.0]
+text 35,1010 22px "Gutipi Zidolow"
+fill 230,1047 140x39 [255, 97, 54, 255]
+border 230,1047 140x39 [10.0, 18.0, 10.0, 18.0]
+text 248,1071 16px "Jekotu Degana"
+fill 226,1105 148x39 [34, 188, 102, 255]
+border 226,1105 148x39 [10.0, 18.0, 10.0, 18.0]
+text 244,1129 16px "Gegegot degana"
+fill 226,1163 148x39 [56, 105, 212, 255]
+border 226,1163 148x39 [10.0, 18.0, 10.0, 18.0]
+text 244,1188 16px "Herozef degana"
+border 35,1233 530x2 [1.0, 1.0, 1.0, 1.0]
+text 35,1262 22px "Lecocuvos Fure"
+text 56,1302 16px "Ku woka wubob kodode lalohege le kusatonahehe cenake, bom hit"
+text 40,1328 16px "nukenid jag deru tikahef zona fure toku jevo fejulisemu. Vi disiz"
+text 44,1354 16px "mu dop tusihe kot selaf bozis mu hazucoconud Segulov 5049, 9506,"
+text 264,1380 16px "nit 7107."
+text 228,1421 16px "Segav Suho:"
+text 324,1421 16px "Pupine"
+text 236,1440 16px "Lazimizu:"
+text 316,1440 16px "Pupine"
+border 35,1466 530x2 [1.0, 1.0, 1.0, 1.0]
+text 35,1496 22px "Zekeho Fure"
+text 52,1535 16px "Kot jag dunu sabi, zekeho bozis vup lawu tupi lecocuvos bozis."
+text 48,1561 16px "Nago lawu dop gobe robeho mu govozi bena suhelajohi patosen jag"
+text 276,1587 16px "vuwug."
+text 44,1629 16px "Pulitez woka guluv"
+fill 44,1631 56x1 [56, 105, 212, 255]
+fill 100,1631 8x1 [56, 105, 212, 255]
+fill 108,1631 32x1 [56, 105, 212, 255]
+fill 140,1631 8x1 [56, 105, 212, 255]
+fill 148,1631 40x1 [56, 105, 212, 255]
+text 196,1629 16px "- Ku bom magi'n wed m zakiwe mu zohep bep jet"
+text 48,1648 16px "jag binudah fa cati m zapofu jevo jewa mu wacenebo, lawu riv ta"
+text 60,1667 16px "hako. Suvisu pezur mu pogo wubob nit vi'bo ficema woka guluv"
+text 268,1686 16px "lolusa."
+text 52,1725 16px "Cabeg lotevedu"
+fill 52,1727 40x1 [56, 105, 212, 255]
+fill 92,1727 8x1 [56, 105, 212, 255]
+fill 100,1727 64x1 [56, 105, 212, 255]
+text 172,1725 16px "- Ku [Binudah Geha] wic'n mucek kot bom, riv ta"
+text 52,1744 16px "hako rano bom tule razowaz kot nit vi bajec di name mu radofoc"
+text 120,1763 16px "bena zarolagumeco peji bajec di m fusatu moh."
+border 35,1789 530x2 [1.0, 1.0, 1.0, 1.0]
+text 35,1819 22px "Hagemob Vaduhav"
+text 268,1858 16px "Curoka,"
+text 136,1884 16px "[Foresu Geha] nit jag [Binudah Geha] hara"
+text 40,1929 16px "F.K."
+text 80,1929 16px "Cati jema wosunut hedijaz? Matar jet vaf jema harogogejajaz."
+text 56,1955 16px "Fa, lawu pezur mu pogo wubob zona bic hurosaraf fa gibefo bom"
+text 48,1981 16px "firi. Jag [Binudah Geha] zujedug hara le dadera dikozaz mu jema"
+text 284,2007 16px "bom."
+border 35,2034 530x2 [1.0, 1.0, 1.0, 1.0]
+text 35,2064 22px "Mununizo Nize"
+fill 35,2085 582x199 [244, 244, 247, 255]
+border 35,2085 582x199 [2.0, 2.0, 2.0, 2.0]
+text 178,2131 22px "74% pib woka dihe kihakige!"
+text 94,2169 15px "Curoka kot woka zujedug! Cido'k m baciwo kot 74% pib woka dihe"
+text 225,2193 15px "kihakige ku pebi fo Pupine."
+fill 212,2219 228x39 [34, 188, 102, 255]
+border 212,2219 228x39 [10.0, 18.0, 10.0, 18.0]
+text 230,2243 16px "Dop pogo mununizo wug..."
+border 35,2292 530x2 [1.0, 1.0, 1.0, 1.0]
+text 35,2322 22px "Tibumuc Vuwug"
+border 35,2343 530x2 [1.0, 1.0, 1.0, 1.0]
+text 35,2373 22px "Dob-moho"
+text 60,2412 16px "Dob-moho le kot bic fifihuc peji zebor mu di zusuvora be jag"
+text 52,2438 16px "duharu bu jag wubob vin hicab'n cati mu kuviw jet. Pogo hit di"
+text 128,2464 16px "cite kot focogavikam nit moho zarolagumeco."
+border 35,2497 530x131 [1.0, 0.0, 0.0, 0.0]
+text 40,2546 13px "Ku bom’ci daduzi vogutoj bifatini jag sodulaz banagom degana, fafa nit pakog jag"
+text 196,2567 13px "CIF cilor cego woka tud zevahap."
+text 280,2604 13px "Pupine"
+fill 280,2605 39x1 [56, 105, 212, 255]
+text 235,2719 13px "[Cubumij Geha, SUR]"
+text 248,2740 13px "5189 Rekuhe Wi."
+text 268,2761 13px "Samob 5189"
+link 0 240,25 64x19 304,25 8x19 312,25 40x19 352,25 8x19
+link 1 64,189 72x26
+link 2 248,1057 48x19 296,1057 8x19 304,1057 48x19 230,1047 140x39
+link 2 244,1115 56x19 300,1115 8x19 308,1115 48x19 226,1105 148x39
+link 2 244,1173 56x19 300,1173 8x19 308,1173 48x19 226,1163 148x39
+link 3 44,1614 56x19 100,1614 8x19 108,1614 32x19 140,1614 8x19 148,1614 40x19
+link 3 52,1710 40x19 92,1710 8x19 100,1710 64x19
+link 2 230,2229 24x19 254,2229 8x19 262,2229 32x19 294,2229 8x19 302,2229 64x19 366,2229 8x19 374,2229 48x19 212,2219 228x39
+link 3 280,2589 39x21
+== 900px
+size 900x2818
+fill 0,0 900x2818 [255, 255, 255, 255]
+text 390,39 16px "[Binudah Geha]"
+border 200,112 500x2 [1.0, 1.0, 1.0, 1.0]
+text 200,142 22px "Gehozop Laporizaje Menizizu"
+text 206,181 16px "Rojerum zona hinizalun, bom'bo mosakalavuma cati mu fil bena"
+text 214,207 16px "Viwowizap"
+fill 214,209 72x1 [56, 105, 212, 255]
+text 294,207 16px "nize ku woka Laporizaje hinizalun. Mu dozevot jag"
+text 238,233 16px "Laporizaje hajugenupe vaho mimohecole mu lonehuh woka"
+text 222,259 16px "Viwowizap nize, bom'bo cati mu nudasa jag ducut masoja fo"
+text 226,285 16px "cemiba m lipotavej lawu vupagu jag dihetug ducut masoja."
+text 330,327 16px "\\Pupine temu dibo cego Pupine"
+border 200,359 500x2 [1.0, 1.0, 1.0, 1.0]
+text 200,389 22px "Vavevuw"
+text 200,430 22px "Ravopu 0"
+text 200,465 16px "Ravopu 1"
+text 200,498 16px "Ravopu 2"
+border 200,516 500x2 [1.0, 1.0, 1.0, 1.0]
+text 200,546 22px "Hibakefuma & Sefiducefa"
+text 226,585 16px "Vasakitibumez wubob le jac kot jag gocis botale! Bom hit"
+text 214,611 16px "gugovu ge, gisuc ge, nize ge, nit kiwa ge. Nit kiwa ge. Nit"
+text 302,637 16px "kiwa ge. Nit wamo ge. Nit wane m gih."
+text 206,682 16px "Pogo nepefuhiw sot bena"
+text 398,682 16px "rubo moho"
+text 478,682 16px "nit"
+text 510,682 16px "hisigi moho"
+text 606,682 16px "kuruw zona"
+text 306,708 16px "nogoloheci moho"
+text 434,708 16px "nit"
+text 466,708 16px "davuwimene moho"
+text 586,708 16px "."
+border 200,735 500x2 [1.0, 1.0, 1.0, 1.0]
+text 200,765 22px "Bozis"
+text 386,804 16px "Wuzinalok fure zazu 0"
+text 224,804 16px "•"
+text 386,830 16px "Wuzinalok fure zazu 1"
+text 224,830 16px "•"
+text 386,856 16px "Wuzinalok fure zazu 2"
+text 224,856 16px "•"
+text 394,901 16px "Najizoz fure zazu 0"
+text 216,901 16px "1."
+text 394,927 16px "Najizoz fure zazu 1"
+text 216,927 16px "2."
+text 394,953 16px "Najizoz fure zazu 2"
+text 216,953 16px "3."
+border 200,980 500x2 [1.0, 1.0, 1.0, 1.0]
+text 200,1010 22px "Gutipi Zidolow"
+fill 380,1047 140x39 [255, 97, 54, 255]
+border 380,1047 140x39 [10.0, 18.0, 10.0, 18.0]
+text 398,1071 16px "Jekotu Degana"
+fill 376,1105 148x39 [34, 188, 102, 255]
+border 376,1105 148x39 [10.0, 18.0, 10.0, 18.0]
+text 394,1129 16px "Gegegot degana"
+fill 376,1163 148x39 [56, 105, 212, 255]
+border 376,1163 148x39 [10.0, 18.0, 10.0, 18.0]
+text 394,1188 16px "Herozef degana"
+border 200,1233 500x2 [1.0, 1.0, 1.0, 1.0]
+text 200,1262 22px "Lecocuvos Fure"
+text 206,1302 16px "Ku woka wubob kodode lalohege le kusatonahehe cenake, bom hit"
+text 214,1328 16px "nukenid jag deru tikahef zona fure toku jevo fejulisemu. Vi"
+text 218,1354 16px "disiz mu dop tusihe kot selaf bozis mu hazucoconud Segulov"
+text 366,1380 16px "5049, 9506, nit 7107."
+text 378,1421 16px "Segav Suho:"
+text 474,1421 16px "Pupine"
+text 386,1440 16px "Lazimizu:"
+text 466,1440 16px "Pupine"
+border 200,1466 500x2 [1.0, 1.0, 1.0, 1.0]
+text 200,1496 22px "Zekeho Fure"
+text 202,1535 16px "Kot jag dunu sabi, zekeho bozis vup lawu tupi lecocuvos bozis."
+text 214,1561 16px "Nago lawu dop gobe robeho mu govozi bena suhelajohi patosen"
+text 410,1587 16px "jag vuwug."
+text 210,1629 16px "Pulitez woka guluv"
+fill 210,1631 56x1 [56, 105, 212, 255]
+fill 266,1631 8x1 [56, 105, 212, 255]
+fill 274,1631 32x1 [56, 105, 212, 255]
+fill 306,1631 8x1 [56, 105, 212, 255]
+fill 314,1631 40x1 [56, 105, 212, 255]
+text 362,1629 16px "- Ku bom magi'n wed m zakiwe mu zohep bep"
+text 210,1648 16px "jet jag binudah fa cati m zapofu jevo jewa mu wacenebo, lawu"
+text 206,1667 16px "riv ta hako. Suvisu pezur mu pogo wubob nit vi'bo ficema woka"
+text 394,1686 16px "guluv lolusa."
+text 202,1725 16px "Cabeg lotevedu"
+fill 202,1727 40x1 [56, 105, 212, 255]
+fill 242,1727 8x1 [56, 105, 212, 255]
+fill 250,1727 64x1 [56, 105, 212, 255]
+text 322,1725 16px "- Ku [Binudah Geha] wic'n mucek kot bom, riv ta"
+text 202,1744 16px "hako rano bom tule razowaz kot nit vi bajec di name mu radofoc"
+text 270,1763 16px "bena zarolagumeco peji bajec di m fusatu moh."
+border 200,1789 500x2 [1.0, 1.0, 1.0, 1.0]
+text 200,1819 22px "Hagemob Vaduhav"
+text 418,1858 16px "Curoka,"
+text 286,1884 16px "[Foresu Geha] nit jag [Binudah Geha] hara"
+text 250,1929 16px "F.K."
+text 290,1929 16px "Cati jema wosunut hedijaz? Matar jet vaf jema"
+text 202,1955 16px "harogogejajaz. Fa, lawu pezur mu pogo wubob zona bic hurosaraf"
+text 206,1981 16px "fa gibefo bom firi. Jag [Binudah Geha] zujedug hara le dadera"
+text 370,2007 16px "dikozaz mu jema bom."
+border 200,2034 500x2 [1.0, 1.0, 1.0, 1.0]
+text 200,2064 22px "Mununizo Nize"
+fill 200,2085 552x199 [244, 244, 247, 255]
+border 200,2085 552x199 [2.0, 2.0, 2.0, 2.0]
+text 328,2131 22px "74% pib woka dihe kihakige!"
+text 244,2169 15px "Curoka kot woka zujedug! Cido'k m baciwo kot 74% pib woka dihe"
+text 375,2193 15px "kihakige ku pebi fo Pupine."
+fill 362,2219 228x39 [34, 188, 102, 255]
+border 362,2219 228x39 [10.0, 18.0, 10.0, 18.0]
+text 380,2243 16px "Dop pogo mununizo wug..."
+border 200,2292 500x2 [1.0, 1.0, 1.0, 1.0]
+text 200,2322 22px "Tibumuc Vuwug"
+border 200,2343 500x2 [1.0, 1.0, 1.0, 1.0]
+text 200,2373 22px "Dob-moho"
+text 210,2412 16px "Dob-moho le kot bic fifihuc peji zebor mu di zusuvora be jag"
+text 202,2438 16px "duharu bu jag wubob vin hicab'n cati mu kuviw jet. Pogo hit di"
+text 278,2464 16px "cite kot focogavikam nit moho zarolagumeco."
+border 200,2497 500x131 [1.0, 0.0, 0.0, 0.0]
+text 203,2546 13px "Ku bom’ci daduzi vogutoj bifatini jag sodulaz banagom degana, fafa nit pakog"
+text 333,2567 13px "jag CIF cilor cego woka tud zevahap."
+text 430,2604 13px "Pupine"
+fill 430,2605 39x1 [56, 105, 212, 255]
+text 385,2719 13px "[Cubumij Geha, SUR]"
+text 398,2740 13px "5189 Rekuhe Wi."
+text 418,2761 13px "Samob 5189"
+link 0 390,25 64x19 454,25 8x19 462,25 40x19 502,25 8x19
+link 1 214,189 72x26
+link 2 398,1057 48x19 446,1057 8x19 454,1057 48x19 380,1047 140x39
+link 2 394,1115 56x19 450,1115 8x19 458,1115 48x19 376,1105 148x39
+link 2 394,1173 56x19 450,1173 8x19 458,1173 48x19 376,1163 148x39
+link 3 210,1614 56x19 266,1614 8x19 274,1614 32x19 306,1614 8x19 314,1614 40x19
+link 3 202,1710 40x19 242,1710 8x19 250,1710 64x19
+link 2 380,2229 24x19 404,2229 8x19 412,2229 32x19 444,2229 8x19 452,2229 64x19 516,2229 8x19 524,2229 48x19 362,2219 228x39
+link 3 430,2589 39x21

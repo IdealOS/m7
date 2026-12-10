@@ -1,0 +1,257 @@
+== 360px
+size 360x1498
+fill 0,0 360x1498 [255, 255, 255, 255]
+text 120,39 16px "[Nozotav Davo]"
+text 35,124 22px "Jo Lafetu,"
+text 52,163 16px "Caseba log turah [Nozotav Davo]."
+text 44,189 16px "Daji lasin ta gav melukus log muso"
+text 68,215 16px "rovamamu. No befuhiw ta zip."
+text 68,260 16px "Daji rovamamu jumi napewe pa"
+text 48,286 16px "“[Surila Gavu Kemacenoh Davo]” gu"
+text 40,312 16px "muso surila gavu kemacenoh log muso"
+text 48,338 16px "Lafetu zumiki ri Lafetu. Reho li"
+text 52,364 16px "falosu muso befuhiw hinerabodoj"
+fill 52,366 48x1 [56, 105, 212, 255]
+fill 100,366 8x1 [56, 105, 212, 255]
+fill 108,366 32x1 [56, 105, 212, 255]
+fill 140,366 8x1 [56, 105, 212, 255]
+fill 148,366 56x1 [56, 105, 212, 255]
+fill 204,366 8x1 [56, 105, 212, 255]
+fill 212,366 88x1 [56, 105, 212, 255]
+text 300,364 16px "?"
+fill 35,391 342x250 [244, 244, 247, 255]
+border 35,391 342x250 [2.0, 2.0, 2.0, 2.0]
+text 112,437 22px "79% nad muso rofa"
+text 156,464 22px "rovamamu!"
+text 82,502 15px "Caseba log muso mamokon! Tiko'r c"
+text 67,526 15px "cifuse log 79% nad muso rofa rovamamu"
+text 138,550 15px "je wawa gu Lafetu."
+fill 61,576 326x39 [34, 188, 102, 255]
+border 61,576 326x39 [10.0, 18.0, 10.0, 18.0]
+text 128,600 16px "Lut daji pugemodu vos..."
+text 35,689 14px "Lafetu"
+text 283,689 14px "Lafetu"
+border 35,732 232x28 [0.0, 0.0, 1.0, 0.0]
+text 35,745 12px "Fifupacemoj"
+border 267,732 58x28 [0.0, 0.0, 1.0, 0.0]
+text 289,745 12px "Rapeli"
+text 128,784 15px "Lafetu"
+text 277,784 16px "Lafetu"
+border 35,798 232x42 [1.0, 0.0, 0.0, 0.0]
+text 212,832 16px "Cumeb"
+border 267,798 58x42 [1.0, 0.0, 0.0, 0.0]
+text 277,832 16px "Lafetu"
+text 36,900 16px "Je but raza wuj viwogakug busid daji"
+text 40,926 16px "melukus, nelivu bilaw li daji lasin"
+text 36,952 16px "mi toriz pov li pat"
+text 196,952 16px "mamokon seka"
+fill 196,953 56x1 [56, 105, 212, 255]
+fill 252,953 8x1 [56, 105, 212, 255]
+fill 260,953 32x1 [56, 105, 212, 255]
+text 300,952 16px "log"
+text 160,978 16px "guho."
+text 148,1023 16px "Jifoku,"
+text 88,1049 16px "Gav [Nozotav Davo] seka"
+fill 35,1087 326x39 [56, 105, 212, 255]
+border 35,1087 326x39 [10.0, 18.0, 10.0, 18.0]
+text 138,1111 16px "Buwesude pa HEJ"
+border 35,1156 290x153 [1.0, 0.0, 0.0, 0.0]
+text 40,1205 13px "Reho c sujofovem tige log muso fewalac?"
+text 300,1205 13px "But"
+text 92,1226 13px "doh"
+text 118,1226 13px "buwesude c HEJ hofotur"
+fill 118,1227 52x1 [56, 105, 212, 255]
+fill 170,1227 6x1 [56, 105, 212, 255]
+fill 177,1227 6x1 [56, 105, 212, 255]
+fill 183,1227 6x1 [56, 105, 212, 255]
+fill 190,1227 20x1 [56, 105, 212, 255]
+fill 209,1227 6x1 [56, 105, 212, 255]
+fill 216,1227 46x1 [56, 105, 212, 255]
+text 261,1226 13px "."
+text 40,1262 13px "Gitun hubiripu? Raza c til surila gavu? But"
+text 40,1283 13px "doh kemohi"
+text 112,1283 13px "falosu muso ruwusor hinerabodoj"
+fill 112,1285 39x1 [56, 105, 212, 255]
+fill 151,1285 6x1 [56, 105, 212, 255]
+fill 157,1285 26x1 [56, 105, 212, 255]
+fill 183,1285 6x1 [56, 105, 212, 255]
+fill 190,1285 46x1 [56, 105, 212, 255]
+fill 235,1285 6x1 [56, 105, 212, 255]
+fill 242,1285 72x1 [56, 105, 212, 255]
+text 313,1283 13px "."
+text 115,1398 13px "[Ponisal Davo, SOF]"
+text 128,1419 13px "5159 Kumure Ni."
+text 148,1440 13px "Casir 5159"
+link 0 120,25 64x19 184,25 8x19 192,25 40x19 232,25 8x19
+link 1 52,346 48x26 100,346 8x26 108,346 32x26 140,346 8x26 148,346 56x26 204,346 8x26 212,346 88x26
+link 2 128,586 24x19 152,586 8x19 160,586 32x19 192,586 8x19 200,586 64x19 264,586 8x19 272,586 48x19 61,576 326x39
+link 1 196,934 56x26 252,934 8x26 260,934 32x26
+link 1 138,1097 64x19 202,1097 8x19 210,1097 16x19 226,1097 8x19 234,1097 24x19 35,1087 326x39
+link 1 118,1211 52x21 170,1211 6x21 177,1211 6x21 183,1211 6x21 190,1211 20x21 209,1211 6x21 216,1211 46x21
+link 1 112,1269 39x21 151,1269 6x21 157,1269 26x21 183,1269 6x21 190,1269 46x21 235,1269 6x21 242,1269 72x21
+== 600px
+size 600x1296
+fill 0,0 600x1296 [255, 255, 255, 255]
+text 240,39 16px "[Nozotav Davo]"
+text 35,124 22px "Jo Lafetu,"
+text 52,163 16px "Caseba log turah [Nozotav Davo]. Daji lasin ta gav melukus log"
+text 168,189 16px "muso rovamamu. No befuhiw ta zip."
+text 52,234 16px "Daji rovamamu jumi napewe pa “[Surila Gavu Kemacenoh Davo]” gu"
+text 40,260 16px "muso surila gavu kemacenoh log muso Lafetu zumiki ri Lafetu. Reho"
+text 160,286 16px "li"
+text 184,286 16px "falosu muso befuhiw hinerabodoj"
+fill 184,288 48x1 [56, 105, 212, 255]
+fill 232,288 8x1 [56, 105, 212, 255]
+fill 240,288 32x1 [56, 105, 212, 255]
+fill 272,288 8x1 [56, 105, 212, 255]
+fill 280,288 56x1 [56, 105, 212, 255]
+fill 336,288 8x1 [56, 105, 212, 255]
+fill 344,288 88x1 [56, 105, 212, 255]
+text 432,286 16px "?"
+fill 35,313 582x199 [244, 244, 247, 255]
+border 35,313 582x199 [2.0, 2.0, 2.0, 2.0]
+text 178,359 22px "79% nad muso rofa rovamamu!"
+text 94,397 15px "Caseba log muso mamokon! Tiko'r c cifuse log 79% nad muso rofa"
+text 225,422 15px "rovamamu je wawa gu Lafetu."
+fill 212,447 228x39 [34, 188, 102, 255]
+border 212,447 228x39 [10.0, 18.0, 10.0, 18.0]
+text 230,471 16px "Lut daji pugemodu vos..."
+text 35,560 14px "Lafetu"
+text 523,560 14px "Lafetu"
+border 35,603 424x28 [0.0, 0.0, 1.0, 0.0]
+text 35,616 12px "Fifupacemoj"
+border 459,603 106x28 [0.0, 0.0, 1.0, 0.0]
+text 529,616 12px "Rapeli"
+text 224,655 15px "Lafetu"
+text 517,655 16px "Lafetu"
+border 35,670 424x42 [1.0, 0.0, 0.0, 0.0]
+text 404,703 16px "Cumeb"
+border 459,670 106x42 [1.0, 0.0, 0.0, 0.0]
+text 517,703 16px "Lafetu"
+text 36,771 16px "Je but raza wuj viwogakug busid daji melukus, nelivu bilaw li daji"
+text 108,797 16px "lasin mi toriz pov li pat"
+text 316,797 16px "mamokon seka"
+fill 316,799 56x1 [56, 105, 212, 255]
+fill 372,799 8x1 [56, 105, 212, 255]
+fill 380,799 32x1 [56, 105, 212, 255]
+text 420,797 16px "log guho."
+text 268,842 16px "Jifoku,"
+text 208,868 16px "Gav [Nozotav Davo] seka"
+fill 222,906 156x39 [56, 105, 212, 255]
+border 222,906 156x39 [10.0, 18.0, 10.0, 18.0]
+text 240,930 16px "Buwesude pa HEJ"
+border 35,975 530x131 [1.0, 0.0, 0.0, 0.0]
+text 69,1024 13px "Reho c sujofovem tige log muso fewalac?"
+text 329,1024 13px "But doh"
+text 381,1024 13px "buwesude c HEJ hofotur"
+fill 381,1025 52x1 [56, 105, 212, 255]
+fill 433,1025 6x1 [56, 105, 212, 255]
+fill 440,1025 6x1 [56, 105, 212, 255]
+fill 446,1025 6x1 [56, 105, 212, 255]
+fill 453,1025 20x1 [56, 105, 212, 255]
+fill 472,1025 6x1 [56, 105, 212, 255]
+fill 479,1025 46x1 [56, 105, 212, 255]
+text 524,1024 13px "."
+text 60,1060 13px "Gitun hubiripu? Raza c til surila gavu? But doh kemohi"
+text 417,1060 13px "falosu muso ruwusor"
+fill 417,1062 39x1 [56, 105, 212, 255]
+fill 456,1062 6x1 [56, 105, 212, 255]
+fill 462,1062 26x1 [56, 105, 212, 255]
+fill 488,1062 6x1 [56, 105, 212, 255]
+fill 495,1062 46x1 [56, 105, 212, 255]
+text 261,1081 13px "hinerabodoj"
+fill 261,1083 72x1 [56, 105, 212, 255]
+text 332,1081 13px "."
+text 235,1196 13px "[Ponisal Davo, SOF]"
+text 248,1217 13px "5159 Kumure Ni."
+text 268,1239 13px "Casir 5159"
+link 0 240,25 64x19 304,25 8x19 312,25 40x19 352,25 8x19
+link 1 184,268 48x26 232,268 8x26 240,268 32x26 272,268 8x26 280,268 56x26 336,268 8x26 344,268 88x26
+link 2 230,457 24x19 254,457 8x19 262,457 32x19 294,457 8x19 302,457 64x19 366,457 8x19 374,457 48x19 212,447 228x39
+link 1 316,779 56x26 372,779 8x26 380,779 32x26
+link 1 240,916 64x19 304,916 8x19 312,916 16x19 328,916 8x19 336,916 24x19 222,906 156x39
+link 1 381,1009 52x21 433,1009 6x21 440,1009 6x21 446,1009 6x21 453,1009 20x21 472,1009 6x21 479,1009 46x21
+link 1 417,1046 39x21 456,1046 6x21 462,1046 26x21 488,1046 6x21 495,1046 46x21 261,1067 72x21
+== 900px
+size 900x1296
+fill 0,0 900x1296 [255, 255, 255, 255]
+text 390,39 16px "[Nozotav Davo]"
+text 200,124 22px "Jo Lafetu,"
+text 202,163 16px "Caseba log turah [Nozotav Davo]. Daji lasin ta gav melukus log"
+text 318,189 16px "muso rovamamu. No befuhiw ta zip."
+text 202,234 16px "Daji rovamamu jumi napewe pa “[Surila Gavu Kemacenoh Davo]” gu"
+text 210,260 16px "muso surila gavu kemacenoh log muso Lafetu zumiki ri Lafetu."
+text 290,286 16px "Reho li"
+text 354,286 16px "falosu muso befuhiw hinerabodoj"
+fill 354,288 48x1 [56, 105, 212, 255]
+fill 402,288 8x1 [56, 105, 212, 255]
+fill 410,288 32x1 [56, 105, 212, 255]
+fill 442,288 8x1 [56, 105, 212, 255]
+fill 450,288 56x1 [56, 105, 212, 255]
+fill 506,288 8x1 [56, 105, 212, 255]
+fill 514,288 88x1 [56, 105, 212, 255]
+text 602,286 16px "?"
+fill 200,313 552x199 [244, 244, 247, 255]
+border 200,313 552x199 [2.0, 2.0, 2.0, 2.0]
+text 328,359 22px "79% nad muso rofa rovamamu!"
+text 244,397 15px "Caseba log muso mamokon! Tiko'r c cifuse log 79% nad muso rofa"
+text 375,422 15px "rovamamu je wawa gu Lafetu."
+fill 362,447 228x39 [34, 188, 102, 255]
+border 362,447 228x39 [10.0, 18.0, 10.0, 18.0]
+text 380,471 16px "Lut daji pugemodu vos..."
+text 200,560 14px "Lafetu"
+text 658,560 14px "Lafetu"
+border 200,603 400x28 [0.0, 0.0, 1.0, 0.0]
+text 200,616 12px "Fifupacemoj"
+border 600,603 100x28 [0.0, 0.0, 1.0, 0.0]
+text 664,616 12px "Rapeli"
+text 378,655 15px "Lafetu"
+text 652,655 16px "Lafetu"
+border 200,670 400x42 [1.0, 0.0, 0.0, 0.0]
+text 545,703 16px "Cumeb"
+border 600,670 100x42 [1.0, 0.0, 0.0, 0.0]
+text 652,703 16px "Lafetu"
+text 206,771 16px "Je but raza wuj viwogakug busid daji melukus, nelivu bilaw li"
+text 238,797 16px "daji lasin mi toriz pov li pat"
+text 486,797 16px "mamokon seka"
+fill 486,799 56x1 [56, 105, 212, 255]
+fill 542,799 8x1 [56, 105, 212, 255]
+fill 550,799 32x1 [56, 105, 212, 255]
+text 590,797 16px "log guho."
+text 418,842 16px "Jifoku,"
+text 358,868 16px "Gav [Nozotav Davo] seka"
+fill 372,906 156x39 [56, 105, 212, 255]
+border 372,906 156x39 [10.0, 18.0, 10.0, 18.0]
+text 390,930 16px "Buwesude pa HEJ"
+border 200,975 500x131 [1.0, 0.0, 0.0, 0.0]
+text 219,1024 13px "Reho c sujofovem tige log muso fewalac?"
+text 479,1024 13px "But doh"
+text 531,1024 13px "buwesude c HEJ hofotur"
+fill 531,1025 52x1 [56, 105, 212, 255]
+fill 583,1025 6x1 [56, 105, 212, 255]
+fill 590,1025 6x1 [56, 105, 212, 255]
+fill 596,1025 6x1 [56, 105, 212, 255]
+fill 603,1025 20x1 [56, 105, 212, 255]
+fill 622,1025 6x1 [56, 105, 212, 255]
+fill 629,1025 46x1 [56, 105, 212, 255]
+text 674,1024 13px "."
+text 210,1060 13px "Gitun hubiripu? Raza c til surila gavu? But doh kemohi"
+text 567,1060 13px "falosu muso ruwusor"
+fill 567,1062 39x1 [56, 105, 212, 255]
+fill 606,1062 6x1 [56, 105, 212, 255]
+fill 612,1062 26x1 [56, 105, 212, 255]
+fill 638,1062 6x1 [56, 105, 212, 255]
+fill 645,1062 46x1 [56, 105, 212, 255]
+text 411,1081 13px "hinerabodoj"
+fill 411,1083 72x1 [56, 105, 212, 255]
+text 482,1081 13px "."
+text 385,1196 13px "[Ponisal Davo, SOF]"
+text 398,1217 13px "5159 Kumure Ni."
+text 418,1239 13px "Casir 5159"
+link 0 390,25 64x19 454,25 8x19 462,25 40x19 502,25 8x19
+link 1 354,268 48x26 402,268 8x26 410,268 32x26 442,268 8x26 450,268 56x26 506,268 8x26 514,268 88x26
+link 2 380,457 24x19 404,457 8x19 412,457 32x19 444,457 8x19 452,457 64x19 516,457 8x19 524,457 48x19 362,447 228x39
+link 1 486,779 56x26 542,779 8x26 550,779 32x26
+link 1 390,916 64x19 454,916 8x19 462,916 16x19 478,916 8x19 486,916 24x19 372,906 156x39
+link 1 531,1009 52x21 583,1009 6x21 590,1009 6x21 596,1009 6x21 603,1009 20x21 622,1009 6x21 629,1009 46x21
+link 1 567,1046 39x21 606,1046 6x21 612,1046 26x21 638,1046 6x21 645,1046 46x21 411,1067 72x21

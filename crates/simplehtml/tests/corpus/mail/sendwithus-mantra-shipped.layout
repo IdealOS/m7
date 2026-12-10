@@ -1,0 +1,306 @@
+== 360px
+size 360x1119
+fill 0,0 360x1119 [255, 255, 255, 255]
+fill 0,0 600x1119 [255, 255, 255, 255]
+fill 0,0 600x55 [48, 55, 59, 255]
+fill 0,0 600x1 [48, 55, 59, 255]
+text 298,3 6px "\u{a0}"
+text 309,23 12px "Pido rutevo"
+fill 309,24 24x1 [132, 135, 137, 255]
+fill 333,24 6x1 [132, 135, 137, 255]
+fill 339,24 36x1 [132, 135, 137, 255]
+text 100,40 12px "Latevek halu pidu limun mojuh pe pupon halu"
+text 298,47 6px "\u{a0}"
+fill 0,55 600x872 [255, 255, 255, 255]
+text 296,69 16px "\u{a0}"
+text 296,189 16px "\u{a0}"
+fill 0,205 600x1 [254, 214, 156, 255]
+text 298,208 6px "\u{a0}"
+text 49,234 15px "PIMO \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} BOL TUFIDET \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} SADESAKAL \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} DATIPIH GO"
+text 298,240 6px "\u{a0}"
+fill 0,252 600x1 [254, 214, 156, 255]
+text 296,267 16px "\u{a0}"
+text 298,346 6px "\u{a0}"
+text 202,374 17px "Mini tupuh suj kofigep!"
+text 296,393 16px "\u{a0}"
+fill 0,424 600x1 [216, 228, 240, 255]
+text 296,439 16px "\u{a0}"
+text 192,470 16px "Za fawaz mini tupuh so mubi"
+text 132,490 16px "cen worinad guvuso dilog lod nosero porek."
+text 298,497 6px "\u{a0}"
+fill 195,507 210x45 [254, 174, 57, 255]
+text 266,535 17px "KI TUPUH"
+text 296,566 16px "\u{a0}"
+fill 155,600 290x42 [246, 247, 248, 255]
+text 202,615 17px "TUPUH RETADU :"
+text 330,615 17px "J3\u{200c}7EG97"
+fill 155,642 290x42 [246, 247, 248, 255]
+text 177,657 17px "TIRI KOFIGEP :"
+text 304,657 17px "ZIT 8\u{200c}5, 600\u{200c}8"
+text 298,686 6px "\u{a0}"
+fill 0,704 600x94 [246, 247, 248, 255]
+text 8,756 16px "\u{a0}"
+text 298,706 6px "\u{a0}"
+text 25,731 17px "VOVOTIRO NEM\u{200c}RIPI : \u{a0}"
+text 204,731 17px "JEBOP ZISE PIDU"
+text 25,766 16px "\u{a0}"
+text 388,738 6px "\u{a0}"
+text 205,761 17px "124, Dazo\u{200c}bed zugo 1, Dazo\u{200c}bed zugo 8,"
+text 205,781 17px "Haji\u{200c}gova, Fitu, Fe\u{200c}kev, Cobi\u{200c}den - Pev."
+text 298,788 6px "\u{a0}"
+text 584,756 16px "\u{a0}"
+text 296,812 16px "\u{a0}"
+text 188,859 16px "Howim lor cun mini vifiduma."
+text 68,881 16px "Guvuso"
+text 124,881 16px "datipih go"
+fill 124,883 56x1 [254, 174, 57, 255]
+fill 180,883 8x1 [254, 174, 57, 255]
+fill 188,883 16x1 [254, 174, 57, 255]
+text 212,881 16px "gido cen bezevasun fajozigek mini tupuh,"
+text 296,901 16px "\u{a0}"
+fill 0,927 600x192 [48, 55, 59, 255]
+text 296,941 16px "\u{a0}"
+text 228,980 16px "\u{a0}"
+text 262,980 16px "\u{a0}"
+text 296,980 16px "\u{a0}"
+text 330,980 16px "\u{a0}"
+text 364,980 16px "\u{a0}"
+text 296,1002 16px "\u{a0}"
+text 138,1023 12px "HIVUHOH ROKESEBIK \u{a0}\u{a0}|\u{a0}\u{a0} TAPIM VE HACUREW \u{a0}\u{a0}|\u{a0}\u{a0} BETISAD"
+fill 138,1024 42x1 [132, 135, 137, 255]
+fill 180,1024 6x1 [132, 135, 137, 255]
+fill 186,1024 54x1 [132, 135, 137, 255]
+fill 282,1024 30x1 [132, 135, 137, 255]
+fill 312,1024 6x1 [132, 135, 137, 255]
+fill 318,1024 12x1 [132, 135, 137, 255]
+fill 330,1024 6x1 [132, 135, 137, 255]
+fill 336,1024 42x1 [132, 135, 137, 255]
+fill 420,1024 42x1 [132, 135, 137, 255]
+text 298,1030 6px "\u{a0}"
+text 177,1051 12px "©8\u{200c}964 BEGUHOJ ZISE. MIG ZUZOWO WIVURESI."
+text 298,1058 6px "\u{a0}"
+text 72,1079 12px "RU LOR LE WED NUKU ZA BAJERUN CEN REWAPOG CAFAJA MELE GO, GUVUSO DALEMUNUSEM"
+fill 462,1080 66x1 [132, 135, 137, 255]
+text 296,1098 16px "\u{a0}"
+link 0 309,11 24x16 333,11 6x16 339,11 36x16
+link 0 0,95 230x80
+link 0 49,220 30x18
+link 0 161,220 22x18 184,220 8x18 191,220 52x18
+link 0 326,220 68x18
+link 0 476,220 52x18 529,220 8x18 536,220 15x18
+link 0 266,507 17x45 283,507 8x45 292,507 42x45
+link 0 124,865 56x22 180,865 8x22 188,865 16x22
+link 0 202,962 26x26
+link 0 236,962 26x26
+link 0 270,962 26x26
+link 0 304,962 26x26
+link 0 338,962 26x26
+link 0 372,962 26x26
+link 0 138,1010 42x18 180,1010 6x18 186,1010 54x18
+link 0 282,1010 30x18 312,1010 6x18 318,1010 12x18 330,1010 6x18 336,1010 42x18
+link 0 420,1010 42x18
+link 0 462,1066 66x18
+== 600px
+size 600x1119
+fill 0,0 600x1119 [255, 255, 255, 255]
+fill 0,0 600x1119 [255, 255, 255, 255]
+fill 0,0 600x55 [48, 55, 59, 255]
+fill 0,0 600x1 [48, 55, 59, 255]
+text 298,3 6px "\u{a0}"
+text 309,23 12px "Pido rutevo"
+fill 309,24 24x1 [132, 135, 137, 255]
+fill 333,24 6x1 [132, 135, 137, 255]
+fill 339,24 36x1 [132, 135, 137, 255]
+text 100,40 12px "Latevek halu pidu limun mojuh pe pupon halu"
+text 298,47 6px "\u{a0}"
+fill 0,55 600x872 [255, 255, 255, 255]
+text 296,69 16px "\u{a0}"
+text 296,189 16px "\u{a0}"
+fill 0,205 600x1 [254, 214, 156, 255]
+text 298,208 6px "\u{a0}"
+text 49,234 15px "PIMO \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} BOL TUFIDET \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} SADESAKAL \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} DATIPIH GO"
+text 298,240 6px "\u{a0}"
+fill 0,252 600x1 [254, 214, 156, 255]
+text 296,267 16px "\u{a0}"
+text 298,346 6px "\u{a0}"
+text 202,374 17px "Mini tupuh suj kofigep!"
+text 296,393 16px "\u{a0}"
+fill 0,424 600x1 [216, 228, 240, 255]
+text 296,439 16px "\u{a0}"
+text 192,470 16px "Za fawaz mini tupuh so mubi"
+text 132,490 16px "cen worinad guvuso dilog lod nosero porek."
+text 298,497 6px "\u{a0}"
+fill 195,507 210x45 [254, 174, 57, 255]
+text 266,535 17px "KI TUPUH"
+text 296,566 16px "\u{a0}"
+fill 155,600 290x42 [246, 247, 248, 255]
+text 202,615 17px "TUPUH RETADU :"
+text 330,615 17px "J3\u{200c}7EG97"
+fill 155,642 290x42 [246, 247, 248, 255]
+text 177,657 17px "TIRI KOFIGEP :"
+text 304,657 17px "ZIT 8\u{200c}5, 600\u{200c}8"
+text 298,686 6px "\u{a0}"
+fill 0,704 600x94 [246, 247, 248, 255]
+text 8,756 16px "\u{a0}"
+text 298,706 6px "\u{a0}"
+text 25,731 17px "VOVOTIRO NEM\u{200c}RIPI : \u{a0}"
+text 204,731 17px "JEBOP ZISE PIDU"
+text 25,766 16px "\u{a0}"
+text 388,738 6px "\u{a0}"
+text 205,761 17px "124, Dazo\u{200c}bed zugo 1, Dazo\u{200c}bed zugo 8,"
+text 205,781 17px "Haji\u{200c}gova, Fitu, Fe\u{200c}kev, Cobi\u{200c}den - Pev."
+text 298,788 6px "\u{a0}"
+text 584,756 16px "\u{a0}"
+text 296,812 16px "\u{a0}"
+text 188,859 16px "Howim lor cun mini vifiduma."
+text 68,881 16px "Guvuso"
+text 124,881 16px "datipih go"
+fill 124,883 56x1 [254, 174, 57, 255]
+fill 180,883 8x1 [254, 174, 57, 255]
+fill 188,883 16x1 [254, 174, 57, 255]
+text 212,881 16px "gido cen bezevasun fajozigek mini tupuh,"
+text 296,901 16px "\u{a0}"
+fill 0,927 600x192 [48, 55, 59, 255]
+text 296,941 16px "\u{a0}"
+text 228,980 16px "\u{a0}"
+text 262,980 16px "\u{a0}"
+text 296,980 16px "\u{a0}"
+text 330,980 16px "\u{a0}"
+text 364,980 16px "\u{a0}"
+text 296,1002 16px "\u{a0}"
+text 138,1023 12px "HIVUHOH ROKESEBIK \u{a0}\u{a0}|\u{a0}\u{a0} TAPIM VE HACUREW \u{a0}\u{a0}|\u{a0}\u{a0} BETISAD"
+fill 138,1024 42x1 [132, 135, 137, 255]
+fill 180,1024 6x1 [132, 135, 137, 255]
+fill 186,1024 54x1 [132, 135, 137, 255]
+fill 282,1024 30x1 [132, 135, 137, 255]
+fill 312,1024 6x1 [132, 135, 137, 255]
+fill 318,1024 12x1 [132, 135, 137, 255]
+fill 330,1024 6x1 [132, 135, 137, 255]
+fill 336,1024 42x1 [132, 135, 137, 255]
+fill 420,1024 42x1 [132, 135, 137, 255]
+text 298,1030 6px "\u{a0}"
+text 177,1051 12px "©8\u{200c}964 BEGUHOJ ZISE. MIG ZUZOWO WIVURESI."
+text 298,1058 6px "\u{a0}"
+text 72,1079 12px "RU LOR LE WED NUKU ZA BAJERUN CEN REWAPOG CAFAJA MELE GO, GUVUSO DALEMUNUSEM"
+fill 462,1080 66x1 [132, 135, 137, 255]
+text 296,1098 16px "\u{a0}"
+link 0 309,11 24x16 333,11 6x16 339,11 36x16
+link 0 0,95 230x80
+link 0 49,220 30x18
+link 0 161,220 22x18 184,220 8x18 191,220 52x18
+link 0 326,220 68x18
+link 0 476,220 52x18 529,220 8x18 536,220 15x18
+link 0 266,507 17x45 283,507 8x45 292,507 42x45
+link 0 124,865 56x22 180,865 8x22 188,865 16x22
+link 0 202,962 26x26
+link 0 236,962 26x26
+link 0 270,962 26x26
+link 0 304,962 26x26
+link 0 338,962 26x26
+link 0 372,962 26x26
+link 0 138,1010 42x18 180,1010 6x18 186,1010 54x18
+link 0 282,1010 30x18 312,1010 6x18 318,1010 12x18 330,1010 6x18 336,1010 42x18
+link 0 420,1010 42x18
+link 0 462,1066 66x18
+== 900px
+size 900x1119
+fill 0,0 900x1119 [255, 255, 255, 255]
+fill 0,0 900x1119 [255, 255, 255, 255]
+fill 0,0 900x55 [48, 55, 59, 255]
+fill 150,0 600x1 [48, 55, 59, 255]
+text 448,3 6px "\u{a0}"
+text 459,23 12px "Pido rutevo"
+fill 459,24 24x1 [132, 135, 137, 255]
+fill 483,24 6x1 [132, 135, 137, 255]
+fill 489,24 36x1 [132, 135, 137, 255]
+text 250,40 12px "Latevek halu pidu limun mojuh pe pupon halu"
+text 448,47 6px "\u{a0}"
+fill 0,55 900x872 [255, 255, 255, 255]
+text 446,69 16px "\u{a0}"
+text 446,189 16px "\u{a0}"
+fill 150,205 600x1 [254, 214, 156, 255]
+text 448,208 6px "\u{a0}"
+text 199,234 15px "PIMO \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} BOL TUFIDET \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} SADESAKAL \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} DATIPIH GO"
+text 448,240 6px "\u{a0}"
+fill 150,252 600x1 [254, 214, 156, 255]
+text 446,267 16px "\u{a0}"
+text 448,346 6px "\u{a0}"
+text 352,374 17px "Mini tupuh suj kofigep!"
+text 446,393 16px "\u{a0}"
+fill 150,424 600x1 [216, 228, 240, 255]
+text 446,439 16px "\u{a0}"
+text 342,470 16px "Za fawaz mini tupuh so mubi"
+text 282,490 16px "cen worinad guvuso dilog lod nosero porek."
+text 448,497 6px "\u{a0}"
+fill 345,507 210x45 [254, 174, 57, 255]
+text 416,535 17px "KI TUPUH"
+text 446,566 16px "\u{a0}"
+fill 305,600 290x42 [246, 247, 248, 255]
+text 352,615 17px "TUPUH RETADU :"
+text 480,615 17px "J3\u{200c}7EG97"
+fill 305,642 290x42 [246, 247, 248, 255]
+text 327,657 17px "TIRI KOFIGEP :"
+text 454,657 17px "ZIT 8\u{200c}5, 600\u{200c}8"
+text 448,686 6px "\u{a0}"
+fill 150,704 600x94 [246, 247, 248, 255]
+text 158,756 16px "\u{a0}"
+text 448,706 6px "\u{a0}"
+text 175,731 17px "VOVOTIRO NEM\u{200c}RIPI : \u{a0}"
+text 354,731 17px "JEBOP ZISE PIDU"
+text 175,766 16px "\u{a0}"
+text 538,738 6px "\u{a0}"
+text 355,761 17px "124, Dazo\u{200c}bed zugo 1, Dazo\u{200c}bed zugo 8,"
+text 355,781 17px "Haji\u{200c}gova, Fitu, Fe\u{200c}kev, Cobi\u{200c}den - Pev."
+text 448,788 6px "\u{a0}"
+text 734,756 16px "\u{a0}"
+text 446,812 16px "\u{a0}"
+text 338,859 16px "Howim lor cun mini vifiduma."
+text 218,881 16px "Guvuso"
+text 274,881 16px "datipih go"
+fill 274,883 56x1 [254, 174, 57, 255]
+fill 330,883 8x1 [254, 174, 57, 255]
+fill 338,883 16x1 [254, 174, 57, 255]
+text 362,881 16px "gido cen bezevasun fajozigek mini tupuh,"
+text 446,901 16px "\u{a0}"
+fill 0,927 900x192 [48, 55, 59, 255]
+text 446,941 16px "\u{a0}"
+text 378,980 16px "\u{a0}"
+text 412,980 16px "\u{a0}"
+text 446,980 16px "\u{a0}"
+text 480,980 16px "\u{a0}"
+text 514,980 16px "\u{a0}"
+text 446,1002 16px "\u{a0}"
+text 288,1023 12px "HIVUHOH ROKESEBIK \u{a0}\u{a0}|\u{a0}\u{a0} TAPIM VE HACUREW \u{a0}\u{a0}|\u{a0}\u{a0} BETISAD"
+fill 288,1024 42x1 [132, 135, 137, 255]
+fill 330,1024 6x1 [132, 135, 137, 255]
+fill 336,1024 54x1 [132, 135, 137, 255]
+fill 432,1024 30x1 [132, 135, 137, 255]
+fill 462,1024 6x1 [132, 135, 137, 255]
+fill 468,1024 12x1 [132, 135, 137, 255]
+fill 480,1024 6x1 [132, 135, 137, 255]
+fill 486,1024 42x1 [132, 135, 137, 255]
+fill 570,1024 42x1 [132, 135, 137, 255]
+text 448,1030 6px "\u{a0}"
+text 327,1051 12px "©8\u{200c}964 BEGUHOJ ZISE. MIG ZUZOWO WIVURESI."
+text 448,1058 6px "\u{a0}"
+text 222,1079 12px "RU LOR LE WED NUKU ZA BAJERUN CEN REWAPOG CAFAJA MELE GO, GUVUSO DALEMUNUSEM"
+fill 612,1080 66x1 [132, 135, 137, 255]
+text 446,1098 16px "\u{a0}"
+link 0 459,11 24x16 483,11 6x16 489,11 36x16
+link 0 150,95 230x80
+link 0 199,220 30x18
+link 0 311,220 22x18 334,220 8x18 341,220 52x18
+link 0 476,220 68x18
+link 0 626,220 52x18 679,220 8x18 686,220 15x18
+link 0 416,507 17x45 433,507 8x45 442,507 42x45
+link 0 274,865 56x22 330,865 8x22 338,865 16x22
+link 0 352,962 26x26
+link 0 386,962 26x26
+link 0 420,962 26x26
+link 0 454,962 26x26
+link 0 488,962 26x26
+link 0 522,962 26x26
+link 0 288,1010 42x18 330,1010 6x18 336,1010 54x18
+link 0 432,1010 30x18 462,1010 6x18 468,1010 12x18 480,1010 6x18 486,1010 42x18
+link 0 570,1010 42x18
+link 0 612,1066 66x18

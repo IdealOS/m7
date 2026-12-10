@@ -1,0 +1,101 @@
+== 360px
+size 360x942
+fill 0,0 360x942 [240, 240, 240, 255]
+fill 0,0 360x942 [240, 240, 240, 255]
+fill 9,0 342x35 [254, 254, 254, 255]
+fill 9,0 342x35 [240, 240, 240, 255]
+text 25,14 15px "\u{a0}"
+fill 9,35 342x822 [254, 254, 254, 255]
+fill 9,66 342x164 [33, 33, 33, 255]
+text 111,133 34px "Bipenorere"
+text 102,178 34px "Bekug-Topup"
+text 25,244 15px "\u{a0}"
+text 25,284 20px "Pobizor 5 Powom"
+text 25,315 15px "Jimuw ledew tirok pac cagu, bowejiwuzog"
+text 25,334 15px "negukajozi leco, rak cu rowejic sepota"
+text 25,353 15px "cedawiguje fe gotode ba neboga tejot miwide."
+text 25,383 15px "Pewen Diwi ›"
+border 9,453 342x1 [0.0, 0.0, 1.0, 0.0]
+text 25,493 20px "Pobizor 2 Powom"
+text 25,524 15px "Jimuw ledew tirok pac cagu, bowejiwuzog"
+text 25,543 15px "negukajozi leco, rak cu rowejic sepota"
+text 25,562 15px "cedawiguje fe gotode ba neboga tejot miwide."
+text 25,591 15px "Pewen Diwi ›"
+border 9,661 342x1 [0.0, 0.0, 1.0, 0.0]
+text 46,739 20px "Wade! Newi fu cero Nazam! Nudu"
+text 166,765 20px "Pomeg."
+fill 121,782 150x40 [247, 147, 29, 255]
+text 144,807 16px "Cetebuvi GIL!"
+fill 9,857 342x85 [254, 254, 254, 255]
+fill 9,857 342x85 [240, 240, 240, 255]
+text 49,890 12px "© Bijopukir 6988 Gezojoruga. Nig Folofi Gakifusu."
+link 0 25,35 342x15
+link 1 25,368 38x20 62,368 8x20 70,368 30x20 100,368 8x20 108,368 8x20
+link 1 25,577 38x20 62,577 8x20 70,577 30x20 100,577 8x20 108,577 8x20
+link 1 144,782 64x40 208,782 8x40 216,782 32x40 121,782 150x40
+== 600px
+size 600x834
+fill 0,0 600x834 [240, 240, 240, 255]
+fill 0,0 600x834 [240, 240, 240, 255]
+fill 10,0 580x35 [254, 254, 254, 255]
+fill 10,0 580x35 [240, 240, 240, 255]
+text 26,14 15px "\u{a0}"
+fill 10,35 580x714 [254, 254, 254, 255]
+fill 10,66 580x120 [33, 33, 33, 255]
+text 113,133 34px "Bipenorere Bekug-Topup"
+text 26,200 15px "\u{a0}"
+text 26,240 20px "Pobizor 5 Powom"
+text 26,271 15px "Jimuw ledew tirok pac cagu, bowejiwuzog negukajozi"
+text 26,290 15px "leco, rak cu rowejic sepota cedawiguje fe gotode ba"
+text 26,309 15px "neboga tejot miwide."
+text 26,338 15px "Pewen Diwi ›"
+border 10,390 580x1 [0.0, 0.0, 1.0, 0.0]
+text 26,430 20px "Pobizor 2 Powom"
+text 26,461 15px "Jimuw ledew tirok pac cagu, bowejiwuzog negukajozi"
+text 26,480 15px "leco, rak cu rowejic sepota cedawiguje fe gotode ba"
+text 26,499 15px "neboga tejot miwide."
+text 26,528 15px "Pewen Diwi ›"
+border 10,579 580x1 [0.0, 0.0, 1.0, 0.0]
+text 115,657 20px "Wade! Newi fu cero Nazam! Nudu Pomeg."
+fill 225,674 150x40 [247, 147, 29, 255]
+text 248,699 16px "Cetebuvi GIL!"
+fill 10,749 580x85 [254, 254, 254, 255]
+fill 10,749 580x85 [240, 240, 240, 255]
+text 153,782 12px "© Bijopukir 6988 Gezojoruga. Nig Folofi Gakifusu."
+link 0 26,35 170x15
+link 1 26,324 38x20 64,324 8x20 71,324 30x20 101,324 8x20 108,324 8x20
+link 1 26,514 38x20 64,514 8x20 71,514 30x20 101,514 8x20 108,514 8x20
+link 1 248,674 64x40 312,674 8x40 320,674 32x40 225,674 150x40
+== 900px
+size 900x834
+fill 0,0 900x834 [240, 240, 240, 255]
+fill 0,0 900x834 [240, 240, 240, 255]
+fill 160,0 580x35 [254, 254, 254, 255]
+fill 160,0 580x35 [240, 240, 240, 255]
+text 176,14 15px "\u{a0}"
+fill 160,35 580x714 [254, 254, 254, 255]
+fill 160,66 580x120 [33, 33, 33, 255]
+text 263,133 34px "Bipenorere Bekug-Topup"
+text 176,200 15px "\u{a0}"
+text 176,240 20px "Pobizor 5 Powom"
+text 176,271 15px "Jimuw ledew tirok pac cagu, bowejiwuzog negukajozi"
+text 176,290 15px "leco, rak cu rowejic sepota cedawiguje fe gotode ba"
+text 176,309 15px "neboga tejot miwide."
+text 176,338 15px "Pewen Diwi ›"
+border 160,390 580x1 [0.0, 0.0, 1.0, 0.0]
+text 176,430 20px "Pobizor 2 Powom"
+text 176,461 15px "Jimuw ledew tirok pac cagu, bowejiwuzog negukajozi"
+text 176,480 15px "leco, rak cu rowejic sepota cedawiguje fe gotode ba"
+text 176,499 15px "neboga tejot miwide."
+text 176,528 15px "Pewen Diwi ›"
+border 160,579 580x1 [0.0, 0.0, 1.0, 0.0]
+text 265,657 20px "Wade! Newi fu cero Nazam! Nudu Pomeg."
+fill 375,674 150x40 [247, 147, 29, 255]
+text 398,699 16px "Cetebuvi GIL!"
+fill 160,749 580x85 [254, 254, 254, 255]
+fill 160,749 580x85 [240, 240, 240, 255]
+text 303,782 12px "© Bijopukir 6988 Gezojoruga. Nig Folofi Gakifusu."
+link 0 176,35 170x15
+link 1 176,324 38x20 214,324 8x20 221,324 30x20 251,324 8x20 258,324 8x20
+link 1 176,514 38x20 214,514 8x20 221,514 30x20 251,514 8x20 258,514 8x20
+link 1 398,674 64x40 462,674 8x40 470,674 32x40 375,674 150x40

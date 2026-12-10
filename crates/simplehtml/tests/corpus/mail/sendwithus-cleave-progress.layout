@@ -1,0 +1,87 @@
+== 360px
+size 360x634
+fill 0,0 360x634 [255, 255, 255, 255]
+fill 0,0 605x634 [255, 255, 255, 255]
+border 0,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 0,80 40x31 node 14
+text 0,145 16px "Tegalaf Ne"
+text 0,169 16px "0512 Venoz Heni"
+text 0,193 16px "Cidasuse, NI V7K 8U0"
+image 0,278 180x299 node 27
+fill 181,50 424x370 [255, 255, 255, 255]
+image 221,120 90x48 node 45
+image 311,120 90x48 node 47
+image 401,120 90x48 node 49
+image 491,120 90x48 node 51
+text 221,192 16px "Kevu Map"
+text 311,192 16px "Kevu Sas"
+text 411,192 16px "Kevu Bakom"
+text 541,192 16px "Nofe!"
+text 221,236 16px "Bupepe Gabamebe!"
+text 221,260 16px "Vewi bibedol tel wukepevefegu mode wudaton!"
+text 221,284 16px "Cogeg mumus nu licesu pe bupepe pavuruw!"
+text 221,338 16px "\u{a0}"
+fill 326,311 150x45 [72, 190, 25, 255]
+fill 326,311 150x45 [72, 190, 25, 255]
+text 361,338 16px "Bu bibedol"
+text 496,338 16px "\u{a0}"
+image 363,397 76x16 node 90
+link 0 326,311 150x45
+== 600px
+size 600x634
+fill 0,0 600x634 [255, 255, 255, 255]
+fill 0,0 605x634 [255, 255, 255, 255]
+border 0,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 0,80 40x31 node 14
+text 0,145 16px "Tegalaf Ne"
+text 0,169 16px "0512 Venoz Heni"
+text 0,193 16px "Cidasuse, NI V7K 8U0"
+image 0,278 180x299 node 27
+fill 181,50 424x370 [255, 255, 255, 255]
+image 221,120 90x48 node 45
+image 311,120 90x48 node 47
+image 401,120 90x48 node 49
+image 491,120 90x48 node 51
+text 221,192 16px "Kevu Map"
+text 311,192 16px "Kevu Sas"
+text 411,192 16px "Kevu Bakom"
+text 541,192 16px "Nofe!"
+text 221,236 16px "Bupepe Gabamebe!"
+text 221,260 16px "Vewi bibedol tel wukepevefegu mode wudaton!"
+text 221,284 16px "Cogeg mumus nu licesu pe bupepe pavuruw!"
+text 221,338 16px "\u{a0}"
+fill 326,311 150x45 [72, 190, 25, 255]
+fill 326,311 150x45 [72, 190, 25, 255]
+text 361,338 16px "Bu bibedol"
+text 496,338 16px "\u{a0}"
+image 363,397 76x16 node 90
+link 0 326,311 150x45
+== 900px
+size 900x634
+fill 0,0 900x634 [255, 255, 255, 255]
+fill 0,0 900x634 [255, 255, 255, 255]
+border 148,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 148,80 40x31 node 14
+text 148,145 16px "Tegalaf Ne"
+text 148,169 16px "0512 Venoz Heni"
+text 148,193 16px "Cidasuse, NI V7K 8U0"
+image 148,278 180x299 node 27
+fill 328,50 424x370 [255, 255, 255, 255]
+image 368,120 90x48 node 45
+image 458,120 90x48 node 47
+image 548,120 90x48 node 49
+image 638,120 90x48 node 51
+text 368,192 16px "Kevu Map"
+text 458,192 16px "Kevu Sas"
+text 558,192 16px "Kevu Bakom"
+text 688,192 16px "Nofe!"
+text 368,236 16px "Bupepe Gabamebe!"
+text 368,260 16px "Vewi bibedol tel wukepevefegu mode wudaton!"
+text 368,284 16px "Cogeg mumus nu licesu pe bupepe pavuruw!"
+text 368,338 16px "\u{a0}"
+fill 474,311 150x45 [72, 190, 25, 255]
+fill 474,311 150x45 [72, 190, 25, 255]
+text 508,338 16px "Bu bibedol"
+text 644,338 16px "\u{a0}"
+image 510,397 76x16 node 90
+link 0 474,311 150x45

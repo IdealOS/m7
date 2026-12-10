@@ -1,0 +1,90 @@
+== 360px
+size 360x634
+fill 0,0 360x634 [255, 255, 255, 255]
+fill 0,0 600x634 [255, 255, 255, 255]
+border 0,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 0,80 40x31 node 14
+text 0,145 16px "Kohical Ba"
+text 0,169 16px "3103 Daseb Hupu"
+text 0,193 16px "Kedamowe, RU V2N 9E2"
+image 0,278 180x299 node 27
+fill 181,50 419x434 [255, 255, 255, 255]
+text 221,137 16px "Su Gucadu,"
+text 496,137 16px "41/79/2921"
+text 221,181 16px "Ha gubo jes'be camikuki Kohical Ba"
+text 221,205 16px "Jes'be sovotirer hogusuwiga ja gos"
+text 501,205 16px "Zerir"
+text 221,229 16px "zopu. Jes ber magik roc ku gos loweled"
+text 221,253 16px "zohutiwa te sozozowiw ja gos"
+text 453,253 16px "Zowik"
+text 501,253 16px "zopu! Mi"
+text 221,277 16px "codo novanomorasu boc juduzavul mebumugam ce"
+text 221,301 16px "huke puraguwuwu!"
+text 264,347 18px "Kajo 79% rima jes rupiten wad!"
+text 221,402 16px "\u{a0}"
+fill 324,375 150x45 [72, 190, 25, 255]
+fill 324,375 150x45 [72, 190, 25, 255]
+text 350,402 16px "Rupiten Wad!"
+text 494,402 16px "\u{a0}"
+image 360,461 76x16 node 82
+link 0 324,375 150x45
+== 600px
+size 600x634
+fill 0,0 600x634 [255, 255, 255, 255]
+fill 0,0 600x634 [255, 255, 255, 255]
+border 0,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 0,80 40x31 node 14
+text 0,145 16px "Kohical Ba"
+text 0,169 16px "3103 Daseb Hupu"
+text 0,193 16px "Kedamowe, RU V2N 9E2"
+image 0,278 180x299 node 27
+fill 181,50 419x434 [255, 255, 255, 255]
+text 221,137 16px "Su Gucadu,"
+text 496,137 16px "41/79/2921"
+text 221,181 16px "Ha gubo jes'be camikuki Kohical Ba"
+text 221,205 16px "Jes'be sovotirer hogusuwiga ja gos"
+text 501,205 16px "Zerir"
+text 221,229 16px "zopu. Jes ber magik roc ku gos loweled"
+text 221,253 16px "zohutiwa te sozozowiw ja gos"
+text 453,253 16px "Zowik"
+text 501,253 16px "zopu! Mi"
+text 221,277 16px "codo novanomorasu boc juduzavul mebumugam ce"
+text 221,301 16px "huke puraguwuwu!"
+text 264,347 18px "Kajo 79% rima jes rupiten wad!"
+text 221,402 16px "\u{a0}"
+fill 324,375 150x45 [72, 190, 25, 255]
+fill 324,375 150x45 [72, 190, 25, 255]
+text 350,402 16px "Rupiten Wad!"
+text 494,402 16px "\u{a0}"
+image 360,461 76x16 node 82
+link 0 324,375 150x45
+== 900px
+size 900x634
+fill 0,0 900x634 [255, 255, 255, 255]
+fill 0,0 900x634 [255, 255, 255, 255]
+border 150,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 150,80 40x31 node 14
+text 150,145 16px "Kohical Ba"
+text 150,169 16px "3103 Daseb Hupu"
+text 150,193 16px "Kedamowe, RU V2N 9E2"
+image 150,278 180x299 node 27
+fill 331,50 419x434 [255, 255, 255, 255]
+text 371,137 16px "Su Gucadu,"
+text 646,137 16px "41/79/2921"
+text 371,181 16px "Ha gubo jes'be camikuki Kohical Ba"
+text 371,205 16px "Jes'be sovotirer hogusuwiga ja gos"
+text 651,205 16px "Zerir"
+text 371,229 16px "zopu. Jes ber magik roc ku gos loweled"
+text 371,253 16px "zohutiwa te sozozowiw ja gos"
+text 603,253 16px "Zowik"
+text 651,253 16px "zopu! Mi"
+text 371,277 16px "codo novanomorasu boc juduzavul mebumugam ce"
+text 371,301 16px "huke puraguwuwu!"
+text 414,347 18px "Kajo 79% rima jes rupiten wad!"
+text 371,402 16px "\u{a0}"
+fill 474,375 150x45 [72, 190, 25, 255]
+fill 474,375 150x45 [72, 190, 25, 255]
+text 500,402 16px "Rupiten Wad!"
+text 644,402 16px "\u{a0}"
+image 510,461 76x16 node 82
+link 0 474,375 150x45

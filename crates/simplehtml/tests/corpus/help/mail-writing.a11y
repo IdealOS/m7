@@ -1,0 +1,38 @@
+Document
+  Heading(1) "Writing"
+    Text "Writing"
+  Heading(2) "A new message"
+    Text "A new message"
+  Paragraph
+    Text "Choose"
+    Text "Compose"
+    Text "at the top of the sidebar. Separate several addresses with commas."
+  Heading(2) "Replying and forwarding"
+    Text "Replying and forwarding"
+  List
+    ListItem "Reply answers the sender."
+      Text "Reply"
+      Text "answers the sender."
+    ListItem "Reply all answers the sender and everyone else the message went to."
+      Text "Reply all"
+      Text "answers the sender and everyone else the message went to."
+    ListItem "Forward sends the message on to someone new, with its text quoted."
+      Text "Forward"
+      Text "sends the message on to someone new, with its text quoted."
+  Heading(2) "Sending"
+    Text "Sending"
+  Paragraph
+    Text "A message you send shows as"
+    Text "Sending"
+    Text "until Gmail has it, then moves to Sent. Without a connection it waits and goes when Mail can reach Gmail."
+  Paragraph
+    Text "If Gmail refuses a message, it says"
+    Text "Not sent"
+    Text "and why. Choose"
+    Text "Try again"
+    Text "to send it again, or"
+    Text "Discard"
+    Text "to throw it away."
+  Paragraph
+    Link "Back to Mail Help" -> index.html
+      Text "Back to Mail Help"

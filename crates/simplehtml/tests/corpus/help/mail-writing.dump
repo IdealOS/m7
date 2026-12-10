@@ -1,0 +1,51 @@
+title: None
+lang: None
+bands: [0]
+
+== from 0px
+Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16.0)]}
+  Heading(1) Block {size 24, weight 700, margin [Px(0.0), Px(0.0), Px(12.0), Px(0.0)]}
+    "Writing"
+  Heading(2) Block {size 17, weight 700, margin [Px(20.0), Px(0.0), Px(6.0), Px(0.0)]}
+    "A new message"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Choose "
+    Generic Inline {weight 700}
+      "Compose"
+    " at the top of the sidebar. Separate several addresses with commas."
+  Heading(2) Block {size 17, weight 700, margin [Px(20.0), Px(0.0), Px(6.0), Px(0.0)]}
+    "Replying and forwarding"
+  List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+    ListItem ListItem
+      Generic Inline {weight 700}
+        "Reply"
+      " answers the sender."
+    ListItem ListItem
+      Generic Inline {weight 700}
+        "Reply all"
+      " answers the sender and everyone else the message went to."
+    ListItem ListItem
+      Generic Inline {weight 700}
+        "Forward"
+      " sends the message on to someone new, with its text quoted."
+  Heading(2) Block {size 17, weight 700, margin [Px(20.0), Px(0.0), Px(6.0), Px(0.0)]}
+    "Sending"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "A message you send shows as "
+    Generic Inline {italic true}
+      "Sending"
+    " until Gmail has it, then moves to Sent. Without a connection it waits and goes when Mail can reach Gmail."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "If Gmail refuses a message, it says "
+    Generic Inline {italic true}
+      "Not sent"
+    " and why. Choose "
+    Generic Inline {weight 700}
+      "Try again"
+    " to send it again, or "
+    Generic Inline {weight 700}
+      "Discard"
+    " to throw it away."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    Link Inline {color #0000ee, underline true} -> index.html
+      "Back to Mail Help"

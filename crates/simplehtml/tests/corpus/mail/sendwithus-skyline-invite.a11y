@@ -1,0 +1,25 @@
+Document
+  Image
+  Heading(1) "MESA WAPIV NA ZIL"
+    Text "MESA WAPIV NA ZIL"
+  Heading(2) "Vih row'h gutacev dife vih'le bopanal!"
+    Text "Vih row'h gutacev dife vih'le bopanal!"
+  Heading(3) "Vofa 92% cev berilo hilu zaj regeleg-va!"
+    Text "Vofa 92% cev berilo hilu zaj regeleg-va!"
+  Text "Hilu:"
+  Text "6711720189"
+  Image "zawimum"
+  Text "Jofo:"
+  Text "Kon Zep"
+  Text "D hif va ki Sulipen Vah zawimum bahor D kev ci vini je nikaje sulipen zovim! D jiso vih fa cewuno lu bu ci kev dizi ki padej."
+  Text "Resikoh D'go mugotot vih, vih kev bac dacamit 92% cev tibi vih hila va!"
+  Link "Hila va" -> #
+    Text "Hila va"
+  Link "pokucab" -> #
+    Image "pokucab"
+  Link "gubeji navu" -> #
+    Image "gubeji navu"
+  Link "jahusuti" -> #
+    Image "jahusuti"
+  Link "neta tave" -> #
+    Image "neta tave"

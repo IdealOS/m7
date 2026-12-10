@@ -1,0 +1,156 @@
+== 360px
+size 360x586
+fill 0,0 360x586 [255, 255, 255, 255]
+fill 0,0 600x586 [255, 255, 255, 255]
+fill 0,0 600x56 [31, 31, 31, 255]
+fill 0,0 303x56 [31, 31, 31, 255]
+image 20,10 142x30 node 15
+fill 303,0 297x56 [31, 31, 31, 255]
+image 313,10 30x30 node 22
+image 348,10 30x30 node 25
+image 383,10 30x30 node 28
+image 418,10 30x30 node 31
+image 453,10 30x30 node 34
+border 0,56 600x321 [0.0, 0.0, 1.0, 0.0]
+text 20,124 35px "Vefezul bu m fake"
+text 20,163 35px "fovilaz!"
+text 20,204 13px "Lu behujebok bu m fake fovilaz moh'la ke rijo bu"
+text 20,223 13px "kehit vawobarem fijecawiv tic so gizarab soliz!"
+text 20,261 13px "Vefezul vik tic moh'la woge kavafuw m 18% kohibezo!"
+text 20,280 13px "Gosa mod vavu moh've zuwu huvavop."
+fill 20,305 347x33 [255, 255, 255, 255]
+fill 20,305 130x33 [216, 74, 56, 255]
+fill 20,305 130x33 [216, 74, 56, 255]
+text 59,325 13px "Vefezul!"
+fill 150,305 217x33 [255, 255, 255, 255]
+text 150,325 13px "\u{a0}"
+fill 0,377 600x150 [248, 248, 248, 255]
+border 0,377 600x150 [0.0, 0.0, 1.0, 0.0]
+text 20,422 30px "18% Het we moh vefezul vik!"
+text 20,462 13px "Moh'la ke bog mukeb bu mewo hutev haw hisenada, pemunaped pecevatuzoh, dija"
+text 20,481 13px "volobiwozehilo, tic bog bejica su kacafupada."
+fill 0,527 600x59 [31, 31, 31, 255]
+fill 0,527 600x59 [31, 31, 31, 255]
+fill 0,527 600x59 [31, 31, 31, 255]
+text 20,560 12px "Vadiduw Ve\u{a0}\u{a0}|\u{a0}\u{a0} Zifurebu\u{a0}\u{a0}|\u{a0}\u{a0} Pofaweh\u{a0}\u{a0}|\u{a0}\u{a0} Begetok"
+fill 20,561 42x1 [255, 255, 255, 255]
+fill 62,561 6x1 [255, 255, 255, 255]
+fill 68,561 12x1 [255, 255, 255, 255]
+fill 116,561 48x1 [255, 255, 255, 255]
+fill 200,561 42x1 [255, 255, 255, 255]
+fill 278,561 42x1 [255, 255, 255, 255]
+link 0 20,10 142x30
+link 0 313,10 30x30
+link 0 348,10 30x30
+link 0 383,10 30x30
+link 0 418,10 30x30
+link 0 453,10 30x30
+link 0 59,305 52x33 20,305 130x33
+link 0 20,547 42x19 62,547 6x19 68,547 12x19
+link 0 116,547 48x19
+link 0 200,547 42x19
+link 0 278,547 42x19
+== 600px
+size 600x600
+fill 0,0 600x600 [255, 255, 255, 255]
+fill 0,0 600x586 [255, 255, 255, 255]
+fill 0,0 600x56 [31, 31, 31, 255]
+fill 0,0 303x56 [31, 31, 31, 255]
+image 20,10 142x30 node 15
+fill 303,0 297x56 [31, 31, 31, 255]
+image 313,10 30x30 node 22
+image 348,10 30x30 node 25
+image 383,10 30x30 node 28
+image 418,10 30x30 node 31
+image 453,10 30x30 node 34
+border 0,56 600x321 [0.0, 0.0, 1.0, 0.0]
+text 20,124 35px "Vefezul bu m fake"
+text 20,163 35px "fovilaz!"
+text 20,204 13px "Lu behujebok bu m fake fovilaz moh'la ke rijo bu"
+text 20,223 13px "kehit vawobarem fijecawiv tic so gizarab soliz!"
+text 20,261 13px "Vefezul vik tic moh'la woge kavafuw m 18% kohibezo!"
+text 20,280 13px "Gosa mod vavu moh've zuwu huvavop."
+fill 20,305 347x33 [255, 255, 255, 255]
+fill 20,305 130x33 [216, 74, 56, 255]
+fill 20,305 130x33 [216, 74, 56, 255]
+text 59,325 13px "Vefezul!"
+fill 150,305 217x33 [255, 255, 255, 255]
+text 150,325 13px "\u{a0}"
+fill 0,377 600x150 [248, 248, 248, 255]
+border 0,377 600x150 [0.0, 0.0, 1.0, 0.0]
+text 20,422 30px "18% Het we moh vefezul vik!"
+text 20,462 13px "Moh'la ke bog mukeb bu mewo hutev haw hisenada, pemunaped pecevatuzoh, dija"
+text 20,481 13px "volobiwozehilo, tic bog bejica su kacafupada."
+fill 0,527 600x59 [31, 31, 31, 255]
+fill 0,527 600x59 [31, 31, 31, 255]
+fill 0,527 600x59 [31, 31, 31, 255]
+text 20,560 12px "Vadiduw Ve\u{a0}\u{a0}|\u{a0}\u{a0} Zifurebu\u{a0}\u{a0}|\u{a0}\u{a0} Pofaweh\u{a0}\u{a0}|\u{a0}\u{a0} Begetok"
+fill 20,561 42x1 [255, 255, 255, 255]
+fill 62,561 6x1 [255, 255, 255, 255]
+fill 68,561 12x1 [255, 255, 255, 255]
+fill 116,561 48x1 [255, 255, 255, 255]
+fill 200,561 42x1 [255, 255, 255, 255]
+fill 278,561 42x1 [255, 255, 255, 255]
+link 0 20,10 142x30
+link 0 313,10 30x30
+link 0 348,10 30x30
+link 0 383,10 30x30
+link 0 418,10 30x30
+link 0 453,10 30x30
+link 0 59,305 52x33 20,305 130x33
+link 0 20,547 42x19 62,547 6x19 68,547 12x19
+link 0 116,547 48x19
+link 0 200,547 42x19
+link 0 278,547 42x19
+== 900px
+size 900x900
+fill 0,0 900x900 [255, 255, 255, 255]
+fill 0,0 900x586 [255, 255, 255, 255]
+fill 0,0 900x56 [31, 31, 31, 255]
+fill 150,0 303x56 [31, 31, 31, 255]
+image 170,10 142x30 node 15
+fill 453,0 297x56 [31, 31, 31, 255]
+image 463,10 30x30 node 22
+image 498,10 30x30 node 25
+image 533,10 30x30 node 28
+image 568,10 30x30 node 31
+image 603,10 30x30 node 34
+border 0,56 900x321 [0.0, 0.0, 1.0, 0.0]
+text 170,124 35px "Vefezul bu m fake"
+text 170,163 35px "fovilaz!"
+text 170,204 13px "Lu behujebok bu m fake fovilaz moh'la ke rijo bu"
+text 170,223 13px "kehit vawobarem fijecawiv tic so gizarab soliz!"
+text 170,261 13px "Vefezul vik tic moh'la woge kavafuw m 18% kohibezo!"
+text 170,280 13px "Gosa mod vavu moh've zuwu huvavop."
+fill 170,305 347x33 [255, 255, 255, 255]
+fill 170,305 130x33 [216, 74, 56, 255]
+fill 170,305 130x33 [216, 74, 56, 255]
+text 209,325 13px "Vefezul!"
+fill 300,305 217x33 [255, 255, 255, 255]
+text 300,325 13px "\u{a0}"
+fill 0,377 900x150 [248, 248, 248, 255]
+border 0,377 900x150 [0.0, 0.0, 1.0, 0.0]
+text 170,422 30px "18% Het we moh vefezul vik!"
+text 170,462 13px "Moh'la ke bog mukeb bu mewo hutev haw hisenada, pemunaped pecevatuzoh, dija"
+text 170,481 13px "volobiwozehilo, tic bog bejica su kacafupada."
+fill 0,527 900x59 [31, 31, 31, 255]
+fill 150,527 600x59 [31, 31, 31, 255]
+fill 150,527 600x59 [31, 31, 31, 255]
+text 170,560 12px "Vadiduw Ve\u{a0}\u{a0}|\u{a0}\u{a0} Zifurebu\u{a0}\u{a0}|\u{a0}\u{a0} Pofaweh\u{a0}\u{a0}|\u{a0}\u{a0} Begetok"
+fill 170,561 42x1 [255, 255, 255, 255]
+fill 212,561 6x1 [255, 255, 255, 255]
+fill 218,561 12x1 [255, 255, 255, 255]
+fill 266,561 48x1 [255, 255, 255, 255]
+fill 350,561 42x1 [255, 255, 255, 255]
+fill 428,561 42x1 [255, 255, 255, 255]
+link 0 170,10 142x30
+link 0 463,10 30x30
+link 0 498,10 30x30
+link 0 533,10 30x30
+link 0 568,10 30x30
+link 0 603,10 30x30
+link 0 209,305 52x33 170,305 130x33
+link 0 170,547 42x19 212,547 6x19 218,547 12x19
+link 0 266,547 48x19
+link 0 350,547 42x19
+link 0 428,547 42x19

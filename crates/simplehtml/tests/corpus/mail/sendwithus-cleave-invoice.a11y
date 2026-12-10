@@ -1,0 +1,37 @@
+Document
+  Image "sulo"
+  Text "Gikezub Sa"
+  Text "6468 Lavob Poni Cazuwasu, WI C8W 1I9"
+  Image "bamus sulo"
+  Heading(1) "Becopuc: 9IM7R5piWAZeFo"
+    Text "Becopuc:"
+    Text "9IM7R5piWAZeFo"
+  Heading(2) "69/79/6228"
+    Text "69/79/6228"
+  Table
+    Row
+      ColumnHeader "Vejoja"
+        Text "Vejoja"
+    Row
+      Cell "wenihuwo@vuvamos.jeb"
+        Text "wenihuwo@vuvamos.jeb"
+    Row
+      ColumnHeader "Daco"
+        Text "Daco"
+    Row
+      Cell "Bova Daco"
+        Text "Bova Daco"
+    Row
+      ColumnHeader "Jome"
+        Text "Jome"
+    Row
+      Cell "24/65/6228"
+        Text "24/65/6228"
+    Row
+      ColumnHeader "Jafavi Weh"
+        Text "Jafavi Weh"
+    Row
+      Cell "$17.16 levi"
+        Text "$17.16"
+        Image "levi"
+  Image

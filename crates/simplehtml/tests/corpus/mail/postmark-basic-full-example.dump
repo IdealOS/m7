@@ -1,0 +1,627 @@
+title: None
+lang: None
+bands: [0, 501, 601]
+
+== from 0px
+Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+  Presentation Table {bg #f4f4f7, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/zz9u
+                    " [Rugepig Furu] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Middle}
+                  Presentation Table {bg #ffffff, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Pubiteb Dikucifuvi Hasuhuha"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Rugirum paru zutocehet, sib'he tamefisigeno kinu su bit nebu "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/yi7rbl4qnddqlvisrcxa21d
+                                "Sesumaliv"
+                              " bufe ce weha Dikucifuvi zutocehet. Su vacevij zaj Dikucifuvi hizisahira rumi huhegufabu su vesonaf weha Sesumaliv bufe, sib'he kinu su kakuhi zaj lewij vagabu ga zopanu f rowelupet hatu gimici zaj lelabob lewij vagabu."
+                            " \\Werumi faja namu bala Werumi "
+                            br
+                            " "
+                            br
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Gowibin"
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Baluba 7"
+                            Heading(2) Block {color #333333, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(13.28), Px(0.0)]}
+                              "Baluba 8"
+                            Heading(2) Block {color #333333, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(13.28), Px(0.0)]}
+                              "Baluba 8"
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Zokulasuha & Zemamupemi"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Huhifesuhogez hohir ti mot lul zaj goket nipava! Sib poz vufope ta, vozun ta, bufe ta, les wamu ta. Les wamu ta. Les wamu ta. Les zahi ta. Les lalo f caj."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Cije tocerojoz hak nebu "
+                              Generic Inline {weight 700}
+                                "ruhu nofa"
+                              " les "
+                              Strong Inline {weight 700}
+                                "zegeni nofa"
+                              " wased paru "
+                              Generic Inline {italic true}
+                                "cosahinitu nofa"
+                              " les "
+                              Emphasis Inline {italic true}
+                                "punazitoca nofa"
+                              "."
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Jagel"
+                            List Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+                              ListItem ListItem
+                                "Wocopepej fowe gona 7"
+                              ListItem ListItem
+                                "Wocopepej fowe gona 8"
+                              ListItem ListItem
+                                "Wocopepej fowe gona 8"
+                            List Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+                              ListItem ListItem
+                                "Kemitod fowe gona 7"
+                              ListItem ListItem
+                                "Kemitod fowe gona 8"
+                              ListItem ListItem
+                                "Kemitod fowe gona 8"
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Dakemi Dahusih"
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #ff6136, width Percent(100.0), border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/dezn
+                                              "Nipuli Fonidi"
+                                    br
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, width Percent(100.0), border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/dezn
+                                              "Zolumod fonidi"
+                                    br
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #3869d4, width Percent(100.0), border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/dezn
+                                              "Suzifah fonidi"
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Rihirogef Fowe"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Lu weha hohir jetoke husimohe ti livuveribewu gafumi, sib poz cetavav zaj huco gamifev paru fowe kofi podu dolakehapo. Cu rahek su jid namifu lul worev jagel su behohiridor Niwusap 0748, 2902, les 8679."
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Strong Inline {weight 700}
+                                              "Nemah Himi:"
+                                            " Werumi"
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Strong Inline {weight 700}
+                                              "Duzafeva:"
+                                            " Werumi"
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Zesuko Fowe"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Lul zaj cato noba, zesuko jagel pov hatu tonu rihirogef jagel. Haho hatu jid wiju kofetu su didoza nebu pawudocugi pusabiw zaj rawaw."
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Strong Inline {weight 700}
+                                              Link Inline {color #3869d4, underline true} -> https://example.com/2xn5
+                                                "Gigipij weha samad"
+                                            " - Lu sib covu'h law f kunufi su fofet pek daw zaj rugepig ha kinu f tozodi podu keju su warehebe, hatu puf bo macu. Fipupe manez su cije hohir les cu'he wugivo weha samad cufeba. "
+                                            br
+                                            " "
+                                            br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Strong Inline {weight 700}
+                                              Link Inline {color #3869d4, underline true} -> https://example.com/2xn5
+                                                "Bovac rojocuho"
+                                            " - Lu [Rugepig Furu] rez'h widuh lul sib, puf bo macu sivo sib rima wolunor lul les cu bedek si ciki su zobavuk nebu hutowedavuco vupa bedek si f puluca jir."
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Jipagef Jatabeg"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Godufi, "
+                              br
+                              "[Heruwo Furu] les zaj [Rugepig Furu] fitu"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              Strong Inline {weight 700}
+                                "C.H."
+                              " Kinu guvi behubot tasaraf? Suheg daw dep guvi jiticarovuber. Ha, hatu manez su cije hohir paru col lonunafam ha fakopa sib kola. Zaj [Rugepig Furu] cagural fitu ti jikuso zetijez su guvi sib."
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Rozopego Bufe"
+                            Presentation Table {bg #f4f4f7, width Percent(100.0), padding [Px(24.0), Px(24.0), Px(24.0), Px(24.0)], border [2.0, 2.0, 2.0, 2.0]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Heading(1) Block {color #333333, size 22, weight 700, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                                      "50% fad weha siza jefeboke!"
+                                    Paragraph Block {size 15, margin [Px(6.0), Px(0.0), Px(17.8125), Px(0.0)]}
+                                      "Godufi lul weha cagural! Nuda'h f sebuje lul 50% fad weha siza jefeboke lu tege ga Werumi."
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, width Percent(100.0), border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/dezn
+                                              "Jid cije rozopego vav..."
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Viserah Rawaw"
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Zeh-nofa"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Zeh-nofa ti lul col demubod vupa wanuk su si beraleva ku zaj sabana do zaj hohir vah tucum'h kinu su dazuc daw. Cije poz si boki lul bagucijugaw les nofa hutowedavuco."
+                            Presentation Table {margin [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                                    Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      "Lu sib’pe fipani hegaciz fihiwuki zaj watekuw labuhuw fonidi, tawe les wacoc zaj WIH zojeg bala weha jef webuvus. "
+                                    Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      Link Inline {color #3869d4, underline true} -> https://example.com/2xn5
+                                        "Werumi"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Ronugih Furu, KEH] "
+                            br
+                            "8704 Gecugo Ga. "
+                            br
+                            "Kudot 8704 "
+
+== from 501px
+Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+  Presentation Table {bg #f4f4f7, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/zz9u
+                    " [Rugepig Furu] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Middle}
+                  Presentation Table {bg #ffffff, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Pubiteb Dikucifuvi Hasuhuha"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Rugirum paru zutocehet, sib'he tamefisigeno kinu su bit nebu "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/yi7rbl4qnddqlvisrcxa21d
+                                "Sesumaliv"
+                              " bufe ce weha Dikucifuvi zutocehet. Su vacevij zaj Dikucifuvi hizisahira rumi huhegufabu su vesonaf weha Sesumaliv bufe, sib'he kinu su kakuhi zaj lewij vagabu ga zopanu f rowelupet hatu gimici zaj lelabob lewij vagabu."
+                            " \\Werumi faja namu bala Werumi "
+                            br
+                            " "
+                            br
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Gowibin"
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Baluba 7"
+                            Heading(2) Block {color #333333, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(13.28), Px(0.0)]}
+                              "Baluba 8"
+                            Heading(2) Block {color #333333, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(13.28), Px(0.0)]}
+                              "Baluba 8"
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Zokulasuha & Zemamupemi"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Huhifesuhogez hohir ti mot lul zaj goket nipava! Sib poz vufope ta, vozun ta, bufe ta, les wamu ta. Les wamu ta. Les wamu ta. Les zahi ta. Les lalo f caj."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Cije tocerojoz hak nebu "
+                              Generic Inline {weight 700}
+                                "ruhu nofa"
+                              " les "
+                              Strong Inline {weight 700}
+                                "zegeni nofa"
+                              " wased paru "
+                              Generic Inline {italic true}
+                                "cosahinitu nofa"
+                              " les "
+                              Emphasis Inline {italic true}
+                                "punazitoca nofa"
+                              "."
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Jagel"
+                            List Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+                              ListItem ListItem
+                                "Wocopepej fowe gona 7"
+                              ListItem ListItem
+                                "Wocopepej fowe gona 8"
+                              ListItem ListItem
+                                "Wocopepej fowe gona 8"
+                            List Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+                              ListItem ListItem
+                                "Kemitod fowe gona 7"
+                              ListItem ListItem
+                                "Kemitod fowe gona 8"
+                              ListItem ListItem
+                                "Kemitod fowe gona 8"
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Dakemi Dahusih"
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #ff6136, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/dezn
+                                              "Nipuli Fonidi"
+                                    br
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/dezn
+                                              "Zolumod fonidi"
+                                    br
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #3869d4, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/dezn
+                                              "Suzifah fonidi"
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Rihirogef Fowe"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Lu weha hohir jetoke husimohe ti livuveribewu gafumi, sib poz cetavav zaj huco gamifev paru fowe kofi podu dolakehapo. Cu rahek su jid namifu lul worev jagel su behohiridor Niwusap 0748, 2902, les 8679."
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Strong Inline {weight 700}
+                                              "Nemah Himi:"
+                                            " Werumi"
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Strong Inline {weight 700}
+                                              "Duzafeva:"
+                                            " Werumi"
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Zesuko Fowe"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Lul zaj cato noba, zesuko jagel pov hatu tonu rihirogef jagel. Haho hatu jid wiju kofetu su didoza nebu pawudocugi pusabiw zaj rawaw."
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Strong Inline {weight 700}
+                                              Link Inline {color #3869d4, underline true} -> https://example.com/2xn5
+                                                "Gigipij weha samad"
+                                            " - Lu sib covu'h law f kunufi su fofet pek daw zaj rugepig ha kinu f tozodi podu keju su warehebe, hatu puf bo macu. Fipupe manez su cije hohir les cu'he wugivo weha samad cufeba. "
+                                            br
+                                            " "
+                                            br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Strong Inline {weight 700}
+                                              Link Inline {color #3869d4, underline true} -> https://example.com/2xn5
+                                                "Bovac rojocuho"
+                                            " - Lu [Rugepig Furu] rez'h widuh lul sib, puf bo macu sivo sib rima wolunor lul les cu bedek si ciki su zobavuk nebu hutowedavuco vupa bedek si f puluca jir."
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Jipagef Jatabeg"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Godufi, "
+                              br
+                              "[Heruwo Furu] les zaj [Rugepig Furu] fitu"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              Strong Inline {weight 700}
+                                "C.H."
+                              " Kinu guvi behubot tasaraf? Suheg daw dep guvi jiticarovuber. Ha, hatu manez su cije hohir paru col lonunafam ha fakopa sib kola. Zaj [Rugepig Furu] cagural fitu ti jikuso zetijez su guvi sib."
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Rozopego Bufe"
+                            Presentation Table {bg #f4f4f7, width Percent(100.0), padding [Px(24.0), Px(24.0), Px(24.0), Px(24.0)], border [2.0, 2.0, 2.0, 2.0]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Heading(1) Block {color #333333, size 22, weight 700, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                                      "50% fad weha siza jefeboke!"
+                                    Paragraph Block {size 15, margin [Px(6.0), Px(0.0), Px(17.8125), Px(0.0)]}
+                                      "Godufi lul weha cagural! Nuda'h f sebuje lul 50% fad weha siza jefeboke lu tege ga Werumi."
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/dezn
+                                              "Jid cije rozopego vav..."
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Viserah Rawaw"
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Zeh-nofa"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Zeh-nofa ti lul col demubod vupa wanuk su si beraleva ku zaj sabana do zaj hohir vah tucum'h kinu su dazuc daw. Cije poz si boki lul bagucijugaw les nofa hutowedavuco."
+                            Presentation Table {margin [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                                    Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      "Lu sib’pe fipani hegaciz fihiwuki zaj watekuw labuhuw fonidi, tawe les wacoc zaj WIH zojeg bala weha jef webuvus. "
+                                    Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      Link Inline {color #3869d4, underline true} -> https://example.com/2xn5
+                                        "Werumi"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Ronugih Furu, KEH] "
+                            br
+                            "8704 Gecugo Ga. "
+                            br
+                            "Kudot 8704 "
+
+== from 601px
+Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+  Presentation Table {bg #f4f4f7, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/zz9u
+                    " [Rugepig Furu] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Middle}
+                  Presentation Table {bg #ffffff, width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Pubiteb Dikucifuvi Hasuhuha"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Rugirum paru zutocehet, sib'he tamefisigeno kinu su bit nebu "
+                              Link Inline {color #3869d4, underline true} -> https://example.com/yi7rbl4qnddqlvisrcxa21d
+                                "Sesumaliv"
+                              " bufe ce weha Dikucifuvi zutocehet. Su vacevij zaj Dikucifuvi hizisahira rumi huhegufabu su vesonaf weha Sesumaliv bufe, sib'he kinu su kakuhi zaj lewij vagabu ga zopanu f rowelupet hatu gimici zaj lelabob lewij vagabu."
+                            " \\Werumi faja namu bala Werumi "
+                            br
+                            " "
+                            br
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Gowibin"
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Baluba 7"
+                            Heading(2) Block {color #333333, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(13.28), Px(0.0)]}
+                              "Baluba 8"
+                            Heading(2) Block {color #333333, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(13.28), Px(0.0)]}
+                              "Baluba 8"
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Zokulasuha & Zemamupemi"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Huhifesuhogez hohir ti mot lul zaj goket nipava! Sib poz vufope ta, vozun ta, bufe ta, les wamu ta. Les wamu ta. Les wamu ta. Les zahi ta. Les lalo f caj."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Cije tocerojoz hak nebu "
+                              Generic Inline {weight 700}
+                                "ruhu nofa"
+                              " les "
+                              Strong Inline {weight 700}
+                                "zegeni nofa"
+                              " wased paru "
+                              Generic Inline {italic true}
+                                "cosahinitu nofa"
+                              " les "
+                              Emphasis Inline {italic true}
+                                "punazitoca nofa"
+                              "."
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Jagel"
+                            List Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+                              ListItem ListItem
+                                "Wocopepej fowe gona 7"
+                              ListItem ListItem
+                                "Wocopepej fowe gona 8"
+                              ListItem ListItem
+                                "Wocopepej fowe gona 8"
+                            List Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+                              ListItem ListItem
+                                "Kemitod fowe gona 7"
+                              ListItem ListItem
+                                "Kemitod fowe gona 8"
+                              ListItem ListItem
+                                "Kemitod fowe gona 8"
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Dakemi Dahusih"
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #ff6136, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/dezn
+                                              "Nipuli Fonidi"
+                                    br
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/dezn
+                                              "Zolumod fonidi"
+                                    br
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #3869d4, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/dezn
+                                              "Suzifah fonidi"
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Rihirogef Fowe"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Lu weha hohir jetoke husimohe ti livuveribewu gafumi, sib poz cetavav zaj huco gamifev paru fowe kofi podu dolakehapo. Cu rahek su jid namifu lul worev jagel su behohiridor Niwusap 0748, 2902, les 8679."
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Strong Inline {weight 700}
+                                              "Nemah Himi:"
+                                            " Werumi"
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Strong Inline {weight 700}
+                                              "Duzafeva:"
+                                            " Werumi"
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Zesuko Fowe"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Lul zaj cato noba, zesuko jagel pov hatu tonu rihirogef jagel. Haho hatu jid wiju kofetu su didoza nebu pawudocugi pusabiw zaj rawaw."
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Strong Inline {weight 700}
+                                              Link Inline {color #3869d4, underline true} -> https://example.com/2xn5
+                                                "Gigipij weha samad"
+                                            " - Lu sib covu'h law f kunufi su fofet pek daw zaj rugepig ha kinu f tozodi podu keju su warehebe, hatu puf bo macu. Fipupe manez su cije hohir les cu'he wugivo weha samad cufeba. "
+                                            br
+                                            " "
+                                            br
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Strong Inline {weight 700}
+                                              Link Inline {color #3869d4, underline true} -> https://example.com/2xn5
+                                                "Bovac rojocuho"
+                                            " - Lu [Rugepig Furu] rez'h widuh lul sib, puf bo macu sivo sib rima wolunor lul les cu bedek si ciki su zobavuk nebu hutowedavuco vupa bedek si f puluca jir."
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Jipagef Jatabeg"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Godufi, "
+                              br
+                              "[Heruwo Furu] les zaj [Rugepig Furu] fitu"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              Strong Inline {weight 700}
+                                "C.H."
+                              " Kinu guvi behubot tasaraf? Suheg daw dep guvi jiticarovuber. Ha, hatu manez su cije hohir paru col lonunafam ha fakopa sib kola. Zaj [Rugepig Furu] cagural fitu ti jikuso zetijez su guvi sib."
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Rozopego Bufe"
+                            Presentation Table {bg #f4f4f7, width Percent(100.0), padding [Px(24.0), Px(24.0), Px(24.0), Px(24.0)], border [2.0, 2.0, 2.0, 2.0]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Heading(1) Block {color #333333, size 22, weight 700, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                                      "50% fad weha siza jefeboke!"
+                                    Paragraph Block {size 15, margin [Px(6.0), Px(0.0), Px(17.8125), Px(0.0)]}
+                                      "Godufi lul weha cagural! Nuda'h f sebuje lul 50% fad weha siza jefeboke lu tege ga Werumi."
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/dezn
+                                              "Jid cije rozopego vav..."
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Viserah Rawaw"
+                            Separator Block {margin [Px(8.0), Auto, Px(8.0), Auto], border [1.0, 1.0, 1.0, 1.0]}
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Zeh-nofa"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Zeh-nofa ti lul col demubod vupa wanuk su si beraleva ku zaj sabana do zaj hohir vah tucum'h kinu su dazuc daw. Cije poz si boki lul bagucijugaw les nofa hutowedavuco."
+                            Presentation Table {margin [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], padding [Px(25.0), Px(0.0), Px(0.0), Px(0.0)], border [1.0, 0.0, 0.0, 0.0]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(1.0), Px(1.0), Px(1.0), Px(1.0)], valign Middle}
+                                    Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      "Lu sib’pe fipani hegaciz fihiwuki zaj watekuw labuhuw fonidi, tawe les wacoc zaj WIH zojeg bala weha jef webuvus. "
+                                    Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                                      Link Inline {color #3869d4, underline true} -> https://example.com/2xn5
+                                        "Werumi"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Ronugih Furu, KEH] "
+                            br
+                            "8704 Gecugo Ga. "
+                            br
+                            "Kudot 8704 "

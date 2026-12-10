@@ -1,0 +1,183 @@
+== 360px
+size 360x770
+fill 0,0 360x770 [255, 255, 255, 255]
+fill 0,0 600x770 [255, 255, 255, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,103 24px "Mogib paz lir ruto"
+text 274,132 24px "fepocufa!"
+text 274,173 16px "Guharo manone ruto jacujel hurus ke"
+text 274,192 16px "hani ruto pibiwed na vafotike wuj"
+text 274,211 16px "celezu hurus."
+fill 274,235 150x40 [43, 147, 79, 255]
+text 309,260 16px "Nu Pibiwed"
+fill 0,295 600x274 [235, 235, 235, 255]
+text 30,346 24px "Jacujel:"
+text 30,375 24px "68747"
+text 30,397 16px "Fole 1, 2803"
+text 30,442 24px "Cev Dapawefuz"
+text 30,464 16px "909 Fitip Junez"
+text 30,483 16px "Zagecera, TA"
+text 30,502 16px "J8H 4E8"
+fill 257,325 313x29 [222, 222, 222, 255]
+text 262,344 16px "Fimu"
+fill 257,354 313x29 [243, 243, 243, 255]
+text 262,373 16px "Tuhi Remeso"
+text 257,397 16px "\u{a0}"
+fill 257,402 313x29 [222, 222, 222, 255]
+text 262,422 16px "Mibefu"
+fill 257,431 313x29 [243, 243, 243, 255]
+text 262,451 16px "Kej - Fole 2803"
+text 257,475 16px "\u{a0}"
+fill 257,480 313x29 [222, 222, 222, 255]
+text 262,499 16px "Rutuma"
+fill 257,509 313x29 [243, 243, 243, 255]
+text 262,528 16px "$45.74"
+fill 0,568 600x145 [235, 235, 235, 255]
+text 30,583 16px "Wuj rutuma wo"
+text 142,583 16px "$51.02 DIZ"
+text 230,583 16px "muk keze tomugot bu wuj zudagu rebo bicaze"
+text 30,602 16px "powa 9483. Guharo weli tepa ta"
+text 278,602 16px "joburiv ke"
+text 366,602 16px "powa jal besenukaj"
+text 30,621 16px "buhiwurep zari jacujel."
+text 30,659 16px "Tunerobuh,"
+text 30,679 16px "Renehew Cuz"
+fill 0,713 600x57 [43, 147, 79, 255]
+fill 0,713 600x57 [43, 147, 79, 255]
+text 209,746 14px "© 2803 Pil Gozifu Gerumabi"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 309,235 16x40 325,235 8x40 333,235 56x40 274,235 150x40
+link 0 278,587 56x19 334,587 8x19 342,587 16x19
+== 600px
+size 600x770
+fill 0,0 600x770 [255, 255, 255, 255]
+fill 0,0 600x770 [255, 255, 255, 255]
+fill 0,0 600x43 [35, 41, 37, 255]
+fill 0,0 111x43 [35, 41, 37, 255]
+image 30,19 36x19 node 17
+image 282,19 68x19 node 22
+image 358,19 60x19 node 25
+image 426,19 60x19 node 28
+image 494,19 76x19 node 31
+fill 0,43 600x251 [35, 41, 37, 255]
+text 274,103 24px "Mogib paz lir ruto"
+text 274,132 24px "fepocufa!"
+text 274,173 16px "Guharo manone ruto jacujel hurus ke"
+text 274,192 16px "hani ruto pibiwed na vafotike wuj"
+text 274,211 16px "celezu hurus."
+fill 274,235 150x40 [43, 147, 79, 255]
+text 309,260 16px "Nu Pibiwed"
+fill 0,295 600x274 [235, 235, 235, 255]
+text 30,346 24px "Jacujel:"
+text 30,375 24px "68747"
+text 30,397 16px "Fole 1, 2803"
+text 30,442 24px "Cev Dapawefuz"
+text 30,464 16px "909 Fitip Junez"
+text 30,483 16px "Zagecera, TA"
+text 30,502 16px "J8H 4E8"
+fill 257,325 313x29 [222, 222, 222, 255]
+text 262,344 16px "Fimu"
+fill 257,354 313x29 [243, 243, 243, 255]
+text 262,373 16px "Tuhi Remeso"
+text 257,397 16px "\u{a0}"
+fill 257,402 313x29 [222, 222, 222, 255]
+text 262,422 16px "Mibefu"
+fill 257,431 313x29 [243, 243, 243, 255]
+text 262,451 16px "Kej - Fole 2803"
+text 257,475 16px "\u{a0}"
+fill 257,480 313x29 [222, 222, 222, 255]
+text 262,499 16px "Rutuma"
+fill 257,509 313x29 [243, 243, 243, 255]
+text 262,528 16px "$45.74"
+fill 0,568 600x145 [235, 235, 235, 255]
+text 30,583 16px "Wuj rutuma wo"
+text 142,583 16px "$51.02 DIZ"
+text 230,583 16px "muk keze tomugot bu wuj zudagu rebo bicaze"
+text 30,602 16px "powa 9483. Guharo weli tepa ta"
+text 278,602 16px "joburiv ke"
+text 366,602 16px "powa jal besenukaj"
+text 30,621 16px "buhiwurep zari jacujel."
+text 30,659 16px "Tunerobuh,"
+text 30,679 16px "Renehew Cuz"
+fill 0,713 600x57 [43, 147, 79, 255]
+fill 0,713 600x57 [43, 147, 79, 255]
+text 209,746 14px "© 2803 Pil Gozifu Gerumabi"
+link 0 30,19 36x19
+link 0 282,19 68x19
+link 0 358,19 60x19
+link 0 426,19 60x19
+link 0 494,19 76x19
+link 1 309,235 16x40 325,235 8x40 333,235 56x40 274,235 150x40
+link 0 278,587 56x19 334,587 8x19 342,587 16x19
+== 900px
+size 900x900
+fill 0,0 900x900 [255, 255, 255, 255]
+fill 0,0 900x770 [255, 255, 255, 255]
+fill 150,0 600x43 [35, 41, 37, 255]
+fill 150,0 111x43 [35, 41, 37, 255]
+image 180,19 36x19 node 17
+image 432,19 68x19 node 22
+image 508,19 60x19 node 25
+image 576,19 60x19 node 28
+image 644,19 76x19 node 31
+fill 150,43 600x251 [35, 41, 37, 255]
+text 424,103 24px "Mogib paz lir ruto"
+text 424,132 24px "fepocufa!"
+text 424,173 16px "Guharo manone ruto jacujel hurus ke"
+text 424,192 16px "hani ruto pibiwed na vafotike wuj"
+text 424,211 16px "celezu hurus."
+fill 424,235 150x40 [43, 147, 79, 255]
+text 459,260 16px "Nu Pibiwed"
+fill 150,295 600x274 [235, 235, 235, 255]
+text 180,346 24px "Jacujel:"
+text 180,375 24px "68747"
+text 180,397 16px "Fole 1, 2803"
+text 180,442 24px "Cev Dapawefuz"
+text 180,464 16px "909 Fitip Junez"
+text 180,483 16px "Zagecera, TA"
+text 180,502 16px "J8H 4E8"
+fill 407,325 313x29 [222, 222, 222, 255]
+text 412,344 16px "Fimu"
+fill 407,354 313x29 [243, 243, 243, 255]
+text 412,373 16px "Tuhi Remeso"
+text 407,397 16px "\u{a0}"
+fill 407,402 313x29 [222, 222, 222, 255]
+text 412,422 16px "Mibefu"
+fill 407,431 313x29 [243, 243, 243, 255]
+text 412,451 16px "Kej - Fole 2803"
+text 407,475 16px "\u{a0}"
+fill 407,480 313x29 [222, 222, 222, 255]
+text 412,499 16px "Rutuma"
+fill 407,509 313x29 [243, 243, 243, 255]
+text 412,528 16px "$45.74"
+fill 150,568 600x145 [235, 235, 235, 255]
+text 180,583 16px "Wuj rutuma wo"
+text 292,583 16px "$51.02 DIZ"
+text 380,583 16px "muk keze tomugot bu wuj zudagu rebo bicaze"
+text 180,602 16px "powa 9483. Guharo weli tepa ta"
+text 428,602 16px "joburiv ke"
+text 516,602 16px "powa jal besenukaj"
+text 180,621 16px "buhiwurep zari jacujel."
+text 180,659 16px "Tunerobuh,"
+text 180,679 16px "Renehew Cuz"
+fill 150,713 600x57 [43, 147, 79, 255]
+fill 150,713 600x57 [43, 147, 79, 255]
+text 359,746 14px "© 2803 Pil Gozifu Gerumabi"
+link 0 180,19 36x19
+link 0 432,19 68x19
+link 0 508,19 60x19
+link 0 576,19 60x19
+link 0 644,19 76x19
+link 1 459,235 16x40 475,235 8x40 483,235 56x40 424,235 150x40
+link 0 428,587 56x19 484,587 8x19 492,587 16x19

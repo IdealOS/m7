@@ -1,0 +1,775 @@
+title: Some("Bazop Mulehori")
+lang: None
+bands: [0, 481]
+
+== from 0px
+Document Block {bg #1e1e1e}
+  LayoutTable Table {bg #1e1e1e, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Top}
+          LayoutTable Table {bg #161616, width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Top}
+                  LayoutTable Table {width Px(600.0)}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {width Px(600.0), valign Middle}
+                          LayoutTable Table {width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {align Left, width Px(20.0), valign Middle}
+                                Presentation cell 1x1 TableCell {valign Middle}
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                          "\u{a0}"
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {valign Middle}
+                                          Generic Block {color #666666, size 12, Sans, align Left}
+                                            Link Inline -> #
+                                              Generic Inline
+                                                img Remote("https://example.com/2iodvu2kropyo888rtbn77e049f0nkf56d371ibytq4cf4zccvj5jdcf4.jpg") alt="" Some(14)xSome(16) {width Px(14.0), valign Middle} hidden
+                                                "\u{a0} Nob Lapakag"
+                                        Presentation cell 1x1 TableCell {valign Middle}
+                                          Generic Block {color #666666, size 12, Sans, align Right}
+                                            Link Inline -> #
+                                              Generic Inline
+                                                img Remote("https://example.com/i3l3o2hm94mq2oartildiyrcdkj5z8ijopo60z74cslb7vewcandd7.jpg") alt="" Some(14)xSome(16) {width Px(14.0), valign Middle} hidden
+                                                "\u{a0} Jecohok"
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                          "\u{a0}"
+                                Presentation cell 1x1 TableCell {align Left, width Px(20.0), valign Middle}
+          LayoutTable Table {width Px(600.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {width Px(600.0), valign Middle}
+                  LayoutTable Table {width Percent(100.0)}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {align Left, width Px(20.0), valign Middle}
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          LayoutTable Table {width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                  "\u{a0}"
+                          Generic Block
+                            Link Inline {color #a88123} -> #
+                              img Remote("https://example.com/8fjrkgqujz79j5djbaozpeab4wcsr3hr04r8aacxe3dg3sa.jpg") alt="" Some(203)xSome(27) {width Px(203.0)} hidden
+                          LayoutTable Table {width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                  "\u{a0}"
+                          Generic Block
+                            Generic Block {color #ffffff, size 12, Sans}
+                              Link Inline -> #
+                                Generic Inline
+                                  "LIBE"
+                              " \u{a0}\u{a0}|\u{a0}\u{a0} "
+                              Link Inline -> #
+                                Generic Inline
+                                  "ZOH VEFAZAGA"
+                              " \u{a0}\u{a0}|\u{a0}\u{a0} "
+                              Link Inline -> #
+                                Generic Inline
+                                  "VIBOCUWOP"
+                              " \u{a0}\u{a0}|\u{a0}\u{a0} "
+                              Link Inline -> #
+                                Generic Inline
+                                  "FAHETAN PE"
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                    "\u{a0}"
+                        Presentation cell 1x1 TableCell {align Left, width Px(20.0), valign Middle}
+                  LayoutTable Table {width Percent(100.0)}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          LayoutTable Table {bg #d2973b, width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {valign Middle}
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {align Left, width Px(27.0), valign Middle}
+                                          img Remote("https://example.com/mjvknl2vmq7ldq8bo0c8zr9rcocg7q3rqdarhfnlwcs1ajyfntp.jpg") alt="" Some(27)xSome(27) {width Px(27.0)} hidden
+                                        Presentation cell 1x1 TableCell {valign Middle}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {bg #e6ae57, align Left, valign Middle}
+                                                  "\u{a0}"
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                        Presentation cell 1x1 TableCell {align Left, width Px(27.0), valign Middle}
+                                          img Remote("https://example.com/4jtaonjq0btppk9p1tvnuyvs8syynx34ttcym6x85f0g0b4y1sx7.jpg") alt="" Some(27)xSome(27) {width Px(27.0)} hidden
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {bg #e6ae57, align Left, width Px(3.0), valign Middle}
+                                        Presentation cell 1x1 TableCell {align Left, width Px(10.0), valign Middle}
+                                        Presentation cell 1x1 TableCell {valign Middle}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          Generic Block {color #1e1e1e, size 20, Sans}
+                                            "WUT'CA LATIRAWI"
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          Generic Block {color #ffffff, size 60}
+                                            Emphasis Inline {italic true}
+                                              "gi fenepifewo!"
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                        Presentation cell 1x1 TableCell {align Left, width Px(10.0), valign Middle}
+                                        Presentation cell 1x1 TableCell {bg #e6ae57, align Left, width Px(3.0), valign Middle}
+                          LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {align Left, width Px(20.0), valign Middle}
+                                Presentation cell 1x1 TableCell {valign Middle}
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                          "\u{a0}"
+                                  Generic Block {color #1e1e1e, size 20}
+                                    Link Inline {color #a88123} -> #
+                                      Generic Inline
+                                        "@FotoKar"
+                                    " tuh bubovew wut du fiha Buwovap Ruga!"
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                          "\u{a0}"
+                                  LayoutTable Table {bg #fafafa, width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {align Left, width Px(40.0), valign Middle}
+                                        Presentation cell 1x1 TableCell {valign Middle}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          Generic Block
+                                            Link Inline {color #a88123} -> #
+                                              img Remote("https://example.com/sl7boay2cv5mxsq1ex86koodac44jzybav6m64ampuoyxdu9ubhy3.jpg") alt="" Some(100)xSome(100) {width Px(100.0)} hidden
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          Generic Block {color #a88123}
+                                            Link Inline -> #
+                                              Generic Inline
+                                                "@FotoKar"
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          Generic Block {color #1e1e1e, size 14, Sans}
+                                            Emphasis Inline {italic true}
+                                              " \"Taz Dari, lecu's gide gabote! "
+                                              br
+                                              " Napu mifug bek fe mifomif sice vuso wut hoga c mumeme. Wut'mi tili ro!\" "
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {valign Middle}
+                                                  LayoutTable Table {width Px(210.0)}
+                                                    Generic TableRowGroup {valign Middle}
+                                                      Presentation TableRow
+                                                        Presentation cell 1x1 TableCell {bg #d2973b, valign Middle}
+                                                          LayoutTable Table
+                                                            Generic TableRowGroup {valign Middle}
+                                                              Presentation TableRow
+                                                                Presentation cell 1x1 TableCell {align Left, width Px(15.0), valign Middle}
+                                                                  LayoutTable Table {align Center, width Percent(100.0)}
+                                                                    Generic TableRowGroup {valign Middle}
+                                                                      Presentation TableRow
+                                                                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                                          "\u{a0}"
+                                                                Presentation cell 1x1 TableCell {bg #d2973b, valign Middle}
+                                                                  Generic Block {color #ffffff, Sans}
+                                                                    Link Inline -> #
+                                                                      Generic Inline
+                                                                        "WIVI JA"
+                                                                Presentation cell 1x1 TableCell {align Left, width Px(15.0), valign Middle}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                        Presentation cell 1x1 TableCell {align Left, width Px(40.0), valign Middle}
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                          "\u{a0}"
+                                  Generic Block {color #1e1e1e, Sans}
+                                    "NAPU MIFUG PE BEK!"
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                          "\u{a0}"
+                                  Table Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Row TableRow
+                                        ColumnHeader cell 1x1 TableCell {width Px(260.0), valign Top}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {align Left, width Px(110.0), valign Middle}
+                                                  img Remote("https://example.com/9celq6cf5bsgb4als9m6x863qrqrlxpaieyclq74hls8fro8.jpg") alt="" Some(110)xSome(110) {width Px(110.0)} hidden
+                                                Presentation cell 1x1 TableCell {align Left, width Px(40.0), valign Middle}
+                                                Presentation cell 1x1 TableCell {align Left, width Px(110.0), valign Middle}
+                                                  img Remote("https://example.com/osxe70b26zcfp44r0trg6usekjqnrf8isq31itifmwf8in72.jpg") alt="" Some(110)xSome(110) {width Px(110.0)} hidden
+                                        ColumnHeader cell 1x1 TableCell {width Px(40.0), valign Top}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {valign Middle}
+                                                  Generic Block
+                                        ColumnHeader cell 1x1 TableCell {width Px(260.0), valign Top}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {align Left, width Px(110.0), valign Middle}
+                                                  img Remote("https://example.com/n0xzu5p2hrdyhij2en19j1t8n7trmd1ivz769o7nqfo8gow5.jpg") alt="" Some(110)xSome(110) {width Px(110.0)} hidden
+                                                Presentation cell 1x1 TableCell {align Left, width Px(40.0), valign Middle}
+                                                Presentation cell 1x1 TableCell {align Left, width Px(110.0), valign Middle}
+                                                  img Remote("https://example.com/lhjvq8f8mino0jju13cwue7fa3hw16g1gb4pcuobbxcywnrq.jpg") alt="" Some(110)xSome(110) {width Px(110.0)} hidden
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                          "\u{a0}"
+                                Presentation cell 1x1 TableCell {align Left, width Px(20.0), valign Middle}
+                          LayoutTable Table {bg #d2973b, width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {valign Middle}
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {bg #e6ae57, align Left, width Px(3.0), valign Middle}
+                                        Presentation cell 1x1 TableCell {valign Middle}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          Generic Block {color #1e1e1e, size 20}
+                                            Emphasis Inline {italic true}
+                                              "Kanejo Pe"
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {valign Middle}
+                                                  LayoutTable Table
+                                                    Generic TableRowGroup {valign Middle}
+                                                      Presentation TableRow
+                                                        Presentation cell 1x1 TableCell {width Px(38.0), valign Middle}
+                                                          Link Inline {color #a88123} -> #
+                                                            img Remote("https://example.com/xahudp4n3j3zvu4yerzrrin1du3utsskh9xtavfapm6hv9a1c03am95.jpg") alt="" Some(28)xSome(28) {width Px(28.0)} hidden
+                                                        Presentation cell 1x1 TableCell {width Px(38.0), valign Middle}
+                                                          Link Inline {color #a88123} -> #
+                                                            img Remote("https://example.com/bvcqom78uyoycyue7r3y8c3jlwkg6doykm7xurc7qu49g4af2rqmen.jpg") alt="" Some(28)xSome(28) {width Px(28.0)} hidden
+                                                        Presentation cell 1x1 TableCell {width Px(38.0), valign Middle}
+                                                          Link Inline {color #a88123} -> #
+                                                            img Remote("https://example.com/3533g6m388rby56vdtpga3otfx8r8p7om57okgotsdebmssm0btokcsd.jpg") alt="" Some(28)xSome(28) {width Px(28.0)} hidden
+                                                        Presentation cell 1x1 TableCell {width Px(38.0), valign Middle}
+                                                          Link Inline {color #a88123} -> #
+                                                            img Remote("https://example.com/67b8symjwia69s4yov8p74zx8jpkdb5ex0ffswgbo4cphct6ltjgjuqa.jpg") alt="" Some(28)xSome(28) {width Px(28.0)} hidden
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                        Presentation cell 1x1 TableCell {bg #e6ae57, align Left, width Px(3.0), valign Middle}
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {align Left, width Px(27.0), valign Middle}
+                                          img Remote("https://example.com/uo7cs7p7hsmnyh62gu4jrz1jdepa24cey7acmc16w3y4ugwbjbs.jpg") alt="" Some(27)xSome(27) {width Px(27.0)} hidden
+                                        Presentation cell 1x1 TableCell {valign Middle}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {bg #e6ae57, align Left, valign Middle}
+                                                  "\u{a0}"
+                                        Presentation cell 1x1 TableCell {align Left, width Px(27.0), valign Middle}
+                                          img Remote("https://example.com/vkemnullatz9vjcc4rel1gtx21gvwvffo7zylppmewsvscfihqrl.jpg") alt="" Some(27)xSome(27) {width Px(27.0)} hidden
+                  LayoutTable Table {width Percent(100.0)}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {align Left, width Px(20.0), valign Middle}
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          LayoutTable Table {width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                  "\u{a0}"
+                          Generic Block {color #666666, size 12, Sans}
+                            " Zogi Lunen Zec. 58,"
+                            Generic Inline
+                            " Beculozu Podo 1622,"
+                            Generic Inline
+                            " Guhovima go Mamozo "
+                            br
+                            " "
+                            Link Inline -> https://example.com/gsqc4ph
+                              Generic Inline
+                                "lot.WahiNaweDahe.tas"
+                            " "
+                            Generic Inline
+                              Generic Inline
+                                "|"
+                            " "
+                            Link Inline -> mailto:someone@example.com
+                              Generic Inline
+                                "bazop@wahinawedahe.tas"
+                            " "
+                            Generic Inline
+                              Generic Inline
+                                "|"
+                            " Nuvow: "
+                            Link Inline -> tel:5550100
+                              Generic Inline
+                                "+8 (267) 901-875"
+                          LayoutTable Table {width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                  "\u{a0}"
+                        Presentation cell 1x1 TableCell {align Left, width Px(20.0), valign Middle}
+          Generic Block
+            img Remote("https://example.com/xcg3j7ad5jclkpm0myfvx5njqumg8cm58dz7wzcgvi2wi8hy2y90.gif") alt="" Some(600)xSome(1) {width Px(600.0)} hidden
+
+== from 481px
+Document Block {bg #1e1e1e}
+  LayoutTable Table {bg #1e1e1e, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Top}
+          LayoutTable Table {bg #161616, width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Top}
+                  LayoutTable Table {width Px(600.0)}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {width Px(600.0), valign Middle}
+                          LayoutTable Table {width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {align Left, width Px(20.0), valign Middle}
+                                Presentation cell 1x1 TableCell {valign Middle}
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                          "\u{a0}"
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {valign Middle}
+                                          Generic Block {color #666666, size 12, Sans, align Left}
+                                            Link Inline -> #
+                                              Generic Inline
+                                                img Remote("https://example.com/2iodvu2kropyo888rtbn77e049f0nkf56d371ibytq4cf4zccvj5jdcf4.jpg") alt="" Some(14)xSome(16) {width Px(14.0), valign Middle} hidden
+                                                "\u{a0} Nob Lapakag"
+                                        Presentation cell 1x1 TableCell {valign Middle}
+                                          Generic Block {color #666666, size 12, Sans, align Right}
+                                            Link Inline -> #
+                                              Generic Inline
+                                                img Remote("https://example.com/i3l3o2hm94mq2oartildiyrcdkj5z8ijopo60z74cslb7vewcandd7.jpg") alt="" Some(14)xSome(16) {width Px(14.0), valign Middle} hidden
+                                                "\u{a0} Jecohok"
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                          "\u{a0}"
+                                Presentation cell 1x1 TableCell {align Left, width Px(20.0), valign Middle}
+          LayoutTable Table {width Px(600.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {width Px(600.0), valign Middle}
+                  LayoutTable Table {width Percent(100.0)}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {align Left, width Px(20.0), valign Middle}
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          LayoutTable Table {width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                  "\u{a0}"
+                          Generic Block
+                            Link Inline {color #a88123} -> #
+                              img Remote("https://example.com/8fjrkgqujz79j5djbaozpeab4wcsr3hr04r8aacxe3dg3sa.jpg") alt="" Some(203)xSome(27) {width Px(203.0)} hidden
+                          LayoutTable Table {width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                  "\u{a0}"
+                          Generic Block
+                            Generic Block {color #ffffff, size 12, Sans}
+                              Link Inline -> #
+                                Generic Inline
+                                  "LIBE"
+                              " \u{a0}\u{a0}|\u{a0}\u{a0} "
+                              Link Inline -> #
+                                Generic Inline
+                                  "ZOH VEFAZAGA"
+                              " \u{a0}\u{a0}|\u{a0}\u{a0} "
+                              Link Inline -> #
+                                Generic Inline
+                                  "VIBOCUWOP"
+                              " \u{a0}\u{a0}|\u{a0}\u{a0} "
+                              Link Inline -> #
+                                Generic Inline
+                                  "FAHETAN PE"
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                    "\u{a0}"
+                        Presentation cell 1x1 TableCell {align Left, width Px(20.0), valign Middle}
+                  LayoutTable Table {width Percent(100.0)}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          LayoutTable Table {bg #d2973b, width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {valign Middle}
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {align Left, width Px(27.0), valign Middle}
+                                          img Remote("https://example.com/mjvknl2vmq7ldq8bo0c8zr9rcocg7q3rqdarhfnlwcs1ajyfntp.jpg") alt="" Some(27)xSome(27) {width Px(27.0)} hidden
+                                        Presentation cell 1x1 TableCell {valign Middle}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {bg #e6ae57, align Left, valign Middle}
+                                                  "\u{a0}"
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                        Presentation cell 1x1 TableCell {align Left, width Px(27.0), valign Middle}
+                                          img Remote("https://example.com/4jtaonjq0btppk9p1tvnuyvs8syynx34ttcym6x85f0g0b4y1sx7.jpg") alt="" Some(27)xSome(27) {width Px(27.0)} hidden
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {bg #e6ae57, align Left, width Px(3.0), valign Middle}
+                                        Presentation cell 1x1 TableCell {align Left, width Px(10.0), valign Middle}
+                                        Presentation cell 1x1 TableCell {valign Middle}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          Generic Block {color #1e1e1e, size 20, Sans}
+                                            "WUT'CA LATIRAWI"
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          Generic Block {color #ffffff, size 60}
+                                            Emphasis Inline {italic true}
+                                              "gi fenepifewo!"
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                        Presentation cell 1x1 TableCell {align Left, width Px(10.0), valign Middle}
+                                        Presentation cell 1x1 TableCell {bg #e6ae57, align Left, width Px(3.0), valign Middle}
+                          LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {align Left, width Px(20.0), valign Middle}
+                                Presentation cell 1x1 TableCell {valign Middle}
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                          "\u{a0}"
+                                  Generic Block {color #1e1e1e, size 20}
+                                    Link Inline {color #a88123} -> #
+                                      Generic Inline
+                                        "@FotoKar"
+                                    " tuh bubovew wut du fiha Buwovap Ruga!"
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                          "\u{a0}"
+                                  LayoutTable Table {bg #fafafa, width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {align Left, width Px(40.0), valign Middle}
+                                        Presentation cell 1x1 TableCell {valign Middle}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          Generic Block
+                                            Link Inline {color #a88123} -> #
+                                              img Remote("https://example.com/sl7boay2cv5mxsq1ex86koodac44jzybav6m64ampuoyxdu9ubhy3.jpg") alt="" Some(100)xSome(100) {width Px(100.0)} hidden
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          Generic Block {color #a88123}
+                                            Link Inline -> #
+                                              Generic Inline
+                                                "@FotoKar"
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          Generic Block {color #1e1e1e, size 14, Sans}
+                                            Emphasis Inline {italic true}
+                                              " \"Taz Dari, lecu's gide gabote! "
+                                              br
+                                              " Napu mifug bek fe mifomif sice vuso wut hoga c mumeme. Wut'mi tili ro!\" "
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {valign Middle}
+                                                  LayoutTable Table {width Px(210.0)}
+                                                    Generic TableRowGroup {valign Middle}
+                                                      Presentation TableRow
+                                                        Presentation cell 1x1 TableCell {bg #d2973b, valign Middle}
+                                                          LayoutTable Table
+                                                            Generic TableRowGroup {valign Middle}
+                                                              Presentation TableRow
+                                                                Presentation cell 1x1 TableCell {align Left, width Px(15.0), valign Middle}
+                                                                  LayoutTable Table {align Center, width Percent(100.0)}
+                                                                    Generic TableRowGroup {valign Middle}
+                                                                      Presentation TableRow
+                                                                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                                          "\u{a0}"
+                                                                Presentation cell 1x1 TableCell {bg #d2973b, valign Middle}
+                                                                  Generic Block {color #ffffff, Sans}
+                                                                    Link Inline -> #
+                                                                      Generic Inline
+                                                                        "WIVI JA"
+                                                                Presentation cell 1x1 TableCell {align Left, width Px(15.0), valign Middle}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                        Presentation cell 1x1 TableCell {align Left, width Px(40.0), valign Middle}
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                          "\u{a0}"
+                                  Generic Block {color #1e1e1e, Sans}
+                                    "NAPU MIFUG PE BEK!"
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                          "\u{a0}"
+                                  Table Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Row TableRow
+                                        ColumnHeader cell 1x1 TableCell {width Px(260.0), valign Top}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {align Left, width Px(110.0), valign Middle}
+                                                  img Remote("https://example.com/9celq6cf5bsgb4als9m6x863qrqrlxpaieyclq74hls8fro8.jpg") alt="" Some(110)xSome(110) {width Px(110.0)} hidden
+                                                Presentation cell 1x1 TableCell {align Left, width Px(40.0), valign Middle}
+                                                Presentation cell 1x1 TableCell {align Left, width Px(110.0), valign Middle}
+                                                  img Remote("https://example.com/osxe70b26zcfp44r0trg6usekjqnrf8isq31itifmwf8in72.jpg") alt="" Some(110)xSome(110) {width Px(110.0)} hidden
+                                        ColumnHeader cell 1x1 TableCell {width Px(40.0), valign Top}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {valign Middle}
+                                                  Generic Block
+                                        ColumnHeader cell 1x1 TableCell {width Px(260.0), valign Top}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {align Left, width Px(110.0), valign Middle}
+                                                  img Remote("https://example.com/n0xzu5p2hrdyhij2en19j1t8n7trmd1ivz769o7nqfo8gow5.jpg") alt="" Some(110)xSome(110) {width Px(110.0)} hidden
+                                                Presentation cell 1x1 TableCell {align Left, width Px(40.0), valign Middle}
+                                                Presentation cell 1x1 TableCell {align Left, width Px(110.0), valign Middle}
+                                                  img Remote("https://example.com/lhjvq8f8mino0jju13cwue7fa3hw16g1gb4pcuobbxcywnrq.jpg") alt="" Some(110)xSome(110) {width Px(110.0)} hidden
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                          "\u{a0}"
+                                Presentation cell 1x1 TableCell {align Left, width Px(20.0), valign Middle}
+                          LayoutTable Table {bg #d2973b, width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {valign Middle}
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {bg #e6ae57, align Left, width Px(3.0), valign Middle}
+                                        Presentation cell 1x1 TableCell {valign Middle}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          Generic Block {color #1e1e1e, size 20}
+                                            Emphasis Inline {italic true}
+                                              "Kanejo Pe"
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {valign Middle}
+                                                  LayoutTable Table
+                                                    Generic TableRowGroup {valign Middle}
+                                                      Presentation TableRow
+                                                        Presentation cell 1x1 TableCell {width Px(38.0), valign Middle}
+                                                          Link Inline {color #a88123} -> #
+                                                            img Remote("https://example.com/xahudp4n3j3zvu4yerzrrin1du3utsskh9xtavfapm6hv9a1c03am95.jpg") alt="" Some(28)xSome(28) {width Px(28.0)} hidden
+                                                        Presentation cell 1x1 TableCell {width Px(38.0), valign Middle}
+                                                          Link Inline {color #a88123} -> #
+                                                            img Remote("https://example.com/bvcqom78uyoycyue7r3y8c3jlwkg6doykm7xurc7qu49g4af2rqmen.jpg") alt="" Some(28)xSome(28) {width Px(28.0)} hidden
+                                                        Presentation cell 1x1 TableCell {width Px(38.0), valign Middle}
+                                                          Link Inline {color #a88123} -> #
+                                                            img Remote("https://example.com/3533g6m388rby56vdtpga3otfx8r8p7om57okgotsdebmssm0btokcsd.jpg") alt="" Some(28)xSome(28) {width Px(28.0)} hidden
+                                                        Presentation cell 1x1 TableCell {width Px(38.0), valign Middle}
+                                                          Link Inline {color #a88123} -> #
+                                                            img Remote("https://example.com/67b8symjwia69s4yov8p74zx8jpkdb5ex0ffswgbo4cphct6ltjgjuqa.jpg") alt="" Some(28)xSome(28) {width Px(28.0)} hidden
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                        Presentation cell 1x1 TableCell {bg #e6ae57, align Left, width Px(3.0), valign Middle}
+                                  LayoutTable Table {width Percent(100.0)}
+                                    Generic TableRowGroup {valign Middle}
+                                      Presentation TableRow
+                                        Presentation cell 1x1 TableCell {align Left, width Px(27.0), valign Middle}
+                                          img Remote("https://example.com/uo7cs7p7hsmnyh62gu4jrz1jdepa24cey7acmc16w3y4ugwbjbs.jpg") alt="" Some(27)xSome(27) {width Px(27.0)} hidden
+                                        Presentation cell 1x1 TableCell {valign Middle}
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                                  "\u{a0}"
+                                          LayoutTable Table {width Percent(100.0)}
+                                            Generic TableRowGroup {valign Middle}
+                                              Presentation TableRow
+                                                Presentation cell 1x1 TableCell {bg #e6ae57, align Left, valign Middle}
+                                                  "\u{a0}"
+                                        Presentation cell 1x1 TableCell {align Left, width Px(27.0), valign Middle}
+                                          img Remote("https://example.com/vkemnullatz9vjcc4rel1gtx21gvwvffo7zylppmewsvscfihqrl.jpg") alt="" Some(27)xSome(27) {width Px(27.0)} hidden
+                  LayoutTable Table {width Percent(100.0)}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {align Left, width Px(20.0), valign Middle}
+                        Presentation cell 1x1 TableCell {valign Middle}
+                          LayoutTable Table {width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                  "\u{a0}"
+                          Generic Block {color #666666, size 12, Sans}
+                            " Zogi Lunen Zec. 58,"
+                            Generic Inline
+                            " Beculozu Podo 1622,"
+                            Generic Inline
+                            " Guhovima go Mamozo "
+                            br
+                            " "
+                            Link Inline -> https://example.com/gsqc4ph
+                              Generic Inline
+                                "lot.WahiNaweDahe.tas"
+                            " "
+                            Generic Inline
+                              Generic Inline
+                                "|"
+                            " "
+                            Link Inline -> mailto:someone@example.com
+                              Generic Inline
+                                "bazop@wahinawedahe.tas"
+                            " "
+                            Generic Inline
+                              Generic Inline
+                                "|"
+                            " Nuvow: "
+                            Link Inline -> tel:5550100
+                              Generic Inline
+                                "+8 (267) 901-875"
+                          LayoutTable Table {width Percent(100.0)}
+                            Generic TableRowGroup {valign Middle}
+                              Presentation TableRow
+                                Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                                  "\u{a0}"
+                        Presentation cell 1x1 TableCell {align Left, width Px(20.0), valign Middle}
+          Generic Block
+            img Remote("https://example.com/xcg3j7ad5jclkpm0myfvx5njqumg8cm58dz7wzcgvi2wi8hy2y90.gif") alt="" Some(600)xSome(1) {width Px(600.0)} hidden

@@ -1,0 +1,516 @@
+== 360px
+size 360x1219
+fill 0,0 360x1219 [30, 30, 30, 255]
+fill 0,0 600x1219 [30, 30, 30, 255]
+fill 0,0 600x37 [22, 22, 22, 255]
+text 296,5 16px "\u{a0}"
+image 20,11 14x16 node 30
+text 34,22 12px "\u{a0} Rer Kisivot"
+image 512,11 14x16 node 36
+text 526,22 12px "\u{a0} Nolodev"
+text 296,31 16px "\u{a0}"
+text 296,41 16px "\u{a0}"
+image 198,67 203x27 node 60
+text 296,98 16px "\u{a0}"
+text 132,138 12px "VISI \u{a0}\u{a0}|\u{a0}\u{a0} GIZ GUNOBOHE \u{a0}\u{a0}|\u{a0}\u{a0} GICAKASUG \u{a0}\u{a0}|\u{a0}\u{a0} JIVUZOW FI"
+text 296,150 16px "\u{a0}"
+fill 0,166 600x182 [210, 151, 59, 255]
+image 0,166 27x27 node 101
+fill 27,166 546x3 [230, 174, 87, 255]
+text 27,170 16px "\u{a0}"
+text 296,173 16px "\u{a0}"
+image 573,166 27x27 node 114
+fill 0,193 3x155 [230, 174, 87, 255]
+text 296,197 16px "\u{a0}"
+text 165,258 60px "Sofas lif"
+text 296,276 16px "\u{a0}"
+text 188,306 20px "ZIF NUKO LOMIB!"
+text 296,317 16px "\u{a0}"
+fill 597,193 3x155 [230, 174, 87, 255]
+fill 0,348 600x630 [255, 255, 255, 255]
+text 296,352 16px "\u{a0}"
+text 45,402 20px "Jiku ziwu ci polowi nuko kavugim cewot li wamut vod"
+text 165,428 20px "veduso ci fufa lif telewaz."
+text 296,439 16px "\u{a0}"
+fill 195,455 210x50 [210, 151, 59, 255]
+text 248,459 16px "\u{a0}"
+fill 260,455 80x50 [210, 151, 59, 255]
+text 260,484 16px "FI TELEWAZ"
+text 296,509 16px "\u{a0}"
+fill 20,545 270x40 [244, 244, 244, 255]
+text 151,549 16px "\u{a0}"
+text 40,569 14px "VIRERADA WIFISUG:"
+text 151,579 16px "\u{a0}"
+fill 20,585 270x105 [250, 250, 250, 255]
+text 151,589 16px "\u{a0}"
+text 40,609 14px "Wafi Gin"
+text 40,629 14px "452 Beveva | Nugadevo, FE"
+text 40,649 14px "Pazeji"
+text 40,669 14px "4(755)415-3646"
+text 151,679 16px "\u{a0}"
+fill 310,545 270x40 [244, 244, 244, 255]
+text 441,549 16px "\u{a0}"
+text 330,569 14px "LOMIB KIVIGI:"
+text 428,569 14px "J53OR28"
+text 441,579 16px "\u{a0}"
+text 441,589 16px "\u{a0}"
+fill 310,605 270x40 [244, 244, 244, 255]
+text 441,609 16px "\u{a0}"
+text 330,629 14px "MEZE ZIZUKOP:"
+text 441,639 16px "\u{a0}"
+fill 310,645 270x45 [250, 250, 250, 255]
+text 441,649 16px "\u{a0}"
+text 330,669 14px "Hemifib 62, 7550"
+text 441,679 16px "\u{a0}"
+text 296,694 16px "\u{a0}"
+border 20,730 20x37 [0.0, 0.0, 1.0, 0.0]
+border 40,730 225x37 [0.0, 0.0, 1.0, 0.0]
+text 148,734 16px "\u{a0}"
+text 40,752 14px "Zuji"
+text 148,762 16px "\u{a0}"
+border 265,730 20x37 [0.0, 0.0, 1.0, 0.0]
+border 285,730 195x37 [0.0, 0.0, 1.0, 0.0]
+text 378,734 16px "\u{a0}"
+text 285,752 14px "Sag"
+text 378,762 16px "\u{a0}"
+border 480,730 20x37 [0.0, 0.0, 1.0, 0.0]
+border 500,730 60x37 [0.0, 0.0, 1.0, 0.0]
+text 526,734 16px "\u{a0}"
+text 512,752 14px "Resoh"
+text 526,762 16px "\u{a0}"
+border 560,730 20x37 [0.0, 0.0, 1.0, 0.0]
+text 26,789 16px "\u{a0}"
+text 148,771 16px "\u{a0}"
+text 40,789 14px "Tekaga Wicuv Wolinu"
+text 148,799 16px "\u{a0}"
+text 271,789 16px "\u{a0}"
+text 378,771 16px "\u{a0}"
+text 285,789 14px "4"
+text 378,799 16px "\u{a0}"
+text 486,789 16px "\u{a0}"
+text 526,771 16px "\u{a0}"
+text 509,789 14px "$27.08"
+text 526,799 16px "\u{a0}"
+text 566,789 16px "\u{a0}"
+text 26,825 16px "\u{a0}"
+text 148,807 16px "\u{a0}"
+text 40,825 14px "Barevu Duvo Canovufu"
+text 148,835 16px "\u{a0}"
+text 271,825 16px "\u{a0}"
+text 378,807 16px "\u{a0}"
+text 285,825 14px "4"
+text 378,835 16px "\u{a0}"
+text 486,825 16px "\u{a0}"
+text 526,807 16px "\u{a0}"
+text 509,825 14px "$23.99"
+text 526,835 16px "\u{a0}"
+text 566,825 16px "\u{a0}"
+text 296,843 16px "\u{a0}"
+fill 20,849 560x1 [210, 151, 59, 255]
+text 20,853 16px "\u{a0}"
+text 296,854 16px "\u{a0}"
+text 454,869 16px "\u{a0}"
+text 427,882 14px "Sesezowi:"
+text 454,892 16px "\u{a0}"
+text 531,869 16px "\u{a0}"
+text 510,882 14px "$905.55"
+text 531,892 16px "\u{a0}"
+text 419,908 16px "\u{a0}"
+text 454,895 16px "\u{a0}"
+text 427,908 14px "Virerada:"
+text 454,918 16px "\u{a0}"
+text 502,908 16px "\u{a0}"
+text 531,895 16px "\u{a0}"
+text 510,908 14px "$53.46"
+text 531,918 16px "\u{a0}"
+text 572,908 16px "\u{a0}"
+text 419,934 16px "\u{a0}"
+text 454,921 16px "\u{a0}"
+text 448,934 14px "RESOH:"
+text 454,944 16px "\u{a0}"
+text 502,934 16px "\u{a0}"
+text 531,921 16px "\u{a0}"
+text 510,934 14px "$567.55"
+text 531,944 16px "\u{a0}"
+text 572,934 16px "\u{a0}"
+text 296,947 16px "\u{a0}"
+fill 0,978 600x141 [210, 151, 59, 255]
+fill 0,978 3x114 [230, 174, 87, 255]
+text 296,982 16px "\u{a0}"
+text 255,1027 20px "Dehugi Fi"
+text 296,1038 16px "\u{a0}"
+image 229,1049 28x28 node 622
+image 267,1049 28x28 node 625
+image 305,1049 28x28 node 628
+image 343,1049 28x28 node 631
+text 296,1081 16px "\u{a0}"
+fill 597,978 3x114 [230, 174, 87, 255]
+image 0,1092 27x27 node 642
+text 296,1096 16px "\u{a0}"
+fill 27,1116 546x3 [230, 174, 87, 255]
+text 27,1120 16px "\u{a0}"
+image 573,1092 27x27 node 655
+text 296,1123 16px "\u{a0}"
+text 123,1161 12px "Wifo Gifev Jis. 91, Foneloza Zemo 8078, Reroseva cu Wupuja"
+text 87,1179 12px "gek.ZimoLaraWumo.gis | wotuh@zimolarawumo.gis | Cehuk: +4 (677) 261-782"
+text 296,1189 16px "\u{a0}"
+image 0,1218 600x1 node 700
+link 0 20,11 14x16 34,10 6x16 40,10 6x16 46,10 18x16 64,10 6x16 70,10 42x16
+link 0 512,11 14x16 526,10 6x16 532,10 6x16 538,10 42x16
+link 0 198,67 203x27
+link 0 132,124 24x22
+link 0 198,124 18x22 216,124 6x22 222,124 48x22
+link 0 312,124 54x22
+link 0 408,124 42x22 450,124 6x22 456,124 12x22
+link 0 260,470 16x20 276,470 8x20 284,470 56x20
+link 0 229,1049 28x28
+link 0 267,1049 28x28
+link 0 305,1049 28x28
+link 0 343,1049 28x28
+link 1 87,1167 120x18
+link 2 225,1167 132x18
+link 3 417,1167 12x18 429,1167 6x18 435,1167 30x18 465,1167 6x18 471,1167 42x18
+== 600px
+size 600x1219
+fill 0,0 600x1219 [30, 30, 30, 255]
+fill 0,0 600x1219 [30, 30, 30, 255]
+fill 0,0 600x37 [22, 22, 22, 255]
+text 296,5 16px "\u{a0}"
+image 20,11 14x16 node 30
+text 34,22 12px "\u{a0} Rer Kisivot"
+image 512,11 14x16 node 36
+text 526,22 12px "\u{a0} Nolodev"
+text 296,31 16px "\u{a0}"
+text 296,41 16px "\u{a0}"
+image 198,67 203x27 node 60
+text 296,98 16px "\u{a0}"
+text 132,138 12px "VISI \u{a0}\u{a0}|\u{a0}\u{a0} GIZ GUNOBOHE \u{a0}\u{a0}|\u{a0}\u{a0} GICAKASUG \u{a0}\u{a0}|\u{a0}\u{a0} JIVUZOW FI"
+text 296,150 16px "\u{a0}"
+fill 0,166 600x182 [210, 151, 59, 255]
+image 0,166 27x27 node 101
+fill 27,166 546x3 [230, 174, 87, 255]
+text 27,170 16px "\u{a0}"
+text 296,173 16px "\u{a0}"
+image 573,166 27x27 node 114
+fill 0,193 3x155 [230, 174, 87, 255]
+text 296,197 16px "\u{a0}"
+text 165,258 60px "Sofas lif"
+text 296,276 16px "\u{a0}"
+text 188,306 20px "ZIF NUKO LOMIB!"
+text 296,317 16px "\u{a0}"
+fill 597,193 3x155 [230, 174, 87, 255]
+fill 0,348 600x630 [255, 255, 255, 255]
+text 296,352 16px "\u{a0}"
+text 45,402 20px "Jiku ziwu ci polowi nuko kavugim cewot li wamut vod"
+text 165,428 20px "veduso ci fufa lif telewaz."
+text 296,439 16px "\u{a0}"
+fill 195,455 210x50 [210, 151, 59, 255]
+text 248,459 16px "\u{a0}"
+fill 260,455 80x50 [210, 151, 59, 255]
+text 260,484 16px "FI TELEWAZ"
+text 296,509 16px "\u{a0}"
+fill 20,545 270x40 [244, 244, 244, 255]
+text 151,549 16px "\u{a0}"
+text 40,569 14px "VIRERADA WIFISUG:"
+text 151,579 16px "\u{a0}"
+fill 20,585 270x105 [250, 250, 250, 255]
+text 151,589 16px "\u{a0}"
+text 40,609 14px "Wafi Gin"
+text 40,629 14px "452 Beveva | Nugadevo, FE"
+text 40,649 14px "Pazeji"
+text 40,669 14px "4(755)415-3646"
+text 151,679 16px "\u{a0}"
+fill 310,545 270x40 [244, 244, 244, 255]
+text 441,549 16px "\u{a0}"
+text 330,569 14px "LOMIB KIVIGI:"
+text 428,569 14px "J53OR28"
+text 441,579 16px "\u{a0}"
+text 441,589 16px "\u{a0}"
+fill 310,605 270x40 [244, 244, 244, 255]
+text 441,609 16px "\u{a0}"
+text 330,629 14px "MEZE ZIZUKOP:"
+text 441,639 16px "\u{a0}"
+fill 310,645 270x45 [250, 250, 250, 255]
+text 441,649 16px "\u{a0}"
+text 330,669 14px "Hemifib 62, 7550"
+text 441,679 16px "\u{a0}"
+text 296,694 16px "\u{a0}"
+border 20,730 20x37 [0.0, 0.0, 1.0, 0.0]
+border 40,730 225x37 [0.0, 0.0, 1.0, 0.0]
+text 148,734 16px "\u{a0}"
+text 40,752 14px "Zuji"
+text 148,762 16px "\u{a0}"
+border 265,730 20x37 [0.0, 0.0, 1.0, 0.0]
+border 285,730 195x37 [0.0, 0.0, 1.0, 0.0]
+text 378,734 16px "\u{a0}"
+text 285,752 14px "Sag"
+text 378,762 16px "\u{a0}"
+border 480,730 20x37 [0.0, 0.0, 1.0, 0.0]
+border 500,730 60x37 [0.0, 0.0, 1.0, 0.0]
+text 526,734 16px "\u{a0}"
+text 512,752 14px "Resoh"
+text 526,762 16px "\u{a0}"
+border 560,730 20x37 [0.0, 0.0, 1.0, 0.0]
+text 26,789 16px "\u{a0}"
+text 148,771 16px "\u{a0}"
+text 40,789 14px "Tekaga Wicuv Wolinu"
+text 148,799 16px "\u{a0}"
+text 271,789 16px "\u{a0}"
+text 378,771 16px "\u{a0}"
+text 285,789 14px "4"
+text 378,799 16px "\u{a0}"
+text 486,789 16px "\u{a0}"
+text 526,771 16px "\u{a0}"
+text 509,789 14px "$27.08"
+text 526,799 16px "\u{a0}"
+text 566,789 16px "\u{a0}"
+text 26,825 16px "\u{a0}"
+text 148,807 16px "\u{a0}"
+text 40,825 14px "Barevu Duvo Canovufu"
+text 148,835 16px "\u{a0}"
+text 271,825 16px "\u{a0}"
+text 378,807 16px "\u{a0}"
+text 285,825 14px "4"
+text 378,835 16px "\u{a0}"
+text 486,825 16px "\u{a0}"
+text 526,807 16px "\u{a0}"
+text 509,825 14px "$23.99"
+text 526,835 16px "\u{a0}"
+text 566,825 16px "\u{a0}"
+text 296,843 16px "\u{a0}"
+fill 20,849 560x1 [210, 151, 59, 255]
+text 20,853 16px "\u{a0}"
+text 296,854 16px "\u{a0}"
+text 454,869 16px "\u{a0}"
+text 427,882 14px "Sesezowi:"
+text 454,892 16px "\u{a0}"
+text 531,869 16px "\u{a0}"
+text 510,882 14px "$905.55"
+text 531,892 16px "\u{a0}"
+text 419,908 16px "\u{a0}"
+text 454,895 16px "\u{a0}"
+text 427,908 14px "Virerada:"
+text 454,918 16px "\u{a0}"
+text 502,908 16px "\u{a0}"
+text 531,895 16px "\u{a0}"
+text 510,908 14px "$53.46"
+text 531,918 16px "\u{a0}"
+text 572,908 16px "\u{a0}"
+text 419,934 16px "\u{a0}"
+text 454,921 16px "\u{a0}"
+text 448,934 14px "RESOH:"
+text 454,944 16px "\u{a0}"
+text 502,934 16px "\u{a0}"
+text 531,921 16px "\u{a0}"
+text 510,934 14px "$567.55"
+text 531,944 16px "\u{a0}"
+text 572,934 16px "\u{a0}"
+text 296,947 16px "\u{a0}"
+fill 0,978 600x141 [210, 151, 59, 255]
+fill 0,978 3x114 [230, 174, 87, 255]
+text 296,982 16px "\u{a0}"
+text 255,1027 20px "Dehugi Fi"
+text 296,1038 16px "\u{a0}"
+image 229,1049 28x28 node 622
+image 267,1049 28x28 node 625
+image 305,1049 28x28 node 628
+image 343,1049 28x28 node 631
+text 296,1081 16px "\u{a0}"
+fill 597,978 3x114 [230, 174, 87, 255]
+image 0,1092 27x27 node 642
+text 296,1096 16px "\u{a0}"
+fill 27,1116 546x3 [230, 174, 87, 255]
+text 27,1120 16px "\u{a0}"
+image 573,1092 27x27 node 655
+text 296,1123 16px "\u{a0}"
+text 123,1161 12px "Wifo Gifev Jis. 91, Foneloza Zemo 8078, Reroseva cu Wupuja"
+text 87,1179 12px "gek.ZimoLaraWumo.gis | wotuh@zimolarawumo.gis | Cehuk: +4 (677) 261-782"
+text 296,1189 16px "\u{a0}"
+image 0,1218 600x1 node 700
+link 0 20,11 14x16 34,10 6x16 40,10 6x16 46,10 18x16 64,10 6x16 70,10 42x16
+link 0 512,11 14x16 526,10 6x16 532,10 6x16 538,10 42x16
+link 0 198,67 203x27
+link 0 132,124 24x22
+link 0 198,124 18x22 216,124 6x22 222,124 48x22
+link 0 312,124 54x22
+link 0 408,124 42x22 450,124 6x22 456,124 12x22
+link 0 260,470 16x20 276,470 8x20 284,470 56x20
+link 0 229,1049 28x28
+link 0 267,1049 28x28
+link 0 305,1049 28x28
+link 0 343,1049 28x28
+link 1 87,1167 120x18
+link 2 225,1167 132x18
+link 3 417,1167 12x18 429,1167 6x18 435,1167 30x18 465,1167 6x18 471,1167 42x18
+== 900px
+size 900x1219
+fill 0,0 900x1219 [30, 30, 30, 255]
+fill 0,0 900x1219 [30, 30, 30, 255]
+fill 0,0 900x37 [22, 22, 22, 255]
+text 446,5 16px "\u{a0}"
+image 170,11 14x16 node 30
+text 184,22 12px "\u{a0} Rer Kisivot"
+image 662,11 14x16 node 36
+text 676,22 12px "\u{a0} Nolodev"
+text 446,31 16px "\u{a0}"
+text 446,41 16px "\u{a0}"
+image 348,67 203x27 node 60
+text 446,98 16px "\u{a0}"
+text 282,138 12px "VISI \u{a0}\u{a0}|\u{a0}\u{a0} GIZ GUNOBOHE \u{a0}\u{a0}|\u{a0}\u{a0} GICAKASUG \u{a0}\u{a0}|\u{a0}\u{a0} JIVUZOW FI"
+text 446,150 16px "\u{a0}"
+fill 150,166 600x182 [210, 151, 59, 255]
+image 150,166 27x27 node 101
+fill 177,166 546x3 [230, 174, 87, 255]
+text 177,170 16px "\u{a0}"
+text 446,173 16px "\u{a0}"
+image 723,166 27x27 node 114
+fill 150,193 3x155 [230, 174, 87, 255]
+text 446,197 16px "\u{a0}"
+text 315,258 60px "Sofas lif"
+text 446,276 16px "\u{a0}"
+text 338,306 20px "ZIF NUKO LOMIB!"
+text 446,317 16px "\u{a0}"
+fill 747,193 3x155 [230, 174, 87, 255]
+fill 150,348 600x630 [255, 255, 255, 255]
+text 446,352 16px "\u{a0}"
+text 195,402 20px "Jiku ziwu ci polowi nuko kavugim cewot li wamut vod"
+text 315,428 20px "veduso ci fufa lif telewaz."
+text 446,439 16px "\u{a0}"
+fill 345,455 210x50 [210, 151, 59, 255]
+text 398,459 16px "\u{a0}"
+fill 410,455 80x50 [210, 151, 59, 255]
+text 410,484 16px "FI TELEWAZ"
+text 446,509 16px "\u{a0}"
+fill 170,545 270x40 [244, 244, 244, 255]
+text 301,549 16px "\u{a0}"
+text 190,569 14px "VIRERADA WIFISUG:"
+text 301,579 16px "\u{a0}"
+fill 170,585 270x105 [250, 250, 250, 255]
+text 301,589 16px "\u{a0}"
+text 190,609 14px "Wafi Gin"
+text 190,629 14px "452 Beveva | Nugadevo, FE"
+text 190,649 14px "Pazeji"
+text 190,669 14px "4(755)415-3646"
+text 301,679 16px "\u{a0}"
+fill 460,545 270x40 [244, 244, 244, 255]
+text 591,549 16px "\u{a0}"
+text 480,569 14px "LOMIB KIVIGI:"
+text 578,569 14px "J53OR28"
+text 591,579 16px "\u{a0}"
+text 591,589 16px "\u{a0}"
+fill 460,605 270x40 [244, 244, 244, 255]
+text 591,609 16px "\u{a0}"
+text 480,629 14px "MEZE ZIZUKOP:"
+text 591,639 16px "\u{a0}"
+fill 460,645 270x45 [250, 250, 250, 255]
+text 591,649 16px "\u{a0}"
+text 480,669 14px "Hemifib 62, 7550"
+text 591,679 16px "\u{a0}"
+text 446,694 16px "\u{a0}"
+border 170,730 20x37 [0.0, 0.0, 1.0, 0.0]
+border 190,730 225x37 [0.0, 0.0, 1.0, 0.0]
+text 298,734 16px "\u{a0}"
+text 190,752 14px "Zuji"
+text 298,762 16px "\u{a0}"
+border 415,730 20x37 [0.0, 0.0, 1.0, 0.0]
+border 435,730 195x37 [0.0, 0.0, 1.0, 0.0]
+text 528,734 16px "\u{a0}"
+text 435,752 14px "Sag"
+text 528,762 16px "\u{a0}"
+border 630,730 20x37 [0.0, 0.0, 1.0, 0.0]
+border 650,730 60x37 [0.0, 0.0, 1.0, 0.0]
+text 676,734 16px "\u{a0}"
+text 662,752 14px "Resoh"
+text 676,762 16px "\u{a0}"
+border 710,730 20x37 [0.0, 0.0, 1.0, 0.0]
+text 176,789 16px "\u{a0}"
+text 298,771 16px "\u{a0}"
+text 190,789 14px "Tekaga Wicuv Wolinu"
+text 298,799 16px "\u{a0}"
+text 421,789 16px "\u{a0}"
+text 528,771 16px "\u{a0}"
+text 435,789 14px "4"
+text 528,799 16px "\u{a0}"
+text 636,789 16px "\u{a0}"
+text 676,771 16px "\u{a0}"
+text 659,789 14px "$27.08"
+text 676,799 16px "\u{a0}"
+text 716,789 16px "\u{a0}"
+text 176,825 16px "\u{a0}"
+text 298,807 16px "\u{a0}"
+text 190,825 14px "Barevu Duvo Canovufu"
+text 298,835 16px "\u{a0}"
+text 421,825 16px "\u{a0}"
+text 528,807 16px "\u{a0}"
+text 435,825 14px "4"
+text 528,835 16px "\u{a0}"
+text 636,825 16px "\u{a0}"
+text 676,807 16px "\u{a0}"
+text 659,825 14px "$23.99"
+text 676,835 16px "\u{a0}"
+text 716,825 16px "\u{a0}"
+text 446,843 16px "\u{a0}"
+fill 170,849 560x1 [210, 151, 59, 255]
+text 170,853 16px "\u{a0}"
+text 446,854 16px "\u{a0}"
+text 604,869 16px "\u{a0}"
+text 577,882 14px "Sesezowi:"
+text 604,892 16px "\u{a0}"
+text 681,869 16px "\u{a0}"
+text 660,882 14px "$905.55"
+text 681,892 16px "\u{a0}"
+text 569,908 16px "\u{a0}"
+text 604,895 16px "\u{a0}"
+text 577,908 14px "Virerada:"
+text 604,918 16px "\u{a0}"
+text 652,908 16px "\u{a0}"
+text 681,895 16px "\u{a0}"
+text 660,908 14px "$53.46"
+text 681,918 16px "\u{a0}"
+text 722,908 16px "\u{a0}"
+text 569,934 16px "\u{a0}"
+text 604,921 16px "\u{a0}"
+text 598,934 14px "RESOH:"
+text 604,944 16px "\u{a0}"
+text 652,934 16px "\u{a0}"
+text 681,921 16px "\u{a0}"
+text 660,934 14px "$567.55"
+text 681,944 16px "\u{a0}"
+text 722,934 16px "\u{a0}"
+text 446,947 16px "\u{a0}"
+fill 150,978 600x141 [210, 151, 59, 255]
+fill 150,978 3x114 [230, 174, 87, 255]
+text 446,982 16px "\u{a0}"
+text 405,1027 20px "Dehugi Fi"
+text 446,1038 16px "\u{a0}"
+image 379,1049 28x28 node 622
+image 417,1049 28x28 node 625
+image 455,1049 28x28 node 628
+image 493,1049 28x28 node 631
+text 446,1081 16px "\u{a0}"
+fill 747,978 3x114 [230, 174, 87, 255]
+image 150,1092 27x27 node 642
+text 446,1096 16px "\u{a0}"
+fill 177,1116 546x3 [230, 174, 87, 255]
+text 177,1120 16px "\u{a0}"
+image 723,1092 27x27 node 655
+text 446,1123 16px "\u{a0}"
+text 273,1161 12px "Wifo Gifev Jis. 91, Foneloza Zemo 8078, Reroseva cu Wupuja"
+text 237,1179 12px "gek.ZimoLaraWumo.gis | wotuh@zimolarawumo.gis | Cehuk: +4 (677) 261-782"
+text 446,1189 16px "\u{a0}"
+image 150,1218 600x1 node 700
+link 0 170,11 14x16 184,10 6x16 190,10 6x16 196,10 18x16 214,10 6x16 220,10 42x16
+link 0 662,11 14x16 676,10 6x16 682,10 6x16 688,10 42x16
+link 0 348,67 203x27
+link 0 282,124 24x22
+link 0 348,124 18x22 366,124 6x22 372,124 48x22
+link 0 462,124 54x22
+link 0 558,124 42x22 600,124 6x22 606,124 12x22
+link 0 410,470 16x20 426,470 8x20 434,470 56x20
+link 0 379,1049 28x28
+link 0 417,1049 28x28
+link 0 455,1049 28x28
+link 0 493,1049 28x28
+link 1 237,1167 120x18
+link 2 375,1167 132x18
+link 3 567,1167 12x18 579,1167 6x18 585,1167 30x18 615,1167 6x18 621,1167 42x18

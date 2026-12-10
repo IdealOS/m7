@@ -1,0 +1,99 @@
+== 360px
+size 360x843
+fill 0,0 360x843 [245, 245, 247, 255]
+fill 24,24 312x260 [255, 255, 255, 255]
+fill 132,44 96x96 [208, 228, 255, 255]
+image 132,44 96x96 node 3
+text 103,170 28px "Gato Cosili"
+text 120,197 16px "Tede gato lasoh"
+text 112,220 16px "Tic DOGUK Jicijog"
+fill 132,229 96x35 [0, 113, 227, 255]
+text 152,251 16px "Dusudob"
+fill 24,300 312x174 [255, 255, 255, 255]
+text 44,341 20px "Daved"
+text 44,383 16px "DOGUK Gato Cosili pu d hotaho gato"
+text 44,407 16px "cosili rozetem li d hivofuga"
+text 44,431 16px "dejapav rorivuvaja."
+fill 24,490 312x160 [255, 255, 255, 255]
+text 44,531 20px "Liru'z zir"
+text 44,568 15px "Kucodod 62.4"
+text 44,607 16px "Biw godok."
+fill 24,666 312x153 [255, 255, 255, 255]
+text 44,708 20px "Jojorub"
+border 44,724 88x37 [1.0, 0.0, 0.0, 0.0]
+text 44,748 16px "Jizigof"
+border 132,724 184x37 [1.0, 0.0, 0.0, 0.0]
+text 132,748 16px "LEJ-3.4-li-lujes"
+border 44,762 88x38 [1.0, 0.0, 0.0, 0.0]
+text 44,786 16px "Vimakohusu"
+border 132,762 184x38 [1.0, 0.0, 0.0, 0.0]
+fill 134,770 66x24 [232, 232, 237, 255]
+text 144,785 13px "Hugocoh"
+fill 212,770 85x24 [232, 232, 237, 255]
+text 222,785 13px "SisiFowebo"
+link 0 152,237 56x19 132,229 96x35
+== 600px
+size 600x819
+fill 0,0 600x819 [245, 245, 247, 255]
+fill 24,24 552x260 [255, 255, 255, 255]
+fill 44,44 96x96 [208, 228, 255, 255]
+image 44,44 96x96 node 3
+text 44,170 28px "Gato Cosili"
+text 44,197 16px "Tede gato lasoh"
+text 44,220 16px "Tic DOGUK Jicijog"
+fill 44,229 96x35 [0, 113, 227, 255]
+text 64,251 16px "Dusudob"
+fill 24,300 552x150 [255, 255, 255, 255]
+text 44,341 20px "Daved"
+text 44,383 16px "DOGUK Gato Cosili pu d hotaho gato cosili rozetem li d hivofuga"
+text 44,407 16px "dejapav rorivuvaja."
+fill 24,466 552x160 [255, 255, 255, 255]
+text 44,507 20px "Liru'z zir"
+text 44,544 15px "Kucodod 62.4"
+text 44,583 16px "Biw godok."
+fill 24,642 552x153 [255, 255, 255, 255]
+text 44,684 20px "Jojorub"
+border 44,700 166x37 [1.0, 0.0, 0.0, 0.0]
+text 44,724 16px "Jizigof"
+border 210,700 346x37 [1.0, 0.0, 0.0, 0.0]
+text 210,724 16px "LEJ-3.4-li-lujes"
+border 44,738 166x38 [1.0, 0.0, 0.0, 0.0]
+text 44,762 16px "Vimakohusu"
+border 210,738 346x38 [1.0, 0.0, 0.0, 0.0]
+fill 212,746 66x24 [232, 232, 237, 255]
+text 222,761 13px "Hugocoh"
+fill 290,746 85x24 [232, 232, 237, 255]
+text 300,761 13px "SisiFowebo"
+link 0 64,237 56x19 44,229 96x35
+== 900px
+size 900x795
+fill 0,0 900x795 [245, 245, 247, 255]
+fill 70,24 760x260 [255, 255, 255, 255]
+fill 90,44 96x96 [208, 228, 255, 255]
+image 90,44 96x96 node 3
+text 90,170 28px "Gato Cosili"
+text 90,197 16px "Tede gato lasoh"
+text 90,220 16px "Tic DOGUK Jicijog"
+fill 90,229 96x35 [0, 113, 227, 255]
+text 110,251 16px "Dusudob"
+fill 70,300 760x126 [255, 255, 255, 255]
+text 90,341 20px "Daved"
+text 90,383 16px "DOGUK Gato Cosili pu d hotaho gato cosili rozetem li d hivofuga dejapav rorivuvaja."
+fill 70,442 760x160 [255, 255, 255, 255]
+text 90,483 20px "Liru'z zir"
+text 90,520 15px "Kucodod 62.4"
+text 90,559 16px "Biw godok."
+fill 70,618 760x153 [255, 255, 255, 255]
+text 90,660 20px "Jojorub"
+border 90,676 234x37 [1.0, 0.0, 0.0, 0.0]
+text 90,700 16px "Jizigof"
+border 324,676 486x37 [1.0, 0.0, 0.0, 0.0]
+text 324,700 16px "LEJ-3.4-li-lujes"
+border 90,714 234x38 [1.0, 0.0, 0.0, 0.0]
+text 90,738 16px "Vimakohusu"
+border 324,714 486x38 [1.0, 0.0, 0.0, 0.0]
+fill 326,722 66x24 [232, 232, 237, 255]
+text 336,737 13px "Hugocoh"
+fill 403,722 85x24 [232, 232, 237, 255]
+text 413,737 13px "SisiFowebo"
+link 0 110,237 56x19 90,229 96x35

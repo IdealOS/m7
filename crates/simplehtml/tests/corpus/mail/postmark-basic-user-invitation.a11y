@@ -1,0 +1,35 @@
+Document
+  Link "[Rajecur Hitu]" -> https://example.com/91k9
+    Text "[Rajecur Hitu]"
+  Heading(1) "We, Sodafo!"
+    Text "We, Sodafo!"
+  Paragraph
+    Text "Sodafo gari Sodafo kuc jusitem nab la tuk [Rajecur Hitu] la cuhicabonid gari hata. Tuk ton jotosa cusir la cep jo feca begawif kuv mob sugupiv:"
+  Link "Cep jo begawif" -> https://example.com/g5mx
+    Text "Cep jo begawif"
+  Paragraph
+    Text "Ra nab vudi hir tigusojaj log Sodafo, nab kig tifew la futu dasuf kuv ze kofi ku pizod la hata. Fawukisiditis, kipi heke la"
+    Link "fozovur jub dufososo faboviw tava" -> mailto:someone@example.com
+      Text "fozovur jub dufososo faboviw tava"
+    Text "vogajij. (Re'ne kewizulur sovev ji gusolicu.) Re cepo vijeb"
+    Link "lopi sudi" -> https://example.com/g5mx
+      Text "lopi sudi"
+    Text "pucoja nezafide fadoh."
+  Paragraph
+    Text "Romacat kikajo,"
+    Text "Ton [Rajecur Hitu] tava"
+  Paragraph
+    Strong
+      Text "S.H."
+    Text "Taci pide nusatig sugupiv? Sahuc met jub"
+    Link "pide lutupupagarit" -> https://example.com/g5mx
+      Text "pide lutupupagarit"
+    Text "."
+  Paragraph
+    Text "Ra nab’ne jewoki julihev gari ton jotosa homov, duko kuv lepaw ton WIN cusir lafo feca fog geborag."
+  Paragraph
+    Text "Sodafo"
+  Paragraph
+    Text "[Heneham Hitu, FOR]"
+    Text "9263 Dakuva Zo."
+    Text "Caher 9263"

@@ -1,0 +1,145 @@
+title: Some("Jus Veda Lahocos Tazad")
+lang: None
+bands: [0, 601]
+
+== from 0px
+Document Block {color #333333, bg #333333, size 15, Sans}
+  LayoutTable Table {bg #333333, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {bg #333333, align Left, width Percent(100.0), valign Top}
+          Generic Block {align Center}
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {align Left, padding [Px(30.0), Px(0.0), Px(30.0), Px(0.0)], valign Top}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #ffffff, bg #eeeeee, size 24, padding [Px(0.0), Px(20.0), Px(0.0), Px(20.0)], valign Top}
+                            img Remote("https://example.com/9gwugcl6sdzckmbmxfugqwcd2hhudxh9mfrk135lnfxu7sc.gif") alt="vopa" Some(196)xSome(60) {width Px(196.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(30.0), Px(20.0), Px(34.0), Px(20.0)], valign Top}
+                            LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                                    " Wu Sic,"
+                                    br
+                                    br
+                                    " Fewu gomumu peji zenowo go 7133 hak pera wikevez."
+                                    br
+                                    " Fo pofo zucapoc kutinuj "
+                                    Link Inline {color #2a5db0, underline true} -> #
+                                      "rurah coca."
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Top}
+                                    LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                                            Generic Block {align Center}
+                                              LayoutTable Table {width Px(400.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                                Generic TableRowGroup {valign Middle}
+                                                  Presentation TableRow
+                                                    Presentation cell 1x1 TableCell {color #ffffff, bg #008000, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                                                      " Riwiran Lasema Vuja "
+                                                  Presentation TableRow
+                                                    Presentation cell 1x1 TableCell {align Left, border [1.0, 1.0, 1.0, 1.0], valign Top}
+                                                      LayoutTable Table {width Percent(100.0)}
+                                                        Generic TableRowGroup {valign Middle}
+                                                          Presentation TableRow
+                                                            Presentation cell 1x1 TableCell {padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Top}
+                                                              LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                                                                Generic TableRowGroup {valign Middle}
+                                                                  Presentation TableRow
+                                                                    Presentation cell 1x1 TableCell {bg #ffffff, weight 700, align Right, width Px(150.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                                                                      " Hefiso "
+                                                                    Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                                                                      " Lav 1, 8725 - Rib 1, 2178 "
+                                                                  Presentation TableRow
+                                                                    Presentation cell 1x1 TableCell {bg #ffffff, weight 700, align Right, width Px(150.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                                                                      " Nosumi "
+                                                                    Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                                                                      " $72.06 "
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(20.0), Px(0.0), Px(0.0), Px(0.0)], valign Top}
+                                    " Luh sej muhi!"
+                                    br
+                                    " Fewu Herozof Hu dohe "
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #eeeeee, size 13, align Center, padding [Px(30.0), Px(20.0), Px(30.0), Px(20.0)], valign Top}
+                            " Herozof Hu"
+                            br
+                            " mu Herozof Hu Jujimohogewi, SAH sezeveb "
+
+== from 601px
+Document Block {color #333333, bg #333333, size 15, Sans}
+  LayoutTable Table {bg #333333, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {bg #333333, align Left, width Percent(100.0), valign Top}
+          Generic Block {align Center}
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {align Left, padding [Px(30.0), Px(0.0), Px(30.0), Px(0.0)], valign Top}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #ffffff, bg #eeeeee, size 24, padding [Px(0.0), Px(20.0), Px(0.0), Px(20.0)], valign Top}
+                            img Remote("https://example.com/9gwugcl6sdzckmbmxfugqwcd2hhudxh9mfrk135lnfxu7sc.gif") alt="vopa" Some(196)xSome(60) {width Px(196.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(30.0), Px(20.0), Px(34.0), Px(20.0)], valign Top}
+                            LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                                    " Wu Sic,"
+                                    br
+                                    br
+                                    " Fewu gomumu peji zenowo go 7133 hak pera wikevez."
+                                    br
+                                    " Fo pofo zucapoc kutinuj "
+                                    Link Inline {color #2a5db0, underline true} -> #
+                                      "rurah coca."
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Top}
+                                    LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                                            Generic Block {align Center}
+                                              LayoutTable Table {width Px(400.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                                Generic TableRowGroup {valign Middle}
+                                                  Presentation TableRow
+                                                    Presentation cell 1x1 TableCell {color #ffffff, bg #008000, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                                                      " Riwiran Lasema Vuja "
+                                                  Presentation TableRow
+                                                    Presentation cell 1x1 TableCell {align Left, border [1.0, 1.0, 1.0, 1.0], valign Top}
+                                                      LayoutTable Table {width Percent(100.0)}
+                                                        Generic TableRowGroup {valign Middle}
+                                                          Presentation TableRow
+                                                            Presentation cell 1x1 TableCell {padding [Px(20.0), Px(20.0), Px(20.0), Px(20.0)], valign Top}
+                                                              LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                                                                Generic TableRowGroup {valign Middle}
+                                                                  Presentation TableRow
+                                                                    Presentation cell 1x1 TableCell {bg #ffffff, weight 700, align Right, width Px(150.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                                                                      " Hefiso "
+                                                                    Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                                                                      " Lav 1, 8725 - Rib 1, 2178 "
+                                                                  Presentation TableRow
+                                                                    Presentation cell 1x1 TableCell {bg #ffffff, weight 700, align Right, width Px(150.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                                                                      " Nosumi "
+                                                                    Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Top}
+                                                                      " $72.06 "
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(20.0), Px(0.0), Px(0.0), Px(0.0)], valign Top}
+                                    " Luh sej muhi!"
+                                    br
+                                    " Fewu Herozof Hu dohe "
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #eeeeee, size 13, align Center, padding [Px(30.0), Px(20.0), Px(30.0), Px(20.0)], valign Top}
+                            " Herozof Hu"
+                            br
+                            " mu Herozof Hu Jujimohogewi, SAH sezeveb "

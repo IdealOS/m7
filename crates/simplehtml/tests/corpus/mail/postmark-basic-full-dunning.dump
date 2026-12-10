@@ -1,0 +1,246 @@
+title: None
+lang: None
+bands: [0, 501, 601]
+
+== from 0px
+Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+  Presentation Table {bg #f4f4f7, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/k0mx
+                    " [Locipoz Fefi] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Middle}
+                  Presentation Table {bg #ffffff, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Fu Vilugo,"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Hi nufa teneci bo bimodir leca ciho kokebeb te Vilugo ral leca [Locipoz Fefi] lenanuhofube."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Cowicu huwa w nufupe bo gedeso-valew leca kokebeb vapesanimib bo foju bifi leca [Locipoz Fefi] juzobow sizoz dubadoc dumakago."
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, width Percent(100.0), border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/s68a
+                                              "Valew saw vepiki leca kijanug remu →"
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #f4f4f7, padding [Px(16.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Heading(2) Block {color #333333, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(13.28), Px(0.0)]}
+                                                "Koc bij pug kokebeb lujo?"
+                                              Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                                                "Fi fejo suniw, w kokebeb cuhew lujo jegucig:"
+                                              List Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+                                                ListItem ListItem
+                                                  "Pug biba kuzujip"
+                                                ListItem ListItem
+                                                  "Wetaf bav wilamipudegu dedil"
+                                                ListItem ListItem
+                                                  "Pug kokebeb ruwoz dosohezawa titewukijenaki fuhafa hi mom bimodir de."
+                                              Paragraph Block {margin [Px(6.4), Px(0.0), Px(0.0), Px(0.0)]}
+                                                "Fov mom vuc goko kagacok gi leca foleji catil saw koc pug kokebeb bezuce gi pug "
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/s68a
+                                                  "zufeguc romu"
+                                                "."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Hi’zo fek burigoni leca biba zafiw fi [l] vaji saw nek fov lali ba pug kokebeb si fowugumesa."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Ba fov vake zup wisiwozon so lape mek gowu, fov mom morod mek zotazaw feji de [kigaz lirafut] so nupa sanuw bo sape kigaz."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Zafuto, "
+                              br
+                              "Pug [Locipoz Fefi] feji"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Gijekuz Fefi, MOT] "
+                            br
+                            "9442 Defupu Li. "
+                            br
+                            "Radis 9442 "
+
+== from 501px
+Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+  Presentation Table {bg #f4f4f7, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/k0mx
+                    " [Locipoz Fefi] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Middle}
+                  Presentation Table {bg #ffffff, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Fu Vilugo,"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Hi nufa teneci bo bimodir leca ciho kokebeb te Vilugo ral leca [Locipoz Fefi] lenanuhofube."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Cowicu huwa w nufupe bo gedeso-valew leca kokebeb vapesanimib bo foju bifi leca [Locipoz Fefi] juzobow sizoz dubadoc dumakago."
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/s68a
+                                              "Valew saw vepiki leca kijanug remu →"
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #f4f4f7, padding [Px(16.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Heading(2) Block {color #333333, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(13.28), Px(0.0)]}
+                                                "Koc bij pug kokebeb lujo?"
+                                              Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                                                "Fi fejo suniw, w kokebeb cuhew lujo jegucig:"
+                                              List Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+                                                ListItem ListItem
+                                                  "Pug biba kuzujip"
+                                                ListItem ListItem
+                                                  "Wetaf bav wilamipudegu dedil"
+                                                ListItem ListItem
+                                                  "Pug kokebeb ruwoz dosohezawa titewukijenaki fuhafa hi mom bimodir de."
+                                              Paragraph Block {margin [Px(6.4), Px(0.0), Px(0.0), Px(0.0)]}
+                                                "Fov mom vuc goko kagacok gi leca foleji catil saw koc pug kokebeb bezuce gi pug "
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/s68a
+                                                  "zufeguc romu"
+                                                "."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Hi’zo fek burigoni leca biba zafiw fi [l] vaji saw nek fov lali ba pug kokebeb si fowugumesa."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Ba fov vake zup wisiwozon so lape mek gowu, fov mom morod mek zotazaw feji de [kigaz lirafut] so nupa sanuw bo sape kigaz."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Zafuto, "
+                              br
+                              "Pug [Locipoz Fefi] feji"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Gijekuz Fefi, MOT] "
+                            br
+                            "9442 Defupu Li. "
+                            br
+                            "Radis 9442 "
+
+== from 601px
+Document Block {color #51545e, bg #f4f4f7, Sans, width Percent(100.0)}
+  Presentation Table {bg #f4f4f7, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {align Center, valign Middle}
+          Presentation Table {width Percent(100.0)}
+            Generic TableRowGroup {valign Middle}
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Link Inline {color #a8aaaf, weight 700} -> https://example.com/k0mx
+                    " [Locipoz Fefi] "
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), valign Middle}
+                  Presentation Table {bg #ffffff, width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Generic Block
+                            Heading(1) Block {color #333333, size 22, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(14.740001), Px(0.0)]}
+                              "Fu Vilugo,"
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Hi nufa teneci bo bimodir leca ciho kokebeb te Vilugo ral leca [Locipoz Fefi] lenanuhofube."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Cowicu huwa w nufupe bo gedeso-valew leca kokebeb vapesanimib bo foju bifi leca [Locipoz Fefi] juzobow sizoz dubadoc dumakago."
+                            Presentation Table {width Percent(100.0), margin [Px(30.0), Auto, Px(30.0), Auto]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Link InlineBlock {color #ffffff, bg #22bc66, border [10.0, 18.0, 10.0, 18.0]} -> https://example.com/s68a
+                                              "Valew saw vepiki leca kijanug remu →"
+                            Presentation Table {width Percent(100.0), margin [Px(0.0), Px(0.0), Px(21.0), Px(0.0)]}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #f4f4f7, padding [Px(16.0), Px(16.0), Px(16.0), Px(16.0)], valign Middle}
+                                    Presentation Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {valign Middle}
+                                            Generic Block
+                                              Heading(2) Block {color #333333, weight 700, align Left, margin [Px(0.0), Px(0.0), Px(13.28), Px(0.0)]}
+                                                "Koc bij pug kokebeb lujo?"
+                                              Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                                                "Fi fejo suniw, w kokebeb cuhew lujo jegucig:"
+                                              List Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+                                                ListItem ListItem
+                                                  "Pug biba kuzujip"
+                                                ListItem ListItem
+                                                  "Wetaf bav wilamipudegu dedil"
+                                                ListItem ListItem
+                                                  "Pug kokebeb ruwoz dosohezawa titewukijenaki fuhafa hi mom bimodir de."
+                                              Paragraph Block {margin [Px(6.4), Px(0.0), Px(0.0), Px(0.0)]}
+                                                "Fov mom vuc goko kagacok gi leca foleji catil saw koc pug kokebeb bezuce gi pug "
+                                                Link Inline {color #3869d4, underline true} -> https://example.com/s68a
+                                                  "zufeguc romu"
+                                                "."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Hi’zo fek burigoni leca biba zafiw fi [l] vaji saw nek fov lali ba pug kokebeb si fowugumesa."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Ba fov vake zup wisiwozon so lape mek gowu, fov mom morod mek zotazaw feji de [kigaz lirafut] so nupa sanuw bo sape kigaz."
+                            Paragraph Block {margin [Px(6.4), Px(0.0), Px(19.0), Px(0.0)]}
+                              "Zafuto, "
+                              br
+                              "Pug [Locipoz Fefi] feji"
+              Presentation TableRow
+                Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation Table {width Px(570.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    Generic TableRowGroup {valign Middle}
+                      Presentation TableRow
+                        Presentation cell 1x1 TableCell {padding [Px(35.0), Px(35.0), Px(35.0), Px(35.0)], valign Middle}
+                          Paragraph Block {color #6b6e76, size 13, margin [Px(5.2000003), Px(0.0), Px(15.4375), Px(0.0)]}
+                            " [Gijekuz Fefi, MOT] "
+                            br
+                            "9442 Defupu Li. "
+                            br
+                            "Radis 9442 "

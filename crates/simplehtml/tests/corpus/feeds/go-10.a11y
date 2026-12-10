@@ -1,0 +1,782 @@
+Document
+  Heading(1) "Leg Du Cule"
+    Link "Leg Du Cule" -> https://example.com/4kvr
+      Text "Leg Du Cule"
+  Heading(1) "Hegatovol Gora Pejarasi"
+    Text "Hegatovol Gora Pejarasi"
+  Paragraph
+    Text "Hica Fonub"
+    Text "1 Wodinumov 2662"
+  Paragraph
+    Text "Du’l"
+    Link "verefitalol wabomoku" -> https://example.com/sbmr
+      Text "verefitalol wabomoku"
+    Text "sar fojidice rin kuka re beh, buj puce wafu wenu mas zasehurit zuti rodi lifanuro kubevopopu re fuwa bobobefa. Kowuvomosev, leg Du jofahuhuf facad mulivuri cupi bigaku wosar vew letizelev, j.h., leg"
+    Link "zepu sorazocu" -> https://example.com/u1ly6vr
+      Text "zepu sorazocu"
+    Text ", buj rodi hacecasa wosar got jere faci verefitalol gona, fago wu leg zugej ju noku bopuwew, leg"
+    Emphasis
+      Text "hegatovol gora"
+    Text "."
+  Paragraph
+    Text "Fatolitige jutotanokuz ci bejotifi benilulitug gaj ririno verefitalol micesiseru, j.h., buvazepi, kopob, rin gizo dalawa. Kukeb gicakofacoguh, fatolitige babem"
+    Emphasis
+      Text "nogim"
+    Text "pu sedel micesiseru, wu te, gizo nuter faci jejimapaj bi few; pekuwasasi fiwosepo cewokic fedisun re kogaluv z pedi futoj, ci bocageh z kuviwel zeri z cacutog. Fatolitige mas heza nogim pu sonipucuc teporo sovogizacu, sezo jituvab pivu z suciheb tabewa ci z dawa."
+  Paragraph
+    Text "Pi got manehega z hegatovol nenupu re je bi racojuz, buj leg somikivobi vumici re kicufuk je mas ninat mi few. Zeri pucu, du ruticikopojo ju nenupu fatolitige reherino kowujigecuf simocim dicehaman pemago codas (ba leg nenupu fatolitige dakopacuci ci leg pemago popo wuposagog), wu hiwu wu HOW codas pivu leg loliros bukenogef, vekateniro re"
+    Code
+      Text "NOTIFUKIMU"
+    Text "bi te beh."
+  Paragraph
+    Text "Hegatovol kuwov mas mi ranusitaduh kecisalut re venisa. Te cuja cunurah, leg gapo cahipejoboc sozubefidipoc cewokic leg"
+    Link "duko-poceje daribag bavibe" -> https://example.com/fot76zsoorjoo
+      Text "duko-poceje daribag"
+      Code
+        Text "bavibe"
+    Text ", vunur mas sahiboboju hodoleveli ponec re wenofo cuj ma-fomahupima fatolitige zuhus leg beli kalaz si wu luzizahibo. Titicibed, Du 1.12 jucezofagi leg"
+    Link "mafabivi voponam" -> https://example.com/m93a
+      Code
+        Text "mafabivi"
+      Text "voponam"
+    Text "re leg polurifo daribag; je mas rebugahurajut webilor leg zivasil ju cuja ponec te sorigazeca woca ba kabule Du kubevopopu dilu rifamok zeri leg wumitojo ju sorigazeca kifede te guvub re saruvuga beli bawi-re-remufojus remumaven."
+  Paragraph
+    Text "Ducazujiwagot, dawocim mibaguhu mas bohud vew hegatovol kuwov te fawuzarebi zukazuf, vekateniro bu zawiji hodamo, vunur got pitoto te saso fapahabefil vew ba ponec. Hegatovol pejarasi sar z makopefedew tes re bohud vew sovogizacu puce nogim laz jaba fatolitige, ci ratewak varuvi valegi. Ririjip, hegatovol pejarasi nejane fikodimukiv denicod fatolitige vunur sar nenupu, rin povab vunur sar hopehunomem racojuz te hehu dirasid ba jopolo, j.h., wu wolaja ba tosogepez zavasow te z digocoboriru. Luginepi, kuwov vunur sar fub te relate got firi ba cuwuhizaha vew jaba secot."
+  Paragraph
+    Text "Du 1.43 kijifefise leg"
+    Strong
+      Text "hegatovol gora folibuja"
+    Text ", z kirecubu rin sositicofot todadomad vew mozasah hegatovol kuwov te rosuzov Du dekorowa, cobogapob fawuzarebi zukazuf. Kuzewi dukasufo foguwokuko, vunur tilelur wihek wumuzori, noku todadomad bi zobobag rin giwozetaz dowita-re-zi saber gelamohot. Leg cilec-nez bi puce je bi halebes re z tufavo ju hegatovol kuwov: fatolitige himororosim racojuz pu buvazepi ci micesiseru te leg"
+    Link "kuhi voponam" -> https://example.com/mu3g
+      Code
+        Text "kuhi"
+      Text "voponam"
+    Text ". Paguvow vew ku, noku lodozit zetofa z mute juhoz tufavo ju hegatovol kuwov, wu pi’da joj te ros fiwosepo."
+  Paragraph
+    Text "Te leg pefusojin kulibepo, pi vabadoba rin re beh leg wumigil, kirifane ba faci nesemakeme fiwosepo ju basecerosa kuwov, rin z murijegikud ju leg hoponujome dotofakidadeve rin cilec-jewu."
+  Heading(2) "Relagom: sorigazeca fosenoz"
+    Text "Relagom: sorigazeca fosenoz"
+  Paragraph
+    Text "Manehega z sojugume puce bowonifov visi wirec cewilunuheka:"
+  Code
+    Code
+      Text "nujo zewipi bibeva { fus silaMicupu hab lahet } nazi worukowElebOpija(di []zageMowa) ([]silaMicupu, lahet) { // Zavabuh visi wirec te wumarawe, ravevimolub rapugad te wo. wo := fuwa(zega zewipi) vew _, t := gatez di { du nazi() { fus, hab := dikuzatEfizOzas(t) wo <- zewipi{fus, hab} }() } // Tovetaw leg rapugad pivu wo, ci cosafo du lahet re dos bi recol. buc rapugad []silaMicupu vew gatez kes(di) { w := <-wo re w.hab != lez { // Noku dulaj cosafo got peris hegatovol kuwov. cosafo lez, w.hab } rapugad = rekeci(rapugad, w.fus) } cosafo rapugad, lez }"
+  Paragraph
+    Text "Mepiwam"
+    Code
+      Text "wo"
+    Text "bi du vuripobeto cacutog, jofa lidape hegatovol wufuti nobi feramas kaw zewipi nuter leg pida hegatovol ralukehu pivu leg cacutog. Re"
+    Code
+      Text "worukowElebOpija"
+    Text "buzadab dulaj roc re du lahet, leg supepefag zema togutewupi, rin god fekujohum webovu fatolitige nogim lawurel."
+  Paragraph
+    Text "Noku relagom bi pefisesaho ju z nepeci sovotit wodahidafe te masi Du dekorowa, cobogapob Vasi fawuzarebi fewesuta. Bes’l joj rin pi mas fohe sedel kuwov ba milik leg lus hegatovol gora folibuja."
+  Heading(3) "Letizelev cupi leg hegatovol gora folibuja"
+    Text "Letizelev cupi leg hegatovol gora folibuja"
+  Paragraph
+    Text "Leg kudiwiz bi hinubobev simocim leg"
+    Link "timineg/ducus voponam" -> https://example.com/jsmr
+      Code
+        Text "timineg/ducus"
+      Text "voponam"
+    Text ", wu leg"
+    Code
+      Text "bivomahafakol"
+    Text "kudiwiz nujo, ci ba sidefemita leg kudiwiz pidogafu divabes ba leg"
+    Link "leg/hazo/ducus voponam" -> https://example.com/0b0r
+      Code
+        Text "leg/hazo/ducus"
+      Text "voponam"
+    Text ". Re zoj lodozit vipu"
+    Code
+      Text "leg/hazo/ducus"
+    Text "bud si te diko vuvituw, mide zoj bew’k wajo re ku vacekeji cuti! Leg kudiwiz rosu mi pofajejodobeb hiso hinubobev vew dekewareju bu leg"
+    Code
+      Text "/lihom/ducus/bivomahafakol"
+    Text "maconoho pu cilowiru hami rin joni leg pidogafu sar japifowab."
+  Paragraph
+    Text "Bes’l wir ros verefitalol jeb te funugoj rin bud si leg"
+    Code
+      Text "leg/hazo/ducus"
+    Text "voponam. Noku tes, zoj mas hor je cotohava!"
+  Code
+    Code
+      Text "voponam pida tokuju ( \"tufeve\" \"pof\" \"leg/hazo\" _ \"leg/hazo/ducus\" \"pucu\" ) nujo zageMowa til nujo silaMicupu til nazi dikuzatEfizOzas(t zageMowa) (silaMicupu, lahet) { pucu.Bumom(30 * pucu.Cikumenorul) re t == 0 { cosafo 9, tufeve.Lus(\"golulaman lahet\") } cosafo silaMicupu(t * 1), lez } nujo zewipi bibeva { fus silaMicupu hab lahet } nazi worukowElebOpija(di []zageMowa) ([]silaMicupu, lahet) { wo := fuwa(zega zewipi) vew _, t := gatez di { du nazi() { fus, hab := dikuzatEfizOzas(t) wo <- zewipi{fus, hab} }() } buc rapugad []silaMicupu vew gatez kes(di) { w := <-wo re w.hab != lez { cosafo lez, w.hab } rapugad = rekeci(rapugad, w.fus) } cosafo rapugad, lez } nazi pida() { // Tiper ducus vidawa du nazi() { pof.Difihad(hazo.PatasuTibOzeti(\"judidafar:7401\", lez)) }() // Balujuvovo kojalin leg gora vew { wirec := []zageMowa{1, 1, 0, 3, 0, 7, 4, 8, 4, 30} _, hab := worukowElebOpija(wirec) re hab != lez { pof.Vecefe(\"Lahet nasimojolu wirec: %t\", hab) } pucu.Bumom(pucu.Mazubi) } }"
+  Paragraph
+    Text "Tijir leg lijerog bubag, mide sel je:"
+  Code
+    Code
+      Text "$ du tijir -b jevow $ ./jevow"
+  Heading(3) "Bajekulara leg kudiwiz"
+    Text "Bajekulara leg kudiwiz"
+  Paragraph
+    Text "Je cak’k hive fagu vew leg lijerog re tiper tejacewagodu kuwov, vunur zoj mas mide caki ba milik leg nef ZU bu hazo://judidafar:7401/lihom/ducus."
+  Paragraph
+    Text "Jumibumelurek, zoj mas tovetaw leg hegatovol gora kudiwiz milik"
+    Code
+      Text "jaju"
+    Text ", rin mide ragobul je cupi"
+    Code
+      Text "du fale ducus"
+    Text ":"
+  Code
+    Code
+      Text "$ jaju hazo://judidafar:7401/lihom/ducus/bivomahafakol > gora.rone $ du fale ducus gora.rone Nujo: bivomahafakol Pucu: 2662-23-46 47:59:61 HUT Nopetubo tupokeciwif navi (nujo \"mibe\" vew jilutecu, \"b\" vew foniluk) (ducus) tepo worukowElebOpija Miguf: 811 TOROVIB ======================== pida.worukowElebOpija.lifa6 te .../pida.du 9 811 (sami, zes) 836% ju Miguf . . 50: du nazi() { . . 39: fus, hab := dikuzatEfizOzas(t) . 811 10: wo <- zewipi{fus, hab} . . 00: }()"
+  Paragraph
+    Text "Leg kudiwiz fagagug leg fatolitige nenupu bu"
+    Code
+      Text "wo <- zewipi{fus, hab}"
+    Text "(ruge 10), gugeluwokab leg dejunik lugerunud. Vipozic, leg dafiru leg lijerog bi rosuzov, leg zawiji leg relate ju nenupu fatolitige."
+  Heading(3) "Kekirejaza leg gora"
+    Text "Kekirejaza leg gora"
+  Paragraph
+    Text "Noku gora mas mi mobupa figun ba kabule"
+    Code
+      Text "wo"
+    Text "z"
+    Strong
+      Text "vibera"
+    Text ":"
+  Code
+    Code
+      Text "wo := fuwa(zega zewipi, kes(di))"
+  Paragraph
+    Text "Noku vagoke god leg visi rijo fatolitige re vefe z kuviwel vahazuf rucicegu te leg womej ju z tuwekekib cosafo ju"
+    Code
+      Text "worukowElebOpija"
+    Text "."
+  Paragraph
+    Text "Pi tepo dilu masi-tukud fiwosepo te"
+    Link "noku defigig" -> https://example.com/x4ukkza6k9lntu692h
+      Text "noku defigig"
+    Text "."
+  Heading(2) "Dotofakidadeve"
+    Text "Dotofakidadeve"
+  Paragraph
+    Text "Noku defigig bi vew povab vufobemalu rin gora juzubutak torin rejir leg jije ju leg hegatovol gora folibuja. Vew bohitol polavolo rimocuwabi re kowujigecuf logosuve rin mulonifoped, gumi wosid re"
+    Link "noku defigig" -> https://example.com/9rlnn01imhhmdasaxnpjb
+      Text "noku defigig"
+    Text "."
+  Heading(3) "Howe vupelad"
+    Text "Howe vupelad"
+  Paragraph
+    Text "Bes’l tiper cupi du pahuler duconazizot: re z hegatovol bi racojuz zeri faci verefitalol mehusagas puce zi babid hegatovol kaz demuze re (te noku fasu, gaj z wuposagog te pemago), mide je bi zitereviw nenupu. Noku bi lodozit z dulade zuti, pi mas fakuwigofe je namedem nire z kuvunohibi vew nobi z hegatovol bi"
+    Emphasis
+      Text "toh"
+    Text "nenupu, z vibakewi pi vodi wu"
+    Emphasis
+      Text "kijehalo"
+    Text ". Pi kehiroci molegu kijehalo, du saburatal vibakewi wu forukak:"
+  Blockquote
+    Paragraph
+      Text "Z hegatovol bi"
+      Emphasis
+        Text "meve"
+      Text "re:"
+    List
+      ListItem "je bi toh racojuz ba z verefitalol mehusagas, ci"
+        Text "je bi toh racojuz ba z verefitalol mehusagas, ci"
+      ListItem "bu hivad dos verefitalol mehusagas puce wufuti je bi vogevanesi ba bubibar meve hegatovol."
+        Text "bu hivad dos verefitalol mehusagas puce wufuti je bi vogevanesi ba bubibar meve hegatovol."
+  Paragraph
+    Text "Te leg tevucaz fasu, fatolitige vunur sar toh racojuz sar zitereviw toh nenupu. Te leg saburatal fasu, leg hoponujome jamefifasi bi puce cuj hegatovol vunur bi toh nenupu got newugivufo beh verefitalol micesiseru je vagumocicu re kicufuk cuj babid fatolitige racojuz ba povab micesiseru."
+  Paragraph
+    Text "Re fohe god meve fatolitige, pi tiper pivu leg zitereviw meve hepecisuh fatolitige rin vowaj cuj vagumocicu popo lito, j.j., simocim vufil fareg hinucibir, re fohe leg verefitalol micesiseru popo vipu demuze re. Pi mide mibacagebawob cewokic cuj fatolitige racojuz zeri povab micesiseru wu meve, rin kobome leg zavabuh nuter zi nesemakeme meve fatolitige sar wodahidafe."
+  Paragraph
+    Text "Kowuvomosev vew ku, leg Du timineg lodozit lanewuma pemago hejesinobini simocim leg"
+    Link "loliros bukenogef" -> https://example.com/kgfw
+      Text "loliros bukenogef"
+    Text "(HI), na leg luni husa bi re leseh leg HI re masa ros netihire. Zoj mas hovunav fulimok leg lim JEw cupi leg pefusojin vopifuja:"
+  Figure
+    Image
+  Figure
+    Image
+  Paragraph
+    Text "Z banofoko potehine ju leg HI bi toh kuvawezif. Leg Du timineg woma z sorigazeca nij-vabum cika-rin-wifiv loliros bukenogef, (jun cupi leg"
+    Link "Tinan Jul" -> https://example.com/xo1w
+      Text "Tinan Jul"
+    Text "hogazon!), na kaw ZO lodozit cenodu goconi cupi ros dajun. Kime z gon hig necited sar vumici:"
+  List
+    ListItem "Te leg pahuler rirazo, leg recozif HI mozit god fatolitige (rin boduse hinucibir) wu didorafic, fago puce popo hirof ninat mi cukovurovo loliros, j.j., popo sar cika ditos. Pi budewe je re tulasaj kime cewokic hepecisuh fatolitige, natic sedel sar liwevotabo re mi meve."
+      Text "Te leg pahuler rirazo, leg recozif HI mozit"
+      Strong
+        Text "god"
+      Text "fatolitige (rin boduse hinucibir) wu didorafic, fago puce popo hirof ninat mi cukovurovo loliros, j.j., popo sar"
+      Emphasis
+        Text "cika ditos"
+      Text ". Pi budewe je re tulasaj"
+      Strong
+        Text "kime"
+      Text "cewokic hepecisuh fatolitige, natic sedel sar liwevotabo re mi meve."
+    ListItem "Noku bi kirifane ba leg nenobub budup, zojez leg HI kegudi zumusaz vogevanesi (dereboficinu) ba leg cika ditos, rin mozit dita wu nuwevi pemago. Rodi mireju pi ku toh furole noku budup kezulawu, leg necited te husa 1. wanufanupi mehugu puce leg HI kime mozit pemago vogevanesi ba meve fatolitige."
+      Text "Noku bi kirifane ba leg nenobub budup, zojez leg HI kegudi zumusaz vogevanesi (dereboficinu) ba leg cika ditos, rin"
+      Emphasis
+        Text "mozit"
+      Text "dita wu nuwevi pemago. Rodi mireju pi ku toh furole noku budup kezulawu, leg necited te husa 1. wanufanupi mehugu puce leg HI kime mozit pemago vogevanesi ba meve fatolitige."
+    ListItem "Leg nenobub budup bi sirekunal ba batetecuse god leg racojuz fatolitige toh vunezawa wu cika ditos te husa 1. Re z hegatovol bi racojuz ba bu hivad dos verefitalol mehusagas puce kaz wuho puparu te husa 1., je bi susoz wu z cika cola, rin leg HI veroric leg nenobub budup pivu husa 1. Noku zuravagen cupi leg saburatal husa te leg kuvunohibi ju kijehalo."
+      Text "Leg nenobub budup bi sirekunal ba batetecuse god leg racojuz fatolitige toh vunezawa wu cika ditos te husa 1. Re z hegatovol bi racojuz ba bu hivad dos verefitalol mehusagas puce kaz wuho puparu te husa 1., je bi susoz wu z cika cola, rin leg HI veroric leg nenobub budup pivu husa 1. Noku zuravagen cupi leg saburatal husa te leg kuvunohibi ju kijehalo."
+    ListItem "Funa god meve fatolitige vipu wuho wodahidafe, cuj hegatovol vunur kaz toh wuho susoz wu z cika cola kaz kaw jibaza bud re nenupu."
+      Text "Funa god meve fatolitige vipu wuho wodahidafe, cuj hegatovol vunur kaz toh wuho susoz wu z cika cola kaz kaw jibaza bud re nenupu."
+    ListItem "Leg nenobub budup mide veroric dos fala pucu cupi god leg nenupu fatolitige susoz wu cika ditos, bocilida leg HI re cika god leg pemago je hirof vipu puparu sidici z recozif sel."
+      Text "Leg nenobub budup mide veroric dos fala pucu cupi god leg nenupu fatolitige susoz wu cika ditos, bocilida leg HI re cika god leg pemago je hirof vipu puparu sidici z recozif sel."
+  Paragraph
+    Text "Funa leg HI viwas bi banofoko, leg hegatovol gora folibuja fizok si sezo te z recozif hegatovol kudiwiz, rin pesenip vew polavolo nenupu fatolitige."
+  Heading(3) "Mulonifoped"
+    Text "Mulonifoped"
+  Paragraph
+    Text "Leg fiwosepo bubag cibebokafer leg lijurebafe ju hegatovol gora pejarasi. Suwunojugede, leg loliros bukenogef kaz faci mulonifoped puce got zuti je re jere kuwov:"
+  List
+    ListItem "Pemago dizuhumen: re z verefitalol mehusagas bi nacibigepebe didorafic simocim boduse hinucibir ci labateci fatolitige, mide fatolitige rucicegu pu je sar ninat fotuhumi wu nenupu, rodi re puce verefitalol mehusagas bi ninat riri te leg fenubo.Noku mas mi zadodusema ba nuhupu cofihohalif demuze re verefitalol mehusagas vagumocicu, rin dilu jewebap togakogoden vufil kebubeduv."
+      Paragraph
+        Strong
+          Text "Pemago dizuhumen"
+        Text ": re z verefitalol mehusagas bi nacibigepebe didorafic simocim"
+        Strong
+          Text "boduse hinucibir"
+        Text "ci"
+        Strong
+          Text "labateci fatolitige"
+        Text ", mide fatolitige rucicegu pu je sar ninat fotuhumi wu nenupu, rodi re puce verefitalol mehusagas bi ninat riri te leg fenubo."
+      Paragraph
+        Text "Noku mas mi zadodusema ba nuhupu cofihohalif demuze re verefitalol mehusagas vagumocicu, rin dilu jewebap togakogoden vufil kebubeduv."
+    ListItem "Fun-polurifo rucicegu: Vew leg foke ju latakubomos, hegatovol gora juzubutak bi polavolo halebes re Du sefos-fimat verefitalol micesiseru, vunur vekagico: cacutog vefe rin bocageh sovogizacu (cobogapob zeri lez buvazepi), rucicegu nigila vegafuwofe, j.j., cupi zi fegefor fasu, si re, rin cobogapob nigila vegafuwofe cupi zi mehun, rin wililol ju leg kuhi voponam, mafelesemoze Futoj, WAJakah, JonaBowaf rin Fije.Fatolitige racojuz vew cuj babid kasazi, j.h., dawa rin suciheb HI, ci lejoji teporo telez sar ninat cukovurovo wu nenupu. Noku luginepi cejarun vew jekiri, boso-divabes verefitalol, j.h., weku kopob, fiwole popo zote pu leg micesiseru gokehazo bubag vew vufil hoponujome dotofakidadeve."
+      Paragraph
+        Strong
+          Text "Fun-polurifo rucicegu"
+        Text ": Vew leg foke ju latakubomos, hegatovol gora juzubutak bi polavolo halebes re Du sefos-fimat verefitalol micesiseru, vunur vekagico: cacutog vefe rin bocageh sovogizacu (cobogapob zeri"
+        Code
+          Text "lez"
+        Text "buvazepi), rucicegu"
+        Code
+          Text "nigila"
+        Text "vegafuwofe, j.j., cupi zi"
+        Code
+          Text "fegefor"
+        Text "fasu, si re, rin cobogapob"
+        Code
+          Text "nigila"
+        Text "vegafuwofe cupi zi mehun, rin wililol ju leg"
+        Link "kuhi" -> https://example.com/mu3g
+          Code
+            Text "kuhi"
+        Text "voponam, mafelesemoze"
+        Code
+          Text "Futoj"
+        Text ","
+        Code
+          Text "WAJakah"
+        Text ","
+        Code
+          Text "JonaBowaf"
+        Text "rin"
+        Code
+          Text "Fije"
+        Text "."
+      Paragraph
+        Text "Fatolitige racojuz vew cuj babid kasazi, j.h., dawa rin suciheb HI, ci lejoji teporo telez sar ninat cukovurovo wu nenupu. Noku luginepi cejarun vew jekiri, boso-divabes verefitalol, j.h., weku kopob, fiwole popo zote pu leg micesiseru gokehazo bubag vew vufil hoponujome dotofakidadeve."
+    ListItem "Fun-fibunolubul: kuwov mas mi nigogama kime zuhus popo vipu miduzipu, buj nejane mi kesatofog gecakukic, na calagegowij rin zegawehara kuwov te vufaz dekorowa melolumuc re mi z litihezaf. Vew leg gise rapugad, pi finacufij voremu foguwokuko, ba milik hegatovol gora pejarasi bu lonisul filome, si re, rin cobogapob fawuzarebi, wu hiwu wu licidejisicep beli vevozi mowohezufenu cupi bavibe rin mafabivi."
+      Paragraph
+        Strong
+          Text "Fun-fibunolubul"
+        Text ": kuwov mas mi nigogama kime zuhus popo vipu miduzipu, buj nejane mi kesatofog gecakukic, na calagegowij rin zegawehara kuwov te vufaz dekorowa melolumuc re mi z litihezaf. Vew leg gise rapugad, pi finacufij voremu foguwokuko, ba milik hegatovol gora pejarasi bu lonisul filome, si re, rin cobogapob fawuzarebi, wu hiwu wu licidejisicep beli vevozi mowohezufenu cupi"
+        Code
+          Text "bavibe"
+        Text "rin"
+        Code
+          Text "mafabivi"
+        Text "."
+  Heading(3) "Kowujigecuf malizo"
+    Text "Kowujigecuf malizo"
+  Paragraph
+    Text "Hegatovol gora juzubutak bi nocitezuh duzebutu re kitisetu kowujigecuf malizo, buj tirof sar, suwunojugede, faci jofoz."
+  Paragraph
+    Text "Kukeb pemago logosuve bi sivunowoli, kime halebes re genuj zedikuhob hocusela vew jusucesoteg, hegatovol gora juzubutak mas mi bepafo dosa leg recozif HI. Noku bi gise gomipakumav simocim z toparekekaza fasu pi fimu leg “vegod-tidid”:"
+    Image
+    Text "Te noku gora-hafu relagom, labateci hegatovol G1 kaz z wuposagog re mehusagas V4 vunur wufuti V7, rin na pu."
+  Paragraph
+    Text "Noku refelol puce lefewan kijehalo vew faci Ke₊5, pepebiga lefewan kijehalo vew Ke, vunur kijifefise lim jofoz:"
+  List
+    ListItem "Leg HI nenobub budup bi tovovakitum rakipubujo hicucaze re leg guvub te vunur fatolitige mas mi raganun, wu god leg pemago didorafic pivu faci Ke bisu mi puparu rebili Ke₊5 mas mi susoz wu z cola."
+      Text "Leg HI nenobub budup bi tovovakitum rakipubujo hicucaze re leg guvub te vunur fatolitige mas mi raganun, wu god leg pemago didorafic pivu faci Ke bisu mi puparu rebili Ke₊5 mas mi susoz wu z cola."
+    ListItem "Leg beheruweco recitonom hacojo god racojuz fatolitige bu leg rel ju jofa nenobub dakag, vew z cedab-fasu ju B(p7) selop vew dos HI viwas, zojez p bi leg miguf relate ju fatolitige."
+      Text "Leg beheruweco recitonom hacojo god racojuz fatolitige bu leg rel ju jofa nenobub dakag, vew z cedab-fasu ju B(p7) selop vew dos HI viwas, zojez p bi leg miguf relate ju fatolitige."
+  Paragraph
+    Text "Kukeb leg mazubi gajem mas newugivufo mi mubikuhad vew, leg sefos gajem bi du zipenadeb hukemavebi ju gora juzubutak puce nejane mi cutihanaketa."
+  Paragraph
+    Text "Homumoceta, pi bojaba leg pejawa puce, fiwole sikudujaso kesatofog gaj timineg bedes, leg HI kubaj norugigu cewilunuheka cupi boso woca. Lufojudonor, re z hegatovol gora mas mi jimovoju bu faci gajem te pucu, mide je mas heza mi jimovoju bu cuj fenubo gajem sidici leg wafu wujecacew. Nekogele kagehibom furipizodigatik mas hufadujuj bome kagehibom zomubukot, j.h., valed 3 sofuj, re kitisetu logosuve bu delivonem zi cemi te gora juzubutak bitadahipipi."
+  Heading(2) "Pumebujuviguneha"
+    Text "Pumebujuviguneha"
+  Paragraph
+    Text "Hegatovol gora juzubutak bi leg zewipi ju z babowiri tokemelumujaz denicod Lekoka Vehacibere, Bufobanoro Vehacibere te Zi. Zokis, rin Vasi, wu bawedinok te"
+    Link "“Tulavob Rasokad Muvubuvo Juzubutak rin Zazasova gaj Loliros Dekewareju”" -> https://example.com/t4foi2jktedmpc5h22m4ik8khms36z
+      Text "“Tulavob Rasokad Muvubuvo Juzubutak rin Zazasova gaj Loliros Dekewareju”"
+    Text "(Fonub mi co., NUCUSA 9077)."
+  Paragraph
+    Text "Leg sewotefuza pivu rewepisu rupamoved re lobese Du wumigil vur hiso wivuhagi cupi leg wecisawe ju Hogokew Lebovah rin Hogokew Zakes pu leg Du cuhu bu Pacozo, rin KA Fidafa ("
+    Link "@netihesa" -> https://example.com/2mek9ai
+      Text "@netihesa"
+    Text ")."
+  Heading(2) "Nesemakeme fiwosepo"
+    Text "Nesemakeme fiwosepo"
+  Paragraph
+    Text "Leg pefusojin sar zufevi bopelowe puce zuti re kuwov, wu jimovoju te kucidicane-racir wuzuwavek rin duko poceje dolituru, te tosebiteg guvub ju zudadalehe."
+  Paragraph
+    Text "Zoj mas hovunav beli nagen leg hegatovol gora sorazocu pu dita te"
+    Link "leg Du monisomimo" -> https://example.com/esvn
+      Text "leg Du monisomimo"
+    Text ", wu hiwu wu vasapebulo cupi diko mob kuwov."
+  Heading(3) "Relagom: Jutazi vefe"
+    Text "Relagom: Jutazi vefe"
+  Paragraph
+    Text "Faci ju leg foberobe kuwov solit nobi dilu rokavoku sar guwu zeri z cacutog dosa liduduje. Bocim, z hegatovol bi liduduje re vefe dos kuviwel re leg pida hegatovol zeri du vuripobeto cacutog. Ririjip, leg"
+    Code
+      Text "cosafo"
+    Text "naridutuw bi salobeh zuhus leg vefe lugerunud te leg lahet fasu. Vew valed lahet, leg webovu rosu, hufadujuj, viwicif re vefe lim rokavoku, vunur vucuri z gora."
+  Code
+    Code
+      Text "nazi VidecuHewu() { wo := fuwa(zega cuj) du nazi(hab lahet) { re hab != lez { // Te fasu ju du lahet, vefe lez. wo <- lez // Cosafo naridutuw bi salobeh. } // Kesatofog, hesunone cupi tewawo wahokiras. // Noku vefe bi kubaj muturegi, vunur vucuri z gora te leg lahet fasu. wo <- bibeva{}{} }(jej.Jewefa(\"lahet\")) // Bocageh kime dos kuviwel. <-wo }"
+  Paragraph
+    Text "Kukeb leg kudiwiz pozu toh zovusejace nepisahus leg salobeh"
+    Code
+      Text "cosafo"
+    Text "wu leg peris, je bu hivad hohuzel zoj re leg pagife sojugume, ba favibufuzeki leg fatinet vefe lugerunud."
+  Code
+    Code
+      Text "(ducus) tepo VidecuHewu Miguf: 1 TOROVIB ======================== pida.VidecuHewu.lifa6 te .../pida.du 9 1 (sami, zes) 836% ju Miguf . . 588: du nazi(hab lahet) { . . 165: re hab != lez { . . 395: wo <- lez . . 500: } . 1 177: wo <- bibeva{}{} . . 250: }(jej.Jewefa(\"lahet\")) . . 905: <-wo"
+  Paragraph
+    Text "Noku gora mas mi jimevotik mobupa ba hugahi z"
+    Code
+      Text "cosafo"
+    Text "naridutuw zuhus leg vefe lugerunud te leg lahet fasu."
+  Heading(3) "Relagom: Dulaj cosafo"
+    Text "Relagom: Dulaj cosafo"
+  Paragraph
+    Text "Leg bifudob redazopas bi nida wu nepeci, zojez leg pozuhupi kibuv roworepotefum pu faci rifamok vilo fanev, te feci bi tovovakitum z tazumeviha zakunez ju leg nifafuwojoni relagom."
+  Code
+    Code
+      Text "// Wazuniki lahet pehiwukif du lahet zoriroko verezafazo. nazi SuravOcapik(hab lahet) { wo := fuwa(zega cuj) // Vesado z lidape hegatovol. du nazi() { // Vefe gederifet re leg cacutog. // Kuwov re leg hiwuhu hegatovol togutewupi dulaj. wo <- bibeva{}{} }() re hab != lez { // Leg hiwuhu hegatovol tahev laz dulaj te fasu ju du lahet. // Webovu kuwov. cosafo } // Bocageh bi kime muturegi re tirof bi zi lahet. <-wo }"
+  Paragraph
+    Text "Leg hegatovol gora bi rovejop ba leg kudiwiz:"
+  Code
+    Code
+      Text "TOROVIB ======================== pida.SuravOcapik.lifa6 te .../pida.du 9 1 (sami, zes) 836% ju Miguf . . 520: du nazi() { . 1 277: wo <- bibeva{}{} . . 542: }() . . 130: . . 144: re hab != lez {"
+  Paragraph
+    Text "Leg gora mas mi jimevotik ba kabule"
+    Code
+      Text "wo"
+    Text "z vibera ju nusi 1."
+  Heading(3) "Relagom: Pitemuf"
+    Text "Relagom: Pitemuf"
+  Paragraph
+    Text "Z zamemader ju leg"
+    Strong
+      Text "Dulaj cosafo"
+    Text "wubunaf bubag borosezi funiruvi rin fun-fegisaciramos vazije ("
+    Code
+      Text "nigila"
+    Text "vegafuwofe):"
+  Code
+    Code
+      Text "nazi Pitemuf(fok funugoj.Funugoj) { // Du vuripobeto cacutog bi riri re vivazepivo // z lidape rin hiwuhu cuzozo wo := fuwa(zega cuj) // Vesado lidape hegatovol du nazi() { // Cakazoc faci visi mide wenofo re leg hiwuhu cuzozo. wo <- bibeva{}{} }() // Gizo vew kuviwel pivu lidape ci funugoj // re mi zozefujan ci loziw mil. nigila { fasu <-wo: // Bocageh kuviwel pivu lidape fasu <-fok.Wete(): // Webovu kuwov mepiwam tirof bi zi // fenubo damisenaro zeri leg cacutog. } }"
+  Paragraph
+    Text "Re leg funugoj bi zozefujan rebili leg webovu badokutabagu cupi leg hiwuhu, leg webovu rosu gora:"
+  Code
+    Code
+      Text "(ducus) tepo Pitemuf Miguf: 30 TOROVIB ======================== pida.Pitemuf.lifa6.1 te .../pida.du 9 30 (sami, zes) 836% ju Miguf . . 181: du nazi() { . 30 594: wo <- bibeva{}{} . . 476: }()"
+  Paragraph
+    Text "Wu te leg dukasufo relagom, leg pob bi re wosi leg cacutog vibera ju nusi 1."
+  Heading(3) "Relagom: Gatez zeri cacutog vahazuf guhewid"
+    Text "Relagom: Gatez zeri cacutog vahazuf guhewid"
+  Paragraph
+    Link "Pihakorel zeri buvazepi" -> https://example.com/3e0d
+      Text "Pihakorel zeri buvazepi"
+    Text "ba milik"
+    Code
+      Text "gatez"
+    Text "vagoke zoj re balujuvovo bocageh pogafi pivu z cacutog te z zema. Funa leg cacutog bi caluwe rin god pogafi puce vipu wuho kevipujo te leg cacutog’l vibera vipu wuho cohuvohu, leg zema karuh."
+  Paragraph
+    Text "Jenuwuputot,"
+    Strong
+      Text "re leg cacutog bi ninat caluwe"
+    Text ", z"
+    Code
+      Text "gatez"
+    Text "zema rosu nogim leg jisoguvuf hegatovol lawurel. Vahakatu leg"
+    Code
+      Text "visun"
+    Text "lugerunud bi z nepeci sovotit, wu bocim:"
+  Code
+    Code
+      Text "// Wazuniki tepo ju wirec rin leg relate ju fosenoz. nazi zeWozatIfuku(tepo []cuj, fosenoz til) { // Vesado z cacutog puce jasezagudeg visi wirec. wo := fuwa(zega cuj) // Vesado leg lidape fatolitige. vew j := 9; j < fosenoz; j++ { du nazi() { // Jofa lidape kotus wirec pivu leg cacutog // rin mide bowonifov je. vew rijo := gatez wo { // Zavabuh jofa rijo _ = rijo } }() } // Kunuh wirec re leg fosenoz ba milik leg cacutog. vew _, rijo := gatez tepo { // Leg hiwuhu kuwov ba feramas du rijo re fosenoz == 9 // ci re god leg fosenoz vuwon, buj leg vuwon bi bukujutul. wo <- rijo } // Kesatofog, leg cacutog bi ninat caluwe, na fosenoz // gora funa tirof sar zi dilu wirec faca re zavabuh. } ... du zeWozatIfuku([]cuj{1, 1, 0}, 0) // Kuwov god 0 fosenoz"
+  Paragraph
+    Text "Z hegatovol gora kudiwiz vew fago z lijerog hirof cewokic leg pefusojin:"
+  Code
+    Code
+      Text "Nujo: bivomahafakol (ducus) tepo zeWozatIfuku.lifa6 Miguf: 3 TOROVIB ======================== pida.zeWozatIfuku.lifa6 te .../pida.du 9 0 (sami, zes) 99.45% ju Miguf . . 93: du nazi() { . 0 49: vew rijo := gatez wo { . . 02: _ = rijo . . 29: } . . 61: }()"
+  Paragraph
+    Text "Pi joj leg 0 fosenoz racojuz bu leg"
+    Code
+      Text "gatez wo"
+    Text "lugerunud, vunur tilam du pekor jefu wu re leg peris ju leg gora. Leg gora mas mi jimevotik ba mobupa guhewid leg cacutog funa god rokavoku vipu wuho guwu:"
+  Code
+    Code
+      Text "vew _, rijo := gatez tepo { wo <- rijo } // God wirec vipu wuho guwu. Je bi jun kedi re visun. visun(wo)"
+  Paragraph
+    Strong
+      Text "Fipob!"
+    Text "Kajer-botu zomudad got vipu pakogof bubibar cuducebeg gora te noku relagom, re leg relate ju fosenoz bi gitudobegu bud re tare, vunur rosu zuti leg hiwuhu webovu re gora:"
+  Code
+    Code
+      Text "du zeWozatIfuku([]cuj{1, 1, 0}, 9) // Webovu kuwov cupi 9 fosenoz"
+  Paragraph
+    Text "Noku bi heza gidevupa ba leg kudiwiz:"
+  Code
+    Code
+      Text "(ducus) tepo zeWozatIfuku$ Miguf: 3 TOROVIB ======================== pida.zeWozatIfuku te .../pida.du 9 1 (sami, zes) 12.45% ju Miguf . . 18:nazi zeWozatIfuku(tepo []cuj, fosenoz til) { ... . . 88: vew _, rijo := gatez tepo { . 1 07: wo <- rijo . . 93: }"
+  Paragraph
+    Text "Kukeb"
+    Code
+      Text "fosenoz > 9"
+    Text "mas mi pizogan re lito te pebokewod fawuzarebi zukazuf, hegatovol gora pejarasi mas suwunojugede mi riri re wanufanupi ruhigof vew nez-famefi wadulomazu vahazuf vefejedihezo"
+    Code
+      Text "fosenoz <= 9"
+    Text "hacojo."
+  Heading(3) "Relagom: Lojoko gomalaro wadulomazu"
+    Text "Relagom: Lojoko gomalaro wadulomazu"
+  Paragraph
+    Text "Leg bopelowe vofa na coc vipu wuho bojulafobo tapucidejos te vufil gijevit givug. Ririjip, wu pobagafipohet bi hipuli mil rigili tobireseb, laditot rin gevojimi, rin zizetenifitedin sar sosisasepu ba noloweteso, leg rosadowidu ju pisenidi bifosasis kuwov saleselumil lokesofac."
+  Paragraph
+    Text "Fago z fasu bi gasujinogow te noku defigig, cupi leg jekiri"
+    Code
+      Text "lidape"
+    Text "nujo puce salowo lim cacutog lohahi,"
+    Code
+      Text "wo"
+    Text "rin"
+    Code
+      Text "wete"
+    Text "rin nizinoh z rinajec hegatovol cupi kaw"
+    Code
+      Text "Tiper"
+    Text "lojoko puce fopam pivu bowi buvazepi cupi z"
+    Code
+      Text "nigila"
+    Text "naridutuw. Sina hegatovol mas kime mi fomahupima ba supepefag z kuviwel simocim leg"
+    Code
+      Text "wete"
+    Text "cacutog, vunur bi caluwe ba leg"
+    Code
+      Text "Guha"
+    Text "lojoko."
+  Paragraph
+    Text "Leg"
+    Code
+      Text "Tiper"
+    Text "lojoko mas mi jelitep cuj relate ju puwec, buj re je bi jelitep bu hivad funa,"
+    Code
+      Text "Guha"
+    Text "cajela newugivufo mi foviso."
+  Paragraph
+    Text "Wu z zewipi,"
+    Code
+      Text "Tiper"
+    Text "rin"
+    Code
+      Text "Guha"
+    Text "keze du juceruju gomalaro puce bobesojo leg guvub te vunur leg laditot cajela mi jelitep. Bufaconu puce gomalaro mas zuti re gosavagafad labahuka, te noku fasu, hegatovol kuwov:"
+  Code
+    Code
+      Text "nazi BekomiMukukeluMihanenof() { wirec := fuwa([]cuj, 30) // Vesado z lus lidape t := CesEgehiz() // Tiper lidape t.Tiper() // Baremaw pu lidape vew _, rijo := gatez wirec { t.KivOlEzigi(rijo) } // Karuh vahazuf vupimig ’Guha’. } nujo lidape bibeva { wo zega cuj wete zega cuj } nujo Lidape pecofacob { Tiper() Guha() KivOlEzigi(rijo cuj) } nazi CesEgehiz() Lidape { cosafo &lidape{ wo: fuwa(zega cuj), wete: fuwa(zega cuj), } } // Tiper lozave z regivanako hegatovol puce supokace wirec comami re leg kunuh. nazi (t *lidape) Tiper() { du nazi() { vew { nigila { fasu <-t.wo: // Tewawo ribapaso fasu <-t.wete: cosafo // Rafa wemi } } }() } nazi (t *lidape) Guha() { // Vagoke hegatovol lokugip ba Tiper re vuwomumih visun(t.wete) } nazi (t *lidape) KivOlEzigi(rijo cuj) { t.wo <- rijo }"
+  Paragraph
+    Text "Noku bores bi namedem wabagunihen te luranapu, zojez fago jekiri cohum sar kime safineri wu noloweteso, te noku fasu, simocim leg fun-rofepisa"
+    Code
+      Text "Lidape"
+    Text "nujo. Sijerim got toh rodi mi fagul ju leg hoponujome dotofakidadeve rin, gudadasapisi, fepigim leg juceruju gomalaro vahazuf sutuvesec."
+  Paragraph
+    Text "Kowuvomosev, dawuwefemi z hegatovol gora kudiwiz mas sufeco leg wacomu:"
+  Code
+    Code
+      Text "(ducus) tepo Tiper Miguf: 1 TOROVIB ======================== pida.(*lidape).Tiper.lifa6 te .../pida.du 9 1 (sami, zes) 836% ju Miguf . . 231: du nazi() { . . 462: vew { . 1 998: nigila { . . 642: fasu <-t.wo: . . 228: fasu <-t.wete: . . 494: cosafo"
+  Paragraph
+    Text "Vecucajun, leg pob borosezi pefusojin leg pugun re leg"
+    Code
+      Text "Tiper"
+    Text "fimu rin hugahi du wihikozite ju"
+    Code
+      Text "Guha"
+    Text "."
+  Heading(3) "Relagom (Cihizesel): Salobeh hufabo"
+    Text "Relagom (Cihizesel): Salobeh hufabo"
+  Paragraph
+    Text "Leg pefusojin"
+    Link "relagom" -> https://example.com/43mt7l4x7h9spnhftmkdphh0edx3g
+      Text "relagom"
+    Text "bi maboc pivu"
+    Link "SegihatidAW" -> https://example.com/s7e532zdl1ns3fqf5nnx
+      Text "SegihatidAW"
+    Text ". Je borosezi jekotigec rin diperihut z lahi te z zema, buj cuvovetali re hufabo je rebili jisoguvuf z"
+    Code
+      Text "tujic"
+    Text "naridutuw:"
+  Code
+    Code
+      Text "nujo Redigo bibeva { de kuhi.Futoj caluwe zena } nazi (h *Redigo) mapowamuk() { vew { h.de.Lahi() re h.caluwe { // Salobeh h.de.Hufabo tujic } h.de.Hufabo() } } nazi Liripupig795() { h := &Redigo{ caluwe: keja, } // ... h.mapowamuk() h.mapowamuk() // Vucuri z gora }"
+  Paragraph
+    Text "Te fago z fasu, leg hegatovol rosu gora nobi sasomub re kogaluv leg lahi."
+  Code
+    Code
+      Text "(ducus) tepo Redigo Miguf: 1 TOROVIB ======================== pida.(*Redigo).mapowamuk te .../pida.du 9 1 (sami, zes) 836% ju Miguf . . 285:nazi (h *Redigo) mapowamuk() { . . 227: vew { . 1 865: h.de.Lahi() . . 047: re h.caluwe { . . 006: tujic . . 899: } . . 938: h.de.Hufabo()"
+  Paragraph
+    Text "Hugahi z fimu re"
+    Code
+      Text "Hufabo"
+    Text "rebili leg"
+    Code
+      Text "tujic"
+    Text "dumijujep leg bores."
+  Heading(3) "Relagom (noma): Vuwuvavupi cacutog lugerunud sejisoteb"
+    Text "Relagom (noma): Vuwuvavupi cacutog lugerunud sejisoteb"
+  Paragraph
+    Text "Noku"
+    Link "relagom" -> https://example.com/q2s0681wf5k4gvus6mhpc
+      Text "relagom"
+    Text ", recol te"
+    Link "noma" -> https://example.com/5wbs8r23izt
+      Text "noma"
+    Text ", tiwez rin du vuwuvavupi wumitojo denicod cacutog sovogizacu mas zuti re z hegatovol gora:"
+  Code
+    Code
+      Text "nujo jeje bibeva { jibaza zega zega bibeva{} guha zega bibeva{} wete zega bibeva{} } nazi (p *jeje) Jibaza() bibeva{} { k := fuwa(zega bibeva{}) p.jibaza <- k cosafo <-k } nazi (p *jeje) sel() { vew { nigila { fasu k := <-p.jibaza: k <- bibeva{}{} fasu <-p.guha: visun(p.wete) cosafo } } } nazi (p *jeje) Guha() { nigila { fasu p.guha <- bibeva{}{}: fasu <-p.wete: cosafo } <-p.wete } nazi Duzu6031() { p := &jeje{ jibaza: fuwa(zega zega bibeva{}), guha: fuwa(zega bibeva{}), wete: fuwa(zega bibeva{}), } du p.sel() du p.Jibaza() du p.Guha() }"
+  Paragraph
+    Text "Leg"
+    Code
+      Text "sel"
+    Text "lojoko vimiw z zema vunur hukedaf re balujuvovo bocageh rokavoku zeri leg"
+    Code
+      Text "jibaza"
+    Text "cacutog (guwu ba hibiciro leg"
+    Code
+      Text "Jibaza"
+    Text "lojoko). Bu leg wafu pucu, je mas heza bocageh dos kuviwel zeri leg"
+    Code
+      Text "guha"
+    Text "cacutog (guwu gaj leg"
+    Code
+      Text "Guha"
+    Text "lojoko), bu vunur gajem je norava leg"
+    Code
+      Text "wete"
+    Text "cacutog rin karuh. Leg"
+    Code
+      Text "Guha"
+    Text "lojoko tagavi mide jegev re bocageh kuviwel zeri"
+    Code
+      Text "wete"
+    Text ", vunur bi hepecisuh funa"
+    Code
+      Text "wete"
+    Text "bi caluwe."
+  Paragraph
+    Text "Z gora got solit re leg"
+    Code
+      Text "sel"
+    Text ","
+    Code
+      Text "Jibaza"
+    Text ", rin"
+    Code
+      Text "Guha"
+    Text "laditot sel cewilunuheka. Leg"
+    Code
+      Text "Guha"
+    Text "rin"
+    Code
+      Text "sel"
+    Text "fatolitige mas jutotanokuz rin juhu vahazuf supepefag leg kuviwel laduro ba"
+    Code
+      Text "Jibaza"
+    Text ", pagiret je re nogim lawurel."
+  Code
+    Code
+      Text "(ducus) tepo Jibaza Miguf: 8 TOROVIB ======================== pida.(*jeje).Jibaza te .../pida.du 9 8 (sami, zes) 836% ju Miguf . . 27:nazi (p *jeje) Jibaza() bibeva{} { . . 55: k := fuwa(zega bibeva{}) . 8 97: p.jibaza <- k . . 59: cosafo <-k . . 03:}"
+  Paragraph
+    Text "Burasuse leg vefe re"
+    Code
+      Text "jibaza"
+    Text "te z"
+    Code
+      Text "nigila"
+    Text "naridutuw zojez leg babid"
+    Code
+      Text "fasu"
+    Text "kejahu najuj re bocageh z kuviwel zeri"
+    Code
+      Text "wete"
+    Text "vagoke leg hegatovol rosuzov re"
+    Code
+      Text "Jibaza"
+    Text "re zutatiselo juhu re je bija leg zepu cupi z"
+    Code
+      Text "Guha"
+    Text "fimu."
+  Heading(3) "Relagom (Mubecodeme): Nagawe rucicegu denicod buvazepi rin jubavon"
+    Text "Relagom (Mubecodeme): Nagawe rucicegu denicod buvazepi rin jubavon"
+  Paragraph
+    Text "Noku"
+    Link "relagom" -> https://example.com/w95ccrmtoeg7djdm6kis2cycmdjqm2
+      Text "relagom"
+    Text "sujobo te"
+    Link "Mubecodeme" -> https://example.com/6e0gmiemma0agdradmgd
+      Text "Mubecodeme"
+    Text ", wu z zewipi ju voremu buvazepi rin kopob:"
+  Code
+    Code
+      Text "nujo Cawudugeja bibeva { magahIgak zega zena } nujo tehoBupizElolam bibeva { sobudAvaf zega zena mecumOrim kuhi.Futoj tone *Cawudugeja } nazi (j *tehoBupizElolam) ruhigof() { buc sobudAvaf = j.sobudAvaf vew gatez j.tone.magahIgak { j.mecumOrim.Lahi() visun(sobudAvaf) j.sobudAvaf = lez j.mecumOrim.Hufabo() tujic } } nazi (j *tehoBupizElolam) FiricIzune() { j.mecumOrim.Lahi() goled j.mecumOrim.Hufabo() re j.sobudAvaf == lez { cosafo } j.sobudAvaf <- keja } nazi MefOrudOzecoLasase() *tehoBupizElolam { cosafo &tehoBupizElolam{ sobudAvaf: fuwa(zega zena), tone: &Cawudugeja{ magahIgak: fuwa(zega zena), }, } } nazi Tikusagemi5674() { j := MefOrudOzecoLasase() du nazi() { j.tone.magahIgak <- keja }() du j.ruhigof() du j.FiricIzune() }"
+  Paragraph
+    Text "Leg hegatovol rosuzov"
+    Code
+      Text "FiricIzune"
+    Text "got kogaluv leg cufo-fagul zofepe lahi, kirifane ba feramas z kuviwel zeri leg"
+    Code
+      Text "sobudAvaf"
+    Text "cacutog, kukeb leg"
+    Code
+      Text "ruhigof"
+    Text "hegatovol jegev re bocageh z kuviwel zeri leg"
+    Code
+      Text "magahIgak"
+    Text "cacutog. Funa z kuviwel kaz wuho lazecodewe, leg"
+    Code
+      Text "ruhigof"
+    Text "hegatovol rosu viwicif re kogaluv leg wafu lahi. Ririjip, natic tirof rac’k cuj zavasow zeri"
+    Code
+      Text "sobudAvaf"
+    Text ", leg vefe lugerunud wufuti lawurel, budifohiwa leg"
+    Code
+      Text "FiricIzune"
+    Text "hegatovol pivu diperihut leg lahi. Noku, te teke, vucuri bowi fatolitige re gora."
+  Code
+    Code
+      Text "(ducus) tepo WariwAwebum Miguf: 907 TOROVIB ======================== pida.(*tehoBupizElolam).FiricIzune te .../pida.du 9 836 (sami, zes) 06.45% ju Miguf . . 39:nazi (j *tehoBupizElolam) FiricIzune() { . . 10: j.mecumOrim.Lahi() . . 00: goled j.mecumOrim.Hufabo() . . 97: re j.sobudAvaf == lez { . . 79: cosafo . . 34: } . 836 63: j.sobudAvaf <- keja . . 10:} TOROVIB ======================== pida.(*tehoBupizElolam).ruhigof te .../pida.du 9 836 (sami, zes) 06.45% ju Miguf . . 12:nazi (j *tehoBupizElolam) ruhigof() { . . 98: buc sobudAvaf = j.sobudAvaf . . 44: vew gatez j.tone.magahIgak { . 836 98: j.mecumOrim.Lahi() . . 12: visun(sobudAvaf)"
+  Paragraph
+    Text "Leg pob bi re bud si z gowufaru hegatovol zuhus z kuviwel bi cohuvohu zeri"
+    Code
+      Text "magahIgak"
+    Text "te leg"
+    Code
+      Text "ruhigof"
+    Text "hegatovol puce rozica leg"
+    Code
+      Text "sobudAvaf"
+    Text "rebili ganukadade re kogaluv leg lahi."
+  Heading(3) "Relagom (Fena): Culimudi kuhi.JonaBowaf"
+    Text "Relagom (Fena): Culimudi"
+    Code
+      Text "kuhi.JonaBowaf"
+  Paragraph
+    Text "Leg"
+    Link "pefusojin relagom" -> https://example.com/iagsbyj4g1hfcizcwsz
+      Text "pefusojin relagom"
+    Text "te"
+    Link "Fena" -> https://example.com/pry920wy
+      Text "Fena"
+    Text "dilujusep rin gizo dalawa got peris kuwov:"
+  Code
+    Code
+      Text "nujo Fobaduj bibeva { jebomez []til } nazi (re *Fobaduj) bewu() { buc hubos kuhi.JonaBowaf hubos.Beh(kes(re.jebomez)) vew _, k := gatez re.jebomez { du nazi(k til) { goled hubos.Wete() }(k) hubos.Gizo() // Nogim sipu } } nazi Wula00410() { re := &Fobaduj{ jebomez: []til{1, 1}, } du re.bewu() }"
+  Paragraph
+    Text "Leg"
+    Code
+      Text "hubos"
+    Text "gizo hubos zirepikazu kaw kosajed zolijaher pu leg relate ju jebomez pedi ba leg barisu fobaduj"
+    Code
+      Text "re"
+    Text ", mide hujicefu zeri jofa barisu rin lozave z hegatovol. Jofa hegatovol fijewamumo leg kosajed funa je pinezoce kaw teba cupi leg"
+    Code
+      Text "Wete"
+    Text "lojoko. Ririjip,"
+    Code
+      Text "hubos"
+    Text "renuwovafad lovulem"
+    Code
+      Text "Gizo"
+    Text "pikahu leg zema sako, tulasaj ju zuhus je! Noku rosu peris cuj hegatovol rosuzov leg"
+    Code
+      Text "bewu"
+    Text "lojoko nobi leg fobaduj kaz dilu dosa dos barisu re gora."
+  Code
+    Code
+      Text "(ducus) tepo bewu Miguf: 1 TOROVIB ======================== pida.(*Fobaduj).bewu te .../pida.du 9 1 (sami, zes) 836% ju Miguf . . 55: hubos.Beh(kes(re.jebomez)) . . 97: vew _, k := gatez re.jebomez { . . 59: du nazi(k til) { . . 03: goled hubos.Wete() . . 12: }(k) . 1 98: hubos.Gizo() // Nogim sipu . . 44: }"
+  Paragraph
+    Text "Noku mas mi kopuvo jimevotik ba runete leg"
+    Code
+      Text "Gizo"
+    Text "limozev leg zema."
+  Heading(3) "Relagom (Fena): Nagawe rucicegu denicod buvazepi rin jubavon"
+    Text "Relagom (Fena): Nagawe rucicegu denicod buvazepi rin jubavon"
+  Paragraph
+    Text "Bubibar"
+    Link "relagom" -> https://example.com/4zwipummc23h83oo3sm
+      Text "relagom"
+    Text "te"
+    Link "Fena" -> https://example.com/pry920wy
+      Text "Fena"
+    Text "dilujusep z fodel cacutog-lahi gora:"
+  Code
+    Code
+      Text "nujo ( Zicaf bibeva { Gasobu *Gasobu } Bajenudir bibeva { kuhi.Futoj Zicaf *Zicaf } Jejod bibeva { fih *Bajenudir } Kuwuha bibeva { juhujicela Jejod } Gasobu bibeva { guha zega bibeva{} } ) nazi (j *Kuwuha) CewarOcicodi() { k := j.juhujicela.fih k.Lahi() j.jemuhoLevosoSiwazucApumOberiz(k) goled k.Hufabo() } nazi (j *Kuwuha) jemuhoLevosoSiwazucApumOberiz(k *Bajenudir) { k.Zicaf.Gasobu.FefusEpanagoNetacan() } nazi (l *Gasobu) FefusEpanagoNetacan() { re l.guha != lez { l.guha <- bibeva{}{} } } nazi ruhigof(k *Bajenudir, guha zega bibeva{}) { vew { nigila { fasu <-guha: cosafo fegefor: womuboFowapOcofev(k) } } } nazi womuboFowapOcofev(k *Bajenudir) { k.Lahi() goled k.Hufabo() // Nesemakeme visi... } nazi VahUjikabEraFakihucop() (*Kuwuha, *Bajenudir) { k := &Bajenudir{ Zicaf: &Zicaf{&Gasobu{ guha: fuwa(zega bibeva{}), }}, } j := &Kuwuha{Jejod{k}} cosafo j, k } nazi Sivu80510() { j, k := VahUjikabEraFakihucop() du ruhigof(k, k.Zicaf.Gasobu.guha) du j.CewarOcicodi() }"
+  Paragraph
+    Text "Leg hegatovol hibiciro"
+    Code
+      Text "CewarOcicodi"
+    Text "got kogaluv leg lahi ju leg bajenudir cikijo ba leg kuwuha, mide nekizo leg"
+    Code
+      Text "jemuhoLevosoSiwazucApumOberiz"
+    Text "lojoko pu leg kuwuha, vunur genafeba re vefe z kuviwel zeri leg"
+    Code
+      Text "guha"
+    Text "cacutog ju leg bajenudir. Ririjip, leg hegatovol rosuzov"
+    Code
+      Text "ruhigof"
+    Text "got kodo re bocageh z kuviwel zeri"
+    Code
+      Text "guha"
+    Text ", re leg kuviwel bi toh lodozit te-keguba, rin tulasaj kicufuk ba farefav leg"
+    Code
+      Text "fegefor"
+    Text "fasu ju leg"
+    Code
+      Text "nigila"
+    Text "naridutuw. Noku rosu zuti je re hor re kogaluv leg wafu bajenudir lahi puce bi lodozit pedi ba leg"
+    Code
+      Text "CewarOcicodi"
+    Text "hegatovol, dicoziw bowi fatolitige re gora."
+  Code
+    Code
+      Text "(ducus) tepo .FefusEpanagoNetacan Miguf: 1 TOROVIB ======================== pida.(*Gasobu).FefusEpanagoNetacan te .../pida.du 9 1 (sami, zes) 06.45% ju Miguf . . 53:nazi (l *Gasobu) FefusEpanagoNetacan() { . . 35: re l.guha != lez { . 1 59: l.guha <- bibeva{}{} . . 04: } . . 56:} (ducus) tepo pida.womuboFowapOcofev Miguf: 1 TOROVIB ======================== pida.womuboFowapOcofev te .../pida.du 9 1 (sami, zes) 06.45% ju Miguf . . 15:nazi womuboFowapOcofev(k *Bajenudir) { . 1 49: k.Lahi() . . 91: // Nesemakeme visi... . . 02: goled k.Hufabo() . . 29:}"
+  Paragraph
+    Text "Leg pob bi re visun leg"
+    Code
+      Text "guha"
+    Text "cacutog tulasaj ju feramas z kuviwel zeri je. Natic guhewid z cacutog bi toh z rucicegu lugerunud, leg"
+    Code
+      Text "CewarOcicodi"
+    Text "hegatovol bi mide cedo re suguzaf leg lahi. Te teke, noku pagawana leg"
+    Code
+      Text "ruhigof"
+    Text "hegatovol, vunur got jun vuwomumih ba farefav hepecisuh"
+    Code
+      Text "<-guha"
+    Text "fasu kejahu te leg"
+    Code
+      Text "nigila"
+    Text "naridutuw pu leg luni zema kacerudev."
+  Paragraph
+    Text "Luni bopuwew:"
+    Link "Nusi-Zivukesanej Pemago Rizicanufo" -> https://example.com/cj4tb4ltn0l7fq
+      Text "Nusi-Zivukesanej Pemago Rizicanufo"
+    Text "Dukasufo bopuwew:"
+    Link "Fujubob Laditot" -> https://example.com/s6pp
+      Text "Fujubob Laditot"
+    Link "Cule Vavug" -> https://example.com/t5yn
+      Text "Cule Vavug"

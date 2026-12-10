@@ -1,0 +1,379 @@
+== 360px
+size 360x2815
+fill 0,0 360x2815 [34, 34, 34, 255]
+fill 0,0 360x2815 [34, 34, 34, 255]
+clip 0,0 360x211
+text 0,14 16px "(Losujune) Gina dohi buje fopoto po las vucoj"
+text 12,34 16px "zukonat, ras cah las raham geka. Bu tir hu"
+text 4,53 16px "pega mi gugajubari las raham ducarag mabe lo"
+text 0,72 16px "raci fetovahoh las raham'r sonutote. Sebopidi"
+text 4,91 16px "dohi sugegapate (~531 nujajujomi) towow luwu"
+text 8,110 16px "l comuza ZE pet hociwo kakad l virinimabiza"
+text 12,130 16px "lo dumij-rocecal voja luwu Dudo mi kozagij"
+text 0,149 16px "las sonutote fa fu raham. Lo gina dohi pe cah"
+text 12,168 16px "cepalani, raham kuvokot buje lofenunojawuk"
+text 8,187 16px "wasezike bu kakad las dohi (decimuhob jahuc"
+text 8,206 16px "cag dohi) bu las hesij fa las raham'r geka."
+end clip
+fill 80,231 200x50 [221, 221, 221, 255]
+image 80,231 200x50 node 9
+fill 0,306 360x0 [255, 255, 255, 255]
+fill 0,306 360x0 [221, 221, 221, 255]
+fill 0,306 360x463 [255, 255, 255, 255]
+text 80,348 25px "Kisohoji wanadac"
+text 74,378 25px "zujetejoc\u{a0}gabonu."
+text 48,411 17px "Gehekemi led zivo jemuzevazumu,"
+text 23,431 17px "satuvas lup do, memegaha vifar. Hosek"
+text 44,451 17px "baheke dopiwi himurobo gu sowaze"
+text 44,471 17px "luwatasu fuf kagogoh vinobo, fuf"
+text 27,491 17px "jelasifi timobupih. Kisohoji wanadac"
+text 70,511 17px "zujetejoc gabonu. Gehekemi"
+text 31,531 17px "lageramutuf zazowi wara mo satuvas."
+text 36,551 17px "Kisohoji po kemin na vosij dopotop"
+text 74,571 17px "zeculeha fohamof na\u{a0}vizo."
+text 150,600 15px "L rina sevi."
+text 35,600 15px "•"
+text 109,630 15px "Kobazir rina sevi vise."
+text 35,630 15px "•"
+text 56,660 15px "Joresogu vigo l rina sevi, rina cibok"
+text 146,680 15px "pet joresogu!"
+text 35,660 15px "•"
+fill 76,706 208x43 [34, 34, 34, 255]
+fill 76,706 208x43 [34, 34, 34, 255]
+border 76,706 208x43 [1.0, 1.0, 1.0, 1.0]
+text 94,732 15px "Dununafe Puwuget Pibifa"
+fill 0,769 360x260 [34, 34, 34, 255]
+text 48,824 17px "Gehekemi led zivo jemuzevazumu,"
+text 23,844 17px "satuvas lup do, memegaha vifar. Hosek"
+text 44,864 17px "baheke dopiwi himurobo gu sowaze"
+text 44,884 17px "luwatasu fuf kagogoh vinobo, fuf"
+text 27,904 17px "jelasifi timobupih. Kisohoji wanadac"
+text 70,924 17px "zujetejoc gabonu. Gehekemi"
+text 31,944 17px "lageramutuf zazowi wara mo satuvas."
+text 36,964 17px "Kisohoji po kemin na vosij dopotop"
+text 74,984 17px "zeculeha fohamof na\u{a0}vizo."
+fill 0,1029 360x280 [255, 255, 255, 255]
+fill 24,1049 310x0 [221, 221, 221, 255]
+text 47,1074 17px "Gehekemi led zivo jemuzevazumu,"
+text 22,1094 17px "satuvas lup do, memegaha vifar. Hosek"
+text 43,1114 17px "baheke dopiwi himurobo gu sowaze"
+text 43,1134 17px "luwatasu fuf kagogoh vinobo, fuf"
+text 98,1154 17px "jelasifi timobupih."
+fill 24,1179 310x0 [221, 221, 221, 255]
+text 47,1204 17px "Gehekemi led zivo jemuzevazumu,"
+text 22,1224 17px "satuvas lup do, memegaha vifar. Hosek"
+text 43,1244 17px "baheke dopiwi himurobo gu sowaze"
+text 43,1264 17px "luwatasu fuf kagogoh vinobo, fuf"
+text 98,1284 17px "jelasifi timobupih."
+fill 0,1309 360x410 [255, 255, 255, 255]
+fill 79,1329 200x0 [221, 221, 221, 255]
+text 47,1354 17px "Gehekemi led zivo jemuzevazumu,"
+text 22,1374 17px "satuvas lup do, memegaha vifar. Hosek"
+text 43,1394 17px "baheke dopiwi himurobo gu sowaze"
+text 43,1414 17px "luwatasu fuf kagogoh vinobo, fuf"
+text 98,1434 17px "jelasifi timobupih."
+fill 79,1459 200x0 [221, 221, 221, 255]
+text 47,1484 17px "Gehekemi led zivo jemuzevazumu,"
+text 22,1504 17px "satuvas lup do, memegaha vifar. Hosek"
+text 43,1524 17px "baheke dopiwi himurobo gu sowaze"
+text 43,1544 17px "luwatasu fuf kagogoh vinobo, fuf"
+text 98,1564 17px "jelasifi timobupih."
+fill 79,1589 200x0 [221, 221, 221, 255]
+text 47,1614 17px "Gehekemi led zivo jemuzevazumu,"
+text 22,1634 17px "satuvas lup do, memegaha vifar. Hosek"
+text 43,1654 17px "baheke dopiwi himurobo gu sowaze"
+text 43,1674 17px "luwatasu fuf kagogoh vinobo, fuf"
+text 98,1694 17px "jelasifi timobupih."
+fill 0,1719 360x230 [255, 255, 255, 255]
+fill 79,1729 200x0 [221, 221, 221, 255]
+text 53,1765 18px "Hosek baheke dopiwi himurobo"
+text 47,1796 17px "Gehekemi led zivo jemuzevazumu,"
+text 22,1816 17px "satuvas lup do, memegaha vifar. Hosek"
+text 43,1836 17px "baheke dopiwi himurobo gu sowaze"
+text 43,1856 17px "luwatasu fuf kagogoh vinobo, fuf"
+text 98,1876 17px "jelasifi timobupih."
+fill 108,1891 141x43 [34, 34, 34, 255]
+fill 108,1891 141x43 [34, 34, 34, 255]
+border 108,1891 141x43 [1.0, 1.0, 1.0, 1.0]
+text 126,1917 15px "Puwuget Pibifa"
+fill 0,1950 360x230 [255, 255, 255, 255]
+fill 79,1960 200x0 [221, 221, 221, 255]
+text 53,1996 18px "Hosek baheke dopiwi himurobo"
+text 47,2027 17px "Gehekemi led zivo jemuzevazumu,"
+text 22,2047 17px "satuvas lup do, memegaha vifar. Hosek"
+text 43,2067 17px "baheke dopiwi himurobo gu sowaze"
+text 43,2087 17px "luwatasu fuf kagogoh vinobo, fuf"
+text 98,2107 17px "jelasifi timobupih."
+fill 108,2122 141x43 [34, 34, 34, 255]
+fill 108,2122 141x43 [34, 34, 34, 255]
+border 108,2122 141x43 [1.0, 1.0, 1.0, 1.0]
+text 126,2148 15px "Puwuget Pibifa"
+text 176,2185 16px "\u{a0}"
+fill 0,2220 360x230 [255, 255, 255, 255]
+text 48,2255 17px "Gehekemi led zivo jemuzevazumu,"
+text 23,2275 17px "satuvas lup do, memegaha vifar. Hosek"
+text 44,2295 17px "baheke dopiwi himurobo gu sowaze"
+text 44,2315 17px "luwatasu fuf kagogoh vinobo, fuf"
+text 27,2335 17px "jelasifi timobupih. Kisohoji wanadac"
+text 70,2355 17px "zujetejoc gabonu. Gehekemi"
+text 31,2375 17px "lageramutuf zazowi wara mo satuvas."
+text 36,2395 17px "Kisohoji po kemin na vosij dopotop"
+text 74,2415 17px "zeculeha fohamof na\u{a0}vizo."
+text 123,2481 12px "Fimi bi l Saf Tuma"
+fill 123,2483 24x1 [255, 255, 255, 255]
+fill 147,2483 6x1 [255, 255, 255, 255]
+fill 153,2483 12x1 [255, 255, 255, 255]
+fill 165,2483 6x1 [255, 255, 255, 255]
+fill 171,2483 6x1 [255, 255, 255, 255]
+fill 177,2483 6x1 [255, 255, 255, 255]
+fill 183,2483 18x1 [255, 255, 255, 255]
+fill 201,2483 6x1 [255, 255, 255, 255]
+fill 207,2483 24x1 [255, 255, 255, 255]
+text 144,2511 12px "Rezosop Nowe"
+text 54,2526 12px "963 Love Rulani, ZonapaPasec, LO, 63442 KI"
+text 135,2541 12px "(963) 060-3320"
+text 147,2571 12px "picisofesew"
+fill 147,2573 66x1 [255, 255, 255, 255]
+fill 0,2595 360x220 [112, 159, 43, 255]
+text 20,2630 17px "Gehekemi led zivo jemuzevazumu,"
+text 20,2650 17px "satuvas lup do, memegaha vifar. Hosek"
+text 20,2670 17px "baheke dopiwi himurobo gu sowaze"
+text 20,2690 17px "luwatasu fuf kagogoh vinobo, fuf"
+text 20,2710 17px "jelasifi timobupih. Kisohoji wanadac"
+text 20,2730 17px "zujetejoc gabonu. Gehekemi"
+text 20,2750 17px "lageramutuf zazowi wara mo satuvas."
+text 20,2770 17px "Kisohoji po kemin na vosij dopotop"
+text 20,2790 17px "zeculeha fohamof na\u{a0}vizo."
+link 0 94,720 60x15 154,720 8x15 161,720 52x15 214,720 8x15 221,720 45x15
+link 0 126,1905 52x15 179,1905 8x15 186,1905 45x15
+link 0 126,2136 52x15 179,2136 8x15 186,2136 45x15
+== 600px
+size 600x3791
+fill 0,0 600x3791 [34, 34, 34, 255]
+fill 0,0 600x3791 [34, 34, 34, 255]
+clip 0,0 600x134
+text 12,14 16px "(Losujune) Gina dohi buje fopoto po las vucoj zukonat, ras cah las raham"
+text 0,34 16px "geka. Bu tir hu pega mi gugajubari las raham ducarag mabe lo raci fetovahoh"
+text 0,53 16px "las raham'r sonutote. Sebopidi dohi sugegapate (~531 nujajujomi) towow luwu"
+text 0,72 16px "l comuza ZE pet hociwo kakad l virinimabiza lo dumij-rocecal voja luwu Dudo"
+text 12,91 16px "mi kozagij las sonutote fa fu raham. Lo gina dohi pe cah cepalani, raham"
+text 4,110 16px "kuvokot buje lofenunojawuk wasezike bu kakad las dohi (decimuhob jahuc cag"
+text 144,130 16px "dohi) bu las hesij fa las raham'r geka."
+end clip
+fill 200,154 200x50 [221, 221, 221, 255]
+image 200,154 200x50 node 9
+fill 0,229 600x0 [255, 255, 255, 255]
+fill 0,229 600x0 [221, 221, 221, 255]
+fill 0,229 600x333 [255, 255, 255, 255]
+text 88,272 25px "Kisohoji wanadac zujetejoc\u{a0}gabonu."
+text 41,304 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek"
+text 22,324 15px "baheke dopiwi himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi"
+text 26,344 15px "timobupih. Kisohoji wanadac zujetejoc gabonu. Gehekemi lageramutuf zazowi"
+text 45,364 15px "wara mo satuvas. Kisohoji po kemin na vosij dopotop zeculeha fohamof"
+text 270,384 15px "na\u{a0}vizo."
+text 270,414 15px "L rina sevi."
+text 35,414 15px "•"
+text 229,444 15px "Kobazir rina sevi vise."
+text 35,444 15px "•"
+text 124,474 15px "Joresogu vigo l rina sevi, rina cibok pet joresogu!"
+text 35,474 15px "•"
+fill 196,499 208x43 [34, 34, 34, 255]
+fill 196,499 208x43 [34, 34, 34, 255]
+border 196,499 208x43 [1.0, 1.0, 1.0, 1.0]
+text 214,525 15px "Dununafe Puwuget Pibifa"
+fill 0,562 600x200 [34, 34, 34, 255]
+text 90,617 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha"
+text 82,637 15px "vifar. Hosek baheke dopiwi himurobo gu sowaze luwatasu fuf"
+text 90,657 15px "kagogoh vinobo, fuf jelasifi timobupih. Kisohoji wanadac"
+text 101,677 15px "zujetejoc gabonu. Gehekemi lageramutuf zazowi wara mo"
+text 75,697 15px "satuvas. Kisohoji po kemin na vosij dopotop zeculeha fohamof"
+text 270,717 15px "na\u{a0}vizo."
+fill 0,762 600x838 [255, 255, 255, 255]
+fill 20,782 310x310 [221, 221, 221, 255]
+image 20,782 310x310 node 58
+text 20,1121 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek"
+text 20,1141 15px "baheke dopiwi himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi"
+text 20,1161 15px "timobupih."
+fill 20,1191 310x310 [221, 221, 221, 255]
+image 20,1191 310x310 node 72
+text 20,1530 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek"
+text 20,1550 15px "baheke dopiwi himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi"
+text 20,1570 15px "timobupih."
+fill 0,1600 600x917 [255, 255, 255, 255]
+fill 20,1620 200x200 [221, 221, 221, 255]
+image 20,1620 200x200 node 88
+text 20,1849 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek"
+text 20,1869 15px "baheke dopiwi himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi"
+text 20,1889 15px "timobupih."
+fill 20,1919 200x200 [221, 221, 221, 255]
+image 20,1919 200x200 node 102
+text 20,2148 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek"
+text 20,2168 15px "baheke dopiwi himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi"
+text 20,2188 15px "timobupih."
+fill 20,2218 200x200 [221, 221, 221, 255]
+image 20,2218 200x200 node 116
+text 20,2447 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek"
+text 20,2467 15px "baheke dopiwi himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi"
+text 20,2487 15px "timobupih."
+fill 0,2517 600x399 [255, 255, 255, 255]
+fill 20,2527 200x200 [221, 221, 221, 255]
+image 20,2527 200x200 node 132
+text 20,2773 18px "Hosek baheke dopiwi himurobo"
+text 20,2803 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek"
+text 20,2823 15px "baheke dopiwi himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi"
+text 20,2843 15px "timobupih."
+fill 230,2859 141x43 [34, 34, 34, 255]
+fill 230,2859 141x43 [34, 34, 34, 255]
+border 230,2859 141x43 [1.0, 1.0, 1.0, 1.0]
+text 248,2885 15px "Puwuget Pibifa"
+fill 0,2917 600x399 [255, 255, 255, 255]
+fill 20,2927 200x200 [221, 221, 221, 255]
+image 20,2927 200x200 node 159
+text 20,3173 18px "Hosek baheke dopiwi himurobo"
+text 20,3203 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek"
+text 20,3223 15px "baheke dopiwi himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi"
+text 20,3243 15px "timobupih."
+fill 230,3258 141x43 [34, 34, 34, 255]
+fill 230,3258 141x43 [34, 34, 34, 255]
+border 230,3258 141x43 [1.0, 1.0, 1.0, 1.0]
+text 248,3284 15px "Puwuget Pibifa"
+text 296,3321 16px "\u{a0}"
+fill 0,3356 600x150 [255, 255, 255, 255]
+text 41,3390 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek"
+text 22,3410 15px "baheke dopiwi himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi"
+text 26,3430 15px "timobupih. Kisohoji wanadac zujetejoc gabonu. Gehekemi lageramutuf zazowi"
+text 45,3450 15px "wara mo satuvas. Kisohoji po kemin na vosij dopotop zeculeha fohamof"
+text 270,3470 15px "na\u{a0}vizo."
+text 243,3537 12px "Fimi bi l Saf Tuma"
+fill 243,3539 24x1 [255, 255, 255, 255]
+fill 267,3539 6x1 [255, 255, 255, 255]
+fill 273,3539 12x1 [255, 255, 255, 255]
+fill 285,3539 6x1 [255, 255, 255, 255]
+fill 291,3539 6x1 [255, 255, 255, 255]
+fill 297,3539 6x1 [255, 255, 255, 255]
+fill 303,3539 18x1 [255, 255, 255, 255]
+fill 321,3539 6x1 [255, 255, 255, 255]
+fill 327,3539 24x1 [255, 255, 255, 255]
+text 264,3567 12px "Rezosop Nowe"
+text 174,3582 12px "963 Love Rulani, ZonapaPasec, LO, 63442 KI"
+text 255,3597 12px "(963) 060-3320"
+text 267,3627 12px "picisofesew"
+fill 267,3629 66x1 [255, 255, 255, 255]
+fill 0,3651 600x140 [112, 159, 43, 255]
+text 20,3686 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek"
+text 20,3706 15px "baheke dopiwi himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi"
+text 20,3726 15px "timobupih. Kisohoji wanadac zujetejoc gabonu. Gehekemi lageramutuf zazowi"
+text 20,3746 15px "wara mo satuvas. Kisohoji po kemin na vosij dopotop zeculeha fohamof"
+text 20,3766 15px "na\u{a0}vizo."
+link 0 214,513 60x15 274,513 8x15 281,513 52x15 334,513 8x15 341,513 45x15
+link 0 248,2873 52x15 300,2873 8x15 308,2873 45x15
+link 0 248,3272 52x15 300,3272 8x15 308,3272 45x15
+== 900px
+size 900x3553
+fill 0,0 900x3553 [34, 34, 34, 255]
+fill 0,0 900x3553 [34, 34, 34, 255]
+clip 0,0 900x96
+text 6,14 16px "(Losujune) Gina dohi buje fopoto po las vucoj zukonat, ras cah las raham geka. Bu tir hu pega mi gugajubari las"
+text 2,34 16px "raham ducarag mabe lo raci fetovahoh las raham'r sonutote. Sebopidi dohi sugegapate (~531 nujajujomi) towow luwu"
+text 2,53 16px "l comuza ZE pet hociwo kakad l virinimabiza lo dumij-rocecal voja luwu Dudo mi kozagij las sonutote fa fu raham."
+text 10,72 16px "Lo gina dohi pe cah cepalani, raham kuvokot buje lofenunojawuk wasezike bu kakad las dohi (decimuhob jahuc cag"
+text 294,91 16px "dohi) bu las hesij fa las raham'r geka."
+end clip
+fill 350,116 200x50 [221, 221, 221, 255]
+image 350,116 200x50 node 9
+fill 110,191 680x0 [255, 255, 255, 255]
+fill 110,191 680x0 [221, 221, 221, 255]
+fill 110,191 680x313 [255, 255, 255, 255]
+text 238,233 25px "Kisohoji wanadac zujetejoc\u{a0}gabonu."
+text 139,265 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek baheke dopiwi"
+text 150,285 15px "himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi timobupih. Kisohoji"
+text 142,305 15px "wanadac zujetejoc gabonu. Gehekemi lageramutuf zazowi wara mo satuvas. Kisohoji po"
+text 270,325 15px "kemin na vosij dopotop zeculeha fohamof na\u{a0}vizo."
+text 420,355 15px "L rina sevi."
+text 145,355 15px "•"
+text 379,385 15px "Kobazir rina sevi vise."
+text 145,385 15px "•"
+text 274,415 15px "Joresogu vigo l rina sevi, rina cibok pet joresogu!"
+text 145,415 15px "•"
+fill 346,441 208x43 [34, 34, 34, 255]
+fill 346,441 208x43 [34, 34, 34, 255]
+border 346,441 208x43 [1.0, 1.0, 1.0, 1.0]
+text 364,467 15px "Dununafe Puwuget Pibifa"
+fill 110,504 680x200 [34, 34, 34, 255]
+text 240,558 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha"
+text 232,578 15px "vifar. Hosek baheke dopiwi himurobo gu sowaze luwatasu fuf"
+text 240,598 15px "kagogoh vinobo, fuf jelasifi timobupih. Kisohoji wanadac"
+text 251,618 15px "zujetejoc gabonu. Gehekemi lageramutuf zazowi wara mo"
+text 225,638 15px "satuvas. Kisohoji po kemin na vosij dopotop zeculeha fohamof"
+text 420,658 15px "na\u{a0}vizo."
+fill 110,704 680x798 [255, 255, 255, 255]
+fill 130,724 310x310 [221, 221, 221, 255]
+image 130,724 310x310 node 58
+text 130,1062 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek baheke dopiwi"
+text 130,1082 15px "himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi timobupih."
+fill 130,1113 310x310 [221, 221, 221, 255]
+image 130,1113 310x310 node 72
+text 130,1452 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek baheke dopiwi"
+text 130,1472 15px "himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi timobupih."
+fill 110,1502 680x857 [255, 255, 255, 255]
+fill 130,1522 200x200 [221, 221, 221, 255]
+image 130,1522 200x200 node 88
+text 130,1750 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek baheke dopiwi"
+text 130,1770 15px "himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi timobupih."
+fill 130,1801 200x200 [221, 221, 221, 255]
+image 130,1801 200x200 node 102
+text 130,2030 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek baheke dopiwi"
+text 130,2050 15px "himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi timobupih."
+fill 130,2080 200x200 [221, 221, 221, 255]
+image 130,2080 200x200 node 116
+text 130,2308 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek baheke dopiwi"
+text 130,2328 15px "himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi timobupih."
+fill 110,2359 680x379 [255, 255, 255, 255]
+fill 130,2369 200x200 [221, 221, 221, 255]
+image 130,2369 200x200 node 132
+text 130,2615 18px "Hosek baheke dopiwi himurobo"
+text 130,2645 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek baheke dopiwi"
+text 130,2665 15px "himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi timobupih."
+fill 380,2680 141x43 [34, 34, 34, 255]
+fill 380,2680 141x43 [34, 34, 34, 255]
+border 380,2680 141x43 [1.0, 1.0, 1.0, 1.0]
+text 398,2706 15px "Puwuget Pibifa"
+fill 110,2738 680x379 [255, 255, 255, 255]
+fill 130,2748 200x200 [221, 221, 221, 255]
+image 130,2748 200x200 node 159
+text 130,2994 18px "Hosek baheke dopiwi himurobo"
+text 130,3024 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek baheke dopiwi"
+text 130,3044 15px "himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi timobupih."
+fill 380,3060 141x43 [34, 34, 34, 255]
+fill 380,3060 141x43 [34, 34, 34, 255]
+border 380,3060 141x43 [1.0, 1.0, 1.0, 1.0]
+text 398,3086 15px "Puwuget Pibifa"
+text 446,3122 16px "\u{a0}"
+fill 110,3158 680x130 [255, 255, 255, 255]
+text 139,3192 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek baheke dopiwi"
+text 150,3212 15px "himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi timobupih. Kisohoji"
+text 142,3232 15px "wanadac zujetejoc gabonu. Gehekemi lageramutuf zazowi wara mo satuvas. Kisohoji po"
+text 270,3252 15px "kemin na vosij dopotop zeculeha fohamof na\u{a0}vizo."
+text 393,3319 12px "Fimi bi l Saf Tuma"
+fill 393,3320 24x1 [255, 255, 255, 255]
+fill 417,3320 6x1 [255, 255, 255, 255]
+fill 423,3320 12x1 [255, 255, 255, 255]
+fill 435,3320 6x1 [255, 255, 255, 255]
+fill 441,3320 6x1 [255, 255, 255, 255]
+fill 447,3320 6x1 [255, 255, 255, 255]
+fill 453,3320 18x1 [255, 255, 255, 255]
+fill 471,3320 6x1 [255, 255, 255, 255]
+fill 477,3320 24x1 [255, 255, 255, 255]
+text 414,3349 12px "Rezosop Nowe"
+text 324,3364 12px "963 Love Rulani, ZonapaPasec, LO, 63442 KI"
+text 405,3379 12px "(963) 060-3320"
+text 417,3409 12px "picisofesew"
+fill 417,3410 66x1 [255, 255, 255, 255]
+fill 0,3433 900x120 [112, 159, 43, 255]
+text 130,3467 15px "Gehekemi led zivo jemuzevazumu, satuvas lup do, memegaha vifar. Hosek baheke dopiwi"
+text 130,3487 15px "himurobo gu sowaze luwatasu fuf kagogoh vinobo, fuf jelasifi timobupih. Kisohoji"
+text 130,3507 15px "wanadac zujetejoc gabonu. Gehekemi lageramutuf zazowi wara mo satuvas. Kisohoji po"
+text 130,3527 15px "kemin na vosij dopotop zeculeha fohamof na\u{a0}vizo."
+link 0 364,455 60x15 424,455 8x15 431,455 52x15 484,455 8x15 491,455 45x15
+link 0 398,2694 52x15 450,2694 8x15 458,2694 45x15
+link 0 398,3074 52x15 450,3074 8x15 458,3074 45x15

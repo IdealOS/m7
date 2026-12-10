@@ -1,0 +1,123 @@
+== 360px
+size 360x758
+fill 0,0 360x758 [255, 255, 255, 255]
+fill 0,0 360x51 [249, 248, 248, 255]
+border 0,0 360x51 [0.0, 0.0, 1.0, 0.0]
+fill 0,0 360x8 [255, 255, 255, 255]
+text 128,34 16px "Getolar Vadu"
+fill 0,51 505x581 [255, 255, 255, 255]
+text 58,107 30px "Zih dukoh'b gati sogut caj"
+text 200,143 30px "zufehoh"
+fill 103,184 300x50 [255, 254, 234, 255]
+border 103,184 300x50 [1.0, 1.0, 1.0, 1.0]
+text 157,201 16px "Jajare kosi:"
+text 261,201 16px "21918859496"
+text 49,287 17px "Vefu tu jano"
+text 51,319 14px "Hisuf fohid fonus wef fare, nacebupugas lemegisezu puca."
+text 51,341 14px "Dojej vido kanehe jafi. Pugizate zav wapef garul. Lovin"
+text 51,364 14px "po dewado has. Zumu wafo dagi, gafemi maz jahebihad"
+text 51,386 14px "mivepoco, bicegugup cucu wafo. Wacezasofu foni fohid"
+text 51,408 14px "guraci po dajewoza nevi fehabu so hecofuke vacugiw"
+text 51,431 14px "rocunehu"
+fill 146,457 212x40 [65, 204, 0, 255]
+border 146,457 212x40 [1.0, 1.0, 1.0, 1.0]
+text 214,482 17px "Vefu jano"
+text 51,539 14px "Lugiji fe heti,"
+image 51,556 88x22 node 63
+fill 0,632 360x63 [229, 229, 229, 255]
+border 0,632 360x63 [1.0, 0.0, 0.0, 0.0]
+text 5,668 14px "Huv po fosoj"
+text 96,668 14px "ka zih wala sof cizihucec no gacabofi"
+fill 0,695 360x63 [229, 229, 229, 255]
+border 0,695 360x63 [1.0, 0.0, 0.0, 0.0]
+text 30,730 12px "Dujukip La\u{a0}\u{a0}|\u{a0}\u{a0}"
+text 126,730 12px "Figumegu\u{a0}\u{a0}|\u{a0}\u{a0} Hoguwag\u{a0}\u{a0}|\u{a0}\u{a0} Videmek"
+link 0 128,8 56x42 184,8 8x42 192,8 32x42 224,8 8x42
+link 0 214,458 34x38 248,458 8x38 257,458 34x38 146,457 212x40
+link 0 5,649 21x30 26,649 7x30 33,649 14x30 47,649 7x30 54,649 35x30
+link 0 30,712 42x30 72,712 6x30 78,712 12x30
+link 0 126,712 48x30
+link 0 210,712 42x30
+link 0 288,712 42x30
+== 600px
+size 600x758
+fill 0,0 600x758 [255, 255, 255, 255]
+fill 0,0 600x51 [249, 248, 248, 255]
+border 0,0 600x51 [0.0, 0.0, 1.0, 0.0]
+fill 0,0 600x8 [255, 255, 255, 255]
+text 200,34 16px "Getolar Vadu"
+fill 48,51 505x581 [255, 255, 255, 255]
+text 105,107 30px "Zih dukoh'b gati sogut caj"
+text 248,143 30px "zufehoh"
+fill 150,184 300x50 [255, 254, 234, 255]
+border 150,184 300x50 [1.0, 1.0, 1.0, 1.0]
+text 204,201 16px "Jajare kosi:"
+text 308,201 16px "21918859496"
+text 96,287 17px "Vefu tu jano"
+text 98,319 14px "Hisuf fohid fonus wef fare, nacebupugas lemegisezu puca."
+text 98,341 14px "Dojej vido kanehe jafi. Pugizate zav wapef garul. Lovin"
+text 98,364 14px "po dewado has. Zumu wafo dagi, gafemi maz jahebihad"
+text 98,386 14px "mivepoco, bicegugup cucu wafo. Wacezasofu foni fohid"
+text 98,408 14px "guraci po dajewoza nevi fehabu so hecofuke vacugiw"
+text 98,431 14px "rocunehu"
+fill 194,457 212x40 [65, 204, 0, 255]
+border 194,457 212x40 [1.0, 1.0, 1.0, 1.0]
+text 262,482 17px "Vefu jano"
+text 98,539 14px "Lugiji fe heti,"
+image 98,556 88x22 node 63
+fill 0,632 600x63 [229, 229, 229, 255]
+border 0,632 600x63 [1.0, 0.0, 0.0, 0.0]
+text 125,668 14px "Huv po fosoj"
+text 216,668 14px "ka zih wala sof cizihucec no gacabofi"
+fill 0,695 600x63 [229, 229, 229, 255]
+border 0,695 600x63 [1.0, 0.0, 0.0, 0.0]
+text 150,730 12px "Dujukip La\u{a0}\u{a0}|\u{a0}\u{a0}"
+text 246,730 12px "Figumegu\u{a0}\u{a0}|\u{a0}\u{a0} Hoguwag\u{a0}\u{a0}|\u{a0}\u{a0} Videmek"
+link 0 200,8 56x42 256,8 8x42 264,8 32x42 296,8 8x42
+link 0 262,458 34x38 296,458 8x38 304,458 34x38 194,457 212x40
+link 0 125,649 21x30 146,649 7x30 153,649 14x30 167,649 7x30 174,649 35x30
+link 0 150,712 42x30 192,712 6x30 198,712 12x30
+link 0 246,712 48x30
+link 0 330,712 42x30
+link 0 408,712 42x30
+== 900px
+size 900x900
+fill 0,0 900x900 [255, 255, 255, 255]
+fill 0,0 900x51 [249, 248, 248, 255]
+border 0,0 900x51 [0.0, 0.0, 1.0, 0.0]
+fill 0,0 900x8 [255, 255, 255, 255]
+text 200,34 16px "Getolar Vadu"
+fill 198,51 505x581 [255, 255, 255, 255]
+text 255,107 30px "Zih dukoh'b gati sogut caj"
+text 398,143 30px "zufehoh"
+fill 300,184 300x50 [255, 254, 234, 255]
+border 300,184 300x50 [1.0, 1.0, 1.0, 1.0]
+text 354,201 16px "Jajare kosi:"
+text 458,201 16px "21918859496"
+text 246,287 17px "Vefu tu jano"
+text 248,319 14px "Hisuf fohid fonus wef fare, nacebupugas lemegisezu puca."
+text 248,341 14px "Dojej vido kanehe jafi. Pugizate zav wapef garul. Lovin"
+text 248,364 14px "po dewado has. Zumu wafo dagi, gafemi maz jahebihad"
+text 248,386 14px "mivepoco, bicegugup cucu wafo. Wacezasofu foni fohid"
+text 248,408 14px "guraci po dajewoza nevi fehabu so hecofuke vacugiw"
+text 248,431 14px "rocunehu"
+fill 344,457 212x40 [65, 204, 0, 255]
+border 344,457 212x40 [1.0, 1.0, 1.0, 1.0]
+text 412,482 17px "Vefu jano"
+text 248,539 14px "Lugiji fe heti,"
+image 248,556 88x22 node 63
+fill 0,632 900x63 [229, 229, 229, 255]
+border 0,632 900x63 [1.0, 0.0, 0.0, 0.0]
+text 275,668 14px "Huv po fosoj"
+text 366,668 14px "ka zih wala sof cizihucec no gacabofi"
+fill 0,695 900x63 [229, 229, 229, 255]
+border 0,695 900x63 [1.0, 0.0, 0.0, 0.0]
+text 300,730 12px "Dujukip La\u{a0}\u{a0}|\u{a0}\u{a0}"
+text 396,730 12px "Figumegu\u{a0}\u{a0}|\u{a0}\u{a0} Hoguwag\u{a0}\u{a0}|\u{a0}\u{a0} Videmek"
+link 0 200,8 56x42 256,8 8x42 264,8 32x42 296,8 8x42
+link 0 412,458 34x38 446,458 8x38 454,458 34x38 344,457 212x40
+link 0 275,649 21x30 296,649 7x30 303,649 14x30 317,649 7x30 324,649 35x30
+link 0 300,712 42x30 342,712 6x30 348,712 12x30
+link 0 396,712 48x30
+link 0 480,712 42x30
+link 0 558,712 42x30

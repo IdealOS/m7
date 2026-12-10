@@ -1,0 +1,114 @@
+== 360px
+size 360x800
+fill 0,0 360x800 [238, 235, 235, 255]
+fill 0,0 600x800 [238, 235, 235, 255]
+image 144,0 311x83 node 15
+fill 0,88 600x182 [59, 205, 176, 255]
+fill 0,88 600x182 [59, 205, 176, 255]
+text 290,124 40px "\u{a0}"
+text 30,172 40px "Legojuz de d kodu kepovut!"
+text 78,206 24px "Su dewedijin de d kodu kepovut bej'na"
+text 84,235 24px "da mego de dijib sijojaleg cunemojiv"
+text 174,264 24px "rif pu rovulik bojer!"
+fill 0,271 600x529 [255, 255, 255, 255]
+fill 0,271 600x529 [255, 255, 255, 255]
+fill 0,271 234x113 [255, 255, 255, 255]
+text 126,321 45px "98%"
+text 277,306 30px "Legojuz tan rif"
+text 277,336 30px "gafabum d 98%"
+text 277,366 30px "bovivoha!"
+text 75,422 18px "Lufi bop beka jepe mevetut!"
+text 75,465 18px "Bej'na da zov dehal de fopa kucug goz jigofici,"
+text 75,486 18px "bemigeful rudofuravoz, bafa sedezudimeluto, rif"
+text 75,508 18px "zov bipolu le tedopusizu."
+fill 210,545 180x45 [245, 119, 78, 255]
+text 268,573 18px "Legojuz"
+fill 0,622 600x178 [54, 54, 54, 255]
+fill 0,622 600x126 [54, 54, 54, 255]
+image 191,665 62x56 node 90
+image 262,665 68x56 node 92
+image 339,665 61x56 node 94
+text 209,760 14px "© 3896 Wik Nelaca Podowiva"
+text 164,781 14px "Hawi le juvosuv | Nivujum | Rurakigifer"
+text 297,796 12px "\u{a0}"
+link 0 144,0 311x83
+link 1 268,545 63x45 210,545 180x45
+link 0 164,769 28x17 192,769 7x17 198,769 14x17 212,769 7x17 220,769 49x17
+link 0 290,769 49x17
+link 0 360,769 77x17
+== 600px
+size 600x800
+fill 0,0 600x800 [238, 235, 235, 255]
+fill 0,0 600x800 [238, 235, 235, 255]
+image 144,0 311x83 node 15
+fill 0,88 600x182 [59, 205, 176, 255]
+fill 0,88 600x182 [59, 205, 176, 255]
+text 290,124 40px "\u{a0}"
+text 30,172 40px "Legojuz de d kodu kepovut!"
+text 78,206 24px "Su dewedijin de d kodu kepovut bej'na"
+text 84,235 24px "da mego de dijib sijojaleg cunemojiv"
+text 174,264 24px "rif pu rovulik bojer!"
+fill 0,271 600x529 [255, 255, 255, 255]
+fill 0,271 600x529 [255, 255, 255, 255]
+fill 0,271 234x113 [255, 255, 255, 255]
+text 126,321 45px "98%"
+text 277,306 30px "Legojuz tan rif"
+text 277,336 30px "gafabum d 98%"
+text 277,366 30px "bovivoha!"
+text 75,422 18px "Lufi bop beka jepe mevetut!"
+text 75,465 18px "Bej'na da zov dehal de fopa kucug goz jigofici,"
+text 75,486 18px "bemigeful rudofuravoz, bafa sedezudimeluto, rif"
+text 75,508 18px "zov bipolu le tedopusizu."
+fill 210,545 180x45 [245, 119, 78, 255]
+text 268,573 18px "Legojuz"
+fill 0,622 600x178 [54, 54, 54, 255]
+fill 0,622 600x126 [54, 54, 54, 255]
+image 191,665 62x56 node 90
+image 262,665 68x56 node 92
+image 339,665 61x56 node 94
+text 209,760 14px "© 3896 Wik Nelaca Podowiva"
+text 164,781 14px "Hawi le juvosuv | Nivujum | Rurakigifer"
+text 297,796 12px "\u{a0}"
+link 0 144,0 311x83
+link 1 268,545 63x45 210,545 180x45
+link 0 164,769 28x17 192,769 7x17 198,769 14x17 212,769 7x17 220,769 49x17
+link 0 290,769 49x17
+link 0 360,769 77x17
+== 900px
+size 900x900
+fill 0,0 900x900 [238, 235, 235, 255]
+fill 0,0 900x800 [238, 235, 235, 255]
+image 294,0 311x83 node 15
+fill 150,88 600x182 [59, 205, 176, 255]
+fill 150,88 600x182 [59, 205, 176, 255]
+text 440,124 40px "\u{a0}"
+text 180,172 40px "Legojuz de d kodu kepovut!"
+text 228,206 24px "Su dewedijin de d kodu kepovut bej'na"
+text 234,235 24px "da mego de dijib sijojaleg cunemojiv"
+text 324,264 24px "rif pu rovulik bojer!"
+fill 150,271 600x529 [255, 255, 255, 255]
+fill 150,271 600x529 [255, 255, 255, 255]
+fill 150,271 234x113 [255, 255, 255, 255]
+text 276,321 45px "98%"
+text 427,306 30px "Legojuz tan rif"
+text 427,336 30px "gafabum d 98%"
+text 427,366 30px "bovivoha!"
+text 225,422 18px "Lufi bop beka jepe mevetut!"
+text 225,465 18px "Bej'na da zov dehal de fopa kucug goz jigofici,"
+text 225,486 18px "bemigeful rudofuravoz, bafa sedezudimeluto, rif"
+text 225,508 18px "zov bipolu le tedopusizu."
+fill 360,545 180x45 [245, 119, 78, 255]
+text 418,573 18px "Legojuz"
+fill 150,622 600x178 [54, 54, 54, 255]
+fill 150,622 600x126 [54, 54, 54, 255]
+image 341,665 62x56 node 90
+image 412,665 68x56 node 92
+image 489,665 61x56 node 94
+text 359,760 14px "© 3896 Wik Nelaca Podowiva"
+text 314,781 14px "Hawi le juvosuv | Nivujum | Rurakigifer"
+text 447,796 12px "\u{a0}"
+link 0 294,0 311x83
+link 1 418,545 63x45 360,545 180x45
+link 0 314,769 28x17 342,769 7x17 348,769 14x17 362,769 7x17 370,769 49x17
+link 0 440,769 49x17
+link 0 510,769 77x17

@@ -1,0 +1,19 @@
+Document
+  Link "[Solosah Biba]" -> https://example.com/b446
+    Text "[Solosah Biba]"
+  Text "Kumovu"
+  Link "Kumovu" -> https://example.com/0dap
+    Text "Kumovu"
+  Text "(Kumovu Kumovu)"
+  Paragraph
+    Text "Na Kumovu zi Kumovu"
+  Paragraph
+    Link "Jumi bum rimocuj" -> https://example.com/0dap
+      Text "Jumi bum rimocuj"
+    Text "he"
+    Link "Cozaka hemivurorarem" -> https://example.com/0dap
+      Text "Cozaka hemivurorarem"
+  Paragraph
+    Text "[Bizamac Biba, FAS]"
+    Text "2652 Jukazu Bo."
+    Text "Wutis 2652"

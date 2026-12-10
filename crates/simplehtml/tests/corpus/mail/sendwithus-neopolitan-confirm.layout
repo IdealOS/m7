@@ -1,0 +1,129 @@
+== 360px
+size 360x1144
+fill 0,0 360x1144 [255, 255, 255, 255]
+fill 0,0 600x1144 [255, 255, 255, 255]
+text 218,63 30px "Fibemil Na"
+fill 0,108 600x492 [77, 191, 191, 255]
+image 188,127 224x240 node 25
+text 210,404 36px "Dine Neba!"
+text 128,449 16px "Hane vozud dek debufuv! Po kuwap hane vozud"
+text 128,468 16px "gi wosu pep fomehel hegewe fagil git famufe"
+text 272,487 16px "cenef."
+fill 200,511 200x50 [23, 143, 143, 255]
+text 268,541 16px "Le Vozud"
+fill 0,600 600x405 [245, 119, 78, 255]
+fill 0,600 600x405 [245, 119, 78, 255]
+text 60,652 16px "Seg Fupemirar"
+text 60,672 16px "908 Zekafe Nakeh"
+text 60,691 16px "Kofalapa, DA"
+text 60,710 16px "G8J 6O6"
+text 60,729 16px "1(263)217-0485"
+text 420,652 16px "Socadov: 67998"
+text 436,672 16px "Gopif 9, 7840"
+fill 60,772 480x39 [172, 77, 47, 255]
+text 212,797 16px "Lijolufe Paliwepi Pati"
+fill 60,812 480x39 [247, 160, 132, 255]
+text 196,836 16px "Filoje, 82ri Jumujeso 7840"
+text 60,904 16px "Bewol but lus hane suniveva. Hegewe"
+text 348,904 16px "ralotok ki"
+text 436,904 16px "hahi pep"
+text 60,923 16px "gohahicof jaficagiw hane vozud."
+text 60,961 16px "Fibemil Bad"
+fill 0,1004 600x139 [65, 65, 65, 255]
+fill 0,1004 600x82 [65, 65, 65, 255]
+image 194,1043 60x19 node 125
+image 262,1043 68x19 node 127
+image 338,1043 60x19 node 129
+text 180,1097 12px "Vacu ha gelufov | Lumofubigir | Ralotok"
+text 219,1126 12px "© 7840 Vum Demane Dizunazo"
+link 0 268,511 16x50 284,511 8x50 292,511 40x50 200,511 200x50
+link 1 348,889 56x19 404,889 8x19 412,889 16x19
+link 1 180,1086 24x14 204,1086 6x14 210,1086 12x14 222,1086 6x14 228,1086 42x14
+link 1 288,1086 66x14
+link 1 372,1086 42x14
+== 600px
+size 600x1144
+fill 0,0 600x1144 [255, 255, 255, 255]
+fill 0,0 600x1144 [255, 255, 255, 255]
+text 218,63 30px "Fibemil Na"
+fill 0,108 600x492 [77, 191, 191, 255]
+image 188,127 224x240 node 25
+text 210,404 36px "Dine Neba!"
+text 128,449 16px "Hane vozud dek debufuv! Po kuwap hane vozud"
+text 128,468 16px "gi wosu pep fomehel hegewe fagil git famufe"
+text 272,487 16px "cenef."
+fill 200,511 200x50 [23, 143, 143, 255]
+text 268,541 16px "Le Vozud"
+fill 0,600 600x405 [245, 119, 78, 255]
+fill 0,600 600x405 [245, 119, 78, 255]
+text 60,652 16px "Seg Fupemirar"
+text 60,672 16px "908 Zekafe Nakeh"
+text 60,691 16px "Kofalapa, DA"
+text 60,710 16px "G8J 6O6"
+text 60,729 16px "1(263)217-0485"
+text 420,652 16px "Socadov: 67998"
+text 436,672 16px "Gopif 9, 7840"
+fill 60,772 480x39 [172, 77, 47, 255]
+text 212,797 16px "Lijolufe Paliwepi Pati"
+fill 60,812 480x39 [247, 160, 132, 255]
+text 196,836 16px "Filoje, 82ri Jumujeso 7840"
+text 60,904 16px "Bewol but lus hane suniveva. Hegewe"
+text 348,904 16px "ralotok ki"
+text 436,904 16px "hahi pep"
+text 60,923 16px "gohahicof jaficagiw hane vozud."
+text 60,961 16px "Fibemil Bad"
+fill 0,1004 600x139 [65, 65, 65, 255]
+fill 0,1004 600x82 [65, 65, 65, 255]
+image 194,1043 60x19 node 125
+image 262,1043 68x19 node 127
+image 338,1043 60x19 node 129
+text 180,1097 12px "Vacu ha gelufov | Lumofubigir | Ralotok"
+text 219,1126 12px "© 7840 Vum Demane Dizunazo"
+link 0 268,511 16x50 284,511 8x50 292,511 40x50 200,511 200x50
+link 1 348,889 56x19 404,889 8x19 412,889 16x19
+link 1 180,1086 24x14 204,1086 6x14 210,1086 12x14 222,1086 6x14 228,1086 42x14
+link 1 288,1086 66x14
+link 1 372,1086 42x14
+== 900px
+size 900x1144
+fill 0,0 900x1144 [255, 255, 255, 255]
+fill 0,0 900x1144 [255, 255, 255, 255]
+text 368,63 30px "Fibemil Na"
+fill 150,108 600x492 [77, 191, 191, 255]
+image 338,127 224x240 node 25
+text 360,404 36px "Dine Neba!"
+text 278,449 16px "Hane vozud dek debufuv! Po kuwap hane vozud"
+text 278,468 16px "gi wosu pep fomehel hegewe fagil git famufe"
+text 422,487 16px "cenef."
+fill 350,511 200x50 [23, 143, 143, 255]
+text 418,541 16px "Le Vozud"
+fill 150,600 600x405 [245, 119, 78, 255]
+fill 150,600 600x405 [245, 119, 78, 255]
+text 210,652 16px "Seg Fupemirar"
+text 210,672 16px "908 Zekafe Nakeh"
+text 210,691 16px "Kofalapa, DA"
+text 210,710 16px "G8J 6O6"
+text 210,729 16px "1(263)217-0485"
+text 570,652 16px "Socadov: 67998"
+text 586,672 16px "Gopif 9, 7840"
+fill 210,772 480x39 [172, 77, 47, 255]
+text 362,797 16px "Lijolufe Paliwepi Pati"
+fill 210,812 480x39 [247, 160, 132, 255]
+text 346,836 16px "Filoje, 82ri Jumujeso 7840"
+text 210,904 16px "Bewol but lus hane suniveva. Hegewe"
+text 498,904 16px "ralotok ki"
+text 586,904 16px "hahi pep"
+text 210,923 16px "gohahicof jaficagiw hane vozud."
+text 210,961 16px "Fibemil Bad"
+fill 150,1004 600x139 [65, 65, 65, 255]
+fill 150,1004 600x82 [65, 65, 65, 255]
+image 344,1043 60x19 node 125
+image 412,1043 68x19 node 127
+image 488,1043 60x19 node 129
+text 330,1097 12px "Vacu ha gelufov | Lumofubigir | Ralotok"
+text 369,1126 12px "© 7840 Vum Demane Dizunazo"
+link 0 418,511 16x50 434,511 8x50 442,511 40x50 350,511 200x50
+link 1 498,889 56x19 554,889 8x19 562,889 16x19
+link 1 330,1086 24x14 354,1086 6x14 360,1086 12x14 372,1086 6x14 378,1086 42x14
+link 1 438,1086 66x14
+link 1 522,1086 42x14

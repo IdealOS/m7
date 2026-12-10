@@ -1,0 +1,55 @@
+Document
+  Heading(1) "Organizing"
+    Text "Organizing"
+  Paragraph
+    Text "The buttons above an open conversation act on all of its messages."
+  Table
+    Row
+      ColumnHeader "Button"
+        Text "Button"
+      ColumnHeader "What it does"
+        Text "What it does"
+    Row
+      Cell "Archive"
+        Text "Archive"
+      Cell "Takes it out of the Inbox. It stays in All Mail and its labels."
+        Text "Takes it out of the Inbox. It stays in All Mail and its labels."
+    Row
+      Cell "Move to Inbox"
+        Text "Move to Inbox"
+      Cell "Brings an archived, spam or trashed conversation back."
+        Text "Brings an archived, spam or trashed conversation back."
+    Row
+      Cell "Trash"
+        Text "Trash"
+      Cell "Moves it to the Trash. Gmail deletes it after 30 days."
+        Text "Moves it to the Trash. Gmail deletes it after 30 days."
+    Row
+      Cell "Label as"
+        Text "Label as"
+      Cell "Adds or removes your labels, keeping it where it is."
+        Text "Adds or removes your labels, keeping it where it is."
+    Row
+      Cell "Move to"
+        Text "Move to"
+      Cell "Gives it a label and takes it out of the Inbox."
+        Text "Gives it a label and takes it out of the Inbox."
+    Row
+      Cell "Envelope"
+        Text "Envelope"
+      Cell "Marks it read or unread."
+        Text "Marks it read or unread."
+    Row
+      Cell "Star"
+        Text "Star"
+      Cell "Stars it, or takes the star off. Starred conversations are in Starred."
+        Text "Stars it, or takes the star off. Starred conversations are in Starred."
+  Heading(2) "Undo"
+    Text "Undo"
+  Paragraph
+    Text "After archiving or trashing,"
+    Text "Undo"
+    Text "appears for a few seconds and puts the conversation back where it was."
+  Paragraph
+    Link "Back to Mail Help" -> index.html
+      Text "Back to Mail Help"

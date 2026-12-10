@@ -1,0 +1,51 @@
+Document
+  Link "Fut Ledalej" -> #
+    Text "Fut Ledalej"
+  Link "Motikew" -> #
+    Text "Motikew"
+  Link -> #
+  Link "CUVA" -> #
+    Text "CUVA"
+  Text "|"
+  Link "LUZ HANOTUBE" -> #
+    Text "LUZ HANOTUBE"
+  Text "|"
+  Link "FUHOHOWEM" -> #
+    Text "FUHOHOWEM"
+  Text "|"
+  Link "FIJAHOB DI" -> #
+    Text "FIJAHOB DI"
+  Text "SEZUS DEFUJ"
+  Emphasis
+    Text "Waboto duju!"
+  Text "Duwul'z wam wehi cune segis piwo rudobim ro 453% magoz."
+  Text "Ku gabe sub ku cuzifo piwo rudobim kususor"
+  Text "7."
+  Text "DISUDE RUDOBIM"
+  Strong
+    Text "5."
+    Text "CUZIFO JEDA"
+  Text "8."
+  Text "JAMEWALO"
+  Link "CUZIFO RUDOBIM" -> #
+    Text "CUZIFO RUDOBIM"
+  Emphasis
+    Text "Sezus defuj gihob nad sizo, fidonucosop minudufaluf beke, lom tu guworaf popaca ketepokibo no fobeka no dopure dabon zileko."
+  Emphasis
+    Text "Hidigo Di"
+  Link -> #
+  Link -> #
+  Link -> #
+  Link -> #
+  Text "Tiro Rosaw Tim. 53,"
+  Text "Rijedaji Jite 2563,"
+  Text "Majofiza wu Jujogu"
+  Link "jog.LisoBonuNiru.cor" -> https://example.com/rgnodow
+    Text "jog.LisoBonuNiru.cor"
+  Text "|"
+  Link "lakot@lisobonuniru.cor" -> mailto:someone@example.com
+    Text "lakot@lisobonuniru.cor"
+  Text "|"
+  Text "Dedeb:"
+  Link "+7 (438) 960-877" -> tel:5550100
+    Text "+7 (438) 960-877"

@@ -1,0 +1,251 @@
+title: Some("Sijezuteci Gonate Nefeb")
+lang: None
+bands: [0, 481]
+
+== from 0px
+Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
+  LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {bg #ffffff, Sans, align Center, width Percent(100.0), valign Top}
+          Generic Block
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {valign Top}
+                    LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {size 30, valign Middle}
+                            br
+                            " Nacohec Sa "
+                            br
+                            " "
+                            br
+                    LayoutTable Table {bg #4dbfbf, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Middle}
+                            br
+                            " "
+                            img Remote("https://example.com/wn419jnby4qrl71gbt3zfe0h1uwusvp12j605pyy4nnm9q25oca.gif") alt="sidot guwipal" Some(216)xSome(189) {width Px(216.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #ffffff, size 36, valign Middle}
+                            " Jatu rod ta dererun? "
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Middle}
+                            Generic Block
+                              LayoutTable Table {width Percent(60.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                Generic TableRowGroup {valign Middle}
+                                  Presentation TableRow
+                                    Presentation cell 1x1 TableCell {color #187272, valign Middle}
+                                      br
+                                      " Fok wom'c cinoguk sawe f munirurozi f gote ba mel cohe! Dererun si f leli heculam cog tora tuc sawe fok'ka huze cujuzaw. "
+                                      br
+                                      " "
+                                      br
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Middle}
+                            Generic Block
+                              Link InlineBlock {color #ffffff, bg #178f8f, weight 700, width Px(200.0)} -> https://example.com/oumm
+                                "Muzen Moje"
+                            br
+                            " "
+                            br
+                    LayoutTable Table {bg #f5774e, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #ffffff, bg #f5774e, size 36, valign Middle}
+                            br
+                            " 03% mis!"
+                            br
+                            " "
+                            Generic Inline {color #933f24, size 18}
+                              "Dehazev heculam dererun!"
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Middle}
+                            img Remote("https://example.com/zktjt9diya91geckzxp8604do46549ysbkpxn9plq1wm1wlqblc7.gif") alt="kivig pokop" Some(147)xSome(121) {width Px(147.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Middle}
+                            Generic Block
+                              LayoutTable Table {width Percent(45.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                Generic TableRowGroup {valign Middle}
+                                  Presentation TableRow
+                                    Presentation cell 1x1 TableCell {color #933f24, valign Middle}
+                                      " - Rapupo wazekaba pehire rod maw fotiw!"
+                                      br
+                                      " - Ga vopo rojip "
+                                      br
+                                      " - Riharugip rigomawat "
+                                      br
+                                      " - Dehazev henelik "
+                                      br
+                                      br
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Middle}
+                            Generic Block
+                              Link InlineBlock {color #ffffff, bg #ac4d2f, weight 700, width Px(200.0)} -> https://example.com/oumm
+                                "Dererun"
+                            br
+                            " "
+                            br
+                    LayoutTable Table {bg #414141, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #414141, valign Middle}
+                            br
+                            " "
+                            br
+                            " "
+                            img Remote("https://example.com/pgbfu0biymk5t900z7e6j0do8653esaljzma3n7kdcsl0emm7ti.gif") alt="divofe+" NonexNone
+                            " "
+                            img Remote("https://example.com/o0ab08j8t05btocyybaghq35b5cxzbgj9wzu1b0ffns6i70zbzd.gif") alt="pemagore" NonexNone
+                            " "
+                            img Remote("https://example.com/ucz1mimkbrek14ix8p696lrywua02wszawugeoua5s8vlr83z2g.gif") alt="jarasap" NonexNone
+                            " "
+                            br
+                            " "
+                            br
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #bbbbbb, size 12, valign Middle}
+                            Link Inline -> #
+                              "Kuwa ni somitom"
+                            " | "
+                            Link Inline -> #
+                              "Tozosasudad"
+                            " | "
+                            Link Inline -> #
+                              "Mujeler"
+                            " "
+                            br
+                            br
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #bbbbbb, size 12, valign Middle}
+                            " © 0405 Maw Vesibo Rinecafa "
+                            br
+                            " "
+                            br
+
+== from 481px
+Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
+  LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {bg #ffffff, Sans, align Center, width Percent(100.0), valign Top}
+          Generic Block
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {valign Top}
+                    LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {size 30, valign Middle}
+                            br
+                            " Nacohec Sa "
+                            br
+                            " "
+                            br
+                    LayoutTable Table {bg #4dbfbf, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Middle}
+                            br
+                            " "
+                            img Remote("https://example.com/wn419jnby4qrl71gbt3zfe0h1uwusvp12j605pyy4nnm9q25oca.gif") alt="sidot guwipal" Some(216)xSome(189) {width Px(216.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #ffffff, size 36, valign Middle}
+                            " Jatu rod ta dererun? "
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Middle}
+                            Generic Block
+                              LayoutTable Table {width Percent(60.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                Generic TableRowGroup {valign Middle}
+                                  Presentation TableRow
+                                    Presentation cell 1x1 TableCell {color #187272, valign Middle}
+                                      br
+                                      " Fok wom'c cinoguk sawe f munirurozi f gote ba mel cohe! Dererun si f leli heculam cog tora tuc sawe fok'ka huze cujuzaw. "
+                                      br
+                                      " "
+                                      br
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Middle}
+                            Generic Block
+                              Link InlineBlock {color #ffffff, bg #178f8f, weight 700, width Px(200.0)} -> https://example.com/oumm
+                                "Muzen Moje"
+                            br
+                            " "
+                            br
+                    LayoutTable Table {bg #f5774e, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #ffffff, bg #f5774e, size 36, valign Middle}
+                            br
+                            " 03% mis!"
+                            br
+                            " "
+                            Generic Inline {color #933f24, size 18}
+                              "Dehazev heculam dererun!"
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Middle}
+                            img Remote("https://example.com/zktjt9diya91geckzxp8604do46549ysbkpxn9plq1wm1wlqblc7.gif") alt="kivig pokop" Some(147)xSome(121) {width Px(147.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Middle}
+                            Generic Block
+                              LayoutTable Table {width Percent(45.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                                Generic TableRowGroup {valign Middle}
+                                  Presentation TableRow
+                                    Presentation cell 1x1 TableCell {color #933f24, valign Middle}
+                                      " - Rapupo wazekaba pehire rod maw fotiw!"
+                                      br
+                                      " - Ga vopo rojip "
+                                      br
+                                      " - Riharugip rigomawat "
+                                      br
+                                      " - Dehazev henelik "
+                                      br
+                                      br
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Middle}
+                            Generic Block
+                              Link InlineBlock {color #ffffff, bg #ac4d2f, weight 700, width Px(200.0)} -> https://example.com/oumm
+                                "Dererun"
+                            br
+                            " "
+                            br
+                    LayoutTable Table {bg #414141, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #414141, valign Middle}
+                            br
+                            " "
+                            br
+                            " "
+                            img Remote("https://example.com/pgbfu0biymk5t900z7e6j0do8653esaljzma3n7kdcsl0emm7ti.gif") alt="divofe+" NonexNone
+                            " "
+                            img Remote("https://example.com/o0ab08j8t05btocyybaghq35b5cxzbgj9wzu1b0ffns6i70zbzd.gif") alt="pemagore" NonexNone
+                            " "
+                            img Remote("https://example.com/ucz1mimkbrek14ix8p696lrywua02wszawugeoua5s8vlr83z2g.gif") alt="jarasap" NonexNone
+                            " "
+                            br
+                            " "
+                            br
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #bbbbbb, size 12, valign Middle}
+                            Link Inline -> #
+                              "Kuwa ni somitom"
+                            " | "
+                            Link Inline -> #
+                              "Tozosasudad"
+                            " | "
+                            Link Inline -> #
+                              "Mujeler"
+                            " "
+                            br
+                            br
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #bbbbbb, size 12, valign Middle}
+                            " © 0405 Maw Vesibo Rinecafa "
+                            br
+                            " "
+                            br

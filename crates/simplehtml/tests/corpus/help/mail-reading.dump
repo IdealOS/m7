@@ -1,0 +1,58 @@
+title: None
+lang: None
+bands: [0]
+
+== from 0px
+Document Block {color #222222, Sans, margin [Px(16.0), Px(16.0), Px(16.0), Px(16.0)]}
+  Heading(1) Block {size 24, weight 700, margin [Px(0.0), Px(0.0), Px(12.0), Px(0.0)]}
+    "Reading mail"
+  Heading(2) Block {size 17, weight 700, margin [Px(20.0), Px(0.0), Px(6.0), Px(0.0)]}
+    "Mailboxes"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "The sidebar lists the "
+    Generic Inline {weight 700}
+      "Inbox"
+    ", "
+    Generic Inline {weight 700}
+      "Starred"
+    ", "
+    Generic Inline {weight 700}
+      "Sent"
+    ", "
+    Generic Inline {weight 700}
+      "All Mail"
+    ", "
+    Generic Inline {weight 700}
+      "Spam"
+    " and "
+    Generic Inline {weight 700}
+      "Trash"
+    ", then your own labels. A number beside a mailbox is how many unread conversations it holds."
+  Heading(2) Block {size 17, weight 700, margin [Px(20.0), Px(0.0), Px(6.0), Px(0.0)]}
+    "Conversations"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Messages are grouped into conversations, newest first. Choose one to read all of its messages, oldest at the top. Unread conversations have a dot and a bold subject."
+  Heading(2) Block {size 17, weight 700, margin [Px(20.0), Px(0.0), Px(6.0), Px(0.0)]}
+    "Email with pictures and layout"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Newsletters and receipts show as their senders designed them, with the pictures that came with the message. A wide one is shown smaller to fit the pane. Nothing is fetched from the web when you open a message, so senders can't tell whether you read it."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Some emails load their pictures from the web instead. Those show as empty boxes, with a note above the message. Press "
+    Generic Inline {weight 700}
+      "Show pictures"
+    " to fetch them for that message: the sender may then be able to tell that you opened it. They're only fetched from secure (https) addresses on the internet, and only PNG and JPEG pictures of a sensible size are kept. Once fetched they're kept for 30 days (Settings, under Storage, shows how much space they take and can clear them); after that the note comes back, and you can show them again."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Choosing an email address in a message starts a new message to it. Choosing a web link shows the address with "
+    Generic Inline {weight 700}
+      "Copy link"
+    ", so you can see where it goes before you open it."
+  Heading(2) Block {size 17, weight 700, margin [Px(20.0), Px(0.0), Px(6.0), Px(0.0)]}
+    "Search"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Type in the "
+    Generic Inline {weight 700}
+      "Search"
+    " box above the conversations to show only those whose senders, subject or first lines hold every word you type."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    Link Inline {color #0000ee, underline true} -> index.html
+      "Back to Mail Help"

@@ -1,0 +1,243 @@
+== 360px
+size 360x1035
+fill 0,0 360x1035 [30, 30, 30, 255]
+fill 0,0 600x1035 [30, 30, 30, 255]
+fill 0,0 600x37 [22, 22, 22, 255]
+text 296,5 16px "\u{a0}"
+image 20,11 14x16 node 30
+text 34,22 12px "\u{a0} Zes Kupicar"
+image 512,11 14x16 node 36
+text 526,22 12px "\u{a0} Zefiwip"
+text 296,31 16px "\u{a0}"
+text 296,41 16px "\u{a0}"
+image 198,67 203x27 node 60
+text 296,98 16px "\u{a0}"
+text 132,138 12px "DULA \u{a0}\u{a0}|\u{a0}\u{a0} JEG WOFUKEWU \u{a0}\u{a0}|\u{a0}\u{a0} GILORUKIN \u{a0}\u{a0}|\u{a0}\u{a0} FURAPOV CE"
+text 296,150 16px "\u{a0}"
+fill 0,166 600x172 [210, 151, 59, 255]
+image 0,166 27x27 node 101
+fill 27,166 546x3 [230, 174, 87, 255]
+text 27,170 16px "\u{a0}"
+text 296,173 16px "\u{a0}"
+image 573,166 27x27 node 114
+fill 0,193 3x145 [230, 174, 87, 255]
+text 296,197 16px "\u{a0}"
+text 232,232 20px "GI‘C NOKO"
+text 296,243 16px "\u{a0}"
+text 165,294 60px "Humefeko!"
+text 296,312 16px "\u{a0}"
+fill 597,193 3x145 [230, 174, 87, 255]
+fill 0,338 600x456 [255, 255, 255, 255]
+text 296,342 16px "\u{a0}"
+text 45,392 20px "Kijef hekef luvuc mum bude, tapodifuvef fulavacacam"
+text 275,418 20px "vele."
+text 296,429 16px "\u{a0}"
+text 242,457 18px "SABIB"
+text 296,457 18px "64%"
+text 332,457 18px "NOR"
+text 296,468 16px "\u{a0}"
+fill 195,489 210x50 [210, 151, 59, 255]
+text 228,493 16px "\u{a0}"
+fill 240,489 120x50 [210, 151, 59, 255]
+text 240,518 16px "CAP'C KIPOKITUG"
+text 296,543 16px "\u{a0}"
+image 0,574 600x220 node 206
+fill 0,794 600x141 [210, 151, 59, 255]
+fill 0,794 3x114 [230, 174, 87, 255]
+text 296,798 16px "\u{a0}"
+text 255,843 20px "Pomopa Ce"
+text 296,854 16px "\u{a0}"
+image 229,865 28x28 node 238
+image 267,865 28x28 node 241
+image 305,865 28x28 node 244
+image 343,865 28x28 node 247
+text 296,897 16px "\u{a0}"
+fill 597,794 3x114 [230, 174, 87, 255]
+image 0,908 27x27 node 258
+text 296,912 16px "\u{a0}"
+fill 27,932 546x3 [230, 174, 87, 255]
+text 27,936 16px "\u{a0}"
+image 573,908 27x27 node 271
+text 296,939 16px "\u{a0}"
+text 123,977 12px "Tido Zovat Nev. 77, Kejumuse Jumu 5752, Fumazelu ri Zaboke"
+text 87,995 12px "hab.PuluTiliGero.tuw | siton@pulutiligero.tuw | Vavun: +8 (667) 638-694"
+text 296,1005 16px "\u{a0}"
+image 0,1034 600x1 node 316
+link 0 20,11 14x16 34,10 6x16 40,10 6x16 46,10 18x16 64,10 6x16 70,10 42x16
+link 0 512,11 14x16 526,10 6x16 532,10 6x16 538,10 42x16
+link 0 198,67 203x27
+link 0 132,124 24x22
+link 0 198,124 18x22 216,124 6x22 222,124 48x22
+link 0 312,124 54x22
+link 0 408,124 42x22 450,124 6x22 456,124 12x22
+link 0 240,504 40x20 280,504 8x20 288,504 72x20
+link 0 0,574 600x220
+link 0 229,865 28x28
+link 0 267,865 28x28
+link 0 305,865 28x28
+link 0 343,865 28x28
+link 1 87,983 120x18
+link 2 225,983 132x18
+link 3 417,983 12x18 429,983 6x18 435,983 30x18 465,983 6x18 471,983 42x18
+== 600px
+size 600x1035
+fill 0,0 600x1035 [30, 30, 30, 255]
+fill 0,0 600x1035 [30, 30, 30, 255]
+fill 0,0 600x37 [22, 22, 22, 255]
+text 296,5 16px "\u{a0}"
+image 20,11 14x16 node 30
+text 34,22 12px "\u{a0} Zes Kupicar"
+image 512,11 14x16 node 36
+text 526,22 12px "\u{a0} Zefiwip"
+text 296,31 16px "\u{a0}"
+text 296,41 16px "\u{a0}"
+image 198,67 203x27 node 60
+text 296,98 16px "\u{a0}"
+text 132,138 12px "DULA \u{a0}\u{a0}|\u{a0}\u{a0} JEG WOFUKEWU \u{a0}\u{a0}|\u{a0}\u{a0} GILORUKIN \u{a0}\u{a0}|\u{a0}\u{a0} FURAPOV CE"
+text 296,150 16px "\u{a0}"
+fill 0,166 600x172 [210, 151, 59, 255]
+image 0,166 27x27 node 101
+fill 27,166 546x3 [230, 174, 87, 255]
+text 27,170 16px "\u{a0}"
+text 296,173 16px "\u{a0}"
+image 573,166 27x27 node 114
+fill 0,193 3x145 [230, 174, 87, 255]
+text 296,197 16px "\u{a0}"
+text 232,232 20px "GI‘C NOKO"
+text 296,243 16px "\u{a0}"
+text 165,294 60px "Humefeko!"
+text 296,312 16px "\u{a0}"
+fill 597,193 3x145 [230, 174, 87, 255]
+fill 0,338 600x456 [255, 255, 255, 255]
+text 296,342 16px "\u{a0}"
+text 45,392 20px "Kijef hekef luvuc mum bude, tapodifuvef fulavacacam"
+text 275,418 20px "vele."
+text 296,429 16px "\u{a0}"
+text 242,457 18px "SABIB"
+text 296,457 18px "64%"
+text 332,457 18px "NOR"
+text 296,468 16px "\u{a0}"
+fill 195,489 210x50 [210, 151, 59, 255]
+text 228,493 16px "\u{a0}"
+fill 240,489 120x50 [210, 151, 59, 255]
+text 240,518 16px "CAP'C KIPOKITUG"
+text 296,543 16px "\u{a0}"
+image 0,574 600x220 node 206
+fill 0,794 600x141 [210, 151, 59, 255]
+fill 0,794 3x114 [230, 174, 87, 255]
+text 296,798 16px "\u{a0}"
+text 255,843 20px "Pomopa Ce"
+text 296,854 16px "\u{a0}"
+image 229,865 28x28 node 238
+image 267,865 28x28 node 241
+image 305,865 28x28 node 244
+image 343,865 28x28 node 247
+text 296,897 16px "\u{a0}"
+fill 597,794 3x114 [230, 174, 87, 255]
+image 0,908 27x27 node 258
+text 296,912 16px "\u{a0}"
+fill 27,932 546x3 [230, 174, 87, 255]
+text 27,936 16px "\u{a0}"
+image 573,908 27x27 node 271
+text 296,939 16px "\u{a0}"
+text 123,977 12px "Tido Zovat Nev. 77, Kejumuse Jumu 5752, Fumazelu ri Zaboke"
+text 87,995 12px "hab.PuluTiliGero.tuw | siton@pulutiligero.tuw | Vavun: +8 (667) 638-694"
+text 296,1005 16px "\u{a0}"
+image 0,1034 600x1 node 316
+link 0 20,11 14x16 34,10 6x16 40,10 6x16 46,10 18x16 64,10 6x16 70,10 42x16
+link 0 512,11 14x16 526,10 6x16 532,10 6x16 538,10 42x16
+link 0 198,67 203x27
+link 0 132,124 24x22
+link 0 198,124 18x22 216,124 6x22 222,124 48x22
+link 0 312,124 54x22
+link 0 408,124 42x22 450,124 6x22 456,124 12x22
+link 0 240,504 40x20 280,504 8x20 288,504 72x20
+link 0 0,574 600x220
+link 0 229,865 28x28
+link 0 267,865 28x28
+link 0 305,865 28x28
+link 0 343,865 28x28
+link 1 87,983 120x18
+link 2 225,983 132x18
+link 3 417,983 12x18 429,983 6x18 435,983 30x18 465,983 6x18 471,983 42x18
+== 900px
+size 900x1035
+fill 0,0 900x1035 [30, 30, 30, 255]
+fill 0,0 900x1035 [30, 30, 30, 255]
+fill 0,0 900x37 [22, 22, 22, 255]
+text 446,5 16px "\u{a0}"
+image 170,11 14x16 node 30
+text 184,22 12px "\u{a0} Zes Kupicar"
+image 662,11 14x16 node 36
+text 676,22 12px "\u{a0} Zefiwip"
+text 446,31 16px "\u{a0}"
+text 446,41 16px "\u{a0}"
+image 348,67 203x27 node 60
+text 446,98 16px "\u{a0}"
+text 282,138 12px "DULA \u{a0}\u{a0}|\u{a0}\u{a0} JEG WOFUKEWU \u{a0}\u{a0}|\u{a0}\u{a0} GILORUKIN \u{a0}\u{a0}|\u{a0}\u{a0} FURAPOV CE"
+text 446,150 16px "\u{a0}"
+fill 150,166 600x172 [210, 151, 59, 255]
+image 150,166 27x27 node 101
+fill 177,166 546x3 [230, 174, 87, 255]
+text 177,170 16px "\u{a0}"
+text 446,173 16px "\u{a0}"
+image 723,166 27x27 node 114
+fill 150,193 3x145 [230, 174, 87, 255]
+text 446,197 16px "\u{a0}"
+text 382,232 20px "GI‘C NOKO"
+text 446,243 16px "\u{a0}"
+text 315,294 60px "Humefeko!"
+text 446,312 16px "\u{a0}"
+fill 747,193 3x145 [230, 174, 87, 255]
+fill 150,338 600x456 [255, 255, 255, 255]
+text 446,342 16px "\u{a0}"
+text 195,392 20px "Kijef hekef luvuc mum bude, tapodifuvef fulavacacam"
+text 425,418 20px "vele."
+text 446,429 16px "\u{a0}"
+text 392,457 18px "SABIB"
+text 446,457 18px "64%"
+text 482,457 18px "NOR"
+text 446,468 16px "\u{a0}"
+fill 345,489 210x50 [210, 151, 59, 255]
+text 378,493 16px "\u{a0}"
+fill 390,489 120x50 [210, 151, 59, 255]
+text 390,518 16px "CAP'C KIPOKITUG"
+text 446,543 16px "\u{a0}"
+image 150,574 600x220 node 206
+fill 150,794 600x141 [210, 151, 59, 255]
+fill 150,794 3x114 [230, 174, 87, 255]
+text 446,798 16px "\u{a0}"
+text 405,843 20px "Pomopa Ce"
+text 446,854 16px "\u{a0}"
+image 379,865 28x28 node 238
+image 417,865 28x28 node 241
+image 455,865 28x28 node 244
+image 493,865 28x28 node 247
+text 446,897 16px "\u{a0}"
+fill 747,794 3x114 [230, 174, 87, 255]
+image 150,908 27x27 node 258
+text 446,912 16px "\u{a0}"
+fill 177,932 546x3 [230, 174, 87, 255]
+text 177,936 16px "\u{a0}"
+image 723,908 27x27 node 271
+text 446,939 16px "\u{a0}"
+text 273,977 12px "Tido Zovat Nev. 77, Kejumuse Jumu 5752, Fumazelu ri Zaboke"
+text 237,995 12px "hab.PuluTiliGero.tuw | siton@pulutiligero.tuw | Vavun: +8 (667) 638-694"
+text 446,1005 16px "\u{a0}"
+image 150,1034 600x1 node 316
+link 0 170,11 14x16 184,10 6x16 190,10 6x16 196,10 18x16 214,10 6x16 220,10 42x16
+link 0 662,11 14x16 676,10 6x16 682,10 6x16 688,10 42x16
+link 0 348,67 203x27
+link 0 282,124 24x22
+link 0 348,124 18x22 366,124 6x22 372,124 48x22
+link 0 462,124 54x22
+link 0 558,124 42x22 600,124 6x22 606,124 12x22
+link 0 390,504 40x20 430,504 8x20 438,504 72x20
+link 0 150,574 600x220
+link 0 379,865 28x28
+link 0 417,865 28x28
+link 0 455,865 28x28
+link 0 493,865 28x28
+link 1 237,983 120x18
+link 2 375,983 132x18
+link 3 567,983 12x18 579,983 6x18 585,983 30x18 615,983 6x18 621,983 42x18

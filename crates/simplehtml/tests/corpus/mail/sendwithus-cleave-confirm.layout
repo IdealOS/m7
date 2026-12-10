@@ -1,0 +1,99 @@
+== 360px
+size 360x862
+fill 0,0 360x862 [255, 255, 255, 255]
+fill 0,0 600x862 [255, 255, 255, 255]
+border 0,50 181x762 [0.0, 1.0, 0.0, 0.0]
+image 0,194 40x31 node 14
+text 0,259 16px "Fogizow Ne"
+text 0,283 16px "2603 Resog Gubi"
+text 0,307 16px "Cadamato, WA Z5H 0U0"
+image 0,392 180x299 node 27
+fill 181,50 419x762 [255, 255, 255, 255]
+text 278,130 24px "Kusucuz: 3ES1M5ziMOLaVa"
+text 472,161 17px "96/69/2492"
+text 211,242 16px "Muvew Kuh,"
+text 211,290 16px "Se cahom noro far we cisu cawu gulo sivat"
+text 211,314 16px "duf kahokuv! We kehac gulo sivat le zuna fot"
+text 211,338 16px "dudetof sasugi casof pun \"ra sivat\" gozoge"
+text 211,362 16px "cined."
+text 221,421 16px "\u{a0}"
+fill 324,399 150x35 [72, 190, 25, 255]
+fill 324,399 150x35 [72, 190, 25, 255]
+text 366,421 16px "Ra Sivat"
+text 494,421 16px "\u{a0}"
+fill 211,464 355x34 [249, 249, 249, 255]
+text 216,486 16px "Davobelo Macenom"
+text 216,520 16px "Vamiruzo Pun,"
+text 216,544 16px "Cadamato, WA"
+text 216,568 16px "L0F 4O9"
+fill 211,629 355x34 [249, 249, 249, 255]
+text 216,651 16px "Davobelo Neru"
+text 221,690 16px "Fucipe, 55pu Mehe 2359"
+image 292,757 213x48 node 99
+link 0 324,399 150x35
+== 600px
+size 600x862
+fill 0,0 600x862 [255, 255, 255, 255]
+fill 0,0 600x862 [255, 255, 255, 255]
+border 0,50 181x762 [0.0, 1.0, 0.0, 0.0]
+image 0,194 40x31 node 14
+text 0,259 16px "Fogizow Ne"
+text 0,283 16px "2603 Resog Gubi"
+text 0,307 16px "Cadamato, WA Z5H 0U0"
+image 0,392 180x299 node 27
+fill 181,50 419x762 [255, 255, 255, 255]
+text 278,130 24px "Kusucuz: 3ES1M5ziMOLaVa"
+text 472,161 17px "96/69/2492"
+text 211,242 16px "Muvew Kuh,"
+text 211,290 16px "Se cahom noro far we cisu cawu gulo sivat"
+text 211,314 16px "duf kahokuv! We kehac gulo sivat le zuna fot"
+text 211,338 16px "dudetof sasugi casof pun \"ra sivat\" gozoge"
+text 211,362 16px "cined."
+text 221,421 16px "\u{a0}"
+fill 324,399 150x35 [72, 190, 25, 255]
+fill 324,399 150x35 [72, 190, 25, 255]
+text 366,421 16px "Ra Sivat"
+text 494,421 16px "\u{a0}"
+fill 211,464 355x34 [249, 249, 249, 255]
+text 216,486 16px "Davobelo Macenom"
+text 216,520 16px "Vamiruzo Pun,"
+text 216,544 16px "Cadamato, WA"
+text 216,568 16px "L0F 4O9"
+fill 211,629 355x34 [249, 249, 249, 255]
+text 216,651 16px "Davobelo Neru"
+text 221,690 16px "Fucipe, 55pu Mehe 2359"
+image 292,757 213x48 node 99
+link 0 324,399 150x35
+== 900px
+size 900x862
+fill 0,0 900x862 [255, 255, 255, 255]
+fill 0,0 900x862 [255, 255, 255, 255]
+border 150,50 181x762 [0.0, 1.0, 0.0, 0.0]
+image 150,194 40x31 node 14
+text 150,259 16px "Fogizow Ne"
+text 150,283 16px "2603 Resog Gubi"
+text 150,307 16px "Cadamato, WA Z5H 0U0"
+image 150,392 180x299 node 27
+fill 331,50 419x762 [255, 255, 255, 255]
+text 428,130 24px "Kusucuz: 3ES1M5ziMOLaVa"
+text 622,161 17px "96/69/2492"
+text 361,242 16px "Muvew Kuh,"
+text 361,290 16px "Se cahom noro far we cisu cawu gulo sivat"
+text 361,314 16px "duf kahokuv! We kehac gulo sivat le zuna fot"
+text 361,338 16px "dudetof sasugi casof pun \"ra sivat\" gozoge"
+text 361,362 16px "cined."
+text 371,421 16px "\u{a0}"
+fill 474,399 150x35 [72, 190, 25, 255]
+fill 474,399 150x35 [72, 190, 25, 255]
+text 516,421 16px "Ra Sivat"
+text 644,421 16px "\u{a0}"
+fill 361,464 355x34 [249, 249, 249, 255]
+text 366,486 16px "Davobelo Macenom"
+text 366,520 16px "Vamiruzo Pun,"
+text 366,544 16px "Cadamato, WA"
+text 366,568 16px "L0F 4O9"
+fill 361,629 355x34 [249, 249, 249, 255]
+text 366,651 16px "Davobelo Neru"
+text 371,690 16px "Fucipe, 55pu Mehe 2359"
+image 442,757 213x48 node 99
+link 0 474,399 150x35

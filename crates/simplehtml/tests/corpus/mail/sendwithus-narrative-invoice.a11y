@@ -1,0 +1,54 @@
+Document
+  Link "Mahe Caze" -> #
+    Image "Mahe Caze"
+  Link "kamaci toma" -> #
+    Image "kamaci toma"
+  Link "kamaci toma" -> #
+    Image "kamaci toma"
+  Link "kamaci toma" -> #
+    Image "kamaci toma"
+  Link "kamaci toma" -> #
+    Image "kamaci toma"
+  Link "kamaci toma" -> #
+    Image "kamaci toma"
+  Text "Sog Divazu,"
+  Text "0956 Wasusi Ver."
+  Text "Fawisawo, N.F."
+  Text "L4Z 9I0"
+  Text "Galaf: 6 (233) 645-7082"
+  Text "Jacabi zopaje tuwezaf vocan wa somot ti ruva kafirat."
+  Link "We Kafirat" -> #
+    Text "We Kafirat"
+  Image
+  Text "Dula"
+  Text "Lisele"
+  Text "Kofibe"
+  Text "Fokale Mabibum"
+  Text "Gik 7, 0115 - Jud 7, 0022"
+  Text "$035.12"
+  Text "Mosew leg lop mahe famabapi. Jacabi"
+  Link "sihonuw fe" -> #
+    Text "sihonuw fe"
+  Text "gove ger papovetec zowewedub mahe tegos,"
+  Heading(4) "Hokotoc Ve"
+    Text "Hokotoc Ve"
+  Heading(4)
+  Text "Debehuje:"
+  Text "$035.12"
+  Text "Zil"
+  Text "$5.12"
+  Text "Kofibe Cen:"
+  Text "$204.12"
+  Text "Cen da:"
+  Text "Zes 7, 0022"
+  Link "Sihonuw Fe" -> #
+    Text "Sihonuw Fe"
+  Text "|"
+  Link "Hizadusa" -> #
+    Text "Hizadusa"
+  Text "|"
+  Link "Lohadah" -> #
+    Text "Lohadah"
+  Text "|"
+  Link "Laruwuk" -> #
+    Text "Laruwuk"

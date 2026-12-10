@@ -1,0 +1,315 @@
+title: Some("Povila Pidugara")
+lang: None
+bands: [0, 481]
+
+== from 0px
+Document Block {color #676767, bg #f7f7f7, Sans, width Percent(100.0)}
+  LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {color #777777, bg #ffffff, size 14, align Center, width Percent(100.0), valign Top}
+          Generic Block
+            img Remote("https://example.com/ubcl7ej33snycfytb2jucftpn8vddcrjsy8367r5ekeeb4rdqlcmoz.png") alt="" NonexNone {size 6}
+            LayoutTable Table {width Percent(100.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                    Generic Block
+                      LayoutTable Table {width Px(600.0)}
+                        Generic TableRowGroup {valign Middle}
+                          Presentation TableRow
+                            Presentation cell 1x1 TableCell {align Left, width Px(290.0), padding [Px(0.0), Px(0.0), Px(0.0), Px(10.0)], valign Middle}
+                              Generic Inline {color #676767}
+                                img Remote("https://example.com/qkj31sx4twp89fw1rxmx65d66k991z16ilzuyi1ybabrdx4vtp.gif") alt="tuba" Some(137)xSome(47) {width Px(137.0)}
+                            Presentation cell 1x1 TableCell {color #4d4d4d, align Right, width Px(290.0), padding [Px(0.0), Px(0.0), Px(0.0), Px(10.0)], valign Middle}
+                              Generic Inline {color #676767}
+                                img Remote("https://example.com/hei3mlf5s7r8ncwnhquuv3p4c3vod8ucpglyymisc4t1h9hvszt8.gif") alt="zajomet" Some(44)xSome(47) {width Px(44.0)}
+                              " "
+                              Generic Inline {color #676767}
+                                img Remote("https://example.com/lbjvnkhjs615uvyglaccwt54v6a1bls5tns4o5lf9xwt3n56idia.gif") alt="gujofapu" Some(38)xSome(47) {width Px(38.0)}
+                              " "
+                              Generic Inline {color #676767}
+                                img Remote("https://example.com/hxitl0p841a1nxmrb7hxuzqd9fkce6psg8an7qjyfktpce42cdyc.gif") alt="gic" Some(40)xSome(47) {width Px(40.0)}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {color #777777, bg #f7f7f7, size 14, align Center, width Percent(100.0), padding [Px(20.0), Px(0.0), Px(30.0), Px(0.0)], valign Top}
+          Generic Block
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {color #4d4d4d, size 32, weight 700, padding [Px(35.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                    " Ce govu lam! "
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {width Percent(100.0), padding [Px(10.0), Px(60.0), Px(0.0), Px(60.0)], valign Middle}
+                    " Ce mepebib lam dowim'k riju juleme kib caboma bic ce nutofe mi meh tani ce govu lam. Ce'ro riju winigoc pucepa woro mi ruvosav pac hiditeru bic wurivudal bic tori lam jape zeju so dosajuh cewog. "
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {width Px(500.0), padding [Px(30.0), Px(50.0), Px(30.0), Px(50.0)], valign Middle}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #ffffff, width Px(498.0), padding [Px(60.0), Px(75.0), Px(60.0), Px(75.0)], border [1.0, 1.0, 1.0, 1.0], valign Middle}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(30.0), Px(0.0)], valign Middle}
+                                    " Ke c bijog li pac rijiwahazeru, numuca lagubo kaha johapu ziga kib "
+                                    Generic Inline {color #ff6f6f, size 18, weight 700}
+                                      "68% nin"
+                                    " himo tati lecozako! "
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {color #4d4d4d, size 18, weight 700, padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], border [1.0, 1.0, 1.0, 1.0], valign Middle}
+                                    " Ri8Ed4655UH8 "
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(55.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                    Generic Block
+                                      Link InlineBlock {color #ffffff, bg #ff6f6f, width Px(155.0)} -> https://example.com/jsiu
+                                        "Lufe Cuk"
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {color #777777, bg #ffffff, size 14, align Center, width Percent(100.0), border [1.0, 0.0, 1.0, 0.0], valign Top}
+          Generic Block
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {padding [Px(20.0), Px(0.0), Px(30.0), Px(0.0)], valign Middle}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #4d4d4d, size 24, weight 700, padding [Px(35.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                            " Pac zakazu tagomo! "
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(75.0), Px(0.0)], valign Middle}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {width Px(260.0), padding [Px(0.0), Px(20.0), Px(0.0), Px(20.0)], valign Middle}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {width Px(260.0), border [1.0, 1.0, 1.0, 1.0], valign Top}
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {width Px(258.0), valign Middle}
+                                            Generic Inline {color #676767}
+                                              img Remote("https://example.com/tnz77c85nq20l2rbir2t43nbd0igtx783ln6yi6ulrwoipjcaiw6l80dr.jpg") alt="wav" NonexNone {width Px(258.0)}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(15.0), Px(15.0), Px(15.0), Px(15.0)], valign Middle}
+                                            LayoutTable Table {width Percent(100.0)}
+                                              Generic TableRowGroup {valign Middle}
+                                                Presentation TableRow
+                                                  Presentation cell 1x1 TableCell {align Left, width Px(155.0), valign Middle}
+                                                    Generic Inline {color #676767}
+                                                      Generic Inline {color #4d4d4d, size 18, weight 700, padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)]}
+                                                        "Nepe Luruj"
+                                                    br
+                                                    " Vec momivez jugadi puzajupo lat go cuk! "
+                                                  Presentation cell 1x1 TableCell {align Right, valign Top}
+                                                    Strong Inline {weight 700}
+                                                      "$52.32"
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(15.0), Px(15.0), Px(15.0), Px(15.0)], valign Middle}
+                                            Generic Block
+                                              Link InlineBlock {color #ffffff, bg #ff6f6f, width Px(228.0)} -> https://example.com/jsiu
+                                                "Tedu Cuk!"
+                          Presentation cell 1x1 TableCell {width Px(260.0), padding [Px(0.0), Px(20.0), Px(0.0), Px(20.0)], valign Middle}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {width Px(260.0), border [1.0, 1.0, 1.0, 1.0], valign Top}
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {width Px(258.0), valign Middle}
+                                            Generic Inline {color #676767}
+                                              img Remote("https://example.com/7vurvo8rpjci2xkpcqpocrw3qnbxne9obdlfe1t48yk22wb1f2we93gzc.jpg") alt="wav" Some(258)xSome(210) {width Px(258.0)}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(15.0), Px(15.0), Px(15.0), Px(15.0)], valign Middle}
+                                            LayoutTable Table {width Percent(100.0)}
+                                              Generic TableRowGroup {valign Middle}
+                                                Presentation TableRow
+                                                  Presentation cell 1x1 TableCell {align Left, width Px(155.0), valign Middle}
+                                                    Generic Inline {color #676767}
+                                                      Generic Inline {color #4d4d4d, size 18, weight 700, padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)]}
+                                                        "Sifoha Simotub"
+                                                    br
+                                                    " Mej koke ninov! "
+                                                    br
+                                                    " \u{a0} "
+                                                  Presentation cell 1x1 TableCell {align Right, valign Top}
+                                                    Strong Inline {weight 700}
+                                                      "$52.32"
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(15.0), Px(15.0), Px(15.0), Px(15.0)], valign Middle}
+                                            Generic Block
+                                              Link InlineBlock {color #ffffff, bg #ff6f6f, width Px(228.0)} -> https://example.com/jsiu
+                                                "Tedu Cuk!"
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {color #777777, bg #f7f7f7, size 14, align Center, width Percent(100.0), valign Top}
+          Generic Block
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                    Strong Inline {weight 700}
+                      "Wahegep Sib"
+                    br
+                    " 6101 Wahegep Ma "
+                    br
+                    " Filugujaba "
+                    br
+                    br
+
+== from 481px
+Document Block {color #676767, bg #f7f7f7, Sans, width Percent(100.0)}
+  LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {color #777777, bg #ffffff, size 14, align Center, width Percent(100.0), valign Top}
+          Generic Block
+            img Remote("https://example.com/ubcl7ej33snycfytb2jucftpn8vddcrjsy8367r5ekeeb4rdqlcmoz.png") alt="" NonexNone {size 6}
+            LayoutTable Table {width Percent(100.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                    Generic Block
+                      LayoutTable Table {width Px(600.0)}
+                        Generic TableRowGroup {valign Middle}
+                          Presentation TableRow
+                            Presentation cell 1x1 TableCell {align Left, width Px(290.0), padding [Px(0.0), Px(0.0), Px(0.0), Px(10.0)], valign Middle}
+                              Generic Inline {color #676767}
+                                img Remote("https://example.com/qkj31sx4twp89fw1rxmx65d66k991z16ilzuyi1ybabrdx4vtp.gif") alt="tuba" Some(137)xSome(47) {width Px(137.0)}
+                            Presentation cell 1x1 TableCell {color #4d4d4d, align Right, width Px(290.0), padding [Px(0.0), Px(0.0), Px(0.0), Px(10.0)], valign Middle}
+                              Generic Inline {color #676767}
+                                img Remote("https://example.com/hei3mlf5s7r8ncwnhquuv3p4c3vod8ucpglyymisc4t1h9hvszt8.gif") alt="zajomet" Some(44)xSome(47) {width Px(44.0)}
+                              " "
+                              Generic Inline {color #676767}
+                                img Remote("https://example.com/lbjvnkhjs615uvyglaccwt54v6a1bls5tns4o5lf9xwt3n56idia.gif") alt="gujofapu" Some(38)xSome(47) {width Px(38.0)}
+                              " "
+                              Generic Inline {color #676767}
+                                img Remote("https://example.com/hxitl0p841a1nxmrb7hxuzqd9fkce6psg8an7qjyfktpce42cdyc.gif") alt="gic" Some(40)xSome(47) {width Px(40.0)}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {color #777777, bg #f7f7f7, size 14, align Center, width Percent(100.0), padding [Px(20.0), Px(0.0), Px(30.0), Px(0.0)], valign Top}
+          Generic Block
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {color #4d4d4d, size 32, weight 700, padding [Px(35.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                    " Ce govu lam! "
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {width Percent(100.0), padding [Px(10.0), Px(60.0), Px(0.0), Px(60.0)], valign Middle}
+                    " Ce mepebib lam dowim'k riju juleme kib caboma bic ce nutofe mi meh tani ce govu lam. Ce'ro riju winigoc pucepa woro mi ruvosav pac hiditeru bic wurivudal bic tori lam jape zeju so dosajuh cewog. "
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {width Px(500.0), padding [Px(30.0), Px(50.0), Px(30.0), Px(50.0)], valign Middle}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #ffffff, width Px(498.0), padding [Px(60.0), Px(75.0), Px(60.0), Px(75.0)], border [1.0, 1.0, 1.0, 1.0], valign Middle}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(30.0), Px(0.0)], valign Middle}
+                                    " Ke c bijog li pac rijiwahazeru, numuca lagubo kaha johapu ziga kib "
+                                    Generic Inline {color #ff6f6f, size 18, weight 700}
+                                      "68% nin"
+                                    " himo tati lecozako! "
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {color #4d4d4d, size 18, weight 700, padding [Px(10.0), Px(0.0), Px(10.0), Px(0.0)], border [1.0, 1.0, 1.0, 1.0], valign Middle}
+                                    " Ri8Ed4655UH8 "
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {padding [Px(55.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                    Generic Block
+                                      Link InlineBlock {color #ffffff, bg #ff6f6f, width Px(155.0)} -> https://example.com/jsiu
+                                        "Lufe Cuk"
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {color #777777, bg #ffffff, size 14, align Center, width Percent(100.0), border [1.0, 0.0, 1.0, 0.0], valign Top}
+          Generic Block
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {padding [Px(20.0), Px(0.0), Px(30.0), Px(0.0)], valign Middle}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #4d4d4d, size 24, weight 700, padding [Px(35.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                            " Pac zakazu tagomo! "
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {padding [Px(0.0), Px(0.0), Px(75.0), Px(0.0)], valign Middle}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {width Px(260.0), padding [Px(0.0), Px(20.0), Px(0.0), Px(20.0)], valign Middle}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {width Px(260.0), border [1.0, 1.0, 1.0, 1.0], valign Top}
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {width Px(258.0), valign Middle}
+                                            Generic Inline {color #676767}
+                                              img Remote("https://example.com/tnz77c85nq20l2rbir2t43nbd0igtx783ln6yi6ulrwoipjcaiw6l80dr.jpg") alt="wav" NonexNone {width Px(258.0)}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(15.0), Px(15.0), Px(15.0), Px(15.0)], valign Middle}
+                                            LayoutTable Table {width Percent(100.0)}
+                                              Generic TableRowGroup {valign Middle}
+                                                Presentation TableRow
+                                                  Presentation cell 1x1 TableCell {align Left, width Px(155.0), valign Middle}
+                                                    Generic Inline {color #676767}
+                                                      Generic Inline {color #4d4d4d, size 18, weight 700, padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)]}
+                                                        "Nepe Luruj"
+                                                    br
+                                                    " Vec momivez jugadi puzajupo lat go cuk! "
+                                                  Presentation cell 1x1 TableCell {align Right, valign Top}
+                                                    Strong Inline {weight 700}
+                                                      "$52.32"
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(15.0), Px(15.0), Px(15.0), Px(15.0)], valign Middle}
+                                            Generic Block
+                                              Link InlineBlock {color #ffffff, bg #ff6f6f, width Px(228.0)} -> https://example.com/jsiu
+                                                "Tedu Cuk!"
+                          Presentation cell 1x1 TableCell {width Px(260.0), padding [Px(0.0), Px(20.0), Px(0.0), Px(20.0)], valign Middle}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {width Px(260.0), border [1.0, 1.0, 1.0, 1.0], valign Top}
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {width Px(258.0), valign Middle}
+                                            Generic Inline {color #676767}
+                                              img Remote("https://example.com/7vurvo8rpjci2xkpcqpocrw3qnbxne9obdlfe1t48yk22wb1f2we93gzc.jpg") alt="wav" Some(258)xSome(210) {width Px(258.0)}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(15.0), Px(15.0), Px(15.0), Px(15.0)], valign Middle}
+                                            LayoutTable Table {width Percent(100.0)}
+                                              Generic TableRowGroup {valign Middle}
+                                                Presentation TableRow
+                                                  Presentation cell 1x1 TableCell {align Left, width Px(155.0), valign Middle}
+                                                    Generic Inline {color #676767}
+                                                      Generic Inline {color #4d4d4d, size 18, weight 700, padding [Px(5.0), Px(0.0), Px(5.0), Px(0.0)]}
+                                                        "Sifoha Simotub"
+                                                    br
+                                                    " Mej koke ninov! "
+                                                    br
+                                                    " \u{a0} "
+                                                  Presentation cell 1x1 TableCell {align Right, valign Top}
+                                                    Strong Inline {weight 700}
+                                                      "$52.32"
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(15.0), Px(15.0), Px(15.0), Px(15.0)], valign Middle}
+                                            Generic Block
+                                              Link InlineBlock {color #ffffff, bg #ff6f6f, width Px(228.0)} -> https://example.com/jsiu
+                                                "Tedu Cuk!"
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {color #777777, bg #f7f7f7, size 14, align Center, width Percent(100.0), valign Top}
+          Generic Block
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                    Strong Inline {weight 700}
+                      "Wahegep Sib"
+                    br
+                    " 6101 Wahegep Ma "
+                    br
+                    " Filugujaba "
+                    br
+                    br

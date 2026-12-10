@@ -1,0 +1,153 @@
+== 360px
+size 360x1478
+fill 0,0 360x1478 [247, 247, 247, 255]
+fill 0,0 600x101 [255, 255, 255, 255]
+image 300,15 0x0 node 6
+image 10,21 137x47 node 17
+image 464,21 44x47 node 20
+image 515,21 38x47 node 23
+image 560,21 40x47 node 26
+fill 0,101 600x616 [247, 247, 247, 255]
+text 204,185 32px "Ce govu lam!"
+text 69,219 14px "Ce mepebib lam dowim'k riju juleme kib caboma bic ce nutofe mi meh"
+text 80,240 14px "tani ce govu lam. Ce'ro riju winigoc pucepa woro mi ruvosav pac"
+text 80,261 14px "hiditeru bic wurivudal bic tori lam jape zeju so dosajuh cewog."
+fill 50,297 500x359 [255, 255, 255, 255]
+border 50,297 500x359 [1.0, 1.0, 1.0, 1.0]
+text 142,373 14px "Ke c bijog li pac rijiwahazeru, numuca lagubo"
+text 160,395 14px "kaha johapu ziga kib"
+text 307,395 18px "68% nin"
+text 377,395 14px "himo tati"
+text 268,416 14px "lecozako!"
+border 126,453 348x43 [1.0, 1.0, 1.0, 1.0]
+text 246,480 18px "Ri8Ed4655UH8"
+fill 222,551 155x45 [255, 111, 111, 255]
+text 272,577 14px "Lufe Cuk"
+fill 0,717 600x628 [255, 255, 255, 255]
+border 0,717 600x628 [1.0, 0.0, 1.0, 0.0]
+text 192,794 24px "Pac zakazu tagomo!"
+border 20,831 260x437 [1.0, 1.0, 1.0, 1.0]
+image 21,832 258x258 node 87
+text 36,1129 18px "Nepe Luruj"
+text 36,1150 14px "Vec momivez jugadi"
+text 36,1171 14px "puzajupo lat go cuk!"
+text 222,1126 14px "$52.32"
+fill 36,1207 228x45 [255, 111, 111, 255]
+text 118,1234 14px "Tedu Cuk!"
+border 320,855 260x389 [1.0, 1.0, 1.0, 1.0]
+image 321,856 258x210 node 117
+text 336,1105 18px "Sifoha Simotub"
+text 336,1126 14px "Mej koke ninov!"
+text 336,1147 14px "\u{a0}"
+text 522,1102 14px "$52.32"
+fill 336,1183 228x45 [255, 111, 111, 255]
+text 418,1210 14px "Tedu Cuk!"
+fill 0,1344 600x134 [247, 247, 247, 255]
+text 262,1384 14px "Wahegep Sib"
+text 244,1405 14px "6101 Wahegep Ma"
+text 262,1426 14px "Filugujaba"
+link 0 272,551 28x45 300,551 7x45 307,551 21x45 222,551 155x45
+link 0 118,1207 28x45 146,1207 7x45 154,1207 28x45 36,1207 228x45
+link 0 418,1183 28x45 446,1183 7x45 454,1183 28x45 336,1183 228x45
+== 600px
+size 600x1478
+fill 0,0 600x1478 [247, 247, 247, 255]
+fill 0,0 600x101 [255, 255, 255, 255]
+image 300,15 0x0 node 6
+image 10,21 137x47 node 17
+image 464,21 44x47 node 20
+image 515,21 38x47 node 23
+image 560,21 40x47 node 26
+fill 0,101 600x616 [247, 247, 247, 255]
+text 204,185 32px "Ce govu lam!"
+text 69,219 14px "Ce mepebib lam dowim'k riju juleme kib caboma bic ce nutofe mi meh"
+text 80,240 14px "tani ce govu lam. Ce'ro riju winigoc pucepa woro mi ruvosav pac"
+text 80,261 14px "hiditeru bic wurivudal bic tori lam jape zeju so dosajuh cewog."
+fill 50,297 500x359 [255, 255, 255, 255]
+border 50,297 500x359 [1.0, 1.0, 1.0, 1.0]
+text 142,373 14px "Ke c bijog li pac rijiwahazeru, numuca lagubo"
+text 160,395 14px "kaha johapu ziga kib"
+text 307,395 18px "68% nin"
+text 377,395 14px "himo tati"
+text 268,416 14px "lecozako!"
+border 126,453 348x43 [1.0, 1.0, 1.0, 1.0]
+text 246,480 18px "Ri8Ed4655UH8"
+fill 222,551 155x45 [255, 111, 111, 255]
+text 272,577 14px "Lufe Cuk"
+fill 0,717 600x628 [255, 255, 255, 255]
+border 0,717 600x628 [1.0, 0.0, 1.0, 0.0]
+text 192,794 24px "Pac zakazu tagomo!"
+border 20,831 260x437 [1.0, 1.0, 1.0, 1.0]
+image 21,832 258x258 node 87
+text 36,1129 18px "Nepe Luruj"
+text 36,1150 14px "Vec momivez jugadi"
+text 36,1171 14px "puzajupo lat go cuk!"
+text 222,1126 14px "$52.32"
+fill 36,1207 228x45 [255, 111, 111, 255]
+text 118,1234 14px "Tedu Cuk!"
+border 320,855 260x389 [1.0, 1.0, 1.0, 1.0]
+image 321,856 258x210 node 117
+text 336,1105 18px "Sifoha Simotub"
+text 336,1126 14px "Mej koke ninov!"
+text 336,1147 14px "\u{a0}"
+text 522,1102 14px "$52.32"
+fill 336,1183 228x45 [255, 111, 111, 255]
+text 418,1210 14px "Tedu Cuk!"
+fill 0,1344 600x134 [247, 247, 247, 255]
+text 262,1384 14px "Wahegep Sib"
+text 244,1405 14px "6101 Wahegep Ma"
+text 262,1426 14px "Filugujaba"
+link 0 272,551 28x45 300,551 7x45 307,551 21x45 222,551 155x45
+link 0 118,1207 28x45 146,1207 7x45 154,1207 28x45 36,1207 228x45
+link 0 418,1183 28x45 446,1183 7x45 454,1183 28x45 336,1183 228x45
+== 900px
+size 900x1478
+fill 0,0 900x1478 [247, 247, 247, 255]
+fill 0,0 900x101 [255, 255, 255, 255]
+image 450,15 0x0 node 6
+image 160,21 137x47 node 17
+image 614,21 44x47 node 20
+image 665,21 38x47 node 23
+image 710,21 40x47 node 26
+fill 0,101 900x616 [247, 247, 247, 255]
+text 354,185 32px "Ce govu lam!"
+text 219,219 14px "Ce mepebib lam dowim'k riju juleme kib caboma bic ce nutofe mi meh"
+text 230,240 14px "tani ce govu lam. Ce'ro riju winigoc pucepa woro mi ruvosav pac"
+text 230,261 14px "hiditeru bic wurivudal bic tori lam jape zeju so dosajuh cewog."
+fill 200,297 500x359 [255, 255, 255, 255]
+border 200,297 500x359 [1.0, 1.0, 1.0, 1.0]
+text 292,373 14px "Ke c bijog li pac rijiwahazeru, numuca lagubo"
+text 310,395 14px "kaha johapu ziga kib"
+text 457,395 18px "68% nin"
+text 527,395 14px "himo tati"
+text 418,416 14px "lecozako!"
+border 276,453 348x43 [1.0, 1.0, 1.0, 1.0]
+text 396,480 18px "Ri8Ed4655UH8"
+fill 372,551 155x45 [255, 111, 111, 255]
+text 422,577 14px "Lufe Cuk"
+fill 0,717 900x628 [255, 255, 255, 255]
+border 0,717 900x628 [1.0, 0.0, 1.0, 0.0]
+text 342,794 24px "Pac zakazu tagomo!"
+border 170,831 260x437 [1.0, 1.0, 1.0, 1.0]
+image 171,832 258x258 node 87
+text 186,1129 18px "Nepe Luruj"
+text 186,1150 14px "Vec momivez jugadi"
+text 186,1171 14px "puzajupo lat go cuk!"
+text 372,1126 14px "$52.32"
+fill 186,1207 228x45 [255, 111, 111, 255]
+text 268,1234 14px "Tedu Cuk!"
+border 470,855 260x389 [1.0, 1.0, 1.0, 1.0]
+image 471,856 258x210 node 117
+text 486,1105 18px "Sifoha Simotub"
+text 486,1126 14px "Mej koke ninov!"
+text 486,1147 14px "\u{a0}"
+text 672,1102 14px "$52.32"
+fill 486,1183 228x45 [255, 111, 111, 255]
+text 568,1210 14px "Tedu Cuk!"
+fill 0,1344 900x134 [247, 247, 247, 255]
+text 412,1384 14px "Wahegep Sib"
+text 394,1405 14px "6101 Wahegep Ma"
+text 412,1426 14px "Filugujaba"
+link 0 422,551 28x45 450,551 7x45 457,551 21x45 372,551 155x45
+link 0 268,1207 28x45 296,1207 7x45 304,1207 28x45 186,1207 228x45
+link 0 568,1183 28x45 596,1183 7x45 604,1183 28x45 486,1183 228x45

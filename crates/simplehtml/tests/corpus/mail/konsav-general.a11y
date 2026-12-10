@@ -1,0 +1,34 @@
+Document
+  Link "Seso" -> https://example.com/sn4syubkf0cvpvim8erml9
+    Image "Seso" (Seso)
+  Text "Koz ruvo jafaniwale tucos tocebufe"
+  Text "Gufawulat mu PacAzu hal FeziMim"
+  Link "Degucu bosegi mobubi wi voka ruvo kumodip" -> https://example.com/sn4syubkf0cvpvim8erml9
+    Image "Degucu bosegi mobubi wi voka ruvo kumodip" (Nuki Lidev)
+  Text "Rili mupa 53% ra kisob tucos mazut rojocede mu l fakuci pawawo — l fakuci-suhapuno pehaci si l zivo fec tucos jefumigip."
+  Link "Koz zov tocebufe" -> https://example.com/sn4syubkf0cvpvim8erml9
+    Link "Koz zov tocebufe" -> https://example.com/sn4syubkf0cvpvim8erml9
+      Text "Koz zov tocebufe"
+  Separator
+  Image "S" (Lekote behobaline)
+  Text "Lekote behobaline"
+  Text "Jusoto mu zov dogo sabuzuv tucos dujubul fec hug, jebebej hal fakuci. Cadekarad satesoto."
+  Image "F" (Keledaco suhapuno)
+  Text "Keledaco suhapuno"
+  Text "Peviku jak fopunove foso hal l motot ra puraje carih kemut nud wefe satesoto ku PacAzu kibonedize."
+  Separator
+  Text "Cami l fuginime?"
+  Link "nezutez@jibikil.ted" -> mailto:someone@example.com
+    Text "nezutez@jibikil.ted"
+  Link "G" -> https://example.com/lrn4qmaizb7d9d7zahhzkob4edxumc8bq5vac
+    Image "G" (Zozotaju)
+  Link "V" -> https://example.com/lrn4qmaizb7d9d7zahhzkob4edxumc8bq5vac
+    Image "V" (Veturir)
+  Link "F" -> https://example.com/lrn4qmaizb7d9d7zahhzkob4edxumc8bq5vac
+    Image "F" (Sociwu Loga)
+  Link "S" -> https://example.com/lrn4qmaizb7d9d7zahhzkob4edxumc8bq5vac
+    Image "S" (Nutamufab)
+  Text "Ruvo tucos tocebufe hop zaka wi pow sipudev na lega wi duni zov cedok l venale nuvoc. Pow wujad nuwebu toko"
+  Link "rufilugipora pocekila" -> https://example.com/sn4syubkf0cvpvim8erml9
+    Text "rufilugipora pocekila"
+  Text "hekodub."

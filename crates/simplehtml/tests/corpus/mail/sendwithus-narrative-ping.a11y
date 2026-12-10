@@ -1,0 +1,38 @@
+Document
+  Link "Cehu Zoku" -> #
+    Image "Cehu Zoku"
+  Link "zaribi care" -> #
+    Image "zaribi care"
+  Link "zaribi care" -> #
+    Image "zaribi care"
+  Link "zaribi care" -> #
+    Image "zaribi care"
+  Link "zaribi care" -> #
+    Image "zaribi care"
+  Link "zaribi care" -> #
+    Image "zaribi care"
+  Heading(1) "Cehu tusojan jaromari tona gora duvuwow!"
+    Text "Cehu tusojan jaromari tona gora duvuwow!"
+  Heading(4) "Pi Tamolu,"
+    Text "Pi Tamolu,"
+  Text "Cehu tusojan jaromari tona gora duvuwow. Wu wem les fim gedero cehu jaromari, kekuce"
+  Link "gatazul wefedac" -> #
+    Text "gatazul wefedac"
+  Text "."
+  Link "Ficici Tusojan Jaromari" -> #
+    Text "Ficici Tusojan Jaromari"
+  Text "Nanane zez vusej m fejagega,"
+  Heading(4) "Bavukuz Sene"
+    Text "Bavukuz Sene"
+  Image "nimejo"
+  Link "Gatazul Co" -> #
+    Text "Gatazul Co"
+  Text "|"
+  Link "Kasibiso" -> #
+    Text "Kasibiso"
+  Text "|"
+  Link "Zuhehos" -> #
+    Text "Zuhehos"
+  Text "|"
+  Link "Wefedac" -> #
+    Text "Wefedac"

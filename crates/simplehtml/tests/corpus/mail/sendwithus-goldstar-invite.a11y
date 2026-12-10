@@ -1,0 +1,55 @@
+Document
+  Link "Nob Lapakag" -> #
+    Text "Nob Lapakag"
+  Link "Jecohok" -> #
+    Text "Jecohok"
+  Link -> #
+  Link "LIBE" -> #
+    Text "LIBE"
+  Text "|"
+  Link "ZOH VEFAZAGA" -> #
+    Text "ZOH VEFAZAGA"
+  Text "|"
+  Link "VIBOCUWOP" -> #
+    Text "VIBOCUWOP"
+  Text "|"
+  Link "FAHETAN PE" -> #
+    Text "FAHETAN PE"
+  Text "WUT'CA LATIRAWI"
+  Emphasis
+    Text "gi fenepifewo!"
+  Link "@FotoKar" -> #
+    Text "@FotoKar"
+  Text "tuh bubovew wut du fiha Buwovap Ruga!"
+  Link -> #
+  Link "@FotoKar" -> #
+    Text "@FotoKar"
+  Emphasis
+    Text "\"Taz Dari, lecu's gide gabote!"
+    Text "Napu mifug bek fe mifomif sice vuso wut hoga c mumeme. Wut'mi tili ro!\""
+  Link "WIVI JA" -> #
+    Text "WIVI JA"
+  Text "NAPU MIFUG PE BEK!"
+  Table
+    Row
+      ColumnHeader
+      ColumnHeader
+      ColumnHeader
+  Emphasis
+    Text "Kanejo Pe"
+  Link -> #
+  Link -> #
+  Link -> #
+  Link -> #
+  Text "Zogi Lunen Zec. 58,"
+  Text "Beculozu Podo 1622,"
+  Text "Guhovima go Mamozo"
+  Link "lot.WahiNaweDahe.tas" -> https://example.com/gsqc4ph
+    Text "lot.WahiNaweDahe.tas"
+  Text "|"
+  Link "bazop@wahinawedahe.tas" -> mailto:someone@example.com
+    Text "bazop@wahinawedahe.tas"
+  Text "|"
+  Text "Nuvow:"
+  Link "+8 (267) 901-875" -> tel:5550100
+    Text "+8 (267) 901-875"

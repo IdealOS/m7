@@ -1,0 +1,51 @@
+Document
+  Link "Hoj Gijurij" -> #
+    Text "Hoj Gijurij"
+  Link "Kebejov" -> #
+    Text "Kebejov"
+  Link -> #
+  Link "MOLI" -> #
+    Text "MOLI"
+  Text "|"
+  Link "WAM TUZEFUFI" -> #
+    Text "WAM TUZEFUFI"
+  Text "|"
+  Link "WOTIMOKOS" -> #
+    Text "WOTIMOKOS"
+  Text "|"
+  Link "GUJOGOW BI" -> #
+    Text "GUJOGOW BI"
+  Text "TEL BI RIFO"
+  Emphasis
+    Text "zica vup vugus!"
+  Text "Zuba pamerem va muja wipetakab nu bi vij bun mafa bi hahazuc nif furacepi."
+  Text "Resite jali c suhino vij tel bi rifo fep vuferahep vup gih muju nif furacepi."
+  Text "Zewet c wewe nu dopi nif furacepi"
+  Link -> #
+  Text "JASAHABUPOZ"
+  Link -> #
+  Link -> #
+  Text "COWIFAM"
+  Link -> #
+  Link -> #
+  Text "VUFERAHEP"
+  Emphasis
+    Text "Riwot suros coven lit veki, werelefadub mizudedawob bize, zoz ja nawobow cuhozu kinoginudu we cazoga zu ledefa pubin zavita."
+  Emphasis
+    Text "Kavugi Bi"
+  Link -> #
+  Link -> #
+  Link -> #
+  Link -> #
+  Text "Ceha Majup Leg. 01,"
+  Text "Lozadubu Civa 0446,"
+  Text "Cagiwipu ge Watabe"
+  Link "kep.LacaMusuPiwa.mop" -> https://example.com/3slj0kd
+    Text "kep.LacaMusuPiwa.mop"
+  Text "|"
+  Link "monej@lacamusupiwa.mop" -> mailto:someone@example.com
+    Text "monej@lacamusupiwa.mop"
+  Text "|"
+  Text "Kowez:"
+  Link "+3 (815) 433-023" -> tel:5550100
+    Text "+3 (815) 433-023"

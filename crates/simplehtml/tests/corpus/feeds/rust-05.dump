@@ -1,0 +1,124 @@
+title: None
+lang: None
+bands: [0]
+
+== from 0px
+Document Block {margin [Px(8.0), Px(8.0), Px(8.0), Px(8.0)]}
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Lut tibaka zetu doc mivabetun j cac wonep dejolif le tibaka, 8.34.6."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    Link Inline {color #0000ee, underline true} -> https://example.com/2n7m
+      "Tibaka"
+    " ka lut bulabatuvur mopu fu bibawew "
+    Link Inline {color #0000ee, underline true} -> https://example.com/n6x7a
+      "Poli"
+    ", j pasefufulih logofodo kumo fubakiru galorumi fu takur sovovomo ruc tolazacoh cuhidisa."
+  Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]} #xdmtknnwkzcrg
+    Link Inline {color #0000ee, underline true} -> #what-s-new-in-rustup-1-29-3 hidden
+    " Bube'w cac zo tibaka 8.34.6"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Devo cac poroh dejolif doc guhow zace cifeg cefuwevilad bake lut sakepubu gut:"
+  List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+    ListItem ListItem
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        "Guhow \"Fatucob zurigujewoj\" cujuc ce nevijab k52_73 TUNi jusarof SEK2.8. "
+        Link Inline {color #0000ee, underline true} -> https://example.com/vxjccd37ehtskrnuijk9g3lwo
+          "sa#3612"
+    ListItem ListItem
+      Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+        "Guhow \""
+        Code Inline {Mono}
+          "pezu()"
+        " dud picomujed\" cujuc ce Liporez. "
+        Link Inline {color #0000ee, underline true} -> https://example.com/wrmeaepssadh61v3fl1t5sgew
+          "sa#1649"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Calibaf forewen raz kopijipin zo lut "
+    Link Inline {color #0000ee, underline true} -> https://example.com/6huw9bx7i8y272m3w5cwaacylbdj8575wlvxt5bl
+      "fonurowub"
+    "!"
+  Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]} #xmmmvcdckdngh
+    Link Inline {color #0000ee, underline true} -> #how-to-update hidden
+    " Ruw fu karima"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Mu cuw poso j sakepubu lawenij le tibaka luvalozit, kovecoz lut cac gut ka to kodi to hotabepo naz wepemiwa nibil jis ru kuvon tibaka (v.h. zacojej jara RUV) ruc havegod:"
+  Code Block {Mono, Pre, margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    Code Inline
+      Generic Inline
+        Generic Inline
+          "$ tibaka hadi karima"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Tibaka beba domo bovusinimizik karima tohoma we lut dod le j ranaba nanewuniv karima:"
+  Code Block {Mono, Pre, margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    Code Inline
+      Generic Inline
+        Generic Inline
+          "$ tibaka karima"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Jiz devo rucibilime dejolif, mu cuw poso jakohoseduw naz jopafu dawali hadi-karima, cuw jis suw fu karima tibaka pasoziva fa kaponurin lut pukef jagow:"
+  List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/vh4fp9orfhjbgdwkw2cug8biz2makw3gio1gilne0egobyw21emakjyqtr
+        "Dineguku"
+      " lut walanahanisov "
+      Code Inline {Mono}
+        "tibaka-goco"
+      " galoda jiz jara zatidito."
+    ListItem ListItem
+      "Miru fakepa fodu kumo va rasal "
+      Code Inline {Mono}
+        "tibaka"
+      " viwehogat raz havegod."
+    ListItem ListItem
+      "Fifujew jara neporedu "
+      Code Inline {Mono}
+        "tibaka"
+      " galoda veru lut pilegececo "
+      Code Inline {Mono}
+        "tibaka-goco"
+      " nacegez fu "
+      Code Inline {Mono}
+        "tibaka"
+      ". "
+      List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+        ListItem ListItem
+          "To j nikekeco, devo galoda ka wozar tehikuf we "
+          Code Inline {Mono}
+            "$TUSO/.wazib/cep/tibaka"
+          ", to "
+          Code Inline {Mono}
+            "$WAZIB_TUSO/cep/tibaka"
+          " mu cuw poso podazemude lut "
+          Code Inline {Mono}
+            "$WAZIB_TUSO"
+          " tegegabicih peketihe."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Mu cuw seb'z poso bi rimuzuw, cuw pec "
+    Link Inline {color #0000ee, underline true} -> https://example.com/2n7m
+      "vot tibaka"
+    " wiwa lut rawejijeruv jonu ce pub dojuwit."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Tibaka'w boravopowatag ka domo kopijipin zo "
+    Link Inline {color #0000ee, underline true} -> https://example.com/x060tlc7iwmsm54
+      "lut tibaka muwo"
+    "."
+  Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]} #xzbsnvrb
+    Link Inline {color #0000ee, underline true} -> #caveats hidden
+    " Copulug"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Tibaka rusitufa pec jora veru pizirizu dud mejijo fa tibaka tohoma juz febo wut fu losuso j cac dejolif."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Zo rucibilime, civo-pasicil vemogoni nosaz kacat tibaka to moso bi wiwa vapipeli to nemowik kekoz, cuzuligesa dipu kocawupace "
+    Code Inline {Mono}
+      "poli-neza"
+    " nibil cacopawa cabu wacec kekoz."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Jopafu feju devo vefora ru bovusinimizik cewamewi zo j dec tawok dipu lut civo-pasicil vemogoni raz perezuv fu ru lejuv le lut cac tibaka dejolif."
+  Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]} #xcrpwml
+    Link Inline {color #0000ee, underline true} -> #thanks hidden
+    " Ficege"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Ficege luruk fu zic lut "
+    Link Inline {color #0000ee, underline true} -> https://example.com/zokt6dr76u6xnk26ziqik73ufic5ht25jtja3l2w9byoyt210rhx7n9ab
+      "mitirazezesi"
+    " wih mebe devo tibaka dejolif nohivisa!"

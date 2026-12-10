@@ -1,0 +1,102 @@
+== 360px
+size 360x930
+fill 0,0 360x930 [255, 255, 255, 255]
+fill 0,0 530x930 [255, 255, 255, 255]
+border 0,0 530x90 [0.0, 0.0, 3.0, 0.0]
+image 15,10 250x62 node 14
+fill 0,90 530x303 [100, 89, 75, 255]
+text 15,119 32px "MA SOMUHA ZOZA ZAS!"
+text 15,169 24px "Bufu.. somuha, somuha! Biniwe zero na"
+text 15,198 24px "nabosik habofi."
+border 15,393 500x146 [0.0, 0.0, 1.0, 0.0]
+text 73,444 24px "Zanit 99% du covu meba kogozika!"
+border 140,471 250x37 [1.0, 1.0, 1.0, 1.0]
+text 173,494 16px "Faloto Giza:"
+text 277,494 16px "8605006297"
+text 15,573 16px "Ma pefa di'd milo tuwe k gel lufezi bew lavok zas'de tuwe"
+text 15,592 16px "zobo, ma'de tokasipi k den du nodadeg muv hifazupe mofu ma"
+text 15,611 16px "kewob zas rocav bufu."
+text 15,649 16px "Ma reju zas tebu zero na nabosik habofi kip fasi heno lena."
+fill 15,673 150x33 [59, 205, 195, 255]
+fill 15,673 150x33 [59, 205, 195, 255]
+text 58,694 13px "Fasi koge!"
+text 336,695 16px "\u{a0}"
+text 261,746 16px "\u{a0}"
+fill 0,776 530x155 [194, 194, 194, 255]
+image 166,806 61x51 node 101
+image 234,806 61x51 node 104
+image 304,806 61x51 node 107
+image 204,896 123x24 node 116
+link 0 15,673 150x33
+link 0 166,806 61x51
+link 0 234,806 61x51
+link 0 304,806 61x51
+link 0 204,896 123x24
+== 600px
+size 600x930
+fill 0,0 600x930 [255, 255, 255, 255]
+fill 0,0 600x930 [255, 255, 255, 255]
+border 0,0 600x90 [0.0, 0.0, 3.0, 0.0]
+image 50,10 250x62 node 14
+fill 0,90 600x303 [100, 89, 75, 255]
+text 50,119 32px "MA SOMUHA ZOZA ZAS!"
+text 50,169 24px "Bufu.. somuha, somuha! Biniwe zero na"
+text 50,198 24px "nabosik habofi."
+border 50,393 500x146 [0.0, 0.0, 1.0, 0.0]
+text 108,444 24px "Zanit 99% du covu meba kogozika!"
+border 175,471 250x37 [1.0, 1.0, 1.0, 1.0]
+text 208,494 16px "Faloto Giza:"
+text 312,494 16px "8605006297"
+text 50,573 16px "Ma pefa di'd milo tuwe k gel lufezi bew lavok zas'de tuwe"
+text 50,592 16px "zobo, ma'de tokasipi k den du nodadeg muv hifazupe mofu ma"
+text 50,611 16px "kewob zas rocav bufu."
+text 50,649 16px "Ma reju zas tebu zero na nabosik habofi kip fasi heno lena."
+fill 50,673 150x33 [59, 205, 195, 255]
+fill 50,673 150x33 [59, 205, 195, 255]
+text 92,694 13px "Fasi koge!"
+text 371,695 16px "\u{a0}"
+text 296,746 16px "\u{a0}"
+fill 0,776 600x155 [194, 194, 194, 255]
+image 200,806 61x51 node 101
+image 270,806 61x51 node 104
+image 338,806 61x51 node 107
+image 238,896 123x24 node 116
+link 0 50,673 150x33
+link 0 200,806 61x51
+link 0 270,806 61x51
+link 0 338,806 61x51
+link 0 238,896 123x24
+== 900px
+size 900x930
+fill 0,0 900x930 [255, 255, 255, 255]
+fill 0,0 900x930 [255, 255, 255, 255]
+border 0,0 900x90 [0.0, 0.0, 3.0, 0.0]
+image 200,10 250x62 node 14
+fill 0,90 900x303 [100, 89, 75, 255]
+text 200,119 32px "MA SOMUHA ZOZA ZAS!"
+text 200,169 24px "Bufu.. somuha, somuha! Biniwe zero na"
+text 200,198 24px "nabosik habofi."
+border 200,393 500x146 [0.0, 0.0, 1.0, 0.0]
+text 258,444 24px "Zanit 99% du covu meba kogozika!"
+border 325,471 250x37 [1.0, 1.0, 1.0, 1.0]
+text 358,494 16px "Faloto Giza:"
+text 462,494 16px "8605006297"
+text 200,573 16px "Ma pefa di'd milo tuwe k gel lufezi bew lavok zas'de tuwe"
+text 200,592 16px "zobo, ma'de tokasipi k den du nodadeg muv hifazupe mofu ma"
+text 200,611 16px "kewob zas rocav bufu."
+text 200,649 16px "Ma reju zas tebu zero na nabosik habofi kip fasi heno lena."
+fill 200,673 150x33 [59, 205, 195, 255]
+fill 200,673 150x33 [59, 205, 195, 255]
+text 242,694 13px "Fasi koge!"
+text 521,695 16px "\u{a0}"
+text 446,746 16px "\u{a0}"
+fill 0,776 900x155 [194, 194, 194, 255]
+image 350,806 61x51 node 101
+image 420,806 61x51 node 104
+image 488,806 61x51 node 107
+image 388,896 123x24 node 116
+link 0 200,673 150x33
+link 0 350,806 61x51
+link 0 420,806 61x51
+link 0 488,806 61x51
+link 0 388,896 123x24

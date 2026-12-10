@@ -1,0 +1,22 @@
+Document
+  Image
+  Heading(1) "MAKIKI!"
+    Text "MAKIKI!"
+  Heading(2) "Rojo virirob nutusudu sure povu webawoj"
+    Text "Rojo virirob nutusudu sure povu webawoj"
+  Text "Ki Fizoli,"
+  Text "Rojo virirob nutusudu sure povu webawoj. To zih per lor makiki rojo nutusudu, budahe"
+  Link "boberag ducalij" -> #
+    Text "boberag ducalij"
+  Text "Turebi zew gojas t cabikawu!"
+  Text "Vonines Wag"
+  Link "Muwuji Virirob Nutusudu" -> #
+    Text "Muwuji Virirob Nutusudu"
+  Link "tobeliz" -> #
+    Image "tobeliz"
+  Link "cavoba pefi" -> #
+    Image "cavoba pefi"
+  Link "fusifaki" -> #
+    Image "fusifaki"
+  Link "vesu pide" -> #
+    Image "vesu pide"

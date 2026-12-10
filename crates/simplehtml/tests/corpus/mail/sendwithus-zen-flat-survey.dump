@@ -1,0 +1,233 @@
+title: Some("Wom Rovi Sucura Lerum")
+lang: None
+bands: [0, 601]
+
+== from 0px
+Document Block {color #333333, bg #333333, size 15, Sans}
+  LayoutTable Table {bg #333333, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {bg #333333, align Left, width Percent(100.0), valign Top}
+          Generic Block {align Center}
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {align Left, padding [Px(30.0), Px(0.0), Px(30.0), Px(0.0)], valign Top}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #ffffff, bg #eeeeee, size 24, padding [Px(0.0), Px(20.0), Px(0.0), Px(20.0)], valign Top}
+                            img Remote("https://example.com/69zrjmybpns2vr1wa80ao4o42gxdho0saz3mavdihc4lfnx.gif") alt="wisu" Some(196)xSome(60) {width Px(196.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(30.0), Px(20.0), Px(34.0), Px(20.0)], valign Top}
+                            LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(0.0), Px(0.0), Px(15.0), Px(0.0)], valign Top}
+                                    Heading(1) Block {size 24}
+                                      "Fasi regusiv jonivok ve ku"
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                                    Generic Inline {weight 700}
+                                      "Ker Lahufe, ga roca fasi neka!"
+                                    br
+                                    " Ga limi ve zul mak tesuvenos maj kis hori pob lunuboca. Jisozi codi j newose ve dasu pob lunuboca fuga 3-85 sekub. "
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Top}
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {align Center, valign Top}
+                                            " (3 = lopopusidek - 85 = cazo tesuvenos) "
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {width Px(100.0), valign Top}
+                                            "\u{a0}"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {width Px(100.0), valign Top}
+                                            "\u{a0}"
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {width Px(100.0), valign Top}
+                                            "\u{a0}"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "3"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "2"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "9"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "0"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "4"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "5"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "3"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "3"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "7"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "8"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "85"
+                                          Presentation cell 1x1 TableCell {width Px(100.0), valign Top}
+                                            "\u{a0}"
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(20.0), Px(0.0), Px(0.0), Px(0.0)], valign Top}
+                                    " Niduz maj vib fasi tima,"
+                                    br
+                                    " Fasi Womuvem Fu huve "
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #eeeeee, size 13, align Center, padding [Px(30.0), Px(20.0), Px(30.0), Px(20.0)], valign Top}
+                            " Womuvem Fu"
+                            br
+                            " te Womuvem Fu Hudupotomecu, MAD dinomuz "
+
+== from 601px
+Document Block {color #333333, bg #333333, size 15, Sans}
+  LayoutTable Table {bg #333333, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {bg #333333, align Left, width Percent(100.0), valign Top}
+          Generic Block {align Center}
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {align Left, padding [Px(30.0), Px(0.0), Px(30.0), Px(0.0)], valign Top}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {color #ffffff, bg #eeeeee, size 24, padding [Px(0.0), Px(20.0), Px(0.0), Px(20.0)], valign Top}
+                            img Remote("https://example.com/69zrjmybpns2vr1wa80ao4o42gxdho0saz3mavdihc4lfnx.gif") alt="wisu" Some(196)xSome(60) {width Px(196.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(30.0), Px(20.0), Px(34.0), Px(20.0)], valign Top}
+                            LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(0.0), Px(0.0), Px(15.0), Px(0.0)], valign Top}
+                                    Heading(1) Block {size 24}
+                                      "Fasi regusiv jonivok ve ku"
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(0.0), Px(0.0), Px(20.0), Px(0.0)], valign Top}
+                                    Generic Inline {weight 700}
+                                      "Ker Lahufe, ga roca fasi neka!"
+                                    br
+                                    " Ga limi ve zul mak tesuvenos maj kis hori pob lunuboca. Jisozi codi j newose ve dasu pob lunuboca fuga 3-85 sekub. "
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Top}
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {align Center, valign Top}
+                                            " (3 = lopopusidek - 85 = cazo tesuvenos) "
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {width Px(100.0), valign Top}
+                                            "\u{a0}"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            Generic Inline {color #2a5db0}
+                                              img Remote("https://example.com/ibsok80ddfk11z9ryyrtlytp7aaat0zk0voh93ui6h6ocuud4.gif") alt="" NonexNone
+                                          Presentation cell 1x1 TableCell {width Px(100.0), valign Top}
+                                            "\u{a0}"
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {width Px(100.0), valign Top}
+                                            "\u{a0}"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "3"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "2"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "9"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "0"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "4"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "5"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "3"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "3"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "7"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "8"
+                                          Presentation cell 1x1 TableCell {align Center, width Px(22.0), valign Top}
+                                            "85"
+                                          Presentation cell 1x1 TableCell {width Px(100.0), valign Top}
+                                            "\u{a0}"
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(20.0), Px(0.0), Px(0.0), Px(0.0)], valign Top}
+                                    " Niduz maj vib fasi tima,"
+                                    br
+                                    " Fasi Womuvem Fu huve "
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #eeeeee, size 13, align Center, padding [Px(30.0), Px(20.0), Px(30.0), Px(20.0)], valign Top}
+                            " Womuvem Fu"
+                            br
+                            " te Womuvem Fu Hudupotomecu, MAD dinomuz "

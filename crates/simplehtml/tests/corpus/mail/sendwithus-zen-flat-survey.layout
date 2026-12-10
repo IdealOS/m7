@@ -1,0 +1,144 @@
+== 360px
+size 360x553
+fill 0,0 360x553 [51, 51, 51, 255]
+fill 0,0 600x553 [51, 51, 51, 255]
+fill 0,0 600x553 [51, 51, 51, 255]
+fill 0,30 600x71 [238, 238, 238, 255]
+image 20,30 196x60 node 14
+fill 0,101 600x323 [255, 255, 255, 255]
+fill 20,131 560x259 [255, 255, 255, 255]
+fill 20,131 560x39 [255, 255, 255, 255]
+text 20,150 24px "Fasi regusiv jonivok ve ku"
+fill 20,170 560x88 [255, 255, 255, 255]
+text 20,186 15px "Ker Lahufe, ga roca fasi neka!"
+text 20,208 15px "Ga limi ve zul mak tesuvenos maj kis hori pob lunuboca. Jisozi codi j"
+text 20,231 15px "newose ve dasu pob lunuboca fuga 3-85 sekub."
+text 154,273 15px "(3 = lopopusidek - 85 = cazo tesuvenos)"
+text 20,296 15px "\u{a0}"
+image 161,296 0x0 node 43
+image 189,296 0x0 node 46
+image 216,296 0x0 node 49
+image 244,296 0x0 node 52
+image 272,296 0x0 node 55
+image 300,296 0x0 node 58
+image 328,296 0x0 node 61
+image 356,296 0x0 node 64
+image 384,296 0x0 node 67
+image 411,296 0x0 node 70
+image 439,296 0x0 node 73
+text 453,296 15px "\u{a0}"
+text 20,318 15px "\u{a0}"
+text 157,318 15px "3"
+text 185,318 15px "2"
+text 213,318 15px "9"
+text 241,318 15px "0"
+text 268,318 15px "4"
+text 296,318 15px "5"
+text 324,318 15px "3"
+text 352,318 15px "3"
+text 380,318 15px "7"
+text 408,318 15px "8"
+text 432,318 15px "85"
+text 453,318 15px "\u{a0}"
+fill 20,325 560x65 [255, 255, 255, 255]
+text 20,361 15px "Niduz maj vib fasi tima,"
+text 20,383 15px "Fasi Womuvem Fu huve"
+fill 0,424 600x99 [238, 238, 238, 255]
+text 268,467 13px "Womuvem Fu"
+text 173,487 13px "te Womuvem Fu Hudupotomecu, MAD dinomuz"
+== 600px
+size 600x553
+fill 0,0 600x553 [51, 51, 51, 255]
+fill 0,0 600x553 [51, 51, 51, 255]
+fill 0,0 600x553 [51, 51, 51, 255]
+fill 0,30 600x71 [238, 238, 238, 255]
+image 20,30 196x60 node 14
+fill 0,101 600x323 [255, 255, 255, 255]
+fill 20,131 560x259 [255, 255, 255, 255]
+fill 20,131 560x39 [255, 255, 255, 255]
+text 20,150 24px "Fasi regusiv jonivok ve ku"
+fill 20,170 560x88 [255, 255, 255, 255]
+text 20,186 15px "Ker Lahufe, ga roca fasi neka!"
+text 20,208 15px "Ga limi ve zul mak tesuvenos maj kis hori pob lunuboca. Jisozi codi j"
+text 20,231 15px "newose ve dasu pob lunuboca fuga 3-85 sekub."
+text 154,273 15px "(3 = lopopusidek - 85 = cazo tesuvenos)"
+text 20,296 15px "\u{a0}"
+image 161,296 0x0 node 43
+image 189,296 0x0 node 46
+image 216,296 0x0 node 49
+image 244,296 0x0 node 52
+image 272,296 0x0 node 55
+image 300,296 0x0 node 58
+image 328,296 0x0 node 61
+image 356,296 0x0 node 64
+image 384,296 0x0 node 67
+image 411,296 0x0 node 70
+image 439,296 0x0 node 73
+text 453,296 15px "\u{a0}"
+text 20,318 15px "\u{a0}"
+text 157,318 15px "3"
+text 185,318 15px "2"
+text 213,318 15px "9"
+text 241,318 15px "0"
+text 268,318 15px "4"
+text 296,318 15px "5"
+text 324,318 15px "3"
+text 352,318 15px "3"
+text 380,318 15px "7"
+text 408,318 15px "8"
+text 432,318 15px "85"
+text 453,318 15px "\u{a0}"
+fill 20,325 560x65 [255, 255, 255, 255]
+text 20,361 15px "Niduz maj vib fasi tima,"
+text 20,383 15px "Fasi Womuvem Fu huve"
+fill 0,424 600x99 [238, 238, 238, 255]
+text 268,467 13px "Womuvem Fu"
+text 173,487 13px "te Womuvem Fu Hudupotomecu, MAD dinomuz"
+== 900px
+size 900x553
+fill 0,0 900x553 [51, 51, 51, 255]
+fill 0,0 900x553 [51, 51, 51, 255]
+fill 0,0 900x553 [51, 51, 51, 255]
+fill 150,30 600x71 [238, 238, 238, 255]
+image 170,30 196x60 node 14
+fill 150,101 600x323 [255, 255, 255, 255]
+fill 170,131 560x259 [255, 255, 255, 255]
+fill 170,131 560x39 [255, 255, 255, 255]
+text 170,150 24px "Fasi regusiv jonivok ve ku"
+fill 170,170 560x88 [255, 255, 255, 255]
+text 170,186 15px "Ker Lahufe, ga roca fasi neka!"
+text 170,208 15px "Ga limi ve zul mak tesuvenos maj kis hori pob lunuboca. Jisozi codi j"
+text 170,231 15px "newose ve dasu pob lunuboca fuga 3-85 sekub."
+text 304,273 15px "(3 = lopopusidek - 85 = cazo tesuvenos)"
+text 170,296 15px "\u{a0}"
+image 311,296 0x0 node 43
+image 339,296 0x0 node 46
+image 366,296 0x0 node 49
+image 394,296 0x0 node 52
+image 422,296 0x0 node 55
+image 450,296 0x0 node 58
+image 478,296 0x0 node 61
+image 506,296 0x0 node 64
+image 534,296 0x0 node 67
+image 561,296 0x0 node 70
+image 589,296 0x0 node 73
+text 603,296 15px "\u{a0}"
+text 170,318 15px "\u{a0}"
+text 307,318 15px "3"
+text 335,318 15px "2"
+text 363,318 15px "9"
+text 391,318 15px "0"
+text 418,318 15px "4"
+text 446,318 15px "5"
+text 474,318 15px "3"
+text 502,318 15px "3"
+text 530,318 15px "7"
+text 558,318 15px "8"
+text 582,318 15px "85"
+text 603,318 15px "\u{a0}"
+fill 170,325 560x65 [255, 255, 255, 255]
+text 170,361 15px "Niduz maj vib fasi tima,"
+text 170,383 15px "Fasi Womuvem Fu huve"
+fill 150,424 600x99 [238, 238, 238, 255]
+text 418,467 13px "Womuvem Fu"
+text 323,487 13px "te Womuvem Fu Hudupotomecu, MAD dinomuz"

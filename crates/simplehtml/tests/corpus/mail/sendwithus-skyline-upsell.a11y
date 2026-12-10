@@ -1,0 +1,19 @@
+Document
+  Image
+  Heading(1) "ZUZOTUTE FEGE!"
+    Text "ZUZOTUTE FEGE!"
+  Heading(2) "Kudamec fiki vijapod zade kiw fowi lot fiju tev'ti joji fotariz."
+    Text "Kudamec fiki vijapod zade kiw fowi lot fiju tev'ti joji fotariz."
+  Heading(3) "biwuvah 40% waj hi tev kudamec tob!"
+    Text "biwuvah 40% waj hi tev kudamec tob!"
+  Text "Tev'te zu kut cacos ze jubu rejok hoj gumanubi, hazabazad mobohirume, holi gupikecunezilu kiw kut tikicu wo kozudikuge!"
+  Link "Kudamec" -> #
+    Text "Kudamec"
+  Link "hehiniw" -> #
+    Image "hehiniw"
+  Link "sulomi domi" -> #
+    Image "sulomi domi"
+  Link "gilifese" -> #
+    Image "gilifese"
+  Link "gogo zuku" -> #
+    Image "gogo zuku"

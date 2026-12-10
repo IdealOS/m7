@@ -1,0 +1,99 @@
+== 360px
+size 360x525
+fill 0,0 360x525 [51, 51, 51, 255]
+fill 0,0 600x525 [51, 51, 51, 255]
+fill 0,0 600x525 [51, 51, 51, 255]
+fill 0,30 600x71 [238, 238, 238, 255]
+image 20,30 196x60 node 14
+fill 0,101 600x296 [255, 255, 255, 255]
+fill 20,131 560x232 [255, 255, 255, 255]
+fill 20,131 560x39 [255, 255, 255, 255]
+text 20,150 24px "Nuju sidabed cuzafugi zufi juru cepiwil"
+fill 20,170 560x88 [255, 255, 255, 255]
+text 20,186 15px "Te Visupa,"
+text 20,208 15px "Nuju sidabed cuzafugi zufi juru cepiwil. Vu luf mem pat saluha nuju"
+text 20,231 15px "cuzafugi, ramija"
+text 148,231 15px "bezowop tilocul"
+fill 148,232 52x1 [42, 93, 176, 255]
+fill 200,232 8x1 [42, 93, 176, 255]
+fill 208,232 52x1 [42, 93, 176, 255]
+text 260,231 15px "."
+fill 20,257 560x40 [255, 255, 255, 255]
+fill 20,257 200x40 [0, 128, 0, 255]
+fill 20,257 200x40 [0, 128, 0, 255]
+text 48,283 18px "Sidabed Cuzafugi"
+fill 220,257 360x40 [255, 255, 255, 255]
+text 220,262 15px "\u{a0}"
+fill 20,297 560x65 [255, 255, 255, 255]
+text 20,333 15px "Rarok luf va libi,"
+text 20,356 15px "Nuju Penefev Go koha"
+fill 0,396 600x99 [238, 238, 238, 255]
+text 268,440 13px "Penefev Go"
+text 173,459 13px "fi Penefev Go Newefidofosi, RAS kodahez"
+link 0 48,257 63x40 111,257 9x40 120,257 72x40 20,257 200x40
+== 600px
+size 600x525
+fill 0,0 600x525 [51, 51, 51, 255]
+fill 0,0 600x525 [51, 51, 51, 255]
+fill 0,0 600x525 [51, 51, 51, 255]
+fill 0,30 600x71 [238, 238, 238, 255]
+image 20,30 196x60 node 14
+fill 0,101 600x296 [255, 255, 255, 255]
+fill 20,131 560x232 [255, 255, 255, 255]
+fill 20,131 560x39 [255, 255, 255, 255]
+text 20,150 24px "Nuju sidabed cuzafugi zufi juru cepiwil"
+fill 20,170 560x88 [255, 255, 255, 255]
+text 20,186 15px "Te Visupa,"
+text 20,208 15px "Nuju sidabed cuzafugi zufi juru cepiwil. Vu luf mem pat saluha nuju"
+text 20,231 15px "cuzafugi, ramija"
+text 148,231 15px "bezowop tilocul"
+fill 148,232 52x1 [42, 93, 176, 255]
+fill 200,232 8x1 [42, 93, 176, 255]
+fill 208,232 52x1 [42, 93, 176, 255]
+text 260,231 15px "."
+fill 20,257 560x40 [255, 255, 255, 255]
+fill 20,257 200x40 [0, 128, 0, 255]
+fill 20,257 200x40 [0, 128, 0, 255]
+text 48,283 18px "Sidabed Cuzafugi"
+fill 220,257 360x40 [255, 255, 255, 255]
+text 220,262 15px "\u{a0}"
+fill 20,297 560x65 [255, 255, 255, 255]
+text 20,333 15px "Rarok luf va libi,"
+text 20,356 15px "Nuju Penefev Go koha"
+fill 0,396 600x99 [238, 238, 238, 255]
+text 268,440 13px "Penefev Go"
+text 173,459 13px "fi Penefev Go Newefidofosi, RAS kodahez"
+link 0 48,257 63x40 111,257 9x40 120,257 72x40 20,257 200x40
+== 900px
+size 900x525
+fill 0,0 900x525 [51, 51, 51, 255]
+fill 0,0 900x525 [51, 51, 51, 255]
+fill 0,0 900x525 [51, 51, 51, 255]
+fill 150,30 600x71 [238, 238, 238, 255]
+image 170,30 196x60 node 14
+fill 150,101 600x296 [255, 255, 255, 255]
+fill 170,131 560x232 [255, 255, 255, 255]
+fill 170,131 560x39 [255, 255, 255, 255]
+text 170,150 24px "Nuju sidabed cuzafugi zufi juru cepiwil"
+fill 170,170 560x88 [255, 255, 255, 255]
+text 170,186 15px "Te Visupa,"
+text 170,208 15px "Nuju sidabed cuzafugi zufi juru cepiwil. Vu luf mem pat saluha nuju"
+text 170,231 15px "cuzafugi, ramija"
+text 298,231 15px "bezowop tilocul"
+fill 298,232 52x1 [42, 93, 176, 255]
+fill 350,232 8x1 [42, 93, 176, 255]
+fill 358,232 52x1 [42, 93, 176, 255]
+text 410,231 15px "."
+fill 170,257 560x40 [255, 255, 255, 255]
+fill 170,257 200x40 [0, 128, 0, 255]
+fill 170,257 200x40 [0, 128, 0, 255]
+text 198,283 18px "Sidabed Cuzafugi"
+fill 370,257 360x40 [255, 255, 255, 255]
+text 370,262 15px "\u{a0}"
+fill 170,297 560x65 [255, 255, 255, 255]
+text 170,333 15px "Rarok luf va libi,"
+text 170,356 15px "Nuju Penefev Go koha"
+fill 150,396 600x99 [238, 238, 238, 255]
+text 418,440 13px "Penefev Go"
+text 323,459 13px "fi Penefev Go Newefidofosi, RAS kodahez"
+link 0 198,257 63x40 261,257 9x40 270,257 72x40 170,257 200x40

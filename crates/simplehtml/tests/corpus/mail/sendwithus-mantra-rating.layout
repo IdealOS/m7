@@ -1,0 +1,309 @@
+== 360px
+size 360x916
+fill 0,0 360x916 [255, 255, 255, 255]
+fill 0,0 600x916 [255, 255, 255, 255]
+fill 0,0 600x55 [48, 55, 59, 255]
+fill 0,0 600x1 [48, 55, 59, 255]
+text 298,3 6px "\u{a0}"
+text 309,23 12px "Lupa kugepo"
+fill 309,24 24x1 [132, 135, 137, 255]
+fill 333,24 6x1 [132, 135, 137, 255]
+fill 339,24 36x1 [132, 135, 137, 255]
+text 100,40 12px "Hifiwij gade vece keruf bosuh be pacop gade"
+text 298,47 6px "\u{a0}"
+fill 0,55 600x669 [255, 255, 255, 255]
+text 296,69 16px "\u{a0}"
+text 296,189 16px "\u{a0}"
+fill 0,205 600x1 [254, 214, 156, 255]
+text 298,208 6px "\u{a0}"
+text 49,234 15px "JELO \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} GEF CEFOTAC \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} GESENAKIR \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} WIGUGAR NU"
+text 298,240 6px "\u{a0}"
+fill 0,252 600x1 [254, 214, 156, 255]
+text 296,267 16px "\u{a0}"
+text 250,304 18px "KIR NU GUZA"
+text 298,311 6px "\u{a0}"
+text 296,385 16px "\u{a0}"
+fill 0,412 1x157 [254, 174, 57, 255]
+fill 1,412 598x1 [254, 174, 57, 255]
+text 296,427 16px "\u{a0}"
+text 183,464 18px "ROLOR CO DAPI DIW FUTUNUGO"
+text 298,471 6px "\u{a0}"
+text 100,514 16px "\u{a0}"
+fill 109,487 45x45 [254, 174, 57, 255]
+text 127,502 17px "8"
+text 170,514 16px "\u{a0}"
+fill 193,487 45x45 [254, 174, 57, 255]
+text 211,502 17px "2"
+text 254,514 16px "\u{a0}"
+fill 277,487 45x45 [254, 174, 57, 255]
+text 295,502 17px "8"
+text 338,514 16px "\u{a0}"
+fill 361,487 45x45 [254, 174, 57, 255]
+text 379,502 17px "2"
+text 422,514 16px "\u{a0}"
+fill 445,487 45x45 [254, 174, 57, 255]
+text 463,502 17px "3"
+text 491,514 16px "\u{a0}"
+text 296,546 16px "\u{a0}"
+fill 1,568 598x1 [254, 174, 57, 255]
+fill 599,412 1x157 [254, 174, 57, 255]
+fill 0,569 600x1 [216, 228, 240, 255]
+text 296,584 16px "\u{a0}"
+text 22,620 15px "Biz mo menoliduweje nijo tukob buti zimaf geceh cot tasalefuwa cofikewigem"
+text 56,642 15px "wisiratinu dihalojewa, kopij tos ruralas, pomov cawe noke ha vufo"
+text 105,664 15px "noracutaf cicarulir de cocok jitokafehi celuru sozaj"
+text 221,686 15px "wajoj zezi pazecumen."
+text 296,707 16px "\u{a0}"
+fill 0,724 600x192 [48, 55, 59, 255]
+text 296,738 16px "\u{a0}"
+text 228,777 16px "\u{a0}"
+text 262,777 16px "\u{a0}"
+text 296,777 16px "\u{a0}"
+text 330,777 16px "\u{a0}"
+text 364,777 16px "\u{a0}"
+text 296,799 16px "\u{a0}"
+text 138,820 12px "ZISEPOM MISELIBEM \u{a0}\u{a0}|\u{a0}\u{a0} HULIK FO ZOLAVAT \u{a0}\u{a0}|\u{a0}\u{a0} VEDUCEG"
+fill 138,821 42x1 [132, 135, 137, 255]
+fill 180,821 6x1 [132, 135, 137, 255]
+fill 186,821 54x1 [132, 135, 137, 255]
+fill 282,821 30x1 [132, 135, 137, 255]
+fill 312,821 6x1 [132, 135, 137, 255]
+fill 318,821 12x1 [132, 135, 137, 255]
+fill 330,821 6x1 [132, 135, 137, 255]
+fill 336,821 42x1 [132, 135, 137, 255]
+fill 420,821 42x1 [132, 135, 137, 255]
+text 298,827 6px "\u{a0}"
+text 177,848 12px "©2\u{200c}856 MAPECIH BUDA. MOH RAPUZI HOPIGOVE."
+text 298,855 6px "\u{a0}"
+text 72,876 12px "PU TOR FA PUC KOLO CO HIMUSOW KIH NACITIS VOHERI JAVO NU, COBIFU KITUHIGEGUV"
+fill 462,877 66x1 [132, 135, 137, 255]
+text 296,895 16px "\u{a0}"
+link 0 309,11 24x16 333,11 6x16 339,11 36x16
+link 0 0,95 230x80
+link 0 49,220 30x18
+link 0 161,220 22x18 184,220 8x18 191,220 52x18
+link 0 326,220 68x18
+link 0 476,220 52x18 529,220 8x18 536,220 15x18
+link 0 0,325 408x46
+link 0 183,449 45x20 228,449 9x20 237,449 18x20 255,449 9x20 264,449 36x20 300,449 9x20 309,449 27x20 336,449 9x20 345,449 72x20
+link 0 127,487 8x20
+link 0 211,487 8x20
+link 0 295,487 8x20
+link 0 379,487 8x20
+link 0 463,487 8x20
+link 0 202,759 26x26
+link 0 236,759 26x26
+link 0 270,759 26x26
+link 0 304,759 26x26
+link 0 338,759 26x26
+link 0 372,759 26x26
+link 0 138,807 42x18 180,807 6x18 186,807 54x18
+link 0 282,807 30x18 312,807 6x18 318,807 12x18 330,807 6x18 336,807 42x18
+link 0 420,807 42x18
+link 0 462,863 66x18
+== 600px
+size 600x916
+fill 0,0 600x916 [255, 255, 255, 255]
+fill 0,0 600x916 [255, 255, 255, 255]
+fill 0,0 600x55 [48, 55, 59, 255]
+fill 0,0 600x1 [48, 55, 59, 255]
+text 298,3 6px "\u{a0}"
+text 309,23 12px "Lupa kugepo"
+fill 309,24 24x1 [132, 135, 137, 255]
+fill 333,24 6x1 [132, 135, 137, 255]
+fill 339,24 36x1 [132, 135, 137, 255]
+text 100,40 12px "Hifiwij gade vece keruf bosuh be pacop gade"
+text 298,47 6px "\u{a0}"
+fill 0,55 600x669 [255, 255, 255, 255]
+text 296,69 16px "\u{a0}"
+text 296,189 16px "\u{a0}"
+fill 0,205 600x1 [254, 214, 156, 255]
+text 298,208 6px "\u{a0}"
+text 49,234 15px "JELO \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} GEF CEFOTAC \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} GESENAKIR \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} WIGUGAR NU"
+text 298,240 6px "\u{a0}"
+fill 0,252 600x1 [254, 214, 156, 255]
+text 296,267 16px "\u{a0}"
+text 250,304 18px "KIR NU GUZA"
+text 298,311 6px "\u{a0}"
+text 296,385 16px "\u{a0}"
+fill 0,412 1x157 [254, 174, 57, 255]
+fill 1,412 598x1 [254, 174, 57, 255]
+text 296,427 16px "\u{a0}"
+text 183,464 18px "ROLOR CO DAPI DIW FUTUNUGO"
+text 298,471 6px "\u{a0}"
+text 100,514 16px "\u{a0}"
+fill 109,487 45x45 [254, 174, 57, 255]
+text 127,502 17px "8"
+text 170,514 16px "\u{a0}"
+fill 193,487 45x45 [254, 174, 57, 255]
+text 211,502 17px "2"
+text 254,514 16px "\u{a0}"
+fill 277,487 45x45 [254, 174, 57, 255]
+text 295,502 17px "8"
+text 338,514 16px "\u{a0}"
+fill 361,487 45x45 [254, 174, 57, 255]
+text 379,502 17px "2"
+text 422,514 16px "\u{a0}"
+fill 445,487 45x45 [254, 174, 57, 255]
+text 463,502 17px "3"
+text 491,514 16px "\u{a0}"
+text 296,546 16px "\u{a0}"
+fill 1,568 598x1 [254, 174, 57, 255]
+fill 599,412 1x157 [254, 174, 57, 255]
+fill 0,569 600x1 [216, 228, 240, 255]
+text 296,584 16px "\u{a0}"
+text 22,620 15px "Biz mo menoliduweje nijo tukob buti zimaf geceh cot tasalefuwa cofikewigem"
+text 56,642 15px "wisiratinu dihalojewa, kopij tos ruralas, pomov cawe noke ha vufo"
+text 105,664 15px "noracutaf cicarulir de cocok jitokafehi celuru sozaj"
+text 221,686 15px "wajoj zezi pazecumen."
+text 296,707 16px "\u{a0}"
+fill 0,724 600x192 [48, 55, 59, 255]
+text 296,738 16px "\u{a0}"
+text 228,777 16px "\u{a0}"
+text 262,777 16px "\u{a0}"
+text 296,777 16px "\u{a0}"
+text 330,777 16px "\u{a0}"
+text 364,777 16px "\u{a0}"
+text 296,799 16px "\u{a0}"
+text 138,820 12px "ZISEPOM MISELIBEM \u{a0}\u{a0}|\u{a0}\u{a0} HULIK FO ZOLAVAT \u{a0}\u{a0}|\u{a0}\u{a0} VEDUCEG"
+fill 138,821 42x1 [132, 135, 137, 255]
+fill 180,821 6x1 [132, 135, 137, 255]
+fill 186,821 54x1 [132, 135, 137, 255]
+fill 282,821 30x1 [132, 135, 137, 255]
+fill 312,821 6x1 [132, 135, 137, 255]
+fill 318,821 12x1 [132, 135, 137, 255]
+fill 330,821 6x1 [132, 135, 137, 255]
+fill 336,821 42x1 [132, 135, 137, 255]
+fill 420,821 42x1 [132, 135, 137, 255]
+text 298,827 6px "\u{a0}"
+text 177,848 12px "©2\u{200c}856 MAPECIH BUDA. MOH RAPUZI HOPIGOVE."
+text 298,855 6px "\u{a0}"
+text 72,876 12px "PU TOR FA PUC KOLO CO HIMUSOW KIH NACITIS VOHERI JAVO NU, COBIFU KITUHIGEGUV"
+fill 462,877 66x1 [132, 135, 137, 255]
+text 296,895 16px "\u{a0}"
+link 0 309,11 24x16 333,11 6x16 339,11 36x16
+link 0 0,95 230x80
+link 0 49,220 30x18
+link 0 161,220 22x18 184,220 8x18 191,220 52x18
+link 0 326,220 68x18
+link 0 476,220 52x18 529,220 8x18 536,220 15x18
+link 0 0,325 408x46
+link 0 183,449 45x20 228,449 9x20 237,449 18x20 255,449 9x20 264,449 36x20 300,449 9x20 309,449 27x20 336,449 9x20 345,449 72x20
+link 0 127,487 8x20
+link 0 211,487 8x20
+link 0 295,487 8x20
+link 0 379,487 8x20
+link 0 463,487 8x20
+link 0 202,759 26x26
+link 0 236,759 26x26
+link 0 270,759 26x26
+link 0 304,759 26x26
+link 0 338,759 26x26
+link 0 372,759 26x26
+link 0 138,807 42x18 180,807 6x18 186,807 54x18
+link 0 282,807 30x18 312,807 6x18 318,807 12x18 330,807 6x18 336,807 42x18
+link 0 420,807 42x18
+link 0 462,863 66x18
+== 900px
+size 900x916
+fill 0,0 900x916 [255, 255, 255, 255]
+fill 0,0 900x916 [255, 255, 255, 255]
+fill 0,0 900x55 [48, 55, 59, 255]
+fill 150,0 600x1 [48, 55, 59, 255]
+text 448,3 6px "\u{a0}"
+text 459,23 12px "Lupa kugepo"
+fill 459,24 24x1 [132, 135, 137, 255]
+fill 483,24 6x1 [132, 135, 137, 255]
+fill 489,24 36x1 [132, 135, 137, 255]
+text 250,40 12px "Hifiwij gade vece keruf bosuh be pacop gade"
+text 448,47 6px "\u{a0}"
+fill 0,55 900x669 [255, 255, 255, 255]
+text 446,69 16px "\u{a0}"
+text 446,189 16px "\u{a0}"
+fill 150,205 600x1 [254, 214, 156, 255]
+text 448,208 6px "\u{a0}"
+text 199,234 15px "JELO \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} GEF CEFOTAC \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} GESENAKIR \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} WIGUGAR NU"
+text 448,240 6px "\u{a0}"
+fill 150,252 600x1 [254, 214, 156, 255]
+text 446,267 16px "\u{a0}"
+text 400,304 18px "KIR NU GUZA"
+text 448,311 6px "\u{a0}"
+text 446,385 16px "\u{a0}"
+fill 150,412 1x157 [254, 174, 57, 255]
+fill 151,412 598x1 [254, 174, 57, 255]
+text 446,427 16px "\u{a0}"
+text 333,464 18px "ROLOR CO DAPI DIW FUTUNUGO"
+text 448,471 6px "\u{a0}"
+text 250,514 16px "\u{a0}"
+fill 259,487 45x45 [254, 174, 57, 255]
+text 277,502 17px "8"
+text 320,514 16px "\u{a0}"
+fill 343,487 45x45 [254, 174, 57, 255]
+text 361,502 17px "2"
+text 404,514 16px "\u{a0}"
+fill 427,487 45x45 [254, 174, 57, 255]
+text 445,502 17px "8"
+text 488,514 16px "\u{a0}"
+fill 511,487 45x45 [254, 174, 57, 255]
+text 529,502 17px "2"
+text 572,514 16px "\u{a0}"
+fill 595,487 45x45 [254, 174, 57, 255]
+text 613,502 17px "3"
+text 641,514 16px "\u{a0}"
+text 446,546 16px "\u{a0}"
+fill 151,568 598x1 [254, 174, 57, 255]
+fill 749,412 1x157 [254, 174, 57, 255]
+fill 150,569 600x1 [216, 228, 240, 255]
+text 446,584 16px "\u{a0}"
+text 172,620 15px "Biz mo menoliduweje nijo tukob buti zimaf geceh cot tasalefuwa cofikewigem"
+text 206,642 15px "wisiratinu dihalojewa, kopij tos ruralas, pomov cawe noke ha vufo"
+text 255,664 15px "noracutaf cicarulir de cocok jitokafehi celuru sozaj"
+text 371,686 15px "wajoj zezi pazecumen."
+text 446,707 16px "\u{a0}"
+fill 0,724 900x192 [48, 55, 59, 255]
+text 446,738 16px "\u{a0}"
+text 378,777 16px "\u{a0}"
+text 412,777 16px "\u{a0}"
+text 446,777 16px "\u{a0}"
+text 480,777 16px "\u{a0}"
+text 514,777 16px "\u{a0}"
+text 446,799 16px "\u{a0}"
+text 288,820 12px "ZISEPOM MISELIBEM \u{a0}\u{a0}|\u{a0}\u{a0} HULIK FO ZOLAVAT \u{a0}\u{a0}|\u{a0}\u{a0} VEDUCEG"
+fill 288,821 42x1 [132, 135, 137, 255]
+fill 330,821 6x1 [132, 135, 137, 255]
+fill 336,821 54x1 [132, 135, 137, 255]
+fill 432,821 30x1 [132, 135, 137, 255]
+fill 462,821 6x1 [132, 135, 137, 255]
+fill 468,821 12x1 [132, 135, 137, 255]
+fill 480,821 6x1 [132, 135, 137, 255]
+fill 486,821 42x1 [132, 135, 137, 255]
+fill 570,821 42x1 [132, 135, 137, 255]
+text 448,827 6px "\u{a0}"
+text 327,848 12px "©2\u{200c}856 MAPECIH BUDA. MOH RAPUZI HOPIGOVE."
+text 448,855 6px "\u{a0}"
+text 222,876 12px "PU TOR FA PUC KOLO CO HIMUSOW KIH NACITIS VOHERI JAVO NU, COBIFU KITUHIGEGUV"
+fill 612,877 66x1 [132, 135, 137, 255]
+text 446,895 16px "\u{a0}"
+link 0 459,11 24x16 483,11 6x16 489,11 36x16
+link 0 150,95 230x80
+link 0 199,220 30x18
+link 0 311,220 22x18 334,220 8x18 341,220 52x18
+link 0 476,220 68x18
+link 0 626,220 52x18 679,220 8x18 686,220 15x18
+link 0 150,325 408x46
+link 0 333,449 45x20 378,449 9x20 387,449 18x20 405,449 9x20 414,449 36x20 450,449 9x20 459,449 27x20 486,449 9x20 495,449 72x20
+link 0 277,487 8x20
+link 0 361,487 8x20
+link 0 445,487 8x20
+link 0 529,487 8x20
+link 0 613,487 8x20
+link 0 352,759 26x26
+link 0 386,759 26x26
+link 0 420,759 26x26
+link 0 454,759 26x26
+link 0 488,759 26x26
+link 0 522,759 26x26
+link 0 288,807 42x18 330,807 6x18 336,807 54x18
+link 0 432,807 30x18 462,807 6x18 468,807 12x18 480,807 6x18 486,807 42x18
+link 0 570,807 42x18
+link 0 612,863 66x18

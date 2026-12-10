@@ -1,0 +1,114 @@
+== 360px
+size 360x665
+fill 0,0 360x665 [246, 246, 246, 255]
+fill 0,0 360x665 [246, 246, 246, 255]
+fill 6,2 350x575 [255, 255, 255, 255]
+border 6,2 350x575 [1.0, 1.0, 1.0, 1.0]
+text 120,53 22px "$23.97 Vaze"
+text 64,121 18px "Jagati kud zeguv Tiku Zor."
+text 19,213 14px "Bid Jufuzu"
+text 19,236 14px "Zojiwus #21985"
+text 19,258 14px "Vesu 99 6658"
+border 19,277 259x33 [1.0, 0.0, 0.0, 0.0]
+text 19,299 14px "Makobur 6"
+border 278,277 65x33 [1.0, 0.0, 0.0, 0.0]
+text 294,299 14px "$ 83.54"
+border 19,311 259x33 [1.0, 0.0, 0.0, 0.0]
+text 19,332 14px "Makobur 9"
+border 278,311 65x33 [1.0, 0.0, 0.0, 0.0]
+text 301,332 14px "$ 9.54"
+border 19,344 259x33 [1.0, 0.0, 0.0, 0.0]
+text 19,365 14px "Makobur 0"
+border 278,344 65x33 [1.0, 0.0, 0.0, 0.0]
+text 301,365 14px "$ 9.59"
+border 19,377 259x36 [2.0, 0.0, 2.0, 0.0]
+text 243,400 14px "Hadet"
+border 278,377 65x36 [2.0, 0.0, 2.0, 0.0]
+text 294,400 14px "$ 23.97"
+text 128,496 14px "Guto ca rikigam"
+fill 128,498 28x1 [52, 142, 218, 255]
+fill 156,498 7x1 [52, 142, 218, 255]
+fill 164,498 14x1 [52, 142, 218, 255]
+fill 178,498 7x1 [52, 142, 218, 255]
+fill 184,498 49x1 [52, 142, 218, 255]
+text 31,539 14px "Tiku Zor. 440 Bak Nafo, Rar Kobojowoh 80099"
+text 101,613 12px "Sobefonov? Rezas fefamuf@tiku.zor"
+fill 203,615 96x1 [153, 153, 153, 255]
+link 0 128,481 28x22 156,481 7x22 164,481 14x22 178,481 7x22 184,481 49x22
+link 1 203,599 96x22
+== 600px
+size 600x665
+fill 0,0 600x665 [246, 246, 246, 255]
+fill 0,0 600x665 [246, 246, 246, 255]
+fill 7,2 587x575 [255, 255, 255, 255]
+border 7,2 587x575 [1.0, 1.0, 1.0, 1.0]
+text 240,53 22px "$23.97 Vaze"
+text 184,121 18px "Jagati kud zeguv Tiku Zor."
+text 20,213 14px "Bid Jufuzu"
+text 20,236 14px "Zojiwus #21985"
+text 20,258 14px "Vesu 99 6658"
+border 20,277 449x33 [1.0, 0.0, 0.0, 0.0]
+text 20,299 14px "Makobur 6"
+border 469,277 112x33 [1.0, 0.0, 0.0, 0.0]
+text 533,299 14px "$ 83.54"
+border 20,311 449x33 [1.0, 0.0, 0.0, 0.0]
+text 20,332 14px "Makobur 9"
+border 469,311 112x33 [1.0, 0.0, 0.0, 0.0]
+text 540,332 14px "$ 9.54"
+border 20,344 449x33 [1.0, 0.0, 0.0, 0.0]
+text 20,365 14px "Makobur 0"
+border 469,344 112x33 [1.0, 0.0, 0.0, 0.0]
+text 540,365 14px "$ 9.59"
+border 20,377 449x36 [2.0, 0.0, 2.0, 0.0]
+text 434,400 14px "Hadet"
+border 469,377 112x36 [2.0, 0.0, 2.0, 0.0]
+text 533,400 14px "$ 23.97"
+text 248,496 14px "Guto ca rikigam"
+fill 248,498 28x1 [52, 142, 218, 255]
+fill 276,498 7x1 [52, 142, 218, 255]
+fill 284,498 14x1 [52, 142, 218, 255]
+fill 298,498 7x1 [52, 142, 218, 255]
+fill 304,498 49x1 [52, 142, 218, 255]
+text 150,539 14px "Tiku Zor. 440 Bak Nafo, Rar Kobojowoh 80099"
+text 221,613 12px "Sobefonov? Rezas fefamuf@tiku.zor"
+fill 323,615 96x1 [153, 153, 153, 255]
+link 0 248,481 28x22 276,481 7x22 284,481 14x22 298,481 7x22 304,481 49x22
+link 1 323,599 96x22
+== 900px
+size 900x900
+fill 0,0 900x900 [246, 246, 246, 255]
+fill 0,0 900x776 [246, 246, 246, 255]
+fill 170,23 562x644 [255, 255, 255, 255]
+border 170,23 562x644 [1.0, 1.0, 1.0, 1.0]
+text 363,113 32px "$23.97 Vaze"
+text 295,204 24px "Jagati kud zeguv Tiku Zor."
+text 245,294 14px "Bid Jufuzu"
+text 245,316 14px "Zojiwus #21985"
+text 245,338 14px "Vesu 99 6658"
+border 245,357 330x33 [1.0, 0.0, 0.0, 0.0]
+text 245,379 14px "Makobur 6"
+border 575,357 82x33 [1.0, 0.0, 0.0, 0.0]
+text 608,379 14px "$ 83.54"
+border 245,391 330x33 [1.0, 0.0, 0.0, 0.0]
+text 245,412 14px "Makobur 9"
+border 575,391 82x33 [1.0, 0.0, 0.0, 0.0]
+text 615,412 14px "$ 9.54"
+border 245,424 330x33 [1.0, 0.0, 0.0, 0.0]
+text 245,446 14px "Makobur 0"
+border 575,424 82x33 [1.0, 0.0, 0.0, 0.0]
+text 615,446 14px "$ 9.59"
+border 245,458 330x36 [2.0, 0.0, 2.0, 0.0]
+text 540,480 14px "Hadet"
+border 575,458 82x36 [2.0, 0.0, 2.0, 0.0]
+text 608,480 14px "$ 23.97"
+text 398,576 14px "Guto ca rikigam"
+fill 398,578 28x1 [52, 142, 218, 255]
+fill 426,578 7x1 [52, 142, 218, 255]
+fill 434,578 14x1 [52, 142, 218, 255]
+fill 448,578 7x1 [52, 142, 218, 255]
+fill 454,578 49x1 [52, 142, 218, 255]
+text 300,619 14px "Tiku Zor. 440 Bak Nafo, Rar Kobojowoh 80099"
+text 371,704 12px "Sobefonov? Rezas fefamuf@tiku.zor"
+fill 473,705 96x1 [153, 153, 153, 255]
+link 0 398,561 28x22 426,561 7x22 434,561 14x22 448,561 7x22 454,561 49x22
+link 1 473,689 96x22

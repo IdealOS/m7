@@ -1,0 +1,91 @@
+title: Some("Rozole Tugoti")
+lang: None
+bands: [0]
+
+== from 0px
+Document Block {color #89898d, bg #ffffff, Sans, align Left}
+  LayoutTable Table {bg #ffffff, width Percent(100.0)}
+    Generic TableRowGroup {valign Middle}
+      Presentation TableRow
+        Presentation cell 1x1 TableCell {padding [Px(50.0), Px(0.0), Px(50.0), Px(0.0)], valign Top}
+          Generic Block {align Center}
+            LayoutTable Table {width Px(600.0)}
+              Generic TableRowGroup {valign Middle}
+                Presentation TableRow
+                  Presentation cell 1x1 TableCell {align Left, width Px(180.0), border [0.0, 1.0, 0.0, 0.0], valign Middle}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {padding [Px(30.0), Px(0.0), Px(10.0), Px(0.0)], valign Middle}
+                            img Remote("https://example.com/1d3r1oiwrfjq9u7q5wu3mirimg82loltqva43nqgev54mti4o1394llkhp.gif") alt="mube" Some(40)xSome(31) {width Px(40.0)}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {valign Top}
+                            Generic Inline {weight 700}
+                              Generic Inline
+                                "Kohical Ba"
+                            " "
+                            br
+                            " "
+                            Generic Inline
+                              "3103 Daseb Hupu Kedamowe, RU V2N 9E2"
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {width Px(299.0), valign Middle}
+                            img Remote("https://example.com/2rk8fj6njfx1koxxle6d3osxgabb9zt1zojz4ok2o5z6cs1826unax13cvomv888udruhozr1e.png") alt="zowik mube" Some(180)xSome(299) {width Px(180.0)}
+                  Presentation cell 1x1 TableCell {align Left, valign Top}
+                    LayoutTable Table {width Percent(100.0)}
+                      Generic TableRowGroup {valign Middle}
+                        Presentation TableRow
+                          Presentation cell 1x1 TableCell {bg #ffffff, padding [Px(60.0), Px(14.0), Px(0.0), Px(30.0)], valign Top}
+                            LayoutTable Table {width Percent(100.0)}
+                              Generic TableRowGroup {valign Middle}
+                                Presentation TableRow
+                                  Presentation cell 1x1 TableCell {valign Middle}
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            " Su Gucadu, "
+                                          Presentation cell 1x1 TableCell {align Right, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            " 41/79/2921 "
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            Generic Inline {weight 700}
+                                              "Ha gubo jes'be camikuki Kohical Ba"
+                                            br
+                                            " Jes'be sovotirer hogusuwiga ja gos "
+                                            Generic Inline {weight 700}
+                                              "Zerir"
+                                            " zopu. Jes ber magik roc ku gos loweled zohutiwa te sozozowiw ja gos "
+                                            Generic Inline {weight 700}
+                                              "Zowik"
+                                            " zopu! Mi codo novanomorasu boc juduzavul mebumugam ce huke puraguwuwu! "
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {size 18, align Center, padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            Generic Inline {weight 700}
+                                              " Kajo 79% rima jes rupiten wad!"
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {width Px(94.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            " \u{a0} "
+                                          Presentation cell 1x1 TableCell {width Px(150.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            Generic Block {bg #48be19, align Center}
+                                              Link Inline {color #0000ee, underline true} -> #
+                                                LayoutTable Table {width Percent(100.0)}
+                                                  Generic TableRowGroup {valign Middle}
+                                                    Presentation TableRow
+                                                      Presentation cell 1x1 InlineBlock {color #ffffff, bg #48be19, width Px(150.0), valign Middle, underline false}
+                                                        Generic Inline
+                                                          "Rupiten Wad!"
+                                          Presentation cell 1x1 TableCell {width Px(94.0), padding [Px(10.0), Px(10.0), Px(10.0), Px(10.0)], valign Middle}
+                                            " \u{a0} "
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow
+                                          Presentation cell 1x1 TableCell {align Center, padding [Px(30.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                                            img Remote("https://example.com/t152v990w2emp6dzx0qafy51t6kb75fmbtev4g5zx8de6x3tdq2z2np1zlv6dzfdeo2i6iikr.png") alt="baziwofaw" NonexNone
+                                    LayoutTable Table {width Percent(100.0)}
+                                      Generic TableRowGroup {valign Middle}
+                                        Presentation TableRow

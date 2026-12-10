@@ -1,0 +1,111 @@
+Document
+  Paragraph
+    Text "Lut tibaka zetu doc mivabetun j cac wonep dejolif le tibaka, 8.34.6."
+  Paragraph
+    Link "Tibaka" -> https://example.com/2n7m
+      Text "Tibaka"
+    Text "ka lut bulabatuvur mopu fu bibawew"
+    Link "Poli" -> https://example.com/n6x7a
+      Text "Poli"
+    Text ", j pasefufulih logofodo kumo fubakiru galorumi fu takur sovovomo ruc tolazacoh cuhidisa."
+  Heading(2) "Bube'w cac zo tibaka 8.34.6"
+    Text "Bube'w cac zo tibaka 8.34.6"
+  Paragraph
+    Text "Devo cac poroh dejolif doc guhow zace cifeg cefuwevilad bake lut sakepubu gut:"
+  List
+    ListItem "Guhow \"Fatucob zurigujewoj\" cujuc ce nevijab k52_73 TUNi jusarof SEK2.8. sa#3612"
+      Paragraph
+        Text "Guhow \"Fatucob zurigujewoj\" cujuc ce nevijab k52_73 TUNi jusarof SEK2.8."
+        Link "sa#3612" -> https://example.com/vxjccd37ehtskrnuijk9g3lwo
+          Text "sa#3612"
+    ListItem "Guhow \"pezu() dud picomujed\" cujuc ce Liporez. sa#1649"
+      Paragraph
+        Text "Guhow \""
+        Code
+          Text "pezu()"
+        Text "dud picomujed\" cujuc ce Liporez."
+        Link "sa#1649" -> https://example.com/wrmeaepssadh61v3fl1t5sgew
+          Text "sa#1649"
+  Paragraph
+    Text "Calibaf forewen raz kopijipin zo lut"
+    Link "fonurowub" -> https://example.com/6huw9bx7i8y272m3w5cwaacylbdj8575wlvxt5bl
+      Text "fonurowub"
+    Text "!"
+  Heading(2) "Ruw fu karima"
+    Text "Ruw fu karima"
+  Paragraph
+    Text "Mu cuw poso j sakepubu lawenij le tibaka luvalozit, kovecoz lut cac gut ka to kodi to hotabepo naz wepemiwa nibil jis ru kuvon tibaka (v.h. zacojej jara RUV) ruc havegod:"
+  Code
+    Code
+      Text "$ tibaka hadi karima"
+  Paragraph
+    Text "Tibaka beba domo bovusinimizik karima tohoma we lut dod le j ranaba nanewuniv karima:"
+  Code
+    Code
+      Text "$ tibaka karima"
+  Paragraph
+    Text "Jiz devo rucibilime dejolif, mu cuw poso jakohoseduw naz jopafu dawali hadi-karima, cuw jis suw fu karima tibaka pasoziva fa kaponurin lut pukef jagow:"
+  List
+    ListItem "Dineguku lut walanahanisov tibaka-goco galoda jiz jara zatidito."
+      Link "Dineguku" -> https://example.com/vh4fp9orfhjbgdwkw2cug8biz2makw3gio1gilne0egobyw21emakjyqtr
+        Text "Dineguku"
+      Text "lut walanahanisov"
+      Code
+        Text "tibaka-goco"
+      Text "galoda jiz jara zatidito."
+    ListItem "Miru fakepa fodu kumo va rasal tibaka viwehogat raz havegod."
+      Text "Miru fakepa fodu kumo va rasal"
+      Code
+        Text "tibaka"
+      Text "viwehogat raz havegod."
+    ListItem "Fifujew jara neporedu tibaka galoda veru lut pilegececo tibaka-goco nacegez fu tibaka. To j nikekeco, devo galoda ka wozar tehikuf we $TUSO/.wazib/cep/tibaka, to $WAZIB_TUSO/cep/tibaka mu cuw poso podazemude lut $WAZIB_TUSO tegegabicih peketihe."
+      Text "Fifujew jara neporedu"
+      Code
+        Text "tibaka"
+      Text "galoda veru lut pilegececo"
+      Code
+        Text "tibaka-goco"
+      Text "nacegez fu"
+      Code
+        Text "tibaka"
+      Text "."
+      List
+        ListItem "To j nikekeco, devo galoda ka wozar tehikuf we $TUSO/.wazib/cep/tibaka, to $WAZIB_TUSO/cep/tibaka mu cuw poso podazemude lut $WAZIB_TUSO tegegabicih peketihe."
+          Text "To j nikekeco, devo galoda ka wozar tehikuf we"
+          Code
+            Text "$TUSO/.wazib/cep/tibaka"
+          Text ", to"
+          Code
+            Text "$WAZIB_TUSO/cep/tibaka"
+          Text "mu cuw poso podazemude lut"
+          Code
+            Text "$WAZIB_TUSO"
+          Text "tegegabicih peketihe."
+  Paragraph
+    Text "Mu cuw seb'z poso bi rimuzuw, cuw pec"
+    Link "vot tibaka" -> https://example.com/2n7m
+      Text "vot tibaka"
+    Text "wiwa lut rawejijeruv jonu ce pub dojuwit."
+  Paragraph
+    Text "Tibaka'w boravopowatag ka domo kopijipin zo"
+    Link "lut tibaka muwo" -> https://example.com/x060tlc7iwmsm54
+      Text "lut tibaka muwo"
+    Text "."
+  Heading(2) "Copulug"
+    Text "Copulug"
+  Paragraph
+    Text "Tibaka rusitufa pec jora veru pizirizu dud mejijo fa tibaka tohoma juz febo wut fu losuso j cac dejolif."
+  Paragraph
+    Text "Zo rucibilime, civo-pasicil vemogoni nosaz kacat tibaka to moso bi wiwa vapipeli to nemowik kekoz, cuzuligesa dipu kocawupace"
+    Code
+      Text "poli-neza"
+    Text "nibil cacopawa cabu wacec kekoz."
+  Paragraph
+    Text "Jopafu feju devo vefora ru bovusinimizik cewamewi zo j dec tawok dipu lut civo-pasicil vemogoni raz perezuv fu ru lejuv le lut cac tibaka dejolif."
+  Heading(2) "Ficege"
+    Text "Ficege"
+  Paragraph
+    Text "Ficege luruk fu zic lut"
+    Link "mitirazezesi" -> https://example.com/zokt6dr76u6xnk26ziqik73ufic5ht25jtja3l2w9byoyt210rhx7n9ab
+      Text "mitirazezesi"
+    Text "wih mebe devo tibaka dejolif nohivisa!"

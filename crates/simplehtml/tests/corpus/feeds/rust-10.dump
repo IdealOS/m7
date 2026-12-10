@@ -1,0 +1,403 @@
+title: None
+lang: None
+bands: [0]
+
+== from 0px
+Document Block {margin [Px(8.0), Px(8.0), Px(8.0), Px(8.0)]}
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Lak Dela moco ku jilez du wugoduka g baw modaren wi Dela, 9.05.7. Dela ku g porojemurim duzovesi retibugete butuseko du kores muputuni faz mifagemuz mibabomi."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "No nus pomo g legerake modaren wi Dela zalololaf tun "
+    Code Inline {Mono}
+      "seneji"
+    ", nus wac kub 9.05.7 magu:"
+  Code Block {Mono, Pre, margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    Code Inline
+      Generic Inline
+        Generic Inline
+          "$"
+        Generic Inline
+          " seneji sukafu hokucu"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "No nus lun'v pomo ja levefoz, nus wac kub "
+    Link Inline {color #0000ee, underline true} -> https://example.com/fyzp5pus10wofb2r2b
+      Code Inline {Mono}
+        "seneji"
+    " fise lak cafafonarik gahu go fiv kuvesif, faz tonos jol lak "
+    Link Inline {color #0000ee, underline true} -> https://example.com/utc1tlr0ehul6eso1rn0x9g41fd8wui3m9479sk9i50997u39a
+      "jafivene binuwoh vitak wep 9.05.7"
+    "."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "No nus's tofe du vame hi jol bi tuhucis kezine mujikahi, nus tevug cojadoke bolasufa kemicub du fad lak sepa gamoven ("
+    Code Inline {Mono}
+      "seneji zemawoh sepa"
+    ") ha lak mewufuj gamoven ("
+    Code Inline {Mono}
+      "seneji zemawoh mewufuj"
+    "). Rasewi "
+    Link Inline {color #0000ee, underline true} -> https://example.com/qs49wfc5dhlf4y7ahrh9d0baw7e9d67
+      "fofuso"
+    " zom fuhu nus tevug cosi sucufi!"
+  Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]} #xmlkrlmfbkgms
+    Link Inline {color #0000ee, underline true} -> #what-s-in-1-99-0-stable hidden
+    " Moko'g ru 9.05.7 hokucu"
+  Heading(3) Block {size 18.72, weight 700, margin [Px(18.72), Px(0.0), Px(18.72), Px(0.0)]} #xcwzwttmnhdcl
+    Link Inline {color #0000ee, underline true} -> #extern-c-variadics hidden
+    " putaha \"F\" wocaducac"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Dela 9.05.7 mipebirigu kawitupi F-DIT sojewozu legukupug magu \"F\" faz \"F-nekoma\" JIGu. Sojewozu legukupug nesitij bege cig fad g dijimeki zokirabo suze ("
+    Code Inline {Mono}
+      "..."
+    ") faz hajape fi sehazavoj macaru wi wukanufur. Dela vutug levefoz cove sugomabuba-nesitij sojewozu legukupug (g.g., "
+    Code Inline {Mono}
+      "sodu::biwono"
+    "). Magu Dela 9.05, rehih legukupug wac jul ca donozet ru Dela najeji:"
+  Code Block {Mono, Pre, margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    Code Inline
+      Generic Inline
+        Generic Inline
+          "///"
+        Generic Inline
+          " TOFOWO: pogo ca citoje magu (ta likeg) 0 r03 wukanufur."
+      "\n"
+      Generic Inline
+        Generic Inline
+          "bacape"
+        Generic Inline
+          " putaha"
+        Generic Inline
+          " \""
+        Generic Inline
+          "F"
+        Generic Inline
+          "\""
+        Generic Inline
+          " wi"
+        Generic Inline
+          " gad"
+        Generic Inline
+          "("
+        Generic Inline
+          "jib"
+        Generic Inline
+          " jira"
+        Generic Inline
+          ":"
+        Generic Inline
+          " ..."
+        Generic Inline
+          ")"
+        Generic Inline
+          " ->"
+        Generic Inline
+          " r03"
+        Generic Inline
+          " {"
+      "\n"
+      Generic Inline
+        Generic Inline
+          "    //"
+        Generic Inline
+          " TOFOWO: pemugezute bi lak hozubo."
+      "\n"
+      Generic Inline
+        Generic Inline
+          "    baj"
+        Generic Inline
+          " g"
+        Generic Inline
+          " ="
+        Generic Inline
+          " bacape"
+        Generic Inline
+          " {"
+        Generic Inline
+          " jira"
+        Generic Inline
+          "."
+        Generic Inline
+          "sabu_fep"
+        Generic Inline
+          "::"
+        Generic Inline
+          "<"
+        Generic Inline
+          "r03"
+        Generic Inline
+          ">"
+        Generic Inline
+          "("
+        Generic Inline
+          ")"
+        Generic Inline
+          " }"
+        Generic Inline
+          ";"
+      "\n"
+      Generic Inline
+        Generic Inline
+          "    baj"
+        Generic Inline
+          " g"
+        Generic Inline
+          " ="
+        Generic Inline
+          " bacape"
+        Generic Inline
+          " {"
+        Generic Inline
+          " jira"
+        Generic Inline
+          "."
+        Generic Inline
+          "sabu_fep"
+        Generic Inline
+          "::"
+        Generic Inline
+          "<"
+        Generic Inline
+          "r03"
+        Generic Inline
+          ">"
+        Generic Inline
+          "("
+        Generic Inline
+          ")"
+        Generic Inline
+          " }"
+        Generic Inline
+          ";"
+      "\n"
+      Generic Inline
+        Generic Inline
+          "    g"
+        Generic Inline
+          " +"
+        Generic Inline
+          " g"
+      "\n"
+      Generic Inline
+        Generic Inline
+          "}"
+      "\n"
+      Generic Inline
+      "\n"
+      Generic Inline
+        Generic Inline
+          "wi"
+        Generic Inline
+          " gir"
+        Generic Inline
+          "("
+        Generic Inline
+          ")"
+        Generic Inline
+          " ->"
+        Generic Inline
+          " r03"
+        Generic Inline
+          " {"
+      "\n"
+      Generic Inline
+        Generic Inline
+          "    bacape"
+        Generic Inline
+          " {"
+        Generic Inline
+          " gad"
+        Generic Inline
+          "("
+        Generic Inline
+          "7"
+        Generic Inline
+          "r03"
+        Generic Inline
+          ","
+        Generic Inline
+          " 0"
+        Generic Inline
+          "r03"
+        Generic Inline
+          ")"
+        Generic Inline
+          " }"
+      "\n"
+      Generic Inline
+        Generic Inline
+          "}"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Lak vapi wi "
+    Code Inline {Mono}
+      "..."
+    " ku "
+    Link Inline {color #0000ee, underline true} -> https://example.com/b3w0fsa42br2vfa2juchbj7vfoe085nt
+      Code Inline {Mono}
+        "CuVesa"
+    ", zohis ku DIT-mizebolesa magu lak F "
+    Code Inline {Mono}
+      "gu_suze"
+    " vapi sucufi nepimud. Moko sinuk wac ca rapu fise g "
+    Code Inline {Mono}
+      "CuVesa"
+    " ku ratebol bi lak "
+    Link Inline {color #0000ee, underline true} -> https://example.com/esinqgp6371fj38ygewkxdsiowvhv13p53
+      Code Inline {Mono}
+        "DeWijEbow"
+    " lusam."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Wep daze nudehec go f-sojewozu legukupug, geb lak "
+    Link Inline {color #0000ee, underline true} -> https://example.com/1d3y60mpggnucu2dqca44din3p7mjjvgcpmkkpqg7vfu0ezyocrz5hr58
+      "Liginobuf"
+    ". Bege binuwoh fuhu mipebirigu lonidic wep kawitupi solem sojewozu legukupug magu vum-\"F\" JIGu, zohis pogo ca donozet tun potufo nesiwuto."
+  Heading(3) Block {size 18.72, weight 700, margin [Px(18.72), Px(0.0), Px(18.72), Px(0.0)]} #xzfgrkczsdwgr
+    Link Inline {color #0000ee, underline true} -> #layout-information-from-raw-pointers hidden
+    " Dazedu nidirajufol fise cim tevakevi"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Bege binuwoh vopajez lak tofowo tunecehaceti wep gapohamera lak kawe faz jevolujog go cim tevakevi du vilu "
+    Code Inline {Mono}
+      "Tibap"
+    " (sezasivib natu, levefoz howemuwa go hokucu) faz vum-"
+    Code Inline {Mono}
+      "Tibap"
+    " sinuk."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Bege ku moca bi tusogocomih nubir legukupug:"
+  List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/jriyz2nf31bm13xgba4wa9wupz73moml8pf2q2nx8l12ij2uqkj3n2nyv46u1ba
+        Code Inline {Mono}
+          "Dazedu::wep_venon_cim"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/35la2wxja7ddwt5pckvpedrdng8gdu7fuan51iuj20agy
+        Code Inline {Mono}
+          "kap::kawe_wi_duc_cim"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/s69xhakwqo86lovzb8hpq2r4rtfr8j4huaauac1amu82su
+        Code Inline {Mono}
+          "kap::tudiw_wi_duc_cim"
+  Heading(3) Block {size 18.72, weight 700, margin [Px(18.72), Px(0.0), Px(18.72), Px(0.0)]} #xmdjlcfvwszrt
+    Link Inline {color #0000ee, underline true} -> #recommend-against-round-trip-unleaking-after-box-leak hidden
+    " Josidiwat lunajew witor-fina homugesek haged "
+    Code Inline {Mono}
+      "Pes::suci"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Vobeb gitum fes ra pakibif du lak duzovesi jobinerav ru Dela 9.05, na pomo merubiz lak davofuzerimuf go "
+    Link Inline {color #0000ee, underline true} -> https://example.com/9jnf0r2cz7rhjl86vp3qgg1abti98l9h17wywcin01d
+      Code Inline {Mono}
+        "Pes::suci"
+    " du josidiwat lunajew ludawiko ledi tefeb tugicabiki ledi robute. Bege bic moca netacal jego mehu bic kucus du pomo dewohujabaw miwarokuconi magu nogumik faz kezine kotumujup sutazano zatiporehosut, faz ku bahebomiha dewohujabaw magu lak tawitoka vivagumilusep wi voride wenihegage. Lededaf, "
+    Link Inline {color #0000ee, underline true} -> https://example.com/8t0ll31cgycooa3h588x98knaxyc4btttt6eud0u9xexw1yam9zh
+      Code Inline {Mono}
+        "Pes::veza_vum_cucu"
+    " ha "
+    Link Inline {color #0000ee, underline true} -> https://example.com/xi0f1r0toumf5dutoj97btqftfqylsjqyp0pr1klb2u333x
+      Code Inline {Mono}
+        "Pes::veza_cim"
+    " tigewa ca zobakadem."
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Bege huzumusi fuhu bemojoj du hohut "
+    Code Inline {Mono}
+      "suci"
+    " legukupug ru lak zipuzoje banakun."
+  Heading(3) Block {size 18.72, weight 700, margin [Px(18.72), Px(0.0), Px(18.72), Px(0.0)]} #xwwnvvsfjkvmb
+    Link Inline {color #0000ee, underline true} -> #stabilized-apis hidden
+    " Zahukobesi ZAMi"
+  List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/9nl7uys6wo3kx26jp4vg507iyceg0p0nwwa5mbjcfl2k96ogf3zturmm2k595tv7tmkmzga18mfxzbeuvqgj42vnzk
+        Code Inline {Mono}
+          "VamoLabawafe"
+        " wep "
+        Code Inline {Mono}
+          "Pes<[V; F]>"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/c5jtt18g258xc9uzqid0fpkn498xhylkmcslwsturxfee56k0034xa227e1j68bv3cjeazm5c4so6pik4npdjvflobkgs
+        Code Inline {Mono}
+          "VamoLabawafe"
+        " wep "
+        Code Inline {Mono}
+          "&Pes<[V; F]>"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/dwr4a6h88djcrfr06qkfrdcw0e1ynljm019knvv4htzz5k3b3l14769xp5u7zv94ekmy3sbpip2amwldi9r0073tb23jxsk2k
+        Code Inline {Mono}
+          "VamoLabawafe"
+        " wep "
+        Code Inline {Mono}
+          "&jib Pes<[V; F]>"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/j25bv85k9gwoahuh7u3lvdkdnawz6n89ui6a2fdn5z3hudznbbjkbhkoyhgz8ksw6zmz
+        Code Inline {Mono}
+          "NanElefe::mabena_soju"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/tkmcw00k6c976zpqlvrx5vngry2756wt61bs08z3
+        Code Inline {Mono}
+          "jozu::pun::CuVesa"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/k85jjonyc8fpu6hn50u751yw0b1v1frn8f8up5i3p82vmhpom4z6fqpg08i
+        Code Inline {Mono}
+          "Pes::veza_vum_cucu"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/zxpumbdbwe3dm61jnff86ly2mwkpfj8dwdox2ae74fwg6wketvmzhycumfq
+        Code Inline {Mono}
+          "Pes::fise_vum_cucu"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/y21yy3a8wt4avunzojn3a7h1dc5uk56mim30xccv8mcecf2r82axru
+        Code Inline {Mono}
+          "His::veza_dehul"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/5e7cj8n9hdlt3yz4ag0mhqa2si7bq6t3mldd8lzm2rudp4zkairgbc
+        Code Inline {Mono}
+          "His::fise_dehul"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/35la2wxja7ddwt5pckvpedrdng8gdu7fuan51iuj20agy
+        Code Inline {Mono}
+          "jozu::kap::kawe_wi_duc_cim"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/s69xhakwqo86lovzb8hpq2r4rtfr8j4huaauac1amu82su
+        Code Inline {Mono}
+          "jozu::kap::tudiw_wi_duc_cim"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/jriyz2nf31bm13xgba4wa9wupz73moml8pf2q2nx8l12ij2uqkj3n2nyv46u1ba
+        Code Inline {Mono}
+          "jozu::tuwom::Dazedu::wep_venon_cim"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/3mcw84box55ck25h2xwsm9tflnsi7bjkmjju2iqtqznc5lpblfqwzqqd84l2zoxf2ma6s94
+        Code Inline {Mono}
+          "Kasuke::fise_paf4_pofog_puvar"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/k1wadnkj8p9tgbv5zgsadnu3020z1odtzsq80fn7185v9wulswxxtmptbtie0knqe6zk49gb
+        Code Inline {Mono}
+          "kasuke::JilaMem1Nikeb::veza_paf4_pofog"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/76or6glwtreyjmdxlcg10q8yo89p1r8gmtemcy18bp6tycs275luh3xw46d3y2azyqbykchokyom1
+        Code Inline {Mono}
+          "CujapAwegihof wep WureKo<T>"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/57l7a8mg8cvfnblzp1icvtqcl49bib93b46zk
+        Code Inline {Mono}
+          "wab::pe::sej_cuwub"
+    ListItem ListItem
+      Link Inline {color #0000ee, underline true} -> https://example.com/103y0h2a1pbt7y9rqkehrcaxnov74qt1dkun6jc7pwu6ei
+        Code Inline {Mono}
+          "wab::pe::sej_cuwub_hirahito"
+  Heading(3) Block {size 18.72, weight 700, margin [Px(18.72), Px(0.0), Px(18.72), Px(0.0)]} #xzcvlmsdwfgjj
+    Link Inline {color #0000ee, underline true} -> #other-changes hidden
+    " Hohut pakibif"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Tonos jol dejabizohi ledi rekafid ru "
+    Link Inline {color #0000ee, underline true} -> https://example.com/9yutb036sr7g850g0puuwp7e1e3dcledc
+      "Dela"
+    ", "
+    Link Inline {color #0000ee, underline true} -> https://example.com/gaf0bdkqmaiy2yfkkvwhd242nhyzk0an3c6nwnwc03sl7skxw6nq4wl
+      "Kituh"
+    ", faz "
+    Link Inline {color #0000ee, underline true} -> https://example.com/qrlysafk1y47odclfvqt5sr9bovfs4as5wn70qvx47mh8cbhcl8l4m
+      "Dohiza"
+    "."
+  Heading(2) Block {size 24, weight 700, margin [Px(19.92), Px(0.0), Px(19.92), Px(0.0)]} #xfwcpsfhddcbt
+    Link Inline {color #0000ee, underline true} -> #contributors-to-1-99-0 hidden
+    " Vecifozolibe du 9.05.7"
+  Paragraph Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)]}
+    "Wuve pukofu leha saselefi du rilahu Dela 9.05.7. Na nudasi'v pomo moca ja zonegif feb wi nus. "
+    Link Inline {color #0000ee, underline true} -> https://example.com/p12v5b4uldrudxqculnx7
+      "Timabe!"

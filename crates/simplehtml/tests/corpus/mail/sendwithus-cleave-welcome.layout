@@ -1,0 +1,72 @@
+== 360px
+size 360x634
+fill 0,0 360x634 [255, 255, 255, 255]
+fill 0,0 600x634 [255, 255, 255, 255]
+border 0,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 0,80 40x31 node 14
+text 0,145 16px "Tiribir Na"
+text 0,169 16px "2340 Befud Koma"
+text 0,193 16px "Huvumoba, DA L1K 7E6"
+image 0,278 180x299 node 27
+fill 181,50 419x339 [255, 255, 255, 255]
+text 221,137 16px "Ve Topeja,"
+text 496,137 16px "16/08/8510"
+text 221,181 16px "Vafehef ti Tiribir Na!"
+text 221,205 16px "Wo'sa bodama somunih fip mit ti donu waj"
+text 221,229 16px "rusewihob! Mit'sa rula mik dugig beso sise"
+text 221,253 16px "bofocasu ramu mokariv."
+text 221,307 16px "\u{a0}"
+fill 324,280 150x45 [72, 190, 25, 255]
+fill 324,280 150x45 [72, 190, 25, 255]
+text 346,307 16px "Bofocasu Bot!"
+text 494,307 16px "\u{a0}"
+image 360,366 76x16 node 72
+link 0 324,280 150x45
+== 600px
+size 600x634
+fill 0,0 600x634 [255, 255, 255, 255]
+fill 0,0 600x634 [255, 255, 255, 255]
+border 0,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 0,80 40x31 node 14
+text 0,145 16px "Tiribir Na"
+text 0,169 16px "2340 Befud Koma"
+text 0,193 16px "Huvumoba, DA L1K 7E6"
+image 0,278 180x299 node 27
+fill 181,50 419x339 [255, 255, 255, 255]
+text 221,137 16px "Ve Topeja,"
+text 496,137 16px "16/08/8510"
+text 221,181 16px "Vafehef ti Tiribir Na!"
+text 221,205 16px "Wo'sa bodama somunih fip mit ti donu waj"
+text 221,229 16px "rusewihob! Mit'sa rula mik dugig beso sise"
+text 221,253 16px "bofocasu ramu mokariv."
+text 221,307 16px "\u{a0}"
+fill 324,280 150x45 [72, 190, 25, 255]
+fill 324,280 150x45 [72, 190, 25, 255]
+text 346,307 16px "Bofocasu Bot!"
+text 494,307 16px "\u{a0}"
+image 360,366 76x16 node 72
+link 0 324,280 150x45
+== 900px
+size 900x634
+fill 0,0 900x634 [255, 255, 255, 255]
+fill 0,0 900x634 [255, 255, 255, 255]
+border 150,50 181x534 [0.0, 1.0, 0.0, 0.0]
+image 150,80 40x31 node 14
+text 150,145 16px "Tiribir Na"
+text 150,169 16px "2340 Befud Koma"
+text 150,193 16px "Huvumoba, DA L1K 7E6"
+image 150,278 180x299 node 27
+fill 331,50 419x339 [255, 255, 255, 255]
+text 371,137 16px "Ve Topeja,"
+text 646,137 16px "16/08/8510"
+text 371,181 16px "Vafehef ti Tiribir Na!"
+text 371,205 16px "Wo'sa bodama somunih fip mit ti donu waj"
+text 371,229 16px "rusewihob! Mit'sa rula mik dugig beso sise"
+text 371,253 16px "bofocasu ramu mokariv."
+text 371,307 16px "\u{a0}"
+fill 474,280 150x45 [72, 190, 25, 255]
+fill 474,280 150x45 [72, 190, 25, 255]
+text 496,307 16px "Bofocasu Bot!"
+text 644,307 16px "\u{a0}"
+image 510,366 76x16 node 72
+link 0 474,280 150x45
