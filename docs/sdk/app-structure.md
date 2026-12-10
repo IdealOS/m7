@@ -1,0 +1,116 @@
+# An app's files and manifest
+
+## The folder
+
+```
+my-app/
+  package.json         name, version, and the manifest in its "idealos" section
+  tsconfig.json        points TypeScript at the SDK (idealos create writes it)
+  src/main.ts          where the app starts: the only required source file
+  src/*.ts, *.css      the rest of the app, imported from main.ts
+  assets/              files the app ships with: pictures, sounds, data
+  help/                help pages: index.html first, and the pictures they show
+  test/*.test.ts       unit tests, run by idealos check
+  test/tsconfig.json   the tests' TypeScript settings (adds Node's types)
+  dist/                what idealos build makes: app.js, manifest.json, assets/
+```
+
+`src/main.ts` is bundled, with everything it imports and the SDK, into
+`dist/app.js`. Imports work as in any TypeScript project, with one addition:
+a `.css` file imports as its text, for `openWindow`'s `style` (a `.wgsl` file
+does too):
+
+```ts
+import style from "./style.css";
+```
+
+The app can't import npm packages that need Node or a browser (anything that
+touches the DOM, `fs` or `fetch`), but plain JavaScript libraries bundle fine:
+put them in a `node_modules` with npm as usual and import them.
+
+## The manifest
+
+The manifest is the `idealos` section of `package.json`. `idealos build`
+checks it and writes it to `dist/manifest.json`; installing turns it into the
+app's `App` document.
+
+```json
+{
+  "name": "reading-list",
+  "version": "1.2.0",
+  "type": "module",
+  "idealos": {
+    "id": "com.example.readinglist",
+    "name": "Reading List",
+    "category": "Productivity",
+    "autostart": false,
+    "permissions": [
+      { "type": "ReadingListBook", "access": ["read", "write", "create"] },
+      { "capability": "service:session" }
+    ],
+    "opens": ["ReadingListBook"]
+  }
+}
+```
+
+| field | required | what it is |
+| --- | --- | --- |
+| `id` | yes | The app's identity: a reverse-DNS name (`com.example.readinglist`), two or more parts of letters, digits and `-`. Grants, settings and the app's documents are tied to it, so don't change it once people use the app. |
+| `name` | yes | What the Apps menu, the window's About item and permission prompts call it. |
+| `version` | no | Taken from `package.json`'s `version` unless given here. Shown in the About item. |
+| `category` | no | The Apps menu submenu it's listed in, such as `Games` (up to 32 characters). At the top level without one. |
+| `autostart` | no | `true` starts the app with the desktop. Off by default; keep it off unless the app is something people expect always running. |
+| `permissions` | no | What it may reach, granted when it's installed: data rules and capabilities. See [permissions.md](permissions.md). |
+| `opens` | no | Document types it shows. When something opens a document of one of these types (Files, search, `osctl app open`), it's shown in this app, which is granted read access to that document. See below. |
+| `schemes` | no | `"https"` and `"http"`: web addresses opened anywhere are shown in this app. For web browsers. |
+
+### Opening documents
+
+An app that lists a type in `opens` hears of each document opened in it with
+`opens.onOpen`, which needs the `service:session` capability:
+
+```ts
+import { opens } from "@idealos/sdk";
+
+opens.onOpen((doc, type) => {
+  // show document `doc`; the app may read it, even with no standing grant for the type
+});
+```
+
+The document the app was started for comes first. An app can open a document in
+whichever app shows it with `request("session", "open", { doc })`.
+
+## Assets
+
+Files in `assets/` ship with the app: images, sounds, JSON. `idealos build`
+copies them to `dist/assets/` and builds each one's SHA-256 into the bundle;
+installing stores them as blobs, which the app may read. Names are letters,
+digits, `.`, `-` and `_`, with no folders.
+
+```ts
+import { asset, assetNames, image } from "@idealos/sdk";
+
+image({ blob: asset("logo.png"), w: 64, h: 64 });
+```
+
+`asset(name)` gives the hash and throws if there's no such file, so a typo
+shows at once. The same picture in many nodes is decoded once.
+
+## Help pages
+
+HTML files in `help/`, starting with `index.html`, and the pictures they show,
+ship as assets too. `openHelp()` shows them in a window of their own, with
+links from page to page and Back:
+
+```ts
+openWindow({ title: "Reading List", menu: ["Help"], onMenu: (item) => item === "Help" && void openHelp() }, build);
+```
+
+Help pages are simple HTML: headings, paragraphs, lists, tables, links,
+pictures and basic styling. No scripts, forms or remote content.
+
+## The app menu and About
+
+Every window's title bar has a menu with an About item, which shows the app's
+name and version. `openWindow`'s `menu` adds the app's own items after it, and
+`onMenu` hears which was chosen.

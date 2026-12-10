@@ -1,0 +1,4 @@
+/* {{NAME}}'s style sheet: colours and fonts over the system's, in its windows
+ * only. Layout (sizes, padding, gaps) stays in props. */
+
+.row { background: var(--surface); }

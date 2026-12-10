@@ -1,5 +1,5 @@
 # Day-to-day entry points. Device builds run in the idealos-build Lima VM.
-.PHONY: hosted mac demo demo-content mac-default-bus bench text-bench html-bench slug-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
+.PHONY: hosted mac demo demo-content mac-default-bus bench text-bench html-bench slug-bench drag-bench bus bus-bench db audio db-bench spike-db spike-js spike-kms spike-pdf pdf-bench screenshot gallery-shot app-shots desktop-shots test lint lint-device fmt vm check-defconfigs image-qemu image-rpi3 image-rpi4 image-rpi4-demo qemu smoke-qemu smoke-deploy smoke-report device-bins deploy deploy-one pi-state pi-shot pi-report sdk sdk-pack apps apps-check app-host protocol tools-check lint-sh style-watch style-export arch-diagrams css-conformance
 
 hosted:            ## Compositor demo in a window on this Mac
 	cargo run -p compositor -- --windows 20
@@ -97,6 +97,9 @@ protocol:          ## Regenerate crates/protocol/schema.json and sdk/src/protoco
 
 sdk:               ## Type-check the TypeScript SDK and its tests, and run them
 	sdk/check
+
+sdk-pack:          ## Pack the app SDK for developers to download: target/sdk/idealos-sdk-VERSION.tar.gz (docs/sdk/)
+	node tools/pack-sdk.ts
 
 apps:              ## Bundle every app in apps/ and the test apps in fixtures/apps/ (dist/app.js and dist/manifest.json)
 	node tools/build-app.ts apps/*/ fixtures/apps/*/

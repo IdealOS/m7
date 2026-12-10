@@ -1,0 +1,5 @@
+/* {{NAME}}'s style sheet: colours and fonts over the system's, in its windows
+ * only. Every variable the system sheet defines can be changed here. */
+
+:root { --accent: #0f766e; --accent-hover: #115e59; --accent-pressed: #134e4a; }
+@dark { :root { --accent: #2dd4bf; --accent-text: #042f2e; --accent-hover: #5eead4; --accent-pressed: #99f6e4; } }

@@ -30,7 +30,7 @@ import {
 import { player } from "./player.ts";
 import { BUILT_IN, describe, entriesOf, freshName, smartQuery, type Playlist, type Rule } from "./playlists.ts";
 import { COLUMNS_KEY, SORTS_KEY, sortsFrom, widthsFrom } from "./remembered.ts";
-import { stored } from "./settings.ts";
+import { stored } from "@idealos/sdk";
 import { albumGrid, albumPage, draggedTracks, GAP, nowPlaying, nowPlayingPage, playlistPage, rememberViews, shelfList, smartPage, songList, TILE } from "./views.ts";
 
 type Section = "albums" | "artists" | "genres" | "years" | "songs" | "playing";

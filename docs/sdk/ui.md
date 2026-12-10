@@ -1,0 +1,240 @@
+# Windows and widgets
+
+This page is a guide to building windows. Every builder and prop has
+documentation in the SDK's source (your editor shows it as you type), and the
+[API reference](../api.md#compositor-windows-widgets-and-styles) has the
+compositor's side.
+
+## Windows
+
+```ts
+const win = await openWindow(
+  { title: "Reading List", width: 400, height: 460, style, menu: ["Help"], onMenu, onClose },
+  () => vstack({ padding: 12 }, /* ... */),
+);
+await win.closed;
+```
+
+- `width` and `height` are the content area's size in logical pixels (the
+  compositor scales for the display, 2x on a Retina Mac). The user can resize
+  it; `win.size()` follows.
+- The build function runs once. Everything reactive in the window is a signal
+  read inside it, and effects made in it end when the window closes.
+- `onClose` is called when the user clicks the close button; return `false` to
+  keep the window open (to ask about unsaved changes).
+- `win.close()` closes it from code. `win.closed` resolves when it's gone,
+  either way.
+- An app may open several windows. It keeps running while any is open.
+
+## Layout
+
+Layout is props, not CSS. A window's content is a tree of containers:
+
+| builder | lays out its children |
+| --- | --- |
+| `vstack(props, ...children)` | in a column |
+| `hstack(props, ...children)` | in a row |
+| `toolbar(props, ...children)` | in a row, on a bar |
+| `grid({ columns, ... }, ...children)` | in equal columns, row by row |
+| `scroll(props, ...children)` | in a column that scrolls when it's taller than its box |
+| `split({ ratio, vertical }, first, second)` | two panes with a divider the user drags |
+| `group(props, ...children)` | at their own `x` and `y`, later ones on top; can rotate and scale |
+| `canvas({ view, page }, ...children)` | at document coordinates, in an area that pans and zooms |
+| `dialog(props, ...children)` | as a `vstack`, in a panel over the window that takes its input while shown |
+
+Stacks take `gap`, `padding` (one number, `[vertical, horizontal]`, or `[top,
+right, bottom, left]`), `align` (across: `start`, `center`, `end`, `stretch`),
+`justify` (along: `start`, `center`, `end`, `between`, `around`) and `wrap`.
+
+Every node takes sizes: `w` and `h` as pixels, a percentage of the parent
+(`"50%"`) or `"fill"`; `grow` for a share of the space left over; `min_w`,
+`max_w`, `min_h`, `max_h`; and `hidden`. Without a size a node takes what its
+content needs.
+
+The usual window is a column with a fixed bar and a part that grows:
+
+```ts
+vstack({ grow: 1 },
+  toolbar({ padding: 8, gap: 8 }, /* buttons */),
+  split({ ratio: 0.3 },
+    scroll({ padding: 8 }, /* the sidebar */),
+    vstack({ grow: 1, padding: 12 }, /* the detail */)));
+```
+
+When something isn't where you expect, `osctl inspect lint` finds the common
+mistakes (a window that doesn't grow, text cut off, a node sticking out), and
+`Ctrl+Alt+I` shows each node's box. See [debugging.md](debugging.md).
+
+## Widgets
+
+| builder | what it is | what it reports |
+| --- | --- | --- |
+| `label({ text })` | text; `runs` for rich text, `truncate` for one line with "…" | |
+| `button({ label, icon })` | a push button; `class: "primary"` for the main action | `onClick` |
+| `checkbox({ label, checked })`, `toggle(...)` | a box, or a switch | `onChange(checked)` |
+| `slider({ value, min, max, step })` | a slider | `onChange(value)` |
+| `select({ options, value })` | a button that opens a menu and keeps the choice | `onChange(value)` |
+| `menu({ label, icon, options })` | a button that opens a menu of actions | `onChoose(option)` |
+| `textField({ value, placeholder })` | one line of text; `secret` for passwords | `onChange`, `onSubmit`, `onSelect` |
+| `textArea({ value, syntax })` | many lines; `syntax` styles Markdown or code as it's typed | `onChange`, `onSelect` |
+| `icon({ name, size })` | a [Lucide](https://lucide.dev/icons) icon, by name | |
+| `image({ blob, fit })` | a PNG or JPEG from a blob | `onClick`, `onState` |
+| `rect({ color, radius, gradient })` | a filled box, for colour and decoration | `onClick` |
+| `path({ d, view_box })` | an SVG-style vector shape, sharp at any size | `onClick` |
+| `graph({ values, count })` | a bar graph of recent values | |
+| `progressBar({ value })` | a progress bar, with `loadWithProgress` (below) | |
+| `html({ doc })` | a simple HTML page (an email, a help page), as app-host parses it | `onLink` |
+| `terminal({ pty })` | a terminal on a session from `pty.open()` | |
+| `surface({ service, id })` | frames another service draws: a web page, a PDF page, a video | |
+| `shader({ effect, blob })` | one of the compositor's GPU effects (frosted glass, shadow, CRT...) over a picture | |
+| `virtualList`, `table`, `treeTable` | long lists, tables and trees (below) | selection and more |
+| `datePicker()`, `colorPicker()` | ready-made dialogs | `onPick`, `onChange` |
+
+Colours in props are written as in CSS (`"#336699"`, `"tomato"`) or as a theme
+token, `"$accent"`, `"$muted"`, `"$danger"` and the rest of the [system
+variables](styling.md#the-system-variables), which follow the light and dark
+themes. Prefer tokens and style sheet classes to fixed colours.
+
+### Text you edit from code
+
+A text widget given a `control` can be told to select and focus:
+
+```ts
+const find = textControl();
+textField({ control: find, value: query, onChange: setQuery });
+find.focus();
+find.select(0, query().length);
+```
+
+A text widget given `bind: { doc, path }` edits a document's text field
+directly: typing goes straight to the database as collaborative text, with no
+round trip through the app, and changes made elsewhere show as they happen. It's
+how the Editor works. See [data.md](data.md#editing-text-in-place).
+
+## Lists
+
+`each(items, key, render)` makes a column with a row for each item of a signal,
+kept by key: a row whose key stays keeps its nodes and gets the new value
+through its accessor, new keys get new rows, and rows for keys that went are
+destroyed with their effects.
+
+```ts
+each(books, (b) => b.id, (book) => label({ text: () => book().title }), { gap: 4 })
+```
+
+`each` makes nodes for every item. For long lists, hundreds of rows or more,
+use `virtualList`, which makes nodes only for the rows on screen:
+
+```ts
+virtualList(
+  {
+    count: () => songs().length,
+    rowHeight: 28,
+    selectable: "multiple",
+    selected,
+    onSelectionChange: setSelected,
+    onActivate: (row) => play(songs()[row]),
+    grow: 1,
+  },
+  (row) => label({ text: () => songs()[row]?.title ?? "", truncate: true }),
+);
+```
+
+The compositor draws the selection and moves it with the mouse and keyboard
+(Shift and Command clicks, arrows, Command-A); the app hears each change.
+`onReorder(from, to)` lets the user drag rows to new places.
+`listStatus({ loading, empty })` beside a list shows "Loading…" until the data
+comes, then the `empty` message, so give that as a function that's `""` while
+there are rows: `empty: () => (books().length ? "" : "No books yet.")`.
+
+`table` is a virtual list with column headers the user can resize and click to
+sort. Render each row as an `hstack` with one node per column:
+
+```ts
+const [sort, setSort] = signal<Sort | undefined>(undefined);
+table(
+  {
+    columns: [
+      { key: "title", title: "Title", width: 200, grow: 1, sortable: true },
+      { key: "year", title: "Year", width: 60, align: "right", sortable: true },
+    ],
+    sort,
+    onSort: (key) => setSort(nextSort(sort(), key)),
+    count: () => rows().length,
+    rowHeight: 24,
+    striped: true,
+    grow: 1,
+  },
+  (i) => hstack({},
+    label({ text: () => rows()[i]?.title ?? "", truncate: true }),
+    label({ text: () => String(rows()[i]?.year ?? ""), align: "right" })),
+);
+```
+
+`treeTable` is a table whose rows open and close, with `treeModel` and
+`loadChildren` to load children as they're opened (Files and the Inspector use
+it).
+
+## Menus, dialogs and keys
+
+- **App menu**: `openWindow`'s `menu` and `onMenu` (above).
+- **Context menus**: any node takes `contextMenu: ["Rename", "Delete"]` and
+  `onContextMenu(item)`, shown on a right-click, two-finger click or
+  Control-click. On a selectable list the click selects the row first.
+- **Dialogs**: put a `dialog` last in the window's content and show it with
+  `hidden`. It takes all the window's input while shown; `onCancel` hears
+  Escape.
+
+  ```ts
+  const [asking, setAsking] = signal(false);
+  dialog({ hidden: () => !asking(), padding: 16, gap: 12, onCancel: () => setAsking(false) },
+    label({ text: "Delete this book?" }),
+    hstack({ gap: 8, justify: "end" },
+      button({ label: "Cancel", onClick: () => setAsking(false) }),
+      button({ label: "Delete", class: "primary", onClick: remove })));
+  ```
+
+- **Keys**: any node takes `onKey(e)`, which hears the keys the focused widget
+  didn't use, as the web names them (`e.key` is `"ArrowLeft"`, `"Enter"`,
+  `"z"`), with `e.mods` (`shift`, `ctrl`, `alt`, and `logo` for Command). Add
+  `focusable: true` so Tab can reach it. Text fields, lists and buttons keep the
+  keys they use.
+
+## Dragging
+
+- **Rows of a list**: `virtualList`'s `onReorder`, above.
+- **Free dragging**: a node with `onClick` and `drag: { group, rank }` can be
+  picked up; the compositor moves it (and the nodes of its group with the same
+  rank or higher, a card and the cards on it) under the pointer. A node with
+  `dropTarget: "name"` receives it, and `onDragDrop(target)` hears where it
+  landed. Set the dragged nodes' new `x` and `y` to keep them there; otherwise
+  they slide back. Cards uses this.
+- **Animation**: `transition: { x: 200, color: [150, "ease-in-out"] }` makes
+  the compositor move those props to new values over that many milliseconds
+  instead of jumping. `layers(items, key, render)` is `each` in a `group`, so
+  reordering items raises their nodes without rebuilding them.
+
+## Progress
+
+A service method that takes a while (a big picture from the web, files from a
+share) can report how it's going. The SDK keeps that in signals:
+
+```ts
+const load = loadWithProgress("feed", "load_picture", { item: id, url });
+vstack({ gap: 6 },
+  progressBar({ value: load.progress }),
+  label({ text: () => progressText(load.progress()) }));   // "1.2 MB of 4.5 MB"
+// load.state() is "loading", "done" or "failed"; load.result is the answer; load.cancel() stops it
+```
+
+A service that doesn't report progress just answers, so this is safe to use
+for any request.
+
+`requestWithProgress(to, method, params, onProgress)` is the same without
+signals.
+
+## Clipboard
+
+`setClipboard(text)` copies. Reading with `clipboard()` needs the `clipboard`
+capability; pasting into a text widget needs nothing, because the compositor
+does it for the user.

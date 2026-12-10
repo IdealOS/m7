@@ -35,7 +35,7 @@ import { coverColor, initials, queueFrom, sortBy, type Album, type Shelf, type T
 import type { Player } from "./player.ts";
 import { RATING_OPTIONS, ratingFrom, stars, storedMove, type Playlist } from "./playlists.ts";
 import { withSort } from "./remembered.ts";
-import type { Stored } from "./settings.ts";
+import type { Stored } from "@idealos/sdk";
 
 export const TILE = 150;
 export const GAP = 18;
