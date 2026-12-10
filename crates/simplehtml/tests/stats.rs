@@ -112,7 +112,11 @@ fn work_counters_are_current() {
         }
         for width in [360.0, 600.0, 900.0] {
             let (l, (n, bytes)) = counted(|| layout(&page.doc, width, &mut FixedMeasure, &|_| None));
-            let _ = writeln!(text, "\n== {width}px\nfuel {}\nallocations {n}\nallocated_bytes {bytes}", l.fuel_used);
+            let _ = writeln!(
+                text,
+                "\n== {width}px\nfuel {}\nallocations {n}\nallocated_bytes {bytes}",
+                l.fuel_used
+            );
             write_stats(&mut text, &l.stats);
         }
         let path = common::tests_dir().join(format!("{}.stats", page.name));
@@ -122,5 +126,8 @@ fn work_counters_are_current() {
             stale.push(path.display().to_string());
         }
     }
-    assert!(stale.is_empty(), "work counters differ (UPDATE_DUMPS=1 to rewrite, and say why in the PR): {stale:?}");
+    assert!(
+        stale.is_empty(),
+        "work counters differ (UPDATE_DUMPS=1 to rewrite, and say why in the PR): {stale:?}"
+    );
 }
