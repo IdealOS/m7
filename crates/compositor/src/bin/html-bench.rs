@@ -16,9 +16,18 @@
 //! Each step is timed `--runs` times (default 7) and the median printed, in
 //! milliseconds. Starting the sandboxed worker process isn't included: on the
 //! device that is a fork, exec and sandbox setup per email.
+//!
+//! A second table counts each page's layout work (simplehtml's `LayoutStats`)
+//! with a fixed-width stand-in for fonts, so it's the same on any machine.
+//! `--trace` adds a third: the time in each traced step (the `tracing` spans in
+//! simplehtml and the html node) of one normalize and cold layout of each page.
 
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
+use tracing_subscriber::registry::LookupSpan;
 
 use compositor::headless::Offscreen;
 use compositor::html;
@@ -87,8 +96,37 @@ fn scene_with(doc: &Value) -> Scene {
     scene
 }
 
+/// Time in each `tracing` span, by name: (times entered, total).
+type SpanTotals = Arc<Mutex<BTreeMap<&'static str, (u64, Duration)>>>;
+
+/// A tracing layer that adds up the time spent in each span, by name.
+struct SpanTimes(SpanTotals);
+
+impl<S> Layer<S> for SpanTimes
+where
+    S: tracing::Subscriber + for<'a> LookupSpan<'a>,
+{
+    fn on_enter(&self, id: &tracing::span::Id, ctx: Context<'_, S>) {
+        if let Some(span) = ctx.span(id) {
+            span.extensions_mut().insert(Instant::now());
+        }
+    }
+
+    fn on_exit(&self, id: &tracing::span::Id, ctx: Context<'_, S>) {
+        if let Some(span) = ctx.span(id)
+            && let Some(at) = span.extensions_mut().remove::<Instant>()
+        {
+            let mut totals = self.0.lock().unwrap();
+            let t = totals.entry(span.name()).or_default();
+            t.0 += 1;
+            t.1 += at.elapsed();
+        }
+    }
+}
+
 fn main() {
     let mut runs = 7;
+    let mut trace = false;
     let mut only: Vec<String> = Vec::new();
     let mut dirs: Vec<String> = Vec::new();
     let mut args = std::env::args().skip(1);
@@ -97,8 +135,11 @@ fn main() {
             "--runs" => runs = args.next().and_then(|n| n.parse().ok()).filter(|&n| n > 0).expect("--runs N"),
             "--email" => only.push(args.next().expect("--email NAME")),
             "--dir" => dirs.push(args.next().expect("--dir DIR")),
+            "--trace" => trace = true,
             other => {
-                eprintln!("usage: html-bench [--runs N] [--email NAME]... [--dir DIR]... (not {other})");
+                eprintln!(
+                    "usage: html-bench [--runs N] [--email NAME]... [--dir DIR]... [--trace] (not {other})"
+                );
                 std::process::exit(2);
             }
         }
@@ -146,7 +187,8 @@ fn main() {
     );
     println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
     let mut fonts = compositor::fonts::ui_only();
-    for (name, src) in pages {
+    let mut work = Vec::new();
+    for &(name, src) in &pages {
         // maild's worker. A tree (an email kept as maild keeps it, its HTML
         // already normalized) has no HTML to time.
         let tree = src.trim_start().starts_with('{');
@@ -186,6 +228,9 @@ fn main() {
             drop(html::lay_out(&parsed, w, &|_| None, &mut fonts, &mut cache, &mut kept));
         });
         let a11y = median(runs, || drop(laid.accessibility()));
+        let counted =
+            simplehtml::layout::layout(&parsed, WIDTH, &mut simplehtml::layout::FixedMeasure, &|_| None);
+        work.push((name, counted.stats, counted.fuel_used, simplehtml::layout::fuel_budget(&parsed)));
         // A screenful drawn: the scene's layout pass, draw list and renderer.
         let draw = gpu.as_mut().map(|gpu| {
             let mut scene = scene_with(&value);
@@ -213,7 +258,70 @@ fn main() {
             draw.map_or("-".into(), ms),
         );
     }
+    println!("\nlayout work at {WIDTH} px, measured as fixed-width text (the same on any machine)\n");
+    println!(
+        "| page | boxes | text runs | words | intrinsic hit/miss | inline-block hit/miss | table passes | lines | paints | fuel |"
+    );
+    println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|");
+    for (name, s, used, budget) in work {
+        println!(
+            "| {name} | {} | {} | {} | {}/{} | {}/{} | {} | {} | {} | {:.1}% |",
+            s.boxes,
+            s.text_runs,
+            s.words,
+            s.intrinsic_hits,
+            s.intrinsic_misses,
+            s.aside_hits,
+            s.aside_misses,
+            s.table_passes,
+            s.lines,
+            s.paints,
+            used as f64 * 100.0 / budget as f64
+        );
+    }
+    if trace {
+        trace_steps(&pages, &mut fonts);
+    }
     if let Some(mb) = peak_mb() {
         println!("\npeak memory: {mb:.0} MB");
+    }
+}
+
+/// Times each traced step of one normalize and cold layout of each page, and
+/// prints a table of them.
+fn trace_steps(pages: &[(&str, &str)], fonts: &mut glyphon::FontSystem) {
+    let totals = SpanTotals::default();
+    let subscriber = tracing_subscriber::registry().with(SpanTimes(totals.clone()));
+    tracing::subscriber::set_global_default(subscriber).expect("one subscriber");
+    let mut rows = Vec::new();
+    for &(name, src) in pages {
+        totals.lock().unwrap().clear();
+        let doc = if src.trim_start().starts_with('{') {
+            serde_json::from_str(src).expect("a simplehtml tree")
+        } else {
+            simplehtml::normalize(src)
+        };
+        let doc = Arc::new(doc);
+        let mut cache = html::Cache::default();
+        drop(html::lay_out(&doc, WIDTH, &|_| None, fonts, &mut cache, &mut Default::default()));
+        rows.push((name, totals.lock().unwrap().clone()));
+    }
+    let names: Vec<&str> = {
+        let mut all: Vec<&str> = rows.iter().flat_map(|(_, t)| t.keys().copied()).collect();
+        all.sort();
+        all.dedup();
+        all
+    };
+    println!(
+        "\ntime in each traced step of one normalize and cold layout at {WIDTH} px, in ms (times entered)\n"
+    );
+    println!("| page | {} |", names.join(" | "));
+    println!("|---|{}", "---:|".repeat(names.len()));
+    for (name, t) in rows {
+        let cells: Vec<String> = names
+            .iter()
+            .map(|n| t.get(n).map_or("-".into(), |(calls, d)| format!("{} ({calls})", ms(*d))))
+            .collect();
+        println!("| {name} | {} |", cells.join(" | "));
     }
 }

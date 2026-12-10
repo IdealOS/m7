@@ -393,6 +393,34 @@ fn layout_that_runs_away_stops_when_its_fuel_runs_out() {
     assert!(l.fuel_used > 0 && l.fuel_used < fuel_budget(&doc));
 }
 
+/// The work counters, which CI can compare where timings are noise: the same
+/// page at the same width counts the same, and a resize that keeps intrinsic
+/// widths finds them instead of working them out.
+#[test]
+fn layout_counts_its_work() {
+    use simplehtml::layout::{Intrinsics, layout_keeping};
+    let doc =
+        normalize("<p>aaaa bbbb</p><table><tr><td>cc</td><td><img width=10 height=10></td></tr></table>");
+    let l = layout(&doc, 600.0, &mut Fixed, &|_| None);
+    let s = l.stats;
+    assert_eq!(s, layout(&doc, 600.0, &mut Fixed, &|_| None).stats, "deterministic");
+    // The root, the paragraph, the table, its two cells, the image.
+    assert_eq!(s.boxes, 6, "{s:?}");
+    // The paragraph's text, and the cell's twice: for the table's column
+    // widths, then laid out.
+    assert_eq!(s.text_runs, 3, "{s:?}");
+    assert_eq!(s.lines, 3, "{s:?}");
+    // Laid out once, its columns measured twice (for its width, then for its
+    // columns'): the roadmap wants that down to two.
+    assert_eq!(s.table_passes, 3, "{s:?}");
+    assert_eq!(s.paints, l.paints.len() as u64);
+    assert!(s.words >= 3 && s.intrinsic_misses > 0, "{s:?}");
+    let mut kept = Intrinsics::default();
+    layout_keeping(&doc, 600.0, &mut Fixed, &|_| None, &mut kept);
+    let again = layout_keeping(&doc, 590.0, &mut Fixed, &|_| None, &mut kept).stats;
+    assert!(again.intrinsic_hits > 0 && again.intrinsic_misses == 0, "{again:?}");
+}
+
 #[test]
 fn intrinsic_widths_kept_between_widths_lay_out_as_a_fresh_layout_does() {
     // Every corpus page, resized narrower step by step through the newsletter's

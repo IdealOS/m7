@@ -792,6 +792,8 @@ dependencies = [
  "swash",
  "taffy",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
  "v4l2",
  "wgpu",
  "winit",
@@ -4840,6 +4842,7 @@ dependencies = [
  "rustc-hash 2.1.3",
  "serde",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]

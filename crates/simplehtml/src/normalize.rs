@@ -31,14 +31,18 @@ pub fn normalize_with(html: &str, limits: &Limits) -> Doc {
 /// `#name` in the page stay as they are. A base that isn't an absolute web
 /// URL is ignored.
 pub fn normalize_at(html: &str, base: Option<&str>, limits: &Limits) -> Doc {
-    let dom = Dom::parse(html);
+    let _span = tracing::info_span!("normalize").entered();
+    let dom = tracing::info_span!("normalize.parse").in_scope(|| Dom::parse(html));
     let mut rules = Vec::new();
-    collect_sheets(&dom, DOCUMENT, &mut rules);
-    let bands = bands(&rules, limits.bands);
+    let bands = tracing::info_span!("normalize.style_sheets").in_scope(|| {
+        collect_sheets(&dom, DOCUMENT, &mut rules);
+        bands(&rules, limits.bands)
+    });
     let mut b = Builder::new(&dom, rules, bands, limits);
     b.base = base.and_then(crate::url::Base::parse);
-    b.build();
-    b.finish()
+    // The cascade, as each element's computed style, and the tree built with it.
+    tracing::info_span!("normalize.cascade").in_scope(|| b.build());
+    tracing::info_span!("normalize.finish").in_scope(|| b.finish())
 }
 
 /// Every `<style>` element's sheet, in document order.

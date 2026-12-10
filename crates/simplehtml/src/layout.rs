@@ -151,6 +151,33 @@ pub struct Layout {
     pub truncated: bool,
     /// The fuel it used, out of its [`fuel_budget`].
     pub fuel_used: u64,
+    /// The work it did, counted.
+    pub stats: LayoutStats,
+}
+
+/// What a layout did, counted: the same for the same page, width and
+/// measure on any machine, so tests and CI can compare them where timings
+/// would be noise. `html-bench` prints them for each page.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct LayoutStats {
+    /// Block boxes, table cells and inline boxes (images, inline-blocks) laid out.
+    pub boxes: u64,
+    /// Runs of text (text nodes) broken into words.
+    pub text_runs: u64,
+    /// Widths asked of the [`Measure`]: words, spaces, markers, parts of words.
+    pub words: u64,
+    /// Nodes' intrinsic widths found already worked out ([`Intrinsics`]), or not.
+    pub intrinsic_hits: u64,
+    pub intrinsic_misses: u64,
+    /// Inline-blocks found already laid out at their width, or not.
+    pub aside_hits: u64,
+    pub aside_misses: u64,
+    /// Tables laid out and tables' columns measured.
+    pub table_passes: u64,
+    /// Lines placed.
+    pub lines: u64,
+    /// Paints in the layout.
+    pub paints: u64,
 }
 
 /// How deep layout's recursion may go (content in content, inline in inline,
@@ -275,6 +302,7 @@ pub fn fitting_width(
     image_size: &dyn Fn(NodeId) -> Option<(f32, f32)>,
     kept: &mut Intrinsics,
 ) -> f32 {
+    let _span = tracing::info_span!("layout.fitting_width").entered();
     let view = view.clamp(1.0, crate::style::MAX_LENGTH);
     let mut e = Engine::new(doc, view, measure, image_size, kept);
     let (min, _) = e.contribution(0);
@@ -292,6 +320,7 @@ pub fn layout_in_view(
     image_size: &dyn Fn(NodeId) -> Option<(f32, f32)>,
     kept: &mut Intrinsics,
 ) -> Layout {
+    let _span = tracing::info_span!("layout").entered();
     let width = width.clamp(1.0, crate::style::MAX_LENGTH);
     let mut e = Engine::new(doc, view.clamp(1.0, crate::style::MAX_LENGTH), measure, image_size, kept);
     let root = e.style(0).clone();
@@ -313,6 +342,7 @@ pub fn layout_in_view(
         cut_offs: e.cut_offs,
         truncated: e.out_of_fuel,
         fuel_used: e.budget - e.fuel,
+        stats: e.stats,
     };
     let mut boxes = sink.boxes;
     // The root's own margins: everything moves down by its top margin.
@@ -326,6 +356,7 @@ pub fn layout_in_view(
         out.links = group_links(sink.links);
     }
     out.boxes = box_map(boxes);
+    out.stats.paints = out.paints.len() as u64;
     out
 }
 
@@ -489,6 +520,11 @@ struct Engine<'a> {
     fuel: u64,
     /// It ran out.
     out_of_fuel: bool,
+    stats: LayoutStats,
+    /// Inside intrinsic widths or a table already, for tracing spans only
+    /// around the outermost (they recurse).
+    in_intrinsic: bool,
+    in_table: bool,
 }
 
 fn px(l: Length, of: f32) -> f32 {
@@ -589,7 +625,16 @@ impl<'a> Engine<'a> {
             budget: fuel_budget(doc),
             fuel: fuel_budget(doc),
             out_of_fuel: false,
+            stats: LayoutStats::default(),
+            in_intrinsic: false,
+            in_table: false,
         }
+    }
+
+    /// `text`'s width in `font`, counted.
+    fn width(&mut self, text: &str, font: &Font) -> f32 {
+        self.stats.words += 1;
+        self.m.width(text, font)
     }
 
     /// Spends one unit of fuel, if there's any left: says whether there was.
@@ -795,6 +840,7 @@ impl<'a> Engine<'a> {
 
     /// Lays out block-level `id` with its border box at (`x`, `y`), `w` wide.
     fn block_box(&mut self, id: NodeId, x: f32, y: f32, w: f32, opacity: f32) -> Laid {
+        self.stats.boxes += 1;
         let s = self.style(id);
         let opacity = opacity * s.opacity;
         if self.display(id) == Display::Table {
@@ -904,7 +950,7 @@ impl<'a> Engine<'a> {
             ListStyle::UpperRoman => format!("{}.", roman(index).to_uppercase()),
         };
         let font = Font::of(s);
-        let w = self.m.width(&text, &font);
+        let w = self.width(&text, &font);
         let baseline = baseline.unwrap_or_else(|| y + self.m.ascent(&font));
         self.sink.paints.push(Paint::Text {
             x: x - w - font.size * 0.5,
@@ -1070,6 +1116,7 @@ impl<'a> Engine<'a> {
             if !self.spend() {
                 break;
             }
+            self.stats.lines += 1;
             let line_x = if n == 0 { x + indent } else { x };
             let line_w = if n == 0 { w - indent } else { w };
             let baseline = self.place_line(container, line, line_x, cursor, line_w, opacity);
@@ -1110,7 +1157,7 @@ impl<'a> Engine<'a> {
             }
             Kind::Placeholder(label) => {
                 let font = Font::of(s);
-                let w = self.m.width(label, &font) + 16.0;
+                let w = self.width(label, &font) + 16.0;
                 let h = line_height(s) + 8.0;
                 out.push(Piece::Atomic {
                     node: id,
@@ -1154,7 +1201,7 @@ impl<'a> Engine<'a> {
             && let Kind::Details { open } = self.node(self.parents[id as usize]).kind
         {
             let marker = if open { "▾ " } else { "▸ " };
-            let width = self.m.width(marker, &Font::of(self.style(id)));
+            let width = self.width(marker, &Font::of(self.style(id)));
             out.push(Piece::Word { node: id, text: Cow::Borrowed(marker), width, link });
         }
     }
@@ -1167,6 +1214,7 @@ impl<'a> Engine<'a> {
         link: Option<(NodeId, u32)>,
         out: &mut Vec<Piece<'a>>,
     ) {
+        self.stats.text_runs += 1;
         let font = Font::of(s);
         let text: Cow<'a, str> = match s.text_transform {
             TextTransform::None => Cow::Borrowed(text),
@@ -1188,7 +1236,7 @@ impl<'a> Engine<'a> {
         };
         let ls = s.letter_spacing;
         let pre = matches!(s.white_space, WhiteSpace::Pre | WhiteSpace::PreWrap);
-        let space_w = self.m.width(" ", &font) + ls;
+        let space_w = self.width(" ", &font) + ls;
         // Each word is a slice of the text, borrowed when the text is the
         // page's own: no copy for every word at every width.
         let word_at = |a: usize, b: usize| match &text {
@@ -1199,7 +1247,7 @@ impl<'a> Engine<'a> {
         let flush = |e: &mut Self, end: usize, start: usize, out: &mut Vec<Piece<'a>>| {
             if end > start {
                 let word = word_at(start, end);
-                let width = e.m.width(&word, &font) + ls * word.chars().count() as f32;
+                let width = e.width(&word, &font) + ls * word.chars().count() as f32;
                 out.push(Piece::Word { node: id, text: word, width, link });
             }
         };
@@ -1227,6 +1275,7 @@ impl<'a> Engine<'a> {
     }
 
     fn break_lines(&mut self, pieces: Vec<Piece<'a>>, w: f32, indent: f32) -> Vec<Line<'a>> {
+        let _span = tracing::debug_span!("layout.line_breaking").entered();
         let mut lines = Vec::new();
         let mut line = Line { pieces: Vec::new(), width: 0.0 };
         let mut has_content = false;
@@ -1286,10 +1335,10 @@ impl<'a> Engine<'a> {
                         let mut part = String::new();
                         for c in text.chars() {
                             part.push(c);
-                            let pw = self.m.width(&part, &font) + ls * part.chars().count() as f32;
+                            let pw = self.width(&part, &font) + ls * part.chars().count() as f32;
                             if pw > avail(lines.len()) - line.width && part.chars().count() > 1 {
                                 part.pop();
-                                let width = self.m.width(&part, &font) + ls * part.chars().count() as f32;
+                                let width = self.width(&part, &font) + ls * part.chars().count() as f32;
                                 line.pieces.push(Piece::Word {
                                     node,
                                     text: Cow::Owned(std::mem::take(&mut part)),
@@ -1302,7 +1351,7 @@ impl<'a> Engine<'a> {
                                 part.push(c);
                             }
                         }
-                        let width = self.m.width(&part, &font) + ls * part.chars().count() as f32;
+                        let width = self.width(&part, &font) + ls * part.chars().count() as f32;
                         line.pieces.push(Piece::Word { node, text: Cow::Owned(part), width, link });
                         line.width += width;
                         has_content = true;
@@ -1486,13 +1535,14 @@ impl<'a> Engine<'a> {
                 Piece::Space { node, width, link, .. } => {
                     let s = self.style(*node);
                     let wid = width + justify;
+                    let space = self.width(" ", &Font::of(s)) + s.letter_spacing;
                     // A space as wide as the font's own joins the words either side.
                     run = run.take().filter(|(_, at, gap)| {
                         gap.is_empty()
                             && (at - pen).abs() < 0.01
                             && s.visible
                             && justify == 0.0
-                            && (self.m.width(" ", &Font::of(s)) + s.letter_spacing - width).abs() < 0.01
+                            && (space - width).abs() < 0.01
                     });
                     if let Some(r) = run.as_mut() {
                         r.1 = pen + wid;
@@ -1580,6 +1630,7 @@ impl<'a> Engine<'a> {
 
     /// Paints an image, placeholder or inline-block in its place.
     fn atomic(&mut self, node: NodeId, rect: Rect, opacity: f32, out: &mut Vec<Paint>) {
+        self.stats.boxes += 1;
         let s = self.style(node);
         self.sink.boxes.push((node, rect, true));
         match &self.node(node).kind {
@@ -1639,8 +1690,10 @@ impl<'a> Engine<'a> {
     fn laid_aside(&mut self, id: NodeId, w: f32) -> (Laid, Sink) {
         let key = (id, w.to_bits());
         if let Some(v) = self.aside.get(&key) {
+            self.stats.aside_hits += 1;
             return v.clone();
         }
+        self.stats.aside_misses += 1;
         let saved = std::mem::take(&mut self.sink);
         let laid = self.block_box(id, 0.0, 0.0, w, 1.0);
         let sink = std::mem::replace(&mut self.sink, saved);
@@ -1681,7 +1734,7 @@ impl<'a> Engine<'a> {
                     if img.alt.is_empty() {
                         (0.0, 0.0)
                     } else {
-                        (self.m.width(&img.alt, &font) + 4.0, line_height(s))
+                        (self.width(&img.alt, &font) + 4.0, line_height(s))
                     }
                 }
             },
@@ -1701,8 +1754,14 @@ impl<'a> Engine<'a> {
     /// The (min-content, max-content) widths of a node's content box.
     fn intrinsic_of(&mut self, id: NodeId) -> (f32, f32) {
         if let Some(&v) = self.intrinsic.get(&id) {
+            self.stats.intrinsic_hits += 1;
             return v;
         }
+        self.stats.intrinsic_misses += 1;
+        let outermost = !std::mem::replace(&mut self.in_intrinsic, true);
+        let span =
+            if outermost { tracing::info_span!("layout.intrinsic_widths") } else { tracing::Span::none() };
+        let _in = span.enter();
         let v = if self.display(id) == Display::Table {
             let grid = self.grid(id, &self.shown_children(id));
             let Columns { min, max, .. } = self.columns(&grid, id);
@@ -1712,6 +1771,7 @@ impl<'a> Engine<'a> {
             let kids = self.shown_children(id);
             self.content_intrinsic(&kids)
         };
+        self.in_intrinsic = !outermost;
         self.intrinsic.insert(id, v);
         v
     }
@@ -1859,6 +1919,15 @@ impl<'a> Engine<'a> {
         if !self.spend() {
             return Laid::default();
         }
+        self.stats.table_passes += 1;
+        let outermost = !std::mem::replace(&mut self.in_table, true);
+        let span = if outermost { tracing::info_span!("layout.tables") } else { tracing::Span::none() };
+        let laid = span.in_scope(|| self.table_within(id, parts, x, y, w, opacity));
+        self.in_table = !outermost;
+        laid
+    }
+
+    fn table_within(&mut self, id: NodeId, parts: &[NodeId], x: f32, y: f32, w: f32, opacity: f32) -> Laid {
         let anonymous = self.display(id) != Display::Table;
         let s = self.style(id);
         let (b, pad) = if anonymous {
@@ -1995,6 +2064,7 @@ impl<'a> Engine<'a> {
 
     /// Lays out one cell's content at (0, 0), `w` wide (moved into place later).
     fn cell(&mut self, slot: &Slot, w: f32, opacity: f32) -> Laid {
+        self.stats.boxes += 1;
         match slot.node {
             Some(n) => {
                 let s = self.style(n);
@@ -2136,6 +2206,7 @@ impl<'a> Engine<'a> {
     /// Each column's (min, max) widths, and fixed and percentage widths.
     fn columns(&mut self, grid: &Grid, table: NodeId) -> Columns {
         self.spend();
+        self.stats.table_passes += 1;
         let n = grid.ncols;
         let mut min = vec![0.0f32; n];
         let mut max = vec![0.0f32; n];

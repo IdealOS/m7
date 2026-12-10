@@ -58,10 +58,14 @@ export function dragBench(text: string): Metrics {
   return m;
 }
 
-/** html-bench's Markdown table: the page with the most HTML, and peak memory. */
+/** html-bench's first Markdown table (the timings; the tables after it count
+ * work): the page with the most HTML, and peak memory. */
 export function htmlBench(text: string): Metrics {
   const m: Metrics = {};
-  const lines = text.split("\n").filter((l) => l.startsWith("|"));
+  const all = text.split("\n");
+  const start = all.findIndex((l) => l.startsWith("|"));
+  const end = start < 0 ? -1 : all.findIndex((l, i) => i > start && !l.startsWith("|"));
+  const lines = start < 0 ? [] : all.slice(start, end < 0 ? undefined : end);
   if (lines.length >= 3) {
     const head = lines[0].split("|").slice(1, -1).map((c) => c.trim());
     const col = (name: string) => head.indexOf(name);

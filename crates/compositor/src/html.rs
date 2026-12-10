@@ -353,6 +353,7 @@ pub fn lay_out_at(
         &|node| sizes(&cid(node)?),
         intrinsics,
     );
+    let _span = tracing::info_span!("html.paint_conversion").entered();
     let boxes_right = laid.boxes.values().fold(0.0_f32, |r, b| r.max(b.x + b.w));
     let boxes = laid.boxes;
     let mut items = Vec::with_capacity(laid.paints.len());
