@@ -101,6 +101,6 @@ fn style_sheet_edits_restyle_live_and_a_mistake_leaves_out_only_what_it_is_in() 
     d.call(sheets(&[("system", ":root { --text: #ff00ff }")]));
     d.call(prompt_call(9, perm()));
     assert!(d.scene.node(crate::prompt::PROMPT).is_some(), "the prompt is up");
-    assert_eq!(d.scene.style(crate::prompt::PROMPT).var("text"), hex("#1f2937"));
+    assert_eq!(d.scene.style(crate::prompt::PROMPT).var("text"), hex("#1a1a1a"));
     assert_eq!(d.scene.style(button).var("text"), hex("#ff00ff"));
 }

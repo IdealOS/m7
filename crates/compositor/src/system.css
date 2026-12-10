@@ -1,40 +1,42 @@
 /* The system style sheet: how widgets and the compositor's own chrome look.
+ * The look is the CSS Test theme: flat neutral greys, dark #555 outlines,
+ * small 3px corners, an orange accent and Space Grotesk at 13px.
  * Apps can override parts of it for their own windows (see style.rs). Every
  * colour the compositor draws with is a variable here, so the dark theme only
  * redefines variables. */
 
 :root {
   /* The desktop is a gradient from --desktop (top) to --desktop-end. */
-  --desktop: #e6edf5;
-  --desktop-end: #b3c2d6;
+  --desktop: #dee2e6;
+  --desktop-end: #ced4da;
   --surface: #ffffff;
-  --surface-alt: #f3f5f8;
-  --border: #b8c1cc;
-  --text: #1f2937;
-  --muted: #6b7280;
-  --accent: #3b82f6;
+  --surface-alt: #ececec;
+  --border: #555555;
+  --text: #1a1a1a;
+  --muted: #555555;
+  --accent: #ffa733;
   --accent-text: #ffffff;
-  --accent-hover: #2563eb;
-  --accent-pressed: #1d4ed8;
-  --control: #eef1f6;
-  --control-hover: #e4e8ef;
-  --control-pressed: #c9d2df;
-  --track: #c9d2df;
-  --track-hover: #b8c3d3;
-  --control-border: #aeb8c6;
-  --focus: #3b82f6;
-  --selection: #bfdbfe;
-  --danger: #ef4444;
-  --backdrop: #0f172a59;
-  --bar: #ffffffe6;
-  --scrim: #0f172ab3;
-  --scrollbar: #64748b80;
-  --scrollbar-hover: #64748bb0;
-  --scrollbar-active: #475569e0;
-  --titlebar: #edf0f4;
-  --titlebar-active: #dde3eb;
-  --titlebar-hover: #d4dbe5;
-  --titlebar-pressed: #c8d0dc;
+  --accent-hover: #ffbd66;
+  --accent-pressed: #f08c00;
+  --control: #e0e0e0;
+  --control-hover: #ececec;
+  --control-pressed: #d8d8d8;
+  --track: #d8d8d8;
+  --track-hover: #aaaaaa;
+  --control-border: #555555;
+  --focus: #ffa733;
+  --selection: #ffd399;
+  --danger: #e03131;
+  --backdrop: #21252959;
+  --bar: #ececece6;
+  --scrim: #212529b3;
+  --scrollbar: #55555580;
+  --scrollbar-hover: #555555b0;
+  --scrollbar-active: #333333e0;
+  --titlebar: #e0e0e0;
+  --titlebar-active: #ececec;
+  --titlebar-hover: #f4f4f4;
+  --titlebar-pressed: #d8d8d8;
   /* Candy-cane title bars (`.candy-titlebar`): --candy-stripe* over --candy*. */
   --candy: #fbf6f6;
   --candy-stripe: #eaa9a9;
@@ -50,14 +52,14 @@
      along its bottom and a soft shine along its top. */
   --candy-shade: #00000047;
   --candy-shine: #ffffff66;
-  --divider-hover: #93a3b8;
-  --terminal: #111827;
-  --terminal-text: #e5e7eb;
-  --terminal-cursor: #60a5fa;
+  --divider-hover: #aaaaaa;
+  --terminal: #1a1a1a;
+  --terminal-text: #ececec;
+  --terminal-cursor: #ffa733;
   /* Every other row of a table, and selected rows in a list that doesn't have
      the focus (one that does shows --selection). */
-  --row-alt: #f6f8fa;
-  --row-inactive: #e2e7ee;
+  --row-alt: #ececec;
+  --row-inactive: #d8d8d8;
   /* Text areas with a syntax: Markdown's code, and code's parts. */
   --syntax-code: #be185d;
   --syntax-keyword: #7c3aed;
@@ -69,8 +71,8 @@
 
   color: var(--text);
   accent-color: var(--accent);
-  font-family: "Inter Variable", sans-serif;
-  font-size: 14px;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 13px;
 }
 
 /* Borders: border-width and border-radius, in px. An app's own `radius` prop
@@ -79,16 +81,17 @@ button, select, menu {
   background: var(--control);
   border-color: var(--control-border);
   border-width: 1px;
-  border-radius: 6px;
+  border-radius: 3px;
 }
-button:hover, select:hover, menu:hover { background: var(--control-hover); }
-button:pressed, select:pressed, menu:pressed { background: var(--control-pressed); }
+/* Hovered, a control lightens and its outline softens. */
+button:hover, select:hover, menu:hover { background: var(--control-hover); border-color: var(--track-hover); }
+button:pressed, select:pressed, menu:pressed { background: var(--control-pressed); border-color: var(--track-hover); }
 
-/* The main action (`class: "primary"`): the accent, a shade deeper when hovered
-   and pressed. */
-.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-.primary:pressed { background: var(--accent-pressed); border-color: var(--accent-pressed); }
+/* The main action (`class: "primary"`): the accent inside the usual dark
+   outline, lighter when hovered and deeper when pressed. */
+.primary { background: var(--accent); border-color: var(--control-border); color: var(--accent-text); }
+.primary:hover { background: var(--accent-hover); border-color: var(--track-hover); }
+.primary:pressed { background: var(--accent-pressed); border-color: var(--track-hover); }
 
 /* A tree row's open-and-close button (the SDK's treeTable): just its chevron. */
 .disclosure { background: transparent; border-color: transparent; color: var(--muted); }
@@ -103,7 +106,7 @@ button:pressed, select:pressed, menu:pressed { background: var(--control-pressed
 .calendar-today { border-color: var(--accent); color: var(--accent); }
 .calendar-today:hover { border-color: var(--accent); }
 
-checkbox { background: var(--surface); border-color: var(--control-border); border-width: 1.5px; border-radius: 4px; }
+checkbox { background: var(--surface); border-color: var(--control-border); border-width: 1px; border-radius: 3px; }
 /* A checked box and a toggle that's on show the accent, hovered or not. */
 checkbox:hover { background: var(--control-hover); }
 /* The track of a toggle that's off, and of a slider beyond its value. */
@@ -117,7 +120,7 @@ text_field, text_area {
   selection-color: var(--selection);
   placeholder-color: var(--muted);
   border-width: 1px;
-  border-radius: 6px;
+  border-radius: 3px;
 }
 text_field:focus, text_area:focus { border-color: var(--focus); border-width: 2px; }
 
@@ -126,8 +129,8 @@ toolbar { background: var(--surface-alt); }
 /* Window title bars: the active window's (:focus) stands out; hover and pressed
    (while dragging) show it can be moved. */
 /* A window's frame, and its title bar's rounded top, 1px inside it. */
-.window { border-width: 1px; border-radius: 10px; }
-.titlebar { background: var(--titlebar); border-radius: 9px; }
+.window { border-width: 1px; border-radius: 3px; }
+.titlebar { background: var(--titlebar); border-radius: 2px; }
 .titlebar:focus { background: var(--titlebar-active); }
 .titlebar:hover { background: var(--titlebar-hover); }
 .titlebar:pressed { background: var(--titlebar-pressed); }
@@ -156,15 +159,15 @@ toolbar { background: var(--surface-alt); }
 }
 /* A backing behind the title on a candy-cane title bar, so it reads over the
    stripes; sized to the title. */
-.candy-title-back { background: var(--candy-label); border-radius: 6px; }
+.candy-title-back { background: var(--candy-label); border-radius: 3px; }
 .titlebar-line { background: var(--border); }
 /* A window's title. Its font size sets how tall the title bar is: 2.75 times it
    (36px for 13px), with the buttons two thirds of that. */
 .window-title { color: var(--muted); font-size: 13px; font-weight: bold; }
 .window-title:focus { color: var(--text); }
-dialog { background: var(--surface); border-color: var(--control-border); border-width: 1px; border-radius: 10px; }
-image { background: var(--surface-alt); border-color: var(--control-border); border-width: 1px; border-radius: 4px; }
-graph { background: var(--surface-alt); border-color: var(--control-border); border-radius: 4px; }
+dialog { background: var(--surface); border-color: var(--control-border); border-width: 1px; border-radius: 3px; }
+image { background: var(--surface-alt); border-color: var(--control-border); border-width: 1px; border-radius: 3px; }
+graph { background: var(--surface-alt); border-color: var(--control-border); border-radius: 3px; }
 split { border-color: var(--control); }
 /* Hovered only while the pointer is over the divider itself. */
 split:hover { border-color: var(--divider-hover); }
@@ -178,52 +181,52 @@ terminal {
 
 @dark {
   :root {
-    --desktop: #1b2a44;
-    --desktop-end: #070b14;
-    --surface: #1e293b;
-    --surface-alt: #172033;
-    --border: #334155;
-    --text: #e5e7eb;
-    --muted: #94a3b8;
-    --accent: #60a5fa;
-    --accent-text: #0b1220;
-    --accent-hover: #93c5fd;
-    --accent-pressed: #3b82f6;
-    --control: #273449;
-    --control-hover: #2f3e57;
-    --control-pressed: #3b4b66;
-    --track: #3b4b66;
-    --track-hover: #4a5b78;
-    --control-border: #475569;
-    --focus: #60a5fa;
-    --selection: #1e3a8a;
-    --danger: #f87171;
+    --desktop: #343a40;
+    --desktop-end: #212529;
+    --surface: #2b2b2b;
+    --surface-alt: #232323;
+    --border: #777777;
+    --text: #ececec;
+    --muted: #aaaaaa;
+    --accent: #ffa733;
+    --accent-text: #1a1a1a;
+    --accent-hover: #ffbd66;
+    --accent-pressed: #f08c00;
+    --control: #3a3a3a;
+    --control-hover: #444444;
+    --control-pressed: #4e4e4e;
+    --track: #4e4e4e;
+    --track-hover: #5e5e5e;
+    --control-border: #777777;
+    --focus: #ffa733;
+    --selection: #7a4a00;
+    --danger: #ff6b6b;
     --backdrop: #00000080;
-    --bar: #111827e6;
+    --bar: #232323e6;
     --scrim: #000000b3;
-    --scrollbar: #94a3b880;
-    --scrollbar-hover: #94a3b8b0;
-    --scrollbar-active: #cbd5e1e0;
-    --titlebar: #1a2433;
-    --titlebar-active: #253247;
-    --titlebar-hover: #2d3b52;
-    --titlebar-pressed: #35455f;
-    /* Candy canes are red on slate, so the light title text stays readable. */
-    --candy: #1a2433;
+    --scrollbar: #aaaaaa80;
+    --scrollbar-hover: #aaaaaab0;
+    --scrollbar-active: #d8d8d8e0;
+    --titlebar: #262626;
+    --titlebar-active: #333333;
+    --titlebar-hover: #3a3a3a;
+    --titlebar-pressed: #444444;
+    /* Candy canes are red on charcoal, so the light title text stays readable. */
+    --candy: #262626;
     --candy-stripe: #5a2430;
-    --candy-active: #253247;
+    --candy-active: #333333;
     --candy-stripe-active: #b91c1c;
-    --candy-hover: #2d3b52;
+    --candy-hover: #3a3a3a;
     --candy-stripe-hover: #c42828;
-    --candy-pressed: #35455f;
+    --candy-pressed: #444444;
     --candy-stripe-pressed: #d33a3a;
-    --candy-label: #111827;
+    --candy-label: #1a1a1a;
     --candy-shade: #00000080;
     --candy-shine: #ffffff2e;
-    --divider-hover: #64748b;
-    --terminal: #0b1220;
-    --row-alt: #1b2537;
-    --row-inactive: #2b3749;
+    --divider-hover: #777777;
+    --terminal: #161616;
+    --row-alt: #303030;
+    --row-inactive: #3a3a3a;
     --syntax-code: #f9a8d4;
     --syntax-keyword: #c4b5fd;
     --syntax-string: #86efac;

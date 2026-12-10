@@ -1439,7 +1439,7 @@ mod tests {
         assert!(music.w >= 20.0 && music.h >= 20.0, "{music:?}");
         let (cut, wrapped) = (rect(&s, 9), rect(&s, 10));
         assert!(cut.w <= 120.0, "a truncated label shrinks into its row: {cut:?}");
-        assert_eq!(cut.h, (14.0_f32 * 1.3).ceil(), "on one line");
+        assert_eq!(cut.h, (13.0_f32 * 1.3).ceil(), "on one line");
         assert!(wrapped.w > 120.0, "an ordinary label keeps its width where there's room");
     }
 
@@ -1489,7 +1489,7 @@ mod tests {
         ]));
         let d = rect(&s, 4);
         assert_eq!(d.w, 340.0, "its own width, not the column's");
-        assert_eq!(d.h, 20.0 + (14.0f32 * 1.3).ceil() + 20.0, "its content and padding");
+        assert_eq!(d.h, 20.0 + (13.0f32 * 1.3).ceil() + 20.0, "its content and padding");
         assert_eq!(rect(&s, 5).w, 300.0, "its contents are laid out too");
         assert_eq!(rect(&s, 3).y, 0.0, "it takes no space in the column");
     }
@@ -1741,7 +1741,7 @@ mod tests {
         assert_eq!(rect(&s, 2), Rect { x: 0.0, y: 0.0, w: 300.0, h: 200.0 }, "fills the group");
         let label = rect(&s, 3);
         assert_eq!((label.x, label.y, label.w), (10.0, 10.0, 280.0), "stretched across, inside the padding");
-        assert_eq!(label.h, (14.0f32 * 1.3).ceil(), "one line of text");
+        assert_eq!(label.h, (13.0f32 * 1.3).ceil(), "one line of text");
         let button = rect(&s, 4);
         assert_eq!((button.x, button.y, button.h), (10.0, 10.0 + label.h + 6.0, 32.0));
     }
