@@ -17,5 +17,4 @@ echo "-- memory and per-call cost, uses Intl (bundles/work.js)"
 ./intl-bench mem ./app-host.intl bundles/work.js 8000 5
 echo "-- time zone, TZ=Europe/Paris (bundles/tz.js)"
 TZ=Europe/Paris ./intl-bench time ./app-host.intl bundles/tz.js 1
-ls /usr/share/zoneinfo 2>/dev/null | head -3 || true
-[ -d /usr/share/zoneinfo ] || echo "(no /usr/share/zoneinfo on this device)"
+if [ -d /usr/share/zoneinfo ]; then echo "(the device has /usr/share/zoneinfo)"; else echo "(no /usr/share/zoneinfo on this device)"; fi
