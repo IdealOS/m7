@@ -31,6 +31,14 @@ fn corpus_dumps_are_current() {
             laid.push_str(&format!("== {width}px\n"));
             let l = layout(&doc, width, &mut FixedMeasure, &|_| None);
             assert_eq!(l.cut_offs, 0, "{} at {width}px reached the depth limit", html.display());
+            let budget = simplehtml::layout::fuel_budget(&doc);
+            println!("{} at {width}px: fuel {} of {budget}", html.display(), l.fuel_used);
+            assert!(
+                !l.truncated && l.fuel_used * 10 < budget,
+                "{} at {width}px used {} of its {budget} fuel",
+                html.display(),
+                l.fuel_used
+            );
             laid.push_str(&l.dump());
         }
         let a11y = simplehtml::a11y::dump(&simplehtml::a11y::tree(

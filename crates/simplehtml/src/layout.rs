@@ -146,6 +146,11 @@ pub struct Layout {
     /// out what was below. Zero for any tree [`Doc::validate`] passes that
     /// lays out as it should; more means a bug made layout recurse.
     pub cut_offs: u32,
+    /// Layout ran out of fuel ([`fuel_budget`]) and stopped: what's here is
+    /// the page down to where it got, and the rest is left out.
+    pub truncated: bool,
+    /// The fuel it used, out of its [`fuel_budget`].
+    pub fuel_used: u64,
 }
 
 /// How deep layout's recursion may go (content in content, inline in inline,
@@ -155,6 +160,28 @@ pub struct Layout {
 /// tree (as anonymous tables did, PR 437) ends in a bad layout, not a stack
 /// overflow, which can't be caught.
 pub const MAX_DEPTH: u32 = 128;
+
+/// Fuel a layout gets for each node of its tree.
+pub const FUEL_PER_NODE: u64 = 200;
+
+/// The work a layout of `doc` may do before it stops and returns the page as
+/// far as it got, with [`Layout::truncated`] set: [`FUEL_PER_NODE`] for each
+/// node, and one more for each byte of text, as each line holds at least one.
+/// Laying out a box, an inline, a node's intrinsic widths, a line or a table
+/// pass costs one. A page normally uses a small part of it; running out means
+/// a bug made layout loop, and stopping turns a hung compositor into a page
+/// cut short.
+pub fn fuel_budget(doc: &Doc) -> u64 {
+    let text: usize = doc
+        .nodes
+        .iter()
+        .map(|n| match &n.kind {
+            Kind::Text(t) | Kind::Placeholder(t) => t.len(),
+            _ => 0,
+        })
+        .sum();
+    FUEL_PER_NODE * doc.nodes.len() as u64 + text as u64
+}
 
 impl Layout {
     /// The link under a point, if any.
@@ -284,6 +311,8 @@ pub fn layout_in_view(
         anchors: sink.anchors,
         boxes: HashMap::new(),
         cut_offs: e.cut_offs,
+        truncated: e.out_of_fuel,
+        fuel_used: e.budget - e.fuel,
     };
     let mut boxes = sink.boxes;
     // The root's own margins: everything moves down by its top margin.
@@ -455,6 +484,11 @@ struct Engine<'a> {
     depth: u32,
     /// Times it stopped there.
     cut_offs: u32,
+    /// The fuel it started with, and what's left.
+    budget: u64,
+    fuel: u64,
+    /// It ran out.
+    out_of_fuel: bool,
 }
 
 fn px(l: Length, of: f32) -> f32 {
@@ -552,7 +586,20 @@ impl<'a> Engine<'a> {
             aside: FxHashMap::default(),
             depth: 0,
             cut_offs: 0,
+            budget: fuel_budget(doc),
+            fuel: fuel_budget(doc),
+            out_of_fuel: false,
         }
+    }
+
+    /// Spends one unit of fuel, if there's any left: says whether there was.
+    fn spend(&mut self) -> bool {
+        if self.fuel == 0 {
+            self.out_of_fuel = true;
+            return false;
+        }
+        self.fuel -= 1;
+        true
     }
 
     /// Goes one level deeper, unless that's past [`MAX_DEPTH`]: then counts
@@ -884,7 +931,7 @@ impl<'a> Engine<'a> {
         w: f32,
         opacity: f32,
     ) -> Laid {
-        if !self.descend() {
+        if !self.spend() || !self.descend() {
             return Laid::default();
         }
         let laid = self.content_within(container, kids, link, x, y, w, opacity);
@@ -918,7 +965,8 @@ impl<'a> Engine<'a> {
         let mut first = true;
         let mut out = Laid::default();
         let mut i = 0;
-        while i < flow.len() {
+        // Out of fuel, the page ends where layout got to.
+        while i < flow.len() && !self.out_of_fuel {
             match flow[i] {
                 Flow::Block(c, _) if self.is_table_part(c) => {
                     // Consecutive orphan rows and cells make one anonymous table.
@@ -1019,6 +1067,9 @@ impl<'a> Engine<'a> {
         let mut cursor = y;
         let mut out = Laid::default();
         for (n, line) in lines.iter().enumerate() {
+            if !self.spend() {
+                break;
+            }
             let line_x = if n == 0 { x + indent } else { x };
             let line_w = if n == 0 { w - indent } else { w };
             let baseline = self.place_line(container, line, line_x, cursor, line_w, opacity);
@@ -1032,7 +1083,7 @@ impl<'a> Engine<'a> {
 
     /// An inline node as pieces for line breaking. None, past [`MAX_DEPTH`].
     fn pieces(&mut self, id: NodeId, link: Option<(NodeId, u32)>, avail: f32, out: &mut Vec<Piece<'a>>) {
-        if self.descend() {
+        if self.spend() && self.descend() {
             self.pieces_within(id, link, avail, out);
             self.ascend();
         }
@@ -1667,7 +1718,7 @@ impl<'a> Engine<'a> {
 
     /// Content's (min-content, max-content) widths. Nothing, past [`MAX_DEPTH`].
     fn content_intrinsic(&mut self, kids: &[NodeId]) -> (f32, f32) {
-        if !self.descend() {
+        if !self.spend() || !self.descend() {
             return (0.0, 0.0);
         }
         let v = self.content_intrinsic_within(kids);
@@ -1805,6 +1856,9 @@ impl<'a> Engine<'a> {
     /// orphan table parts of an anonymous table) with its border box at
     /// (`x`, `y`), `w` wide.
     fn table_from(&mut self, id: NodeId, parts: &[NodeId], x: f32, y: f32, w: f32, opacity: f32) -> Laid {
+        if !self.spend() {
+            return Laid::default();
+        }
         let anonymous = self.display(id) != Display::Table;
         let s = self.style(id);
         let (b, pad) = if anonymous {
@@ -2081,6 +2135,7 @@ impl<'a> Engine<'a> {
 
     /// Each column's (min, max) widths, and fixed and percentage widths.
     fn columns(&mut self, grid: &Grid, table: NodeId) -> Columns {
+        self.spend();
         let n = grid.ncols;
         let mut min = vec![0.0f32; n];
         let mut max = vec![0.0f32; n];
