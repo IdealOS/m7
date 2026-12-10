@@ -329,6 +329,7 @@ const VISUAL: &[&str] = &[
     "gradient_angle",
     "gradient_stops",
     "gradient_shape",
+    "gradient_grain",
     "gradient_center",
     "gradient_size",
     "border_gradient",
@@ -647,6 +648,10 @@ pub struct Gradient {
     len: usize,
     pub shape: GradientShape,
     pub repeating: bool,
+    /// How much still grain (film-like noise) to add over it, 0 for none to 1 for
+    /// the most: the rect's `gradient_grain` prop. Only the backdrop draws it (see
+    /// [`crate::backdrop`]), keyed to physical pixels so it never moves.
+    pub grain: f32,
 }
 
 impl Gradient {
@@ -659,7 +664,7 @@ impl Gradient {
         }
         let mut all = [stops[0]; MAX_STOPS];
         all[..stops.len()].copy_from_slice(stops);
-        Some(Gradient { stops: all, len: stops.len(), shape, repeating: false })
+        Some(Gradient { stops: all, len: stops.len(), shape, repeating: false, grain: 0.0 })
     }
 
     /// The same, repeating or not (see [`Gradient`]).
@@ -675,7 +680,13 @@ impl Gradient {
         }
         let stops: Vec<ColorStop> =
             self.color_stops().iter().zip(colors).map(|(s, &color)| ColorStop { color, ..*s }).collect();
-        Gradient::from_stops(&stops, self.shape).map_or(self, |g| g.with_repeating(self.repeating))
+        Gradient::from_stops(&stops, self.shape)
+            .map_or(self, |g| g.with_repeating(self.repeating).with_grain(self.grain))
+    }
+
+    /// The same with `grain` (see [`Gradient::grain`]), kept between 0 and 1.
+    pub fn with_grain(self, grain: f32) -> Gradient {
+        Gradient { grain: if grain.is_finite() { grain.clamp(0.0, 1.0) } else { 0.0 }, ..self }
     }
 
     /// The same colours in `shape` instead.

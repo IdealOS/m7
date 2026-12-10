@@ -151,6 +151,11 @@ pub enum Call {
     ScrollSpeed {
         speed: f32,
     },
+    /// The `desktop.grain` setting changed: how much still grain goes over the
+    /// background, 0 to 1.
+    BackgroundGrain {
+        grain: f32,
+    },
     /// The `time.zone` setting changed: the IANA name of the zone the clock
     /// shows, `None` for the device's own.
     TimeZone {
@@ -642,6 +647,8 @@ pub struct Desktop {
     last_tick: Option<Instant>,
     /// What the desktop shows (the `desktop.background` setting).
     background: Background,
+    /// How much still grain goes over it, 0 to 1 (the `desktop.grain` setting).
+    background_grain: f32,
     /// Its animation time, for the animated kinds.
     background_clock: background::Clock,
     /// It changed and isn't on the desktop's nodes yet (the desktop may not exist).
@@ -825,6 +832,7 @@ impl Desktop {
             coasting: Vec::new(),
             last_tick: None,
             background: Background::Theme,
+            background_grain: 0.0,
             background_clock: background::Clock::default(),
             background_pending: false,
             background_stepped: false,

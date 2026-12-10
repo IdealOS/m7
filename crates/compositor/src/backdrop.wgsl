@@ -1,6 +1,10 @@
 // The backdrop (see backdrop.rs): triangles whose corners carry the colour there,
 // which the rasteriser blends between, so all that's left per pixel is the dither.
 // It covers the whole target and is opaque, so it blends with nothing.
+//
+// With grain (fs_grain), still film-like noise goes over it too: a fixed pattern by
+// physical pixel, so it never moves and a partial frame redraws exactly what a full
+// one would. Without (fs_main), none of its work is done.
 
 struct Globals {
     viewport: vec2<f32>, // physical pixels
@@ -19,6 +23,7 @@ struct VIn {
     @location(0) pos: vec2<f32>,   // physical px
     @location(1) color: vec4<f32>, // linear rgba
     @location(2) amp: vec4<f32>,   // the most the dither moves each channel
+    @location(3) grain: vec4<f32>, // the most the grain moves each channel
 };
 
 struct VOut {
@@ -27,11 +32,16 @@ struct VOut {
     @location(1) amp: vec4<f32>,
 };
 
+// A corner's place in clip space.
+fn clip_pos(pos: vec2<f32>) -> vec4<f32> {
+    let ndc = pos / globals.viewport * 2.0 - 1.0;
+    return vec4<f32>(ndc.x, -ndc.y, 0.0, 1.0);
+}
+
 @vertex
 fn vs_main(v: VIn) -> VOut {
-    let ndc = v.pos / globals.viewport * 2.0 - 1.0;
     var out: VOut;
-    out.pos = vec4<f32>(ndc.x, -ndc.y, 0.0, 1.0);
+    out.pos = clip_pos(v.pos);
     out.color = v.color;
     out.amp = v.amp;
     return out;
@@ -46,4 +56,40 @@ fn noise(p: vec2<f32>) -> f32 {
 @fragment
 fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     return in.color + (noise(frame_pos(in.pos)) * 2.0 - 1.0) * in.amp;
+}
+
+struct GrainOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) color: vec4<f32>,
+    @location(1) amp: vec4<f32>,
+    @location(2) grain: vec4<f32>,
+};
+
+@vertex
+fn vs_grain(v: VIn) -> GrainOut {
+    return GrainOut(clip_pos(v.pos), v.color, v.amp, v.grain);
+}
+
+// A PCG hash (Jarkko and Olano, "Hash Functions for GPU Rendering", 2020).
+fn pcg(v: u32) -> u32 {
+    let state = v * 747796405u + 2891336453u;
+    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+// Grain at pixel `p`: white noise, unlike the dither's pattern, which shows its
+// lines when it's this strong. The sum of two uniform halves of one hash, so it's
+// triangular in [-1, 1]: most pixels near the colour, few far off, like film.
+fn grain(p: vec2<f32>) -> f32 {
+    let q = vec2<u32>(max(floor(p), vec2<f32>(0.0)));
+    let h = pcg(q.x + pcg(q.y));
+    let a = f32(h & 0xffffu) / 65535.0;
+    let b = f32(h >> 16u) / 65535.0;
+    return a + b - 1.0;
+}
+
+@fragment
+fn fs_grain(in: GrainOut) -> @location(0) vec4<f32> {
+    let p = frame_pos(in.pos);
+    return in.color + (noise(p) * 2.0 - 1.0) * in.amp + grain(p) * in.grain;
 }

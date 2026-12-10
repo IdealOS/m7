@@ -19,10 +19,24 @@
 //! its colours are far apart (up to [`MAX_SLICES`]), whose corners carry the exact
 //! blend: the curve drawn as short chords, each within a small part of an 8-bit
 //! step of it. That costs a few hundred more vertices and nothing per pixel.
+//!
+//! A gradient with grain ([`Gradient::grain`]) has film-like noise over it, still:
+//! a fixed pattern by physical pixel (see `backdrop.wgsl`), so a still desktop
+//! stays still and costs nothing once drawn. Its strength at each corner is worked
+//! out here, like the dither's, so it's as strong to the eye in light colours as
+//! dark. Without grain the renderer draws with a shader that does none of it.
 
 use bytemuck::{Pod, Zeroable};
 
 use crate::scene::{Geometry, Gradient, Rgba, Stop, mix_premultiplied, premultiplied};
+
+/// How many 8-bit sRGB steps, at most, grain of 1 moves a colour either way.
+/// Grain's noise is triangular, so most pixels move far less: about 10 steps on
+/// average, at the most.
+pub const GRAIN_STEPS: f32 = 24.0;
+/// The darkest linear colour grain is scaled for: a step of sRGB near black is
+/// about this one's (2·√0.002/255), not the nothing the square root gives at 0.
+const GRAIN_FLOOR: f32 = 0.002;
 
 /// The most slices a band is cut into: enough for black to white within a tenth
 /// of a step of the exact blend.
@@ -52,14 +66,30 @@ pub struct Vertex {
     /// How far, at most, the dither moves each channel of `color`: half a step of
     /// the 8-bit sRGB target, in linear terms. 0 where the colour is flat.
     pub amp: [f32; 4],
+    /// How far, at most, the grain moves each channel of `color`, in linear terms:
+    /// [`GRAIN_STEPS`] times the grain of sRGB steps. 0 without grain.
+    pub grain: [f32; 4],
 }
 
 /// The triangles (a list) that draw `color`, or `gradient` when there is one, over
-/// `rect` (x, y, w, h in physical pixels, `scale` of them to a logical one).
+/// `rect` (x, y, w, h in physical pixels, `scale` of them to a logical one), with
+/// the gradient's grain, if it has any, at every corner.
 pub fn mesh(rect: [f32; 4], scale: f32, color: Rgba, gradient: Option<&Gradient>) -> Vec<Vertex> {
+    let mut triangles = shapes(rect, scale, color, gradient);
+    let grain = gradient.map_or(0.0, |g| g.grain);
+    if grain > 0.0 {
+        for v in &mut triangles {
+            v.grain = grain_amp(v.color, grain);
+        }
+    }
+    triangles
+}
+
+/// The triangles of [`mesh`], without grain.
+fn shapes(rect: [f32; 4], scale: f32, color: Rgba, gradient: Option<&Gradient>) -> Vec<Vertex> {
     let [x, y, w, h] = rect;
     let corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
-    let flat = |c: Rgba| fan(&corners.map(|pos| Vertex { pos, color: c.to_linear(), amp: [0.0; 4] }));
+    let flat = |c: Rgba| fan(&corners.map(|pos| Vertex { pos, color: c.to_linear(), ..Vertex::zeroed() }));
     let Some(g) = gradient else { return flat(color) };
     let scale = scale.max(f32::MIN_POSITIVE);
     // Laid out in logical pixels, which explicit radii are given in.
@@ -113,7 +143,7 @@ pub fn mesh(rect: [f32; 4], scale: f32, color: Rgba, gradient: Option<&Gradient>
         let flat = band.from == band.to;
         let corner = |(pos, t): ([f32; 2], f32)| {
             let color = band.at(t);
-            Vertex { pos, color, amp: if flat { [0.0; 4] } else { amp(color) } }
+            Vertex { pos, color, amp: if flat { [0.0; 4] } else { amp(color) }, grain: [0.0; 4] }
         };
         let polygon: Vec<Vertex> =
             outline.iter().copied().filter(|&(_, t)| t >= lo && t <= hi).map(corner).collect();
@@ -210,11 +240,20 @@ fn rings(
             (color, if band.from == band.to { [0.0; 4] } else { amp(color) })
         };
         let ((inner, inner_amp), (outer, outer_amp)) = (shade(lo), shade(hi));
-        let on = |s: f32, j: usize, (color, amp): ([f32; 4], [f32; 4])| Vertex { pos: at(s, j), color, amp };
+        let on = |s: f32, j: usize, (color, amp): ([f32; 4], [f32; 4])| Vertex {
+            pos: at(s, j),
+            color,
+            amp,
+            grain: [0.0; 4],
+        };
         for j in 0..n {
             let (a, b) = (on(hi, j, (outer, outer_amp)), on(hi, j + 1, (outer, outer_amp)));
             if lo <= 0.0 {
-                triangles.extend([Vertex { pos: centre, color: inner, amp: inner_amp }, a, b]);
+                triangles.extend([
+                    Vertex { pos: centre, color: inner, amp: inner_amp, grain: [0.0; 4] },
+                    a,
+                    b,
+                ]);
             } else {
                 let (c, d) = (on(lo, j, (inner, inner_amp)), on(lo, j + 1, (inner, inner_amp)));
                 triangles.extend([c, d, a, a, d, b]);
@@ -270,6 +309,15 @@ fn amp(c: [f32; 4]) -> [f32; 4] {
     [half_step(c[0]), half_step(c[1]), half_step(c[2]), 0.0]
 }
 
+/// How far `grain` (0 to 1) moves linear colour `c`, for each colour channel:
+/// [`GRAIN_STEPS`] of its sRGB steps at 1, as [`amp`] works them out, but no
+/// smaller than near black's.
+fn grain_amp(c: [f32; 4], grain: f32) -> [f32; 4] {
+    let step = |v: f32| 2.0 * v.max(GRAIN_FLOOR).sqrt() / 255.0;
+    let k = GRAIN_STEPS * grain.clamp(0.0, 1.0);
+    [step(c[0]) * k, step(c[1]) * k, step(c[2]) * k, 0.0]
+}
+
 /// A convex polygon's triangles, fanned from its first corner. Nothing for fewer
 /// than three corners.
 fn fan(polygon: &[Vertex]) -> Vec<Vertex> {
@@ -280,6 +328,41 @@ fn fan(polygon: &[Vertex]) -> Vec<Vertex> {
 mod tests {
     use super::*;
     use crate::scene::{Extent, GradientShape, Length, mix_premultiplied};
+
+    #[test]
+    fn without_grain_no_corner_has_any() {
+        let g = Gradient::new(&[GREY, NAVY], None, 180.0).unwrap();
+        assert!(mesh(RECT, 1.0, GREY, Some(&g)).iter().all(|v| v.grain == [0.0; 4]));
+        assert!(mesh(RECT, 1.0, GREY, None).iter().all(|v| v.grain == [0.0; 4]));
+    }
+
+    #[test]
+    fn grain_covers_every_corner_flat_bands_too_and_grows_with_the_amount() {
+        let at = |grain: f32| {
+            let g =
+                Gradient::new(&[GREY, GREY, NAVY], Some(&[0.0, 0.5, 1.0]), 180.0).unwrap().with_grain(grain);
+            mesh(RECT, 1.0, GREY, Some(&g))
+        };
+        let (some, more) = (at(0.25), at(1.0));
+        assert!(some.iter().all(|v| v.grain[0] > 0.0 && v.grain[3] == 0.0), "everywhere, never alpha");
+        // The same triangles, the grain aside.
+        assert_eq!(some.len(), at(0.0).len());
+        for (a, b) in some.iter().zip(&more) {
+            assert!((b.grain[0] - 4.0 * a.grain[0]).abs() < 1e-6);
+        }
+        // Rings too.
+        let g = radial(&[RED, NAVY], None, true, [0.5, 0.5], Extent::ClosestSide).with_grain(0.5);
+        assert!(mesh(RECT, 1.0, GREY, Some(&g)).iter().all(|v| v.grain[0] > 0.0));
+    }
+
+    #[test]
+    fn full_grain_is_its_steps_of_srgb_and_black_still_has_some() {
+        // Mid grey, as in the_dither_is_half_an_srgb_step: a step is 2·0.5/255.
+        let a = grain_amp([0.25, 0.25, 0.25, 1.0], 1.0);
+        assert!((a[0] - GRAIN_STEPS / 255.0).abs() < 1e-6, "{a:?}");
+        assert!(grain_amp([0.0; 4], 1.0)[0] > 0.0);
+        assert_eq!(grain_amp([0.25; 4], 0.0), [0.0; 4]);
+    }
 
     const RECT: [f32; 4] = [0.0, 0.0, 400.0, 300.0];
     const GREY: Rgba = Rgba([223, 229, 236, 255]);

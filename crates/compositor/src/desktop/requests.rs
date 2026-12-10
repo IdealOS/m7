@@ -45,6 +45,7 @@ impl Desktop {
                 self.set_buffered_direct_resize(on);
             }
             Call::Background { value } => self.set_background(Background::parse(value.as_ref())),
+            Call::BackgroundGrain { grain } => self.set_background_grain(grain),
             Call::CurveTextOverlay { on } => {
                 log::info!("desktop: curve text overlay {}", if on { "on" } else { "off" });
                 self.set_curve_overlay(on);

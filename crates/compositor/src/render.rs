@@ -446,12 +446,16 @@ pub struct Renderer {
     /// Draws the backdrop (see [`crate::backdrop`]): triangles whose corners carry
     /// its colours, opaque, with only the dither worked out per pixel.
     backdrop_pipeline: wgpu::RenderPipeline,
+    /// The same with grain over it, for a backdrop that has some.
+    backdrop_grain_pipeline: wgpu::RenderPipeline,
     backdrop_vertices: wgpu::Buffer,
     backdrop_capacity: usize,
     /// What the backdrop in `backdrop_vertices` (`backdrop_count` of them) was made
     /// for, kept while it stays the same.
     backdrop_key: Option<BackdropKey>,
     backdrop_count: u32,
+    /// Whether that backdrop has grain, so draws with `backdrop_grain_pipeline`.
+    backdrop_grain: bool,
     /// Draws snow over the backdrop (see [`crate::background`] and `particles.wgsl`):
     /// the time and scale in `particles_uniform`, and which flakes to draw in
     /// `particle_ids`, one number an instance.
@@ -748,37 +752,42 @@ impl Renderer {
             label: Some("backdrop"),
             source: wgpu::ShaderSource::Wgsl(include_str!("backdrop.wgsl").into()),
         });
-        let backdrop_attributes = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x4];
-        let backdrop_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("backdrop"),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &backdrop_shader,
-                entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<backdrop::Vertex>() as u64,
-                    step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &backdrop_attributes,
-                })],
-            },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &backdrop_shader,
-                entry_point: Some("fs_main"),
-                compilation_options: Default::default(),
-                // Opaque, so it replaces what's there and blends with nothing.
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        let backdrop_attributes =
+            wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4];
+        let backdrop_with = |label: &str, vs: &str, fs: &str| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &backdrop_shader,
+                    entry_point: Some(vs),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<backdrop::Vertex>() as u64,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &backdrop_attributes,
+                    })],
+                },
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &backdrop_shader,
+                    entry_point: Some(fs),
+                    compilation_options: Default::default(),
+                    // Opaque, so it replaces what's there and blends with nothing.
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let backdrop_pipeline = backdrop_with("backdrop", "vs_main", "fs_main");
+        let backdrop_grain_pipeline = backdrop_with("backdrop grain", "vs_grain", "fs_grain");
         let backdrop_capacity = 64;
         let backdrop_vertices = Self::backdrop_buffer(device, backdrop_capacity);
 
@@ -944,10 +953,12 @@ impl Renderer {
             occlude: true,
             plain_quads: true,
             backdrop_pipeline,
+            backdrop_grain_pipeline,
             backdrop_vertices,
             backdrop_capacity,
             backdrop_key: None,
             backdrop_count: 0,
+            backdrop_grain: false,
             particles_pipeline,
             particles_uniform,
             particles_bind_group,
@@ -1533,6 +1544,7 @@ impl Renderer {
             queue.write_buffer(&self.backdrop_vertices, 0, bytemuck::cast_slice(&mesh));
             self.backdrop_key = Some(key);
             self.backdrop_count = mesh.len() as u32;
+            self.backdrop_grain = gradient.is_some_and(|g| g.grain > 0.0);
         }
         (clear, self.backdrop_count, background.is_some())
     }
@@ -1787,7 +1799,11 @@ impl Renderer {
     /// with the globals in `globals`.
     fn draw_backdrop_with(&self, pass: &mut wgpu::RenderPass<'_>, count: u32, globals: &wgpu::BindGroup) {
         if count > 0 {
-            pass.set_pipeline(&self.backdrop_pipeline);
+            pass.set_pipeline(if self.backdrop_grain {
+                &self.backdrop_grain_pipeline
+            } else {
+                &self.backdrop_pipeline
+            });
             pass.set_bind_group(0, globals, &[]);
             pass.set_vertex_buffer(0, self.backdrop_vertices.slice(..));
             pass.draw(0..count, 0..1);
@@ -3066,6 +3082,64 @@ mod background_tests {
             })
             .count();
         assert!(mixed > 128, "only {mixed} of 256 rows are dithered");
+    }
+
+    /// A flat backdrop (a gradient from a colour to itself) with `grain`.
+    fn grainy(screen: Rect, c: Rgba, grain: f32) -> QuadItem {
+        let q = gradient(screen, c, c, 180.0);
+        QuadItem { gradient: q.gradient.map(|g| g.with_grain(grain)), ..q }
+    }
+
+    #[test]
+    fn grain_scatters_pixels_round_the_colour_and_none_leaves_it_flat() {
+        let screen = Rect { x: 0.0, y: 0.0, w: 128.0, h: 128.0 };
+        let mid = Rgba([110, 120, 130, 255]);
+        let Some(flat) = draw(&list(vec![grainy(screen, mid, 0.0)]), 128, 128) else { return };
+        assert!((0..128).all(|y| (0..128).all(|x| flat.pixel(x, y) == mid.0)), "no grain, no noise");
+        let Some(img) = draw(&list(vec![grainy(screen, mid, 0.5)]), 128, 128) else { return };
+        let reds: Vec<i32> = (0..128)
+            .flat_map(|y| (0..128).map(move |x| (x, y)))
+            .map(|(x, y)| img.pixel(x, y)[0] as i32)
+            .collect();
+        let mean = reds.iter().sum::<i32>() as f32 / reds.len() as f32;
+        assert!((mean - 110.0).abs() < 1.0, "on average the colour: {mean}");
+        let spread = reds.iter().map(|r| (r - 110).abs()).max().unwrap();
+        let most = (crate::backdrop::GRAIN_STEPS * 0.5).ceil() as i32 + 2;
+        assert!(spread > 4 && spread <= most, "within its steps either way: {spread}");
+        let distinct: std::collections::HashSet<i32> = reds.iter().copied().collect();
+        assert!(distinct.len() > 8, "{} values", distinct.len());
+        // Grey grain: the channels move together.
+        let p = img.pixel(17, 33);
+        let (dr, dg) = (p[0] as i32 - 110, p[1] as i32 - 120);
+        assert!((dr - dg).abs() <= 2, "{p:?}");
+    }
+
+    /// Grain is fixed to the screen's pixels: drawn again, or redrawn in part
+    /// round something that moved, it's the very same.
+    #[test]
+    fn grain_stays_still_through_a_partial_redraw() {
+        let (w, h) = (160u32, 120u32);
+        let screen = Rect { x: 0.0, y: 0.0, w: w as f32, h: h as f32 };
+        let backdrop = grainy(screen, Rgba([60, 90, 140, 255]), 0.8);
+        let tile = |x: f32| quad(Rect { x, y: 40.0, w: 20.0, h: 20.0 }, Rgba([240, 240, 240, 255]));
+        let mut target = match crate::headless::Offscreen::new(w, h, wgpu::TextureFormat::Rgba8UnormSrgb) {
+            Ok(t) => t,
+            Err(e) if e.starts_with("no GPU adapter") => return eprintln!("skipping: {e}"),
+            Err(e) => panic!("{e}"),
+        };
+        target.render(&list(vec![backdrop.clone(), tile(20.0)]), 1.0, Rgba::BLACK, None, |_| {}).unwrap();
+        let second = list(vec![backdrop, tile(100.0)]);
+        let damage =
+            [Rect { x: 16.0, y: 36.0, w: 28.0, h: 28.0 }, Rect { x: 96.0, y: 36.0, w: 28.0, h: 28.0 }];
+        let mut partial = Vec::new();
+        target.render(&second, 1.0, Rgba::BLACK, Some(&damage), |r| partial.extend_from_slice(r)).unwrap();
+        let Some(full) = draw(&second, w, h) else { return };
+        let differ = (0..partial.len() / 4)
+            .filter(|&i| partial[i * 4..i * 4 + 4] != full.pixels[i * 4..i * 4 + 4])
+            .count();
+        assert_eq!(differ, 0, "pixels differ");
+        let Some(again) = draw(&second, w, h) else { return };
+        assert!(again.pixels == full.pixels, "the same every time");
     }
 
     /// The middle of a wide gradient's middle row, drawn as a quad (not the

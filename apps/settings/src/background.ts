@@ -6,6 +6,23 @@
 /** The setting's key. */
 export const BACKGROUND_KEY = "desktop.background";
 
+/**
+ * The grain setting's key: how much still, film-like noise the compositor puts over
+ * the background, 0 (none) to 1. Its own setting, so it stays as the kind changes.
+ */
+export const GRAIN_KEY = "desktop.grain";
+
+/** The grain a setting document holds, read as the compositor reads it: 0 to 1, 0 for none. */
+export function grainOf(doc: { data: { value?: unknown } } | undefined): number {
+  const v = doc?.data.value;
+  return typeof v === "number" && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
+}
+
+/** Whether the compositor puts grain over `b`: everything but a photo, which covers it. */
+export function takesGrain(b: Background): boolean {
+  return b.kind !== "photo";
+}
+
 /** The most colours a gradient has (the compositor's MAX_STOPS). */
 export const MAX_COLORS = 8;
 

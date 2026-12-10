@@ -1,0 +1,12 @@
+{
+  "size": [1200, 1000],
+  "theme": "dark",
+  "focus": -1,
+  "docs": [
+    {"type": "Setting", "data": {"key": "desktop.background", "value": {"kind": "gradient", "colors": ["#f97316", "#db2777", "#4c1d95"], "stops": [0, 0.5, 1], "angle": 160}}},
+    {"type": "Setting", "data": {"key": "desktop.grain", "value": 0.6}}
+  ],
+  "windows": [
+    {"app": "settings", "x": 430, "y": 50, "w": 720, "h": 920, "steps": ["Desktop"]}
+  ]
+}

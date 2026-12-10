@@ -22,6 +22,17 @@ impl Desktop {
         self.apply_background();
     }
 
+    /// Put `grain` (0 to 1, the `desktop.grain` setting) over the background from now on.
+    pub(super) fn set_background_grain(&mut self, grain: f32) {
+        if grain == self.background_grain {
+            return;
+        }
+        log::info!("desktop: background grain {grain}");
+        self.background_grain = grain;
+        self.background_pending = true;
+        self.apply_background();
+    }
+
     /// Put the background on the desktop's nodes: its rect's props and, for a
     /// photo, an image node over the rect (made, changed or taken away). Waits, still
     /// pending, while there's no desktop rect yet.
@@ -29,7 +40,7 @@ impl Desktop {
         let Some(desktop) = self.scene.node(DESKTOP) else { return };
         let (w, h) = (num(&desktop.props, "w", 0.0), num(&desktop.props, "h", 0.0));
         self.background_pending = false;
-        let props = self.background.desktop_props(self.background_clock.seconds());
+        let props = self.background.desktop_props(self.background_clock.seconds(), self.background_grain);
         self.set(DESKTOP, props);
         let photo = self.background.photo().map(|(blob, fit)| (blob.to_owned(), fit));
         // A new node for each photo, so it's fetched (as the compositor) and decoded
@@ -153,7 +164,8 @@ impl Desktop {
                 self.scene.mark_dirty();
                 self.settle_snow();
             } else {
-                let props = self.background.desktop_props(self.background_clock.seconds());
+                let props =
+                    self.background.desktop_props(self.background_clock.seconds(), self.background_grain);
                 self.set(DESKTOP, props);
             }
         }
