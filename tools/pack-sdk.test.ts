@@ -32,6 +32,7 @@ test("tsconfig paths are relative within a top folder, absolute across", () => {
 test("ssh goes as root unless told", () => {
   assert.deepEqual(sshArgs({ device: "pi" }), ["-o", "BatchMode=yes", "root@pi"]);
   assert.deepEqual(sshArgs({ device: "pi", port: "2222", user: "me", key: "k" }), ["-o", "BatchMode=yes", "-p", "2222", "-i", "k", "me@pi"]);
+  assert.deepEqual(sshArgs({ device: "pi", "known-hosts": "kh" }), ["-o", "BatchMode=yes", "-o", "UserKnownHostsFile=kh", "root@pi"]);
 });
 
 test("the README's links go into docs/", () => {

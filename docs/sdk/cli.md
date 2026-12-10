@@ -51,7 +51,7 @@ cache. Exits non-zero if anything fails, for scripts and CI.
 
 ```sh
 idealos install [DIR] [--socket PATH] [--watch]
-idealos install [DIR] --device HOST [--port N] [--user USER] [--key FILE]
+idealos install [DIR] --device HOST [--port N] [--user USER] [--key FILE] [--known-hosts FILE]
 ```
 
 Builds the app, then installs and launches it.
@@ -63,7 +63,9 @@ Builds the app, then installs and launches it.
   relaunches the app. `Ctrl+C` stops.
 - With `--device HOST`, it copies `dist/` to the device over ssh and installs
   it there (see [shipping.md](shipping.md)). `--user` is `root` unless given;
-  `--port` and `--key` pass through to ssh.
+  `--port` and `--key` pass through to ssh, and `--known-hosts` names the
+  known_hosts file to check the device's key against (a device's key changes
+  each time it's flashed; a developer image comes with its own file).
 
 ## Environment
 

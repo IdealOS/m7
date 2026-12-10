@@ -77,7 +77,9 @@ idealos install ~/code/hello --device 192.168.1.50
 It builds the app, copies `dist/` over ssh, installs it and launches it: the
 window appears on the device's screen, and the app is in the Apps menu from
 then on. Run it again after each change. Add `--port 2222` for a QEMU VM on
-this computer, and `--key FILE` for a key ssh doesn't already use.
+this computer, `--key FILE` for a key ssh doesn't already use, and
+`--known-hosts FILE` if ssh says the device's identification has changed
+(it does after each flash).
 
 ### On a Mac
 
