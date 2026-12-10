@@ -3122,6 +3122,19 @@
         }
       ]
     },
+    "LanguageParams": {
+      "description": "Params of `language`, which only system services and tools may send (the\ncompositor does, following the `language.locale` setting).",
+      "properties": {
+        "locale": {
+          "description": "A BCP 47 locale tag, such as `de-DE`: apps format dates and numbers, and\nsort text, its way. They see it as `LANG` (`de_DE.UTF-8`). `None` for\nthe default (session's own `LANG`, or `en-US` without one).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "Leveling": {
       "description": "How audiod evens out loudness between tracks, from their ReplayGain tags. A\ntrack without them plays as it is.",
       "oneOf": [

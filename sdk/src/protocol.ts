@@ -1271,6 +1271,19 @@ export type Kind =
   | "other";
 
 /**
+ * Params of `language`, which only system services and tools may send (the
+ * compositor does, following the `language.locale` setting).
+ */
+export type LanguageParams = {
+  /**
+   * A BCP 47 locale tag, such as `de-DE`: apps format dates and numbers, and
+   * sort text, its way. They see it as `LANG` (`de_DE.UTF-8`). `None` for
+   * the default (session's own `LANG`, or `en-US` without one).
+   */
+  locale?: string | null;
+};
+
+/**
  * How audiod evens out loudness between tracks, from their ReplayGain tags. A
  * track without them plays as it is.
  */

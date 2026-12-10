@@ -53,6 +53,7 @@ pub const SERVICE: &str = "session";
 /// | `logs`   | [`LogsParams`] | [`LogsResult`]; streamed, a [`LogsResult`] part per batch |
 /// | `shutdown` | none        | null, then everything stops |
 /// | `time_zone` | [`TimeZoneParams`] | null: the processes it starts from then on get `TZ` |
+/// | `language` | [`LanguageParams`] | null: the processes it starts from then on get `LANG` |
 pub mod method {
     pub const LAUNCH: &str = "launch";
     pub const STOP: &str = "stop";
@@ -65,6 +66,7 @@ pub mod method {
     pub const LOGS: &str = "logs";
     pub const SHUTDOWN: &str = "shutdown";
     pub const TIME_ZONE: &str = "time_zone";
+    pub const LANGUAGE: &str = "language";
 }
 
 /// Most log records session keeps for one app; the oldest go first.
@@ -241,6 +243,17 @@ pub struct TimeZoneParams {
     /// An IANA time zone's name, such as `Europe/Paris`, that the device's
     /// zoneinfo database has; `None` for the device's own (`/etc/localtime`).
     pub zone: Option<String>,
+}
+
+/// Params of `language`, which only system services and tools may send (the
+/// compositor does, following the `language.locale` setting).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct LanguageParams {
+    /// A BCP 47 locale tag, such as `de-DE`: apps format dates and numbers, and
+    /// sort text, its way. They see it as `LANG` (`de_DE.UTF-8`). `None` for
+    /// the default (session's own `LANG`, or `en-US` without one).
+    pub locale: Option<String>,
 }
 
 /// Params of `open`.

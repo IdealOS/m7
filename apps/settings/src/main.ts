@@ -119,6 +119,7 @@ import {
   weatherLine,
   zoneNamed,
 } from "./datetime.ts";
+import { LANGUAGE_KEY, languageFrom, languageLabel, languageOf, languageOptions, samples } from "./language.ts";
 import { codeWords, lastLine, limitFrom, limitLabel, LIMITS, progressLine, typedBackProblem } from "./offsite.ts";
 import { chosenOutput, LEVELINGS, levelingFrom, levelingLabel, levelingOf, outputChoices } from "./sound.ts";
 
@@ -131,6 +132,7 @@ const SECTIONS = [
   "Sound",
   "Input",
   "Date & Time",
+  "Language",
   "Location",
   "Mail",
   "Storage",
@@ -149,6 +151,7 @@ const SECTION_ICONS: Record<Section, string> = {
   Sound: "volume-2",
   Input: "keyboard",
   "Date & Time": "clock",
+  Language: "languages",
   Location: "map-pin",
   Mail: "mail",
   Storage: "hard-drive",
@@ -1002,6 +1005,48 @@ function dateTimeSection(shown: () => boolean): UiNode {
   );
 }
 
+/** The language apps format dates and numbers, and sort text, in. */
+function languageSection(shown: () => boolean): UiNode {
+  const settings = db.live({ type: "Setting", where: { key: { $in: [LANGUAGE_KEY, TIME_ZONE_KEY] } } });
+  const setting = (key: string) => settings().find((d) => d.data.key === key);
+  const { save, errorFor } = settingSaver(setting);
+  const language = () => languageFrom(setting(LANGUAGE_KEY)?.data.value);
+  const zone = () => {
+    const v = setting(TIME_ZONE_KEY)?.data.value;
+    return typeof v === "string" && v !== "" ? v : undefined;
+  };
+  // The time the samples show: now, as the section is shown.
+  const [now, setNow] = signal(new Date());
+  whenShown(shown, () => setNow(new Date()));
+  const sample = () => {
+    try {
+      return samples(language(), now(), zone());
+    } catch {
+      return { date: "", number: "" };
+    }
+  };
+  return vstack(
+    { gap: 10, hidden: () => !shown() },
+    heading("Language"),
+    hstack(
+      { gap: 10, align: "center" },
+      label({ text: "Language", w: 120 }),
+      select({
+        options: () => languageOptions(language()),
+        value: () => languageLabel(language()),
+        onChange: (v) => {
+          const tag = languageOf(v);
+          if (tag) void save(LANGUAGE_KEY, tag);
+        },
+      }),
+    ),
+    errorFor(LANGUAGE_KEY),
+    hstack({ gap: 10, align: "center" }, label({ text: "Dates", w: 120 }), label({ text: () => sample().date, grow: 1, truncate: true })),
+    hstack({ gap: 10, align: "center" }, label({ text: "Numbers", w: 120 }), label({ text: () => sample().number, grow: 1, truncate: true })),
+    muted("Apps format dates and numbers, and sort lists, this way the next time they start. Their menus and buttons stay in English."),
+  );
+}
+
 /** Where the device is, for the weather, and the weather there now. */
 function locationSection(shown: () => boolean): UiNode {
   const settings = db.live({ type: "Setting", where: { key: { $in: [LOCATION_KEY, TIME_ZONE_KEY, FAHRENHEIT_KEY] } } });
@@ -1662,6 +1707,7 @@ await openWindow({ title: "Settings", width: 760, height: 520 }, () => {
     soundSection(pane("Sound")),
     inputSection(pane("Input")),
     dateTimeSection(pane("Date & Time")),
+    languageSection(pane("Language")),
     locationSection(pane("Location")),
     mailSection(pane("Mail")),
     storageSection(pane("Storage")),

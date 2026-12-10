@@ -27,6 +27,7 @@ fn document() -> Value {
     g.subschema_for::<protocol::session::AppsResult>();
     g.subschema_for::<protocol::session::OpenInAppParams>();
     g.subschema_for::<protocol::session::TimeZoneParams>();
+    g.subschema_for::<protocol::session::LanguageParams>();
     g.subschema_for::<protocol::session::OpenedIn>();
     g.subschema_for::<protocol::session::OpenedDoc>();
     g.subschema_for::<protocol::session::LogsParams>();

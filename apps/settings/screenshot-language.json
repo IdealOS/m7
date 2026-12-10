@@ -1,0 +1,7 @@
+{
+  "docs": [
+    { "type": "Setting", "data": { "key": "language.locale", "value": "de-DE" } },
+    { "type": "Setting", "data": { "key": "time.zone", "value": "Europe/Berlin" } }
+  ],
+  "steps": ["Language"]
+}
