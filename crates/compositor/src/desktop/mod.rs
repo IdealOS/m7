@@ -1133,6 +1133,8 @@ impl Desktop {
         if !self.scene.needs_layout() {
             return;
         }
+        // Title bars as tall as the sheet says, before laying windows out.
+        self.fit_title_bars();
         // A list placed by its own props is in no layout tree, but changing it
         // (its `count`, `_scroll_row`) needs what follows all the same.
         let marks = self.scene.layout_marks();

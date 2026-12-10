@@ -26,10 +26,33 @@ use serde_json::{Map, Value, json};
 
 use crate::scene::{Align, Rect};
 
-/// The header row's height.
+/// The header row's height, where the sheet doesn't give `.table-header` one.
 pub const HEADER: f32 = 28.0;
-/// Space either side of a cell, inside its column.
+/// Space either side of a cell, inside its column, where the sheet doesn't give
+/// `.table-header` side padding.
 pub const CELL_PAD: f32 = 8.0;
+
+/// A table's header height and the room either side of each cell: the sheet's
+/// `.table-header` `height` and `padding-left`, a part of the table styled as if
+/// it were a rect of that class inside it (see `Scene::part_style`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Metrics {
+    pub header: f32,
+    pub pad: f32,
+}
+
+impl Default for Metrics {
+    fn default() -> Metrics {
+        Metrics { header: HEADER, pad: CELL_PAD }
+    }
+}
+
+impl Metrics {
+    /// From the style of a table's `.table-header` part.
+    pub fn of(style: &crate::style::Style) -> Metrics {
+        Metrics { header: style.height.unwrap_or(HEADER), pad: style.pad(3, CELL_PAD) }
+    }
+}
 /// How near a divider the pointer must be to resize a column.
 pub const GRAB: f32 = 4.0;
 /// The narrowest a column can be made.
@@ -88,9 +111,9 @@ pub fn is_table(p: &Props) -> bool {
 }
 
 /// The part of a list at `rect` that shows rows: below the header, for a table.
-pub fn body(rect: Rect, p: &Props) -> Rect {
+pub fn body(rect: Rect, p: &Props, m: Metrics) -> Rect {
     if is_table(p) {
-        let h = HEADER.min(rect.h);
+        let h = m.header.min(rect.h);
         Rect { y: rect.y + h, h: rect.h - h, ..rect }
     } else {
         rect
@@ -117,12 +140,12 @@ pub fn scroll_x(p: &Props, rect: Rect) -> f32 {
 
 /// Where a table at `rect` draws the thumb of its sideways scrollbar, along the
 /// bottom, if its columns are wider than it: 4 pixels tall, 8 while dragged.
-pub fn x_thumb(rect: Rect, p: &Props) -> Option<Rect> {
+pub fn x_thumb(rect: Rect, p: &Props, m: Metrics) -> Option<Rect> {
     let content = content_width(p, rect.w);
     if !is_table(p) || content <= rect.w + 0.5 {
         return None;
     }
-    let view = body(rect, p);
+    let view = body(rect, p, m);
     let w = (view.w * view.w / content).max(24.0).min(view.w);
     let x = view.x + (view.w - w) * (scroll_x(p, rect) / (content - view.w)).clamp(0.0, 1.0);
     let h = if p.get("_thumb_x").is_some_and(|v| !v.is_null()) { 8.0 } else { 4.0 };
@@ -157,8 +180,9 @@ pub enum Hit {
 }
 
 /// What's at (`x`, `y`) in the header of the table at `rect`, if it's there.
-pub fn header_hit(p: &Props, rect: Rect, x: f32, y: f32) -> Option<Hit> {
-    if !is_table(p) || y < rect.y || y >= rect.y + HEADER.min(rect.h) || x < rect.x || x >= rect.x + rect.w {
+pub fn header_hit(p: &Props, rect: Rect, m: Metrics, x: f32, y: f32) -> Option<Hit> {
+    if !is_table(p) || y < rect.y || y >= rect.y + m.header.min(rect.h) || x < rect.x || x >= rect.x + rect.w
+    {
         return None;
     }
     let cols = columns(p);
@@ -228,24 +252,35 @@ mod tests {
     #[test]
     fn the_header_sits_above_the_rows() {
         let rect = Rect { x: 10.0, y: 20.0, w: 400.0, h: 300.0 };
-        assert_eq!(body(rect, &table()), Rect { y: 20.0 + HEADER, h: 300.0 - HEADER, ..rect });
-        assert_eq!(body(rect, &props(json!({"row_height": 28}))), rect, "a plain list has no header");
+        assert_eq!(
+            body(rect, &table(), Metrics::default()),
+            Rect { y: 20.0 + HEADER, h: 300.0 - HEADER, ..rect }
+        );
+        assert_eq!(
+            body(rect, &props(json!({"row_height": 28})), Metrics::default()),
+            rect,
+            "a plain list has no header"
+        );
     }
 
     #[test]
     fn presses_in_the_header_find_dividers_and_titles() {
         let rect = Rect { x: 10.0, y: 20.0, w: 400.0, h: 300.0 };
         let p = table();
-        assert_eq!(header_hit(&p, rect, 30.0, 30.0), Some(Hit::Title(0)));
-        assert_eq!(header_hit(&p, rect, 10.0 + 40.0 + 3.0, 30.0), Some(Hit::Divider(0)));
-        assert_eq!(header_hit(&p, rect, 200.0, 30.0), Some(Hit::Title(1)));
-        assert_eq!(header_hit(&p, rect, 10.0 + 340.0 - 2.0, 30.0), Some(Hit::Divider(1)));
+        assert_eq!(header_hit(&p, rect, Metrics::default(), 30.0, 30.0), Some(Hit::Title(0)));
+        assert_eq!(header_hit(&p, rect, Metrics::default(), 10.0 + 40.0 + 3.0, 30.0), Some(Hit::Divider(0)));
+        assert_eq!(header_hit(&p, rect, Metrics::default(), 200.0, 30.0), Some(Hit::Title(1)));
+        assert_eq!(header_hit(&p, rect, Metrics::default(), 10.0 + 340.0 - 2.0, 30.0), Some(Hit::Divider(1)));
         assert_eq!(
-            header_hit(&p, rect, 10.0 + 399.0, 30.0),
+            header_hit(&p, rect, Metrics::default(), 10.0 + 399.0, 30.0),
             Some(Hit::Title(2)),
             "the last edge is the table's"
         );
-        assert_eq!(header_hit(&p, rect, 200.0, 20.0 + HEADER + 1.0), None, "below the header");
+        assert_eq!(
+            header_hit(&p, rect, Metrics::default(), 200.0, 20.0 + HEADER + 1.0),
+            None,
+            "below the header"
+        );
     }
 
     #[test]
@@ -272,17 +307,24 @@ mod tests {
         // 40 + 120 + 60 = 220 in a table 150 wide.
         assert_eq!((content_width(&p, rect.w), scroll_x_extent(&p, rect.w)), (220.0, 70.0));
         assert_eq!(content_width(&p, 400.0), 400.0, "wide enough: no scrolling");
-        let t = x_thumb(rect, &p).expect("a thumb along the bottom");
+        let t = x_thumb(rect, &p, Metrics::default()).expect("a thumb along the bottom");
         assert_eq!((t.x, t.y + t.h), (10.0, 20.0 + 300.0 - 2.0));
         assert!((t.w - 150.0 * 150.0 / 220.0).abs() < 0.01);
-        assert_eq!(header_hit(&p, rect, 10.0 + 145.0, 30.0), Some(Hit::Title(1)));
+        assert_eq!(header_hit(&p, rect, Metrics::default(), 10.0 + 145.0, 30.0), Some(Hit::Title(1)));
         p.insert("_scroll_x".into(), json!(500));
         assert_eq!(scroll_x(&p, rect), 70.0, "no further than the columns go");
         // Scrolled to the end, the right of the view is the last column's.
-        assert_eq!(header_hit(&p, rect, 10.0 + 145.0, 30.0), Some(Hit::Title(2)));
-        assert_eq!(header_hit(&p, rect, 10.0 + 160.0 - 70.0 + 2.0, 30.0), Some(Hit::Divider(1)));
-        assert_eq!(x_thumb(rect, &p).unwrap().x + x_thumb(rect, &p).unwrap().w, 160.0);
-        assert_eq!(x_thumb(Rect { w: 400.0, ..rect }, &p), None);
+        assert_eq!(header_hit(&p, rect, Metrics::default(), 10.0 + 145.0, 30.0), Some(Hit::Title(2)));
+        assert_eq!(
+            header_hit(&p, rect, Metrics::default(), 10.0 + 160.0 - 70.0 + 2.0, 30.0),
+            Some(Hit::Divider(1))
+        );
+        assert_eq!(
+            x_thumb(rect, &p, Metrics::default()).unwrap().x
+                + x_thumb(rect, &p, Metrics::default()).unwrap().w,
+            160.0
+        );
+        assert_eq!(x_thumb(Rect { w: 400.0, ..rect }, &p, Metrics::default()), None);
     }
 
     #[test]
@@ -293,5 +335,18 @@ mod tests {
         );
         assert_eq!(sorted(&props(json!({"sort": {"key": "title"}}))), Some(("title".into(), false)));
         assert_eq!(sorted(&props(json!({}))), None);
+    }
+
+    #[test]
+    fn a_sheets_table_header_gives_its_height_and_cell_padding() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let sheet = Sheet::parse(".table-header { height: 30px; padding: 0 4px }").strict().unwrap();
+        let scope = Scope::system(std::sync::Arc::new(sheet), false);
+        let info =
+            NodeInfo { kind: protocol::NodeKind::Rect, classes: vec!["table-header"], states: Vec::new() };
+        let style = scope.compute(&scope.root(None), &info);
+        assert_eq!(Metrics::of(&style), Metrics { header: 30.0, pad: 4.0 });
+        let plain = scope.compute(&scope.root(None), &NodeInfo { classes: Vec::new(), ..info });
+        assert_eq!(Metrics::of(&plain), Metrics::default(), "28px and 8px where the sheet says nothing");
     }
 }

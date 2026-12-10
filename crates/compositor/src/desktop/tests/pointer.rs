@@ -346,7 +346,7 @@ fn scroll_thumbs_drag_and_show_hover_while_mouse_drags_on_content_dont_scroll() 
     d.input(Input::Button { pressed: false });
     assert_eq!(prop(&d, scroll, "_scroll").as_f64().unwrap_or(0.0), 0.0);
     // Over the thumb: it shows hover; dragging it to the bottom scrolls to the end.
-    let t = crate::draw::scroll_thumb(r, &d.scene.node(scroll).unwrap().props).unwrap();
+    let t = crate::draw::scroll_thumb(r, &d.scene.node(scroll).unwrap().props, Default::default()).unwrap();
     d.input(Input::MotionTo { x: t.x + 2.0, y: t.y + 5.0 });
     assert_eq!(prop(&d, scroll, "_thumb"), "hover");
     d.input(Input::Button { pressed: true });

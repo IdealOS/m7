@@ -8,8 +8,9 @@
 //! A commit is checked whole before any of it is applied, and only the connection
 //! that opened a window may commit to it.
 //!
-//! The title bar is as tall as its title's font size says ([`title_bar_height`]),
-//! from the system sheet's `.window-title`, so a style sheet sets it.
+//! The title bar is as tall as the system sheet's `.titlebar` `height`, or
+//! without one, as its title's font size says ([`title_bar_height`], from
+//! `.window-title`), so a style sheet sets it.
 //!
 //! The app menu lists `About` and then the app's own items: the content area's
 //! `app_menu` prop, a list of labels, the one prop an app may set on node 1. A
@@ -88,8 +89,9 @@ struct Window {
     content: NodeId,
     /// The frame's own parts, which resizing moves.
     parts: Parts,
-    /// The title bar's height.
+    /// The title bar's height, and the height of a line of its title.
     bar: f32,
+    line: f32,
     /// How wide the title's text is, logical pixels, once the desktop has measured
     /// it (`None` until then): the backing fits it.
     title_width: Option<f32>,
@@ -136,13 +138,12 @@ struct BarLayout {
 }
 
 impl BarLayout {
-    fn new(bar: f32, fw: f32) -> BarLayout {
+    /// `line` is how tall a line of the title is.
+    fn new(bar: f32, line: f32, fw: f32) -> BarLayout {
         let button = (bar * 2.0 / 3.0).round();
         let step = button + BUTTON_GAP;
         let menu_x = fw - EDGE - button;
         let title_x = EDGE + 3.0 * step - BUTTON_GAP + TITLE_GAP;
-        // A line of text is 1.3 times its font size (see `fonts::set_label`).
-        let line = (bar / BAR_PER_FONT * 1.3).ceil();
         BarLayout {
             button,
             button_y: ((bar - button) / 2.0).round(),
@@ -155,9 +156,16 @@ impl BarLayout {
     }
 }
 
-/// How tall a window's title bar is with its title in a `font_size` font.
+/// How tall a window's title bar is with its title in a `font_size` font, where
+/// the sheet doesn't give `.titlebar` a `height`.
 pub fn title_bar_height(font_size: f32) -> f32 {
     (font_size * BAR_PER_FONT).round().clamp(20.0, 120.0)
+}
+
+/// How tall a line of a title in a `font_size` font is: 1.3 times it (see
+/// `fonts::set_label`).
+pub fn title_line(font_size: f32) -> f32 {
+    (font_size * 1.3).ceil()
 }
 
 /// What a listened-to scene node belongs to.
@@ -218,6 +226,8 @@ pub struct Apps {
     app_menu: Option<u64>,
     /// How tall title bars are (see [`Apps::set_title_bar`]).
     title_bar: f32,
+    /// How tall a line of a title is.
+    title_line: f32,
 }
 
 /// How wide the backing behind a title `title` wide is, with `room` for it: the
@@ -246,6 +256,7 @@ impl Apps {
             work: (0.0, 30.0, 1280.0, 770.0),
             workspace: 1,
             title_bar: TITLE_BAR_HEIGHT,
+            title_line: title_line(TITLE_BAR_HEIGHT / BAR_PER_FONT),
             ..Apps::default()
         }
     }
@@ -398,7 +409,7 @@ impl Apps {
     pub fn set_title_width(&mut self, scene: &mut Scene, window: u64, width: f32) {
         let Some(win) = self.windows.get_mut(&window) else { return };
         win.title_width = Some(width.max(0.0));
-        let room = BarLayout::new(win.bar, win.size.0 as f32).title.2;
+        let room = BarLayout::new(win.bar, win.line, win.size.0 as f32).title.2;
         scene.apply_all([set(win.parts.back, json!({"w": back_width(width.max(0.0), room)}))]);
     }
 
@@ -406,17 +417,19 @@ impl Apps {
     /// window's, whose frames grow or shrink to fit, keeping their content's
     /// size (a maximized window keeps filling the work area instead). Returns
     /// the events telling apps their content changed size.
-    pub fn set_title_bar(&mut self, scene: &mut Scene, height: f32) -> Vec<Reply> {
-        if height == self.title_bar {
+    pub fn set_title_bar(&mut self, scene: &mut Scene, height: f32, line: f32) -> Vec<Reply> {
+        if (height, line) == (self.title_bar, self.title_line) {
             return Vec::new();
         }
         self.title_bar = height;
+        self.title_line = line;
         let work_h = self.work.3;
         let mut replies = Vec::new();
         let ids: Vec<u64> = self.windows.keys().copied().collect();
         for id in ids {
             let win = self.windows.get_mut(&id).expect("listed");
             win.bar = height;
+            win.line = line;
             if win.restore.is_some() {
                 let (w, h) = (win.size.0, (work_h - height).max(60.0) as u32);
                 if let Some(r) = self.resize(scene, id, w, h) {
@@ -433,6 +446,11 @@ impl Apps {
     /// How tall title bars are now.
     pub fn title_bar(&self) -> f32 {
         self.title_bar
+    }
+
+    /// How tall a line of a title is now.
+    pub fn title_line(&self) -> f32 {
+        self.title_line
     }
 
     /// Window `window`'s title bar parts, which take its hover, pressed and active
@@ -548,7 +566,7 @@ impl Apps {
         self.next_window += 1;
         let w = params.width.unwrap_or(DEFAULT_SIZE.0).clamp(80, 4096);
         let h = params.height.unwrap_or(DEFAULT_SIZE.1).clamp(40, 4096);
-        let bar = self.title_bar;
+        let (bar, title_line) = (self.title_bar, self.title_line);
         let (x, y) = self.place(w as f32, h as f32 + bar, screen);
         let [frame, bg, bar_top, fill, line, title, close, max, min, menu, content, back] =
             std::array::from_fn(|_| self.alloc());
@@ -609,6 +627,7 @@ impl Apps {
             content,
             parts,
             bar,
+            line: title_line,
             title_width: None,
             size: (w, h),
             restore: None,
@@ -1056,7 +1075,7 @@ fn frame_ops(win: &Window) -> Vec<SceneOp> {
     let (fw, h) = (win.size.0 as f32, win.size.1 as f32);
     let bar = win.bar;
     let fh = h + bar;
-    let l = BarLayout::new(bar, fw);
+    let l = BarLayout::new(bar, win.line, fw);
     let p = &win.parts;
     let (tx, ty, tw, th) = l.title;
     let b = l.button;

@@ -1808,6 +1808,41 @@ impl Scene {
         self.style_work.take()
     }
 
+    /// The style of a part the compositor draws inside node `id` (a table's
+    /// header, say): as if it were a rect of class `class` inside the node, so a
+    /// sheet styles it with `.class`, in the node's app's sheet or the system's.
+    pub fn part_style(&self, id: NodeId, class: &str) -> Style {
+        let mut scope = &self.styles.scope;
+        let mut at = Some(id);
+        while let Some(n) = at {
+            if self.styles.pinned.contains(&n) {
+                scope = &self.styles.builtin_scope;
+                break;
+            }
+            if let Some((_, app)) = self.styles.apps.get(&n) {
+                scope = app;
+                break;
+            }
+            at = self.parent(n);
+        }
+        let info = crate::style::NodeInfo { kind: NodeKind::Rect, classes: vec![class], states: Vec::new() };
+        scope.compute(&self.style(id), &info)
+    }
+
+    /// What the system sheet gives a node of `kind` and class `class` at the top
+    /// of the tree, in no state, without working out any node's style: for the
+    /// window chrome, which is the same in every window.
+    pub fn sheet_style(&self, kind: NodeKind, class: &str) -> Style {
+        let scope = &self.styles.scope;
+        let info = crate::style::NodeInfo { kind, classes: vec![class], states: Vec::new() };
+        scope.compute(&scope.root(None), &info)
+    }
+
+    /// The header height and cell padding of table `id` (see [`crate::table::Metrics`]).
+    pub fn table_metrics(&self, id: NodeId) -> crate::table::Metrics {
+        crate::table::Metrics::of(&self.part_style(id, "table-header"))
+    }
+
     /// Node `id`'s computed style (the root's, for a node outside the tree).
     pub fn style(&self, id: NodeId) -> Style {
         let all = self.styles();
@@ -2549,7 +2584,9 @@ impl Scene {
                     let laid = self.html_laid.get(&id).map(|l| &**l);
                     crate::html::draw(id, &node.props, laid, rect, clip, style, &mut layer)
                 } else {
-                    crate::draw::draw(id, node, rect, clip, style, &mut layer)
+                    let header = (node.kind == NodeKind::Vlist && crate::table::is_table(&node.props))
+                        .then(|| self.part_style(id, "table-header"));
+                    crate::draw::draw(id, node, rect, clip, style, header.as_ref(), &mut layer)
                 }
                 // A layer draws its rects and images, then its paths, then its text.
                 // So a path over text drawn before it, or rects or images over a
@@ -2704,7 +2741,11 @@ impl Scene {
             || in_split
             || matches!(node.kind, NodeKind::Scroll | NodeKind::Vlist | NodeKind::Dialog);
         // A table's rows show below its header.
-        let shown = if node.kind == NodeKind::Vlist { crate::table::body(rect, p) } else { rect };
+        let shown = if node.kind == NodeKind::Vlist {
+            crate::table::body(rect, p, self.table_metrics(id))
+        } else {
+            rect
+        };
         let child_clip = if clips { clip.intersect(&shown) } else { clip };
         let scrolled = num(p, "_scroll", 0.0);
         // A table whose columns don't fit scrolls sideways too.
