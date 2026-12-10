@@ -20,8 +20,9 @@ what an app can rely on today.
   `resolvedOptions`, `compare` and `select`, plus `Intl.getCanonicalLocales`.
   `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` and
   `localeCompare` go through it. The default locale is the process's `LANG`
-  (`en-US` without one) and the default time zone is the system's (the
-  Settings time zone, for apps started after it was chosen); any IANA zone
+  (the Settings language, for apps started after it was chosen; `en-US`
+  without one) and the default time zone is the system's (the Settings time
+  zone, likewise); any IANA zone
   works as `timeZone`, from data built into app-host. It's built the first
   time an app touches it, so an app that never does pays nothing. See below for
   what it doesn't do yet.

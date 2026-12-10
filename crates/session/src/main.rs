@@ -70,7 +70,7 @@ use std::process::{Child, Command};
 
 use protocol::bus::{BusError, Sender, code};
 use protocol::perm::capability;
-use protocol::session::{AppParams, AppsResult, InfoResult, TimeZoneParams, method};
+use protocol::session::{AppParams, AppsResult, InfoResult, LanguageParams, TimeZoneParams, method};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -302,6 +302,27 @@ fn apply_request(
             *TIME_ZONE.lock().unwrap_or_else(|e| e.into_inner()) = zone;
             (Ok(Value::Null), Action::None)
         }
+        method::LANGUAGE => {
+            let Ok(LanguageParams { locale }) = serde_json::from_value::<LanguageParams>(params) else {
+                return refuse(
+                    code::BAD_REQUEST,
+                    "language takes {\"locale\": \"<BCP 47 tag>\" or null}".into(),
+                );
+            };
+            let lang = match locale.as_deref().map(posix_lang) {
+                None => None,
+                Some(Some(lang)) => Some(lang),
+                Some(None) => {
+                    return refuse(
+                        code::BAD_REQUEST,
+                        format!("{:?} is not a locale tag", locale.unwrap_or_default()),
+                    );
+                }
+            };
+            say!("processes started from now on use {}", locale.as_deref().unwrap_or("the default language"));
+            *LANGUAGE.lock().unwrap_or_else(|e| e.into_inner()) = lang;
+            (Ok(Value::Null), Action::None)
+        }
         other => refuse(code::BAD_REQUEST, format!("session has no method {other:?}")),
     }
 }
@@ -481,6 +502,23 @@ const ZONEINFO: &str = "/usr/share/zoneinfo";
 /// setting's, which the compositor passes on); the device's own while `None`.
 static TIME_ZONE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
+/// The `LANG` the processes session starts get (the `language.locale` setting's,
+/// as [`posix_lang`] spells it, which the compositor passes on); session's own while `None`.
+static LANGUAGE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// A BCP 47 tag (`de-DE`, `zh-Hant-TW`) as a POSIX locale for `LANG`
+/// (`de_DE.UTF-8`, `zh_Hant_TW.UTF-8`), or `None` if it isn't shaped like one:
+/// a language of 2 or 3 letters, then subtags of 1 to 8 letters or digits.
+fn posix_lang(tag: &str) -> Option<String> {
+    let mut parts = tag.split('-');
+    let language = parts.next()?;
+    let ok = tag.len() <= 35
+        && (2..=3).contains(&language.len())
+        && language.bytes().all(|b| b.is_ascii_alphabetic())
+        && parts.all(|p| (1..=8).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()));
+    ok.then(|| format!("{}.UTF-8", tag.replace('-', "_")))
+}
+
 /// Whether `name` is a time zone in `zoneinfo`: a relative path of plain names
 /// (letters, digits, `_`, `-`, `+`), such as `America/Los_Angeles`, to a file.
 fn known_zone(zoneinfo: &std::path::Path, name: &str) -> bool {
@@ -592,6 +630,10 @@ impl Service {
         cmd.args(&self.spec.argv[1..]);
         if let Some(zone) = TIME_ZONE.lock().unwrap_or_else(|e| e.into_inner()).as_deref() {
             cmd.env("TZ", zone);
+        }
+        if let Some(lang) = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner()).as_deref() {
+            // These would win over LANG.
+            cmd.env("LANG", lang).env_remove("LC_ALL").env_remove("LC_MESSAGES");
         }
         // Everything else inherits session's stdout and stderr: the log's pipe.
         if self.spec.console
@@ -1027,6 +1069,42 @@ mod tests {
         );
         assert_eq!(r.unwrap_err().code, code::BAD_REQUEST);
         assert_eq!(*TIME_ZONE.lock().unwrap(), None);
+    }
+
+    #[test]
+    fn locale_tags_become_posix_locales() {
+        assert_eq!(posix_lang("de-DE").as_deref(), Some("de_DE.UTF-8"));
+        assert_eq!(posix_lang("zh-Hant-TW").as_deref(), Some("zh_Hant_TW.UTF-8"));
+        assert_eq!(posix_lang("ar").as_deref(), Some("ar.UTF-8"));
+        for bad in [
+            "",
+            "d",
+            "deutsch",
+            "de_DE",
+            "de-",
+            "de--DE",
+            "de-DE.UTF-8",
+            "de DE",
+            "../etc",
+            "de-toolongsubtag",
+        ] {
+            assert_eq!(posix_lang(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn only_services_and_tools_set_the_language() {
+        let mut services = Vec::new();
+        let app = Some(Sender::App { app: "org.x.evil".into(), conn: 9 });
+        let now = Instant::now();
+        let (r, _) =
+            apply_request(&mut services, app.as_ref(), "language", json!({"locale": "de-DE"}), &[], now);
+        assert_eq!(r.unwrap_err().code, code::PERMISSION_DENIED);
+        let tool = Some(Sender::Conn(1));
+        let (r, _) =
+            apply_request(&mut services, tool.as_ref(), "language", json!({"locale": "not a tag"}), &[], now);
+        assert_eq!(r.unwrap_err().code, code::BAD_REQUEST);
+        assert_eq!(*LANGUAGE.lock().unwrap(), None);
     }
 
     #[test]

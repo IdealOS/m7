@@ -339,6 +339,10 @@ pub const CAPS_LOCK_CTRL_KEY: &str = "input.caps_lock_is_control";
 /// `"Europe/Paris"`. The device's own (`/etc/localtime`) without it. Passed on to
 /// session too, so the apps it starts from then on see it as `TZ`.
 pub const TIME_ZONE_KEY: &str = "time.zone";
+/// The setting for the language apps format dates and numbers, and sort text,
+/// in: a BCP 47 tag, such as `"de-DE"`. `en-US` without it. Passed on to
+/// session, so the apps it starts from then on see it as `LANG`.
+pub const LANGUAGE_KEY: &str = "language.locale";
 /// The setting for how long without input before the display sleeps by itself: a
 /// whole number of minutes, `0` for never. [`crate::sleep::DEFAULT_AFTER`] without it.
 pub const SLEEP_AFTER_KEY: &str = "display.sleep_after_minutes";
@@ -359,9 +363,9 @@ const SWITCHES: [Switch; 9] = [
     (CURVE_OVERLAY_KEY, |on| Call::CurveTextOverlay { on }),
 ];
 
-/// The `time.zone` setting's value as a zone's name: a non-empty string, or
-/// `None` (the device's own) for anything else.
-fn time_zone(value: Option<&serde_json::Value>) -> Option<String> {
+/// A name setting's value (`time.zone`'s zone, `language.locale`'s tag): a
+/// non-empty string, or `None` (the default) for anything else.
+fn name_setting(value: Option<&serde_json::Value>) -> Option<String> {
     value.and_then(serde_json::Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(String::from)
 }
 
@@ -379,6 +383,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         CURVE_FROM_KEY,
         SCROLL_SPEED_KEY,
         TIME_ZONE_KEY,
+        LANGUAGE_KEY,
     ]
     .into_iter()
     .chain(SWITCHES.iter().map(|(k, _)| *k))
@@ -407,6 +412,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_curve_from: Option<Option<f32>> = None;
         let mut last_scroll_speed: Option<f32> = None;
         let mut last_zone: Option<Option<String>> = None;
+        let mut last_language: Option<Option<String>> = None;
         let mut last: std::collections::HashMap<&str, bool> = std::collections::HashMap::new();
         while let Some(Ok(part)) = stream.next().await {
             match serde_json::from_value::<WatchEvent>(part) {
@@ -471,7 +477,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
                 last_scroll_speed = Some(speed);
                 sent.push(Call::ScrollSpeed { speed });
             }
-            let zone = time_zone(latest(TIME_ZONE_KEY).and_then(|d| d.data.get("value")));
+            let zone = name_setting(latest(TIME_ZONE_KEY).and_then(|d| d.data.get("value")));
             if last_zone.as_ref() != Some(&zone) {
                 last_zone = Some(zone.clone());
                 // Apps started from now on run in it too.
@@ -483,6 +489,17 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
                     log::warn!("bus: cannot tell session the time zone: {e}");
                 }
                 sent.push(Call::TimeZone { name: zone });
+            }
+            // Only session needs this one.
+            let language = name_setting(latest(LANGUAGE_KEY).and_then(|d| d.data.get("value")));
+            if last_language.as_ref() != Some(&language) {
+                last_language = Some(language.clone());
+                let params = serde_json::json!({ "locale": language });
+                if let Err(e) =
+                    bus.request(protocol::session::SERVICE, protocol::session::method::LANGUAGE, params).await
+                {
+                    log::warn!("bus: cannot tell session the language: {e}");
+                }
             }
             for (key, call) in SWITCHES {
                 if let Some(on) = latest(key).map(|d| d.data.get("value") == Some(&serde_json::json!(true)))
