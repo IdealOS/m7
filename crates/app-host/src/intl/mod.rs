@@ -17,8 +17,10 @@
 //! without one); the default time zone is `TZ` (which session sets from the
 //! `time.zone` setting) or else the device's. Both are read at first touch, like
 //! `TZ` itself, which only changes for processes started after the setting does.
-//! Time zone rules come from jiff's bundled tzdb, not the system's zoneinfo (the Pi
-//! image has none).
+//! Time zone rules come from jiff's bundled tzdb, never the system's zoneinfo
+//! ([`zones`]): older Pi images have none, and the current one's
+//! `/usr/share/zoneinfo/Europe` is a symlink to `posix/Europe`, which jiff's
+//! zoneinfo reader takes for a file, so it finds no `Europe/Paris` there.
 
 mod formatters;
 mod parts;
@@ -36,6 +38,12 @@ const INTL_JS: &str = include_str!("intl.js");
 /// Most formatters kept: past this the cache starts again (an app making
 /// formatters from changing options shouldn't grow without bound).
 const MAX_CACHED: usize = 256;
+
+/// The time zone database Intl uses: jiff's bundled copy, the same everywhere.
+pub fn zones() -> &'static jiff::tz::TimeZoneDatabase {
+    static DB: std::sync::OnceLock<jiff::tz::TimeZoneDatabase> = std::sync::OnceLock::new();
+    DB.get_or_init(jiff::tz::TimeZoneDatabase::bundled)
+}
 
 /// The formatters made so far, by key.
 #[derive(Default)]
@@ -84,13 +92,14 @@ pub fn posix_locale(v: &str) -> Option<String> {
 fn default_time_zone() -> String {
     if let Ok(tz) = std::env::var("TZ") {
         let tz = tz.trim_start_matches(':');
-        if jiff::tz::TimeZone::get(tz).is_ok() {
-            return tz.to_owned();
+        if let Some(name) = canonical_zone(tz) {
+            return name;
         }
     }
+    // The device's own (/etc/localtime), by name, looked up in the bundled copy.
     jiff::tz::TimeZone::try_system()
         .ok()
-        .and_then(|z| z.iana_name().map(str::to_owned))
+        .and_then(|z| z.iana_name().and_then(canonical_zone))
         .unwrap_or_else(|| "UTC".into())
 }
 
@@ -101,7 +110,7 @@ pub fn canonical_locale(tag: &str) -> Option<String> {
 
 /// `zone` as its canonical IANA name if jiff's tzdb knows it (`utc` → `UTC`).
 pub fn canonical_zone(zone: &str) -> Option<String> {
-    let z = jiff::tz::TimeZone::get(zone).ok()?;
+    let z = zones().get(zone).ok()?;
     Some(z.iana_name().unwrap_or(zone).to_owned())
 }
 

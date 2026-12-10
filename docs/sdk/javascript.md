@@ -52,9 +52,10 @@ what an app can rely on today.
   says; Chrome and Node patch it back to a plain space. Don't compare formatted
   strings with literals that have a plain space.
 - `dateStyle` and `timeStyle` share one length (the date's wins).
-- `Date`'s own methods (`getHours`...) use the C library's time zone, which
-  needs the device's zoneinfo; `Intl` and `toLocale*String` use app-host's
-  built-in time zone data, so they're right even where the device has none.
+- `Date`'s own methods (`getHours`...) use the C library's time zone data (the
+  device's zoneinfo); `Intl` and `toLocale*String` use app-host's built-in copy.
+  They agree on current images, but on an image without zoneinfo `Date` would
+  fall back to UTC while `Intl` stays right.
 
 ## Watch out: TypeScript thinks more is there
 

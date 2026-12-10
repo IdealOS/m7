@@ -260,7 +260,7 @@ fn list_part(p: &Part) -> Option<&'static str> {
 
 fn date_time(locale: &str, o: &Value) -> Result<Formatter, Fail> {
     let zone_name = s(o, "timeZone").unwrap_or("UTC");
-    let zone = jiff::tz::TimeZone::get(zone_name).map_err(|e| format!("timeZone {zone_name}: {e}"))?;
+    let zone = super::zones().get(zone_name).map_err(|e| format!("timeZone {zone_name}: {e}"))?;
     let id = TimeZone::from_iana_id(zone_name);
     let l = locale_with(locale, &[("hc", s(o, "hourCycle"))])?;
     let field_set = if s(o, "dateStyle").is_some() || s(o, "timeStyle").is_some() {
