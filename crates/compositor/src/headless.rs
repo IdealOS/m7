@@ -62,11 +62,12 @@ pub fn render(list: &DrawList, width: u32, height: u32, scale: f32) -> Result<Im
 pub const PAGE_MAX_HEIGHT: u32 = 8192;
 
 /// `doc`, a simple HTML tree as JSON (see [`crate::html`]), drawn on white as
-/// Mail's reading pane draws it in an `html` node `width` pixels wide: the whole
-/// page, up to [`PAGE_MAX_HEIGHT`]. Pictures aren't loaded, so they show as
+/// Mail's reading pane draws it in an `html` node `width` pixels wide: the
+/// page's top `max_height` pixels (at most [`PAGE_MAX_HEIGHT`]), or all of it
+/// if it's shorter. Pictures aren't loaded, so they show as
 /// their placeholders. For comparing the drawing with a browser's
 /// (`html-compare`) and with checked-in snapshots.
-pub fn html_page(doc: &serde_json::Value, width: u32) -> Result<Image, String> {
+pub fn html_page(doc: &serde_json::Value, width: u32, max_height: u32) -> Result<Image, String> {
     use protocol::{NodeKind, SceneOp};
 
     let parsed = crate::html::parse(doc.clone())?;
@@ -79,7 +80,7 @@ pub fn html_page(doc: &serde_json::Value, width: u32) -> Result<Image, String> {
         &mut crate::html::Cache::default(),
         &mut Default::default(),
     );
-    let height = (laid.height.ceil() as u32).clamp(1, PAGE_MAX_HEIGHT);
+    let height = (laid.height.ceil() as u32).clamp(1, max_height.clamp(1, PAGE_MAX_HEIGHT));
     let props = |v: serde_json::Value| v.as_object().cloned().unwrap_or_default();
     let mut scene = crate::scene::Scene::new();
     scene.apply_all([

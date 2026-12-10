@@ -141,3 +141,17 @@ jobs:
           else
             echo "::notice::main has newer code; its own run records the screenshots"
           fi
+      # Pixel snapshots of HTML pages (crates/compositor/tests/html_snapshots.rs),
+      # compared with the PNGs in crates/compositor/tests/html-snapshots/, which
+      # are lavapipe's. Last, so a difference doesn't hold up the screenshots.
+      # On a mismatch the expected, actual and difference pictures are kept as
+      # the "html-snapshots" artifact.
+      - name: HTML pixel snapshots
+        run: cargo test -p compositor --test html_snapshots
+        env:
+          HTML_SNAPSHOTS: require
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: html-snapshots
+          path: target/html-snapshots/
