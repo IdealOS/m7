@@ -1,0 +1,44 @@
+# Publishes the app SDK: when a release tagged sdk-vVERSION is published, packs
+# the SDK at that tag (make sdk-pack) and attaches idealos-sdk-VERSION.tar.gz to
+# the release. VERSION must be sdk/package.json's version. The guide's getting
+# started links to the latest SDK release's download.
+name: SDK release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  pack:
+    if: startsWith(github.event.release.tag_name, 'sdk-v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      # The tag and the SDK's version must agree, so the download's name and
+      # folder say what's in it.
+      - run: |
+          tag="${{ github.event.release.tag_name }}"
+          version="$(node -p 'require("./sdk/package.json").version')"
+          if [ "$tag" != "sdk-v$version" ]; then
+            echo "release tag $tag doesn't match sdk/package.json's version $version (sdk-v$version)" >&2
+            exit 1
+          fi
+      # The download must work from an empty folder: make an app from each
+      # template and check and build it with the packed SDK.
+      - run: make sdk-pack
+      - run: |
+          mkdir -p "$RUNNER_TEMP/try" && tar -C "$RUNNER_TEMP/try" -xzf target/sdk/idealos-sdk-*.tar.gz
+          sdk="$(echo "$RUNNER_TEMP"/try/idealos-sdk-*)"
+          cd "$RUNNER_TEMP"
+          "$sdk/idealos" create window-app
+          "$sdk/idealos" create list-app --template list
+          for app in window-app list-app; do "$sdk/idealos" check $app && "$sdk/idealos" build $app; done
+      - run: gh release upload "${{ github.event.release.tag_name }}" target/sdk/idealos-sdk-*.tar.gz --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
