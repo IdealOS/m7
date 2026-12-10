@@ -1,0 +1,90 @@
+#!/bin/sh
+# Measure older builds of main on the Pi, to give the nightly charts a history:
+# for each day since DATE, the last commit of that day on main gets drag-bench and
+# html-bench (where it has them), built from that commit's source and run with
+# today's harness, and the numbers are recorded against that commit (tools/metrics.ts
+# record --source pi --rev SHA).
+#
+# Usage: tools/pi-backfill HOST --since YYYY-MM-DD [--no-record]
+#   tools/pi-backfill 192.168.86.51 --since 2026-12-01
+#
+# Only the benchmarks, which draw offscreen from their own binary in /data: nothing
+# old is deployed, so the Pi's services, apps and data are left alone. (Memory per
+# process would need an old build of everything deployed, and an old dbd could
+# misread today's database; tools/pi-nightly records memory from now on.)
+#
+# It claims the Pi exclusively as pi-nightly for the whole run (each commit takes a
+# few minutes to build and a minute or two to run) and releases it at the end. Each
+# commit is built in a worktree under target/pi-backfill/, removed afterwards.
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+USAGE='usage: tools/pi-backfill HOST --since YYYY-MM-DD [--no-record]'
+HOST="${1:?$USAGE}"
+shift
+SINCE=
+RECORD=1
+PORT=22
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--since) SINCE="${2:?$USAGE}"; shift ;;
+	--no-record) RECORD= ;;
+	*) echo "$USAGE"; exit 2 ;;
+	esac
+	shift
+done
+[ -n "$SINCE" ] || { echo "$USAGE"; exit 2; }
+PI_LEASE_OWNER="${PI_LEASE_OWNER:-pi-nightly}"
+export PI_LEASE_OWNER
+. "$REPO/tools/_device.sh"
+
+git -C "$REPO" fetch -q origin main
+# The last commit of each day (UTC) on main's first-parent line, skipping CI's
+# screenshot commits, oldest day first.
+COMMITS="$(TZ=UTC git -C "$REPO" log --first-parent --reverse --since="$SINCE" \
+	--format='%H %cd %an' --date=format-local:%Y-%m-%d origin/main |
+	awk '$3 != "github-actions[bot]" { if (!($2 in last)) days[n++] = $2; last[$2] = $1 }
+		END { for (i = 0; i < n; i++) print last[days[i]] }')"
+echo "Commits to measure: $(echo "$COMMITS" | wc -l | tr -d ' ')"
+
+BASE="$REPO/target/pi-backfill"
+mkdir -p "$BASE"
+"$REPO/tools/pi-claim" "$HOST" "backfill: benchmark old builds of main" --wait 60 --minutes 240 --port "$PORT"
+trap '"$REPO/tools/pi-release" "$HOST" "$PORT" || true' EXIT
+
+# Today's harness, copied into each old worktree so the same steps run every time.
+HARNESS="pi-bench pi-html-bench pi-draw-bench.remote.sh _vm.sh _device.sh pi-lease.sh"
+recorded=0
+for sha in $COMMITS; do
+	short=$(printf %s "$sha" | cut -c1-7)
+	wt="$BASE/m7-$short"
+	out="$BASE/$short"
+	echo "== $short $(git -C "$REPO" log -1 --format='%cd %s' --date=short "$sha")"
+	rm -rf "$out"
+	mkdir -p "$out"
+	git -C "$REPO" worktree remove --force "$wt" 2>/dev/null || true
+	git -C "$REPO" worktree add -q --detach "$wt" "$sha"
+	for f in $HARNESS; do cp "$REPO/tools/$f" "$wt/tools/$f"; done
+	if [ -f "$wt/crates/compositor/src/bin/drag-bench.rs" ]; then
+		"$wt/tools/pi-bench" drag-bench "$HOST" "$PORT" --runs 2 --size 3440x1440 --desktop real >"$out/drag-bench.md" 2>&1 ||
+			echo "drag-bench failed at $short (see $out/drag-bench.md)"
+	fi
+	if [ -f "$wt/crates/compositor/src/bin/html-bench.rs" ]; then
+		"$wt/tools/pi-html-bench" "$HOST" "$PORT" >"$out/html-bench.md" 2>&1 ||
+			echo "html-bench failed at $short (see $out/html-bench.md)"
+	fi
+	git -C "$REPO" worktree remove --force "$wt"
+	# Renew the lease: the run outlasts any one claim.
+	"$REPO/tools/pi-claim" "$HOST" "backfill: benchmark old builds of main" --minutes 240 --port "$PORT" >/dev/null
+	node "$REPO/tools/pi-metrics.ts" "$out" >"$out/metrics.txt"
+	if [ ! -s "$out/metrics.txt" ]; then
+		echo "No numbers for $short."
+		continue
+	fi
+	cat "$out/metrics.txt"
+	if [ -n "$RECORD" ]; then
+		# shellcheck disable=SC2046 # one KEY=VALUE a line, no spaces
+		node "$REPO/tools/metrics.ts" record --source pi --rev "$sha" $(cat "$out/metrics.txt")
+		recorded=$((recorded + 1))
+	fi
+done
+echo "Recorded numbers for $recorded commits. Reports are in $BASE."
