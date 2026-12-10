@@ -1,7 +1,7 @@
 // The globals every app sees, set up before its bundle runs. `__host` is the
 // native side (app-host's Rust); it speaks only numbers and JSON strings, and
 // answers through `__dispatch(id, kind, data)`. Everything here turns that into
-// ordinary JavaScript: console, timers, and `__idealos`, the low-level bus API that
+// ordinary JavaScript: console, timers, a lazy `Intl`, and `__idealos`, the low-level bus API that
 // @idealos/sdk wraps.
 (() => {
   const host = globalThis.__host;
@@ -60,6 +60,39 @@
   if (typeof globalThis.queueMicrotask !== "function") {
     globalThis.queueMicrotask = (fn) => Promise.resolve().then(fn);
   }
+
+  // Intl, on ICU4X (src/intl), made on first touch: an app that never uses it, or
+  // toLocaleString, or localeCompare, never pays for it. Assigning Intl replaces it.
+  let intl;
+  const lazyIntl = () => (intl ??= host.intl());
+  Object.defineProperty(globalThis, "Intl", {
+    configurable: true,
+    get() {
+      const value = lazyIntl().Intl;
+      Object.defineProperty(globalThis, "Intl", { value, writable: true, configurable: true });
+      return value;
+    },
+    set(value) {
+      Object.defineProperty(globalThis, "Intl", { value, writable: true, configurable: true });
+    },
+  });
+  const method = (proto, name, fn) =>
+    Object.defineProperty(proto, name, { value: fn, writable: true, configurable: true });
+  method(Date.prototype, "toLocaleString", function (locales, options) {
+    return lazyIntl().date(this.getTime(), locales, options, "any", "all");
+  });
+  method(Date.prototype, "toLocaleDateString", function (locales, options) {
+    return lazyIntl().date(this.getTime(), locales, options, "date", "date");
+  });
+  method(Date.prototype, "toLocaleTimeString", function (locales, options) {
+    return lazyIntl().date(this.getTime(), locales, options, "time", "time");
+  });
+  method(Number.prototype, "toLocaleString", function (locales, options) {
+    return lazyIntl().number(Number(this), locales, options);
+  });
+  method(String.prototype, "localeCompare", function (that, locales, options) {
+    return lazyIntl().compare(String(this), String(that), locales, options);
+  });
 
   const busError = (e) => Object.assign(new Error(e?.message ?? "bus error"), { code: e?.code ?? "unknown" });
   globalThis.__idealos = {

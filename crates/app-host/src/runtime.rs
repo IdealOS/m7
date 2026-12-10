@@ -365,6 +365,10 @@ fn install_host<'js>(ctx: &rquickjs::Ctx<'js>, host: &Rc<RefCell<Host>>) -> rqui
         })?,
     )?;
 
+    // Intl's native side and classes, built when the prelude's `Intl` getter is
+    // first touched (see crate::intl).
+    obj.set("intl", Function::new(ctx.clone(), |ctx: rquickjs::Ctx<'js>| crate::intl::create(&ctx))?)?;
+
     let h = host.clone();
     obj.set(
         "exit",

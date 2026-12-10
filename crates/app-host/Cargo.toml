@@ -17,6 +17,21 @@ log.workspace = true
 env_logger.workspace = true
 rquickjs.workspace = true
 simplehtml = { path = "../simplehtml" }
+# Intl, on ICU4X (see src/intl). The time zone rules come from jiff's bundled tzdb
+# (the Pi image has no /usr/share/zoneinfo).
+jiff.workspace = true
+icu_locale_core = "2.2"
+icu_locale = "2.2"
+icu_calendar = "2.2"
+icu_time = "2.2"
+icu_datetime = { version = "2.2", features = ["unstable"] }
+icu_decimal = "2.2"
+fixed_decimal = "0.7"
+icu_plurals = "2.2"
+icu_collator = "2.2"
+icu_list = "2.2"
+icu_experimental = "0.7"
+writeable = "0.6"
 
 [dev-dependencies]
 busd = { path = "../busd" }
