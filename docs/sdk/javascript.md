@@ -14,6 +14,17 @@ what an app can rely on today.
   `\p{L}` property escapes), typed arrays, `ArrayBuffer`.
 - `Date`, in the device's time zone.
 - `String.prototype.normalize`.
+- `Intl`, from app-host on [ICU4X](https://github.com/unicode-org/icu4x):
+  `DateTimeFormat`, `NumberFormat`, `PluralRules`, `Collator`,
+  `RelativeTimeFormat` and `ListFormat`, with `format`, `formatToParts`,
+  `resolvedOptions`, `compare` and `select`, plus `Intl.getCanonicalLocales`.
+  `toLocaleString`, `toLocaleDateString`, `toLocaleTimeString` and
+  `localeCompare` go through it. The default locale is the process's `LANG`
+  (`en-US` without one) and the default time zone is the system's (the
+  Settings time zone, for apps started after it was chosen); any IANA zone
+  works as `timeZone`, from data built into app-host. It's built the first
+  time an app touches it, so an app that never does pays nothing. See below for
+  what it doesn't do yet.
 - From app-host: `console`, `setTimeout`, `setInterval`, `clearTimeout`,
   `clearInterval`, `queueMicrotask`.
 
@@ -21,7 +32,7 @@ what an app can rely on today.
 
 | missing | instead |
 | --- | --- |
-| `Intl` (`NumberFormat`, `DateTimeFormat`, `Collator`, `PluralRules`, `Segmenter`...) | format by hand for now; the SDK's `byteText` and `progressText` cover sizes and counts, and `MONTH_NAMES` and the date helpers cover calendar dates |
+| `Intl.Segmenter`, `DisplayNames`, `DurationFormat`, `Locale`; `NumberFormat`'s `unit` style and `compact`/`scientific` notation; `formatRange` | format by hand for now; the SDK's `byteText` and `progressText` cover sizes and counts |
 | `Temporal` | `Date`, and the SDK's calendar-date helpers (`parseIsoDate`, `formatIsoDate`, `daysInMonth`...) |
 | `fetch`, `XMLHttpRequest`, `WebSocket` | a system service (`weather`, `feed`), or a `web` page; see [permissions.md](permissions.md#services) |
 | `TextEncoder`, `TextDecoder` | none yet |
@@ -31,22 +42,29 @@ what an app can rely on today.
 | `localStorage`, `IndexedDB` | the database, and `stored` for settings ([data.md](data.md)) |
 | the DOM, `document`, `window`, `requestAnimationFrame` | widgets ([ui.md](ui.md)); `transition` for animation |
 
-## Watch out: the locale methods ignore the locale
+## Watch out: where `Intl` differs from a browser's
 
-`toLocaleString`, `toLocaleDateString` and `localeCompare` exist but act as if
-every locale were plain English with no grouping: `(1234567.5).toLocaleString("de-DE")`
-is `"1234567.5"`, and `"é".localeCompare("f")` is `1` because it compares code
-points. Sort names with your own key (lower-cased, accents stripped with
-`normalize("NFD").replace(/\p{M}/gu, "")`), and group digits by hand.
+- Numeric dates may be zero-padded where a browser's aren't: `de-DE` gives
+  `15.03.2026` for `{year, month, day: "numeric"}` (Chrome: `15.3.2026`). ICU4X
+  picks the locale's pattern for a set of fields rather than following
+  `"numeric"` and `"2-digit"` field by field.
+- English times put a narrow no-break space (U+202F) before AM/PM, as CLDR
+  says; Chrome and Node patch it back to a plain space. Don't compare formatted
+  strings with literals that have a plain space.
+- `dateStyle` and `timeStyle` share one length (the date's wins).
+- `Date`'s own methods (`getHours`...) use the C library's time zone data (the
+  device's zoneinfo); `Intl` and `toLocale*String` use app-host's built-in copy.
+  They agree on current images, but on an image without zoneinfo `Date` would
+  fall back to UTC while `Intl` stays right.
 
-## Watch out: TypeScript thinks they're there
+## Watch out: TypeScript thinks more is there
 
 The SDK's TypeScript settings use the standard ES2023 library, which declares
-`Intl` (and `toLocaleString` with locales), so code that uses them passes
-`idealos check` and then throws `Intl is not defined` when the app runs. Until
-the SDK's type definitions match the runtime, check this page before reaching
-for a library object you know from the browser.
+all of `Intl` (and `Temporal` in newer libs), so code that uses a missing piece
+passes `idealos check` and then throws when the app runs. Until the SDK's type
+definitions match the runtime, check this page before reaching for a library
+object you know from the browser.
 
-`Intl`, `Temporal` and the small web basics are planned for app-host itself, so
-every app gets one shared copy that follows the system's language and time
-zone settings, rather than each app bundling its own.
+`Temporal` and the small web basics are planned for app-host itself, like
+`Intl`, so every app gets one shared copy that follows the system's language
+and time zone settings, rather than each app bundling its own.

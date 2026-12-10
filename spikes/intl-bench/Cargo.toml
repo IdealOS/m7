@@ -1,0 +1,8 @@
+[package]
+name = "intl-bench"
+description = "Intl spike: app-host startup, first-Intl-touch and memory, before and after"
+publish = false
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
