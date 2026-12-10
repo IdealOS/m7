@@ -1,9 +1,8 @@
-normalize: 2882 allocations, 497715 bytes
+normalize: 2882 allocations
 
 == 360px
 fuel 94
 allocations 470
-allocated_bytes 65699
 boxes 29
 text_runs 17
 words 123
@@ -18,7 +17,6 @@ paints 17
 == 600px
 fuel 96
 allocations 477
-allocated_bytes 68752
 boxes 29
 text_runs 19
 words 132
@@ -33,7 +31,6 @@ paints 19
 == 900px
 fuel 96
 allocations 477
-allocated_bytes 68752
 boxes 29
 text_runs 19
 words 132

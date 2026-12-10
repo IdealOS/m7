@@ -21,22 +21,22 @@ use simplehtml::layout::{FixedMeasure, LayoutStats, layout};
 struct Counting;
 
 thread_local! {
-    static ALLOCATIONS: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
+    static ALLOCATIONS: Cell<u64> = const { Cell::new(0) };
 }
 
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: AllocLayout) -> *mut u8 {
-        count(layout.size());
+        count();
         unsafe { System.alloc(layout) }
     }
 
     unsafe fn alloc_zeroed(&self, layout: AllocLayout) -> *mut u8 {
-        count(layout.size());
+        count();
         unsafe { System.alloc_zeroed(layout) }
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: AllocLayout, new_size: usize) -> *mut u8 {
-        count(new_size);
+        count();
         unsafe { System.realloc(ptr, layout, new_size) }
     }
 
@@ -45,23 +45,20 @@ unsafe impl GlobalAlloc for Counting {
     }
 }
 
-fn count(bytes: usize) {
+fn count() {
     // `try_with`: the thread's counter may be gone as it exits.
-    let _ = ALLOCATIONS.try_with(|c| {
-        let (n, b) = c.get();
-        c.set((n + 1, b + bytes as u64));
-    });
+    let _ = ALLOCATIONS.try_with(|c| c.set(c.get() + 1));
 }
 
 #[global_allocator]
 static COUNTING: Counting = Counting;
 
-/// What `f` returns, and the allocations (and bytes asked for) it made.
-fn counted<T>(f: impl FnOnce() -> T) -> (T, (u64, u64)) {
+/// What `f` returns, and the allocations it made. (Not the bytes: those
+/// differ a little between macOS and Linux, where the counts don't.)
+fn counted<T>(f: impl FnOnce() -> T) -> (T, u64) {
     let before = ALLOCATIONS.with(Cell::get);
     let out = f();
-    let after = ALLOCATIONS.with(Cell::get);
-    (out, (after.0 - before.0, after.1 - before.1))
+    (out, ALLOCATIONS.with(Cell::get) - before)
 }
 
 fn write_stats(out: &mut String, s: &LayoutStats) {
@@ -107,16 +104,12 @@ fn work_counters_are_current() {
     for page in pages {
         let mut text = String::new();
         if let Some(html) = &page.html {
-            let (_, (n, bytes)) = counted(|| simplehtml::normalize(html));
-            let _ = writeln!(text, "normalize: {n} allocations, {bytes} bytes");
+            let (_, n) = counted(|| simplehtml::normalize(html));
+            let _ = writeln!(text, "normalize: {n} allocations");
         }
         for width in [360.0, 600.0, 900.0] {
-            let (l, (n, bytes)) = counted(|| layout(&page.doc, width, &mut FixedMeasure, &|_| None));
-            let _ = writeln!(
-                text,
-                "\n== {width}px\nfuel {}\nallocations {n}\nallocated_bytes {bytes}",
-                l.fuel_used
-            );
+            let (l, n) = counted(|| layout(&page.doc, width, &mut FixedMeasure, &|_| None));
+            let _ = writeln!(text, "\n== {width}px\nfuel {}\nallocations {n}", l.fuel_used);
             write_stats(&mut text, &l.stats);
         }
         let path = common::tests_dir().join(format!("{}.stats", page.name));
