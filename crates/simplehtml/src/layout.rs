@@ -211,6 +211,104 @@ pub fn fuel_budget(doc: &Doc) -> u64 {
 }
 
 impl Layout {
+    /// Checks what must hold for any page laid out within the limits, as tests
+    /// and fuzzing do (it isn't run in normal use): every coordinate finite,
+    /// every size non-negative, the width at most [`MAX_LENGTH`] and the
+    /// height at most [`MAX_LENGTH`] for each of `doc`'s nodes, and what's
+    /// painted no further than [`MAX_LENGTH`] outside the page.
+    ///
+    /// [`MAX_LENGTH`]: crate::style::MAX_LENGTH
+    pub fn check(&self, doc: &Doc) -> Result<(), String> {
+        let max = crate::style::MAX_LENGTH;
+        let tall = max * doc.nodes.len() as f32;
+        if !(self.width.is_finite() && (0.0..=max).contains(&self.width)) {
+            return Err(format!("width {}", self.width));
+        }
+        if !(self.height.is_finite() && (0.0..=tall).contains(&self.height)) {
+            return Err(format!("height {}", self.height));
+        }
+        let point = |what: &str, x: f32, y: f32| {
+            let fits = x.is_finite()
+                && y.is_finite()
+                && (-max..=self.width + max).contains(&x)
+                && (-max..=self.height + max).contains(&y);
+            if fits { Ok(()) } else { Err(format!("{what} at {x},{y}")) }
+        };
+        let rect = |what: &str, r: &Rect| {
+            point(what, r.x, r.y)?;
+            if r.w.is_finite() && r.h.is_finite() && r.w >= 0.0 && r.h >= 0.0 && r.w <= tall && r.h <= tall {
+                Ok(())
+            } else {
+                Err(format!("{what} {}x{} at {},{}", r.w, r.h, r.x, r.y))
+            }
+        };
+        let length = |what: &str, v: f32| {
+            if v.is_finite() && v >= 0.0 { Ok(()) } else { Err(format!("{what} {v}")) }
+        };
+        for p in &self.paints {
+            match p {
+                Paint::Fill { rect: r, radius, .. } => {
+                    rect("fill", r)?;
+                    length("fill radius", *radius)?;
+                }
+                Paint::Border { rect: r, widths, radius, .. } => {
+                    rect("border", r)?;
+                    length("border radius", *radius)?;
+                    for w in widths {
+                        length("border width", *w)?;
+                    }
+                }
+                Paint::Text { x, y, font, letter_spacing, node, .. } => {
+                    point("text", *x, *y)?;
+                    length("font size", font.size)?;
+                    if !letter_spacing.is_finite() {
+                        return Err(format!("letter spacing {letter_spacing}"));
+                    }
+                    if *node as usize >= doc.nodes.len() {
+                        return Err(format!("text of node {node}"));
+                    }
+                }
+                Paint::Image { rect: r, node, opacity } => {
+                    rect("image", r)?;
+                    if !(0.0..=1.0).contains(opacity) || *node as usize >= doc.nodes.len() {
+                        return Err(format!("image of node {node}, opacity {opacity}"));
+                    }
+                }
+                Paint::Clip { rect: r } => rect("clip", r)?,
+                Paint::EndClip => {}
+            }
+        }
+        let mut open = 0u32;
+        for p in &self.paints {
+            match p {
+                Paint::Clip { .. } => open += 1,
+                Paint::EndClip => open = open.checked_sub(1).ok_or("a clip ended that didn't start")?,
+                _ => {}
+            }
+        }
+        if open != 0 {
+            return Err(format!("{open} clips left open"));
+        }
+        for l in &self.links {
+            if l.link as usize >= doc.links.len() {
+                return Err(format!("link {}", l.link));
+            }
+            for r in &l.rects {
+                rect("link", r)?;
+            }
+        }
+        for (name, y) in &self.anchors {
+            point(name, 0.0, *y)?;
+        }
+        for (node, r) in &self.boxes {
+            if *node as usize >= doc.nodes.len() {
+                return Err(format!("box of node {node}"));
+            }
+            rect("box", r)?;
+        }
+        Ok(())
+    }
+
     /// The link under a point, if any.
     pub fn link_at(&self, x: f32, y: f32) -> Option<&LinkArea> {
         self.links.iter().find(|l| l.rects.iter().any(|r| r.contains(x, y)))
