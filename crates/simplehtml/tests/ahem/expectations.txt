@@ -1,0 +1,26 @@
+# Whether each page's layout matches Chrome's (tests/ahem.rs): `NAME: pass`,
+# or `NAME: fail: REASON`. A feature's PR flips its pages to pass.
+block-flow: pass
+blocks-misc: fail: the body's margin doesn't collapse with its first child's (blockquote)
+box-model: fail: a word wider than its box is broken, where Chrome lets it overflow
+details: fail: details and summary are laid out differently (no marker, summary below)
+font-size: pass
+hidden: pass
+images: pass
+inline-block: fail: inline-blocks sit on a taller line than Chrome's (vertical-align and baselines)
+inline-boxes: fail: an inline with padding and a border doesn't break over lines
+inline-wrap: fail: a word wider than its line is broken, where Chrome lets it overflow
+line-height-normal: fail: line-height normal is 1.2em, not the font's own (1em for Ahem)
+lists: fail: the body's margin doesn't collapse with its first child's (ul)
+margin-collapse: pass
+media-query: pass
+table-align: fail: a cell's height attribute includes its padding, and valign=middle is ignored
+table-auto: pass
+table-collapse: fail: collapsed borders are placed as separate ones
+table-nested: fail: a fixed-width table in a centred cell isn't centred
+table-spans: pass
+table-widths: pass
+text-align: pass
+text-spacing: fail: word-spacing isn't supported
+white-space: fail: pre-wrap breaks lines differently, and pre lines' leading spaces aren't in their run
+widths: pass

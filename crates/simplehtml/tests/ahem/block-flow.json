@@ -1,0 +1,35 @@
+{
+ "width": 600,
+ "boxes": {
+  "a": [8, 8, 584, 20],
+  "b": [8, 28, 584, 30],
+  "c": [8, 74, 584, 20],
+  "d": [8, 110, 584, 20]
+ },
+ "texts": [
+  {
+   "text": "One line",
+   "rects": [
+    [8, 10, 128, 16]
+   ]
+  },
+  {
+   "text": "Fixed height",
+   "rects": [
+    [8, 30, 192, 16]
+   ]
+  },
+  {
+   "text": "A paragraph with default margins",
+   "rects": [
+    [8, 76, 512, 16]
+   ]
+  },
+  {
+   "text": "After",
+   "rects": [
+    [8, 112, 80, 16]
+   ]
+  }
+ ]
+}
