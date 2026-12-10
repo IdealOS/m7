@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { daysInMonth, formatIsoDate, isLeapYear, monthGrid, parseIsoDate, stepMonth, weekday } from "../src/date.ts";
+import { daysInMonth, formatIsoDate, isLeapYear, monthGrid, monthNames, parseIsoDate, stepMonth, weekday, weekdayNames } from "../src/date.ts";
 
 test("ISO dates read and written, with or without a year", () => {
   assert.deepEqual(parseIsoDate("1990-04-12"), { year: 1990, month: 4, day: 12 });
@@ -45,4 +45,12 @@ test("stepping months crosses years", () => {
   assert.deepEqual(stepMonth(1, 2026, -1), [12, 2025]);
   assert.deepEqual(stepMonth(1, undefined, -1), [12, undefined]);
   assert.deepEqual(stepMonth(5, 2026, 14), [7, 2027]);
+});
+
+test("month and weekday names come from Intl, in the language asked for", () => {
+  assert.deepEqual(monthNames("en-US").slice(0, 3), ["January", "February", "March"]);
+  assert.equal(monthNames("en-US").length, 12);
+  assert.equal(monthNames("de-DE")[2], "März");
+  assert.deepEqual(weekdayNames("en-US"), ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+  assert.equal(weekdayNames("de-DE")[0], "Mo");
 });

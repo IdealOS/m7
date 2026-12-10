@@ -35,6 +35,13 @@ function intlCases() {
   one("dtf hour12 false", () => new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "numeric", hour12: false }).format(at));
   one("dtf zone name", () =>
     new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", timeZoneName: "short" }).format(at));
+  one("dtf longOffset", () =>
+    [["UTC", 0], ["Asia/Kolkata", 0], ["Asia/Kathmandu", 0], ["America/Los_Angeles", 0], ["America/Los_Angeles", 6]]
+      .map(([z, month]) =>
+        new Intl.DateTimeFormat("en", { timeZone: z, timeZoneName: "longOffset" })
+          .formatToParts(Date.UTC(2026, month, 1, 12))
+          .find((p) => p.type === "timeZoneName").value)
+      .join(" "));
   one("dtf parts", () =>
     new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "short", day: "numeric" })
       .formatToParts(at)

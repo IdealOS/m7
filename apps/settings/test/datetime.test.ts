@@ -15,6 +15,7 @@ import {
   coordinatesLine,
   offsetLabel,
   offsetsLine,
+  zoneOffset,
   parseDegrees,
   placeFrom,
   placeLine,
@@ -112,4 +113,12 @@ test("the weather in words", () => {
   assert.equal(weatherIcon(63, true), "cloud-rain");
   assert.equal(weatherIcon(73, true), "cloud-snow");
   assert.equal(weatherIcon(95, false), "cloud-lightning");
+});
+
+test("offsets come from Intl, for the year asked", () => {
+  assert.equal(zoneOffset("Asia/Kathmandu", new Date(Date.UTC(2026, 0, 15))), 345);
+  assert.equal(zoneOffset("America/Los_Angeles", new Date(Date.UTC(2026, 6, 15))), -420);
+  assert.equal(zoneOffset("UTC", new Date()), 0);
+  assert.equal(zoneOffset("Mars/Olympus", new Date()), 0, "not a zone");
+  assert.equal(offsetsLine(zoneNamed("Europe/Paris")!, 2026), "UTC+01:00, +02:00 in summer");
 });
