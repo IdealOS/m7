@@ -16,6 +16,91 @@ use crate::dom::{DOCUMENT, Data, Dom};
 use crate::style::{self, Display, Length, Style, WhiteSpace};
 use crate::tree::{Doc, Image, ImageSrc, Kind, Limits, Node, NodeId, Role, VERSION};
 
+/// Something normalizing a page left out, for the dropped-feature census.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Dropped {
+    /// A CSS property the renderer doesn't read (`float`, `position`).
+    Property(String),
+    /// A property it reads, with a kind of value it can't use (`display:
+    /// flex`, `width: calc()`): see [`style::value_class`].
+    Value(String, String),
+    /// A value it uses as something simpler (`display: flex`, laid out as a block).
+    Approximated(String, String),
+    /// An element with content that isn't shown, or is shown only as a card
+    /// or its label (`form` controls, `iframe`, `svg`).
+    Element(String),
+}
+
+impl std::fmt::Display for Dropped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Dropped::Property(p) => write!(f, "property `{p}`"),
+            Dropped::Value(p, v) => write!(f, "value `{p}: {v}`"),
+            Dropped::Approximated(p, v) => write!(f, "value `{p}: {v}`, approximated"),
+            Dropped::Element(e) => write!(f, "element `{e}`"),
+        }
+    }
+}
+
+/// What a page lost to normalizing: each [`Dropped`] thing, and how many
+/// times (declarations are counted for each element they apply to).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Census {
+    pub dropped: std::collections::BTreeMap<Dropped, u32>,
+}
+
+/// The census as it's taken: what's counted, and each declaration's verdict
+/// once worked out.
+#[derive(Default)]
+struct Counting {
+    census: Census,
+    verdicts: HashMap<(String, String), Option<Dropped>>,
+}
+
+impl Counting {
+    fn add(&mut self, d: Dropped) {
+        *self.census.dropped.entry(d).or_default() += 1;
+    }
+
+    fn declaration(&mut self, name: &str, value: &str) {
+        let key = (name.to_string(), value.to_string());
+        let d = self
+            .verdicts
+            .entry(key)
+            .or_insert_with(|| match style::verdict(name, value) {
+                style::Verdict::Applied => None,
+                style::Verdict::UnknownProperty => Some(Dropped::Property(name.to_string())),
+                style::Verdict::UnusedValue => {
+                    Some(Dropped::Value(name.to_string(), style::value_class(value)))
+                }
+                style::Verdict::Approximated => {
+                    Some(Dropped::Approximated(name.to_string(), style::value_class(value)))
+                }
+            })
+            .clone();
+        if let Some(d) = d {
+            self.add(d);
+        }
+    }
+}
+
+/// [`normalize_with`], counting what it leaves out: CSS properties it doesn't
+/// read, values it can't use, and elements whose content isn't shown. Slower
+/// than normalizing alone; for the census tool (`make html-census`), which
+/// ranks them over many pages so the renderer's next features follow what
+/// real mail loses.
+pub fn normalize_census(html: &str, limits: &Limits) -> (Doc, Census) {
+    let dom = Dom::parse(html);
+    let mut rules = Vec::new();
+    collect_sheets(&dom, DOCUMENT, &mut rules);
+    let bands = bands(&rules, limits.bands);
+    let mut b = Builder::new(&dom, rules, bands, limits);
+    b.counting = Some(std::cell::RefCell::new(Counting::default()));
+    b.build();
+    let counting = b.counting.take().expect("set above").into_inner();
+    (b.finish(), counting.census)
+}
+
 /// Normalizes a document within the default limits.
 pub fn normalize(html: &str) -> Doc {
     normalize_with(html, &Limits::default())
@@ -127,6 +212,8 @@ struct Builder<'a> {
     explicit_role: Vec<bool>,
     labelled_by: Vec<(NodeId, String)>,
     link_color: Option<String>,
+    /// Counting what's dropped, for [`normalize_census`].
+    counting: Option<std::cell::RefCell<Counting>>,
     /// What relative URLs resolve against, if anything.
     base: Option<crate::url::Base>,
 }
@@ -159,6 +246,7 @@ impl<'a> Builder<'a> {
             explicit_role: Vec::new(),
             labelled_by: Vec::new(),
             link_color: None,
+            counting: None,
             base: None,
         }
     }
@@ -312,6 +400,7 @@ impl<'a> Builder<'a> {
     fn element(&mut self, i: usize, parent: &[Style], depth: usize, out: &mut Vec<NodeId>) {
         let dom = self.dom;
         let Some(tag) = dom.tag(i).cloned() else {
+            self.dropped(|| Dropped::Element(dom.foreign_name(i).unwrap_or("svg").to_string()));
             // SVG and MathML: shown only as their label, if they have one.
             if let Some(label) = dom.attr(i, "aria-label").map(short).filter(|l| !l.is_empty())
                 && let Some(id) = self.placeholder(label, parent)
@@ -325,9 +414,16 @@ impl<'a> Builder<'a> {
         }
         match &*tag {
             "script" | "style" | "head" | "title" | "meta" | "link" | "base" | "template" | "noembed"
-            | "noframes" | "select" | "textarea" | "input" | "option" | "optgroup" | "datalist" | "param"
-            | "source" | "track" | "area" | "map" | "dialog" | "frameset" | "frame" => return,
+            | "noframes" | "option" | "optgroup" | "datalist" | "param" | "source" | "track" | "area" => {
+                return;
+            }
+            // Content that's left out: counted for the census.
+            "select" | "textarea" | "input" | "map" | "dialog" | "frameset" | "frame" => {
+                self.dropped(|| Dropped::Element(tag.to_string()));
+                return;
+            }
             "iframe" | "embed" => {
+                self.dropped(|| Dropped::Element(tag.to_string()));
                 let src = dom.attr(i, "src").map(str::to_owned);
                 if let Some(id) =
                     self.media_card(MediaKind::Embed, src.as_deref(), dom.attr(i, "title"), parent)
@@ -347,6 +443,7 @@ impl<'a> Builder<'a> {
                             .map(str::to_owned)
                     });
                 let kind = if &*tag == "video" { MediaKind::Video } else { MediaKind::Audio };
+                self.dropped(|| Dropped::Element(tag.to_string()));
                 if src.is_some() {
                     if let Some(id) = self.media_card(kind, src.as_deref(), dom.attr(i, "title"), parent) {
                         out.push(id);
@@ -421,6 +518,13 @@ impl<'a> Builder<'a> {
             self.nodes[id as usize].children = children;
         }
         out.push(id);
+    }
+
+    /// Counts something left out, when taking the census.
+    fn dropped(&self, d: impl FnOnce() -> Dropped) {
+        if let Some(c) = &self.counting {
+            c.borrow_mut().add(d());
+        }
     }
 
     fn placeholder(&mut self, label: String, parent: &[Style]) -> Option<NodeId> {
@@ -719,6 +823,12 @@ impl<'a> Builder<'a> {
         // beats an important rule), then specificity, then order. The sort is
         // stable, so declarations in one place keep the order they were written in.
         decls.sort_by_key(|d| (d.important, d.origin, d.specificity, d.order));
+        if let Some(c) = &self.counting {
+            let mut c = c.borrow_mut();
+            for d in decls.iter().filter(|d| d.origin != Origin::Browser) {
+                c.declaration(&d.name, &d.value);
+            }
+        }
         self.bands
             .iter()
             .zip(parent)
