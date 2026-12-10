@@ -356,6 +356,43 @@ fn layout_stops_at_a_depth_limit_instead_of_overflowing_the_stack() {
     assert_eq!(l.cut_offs, 0);
 }
 
+/// A runaway layout, made by hand: a tree whose nodes share their children (a
+/// shape `Doc::validate` refuses), each div listing the next one twice, so 41
+/// nodes lay out as 2^40 boxes. Without fuel it would never finish; with it,
+/// layout stops within its budget, returns the page as far as it got, and
+/// says it's truncated.
+#[test]
+fn layout_that_runs_away_stops_when_its_fuel_runs_out() {
+    use simplehtml::layout::fuel_budget;
+    let mut doc = normalize("<div>a</div>");
+    let div = doc
+        .nodes
+        .iter()
+        .position(|n| {
+            n.children.len() == 1 && doc.nodes[n.children[0] as usize].kind != simplehtml::Kind::Element
+        })
+        .unwrap();
+    let (div, text) = (doc.nodes[div].clone(), doc.nodes[div + 1].clone());
+    doc.nodes.truncate(1);
+    doc.nodes[0].children = vec![1];
+    let levels = 40;
+    for i in 1..=levels {
+        let next = i as NodeId + 1;
+        doc.nodes.push(simplehtml::Node { children: vec![next, next], ..div.clone() });
+    }
+    doc.nodes.push(text);
+    let start = std::time::Instant::now();
+    let l = layout(&doc, 600.0, &mut Fixed, &|_| None);
+    assert!(l.truncated, "ran out of fuel");
+    assert!(l.fuel_used <= fuel_budget(&doc));
+    assert!(!texts(&l).is_empty(), "the page as far as it got: {:?}", l.dump());
+    assert!(start.elapsed().as_secs() < 5, "stopped promptly: {:?}", start.elapsed());
+    // An ordinary page doesn't.
+    let (doc, l) = lay("<p>a <b>b</b></p><table><tr><td>c</td></tr></table>", 600.0);
+    assert!(!l.truncated);
+    assert!(l.fuel_used > 0 && l.fuel_used < fuel_budget(&doc));
+}
+
 #[test]
 fn intrinsic_widths_kept_between_widths_lay_out_as_a_fresh_layout_does() {
     // Every corpus page, resized narrower step by step through the newsletter's

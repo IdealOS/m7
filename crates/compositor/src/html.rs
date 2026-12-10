@@ -423,10 +423,14 @@ pub fn lay_out_at(
             Paint::EndClip => items.push(Item::EndClip),
         }
     }
+    let mut height = laid.height;
+    if laid.truncated {
+        height = cut_short_note(&mut items, laid.width, height, fonts, cache);
+    }
     let mut out = Laid {
         doc: doc.clone(),
         width: laid.width,
-        height: laid.height,
+        height,
         background: rgba(laid.background),
         items,
         links: laid
@@ -445,6 +449,40 @@ pub fn lay_out_at(
         _ => r,
     });
     out
+}
+
+/// What a page cut short says under what it shows.
+pub const CUT_SHORT: &str = "The rest of this page isn't shown.";
+
+/// Adds a note under a page `height` tall, `width` wide, that layout stopped
+/// before its end (it ran out of fuel, see `simplehtml::layout::fuel_budget`):
+/// a grey band with [`CUT_SHORT`] in it. Returns the page's height with it.
+fn cut_short_note(
+    items: &mut Vec<Item>,
+    width: f32,
+    height: f32,
+    fonts: &mut FontSystem,
+    cache: &mut Cache,
+) -> f32 {
+    let font = hl::Font { family: Family::Sans, size: 13.0, weight: 400, italic: false };
+    let (pad, line) = (8.0, (font.size * 1.3).ceil());
+    let band = Rect { x: 0.0, y: height + pad, w: width, h: line + 2.0 * pad };
+    items.push(Item::Quad {
+        rect: band,
+        color: IMAGE_FILL,
+        border_color: IMAGE_EDGE,
+        border_width: 1.0,
+        radius: 4.0,
+    });
+    let w = cache.width(fonts, CUT_SHORT, &font);
+    let f = cache.font(&font);
+    items.push(Item::Text {
+        rect: Rect { x: band.x + 12.0, y: band.y + pad, w: w + f.size, h: line },
+        text: CUT_SHORT.to_string(),
+        font: f,
+        color: Rgba([96, 96, 96, 255]),
+    });
+    band.y + band.h + pad
 }
 
 /// The smallest a page is shown to fit its view; past it, it's cut off.
@@ -815,6 +853,82 @@ mod tests {
             !tree.iter().any(|n| n.role == simplehtml::Role::LayoutTable),
             "the layout table reads as what it holds"
         );
+    }
+
+    /// A tree that makes layout run away: each div lists the next one twice,
+    /// so 41 nodes are 2^40 paragraphs. `parse` refuses a tree whose nodes
+    /// share children, so it's laid out as built.
+    fn runaway() -> std::sync::Arc<simplehtml::Doc> {
+        let mut doc = simplehtml::normalize("<div><p>A paragraph of a page that never ends.</p></div>");
+        let div = doc.nodes.iter().skip(1).position(|n| n.children.len() == 1).unwrap() + 1;
+        let p = doc.nodes[div].children[0] as usize;
+        let (div_node, p_node, text) = (
+            doc.nodes[div].clone(),
+            doc.nodes[p].clone(),
+            doc.nodes[doc.nodes[p].children[0] as usize].clone(),
+        );
+        doc.nodes.truncate(1);
+        doc.nodes[0].children = vec![1];
+        for i in 1..=40u32 {
+            doc.nodes.push(simplehtml::Node { children: vec![i + 1, i + 1], ..div_node.clone() });
+        }
+        doc.nodes.push(simplehtml::Node { children: vec![42], ..p_node });
+        doc.nodes.push(text);
+        std::sync::Arc::new(doc)
+    }
+
+    #[test]
+    fn a_page_cut_short_says_so_under_what_it_shows() {
+        let mut fonts = crate::fonts::ui_only();
+        let mut cache = super::Cache::default();
+        let laid =
+            super::lay_out(&runaway(), 600.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
+        let note = laid.items.iter().rev().find_map(|i| match i {
+            super::Item::Text { rect, text, .. } if text == super::CUT_SHORT => Some(*rect),
+            _ => None,
+        });
+        let note = note.expect("the note");
+        assert!(note.y + note.h <= laid.height, "inside the page: {note:?} in {}", laid.height);
+        let last_text = laid.items.iter().rev().find_map(|i| match i {
+            super::Item::Text { rect, text, .. } if text != super::CUT_SHORT => Some(*rect),
+            _ => None,
+        });
+        assert!(last_text.unwrap().y < note.y, "under what it shows");
+        let narrow =
+            super::lay_out(&runaway(), 360.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
+        assert!(narrow.wide <= 360.0, "the note fits a narrow view: {}", narrow.wide);
+        // A page that isn't cut short has no note.
+        let doc = super::parse(serde_json::to_value(simplehtml::normalize("<p>Hi</p>")).unwrap()).unwrap();
+        let laid = super::lay_out(&doc, 600.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
+        assert!(
+            !laid
+                .items
+                .iter()
+                .any(|i| matches!(i, super::Item::Text { text, .. } if text == super::CUT_SHORT))
+        );
+    }
+
+    /// The end of a page cut short, as a PNG in `$HTML_SHOTS`:
+    /// `HTML_SHOTS=/tmp/shots cargo test -p compositor html::tests -- --ignored`.
+    #[test]
+    #[ignore = "writes pictures to look at"]
+    fn cut_short_picture() {
+        let out = std::path::PathBuf::from(std::env::var("HTML_SHOTS").expect("HTML_SHOTS"));
+        std::fs::create_dir_all(&out).unwrap();
+        let mut fonts = crate::fonts::ui_only();
+        let mut cache = super::Cache::default();
+        let (w, h) = (480.0, 240.0);
+        let laid = super::lay_out(&runaway(), w, &|_| None, &mut fonts, &mut cache, &mut Default::default());
+        let style =
+            crate::style::Scope::system(std::sync::Arc::new(crate::style::Sheet::system()), false).root(None);
+        let mut layer = crate::scene::Layer::default();
+        let view = crate::scene::Rect { x: 0.0, y: 0.0, w, h };
+        layer.quads.push(super::plain(view, crate::scene::Rgba([255, 255, 255, 255]), view));
+        let at = crate::scene::Rect { x: 0.0, y: h - laid.height, w, h: laid.height };
+        super::draw(1, &protocol::Props::default(), Some(&laid), at, view, &style, &mut layer);
+        let list = crate::scene::DrawList { layers: vec![layer], ..Default::default() };
+        let img = crate::headless::render(&list, w as u32, h as u32, 2.0).unwrap();
+        img.save_png(&out.join("cut-short.png")).unwrap();
     }
 
     /// Draws the simplehtml corpus's pages to PNGs in `$HTML_SHOTS`, to look at:

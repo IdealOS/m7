@@ -71,6 +71,7 @@ fn an_email_past_the_limits_is_cut_short_not_refused() {
 fn every_email_in_the_perf_corpus_normalizes_and_lays_out() {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/perf");
     let mut n = 0;
+    let mut most = 0.0f64;
     for entry in std::fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         let text = std::fs::read_to_string(&path).unwrap();
@@ -81,11 +82,18 @@ fn every_email_in_the_perf_corpus_normalizes_and_lays_out() {
         };
         doc.validate(&Limits::default()).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         assert!(!doc.truncated, "{}", path.display());
+        let budget = simplehtml::layout::fuel_budget(&doc);
         for width in [320.0, 600.0, 1000.0] {
             let l = layout(&doc, width, &mut FixedMeasure, &|_| None);
             assert!(l.height > 0.0 && !l.paints.is_empty(), "{} at {width}", path.display());
+            // Far from the depth limit and the fuel budget: hitting either
+            // means a bug, not a big email.
+            assert_eq!(l.cut_offs, 0, "{} at {width}", path.display());
+            assert!(!l.truncated && l.fuel_used * 10 < budget, "{} at {width}", path.display());
+            most = most.max(l.fuel_used as f64 / budget as f64);
         }
         n += 1;
     }
     assert_eq!(n, 25, "every email tools/gen-email-corpus writes, and the 15 ads");
+    println!("most fuel any email used: {:.1}% of its budget", most * 100.0);
 }
