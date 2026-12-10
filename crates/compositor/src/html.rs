@@ -87,6 +87,10 @@ pub struct Laid {
     pub boxes: HashMap<simplehtml::NodeId, hl::Rect>,
     /// How far right anything it draws reaches, at its own size.
     pub wide: f32,
+    /// Layout ran out of fuel and stopped: a note under the page says so.
+    pub truncated: bool,
+    /// Times layout reached its depth limit (see `simplehtml::layout::MAX_DEPTH`).
+    pub cut_offs: u32,
 }
 
 impl Laid {
@@ -441,6 +445,8 @@ pub fn lay_out_at(
         anchors: laid.anchors,
         boxes,
         wide: 0.0,
+        truncated: laid.truncated,
+        cut_offs: laid.cut_offs,
     };
     out.wide = out.items.iter().fold(boxes_right, |r, i| match i {
         Item::Quad { rect, .. } | Item::Image { rect, .. } => r.max(rect.x + rect.w),
@@ -449,6 +455,101 @@ pub fn lay_out_at(
         _ => r,
     });
     out
+}
+
+/// A caught panic's message, for the log.
+pub fn panic_message(panic: &Box<dyn std::any::Any + Send>) -> String {
+    panic
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| panic.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "(no message)".into())
+}
+
+/// What a page that couldn't be laid out says above its text.
+pub const AS_TEXT: &str = "This page couldn't be shown as it was made, so here is its text.";
+
+/// A page of `doc`'s text alone, with [`AS_TEXT`] above it: what's shown when
+/// laying `doc` out panicked. Its blocks are lines, a blank line between
+/// paragraphs. Read without trusting the tree (it may be what broke layout):
+/// nodes are looked up, not indexed, and each is visited once.
+pub fn plain_page(doc: &Doc) -> Doc {
+    let text = plain_text(doc);
+    let esc = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    simplehtml::normalize(&format!(
+        "<body><p style='color: #666; font-size: 13px'>{}</p><div style='white-space: pre-wrap'>{}</div></body>",
+        esc(AS_TEXT),
+        esc(&text)
+    ))
+}
+
+/// `doc`'s text, its blocks on lines of their own.
+pub fn plain_text(doc: &Doc) -> String {
+    use simplehtml::Kind;
+    use simplehtml::style::Display;
+    let mut out = String::new();
+    let mut seen = vec![false; doc.nodes.len()];
+    // (node, leaving): each block opens and closes a line.
+    let mut stack = vec![(0 as simplehtml::NodeId, false)];
+    while let Some((id, leaving)) = stack.pop() {
+        let Some(n) = doc.nodes.get(id as usize) else { continue };
+        let block = || {
+            doc.sets
+                .get(n.style as usize)
+                .and_then(|set| set.first())
+                .and_then(|&s| doc.styles.get(s as usize))
+                .map(|s| {
+                    matches!(n.kind, Kind::Element | Kind::Details { .. })
+                        && !matches!(
+                            s.display,
+                            Display::Inline | Display::InlineBlock | Display::None | Display::TableCell
+                        )
+                })
+        };
+        if leaving {
+            out.push('\n');
+            continue;
+        }
+        if std::mem::replace(&mut seen[id as usize], true) {
+            continue;
+        }
+        let hidden = doc
+            .sets
+            .get(n.style as usize)
+            .and_then(|set| set.first())
+            .and_then(|&s| doc.styles.get(s as usize))
+            .is_some_and(|s| s.display == Display::None);
+        if hidden {
+            continue;
+        }
+        match &n.kind {
+            Kind::Text(t) | Kind::Placeholder(t) => out.push_str(t),
+            Kind::Break => out.push('\n'),
+            Kind::Cell { .. } => out.push(' '),
+            _ => {}
+        }
+        if block() == Some(true) {
+            out.push('\n');
+            stack.push((id, true));
+        }
+        stack.extend(n.children.iter().rev().map(|&c| (c, false)));
+    }
+    // Lines trimmed, and no more than one blank line in a row.
+    let mut tidy = String::with_capacity(out.len());
+    let mut blank = 0;
+    for line in out.lines().map(str::trim) {
+        if line.is_empty() {
+            blank += 1;
+            if blank > 1 || tidy.is_empty() {
+                continue;
+            }
+        } else {
+            blank = 0;
+        }
+        tidy.push_str(line);
+        tidy.push('\n');
+    }
+    tidy.trim_end().to_string()
 }
 
 /// What a page cut short says under what it shows.
@@ -878,6 +979,19 @@ mod tests {
     }
 
     #[test]
+    fn a_pages_text_has_its_blocks_on_lines_of_their_own() {
+        let doc = simplehtml::normalize(
+            "<h1>Sale</h1><p>Everything <b>must</b> go.<br>Today only.</p>\
+             <table><tr><td>Shoes</td><td>$5</td></tr></table><p style='display: none'>hidden</p>",
+        );
+        assert_eq!(super::plain_text(&doc), "Sale\n\nEverything must go.\nToday only.\n\nShoes $5");
+        // A tree that isn't sound gives what it can, without panicking.
+        let mut bad = doc.clone();
+        bad.nodes[0].children.extend([0, 9999]);
+        assert!(super::plain_text(&bad).starts_with("Sale"));
+    }
+
+    #[test]
     fn a_page_cut_short_says_so_under_what_it_shows() {
         let mut fonts = crate::fonts::ui_only();
         let mut cache = super::Cache::default();
@@ -908,27 +1022,42 @@ mod tests {
         );
     }
 
-    /// The end of a page cut short, as a PNG in `$HTML_SHOTS`:
-    /// `HTML_SHOTS=/tmp/shots cargo test -p compositor html::tests -- --ignored`.
-    #[test]
-    #[ignore = "writes pictures to look at"]
-    fn cut_short_picture() {
+    /// `laid` drawn `w` by `h` on white, its top or its bottom, to a PNG
+    /// `name` in `$HTML_SHOTS`.
+    fn picture(laid: &super::Laid, w: f32, h: f32, bottom: bool, name: &str) {
         let out = std::path::PathBuf::from(std::env::var("HTML_SHOTS").expect("HTML_SHOTS"));
         std::fs::create_dir_all(&out).unwrap();
-        let mut fonts = crate::fonts::ui_only();
-        let mut cache = super::Cache::default();
-        let (w, h) = (480.0, 240.0);
-        let laid = super::lay_out(&runaway(), w, &|_| None, &mut fonts, &mut cache, &mut Default::default());
         let style =
             crate::style::Scope::system(std::sync::Arc::new(crate::style::Sheet::system()), false).root(None);
         let mut layer = crate::scene::Layer::default();
         let view = crate::scene::Rect { x: 0.0, y: 0.0, w, h };
         layer.quads.push(super::plain(view, crate::scene::Rgba([255, 255, 255, 255]), view));
-        let at = crate::scene::Rect { x: 0.0, y: h - laid.height, w, h: laid.height };
-        super::draw(1, &protocol::Props::default(), Some(&laid), at, view, &style, &mut layer);
+        let y = if bottom { h - laid.height } else { 0.0 };
+        let at = crate::scene::Rect { x: 0.0, y, w, h: laid.height };
+        super::draw(1, &protocol::Props::default(), Some(laid), at, view, &style, &mut layer);
         let list = crate::scene::DrawList { layers: vec![layer], ..Default::default() };
         let img = crate::headless::render(&list, w as u32, h as u32, 2.0).unwrap();
-        img.save_png(&out.join("cut-short.png")).unwrap();
+        img.save_png(&out.join(name)).unwrap();
+    }
+
+    /// The end of a page cut short, and a page shown as text, as PNGs in
+    /// `$HTML_SHOTS`: `HTML_SHOTS=/tmp/shots cargo test -p compositor html::tests -- --ignored`.
+    #[test]
+    #[ignore = "writes pictures to look at"]
+    fn safety_net_pictures() {
+        let mut fonts = crate::fonts::ui_only();
+        let mut cache = super::Cache::default();
+        let laid =
+            super::lay_out(&runaway(), 480.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
+        picture(&laid, 480.0, 240.0, true, "cut-short.png");
+        let doc = simplehtml::normalize(
+            "<h1>Winter sale</h1><p>Everything in the shop is <b>half price</b> this week.<br>Ends Sunday.</p>\
+             <table><tr><td>Boots</td><td>$40</td></tr><tr><td>Scarves</td><td>$12</td></tr></table>\
+             <p><a href='https://shop.example'>Shop now</a></p>",
+        );
+        let text = std::sync::Arc::new(super::plain_page(&doc));
+        let laid = super::lay_out(&text, 480.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
+        picture(&laid, 480.0, 300.0, false, "as-text.png");
     }
 
     /// Draws the simplehtml corpus's pages to PNGs in `$HTML_SHOTS`, to look at:

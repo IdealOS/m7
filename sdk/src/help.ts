@@ -97,6 +97,7 @@ export function openHelp(options: HelpOptions = {}): Promise<AppWindow> {
         html({
           doc: tree,
           images,
+          source: () => `help ${history()[history().length - 1]}`,
           hidden: () => tree() === null,
           onLink: (l) => {
             const page = helpTarget(l.href, pages);

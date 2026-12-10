@@ -466,7 +466,7 @@ await openWindow({ title: "Mail", width: 1180, height: 760, style }, () => {
         }),
       ),
       progressBar({ value: pictures, noun: "pictures", padding: [6, 10], hidden: () => pictures() === null }),
-      html({ doc: tree, images, hidden: () => tree() === null, onLink: (l) => followLink(l.href) }),
+      html({ doc: tree, images, source: () => (e() ? `mail ${e()!.id}` : ""), hidden: () => tree() === null, onLink: (l) => followLink(l.href) }),
       label({ text: "This message was too long to keep in full.", size: 12, color: "$muted", hidden: () => !e()?.truncated }),
       hstack(
         { gap: 8, align: "center", hidden: () => !e()?.outbox },

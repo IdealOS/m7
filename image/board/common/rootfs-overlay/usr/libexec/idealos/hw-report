@@ -131,6 +131,15 @@ kernel_log() {
 	dmesg | grep -iE 'vc4|v3d|drm|hdmi|input:|error|fail|warn' | tail -40 | fenced
 }
 
+html_log() {
+	section "HTML pages that couldn't be laid out"
+	echo "The compositor's log lines for pages whose layout panicked (shown as"
+	echo "text instead), ran out of fuel (cut short) or reached the depth limit."
+	echo
+	cat /data/log/session.log.1 /data/log/session.log 2>/dev/null |
+		sed 's/\x1b\[[0-9;]*m//g' | grep -E 'html: ' | tail -20 | fenced
+}
+
 kms() {
 	section "Spike A/B: KMS scanout (compositor stopped)"
 	without_compositor
@@ -210,6 +219,7 @@ main() {
 	display
 	input
 	kernel_log
+	html_log
 	kms
 	[ -n "$QUICK" ] || benches
 	echo

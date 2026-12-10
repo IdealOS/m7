@@ -1903,6 +1903,14 @@ impl Scene {
         self.html_laid.get(&id)
     }
 
+    /// Gives html node `id` a tree without checking it, as no app can: for
+    /// tests of what a tree that breaks layout does.
+    #[cfg(test)]
+    pub fn set_html_doc_unchecked(&mut self, id: NodeId, doc: Arc<simplehtml::Doc>) {
+        self.html_laid.remove(&id);
+        self.html_docs.insert(id, doc);
+    }
+
     /// Take an html node's `doc` out of `props` and keep it parsed: the tree
     /// can be large, and only layout reads it. One that isn't valid is
     /// dropped, and the node draws nothing.
