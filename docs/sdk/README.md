@@ -32,7 +32,8 @@ installed into your app's folder: there's no `node_modules`.
 2. **[Tutorial: a reading list](tutorial.md)**: build a small app that keeps
    its data in the database, step by step.
 3. **[How an app runs](concepts.md)**: the sandbox, the bus, documents, and why
-   widgets live in the compositor.
+   widgets live in the compositor. **[JavaScript in IdealOS](javascript.md)**:
+   which standard objects apps have, and which they don't (no `Intl` yet).
 4. **[An app's files and manifest](app-structure.md)**: the folder layout,
    every manifest field, assets and help pages.
 5. **[Windows and widgets](ui.md)**: layout, the widgets, lists and tables,
