@@ -26,6 +26,8 @@ tokio = { version = "1.54", features = ["rt", "net", "io-util", "sync", "time", 
 # Resources and FreeType are built in, so it needs fontconfig, and GL (EGL and
 # GLES on Linux), at run time.
 servo = { version = "=0.8.0", default-features = false, features = ["bundled", "js_jit"] }
+# For the benchmark's memory report (Servo takes a callback of this type).
+servo-base = "=0.8.0"
 dpi = "0.1"
 euclid = "0.22"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
