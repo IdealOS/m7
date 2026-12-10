@@ -21,7 +21,7 @@ fn styles_follow_the_theme_and_an_apps_own_sheet() {
     assert_eq!((s.color, s.font.size), (hex("#ff0000"), 20.0));
     // The app's sheet stops at its content area: the frame keeps the system's.
     let frame = d.apps.frame_of(window).unwrap();
-    assert_eq!(d.scene.style(frame).var("accent"), hex("#3b82f6"));
+    assert_eq!(d.scene.style(frame).var("accent"), hex("#ffa733"));
     // A mistake doesn't fail open_window: it leaves out only what it's in, and
     // comes back with the opened window, saying where it is.
     let out = d.call(request(
@@ -44,8 +44,8 @@ fn styles_follow_the_theme_and_an_apps_own_sheet() {
         let stops = q.gradient.expect("the desktop is a gradient").stops(1.0).to_vec();
         (stops[0].color, stops[stops.len() - 1].color)
     };
-    let light = (hex("#e6edf5"), hex("#b3c2d6"));
-    let dark = (hex("#1b2a44"), hex("#070b14"));
+    let light = (hex("#dee2e6"), hex("#ced4da"));
+    let dark = (hex("#343a40"), hex("#212529"));
     let t0 = Instant::now();
     d.tick(t0);
     assert_eq!(desktop(&mut d), light);

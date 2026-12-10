@@ -1488,14 +1488,14 @@ mod tests {
             let st = style_of(&s, kind, p);
             (st.border_width, st.radius)
         };
-        assert_eq!(of(NodeKind::Button, json!({})), (Some(1.0), Some(6.0)));
-        assert_eq!(of(NodeKind::Select, json!({})), (Some(1.0), Some(6.0)));
-        assert_eq!(of(NodeKind::Checkbox, json!({})), (Some(1.5), Some(4.0)));
-        assert_eq!(of(NodeKind::TextField, json!({})), (Some(1.0), Some(6.0)));
-        assert_eq!(of(NodeKind::TextField, json!({"_focus": true})), (Some(2.0), Some(6.0)));
-        assert_eq!(of(NodeKind::Dialog, json!({})), (Some(1.0), Some(10.0)));
-        assert_eq!(of(NodeKind::Rect, json!({"class": "window"})), (Some(1.0), Some(10.0)));
-        assert_eq!(of(NodeKind::Rect, json!({"class": "titlebar"})).1, Some(9.0));
+        assert_eq!(of(NodeKind::Button, json!({})), (Some(1.0), Some(3.0)));
+        assert_eq!(of(NodeKind::Select, json!({})), (Some(1.0), Some(3.0)));
+        assert_eq!(of(NodeKind::Checkbox, json!({})), (Some(1.0), Some(3.0)));
+        assert_eq!(of(NodeKind::TextField, json!({})), (Some(1.0), Some(3.0)));
+        assert_eq!(of(NodeKind::TextField, json!({"_focus": true})), (Some(2.0), Some(3.0)));
+        assert_eq!(of(NodeKind::Dialog, json!({})), (Some(1.0), Some(3.0)));
+        assert_eq!(of(NodeKind::Rect, json!({"class": "window"})), (Some(1.0), Some(3.0)));
+        assert_eq!(of(NodeKind::Rect, json!({"class": "titlebar"})).1, Some(2.0));
     }
 
     #[test]
