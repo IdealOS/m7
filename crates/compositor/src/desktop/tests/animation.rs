@@ -104,3 +104,100 @@ fn style_sheet_edits_restyle_live_and_a_mistake_leaves_out_only_what_it_is_in() 
     assert_eq!(d.scene.style(crate::prompt::PROMPT).var("text"), hex("#1f2937"));
     assert_eq!(d.scene.style(button).var("text"), hex("#ff00ff"));
 }
+
+/// Three stand-in scanout buffers drawn in turn as the KMS backend does (partial
+/// frames by [`crate::damage::DamageTracker::region_for`]), through a window
+/// closing: each frame drawn must be what a whole frame would draw.
+fn three_buffers_through_a_close(buffered: bool) -> Vec<String> {
+    use crate::damage::DamageTracker;
+    use crate::headless::Offscreen;
+    let (w, h) = (1280u32, 800u32);
+    let screen = (w as f32, h as f32);
+    let mut target = match Offscreen::new(w, h, wgpu::TextureFormat::Bgra8UnormSrgb) {
+        Ok(t) => t,
+        Err(e) if e.starts_with("no GPU adapter") => {
+            eprintln!("skipping: {e}");
+            return vec![];
+        }
+        Err(e) => panic!("{e}"),
+    };
+    let bg = crate::scene::Rgba::parse(demo::BACKGROUND).unwrap();
+    let mut d = desk();
+    d.set_buffered_windows(buffered);
+    // A still radial gradient, like the Pi's desktop.
+    background(
+        &mut d,
+        json!({"kind": "gradient", "colors": ["#e0601a", "#c0186a", "#300818"], "shape": "circle"}),
+    );
+    let buffers: Vec<_> = (0..3).map(|_| target.stand_in()).collect();
+    let whole = target.stand_in();
+    let mut damage = DamageTracker::new(3);
+    let mut back = 0usize;
+    let mut n = 0usize;
+    let mut bad = vec![];
+    let mut frame = |d: &mut Desktop, target: &mut Offscreen, at: Instant, bad: &mut Vec<String>| {
+        d.tick(at);
+        d.relayout();
+        if target.buffered() != d.buffered_windows() {
+            target.set_buffered(d.buffered_windows());
+            damage.invalidate();
+        }
+        target.set_buffering(d.buffering());
+        let list = d.draw_list();
+        let changed = damage.next_frame(&list, screen);
+        if changed.as_ref().is_some_and(Vec::is_empty) {
+            return;
+        }
+        let region = damage.region_for(back, screen);
+        target.render_to(&buffers[back].1, (w, h), &list, 1.0, bg, region.as_deref()).unwrap();
+        damage.drew(back);
+        // What a whole frame draws, in the buffer beside them.
+        target.render_to(&whole.1, (w, h), &list, 1.0, bg, None).unwrap();
+        let got = target.read_stand_in(&buffers[back].0, &buffers[back].2, buffers[back].3);
+        let want = target.read_stand_in(&whole.0, &whole.2, whole.3);
+        let (mut count, mut bx) = (0, (u32::MAX, u32::MAX, 0, 0));
+        for p in 0..(w * h) as usize {
+            let (x, y) = ((p as u32) % w, (p as u32) / w);
+            if got[p * 4..p * 4 + 3].iter().zip(&want[p * 4..p * 4 + 3]).any(|(a, b)| a.abs_diff(*b) > 2) {
+                count += 1;
+                bx = (bx.0.min(x), bx.1.min(y), bx.2.max(x), bx.3.max(y));
+            }
+        }
+        if count > 0 {
+            bad.push(format!("frame {n} in buffer {back} (region {region:?}): {count} px differ in {bx:?}"));
+        }
+        n += 1;
+        back = (back + 1) % 3;
+    };
+    let t0 = Instant::now();
+    let a = open(&mut d, 7, json!([]));
+    let _b = open(&mut d, 20, json!([]));
+    let fa = d.apps.frame_of(a).unwrap();
+    // Apart, as Cards and Music were.
+    d.scene.apply(SceneOp::Set { id: fa, props: props(json!({"x": 700.0, "y": 300.0})) });
+    let mut t = t0;
+    for _ in 0..6 {
+        t += Duration::from_millis(16);
+        frame(&mut d, &mut target, t, &mut bad);
+    }
+    d.call(Call::Cancel { id: 20 });
+    for _ in 0..30 {
+        t += Duration::from_millis(16);
+        frame(&mut d, &mut target, t, &mut bad);
+    }
+    // Small changes after: every buffer drawn in turn again.
+    for i in 0..6 {
+        d.scene.apply(demo::hud(&format!("frame {i}")));
+        t += Duration::from_millis(16);
+        frame(&mut d, &mut target, t, &mut bad);
+    }
+    bad
+}
+
+#[test]
+fn every_scanout_buffer_matches_a_whole_frame_after_a_close() {
+    for buffered in [false, true] {
+        let bad = three_buffers_through_a_close(buffered);
+        assert!(bad.is_empty(), "buffered {buffered}: {bad:#?}");
+    }
+}

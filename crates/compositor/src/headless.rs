@@ -156,6 +156,56 @@ impl Offscreen {
         })
     }
 
+    /// Tests: a texture like this target's, standing in for a scanout buffer, its
+    /// view, and a readback buffer for it with its padded row.
+    #[cfg(test)]
+    pub(crate) fn stand_in(&self) -> (wgpu::Texture, wgpu::TextureView, wgpu::Buffer, u32) {
+        let format = self.texture.format();
+        Self::target(&self.device, self.width, self.height, format)
+    }
+
+    /// Tests: read back a [`Offscreen::stand_in`], tightly packed rows.
+    #[cfg(test)]
+    pub(crate) fn read_stand_in(
+        &self,
+        texture: &wgpu::Texture,
+        readback: &wgpu::Buffer,
+        padded_row: u32,
+    ) -> Vec<u8> {
+        let (w, h) = (self.width, self.height);
+        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded_row),
+                    rows_per_image: Some(h),
+                },
+            },
+            wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        );
+        self.queue.submit(Some(encoder.finish()));
+        let slice = readback.slice(..);
+        slice.map_async(wgpu::MapMode::Read, |_| {});
+        self.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None }).unwrap();
+        let mut out = Vec::with_capacity((w * h * 4) as usize);
+        {
+            let data = slice.get_mapped_range().unwrap();
+            for r in data.chunks(padded_row as usize) {
+                out.extend_from_slice(&r[..(w * 4) as usize]);
+            }
+        }
+        readback.unmap();
+        out
+    }
+
     /// Draw buffered from now on, or not: see [`Renderer::set_buffered`].
     pub fn set_buffered(&mut self, on: bool) {
         self.renderer.set_buffered(on);

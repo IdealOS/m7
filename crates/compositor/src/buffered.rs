@@ -637,8 +637,21 @@ impl LayerBuffers {
                 drawn.flakes += if backdrop.is_some() { placed } else { 0 };
                 self.pass(r, enc, target, origin, size, load, &scissors, backdrop.take(), under.0, under.1);
             }
-            // Drawing the background (first), it draws the snow over it too.
-            let one = DrawList { layers: layers.clone(), particles: list.particles, ..DrawList::default() };
+            // Drawing the background (first), it draws the snow over it too. The
+            // background's quad isn't in any layer shown (the desktop's layer is shown
+            // without it), so it goes first, alone in a layer of its own, for the draw
+            // to find as the backdrop: otherwise a gradient backdrop was only cleared
+            // to its first colour, in a whole frame, or painted flat over the damage.
+            let mut drawn_layers = Vec::with_capacity(layers.len() + 1);
+            if first && let Some(q) = crate::render::backdrop(list, size, scale) {
+                drawn_layers.push(Layer {
+                    key: list.layers[0].key,
+                    quads: vec![q.clone()],
+                    ..Layer::default()
+                });
+            }
+            drawn_layers.extend(layers.iter().cloned());
+            let one = DrawList { layers: drawn_layers, particles: list.particles, ..DrawList::default() };
             let to = match alias {
                 Some(a) => Target::Aliases(std::slice::from_ref(a)),
                 None => Target::Whole(target),
