@@ -58,6 +58,49 @@ pub fn render(list: &DrawList, width: u32, height: u32, scale: f32) -> Result<Im
     render_as(list, width, height, scale, false)
 }
 
+/// The tallest page [`html_page`] draws, px: longer pages are cut off there.
+pub const PAGE_MAX_HEIGHT: u32 = 8192;
+
+/// `doc`, a simple HTML tree as JSON (see [`crate::html`]), drawn on white as
+/// Mail's reading pane draws it in an `html` node `width` pixels wide: the whole
+/// page, up to [`PAGE_MAX_HEIGHT`]. Pictures aren't loaded, so they show as
+/// their placeholders. For comparing the drawing with a browser's
+/// (`html-compare`) and with checked-in snapshots.
+pub fn html_page(doc: &serde_json::Value, width: u32) -> Result<Image, String> {
+    use protocol::{NodeKind, SceneOp};
+
+    let parsed = crate::html::parse(doc.clone())?;
+    let mut fonts = crate::fonts::ui_only();
+    let laid = crate::html::lay_out(
+        &parsed,
+        width as f32,
+        &|_| None,
+        &mut fonts,
+        &mut crate::html::Cache::default(),
+        &mut Default::default(),
+    );
+    let height = (laid.height.ceil() as u32).clamp(1, PAGE_MAX_HEIGHT);
+    let props = |v: serde_json::Value| v.as_object().cloned().unwrap_or_default();
+    let mut scene = crate::scene::Scene::new();
+    scene.apply_all([
+        SceneOp::Create {
+            id: 1,
+            kind: NodeKind::Vstack,
+            props: props(serde_json::json!({"x": 0, "y": 0, "w": width, "h": height})),
+        },
+        SceneOp::Insert { parent: crate::scene::ROOT, child: 1, index: usize::MAX },
+        SceneOp::Create { id: 2, kind: NodeKind::Html, props: props(serde_json::json!({"doc": doc})) },
+        SceneOp::Insert { parent: 1, child: 2, index: usize::MAX },
+    ]);
+    crate::layout::Layout::new(fonts).run(&mut scene);
+    let mut target = Offscreen::new(width, height, wgpu::TextureFormat::Rgba8UnormSrgb)?;
+    let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+    target.render(&scene.draw_list(), 1.0, Rgba([255, 255, 255, 255]), None, |row| {
+        pixels.extend_from_slice(row)
+    })?;
+    Ok(Image { width, height, pixels })
+}
+
 /// [`render`], drawn buffered (see [`crate::buffered`]) or not.
 pub fn render_as(
     list: &DrawList,
