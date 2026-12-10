@@ -36,6 +36,10 @@ png = "0.18"
 # Without rayon: covers and photos decode on one thread, with no other crates.
 jpeg-decoder = { version = "0.3", default-features = false }
 log = "0.4"
+# Spans around the HTML renderer's steps (simplehtml, the compositor's html node).
+tracing = "0.1"
+# For html-bench --trace, which sums the spans' time by name.
+tracing-subscriber = { version = "0.3", default-features = false, features = ["registry", "std"] }
 # Time zones by IANA name, from /usr/share/zoneinfo, or a copy built in where
 # that is missing: the clock follows the `time.zone` setting.
 jiff = { version = "1", features = ["tzdb-bundle-always"] }

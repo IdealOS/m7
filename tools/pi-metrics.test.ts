@@ -20,6 +20,12 @@ const HTML = `median of 5 runs, in ms; layout at 600 px wide unless it says 360
 | receipt | 2 | 8 | 3.77 | 0.17 | 0.68 | 5.67 | 0.29 | 0.28 | 0.25 | 0.07 | 5.46 |
 | 400 stories | 183 | 369 | 337.09 | 5.33 | 35.53 | 135.12 | 55.85 | 54.75 | 41.42 | 9.26 | 16.60 |
 
+layout work at 600 px, measured as fixed-width text (the same on any machine)
+
+| page | boxes | text runs | words | intrinsic hit/miss | inline-block hit/miss | table passes | lines | paints | fuel |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| newsletter | 99999 | 40 | 300 | 10/20 | 0/0 | 6 | 50 | 120 | 1.0% |
+
 peak memory: 50 MB
 `;
 
