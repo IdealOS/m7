@@ -1,5 +1,5 @@
-//! Style sheets: how things look, CSS-like but simpler. Colours and fonts only;
-//! layout stays in props.
+//! Style sheets: how things look, CSS-like but simpler. Colours, fonts and the
+//! size of controls; the rest of layout stays in props.
 //!
 //! ```css
 //! :root   { --accent: #3b82f6; color: var(--text); font-family: "Inter Variable", sans-serif; }
@@ -27,7 +27,10 @@
 //! `font-weight` (`normal`, `bold` or 100 to 900) and `font-style` (`normal` or
 //! `italic`); `border-width`, `border-style` (`solid`, `none`, `hidden`),
 //! `border-radius`, and the `border` shorthand, which as in CSS sets what it
-//! leaves out to `medium`, `none` and `currentcolor`. Colours are written as in
+//! leaves out to `medium`, `none` and `currentcolor`; `padding` (one to four
+//! px values, as CSS writes them, or `padding-top` and the other sides) and
+//! `height` (px), which size buttons, selects, menus and text fields (only
+//! their side padding counts so far). Colours are written as in
 //! CSS ([`crate::css_color`]: hex, `rgb()`, `hsl()`, the named colours,
 //! `transparent`), `currentcolor` (the node's own final `color`), or
 //! `var(--name)` or `var(--name, fallback)`, the fallback being any colour and
@@ -179,6 +182,11 @@ enum Decl {
     Italic(bool),
     BorderWidth(f32),
     Radius(f32),
+    /// One side of `padding` (top, right, bottom, left: 0 to 3), in px. The
+    /// `padding` shorthand gives all four.
+    Padding(usize, f32),
+    /// `height`, in px: how tall a control is.
+    Height(f32),
     /// `border-style`: `solid` draws the border; `none` and `hidden` make its
     /// width 0, whatever `border-width` says, as in CSS.
     BorderStyle(bool),
@@ -726,6 +734,37 @@ impl Parser<'_> {
         match name {
             "border" => self.border(),
             "background" => self.background(),
+            "padding" => self.value_with(|t| {
+                let sides = words(t).into_iter().map(size_px).collect::<Option<Vec<f32>>>();
+                // As CSS: one value for all four, two for top-and-bottom and the
+                // sides, three for top, the sides and bottom, four clockwise.
+                let [top, right, bottom, left] = match sides.as_deref() {
+                    Some(&[a]) => [a, a, a, a],
+                    Some(&[a, b]) => [a, b, a, b],
+                    Some(&[a, b, c]) => [a, b, c, b],
+                    Some(&[a, b, c, d]) => [a, b, c, d],
+                    _ => return Err(format!("{t:?}: one to four sizes in px, 0 or more")),
+                };
+                Ok([top, right, bottom, left]
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, n)| Decl::Padding(i, n.min(MAX_PADDING)))
+                    .collect())
+            }),
+            "padding-top" | "padding-right" | "padding-bottom" | "padding-left" => {
+                let side = ["padding-top", "padding-right", "padding-bottom", "padding-left"]
+                    .iter()
+                    .position(|n| *n == name)
+                    .expect("one of the four");
+                let n =
+                    self.value_with(|t| size_px(t).ok_or_else(|| format!("{t:?}: a size in px, 0 or more")))?;
+                Ok(vec![Decl::Padding(side, n.min(MAX_PADDING))])
+            }
+            "height" => {
+                let n =
+                    self.value_with(|t| size_px(t).ok_or_else(|| format!("{t:?}: a size in px, 0 or more")))?;
+                Ok(vec![Decl::Height(n.min(MAX_HEIGHT))])
+            }
             "background-image" => {
                 let i = self.value_with(crate::css_gradient::images)?;
                 Ok(vec![Decl::Image(i.image), Decl::TopImage(i.top)])
@@ -844,8 +883,9 @@ impl Parser<'_> {
             "border-style" => Prop::BorderStyle,
             other => {
                 self.pos = at;
-                return self
-                    .error(format!("no property {other:?} (styles set colours, fonts and borders only)"));
+                return self.error(format!(
+                    "no property {other:?} (styles set colours, fonts, borders, padding and height only)"
+                ));
             }
         };
         if !matches!(
@@ -1006,6 +1046,17 @@ fn border_style(text: &str) -> Option<Result<bool, String>> {
     }
 }
 
+/// A size: `0`, or a number of px (`6px`, or bare as `border-width` takes it).
+fn size_px(text: &str) -> Option<f32> {
+    let t = text.trim();
+    let n: f32 = t.strip_suffix("px").unwrap_or(t).trim_end().parse().ok()?;
+    (n.is_finite() && n >= 0.0).then_some(n)
+}
+
+/// The most padding a sheet may ask for on a side, in logical pixels.
+pub const MAX_PADDING: f32 = 64.0;
+/// The tallest a sheet may make a control, in logical pixels.
+pub const MAX_HEIGHT: f32 = 128.0;
 /// The thickest border a sheet may ask for, in logical pixels.
 pub const MAX_BORDER_WIDTH: f32 = 16.0;
 /// The largest corner radius a sheet may ask for.
@@ -1062,6 +1113,11 @@ pub struct Style {
     /// `border-width` and `border-radius`, when a rule sets them. Not inherited.
     pub border_width: Option<f32>,
     pub radius: Option<f32>,
+    /// `padding` (top, right, bottom, left) and `height`, in px, when a rule
+    /// sets them: the room round a control's content, and its height. Not
+    /// inherited, and never set by a rule with a state.
+    pub padding: [Option<f32>; 4],
+    pub height: Option<f32>,
 }
 
 impl Style {
@@ -1082,6 +1138,14 @@ impl Style {
             && self.placeholder == o.placeholder
             && self.border_width == o.border_width
             && self.radius == o.radius
+            && self.padding == o.padding
+            && self.height == o.height
+    }
+
+    /// Its padding on `side` (0 top, 1 right, 2 bottom, 3 left), or `default`
+    /// where no rule sets it.
+    pub fn pad(&self, side: usize, default: f32) -> f32 {
+        self.padding[side].unwrap_or(default)
     }
 
     /// Whether a rule gives it a background (a colour, a gradient or both) or a
@@ -1210,6 +1274,8 @@ impl Scope {
                 placeholder: None,
                 border_width: None,
                 radius: None,
+                padding: [None; 4],
+                height: None,
             },
         };
         // Every sheet's :root, with this scope's variables: at the top of an app's
@@ -1263,6 +1329,8 @@ fn inherit(parent: &Style) -> Style {
         placeholder: None,
         border_width: None,
         radius: None,
+        padding: [None; 4],
+        height: None,
     }
 }
 
@@ -1375,6 +1443,8 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
             Decl::Italic(i) => style.font.italic = *i,
             Decl::BorderWidth(w) => style.border_width = Some(*w),
             Decl::Radius(r) => style.radius = Some(*r),
+            Decl::Padding(side, n) => style.padding[*side] = Some(*n),
+            Decl::Height(h) => style.height = Some(*h),
             Decl::BorderStyle(drawn) => late.no_border = !drawn,
             Decl::Image(image) => late.image = Some(image.clone()),
             Decl::TopImage(top) => late.top = Some(top.clone()),
@@ -1477,6 +1547,41 @@ mod tests {
             .border_width,
             Some(MAX_BORDER_WIDTH)
         );
+    }
+
+    #[test]
+    fn padding_and_height_parse_apply_and_dont_inherit() {
+        let sheet = |css: &str| Arc::new(Sheet::parse(css).strict().unwrap());
+        let s = Scope::system(
+            sheet(
+                "button { padding: 3px 7px; height: 26px } .wide { padding-left: 20px } \
+                 select { padding: 1 2 3 } menu { padding: 1px 2px 3px 4px; height: 999px }",
+            ),
+            false,
+        );
+        let b = style_of(&s, NodeKind::Button, json!({}));
+        assert_eq!((b.padding, b.height), ([Some(3.0), Some(7.0), Some(3.0), Some(7.0)], Some(26.0)));
+        let wide = style_of(&s, NodeKind::Button, json!({"class": "wide"}));
+        assert_eq!(wide.padding, [Some(3.0), Some(7.0), Some(3.0), Some(20.0)], "a side over the shorthand");
+        assert_eq!((wide.pad(3, 0.0), style_of(&s, NodeKind::Label, json!({})).pad(3, 5.0)), (20.0, 5.0));
+        let select = style_of(&s, NodeKind::Select, json!({}));
+        assert_eq!(select.padding, [Some(1.0), Some(2.0), Some(3.0), Some(2.0)], "three values, as CSS");
+        let menu = style_of(&s, NodeKind::Menu, json!({}));
+        assert_eq!(menu.padding, [Some(1.0), Some(2.0), Some(3.0), Some(4.0)]);
+        assert_eq!(menu.height, Some(MAX_HEIGHT), "kept to the tallest");
+        let child = s.compute(&b, &NodeInfo::of(NodeKind::Label, &props(json!({}))));
+        assert_eq!((child.padding, child.height), ([None; 4], None), "not inherited");
+        for (css, why) in [
+            ("button { padding: -1px }", "one to four sizes"),
+            ("button { padding: 1px 2px 3px 4px 5px }", "one to four sizes"),
+            ("button { padding-left: wide }", "a size in px"),
+            ("button { height: auto }", "a size in px"),
+            ("button:hover { padding: 2px }", "a rule with a :state"),
+            ("button:pressed { height: 30px }", "a rule with a :state"),
+        ] {
+            let errors = Sheet::parse(css).errors;
+            assert!(errors.len() == 1 && errors[0].message.contains(why), "{css}: {errors:?}");
+        }
     }
 
     /// The system sheet states the borders that used to be built in, so nothing
@@ -1702,7 +1807,11 @@ mod tests {
         assert!(err("vstack > button { color: #fff }").message.contains("nothing between"));
         assert!(err("button { color: reddish }").message.contains("isn't a colour"));
         assert!(err("button { --x: #fff }").message.contains(":root only"));
-        assert!(err("button { margin: 4px }").message.contains("colours, fonts and borders only"));
+        assert!(
+            err("button { margin: 4px }")
+                .message
+                .contains("colours, fonts, borders, padding and height only")
+        );
         assert!(err("button { color: #fff").message.contains("never closes"));
         assert!(err("@media x { }").message.contains("only @dark"));
         assert!(err("@media (prefers-color-scheme: light) { }").message.contains("unsupported media query"));

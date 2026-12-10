@@ -349,7 +349,8 @@ fn the_caret_follows_styled_text_as_it_is_typed() {
         scene.apply(serde_json::from_value(o).unwrap());
     }
     fresh.run(&mut scene);
-    let width = d.scene.layout_rect(area).or_else(|| d.scene.local_rect(area)).unwrap().w - 2.0 * FIELD_PAD;
+    let width = d.scene.layout_rect(area).or_else(|| d.scene.local_rect(area)).unwrap().w
+        - 2.0 * crate::draw::FIELD_PAD;
     let want = fresh.caret_at(5, text, &d.font_of(area), Some(width), text.chars().count());
     assert_eq!(caret[0].as_f64().unwrap() as f32, want.0, "{caret:?} vs {want:?}");
 }

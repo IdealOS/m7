@@ -31,7 +31,7 @@ use crate::apps::{Apps, Asked, Reply};
 use crate::background::{self, Background};
 use crate::cursor::Shape;
 use crate::demo::{DESKTOP, DESKTOP_PHOTO, TOP_BAR};
-use crate::draw::FIELD_PAD;
+use crate::draw::field_pad;
 use crate::input::{Effect, Input, Key, Mods, Seat, Shortcut};
 use crate::layout::{DIVIDER, Layout};
 use crate::media;

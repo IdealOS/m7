@@ -857,6 +857,11 @@ fn padding(v: Option<&Value>) -> Option<Rect4> {
 
 /// A leaf's size: its `w` and `h` if it has them, else what its content needs,
 /// `width` limiting text (None for no limit).
+/// How tall a button, select, menu or text field is where no rule sets `height`.
+pub const CONTROL_HEIGHT: f32 = 32.0;
+/// The room either side of a button's label where no rule sets `padding`.
+pub const BUTTON_PAD: f32 = 14.0;
+
 fn measure(
     fonts: &mut FontSystem,
     cache: &mut Measured,
@@ -882,7 +887,10 @@ fn natural(
 ) -> (f32, f32) {
     let Some(node) = scene.node(id) else { return (0.0, 0.0) };
     let p = &node.props;
-    let font = crate::draw::text_font(&scene.style(id), p);
+    let style = scene.style(id);
+    let font = crate::draw::text_font(&style, p);
+    // A control's height and side padding: the sheet's `height` and `padding`.
+    let tall = style.height.unwrap_or(CONTROL_HEIGHT);
     let s = |key: &str| p.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
     let icon = crate::draw::icon_of(p);
     let mut text = |t: &str, width: Option<f32>| text_size(fonts, cache, t, &font, width);
@@ -905,8 +913,13 @@ fn natural(
         NodeKind::Button => {
             let label = s("label");
             let (tw, _) = label_size(fonts, cache, icon, &label, &font);
-            // An icon alone makes a square button.
-            if icon.is_some() && label.is_empty() { ((tw + 14.0).max(32.0), 32.0) } else { (tw + 28.0, 32.0) }
+            // The padding either side; an icon alone has half as much by
+            // default, and is at least square.
+            if icon.is_some() && label.is_empty() {
+                ((tw + style.pad(3, BUTTON_PAD / 2.0) + style.pad(1, BUTTON_PAD / 2.0)).max(tall), tall)
+            } else {
+                (tw + style.pad(3, BUTTON_PAD) + style.pad(1, BUTTON_PAD), tall)
+            }
         }
         NodeKind::Icon => {
             let name = p.get("name").and_then(Value::as_str).and_then(crate::fonts::icon);
@@ -920,7 +933,7 @@ fn natural(
             (control + if tw > 0.0 { 8.0 + tw } else { 0.0 }, th.max(22.0))
         }
         NodeKind::Slider => (160.0, 24.0),
-        NodeKind::TextField => (200.0, 32.0),
+        NodeKind::TextField => (200.0, tall),
         NodeKind::TextArea => (280.0, 120.0),
         NodeKind::Select => {
             let longest = p
@@ -928,12 +941,18 @@ fn natural(
                 .and_then(Value::as_array)
                 .map(|o| o.iter().filter_map(Value::as_str).map(|t| text(t, None).0).fold(0.0, f32::max))
                 .unwrap_or(0.0);
-            (longest.max(60.0) + 40.0, 32.0)
+            (longest.max(60.0) + style.pad(3, crate::draw::SELECT_PAD) + crate::draw::CARET_ROOM, tall)
         }
         NodeKind::Menu if icon.is_some() && s("label").is_empty() => {
-            ((label_size(fonts, cache, icon, "", &font).0 + 14.0).max(32.0), 32.0)
+            let w = label_size(fonts, cache, icon, "", &font).0;
+            ((w + style.pad(3, BUTTON_PAD / 2.0) + style.pad(1, BUTTON_PAD / 2.0)).max(tall), tall)
         }
-        NodeKind::Menu => (label_size(fonts, cache, icon, &s("label"), &font).0.max(40.0) + 40.0, 32.0),
+        NodeKind::Menu => (
+            label_size(fonts, cache, icon, &s("label"), &font).0.max(40.0)
+                + style.pad(3, crate::draw::SELECT_PAD)
+                + crate::draw::CARET_ROOM,
+            tall,
+        ),
         // Its own size, shrunk to fit `max_w`, `max_h` and the width it has,
         // keeping its shape: a photo previews whole.
         NodeKind::Image => fit_within(
@@ -1507,6 +1526,40 @@ mod tests {
     }
 
     #[test]
+    fn a_sheets_padding_and_height_size_buttons_selects_and_fields() {
+        let ops = json!([
+            {"op": "create", "id": 1, "type": "vstack", "props": {"w": 500, "h": 400, "align": "start"}},
+            {"op": "create", "id": 2, "type": "button", "props": {"label": "Shuffle"}},
+            {"op": "create", "id": 3, "type": "button", "props": {"icon": "play"}},
+            {"op": "create", "id": 4, "type": "select", "props": {"options": ["Apple"]}},
+            {"op": "create", "id": 5, "type": "text_field", "props": {}},
+            {"op": "insert", "parent": 0, "child": 1, "index": 0},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 1, "child": 3, "index": 1},
+            {"op": "insert", "parent": 1, "child": 4, "index": 2},
+            {"op": "insert", "parent": 1, "child": 5, "index": 3}
+        ]);
+        let base = laid_out(ops.clone());
+        let mut scene = Scene::new();
+        for o in ops.as_array().unwrap() {
+            scene.apply(op(o.clone()));
+        }
+        let sheet = "button, select, text_field { height: 40px } button { padding: 0 30px } \
+                     select { padding-left: 20px }";
+        scene.set_app_style(1, Some(Arc::new(crate::style::Sheet::parse(sheet).strict().unwrap())));
+        Layout::new(crate::fonts::ui_only()).run(&mut scene);
+        let (was, now) = (rect(&base, 2), rect(&scene, 2));
+        assert_eq!(now.h, 40.0, "a button's height");
+        assert_eq!(now.w - was.w, 60.0 - 14.0, "30px either side, for the sheet's 7px");
+        let (icon, select, field) = (rect(&scene, 3), rect(&scene, 4), rect(&scene, 5));
+        assert_eq!(icon.h, 40.0);
+        assert!(icon.w > 60.0, "an icon alone takes the padding too: {icon:?}");
+        assert_eq!(select.h, 40.0);
+        assert_eq!(select.w - rect(&base, 4).w, 20.0 - 7.0, "the room left of its text");
+        assert_eq!(field.h, 40.0, "a text field's height");
+    }
+
+    #[test]
     fn icon_buttons_fit_their_icon_and_truncated_labels_shrink_to_fit() {
         let s = laid_out(json!([
             {"op": "create", "id": 1, "type": "group", "props": {"w": 500, "h": 400}},
@@ -1532,8 +1585,13 @@ mod tests {
         ]));
         let (play, plain, with_icon, more, music) =
             (rect(&s, 3), rect(&s, 4), rect(&s, 5), rect(&s, 6), rect(&s, 7));
-        assert_eq!((play.w, play.h), (32.0, 32.0), "an icon alone makes a square button");
-        assert_eq!((more.w, more.h), (32.0, 32.0), "and a square menu, without its caret");
+        assert_eq!(play.h, 26.0, "the system sheet's height");
+        assert!(play.w >= play.h, "an icon alone is at least square: {play:?}");
+        assert_eq!(
+            (more.w, more.h),
+            (play.w, play.h),
+            "and a menu with just an icon matches, without its caret"
+        );
         assert!(
             with_icon.w > plain.w + 16.0,
             "the icon and its space add to the label: {with_icon:?} {plain:?}"
@@ -1609,8 +1667,8 @@ mod tests {
             {"op": "insert", "parent": 2, "child": 3, "index": 0},
             {"op": "insert", "parent": 2, "child": 4, "index": 1}
         ]));
-        assert_eq!((rect(&s, 3).w, rect(&s, 3).h), (200.0, 32.0));
-        assert_eq!(rect(&s, 4).y, 36.0);
+        assert_eq!((rect(&s, 3).w, rect(&s, 3).h), (200.0, 26.0), "the system sheet's height");
+        assert_eq!(rect(&s, 4).y, 30.0);
     }
 
     /// The Style Editor's shape: a split whose panes hold labels that wrap, one
@@ -1845,7 +1903,7 @@ mod tests {
         assert_eq!((label.x, label.y, label.w), (10.0, 10.0, 280.0), "stretched across, inside the padding");
         assert_eq!(label.h, (13.0f32 * 1.3).ceil(), "one line of text");
         let button = rect(&s, 4);
-        assert_eq!((button.x, button.y, button.h), (10.0, 10.0 + label.h + 6.0, 32.0));
+        assert_eq!((button.x, button.y, button.h), (10.0, 10.0 + label.h + 6.0, 26.0));
     }
 
     #[test]
@@ -1859,7 +1917,7 @@ mod tests {
             {"op": "insert", "parent": 2, "child": 4, "index": 1}
         ]));
         let (a, rest) = (rect(&s, 3), rect(&s, 4));
-        assert_eq!(a.y, 4.0, "centered: (40 - 32) / 2");
+        assert_eq!(a.y, 7.0, "centered: (40 - 26) / 2");
         assert_eq!(rest.x, a.w + 10.0);
         assert_eq!(rest.x + rest.w, 400.0, "fill takes the rest of the row");
 
