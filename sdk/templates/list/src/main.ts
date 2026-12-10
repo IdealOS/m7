@@ -45,7 +45,12 @@ const win = await openWindow({ title: "{{NAME}}", width: 420, height: 480, style
       button({ label: "Add", class: "primary", onClick: add }),
       select({ options: SORTS, value: () => sort.value(), onChange: (v) => sort.save(sortFrom(v)) }),
     ),
-    listStatus({ padding: 12, loading: () => !items.ready(), empty: "Nothing yet. Add something above." }),
+    listStatus({
+      padding: 12,
+      loading: items.loading,
+      // "" hides it: only an empty list says so.
+      empty: () => (shown().length > 0 ? "" : "Nothing yet. Add something above."),
+    }),
     scroll(
       { grow: 1 },
       each(

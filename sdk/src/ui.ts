@@ -1179,7 +1179,8 @@ export interface ListStatusProps extends StackProps {
 /**
  * What a list shows in place of rows: "Loading…" while they're on their way,
  * then why there are none, so a list still waiting for its query doesn't look
- * empty. Put it beside the list; it hides itself while the list has rows.
+ * empty. Put it beside the list. It hides itself when there's nothing to say,
+ * so give `empty` as a function that gives "" while the list has rows.
  */
 export function listStatus(props: ListStatusProps): UiNode {
   const { loading, empty = "", hidden, ...rest } = props;

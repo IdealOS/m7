@@ -144,7 +144,8 @@ The compositor draws the selection and moves it with the mouse and keyboard
 (Shift and Command clicks, arrows, Command-A); the app hears each change.
 `onReorder(from, to)` lets the user drag rows to new places.
 `listStatus({ loading, empty })` beside a list shows "Loading…" until the data
-comes, then a message if there's none.
+comes, then the `empty` message, so give that as a function that's `""` while
+there are rows: `empty: () => (books().length ? "" : "No books yet.")`.
 
 `table` is a virtual list with column headers the user can resize and click to
 sort. Render each row as an `hstack` with one node per column:

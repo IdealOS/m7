@@ -82,7 +82,9 @@ this computer, and `--key FILE` for a key ssh doesn't already use.
 ### On a Mac
 
 The desktop runs in a window on a Mac, hosted, with the same services as the
-device. For now it's built from the system's source:
+device. For now it's built from the system's source, which needs
+[Rust](https://rustup.rs) and Xcode's command line tools (`xcode-select
+--install`). The first build takes about five minutes; later ones take seconds.
 
 ```sh
 git clone https://github.com/IdealOS/m7 ~/code/m7

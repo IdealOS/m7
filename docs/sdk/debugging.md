@@ -15,6 +15,9 @@ over ssh. An exception while the app starts ends it, so if a window never
 appears, look here first. Style sheet mistakes are logged here too, as
 warnings with their line and column.
 
+`osctl screenshot app.png --app com.example.readinglist` saves a picture of the
+app's window.
+
 `osctl app list` shows which apps are installed and running; `osctl app stop
 ID` and `osctl app launch ID` stop and start one.
 

@@ -125,11 +125,13 @@ function create(args: string[]) {
   copyTemplate(from, dir, { ID: n.id, NAME: n.name, PKG: n.pkg, TYPE: n.type });
   writeFileSync(join(dir, "tsconfig.json"), tsconfig(dir));
   if (existsSync(join(dir, "test"))) writeFileSync(join(dir, "test", "tsconfig.json"), testTsconfig(join(dir, "test")));
-  const cli = pathFrom(process.cwd(), join(SDK, "bin", "idealos.ts"));
-  console.log(`made ${n.name} (${n.id}) in ${relative(process.cwd(), dir) || "."} from the ${template} template.
+  // In the download, the idealos script at its top; in the repository, node and the script.
+  const script = join(ROOT, "idealos");
+  const cli = existsSync(script) ? pathFrom(process.cwd(), script) : `node ${pathFrom(process.cwd(), join(SDK, "bin", "idealos.ts"))}`;
+  console.log(`made ${n.name} (${n.id}) in ${rest[0]} from the ${template} template.
 Next:
-  node ${cli} check ${relative(process.cwd(), dir) || "."}
-  node ${cli} install ${relative(process.cwd(), dir) || "."} --watch`);
+  ${cli} check ${rest[0]}
+  ${cli} install ${rest[0]} --watch`);
 }
 
 /** Copy a template, filling in {{NAME}}-style placeholders in its text files. */
