@@ -8,6 +8,7 @@
 //! compositor. The bus has its own thread with a small tokio runtime, and the two
 //! talk over channels.
 
+mod bench;
 // The GPU context pages draw into: surfman on the Mac, plain EGL and GLES on
 // Linux (see egl.rs for why).
 #[cfg(not(target_os = "linux"))]
@@ -16,6 +17,8 @@ mod gl;
 #[path = "egl.rs"]
 mod gl;
 mod host;
+mod malloc;
+mod prefs;
 mod readback;
 #[cfg(target_os = "linux")]
 mod share;
@@ -107,17 +110,30 @@ pub fn caller(from: Option<&Sender>, params: &mut Value) -> Result<String, BusEr
 }
 
 fn main() {
+    malloc::tune();
     env_logger::Builder::from_env(
         env_logger::Env::default().default_filter_or("info,servo=warn,script=error"),
     )
     .init();
+    if std::env::args().nth(1).as_deref() == Some("--bench") {
+        if rustls::crypto::aws_lc_rs::default_provider().install_default().is_err() {
+            log::warn!("browser-host: a TLS provider was already installed");
+        }
+        if let Err(e) = bench::run(std::env::args().skip(2)) {
+            eprintln!("browser-host --bench: {e}");
+            std::process::exit(2);
+        }
+        return;
+    }
     let mut socket: Option<PathBuf> = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--socket" => socket = args.next().map(PathBuf::from),
             other => {
-                eprintln!("browser-host: unknown argument {other}\nusage: browser-host [--socket PATH]");
+                eprintln!(
+                    "browser-host: unknown argument {other}\nusage: browser-host [--socket PATH] | --bench [OPTIONS] URL..."
+                );
                 std::process::exit(2);
             }
         }

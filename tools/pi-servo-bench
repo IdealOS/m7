@@ -1,0 +1,75 @@
+#!/bin/sh
+# Time Servo on a device: `browser-host --bench` (crates/browser-host/src/bench.rs)
+# opens each page in a process of its own, offscreen on the GPU, and reports
+# Servo's start, the first frame, the load, frames while it settles, scrolling by
+# the wheel (wheel to painted frame, paint times), and the process's memory and
+# threads, also after the page closes. The report goes under image/output/reports.
+#
+# Usage: tools/pi-servo-bench HOST [PORT] [--no-build] [-- BENCH_ARGS...]
+#   tools/pi-servo-bench 192.168.86.51
+#   tools/pi-servo-bench 192.168.86.51 --no-build -- --profile --report
+#
+# It builds this checkout's browser-host with tools/build-browser-host and pushes
+# it to /data/<branch>/bin, not /opt/idealos/bin, so the running web service is
+# left alone (the bench shares the GPU and CPUs with the desktop). The pages are a
+# long article it writes there itself, which is the same every run, and three
+# live sites, which aren't. It times a benchmark, so on a real device it needs
+# this checkout's exclusive lease first (tools/pi-claim). A run takes about a
+# minute. It leaves /data/<branch>/bin/browser-host and /data/<branch>/servo-bench/.
+set -eu
+. "$(dirname "$0")/_vm.sh"
+HOST="${1:?usage: tools/pi-servo-bench HOST [PORT] [--no-build] [-- BENCH_ARGS...]}"
+shift
+PORT=22
+BUILD=1
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--no-build) BUILD= ;;
+	--) shift; break ;;
+	*[!0-9]* | "") echo "unknown argument $1"; exit 2 ;;
+	*) PORT="$1" ;;
+	esac
+	shift
+done
+. "$REPO/tools/_device.sh"
+require_lease exclusive
+
+DIR="$(owner_dir)"
+BIN="$REPO/target/device/browser-host"
+[ -n "$BUILD" ] && "$REPO/tools/build-browser-host"
+[ -f "$BIN" ] || { echo "No $BIN: run without --no-build first."; exit 1; }
+sum=$(shasum -a 256 "$BIN" | cut -c1-12)
+remote "mkdir -p '$DIR/bin' '$DIR/servo-bench' && cat > '$DIR/bin/browser-host.new' && chmod 755 '$DIR/bin/browser-host.new' &&
+	mv '$DIR/bin/browser-host.new' '$DIR/bin/browser-host'" <"$BIN"
+echo "Pushed browser-host ($sum) to $HOST:$DIR/bin."
+
+# The article: 40 sections of made-up prose, cards with shadows and gradients,
+# and tables, about 130 KB; srand's fixed seed makes it the same every time.
+remote "awk 'BEGIN {
+	srand(7); split(\"the quick brown fox jumps over lazy dog servo raspberry compositor layout paint frame memory thread window page scroll render text glyph font style sheet\", w, \" \")
+	print \"<!doctype html><html><head><meta charset=utf-8><title>Long article</title><style>body{font-family:sans-serif;max-width:900px;margin:2em auto;line-height:1.5;color:#222}h2{border-bottom:1px solid #ccc}.card{border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,.2);padding:1em;margin:1em 0;background:linear-gradient(#fff,#eef)}table{border-collapse:collapse}td{border:1px solid #ccc;padding:4px}</style></head><body><h1>Long article</h1>\"
+	for (s = 0; s < 40; s++) {
+		print \"<h2>Section \" s \"</h2>\"
+		for (p = 0; p < 5; p++) { t = \"\"; for (i = 0; i < 80; i++) t = t \" \" w[int(rand() * 26) + 1]; print \"<p>\" t \". <a href=#s\" s \">link</a></p>\" }
+		t = \"\"; for (i = 0; i < 30; i++) t = t \" \" w[int(rand() * 26) + 1]; print \"<div class=card>\" t \".</div>\"
+		if (s % 5 == 0) { printf \"<table>\"; for (r = 0; r < 10; r++) { printf \"<tr>\"; for (c = 0; c < 8; c++) printf \"<td>%d</td>\", int(rand() * 1000); printf \"</tr>\" } print \"</table>\" }
+	}
+	print \"</body></html>\"
+}' > '$DIR/servo-bench/article.html'"
+
+PAGES="file://$DIR/servo-bench/article.html https://en.wikipedia.org/wiki/Raspberry_Pi https://news.ycombinator.com/ https://github.com/servo/servo"
+STAMP="$(date +%Y%m%d-%H%M%S)"
+mkdir -p "$REPO/image/output/reports"
+OUT="$REPO/image/output/reports/servo-bench-$(printf %s "$HOST" | tr -c 'A-Za-z0-9.-' _)-$STAMP"
+{
+	echo "# Servo on $HOST, $STAMP (browser-host $sum)"
+	for page in $PAGES; do
+		echo
+		# As the web service runs: Mesa's shader cache in /data/cache.
+		remote "cd /tmp && XDG_CACHE_HOME=/data/cache RUST_LOG=error timeout 150 '$DIR/bin/browser-host' --bench $* '$page' 2>/dev/null" |
+			sed '/^# browser-host --bench/d' || echo "(failed: $page)"
+	done
+} | tee "$OUT.md"
+remote "cp /dev/stdin '$DIR/servo-bench/$STAMP.md'" <"$OUT.md" || true
+echo "Saved $OUT.md (also on the device in $DIR/servo-bench)."
+echo "Left on $HOST: $DIR/bin/browser-host and $DIR/servo-bench/."

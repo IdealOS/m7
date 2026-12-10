@@ -78,6 +78,9 @@ struct Page {
     stats: FrameStats,
 }
 
+/// How long after a page closes its memory is given back.
+const TRIM_AFTER: Duration = Duration::from_secs(2);
+
 /// How often a page's frame costs are logged, while it draws.
 const STATS_EVERY: Duration = Duration::from_secs(5);
 
@@ -125,6 +128,9 @@ pub struct Host {
     pages: HashMap<String, Page>,
     next: u64,
     out: tokio::sync::mpsc::UnboundedSender<Out>,
+    /// When to give the memory of closed pages back (Servo takes a page down on
+    /// its own threads, shortly after it's closed).
+    trim_at: Option<Instant>,
 }
 
 fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
@@ -133,8 +139,12 @@ fn parse<T: DeserializeOwned>(params: Value) -> Result<T, BusError> {
 
 impl Host {
     pub fn new(waker: Waker, out: tokio::sync::mpsc::UnboundedSender<Out>) -> Host {
-        let servo = ServoBuilder::default().event_loop_waker(Box::new(waker)).build();
-        Host { servo, pages: HashMap::new(), next: 1, out }
+        let prefs = crate::prefs::preferences(&[]).unwrap_or_else(|e| {
+            log::warn!("browser-host: {e}; using Servo's own preferences");
+            servo::Preferences::default()
+        });
+        let servo = ServoBuilder::default().preferences(prefs).event_loop_waker(Box::new(waker)).build();
+        Host { servo, pages: HashMap::new(), next: 1, out, trim_at: None }
     }
 
     fn send(&self, id: u64, data: impl serde::Serialize) {
@@ -292,6 +302,7 @@ impl Host {
     fn close(&mut self, pid: &str) {
         if let Some(page) = self.pages.remove(pid) {
             log::info!("browser-host: page {pid} closed");
+            self.trim_at = Some(Instant::now() + TRIM_AFTER);
             if let Some(s) = page.surface {
                 self.respond(s.req, Ok(Value::Null));
             }
@@ -301,6 +312,10 @@ impl Host {
     /// Let Servo run, then pass on what the pages said and send new frames.
     pub fn run(&mut self) {
         self.servo.spin_event_loop();
+        if self.trim_at.is_some_and(|t| Instant::now() >= t) {
+            self.trim_at = None;
+            crate::malloc::trim();
+        }
         let mut crashed = Vec::new();
         let mut parts = Vec::new();
         for (pid, page) in &mut self.pages {
