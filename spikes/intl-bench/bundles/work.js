@@ -44,4 +44,4 @@ perCall("ListFormat.format", 5000, () => lf.format(["a", "b", "c"]));
 perCall("Collator.compare", 20000, (i) => coll.compare(words[i % 1000], words[(i + 1) % 1000]));
 perCall("Date.toLocaleDateString()", 5000, (i) => new Date(i * 86400000).toLocaleDateString());
 perCall("localeCompare()", 5000, (i) => words[i % 1000].localeCompare(words[(i + 1) % 1000]));
-setTimeout(() => __idealos.exit(0), 5000);
+setTimeout(() => __idealos.exit(0), 10000);
