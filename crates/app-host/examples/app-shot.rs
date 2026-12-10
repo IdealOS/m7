@@ -3,7 +3,7 @@
 //! The window grows until its scroll views show all their content, so the picture
 //! holds the whole window, and it's cropped to the window.
 //!
-//! cargo run -p app-host --example app-shot -- BUNDLE OUT.png [--scale S] [--theme light|dark] [--setup FILE]
+//! cargo run -p app-host --example app-shot -- BUNDLE OUT.png [--scale S] [--theme light|dark] [--setup FILE] [--crop-to NAME]
 //!
 //! BUNDLE is a built app (apps/NAME/dist/app.js). The services apps use run here
 //! too, standing in for a device: the database, silent audio, a pretend system
@@ -57,6 +57,9 @@ struct Args {
     scale: f32,
     dark: bool,
     setup: Option<PathBuf>,
+    /// Crop to the node the app named this with its `debug` prop, alone,
+    /// without the frame and the desktop round it (the SDK's widget pictures).
+    crop_to: Option<String>,
 }
 
 /// What to show, from the `--setup` file: `{"docs": [...], "steps": [...], "mail": true}`.
@@ -160,7 +163,7 @@ fn main() -> ExitCode {
         Ok(a) => a,
         Err(e) => {
             eprintln!(
-                "app-shot: {e}\nusage: app-shot BUNDLE OUT.png [--scale S] [--theme light|dark] [--setup FILE]"
+                "app-shot: {e}\nusage: app-shot BUNDLE OUT.png [--scale S] [--theme light|dark] [--setup FILE] [--crop-to NAME]"
             );
             return ExitCode::from(2);
         }
@@ -183,7 +186,7 @@ fn main() -> ExitCode {
 
 fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut files = Vec::new();
-    let (mut scale, mut dark, mut setup) = (1.0, false, None);
+    let (mut scale, mut dark, mut setup, mut crop_to) = (1.0, false, None, None);
     while let Some(a) = it.next() {
         match a.as_str() {
             "--scale" => {
@@ -201,12 +204,13 @@ fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
                 }
             }
             "--setup" => setup = Some(PathBuf::from(it.next().ok_or("--setup needs a file")?)),
+            "--crop-to" => crop_to = Some(it.next().ok_or("--crop-to needs a node's debug name")?),
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             _ => files.push(PathBuf::from(a)),
         }
     }
     let [bundle, out] = <[PathBuf; 2]>::try_from(files).map_err(|_| "give a bundle and an output file")?;
-    Ok(Args { bundle, out, scale, dark, setup })
+    Ok(Args { bundle, out, scale, dark, setup, crop_to })
 }
 
 fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
@@ -321,6 +325,16 @@ fn capture(args: &Args, dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
     desktop.set_screen(sw, sh);
     let img = headless::render(&desktop.draw_list(), sw as u32, sh as u32, args.scale)?;
     let s = args.scale;
+    if let Some(name) = &args.crop_to {
+        let rects = desktop.scene.screen_rects();
+        let found = rects.iter().find(|(id, _)| {
+            desktop.scene.node(**id).and_then(|n| n.props.get("debug")).and_then(|v| v.as_str())
+                == Some(name.as_str())
+        });
+        let (c, _) = found.map(|(_, r)| *r).ok_or_else(|| format!("no node named {name:?} on screen"))?;
+        img.crop(Rect { x: c.x * s, y: c.y * s, w: c.w * s, h: c.h * s }).save_png(&args.out)?;
+        return Ok(());
+    }
     let around = Rect {
         x: (r.x - BORDER) * s,
         y: (r.y - BORDER) * s,
