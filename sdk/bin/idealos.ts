@@ -5,7 +5,7 @@
 //   node sdk/bin/idealos.ts build [DIR]
 //   node sdk/bin/idealos.ts check [DIR]
 //   node sdk/bin/idealos.ts install [DIR] [--socket PATH] [--watch]
-//   node sdk/bin/idealos.ts install [DIR] --device HOST [--port N] [--user U] [--key FILE]
+//   node sdk/bin/idealos.ts install [DIR] --device HOST [--port N] [--user U] [--key FILE] [--known-hosts FILE]
 //
 // It works the same in the m7 repository and in the SDK download, which keeps
 // the repository's layout (sdk/ and tools/build-app.ts side by side). See
@@ -32,7 +32,7 @@ const USAGE = `usage: idealos COMMAND [...]
   install [DIR] [--socket PATH] [--watch]
                      build, then install and launch it with osctl on this computer
                      (--watch: again whenever its files change)
-  install [DIR] --device HOST [--port N] [--user U] [--key FILE]
+  install [DIR] --device HOST [--port N] [--user U] [--key FILE] [--known-hosts FILE]
                      build, copy it to a device over ssh and install it there
 
 DIR is the current folder if left out. osctl is found as $IDEALOS_OSCTL, or on PATH.`;
@@ -221,6 +221,8 @@ export function sshArgs(flags: Record<string, string>): string[] {
   const args = ["-o", "BatchMode=yes"];
   if (flags.port) args.push("-p", flags.port);
   if (flags.key) args.push("-i", flags.key);
+  // A device reflashed with a new host key: the image's known_hosts, not ~/.ssh's.
+  if (flags["known-hosts"]) args.push("-o", `UserKnownHostsFile=${flags["known-hosts"]}`);
   args.push(`${flags.user ?? "root"}@${flags.device}`);
   return args;
 }
@@ -231,7 +233,8 @@ function installOnDevice(dir: string, flags: Record<string, string>) {
   // stores in the database as it installs; then the folder goes.
   const remote = `/tmp/idealos-install-${m.id}`;
   const tar = execFileSync("tar", ["-C", join(dir, "dist"), "--exclude", "app.js.map", "-cf", "-", "."]);
-  const script = `set -e; rm -rf ${remote}; mkdir -p ${remote}; tar -C ${remote} -xf -; osctl app install ${remote}; rm -rf ${remote}`;
+  // The scratch folder goes whether or not the install worked.
+  const script = `rm -rf ${remote} && mkdir -p ${remote} && tar -C ${remote} -xf - && osctl app install ${remote}; s=$?; rm -rf ${remote}; exit $s`;
   const r = spawnSync("ssh", [...sshArgs(flags), script], { input: tar, stdio: ["pipe", "inherit", "inherit"] });
   if (r.error) throw r.error;
   if (r.status !== 0) process.exit(r.status ?? 1);
