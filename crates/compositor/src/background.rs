@@ -25,6 +25,16 @@ use crate::scene::{MAX_STOPS, Rgba};
 /// (see [`Background::parse`]).
 pub const KEY: &str = "desktop.background";
 
+/// The grain setting's key: how much still, film-like noise goes over the desktop's
+/// gradient (or colour), a number from 0 (none, without the setting) to 1.
+pub const GRAIN_KEY: &str = "desktop.grain";
+
+/// The grain a `desktop.grain` setting's `value` asks for: 0 to 1, and 0 for no
+/// value or one that isn't a number.
+pub fn grain_from(value: Option<&Value>) -> f32 {
+    value.and_then(Value::as_f64).filter(|v| v.is_finite()).map_or(0.0, |v| v.clamp(0.0, 1.0) as f32)
+}
+
 /// How often a drifting gradient changes: slow enough to cost little, often enough
 /// that, with the backdrop's dither, its steps don't show.
 pub const DRIFT_RATE: Duration = Duration::from_millis(250);
@@ -353,10 +363,24 @@ impl Background {
         }
     }
 
-    /// The desktop rect's props for it, `t` seconds of animation in. Every prop the
-    /// kinds use is given, `null` where unused, so switching kinds leaves nothing of
-    /// the last one behind.
-    pub fn desktop_props(&self, t: f32) -> Value {
+    /// The desktop rect's props for it, `t` seconds of animation in, with `grain`
+    /// (0 to 1) over it. Every prop the kinds use is given, `null` where unused, so
+    /// switching kinds leaves nothing of the last one behind.
+    ///
+    /// Grain is the backdrop's, which draws only gradients, so with grain a flat
+    /// colour is a gradient from it to itself. A photo has none: it covers the rect.
+    pub fn desktop_props(&self, t: f32, grain: f32) -> Value {
+        let mut props = self.plain_props(t);
+        let grain = if matches!(self, Background::Photo { .. }) { 0.0 } else { grain.clamp(0.0, 1.0) };
+        if grain > 0.0 && props["gradient"].is_null() {
+            props["gradient"] = json!([props["color"], props["color"]]);
+        }
+        props["gradient_grain"] = if grain > 0.0 { json!(grain) } else { Value::Null };
+        props
+    }
+
+    /// [`Background::desktop_props`] without grain.
+    fn plain_props(&self, t: f32) -> Value {
         let shaped = |colors: &[Rgba], stops: Option<&[f32]>, angle: f32, shape: Shape| {
             json!({
                 "color": hex(colors[0]),
@@ -832,11 +856,40 @@ mod tests {
             Background::Photo { blob: "0".repeat(64), fit: Fit::Cover, fill: Rgba::BLACK },
         ];
         for k in kinds {
-            let p = k.desktop_props(3.0);
-            for key in ["color", "gradient", "gradient_stops", "gradient_angle", "gradient_shape"] {
+            let p = k.desktop_props(3.0, 0.0);
+            for key in
+                ["color", "gradient", "gradient_stops", "gradient_angle", "gradient_shape", "gradient_grain"]
+            {
                 assert!(p.get(key).is_some(), "{k:?} leaves {key} as it was");
             }
         }
+    }
+
+    #[test]
+    fn grain_goes_on_the_desktop_rect_and_turns_a_colour_into_a_gradient() {
+        let navy = Rgba([20, 30, 60, 255]);
+        let flat = Background::Color(navy).desktop_props(0.0, 0.4);
+        assert_eq!(flat["gradient"], json!([hex(navy), hex(navy)]));
+        assert!((flat["gradient_grain"].as_f64().unwrap() - 0.4).abs() < 1e-6);
+        // Without grain, a colour stays a colour, and no grain is left behind.
+        let plain = Background::Color(navy).desktop_props(0.0, 0.0);
+        assert!(plain["gradient"].is_null() && plain["gradient_grain"].is_null());
+        // A gradient keeps its own colours.
+        let theme = Background::Theme.desktop_props(0.0, 1.0);
+        assert_eq!(theme["gradient"], json!("$desktop-end"));
+        assert_eq!(theme["gradient_grain"], json!(1.0));
+        // A photo covers it.
+        let photo = Background::Photo { blob: "0".repeat(64), fit: Fit::Cover, fill: navy };
+        assert!(photo.desktop_props(0.0, 0.5)["gradient_grain"].is_null());
+    }
+
+    #[test]
+    fn the_grain_setting_is_a_number_from_0_to_1() {
+        assert_eq!(grain_from(None), 0.0);
+        assert_eq!(grain_from(Some(&json!("lots"))), 0.0);
+        assert_eq!(grain_from(Some(&json!(0.25))), 0.25);
+        assert_eq!(grain_from(Some(&json!(7))), 1.0);
+        assert_eq!(grain_from(Some(&json!(-1))), 0.0);
     }
 
     #[test]

@@ -371,11 +371,18 @@ fn time_zone(value: Option<&serde_json::Value>) -> Option<String> {
 /// `--buffered`...). If dbd isn't there (yet, or any more), try again a little later.
 async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn() + Send + Sync>) {
     use protocol::db::{Doc, WatchEvent};
-    let keys: Vec<&str> =
-        [THEME_KEY, crate::background::KEY, SLEEP_AFTER_KEY, CURVE_FROM_KEY, SCROLL_SPEED_KEY, TIME_ZONE_KEY]
-            .into_iter()
-            .chain(SWITCHES.iter().map(|(k, _)| *k))
-            .collect();
+    let keys: Vec<&str> = [
+        THEME_KEY,
+        crate::background::KEY,
+        crate::background::GRAIN_KEY,
+        SLEEP_AFTER_KEY,
+        CURVE_FROM_KEY,
+        SCROLL_SPEED_KEY,
+        TIME_ZONE_KEY,
+    ]
+    .into_iter()
+    .chain(SWITCHES.iter().map(|(k, _)| *k))
+    .collect();
     let query = serde_json::json!({"type": "Setting", "where": {"key": {"$in": keys}}});
     let mut warned = false;
     loop {
@@ -395,6 +402,7 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
         let mut last_dark: Option<bool> = None;
         // The background's value as last passed on; `Some(None)` for none.
         let mut last_background: Option<Option<serde_json::Value>> = None;
+        let mut last_grain: Option<f32> = None;
         let mut last_sleep_after: Option<Option<std::time::Duration>> = None;
         let mut last_curve_from: Option<Option<f32>> = None;
         let mut last_scroll_speed: Option<f32> = None;
@@ -433,6 +441,13 @@ async fn follow_theme(bus: Client, calls: mpsc::Sender<Call>, wake: Arc<dyn Fn()
             if last_background.as_ref() != Some(&background) {
                 last_background = Some(background.clone());
                 sent.push(Call::Background { value: background });
+            }
+            let grain = crate::background::grain_from(
+                latest(crate::background::GRAIN_KEY).and_then(|d| d.data.get("value")),
+            );
+            if last_grain != Some(grain) {
+                last_grain = Some(grain);
+                sent.push(Call::BackgroundGrain { grain });
             }
             // Without the document (or once it's removed), the default.
             let after = crate::sleep::after_from(latest(SLEEP_AFTER_KEY).and_then(|d| d.data.get("value")));

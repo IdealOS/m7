@@ -1,6 +1,7 @@
 // The Desktop section: what the desktop shows behind the windows. A preview at
-// the top, a menu of kinds, and each kind's choices below it. Every change is saved
-// to the `desktop.background` setting as it's made, and the compositor shows it at
+// the top, a menu of kinds, each kind's choices below it, and how much grain goes
+// over it. Every change is saved to the `desktop.background` setting (grain to
+// `desktop.grain`) as it's made, and the compositor shows it at
 // once (sliders are saved a moment after they stop, not at every step).
 
 import {
@@ -28,6 +29,7 @@ import {
 import {
   BACKGROUND_KEY,
   DENSITIES,
+  GRAIN_KEY,
   FITS,
   GRADIENT_PRESETS,
   KINDS,
@@ -39,6 +41,7 @@ import {
   addStop,
   applyPreset,
   backgroundOf,
+  grainOf,
   isColor,
   moveStop,
   photoOf,
@@ -48,6 +51,7 @@ import {
   recolor,
   removeStop,
   switchKind,
+  takesGrain,
   type Background,
   type GradientValue,
   type Kind,
@@ -124,6 +128,39 @@ export function desktopSection(shown: () => boolean): UiNode {
   onCleanup(() => {
     if (pending !== null) clearTimeout(pending);
   });
+
+  // Grain: its own setting, kept as the kind changes.
+  const grainSettings = db.live({ type: "Setting", where: { key: GRAIN_KEY } });
+  const [grain, setGrain] = signal(0);
+  let grainPending: ReturnType<typeof setTimeout> | null = null;
+  effect(() => {
+    const saved = grainOf(grainSettings()[0]);
+    untrack(() => {
+      if (grainPending === null) setGrain(saved);
+    });
+  });
+  onCleanup(() => {
+    if (grainPending !== null) clearTimeout(grainPending);
+  });
+  const saveGrain = async (value: number) => {
+    try {
+      const doc = grainSettings()[0];
+      if (doc) await db.update(doc.id, { value });
+      else await db.put("Setting", { key: GRAIN_KEY, value });
+      setMessage("");
+    } catch (e) {
+      setMessage(`Couldn't save the grain: ${errorText(e)}`);
+    }
+  };
+  /** Show grain `g` and save it once the slider stops. */
+  const changeGrain = (g: number) => {
+    setGrain(g);
+    if (grainPending !== null) clearTimeout(grainPending);
+    grainPending = setTimeout(() => {
+      grainPending = null;
+      void saveGrain(grain());
+    }, SAVE_AFTER_MS);
+  };
 
   const save = async (value: Background) => {
     try {
@@ -391,6 +428,24 @@ export function desktopSection(shown: () => boolean): UiNode {
       }),
       muted("Snow falling over a night sky. It stops while windows cover the desktop or one is being moved."),
       muted("Settled snow melts when this is off. Shake a window to knock its snow off."),
+    ),
+
+    // Grain, over any kind but a photo.
+    vstack(
+      { gap: 6, hidden: () => !takesGrain(bg()) },
+      row(
+        "Grain",
+        slider({
+          w: 200,
+          min: 0,
+          max: 100,
+          step: 1,
+          value: () => Math.round(grain() * 100),
+          onChange: (v) => changeGrain(v / 100),
+        }),
+        label({ text: () => `${Math.round(grain() * 100)}%`, color: "$muted" }),
+      ),
+      muted("Still, film-like noise over the background. It never moves, so it costs nothing once drawn."),
     ),
 
     // Photo

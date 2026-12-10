@@ -72,7 +72,8 @@ pub fn align_of(p: &Props) -> Align {
 /// [`MAX_STOPS`] colours to shade through, placed where its `gradient_stops`
 /// (fractions of its length, one per colour) put them or else by CSS's rules
 /// ([`Gradient::stops`]). A colour that doesn't resolve means no gradient. Its
-/// shape is [`gradient_shape`]'s.
+/// shape is [`gradient_shape`]'s; its `gradient_grain` (0 to 1) is how much still
+/// grain the backdrop adds over it ([`Gradient::grain`]).
 fn gradient_of(p: &Props, style: &Style, prefix: &str, base: Rgba) -> Option<Gradient> {
     let prop = |name: &str| p.get(&format!("{prefix}{name}"));
     let colors: Vec<Rgba> = match prop("gradient")? {
@@ -82,7 +83,9 @@ fn gradient_of(p: &Props, style: &Style, prefix: &str, base: Rgba) -> Option<Gra
     let at: Option<Vec<f32>> = prop("gradient_stops")
         .and_then(Value::as_array)
         .and_then(|a| a.iter().take(MAX_STOPS).map(|v| v.as_f64().map(|n| n as f32)).collect());
-    Gradient::new(&colors, at.as_deref(), 180.0).map(|g| g.with_shape(gradient_shape(p, prefix)))
+    let grain = num(p, &format!("{prefix}gradient_grain"), 0.0);
+    Gradient::new(&colors, at.as_deref(), 180.0)
+        .map(|g| g.with_shape(gradient_shape(p, prefix)).with_grain(grain))
 }
 
 /// A Rect's border gradient, from its `border_gradient` props as [`gradient_of`]

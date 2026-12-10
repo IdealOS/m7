@@ -6,10 +6,12 @@ import { test } from "node:test";
 
 import {
   BACKGROUND_KEY,
+  GRAIN_KEY,
   GRADIENT_PRESETS,
   MAX_COLORS,
   addStop,
   applyPreset,
+  grainOf,
   isColor,
   presetOf,
   backgroundOf,
@@ -20,6 +22,7 @@ import {
   removeStop,
   rowsOf,
   switchKind,
+  takesGrain,
   type GradientValue,
 } from "../src/background.ts";
 
@@ -183,4 +186,20 @@ test("every preset is a gradient the compositor takes", () => {
     assert.ok(p.colors.every(isColor), p.name);
     assert.ok(p.stops.every((s, i) => s >= 0 && s <= 1 && (i === 0 || s >= p.stops[i - 1]!)), p.name);
   }
+});
+
+test("grain is its own setting, a number from 0 to 1 as the compositor reads it", () => {
+  assert.equal(GRAIN_KEY, "desktop.grain");
+  assert.equal(grainOf(undefined), 0);
+  assert.equal(grainOf(doc("lots")), 0);
+  assert.equal(grainOf(doc(0.3)), 0.3);
+  assert.equal(grainOf(doc(4)), 1);
+  assert.equal(grainOf(doc(-2)), 0);
+});
+
+test("every background takes grain but a photo", () => {
+  assert.equal(takesGrain({ kind: "theme" }), true);
+  assert.equal(takesGrain({ kind: "color", color: "#000000" }), true);
+  assert.equal(takesGrain({ kind: "snow", density: "medium", speed: "medium", settle: true }), true);
+  assert.equal(takesGrain({ kind: "photo", blob: HASH, fit: "cover", fill: "#000000" }), false);
 });
