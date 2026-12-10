@@ -1,0 +1,702 @@
+{
+  "version": 1,
+  "title": "Using Mail",
+  "lang": "en",
+  "bands": [
+    0
+  ],
+  "styles": [
+    {
+      "display": "Block",
+      "margin": [
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        }
+      ]
+    },
+    {
+      "display": "Block"
+    },
+    {
+      "display": "Block",
+      "margin": [
+        {
+          "Px": 16.0
+        },
+        {
+          "Px": 0.0
+        },
+        {
+          "Px": 16.0
+        },
+        {
+          "Px": 0.0
+        }
+      ],
+      "padding": [
+        {
+          "Px": 0.0
+        },
+        {
+          "Px": 0.0
+        },
+        {
+          "Px": 0.0
+        },
+        {
+          "Px": 40.0
+        }
+      ]
+    },
+    {
+      "display": "ListItem"
+    },
+    {
+      "color": [
+        0,
+        0,
+        238,
+        255
+      ],
+      "underline": true
+    },
+    {
+      "display": "Block",
+      "font_size": 32.0,
+      "font_weight": 700,
+      "margin": [
+        {
+          "Px": 21.44
+        },
+        {
+          "Px": 0.0
+        },
+        {
+          "Px": 21.44
+        },
+        {
+          "Px": 0.0
+        }
+      ]
+    },
+    {
+      "display": "Block",
+      "margin": [
+        {
+          "Px": 16.0
+        },
+        {
+          "Px": 0.0
+        },
+        {
+          "Px": 16.0
+        },
+        {
+          "Px": 0.0
+        }
+      ]
+    },
+    {
+      "display": "Block",
+      "font_size": 24.0,
+      "font_weight": 700,
+      "margin": [
+        {
+          "Px": 19.92
+        },
+        {
+          "Px": 0.0
+        },
+        {
+          "Px": 19.92
+        },
+        {
+          "Px": 0.0
+        }
+      ]
+    },
+    {
+      "family": "Mono"
+    },
+    {
+      "display": "Table"
+    },
+    {
+      "display": "TableCaption",
+      "text_align": "Center"
+    },
+    {
+      "display": "TableRowGroup",
+      "vertical_align": "Middle"
+    },
+    {
+      "display": "TableRow"
+    },
+    {
+      "display": "TableCell",
+      "font_weight": 700,
+      "text_align": "Center",
+      "vertical_align": "Middle",
+      "padding": [
+        {
+          "Px": 1.0
+        },
+        {
+          "Px": 1.0
+        },
+        {
+          "Px": 1.0
+        },
+        {
+          "Px": 1.0
+        }
+      ]
+    },
+    {
+      "display": "TableCell",
+      "vertical_align": "Middle",
+      "padding": [
+        {
+          "Px": 1.0
+        },
+        {
+          "Px": 1.0
+        },
+        {
+          "Px": 1.0
+        },
+        {
+          "Px": 1.0
+        }
+      ]
+    },
+    {
+      "display": "Block",
+      "family": "Mono",
+      "white_space": "Pre",
+      "margin": [
+        {
+          "Px": 16.0
+        },
+        {
+          "Px": 0.0
+        },
+        {
+          "Px": 16.0
+        },
+        {
+          "Px": 0.0
+        }
+      ]
+    },
+    {}
+  ],
+  "sets": [
+    [
+      0
+    ],
+    [
+      1
+    ],
+    [
+      2
+    ],
+    [
+      3
+    ],
+    [
+      4
+    ],
+    [
+      5
+    ],
+    [
+      6
+    ],
+    [
+      7
+    ],
+    [
+      8
+    ],
+    [
+      9
+    ],
+    [
+      10
+    ],
+    [
+      11
+    ],
+    [
+      12
+    ],
+    [
+      13
+    ],
+    [
+      14
+    ],
+    [
+      15
+    ],
+    [
+      16
+    ]
+  ],
+  "nodes": [
+    {
+      "role": "Document",
+      "style": 0,
+      "children": [
+        1,
+        9
+      ]
+    },
+    {
+      "role": "Navigation",
+      "style": 1,
+      "children": [
+        2
+      ],
+      "label": "Contents"
+    },
+    {
+      "role": "List",
+      "style": 2,
+      "children": [
+        3,
+        6
+      ]
+    },
+    {
+      "role": "ListItem",
+      "style": 3,
+      "children": [
+        4
+      ]
+    },
+    {
+      "role": "Link",
+      "style": 4,
+      "children": [
+        5
+      ],
+      "link": 0
+    },
+    {
+      "kind": {
+        "Text": "Archiving"
+      },
+      "role": "Text",
+      "style": 4
+    },
+    {
+      "role": "ListItem",
+      "style": 3,
+      "children": [
+        7
+      ]
+    },
+    {
+      "role": "Link",
+      "style": 4,
+      "children": [
+        8
+      ],
+      "link": 1
+    },
+    {
+      "kind": {
+        "Text": "Labels"
+      },
+      "role": "Text",
+      "style": 4
+    },
+    {
+      "role": "Main",
+      "style": 1,
+      "children": [
+        10,
+        12,
+        14,
+        16,
+        21,
+        26,
+        41,
+        43,
+        45,
+        47,
+        49,
+        51
+      ]
+    },
+    {
+      "role": {
+        "Heading": 1
+      },
+      "style": 5,
+      "children": [
+        11
+      ]
+    },
+    {
+      "kind": {
+        "Text": "Using Mail"
+      },
+      "role": "Text",
+      "style": 5
+    },
+    {
+      "role": "Paragraph",
+      "style": 6,
+      "children": [
+        13
+      ]
+    },
+    {
+      "kind": {
+        "Text": "Mail keeps your messages in sync with Gmail."
+      },
+      "role": "Text",
+      "style": 6
+    },
+    {
+      "role": {
+        "Heading": 2
+      },
+      "style": 7,
+      "children": [
+        15
+      ],
+      "anchor": "archive"
+    },
+    {
+      "kind": {
+        "Text": "Archiving"
+      },
+      "role": "Text",
+      "style": 7
+    },
+    {
+      "role": "Paragraph",
+      "style": 6,
+      "children": [
+        17,
+        18,
+        20
+      ]
+    },
+    {
+      "kind": {
+        "Text": "Press "
+      },
+      "role": "Text",
+      "style": 6
+    },
+    {
+      "role": "Code",
+      "style": 8,
+      "children": [
+        19
+      ]
+    },
+    {
+      "kind": {
+        "Text": "E"
+      },
+      "role": "Text",
+      "style": 8
+    },
+    {
+      "kind": {
+        "Text": " to archive the open conversation."
+      },
+      "role": "Text",
+      "style": 6
+    },
+    {
+      "kind": {
+        "Details": {
+          "open": false
+        }
+      },
+      "role": "Group",
+      "style": 1,
+      "children": [
+        22,
+        24
+      ]
+    },
+    {
+      "role": "Button",
+      "style": 1,
+      "children": [
+        23
+      ]
+    },
+    {
+      "kind": {
+        "Text": "What happens to archived mail?"
+      },
+      "role": "Text",
+      "style": 1
+    },
+    {
+      "role": "Paragraph",
+      "style": 6,
+      "children": [
+        25
+      ]
+    },
+    {
+      "kind": {
+        "Text": "It stays in All Mail."
+      },
+      "role": "Text",
+      "style": 6
+    },
+    {
+      "role": "Table",
+      "style": 9,
+      "children": [
+        27,
+        29
+      ]
+    },
+    {
+      "role": "Caption",
+      "style": 10,
+      "children": [
+        28
+      ]
+    },
+    {
+      "kind": {
+        "Text": "Shortcuts"
+      },
+      "role": "Text",
+      "style": 10
+    },
+    {
+      "style": 11,
+      "children": [
+        30,
+        35
+      ]
+    },
+    {
+      "role": "Row",
+      "style": 12,
+      "children": [
+        31,
+        33
+      ]
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "ColumnHeader",
+      "style": 13,
+      "children": [
+        32
+      ]
+    },
+    {
+      "kind": {
+        "Text": "Key"
+      },
+      "role": "Text",
+      "style": 13
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "ColumnHeader",
+      "style": 13,
+      "children": [
+        34
+      ]
+    },
+    {
+      "kind": {
+        "Text": "Action"
+      },
+      "role": "Text",
+      "style": 13
+    },
+    {
+      "role": "Row",
+      "style": 12,
+      "children": [
+        36,
+        39
+      ]
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "Cell",
+      "style": 14,
+      "children": [
+        37
+      ]
+    },
+    {
+      "role": "Code",
+      "style": 8,
+      "children": [
+        38
+      ]
+    },
+    {
+      "kind": {
+        "Text": "R"
+      },
+      "role": "Text",
+      "style": 8
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "Cell",
+      "style": 14,
+      "children": [
+        40
+      ]
+    },
+    {
+      "kind": {
+        "Text": "Reply"
+      },
+      "role": "Text",
+      "style": 14
+    },
+    {
+      "role": "Code",
+      "style": 15,
+      "children": [
+        42
+      ]
+    },
+    {
+      "kind": {
+        "Text": "osctl mail status\n  synced 2,000 emails"
+      },
+      "role": "Text",
+      "style": 15
+    },
+    {
+      "role": "Paragraph",
+      "style": 6,
+      "children": [
+        44
+      ]
+    },
+    {
+      "kind": {
+        "Image": {
+          "src": {
+            "Relative": "images/archive.png"
+          },
+          "alt": "The Archive button in the toolbar",
+          "width": null,
+          "height": null
+        }
+      },
+      "role": "Image",
+      "style": 16
+    },
+    {
+      "role": {
+        "Heading": 3
+      },
+      "style": 6,
+      "children": [
+        46
+      ]
+    },
+    {
+      "kind": {
+        "Text": "A heading by role"
+      },
+      "role": "Text",
+      "style": 6
+    },
+    {
+      "style": 16,
+      "children": [
+        48
+      ],
+      "anchor": "lbl"
+    },
+    {
+      "kind": {
+        "Text": "Close help"
+      },
+      "role": "Text",
+      "style": 16
+    },
+    {
+      "role": "Link",
+      "style": 4,
+      "children": [
+        50
+      ],
+      "link": 2,
+      "label": "Close help"
+    },
+    {
+      "kind": {
+        "Text": "x"
+      },
+      "role": "Text",
+      "style": 4
+    },
+    {
+      "style": 1,
+      "children": [
+        52
+      ],
+      "a11y_hidden": true
+    },
+    {
+      "kind": {
+        "Text": "decoration"
+      },
+      "role": "Text",
+      "style": 1
+    }
+  ],
+  "links": [
+    "#archive",
+    "labels.html",
+    "#top"
+  ],
+  "truncated": false
+}

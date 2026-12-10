@@ -1,0 +1,1047 @@
+{
+  "version": 1,
+  "title": "Your receipt",
+  "lang": "en",
+  "bands": [
+    0
+  ],
+  "styles": [
+    {
+      "display": "Block",
+      "background": [
+        246,
+        246,
+        246,
+        255
+      ]
+    },
+    {
+      "display": "Table",
+      "background": [
+        246,
+        246,
+        246,
+        255
+      ],
+      "width": {
+        "Percent": 100.0
+      },
+      "border_spacing": 0.0
+    },
+    {
+      "display": "TableRowGroup",
+      "vertical_align": "Middle",
+      "border_spacing": 0.0
+    },
+    {
+      "display": "TableRow",
+      "border_spacing": 0.0
+    },
+    {
+      "display": "TableCell",
+      "text_align": "Center",
+      "vertical_align": "Middle",
+      "padding": [
+        {
+          "Px": 24.0
+        },
+        {
+          "Px": 12.0
+        },
+        {
+          "Px": 24.0
+        },
+        {
+          "Px": 12.0
+        }
+      ],
+      "border_spacing": 0.0
+    },
+    {
+      "display": "Table",
+      "background": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "text_align": "Center",
+      "margin": [
+        {
+          "Px": 0.0
+        },
+        "Auto",
+        {
+          "Px": 0.0
+        },
+        "Auto"
+      ],
+      "width": {
+        "Percent": 100.0
+      },
+      "max_width": {
+        "Px": 600.0
+      },
+      "border_spacing": 0.0
+    },
+    {
+      "display": "TableRowGroup",
+      "text_align": "Center",
+      "vertical_align": "Middle",
+      "border_spacing": 0.0
+    },
+    {
+      "display": "TableRow",
+      "text_align": "Center",
+      "border_spacing": 0.0
+    },
+    {
+      "display": "TableCell",
+      "family": "Sans",
+      "text_align": "Center",
+      "vertical_align": "Middle",
+      "padding": [
+        {
+          "Px": 24.0
+        },
+        {
+          "Px": 24.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 24.0
+        }
+      ],
+      "border_spacing": 0.0
+    },
+    {
+      "display": "Block",
+      "family": "Sans",
+      "text_align": "Center",
+      "width": {
+        "Px": 140.0
+      },
+      "height": {
+        "Px": 40.0
+      },
+      "border_spacing": 0.0
+    },
+    {
+      "display": "TableCell",
+      "family": "Sans",
+      "text_align": "Center",
+      "vertical_align": "Middle",
+      "padding": [
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 24.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 24.0
+        }
+      ],
+      "border_spacing": 0.0
+    },
+    {
+      "display": "Block",
+      "family": "Sans",
+      "font_size": 22.0,
+      "font_weight": 700,
+      "text_align": "Center",
+      "margin": [
+        {
+          "Px": 0.0
+        },
+        {
+          "Px": 0.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 0.0
+        }
+      ],
+      "border_spacing": 0.0
+    },
+    {
+      "display": "Block",
+      "color": [
+        138,
+        138,
+        138,
+        255
+      ],
+      "family": "Sans",
+      "font_size": 13.0,
+      "text_align": "Center",
+      "border_spacing": 0.0
+    },
+    {
+      "display": "TableCell",
+      "text_align": "Center",
+      "vertical_align": "Middle",
+      "padding": [
+        {
+          "Px": 16.0
+        },
+        {
+          "Px": 24.0
+        },
+        {
+          "Px": 16.0
+        },
+        {
+          "Px": 24.0
+        }
+      ],
+      "border_spacing": 0.0
+    },
+    {
+      "display": "Table",
+      "family": "Sans",
+      "font_size": 14.0,
+      "text_align": "Center",
+      "width": {
+        "Percent": 100.0
+      },
+      "border_collapse": true,
+      "border_spacing": 0.0
+    },
+    {
+      "display": "TableRowGroup",
+      "family": "Sans",
+      "font_size": 14.0,
+      "text_align": "Center",
+      "vertical_align": "Middle",
+      "border_collapse": true,
+      "border_spacing": 0.0
+    },
+    {
+      "display": "TableRow",
+      "family": "Sans",
+      "font_size": 14.0,
+      "text_align": "Center",
+      "border_collapse": true,
+      "border_spacing": 0.0
+    },
+    {
+      "display": "TableCell",
+      "family": "Sans",
+      "font_size": 14.0,
+      "font_weight": 700,
+      "text_align": "Left",
+      "vertical_align": "Middle",
+      "padding": [
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        }
+      ],
+      "border_collapse": true,
+      "border_spacing": 0.0
+    },
+    {
+      "display": "TableCell",
+      "family": "Sans",
+      "font_size": 14.0,
+      "font_weight": 700,
+      "text_align": "Right",
+      "vertical_align": "Middle",
+      "padding": [
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        }
+      ],
+      "border_collapse": true,
+      "border_spacing": 0.0
+    },
+    {
+      "display": "TableCell",
+      "family": "Sans",
+      "font_size": 14.0,
+      "text_align": "Center",
+      "vertical_align": "Middle",
+      "padding": [
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        }
+      ],
+      "border_collapse": true,
+      "border_spacing": 0.0
+    },
+    {
+      "display": "TableCell",
+      "family": "Sans",
+      "font_size": 14.0,
+      "text_align": "Right",
+      "vertical_align": "Middle",
+      "white_space": "NoWrap",
+      "padding": [
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        }
+      ],
+      "border_collapse": true,
+      "border_spacing": 0.0
+    },
+    {
+      "display": "TableCell",
+      "family": "Sans",
+      "font_size": 14.0,
+      "font_weight": 700,
+      "text_align": "Center",
+      "vertical_align": "Middle",
+      "padding": [
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        }
+      ],
+      "border": [
+        {
+          "width": 2.0,
+          "style": "Solid",
+          "color": [
+            34,
+            34,
+            34,
+            255
+          ]
+        },
+        {
+          "width": 3.0,
+          "style": "None",
+          "color": null
+        },
+        {
+          "width": 3.0,
+          "style": "None",
+          "color": null
+        },
+        {
+          "width": 3.0,
+          "style": "None",
+          "color": null
+        }
+      ],
+      "border_collapse": true,
+      "border_spacing": 0.0
+    },
+    {
+      "display": "TableCell",
+      "family": "Sans",
+      "font_size": 14.0,
+      "font_weight": 700,
+      "text_align": "Right",
+      "vertical_align": "Middle",
+      "white_space": "NoWrap",
+      "padding": [
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        }
+      ],
+      "border": [
+        {
+          "width": 2.0,
+          "style": "Solid",
+          "color": [
+            34,
+            34,
+            34,
+            255
+          ]
+        },
+        {
+          "width": 3.0,
+          "style": "None",
+          "color": null
+        },
+        {
+          "width": 3.0,
+          "style": "None",
+          "color": null
+        },
+        {
+          "width": 3.0,
+          "style": "None",
+          "color": null
+        }
+      ],
+      "border_collapse": true,
+      "border_spacing": 0.0
+    },
+    {
+      "display": "TableCell",
+      "color": [
+        138,
+        138,
+        138,
+        255
+      ],
+      "family": "Sans",
+      "font_size": 13.0,
+      "text_align": "Center",
+      "vertical_align": "Middle",
+      "padding": [
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 24.0
+        },
+        {
+          "Px": 24.0
+        },
+        {
+          "Px": 24.0
+        }
+      ],
+      "border_spacing": 0.0
+    },
+    {
+      "color": [
+        26,
+        115,
+        232,
+        255
+      ],
+      "family": "Sans",
+      "font_size": 13.0,
+      "text_align": "Center",
+      "underline": true,
+      "border_spacing": 0.0
+    }
+  ],
+  "sets": [
+    [
+      0
+    ],
+    [
+      1
+    ],
+    [
+      2
+    ],
+    [
+      3
+    ],
+    [
+      4
+    ],
+    [
+      5
+    ],
+    [
+      6
+    ],
+    [
+      7
+    ],
+    [
+      8
+    ],
+    [
+      9
+    ],
+    [
+      10
+    ],
+    [
+      11
+    ],
+    [
+      12
+    ],
+    [
+      13
+    ],
+    [
+      14
+    ],
+    [
+      15
+    ],
+    [
+      16
+    ],
+    [
+      17
+    ],
+    [
+      18
+    ],
+    [
+      19
+    ],
+    [
+      20
+    ],
+    [
+      21
+    ],
+    [
+      22
+    ],
+    [
+      23
+    ],
+    [
+      24
+    ]
+  ],
+  "nodes": [
+    {
+      "role": "Document",
+      "style": 0,
+      "children": [
+        1
+      ]
+    },
+    {
+      "role": "Presentation",
+      "style": 1,
+      "children": [
+        2
+      ]
+    },
+    {
+      "style": 2,
+      "children": [
+        3
+      ]
+    },
+    {
+      "role": "Presentation",
+      "style": 3,
+      "children": [
+        4
+      ]
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "Presentation",
+      "style": 4,
+      "children": [
+        5
+      ]
+    },
+    {
+      "role": "Presentation",
+      "style": 5,
+      "children": [
+        6
+      ]
+    },
+    {
+      "style": 6,
+      "children": [
+        7,
+        10,
+        16,
+        47
+      ]
+    },
+    {
+      "role": "Presentation",
+      "style": 7,
+      "children": [
+        8
+      ]
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "Presentation",
+      "style": 8,
+      "children": [
+        9
+      ]
+    },
+    {
+      "kind": {
+        "Image": {
+          "src": {
+            "Cid": "logo@shop"
+          },
+          "alt": "Corner Bookshop",
+          "width": 140,
+          "height": 40
+        }
+      },
+      "role": "Image",
+      "style": 9
+    },
+    {
+      "role": "Presentation",
+      "style": 7,
+      "children": [
+        11
+      ]
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "Presentation",
+      "style": 10,
+      "children": [
+        12,
+        14
+      ]
+    },
+    {
+      "role": {
+        "Heading": 1
+      },
+      "style": 11,
+      "children": [
+        13
+      ]
+    },
+    {
+      "kind": {
+        "Text": "Thanks for your order, Sam"
+      },
+      "role": "Text",
+      "style": 11
+    },
+    {
+      "role": "Paragraph",
+      "style": 12,
+      "children": [
+        15
+      ]
+    },
+    {
+      "kind": {
+        "Text": "Order #10482 · 7 December 2026"
+      },
+      "role": "Text",
+      "style": 12
+    },
+    {
+      "role": "Presentation",
+      "style": 7,
+      "children": [
+        17
+      ]
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "Presentation",
+      "style": 13,
+      "children": [
+        18
+      ]
+    },
+    {
+      "role": "Table",
+      "style": 14,
+      "children": [
+        19,
+        27
+      ]
+    },
+    {
+      "style": 15,
+      "children": [
+        20
+      ]
+    },
+    {
+      "role": "Row",
+      "style": 16,
+      "children": [
+        21,
+        23,
+        25
+      ]
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "ColumnHeader",
+      "style": 17,
+      "children": [
+        22
+      ]
+    },
+    {
+      "kind": {
+        "Text": "Item"
+      },
+      "role": "Text",
+      "style": 17
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "ColumnHeader",
+      "style": 17,
+      "children": [
+        24
+      ]
+    },
+    {
+      "kind": {
+        "Text": "Qty"
+      },
+      "role": "Text",
+      "style": 17
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "ColumnHeader",
+      "style": 18,
+      "children": [
+        26
+      ]
+    },
+    {
+      "kind": {
+        "Text": "Price"
+      },
+      "role": "Text",
+      "style": 18
+    },
+    {
+      "style": 15,
+      "children": [
+        28,
+        35,
+        42
+      ]
+    },
+    {
+      "role": "Row",
+      "style": 16,
+      "children": [
+        29,
+        31,
+        33
+      ]
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "Cell",
+      "style": 19,
+      "children": [
+        30
+      ]
+    },
+    {
+      "kind": {
+        "Text": "The Lighthouse Keeper"
+      },
+      "role": "Text",
+      "style": 19
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "Cell",
+      "style": 19,
+      "children": [
+        32
+      ]
+    },
+    {
+      "kind": {
+        "Text": "1"
+      },
+      "role": "Text",
+      "style": 19
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "Cell",
+      "style": 20,
+      "children": [
+        34
+      ]
+    },
+    {
+      "kind": {
+        "Text": "£12.99"
+      },
+      "role": "Text",
+      "style": 20
+    },
+    {
+      "role": "Row",
+      "style": 16,
+      "children": [
+        36,
+        38,
+        40
+      ]
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "Cell",
+      "style": 19,
+      "children": [
+        37
+      ]
+    },
+    {
+      "kind": {
+        "Text": "Field Notes (3-pack)"
+      },
+      "role": "Text",
+      "style": 19
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "Cell",
+      "style": 19,
+      "children": [
+        39
+      ]
+    },
+    {
+      "kind": {
+        "Text": "2"
+      },
+      "role": "Text",
+      "style": 19
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "Cell",
+      "style": 20,
+      "children": [
+        41
+      ]
+    },
+    {
+      "kind": {
+        "Text": "£19.00"
+      },
+      "role": "Text",
+      "style": 20
+    },
+    {
+      "role": "Row",
+      "style": 16,
+      "children": [
+        43,
+        45
+      ]
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 2,
+          "rowspan": 1
+        }
+      },
+      "role": "Cell",
+      "style": 21,
+      "children": [
+        44
+      ]
+    },
+    {
+      "kind": {
+        "Text": "Total"
+      },
+      "role": "Text",
+      "style": 21
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "Cell",
+      "style": 22,
+      "children": [
+        46
+      ]
+    },
+    {
+      "kind": {
+        "Text": "£31.99"
+      },
+      "role": "Text",
+      "style": 22
+    },
+    {
+      "role": "Presentation",
+      "style": 7,
+      "children": [
+        48
+      ]
+    },
+    {
+      "kind": {
+        "Cell": {
+          "colspan": 1,
+          "rowspan": 1
+        }
+      },
+      "role": "Presentation",
+      "style": 23,
+      "children": [
+        49,
+        50,
+        52
+      ]
+    },
+    {
+      "kind": {
+        "Text": " Questions? Reply to this email or visit "
+      },
+      "role": "Text",
+      "style": 23
+    },
+    {
+      "role": "Link",
+      "style": 24,
+      "children": [
+        51
+      ],
+      "link": 0
+    },
+    {
+      "kind": {
+        "Text": "our help pages"
+      },
+      "role": "Text",
+      "style": 24
+    },
+    {
+      "kind": {
+        "Text": ". "
+      },
+      "role": "Text",
+      "style": 23
+    }
+  ],
+  "links": [
+    "https://shop.example.com/help"
+  ],
+  "truncated": false
+}

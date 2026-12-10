@@ -1,0 +1,286 @@
+{
+  "version": 1,
+  "lang": null,
+  "bands": [
+    0
+  ],
+  "styles": [
+    {
+      "display": "Block",
+      "margin": [
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        },
+        {
+          "Px": 8.0
+        }
+      ]
+    },
+    {
+      "display": "Block"
+    },
+    {},
+    {
+      "display": "Block",
+      "margin": [
+        {
+          "Px": 0.0
+        },
+        {
+          "Px": 0.0
+        },
+        {
+          "Px": 0.0
+        },
+        {
+          "Px": 6.4
+        }
+      ],
+      "padding": [
+        {
+          "Px": 0.0
+        },
+        {
+          "Px": 0.0
+        },
+        {
+          "Px": 0.0
+        },
+        {
+          "Px": 8.0
+        }
+      ],
+      "border": [
+        {
+          "width": 3.0,
+          "style": "None",
+          "color": null
+        },
+        {
+          "width": 3.0,
+          "style": "None",
+          "color": null
+        },
+        {
+          "width": 3.0,
+          "style": "None",
+          "color": null
+        },
+        {
+          "width": 1.0,
+          "style": "Solid",
+          "color": [
+            204,
+            204,
+            204,
+            255
+          ]
+        }
+      ]
+    },
+    {
+      "font_weight": 700
+    },
+    {
+      "color": [
+        0,
+        0,
+        238,
+        255
+      ],
+      "underline": true
+    }
+  ],
+  "sets": [
+    [
+      0
+    ],
+    [
+      1
+    ],
+    [
+      2
+    ],
+    [
+      3
+    ],
+    [
+      4
+    ],
+    [
+      5
+    ]
+  ],
+  "nodes": [
+    {
+      "role": "Document",
+      "style": 0,
+      "children": [
+        1,
+        6,
+        7
+      ]
+    },
+    {
+      "style": 1,
+      "children": [
+        2,
+        3,
+        4,
+        5
+      ]
+    },
+    {
+      "kind": {
+        "Text": "Sounds good, see you Friday!"
+      },
+      "role": "Text",
+      "style": 1
+    },
+    {
+      "kind": "Break",
+      "style": 2
+    },
+    {
+      "kind": "Break",
+      "style": 2
+    },
+    {
+      "kind": {
+        "Text": "Sam"
+      },
+      "role": "Text",
+      "style": 1
+    },
+    {
+      "kind": "Break",
+      "style": 2
+    },
+    {
+      "style": 1,
+      "children": [
+        8,
+        11
+      ]
+    },
+    {
+      "style": 1,
+      "children": [
+        9,
+        10
+      ]
+    },
+    {
+      "kind": {
+        "Text": "On Mon, Dec 1, 2026 at 9:14 AM Alex <alex@example.com> wrote:"
+      },
+      "role": "Text",
+      "style": 1
+    },
+    {
+      "kind": "Break",
+      "style": 2
+    },
+    {
+      "role": "Blockquote",
+      "style": 3,
+      "children": [
+        12,
+        17,
+        19
+      ]
+    },
+    {
+      "style": 1,
+      "children": [
+        13,
+        14,
+        16
+      ]
+    },
+    {
+      "kind": {
+        "Text": "Lunch on "
+      },
+      "role": "Text",
+      "style": 1
+    },
+    {
+      "style": 4,
+      "children": [
+        15
+      ]
+    },
+    {
+      "kind": {
+        "Text": "Friday"
+      },
+      "role": "Text",
+      "style": 4
+    },
+    {
+      "kind": {
+        "Text": "?"
+      },
+      "role": "Text",
+      "style": 1
+    },
+    {
+      "style": 1,
+      "children": [
+        18
+      ]
+    },
+    {
+      "kind": "Break",
+      "style": 2
+    },
+    {
+      "style": 1,
+      "children": [
+        20,
+        21,
+        23
+      ]
+    },
+    {
+      "kind": {
+        "Text": "We could try "
+      },
+      "role": "Text",
+      "style": 1
+    },
+    {
+      "role": "Link",
+      "style": 5,
+      "children": [
+        22
+      ],
+      "link": 0
+    },
+    {
+      "kind": {
+        "Text": "the new café"
+      },
+      "role": "Text",
+      "style": 5
+    },
+    {
+      "kind": {
+        "Text": "."
+      },
+      "role": "Text",
+      "style": 1
+    }
+  ],
+  "links": [
+    "https://maps.example.com/?q=cafe"
+  ],
+  "truncated": false
+}

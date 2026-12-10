@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en"><head><title>Every field</title>
+<style>
+@media (max-width: 480px) { .wide { display: none } }
+.all { display: block; color: #123456; background-color: #fedcba; font-family: monospace;
+  font-size: 18px; font-weight: bold; font-style: italic; line-height: 1.4; letter-spacing: 1px;
+  text-align: center; vertical-align: middle; text-decoration: underline line-through overline;
+  text-transform: uppercase; white-space: pre-wrap; text-indent: 2em; margin: 1px 2px 3px 4px;
+  padding: 4px 3px 2px 1px; border: 2px dashed #ff0000; border-radius: 6px; width: 50%;
+  height: 40px; min-width: 100px; max-width: 500px; list-style-type: square; visibility: hidden;
+  overflow: hidden; opacity: 0.5; direction: rtl }
+table { border-collapse: collapse; border-spacing: 3px }
+</style></head>
+<body>
+<div class="all">Every style field</div>
+<p class="wide">Only when wide <br> after a break</p>
+<table role="presentation"><colgroup><col span="2"></colgroup>
+<tr><td colspan="2" rowspan="1">cell</td></tr></table>
+<details open><summary>More</summary>Inside</details>
+<video src="https://example.com/v.mp4" title="A video"></video>
+<img src="https://example.com/remote.png" alt="Remote" width="20" height="10">
+<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="Data">
+<img src="cid:logo@example.com" alt="Attachment">
+<a href="https://example.com/" id="top" aria-label="Labelled link" title="A title">link</a>
+<div aria-hidden="true">hidden</div><img src="https://example.com/spacer.gif" alt="">
+</body></html>
