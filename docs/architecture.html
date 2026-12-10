@@ -457,7 +457,7 @@ const N = [
   { id: "image", name: "Buildroot image", sub: "image/", layer: "platform", status: "built", ms: ["M0", "M7"],
     summary: "A small Linux system built with Buildroot: the Pi kernel, Mesa, ALSA, NetworkManager and our binaries, with a read-only root and a writable data partition.",
     points: ["BusyBox init mounts /data, imports any Wi-Fi preset, and starts session", "Dev images add SSH and a writable /opt/idealos overlay for deploys", "One config family for QEMU, the Pi 3 and the Pi 4", "browser-host is built natively in the build VM and added by post-build.sh, with fontconfig and the CA certificates it needs"],
-    facts: [["Buildroot", "2026.08.2"], ["Kernels", "6.12.58 (QEMU), Pi 6.12.47"]],
+    facts: [["Buildroot", "2026.08.2"], ["Kernels", "6.12.58 (QEMU), Pi 6.18.65"]],
     gaps: ["No network time: the Pi's clock reads 1970 until something sets it"],
     rel: ["session", "netd", "compositor"] },
   { id: "rauc", name: "A/B updates", sub: "later · RAUC", layer: "platform", status: "future", ms: ["M8"],

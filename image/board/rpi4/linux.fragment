@@ -28,3 +28,13 @@ CONFIG_BT_HCIUART=m
 CONFIG_BT_HCIUART_SERDEV=y
 CONFIG_BT_HCIUART_BCM=y
 CONFIG_BT_BCM=m
+
+# GPU super pages: since 6.13 the v3d driver backs its buffers with a private
+# shmem mount (huge=within_size), so large textures and render targets use 64 KB
+# and 1 MB GPU pages and miss the MMU's TLB far less (Igalia measured large
+# gains in GPU-heavy apps). It only does so when the kernel has THP, which
+# bcm2711_defconfig leaves off ("Transparent Hugepage support is recommended"
+# in dmesg otherwise). MADVISE keeps ordinary process memory on 4 KB pages
+# unless a program asks, so the 2 GB board doesn't lose memory to huge pages.
+CONFIG_TRANSPARENT_HUGEPAGE=y
+CONFIG_TRANSPARENT_HUGEPAGE_MADVISE=y
