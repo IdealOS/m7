@@ -1,0 +1,40 @@
+# Benchmark older builds of main on the Pi, once, to give the nightly charts a
+# history (tools/pi-backfill): the last commit of each day since a date. Run it by
+# hand from the Actions page, at night: it holds the Pi for about ten minutes a day
+# measured. Runs on the same self-hosted runner as pi-nightly.yml.
+name: Pi backfill
+
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: "First day to measure (YYYY-MM-DD)"
+        required: true
+        default: "2026-12-01"
+
+permissions:
+  contents: write # tools/metrics.ts record pushes to the metrics branch
+
+concurrency:
+  group: pi-nightly # never at the same time as the nightly run
+  cancel-in-progress: false
+
+jobs:
+  pi:
+    if: github.repository == 'IdealOS/m7'
+    runs-on: [self-hosted, idealos-pi]
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: tools/pi-backfill "${{ vars.PI_HOST || '192.168.86.51' }}" --since "$SINCE"
+        env:
+          SINCE: ${{ inputs.since }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pi-backfill
+          path: |
+            target/pi-backfill/*/
+            !target/pi-backfill/m7-*/
