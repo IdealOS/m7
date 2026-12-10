@@ -306,6 +306,56 @@ fn an_element_shown_as_a_cell_lays_out_as_a_cell() {
     }
 }
 
+/// A tree far deeper than `normalize` makes, built by hand: a block holding
+/// an orphan row holding an orphan cell holding the next block, 20,000 times
+/// over, so every level opens another anonymous table. Without a depth limit
+/// its layout recursed until the stack overflowed, as PR 437's loop did; with
+/// one it stops at `MAX_DEPTH`, lays out what's above, and says it cut.
+#[test]
+fn layout_stops_at_a_depth_limit_instead_of_overflowing_the_stack() {
+    use simplehtml::layout::{MAX_DEPTH, fitting_width};
+    use simplehtml::{Kind, Node};
+    let seed = normalize(
+        "<div><span style='display: table-row'><span style='display: table-cell'>a</span></span></div>",
+    );
+    assert_eq!(MAX_DEPTH as usize, 2 * simplehtml::Limits::default().depth);
+    let chain = |text: &str| {
+        let t = seed.nodes.iter().position(|n| matches!(&n.kind, Kind::Text(s) if s == text)).unwrap();
+        let cell = seed.nodes.iter().position(|n| n.children.contains(&(t as NodeId))).unwrap();
+        let row = seed.nodes.iter().position(|n| n.children.contains(&(cell as NodeId))).unwrap();
+        let div = seed.nodes.iter().position(|n| n.children.contains(&(row as NodeId))).unwrap();
+        (seed.nodes[div].clone(), seed.nodes[row].clone(), seed.nodes[cell].clone(), seed.nodes[t].clone())
+    };
+    let (div, row, cell, text) = chain("a");
+    let mut doc = seed.clone();
+    doc.nodes.truncate(1);
+    doc.nodes[0].children = vec![1];
+    let levels = 20_000;
+    for _ in 0..levels {
+        let at = doc.nodes.len() as NodeId;
+        doc.nodes.push(Node { children: vec![at + 1], ..div.clone() });
+        doc.nodes.push(Node { children: vec![at + 2], ..row.clone() });
+        doc.nodes.push(Node { children: vec![at + 3], ..cell.clone() });
+    }
+    doc.nodes.push(text);
+    // On a thread with a small stack, so an overflow shows up even where the
+    // test harness's threads are given more.
+    let l = std::thread::Builder::new()
+        .stack_size(2 << 20)
+        .spawn(move || {
+            let width = fitting_width(&doc, 600.0, &mut Fixed, &|_| None, &mut Default::default());
+            layout(&doc, width, &mut Fixed, &|_| None)
+        })
+        .unwrap()
+        .join()
+        .expect("laid out without overflowing the stack");
+    assert!(l.cut_offs > 0, "the limit was reached");
+    assert!(l.height.is_finite());
+    // A tree within the limits is never cut.
+    let (_, l) = lay("<div><span style='display: table-cell'>1</span></div>", 600.0);
+    assert_eq!(l.cut_offs, 0);
+}
+
 #[test]
 fn intrinsic_widths_kept_between_widths_lay_out_as_a_fresh_layout_does() {
     // Every corpus page, resized narrower step by step through the newsletter's

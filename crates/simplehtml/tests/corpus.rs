@@ -29,7 +29,9 @@ fn corpus_dumps_are_current() {
         let mut laid = String::new();
         for width in [360.0, 600.0, 900.0] {
             laid.push_str(&format!("== {width}px\n"));
-            laid.push_str(&layout(&doc, width, &mut FixedMeasure, &|_| None).dump());
+            let l = layout(&doc, width, &mut FixedMeasure, &|_| None);
+            assert_eq!(l.cut_offs, 0, "{} at {width}px reached the depth limit", html.display());
+            laid.push_str(&l.dump());
         }
         let a11y = simplehtml::a11y::dump(&simplehtml::a11y::tree(
             &doc,
