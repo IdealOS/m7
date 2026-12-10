@@ -64,6 +64,15 @@ is repeatable belongs in `ci.yml`; a measurement, or a corpus that takes long
 or keeps growing, belongs in `nightly.yml`. Device checks (`smoke-qemu`,
 `lint-device`, `check-defconfigs`) and the Pi benches run by hand.
 
+**Metrics** (`.github/workflows/metrics.yml`, on every merge to main and each
+evening) record the project's numbers with `tools/metrics.ts`: lines of code,
+tests, crates, apps, dependencies, app bundle sizes and, nightly, release binary
+sizes. Each run appends a JSON line to `metrics.jsonl` on the `metrics` branch,
+public at <https://raw.githubusercontent.com/IdealOS/m7/metrics/metrics.jsonl>,
+and [docs/metrics](https://idealos.github.io/m7/metrics/) charts it. Numbers
+only a device can measure go in by hand:
+`node tools/metrics.ts record --source pi frame.p99_ms=12.4 rss.compositor_kib=81234`.
+
 Apps on the Mac, in four terminals: `make bus`, `make db`, `make hosted`, then
 `cargo build -p app-host && cargo run -p osctl -- app install --watch fixtures/apps/notes`.
 With no session on the bus, `osctl` runs the app itself, and `--watch` rebuilds

@@ -1,0 +1,67 @@
+# The project's numbers over time (tools/metrics.ts): on every merge to main, lines
+# of code, tests, crates, apps, dependencies and each app's bundle size; nightly,
+# those again plus the size of each device program built for release (x86 here,
+# so a trend, not the Pi's own sizes). Each run appends one JSON line to
+# metrics.jsonl on the `metrics` branch, public at
+# https://raw.githubusercontent.com/IdealOS/m7/metrics/metrics.jsonl and charted
+# at https://idealos.github.io/m7/metrics/. Numbers only a device can measure (Pi
+# frame times, memory, image size) go in with `node tools/metrics.ts record`.
+name: Metrics
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "41 3 * * *" # 03:41 UTC, 19:41 Pacific: fresh numbers each evening
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Runs append one after another; none is dropped.
+concurrency:
+  group: metrics
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # repo.commits counts the history
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: pnpm install --no-frozen-lockfile
+      - run: node tools/build-app.ts apps/*/
+      - uses: dtolnay/rust-toolchain@stable
+        if: github.event_name != 'push'
+      - uses: Swatinem/rust-cache@v2
+        if: github.event_name != 'push'
+      - name: Build the device programs for release
+        if: github.event_name != 'push'
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libinput-dev libudev-dev libxkbcommon-dev libasound2-dev
+          cargo build --release --workspace --bins
+      - name: Collect
+        run: |
+          set -- --source ci --bundles
+          if [ "${{ github.event_name }}" != push ]; then
+            . tools/_bins.sh
+            set -- "$@" --bins target/release --bin-names "$DEVICE_BINS"
+          fi
+          node tools/metrics.ts collect "$@" > record.jsonl
+          cat record.jsonl
+      # The first run, with no metrics branch yet, measures every earlier commit on
+      # main too (seconds: it reads git, builds nothing).
+      - name: Backfill a new history
+        run: |
+          if git ls-remote --exit-code origin refs/heads/metrics >/dev/null; then
+            : > backfill.jsonl
+          else
+            node tools/metrics.ts backfill --until HEAD~1 --out backfill.jsonl
+          fi
+      - name: Append to the metrics branch
+        run: node tools/metrics.ts push backfill.jsonl record.jsonl
