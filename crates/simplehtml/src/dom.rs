@@ -48,6 +48,14 @@ impl Dom {
         }
     }
 
+    /// The local name of an element in another namespace (`svg`, `math`).
+    pub fn foreign_name(&self, i: usize) -> Option<&str> {
+        match &self.nodes[i].data {
+            Data::Element { name, .. } if name.ns != ns!(html) => Some(&name.local),
+            _ => None,
+        }
+    }
+
     /// An attribute's value, by its local name, without regard to namespace.
     pub fn attr(&self, i: usize, name: &str) -> Option<&str> {
         match &self.nodes[i].data {

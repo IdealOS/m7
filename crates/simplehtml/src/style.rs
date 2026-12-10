@@ -613,6 +613,157 @@ impl Style {
     }
 }
 
+/// The properties [`Style::apply`] reads; per-side longhands (`margin-top`,
+/// `border-left-color`) are recognized by [`known_property`].
+const PROPERTIES: &[&str] = &[
+    "display",
+    "color",
+    "background-color",
+    "background",
+    "font-family",
+    "font-size",
+    "font-weight",
+    "font-style",
+    "font",
+    "line-height",
+    "letter-spacing",
+    "text-align",
+    "vertical-align",
+    "text-decoration",
+    "text-decoration-line",
+    "text-transform",
+    "white-space",
+    "text-indent",
+    "margin",
+    "padding",
+    "border",
+    "border-width",
+    "border-style",
+    "border-color",
+    "border-radius",
+    "width",
+    "height",
+    "min-width",
+    "max-width",
+    "list-style-type",
+    "list-style",
+    "visibility",
+    "overflow",
+    "overflow-x",
+    "overflow-y",
+    "opacity",
+    "border-collapse",
+    "border-spacing",
+    "direction",
+];
+
+/// Whether [`Style::apply`] reads property `name` at all.
+pub fn known_property(name: &str) -> bool {
+    const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
+    if PROPERTIES.contains(&name) {
+        return true;
+    }
+    if let Some(side) = name.strip_prefix("margin-").or_else(|| name.strip_prefix("padding-")) {
+        return SIDES.contains(&side);
+    }
+    if let Some(rest) = name.strip_prefix("border-") {
+        let (side, part) = rest.split_once('-').unwrap_or((rest, ""));
+        return SIDES.contains(&side) && matches!(part, "" | "width" | "style" | "color");
+    }
+    false
+}
+
+/// What [`Style::apply`] makes of a declaration, for the dropped-feature census.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// It changes the style (or would, from some other style).
+    Applied,
+    /// A property it doesn't read.
+    UnknownProperty,
+    /// A property it reads, with a value it can't use.
+    UnusedValue,
+    /// Used, but as something simpler: `display: flex` lays out as a block.
+    Approximated,
+}
+
+/// Whether declaration `name: value` changes anything: tried on the initial
+/// style and on one that differs from it in every property, so a value that
+/// happens to equal one of them still shows up as used.
+pub fn verdict(name: &str, value: &str) -> Verdict {
+    static OTHER: std::sync::OnceLock<Style> = std::sync::OnceLock::new();
+    if !known_property(name) {
+        return Verdict::UnknownProperty;
+    }
+    let approximated = ["flex", "grid", "inline-flex", "inline-grid", "inline-table", "contents"];
+    if name == "display" && approximated.contains(&value.trim().to_ascii_lowercase().as_str()) {
+        return Verdict::Approximated;
+    }
+    let other = OTHER.get_or_init(|| {
+        let mut s = Style::default();
+        for (n, v) in [
+            ("display", "inline-block"),
+            ("color", "#123456"),
+            ("background-color", "#654321"),
+            ("font-family", "monospace"),
+            ("font-size", "31px"),
+            ("font-weight", "900"),
+            ("font-style", "italic"),
+            ("line-height", "3.3"),
+            ("letter-spacing", "3px"),
+            ("text-align", "justify"),
+            ("vertical-align", "super"),
+            ("text-decoration", "underline overline line-through"),
+            ("text-transform", "capitalize"),
+            ("white-space", "pre-line"),
+            ("text-indent", "33px"),
+            ("margin", "33px"),
+            ("padding", "33px"),
+            ("border", "3px dashed #222"),
+            ("border-radius", "3px"),
+            ("width", "333px"),
+            ("height", "333px"),
+            ("min-width", "33px"),
+            ("max-width", "3333px"),
+            ("list-style-type", "upper-roman"),
+            ("visibility", "hidden"),
+            ("overflow", "hidden"),
+            ("opacity", "0.33"),
+            ("border-collapse", "collapse"),
+            ("border-spacing", "3px"),
+            ("direction", "rtl"),
+        ] {
+            s.apply(n, v, 16.0);
+        }
+        s
+    });
+    for base in [&Style::default(), other] {
+        let mut s = base.clone();
+        s.apply(name, value, 16.0);
+        if s != *base {
+            return Verdict::Applied;
+        }
+    }
+    Verdict::UnusedValue
+}
+
+/// A value's kind, for counting unused values together: a function's name
+/// (`calc()`, `var()`, `url()`), a number's unit (`<number>vw`), or the first
+/// keyword (`flex`).
+pub fn value_class(value: &str) -> String {
+    let v = value.trim().to_ascii_lowercase();
+    if let Some(open) = v.find('(') {
+        let name = v[..open].rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '-')).next().unwrap_or("");
+        return format!("{name}()");
+    }
+    let first = v.split_whitespace().next().unwrap_or("");
+    let numeric = first.trim_start_matches(['-', '+']).starts_with(|c: char| c.is_ascii_digit() || c == '.');
+    if numeric {
+        let unit: String = first.chars().skip_while(|c| !c.is_ascii_alphabetic() && *c != '%').collect();
+        return format!("<number>{unit}");
+    }
+    first.chars().take(32).collect()
+}
+
 fn set<T>(slot: &mut T, value: Option<T>) {
     if let Some(v) = value {
         *slot = v;
@@ -897,6 +1048,51 @@ pub fn text_align_attr(v: &str) -> Option<TextAlign> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_property_the_census_knows_is_read() {
+        // A value each listed property uses: if apply stops reading one, or
+        // reads a new one, the census would count it wrongly.
+        for &p in PROPERTIES {
+            let value = match p {
+                "display" => "inline",
+                "color" | "background-color" | "background" | "border-color" => "#abcdef",
+                "font-family" => "serif",
+                "font" => "italic 20px serif",
+                "font-weight" => "bold",
+                "font-style" => "italic",
+                "text-align" => "center",
+                "vertical-align" => "middle",
+                "text-decoration" | "text-decoration-line" => "underline",
+                "text-transform" => "uppercase",
+                "white-space" => "pre",
+                "border" => "2px solid red",
+                "border-style" => "dotted",
+                "list-style-type" | "list-style" => "square",
+                "visibility" => "hidden",
+                "overflow" | "overflow-x" | "overflow-y" => "hidden",
+                "opacity" => "0.5",
+                "border-collapse" => "collapse",
+                "direction" => "rtl",
+                _ => "7px",
+            };
+            assert_eq!(verdict(p, value), Verdict::Applied, "{p}: {value}");
+        }
+        assert_eq!(verdict("margin-left", "7px"), Verdict::Applied);
+        assert_eq!(verdict("border-top-color", "red"), Verdict::Applied);
+        assert_eq!(verdict("float", "left"), Verdict::UnknownProperty);
+        assert_eq!(verdict("border-top-left-radius", "4px"), Verdict::UnknownProperty);
+        assert_eq!(verdict("display", "flex"), Verdict::Approximated);
+        assert_eq!(verdict("display", "-webkit-box"), Verdict::UnusedValue);
+        assert_eq!(verdict("width", "calc(100% - 2px)"), Verdict::UnusedValue);
+        // A value the initial style has already is still a value it uses.
+        assert_eq!(verdict("text-align", "left"), Verdict::Applied);
+        assert_eq!(verdict("font-weight", "normal"), Verdict::Applied);
+        assert_eq!(value_class("calc(100% - 2px)"), "calc()");
+        assert_eq!(value_class("10VW"), "<number>vw");
+        assert_eq!(value_class("-webkit-box"), "-webkit-box");
+        assert_eq!(value_class("url(x.png) no-repeat"), "url()");
+    }
 
     fn styled(decls: &[(&str, &str)]) -> Style {
         let mut s = Style::default();
