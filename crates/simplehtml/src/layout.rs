@@ -142,7 +142,19 @@ pub struct Layout {
     pub anchors: Vec<(String, f32)>,
     /// Each laid-out node's border box (the first one, for an inline split over lines).
     pub boxes: HashMap<NodeId, Rect>,
+    /// How many times layout stopped going deeper at [`MAX_DEPTH`], leaving
+    /// out what was below. Zero for any tree [`Doc::validate`] passes that
+    /// lays out as it should; more means a bug made layout recurse.
+    pub cut_offs: u32,
 }
+
+/// How deep layout's recursion may go (content in content, inline in inline,
+/// intrinsic widths in intrinsic widths) before it stops and leaves out what's
+/// below: twice [`crate::Limits`]'s default depth, so a tree within the limits
+/// is never cut, but a bug that makes layout recurse without going down the
+/// tree (as anonymous tables did, PR 437) ends in a bad layout, not a stack
+/// overflow, which can't be caught.
+pub const MAX_DEPTH: u32 = 128;
 
 impl Layout {
     /// The link under a point, if any.
@@ -271,6 +283,7 @@ pub fn layout_in_view(
         links: Vec::new(),
         anchors: sink.anchors,
         boxes: HashMap::new(),
+        cut_offs: e.cut_offs,
     };
     let mut boxes = sink.boxes;
     // The root's own margins: everything moves down by its top margin.
@@ -438,6 +451,10 @@ struct Engine<'a> {
     /// width, so placing one reuses that work (nested ones would otherwise
     /// cost twice as much at each level).
     aside: FxHashMap<(NodeId, u32), (Laid, Sink)>,
+    /// How deep the recursion is, counted as in [`MAX_DEPTH`].
+    depth: u32,
+    /// Times it stopped there.
+    cut_offs: u32,
 }
 
 fn px(l: Length, of: f32) -> f32 {
@@ -533,7 +550,24 @@ impl<'a> Engine<'a> {
             intrinsic: std::mem::take(&mut kept.widths),
             parents,
             aside: FxHashMap::default(),
+            depth: 0,
+            cut_offs: 0,
         }
+    }
+
+    /// Goes one level deeper, unless that's past [`MAX_DEPTH`]: then counts
+    /// a cut-off and says no. Each yes is paired with a [`Self::ascend`].
+    fn descend(&mut self) -> bool {
+        if self.depth >= MAX_DEPTH {
+            self.cut_offs += 1;
+            return false;
+        }
+        self.depth += 1;
+        true
+    }
+
+    fn ascend(&mut self) {
+        self.depth -= 1;
     }
 
     fn style(&self, id: NodeId) -> &'a Style {
@@ -577,12 +611,16 @@ impl<'a> Engine<'a> {
     /// A block container's children in flow order, inlines that hold blocks
     /// opened up so their blocks lay out as blocks.
     fn flow(&self, children: &[NodeId], link: Option<(NodeId, u32)>, out: &mut Vec<Flow>) {
+        self.flow_at(children, link, out, 0);
+    }
+
+    fn flow_at(&self, children: &[NodeId], link: Option<(NodeId, u32)>, out: &mut Vec<Flow>, depth: u32) {
         for &c in children {
             let link = self.node(c).link.map(|l| (c, l)).or(link);
             if self.is_block(c) {
                 out.push(Flow::Block(c, link));
-            } else if self.holds_block(c, 0) {
-                self.flow(&self.shown_children(c), link, out);
+            } else if depth < MAX_DEPTH && self.holds_block(c, 0) {
+                self.flow_at(&self.shown_children(c), link, out, depth + 1);
             } else {
                 out.push(Flow::Inline(c, link));
             }
@@ -592,26 +630,41 @@ impl<'a> Engine<'a> {
     /// The top margin a block shows outside itself: its own, collapsed with
     /// its first child's when nothing (border, padding) is between them.
     fn collapsed_top(&self, id: NodeId, cw: f32) -> f32 {
+        self.collapsed_top_at(id, cw, 0)
+    }
+
+    fn collapsed_top_at(&self, id: NodeId, cw: f32, depth: u32) -> f32 {
         let s = self.style(id);
         let own = px(s.margin[0], cw);
-        if self.is_bfc(id) || s.border[0].used_width() > 0.0 || px(s.padding[0], cw) > 0.0 {
+        if self.is_bfc(id)
+            || s.border[0].used_width() > 0.0
+            || px(s.padding[0], cw) > 0.0
+            || depth >= MAX_DEPTH
+        {
             return own;
         }
         let mut flow = Vec::new();
         self.flow(&self.shown_children(id), None, &mut flow);
         match flow.first() {
-            Some(Flow::Block(c, _)) if !self.is_table_part(*c) => collapse(own, self.collapsed_top(*c, cw)),
+            Some(Flow::Block(c, _)) if !self.is_table_part(*c) => {
+                collapse(own, self.collapsed_top_at(*c, cw, depth + 1))
+            }
             _ => own,
         }
     }
 
     fn collapsed_bottom(&self, id: NodeId, cw: f32) -> f32 {
+        self.collapsed_bottom_at(id, cw, 0)
+    }
+
+    fn collapsed_bottom_at(&self, id: NodeId, cw: f32, depth: u32) -> f32 {
         let s = self.style(id);
         let own = px(s.margin[2], cw);
         if self.is_bfc(id)
             || s.border[2].used_width() > 0.0
             || px(s.padding[2], cw) > 0.0
             || s.height != Length::Auto
+            || depth >= MAX_DEPTH
         {
             return own;
         }
@@ -619,7 +672,7 @@ impl<'a> Engine<'a> {
         self.flow(&self.shown_children(id), None, &mut flow);
         match flow.last() {
             Some(Flow::Block(c, _)) if !self.is_table_part(*c) => {
-                collapse(own, self.collapsed_bottom(*c, cw))
+                collapse(own, self.collapsed_bottom_at(*c, cw, depth + 1))
             }
             _ => own,
         }
@@ -819,9 +872,28 @@ impl<'a> Engine<'a> {
 
     /// Lays out a block container's children from (`x`, `y`), `w` wide:
     /// blocks stacked with their margins collapsed, inline runs as lines,
-    /// orphan table parts as an anonymous table.
+    /// orphan table parts as an anonymous table. Nothing, past [`MAX_DEPTH`].
     #[allow(clippy::too_many_arguments)]
     fn content(
+        &mut self,
+        container: NodeId,
+        kids: &[NodeId],
+        link: Option<(NodeId, u32)>,
+        x: f32,
+        y: f32,
+        w: f32,
+        opacity: f32,
+    ) -> Laid {
+        if !self.descend() {
+            return Laid::default();
+        }
+        let laid = self.content_within(container, kids, link, x, y, w, opacity);
+        self.ascend();
+        laid
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn content_within(
         &mut self,
         container: NodeId,
         kids: &[NodeId],
@@ -958,8 +1030,21 @@ impl<'a> Engine<'a> {
         out
     }
 
-    /// An inline node as pieces for line breaking.
+    /// An inline node as pieces for line breaking. None, past [`MAX_DEPTH`].
     fn pieces(&mut self, id: NodeId, link: Option<(NodeId, u32)>, avail: f32, out: &mut Vec<Piece<'a>>) {
+        if self.descend() {
+            self.pieces_within(id, link, avail, out);
+            self.ascend();
+        }
+    }
+
+    fn pieces_within(
+        &mut self,
+        id: NodeId,
+        link: Option<(NodeId, u32)>,
+        avail: f32,
+        out: &mut Vec<Piece<'a>>,
+    ) {
         let n = self.node(id);
         let s = self.style(id);
         let link = n.link.map(|l| (id, l)).or(link);
@@ -1580,7 +1665,17 @@ impl<'a> Engine<'a> {
         v
     }
 
+    /// Content's (min-content, max-content) widths. Nothing, past [`MAX_DEPTH`].
     fn content_intrinsic(&mut self, kids: &[NodeId]) -> (f32, f32) {
+        if !self.descend() {
+            return (0.0, 0.0);
+        }
+        let v = self.content_intrinsic_within(kids);
+        self.ascend();
+        v
+    }
+
+    fn content_intrinsic_within(&mut self, kids: &[NodeId]) -> (f32, f32) {
         let mut flow = Vec::new();
         self.flow(kids, None, &mut flow);
         let (mut min, mut max) = (0.0f32, 0.0f32);
