@@ -12,23 +12,20 @@ export interface CalendarDate {
   day: number;
 }
 
-export const MONTH_NAMES = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-] as const;
+/** The months' names, January first, in `locale` (the app's default
+ * language without it), as a menu lists them: "January", or "Januar" in German. */
+export function monthNames(locale?: string): string[] {
+  const f = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" });
+  return Array.from({ length: 12 }, (_, i) => f.format(Date.UTC(2001, i, 15)));
+}
 
-/** Weekdays' first two letters, from Monday. */
-export const WEEKDAY_SHORT = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] as const;
+/** The weekdays' short names, Monday first, in `locale` (the app's default
+ * language without it): "Mon", or "Mo." in German. */
+export function weekdayNames(locale?: string): string[] {
+  const f = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
+  // 1 January 2001 was a Monday.
+  return Array.from({ length: 7 }, (_, i) => f.format(Date.UTC(2001, 0, 1 + i)));
+}
 
 /** Whether `year` has a 29 February. */
 export function isLeapYear(year: number): boolean {

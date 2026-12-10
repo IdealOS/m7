@@ -15,7 +15,7 @@
 // Clicking a day chooses it and closes; Clear (with `clearable`) chooses "";
 // Cancel and Escape leave it as it was.
 
-import { MONTH_NAMES, WEEKDAY_SHORT, formatIsoDate, monthGrid, parseIsoDate, stepMonth } from "./date.ts";
+import { formatIsoDate, monthNames, weekdayNames, monthGrid, parseIsoDate, stepMonth } from "./date.ts";
 import { signal, untrack } from "./signals.ts";
 import { button, checkbox, dialog, hstack, label, select, textField, vstack, type UiNode } from "./ui.ts";
 
@@ -96,6 +96,8 @@ export function datePicker(options: DatePickerOptions = {}): DatePicker {
       ...Array.from({ length: 7 }, (_, d) => cell(w * 7 + d)),
     );
 
+  // In the app's language (Settings' Language, as LANG).
+  const months = monthNames();
   const node = dialog(
     { hidden: () => !open(), onCancel: () => setOpen(false), gap: 10, padding: 16, w: CELL * 7 + 32 },
     label({ text: options.title ?? "Choose a date", size: 16, weight: "bold" }),
@@ -103,10 +105,10 @@ export function datePicker(options: DatePickerOptions = {}): DatePicker {
       { gap: 6, align: "center" },
       button({ icon: "chevron-left", label: "", onClick: () => step(-1), w: 32 }),
       select({
-        options: [...MONTH_NAMES],
-        value: () => MONTH_NAMES[month() - 1] ?? "",
+        options: months,
+        value: () => months[month() - 1] ?? "",
         onChange: (name) => {
-          const i = MONTH_NAMES.indexOf(name as (typeof MONTH_NAMES)[number]);
+          const i = months.indexOf(name);
           if (i >= 0) setMonth(i + 1);
         },
         grow: 1,
@@ -127,7 +129,7 @@ export function datePicker(options: DatePickerOptions = {}): DatePicker {
     // Weekdays mean nothing for a day of any year.
     hstack(
       { gap: 0, hidden: noYear },
-      ...WEEKDAY_SHORT.map((d) => label({ text: d, w: CELL, size: 12, color: "$muted", align: "center" })),
+      ...weekdayNames().map((d) => label({ text: d, w: CELL, size: 12, color: "$muted", align: "center" })),
     ),
     vstack({ gap: 2 }, ...Array.from({ length: 6 }, (_, w) => week(w))),
     hstack(

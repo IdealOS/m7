@@ -34,9 +34,37 @@ export function offsetLabel(minutes: number): string {
   return `UTC${minutes < 0 ? "−" : "+"}${pad(Math.floor(a / 60))}:${pad(a % 60)}`;
 }
 
-/** A zone's offsets: "UTC+05:30", or with daylight saving "UTC−08:00, −07:00 in summer". */
-export function offsetsLine(row: ZoneRow): string {
-  const [, , , , jan, jul] = row;
+/** Minutes east of UTC in `zone` at `at`, from Intl; 0 if it can't tell. */
+export function zoneOffset(zone: string, at: Date): number {
+  try {
+    const name = new Intl.DateTimeFormat("en", { timeZone: zone, timeZoneName: "longOffset" })
+      .formatToParts(at)
+      .find((p) => p.type === "timeZoneName")?.value;
+    const m = /GMT([+-])(\d\d):(\d\d)/.exec(name ?? "");
+    return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Each zone's offsets in mid-January and mid-July of a year, by "zone year". */
+const offsetsCache = new Map<string, readonly [jan: number, jul: number]>();
+
+/** A zone's offsets in mid-January and mid-July of `year`. */
+function seasonOffsets(zone: string, year: number): readonly [number, number] {
+  const key = `${zone} ${year}`;
+  let o = offsetsCache.get(key);
+  if (!o) {
+    o = [zoneOffset(zone, new Date(Date.UTC(year, 0, 15))), zoneOffset(zone, new Date(Date.UTC(year, 6, 15)))];
+    offsetsCache.set(key, o);
+  }
+  return o;
+}
+
+/** A zone's offsets this year (or `year`): "UTC+05:30", or with daylight saving
+ * "UTC−08:00, −07:00 in summer". */
+export function offsetsLine(row: ZoneRow, year = new Date().getUTCFullYear()): string {
+  const [jan, jul] = seasonOffsets(row[0], year);
   if (jan === jul) return offsetLabel(jan);
   const standard = Math.min(jan, jul);
   const daylight = Math.max(jan, jul);
