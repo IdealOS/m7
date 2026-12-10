@@ -664,6 +664,10 @@ export interface HtmlProps extends Common {
    * `#name` in the page scroll there instead; the app decides what to do with
    * the rest (open a browser, ask first). */
   onLink?: (link: HtmlLink) => void;
+  /** Where the page came from, such as `mail 1234` for a message: named in the
+   * compositor's log if the page can't be laid out (it panicked, ran out of
+   * layout fuel or went too deep), so a bad page can be found again. */
+  source?: Prop<string>;
 }
 
 /** An HTML email or help page, laid out at the node's width and drawn by the

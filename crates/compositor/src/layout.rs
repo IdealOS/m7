@@ -97,10 +97,36 @@ pub struct Layout {
     html_cache: crate::html::Cache,
 }
 
-/// Each html node's tree, and it laid out at a few widths, latest last.
-/// Each with the pictures' sizes (`_sizes`) it was laid out with, and its
-/// nodes' intrinsic widths, which hold at any width.
-type HtmlKept = HashMap<NodeId, (Arc<simplehtml::Doc>, Value, Vec<HtmlAt>, simplehtml::layout::Intrinsics)>;
+/// Each html node's tree, and it laid out at a few widths.
+type HtmlKept = HashMap<NodeId, HtmlEntry>;
+
+/// An html node's tree laid out at a few widths, latest last, with the
+/// pictures' sizes (`_sizes`) it was laid out with and its nodes' intrinsic
+/// widths, which hold at any width.
+struct HtmlEntry {
+    doc: Arc<simplehtml::Doc>,
+    pictures: Value,
+    sizes: Vec<HtmlAt>,
+    intrinsics: simplehtml::layout::Intrinsics,
+    /// Its text as a page of its own, shown instead once laying the tree out
+    /// panicked (see [`crate::html::plain_page`]).
+    fallback: Option<Arc<simplehtml::Doc>>,
+    /// A cut-off or truncation was logged already: once for each tree.
+    logged: bool,
+}
+
+impl HtmlEntry {
+    fn new(doc: Arc<simplehtml::Doc>, pictures: Value) -> HtmlEntry {
+        HtmlEntry {
+            doc,
+            pictures,
+            sizes: Vec::new(),
+            intrinsics: Default::default(),
+            fallback: None,
+            logged: false,
+        }
+    }
+}
 
 /// An html node's tree laid out at one width (in a view of one media query
 /// band) at its own size, and as last shown smaller to fit a view, at that
@@ -132,28 +158,68 @@ fn html_laid(
     let props = &scene.node(id)?.props;
     // What sizes its pictures: their own, and the large ones' boxes.
     let pictures = serde_json::json!([props.get("_sizes"), props.get("largeImages")]);
-    let entry =
-        kept.entry(id).or_insert_with(|| (doc.clone(), pictures.clone(), Vec::new(), Default::default()));
-    if !Arc::ptr_eq(&entry.0, doc) || entry.1 != pictures {
-        *entry = (doc.clone(), pictures, Vec::new(), Default::default());
+    let entry = kept.entry(id).or_insert_with(|| HtmlEntry::new(doc.clone(), pictures.clone()));
+    if !Arc::ptr_eq(&entry.doc, doc) || entry.pictures != pictures {
+        *entry = HtmlEntry::new(doc.clone(), pictures);
     }
-    let (sizes, intrinsics) = (&mut entry.2, &mut entry.3);
     let size = |cid: &str| {
         crate::html::image_size(props, cid)
             .or_else(|| crate::html::large_label(props, cid).map(|_| crate::html::LARGE_BOX))
     };
-    let at = crate::html::fitting_width(doc, w, &size, fonts, cache, intrinsics);
-    let band = doc.band(w);
-    let mut kept = match sizes.iter().position(|l| l.width == at && l.band == band) {
-        Some(i) => sizes.remove(i),
-        None => {
-            if sizes.len() >= HTML_WIDTHS {
-                sizes.remove(0);
+    // What it came from (an app names it by `source`, such as a message's id),
+    // for the log.
+    let source = || match props.get("source").and_then(Value::as_str) {
+        Some(s) if !s.is_empty() => format!("{s} (node {id})"),
+        _ => format!("node {id}"),
+    };
+    let mut kept = loop {
+        let shown = entry.fallback.clone().unwrap_or_else(|| doc.clone());
+        let band = shown.band(w);
+        let (sizes, intrinsics) = (&mut entry.sizes, &mut entry.intrinsics);
+        // A bug in layout costs this page, not the desktop: caught, the page
+        // shows its text instead.
+        let laid = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let at = crate::html::fitting_width(&shown, w, &size, fonts, cache, intrinsics);
+            match sizes.iter().position(|l| l.width == at && l.band == band) {
+                Some(i) => sizes.remove(i),
+                None => {
+                    let laid = crate::html::lay_out_at(&shown, at, w, &size, fonts, cache, intrinsics);
+                    HtmlAt { width: at, band, laid, shown: None }
+                }
             }
-            let laid = crate::html::lay_out_at(doc, at, w, &size, fonts, cache, intrinsics);
-            HtmlAt { width: at, band, laid, shown: None }
+        }));
+        match laid {
+            Ok(laid) => break laid,
+            Err(panic) => {
+                let why = crate::html::panic_message(&panic);
+                entry.sizes.clear();
+                entry.intrinsics = Default::default();
+                if entry.fallback.is_some() {
+                    log::warn!("html: {} can't be laid out, even as text: {why}", source());
+                    return None;
+                }
+                log::warn!("html: laying out {} panicked, showing its text instead: {why}", source());
+                entry.fallback = Some(Arc::new(crate::html::plain_page(doc)));
+            }
         }
     };
+    if !entry.logged && (kept.laid.truncated || kept.laid.cut_offs > 0) {
+        entry.logged = true;
+        log::warn!(
+            "html: {} {}{}",
+            source(),
+            if kept.laid.truncated { "ran out of layout fuel and was cut short" } else { "" },
+            match (kept.laid.truncated, kept.laid.cut_offs) {
+                (_, 0) => String::new(),
+                (true, n) => format!(", and reached the depth limit {n} times"),
+                (false, n) => format!("reached the depth limit {n} times"),
+            }
+        );
+    }
+    let sizes = &mut entry.sizes;
+    if sizes.len() >= HTML_WIDTHS {
+        sizes.remove(0);
+    }
     let zoom = kept.laid.zoom_in(w);
     let shown = match &kept.shown {
         Some((z, l)) if *z == zoom => l.clone(),
@@ -1274,9 +1340,45 @@ mod tests {
         let (a, b, c) = (at(430.0), at(429.0), at(400.0));
         assert!(Arc::ptr_eq(&a, &b), "a pixel narrower, the same zoom step: shown as it was");
         assert!(c.items.len() == a.items.len() && !Arc::ptr_eq(&a, &c), "smaller, from the same layout");
-        let kept = &layout.html[&1].2;
+        let kept = &layout.html[&1].sizes;
         assert_eq!(kept.len(), 1, "laid out once, at its fitting width");
         assert_eq!(kept[0].width, 600.0);
+    }
+
+    /// A tree that makes layout panic (a child that isn't there: no app can
+    /// send one, `parse` checks, but a layout bug looks the same from here)
+    /// costs that page, not the desktop: the page shows its text instead,
+    /// and it isn't laid out again at the next width.
+    #[test]
+    fn a_page_whose_layout_panics_shows_its_text_and_the_desktop_goes_on() {
+        let mut doc = simplehtml::normalize("<h1>Sale</h1><p>Everything must go.</p>");
+        let last = doc.nodes.len() as u32;
+        doc.nodes[0].children.push(last + 1000);
+        let mut scene = Scene::new();
+        scene.apply(op(json!({"op": "create", "id": 1, "type": "html", "props": {"source": "mail 42"}})));
+        scene.apply(op(json!({"op": "insert", "parent": 0, "child": 1, "index": 0})));
+        scene.set_html_doc_unchecked(1, Arc::new(doc));
+        let mut layout = Layout::new(crate::fonts::ui_only());
+        layout.run(&mut scene);
+        let mut at = |w: f32| {
+            html_laid(&mut layout.fonts, &mut layout.html_cache, &mut layout.html, &scene, 1, Some(w))
+                .expect("something to show")
+        };
+        let texts = |l: &crate::html::Laid| -> Vec<String> {
+            l.items
+                .iter()
+                .filter_map(|i| match i {
+                    crate::html::Item::Text { text, .. } => Some(text.clone()),
+                    _ => None,
+                })
+                .collect()
+        };
+        let laid = at(500.0);
+        let shown = texts(&laid).join(" ");
+        assert!(shown.contains(crate::html::AS_TEXT), "{shown}");
+        assert!(shown.contains("Sale") && shown.contains("Everything must go."), "{shown}");
+        assert!(texts(&at(400.0)).join(" ").contains("Everything must go."), "and at another width");
+        assert!(layout.html[&1].fallback.is_some(), "kept as text, not laid out again");
     }
 
     #[test]
