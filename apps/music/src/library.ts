@@ -118,11 +118,37 @@ function inAlbumOrder(a: Track, b: Track): number {
   );
 }
 
+/** Where a track sits: its album's title in the folder its file came from. */
+const place = (t: Track) => (t.folder ? `${fold(t.album ?? UNKNOWN_ALBUM)}\n${t.folder}` : undefined);
+
+/**
+ * The album artist each place's tagged tracks agree on, by place. Often only
+ * some of an album's files carry the tag; the untagged ones beside them, under
+ * the same album title, belong to that album too, not to one of their own.
+ * Places whose tracks name more than one album artist are left out.
+ */
+function placeArtists(tracks: Track[]): Map<string, string> {
+  const named = new Map<string, Set<string>>();
+  for (const t of tracks) {
+    const at = place(t);
+    if (!at || !t.albumArtist) continue;
+    const s = named.get(at) ?? new Set<string>();
+    s.add(fold(t.albumArtist));
+    named.set(at, s);
+  }
+  const agreed = new Map<string, string>();
+  for (const [at, s] of named) if (s.size === 1) agreed.set(at, [...s][0]);
+  return agreed;
+}
+
 /** The library's albums, by artist, then year, then title. */
 export function albumsOf(tracks: Track[]): Album[] {
+  const agreed = placeArtists(tracks);
   const groups = new Map<string, Track[]>();
   for (const t of tracks) {
-    const k = albumKey(t);
+    const at = place(t);
+    const inferred = !t.albumArtist && at ? agreed.get(at) : undefined;
+    const k = albumKey(inferred ? { ...t, albumArtist: inferred } : t);
     const g = groups.get(k);
     if (g) g.push(t);
     else groups.set(k, [t]);

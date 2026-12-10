@@ -101,6 +101,27 @@ test("a soundtrack with no album artist stays one album, by various artists", ()
   assert.equal(tagged[0].artist, "Various");
 });
 
+test("an album whose files are only partly tagged with its album artist stays one album", () => {
+  // As on the Pi: two of a folder's files name the album artist, the rest don't.
+  const folder = "smb://nas/Music/Barenaked Ladies/Barenaked For The Holidays";
+  const album = "Barenaked For The Holidays";
+  const albums = albumsOf([
+    t({ title: "O Holy Night", artist: "Barenaked Ladies", album, folder, trackNumber: 5 }),
+    t({ title: "Elf's Lament", artist: "Barenaked Ladies", albumArtist: "Barenaked Ladies", album, folder, trackNumber: 6 }),
+    t({ title: "Snowman", artist: "Barenaked Ladies", album, folder, trackNumber: 7 }),
+  ]);
+  assert.equal(albums.length, 1);
+  assert.deepEqual(albums[0].tracks.map((x) => x.trackNumber), [5, 6, 7]);
+  assert.equal(albums[0].artist, "Barenaked Ladies");
+  // A folder whose tagged files disagree keeps its untagged files apart.
+  const mixed = albumsOf([
+    t({ title: "a", artist: "X", albumArtist: "X", album: "Hits", folder: "f" }),
+    t({ title: "b", artist: "Y", albumArtist: "Y", album: "Hits", folder: "f" }),
+    t({ title: "c", artist: "Z", album: "Hits", folder: "f" }),
+  ]);
+  assert.equal(mixed.length, 3);
+});
+
 test("tracks with no album go together under the artist's unknown album", () => {
   const albums = albumsOf([t({ title: "Lord of the Ring", artist: "Enya" }), t({ title: "x", artist: "Enya" })]);
   assert.equal(albums.length, 1);
