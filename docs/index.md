@@ -24,6 +24,8 @@ runs hosted on macOS, in QEMU, and on a Raspberry Pi 4 and 3B+.
 - **[Feature list](feature-list.md)**: the vision, and what the system should do.
 - **[Implementation plan](implementation-plan.md)**: milestones M0 to M14, from first
   boot to a daily driver.
+- **[HTML renderer roadmap](html-renderer-roadmap.md)**: growing simplehtml into the system's document
+  engine: safety net, test and perf baseline, faster resize, then features.
 - **[Spikes](spikes.md)**: the experiments and their measurements, Servo on aarch64
   (Spike E) the latest.
 - **[Releases](releases.md)**: how releases will reach beta testers (a plan).
