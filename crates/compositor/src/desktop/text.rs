@@ -101,7 +101,8 @@ impl Desktop {
         let Some(rect) = self.scene.layout_rect(node).or_else(|| self.scene.local_rect(node)) else { return };
         let multiline = self.kind(node) == Some(NodeKind::TextArea);
         let font = self.font_of(node);
-        let inner_w = (rect.w - 2.0 * FIELD_PAD).max(1.0);
+        let (pad_l, pad_r) = field_pad(&self.scene.style(node));
+        let inner_w = (rect.w - pad_l - pad_r).max(1.0);
         let width = multiline.then_some(inner_w);
         let shown = self.shown_text(node, e.text());
         let (cx, cy, ch) = self.layout.caret_at(node, &shown, &font, width, e.caret());
@@ -163,10 +164,11 @@ impl Desktop {
         let font = self.font_of(node);
         let p = &self.scene.node(node).expect("exists").props;
         let multiline = self.kind(node) == Some(NodeKind::TextArea);
-        let inner_x = rect.x + FIELD_PAD;
+        let (pad_l, pad_r) = field_pad(&self.scene.style(node));
+        let inner_x = rect.x + pad_l;
         if multiline {
             let top = rect.y + 4.0 + 2.0 - num(p, "_scroll", 0.0);
-            let width = (rect.w - 2.0 * FIELD_PAD).max(1.0);
+            let width = (rect.w - pad_l - pad_r).max(1.0);
             self.layout.index_at(node, &text, &font, Some(width), x - inner_x, y - top)
         } else {
             let scrolled = num(p, "_scroll_x", 0.0);
@@ -342,7 +344,8 @@ impl Desktop {
                     return;
                 };
                 let font = self.font_of(node);
-                let width = Some((rect.w - 2.0 * FIELD_PAD).max(1.0));
+                let (pad_l, pad_r) = field_pad(&self.scene.style(node));
+                let width = Some((rect.w - pad_l - pad_r).max(1.0));
                 let (cx, cy, ch) = self.layout.caret_at(node, e.text(), &font, width, e.caret());
                 // Page Up and Down go a view's height, less a row to keep in sight.
                 let page = ((rect.h - 8.0) - ch).max(ch);

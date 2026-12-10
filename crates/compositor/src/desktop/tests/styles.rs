@@ -280,7 +280,7 @@ fn the_compositor_checks_style_sheets_and_hands_out_its_own() {
         [Out::Respond {
             id: 1,
             result: Ok({
-                let colour = json!({"line": 2, "col": 3, "message": "no property \"colour\" (styles set colours, fonts and borders only)"});
+                let colour = json!({"line": 2, "col": 3, "message": "no property \"colour\" (styles set colours, fonts, borders, padding and height only)"});
                 let red = json!({"line": 2, "col": 24, "message": "\"reddish\" isn't a colour: #rgb, #rrggbb (with alpha: #rgba, #rrggbbaa), rgb(), hsl(), a colour name, transparent, currentcolor or var(--name[, fallback])"});
                 json!({"error": colour, "errors": [colour, red]})
             })

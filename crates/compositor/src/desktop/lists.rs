@@ -39,10 +39,11 @@ impl Desktop {
                 let text =
                     p.get("_value").or(p.get("value")).and_then(Value::as_str).unwrap_or_default().to_owned();
                 let font = self.font_of(id);
+                let (pad_l, pad_r) = field_pad(&self.scene.style(id));
                 // Exact through a view past what shows, which covers a scroll step;
                 // estimated below that, so a long text isn't all laid out to scroll.
                 let through = num(p, "_scroll", 0.0) + 2.0 * view.h;
-                self.layout.text_height(id, &text, &font, Some((view.w - 2.0 * FIELD_PAD).max(1.0)), through)
+                self.layout.text_height(id, &text, &font, Some((view.w - pad_l - pad_r).max(1.0)), through)
                     + 12.0
             }
             _ => 0.0,

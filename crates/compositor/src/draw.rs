@@ -163,6 +163,16 @@ pub fn gradient_colors(list: &Value, style: &Style) -> Option<Vec<Rgba>> {
 
 /// Padding inside text fields and areas.
 pub const FIELD_PAD: f32 = 8.0;
+/// The room left of a select's or menu's text where no rule sets `padding-left`.
+pub const SELECT_PAD: f32 = 10.0;
+/// The room right of a select's or menu's text, for its caret.
+pub const CARET_ROOM: f32 = 30.0;
+
+/// The room left and right of a text field's text: its `padding-left` and
+/// `padding-right`, [`FIELD_PAD`] where no rule sets them.
+pub fn field_pad(style: &Style) -> (f32, f32) {
+    (style.pad(3, FIELD_PAD), style.pad(1, FIELD_PAD))
+}
 
 struct Out<'a> {
     id: NodeId,
@@ -747,7 +757,12 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                     inner,
                 );
             } else {
-                let text_rect = Rect { x: rect.x + 10.0, w: (rect.w - 34.0).max(0.0), ..line_in(rect, size) };
+                let pad = style.pad(3, SELECT_PAD);
+                let text_rect = Rect {
+                    x: rect.x + pad,
+                    w: (rect.w - pad - CARET_ROOM + 6.0).max(0.0),
+                    ..line_in(rect, size)
+                };
                 o.label(0, icon, chosen, &font, style.color, Align::Left, true, text_rect, inner);
                 if let Some(chevron) = crate::fonts::icon("chevron-down") {
                     let caret = Rect { x: rect.x + rect.w - 24.0, w: 16.0, ..line_in(rect, size) };
@@ -775,10 +790,11 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                 width(style, if focused { 2.0 } else { 1.0 }),
                 radius(p, style, theme::radius::M),
             );
+            let (pad_l, pad_r) = field_pad(style);
             let inner = Rect {
-                x: rect.x + FIELD_PAD,
+                x: rect.x + pad_l,
                 y: rect.y + 4.0,
-                w: (rect.w - 2.0 * FIELD_PAD).max(0.0),
+                w: (rect.w - pad_l - pad_r).max(0.0),
                 h: (rect.h - 8.0).max(0.0),
             };
             let inner_clip = clip.intersect(&inner);

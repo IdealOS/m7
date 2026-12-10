@@ -76,12 +76,17 @@
 }
 
 /* Borders: border-width and border-radius, in px. An app's own `radius` prop
-   wins over border-radius. */
+   wins over border-radius. Sizes: `height` is how tall a control is, and
+   `padding` the room round its content. Only the sides count for now: either
+   side of a button's label or icon (an icon-only button is at least square),
+   left of a select's or menu's text, and either side of a text field's text. */
 button, select, menu {
   background: var(--control);
   border-color: var(--control-border);
   border-width: 1px;
   border-radius: 3px;
+  height: 26px;
+  padding: 3px 7px;
 }
 /* Hovered, a control lightens and its outline softens. */
 button:hover, select:hover, menu:hover { background: var(--control-hover); border-color: var(--track-hover); }
@@ -121,6 +126,8 @@ text_field, text_area {
   placeholder-color: var(--muted);
   border-width: 1px;
   border-radius: 3px;
+  height: 26px;
+  padding: 3px 7px;
 }
 text_field:focus, text_area:focus { border-color: var(--focus); border-width: 2px; }
 
