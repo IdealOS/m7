@@ -69,9 +69,13 @@ evening) record the project's numbers with `tools/metrics.ts`: lines of code,
 tests, crates, apps, dependencies, app bundle sizes and, nightly, release binary
 sizes. Each run appends a JSON line to `metrics.jsonl` on the `metrics` branch,
 public at <https://raw.githubusercontent.com/IdealOS/m7/metrics/metrics.jsonl>,
-and [docs/metrics](https://idealos.github.io/m7/metrics/) charts it. Numbers
-only a device can measure go in by hand:
-`node tools/metrics.ts record --source pi frame.p99_ms=12.4 rss.compositor_kib=81234`.
+and [docs/metrics](https://idealos.github.io/m7/metrics/) charts it. The Pi's
+numbers (frame and GPU times, HTML layout times, memory per process) come from
+**Pi nightly** (`.github/workflows/pi-nightly.yml`), which runs `tools/pi-nightly`
+at 3 AM Pacific on a self-hosted runner that can reach the Pi
+(`tools/setup-pi-runner`): it deploys main to the Pi, measures it and records the
+numbers. Anything else goes in by hand with
+`node tools/metrics.ts record --source NAME KEY=VALUE...`.
 
 Apps on the Mac, in four terminals: `make bus`, `make db`, `make hosted`, then
 `cargo build -p app-host && cargo run -p osctl -- app install --watch fixtures/apps/notes`.

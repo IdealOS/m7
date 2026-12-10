@@ -1,0 +1,58 @@
+#!/bin/sh
+# Set up this Mac as the self-hosted GitHub Actions runner that runs
+# .github/workflows/pi-nightly.yml (tools/pi-nightly) each night.
+#
+# Usage: tools/setup-pi-runner [DIR]     (default ~/projects/idealos-pi-runner)
+#
+# Needs: the build VM (tools/setup-build-vm), the Pi's login key (image/output/dev-key,
+# from tools/build-image, in this checkout or its main checkout), node and limactl on
+# PATH, and gh signed in as someone who administers IdealOS/m7.
+#
+# It downloads GitHub's runner into DIR, registers it with the repository under the
+# label idealos-pi, copies the login key and known_hosts into DIR/device (so jobs
+# never touch a checkout's image/output), and installs it as a launchd service that
+# starts at login. Jobs run in DIR/_work, a clone of their own. Running it again
+# re-registers the same runner.
+#
+# Afterwards:
+#   - The Mac has to be awake at 3 AM: sudo pmset repeat wakeorpoweron MTWRFSU 02:55:00
+#   - Stop it: DIR/svc.sh stop; remove it: DIR/svc.sh uninstall, then
+#     DIR/config.sh remove --token "$(gh api -X POST repos/IdealOS/m7/actions/runners/remove-token --jq .token)"
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+DIR="${1:-$HOME/projects/idealos-pi-runner}"
+GH_REPO=IdealOS/m7
+[ "$(uname -s)" = Darwin ] || { echo "setup-pi-runner: for macOS (the Mac with the build VM)"; exit 2; }
+for cmd in gh node limactl curl; do
+	command -v "$cmd" >/dev/null || { echo "setup-pi-runner: needs $cmd on PATH"; exit 1; }
+done
+# Finds image/output/dev-key here or in the main checkout (sets KEY, KNOWN_HOSTS).
+HOST=unused PORT=22
+. "$REPO/tools/_device.sh"
+
+case "$(uname -m)" in arm64) ARCH=arm64 ;; *) ARCH=x64 ;; esac
+VERSION="$(gh api repos/actions/runner/releases/latest --jq .tag_name | sed 's/^v//')"
+mkdir -p "$DIR/device"
+cd "$DIR"
+if [ ! -x ./config.sh ] || [ "$(cat .runner-version 2>/dev/null)" != "$VERSION" ]; then
+	echo "Downloading the Actions runner $VERSION ($ARCH)"
+	curl -fsSL "https://github.com/actions/runner/releases/download/v$VERSION/actions-runner-osx-$ARCH-$VERSION.tar.gz" | tar xz
+	echo "$VERSION" >.runner-version
+fi
+cp "$KEY" device/dev-key
+chmod 600 device/dev-key
+[ -f "$KNOWN_HOSTS" ] && cp "$KNOWN_HOSTS" device/known_hosts
+
+# Re-registering a running service: stop it first.
+[ -f .service ] && ./svc.sh stop >/dev/null 2>&1 || true
+TOKEN="$(gh api -X POST "repos/$GH_REPO/actions/runners/registration-token" --jq .token)"
+./config.sh --unattended --replace --url "https://github.com/$GH_REPO" --token "$TOKEN" \
+	--name "$(hostname -s)-pi" --labels idealos-pi --work _work
+# The runner reads these into every job's environment (tools/_device.sh uses them).
+cat >.env <<ENV
+KEY=$DIR/device/dev-key
+KNOWN_HOSTS=$DIR/device/known_hosts
+ENV
+[ -f .service ] || ./svc.sh install
+./svc.sh start
+echo "The runner is installed in $DIR and listening for jobs labelled idealos-pi."
