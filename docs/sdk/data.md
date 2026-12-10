@@ -1,0 +1,179 @@
+# Data
+
+Everything an app keeps, it keeps as documents in the system database. This
+page covers what an app does with them; the [db service's
+reference](../api.md#db-documents) has every method.
+
+## Documents
+
+```ts
+interface Doc {
+  id: string;        // a UUIDv7: ids sort by creation time
+  type: string;      // "ReadingListBook", "Contact", "Setting"...
+  created: number;   // milliseconds since the epoch
+  updated: number;
+  data: Record<string, unknown>;   // any JSON object, up to 1 MiB
+}
+```
+
+A type is just a name; you don't declare it. Documents of the system's own
+types are checked against a schema when written (see [System
+types](#system-types)), and documents of any other type can hold whatever JSON
+you like. Since any app granted a type can write it, check what you read
+rather than casting it.
+
+## Reading
+
+```ts
+const doc = await db.get(id);
+const recent = await db.query({ type: "ReadingListBook", where: { read: false }, orderBy: [["$created", "desc"]], limit: 20 });
+const hits = await db.search("middlemarch", { type: "ReadingListBook" });
+```
+
+A query has a `type` (or `"*"` for every type the app may read), a `where`
+filter, an `orderBy` of field paths and directions, and a `limit`. Field paths
+reach inside objects with dots (`"from.address"`). Filters:
+
+| filter | meaning |
+| --- | --- |
+| `{ field: value }`, `{ field: { $eq: value } }` | equal |
+| `$ne`, `$gt`, `$gte`, `$lt`, `$lte` | compare |
+| `$in`, `$nin` | one of a list, or none |
+| `$contains` | a list field holds the value |
+| `$exists` | the field is there (`true`) or not (`false`) |
+| `$and`, `$or`, `$not` | combine filters |
+| `$linksTo`, `$linkedFrom` | links to, or is linked from, a document |
+| `$createdBy` | made by an app, by id |
+| `$id` | one document by id, or a list of ids |
+| `{ $created: { $gte: t } }`, `$updated` | when it was made or last changed |
+
+`orderBy` also takes `$created` and `$updated`. `db.search(text)` matches
+documents whose text has every word, across all fields.
+
+## Live queries
+
+Most windows show the result of a query, and should keep showing it as
+documents change. `db.live(query)` gives a signal that does that:
+
+```ts
+const books = db.live({ type: "ReadingListBook", orderBy: [["title", "asc"]] });
+
+label({ text: () => books.loading() ? "Loading…" : `${books().length} books` });
+each(books, (d) => d.id, (d) => label({ text: () => String(d().data.title) }));
+```
+
+- `books()` is the current result: `[]` until the first answer.
+- `books.ready()` says whether the first answer has come, `books.loading()`
+  whether it's still on its way, and `books.error()` why it ended, if it did
+  (a permission it doesn't have, say).
+- `books.close()` stops following it. A live query made inside a window's
+  build function should be closed when the window closes:
+  `onCleanup(() => books.close())`.
+
+The usual shape of an app is to write to the database and let live queries
+update the windows, rather than updating a copy of the data yourself. Every
+window, and every other app, then shows the same thing.
+
+## Writing
+
+```ts
+const doc = await db.put("ReadingListBook", { title: "Dune", read: false });
+await db.update(doc.id, { read: true });          // a JSON merge patch: only these fields change
+await db.update(doc.id, { notes: null });         // null deletes a field
+const changeSet = await db.remove(doc.id);
+```
+
+Every write is checked against the app's grants: a write it isn't allowed fails
+with `permission_denied`, and a document it changes must still be covered by the
+grant afterwards. Writes go through one service, so there's no locking to do:
+two apps updating different fields of a document both win.
+
+## Undo
+
+Each write makes a change set, numbered. `db.remove` returns its change set,
+and `db.undo(changeSet)` reverts one of the app's change sets with a new one
+(which can itself be undone), so "undo delete" is:
+
+```ts
+const cs = await db.remove(id);
+// later
+await db.undo(cs);
+```
+
+Text widgets bound to a document have Command-Z built in.
+
+## History
+
+Every version of every document is kept for 30 days, then one a day, then one
+a week after a year.
+
+```ts
+const versions = await db.history(id);          // oldest first, each with its change set
+const then = await db.at(id, versions[0].change_set);
+await db.pin(id, versions[3].change_set);       // keep this version for good
+```
+
+## Links
+
+A field holding `{ "$link": id }` links one document to another. Queries can
+follow links (`{ where: { book: { $linksTo: bookId } } }`), and `db.links(id)`
+lists what a document links to and what links to it:
+
+```ts
+await db.put("ReadingListNote", { book: { $link: bookId }, text: "Chapter 3 drags" });
+```
+
+## Blobs
+
+Big binary data (pictures, audio, PDFs) lives in blobs, named by their SHA-256
+and referred to from documents as `{ "$blob": hash }`. An app reads a blob by
+showing it: `image({ blob: hash })`. The system's services (import, mail,
+feeds) store blobs; an app can't yet write one from JavaScript, so ship fixed
+pictures as [assets](app-structure.md#assets).
+
+## Editing text in place
+
+A text field or area given `bind: { doc, path }` edits that field of the
+document directly, as collaborative text. Typing goes from the compositor
+straight to the database, so it's fast and never loses keystrokes, and edits
+from elsewhere appear as they happen:
+
+```ts
+textArea({ bind: { doc: noteId, path: "body" }, syntax: "markdown", grow: 1 });
+```
+
+`db.splice(id, path, at, del, insert)` makes the same kind of edit from code.
+
+## Settings
+
+Settings are `Setting` documents, `{ key, value }`. `stored` keeps one in a
+signal and saves it, creating the document the first time:
+
+```ts
+const sort = stored("com.example.readinglist.sort", (v) => (v === "title" ? "title" : "added"));
+select({ options: ["added", "title"], value: () => sort.value(), onChange: (v) => sort.save(v === "title" ? "title" : "added") });
+```
+
+The second argument checks the stored value, and gives the default when
+there's none. Make `stored` inside a window's build function: it follows the
+document until the window closes. Setting keys are shared by every app, so
+start yours with your app's id, and grant the app only its own keys:
+
+```json
+{ "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["com.example.readinglist.sort"] } } }
+```
+
+The system's own settings (`appearance.theme`, `display.scale`...) can be read
+with a grant for their keys, which is how an app follows the theme or the
+location. The API reference lists them.
+
+## System types
+
+These types have JSON schemas, and writes of them are checked: `App`,
+`Bookmark`, `Contact`, `Document`, `DocumentText`, `Email`, `Feed`,
+`FeedItem`, `Image`, `JellyfinItem`, `JellyfinServer`, `Label`, `MailAccount`,
+`Message`, `Playlist`, `Setting`, `StyleSheet`, `TextDocument`, `Thread`,
+`Track` and `Video`. Use them when your app works with those things, so other
+apps see its data and it sees theirs. The schemas are in the repository's
+[`schemas/`](https://github.com/IdealOS/m7/tree/main/schemas) folder; fields
+they don't list are allowed, so an app can add its own.

@@ -1,0 +1,14 @@
+{
+  "name": "{{PKG}}",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "{{ID}}",
+    "name": "{{NAME}}",
+    "permissions": [
+      { "type": "{{TYPE}}", "access": ["read", "write", "create"] },
+      { "type": "Setting", "access": ["read", "write", "create"], "filter": { "key": { "$in": ["{{ID}}.sort"] } } }
+    ]
+  }
+}

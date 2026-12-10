@@ -908,6 +908,9 @@ SDK, give `openWindow` `menu` (a list, or a function returning one) and
 
 ## The app SDK
 
+For a guide to writing apps, with a tutorial, see the [app SDK guide](sdk/README.md).
+This section is the reference.
+
 Apps are TypeScript, bundled with `@idealos/sdk` into one module and run in
 QuickJS by `app-host`, sandboxed. `node tools/build-app.ts apps/NAME` bundles
 one; `osctl app install apps/NAME` installs and starts it. The manifest is the

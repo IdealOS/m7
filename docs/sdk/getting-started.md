@@ -1,0 +1,131 @@
+# Getting started
+
+This page takes you from the SDK download to an app running in a window. It
+takes about ten minutes, most of it the first build of the desktop if you run
+apps on a Mac.
+
+## 1. Unpack the SDK
+
+```sh
+tar -xzf idealos-sdk-0.1.0.tar.gz
+cd idealos-sdk-0.1.0
+./idealos help
+```
+
+Check you have Node.js 22.18 or later with `node --version`. Put the
+`idealos` script on your `PATH` if you like (`ln -s "$PWD/idealos"
+/usr/local/bin/idealos`); the rest of this guide writes it as `idealos`.
+
+## 2. Make an app
+
+```sh
+idealos create ~/code/hello
+```
+
+That makes a folder from the `window` template:
+
+```
+hello/
+  package.json       the app's name, version and manifest (the "idealos" section)
+  tsconfig.json      points TypeScript at the SDK
+  src/main.ts        the app
+  src/style.css      its style sheet
+```
+
+The app's id is `org.example.hello`. Choose your own with `--id
+com.yourname.hello` (a reverse-DNS name you control), and its title with
+`--name "Hello"`. `--template list` starts from an app with a database-backed
+list, tests and a stored setting instead.
+
+`create` writes the path to the SDK into `tsconfig.json`, so keep the SDK where
+it is, or run `create` again in an empty folder and copy `src/` across if you
+move it.
+
+## 3. Check it
+
+```sh
+idealos check ~/code/hello
+```
+
+This type-checks the app (strictly) and runs its tests in `test/`, if it has
+any. Your editor will type-check too: open the folder in VS Code and
+`@idealos/sdk` autocompletes, with each function's documentation.
+
+## 4. Build it
+
+```sh
+idealos build ~/code/hello
+```
+
+`dist/` now holds `app.js` (your code and the SDK in one module),
+`manifest.json`, and any assets. That's what installing takes.
+
+## 5. Run it
+
+An app runs on an IdealOS desktop, and you install it there. There are two
+places to get one.
+
+### On a device
+
+If you have a Raspberry Pi (or a QEMU VM) running a developer image you can
+ssh into as root:
+
+```sh
+idealos install ~/code/hello --device 192.168.1.50
+```
+
+It builds the app, copies `dist/` over ssh, installs it and launches it: the
+window appears on the device's screen, and the app is in the Apps menu from
+then on. Run it again after each change. Add `--port 2222` for a QEMU VM on
+this computer, and `--key FILE` for a key ssh doesn't already use.
+
+### On a Mac
+
+The desktop runs in a window on a Mac, hosted, with the same services as the
+device. For now it's built from the system's source:
+
+```sh
+git clone https://github.com/IdealOS/m7 ~/code/m7
+cd ~/code/m7
+make mac        # builds everything the first time (Rust, a few minutes), then opens the desktop
+```
+
+Leave that running. In another terminal, install your app on that desktop, and
+keep reinstalling it as you save:
+
+```sh
+export IDEALOS_OSCTL=~/code/m7/target/debug/osctl
+idealos install ~/code/hello --socket ~/code/m7/target/hosted/bus.sock --watch
+```
+
+The window opens on the hosted desktop. Edit `src/main.ts` and save: the app is
+rebuilt and starts again in a second or two. `Ctrl+C` stops watching.
+
+## 6. Change something
+
+Open `src/main.ts`, change the button's label, and save. With `--watch` the app
+restarts by itself; on a device, run `idealos install` again.
+
+Things to try next:
+
+- Add a `textField` and show what's typed in the label (see [ui.md](ui.md)).
+- Change `--accent` in `src/style.css` and switch the desktop to the dark theme
+  in Settings (see [styling.md](styling.md)).
+- Follow the [tutorial](tutorial.md), which keeps data in the database.
+- Read the example apps in `examples/`: Notes is the smallest app with a live
+  query, Tasks a complete app with tests.
+
+## If it doesn't work
+
+- **`idealos: no command`** or a syntax error from Node: Node is older than
+  22.18. `node --version` says.
+- **`npx` can't fetch esbuild or TypeScript**: the first build and check need
+  the network; after that they come from npx's cache.
+- **`osctl: not found`**: set `IDEALOS_OSCTL` to the `osctl` your desktop was
+  built with, as above.
+- **`no_such_service`** or a connection error from `osctl`: the desktop isn't
+  running, or `--socket` names another one.
+- **The window doesn't appear**: read what the app printed with `osctl app logs
+  org.example.hello` (add `--socket` on a Mac; over ssh on a device). An
+  exception in your code stops the app, and its message is there. See
+  [debugging.md](debugging.md).

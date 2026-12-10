@@ -1,7 +1,7 @@
 // What Music remembers between runs, as the values of Setting documents: the
 // song tables' column widths, and how each kind of table is sorted. This is
 // the checking and trimming of those values, apart from the database so it can
-// be tested on its own; settings.ts reads and writes them.
+// be tested on its own; the SDK's `stored` reads and writes them.
 
 import type { Sort } from "@idealos/sdk";
 

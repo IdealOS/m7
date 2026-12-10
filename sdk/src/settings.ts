@@ -1,6 +1,16 @@
-// A value Music keeps in a Setting document, so it lasts between runs.
+// A value an app keeps in a Setting document, so it lasts between runs:
+//
+//   const sort = stored("org.example.notes.sort", (v) => (v === "title" ? "title" : "date"));
+//   label({ text: () => `Sorted by ${sort.value()}` });
+//   sort.save("title");
+//
+// Setting keys are shared by every app, so start yours with your app's id. The
+// app needs {"type": "Setting", "access": ["read", "write", "create"]} in its
+// manifest's permissions (narrow it with a filter on `key` if you like).
 
-import { db, memo, onCleanup } from "@idealos/sdk";
+import * as db from "./db.ts";
+import { logError } from "./env.ts";
+import { memo, onCleanup } from "./signals.ts";
 
 export interface Stored<T> {
   /** The value now: what's stored, checked, or the fallback until it loads. */
@@ -28,7 +38,7 @@ export function stored<T>(key: string, parse: (v: unknown) => T): Stored<T> {
           if (id) await db.update(id, { value });
           else made = (await db.put("Setting", { key, value })).id;
         } catch (e) {
-          console.error(`Music couldn't remember ${key}:`, e instanceof Error ? e.message : e);
+          logError(`couldn't store setting ${key}:`, e instanceof Error ? e.message : e);
         }
       });
     },
