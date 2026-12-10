@@ -271,9 +271,28 @@ const BUILDS = [
   { title: "Device programs", note: "The image's programs built for release, x86 in CI nightly: a trend, not the Pi's sizes.", series: [{ key: "bin.total_bytes", label: "Programs" }], fmt: bytes },
   { title: "Device image", note: "The built Pi image, recorded by tools/metrics.ts record.", series: [{ key: "image.rpi4_bytes", label: "rpi4" }], fmt: bytes },
 ];
-// Prefixes charted above or too many to chart one by one (they're in the table).
-const KNOWN = /^(loc|files|tests|bundle|bin|repo|deps)\.|^(crates|apps|services|image\.rpi4_bytes)$/;
-const unit = (k) => /_bytes$/.test(k) ? bytes : /_kib$/.test(k) ? (v) => bytes(v * 1024) : compact;
+const kib = (v) => bytes(v * 1024);
+const ms = (v) => compact(v) + " ms";
+const PI = "Raspberry Pi 4, from tools/pi-nightly at 3 AM Pacific.";
+const DEVICE = [
+  { title: "Moving a window", note: "Frame time on the real desktop at 3440×1440. " + PI,
+    series: [{ key: "pi.drag.move.frame_ms", label: "Median" }, { key: "pi.drag.move.frame_p99_ms", label: "99th percentile" }], fmt: ms, zero: false },
+  { title: "Resizing a window", note: "Frame time on the real desktop at 3440×1440.",
+    series: [{ key: "pi.drag.resize.frame_ms", label: "Median" }, { key: "pi.drag.resize.frame_p99_ms", label: "99th percentile" }], fmt: ms, zero: false },
+  { title: "GPU time, moving a window", note: "The GPU's share of each frame.",
+    series: [{ key: "pi.drag.move.gpu_ms", label: "Median" }, { key: "pi.drag.move.gpu_p99_ms", label: "99th percentile" }], fmt: ms, zero: false },
+  { title: "Memory in use", note: "MemTotal less MemAvailable, with the desktop and its apps settled after a deploy.",
+    series: [{ key: "pi.mem.used_kib", label: "In use" }], fmt: kib },
+  { title: "Our processes' memory", note: "Resident sets; every process is in the table below.",
+    series: [{ key: "pi.rss.total_kib", label: "All ours" }, { key: "pi.rss.apps_kib", label: "Apps" }, { key: "pi.rss.compositor_kib", label: "Compositor" }], fmt: kib },
+  { title: "HTML: the largest page", note: "html-bench's 183 KB, 400-story page.",
+    series: [{ key: "pi.html.big_page.normalize_ms", label: "Normalize" }, { key: "pi.html.big_page.layout_cold_ms", label: "Layout, cold" }, { key: "pi.html.big_page.draw_ms", label: "Draw" }], fmt: ms },
+  { title: "HTML: a typical email", note: "The median page's cold layout.", series: [{ key: "pi.html.layout_cold_median_ms", label: "Layout, cold" }], fmt: ms, zero: false },
+  { title: "HTML: peak memory", note: "html-bench's whole run.", series: [{ key: "pi.html.peak_memory_mb", label: "Peak" }], fmt: (v) => compact(v) + " MB", zero: false },
+];
+// Charted above, or too many to chart one by one (they're in the table).
+const KNOWN = /^(loc|files|tests|bundle|bin|repo|deps)\.|^(crates|apps|services|image\.rpi4_bytes)$|^pi\.(rss|drag|mem|html)\./;
+const unit = (k) => /_bytes$/.test(k) ? bytes : /_kib$/.test(k) ? kib : /_ms$/.test(k) ? ms : compact;
 
 let ALL = [];
 function render(days) {
@@ -296,9 +315,11 @@ function render(days) {
   for (const c of CODE) lineChart(document.getElementById("code"), c, pts);
   for (const c of BUILDS) lineChart(document.getElementById("builds"), c, pts);
   const deviceKeys = [...new Set(pts.flatMap((p) => Object.keys(p.metrics)))].filter((k) => !KNOWN.test(k)).sort();
-  if (deviceKeys.length === 0) {
+  if (pts.some((p) => Object.keys(p.metrics).some((k) => k.startsWith("pi.")))) {
+    for (const c of DEVICE) lineChart(document.getElementById("device"), c, pts);
+  } else {
     const p = document.createElement("p"); p.className = "note";
-    p.textContent = "Nothing from the Pi yet: frame times and memory go in with node tools/metrics.ts record --source pi …";
+    p.textContent = "Nothing from the Pi yet: tools/pi-nightly records frame times and memory each night.";
     document.getElementById("device").append(p);
   }
   for (const k of deviceKeys) lineChart(document.getElementById("device"), { title: k, series: [{ key: k, label: k }], fmt: unit(k), zero: false }, pts);

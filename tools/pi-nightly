@@ -1,0 +1,81 @@
+#!/bin/sh
+# The Pi's nightly numbers: deploy this checkout to the Pi, measure it, and add the
+# numbers to the project's metrics (tools/metrics.ts record --source pi), where
+# https://idealos.github.io/m7/metrics/ charts them.
+#
+# Usage: tools/pi-nightly HOST [--no-deploy] [--no-record]
+#   tools/pi-nightly 192.168.86.51
+#
+# .github/workflows/pi-nightly.yml runs it at 3 AM Pacific on the self-hosted runner
+# (tools/setup-pi-runner), on a Mac with the build VM and the Pi's login key. By hand,
+# --no-record measures without adding anything to the history.
+#
+# 1. Claims the Pi exclusively as pi-nightly (waiting up to an hour for whoever has
+#    it), and releases it when done, however it ends.
+# 2. Deploys this checkout with tools/deploy-to-pi (builds every device program in
+#    the build VM; --no-deploy measures what's there), so the Pi runs main afterwards.
+# 3. Waits for the desktop to settle, then records memory in use and each of our
+#    processes' resident set.
+# 4. Runs drag-bench (moving and resizing a window on the real desktop, 3440x1440)
+#    and html-bench, as tools/pi-bench and tools/pi-html-bench do.
+# 5. Turns the reports into numbers (tools/pi-metrics.ts) and records them.
+#
+# Everything it saved is in target/pi-nightly/ afterwards.
+set -eu
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+USAGE='usage: tools/pi-nightly HOST [--no-deploy] [--no-record]'
+HOST="${1:?$USAGE}"
+shift
+PORT=22
+DEPLOY=1
+RECORD=1
+for arg in "$@"; do
+	case "$arg" in
+	--no-deploy) DEPLOY= ;;
+	--no-record) RECORD= ;;
+	*) echo "$USAGE"; exit 2 ;;
+	esac
+done
+PI_LEASE_OWNER="${PI_LEASE_OWNER:-pi-nightly}"
+export PI_LEASE_OWNER
+. "$REPO/tools/_device.sh"
+
+OUT="$REPO/target/pi-nightly"
+rm -rf "$OUT"
+mkdir -p "$OUT"
+
+"$REPO/tools/pi-claim" "$HOST" "nightly: deploy main, benchmark, record metrics" --wait 60 --minutes 120 --port "$PORT"
+trap '"$REPO/tools/pi-release" "$HOST" "$PORT" || true' EXIT
+
+if [ -n "$DEPLOY" ]; then
+	echo "== Deploying $(git -C "$REPO" rev-parse --short HEAD)"
+	"$REPO/tools/deploy-to-pi" "$HOST" "$PORT"
+	# The services start, the apps autostart and their windows settle.
+	sleep 90
+fi
+
+echo "== Memory"
+# shellcheck disable=SC2016 # expanded on the device
+remote 'cat /proc/meminfo; echo ---
+	for d in /proc/[0-9]*; do
+		rss=$(awk "/^VmRSS:/ { print \$2 }" "$d/status" 2>/dev/null) || continue
+		[ -n "$rss" ] || continue
+		echo "$(cat "$d/comm" 2>/dev/null) $rss $(tr "\0" " " <"$d/cmdline" 2>/dev/null)"
+	done' >"$OUT/memory.txt"
+sed '1,/^---$/d' "$OUT/memory.txt" | sort -k2 -n -r | cut -c1-100 | head -15
+
+# Each bench keeps its own report too, under image/output/reports.
+echo "== drag-bench"
+"$REPO/tools/pi-bench" drag-bench "$HOST" "$PORT" --runs 2 --size 3440x1440 --desktop real | tee "$OUT/drag-bench.md" || echo "drag-bench failed"
+echo "== html-bench"
+"$REPO/tools/pi-html-bench" "$HOST" "$PORT" | tee "$OUT/html-bench.md" || echo "html-bench failed"
+
+node "$REPO/tools/pi-metrics.ts" "$OUT" >"$OUT/metrics.txt"
+echo "== Numbers"
+cat "$OUT/metrics.txt"
+[ -s "$OUT/metrics.txt" ] || { echo "pi-nightly: no numbers came out"; exit 1; }
+if [ -n "$RECORD" ]; then
+	# shellcheck disable=SC2046 # one KEY=VALUE a line, no spaces
+	node "$REPO/tools/metrics.ts" record --source pi $(cat "$OUT/metrics.txt")
+	echo "Recorded $(wc -l <"$OUT/metrics.txt" | tr -d ' ') numbers."
+fi

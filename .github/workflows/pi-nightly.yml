@@ -1,0 +1,39 @@
+# The Raspberry Pi 4's numbers, each night (tools/pi-nightly): deploy main to the
+# Pi, then record frame times, GPU times, HTML layout times and memory per process
+# into the project's metrics, charted at https://idealos.github.io/m7/metrics/.
+#
+# GitHub's runners can't reach the Pi on the home network, so this runs on a
+# self-hosted runner labelled idealos-pi: a Mac with the build VM and the Pi's
+# login key (tools/setup-pi-runner sets one up). It runs only at night, when nobody
+# is using the Pi, or from Run workflow on the Actions page. If the runner is
+# offline the run waits for it, and GitHub gives up after a day.
+name: Pi nightly
+
+on:
+  schedule:
+    - cron: "0 11 * * *" # 11:00 UTC: 3 AM Pacific (4 AM in summer)
+  workflow_dispatch:
+
+permissions:
+  contents: write # tools/metrics.ts record pushes to the metrics branch
+
+concurrency:
+  group: pi-nightly
+  cancel-in-progress: false
+
+jobs:
+  pi:
+    if: github.repository == 'IdealOS/m7'
+    runs-on: [self-hosted, idealos-pi]
+    # Deploying builds every device program; waiting for the Pi can take an hour.
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: tools/pi-nightly "${{ vars.PI_HOST || '192.168.86.51' }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pi-nightly
+          path: target/pi-nightly/
