@@ -122,8 +122,19 @@ fn work_counters_are_current() {
         let path = common::tests_dir().join(format!("{}.stats", page.name));
         if update {
             std::fs::write(&path, &text).unwrap();
-        } else if std::fs::read_to_string(&path).ok().as_deref() != Some(text.as_str()) {
-            stale.push(path.display().to_string());
+        } else {
+            let old = std::fs::read_to_string(&path).unwrap_or_default();
+            if old != text {
+                // The first line that differs, to see what changed.
+                let line = old.lines().zip(text.lines()).position(|(a, b)| a != b).unwrap_or(0);
+                stale.push(format!(
+                    "{}: line {}: {:?} is now {:?}",
+                    page.name,
+                    line + 1,
+                    old.lines().nth(line).unwrap_or(""),
+                    text.lines().nth(line).unwrap_or("")
+                ));
+            }
         }
     }
     assert!(
