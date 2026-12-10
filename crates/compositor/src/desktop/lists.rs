@@ -27,7 +27,8 @@ impl Desktop {
     pub(super) fn scroll_extent(&mut self, id: NodeId) -> f32 {
         let Some(view) = self.scene.layout_rect(id).or_else(|| self.scene.local_rect(id)) else { return 0.0 };
         // A table scrolls below its header.
-        let view = table::body(view, &self.scene.node(id).expect("has a rect").props);
+        let view =
+            table::body(view, &self.scene.node(id).expect("has a rect").props, self.scene.table_metrics(id));
         let content = match self.kind(id) {
             Some(NodeKind::Scroll) => num(&self.scene.node(id).expect("exists").props, "_content", 0.0),
             Some(NodeKind::Vlist) => {
@@ -67,7 +68,7 @@ impl Desktop {
     pub(super) fn vlist_range(&mut self, id: NodeId) {
         let Some(view) = self.scene.layout_rect(id).or_else(|| self.scene.local_rect(id)) else { return };
         let p = &self.scene.node(id).expect("exists").props;
-        let view = table::body(view, p);
+        let view = table::body(view, p, self.scene.table_metrics(id));
         let (count, row) = (num(p, "count", 0.0) as i64, num(p, "row_height", 28.0).max(1.0));
         let scrolled = num(p, "_scroll", 0.0);
         if count == 0 || view.h <= 0.0 {
@@ -102,7 +103,7 @@ impl Desktop {
     /// The row of list `list`, at `rect` on screen, at height `y`, if any.
     pub(super) fn row_under(&self, list: NodeId, rect: Rect, y: f32) -> Option<usize> {
         let p = &self.scene.node(list)?.props;
-        let body = table::body(rect, p);
+        let body = table::body(rect, p, self.scene.table_metrics(list));
         if y < body.y {
             return None;
         }
@@ -141,7 +142,7 @@ impl Desktop {
     pub(super) fn show_drop_target(&mut self, list: NodeId, row: usize) {
         let Some(&(rect, clip)) = self.scene.screen_rects().get(&list) else { return };
         let p = &self.scene.node(list).expect("has a rect").props;
-        let body = table::body(rect, p);
+        let body = table::body(rect, p, self.scene.table_metrics(list));
         let (h, scrolled) = (num(p, "row_height", 28.0).max(1.0), num(p, "_scroll", 0.0));
         let view = body.intersect(&clip);
         let (ox, oy) = (view.x - body.x, view.y - body.y);
@@ -177,7 +178,7 @@ impl Desktop {
         }
         let Some(&(rect, clip)) = self.scene.screen_rects().get(&r.list) else { return r };
         let p = &self.scene.node(r.list).expect("has a rect").props;
-        let rect = table::body(rect, p);
+        let rect = table::body(rect, p, self.scene.table_metrics(r.list));
         let (count, row, scrolled) = (
             num(p, "count", 0.0).max(0.0) as usize,
             num(p, "row_height", 28.0).max(1.0),
@@ -358,7 +359,7 @@ impl Desktop {
         let Some(view) = self.scene.screen_rects().get(&list).map(|r| r.0) else { return };
         let p = &self.scene.node(list).expect("has a rect").props;
         let row = num(p, "row_height", 28.0).max(1.0);
-        let page = (table::body(view, p).h / row).floor().max(1.0) as usize;
+        let page = (table::body(view, p, self.scene.table_metrics(list)).h / row).floor().max(1.0) as usize;
         if let Some(next) = s.key(nav, count, page, mode, mods.shift) {
             let cursor = next.cursor;
             self.set_selection(list, next, false);
@@ -373,7 +374,13 @@ impl Desktop {
     /// and End to either end.
     pub(super) fn scroll_key(&mut self, list: NodeId, key: Key) {
         let Some(view) = self.scene.screen_rects().get(&list).map(|r| r.0) else { return };
-        let page = table::body(view, &self.scene.node(list).expect("has a rect").props).h.max(1.0);
+        let page = table::body(
+            view,
+            &self.scene.node(list).expect("has a rect").props,
+            self.scene.table_metrics(list),
+        )
+        .h
+        .max(1.0);
         let extent = self.scroll_extent(list);
         let dy = match key {
             Key::Up => -SCROLL_STEP,
@@ -392,7 +399,7 @@ impl Desktop {
         let Some(view) = self.scene.screen_rects().get(&list).map(|r| r.0) else { return };
         let p = &self.scene.node(list).expect("has a rect").props;
         let h = num(p, "row_height", 28.0).max(1.0);
-        let (view, scrolled) = (table::body(view, p), num(p, "_scroll", 0.0));
+        let (view, scrolled) = (table::body(view, p, self.scene.table_metrics(list)), num(p, "_scroll", 0.0));
         let (top, bottom) = (row as f32 * h, (row + 1) as f32 * h);
         if top < scrolled {
             self.scroll_by(list, top - scrolled);
@@ -422,9 +429,12 @@ impl Desktop {
             return None;
         }
         let p = &self.scene.node(list).expect("found").props;
-        let body = table::body(rect, p);
+        let body = table::body(rect, p, self.scene.table_metrics(list));
         // Not the header, nor the sideways scrollbar along the bottom.
-        if y < body.y || table::x_thumb(rect, p).is_some_and(|t| y >= t.y + t.h + 2.0 - THUMB_ZONE) {
+        if y < body.y
+            || table::x_thumb(rect, p, self.scene.table_metrics(list))
+                .is_some_and(|t| y >= t.y + t.h + 2.0 - THUMB_ZONE)
+        {
             return None;
         }
         let (count, h) = (num(p, "count", 0.0).max(0.0) as usize, num(p, "row_height", 28.0).max(1.0));
@@ -435,6 +445,7 @@ impl Desktop {
     /// The table whose header is under (`x`, `y`) in `root`, and what's there.
     pub(super) fn header_at(&self, root: NodeId, x: f32, y: f32) -> Option<(NodeId, table::Hit)> {
         let (list, rect) = self.list_at(root, x, y)?;
-        table::header_hit(&self.scene.node(list)?.props, rect, x, y).map(|hit| (list, hit))
+        table::header_hit(&self.scene.node(list)?.props, rect, self.scene.table_metrics(list), x, y)
+            .map(|hit| (list, hit))
     }
 }

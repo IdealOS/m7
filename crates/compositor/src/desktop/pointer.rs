@@ -328,12 +328,20 @@ impl Desktop {
                 }
                 NodeKind::Split => self.drag = Some(Drag::Split(node)),
                 NodeKind::Vlist
-                    if table::x_thumb(rect, &self.scene.node(node).expect("exists").props)
-                        .is_some_and(|t| y >= t.y + t.h + 2.0 - THUMB_ZONE) =>
+                    if table::x_thumb(
+                        rect,
+                        &self.scene.node(node).expect("exists").props,
+                        self.scene.table_metrics(node),
+                    )
+                    .is_some_and(|t| y >= t.y + t.h + 2.0 - THUMB_ZONE) =>
                 {
                     // A table's sideways thumb: drag it, or jump there from the track.
-                    let t =
-                        table::x_thumb(rect, &self.scene.node(node).expect("exists").props).expect("checked");
+                    let t = table::x_thumb(
+                        rect,
+                        &self.scene.node(node).expect("exists").props,
+                        self.scene.table_metrics(node),
+                    )
+                    .expect("checked");
                     let grab = if (t.x..t.x + t.w).contains(&x) { x - t.x } else { t.w / 2.0 };
                     self.set(node, json!({"_thumb_x": "active"}));
                     self.drag = Some(Drag::ThumbX { node, grab });
@@ -347,7 +355,7 @@ impl Desktop {
                     }
                     let p = &self.scene.node(node).expect("exists").props;
                     if x >= rect.x + rect.w - THUMB_ZONE
-                        && let Some(t) = crate::draw::scroll_thumb(rect, p)
+                        && let Some(t) = crate::draw::scroll_thumb(rect, p, self.scene.table_metrics(node))
                     {
                         // On the thumb, drag it; on the track beside it, jump there first.
                         let grab = if (t.y..t.y + t.h).contains(&y) { y - t.y } else { t.h / 2.0 };
@@ -472,7 +480,8 @@ impl Desktop {
                     self.set(list, json!({"_header_pressed": Value::Null}));
                     let rect = self.scene.screen_rects().get(&list).map(|r| r.0);
                     let p = &self.scene.node(list).expect("checked").props;
-                    let over = rect.and_then(|r| table::header_hit(p, r, x, y));
+                    let over =
+                        rect.and_then(|r| table::header_hit(p, r, self.scene.table_metrics(list), x, y));
                     if over == Some(table::Hit::Title(col))
                         && let Some(c) = table::columns(p).get(col)
                     {
@@ -656,12 +665,15 @@ impl Desktop {
                     }
                 }
                 Some(NodeKind::Vlist)
-                    if matches!(table::header_hit(p, rect, x, y), Some(table::Hit::Divider(_))) =>
+                    if matches!(
+                        table::header_hit(p, rect, self.scene.table_metrics(id), x, y),
+                        Some(table::Hit::Divider(_))
+                    ) =>
                 {
                     return Over::Column(id);
                 }
                 Some(NodeKind::Scroll | NodeKind::Vlist) if x >= rect.x + rect.w - THUMB_ZONE => {
-                    if let Some(t) = crate::draw::scroll_thumb(rect, p)
+                    if let Some(t) = crate::draw::scroll_thumb(rect, p, self.scene.table_metrics(id))
                         && (t.y..t.y + t.h).contains(&y)
                     {
                         return Over::Thumb(id);
@@ -736,19 +748,24 @@ impl Desktop {
         }
     }
 
-    /// Make title bars as tall as their titles' font says (see
-    /// [`crate::apps::title_bar_height`]): the system sheet's `.window-title`,
-    /// which is the same for every window, so one window's title tells. A
-    /// changed font measures every title again, for the candy-cane backings.
+    /// Make title bars as tall as the system sheet says: `.titlebar`'s `height`,
+    /// or where it has none, as tall as the title's font (`.window-title`, see
+    /// [`crate::apps::title_bar_height`]). Both are the same for every window, so
+    /// they come from the sheet, not a window, and a window opens at the right
+    /// height. A changed font measures every title again, for the candy-cane
+    /// backings.
     pub(super) fn fit_title_bars(&mut self) {
-        let Some(title) = self.apps.windows().find_map(|w| self.apps.title_parts(w)).map(|p| p[2]) else {
-            return;
+        let size = self.scene.sheet_style(NodeKind::Text, "window-title").font.size;
+        let line = crate::apps::title_line(size);
+        let height = match self.scene.sheet_style(NodeKind::Rect, "titlebar").height {
+            // Never shorter than the title.
+            Some(h) => h.round().max(line + 2.0).min(120.0),
+            None => crate::apps::title_bar_height(size),
         };
-        let height = crate::apps::title_bar_height(self.font_of(title).size);
-        if height == self.apps.title_bar() {
+        if (height, line) == (self.apps.title_bar(), self.apps.title_line()) {
             return;
         }
-        for reply in self.apps.set_title_bar(&mut self.scene, height) {
+        for reply in self.apps.set_title_bar(&mut self.scene, height, line) {
             self.send(Some(reply));
         }
         let windows: Vec<u64> = self.apps.windows().collect();
@@ -911,8 +928,9 @@ impl Desktop {
             Drag::Thumb { node, grab } => {
                 if let Some(r) = rects(self, node) {
                     let p = &self.scene.node(node).expect("exists").props;
-                    let (view, content) = crate::draw::scroll_geometry(r, p);
-                    if let Some(t) = crate::draw::scroll_thumb(r, p)
+                    let m = self.scene.table_metrics(node);
+                    let (view, content) = crate::draw::scroll_geometry(r, p, m);
+                    if let Some(t) = crate::draw::scroll_thumb(r, p, m)
                         && view.h > t.h
                     {
                         let at = ((y - grab - view.y) / (view.h - t.h)).clamp(0.0, 1.0) * (content - view.h);
@@ -930,8 +948,9 @@ impl Desktop {
             Drag::ThumbX { node, grab } => {
                 if let Some(r) = rects(self, node) {
                     let p = &self.scene.node(node).expect("has a rect").props;
-                    let (view, extent) = (table::body(r, p), table::scroll_x_extent(p, r.w));
-                    if let Some(t) = table::x_thumb(r, p)
+                    let m = self.scene.table_metrics(node);
+                    let (view, extent) = (table::body(r, p, m), table::scroll_x_extent(p, r.w));
+                    if let Some(t) = table::x_thumb(r, p, m)
                         && view.w > t.w
                     {
                         let to = ((x - grab - view.x) / (view.w - t.w)).clamp(0.0, 1.0) * extent;
@@ -952,7 +971,8 @@ impl Desktop {
                 // Shown pressed only while the pointer's still on its title.
                 if let Some(r) = rects(self, list) {
                     let p = &self.scene.node(list).expect("has a rect").props;
-                    let on = table::header_hit(p, r, x, y) == Some(table::Hit::Title(col));
+                    let on = table::header_hit(p, r, self.scene.table_metrics(list), x, y)
+                        == Some(table::Hit::Title(col));
                     let shown = if on { json!(col) } else { Value::Null };
                     if self.prop(list, "_header_pressed") != Some(&shown) {
                         self.set(list, json!({"_header_pressed": shown}));

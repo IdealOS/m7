@@ -30,7 +30,12 @@
 //! leaves out to `medium`, `none` and `currentcolor`; `padding` (one to four
 //! px values, as CSS writes them, or `padding-top` and the other sides) and
 //! `height` (px), which size buttons, selects, menus and text fields (only
-//! their side padding counts so far). Colours are written as in
+//! their side padding counts so far), title bars (`.titlebar`) and a table's
+//! header (`.table-header`).
+//!
+//! Parts the compositor draws itself, with no node of their own, are styled as
+//! if they were a rect of a class inside their node: a table's header is
+//! `.table-header` (see `Scene::part_style`). Colours are written as in
 //! CSS ([`crate::css_color`]: hex, `rgb()`, `hsl()`, the named colours,
 //! `transparent`), `currentcolor` (the node's own final `color`), or
 //! `var(--name)` or `var(--name, fallback)`, the fallback being any colour and

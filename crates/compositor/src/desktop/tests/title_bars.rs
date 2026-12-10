@@ -80,13 +80,19 @@ fn only_the_app_menu_can_be_set_on_the_content_area() {
 }
 
 #[test]
-fn the_title_bar_is_as_tall_as_the_title_font_says() {
+fn the_title_bar_is_as_tall_as_the_sheet_says() {
     let mut d = desk();
     let w = open(&mut d, 7, json!([]));
     let frame = d.apps.frame_of(w).unwrap();
     d.draw_list();
-    assert_eq!(prop(&d, frame, "title_height"), json!(36.0), "13px titles");
-    let edits = crate::style::Sheet::parse(".window-title { font-size: 20px }").strict().unwrap();
+    assert_eq!(prop(&d, frame, "title_height"), json!(28.0), "the system sheet's .titlebar height");
+    // Never shorter than its title (a 13px line, 17px, and a pixel each side).
+    let edits = crate::style::Sheet::parse(".titlebar { height: 10px }").strict().unwrap();
+    d.scene.set_system_edits(Some(std::sync::Arc::new(edits)));
+    d.drain();
+    d.draw_list();
+    assert_eq!(prop(&d, frame, "title_height"), json!(19.0));
+    let edits = crate::style::Sheet::parse(".titlebar { height: 55px }").strict().unwrap();
     d.scene.set_system_edits(Some(std::sync::Arc::new(edits)));
     d.drain();
     d.draw_list();

@@ -536,8 +536,8 @@ fn depth(scene: &Scene, mut id: NodeId) -> usize {
 }
 
 /// Size table row `row`'s children to the column `spans` (left edges and
-/// widths), in order, each inset by [`crate::table::CELL_PAD`] either side.
-/// Children past the last column keep their own size.
+/// widths), in order, each inset by the table's cell padding either side (see
+/// [`crate::table::Metrics`]). Children past the last column keep their own size.
 fn fit_cells(
     scene: &Scene,
     tree: &mut TaffyTree<Leaf>,
@@ -545,17 +545,16 @@ fn fit_cells(
     ids: &[(taffy::NodeId, NodeId)],
     spans: &[(f32, f32)],
 ) {
-    use crate::table::CELL_PAD;
+    let pad = scene.parent(row).map_or(crate::table::CELL_PAD, |table| scene.table_metrics(table).pad);
     let children = &scene.node(row).expect("exists").children;
     for (&child, &(_, w)) in children.iter().zip(spans) {
         let Some(&(tid, _)) = ids.iter().find(|(_, id)| *id == child) else { continue };
         let mut cs = tree.style(tid).expect("built").clone();
-        let inner = (w - 2.0 * CELL_PAD).max(0.0);
+        let inner = (w - 2.0 * pad).max(0.0);
         cs.size.width = Dimension::length(inner);
         cs.min_size.width = length(inner);
         cs.max_size.width = length(inner);
-        cs.margin =
-            taffy::Rect { left: length(CELL_PAD), right: length(CELL_PAD), top: zero(), bottom: zero() };
+        cs.margin = taffy::Rect { left: length(pad), right: length(pad), top: zero(), bottom: zero() };
         cs.flex_grow = 0.0;
         cs.flex_shrink = 0.0;
         cs.flex_basis = Dimension::auto();

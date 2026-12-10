@@ -197,7 +197,7 @@ impl Inspector {
                 w: label.rect.w - LABEL_PAD,
                 h: LABEL_SIZE * 1.3,
             };
-            crate::draw::draw(OVERLAY + 1 + i as NodeId, &text, at, Rect::INFINITE, &style, &mut layer);
+            crate::draw::draw(OVERLAY + 1 + i as NodeId, &text, at, Rect::INFINITE, &style, None, &mut layer);
         }
         layer
     }

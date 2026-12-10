@@ -232,9 +232,10 @@ fn keys_move_through_a_focused_list_and_keep_the_row_in_view() {
     assert_eq!(selections(&out), [json!([[0, 49]])], "Command-A selects every row, made or not");
     assert_eq!(activations(&key(&mut d, Key::Enter)), [json!(4)], "Enter plays the row the keyboard is on");
     // End goes to the last row, scrolling it into view: 50 rows of 20 in
-    // 200 - 28 pixels of rows.
+    // 200 less the header's height of rows.
     assert_eq!(selections(&key(&mut d, Key::End)), [json!([[49, 49]])]);
-    assert_eq!(prop(&d, list, "_scroll"), json!(1000.0 - (200.0 - table::HEADER)));
+    let header = d.scene.table_metrics(list).header;
+    assert_eq!(prop(&d, list, "_scroll"), json!(1000.0 - (200.0 - header)));
     key(&mut d, Key::Home);
     assert_eq!(prop(&d, list, "_scroll"), json!(0.0));
 }
@@ -270,7 +271,9 @@ fn a_selection_the_app_chooses_is_scrolled_into_view() {
         d.relayout();
     };
     let scrolled = |d: &Desktop| prop(d, list, "_scroll").as_f64().unwrap_or(0.0);
-    let view = table::body(list_rect(&mut d, list), &d.scene.node(list).unwrap().props).h as f64;
+    let view =
+        table::body(list_rect(&mut d, list), &d.scene.node(list).unwrap().props, d.scene.table_metrics(list))
+            .h as f64;
     // Row 30 is far below: it's scrolled to, just enough to show it at the bottom.
     set(&mut d, json!({"selected": [[30, 30]]}));
     assert_eq!(scrolled(&d), 31.0 * 20.0 - view);
@@ -366,11 +369,12 @@ fn a_table_narrower_than_its_columns_scrolls_sideways() {
         d.scene.screen_rects()[&global(d, w, 300)].0.x - r.x
     };
     // The columns are 220 wide in all: the time column starts past the edge.
-    assert_eq!(time(&mut d), 168.0);
+    let pad = d.scene.table_metrics(list).pad;
+    assert_eq!(time(&mut d), 160.0 + pad);
     move_to(&mut d, (r.x + 50.0, r.y + 50.0));
     d.input(Input::Scroll { dx: 30.0, dy: 2.0 });
     assert_eq!(prop(&d, list, "_scroll_x"), json!(30.0), "a trackpad's sideways scroll");
-    assert_eq!(time(&mut d), 138.0, "the rows move with it");
+    assert_eq!(time(&mut d), 130.0 + pad, "the rows move with it");
     d.input(Input::Modifiers(Mods { shift: true, ..Mods::default() }));
     d.input(Input::Scroll { dx: 0.0, dy: 100.0 });
     d.input(Input::Modifiers(Mods::default()));
@@ -381,7 +385,13 @@ fn a_table_narrower_than_its_columns_scrolls_sideways() {
     );
     // The header moves too: its right end is now the Time column's.
     assert_eq!(
-        table::header_hit(&d.scene.node(list).unwrap().props, r, r.x + 140.0, r.y + 5.0),
+        table::header_hit(
+            &d.scene.node(list).unwrap().props,
+            r,
+            d.scene.table_metrics(list),
+            r.x + 140.0,
+            r.y + 5.0
+        ),
         Some(table::Hit::Title(2))
     );
     // Left and Right scroll a focused table.
@@ -414,15 +424,18 @@ fn a_tables_cells_fill_its_columns_and_its_header_sorts_and_resizes_them() {
         d.relayout();
         d.scene.screen_rects()[&global(d, w, app_id)].0
     };
-    // 40 + (grow) + 60 across the list, each cell inset 8 either side.
+    // 40 + (grow) + 60 across the list, each cell inset by the sheet's
+    // `.table-header` padding either side, under its height.
+    let m = d.scene.table_metrics(list);
+    assert_eq!((m.pad, m.header), (7.0, 24.0), "the system sheet's");
     let (n, title, time) = (cell(&mut d, 100), cell(&mut d, 200), cell(&mut d, 300));
-    assert_eq!((n.x - r.x, n.w), (8.0, 24.0));
-    assert_eq!((title.x - r.x, title.w), (48.0, r.w - 100.0 - 16.0));
-    assert_eq!((time.x - r.x, time.w), (r.w - 60.0 + 8.0, 44.0));
-    assert_eq!(cell(&mut d, 10).y, r.y + table::HEADER, "rows start below the header");
+    assert_eq!((n.x - r.x, n.w), (m.pad, 40.0 - 2.0 * m.pad));
+    assert_eq!((title.x - r.x, title.w), (40.0 + m.pad, r.w - 100.0 - 2.0 * m.pad));
+    assert_eq!((time.x - r.x, time.w), (r.w - 60.0 + m.pad, 60.0 - 2.0 * m.pad));
+    assert_eq!(cell(&mut d, 10).y, r.y + m.header, "rows start below the header");
 
     // Clicking a sortable title asks the app to sort by it; others do nothing.
-    let header = |x: f32| (r.x + x, r.y + table::HEADER / 2.0);
+    let header = |x: f32| (r.x + x, r.y + m.header / 2.0);
     let sorts = |out: &[Out]| {
         events(out).into_iter().filter(|(_, e, _)| e == "sort").map(|(_, _, v)| v).collect::<Vec<_>>()
     };
@@ -441,7 +454,8 @@ fn a_tables_cells_fill_its_columns_and_its_header_sorts_and_resizes_them() {
     press_at(&mut d, header(40.0));
     let out = move_to(&mut d, (r.x + 70.0, r.y + 10.0));
     assert!(events(&out).is_empty());
-    assert_eq!((cell(&mut d, 100).w, cell(&mut d, 200).x - r.x), (54.0, 78.0));
+    // # is 70 wide now.
+    assert_eq!((cell(&mut d, 100).w, cell(&mut d, 200).x - r.x), (70.0 - 2.0 * m.pad, 70.0 + m.pad));
     let out = d.input(Input::Button { pressed: false }).1;
     let widths: Vec<_> =
         events(&out).into_iter().filter(|(_, e, _)| e == "columns").map(|(_, _, v)| v).collect();
@@ -450,7 +464,7 @@ fn a_tables_cells_fill_its_columns_and_its_header_sorts_and_resizes_them() {
     let ops = json!({"window": w, "ops": [{"op": "set", "id": 2, "props": {"columns": [{"key": "n", "title": "#", "width": 50}]}}]});
     d.call(request(9, "commit", ops, false));
     assert_eq!(prop(&d, list, "_widths"), Value::Null);
-    assert_eq!(cell(&mut d, 100).w, 34.0);
+    assert_eq!(cell(&mut d, 100).w, 50.0 - 2.0 * m.pad);
 }
 
 #[test]

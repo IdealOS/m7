@@ -59,6 +59,8 @@
   /* Every other row of a table, and selected rows in a list that doesn't have
      the focus (one that does shows --selection). */
   --row-alt: #ececec;
+  /* A table's header (`.table-header`). */
+  --header: #aaaaaa;
   --row-inactive: #d8d8d8;
   /* Text areas with a syntax: Markdown's code, and code's parts. */
   --syntax-code: #be185d;
@@ -133,11 +135,27 @@ text_field:focus, text_area:focus { border-color: var(--focus); border-width: 2p
 
 toolbar { background: var(--surface-alt); }
 
+/* A table's header, which the compositor draws: as if it were a rect of class
+   `table-header` in the table. Its height, the room either side of every cell
+   (padding-left), its background, its text, and its border colour for the line
+   under it and the dividers between columns. */
+.table-header {
+  background: var(--header);
+  border-color: var(--border);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: bold;
+  height: 24px;
+  padding: 0 7px;
+}
+
 /* Window title bars: the active window's (:focus) stands out; hover and pressed
    (while dragging) show it can be moved. */
 /* A window's frame, and its title bar's rounded top, 1px inside it. */
 .window { border-width: 1px; border-radius: 3px; }
-.titlebar { background: var(--titlebar); border-radius: 2px; }
+/* `height` sets how tall title bars are (without one, the title's font does),
+   never shorter than the title; the buttons are two thirds of it. */
+.titlebar { background: var(--titlebar); border-radius: 2px; height: 28px; }
 .titlebar:focus { background: var(--titlebar-active); }
 .titlebar:hover { background: var(--titlebar-hover); }
 .titlebar:pressed { background: var(--titlebar-pressed); }
@@ -168,8 +186,8 @@ toolbar { background: var(--surface-alt); }
    stripes; sized to the title. */
 .candy-title-back { background: var(--candy-label); border-radius: 3px; }
 .titlebar-line { background: var(--border); }
-/* A window's title. Its font size sets how tall the title bar is: 2.75 times it
-   (36px for 13px), with the buttons two thirds of that. */
+/* A window's title. Where `.titlebar` has no height, its font size sets how
+   tall the title bar is: 2.75 times it (36px for 13px). */
 .window-title { color: var(--muted); font-size: 13px; font-weight: bold; }
 .window-title:focus { color: var(--text); }
 dialog { background: var(--surface); border-color: var(--control-border); border-width: 1px; border-radius: 3px; }
@@ -233,6 +251,7 @@ terminal {
     --divider-hover: #777777;
     --terminal: #161616;
     --row-alt: #303030;
+    --header: #3e3e3e;
     --row-inactive: #3a3a3a;
     --syntax-code: #f9a8d4;
     --syntax-keyword: #c4b5fd;

@@ -327,10 +327,10 @@ impl Out<'_> {
 /// What scrolls in a scroll view or list at `rect` with props `p`: the part that
 /// shows it (below a table's header), and how tall the content is (a list's
 /// rows, whether made yet or not).
-pub fn scroll_geometry(rect: Rect, p: &Props) -> (Rect, f32) {
+pub fn scroll_geometry(rect: Rect, p: &Props, m: crate::table::Metrics) -> (Rect, f32) {
     match p.get("count").and_then(Value::as_f64) {
         Some(count) => {
-            (crate::table::body(rect, p), count.max(0.0) as f32 * num(p, "row_height", 28.0).max(1.0))
+            (crate::table::body(rect, p, m), count.max(0.0) as f32 * num(p, "row_height", 28.0).max(1.0))
         }
         None => (rect, num(p, "_content", 0.0)),
     }
@@ -339,9 +339,17 @@ pub fn scroll_geometry(rect: Rect, p: &Props) -> (Rect, f32) {
 /// A list's row backgrounds, under the rows themselves: a table's stripes (or
 /// a list's with `striped`), the selected rows, and, while the list has the
 /// focus, an outline on the row the keyboard is on.
-fn draw_rows(o: &mut Out, p: &Props, rect: Rect, clip: Rect, style: &Style, focused: bool) {
+fn draw_rows(
+    o: &mut Out,
+    p: &Props,
+    rect: Rect,
+    clip: Rect,
+    style: &Style,
+    focused: bool,
+    m: crate::table::Metrics,
+) {
     use crate::selection;
-    let body = crate::table::body(rect, p);
+    let body = crate::table::body(rect, p, m);
     let shown = clip.intersect(&body);
     let row = num(p, "row_height", 28.0).max(1.0);
     let scrolled = num(p, "_scroll", 0.0);
@@ -381,13 +389,25 @@ fn draw_rows(o: &mut Out, p: &Props, rect: Rect, clip: Rect, style: &Style, focu
 }
 
 /// A table's header: each column's title (aligned as its cells are), the
-/// dividers between columns, and an arrow on the column it's sorted by.
-fn draw_header(o: &mut Out, p: &Props, rect: Rect, clip: Rect, style: &Style) {
-    use crate::table::{CELL_PAD, HEADER, columns, sorted, spans};
-    let head = Rect { h: HEADER.min(rect.h), ..rect };
+/// dividers between columns, and an arrow on the column it's sorted by. `head`
+/// is the style of its `.table-header` part: its background, its text's colour
+/// and font, and its border colour for the line under it and the dividers.
+fn draw_header(
+    o: &mut Out,
+    p: &Props,
+    rect: Rect,
+    clip: Rect,
+    style: &Style,
+    head_style: &Style,
+    m: crate::table::Metrics,
+) {
+    use crate::table::{columns, sorted, spans};
+    let pad = m.pad;
+    let head = Rect { h: m.header.min(rect.h), ..rect };
     let head_clip = clip.intersect(&head);
-    o.quad_clipped(head, style.var("surface-alt"), Rgba::TRANSPARENT, 0.0, 0.0, head_clip);
-    let line = style.var("border");
+    let fill = head_style.background.unwrap_or_else(|| style.var("surface-alt"));
+    o.quad_clipped(head, fill, Rgba::TRANSPARENT, 0.0, 0.0, head_clip);
+    let line = head_style.border.unwrap_or_else(|| style.var("border"));
     o.quad_clipped(
         Rect { y: head.y + head.h - 1.0, h: 1.0, ..head },
         line,
@@ -399,8 +419,8 @@ fn draw_header(o: &mut Out, p: &Props, rect: Rect, clip: Rect, style: &Style) {
     let cols = columns(p);
     let pressed = p.get("_header_pressed").and_then(Value::as_u64).map(|n| n as usize);
     let sort = sorted(p);
-    let font = Font { size: 12.0, weight: 600, ..style.font.clone() };
-    let muted = style.var("muted");
+    let font = head_style.font.clone();
+    let muted = head_style.color;
     let n = cols.len();
     let shift = crate::table::scroll_x(p, rect);
     let width = crate::table::content_width(p, rect.w);
@@ -416,17 +436,13 @@ fn draw_header(o: &mut Out, p: &Props, rect: Rect, clip: Rect, style: &Style) {
         }
         let arrow = sort.as_ref().filter(|(key, _)| *key == c.key).map(|&(_, desc)| desc);
         let room = if arrow.is_some() { 16.0 } else { 0.0 };
-        let title = Rect {
-            x: cell.x + CELL_PAD,
-            w: (w - 2.0 * CELL_PAD - room).max(0.0),
-            ..line_in(cell, font.size)
-        };
+        let title = Rect { x: cell.x + pad, w: (w - 2.0 * pad - room).max(0.0), ..line_in(cell, font.size) };
         o.label(100 + i as u32, None, c.title.clone(), &font, muted, c.align, true, title, cell_clip);
         if let Some(desc) = arrow
             && let Some(icon) = crate::fonts::icon(if desc { "chevron-down" } else { "chevron-up" })
         {
-            let at = Rect { x: cell.x + w - CELL_PAD - 14.0, w: 14.0, ..line_in(cell, 12.0) };
-            let icon_font = crate::fonts::icon_font(12.0);
+            let at = Rect { x: cell.x + w - pad - 14.0, w: 14.0, ..line_in(cell, font.size) };
+            let icon_font = crate::fonts::icon_font(font.size);
             o.label(99, None, icon.to_string(), &icon_font, muted, Align::Center, false, at, cell_clip);
         }
     }
@@ -434,8 +450,8 @@ fn draw_header(o: &mut Out, p: &Props, rect: Rect, clip: Rect, style: &Style) {
 
 /// Where scroll view props `p` at `rect` draw their thumb, if the content is taller
 /// than the view: 4 pixels wide, 8 while hovered or dragged (`_thumb`).
-pub fn scroll_thumb(rect: Rect, p: &Props) -> Option<Rect> {
-    let (rect, content) = scroll_geometry(rect, p);
+pub fn scroll_thumb(rect: Rect, p: &Props, m: crate::table::Metrics) -> Option<Rect> {
+    let (rect, content) = scroll_geometry(rect, p, m);
     if content <= rect.h + 0.5 {
         return None;
     }
@@ -489,7 +505,17 @@ pub fn graph_bars(rect: Rect, p: &Props) -> Vec<Rect> {
 }
 
 /// Append what node `id` draws at `rect` (on screen) within `clip`, in `style`.
-pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, layer: &mut Layer) {
+/// `header` is the style of a table's `.table-header` part (see
+/// `Scene::part_style`), for a list that's a table.
+pub fn draw(
+    id: NodeId,
+    node: &Node,
+    rect: Rect,
+    clip: Rect,
+    style: &Style,
+    header: Option<&Style>,
+    layer: &mut Layer,
+) {
     let p = &node.props;
     let mut o = Out { id, clip, layer };
     let font = text_font(style, p);
@@ -1049,11 +1075,12 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             if style.has_background() {
                 o.background(rect, style, fill, border, edge(style), radius(p, style, 0.0));
             }
-            draw_rows(&mut o, p, rect, clip, style, focused);
+            let m = header.map(crate::table::Metrics::of).unwrap_or_default();
+            draw_rows(&mut o, p, rect, clip, style, focused, m);
             if crate::table::is_table(p) {
-                draw_header(&mut o, p, rect, clip, style);
+                draw_header(&mut o, p, rect, clip, style, header.unwrap_or(style), m);
             }
-            if let Some(bar) = scroll_thumb(rect, p) {
+            if let Some(bar) = scroll_thumb(rect, p, m) {
                 let ink = match p.get("_thumb").and_then(Value::as_str) {
                     Some("active") => style.var("scrollbar-active"),
                     Some(_) => style.var("scrollbar-hover"),
@@ -1061,7 +1088,7 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
                 };
                 o.quad(bar, ink, Rgba::TRANSPARENT, 0.0, bar.w / 2.0);
             }
-            if let Some(bar) = crate::table::x_thumb(rect, p) {
+            if let Some(bar) = crate::table::x_thumb(rect, p, m) {
                 let active = p.get("_thumb_x").is_some_and(|v| !v.is_null());
                 let ink = style.var(if active { "scrollbar-active" } else { "scrollbar" });
                 o.quad(bar, ink, Rgba::TRANSPARENT, 0.0, bar.h / 2.0);
@@ -1073,7 +1100,7 @@ pub fn draw(id: NodeId, node: &Node, rect: Rect, clip: Rect, style: &Style, laye
             }
             // A thin scrollbar when the content is taller than the view, wider and
             // darker while hovered or dragged (`_thumb`).
-            if let Some(bar) = scroll_thumb(rect, p) {
+            if let Some(bar) = scroll_thumb(rect, p, crate::table::Metrics::default()) {
                 let ink = match p.get("_thumb").and_then(Value::as_str) {
                     Some("active") => style.var("scrollbar-active"),
                     Some(_) => style.var("scrollbar-hover"),
@@ -1480,7 +1507,7 @@ mod tests {
         };
         let mut layer = Layer::default();
         let rect = Rect { x: 0.0, y: 0.0, w: 40.0, h: 20.0 };
-        draw(1, &node, rect, Rect::INFINITE, &style, &mut layer);
+        draw(1, &node, rect, Rect::INFINITE, &style, None, &mut layer);
         let quad = &layer.quads[0];
         assert_eq!(quad.border_width, 4.0);
         assert!(quad.gradient.is_none());
