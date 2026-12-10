@@ -46,13 +46,16 @@ fn fmt(r: [f32; 4]) -> String {
     format!("{},{} {}x{}", r[0], r[1], r[2], r[3])
 }
 
+/// A text node's line boxes, each with its width without a space at its end.
+type Lines = Vec<([f32; 4], f32)>;
+
 /// Each text node's line boxes, in document order: its runs of text on one
 /// baseline joined, from the left of the first to the right of the last. The
 /// box is the font's: from 0.8em above the baseline to 0.2em below. A run's
 /// width with and without a space at its end (Chrome's boxes leave out a
 /// space where a line breaks), for the last run of a line.
-fn text_lines(doc: &Doc, l: &Layout) -> Vec<(u32, Vec<([f32; 4], f32)>)> {
-    let mut by_node: BTreeMap<u32, Vec<([f32; 4], f32)>> = BTreeMap::new();
+fn text_lines(doc: &Doc, l: &Layout) -> Vec<(u32, Lines)> {
+    let mut by_node: BTreeMap<u32, Lines> = BTreeMap::new();
     for p in &l.paints {
         let Paint::Text { x, y, text, font, letter_spacing, node, .. } = p else { continue };
         let chars = text.chars().count() as f32;
