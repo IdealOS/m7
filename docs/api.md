@@ -590,6 +590,7 @@ itself, so typing, scrolling and dragging never wait on an app.
 | `set_clipboard` | `{text, doc?}` | null |
 | `screen` | none | `{width, height, workspace, workspaces}` |
 | `check_style` | `{css}` | `{error?, errors?}`: each mistake as `{line, col, message}`, `error` the first |
+| `set_style` | `{window, style?}` | as `check_style`: one of the sender's windows restyles at once with `style` in place of the sheet it opened with (none: the system's alone) |
 | `system_style` | none | `{css}`: the built-in system sheet |
 | `prompt` | for permd only | the user's answer |
 
@@ -744,6 +745,13 @@ own, sent with `open_window`. Layout stays in props.
 .code  { font-family: "Space Mono", monospace; font-size: 13px; }
 ```
 
+- **Lengths**: sizes are px, `rem` (16px) or `calc()` of them. A `:root`
+  variable can hold one (`--pad: 0.25rem`), and `var(--pad)` is that length
+  wherever it's used. As with colours, the sheet that sets a variable last
+  wins everywhere: the system sheet's `--radius`, `--control-height`,
+  `--control-pad-y` and `--control-pad-x` size every control, and an app that
+  sets them changes its windows' controls. `set_style` swaps a window's sheet
+  while it's open.
 - **Primary buttons**: `class: "primary"` on a button gives it the accent,
   shaded by `--accent-hover` and `--accent-pressed` when hovered and pressed.
   The system sheet defines all three; an app can override any of them.
@@ -1007,7 +1015,8 @@ await openWindow({ title: "Counter", width: 300, height: 200, style }, () => {
   function is reactive: when a signal it reads changes, the SDK sends a `set` op.
   Ops are sent as one commit per microtask.
 - **Windows and widgets**: `openWindow(options, build)` with `title`, `width`,
-  `height`, `style`, `onClose`, and `menu` and `onMenu` (the app menu's items);
+  `height`, `style` (a function of signals restyles the window as it changes;
+  the window also has `setStyle(css)`), `onClose`, and `menu` and `onMenu` (the app menu's items);
   builders `vstack`, `hstack`, `toolbar`,
   `grid`, `scroll`, `split`, `dialog`, `label`, `button`, `checkbox`, `toggle`,
   `slider`, `select`, `menu`, `textField`, `textArea`, `image`, `path` (with

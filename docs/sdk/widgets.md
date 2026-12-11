@@ -12,8 +12,8 @@ and dragging.
 
 <!-- Written by tools/widget-docs.ts from sdk/widget-examples/ and the SDK's types: edit those, then run make widget-docs. -->
 
-- **Text and controls**: [label](#label), [button](#button), [checkbox](#checkbox), [toggle](#toggle), [slider](#slider), [select](#select), [menu](#menu), [textField](#textfield), [textArea](#textarea)
-- **Shapes and pictures**: [icon](#icon), [rect](#rect), [path](#path), [image](#image), [graph](#graph), [progressBar](#progressbar), [shader](#shader)
+- **Text and controls**: [label](#label), [button](#button), [buttonGroup](#buttongroup), [checkbox](#checkbox), [toggle](#toggle), [slider](#slider), [select](#select), [menu](#menu), [textField](#textfield), [textArea](#textarea)
+- **Shapes and pictures**: [icon](#icon), [rect](#rect), [path](#path), [image](#image), [graph](#graph), [progressBar](#progressbar), [progress](#progress), [shader](#shader)
 - **Layout**: [vstack](#vstack), [hstack](#hstack), [grid](#grid), [toolbar](#toolbar), [split](#split), [scroll](#scroll), [group](#group), [canvas](#canvas), [dialog](#dialog)
 - **Lists**: [each](#each), [virtualList](#virtuallist), [table](#table), [treeTable](#treetable), [listStatus](#liststatus)
 - **Ready-made dialogs**: [datePicker](#datepicker), [timePicker](#timepicker), [colorPicker](#colorpicker)
@@ -79,6 +79,32 @@ export default () =>
 | `size` | `Prop<number>` | The font size of its label, in pixels. |
 | `color` | `Prop<string>` | Its background, as CSS writes a colour or a theme token: better a class in the style sheet. |
 | `text_color` | `Prop<string>` | Its label's colour, as `color`. |
+
+### buttonGroup
+
+Buttons joined in a row, as a segmented control, with one outline round them all.
+
+![buttonGroup](widgets/buttonGroup.png)
+
+```ts
+import { buttonGroup, signal, vstack } from "@idealos/sdk";
+
+export default () => {
+  const [view, setView] = signal("Week");
+  const pick = (label: string) => ({ label, onClick: () => setView(label), class: () => (view() === label ? "primary" : "") });
+  return vstack({ padding: 16, gap: 12 },
+    buttonGroup({}, pick("Day"), pick("Week"), pick("Month")),
+    buttonGroup({}, { icon: "align-left" }, { icon: "align-center" }, { icon: "align-right" }));
+};
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `gap` | `Prop<number>` | Pixels between children. |
+| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
+| `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
+| `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
 
 ### checkbox
 
@@ -416,6 +442,27 @@ export default () =>
 | `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
 | `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
 | `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+
+### progress
+
+A bare progress bar, drawn by the compositor and themed by style sheets.
+
+![progress](widgets/progress.png)
+
+```ts
+import { progress, vstack } from "@idealos/sdk";
+
+export default () =>
+  vstack({ padding: 16, gap: 14 },
+    progress({ value: 0.25 }),
+    progress({ value: 0.7, h: 10 }),
+    // No value: there's no telling how far, so it shows a soft stripe.
+    progress({ value: null }));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `value` | `Prop<number \| null>` | How much is done, from 0 to 1. Leave it out, or set it to null, while there's no telling: the bar shows a soft stripe instead. |
 
 ### shader
 
