@@ -347,6 +347,24 @@ impl Desktop {
                     result: result.map_err(|e| BusError { code: code::BAD_REQUEST.into(), message: e }),
                 });
             }
+            method::SET_STYLE => {
+                let result = parse::<protocol::scene::SetStyleParams>(params).and_then(|p| {
+                    let content = self.apps.content_for(p.window, &from)?;
+                    let parsed = p.style.as_deref().map(crate::style::Sheet::parse);
+                    let errors: Vec<protocol::scene::StyleError> =
+                        parsed.iter().flat_map(|p| &p.errors).map(Into::into).collect();
+                    let sheet = parsed.map(|p| std::sync::Arc::new(p.sheet));
+                    // Its app stays as the broker named it when it opened, for edits.
+                    let app = self.window_styles.get(&content).and_then(|(app, _)| app.clone());
+                    self.window_styles.insert(content, (app, sheet));
+                    self.restyle_window(content);
+                    Ok(json!(protocol::scene::CheckStyleResult { error: errors.first().cloned(), errors }))
+                });
+                self.outbox.push(Out::Respond {
+                    id,
+                    result: result.map_err(|e| BusError { code: code::BAD_REQUEST.into(), message: e }),
+                });
+            }
             method::SYSTEM_STYLE => {
                 let css = json!(protocol::scene::SystemStyleResult { css: crate::style::SYSTEM.into() });
                 self.outbox.push(Out::Respond { id, result: Ok(css) });

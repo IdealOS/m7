@@ -209,6 +209,7 @@ pub const SERVICE: &str = "compositor";
 /// | `prompt`      | [`PromptParams`]     | [`PromptResult`] |
 /// | `screen`      | none                 | [`ScreenInfo`] |
 /// | `check_style` | [`CheckStyleParams`] | [`CheckStyleResult`] |
+/// | `set_style`   | [`SetStyleParams`]   | [`CheckStyleResult`] |
 /// | `system_style` | none                | [`SystemStyleResult`] |
 /// | `screenshot`  | [`ScreenshotParams`] and one descriptor | [`ScreenshotResult`] |
 /// | `inspect_windows` | none             | [`InspectWindowsResult`] |
@@ -292,6 +293,7 @@ pub mod method {
     pub const PROMPT: &str = "prompt";
     pub const SCREEN: &str = "screen";
     pub const CHECK_STYLE: &str = "check_style";
+    pub const SET_STYLE: &str = "set_style";
     pub const SYSTEM_STYLE: &str = "system_style";
     pub const SCREENSHOT: &str = "screenshot";
     pub const INSPECT_WINDOWS: &str = "inspect_windows";
@@ -763,6 +765,19 @@ pub const STYLE_SHEET_TYPE: &str = "StyleSheet";
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CheckStyleParams {
     pub css: String,
+}
+
+/// Params of `set_style`: a new style sheet for one of the sender's windows, in
+/// place of the one it opened with (or none, for the system's alone). The
+/// window restyles at once, as if it had opened with it: an app's setting for
+/// tight or comfortable spacing, say, sets the length variables its sheet uses.
+/// The result is the sheet's mistakes, as `check_style` gives them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SetStyleParams {
+    pub window: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
 }
 
 /// Result of `check_style`: what's wrong with the sheet, if anything. Each

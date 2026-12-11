@@ -6126,6 +6126,26 @@
       ],
       "type": "object"
     },
+    "SetStyleParams": {
+      "description": "Params of `set_style`: a new style sheet for one of the sender's windows, in\nplace of the one it opened with (or none, for the system's alone). The\nwindow restyles at once, as if it had opened with it: an app's setting for\ntight or comfortable spacing, say, sets the length variables its sheet uses.\nThe result is the sheet's mistakes, as `check_style` gives them.",
+      "properties": {
+        "style": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "window": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "window"
+      ],
+      "type": "object"
+    },
     "SettledSnow": {
       "description": "Snow settled on windows' tops, in `InspectBackgroundResult`.",
       "properties": {

@@ -280,13 +280,16 @@ struct StyleMarks {
     /// Everything: nothing computed yet, or the sheets or theme changed.
     all: bool,
     nodes: HashSet<NodeId>,
+    /// Nodes to style again with everything under them, however their own
+    /// styles come out: the scope they're styled in changed (a window's sheet).
+    deep: HashSet<NodeId>,
     /// Destroyed nodes, to forget.
     gone: Vec<NodeId>,
 }
 
 impl StyleMarks {
     fn any(&self) -> bool {
-        self.all || !self.nodes.is_empty() || !self.gone.is_empty()
+        self.all || !self.nodes.is_empty() || !self.deep.is_empty() || !self.gone.is_empty()
     }
 }
 
@@ -1642,7 +1645,7 @@ impl Scene {
     /// The sheets for node `id` and what's in it changed: style them again, draw
     /// again, and lay them out again, as fonts may have changed.
     fn restyled_under(&mut self, id: NodeId) {
-        self.style_marks.get_mut().nodes.insert(id);
+        self.style_marks.get_mut().deep.insert(id);
         self.layout_marks.deep.insert(id);
         self.touch(id);
         self.dirty = true;
@@ -1728,6 +1731,7 @@ impl Scene {
         let mut order: Vec<(usize, NodeId)> = marks
             .nodes
             .iter()
+            .chain(&marks.deep)
             .filter(|id| self.nodes.contains_key(id))
             .map(|&id| (self.depth(id), id))
             .collect();
@@ -1746,8 +1750,10 @@ impl Scene {
                 }
                 Context::Unknown => return None,
             };
-            let mut stack = vec![(id, parent, scope)];
-            while let Some((id, parent, scope)) = stack.pop() {
+            // Under a deep mark, everything: the scope changed, so a style that
+            // comes out the same doesn't mean what's under it does.
+            let mut stack = vec![(id, parent, scope, marks.deep.contains(&id))];
+            while let Some((id, parent, scope, deep)) = stack.pop() {
                 let Some(node) = self.nodes.get(&id) else { continue };
                 let (scope, parent) = match self.styles.apps.get(&id) {
                     _ if self.styles.pinned.contains(&id) => {
@@ -1759,7 +1765,7 @@ impl Scene {
                 let style = scope.compute(&parent, &self.node_info(id, node));
                 done.insert(id);
                 let old = map.get(&id);
-                if old.is_some_and(|old| old.same(&style)) {
+                if !deep && old.is_some_and(|old| old.same(&style)) {
                     // What's under it is styled from the same style as before.
                     continue;
                 }
@@ -1767,7 +1773,7 @@ impl Scene {
                     self.fade_style(id, old, &style, fade);
                 }
                 for &c in node.children.iter().rev() {
-                    stack.push((c, style.clone(), scope));
+                    stack.push((c, style.clone(), scope, deep));
                 }
                 map.insert(id, style);
             }

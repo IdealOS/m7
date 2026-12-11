@@ -296,3 +296,49 @@ fn the_compositor_checks_style_sheets_and_hands_out_its_own() {
     };
     assert!(v["css"].as_str().unwrap().contains("--accent"));
 }
+
+#[test]
+fn set_style_restyles_a_window_with_a_new_sheet_at_once() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 3, "type": "vstack", "props": {}},
+            {"op": "create", "id": 2, "type": "button", "props": {"label": "Go"}},
+            {"op": "insert", "parent": 1, "child": 3, "index": 0},
+            {"op": "insert", "parent": 3, "child": 2, "index": 0},
+        ]),
+    );
+    let button = global(&d, w, 2);
+    let height = |d: &mut Desktop| {
+        d.relayout();
+        d.scene.screen_rects()[&button].0.h
+    };
+    let normal = height(&mut d);
+    assert_ne!(normal, 20.0);
+    // A tight setting: the system's length variable, set by the app's new sheet.
+    let set = |d: &mut Desktop, id: u64, css: Value| {
+        d.call(request(id, "set_style", json!({"window": w, "style": css}), false))
+    };
+    let out = set(&mut d, 2, json!(":root { --control-height: 20px } label { colour: red }"));
+    let [Out::Respond { result: Ok(v), .. }] = &out[..] else { panic!("{out:?}") };
+    assert_eq!(v["errors"].as_array().map(Vec::len), Some(1), "its mistakes come back");
+    assert_eq!(height(&mut d), 20.0);
+    // None: the system's sheet alone again.
+    set(&mut d, 3, Value::Null);
+    assert_eq!(height(&mut d), normal);
+    // Only the window's own app may restyle it.
+    let out = d.call(Call::Request {
+        id: 4,
+        from: Some(Sender::Conn(99)),
+        method: "set_style".into(),
+        params: json!({"window": w, "style": "button { height: 50px }"}),
+        stream: false,
+    });
+    assert!(matches!(&out[..], [Out::Respond { result: Err(_), .. }]), "{out:?}");
+    let missing = set(&mut d, 5, json!(""));
+    assert!(matches!(&missing[..], [Out::Respond { result: Ok(_), .. }]));
+    let out = d.call(request(6, "set_style", json!({"window": 12345}), false));
+    assert!(matches!(&out[..], [Out::Respond { result: Err(_), .. }]), "no such window");
+}

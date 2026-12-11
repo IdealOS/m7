@@ -192,7 +192,12 @@ function cityTable(): UiNode {
 const note = await scratchpad();
 const blob = await picture();
 
-await openWindow({ title: "Widget Gallery", width: 520, height: 620, style }, () => {
+// Roomy spacing: the system's length variables, set by the gallery's own sheet
+// while the toolbar's toggle is on. The window restyles as it changes.
+const ROOMY = ":root { --control-height: 34px; --control-pad-x: 14px; --control-pad-y: 6px }";
+const [roomy, setRoomy] = signal(false);
+
+await openWindow({ title: "Widget Gallery", width: 520, height: 620, style: () => (roomy() ? `${style}\n${ROOMY}` : style) }, () => {
   const [clicks, setClicks] = signal(0);
   const [wifi, setWifi] = signal(true);
   const [dark, setDark] = signal(false);
@@ -212,6 +217,7 @@ await openWindow({ title: "Widget Gallery", width: 520, height: 620, style }, ()
       {},
       button({ label: "Open dialog", onClick: () => setShowDialog(true) }),
       label({ text: () => `${clicks()} clicks`, color: "$muted" }),
+      toggle({ label: "Roomy", checked: roomy, onChange: setRoomy }),
     ),
     scroll(
       { padding: 16, gap: 18, h: "fill" },

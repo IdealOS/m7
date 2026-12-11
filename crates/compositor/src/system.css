@@ -7,8 +7,9 @@
 
 :root {
   /* Lengths, for the rules below: the corners, and the controls' height and
-     padding. A length variable is px, rem (16px) or a calc() of them, and is
-     set before the rules that use it; apps' sheets can't change these. */
+     padding. A length variable is px, rem (16px) or a calc() of them. An app's
+     sheet may set these too (a roomier spacing, say), and its value holds in
+     the rules below inside its windows. */
   --radius: 3px;
   --control-height: 26px;
   --control-pad-y: 3px;
