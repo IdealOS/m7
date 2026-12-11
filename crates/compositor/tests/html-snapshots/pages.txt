@@ -1,0 +1,44 @@
+# The simplehtml corpus pages (crates/simplehtml/tests/corpus/) whose drawing
+# tests/html_snapshots.rs compares with a checked-in PNG: at least one of each
+# kind of page, not all of them, to keep the PNGs small. Add a line, then
+# write its PNG on the lavapipe runner (see the test's doc).
+help/feeds-index
+help/mail-index
+help/mail-reading
+help/sample
+mail/cerberus-fluid
+mail/cerberus-hybrid
+mail/cerberus-responsive
+mail/email-boilerplate
+mail/hybrid
+mail/konsav-promotional
+mail/leemunroe-responsive
+mail/mailgun-alert
+mail/mailgun-billing
+mail/newsletter
+mail/postmark-basic-full-welcome
+mail/postmark-basic-receipt
+mail/postmark-plain-password-reset
+mail/receipt
+mail/reply
+mail/rtl
+mail/sendwithus-airmail-invoice
+mail/sendwithus-cleave-welcome
+mail/sendwithus-go-progress
+mail/sendwithus-goldstar-birthday
+mail/sendwithus-mantra-receipt
+mail/sendwithus-meow-two-column
+mail/sendwithus-neopolitan-survey
+mail/sendwithus-oxygen-invite
+mail/sendwithus-skyline-upsell
+mail/sendwithus-sunday-progress
+mail/sendwithus-zen-flat-confirm
+mail/thread
+feeds/go-03
+feeds/nasa-02
+feeds/nasa-07
+feeds/rust-02
+feeds/rust-06
+store/calculator
+store/fractal
+store/weather

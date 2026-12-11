@@ -241,7 +241,7 @@ fn main() {
     for c in &all {
         let html = std::fs::read_to_string(&c.html).unwrap_or_else(|e| panic!("{}: {e}", c.html.display()));
         let doc = serde_json::to_value(simplehtml::normalize(&html)).expect("a tree");
-        let img = headless::html_page(&doc, width);
+        let img = headless::html_page(&doc, width, headless::PAGE_MAX_HEIGHT);
         if let Ok(img) = &img {
             img.save_png(&out.join("simplehtml").join(file_of(&c.name))).expect("writes");
         }
