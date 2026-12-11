@@ -110,10 +110,13 @@ pub enum Paint {
         styles: [BorderStyle; 4],
         radius: f32,
     },
-    /// One run of text in one font, on a baseline at `y`.
+    /// One run of text in one font, on a baseline at `y`, `w` wide as layout
+    /// measured it (its words and the spaces between them), so whoever draws
+    /// it needn't measure the run again.
     Text {
         x: f32,
         y: f32,
+        w: f32,
         text: String,
         font: Font,
         color: Rgba,
@@ -1533,6 +1536,7 @@ impl<'a> Engine<'a> {
         self.sink.paints.push(Paint::Text {
             x: x - w - font.size * 0.5,
             y: baseline,
+            w,
             text,
             font,
             color: faded(s.color, opacity),
@@ -2187,7 +2191,14 @@ impl<'a> Engine<'a> {
                         let joined = run.take().filter(|(_, at, _)| (at - pen).abs() < 0.01).and_then(
                             |(i, _, gap)| match text_paints.get_mut(i) {
                                 Some(Paint::Text {
-                                    y, text: t, font: f, color: c, letter_spacing, ..
+                                    x,
+                                    y,
+                                    w,
+                                    text: t,
+                                    font: f,
+                                    color: c,
+                                    letter_spacing,
+                                    ..
                                 }) if *y == by
                                     && *f == font
                                     && *c == color
@@ -2195,6 +2206,7 @@ impl<'a> Engine<'a> {
                                 {
                                     t.push_str(gap);
                                     t.push_str(text);
+                                    *w = pen + width - *x;
                                     Some(i)
                                 }
                                 _ => None,
@@ -2206,6 +2218,7 @@ impl<'a> Engine<'a> {
                             text_paints.push(Paint::Text {
                                 x: pen,
                                 y: by,
+                                w: *width,
                                 text: t,
                                 font,
                                 color,
@@ -2372,6 +2385,7 @@ impl<'a> Engine<'a> {
                     out.push(Paint::Text {
                         x: rect.x + 8.0,
                         y: rect.y + 4.0 + (line_height(s) - a - self.m.descent(&font)) / 2.0 + a,
+                        w: self.width(label, &font),
                         text: label.clone(),
                         font,
                         color,
