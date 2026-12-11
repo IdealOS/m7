@@ -72,6 +72,11 @@ pub trait Measure {
     fn descent(&mut self, font: &Font) -> f32 {
         font.size * 0.2
     }
+    /// The height of its lower-case letters, which `vertical-align: middle`
+    /// centres on.
+    fn x_height(&mut self, font: &Font) -> f32 {
+        font.size * 0.5
+    }
 }
 
 /// A stand-in for fonts, for tests and tools: every character is half the
@@ -92,6 +97,9 @@ pub struct AhemMeasure;
 impl Measure for AhemMeasure {
     fn width(&mut self, text: &str, font: &Font) -> f32 {
         text.chars().count() as f32 * font.size
+    }
+    fn x_height(&mut self, font: &Font) -> f32 {
+        font.size * 0.8
     }
 }
 
@@ -2108,6 +2116,12 @@ impl<'a> Engine<'a> {
         let slh = line_height(cs);
         let mut above = sa + (slh - sa - sd) / 2.0;
         let mut below = slh - above;
+        // `vertical-align: middle` puts a box's middle half an x-height above
+        // the baseline.
+        let mid = self.m.x_height(&strut) / 2.0;
+        // The tallest boxes aligned to the line's top and to its bottom,
+        // which fit to the line rather than its baseline.
+        let (mut to_top, mut to_bottom) = (0.0f32, 0.0f32);
         // Vertical metrics of what's on the line.
         for p in line {
             match p {
@@ -2124,9 +2138,14 @@ impl<'a> Engine<'a> {
                 Piece::Atomic { node, height, baseline, .. } => {
                     let s = self.style(*node);
                     let (a, d) = match s.vertical_align {
-                        VerticalAlign::Middle => {
-                            let mid = cs.font_size * 0.25;
-                            (height / 2.0 + mid, height / 2.0 - mid)
+                        VerticalAlign::Middle => (height / 2.0 + mid, height / 2.0 - mid),
+                        VerticalAlign::Top => {
+                            to_top = to_top.max(*height);
+                            continue;
+                        }
+                        VerticalAlign::Bottom => {
+                            to_bottom = to_bottom.max(*height);
+                            continue;
                         }
                         _ => (*baseline, height - baseline),
                     };
@@ -2136,7 +2155,12 @@ impl<'a> Engine<'a> {
                 _ => {}
             }
         }
+        // A box at the top taller than the rest makes the line deeper below
+        // the baseline; one at the bottom, higher above it.
+        below += (to_top - above - below).max(0.0);
+        above += (to_bottom - above - below).max(0.0);
         let height = above + below;
+        let line_h = height;
         let baseline = y + above;
         let free = w - line_width;
         let ends_paragraph = matches!(line.last(), Some(Piece::Break));
@@ -2278,7 +2302,9 @@ impl<'a> Engine<'a> {
                     let s = self.style(*node);
                     let ml = px(s.margin[3], w).max(0.0);
                     let top = match s.vertical_align {
-                        VerticalAlign::Middle => baseline - height / 2.0 - cs.font_size * 0.25,
+                        VerticalAlign::Middle => baseline - height / 2.0 - mid,
+                        VerticalAlign::Top => y,
+                        VerticalAlign::Bottom => y + line_h - height,
                         _ => baseline - b,
                     };
                     let bw = width - ml - px(s.margin[1], w).max(0.0);

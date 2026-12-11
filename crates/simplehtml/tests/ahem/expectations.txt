@@ -7,7 +7,7 @@ details: fail: details and summary are laid out differently (no marker, summary 
 font-size: pass
 hidden: pass
 images: pass
-inline-block: fail: inline-blocks sit on a taller line than Chrome's (vertical-align and baselines)
+inline-block: pass
 inline-boxes: fail: an inline with padding and a border doesn't break over lines
 inline-wrap: fail: a word wider than its line is broken, where Chrome lets it overflow
 line-height-normal: fail: line-height normal is 1.2em, not the font's own (1em for Ahem)

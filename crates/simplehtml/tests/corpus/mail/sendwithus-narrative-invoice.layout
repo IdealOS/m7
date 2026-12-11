@@ -1,7 +1,7 @@
 == 360px
-size 360x686
-fill 0,0 360x686 [255, 255, 255, 255]
-fill 0,0 600x686 [255, 255, 255, 255]
+size 360x680
+fill 0,0 360x680 [255, 255, 255, 255]
+fill 0,0 600x680 [255, 255, 255, 255]
 fill 0,0 600x56 [31, 31, 31, 255]
 fill 0,0 303x56 [31, 31, 31, 255]
 image 20,10 142x30 node 15
@@ -11,73 +11,73 @@ image 348,10 30x30 node 25
 image 383,10 30x30 node 28
 image 418,10 30x30 node 31
 image 453,10 30x30 node 34
-border 0,56 600x321 [0.0, 0.0, 1.0, 0.0]
-text 20,135 13px "Sog Divazu,"
-text 20,154 13px "0956 Wasusi Ver."
-text 20,174 13px "Fawisawo, N.F."
-text 20,193 13px "L4Z 9I0"
-text 20,232 13px "Galaf: 6 (233) 645-7082"
-text 20,271 13px "Jacabi zopaje tuwezaf vocan wa somot ti ruva kafirat."
-fill 20,297 385x33 [255, 255, 255, 255]
-fill 20,297 101x33 [216, 74, 56, 255]
-fill 20,297 100x33 [216, 74, 56, 255]
-text 38,317 13px "We Kafirat"
-fill 121,297 284x33 [255, 255, 255, 255]
-text 121,317 13px "\u{a0}"
+border 0,56 600x315 [0.0, 0.0, 1.0, 0.0]
+text 20,132 13px "Sog Divazu,"
+text 20,152 13px "0956 Wasusi Ver."
+text 20,171 13px "Fawisawo, N.F."
+text 20,190 13px "L4Z 9I0"
+text 20,230 13px "Galaf: 6 (233) 645-7082"
+text 20,268 13px "Jacabi zopaje tuwezaf vocan wa somot ti ruva kafirat."
+fill 20,294 385x33 [255, 255, 255, 255]
+fill 20,294 101x33 [216, 74, 56, 255]
+fill 20,294 100x33 [216, 74, 56, 255]
+text 38,314 13px "We Kafirat"
+fill 121,294 284x33 [255, 255, 255, 255]
+text 121,314 13px "\u{a0}"
 image 425,76 174x294 node 75
-fill 0,377 600x251 [248, 248, 248, 255]
-border 0,377 600x251 [0.0, 0.0, 1.0, 0.0]
-text 20,410 13px "Dula"
-text 204,410 13px "Lisele"
-text 493,410 13px "Kofibe"
-border 20,416 184x26 [1.0, 0.0, 0.0, 0.0]
-text 20,436 13px "Fokale Mabibum"
-border 204,416 290x26 [1.0, 0.0, 0.0, 0.0]
-text 204,436 13px "Gik 7, 0115 - Jud 7, 0022"
-border 493,416 87x26 [1.0, 0.0, 0.0, 0.0]
-text 493,436 13px "$035.12"
-text 20,490 13px "Mosew leg lop mahe famabapi. Jacabi"
-text 254,490 13px "sihonuw fe"
-fill 254,492 46x1 [0, 0, 238, 255]
-fill 300,492 6x1 [0, 0, 238, 255]
-fill 306,492 13x1 [0, 0, 238, 255]
-text 326,490 13px "gove"
-text 20,510 13px "ger papovetec zowewedub mahe tegos,"
-text 20,555 18px "Hokotoc Ve"
-text 400,509 13px "Debehuje:"
-text 490,509 13px "$035.12"
-text 400,529 13px "Zil"
-text 490,529 13px "$5.12"
-text 400,548 13px "Kofibe Cen:"
-text 490,548 13px "$204.12"
-text 400,568 13px "Cen da:"
-text 490,568 13px "Zes 7, 0022"
-fill 0,628 600x58 [31, 31, 31, 255]
-fill 0,628 600x58 [31, 31, 31, 255]
-fill 0,628 600x58 [31, 31, 31, 255]
-text 20,661 12px "Sihonuw Fe\u{a0}\u{a0}|\u{a0}\u{a0} Hizadusa\u{a0}\u{a0}|\u{a0}\u{a0} Lohadah\u{a0}\u{a0}|\u{a0}\u{a0} Laruwuk"
-fill 20,662 42x1 [255, 255, 255, 255]
-fill 62,662 6x1 [255, 255, 255, 255]
-fill 68,662 12x1 [255, 255, 255, 255]
-fill 116,662 48x1 [255, 255, 255, 255]
-fill 200,662 42x1 [255, 255, 255, 255]
-fill 278,662 42x1 [255, 255, 255, 255]
+fill 0,371 600x251 [248, 248, 248, 255]
+border 0,371 600x251 [0.0, 0.0, 1.0, 0.0]
+text 20,404 13px "Dula"
+text 204,404 13px "Lisele"
+text 493,404 13px "Kofibe"
+border 20,410 184x26 [1.0, 0.0, 0.0, 0.0]
+text 20,430 13px "Fokale Mabibum"
+border 204,410 290x26 [1.0, 0.0, 0.0, 0.0]
+text 204,430 13px "Gik 7, 0115 - Jud 7, 0022"
+border 493,410 87x26 [1.0, 0.0, 0.0, 0.0]
+text 493,430 13px "$035.12"
+text 20,484 13px "Mosew leg lop mahe famabapi. Jacabi"
+text 254,484 13px "sihonuw fe"
+fill 254,486 46x1 [0, 0, 238, 255]
+fill 300,486 6x1 [0, 0, 238, 255]
+fill 306,486 13x1 [0, 0, 238, 255]
+text 326,484 13px "gove"
+text 20,504 13px "ger papovetec zowewedub mahe tegos,"
+text 20,549 18px "Hokotoc Ve"
+text 400,503 13px "Debehuje:"
+text 490,503 13px "$035.12"
+text 400,523 13px "Zil"
+text 490,523 13px "$5.12"
+text 400,542 13px "Kofibe Cen:"
+text 490,542 13px "$204.12"
+text 400,562 13px "Cen da:"
+text 490,562 13px "Zes 7, 0022"
+fill 0,622 600x58 [31, 31, 31, 255]
+fill 0,622 600x58 [31, 31, 31, 255]
+fill 0,622 600x58 [31, 31, 31, 255]
+text 20,655 12px "Sihonuw Fe\u{a0}\u{a0}|\u{a0}\u{a0} Hizadusa\u{a0}\u{a0}|\u{a0}\u{a0} Lohadah\u{a0}\u{a0}|\u{a0}\u{a0} Laruwuk"
+fill 20,656 42x1 [255, 255, 255, 255]
+fill 62,656 6x1 [255, 255, 255, 255]
+fill 68,656 12x1 [255, 255, 255, 255]
+fill 116,656 48x1 [255, 255, 255, 255]
+fill 200,656 42x1 [255, 255, 255, 255]
+fill 278,656 42x1 [255, 255, 255, 255]
 link 0 20,10 142x30
 link 0 313,10 30x30
 link 0 348,10 30x30
 link 0 383,10 30x30
 link 0 418,10 30x30
 link 0 453,10 30x30
-link 0 38,297 13x33 50,297 6x33 57,297 46x33 20,297 100x33
-link 0 254,477 46x20 300,477 6x20 306,477 13x20
-link 0 20,648 42x18 62,648 6x18 68,648 12x18
-link 0 116,648 48x18
-link 0 200,648 42x18
-link 0 278,648 42x18
+link 0 38,294 13x33 50,294 6x33 57,294 46x33 20,294 100x33
+link 0 254,471 46x20 300,471 6x20 306,471 13x20
+link 0 20,642 42x18 62,642 6x18 68,642 12x18
+link 0 116,642 48x18
+link 0 200,642 42x18
+link 0 278,642 42x18
 == 600px
-size 600x686
-fill 0,0 600x686 [255, 255, 255, 255]
-fill 0,0 600x686 [255, 255, 255, 255]
+size 600x680
+fill 0,0 600x680 [255, 255, 255, 255]
+fill 0,0 600x680 [255, 255, 255, 255]
 fill 0,0 600x56 [31, 31, 31, 255]
 fill 0,0 303x56 [31, 31, 31, 255]
 image 20,10 142x30 node 15
@@ -87,73 +87,73 @@ image 348,10 30x30 node 25
 image 383,10 30x30 node 28
 image 418,10 30x30 node 31
 image 453,10 30x30 node 34
-border 0,56 600x321 [0.0, 0.0, 1.0, 0.0]
-text 20,135 13px "Sog Divazu,"
-text 20,154 13px "0956 Wasusi Ver."
-text 20,174 13px "Fawisawo, N.F."
-text 20,193 13px "L4Z 9I0"
-text 20,232 13px "Galaf: 6 (233) 645-7082"
-text 20,271 13px "Jacabi zopaje tuwezaf vocan wa somot ti ruva kafirat."
-fill 20,297 385x33 [255, 255, 255, 255]
-fill 20,297 101x33 [216, 74, 56, 255]
-fill 20,297 100x33 [216, 74, 56, 255]
-text 38,317 13px "We Kafirat"
-fill 121,297 284x33 [255, 255, 255, 255]
-text 121,317 13px "\u{a0}"
+border 0,56 600x315 [0.0, 0.0, 1.0, 0.0]
+text 20,132 13px "Sog Divazu,"
+text 20,152 13px "0956 Wasusi Ver."
+text 20,171 13px "Fawisawo, N.F."
+text 20,190 13px "L4Z 9I0"
+text 20,230 13px "Galaf: 6 (233) 645-7082"
+text 20,268 13px "Jacabi zopaje tuwezaf vocan wa somot ti ruva kafirat."
+fill 20,294 385x33 [255, 255, 255, 255]
+fill 20,294 101x33 [216, 74, 56, 255]
+fill 20,294 100x33 [216, 74, 56, 255]
+text 38,314 13px "We Kafirat"
+fill 121,294 284x33 [255, 255, 255, 255]
+text 121,314 13px "\u{a0}"
 image 425,76 174x294 node 75
-fill 0,377 600x251 [248, 248, 248, 255]
-border 0,377 600x251 [0.0, 0.0, 1.0, 0.0]
-text 20,410 13px "Dula"
-text 204,410 13px "Lisele"
-text 493,410 13px "Kofibe"
-border 20,416 184x26 [1.0, 0.0, 0.0, 0.0]
-text 20,436 13px "Fokale Mabibum"
-border 204,416 290x26 [1.0, 0.0, 0.0, 0.0]
-text 204,436 13px "Gik 7, 0115 - Jud 7, 0022"
-border 493,416 87x26 [1.0, 0.0, 0.0, 0.0]
-text 493,436 13px "$035.12"
-text 20,490 13px "Mosew leg lop mahe famabapi. Jacabi"
-text 254,490 13px "sihonuw fe"
-fill 254,492 46x1 [0, 0, 238, 255]
-fill 300,492 6x1 [0, 0, 238, 255]
-fill 306,492 13x1 [0, 0, 238, 255]
-text 326,490 13px "gove"
-text 20,510 13px "ger papovetec zowewedub mahe tegos,"
-text 20,555 18px "Hokotoc Ve"
-text 400,509 13px "Debehuje:"
-text 490,509 13px "$035.12"
-text 400,529 13px "Zil"
-text 490,529 13px "$5.12"
-text 400,548 13px "Kofibe Cen:"
-text 490,548 13px "$204.12"
-text 400,568 13px "Cen da:"
-text 490,568 13px "Zes 7, 0022"
-fill 0,628 600x58 [31, 31, 31, 255]
-fill 0,628 600x58 [31, 31, 31, 255]
-fill 0,628 600x58 [31, 31, 31, 255]
-text 20,661 12px "Sihonuw Fe\u{a0}\u{a0}|\u{a0}\u{a0} Hizadusa\u{a0}\u{a0}|\u{a0}\u{a0} Lohadah\u{a0}\u{a0}|\u{a0}\u{a0} Laruwuk"
-fill 20,662 42x1 [255, 255, 255, 255]
-fill 62,662 6x1 [255, 255, 255, 255]
-fill 68,662 12x1 [255, 255, 255, 255]
-fill 116,662 48x1 [255, 255, 255, 255]
-fill 200,662 42x1 [255, 255, 255, 255]
-fill 278,662 42x1 [255, 255, 255, 255]
+fill 0,371 600x251 [248, 248, 248, 255]
+border 0,371 600x251 [0.0, 0.0, 1.0, 0.0]
+text 20,404 13px "Dula"
+text 204,404 13px "Lisele"
+text 493,404 13px "Kofibe"
+border 20,410 184x26 [1.0, 0.0, 0.0, 0.0]
+text 20,430 13px "Fokale Mabibum"
+border 204,410 290x26 [1.0, 0.0, 0.0, 0.0]
+text 204,430 13px "Gik 7, 0115 - Jud 7, 0022"
+border 493,410 87x26 [1.0, 0.0, 0.0, 0.0]
+text 493,430 13px "$035.12"
+text 20,484 13px "Mosew leg lop mahe famabapi. Jacabi"
+text 254,484 13px "sihonuw fe"
+fill 254,486 46x1 [0, 0, 238, 255]
+fill 300,486 6x1 [0, 0, 238, 255]
+fill 306,486 13x1 [0, 0, 238, 255]
+text 326,484 13px "gove"
+text 20,504 13px "ger papovetec zowewedub mahe tegos,"
+text 20,549 18px "Hokotoc Ve"
+text 400,503 13px "Debehuje:"
+text 490,503 13px "$035.12"
+text 400,523 13px "Zil"
+text 490,523 13px "$5.12"
+text 400,542 13px "Kofibe Cen:"
+text 490,542 13px "$204.12"
+text 400,562 13px "Cen da:"
+text 490,562 13px "Zes 7, 0022"
+fill 0,622 600x58 [31, 31, 31, 255]
+fill 0,622 600x58 [31, 31, 31, 255]
+fill 0,622 600x58 [31, 31, 31, 255]
+text 20,655 12px "Sihonuw Fe\u{a0}\u{a0}|\u{a0}\u{a0} Hizadusa\u{a0}\u{a0}|\u{a0}\u{a0} Lohadah\u{a0}\u{a0}|\u{a0}\u{a0} Laruwuk"
+fill 20,656 42x1 [255, 255, 255, 255]
+fill 62,656 6x1 [255, 255, 255, 255]
+fill 68,656 12x1 [255, 255, 255, 255]
+fill 116,656 48x1 [255, 255, 255, 255]
+fill 200,656 42x1 [255, 255, 255, 255]
+fill 278,656 42x1 [255, 255, 255, 255]
 link 0 20,10 142x30
 link 0 313,10 30x30
 link 0 348,10 30x30
 link 0 383,10 30x30
 link 0 418,10 30x30
 link 0 453,10 30x30
-link 0 38,297 13x33 50,297 6x33 57,297 46x33 20,297 100x33
-link 0 254,477 46x20 300,477 6x20 306,477 13x20
-link 0 20,648 42x18 62,648 6x18 68,648 12x18
-link 0 116,648 48x18
-link 0 200,648 42x18
-link 0 278,648 42x18
+link 0 38,294 13x33 50,294 6x33 57,294 46x33 20,294 100x33
+link 0 254,471 46x20 300,471 6x20 306,471 13x20
+link 0 20,642 42x18 62,642 6x18 68,642 12x18
+link 0 116,642 48x18
+link 0 200,642 42x18
+link 0 278,642 42x18
 == 900px
 size 900x900
 fill 0,0 900x900 [255, 255, 255, 255]
-fill 0,0 900x686 [255, 255, 255, 255]
+fill 0,0 900x680 [255, 255, 255, 255]
 fill 0,0 900x56 [31, 31, 31, 255]
 fill 150,0 303x56 [31, 31, 31, 255]
 image 170,10 142x30 node 15
@@ -163,66 +163,66 @@ image 498,10 30x30 node 25
 image 533,10 30x30 node 28
 image 568,10 30x30 node 31
 image 603,10 30x30 node 34
-border 0,56 900x321 [0.0, 0.0, 1.0, 0.0]
-text 170,135 13px "Sog Divazu,"
-text 170,154 13px "0956 Wasusi Ver."
-text 170,174 13px "Fawisawo, N.F."
-text 170,193 13px "L4Z 9I0"
-text 170,232 13px "Galaf: 6 (233) 645-7082"
-text 170,271 13px "Jacabi zopaje tuwezaf vocan wa somot ti ruva kafirat."
-fill 170,297 385x33 [255, 255, 255, 255]
-fill 170,297 101x33 [216, 74, 56, 255]
-fill 170,297 100x33 [216, 74, 56, 255]
-text 188,317 13px "We Kafirat"
-fill 271,297 284x33 [255, 255, 255, 255]
-text 271,317 13px "\u{a0}"
+border 0,56 900x315 [0.0, 0.0, 1.0, 0.0]
+text 170,132 13px "Sog Divazu,"
+text 170,152 13px "0956 Wasusi Ver."
+text 170,171 13px "Fawisawo, N.F."
+text 170,190 13px "L4Z 9I0"
+text 170,230 13px "Galaf: 6 (233) 645-7082"
+text 170,268 13px "Jacabi zopaje tuwezaf vocan wa somot ti ruva kafirat."
+fill 170,294 385x33 [255, 255, 255, 255]
+fill 170,294 101x33 [216, 74, 56, 255]
+fill 170,294 100x33 [216, 74, 56, 255]
+text 188,314 13px "We Kafirat"
+fill 271,294 284x33 [255, 255, 255, 255]
+text 271,314 13px "\u{a0}"
 image 575,76 174x294 node 75
-fill 0,377 900x251 [248, 248, 248, 255]
-border 0,377 900x251 [0.0, 0.0, 1.0, 0.0]
-text 170,410 13px "Dula"
-text 354,410 13px "Lisele"
-text 643,410 13px "Kofibe"
-border 170,416 184x26 [1.0, 0.0, 0.0, 0.0]
-text 170,436 13px "Fokale Mabibum"
-border 354,416 290x26 [1.0, 0.0, 0.0, 0.0]
-text 354,436 13px "Gik 7, 0115 - Jud 7, 0022"
-border 643,416 87x26 [1.0, 0.0, 0.0, 0.0]
-text 643,436 13px "$035.12"
-text 170,490 13px "Mosew leg lop mahe famabapi. Jacabi"
-text 404,490 13px "sihonuw fe"
-fill 404,492 46x1 [0, 0, 238, 255]
-fill 450,492 6x1 [0, 0, 238, 255]
-fill 456,492 13x1 [0, 0, 238, 255]
-text 476,490 13px "gove"
-text 170,510 13px "ger papovetec zowewedub mahe tegos,"
-text 170,555 18px "Hokotoc Ve"
-text 550,509 13px "Debehuje:"
-text 640,509 13px "$035.12"
-text 550,529 13px "Zil"
-text 640,529 13px "$5.12"
-text 550,548 13px "Kofibe Cen:"
-text 640,548 13px "$204.12"
-text 550,568 13px "Cen da:"
-text 640,568 13px "Zes 7, 0022"
-fill 0,628 900x58 [31, 31, 31, 255]
-fill 150,628 600x58 [31, 31, 31, 255]
-fill 150,628 600x58 [31, 31, 31, 255]
-text 170,661 12px "Sihonuw Fe\u{a0}\u{a0}|\u{a0}\u{a0} Hizadusa\u{a0}\u{a0}|\u{a0}\u{a0} Lohadah\u{a0}\u{a0}|\u{a0}\u{a0} Laruwuk"
-fill 170,662 42x1 [255, 255, 255, 255]
-fill 212,662 6x1 [255, 255, 255, 255]
-fill 218,662 12x1 [255, 255, 255, 255]
-fill 266,662 48x1 [255, 255, 255, 255]
-fill 350,662 42x1 [255, 255, 255, 255]
-fill 428,662 42x1 [255, 255, 255, 255]
+fill 0,371 900x251 [248, 248, 248, 255]
+border 0,371 900x251 [0.0, 0.0, 1.0, 0.0]
+text 170,404 13px "Dula"
+text 354,404 13px "Lisele"
+text 643,404 13px "Kofibe"
+border 170,410 184x26 [1.0, 0.0, 0.0, 0.0]
+text 170,430 13px "Fokale Mabibum"
+border 354,410 290x26 [1.0, 0.0, 0.0, 0.0]
+text 354,430 13px "Gik 7, 0115 - Jud 7, 0022"
+border 643,410 87x26 [1.0, 0.0, 0.0, 0.0]
+text 643,430 13px "$035.12"
+text 170,484 13px "Mosew leg lop mahe famabapi. Jacabi"
+text 404,484 13px "sihonuw fe"
+fill 404,486 46x1 [0, 0, 238, 255]
+fill 450,486 6x1 [0, 0, 238, 255]
+fill 456,486 13x1 [0, 0, 238, 255]
+text 476,484 13px "gove"
+text 170,504 13px "ger papovetec zowewedub mahe tegos,"
+text 170,549 18px "Hokotoc Ve"
+text 550,503 13px "Debehuje:"
+text 640,503 13px "$035.12"
+text 550,523 13px "Zil"
+text 640,523 13px "$5.12"
+text 550,542 13px "Kofibe Cen:"
+text 640,542 13px "$204.12"
+text 550,562 13px "Cen da:"
+text 640,562 13px "Zes 7, 0022"
+fill 0,622 900x58 [31, 31, 31, 255]
+fill 150,622 600x58 [31, 31, 31, 255]
+fill 150,622 600x58 [31, 31, 31, 255]
+text 170,655 12px "Sihonuw Fe\u{a0}\u{a0}|\u{a0}\u{a0} Hizadusa\u{a0}\u{a0}|\u{a0}\u{a0} Lohadah\u{a0}\u{a0}|\u{a0}\u{a0} Laruwuk"
+fill 170,656 42x1 [255, 255, 255, 255]
+fill 212,656 6x1 [255, 255, 255, 255]
+fill 218,656 12x1 [255, 255, 255, 255]
+fill 266,656 48x1 [255, 255, 255, 255]
+fill 350,656 42x1 [255, 255, 255, 255]
+fill 428,656 42x1 [255, 255, 255, 255]
 link 0 170,10 142x30
 link 0 463,10 30x30
 link 0 498,10 30x30
 link 0 533,10 30x30
 link 0 568,10 30x30
 link 0 603,10 30x30
-link 0 188,297 13x33 200,297 6x33 207,297 46x33 170,297 100x33
-link 0 404,477 46x20 450,477 6x20 456,477 13x20
-link 0 170,648 42x18 212,648 6x18 218,648 12x18
-link 0 266,648 48x18
-link 0 350,648 42x18
-link 0 428,648 42x18
+link 0 188,294 13x33 200,294 6x33 207,294 46x33 170,294 100x33
+link 0 404,471 46x20 450,471 6x20 456,471 13x20
+link 0 170,642 42x18 212,642 6x18 218,642 12x18
+link 0 266,642 48x18
+link 0 350,642 42x18
+link 0 428,642 42x18
