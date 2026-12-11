@@ -780,3 +780,34 @@ fn the_switcher_shows_briefly_and_the_launcher_lists_and_launches_apps() {
         "sorted by name: Counter, Notes"
     );
 }
+
+#[test]
+fn a_focused_lists_selected_rows_take_the_sheets_row_styles() {
+    let mut d = desk();
+    let (w, list) = song_table(&mut d);
+    let r = list_rect(&mut d, list);
+    let text = |d: &mut Desktop, row: NodeId| {
+        d.draw_list();
+        d.scene.style(global(d, w, 200 + row)).color
+    };
+    let plain = text(&mut d, 1);
+    click(&mut d, row_at(r, 1));
+    let s = d.scene.style(list);
+    let (accent, on_accent) = (s.var("accent"), s.var("accent-text"));
+    assert_eq!(text(&mut d, 1), on_accent, "a selected row's text, from .list-row:selected");
+    assert_eq!(text(&mut d, 2), plain, "the rows not selected keep theirs");
+    // The selection's background is the sheet's, painted under the row.
+    let row = d.scene.screen_rects()[&global(&d, w, 11)].0;
+    let painted = d
+        .draw_list()
+        .layers
+        .iter()
+        .flat_map(|l| l.quads.clone())
+        .any(|q| q.color == accent && q.rect.y == row.y && q.rect.h == row.h);
+    assert!(painted, "the selected row is painted in the accent");
+    // Rows are :odd by their index.
+    let edits = crate::style::Sheet::parse(".list-row:odd { color: #123456 }").strict().unwrap();
+    d.scene.set_system_edits(Some(std::sync::Arc::new(edits)));
+    assert_eq!(text(&mut d, 3), crate::css_color::parse("#123456").unwrap());
+    assert_ne!(text(&mut d, 2), crate::css_color::parse("#123456").unwrap());
+}

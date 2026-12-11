@@ -117,6 +117,10 @@ pub enum State {
     Focus,
     Disabled,
     Checked,
+    /// A list's row that's selected, while the list has the focus.
+    Selected,
+    /// A list's row with an odd index (the second, the fourth, ...).
+    Odd,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -690,6 +694,8 @@ impl Parser<'_> {
                 "focus" => State::Focus,
                 "disabled" => State::Disabled,
                 "checked" => State::Checked,
+                "selected" => State::Selected,
+                "odd" => State::Odd,
                 other => return self.error(format!("no state :{other}")),
             });
         }
