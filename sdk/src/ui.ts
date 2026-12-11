@@ -19,7 +19,7 @@
 import { appId, request, stream } from "./bus.ts";
 import { here, origin, sdkCode } from "./debug.ts";
 import { logError, logWarn, queueMicrotask } from "./env.ts";
-import type { NodeKind, SceneOp, WindowEvent } from "./protocol.ts";
+import type { CheckStyleResult, NodeKind, SceneOp, StyleError, WindowEvent } from "./protocol.ts";
 import { effect, onCleanup, root, signal, untrack } from "./signals.ts";
 
 /** Where this module starts, so debug names pass over its frames. */
@@ -1508,8 +1508,12 @@ export interface WindowOptions {
    * As in a browser, a mistake leaves out only what it's in (a declaration, or a
    * rule with a bad selector) and the rest applies; each is logged as a warning,
    * saying where it is.
+   *
+   * A function of signals restyles the window whenever it changes, as if it had
+   * opened with the new sheet: a tight or comfortable spacing setting, say, that
+   * adds `:root { --control-pad-x: 6px; --control-height: 26px }`.
    */
-  style?: string;
+  style?: string | (() => string);
   /** Called when the user clicks the close button; return false to keep the window. */
   onClose?: () => boolean | void;
   /**
@@ -1531,6 +1535,27 @@ export interface AppWindow {
   close(): void;
   /** Resolves when the window has closed, by either side. */
   readonly closed: Promise<void>;
+  /**
+   * Restyle the window with `css` in place of its sheet (null for the system's
+   * alone). Resolves to the sheet's mistakes, each also logged as a warning.
+   * A function `style` option does this for you as it changes.
+   */
+  setStyle(css: string | null): Promise<StyleError[]>;
+}
+
+function logStyleErrors(errors: readonly StyleError[]) {
+  for (const e of errors) logWarn(`style: left out line ${e.line}, column ${e.col}: ${e.message}`);
+}
+
+/** Restyle a window with `style` each time it changes from `sent`. */
+function followStyle(style: () => string, sent: string, setStyle: (css: string) => Promise<unknown>) {
+  let last = sent;
+  effect(() => {
+    const css = style();
+    if (css === last) return;
+    last = css;
+    setStyle(css).catch((e: Error) => logError("set_style failed:", e));
+  });
 }
 
 /** Put `options.menu` in window `w`'s app menu, following it if it's a function. */
@@ -1556,6 +1581,8 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
     let ended = () => {};
     const closed = new Promise<void>((r) => (ended = r));
     const [size, setSize] = signal({ width: options.width ?? 0, height: options.height ?? 0 });
+    const { style } = options;
+    const firstStyle = typeof style === "function" ? untrack(style) : style;
     const finish = () => {
       if (w) w.closed = true;
       dispose();
@@ -1564,13 +1591,17 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
     const cancel = stream<WindowEvent>(
       "compositor",
       "open_window",
-      { title: options.title, width: options.width, height: options.height, ...(options.style === undefined ? {} : { style: options.style }), ...(appId() === undefined ? {} : { app: appId() }) },
+      { title: options.title, width: options.width, height: options.height, ...(firstStyle === undefined ? {} : { style: firstStyle }), ...(appId() === undefined ? {} : { app: appId() }) },
       (event) => {
         if (event.kind === "opened") {
-          for (const e of event.style_errors ?? []) {
-            logWarn(`style: left out line ${e.line}, column ${e.col}: ${e.message}`);
-          }
+          logStyleErrors(event.style_errors ?? []);
           const opened = new Win(event.window);
+          const setStyle = (css: string | null): Promise<StyleError[]> =>
+            request<CheckStyleResult>("compositor", "set_style", { window: event.window, style: css }).then((r) => {
+              const errors = r.errors ?? [];
+              logStyleErrors(errors);
+              return errors;
+            });
           w = opened;
           setSize({ width: event.width, height: event.height });
           root((d) => {
@@ -1581,11 +1612,12 @@ export function openWindow(options: WindowOptions, build: () => UiNode): Promise
               const top = build();
               opened.send({ op: "insert", parent: CONTENT, child: top.id, index: 0 });
               appMenu(opened, options);
+              if (typeof style === "function") followStyle(style, firstStyle ?? "", setStyle);
             } finally {
               building = previous;
             }
           });
-          resolve({ id: event.window, size, close, closed });
+          resolve({ id: event.window, size, close, closed, setStyle });
         } else if (event.kind === "event") {
           try {
             w?.handlers.get(event.node)?.get(event.event)?.(event.value);

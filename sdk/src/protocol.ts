@@ -2370,6 +2370,15 @@ export type SessionEvent =
 /** Params of `play` and `pause`: the session, as `opened` named it. */
 export type SessionParams = { id: string };
 
+/**
+ * Params of `set_style`: a new style sheet for one of the sender's windows, in
+ * place of the one it opened with (or none, for the system's alone). The
+ * window restyles at once, as if it had opened with it: an app's setting for
+ * tight or comfortable spacing, say, sets the length variables its sheet uses.
+ * The result is the sheet's mistakes, as `check_style` gives them.
+ */
+export type SetStyleParams = { window: number; style?: string | null };
+
 /** Snow settled on windows' tops, in `InspectBackgroundResult`. */
 export type SettledSnow = {
   /** Windows with some on. */

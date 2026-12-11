@@ -1097,3 +1097,29 @@ test("a button group joins its buttons in a .segmented stack, a divider between 
   assert.ok(JSON.stringify(host.commits()).includes("segment segment-last wide"), "the last one's class, with its own");
   assert.equal(creates.at(-1)?.props.gap, 8, "where it's placed goes on the outer stack");
 });
+
+test("a style that follows a signal restyles the window as it changes", async () => {
+  const host = fresh();
+  host.answer = (_to, method) =>
+    method === "set_style" ? { errors: [{ line: 1, col: 1, message: "a mistake" }] } : null;
+  const [tight, setTight] = signal(false);
+  const opened = openWindow(
+    { title: "Spacing", style: () => (tight() ? ":root { --control-pad-x: 4px }" : "") },
+    () => label({ text: "hi" }),
+  );
+  const s = host.streams[0];
+  assert.equal((s.params as { style?: string }).style, "", "it opens with the first sheet");
+  s.part({ kind: "opened", window: 3, width: 300, height: 200 });
+  const win = await opened;
+  await tick();
+  const sets = () => host.requests.filter((r) => r.method === "set_style").map((r) => r.params);
+  assert.deepEqual(sets(), [], "nothing sent until it changes");
+  setTight(true);
+  await tick();
+  assert.deepEqual(sets(), [{ window: 3, style: ":root { --control-pad-x: 4px }" }]);
+  setTight(true);
+  await tick();
+  assert.equal(sets().length, 1, "the same sheet isn't sent again");
+  assert.deepEqual(await win.setStyle(null), [{ line: 1, col: 1, message: "a mistake" }], "its mistakes");
+  assert.deepEqual(sets().at(-1), { window: 3, style: null });
+});

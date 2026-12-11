@@ -519,6 +519,15 @@ impl Apps {
         self.windows.get(&window).map(|w| w.content)
     }
 
+    /// The content area of window `window`, if `from` opened it.
+    pub fn content_for(&self, window: u64, from: &Sender) -> Result<NodeId, String> {
+        match self.windows.get(&window) {
+            None => Err(format!("no window {window}")),
+            Some(w) if &w.owner != from => Err(format!("window {window} belongs to another connection")),
+            Some(w) => Ok(w.content),
+        }
+    }
+
     /// The content size of window `window`.
     pub fn size_of(&self, window: u64) -> Option<(u32, u32)> {
         self.windows.get(&window).map(|w| w.size)
