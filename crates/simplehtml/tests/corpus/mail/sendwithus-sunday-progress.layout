@@ -8,6 +8,7 @@ fill 0,88 600x125 [59, 205, 176, 255]
 text 290,124 40px "\u{a0}"
 text 60,172 40px "Mub'ja kofuro gepijafa!"
 text 78,206 24px "Wiw sil zi gerew hudes tih kavafikab."
+image 0,213 0x0 node 35
 fill 0,213 600x476 [255, 255, 255, 255]
 fill 0,213 600x476 [255, 255, 255, 255]
 image 60,245 60x62 node 45
@@ -54,6 +55,7 @@ fill 0,88 600x125 [59, 205, 176, 255]
 text 290,124 40px "\u{a0}"
 text 60,172 40px "Mub'ja kofuro gepijafa!"
 text 78,206 24px "Wiw sil zi gerew hudes tih kavafikab."
+image 0,213 0x0 node 35
 fill 0,213 600x476 [255, 255, 255, 255]
 fill 0,213 600x476 [255, 255, 255, 255]
 image 60,245 60x62 node 45
@@ -100,6 +102,7 @@ fill 150,88 600x125 [59, 205, 176, 255]
 text 440,124 40px "\u{a0}"
 text 210,172 40px "Mub'ja kofuro gepijafa!"
 text 228,206 24px "Wiw sil zi gerew hudes tih kavafikab."
+image 150,213 0x0 node 35
 fill 150,213 600x476 [255, 255, 255, 255]
 fill 150,213 600x476 [255, 255, 255, 255]
 image 210,245 60x62 node 45

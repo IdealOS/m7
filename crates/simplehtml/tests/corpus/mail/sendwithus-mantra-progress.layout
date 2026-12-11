@@ -4,6 +4,7 @@ fill 0,0 360x1079 [255, 255, 255, 255]
 fill 0,0 600x1079 [255, 255, 255, 255]
 fill 0,0 600x55 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
+image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
 text 84,23 12px "Bazi luvuhi"
 fill 84,24 24x1 [132, 135, 137, 255]
@@ -13,6 +14,7 @@ text 0,40 12px "Gabevet lilu mabu peheg judat le janem lilu"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x832 [255, 255, 255, 255]
 text 0,80 16px "\u{a0}"
+image 0,95 230x80 node 47
 text 0,195 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
 text 0,215 6px "\u{a0}"
@@ -22,6 +24,7 @@ fill 0,252 600x1 [254, 214, 156, 255]
 text 0,280 16px "\u{a0}"
 text 188,313 18px "PEHEG JUDAT LE JANEM LILU"
 text 0,333 6px "\u{a0}"
+image 0,343 398x42 node 91
 text 0,412 16px "\u{a0}"
 fill 0,429 600x1 [214, 215, 216, 255]
 text 0,452 16px "\u{a0}"
@@ -30,13 +33,16 @@ text 132,503 16px "Be nasu vib ce sinusa pero nekesil sasuzov"
 text 0,521 6px "\u{a0}"
 fill 4,529 194x43 [48, 55, 59, 255]
 text 25,556 18px "9. Gafepi Nekesil"
+image 4,572 11x43 node 128
 fill 16,572 181x1 [48, 55, 59, 255]
 text 36,599 18px "5. Sinusa Cacu"
 fill 16,614 181x1 [48, 55, 59, 255]
+image 196,572 11x43 node 146
 fill 4,615 20x43 [48, 55, 59, 255]
 text 4,641 16px "\u{a0}"
 fill 24,615 163x43 [48, 55, 59, 255]
 text 24,642 18px "3. Cadofoko"
+image 188,615 11x43 node 160
 text 0,675 6px "\u{a0}"
 fill 195,689 210x45 [254, 174, 57, 255]
 text 240,717 17px "SINUSA NEKESIL"
@@ -48,11 +54,17 @@ text 221,850 15px "rimep duca gonutiwim."
 text 0,876 16px "\u{a0}"
 fill 0,887 600x192 [48, 55, 59, 255]
 text 0,909 16px "\u{a0}"
+image 202,922 26x26 node 201
 text 228,940 16px "\u{a0}"
+image 236,922 26x26 node 206
 text 262,940 16px "\u{a0}"
+image 270,922 26x26 node 211
 text 296,940 16px "\u{a0}"
+image 304,922 26x26 node 216
 text 330,940 16px "\u{a0}"
+image 338,922 26x26 node 221
 text 364,940 16px "\u{a0}"
+image 372,922 26x26 node 226
 text 0,964 16px "\u{a0}"
 text 138,983 12px "NOCARAV FAMOCUVIS \u{a0}\u{a0}|\u{a0}\u{a0} MENIK FU CIZATEL \u{a0}\u{a0}|\u{a0}\u{a0} TUVELOR"
 fill 138,984 42x1 [132, 135, 137, 255]
@@ -96,6 +108,7 @@ fill 0,0 600x1079 [255, 255, 255, 255]
 fill 0,0 600x1079 [255, 255, 255, 255]
 fill 0,0 600x55 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
+image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
 text 84,23 12px "Bazi luvuhi"
 fill 84,24 24x1 [132, 135, 137, 255]
@@ -105,6 +118,7 @@ text 0,40 12px "Gabevet lilu mabu peheg judat le janem lilu"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x832 [255, 255, 255, 255]
 text 0,80 16px "\u{a0}"
+image 0,95 230x80 node 47
 text 0,195 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
 text 0,215 6px "\u{a0}"
@@ -114,6 +128,7 @@ fill 0,252 600x1 [254, 214, 156, 255]
 text 0,280 16px "\u{a0}"
 text 188,313 18px "PEHEG JUDAT LE JANEM LILU"
 text 0,333 6px "\u{a0}"
+image 0,343 398x42 node 91
 text 0,412 16px "\u{a0}"
 fill 0,429 600x1 [214, 215, 216, 255]
 text 0,452 16px "\u{a0}"
@@ -122,13 +137,16 @@ text 132,503 16px "Be nasu vib ce sinusa pero nekesil sasuzov"
 text 0,521 6px "\u{a0}"
 fill 4,529 194x43 [48, 55, 59, 255]
 text 25,556 18px "9. Gafepi Nekesil"
+image 4,572 11x43 node 128
 fill 16,572 181x1 [48, 55, 59, 255]
 text 36,599 18px "5. Sinusa Cacu"
 fill 16,614 181x1 [48, 55, 59, 255]
+image 196,572 11x43 node 146
 fill 4,615 20x43 [48, 55, 59, 255]
 text 4,641 16px "\u{a0}"
 fill 24,615 163x43 [48, 55, 59, 255]
 text 24,642 18px "3. Cadofoko"
+image 188,615 11x43 node 160
 text 0,675 6px "\u{a0}"
 fill 195,689 210x45 [254, 174, 57, 255]
 text 240,717 17px "SINUSA NEKESIL"
@@ -140,11 +158,17 @@ text 221,850 15px "rimep duca gonutiwim."
 text 0,876 16px "\u{a0}"
 fill 0,887 600x192 [48, 55, 59, 255]
 text 0,909 16px "\u{a0}"
+image 202,922 26x26 node 201
 text 228,940 16px "\u{a0}"
+image 236,922 26x26 node 206
 text 262,940 16px "\u{a0}"
+image 270,922 26x26 node 211
 text 296,940 16px "\u{a0}"
+image 304,922 26x26 node 216
 text 330,940 16px "\u{a0}"
+image 338,922 26x26 node 221
 text 364,940 16px "\u{a0}"
+image 372,922 26x26 node 226
 text 0,964 16px "\u{a0}"
 text 138,983 12px "NOCARAV FAMOCUVIS \u{a0}\u{a0}|\u{a0}\u{a0} MENIK FU CIZATEL \u{a0}\u{a0}|\u{a0}\u{a0} TUVELOR"
 fill 138,984 42x1 [132, 135, 137, 255]
@@ -188,6 +212,7 @@ fill 0,0 900x1079 [255, 255, 255, 255]
 fill 0,0 900x1079 [255, 255, 255, 255]
 fill 0,0 900x55 [48, 55, 59, 255]
 fill 150,0 600x1 [48, 55, 59, 255]
+image 150,0 600x1 node 9
 text 150,8 6px "\u{a0}"
 text 234,23 12px "Bazi luvuhi"
 fill 234,24 24x1 [132, 135, 137, 255]
@@ -197,6 +222,7 @@ text 150,40 12px "Gabevet lilu mabu peheg judat le janem lilu"
 text 150,52 6px "\u{a0}"
 fill 0,55 900x832 [255, 255, 255, 255]
 text 150,80 16px "\u{a0}"
+image 150,95 230x80 node 47
 text 150,195 16px "\u{a0}"
 fill 150,205 600x1 [254, 214, 156, 255]
 text 150,215 6px "\u{a0}"
@@ -206,6 +232,7 @@ fill 150,252 600x1 [254, 214, 156, 255]
 text 150,280 16px "\u{a0}"
 text 338,313 18px "PEHEG JUDAT LE JANEM LILU"
 text 150,333 6px "\u{a0}"
+image 150,343 398x42 node 91
 text 150,412 16px "\u{a0}"
 fill 150,429 600x1 [214, 215, 216, 255]
 text 150,452 16px "\u{a0}"
@@ -214,13 +241,16 @@ text 282,503 16px "Be nasu vib ce sinusa pero nekesil sasuzov"
 text 150,521 6px "\u{a0}"
 fill 154,529 194x43 [48, 55, 59, 255]
 text 175,556 18px "9. Gafepi Nekesil"
+image 154,572 11x43 node 128
 fill 166,572 181x1 [48, 55, 59, 255]
 text 186,599 18px "5. Sinusa Cacu"
 fill 166,614 181x1 [48, 55, 59, 255]
+image 346,572 11x43 node 146
 fill 154,615 20x43 [48, 55, 59, 255]
 text 154,641 16px "\u{a0}"
 fill 174,615 163x43 [48, 55, 59, 255]
 text 174,642 18px "3. Cadofoko"
+image 338,615 11x43 node 160
 text 150,675 6px "\u{a0}"
 fill 345,689 210x45 [254, 174, 57, 255]
 text 390,717 17px "SINUSA NEKESIL"
@@ -232,11 +262,17 @@ text 371,850 15px "rimep duca gonutiwim."
 text 150,876 16px "\u{a0}"
 fill 0,887 900x192 [48, 55, 59, 255]
 text 150,909 16px "\u{a0}"
+image 352,922 26x26 node 201
 text 378,940 16px "\u{a0}"
+image 386,922 26x26 node 206
 text 412,940 16px "\u{a0}"
+image 420,922 26x26 node 211
 text 446,940 16px "\u{a0}"
+image 454,922 26x26 node 216
 text 480,940 16px "\u{a0}"
+image 488,922 26x26 node 221
 text 514,940 16px "\u{a0}"
+image 522,922 26x26 node 226
 text 150,964 16px "\u{a0}"
 text 288,983 12px "NOCARAV FAMOCUVIS \u{a0}\u{a0}|\u{a0}\u{a0} MENIK FU CIZATEL \u{a0}\u{a0}|\u{a0}\u{a0} TUVELOR"
 fill 288,984 42x1 [132, 135, 137, 255]

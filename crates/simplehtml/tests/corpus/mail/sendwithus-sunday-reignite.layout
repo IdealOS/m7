@@ -9,6 +9,7 @@ text 290,124 40px "\u{a0}"
 text 100,172 40px "Ti wokulo cena ben!"
 text 84,206 24px "Hug ti vate ben caje! Fiwiza rega so"
 text 228,235 24px "lirufal fij."
+image 0,242 0x0 node 35
 fill 0,242 600x529 [255, 255, 255, 255]
 fill 0,242 600x529 [255, 255, 255, 255]
 fill 0,242 234x113 [255, 255, 255, 255]
@@ -46,6 +47,7 @@ text 290,124 40px "\u{a0}"
 text 100,172 40px "Ti wokulo cena ben!"
 text 84,206 24px "Hug ti vate ben caje! Fiwiza rega so"
 text 228,235 24px "lirufal fij."
+image 0,242 0x0 node 35
 fill 0,242 600x529 [255, 255, 255, 255]
 fill 0,242 600x529 [255, 255, 255, 255]
 fill 0,242 234x113 [255, 255, 255, 255]
@@ -83,6 +85,7 @@ text 440,124 40px "\u{a0}"
 text 250,172 40px "Ti wokulo cena ben!"
 text 234,206 24px "Hug ti vate ben caje! Fiwiza rega so"
 text 378,235 24px "lirufal fij."
+image 150,242 0x0 node 35
 fill 150,242 600x529 [255, 255, 255, 255]
 fill 150,242 600x529 [255, 255, 255, 255]
 fill 150,242 234x113 [255, 255, 255, 255]

@@ -1,66 +1,72 @@
 == 360px
-size 360x577
-fill 0,0 360x577 [240, 240, 240, 255]
-fill 0,0 360x577 [240, 240, 240, 255]
+size 360x616
+fill 0,0 360x616 [240, 240, 240, 255]
+fill 0,0 360x616 [240, 240, 240, 255]
 fill 9,0 342x35 [254, 254, 254, 255]
 fill 9,0 342x35 [240, 240, 240, 255]
 text 25,14 15px "\u{a0}"
-fill 9,35 342x457 [254, 254, 254, 255]
-fill 9,66 342x120 [33, 33, 33, 255]
-text 145,133 34px "Puboni"
-text 25,200 15px "\u{a0}"
-text 101,240 20px "Wuha Puboni Diro we"
-fill 9,292 374x71 [240, 240, 240, 255]
-text 86,330 20px "6az6-03na00-0oz6-854uf"
-fill 96,401 200x40 [247, 147, 29, 255]
-text 108,426 16px "Vahuh cosa za Zucicogo"
-text 25,471 15px "\u{a0}"
-fill 9,492 342x85 [254, 254, 254, 255]
-fill 9,492 342x85 [240, 240, 240, 255]
-text 49,525 12px "© Fewaluban 7537 Dajipekese. Bod Pemoma Sonalana."
-link 0 25,35 342x15
-link 1 108,401 40x40 148,401 8x40 156,401 32x40 188,401 8x40 196,401 16x40 212,401 8x40 220,401 64x40 96,401 200x40
+fill 9,35 342x496 [254, 254, 254, 255]
+image 25,50 79x20 node 34
+fill 9,86 342x139 [33, 33, 33, 255]
+text 145,153 34px "Puboni"
+image 142,190 109x19 node 47
+text 25,239 15px "\u{a0}"
+text 101,279 20px "Wuha Puboni Diro we"
+fill 9,331 374x71 [240, 240, 240, 255]
+text 86,369 20px "6az6-03na00-0oz6-854uf"
+fill 96,440 200x40 [247, 147, 29, 255]
+text 108,464 16px "Vahuh cosa za Zucicogo"
+text 25,510 15px "\u{a0}"
+fill 9,531 342x85 [254, 254, 254, 255]
+fill 9,531 342x85 [240, 240, 240, 255]
+text 49,564 12px "© Fewaluban 7537 Dajipekese. Bod Pemoma Sonalana."
+link 0 25,35 79x34
+link 1 108,440 40x40 148,440 8x40 156,440 32x40 188,440 8x40 196,440 16x40 212,440 8x40 220,440 64x40 96,440 200x40
 == 600px
-size 600x539
-fill 0,0 600x539 [240, 240, 240, 255]
-fill 0,0 600x539 [240, 240, 240, 255]
+size 600x578
+fill 0,0 600x578 [240, 240, 240, 255]
+fill 0,0 600x578 [240, 240, 240, 255]
 fill 10,0 580x35 [254, 254, 254, 255]
 fill 10,0 580x35 [240, 240, 240, 255]
 text 26,14 15px "\u{a0}"
-fill 10,35 580x419 [254, 254, 254, 255]
-fill 10,66 580x120 [33, 33, 33, 255]
-text 249,133 34px "Puboni"
-text 26,200 15px "\u{a0}"
-text 205,240 20px "Wuha Puboni Diro we"
-fill 109,273 382x71 [240, 240, 240, 255]
-text 190,311 20px "6az6-03na00-0oz6-854uf"
-fill 200,363 200x40 [247, 147, 29, 255]
-text 212,388 16px "Vahuh cosa za Zucicogo"
-text 26,433 15px "\u{a0}"
-fill 10,454 580x85 [254, 254, 254, 255]
-fill 10,454 580x85 [240, 240, 240, 255]
-text 153,487 12px "© Fewaluban 7537 Dajipekese. Bod Pemoma Sonalana."
-link 0 26,35 170x15
-link 1 212,363 40x40 252,363 8x40 260,363 32x40 292,363 8x40 300,363 16x40 316,363 8x40 324,363 64x40 200,363 200x40
+fill 10,35 580x458 [254, 254, 254, 255]
+image 26,50 170x20 node 34
+fill 10,86 580x139 [33, 33, 33, 255]
+text 249,153 34px "Puboni"
+image 246,190 109x19 node 47
+text 26,239 15px "\u{a0}"
+text 205,279 20px "Wuha Puboni Diro we"
+fill 109,312 382x71 [240, 240, 240, 255]
+text 190,350 20px "6az6-03na00-0oz6-854uf"
+fill 200,402 200x40 [247, 147, 29, 255]
+text 212,426 16px "Vahuh cosa za Zucicogo"
+text 26,472 15px "\u{a0}"
+fill 10,493 580x85 [254, 254, 254, 255]
+fill 10,493 580x85 [240, 240, 240, 255]
+text 153,526 12px "© Fewaluban 7537 Dajipekese. Bod Pemoma Sonalana."
+link 0 26,35 170x34
+link 1 212,402 40x40 252,402 8x40 260,402 32x40 292,402 8x40 300,402 16x40 316,402 8x40 324,402 64x40 200,402 200x40
 == 900px
-size 900x539
-fill 0,0 900x539 [240, 240, 240, 255]
-fill 0,0 900x539 [240, 240, 240, 255]
+size 900x578
+fill 0,0 900x578 [240, 240, 240, 255]
+fill 0,0 900x578 [240, 240, 240, 255]
 fill 160,0 580x35 [254, 254, 254, 255]
 fill 160,0 580x35 [240, 240, 240, 255]
 text 176,14 15px "\u{a0}"
-fill 160,35 580x419 [254, 254, 254, 255]
-fill 160,66 580x120 [33, 33, 33, 255]
-text 399,133 34px "Puboni"
-text 176,200 15px "\u{a0}"
-text 355,240 20px "Wuha Puboni Diro we"
-fill 259,273 382x71 [240, 240, 240, 255]
-text 340,311 20px "6az6-03na00-0oz6-854uf"
-fill 350,363 200x40 [247, 147, 29, 255]
-text 362,388 16px "Vahuh cosa za Zucicogo"
-text 176,433 15px "\u{a0}"
-fill 160,454 580x85 [254, 254, 254, 255]
-fill 160,454 580x85 [240, 240, 240, 255]
-text 303,487 12px "© Fewaluban 7537 Dajipekese. Bod Pemoma Sonalana."
-link 0 176,35 170x15
-link 1 362,363 40x40 402,363 8x40 410,363 32x40 442,363 8x40 450,363 16x40 466,363 8x40 474,363 64x40 350,363 200x40
+fill 160,35 580x458 [254, 254, 254, 255]
+image 176,50 170x20 node 34
+fill 160,86 580x139 [33, 33, 33, 255]
+text 399,153 34px "Puboni"
+image 396,190 109x19 node 47
+text 176,239 15px "\u{a0}"
+text 355,279 20px "Wuha Puboni Diro we"
+fill 259,312 382x71 [240, 240, 240, 255]
+text 340,350 20px "6az6-03na00-0oz6-854uf"
+fill 350,402 200x40 [247, 147, 29, 255]
+text 362,426 16px "Vahuh cosa za Zucicogo"
+text 176,472 15px "\u{a0}"
+fill 160,493 580x85 [254, 254, 254, 255]
+fill 160,493 580x85 [240, 240, 240, 255]
+text 303,526 12px "© Fewaluban 7537 Dajipekese. Bod Pemoma Sonalana."
+link 0 176,35 170x34
+link 1 362,402 40x40 402,402 8x40 410,402 32x40 442,402 8x40 450,402 16x40 466,402 8x40 474,402 64x40 350,402 200x40

@@ -1,91 +1,109 @@
 == 360px
-size 360x695
-fill 0,0 360x695 [240, 240, 240, 255]
-fill 0,0 360x695 [240, 240, 240, 255]
+size 360x773
+fill 0,0 360x773 [240, 240, 240, 255]
+fill 0,0 360x773 [240, 240, 240, 255]
 fill 9,0 342x35 [254, 254, 254, 255]
 fill 9,0 342x35 [240, 240, 240, 255]
 text 25,14 15px "\u{a0}"
-fill 9,35 342x575 [254, 254, 254, 255]
-fill 9,66 342x120 [33, 33, 33, 255]
-text 68,133 34px "4 Wijusu Jatike"
-text 25,200 15px "\u{a0}"
-text 25,259 20px "Rerobew 2 Seguv"
-text 25,290 15px "Mutid beduf bebav nuv cowu, kupejiwitik"
-text 25,309 15px "fiharuhitu seci, gakif hogoma kil la behurer"
-text 25,328 15px "medipa jiwihapuci vi harife ta durijiw"
-text 25,347 15px "ridoba."
-text 25,376 15px "Raciz Liwo ›"
-text 25,446 20px "Rerobew 4 Seguv"
-text 25,477 15px "Mutid beduf bebav nuv cowu, kupejiwitik"
-text 25,496 15px "fiharuhitu seci, kil la behurer medipa"
-text 25,515 15px "jiwihapuci vi harife ta fibohu gakif hogoma."
-text 25,544 15px "Raciz Liwo ›"
-text 25,589 15px "\u{a0}"
-fill 9,610 342x85 [254, 254, 254, 255]
-fill 9,610 342x85 [240, 240, 240, 255]
-text 49,643 12px "© Huruwefiz 4122 Lavamigohi. Cuj Bihibo Sutisuwi."
-link 0 25,35 342x15
-link 1 25,362 38x20 62,362 8x20 70,362 30x20 100,362 8x20 108,362 8x20
-link 1 25,530 38x20 62,530 8x20 70,530 30x20 100,530 8x20 108,530 8x20
+fill 9,35 342x653 [254, 254, 254, 255]
+image 25,50 79x20 node 34
+fill 9,86 342x139 [33, 33, 33, 255]
+text 68,153 34px "4 Wijusu Jatike"
+image 142,190 109x19 node 47
+text 25,239 15px "\u{a0}"
+image 25,260 102x20 node 68
+text 25,317 20px "Rerobew 2 Seguv"
+text 25,348 15px "Mutid beduf bebav nuv cowu, kupejiwitik"
+text 25,367 15px "fiharuhitu seci, gakif hogoma kil la behurer"
+text 25,386 15px "medipa jiwihapuci vi harife ta durijiw"
+text 25,405 15px "ridoba."
+text 25,434 15px "Raciz Liwo ›"
+image 25,466 102x20 node 86
+text 25,523 20px "Rerobew 4 Seguv"
+text 25,554 15px "Mutid beduf bebav nuv cowu, kupejiwitik"
+text 25,573 15px "fiharuhitu seci, kil la behurer medipa"
+text 25,592 15px "jiwihapuci vi harife ta fibohu gakif hogoma."
+text 25,621 15px "Raciz Liwo ›"
+text 25,667 15px "\u{a0}"
+fill 9,688 342x85 [254, 254, 254, 255]
+fill 9,688 342x85 [240, 240, 240, 255]
+text 49,721 12px "© Huruwefiz 4122 Lavamigohi. Cuj Bihibo Sutisuwi."
+link 0 25,35 79x34
+link 1 25,260 102x20
+link 1 25,420 38x20 62,420 8x20 70,420 30x20 100,420 8x20 108,420 8x20
+link 1 25,466 102x20
+link 1 25,607 38x20 62,607 8x20 70,607 30x20 100,607 8x20 108,607 8x20
 == 600px
-size 600x547
-fill 0,0 600x547 [240, 240, 240, 255]
-fill 0,0 600x547 [240, 240, 240, 255]
+size 600x605
+fill 0,0 600x605 [240, 240, 240, 255]
+fill 0,0 600x605 [240, 240, 240, 255]
 fill 10,0 580x35 [254, 254, 254, 255]
 fill 10,0 580x35 [240, 240, 240, 255]
 text 26,14 15px "\u{a0}"
-fill 10,35 580x427 [254, 254, 254, 255]
-fill 10,66 580x120 [33, 33, 33, 255]
-text 172,133 34px "4 Wijusu Jatike"
-text 26,200 15px "\u{a0}"
-text 26,259 20px "Rerobew 2 Seguv"
-text 26,290 15px "Mutid beduf bebav nuv cowu,"
-text 26,309 15px "kupejiwitik fiharuhitu seci, gakif"
-text 26,328 15px "hogoma kil la behurer medipa"
-text 26,347 15px "jiwihapuci vi harife ta durijiw"
-text 26,366 15px "ridoba."
-text 26,395 15px "Raciz Liwo ›"
-text 308,269 20px "Rerobew 4 Seguv"
-text 308,300 15px "Mutid beduf bebav nuv cowu,"
-text 308,319 15px "kupejiwitik fiharuhitu seci, kil la"
-text 308,338 15px "behurer medipa jiwihapuci vi harife"
-text 308,357 15px "ta fibohu gakif hogoma."
-text 308,386 15px "Raciz Liwo ›"
-text 26,441 15px "\u{a0}"
-fill 10,462 580x85 [254, 254, 254, 255]
-fill 10,462 580x85 [240, 240, 240, 255]
-text 153,495 12px "© Huruwefiz 4122 Lavamigohi. Cuj Bihibo Sutisuwi."
-link 0 26,35 170x15
-link 1 26,381 38x20 64,381 8x20 71,381 30x20 101,381 8x20 108,381 8x20
-link 1 308,372 38x20 346,372 8x20 353,372 30x20 383,372 8x20 390,372 8x20
+fill 10,35 580x485 [254, 254, 254, 255]
+image 26,50 170x20 node 34
+fill 10,86 580x139 [33, 33, 33, 255]
+text 172,153 34px "4 Wijusu Jatike"
+image 246,190 109x19 node 47
+text 26,239 15px "\u{a0}"
+image 26,260 102x20 node 68
+text 26,317 20px "Rerobew 2 Seguv"
+text 26,348 15px "Mutid beduf bebav nuv cowu,"
+text 26,367 15px "kupejiwitik fiharuhitu seci, gakif"
+text 26,386 15px "hogoma kil la behurer medipa"
+text 26,405 15px "jiwihapuci vi harife ta durijiw"
+text 26,424 15px "ridoba."
+text 26,453 15px "Raciz Liwo ›"
+image 308,269 102x20 node 86
+text 308,327 20px "Rerobew 4 Seguv"
+text 308,358 15px "Mutid beduf bebav nuv cowu,"
+text 308,377 15px "kupejiwitik fiharuhitu seci, kil la"
+text 308,396 15px "behurer medipa jiwihapuci vi harife"
+text 308,415 15px "ta fibohu gakif hogoma."
+text 308,444 15px "Raciz Liwo ›"
+text 26,499 15px "\u{a0}"
+fill 10,520 580x85 [254, 254, 254, 255]
+fill 10,520 580x85 [240, 240, 240, 255]
+text 153,553 12px "© Huruwefiz 4122 Lavamigohi. Cuj Bihibo Sutisuwi."
+link 0 26,35 170x34
+link 1 26,260 102x20
+link 1 26,439 38x20 64,439 8x20 71,439 30x20 101,439 8x20 108,439 8x20
+link 1 308,269 102x20
+link 1 308,430 38x20 346,430 8x20 353,430 30x20 383,430 8x20 390,430 8x20
 == 900px
-size 900x547
-fill 0,0 900x547 [240, 240, 240, 255]
-fill 0,0 900x547 [240, 240, 240, 255]
+size 900x605
+fill 0,0 900x605 [240, 240, 240, 255]
+fill 0,0 900x605 [240, 240, 240, 255]
 fill 160,0 580x35 [254, 254, 254, 255]
 fill 160,0 580x35 [240, 240, 240, 255]
 text 176,14 15px "\u{a0}"
-fill 160,35 580x427 [254, 254, 254, 255]
-fill 160,66 580x120 [33, 33, 33, 255]
-text 322,133 34px "4 Wijusu Jatike"
-text 176,200 15px "\u{a0}"
-text 176,259 20px "Rerobew 2 Seguv"
-text 176,290 15px "Mutid beduf bebav nuv cowu,"
-text 176,309 15px "kupejiwitik fiharuhitu seci, gakif"
-text 176,328 15px "hogoma kil la behurer medipa"
-text 176,347 15px "jiwihapuci vi harife ta durijiw"
-text 176,366 15px "ridoba."
-text 176,395 15px "Raciz Liwo ›"
-text 458,269 20px "Rerobew 4 Seguv"
-text 458,300 15px "Mutid beduf bebav nuv cowu,"
-text 458,319 15px "kupejiwitik fiharuhitu seci, kil la"
-text 458,338 15px "behurer medipa jiwihapuci vi harife"
-text 458,357 15px "ta fibohu gakif hogoma."
-text 458,386 15px "Raciz Liwo ›"
-text 176,441 15px "\u{a0}"
-fill 160,462 580x85 [254, 254, 254, 255]
-fill 160,462 580x85 [240, 240, 240, 255]
-text 303,495 12px "© Huruwefiz 4122 Lavamigohi. Cuj Bihibo Sutisuwi."
-link 0 176,35 170x15
-link 1 176,381 38x20 214,381 8x20 221,381 30x20 251,381 8x20 258,381 8x20
-link 1 458,372 38x20 496,372 8x20 503,372 30x20 533,372 8x20 540,372 8x20
+fill 160,35 580x485 [254, 254, 254, 255]
+image 176,50 170x20 node 34
+fill 160,86 580x139 [33, 33, 33, 255]
+text 322,153 34px "4 Wijusu Jatike"
+image 396,190 109x19 node 47
+text 176,239 15px "\u{a0}"
+image 176,260 102x20 node 68
+text 176,317 20px "Rerobew 2 Seguv"
+text 176,348 15px "Mutid beduf bebav nuv cowu,"
+text 176,367 15px "kupejiwitik fiharuhitu seci, gakif"
+text 176,386 15px "hogoma kil la behurer medipa"
+text 176,405 15px "jiwihapuci vi harife ta durijiw"
+text 176,424 15px "ridoba."
+text 176,453 15px "Raciz Liwo ›"
+image 458,269 102x20 node 86
+text 458,327 20px "Rerobew 4 Seguv"
+text 458,358 15px "Mutid beduf bebav nuv cowu,"
+text 458,377 15px "kupejiwitik fiharuhitu seci, kil la"
+text 458,396 15px "behurer medipa jiwihapuci vi harife"
+text 458,415 15px "ta fibohu gakif hogoma."
+text 458,444 15px "Raciz Liwo ›"
+text 176,499 15px "\u{a0}"
+fill 160,520 580x85 [254, 254, 254, 255]
+fill 160,520 580x85 [240, 240, 240, 255]
+text 303,553 12px "© Huruwefiz 4122 Lavamigohi. Cuj Bihibo Sutisuwi."
+link 0 176,35 170x34
+link 1 176,260 102x20
+link 1 176,439 38x20 214,439 8x20 221,439 30x20 251,439 8x20 258,439 8x20
+link 1 458,269 102x20
+link 1 458,430 38x20 496,430 8x20 503,430 30x20 533,430 8x20 540,430 8x20

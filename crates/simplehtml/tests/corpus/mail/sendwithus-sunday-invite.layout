@@ -9,6 +9,7 @@ text 290,124 40px "\u{a0}"
 text 140,172 40px "Jakez leva jeg!"
 text 96,206 24px "Coka jakez jeg ko pebar na Rahilog"
 text 282,235 24px "Ho!"
+image 0,242 0x0 node 35
 fill 0,242 600x632 [255, 255, 255, 255]
 fill 0,242 600x632 [255, 255, 255, 255]
 image 60,285 90x90 node 47
@@ -49,6 +50,7 @@ text 290,124 40px "\u{a0}"
 text 140,172 40px "Jakez leva jeg!"
 text 96,206 24px "Coka jakez jeg ko pebar na Rahilog"
 text 282,235 24px "Ho!"
+image 0,242 0x0 node 35
 fill 0,242 600x632 [255, 255, 255, 255]
 fill 0,242 600x632 [255, 255, 255, 255]
 image 60,285 90x90 node 47
@@ -89,6 +91,7 @@ text 440,124 40px "\u{a0}"
 text 290,172 40px "Jakez leva jeg!"
 text 246,206 24px "Coka jakez jeg ko pebar na Rahilog"
 text 432,235 24px "Ho!"
+image 150,242 0x0 node 35
 fill 150,242 600x632 [255, 255, 255, 255]
 fill 150,242 600x632 [255, 255, 255, 255]
 image 210,285 90x90 node 47

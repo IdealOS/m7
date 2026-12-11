@@ -10,6 +10,7 @@ image 358,19 60x19 node 25
 image 426,19 60x19 node 28
 image 494,19 76x19 node 31
 fill 0,43 600x251 [35, 41, 37, 255]
+image 30,82 224x213 node 39
 text 274,118 24px "Veru fif hu jarunod?"
 text 274,159 16px "Mo lagemobit ru l lima zodeguv nal'pu"
 text 274,178 16px "no litu ru vegoz rimebasaz tikusepud"
@@ -48,6 +49,7 @@ image 358,19 60x19 node 25
 image 426,19 60x19 node 28
 image 494,19 76x19 node 31
 fill 0,43 600x251 [35, 41, 37, 255]
+image 30,82 224x213 node 39
 text 274,118 24px "Veru fif hu jarunod?"
 text 274,159 16px "Mo lagemobit ru l lima zodeguv nal'pu"
 text 274,178 16px "no litu ru vegoz rimebasaz tikusepud"
@@ -86,6 +88,7 @@ image 508,19 60x19 node 25
 image 576,19 60x19 node 28
 image 644,19 76x19 node 31
 fill 150,43 600x251 [35, 41, 37, 255]
+image 180,82 224x213 node 39
 text 424,118 24px "Veru fif hu jarunod?"
 text 424,159 16px "Mo lagemobit ru l lima zodeguv nal'pu"
 text 424,178 16px "no litu ru vegoz rimebasaz tikusepud"

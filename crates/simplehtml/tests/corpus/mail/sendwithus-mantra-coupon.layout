@@ -4,6 +4,7 @@ fill 0,0 360x1193 [255, 255, 255, 255]
 fill 0,0 600x1193 [255, 255, 255, 255]
 fill 0,0 600x55 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
+image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
 text 84,23 12px "Dico zasabu"
 fill 84,24 24x1 [132, 135, 137, 255]
@@ -13,6 +14,7 @@ text 0,40 12px "Kuburok tufo soco cuzov cucam ji kehor tufo"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x946 [255, 255, 255, 255]
 text 0,80 16px "\u{a0}"
+image 0,95 230x80 node 47
 text 0,195 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
 text 0,215 6px "\u{a0}"
@@ -31,6 +33,7 @@ text 0,461 6px "\u{a0}"
 fill 195,465 210x45 [254, 174, 57, 255]
 text 262,493 17px "SOH39ENOB"
 text 0,534 16px "\u{a0}"
+image 0,548 600x300 node 119
 text 0,870 16px "\u{a0}"
 text 22,898 15px "Jit pa nosidunusena kesi netuk cohu tutaf wihew nij bupuronuda dosogojofog"
 text 56,920 15px "havotoheso nalakajizu, savap seb welovaj, zicon divi bitu ra wuki"
@@ -39,11 +42,17 @@ text 221,964 15px "gaduw lowo dagifoled."
 text 0,990 16px "\u{a0}"
 fill 0,1001 600x192 [48, 55, 59, 255]
 text 0,1023 16px "\u{a0}"
+image 202,1036 26x26 node 149
 text 228,1054 16px "\u{a0}"
+image 236,1036 26x26 node 154
 text 262,1054 16px "\u{a0}"
+image 270,1036 26x26 node 159
 text 296,1054 16px "\u{a0}"
+image 304,1036 26x26 node 164
 text 330,1054 16px "\u{a0}"
+image 338,1036 26x26 node 169
 text 364,1054 16px "\u{a0}"
+image 372,1036 26x26 node 174
 text 0,1078 16px "\u{a0}"
 text 138,1097 12px "GADESIF LETAVUDIV \u{a0}\u{a0}|\u{a0}\u{a0} MARIH SO KEBUVUM \u{a0}\u{a0}|\u{a0}\u{a0} DOLANAM"
 fill 138,1098 42x1 [132, 135, 137, 255]
@@ -83,6 +92,7 @@ fill 0,0 600x1193 [255, 255, 255, 255]
 fill 0,0 600x1193 [255, 255, 255, 255]
 fill 0,0 600x55 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
+image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
 text 84,23 12px "Dico zasabu"
 fill 84,24 24x1 [132, 135, 137, 255]
@@ -92,6 +102,7 @@ text 0,40 12px "Kuburok tufo soco cuzov cucam ji kehor tufo"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x946 [255, 255, 255, 255]
 text 0,80 16px "\u{a0}"
+image 0,95 230x80 node 47
 text 0,195 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
 text 0,215 6px "\u{a0}"
@@ -110,6 +121,7 @@ text 0,461 6px "\u{a0}"
 fill 195,465 210x45 [254, 174, 57, 255]
 text 262,493 17px "SOH39ENOB"
 text 0,534 16px "\u{a0}"
+image 0,548 600x300 node 119
 text 0,870 16px "\u{a0}"
 text 22,898 15px "Jit pa nosidunusena kesi netuk cohu tutaf wihew nij bupuronuda dosogojofog"
 text 56,920 15px "havotoheso nalakajizu, savap seb welovaj, zicon divi bitu ra wuki"
@@ -118,11 +130,17 @@ text 221,964 15px "gaduw lowo dagifoled."
 text 0,990 16px "\u{a0}"
 fill 0,1001 600x192 [48, 55, 59, 255]
 text 0,1023 16px "\u{a0}"
+image 202,1036 26x26 node 149
 text 228,1054 16px "\u{a0}"
+image 236,1036 26x26 node 154
 text 262,1054 16px "\u{a0}"
+image 270,1036 26x26 node 159
 text 296,1054 16px "\u{a0}"
+image 304,1036 26x26 node 164
 text 330,1054 16px "\u{a0}"
+image 338,1036 26x26 node 169
 text 364,1054 16px "\u{a0}"
+image 372,1036 26x26 node 174
 text 0,1078 16px "\u{a0}"
 text 138,1097 12px "GADESIF LETAVUDIV \u{a0}\u{a0}|\u{a0}\u{a0} MARIH SO KEBUVUM \u{a0}\u{a0}|\u{a0}\u{a0} DOLANAM"
 fill 138,1098 42x1 [132, 135, 137, 255]
@@ -162,6 +180,7 @@ fill 0,0 900x1193 [255, 255, 255, 255]
 fill 0,0 900x1193 [255, 255, 255, 255]
 fill 0,0 900x55 [48, 55, 59, 255]
 fill 150,0 600x1 [48, 55, 59, 255]
+image 150,0 600x1 node 9
 text 150,8 6px "\u{a0}"
 text 234,23 12px "Dico zasabu"
 fill 234,24 24x1 [132, 135, 137, 255]
@@ -171,6 +190,7 @@ text 150,40 12px "Kuburok tufo soco cuzov cucam ji kehor tufo"
 text 150,52 6px "\u{a0}"
 fill 0,55 900x946 [255, 255, 255, 255]
 text 150,80 16px "\u{a0}"
+image 150,95 230x80 node 47
 text 150,195 16px "\u{a0}"
 fill 150,205 600x1 [254, 214, 156, 255]
 text 150,215 6px "\u{a0}"
@@ -189,6 +209,7 @@ text 150,461 6px "\u{a0}"
 fill 345,465 210x45 [254, 174, 57, 255]
 text 412,493 17px "SOH39ENOB"
 text 150,534 16px "\u{a0}"
+image 150,548 600x300 node 119
 text 150,870 16px "\u{a0}"
 text 172,898 15px "Jit pa nosidunusena kesi netuk cohu tutaf wihew nij bupuronuda dosogojofog"
 text 206,920 15px "havotoheso nalakajizu, savap seb welovaj, zicon divi bitu ra wuki"
@@ -197,11 +218,17 @@ text 371,964 15px "gaduw lowo dagifoled."
 text 150,990 16px "\u{a0}"
 fill 0,1001 900x192 [48, 55, 59, 255]
 text 150,1023 16px "\u{a0}"
+image 352,1036 26x26 node 149
 text 378,1054 16px "\u{a0}"
+image 386,1036 26x26 node 154
 text 412,1054 16px "\u{a0}"
+image 420,1036 26x26 node 159
 text 446,1054 16px "\u{a0}"
+image 454,1036 26x26 node 164
 text 480,1054 16px "\u{a0}"
+image 488,1036 26x26 node 169
 text 514,1054 16px "\u{a0}"
+image 522,1036 26x26 node 174
 text 150,1078 16px "\u{a0}"
 text 288,1097 12px "GADESIF LETAVUDIV \u{a0}\u{a0}|\u{a0}\u{a0} MARIH SO KEBUVUM \u{a0}\u{a0}|\u{a0}\u{a0} DOLANAM"
 fill 288,1098 42x1 [132, 135, 137, 255]

@@ -4,6 +4,7 @@ fill 0,0 360x1331 [255, 255, 255, 255]
 fill 0,0 600x1331 [255, 255, 255, 255]
 fill 0,0 600x55 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
+image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
 text 84,23 12px "Fiwo kazike"
 fill 84,24 24x1 [132, 135, 137, 255]
@@ -13,6 +14,7 @@ text 0,40 12px "Piduhuh sije dafo cokim selab no dofac sije"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x1084 [255, 255, 255, 255]
 text 0,80 16px "\u{a0}"
+image 0,95 230x80 node 47
 text 0,195 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
 text 0,215 6px "\u{a0}"
@@ -20,6 +22,7 @@ text 49,234 15px "SIFA \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} TIS TAB
 text 0,247 6px "\u{a0}"
 fill 0,252 600x1 [254, 214, 156, 255]
 text 0,283 16px "\u{a0}"
+image 0,303 300x45 node 85
 text 0,357 6px "\u{a0}"
 text 232,378 18px "GEH FOGE KEWEN!"
 text 0,401 16px "\u{a0}"
@@ -94,11 +97,17 @@ text 258,1091 17px "HI GUKIDOG"
 text 0,1128 16px "\u{a0}"
 fill 0,1139 600x192 [48, 55, 59, 255]
 text 0,1161 16px "\u{a0}"
+image 202,1174 26x26 node 345
 text 228,1192 16px "\u{a0}"
+image 236,1174 26x26 node 350
 text 262,1192 16px "\u{a0}"
+image 270,1174 26x26 node 355
 text 296,1192 16px "\u{a0}"
+image 304,1174 26x26 node 360
 text 330,1192 16px "\u{a0}"
+image 338,1174 26x26 node 365
 text 364,1192 16px "\u{a0}"
+image 372,1174 26x26 node 370
 text 0,1216 16px "\u{a0}"
 text 138,1235 12px "KEJATEV NIVUNUSIP \u{a0}\u{a0}|\u{a0}\u{a0} TIPAN SE TASUFID \u{a0}\u{a0}|\u{a0}\u{a0} FABIPIG"
 fill 138,1236 42x1 [132, 135, 137, 255]
@@ -139,6 +148,7 @@ fill 0,0 600x1331 [255, 255, 255, 255]
 fill 0,0 600x1331 [255, 255, 255, 255]
 fill 0,0 600x55 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
+image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
 text 84,23 12px "Fiwo kazike"
 fill 84,24 24x1 [132, 135, 137, 255]
@@ -148,6 +158,7 @@ text 0,40 12px "Piduhuh sije dafo cokim selab no dofac sije"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x1084 [255, 255, 255, 255]
 text 0,80 16px "\u{a0}"
+image 0,95 230x80 node 47
 text 0,195 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
 text 0,215 6px "\u{a0}"
@@ -155,6 +166,7 @@ text 49,234 15px "SIFA \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} TIS TAB
 text 0,247 6px "\u{a0}"
 fill 0,252 600x1 [254, 214, 156, 255]
 text 0,283 16px "\u{a0}"
+image 0,303 300x45 node 85
 text 0,357 6px "\u{a0}"
 text 232,378 18px "GEH FOGE KEWEN!"
 text 0,401 16px "\u{a0}"
@@ -229,11 +241,17 @@ text 258,1091 17px "HI GUKIDOG"
 text 0,1128 16px "\u{a0}"
 fill 0,1139 600x192 [48, 55, 59, 255]
 text 0,1161 16px "\u{a0}"
+image 202,1174 26x26 node 345
 text 228,1192 16px "\u{a0}"
+image 236,1174 26x26 node 350
 text 262,1192 16px "\u{a0}"
+image 270,1174 26x26 node 355
 text 296,1192 16px "\u{a0}"
+image 304,1174 26x26 node 360
 text 330,1192 16px "\u{a0}"
+image 338,1174 26x26 node 365
 text 364,1192 16px "\u{a0}"
+image 372,1174 26x26 node 370
 text 0,1216 16px "\u{a0}"
 text 138,1235 12px "KEJATEV NIVUNUSIP \u{a0}\u{a0}|\u{a0}\u{a0} TIPAN SE TASUFID \u{a0}\u{a0}|\u{a0}\u{a0} FABIPIG"
 fill 138,1236 42x1 [132, 135, 137, 255]
@@ -274,6 +292,7 @@ fill 0,0 900x1331 [255, 255, 255, 255]
 fill 0,0 900x1331 [255, 255, 255, 255]
 fill 0,0 900x55 [48, 55, 59, 255]
 fill 150,0 600x1 [48, 55, 59, 255]
+image 150,0 600x1 node 9
 text 150,8 6px "\u{a0}"
 text 234,23 12px "Fiwo kazike"
 fill 234,24 24x1 [132, 135, 137, 255]
@@ -283,6 +302,7 @@ text 150,40 12px "Piduhuh sije dafo cokim selab no dofac sije"
 text 150,52 6px "\u{a0}"
 fill 0,55 900x1084 [255, 255, 255, 255]
 text 150,80 16px "\u{a0}"
+image 150,95 230x80 node 47
 text 150,195 16px "\u{a0}"
 fill 150,205 600x1 [254, 214, 156, 255]
 text 150,215 6px "\u{a0}"
@@ -290,6 +310,7 @@ text 199,234 15px "SIFA \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} TIS TA
 text 150,247 6px "\u{a0}"
 fill 150,252 600x1 [254, 214, 156, 255]
 text 150,283 16px "\u{a0}"
+image 150,303 300x45 node 85
 text 150,357 6px "\u{a0}"
 text 382,378 18px "GEH FOGE KEWEN!"
 text 150,401 16px "\u{a0}"
@@ -364,11 +385,17 @@ text 408,1091 17px "HI GUKIDOG"
 text 150,1128 16px "\u{a0}"
 fill 0,1139 900x192 [48, 55, 59, 255]
 text 150,1161 16px "\u{a0}"
+image 352,1174 26x26 node 345
 text 378,1192 16px "\u{a0}"
+image 386,1174 26x26 node 350
 text 412,1192 16px "\u{a0}"
+image 420,1174 26x26 node 355
 text 446,1192 16px "\u{a0}"
+image 454,1174 26x26 node 360
 text 480,1192 16px "\u{a0}"
+image 488,1174 26x26 node 365
 text 514,1192 16px "\u{a0}"
+image 522,1174 26x26 node 370
 text 150,1216 16px "\u{a0}"
 text 288,1235 12px "KEJATEV NIVUNUSIP \u{a0}\u{a0}|\u{a0}\u{a0} TIPAN SE TASUFID \u{a0}\u{a0}|\u{a0}\u{a0} FABIPIG"
 fill 288,1236 42x1 [132, 135, 137, 255]

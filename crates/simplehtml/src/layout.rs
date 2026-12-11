@@ -1379,10 +1379,13 @@ impl<'a> Engine<'a> {
         let pb = self.h_padding_border(s, cw);
         let (ml, mr) = (s.margin[3], s.margin[1]);
         let is_table = self.display(id) == Display::Table;
-        let mut w = match s.width {
-            Length::Auto if is_table => self.table_auto_width(id, cw - px(ml, cw) - px(mr, cw)),
-            Length::Auto => cw - px(ml, cw) - px(mr, cw),
-            l => px(l, cw) + pb,
+        let mut w = match (&self.node(id).kind, s.width) {
+            // A block-level picture is as wide as it is, not as its container
+            // (CSS 2.1 10.3.4): its own width, or its width attribute's.
+            (Kind::Image(img), _) => self.image_box(id, img, cw).0 + pb,
+            (_, Length::Auto) if is_table => self.table_auto_width(id, cw - px(ml, cw) - px(mr, cw)),
+            (_, Length::Auto) => cw - px(ml, cw) - px(mr, cw),
+            (_, l) => px(l, cw) + pb,
         };
         if let Length::Px(_) | Length::Percent(_) = s.max_width {
             w = w.min(px(s.max_width, cw) + pb);
@@ -1433,6 +1436,9 @@ impl<'a> Engine<'a> {
         if self.display(id) == Display::Table {
             return self.table(id, x, y, w, opacity);
         }
+        if let Kind::Image(img) = &self.node(id).kind {
+            return self.block_image(id, img, x, y, w, opacity);
+        }
         let paint_start = self.sink.paints.len();
         let (pt, pr, pb, pl) =
             (px(s.padding[0], w), px(s.padding[1], w), px(s.padding[2], w), px(s.padding[3], w));
@@ -1474,6 +1480,43 @@ impl<'a> Engine<'a> {
             self.marker(id, x, x + w, y, flow.first_baseline, opacity);
         }
         Laid { height, first_baseline: flow.first_baseline, last_baseline: flow.last_baseline }
+    }
+
+    /// A `display: block` picture, its border box at (`x`, `y`), `w` wide: as
+    /// high as its picture is for that width (CSS 2.1 10.6.2), unless its
+    /// height is given, and painted as an inline one is. Laid out as an empty
+    /// block, it was nothing high and never drawn.
+    fn block_image(&mut self, id: NodeId, img: &Image, x: f32, y: f32, w: f32, opacity: f32) -> Laid {
+        let s = self.style(id);
+        let b = s.border.map(|b| b.used_width());
+        let (pt, pb) = (px(s.padding[0], w), px(s.padding[2], w));
+        let inner = (w - self.h_padding_border(s, w)).max(0.0);
+        // The width it asked for: where max-width made it narrower, a height
+        // it gives shrinks with it, as an inline picture's does.
+        let asked = match s.width {
+            Length::Px(w) => Some(w),
+            Length::Auto => img.width.map(|w| w as f32),
+            _ => None,
+        };
+        let shrunk = |h: f32| match asked {
+            Some(a) if a > inner && a > 0.0 => h * inner / a,
+            _ => h,
+        };
+        let h = match (s.height, img.height, self.image_ratio(id, img)) {
+            (Length::Px(h), ..) => shrunk(h),
+            (Length::Auto, Some(h), _) if asked.is_some() || s.width != Length::Auto => shrunk(h as f32),
+            (_, _, Some(ratio)) => inner * ratio,
+            // No picture yet and no height: a line for its alt text, as a
+            // browser shows a picture it couldn't load.
+            _ if img.alt.is_empty() => 0.0,
+            _ => line_height(s),
+        };
+        let height = h.clamp(0.0, crate::style::MAX_LENGTH) + pt + pb + b[0] + b[2];
+        let rect = Rect { x, y, w, h: height };
+        let mut paints = Vec::new();
+        self.atomic(id, rect, opacity, &mut paints);
+        self.sink.paints.extend(paints);
+        Laid { height, first_baseline: None, last_baseline: None }
     }
 
     /// A box's background and border.
@@ -2496,6 +2539,17 @@ impl<'a> Engine<'a> {
 
     /// An image's content size: its attributes, its style, its picture's
     /// natural size, scaled to keep its shape when only one side is given.
+    /// A picture's height for each unit of its width: its own, once it's
+    /// here, or its width and height attributes'.
+    fn image_ratio(&self, id: NodeId, img: &Image) -> Option<f32> {
+        (self.image_size)(id).filter(|n| n.0 > 0.0 && n.1 > 0.0).map(|n| n.1 / n.0).or(
+            match (img.width, img.height) {
+                (Some(w), Some(h)) if w > 0 => Some(h as f32 / w as f32),
+                _ => None,
+            },
+        )
+    }
+
     fn image_box(&mut self, id: NodeId, img: &Image, avail: f32) -> (f32, f32) {
         let s = self.style(id);
         let natural = (self.image_size)(id);
@@ -2510,11 +2564,7 @@ impl<'a> Engine<'a> {
             Length::Percent(_) => None,
             l => Some(px(l, avail)),
         };
-        let ratio =
-            natural.filter(|n| n.0 > 0.0 && n.1 > 0.0).map(|n| n.1 / n.0).or(match (attr_w, attr_h) {
-                (Some(w), Some(h)) if w > 0.0 => Some(h / w),
-                _ => None,
-            });
+        let ratio = self.image_ratio(id, img);
         let (mut w, mut h) = match (w, h) {
             (Some(w), Some(h)) => (w, h),
             (Some(w), None) => (w, ratio.map_or(w, |r| w * r)),

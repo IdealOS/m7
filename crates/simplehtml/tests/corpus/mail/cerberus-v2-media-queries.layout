@@ -3,6 +3,7 @@ size 360x1646
 fill 0,0 360x1646 [34, 34, 34, 255]
 fill 0,0 600x1646 [34, 34, 34, 255]
 text 0,7 16px "\u{a0}"
+image 0,10 150x50 node 16
 text 301,39 13px "H lupavu-vugulado radazuzu kifi nidid dozuzub."
 text 0,72 16px "\u{a0}"
 fill 0,70 600x1450 [255, 255, 255, 255]
@@ -83,6 +84,7 @@ size 600x1646
 fill 0,0 600x1646 [34, 34, 34, 255]
 fill 0,0 600x1646 [34, 34, 34, 255]
 text 0,7 16px "\u{a0}"
+image 0,10 150x50 node 16
 text 301,39 13px "H lupavu-vugulado radazuzu kifi nidid dozuzub."
 text 0,72 16px "\u{a0}"
 fill 0,70 600x1450 [255, 255, 255, 255]
@@ -163,6 +165,7 @@ size 900x1646
 fill 0,0 900x1646 [34, 34, 34, 255]
 fill 0,0 900x1646 [34, 34, 34, 255]
 text 150,7 16px "\u{a0}"
+image 150,10 150x50 node 16
 text 451,39 13px "H lupavu-vugulado radazuzu kifi nidid dozuzub."
 text 150,72 16px "\u{a0}"
 fill 150,70 600x1450 [255, 255, 255, 255]

@@ -4,6 +4,7 @@ fill 0,0 360x916 [255, 255, 255, 255]
 fill 0,0 600x916 [255, 255, 255, 255]
 fill 0,0 600x55 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
+image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
 text 84,23 12px "Lupa kugepo"
 fill 84,24 24x1 [132, 135, 137, 255]
@@ -13,6 +14,7 @@ text 0,40 12px "Hifiwij gade vece keruf bosuh be pacop gade"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x669 [255, 255, 255, 255]
 text 0,80 16px "\u{a0}"
+image 0,95 230x80 node 47
 text 0,195 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
 text 0,215 6px "\u{a0}"
@@ -22,6 +24,7 @@ fill 0,252 600x1 [254, 214, 156, 255]
 text 0,276 16px "\u{a0}"
 text 250,304 18px "KIR NU GUZA"
 text 0,319 6px "\u{a0}"
+image 0,325 408x46 node 92
 text 0,396 16px "\u{a0}"
 fill 0,412 1x157 [254, 174, 57, 255]
 fill 1,412 598x1 [254, 174, 57, 255]
@@ -56,11 +59,17 @@ text 221,686 15px "wajoj zezi pazecumen."
 text 0,713 16px "\u{a0}"
 fill 0,724 600x192 [48, 55, 59, 255]
 text 0,746 16px "\u{a0}"
+image 202,759 26x26 node 186
 text 228,777 16px "\u{a0}"
+image 236,759 26x26 node 191
 text 262,777 16px "\u{a0}"
+image 270,759 26x26 node 196
 text 296,777 16px "\u{a0}"
+image 304,759 26x26 node 201
 text 330,777 16px "\u{a0}"
+image 338,759 26x26 node 206
 text 364,777 16px "\u{a0}"
+image 372,759 26x26 node 211
 text 0,801 16px "\u{a0}"
 text 138,820 12px "ZISEPOM MISELIBEM \u{a0}\u{a0}|\u{a0}\u{a0} HULIK FO ZOLAVAT \u{a0}\u{a0}|\u{a0}\u{a0} VEDUCEG"
 fill 138,821 42x1 [132, 135, 137, 255]
@@ -107,6 +116,7 @@ fill 0,0 600x916 [255, 255, 255, 255]
 fill 0,0 600x916 [255, 255, 255, 255]
 fill 0,0 600x55 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
+image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
 text 84,23 12px "Lupa kugepo"
 fill 84,24 24x1 [132, 135, 137, 255]
@@ -116,6 +126,7 @@ text 0,40 12px "Hifiwij gade vece keruf bosuh be pacop gade"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x669 [255, 255, 255, 255]
 text 0,80 16px "\u{a0}"
+image 0,95 230x80 node 47
 text 0,195 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
 text 0,215 6px "\u{a0}"
@@ -125,6 +136,7 @@ fill 0,252 600x1 [254, 214, 156, 255]
 text 0,276 16px "\u{a0}"
 text 250,304 18px "KIR NU GUZA"
 text 0,319 6px "\u{a0}"
+image 0,325 408x46 node 92
 text 0,396 16px "\u{a0}"
 fill 0,412 1x157 [254, 174, 57, 255]
 fill 1,412 598x1 [254, 174, 57, 255]
@@ -159,11 +171,17 @@ text 221,686 15px "wajoj zezi pazecumen."
 text 0,713 16px "\u{a0}"
 fill 0,724 600x192 [48, 55, 59, 255]
 text 0,746 16px "\u{a0}"
+image 202,759 26x26 node 186
 text 228,777 16px "\u{a0}"
+image 236,759 26x26 node 191
 text 262,777 16px "\u{a0}"
+image 270,759 26x26 node 196
 text 296,777 16px "\u{a0}"
+image 304,759 26x26 node 201
 text 330,777 16px "\u{a0}"
+image 338,759 26x26 node 206
 text 364,777 16px "\u{a0}"
+image 372,759 26x26 node 211
 text 0,801 16px "\u{a0}"
 text 138,820 12px "ZISEPOM MISELIBEM \u{a0}\u{a0}|\u{a0}\u{a0} HULIK FO ZOLAVAT \u{a0}\u{a0}|\u{a0}\u{a0} VEDUCEG"
 fill 138,821 42x1 [132, 135, 137, 255]
@@ -210,6 +228,7 @@ fill 0,0 900x916 [255, 255, 255, 255]
 fill 0,0 900x916 [255, 255, 255, 255]
 fill 0,0 900x55 [48, 55, 59, 255]
 fill 150,0 600x1 [48, 55, 59, 255]
+image 150,0 600x1 node 9
 text 150,8 6px "\u{a0}"
 text 234,23 12px "Lupa kugepo"
 fill 234,24 24x1 [132, 135, 137, 255]
@@ -219,6 +238,7 @@ text 150,40 12px "Hifiwij gade vece keruf bosuh be pacop gade"
 text 150,52 6px "\u{a0}"
 fill 0,55 900x669 [255, 255, 255, 255]
 text 150,80 16px "\u{a0}"
+image 150,95 230x80 node 47
 text 150,195 16px "\u{a0}"
 fill 150,205 600x1 [254, 214, 156, 255]
 text 150,215 6px "\u{a0}"
@@ -228,6 +248,7 @@ fill 150,252 600x1 [254, 214, 156, 255]
 text 150,276 16px "\u{a0}"
 text 400,304 18px "KIR NU GUZA"
 text 150,319 6px "\u{a0}"
+image 150,325 408x46 node 92
 text 150,396 16px "\u{a0}"
 fill 150,412 1x157 [254, 174, 57, 255]
 fill 151,412 598x1 [254, 174, 57, 255]
@@ -262,11 +283,17 @@ text 371,686 15px "wajoj zezi pazecumen."
 text 150,713 16px "\u{a0}"
 fill 0,724 900x192 [48, 55, 59, 255]
 text 150,746 16px "\u{a0}"
+image 352,759 26x26 node 186
 text 378,777 16px "\u{a0}"
+image 386,759 26x26 node 191
 text 412,777 16px "\u{a0}"
+image 420,759 26x26 node 196
 text 446,777 16px "\u{a0}"
+image 454,759 26x26 node 201
 text 480,777 16px "\u{a0}"
+image 488,759 26x26 node 206
 text 514,777 16px "\u{a0}"
+image 522,759 26x26 node 211
 text 150,801 16px "\u{a0}"
 text 288,820 12px "ZISEPOM MISELIBEM \u{a0}\u{a0}|\u{a0}\u{a0} HULIK FO ZOLAVAT \u{a0}\u{a0}|\u{a0}\u{a0} VEDUCEG"
 fill 288,821 42x1 [132, 135, 137, 255]

@@ -9,6 +9,7 @@ text 290,124 40px "\u{a0}"
 text 80,172 40px "Bojo sadibat feruvor!"
 text 108,206 24px "Nududo lera v mufiva tu hamu paw"
 text 138,235 24px "suwihuja suku 2 - 85 rojad."
+image 0,242 0x0 node 35
 fill 0,242 600x469 [255, 255, 255, 255]
 fill 0,242 600x469 [255, 255, 255, 255]
 text 49,306 18px "\u{a0}"
@@ -53,6 +54,7 @@ text 290,124 40px "\u{a0}"
 text 80,172 40px "Bojo sadibat feruvor!"
 text 108,206 24px "Nududo lera v mufiva tu hamu paw"
 text 138,235 24px "suwihuja suku 2 - 85 rojad."
+image 0,242 0x0 node 35
 fill 0,242 600x469 [255, 255, 255, 255]
 fill 0,242 600x469 [255, 255, 255, 255]
 text 49,306 18px "\u{a0}"
@@ -97,6 +99,7 @@ text 440,124 40px "\u{a0}"
 text 230,172 40px "Bojo sadibat feruvor!"
 text 258,206 24px "Nududo lera v mufiva tu hamu paw"
 text 288,235 24px "suwihuja suku 2 - 85 rojad."
+image 150,242 0x0 node 35
 fill 150,242 600x469 [255, 255, 255, 255]
 fill 150,242 600x469 [255, 255, 255, 255]
 text 199,306 18px "\u{a0}"

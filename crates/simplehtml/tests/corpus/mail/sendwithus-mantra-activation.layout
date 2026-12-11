@@ -4,6 +4,7 @@ fill 0,0 360x1522 [255, 255, 255, 255]
 fill 0,0 600x1522 [255, 255, 255, 255]
 fill 0,0 600x55 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
+image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
 text 84,23 12px "Vafo betapa"
 fill 84,24 24x1 [132, 135, 137, 255]
@@ -13,6 +14,7 @@ text 0,40 12px "Cegovib jivo luvu cinim siwap pe linuv jivo"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x1275 [255, 255, 255, 255]
 text 0,80 16px "\u{a0}"
+image 0,95 230x80 node 47
 text 0,195 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
 text 0,215 6px "\u{a0}"
@@ -23,6 +25,7 @@ text 0,334 16px "\u{a0}"
 text 10,275 16px "\u{a0}"
 text 240,304 16px "WEJ’SO POCUWAME"
 text 10,318 6px "\u{a0}"
+image 10,322 387x43 node 101
 text 10,390 16px "\u{a0}"
 text 590,334 16px "\u{a0}"
 fill 0,405 600x0 [216, 217, 218, 255]
@@ -33,6 +36,7 @@ text 0,474 16px "\u{a0}"
 fill 0,484 600x394 [254, 174, 57, 255]
 text 0,686 16px "\u{a0}"
 text 10,508 16px "\u{a0}"
+image 10,522 120x120 node 135
 text 10,657 16px "\u{a0}"
 text 256,677 16px "@Lutoh Dewa"
 text 10,693 6px "\u{a0}"
@@ -47,22 +51,32 @@ text 590,686 16px "\u{a0}"
 text 0,899 16px "\u{a0}"
 text 215,928 20px "HABOJIKU BOGIWOPE"
 text 0,950 16px "\u{a0}"
+image 155,958 135x135 node 195
 text 155,1101 6px "\u{a0}"
 text 174,1119 16px "Wipurim Dewa"
+image 310,958 135x135 node 207
 text 310,1101 6px "\u{a0}"
 text 330,1119 16px "Wipurim Dewa"
+image 155,1123 135x135 node 226
 text 155,1266 6px "\u{a0}"
 text 174,1284 16px "Wipurim Dewa"
+image 310,1123 135x135 node 238
 text 310,1266 6px "\u{a0}"
 text 330,1284 16px "Wipurim Dewa"
 text 0,1314 16px "\u{a0}"
 fill 0,1330 600x192 [48, 55, 59, 255]
 text 0,1352 16px "\u{a0}"
+image 202,1365 26x26 node 262
 text 228,1383 16px "\u{a0}"
+image 236,1365 26x26 node 267
 text 262,1383 16px "\u{a0}"
+image 270,1365 26x26 node 272
 text 296,1383 16px "\u{a0}"
+image 304,1365 26x26 node 277
 text 330,1383 16px "\u{a0}"
+image 338,1365 26x26 node 282
 text 364,1383 16px "\u{a0}"
+image 372,1365 26x26 node 287
 text 0,1407 16px "\u{a0}"
 text 138,1426 12px "RUBAGUG NEBOPOFER \u{a0}\u{a0}|\u{a0}\u{a0} REVAF TE LECESEN \u{a0}\u{a0}|\u{a0}\u{a0} BORATIN"
 fill 138,1427 42x1 [132, 135, 137, 255]
@@ -103,6 +117,7 @@ fill 0,0 600x1522 [255, 255, 255, 255]
 fill 0,0 600x1522 [255, 255, 255, 255]
 fill 0,0 600x55 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
+image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
 text 84,23 12px "Vafo betapa"
 fill 84,24 24x1 [132, 135, 137, 255]
@@ -112,6 +127,7 @@ text 0,40 12px "Cegovib jivo luvu cinim siwap pe linuv jivo"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x1275 [255, 255, 255, 255]
 text 0,80 16px "\u{a0}"
+image 0,95 230x80 node 47
 text 0,195 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
 text 0,215 6px "\u{a0}"
@@ -122,6 +138,7 @@ text 0,334 16px "\u{a0}"
 text 10,275 16px "\u{a0}"
 text 240,304 16px "WEJ’SO POCUWAME"
 text 10,318 6px "\u{a0}"
+image 10,322 387x43 node 101
 text 10,390 16px "\u{a0}"
 text 590,334 16px "\u{a0}"
 fill 0,405 600x0 [216, 217, 218, 255]
@@ -132,6 +149,7 @@ text 0,474 16px "\u{a0}"
 fill 0,484 600x394 [254, 174, 57, 255]
 text 0,686 16px "\u{a0}"
 text 10,508 16px "\u{a0}"
+image 10,522 120x120 node 135
 text 10,657 16px "\u{a0}"
 text 256,677 16px "@Lutoh Dewa"
 text 10,693 6px "\u{a0}"
@@ -146,22 +164,32 @@ text 590,686 16px "\u{a0}"
 text 0,899 16px "\u{a0}"
 text 215,928 20px "HABOJIKU BOGIWOPE"
 text 0,950 16px "\u{a0}"
+image 155,958 135x135 node 195
 text 155,1101 6px "\u{a0}"
 text 174,1119 16px "Wipurim Dewa"
+image 310,958 135x135 node 207
 text 310,1101 6px "\u{a0}"
 text 330,1119 16px "Wipurim Dewa"
+image 155,1123 135x135 node 226
 text 155,1266 6px "\u{a0}"
 text 174,1284 16px "Wipurim Dewa"
+image 310,1123 135x135 node 238
 text 310,1266 6px "\u{a0}"
 text 330,1284 16px "Wipurim Dewa"
 text 0,1314 16px "\u{a0}"
 fill 0,1330 600x192 [48, 55, 59, 255]
 text 0,1352 16px "\u{a0}"
+image 202,1365 26x26 node 262
 text 228,1383 16px "\u{a0}"
+image 236,1365 26x26 node 267
 text 262,1383 16px "\u{a0}"
+image 270,1365 26x26 node 272
 text 296,1383 16px "\u{a0}"
+image 304,1365 26x26 node 277
 text 330,1383 16px "\u{a0}"
+image 338,1365 26x26 node 282
 text 364,1383 16px "\u{a0}"
+image 372,1365 26x26 node 287
 text 0,1407 16px "\u{a0}"
 text 138,1426 12px "RUBAGUG NEBOPOFER \u{a0}\u{a0}|\u{a0}\u{a0} REVAF TE LECESEN \u{a0}\u{a0}|\u{a0}\u{a0} BORATIN"
 fill 138,1427 42x1 [132, 135, 137, 255]
@@ -202,6 +230,7 @@ fill 0,0 900x1522 [255, 255, 255, 255]
 fill 0,0 900x1522 [255, 255, 255, 255]
 fill 0,0 900x55 [48, 55, 59, 255]
 fill 150,0 600x1 [48, 55, 59, 255]
+image 150,0 600x1 node 9
 text 150,8 6px "\u{a0}"
 text 234,23 12px "Vafo betapa"
 fill 234,24 24x1 [132, 135, 137, 255]
@@ -211,6 +240,7 @@ text 150,40 12px "Cegovib jivo luvu cinim siwap pe linuv jivo"
 text 150,52 6px "\u{a0}"
 fill 0,55 900x1275 [255, 255, 255, 255]
 text 150,80 16px "\u{a0}"
+image 150,95 230x80 node 47
 text 150,195 16px "\u{a0}"
 fill 150,205 600x1 [254, 214, 156, 255]
 text 150,215 6px "\u{a0}"
@@ -221,6 +251,7 @@ text 150,334 16px "\u{a0}"
 text 160,275 16px "\u{a0}"
 text 390,304 16px "WEJ’SO POCUWAME"
 text 160,318 6px "\u{a0}"
+image 160,322 387x43 node 101
 text 160,390 16px "\u{a0}"
 text 740,334 16px "\u{a0}"
 fill 150,405 600x0 [216, 217, 218, 255]
@@ -231,6 +262,7 @@ text 150,474 16px "\u{a0}"
 fill 150,484 600x394 [254, 174, 57, 255]
 text 150,686 16px "\u{a0}"
 text 160,508 16px "\u{a0}"
+image 160,522 120x120 node 135
 text 160,657 16px "\u{a0}"
 text 406,677 16px "@Lutoh Dewa"
 text 160,693 6px "\u{a0}"
@@ -245,22 +277,32 @@ text 740,686 16px "\u{a0}"
 text 150,899 16px "\u{a0}"
 text 365,928 20px "HABOJIKU BOGIWOPE"
 text 150,950 16px "\u{a0}"
+image 305,958 135x135 node 195
 text 305,1101 6px "\u{a0}"
 text 324,1119 16px "Wipurim Dewa"
+image 460,958 135x135 node 207
 text 460,1101 6px "\u{a0}"
 text 480,1119 16px "Wipurim Dewa"
+image 305,1123 135x135 node 226
 text 305,1266 6px "\u{a0}"
 text 324,1284 16px "Wipurim Dewa"
+image 460,1123 135x135 node 238
 text 460,1266 6px "\u{a0}"
 text 480,1284 16px "Wipurim Dewa"
 text 150,1314 16px "\u{a0}"
 fill 0,1330 900x192 [48, 55, 59, 255]
 text 150,1352 16px "\u{a0}"
+image 352,1365 26x26 node 262
 text 378,1383 16px "\u{a0}"
+image 386,1365 26x26 node 267
 text 412,1383 16px "\u{a0}"
+image 420,1365 26x26 node 272
 text 446,1383 16px "\u{a0}"
+image 454,1365 26x26 node 277
 text 480,1383 16px "\u{a0}"
+image 488,1365 26x26 node 282
 text 514,1383 16px "\u{a0}"
+image 522,1365 26x26 node 287
 text 150,1407 16px "\u{a0}"
 text 288,1426 12px "RUBAGUG NEBOPOFER \u{a0}\u{a0}|\u{a0}\u{a0} REVAF TE LECESEN \u{a0}\u{a0}|\u{a0}\u{a0} BORATIN"
 fill 288,1427 42x1 [132, 135, 137, 255]

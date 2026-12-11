@@ -1,138 +1,144 @@
 == 360px
-size 360x1272
-fill 0,0 360x1272 [240, 240, 240, 255]
-fill 0,0 360x1187 [240, 240, 240, 255]
+size 360x1311
+fill 0,0 360x1311 [240, 240, 240, 255]
+fill 0,0 360x1226 [240, 240, 240, 255]
 fill 9,0 342x35 [254, 254, 254, 255]
 fill 9,0 342x35 [240, 240, 240, 255]
 text 25,14 15px "\u{a0}"
-fill 9,35 342x1152 [254, 254, 254, 255]
-fill 9,66 342x120 [33, 33, 33, 255]
-text 94,133 34px "Pasu Duduhid"
-text 25,200 15px "\u{a0}"
-text 25,240 20px "Me, Batuvo"
-text 25,271 15px "Parot dihib zudoh sep vufi, mabunovovak"
-text 25,290 15px "wabunediha fezi, fek ru voderel satuki"
-text 25,309 15px "fukarocehu le hilipa ja cizezo jilof lesuju."
-text 25,328 15px "Le zava la heluk lohese, romi redafeb"
-text 25,347 15px "luvubipelasi nimoraj cosonur jaba le menalig"
-text 25,366 15px "ci vu nupapof rasiburez."
-border 25,420 342x1 [0.0, 0.0, 1.0, 0.0]
-text 25,471 15px "Motuma 1"
-text 25,506 15px "$9.30"
-text 25,541 15px "1"
-text 25,576 15px "$9.72"
-text 25,611 15px "$9.30"
-text 25,646 15px "\u{a0}"
-border 25,671 342x1 [0.0, 0.0, 1.0, 0.0]
-text 25,722 15px "Motuma 9"
-text 25,757 15px "$8.30"
-text 25,792 15px "1"
-text 25,827 15px "$9.72"
-text 25,862 15px "$8.30"
-text 25,897 15px "\u{a0}"
-text 25,932 15px "\u{a0}"
-text 25,967 15px "\u{a0}"
-text 25,1002 15px "Zumab"
-text 25,1037 15px "$8.54"
-fill 116,1096 160x40 [247, 147, 29, 255]
-text 128,1121 16px "Hotu Jeno Tacejid"
-text 25,1166 15px "\u{a0}"
-fill 0,1187 580x85 [254, 254, 254, 255]
-fill 0,1187 580x85 [240, 240, 240, 255]
-text 159,1220 12px "© Lukubivul 5895 Jusizigoja. Kis Civuwo Tutiruge."
-link 0 25,35 342x15
-link 1 128,1096 32x40 160,1096 8x40 168,1096 32x40 200,1096 8x40 208,1096 56x40 116,1096 160x40
+fill 9,35 342x1191 [254, 254, 254, 255]
+image 25,50 34x20 node 34
+fill 9,86 342x139 [33, 33, 33, 255]
+text 94,153 34px "Pasu Duduhid"
+image 142,190 109x19 node 47
+text 25,239 15px "\u{a0}"
+text 25,279 20px "Me, Batuvo"
+text 25,310 15px "Parot dihib zudoh sep vufi, mabunovovak"
+text 25,329 15px "wabunediha fezi, fek ru voderel satuki"
+text 25,348 15px "fukarocehu le hilipa ja cizezo jilof lesuju."
+text 25,367 15px "Le zava la heluk lohese, romi redafeb"
+text 25,386 15px "luvubipelasi nimoraj cosonur jaba le menalig"
+text 25,405 15px "ci vu nupapof rasiburez."
+border 25,459 342x1 [0.0, 0.0, 1.0, 0.0]
+text 25,510 15px "Motuma 1"
+text 25,545 15px "$9.30"
+text 25,580 15px "1"
+text 25,615 15px "$9.72"
+text 25,650 15px "$9.30"
+text 25,685 15px "\u{a0}"
+border 25,710 342x1 [0.0, 0.0, 1.0, 0.0]
+text 25,761 15px "Motuma 9"
+text 25,796 15px "$8.30"
+text 25,831 15px "1"
+text 25,866 15px "$9.72"
+text 25,901 15px "$8.30"
+text 25,936 15px "\u{a0}"
+text 25,971 15px "\u{a0}"
+text 25,1006 15px "\u{a0}"
+text 25,1041 15px "Zumab"
+text 25,1076 15px "$8.54"
+fill 116,1135 160x40 [247, 147, 29, 255]
+text 128,1160 16px "Hotu Jeno Tacejid"
+text 25,1205 15px "\u{a0}"
+fill 0,1226 580x85 [254, 254, 254, 255]
+fill 0,1226 580x85 [240, 240, 240, 255]
+text 159,1259 12px "© Lukubivul 5895 Jusizigoja. Kis Civuwo Tutiruge."
+link 0 25,35 34x34
+link 1 128,1135 32x40 160,1135 8x40 168,1135 32x40 200,1135 8x40 208,1135 56x40 116,1135 160x40
 == 600px
-size 600x849
-fill 0,0 600x849 [240, 240, 240, 255]
-fill 0,0 600x764 [240, 240, 240, 255]
+size 600x888
+fill 0,0 600x888 [240, 240, 240, 255]
+fill 0,0 600x803 [240, 240, 240, 255]
 fill 10,0 580x35 [254, 254, 254, 255]
 fill 10,0 580x35 [240, 240, 240, 255]
 text 26,14 15px "\u{a0}"
-fill 10,35 580x729 [254, 254, 254, 255]
-fill 10,66 580x120 [33, 33, 33, 255]
-text 198,133 34px "Pasu Duduhid"
-text 26,200 15px "\u{a0}"
-text 26,240 20px "Me, Batuvo"
-text 26,271 15px "Parot dihib zudoh sep vufi, mabunovovak wabunediha fezi, fek ru voderel"
-text 26,290 15px "satuki fukarocehu le hilipa ja cizezo jilof lesuju. Le zava la heluk"
-text 26,309 15px "lohese, romi redafeb luvubipelasi nimoraj cosonur jaba le menalig ci vu"
-text 26,328 15px "nupapof rasiburez."
-border 26,382 548x1 [0.0, 0.0, 1.0, 0.0]
-text 26,433 15px "Lubi"
-text 212,433 15px "Zawoh"
-text 306,433 15px "Faluvubi"
-text 402,433 15px "Vet"
-text 496,433 15px "Zumab"
-text 26,468 15px "Motuma 1"
-text 213,468 15px "$9.30"
-text 308,468 15px "1"
-text 401,468 15px "$9.72"
-text 495,468 15px "$9.30"
-text 26,503 15px "Motuma 9"
-text 213,503 15px "$8.30"
-text 308,503 15px "1"
-text 401,503 15px "$9.72"
-text 495,503 15px "$8.30"
-text 26,538 15px "\u{a0}"
-border 26,563 548x1 [0.0, 0.0, 1.0, 0.0]
-text 26,614 15px "\u{a0}"
-text 213,614 15px "\u{a0}"
-text 306,614 15px "\u{a0}"
-text 400,614 15px "Zumab"
-text 495,614 15px "$8.54"
-fill 220,673 160x40 [247, 147, 29, 255]
-text 232,698 16px "Hotu Jeno Tacejid"
-text 26,743 15px "\u{a0}"
-fill 10,764 580x85 [254, 254, 254, 255]
-fill 10,764 580x85 [240, 240, 240, 255]
-text 153,797 12px "© Lukubivul 5895 Jusizigoja. Kis Civuwo Tutiruge."
-link 0 26,35 170x15
-link 1 232,673 32x40 264,673 8x40 272,673 32x40 304,673 8x40 312,673 56x40 220,673 160x40
+fill 10,35 580x768 [254, 254, 254, 255]
+image 26,50 170x20 node 34
+fill 10,86 580x139 [33, 33, 33, 255]
+text 198,153 34px "Pasu Duduhid"
+image 246,190 109x19 node 47
+text 26,239 15px "\u{a0}"
+text 26,279 20px "Me, Batuvo"
+text 26,310 15px "Parot dihib zudoh sep vufi, mabunovovak wabunediha fezi, fek ru voderel"
+text 26,329 15px "satuki fukarocehu le hilipa ja cizezo jilof lesuju. Le zava la heluk"
+text 26,348 15px "lohese, romi redafeb luvubipelasi nimoraj cosonur jaba le menalig ci vu"
+text 26,367 15px "nupapof rasiburez."
+border 26,421 548x1 [0.0, 0.0, 1.0, 0.0]
+text 26,472 15px "Lubi"
+text 212,472 15px "Zawoh"
+text 306,472 15px "Faluvubi"
+text 402,472 15px "Vet"
+text 496,472 15px "Zumab"
+text 26,507 15px "Motuma 1"
+text 213,507 15px "$9.30"
+text 308,507 15px "1"
+text 401,507 15px "$9.72"
+text 495,507 15px "$9.30"
+text 26,542 15px "Motuma 9"
+text 213,542 15px "$8.30"
+text 308,542 15px "1"
+text 401,542 15px "$9.72"
+text 495,542 15px "$8.30"
+text 26,577 15px "\u{a0}"
+border 26,602 548x1 [0.0, 0.0, 1.0, 0.0]
+text 26,653 15px "\u{a0}"
+text 213,653 15px "\u{a0}"
+text 306,653 15px "\u{a0}"
+text 400,653 15px "Zumab"
+text 495,653 15px "$8.54"
+fill 220,712 160x40 [247, 147, 29, 255]
+text 232,736 16px "Hotu Jeno Tacejid"
+text 26,782 15px "\u{a0}"
+fill 10,803 580x85 [254, 254, 254, 255]
+fill 10,803 580x85 [240, 240, 240, 255]
+text 153,836 12px "© Lukubivul 5895 Jusizigoja. Kis Civuwo Tutiruge."
+link 0 26,35 170x34
+link 1 232,712 32x40 264,712 8x40 272,712 32x40 304,712 8x40 312,712 56x40 220,712 160x40
 == 900px
-size 900x849
-fill 0,0 900x849 [240, 240, 240, 255]
-fill 0,0 900x764 [240, 240, 240, 255]
+size 900x888
+fill 0,0 900x888 [240, 240, 240, 255]
+fill 0,0 900x803 [240, 240, 240, 255]
 fill 160,0 580x35 [254, 254, 254, 255]
 fill 160,0 580x35 [240, 240, 240, 255]
 text 176,14 15px "\u{a0}"
-fill 160,35 580x729 [254, 254, 254, 255]
-fill 160,66 580x120 [33, 33, 33, 255]
-text 348,133 34px "Pasu Duduhid"
-text 176,200 15px "\u{a0}"
-text 176,240 20px "Me, Batuvo"
-text 176,271 15px "Parot dihib zudoh sep vufi, mabunovovak wabunediha fezi, fek ru voderel"
-text 176,290 15px "satuki fukarocehu le hilipa ja cizezo jilof lesuju. Le zava la heluk"
-text 176,309 15px "lohese, romi redafeb luvubipelasi nimoraj cosonur jaba le menalig ci vu"
-text 176,328 15px "nupapof rasiburez."
-border 176,382 548x1 [0.0, 0.0, 1.0, 0.0]
-text 176,433 15px "Lubi"
-text 362,433 15px "Zawoh"
-text 456,433 15px "Faluvubi"
-text 552,433 15px "Vet"
-text 646,433 15px "Zumab"
-text 176,468 15px "Motuma 1"
-text 363,468 15px "$9.30"
-text 458,468 15px "1"
-text 551,468 15px "$9.72"
-text 645,468 15px "$9.30"
-text 176,503 15px "Motuma 9"
-text 363,503 15px "$8.30"
-text 458,503 15px "1"
-text 551,503 15px "$9.72"
-text 645,503 15px "$8.30"
-text 176,538 15px "\u{a0}"
-border 176,563 548x1 [0.0, 0.0, 1.0, 0.0]
-text 176,614 15px "\u{a0}"
-text 363,614 15px "\u{a0}"
-text 456,614 15px "\u{a0}"
-text 550,614 15px "Zumab"
-text 645,614 15px "$8.54"
-fill 370,673 160x40 [247, 147, 29, 255]
-text 382,698 16px "Hotu Jeno Tacejid"
-text 176,743 15px "\u{a0}"
-fill 160,764 580x85 [254, 254, 254, 255]
-fill 160,764 580x85 [240, 240, 240, 255]
-text 303,797 12px "© Lukubivul 5895 Jusizigoja. Kis Civuwo Tutiruge."
-link 0 176,35 170x15
-link 1 382,673 32x40 414,673 8x40 422,673 32x40 454,673 8x40 462,673 56x40 370,673 160x40
+fill 160,35 580x768 [254, 254, 254, 255]
+image 176,50 170x20 node 34
+fill 160,86 580x139 [33, 33, 33, 255]
+text 348,153 34px "Pasu Duduhid"
+image 396,190 109x19 node 47
+text 176,239 15px "\u{a0}"
+text 176,279 20px "Me, Batuvo"
+text 176,310 15px "Parot dihib zudoh sep vufi, mabunovovak wabunediha fezi, fek ru voderel"
+text 176,329 15px "satuki fukarocehu le hilipa ja cizezo jilof lesuju. Le zava la heluk"
+text 176,348 15px "lohese, romi redafeb luvubipelasi nimoraj cosonur jaba le menalig ci vu"
+text 176,367 15px "nupapof rasiburez."
+border 176,421 548x1 [0.0, 0.0, 1.0, 0.0]
+text 176,472 15px "Lubi"
+text 362,472 15px "Zawoh"
+text 456,472 15px "Faluvubi"
+text 552,472 15px "Vet"
+text 646,472 15px "Zumab"
+text 176,507 15px "Motuma 1"
+text 363,507 15px "$9.30"
+text 458,507 15px "1"
+text 551,507 15px "$9.72"
+text 645,507 15px "$9.30"
+text 176,542 15px "Motuma 9"
+text 363,542 15px "$8.30"
+text 458,542 15px "1"
+text 551,542 15px "$9.72"
+text 645,542 15px "$8.30"
+text 176,577 15px "\u{a0}"
+border 176,602 548x1 [0.0, 0.0, 1.0, 0.0]
+text 176,653 15px "\u{a0}"
+text 363,653 15px "\u{a0}"
+text 456,653 15px "\u{a0}"
+text 550,653 15px "Zumab"
+text 645,653 15px "$8.54"
+fill 370,712 160x40 [247, 147, 29, 255]
+text 382,736 16px "Hotu Jeno Tacejid"
+text 176,782 15px "\u{a0}"
+fill 160,803 580x85 [254, 254, 254, 255]
+fill 160,803 580x85 [240, 240, 240, 255]
+text 303,836 12px "© Lukubivul 5895 Jusizigoja. Kis Civuwo Tutiruge."
+link 0 176,35 170x34
+link 1 382,712 32x40 414,712 8x40 422,712 32x40 454,712 8x40 462,712 56x40 370,712 160x40
