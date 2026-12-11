@@ -17,7 +17,7 @@
 //! is drawn over it. The backend draws it once into a buffer the display can scan
 //! out, and moves, scales and fades the plane instead of compositing it on the GPU
 //! every frame; the desktop under it is drawn without it, and only when that
-//! changes. It's behind `--overlay-windows on`.
+//! changes. It's on by default; `--overlay-windows off` turns it off.
 
 use std::sync::Arc;
 

@@ -44,7 +44,7 @@ pub struct Options {
     pub video_plane: bool,
     /// The KMS backend shows the window being dragged, or one animating, on an
     /// overlay plane while nothing covers it (see [`crate::overlay::take_window`]).
-    /// Off by default for now; `--overlay-windows on` turns it on.
+    /// On by default; `--overlay-windows off` draws it on the GPU, to compare.
     pub overlay_windows: bool,
     /// Start with windows drawn into buffers of their own (see [`crate::buffered`]).
     /// The `display.buffered_windows` setting, once read, decides.
@@ -92,7 +92,7 @@ impl Default for Options {
             cursor_sync: true,
             damage_alias: true,
             video_plane: true,
-            overlay_windows: false,
+            overlay_windows: true,
             buffered: false,
             buffered_opaque: false,
             buffered_direct_resize: false,
