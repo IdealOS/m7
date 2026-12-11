@@ -598,3 +598,18 @@ fn a_box_is_never_less_than_empty() {
         l.check(&doc).unwrap_or_else(|e| panic!("{html}: {e}"));
     }
 }
+
+/// Found by fuzzing (the `layout_doc` target, then through HTML): negative
+/// sizes were kept, and `overflow: hidden` with `height: -50px` clipped to a
+/// box less than nothing tall. CSS has no negative sizes: they're ignored.
+#[test]
+fn negative_sizes_are_ignored() {
+    let (doc, l) = lay(
+        "<div style='overflow:hidden; height:-50px; width:-50px; min-width:-5%; max-width:-1px'>x</div>",
+        300.0,
+    );
+    l.check(&doc).unwrap();
+    let s = doc.style(1, 0);
+    let auto = simplehtml::style::Length::Auto;
+    assert_eq!([s.width, s.height, s.min_width, s.max_width], [auto; 4]);
+}

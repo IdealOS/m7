@@ -386,7 +386,7 @@ impl Style {
         }
         length("text indent", self.text_indent, -MAX_LENGTH)?;
         for l in [self.width, self.height, self.min_width, self.max_width] {
-            length("size", l, -MAX_LENGTH)?;
+            length("size", l, 0.0)?;
         }
         for i in 0..4 {
             length("margin", self.margin[i], -MAX_LENGTH)?;
@@ -552,12 +552,12 @@ impl Style {
                     self.border_radius = r.max(0.0);
                 }
             }
-            "width" => set(&mut self.width, length(lower, size)),
-            "height" => set(&mut self.height, length(lower, size)),
-            "min-width" => set(&mut self.min_width, length(lower, size)),
+            "width" => set(&mut self.width, dimension(lower, size)),
+            "height" => set(&mut self.height, dimension(lower, size)),
+            "min-width" => set(&mut self.min_width, dimension(lower, size)),
             "max-width" => set(
                 &mut self.max_width,
-                if lower == "none" { Some(Length::Auto) } else { length(lower, size) },
+                if lower == "none" { Some(Length::Auto) } else { dimension(lower, size) },
             ),
             "list-style-type" => set(&mut self.list_style, list_style(lower)),
             "list-style" => {
@@ -892,6 +892,12 @@ pub fn px(v: &str, em: f32) -> Option<f32> {
         _ => return None,
     };
     Some(px.clamp(-MAX_LENGTH, MAX_LENGTH))
+}
+
+/// A `width`, `height`, `min-width` or `max-width`: a [`length`] that isn't
+/// negative, as CSS has no negative sizes (the declaration is ignored).
+fn dimension(v: &str, em: f32) -> Option<Length> {
+    length(v, em).filter(|l| !matches!(l, Length::Px(p) | Length::Percent(p) if *p < 0.0))
 }
 
 pub fn length(v: &str, em: f32) -> Option<Length> {

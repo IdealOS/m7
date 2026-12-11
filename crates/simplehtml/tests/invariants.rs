@@ -159,6 +159,7 @@ fn validation_refuses_values_normalizing_never_makes() {
     assert!(with(&|s| s.padding[2] = Length::Percent(-1.0)).is_err());
     assert!(with(&|s| s.margin[1] = Length::Px(f32::NAN)).is_err());
     assert!(with(&|s| s.width = Length::Px(1e9)).is_err());
+    assert!(with(&|s| s.height = Length::Px(-50.0)).is_err());
     assert!(with(&|s| s.max_width = Length::Percent(f32::INFINITY)).is_err());
     assert!(with(&|s| s.border[3].width = -1.0).is_err());
     assert!(with(&|s| s.line_height = LineHeight::Factor(1e6)).is_err());
