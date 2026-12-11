@@ -472,8 +472,13 @@ pub fn lay_out_until(
                     }
                 }
             }
-            Paint::Text { x, y, text, font, color, .. } => {
-                let w = cache.width(fonts, &text, &font);
+            Paint::Text { x, y, w, text, font, color, letter_spacing, .. } => {
+                // Layout measured the run word by word, which is what it needs:
+                // shaping the whole run again cost every line of the page on
+                // every frame of a resize, as each line's words change (#593).
+                // Its width has letter spacing after every character, which
+                // the renderer doesn't draw.
+                let w = (w - letter_spacing * text.chars().count() as f32).max(0.0);
                 let top = y - cache.baseline(fonts, &font);
                 let f = cache.font(&font);
                 // Room to spare, so the renderer never wraps what was measured
@@ -1016,6 +1021,36 @@ mod tests {
                     let got = shaper.width(&mut fonts, w, &font);
                     assert_eq!(got.to_bits(), want.to_bits(), "{w:?} in {f:?}: {got} vs {want}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_resize_measures_no_text_it_hasnt_seen() {
+        // Lines' words change with the width, so measuring each run of text
+        // as a whole shaped every line again on every frame (#593). Runs are
+        // as wide as layout measured them, and no narrower than drawn.
+        let html = "<body style='margin:0'><p>The quick brown fox jumps over the lazy dog, again and \
+                    again, until the line wraps somewhere new at every width it is given.</p>\
+                    <p style='letter-spacing:-2px'>Tight letters that layout sets closer than drawn.</p>\
+                    <p style='letter-spacing:3px'>Loose letters set wider apart.</p></body>";
+        let doc = super::parse(serde_json::to_value(simplehtml::normalize(html)).unwrap()).unwrap();
+        let mut fonts = crate::fonts::ui_only();
+        let mut cache = super::Cache::default();
+        let mut kept = Default::default();
+        let first = super::lay_out(&doc, 600.0, &|_| None, &mut fonts, &mut cache, &mut kept);
+        let measured = cache.words;
+        let mut frames = vec![first];
+        for w in (300..600).rev().step_by(7) {
+            frames.push(super::lay_out(&doc, w as f32, &|_| None, &mut fonts, &mut cache, &mut kept));
+        }
+        assert_eq!(cache.words, measured, "the resize measured nothing new");
+        for laid in &frames {
+            for i in &laid.items {
+                let super::Item::Text { rect, text, font, .. } = i else { continue };
+                let drawn =
+                    super::line(&mut fonts, text, font).layout_runs().map(|r| r.line_w).fold(0.0, f32::max);
+                assert!(rect.w >= drawn, "{text:?} drawn {drawn} wide in {rect:?}");
             }
         }
     }
