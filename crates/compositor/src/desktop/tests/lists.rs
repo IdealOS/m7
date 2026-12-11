@@ -834,3 +834,22 @@ fn a_tables_grid_lines_come_from_its_table_grid_part() {
     assert_eq!(lines(&mut d, ".table-grid { border-right: 1px solid #ff0000 }"), (0, 2), "columns alone");
     assert_eq!(lines(&mut d, ".table-grid { border-color: #ff0000 }"), (0, 0), "none without a width");
 }
+
+#[test]
+fn an_apps_own_sheet_restyles_its_list_rows_at_once() {
+    let mut d = desk();
+    let (w, _) = song_table(&mut d);
+    let text = |d: &mut Desktop, row: NodeId| {
+        d.draw_list();
+        d.scene.style(global(d, w, 200 + row)).color
+    };
+    let plain = text(&mut d, 2);
+    let blue = crate::css_color::parse("#123456").unwrap();
+    // The app's sheet, swapped while the window is open, with nothing else changing.
+    let css = ".list-row:odd { color: #123456 }";
+    d.call(request(50, "set_style", json!({"window": w, "style": css}), false));
+    assert_eq!(text(&mut d, 3), blue, "an odd row, from the app's sheet");
+    assert_eq!(text(&mut d, 2), plain);
+    d.call(request(51, "set_style", json!({"window": w}), false));
+    assert_eq!(text(&mut d, 3), plain, "and back");
+}

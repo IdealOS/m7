@@ -985,6 +985,11 @@ fn measure(
 
 /// The size a leaf's content needs, whatever `w` and `h` it's given, `width`
 /// limiting text (None for no limit).
+/// A slider's or toggle's thumb's size: its part's `height`, as drawn.
+fn thumb_size(scene: &Scene, id: NodeId, part: &str) -> f32 {
+    scene.part_style(id, part).height.unwrap_or(16.0).clamp(4.0, 64.0)
+}
+
 fn natural(
     fonts: &mut FontSystem,
     cache: &mut Measured,
@@ -1038,11 +1043,20 @@ fn natural(
             (w.max(font.size), h)
         }
         NodeKind::Checkbox | NodeKind::Toggle => {
-            let control = if node.kind == NodeKind::Toggle { 34.0 } else { 18.0 };
+            // A toggle's track is as big as `.toggle-thumb` makes it (see
+            // `crate::draw`): the thumb's height, 2px round it, and room to move.
+            let (control, tall) = match node.kind {
+                NodeKind::Toggle => {
+                    let k = thumb_size(scene, id, "toggle-thumb");
+                    (2.0 * k + 2.0, k + 4.0)
+                }
+                _ => (18.0, 18.0),
+            };
             let (tw, th) = text(&s("label"), None);
-            (control + if tw > 0.0 { 8.0 + tw } else { 0.0 }, th.max(22.0))
+            (control + if tw > 0.0 { 8.0 + tw } else { 0.0 }, th.max(22.0).max(tall))
         }
-        NodeKind::Slider => (160.0, 24.0),
+        // As tall as its thumb, at least.
+        NodeKind::Slider => (160.0, thumb_size(scene, id, "slider-thumb").max(24.0)),
         NodeKind::TextField => (200.0, tall),
         NodeKind::TextArea => (280.0, 120.0),
         NodeKind::Select => {
