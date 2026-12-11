@@ -1834,6 +1834,33 @@ impl Scene {
         scope.compute(&self.style(id), &info)
     }
 
+    /// The styles of the parts of node `id` that the compositor draws, if it
+    /// has any: a list's rows and header, a slider's or toggle's thumb.
+    fn parts(&self, id: NodeId, node: &Node) -> Option<crate::draw::Parts> {
+        use crate::draw::Parts;
+        use crate::style::State;
+        let flag = |k: &str| node.props.get(k).and_then(serde_json::Value::as_bool).unwrap_or(false);
+        let mut states = Vec::new();
+        if flag("_focus") {
+            states.push(State::Focus);
+        }
+        if flag("checked") {
+            states.push(State::Checked);
+        }
+        match node.kind {
+            NodeKind::Vlist => Some(Parts::List(Box::new(self.list_parts(id, node)))),
+            NodeKind::Slider => Some(Parts::Thumb {
+                thumb: Box::new(self.part_style_in(id, "slider-thumb", states)),
+                track: Some(Box::new(self.part_style(id, "slider-track"))),
+            }),
+            NodeKind::Toggle => Some(Parts::Thumb {
+                thumb: Box::new(self.part_style_in(id, "toggle-thumb", states)),
+                track: None,
+            }),
+            _ => None,
+        }
+    }
+
     /// The styles of the parts of list `id` that the compositor draws.
     fn list_parts(&self, id: NodeId, node: &Node) -> crate::draw::ListParts {
         use crate::style::State;
@@ -2651,7 +2678,7 @@ impl Scene {
                     let laid = self.html_laid.get(&id).map(|l| &**l);
                     crate::html::draw(id, &node.props, laid, rect, clip, style, &mut layer)
                 } else {
-                    let parts = (node.kind == NodeKind::Vlist).then(|| self.list_parts(id, node));
+                    let parts = self.parts(id, node);
                     crate::draw::draw(id, node, rect, clip, style, parts.as_ref(), &mut layer)
                 }
                 // A layer draws its rects and images, then its paths, then its text.
