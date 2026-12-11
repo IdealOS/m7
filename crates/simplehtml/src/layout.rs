@@ -210,28 +210,33 @@ pub const FUEL_PER_NODE: u64 = 200;
 /// a bug made layout loop, and stopping turns a hung compositor into a page
 /// cut short.
 pub fn fuel_budget(doc: &Doc) -> u64 {
-    let text: usize = doc
-        .nodes
+    FUEL_PER_NODE * doc.nodes.len() as u64 + text_bytes(doc) as u64
+}
+
+/// The bytes of text in `doc`'s text nodes and placeholders.
+fn text_bytes(doc: &Doc) -> usize {
+    doc.nodes
         .iter()
         .map(|n| match &n.kind {
             Kind::Text(t) | Kind::Placeholder(t) => t.len(),
             _ => 0,
         })
-        .sum();
-    FUEL_PER_NODE * doc.nodes.len() as u64 + text as u64
+        .sum()
 }
 
 impl Layout {
     /// Checks what must hold for any page laid out within the limits, as tests
     /// and fuzzing do (it isn't run in normal use): every coordinate finite,
-    /// every size non-negative, the width at most [`MAX_LENGTH`] and the
-    /// height at most [`MAX_LENGTH`] for each of `doc`'s nodes, and what's
+    /// every size non-negative, the width at most [`MAX_LENGTH`], the height
+    /// at most [`MAX_LENGTH`] eight times for each of `doc`'s nodes (a box's
+    /// height, and margins, borders and paddings above and below it, can each
+    /// be that long) and once for each byte of text (a line each), and what's
     /// painted no further than [`MAX_LENGTH`] outside the page.
     ///
     /// [`MAX_LENGTH`]: crate::style::MAX_LENGTH
     pub fn check(&self, doc: &Doc) -> Result<(), String> {
         let max = crate::style::MAX_LENGTH;
-        let tall = max * doc.nodes.len() as f32;
+        let tall = max * (8 * doc.nodes.len() + text_bytes(doc)) as f32;
         if !(self.width.is_finite() && (0.0..=max).contains(&self.width)) {
             return Err(format!("width {}", self.width));
         }

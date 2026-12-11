@@ -126,3 +126,18 @@ fn the_check_finds_what_it_looks_for() {
     tall.height = f32::INFINITY;
     assert!(tall.check(&doc).is_err());
 }
+
+/// Found by fuzzing (`fuzz/`, the `email` target): a box can be as tall as
+/// its padding, borders and margins above and below, each up to `MAX_LENGTH`,
+/// so a page of two nodes can be taller than twice `MAX_LENGTH` and still be
+/// right.
+#[test]
+fn the_longest_lengths_normalizing_keeps_still_pass_the_check() {
+    let doc = simplehtml::normalize(
+        "<body style='padding: 99999px; margin: 99999px; border: 99999px solid; height: 99999px'></body>",
+    );
+    doc.validate(&Limits::default()).unwrap();
+    for width in WIDTHS {
+        laid(&doc, width).check(&doc).unwrap_or_else(|e| panic!("at {width}px: {e}"));
+    }
+}
