@@ -302,6 +302,11 @@ impl Offscreen {
         self.renderer.set_plain_quads(on);
     }
 
+    /// See [`Renderer::set_solid_insides`].
+    pub fn set_solid_insides(&mut self, on: bool) {
+        self.renderer.set_solid_insides(on);
+    }
+
     /// How to draw while buffered: see [`crate::render::Buffering`].
     pub fn set_buffering(&mut self, b: crate::render::Buffering) {
         self.renderer.set_buffering(b);

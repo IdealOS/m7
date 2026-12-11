@@ -824,3 +824,25 @@ the screen, not the bench's 25%, and a live resize (600x300 px of growth) 44%, n
 frame is a plane-only commit: draw p50 1.0 ms, 70% of frames one refresh apart
 (40% off), input to screen 10.8 ms (31.3 off); the drag's first frame still costs
 about 50 ms. Resizes don't change with planes: the window is drawn every frame.
+
+### Plain quads' insides through a fill-only path (#563)
+
+The quad breakdown above (4.5 ms) was shader work, not overdraw: occlusion
+already runs the quad shader about once per redrawn pixel. But every pixel, even
+in the middle of a pane, went through `shade()` to find that it was the fill. Now
+each piece of a plain quad is drawn as its part inside the fill (clear of its
+corners, border and anti-aliased edge, in whole pixels), which `fs_plain` returns
+at once on a flag the whole draw shares, and the bands round it, which take the
+full shader as before. Same pixels: the renderer's pixel-comparison tests pass.
+
+Pi, 3440x1440, `drag-bench --desktop mail --aliases`, the same build with and
+without `--no-solid`, run 2 of 2 (run 1 within 1%), p50 ms:
+
+| | Move GPU | Move frame | Resize GPU | Resize frame |
+|---|---|---|---|---|
+| whole shader (`--no-solid`) | 12.45 | 15.98 | 13.05 | 22.53 |
+| fill-only insides | **8.46** | **11.98** | **8.69** | **16.78** |
+
+That's 4 ms of GPU a frame. The same command's GPU time on today's main (12.45 ms)
+is higher than the morning's 10.83, so the quads cost more now than in that
+breakdown. The resize frame is now 16.8 ms: desktop 2.9, encode 3.2 and GPU 8.7.

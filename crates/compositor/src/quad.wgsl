@@ -179,8 +179,9 @@ struct PlainOut {
     @location(0) @interpolate(flat, either) rect: vec4<f32>,
     @location(1) @interpolate(flat, either) color: vec4<f32>,
     @location(2) @interpolate(flat, either) border_color: vec4<f32>,
-    // Radius, border width and blur.
-    @location(3) @interpolate(flat, either) params: vec3<f32>,
+    // Radius, border width and blur; then 1 for a piece wholly inside the quad's
+    // fill, clear of its corners, border and edge (render.rs's `solid_part`).
+    @location(3) @interpolate(flat, either) params: vec4<f32>,
 };
 
 @vertex
@@ -190,13 +191,19 @@ fn vs_plain(@builtin(vertex_index) vi: u32, inst: Instance) -> PlainOut {
     out.rect = inst.rect;
     out.color = inst.color;
     out.border_color = inst.border_color;
-    out.params = inst.params.xyz;
+    out.params = inst.params;
     return out;
 }
 
 @fragment
 fn fs_plain(in: PlainOut) -> @location(0) vec4<f32> {
-    return shade(quad_pos(in.pos) - in.rect.xy, in.rect.zw, in.color, in.border_color, in.params);
+    // Inside the fill, every pixel is the fill, exactly as shade() finds after
+    // working out where it is: most of a big quad's pixels, which the Pi then
+    // shades for next to nothing. The branch is the same for the whole draw.
+    if (in.params.w > 0.5) {
+        return in.color;
+    }
+    return shade(quad_pos(in.pos) - in.rect.xy, in.rect.zw, in.color, in.border_color, in.params.xyz);
 }
 
 // --- A gradient -------------------------------------------------------------------
