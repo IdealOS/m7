@@ -676,7 +676,7 @@ makes it worth a change now.
 
 ### R6 on the real desktop: windows on an overlay plane (#167)
 
-`compositor --overlay-windows on` (off by default) takes the dragged window, or one
+`compositor --overlay-windows on` (off by default until #563 turned it on) takes the dragged window, or one
 opening, closing, minimizing or restoring, out of the frame, draws it once into a
 scannable ARGB buffer (premultiplied, shadow included) and shows it on overlay
 plane 290 (zpos 16, above video's), with its place and alpha set in the atomic
