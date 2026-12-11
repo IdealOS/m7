@@ -8148,7 +8148,7 @@
           "type": "object"
         },
         {
-          "description": "Something happened to node `node` (an id from the app's commits): `click`\n(a button it listens to), `change` (a widget's new value: a checkbox's or\ntoggle's boolean, a slider's number, a select's option, a text field's text),\n`submit` (Enter in a text field, with its text), `range` (a virtual list's\nvisible rows, as `[first, last]`), `reorder` (a virtual list's row dragged\nand dropped, as `[from, to]`: the row at `from` belongs at index `to`),\n`choose` (a menu's chosen option), `cancel` (Escape in a dialog), or `menu`\n(on node 1, the content area: the label of the item chosen from the app\nmenu, which lists the content area's `app_menu` labels after About).",
+          "description": "Something happened to node `node` (an id from the app's commits): `click`\n(a button it listens to), `change` (a widget's new value: a checkbox's or\ntoggle's boolean, a slider's number, a select's option, a text field's text),\n`submit` (Enter in a text field, with its text), `range` (a virtual list's\nvisible rows, as `[first, last]`), `reorder` (a virtual list's row dragged\nand dropped, as `[from, to]`: the row at `from` belongs at index `to`),\n`choose` (a menu's chosen option), `cancel` (Escape in a dialog), `copy`,\n`cut` and `paste` (to a node that listens for them: the editing shortcuts\nwhere the focus isn't text; `{rows}` from a selectable list, or the\nclipboard's `{text, doc}`), or `menu`\n(on node 1, the content area: the label of the item chosen from the app\nmenu, which lists the content area's `app_menu` labels after About).",
           "properties": {
             "event": {
               "type": "string"
