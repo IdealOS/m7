@@ -1,0 +1,110 @@
+# The chat service interface
+
+Every chat service implements this interface, and the Chat app (`apps/chat`) is built against it rather than against any one service. `chatd-dummy` (made-up friends, M12) implements it now; `chatd-matrix` (a Matrix account through matrix-rust-sdk) is next, and Zulip or others could follow the same way. The plan is `docs/chat-app-plan.md`; the Rust types are in `crates/protocol/src/chat.rs`, and the TypeScript ones are generated into the SDK.
+
+It follows Mail's pattern. A service keeps documents in the database in sync with its network, whether any app is open or not. An app reads those documents with live queries and acts by changing them, and the service tells the network. Apps never talk to the network, and nothing secret goes into documents: a service keeps its sign-in in `secretsd`.
+
+## Documents
+
+The schemas are `schemas/ChatAccount.json`, `schemas/Conversation.json` and `schemas/Message.json`. Every field is bounded there, and writes are checked.
+
+### ChatAccount
+
+One per signed-in account.
+
+| field | what it is |
+|---|---|
+| `service` | Which kind of service keeps it: `dummy`, `matrix`, ... |
+| `user` | The account's own id on its network, such as `@josh:matrix.org`. |
+| `name`, `server` | Its display name, and the server it signs in to. |
+| `syncing`, `error`, `signedOut`, `lastSync` | What the service is doing, written only when it changes. |
+| `stored` | `{messages, bytes}`: how much is kept on this device. |
+| `bridges` | For each network bridged into the account: `{network, status, error?}`, `status` being `connected`, `disconnected` or `needsLogin`. |
+
+### Conversation
+
+One per room or chat, summed up for lists, so a list of conversations is one live query.
+
+| field | what it is |
+|---|---|
+| `account` | Link to its `ChatAccount`. `service` is copied here too. |
+| `remoteId` | The room's id on its network. |
+| `name`, `kind` | Its name, and `direct`, `group` or `channel`. |
+| `network` | `matrix` for a native room, or the network it's bridged from: `whatsapp`, `signal`, `telegram`, `imessage`, `instagram`, `sms`, `discord`, ... |
+| `space` | `{id, name}` of the space it's in (a Matrix space, a Discord-style server), if any. There's no Space document: the app lists the spaces its conversations name. |
+| `members`, `memberCount` | Up to 50 members (`{id, name, contact?}`, `contact` linking to a `Contact` where a match is clear), and how many there are in all. |
+| `lastMessage` | `{text, sender, sent}`: the newest message's first 200 characters on one line, who sent it, and when. |
+| `unread`, `mentions` | How many messages after `readUpTo` are from others, and how many of those mention the user. |
+| `muted`, `encrypted` | Muted by the user; end-to-end encrypted. |
+| `readUpTo` | Messages sent up to this time (ms since the epoch) are read. |
+| `pending`, `syncError` | See [Acting](#acting). |
+
+### Message
+
+One per message, linking to its conversation. A service may keep only a window of recent messages per conversation as documents and page older ones in on demand.
+
+| field | what it is |
+|---|---|
+| `conversation` | Link to its `Conversation`. |
+| `remoteId` | Its id on the network; none until an outbox message is sent. |
+| `kind` | `text` (or none), `emote`, `notice`, or `system` (a line such as "Ada joined"). |
+| `sender` | `{id, name, contact?, me?}`; `me` is true for the account's own messages. |
+| `text`, `truncated` | Plain text, cut at 64 KB (then `truncated`). |
+| `formatted` | The formatted body as a `simplehtml` tree, made from the network's HTML and sanitized; at most 64 KB, else left out. Apps show it through the compositor's `html` node and never render HTML themselves. |
+| `sent` | When, in ms since the epoch. |
+| `replyTo`, `thread` | Links to the message it answers, and to the root of the thread it's in. |
+| `reactions` | Up to 20 of `{emoji, count, mine}`, summed by emoji. |
+| `attachments` | Up to 32 of `{blob?, name, type, size, width?, height?}`. |
+| `mentionsMe`, `edited`, `redacted` | It mentions the user; when it was last edited; it was deleted (its text is gone). |
+| `outbox`, `txnId`, `sendError` | See [Acting](#acting). |
+| `pending`, `syncError` | See [Acting](#acting). |
+| `read` | Kept for older data. Services track reading per conversation (`readUpTo`) instead, so reading a busy room is one write, not one per message. |
+
+Indexes: `Message` on `sent`, `remoteId`, `outbox` and `pending`, with `conversation` found through db's links; `Conversation` on `remoteId`, `lastMessage.sent`, `space.id`, `unread` and `pending`.
+
+## Acting
+
+The app changes documents, and the service tells the network. These are the same shapes as Mail's outbox and pending labels.
+
+- **Send:** create a `Message` with `outbox: true`, `conversation`, `text`, `sent` (now), a fresh `txnId`, and `replyTo` for a reply. The service sends it, then fills `remoteId`, `sent` and `sender`, and clears `outbox`. A send the network refuses gets `sendError` and stays in the outbox: clear `sendError` to try again, or delete the document to discard it. The `txnId` goes with the send, so a send cut short (the service stopped after the network took it) is recognized rather than sent twice. Sending also reads the conversation.
+- **React, edit, delete:** change a message's `reactions` (turn the user's `mine` on or off, and its `count`), `text`, or set `redacted: true`, and set `pending: true`. Only the user's own messages can be edited or deleted. The service applies the change upstream, clears `pending`, and records `edited` for an edit. A change the network refuses is put back, with `syncError` saying why. Reactions are summed again (each emoji once, none at 0).
+- **Read and mute:** set a conversation's `readUpTo` (the newest message's `sent`) or `muted`, and `pending: true`. The service sends the read receipt or the mute, works out `unread` and `mentions` again, and clears `pending`.
+
+The service watches for these with live queries on `outbox` and `pending`, so changes made with no network go out when it's back. It writes nothing that wouldn't change, so a quiet account adds no history.
+
+## Bus methods
+
+The running chat service claims `chat`, and the app holds the `service:chat` grant. One chat service runs at a time. These methods are for tools and Settings, and for what isn't kept:
+
+| method | params | result |
+|---|---|---|
+| `status` | none | `ChatStatus`: the service kind, and each account's id, user, state (`signed_out`, `syncing`, `idle`, `error`), message and last sync |
+| `watch` | none, streamed | `ChatStatus` now, then each change |
+| `sign_in` | `{server?, user, password?}` | `ChatStatus` (`refused`, `unavailable`). What each service needs differs; the dummy takes anyone. |
+| `sign_out` | `{account}` | null; the sign-in is forgotten, the documents stay (`not_found`) |
+| `sync` | none | null: a sync has started (`not_signed_in`) |
+| `presence` | none, streamed | `{"presence": {user, state, last_active?}}` for each person now, then `presence` and `{"typing": {conversation, users}}` parts as they happen |
+| `typing` | `{conversation, typing}` | null: tells the network the user is typing, or stopped. Say it again every few seconds while typing goes on (`not_found`, `not_signed_in`) |
+
+Error codes beside the bus's own: `not_signed_in`, `not_found`, `refused`, `unavailable`.
+
+Presence and typing are short-lived, so they go on a stream rather than into documents. Apps may only publish and subscribe to topics under their own id, which is why this is a streamed method rather than a topic.
+
+## Rules for every service
+
+- Chat content is untrusted input. Bound every field to the schema's limits, cut long bodies, and turn HTML into a `simplehtml` tree in a sandboxed worker (as maild's `html-worker` does) before it goes into `formatted`.
+- Write nothing that wouldn't change.
+- Bulk queries ask db for only the fields they need, since a bus message is at most 4 MiB. The Chat app reads a timeline's `formatted` trees in a query of their own, at most 40 of them.
+- Link senders and members to `Contact` documents where a match is clear.
+- Keep protocol details inside the service: nothing outside `chatd-*` knows a network's own types.
+
+## chatd-dummy
+
+`crates/chatd-dummy` keeps one made-up account, "You" (`@you:dummy.example`), with seven conversations. There are direct chats on Matrix, WhatsApp and Telegram, groups on Signal and iMessage (the iMessage one muted), and two Discord-style channels in a "Makers Guild" space. Their history includes formatted messages, replies, reactions, a mention and an attachment. Its iMessage bridge needs a new sign-in, so the app's banner shows.
+
+- A friend answers each message the user sends after a moment (typing on the `presence` stream first): an answer to a question, else a reply, now and then quoting it in a group or reacting to it too.
+- Every 90 seconds someone says something unprompted, sometimes mentioning the user, and every 20 seconds someone's presence changes.
+- Sends that say `/fail` are refused, as is every tenth send, so Try again and Discard can be tried. Editing or deleting someone else's message is refused and put back.
+- `--still` turns off the unprompted messages, presence changes and the tenth-send refusals. app-shot runs it that way, on its fixed clock (`"chat": true` in a screenshot setup).
+
+`make mac` runs it, so the Chat app has someone to talk to.

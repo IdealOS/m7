@@ -39,6 +39,15 @@ export const BLUETOOTH_SERVICE = "bluetooth";
  */
 export const BROKER = "bus";
 
+/** Largest Message.text a chat service keeps, in bytes. */
+export const CHAT_MAX_TEXT_BYTES = 65536;
+
+/** The name the running chat service claims. */
+export const CHAT_SERVICE = "chat";
+
+/** Longest Conversation.lastMessage.text, in characters. */
+export const CHAT_SNIPPET_CHARS = 200;
+
 /** The name the compositor claims. */
 export const COMPOSITOR_SERVICE = "compositor";
 
@@ -621,6 +630,45 @@ export type ChangesParams = {
 
 /** Result of `changes`, newest first. */
 export type ChangesResult = { change_sets: ChangeSetInfo[] };
+
+/** Params of `sign_out`: the `ChatAccount` document's id. */
+export type ChatAccountParams = { account: string };
+
+/** One account's status. */
+export type ChatAccountStatus = {
+  /** The `ChatAccount` document's id. */
+  account: string;
+  /** The account's own id on its network. */
+  user: string;
+  state: ChatState;
+  /** When the last sync finished, in milliseconds since the Unix epoch. */
+  last_sync?: number | null;
+  /** What went wrong, in the `error` state. */
+  message?: string | null;
+};
+
+/**
+ * Params of `sign_in`. What each service needs differs: the dummy service
+ * takes any user, a Matrix one a homeserver (`server`), a user and a password.
+ */
+export type ChatSignInParams = { user: string; password?: string | null; server?: string | null };
+
+/** What a chat service is doing with an account. */
+export type ChatState =
+  | "syncing"
+  /** Its sign-in was forgotten or refused. */
+  | "signed_out"
+  /** Up to date, following the network. */
+  | "idle"
+  /** The last sync failed; `message` says why. It tries again later. */
+  | "error";
+
+/** Result of `status`, and each part of `watch`. */
+export type ChatStatus = {
+  /** Which kind of service this is (`ChatAccount.service`): `dummy`, `matrix`, ... */
+  service: string;
+  accounts: ChatAccountStatus[];
+};
 
 /** Params of `check_style`: a style sheet to check, as the compositor parses them. */
 export type CheckStyleParams = { css: string };
@@ -2081,6 +2129,18 @@ export type Posted = {
 /** Params of `power`. */
 export type PowerParams = { on: boolean };
 
+/** Whether someone is around. */
+export type Presence =
+  | "online" | "offline"
+  /** Signed in but away. */
+  | "unavailable";
+
+/**
+ * One part of `presence`: `{"presence": {...}}` or `{"typing": {...}}`. A
+ * new stream gets everyone's presence now first, then each change.
+ */
+export type PresenceEvent = { presence: UserPresence } | { typing: Typing };
+
 /** One process. */
 export type Process = {
   pid: number;
@@ -2898,6 +2958,21 @@ export type TypeUsage = {
  */
 export type TypesResult = { types: Record<string, number> };
 
+/** Who is typing in a conversation now (none: nobody is). */
+export type Typing = {
+  /** The `Conversation` document's id. */
+  conversation: string;
+  /** Their names, as the conversation shows them. */
+  users: string[];
+};
+
+/**
+ * Params of `typing`: the user is typing in a conversation (its document's
+ * id), or stopped. Say it again every few seconds while typing goes on; the
+ * network forgets it after a while.
+ */
+export type TypingParams = { conversation: string; typing: boolean };
+
 /** What became of one changed prop. */
 export type UiSaveItem = {
   /** Written into the source (or, with `dry_run`, would be). */
@@ -2976,6 +3051,15 @@ export type UsbDrive = {
   bytes: number;
   /** Its name, if it has one importd can read (FAT drives usually do). */
   label?: string | null;
+};
+
+/** Someone's presence changed. */
+export type UserPresence = {
+  /** Their id on the network, as in `Conversation.members[].id`. */
+  user: string;
+  state: Presence;
+  /** When they were last active, in milliseconds since the Unix epoch. */
+  last_active?: number | null;
 };
 
 /**

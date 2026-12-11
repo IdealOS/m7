@@ -2,22 +2,67 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "idealos:schema/Message",
   "title": "Message",
-  "description": "A chat message.",
+  "description": "A chat message, kept by the chat service of its conversation. See docs/chat-service.md.",
   "type": "object",
   "required": ["conversation", "sent"],
   "properties": {
-    "conversation": { "type": "string", "description": "Which conversation it belongs to, in the chat service's terms." },
+    "conversation": { "x-kind": "link", "description": "The Conversation it's in." },
+    "remoteId": { "type": "string", "maxLength": 256, "description": "Its id on the network; none until an outbox message is sent." },
+    "kind": { "enum": ["text", "emote", "notice", "system"], "description": "text if none; system is a line such as \"Ada joined\"." },
     "sender": {
       "type": "object",
       "properties": {
-        "name": { "type": "string" },
-        "contact": { "x-kind": "link" }
+        "id": { "type": "string", "maxLength": 256, "description": "The sender's id on the network." },
+        "name": { "type": "string", "maxLength": 256 },
+        "contact": { "x-kind": "link" },
+        "me": { "type": "boolean", "description": "The account's own user sent it." }
       }
     },
-    "text": { "type": "string" },
+    "text": { "type": "string", "maxLength": 65536, "description": "Plain text, cut at 64 KB (and marked truncated)." },
+    "truncated": { "type": "boolean" },
+    "formatted": { "type": "object", "description": "The formatted body as a simplehtml tree (sanitized), for the compositor's html node; at most 64 KB." },
     "sent": { "type": "integer", "description": "Milliseconds since the Unix epoch." },
-    "read": { "type": "boolean" },
-    "attachments": { "type": "array", "items": { "x-kind": "blob" } }
+    "read": { "type": "boolean", "description": "Kept for compatibility; chat services track reading per conversation (Conversation.readUpTo)." },
+    "attachments": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "blob": { "x-kind": "blob" },
+          "name": { "type": "string", "maxLength": 256 },
+          "type": { "type": "string", "maxLength": 128, "description": "The MIME type." },
+          "size": { "type": "integer", "minimum": 0, "description": "In bytes." },
+          "width": { "type": "integer", "minimum": 0 },
+          "height": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "replyTo": { "x-kind": "link", "description": "The Message this answers." },
+    "thread": { "x-kind": "link", "description": "The Message at the root of the thread it's in." },
+    "reactions": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": ["emoji", "count"],
+        "properties": {
+          "emoji": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "count": { "type": "integer", "minimum": 0 },
+          "mine": { "type": "boolean", "description": "The user reacted with it." }
+        }
+      },
+      "description": "Reactions, summed by emoji. An app changes mine (and count) and sets pending to react."
+    },
+    "mentionsMe": { "type": "boolean" },
+    "edited": { "type": "integer", "description": "When it was last edited (ms since the epoch)." },
+    "redacted": { "type": "boolean", "description": "Deleted: its text is gone. An app sets it, with pending, to delete a message the user sent." },
+    "outbox": { "type": "boolean", "description": "Made by an app, to send: the service sends it, sets remoteId and sent, and clears this." },
+    "txnId": { "type": "string", "maxLength": 128, "description": "The send's own id, so a send cut short isn't sent twice." },
+    "sendError": { "type": "string", "maxLength": 1024, "description": "Why the network wouldn't send this outbox message; clear it to try again." },
+    "pending": { "type": "boolean", "description": "An app changed reactions, text or redacted, and the service hasn't told the network yet." },
+    "syncError": { "type": "string", "maxLength": 1024, "description": "Why the network refused the last change; the change was put back." }
   },
-  "x-indexes": ["conversation", "sent"]
+  "x-indexes": ["sent", "remoteId", "outbox", "pending"]
 }

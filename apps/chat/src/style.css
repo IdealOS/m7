@@ -1,0 +1,25 @@
+/* Chat's look: message bubbles, the user's own in the accent, network badges and counts, and the warning banner. */
+:root {
+  --chat-warning: #fff3bf;
+}
+@dark {
+  :root {
+    --chat-warning: #5c4a12;
+  }
+}
+
+.err { color: var(--danger); }
+.bubble { background: var(--surface-alt); border-color: var(--border); border-width: 1px; border-radius: 12px; }
+/* Classes stand alone: the user's own bubble is .bubble-mine, not .bubble.mine. */
+.bubble-mine { border-width: 1px; border-radius: 12px; background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.bubble-mention { background: var(--surface-alt); border-color: var(--accent); border-width: 2px; border-radius: 12px; }
+.badge { color: var(--muted); }
+.count { color: var(--accent); }
+.count-muted { color: var(--muted); }
+.mention { color: var(--accent); }
+.quote { color: var(--muted); }
+.quote-mine { color: var(--accent-text); }
+.reaction-mine { border-color: var(--accent); border-width: 2px; }
+.banner { background: var(--chat-warning); }
+.replying { background: var(--surface-alt); }
+.danger { background: var(--danger); color: var(--accent-text); }

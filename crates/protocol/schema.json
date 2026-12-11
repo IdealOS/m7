@@ -1148,6 +1148,125 @@
       ],
       "type": "object"
     },
+    "ChatAccountParams": {
+      "description": "Params of `sign_out`: the `ChatAccount` document's id.",
+      "properties": {
+        "account": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "account"
+      ],
+      "type": "object"
+    },
+    "ChatAccountStatus": {
+      "description": "One account's status.",
+      "properties": {
+        "account": {
+          "description": "The `ChatAccount` document's id.",
+          "type": "string"
+        },
+        "last_sync": {
+          "description": "When the last sync finished, in milliseconds since the Unix epoch.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "message": {
+          "description": "What went wrong, in the `error` state.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/ChatState"
+        },
+        "user": {
+          "description": "The account's own id on its network.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "account",
+        "user",
+        "state"
+      ],
+      "type": "object"
+    },
+    "ChatSignInParams": {
+      "description": "Params of `sign_in`. What each service needs differs: the dummy service\ntakes any user, a Matrix one a homeserver (`server`), a user and a password.",
+      "properties": {
+        "password": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "server": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "user": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "user"
+      ],
+      "type": "object"
+    },
+    "ChatState": {
+      "description": "What a chat service is doing with an account.",
+      "oneOf": [
+        {
+          "enum": [
+            "syncing"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "signed_out",
+          "description": "Its sign-in was forgotten or refused.",
+          "type": "string"
+        },
+        {
+          "const": "idle",
+          "description": "Up to date, following the network.",
+          "type": "string"
+        },
+        {
+          "const": "error",
+          "description": "The last sync failed; `message` says why. It tries again later.",
+          "type": "string"
+        }
+      ]
+    },
+    "ChatStatus": {
+      "description": "Result of `status`, and each part of `watch`.",
+      "properties": {
+        "accounts": {
+          "items": {
+            "$ref": "#/$defs/ChatAccountStatus"
+          },
+          "type": "array"
+        },
+        "service": {
+          "description": "Which kind of service this is (`ChatAccount.service`): `dummy`, `matrix`, ...",
+          "type": "string"
+        }
+      },
+      "required": [
+        "service",
+        "accounts"
+      ],
+      "type": "object"
+    },
     "CheckStyleParams": {
       "description": "Params of `check_style`: a style sheet to check, as the compositor parses them.",
       "properties": {
@@ -5114,6 +5233,52 @@
       ],
       "type": "object"
     },
+    "Presence": {
+      "description": "Whether someone is around.",
+      "oneOf": [
+        {
+          "enum": [
+            "online",
+            "offline"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "unavailable",
+          "description": "Signed in but away.",
+          "type": "string"
+        }
+      ]
+    },
+    "PresenceEvent": {
+      "description": "One part of `presence`: `{\"presence\": {...}}` or `{\"typing\": {...}}`. A\nnew stream gets everyone's presence now first, then each change.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "presence": {
+              "$ref": "#/$defs/UserPresence"
+            }
+          },
+          "required": [
+            "presence"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "typing": {
+              "$ref": "#/$defs/Typing"
+            }
+          },
+          "required": [
+            "typing"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Process": {
       "description": "One process.",
       "properties": {
@@ -7789,6 +7954,43 @@
       ],
       "type": "object"
     },
+    "Typing": {
+      "description": "Who is typing in a conversation now (none: nobody is).",
+      "properties": {
+        "conversation": {
+          "description": "The `Conversation` document's id.",
+          "type": "string"
+        },
+        "users": {
+          "description": "Their names, as the conversation shows them.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "conversation",
+        "users"
+      ],
+      "type": "object"
+    },
+    "TypingParams": {
+      "description": "Params of `typing`: the user is typing in a conversation (its document's\nid), or stopped. Say it again every few seconds while typing goes on; the\nnetwork forgets it after a while.",
+      "properties": {
+        "conversation": {
+          "type": "string"
+        },
+        "typing": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "conversation",
+        "typing"
+      ],
+      "type": "object"
+    },
     "UiSaveItem": {
       "description": "What became of one changed prop.",
       "properties": {
@@ -7967,6 +8169,31 @@
       "required": [
         "serial",
         "bytes"
+      ],
+      "type": "object"
+    },
+    "UserPresence": {
+      "description": "Someone's presence changed.",
+      "properties": {
+        "last_active": {
+          "description": "When they were last active, in milliseconds since the Unix epoch.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/Presence"
+        },
+        "user": {
+          "description": "Their id on the network, as in `Conversation.members[].id`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "user",
+        "state"
       ],
       "type": "object"
     },
@@ -8658,6 +8885,18 @@
     "BROKER": {
       "description": "The broker's own name: `hello`, `claim`, `release` and `list` go to it, and `adopt`, with which session hands it connections for services and apps.",
       "value": "bus"
+    },
+    "CHAT_MAX_TEXT_BYTES": {
+      "description": "Largest Message.text a chat service keeps, in bytes.",
+      "value": 65536
+    },
+    "CHAT_SERVICE": {
+      "description": "The name the running chat service claims.",
+      "value": "chat"
+    },
+    "CHAT_SNIPPET_CHARS": {
+      "description": "Longest Conversation.lastMessage.text, in characters.",
+      "value": 200
     },
     "COMPOSITOR_SERVICE": {
       "description": "The name the compositor claims.",

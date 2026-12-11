@@ -191,6 +191,7 @@ dependencies = [
  "btd",
  "bus-client",
  "busd",
+ "chatd-dummy",
  "compositor",
  "db",
  "dbd",
@@ -730,6 +731,22 @@ dependencies = [
  "chacha20",
  "cipher",
  "poly1305",
+]
+
+[[package]]
+name = "chatd-dummy"
+version = "0.1.0"
+dependencies = [
+ "bus-client",
+ "busd",
+ "db",
+ "dbd",
+ "log",
+ "protocol",
+ "serde",
+ "serde_json",
+ "simplehtml",
+ "tokio",
 ]
 
 [[package]]
