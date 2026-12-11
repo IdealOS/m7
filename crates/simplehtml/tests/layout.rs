@@ -410,9 +410,10 @@ fn layout_counts_its_work() {
     // widths, then laid out.
     assert_eq!(s.text_runs, 3, "{s:?}");
     assert_eq!(s.lines, 3, "{s:?}");
-    // Laid out once, its columns measured twice (for its width, then for its
-    // columns'): the roadmap wants that down to two.
-    assert_eq!(s.table_passes, 3, "{s:?}");
+    // Its columns measured once (kept for its width and its columns'), then
+    // laid out: two passes, as the roadmap wants.
+    assert_eq!(s.table_passes, 2, "{s:?}");
+    assert_eq!(s.most_table_passes, 2, "{s:?}");
     assert_eq!(s.paints, l.paints.len() as u64);
     assert!(s.words >= 3 && s.intrinsic_misses > 0, "{s:?}");
     let mut kept = Intrinsics::default();
