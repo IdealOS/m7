@@ -171,6 +171,12 @@ defaults:
       parent: "Plans"
       nav_order: 5
   - scope:
+      path: "synth-lab.md"
+    values:
+      title: "Synth Lab"
+      parent: "Plans"
+      nav_order: 6
+  - scope:
       path: "backups.md"
     values:
       title: "Backups"
