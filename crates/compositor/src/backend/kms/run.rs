@@ -364,6 +364,10 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 let buffer = if scanout.is_some() { display.back_index() } else { 0 };
                 let region = if opts.continuous { None } else { damage.region_for(buffer, screen) };
                 let region = region.as_deref();
+                let screen_area = f64::from(screen.0 * screen.1);
+                let redrawn = region.map_or(1.0, |rects| {
+                    rects.iter().map(|r| f64::from(r.w * r.h)).sum::<f64>().min(screen_area) / screen_area
+                });
                 // The video hardware may still be reading this buffer from an
                 // earlier frame.
                 if let Some(s) = &mut share
@@ -422,6 +426,8 @@ pub fn run(opts: Options) -> Result<(), Box<dyn std::error::Error>> {
                 note_vblank(&display, &mut seen_vblank, &mut drag, cursor_at);
                 if let Some(d) = &mut drag {
                     d.queued(cost, desktop.seat.cursor(), input_at);
+                    let t = &target.timing;
+                    d.drew(listed, t.encode, t.gpu, redrawn);
                     if let Some((_, drawn)) = lifted {
                         d.on_plane(drawn);
                     }
