@@ -299,10 +299,10 @@ struct Describing<'a> {
     apps: &'a Apps,
     layout: &'a mut Layout,
     rects: Rects,
-    styles: std::sync::Arc<HashMap<NodeId, Style>>,
+    styles: std::sync::Arc<rustc_hash::FxHashMap<NodeId, Style>>,
 }
 
-type Rects = HashMap<NodeId, (Rect, Rect)>;
+type Rects = rustc_hash::FxHashMap<NodeId, (Rect, Rect)>;
 
 impl<'a> Describing<'a> {
     fn new(scene: &'a Scene, apps: &'a Apps, layout: &'a mut Layout) -> Self {
