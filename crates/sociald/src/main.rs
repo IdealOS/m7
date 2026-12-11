@@ -1,7 +1,7 @@
 //! `sociald [--socket PATH] [--fake]`: run the `social` service, posting to
 //! the accounts whose sign-ins are kept in secretsd; `--fake` answers from a
 //! pretend Bluesky ([`sociald::fake`]) instead, without the network, and
-//! keeps sessions in memory only.
+//! keeps sessions in memory only, starting with one account connected.
 
 use std::path::PathBuf;
 use std::sync::Arc;

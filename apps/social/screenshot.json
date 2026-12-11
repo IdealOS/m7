@@ -1,0 +1,30 @@
+{
+  "docs": [
+    {
+      "type": "SocialPost",
+      "data": {
+        "network": "bluesky",
+        "account": "bluesky:did:plc:you-bsky-social",
+        "handle": "you.bsky.social",
+        "text": "Snow on the desktop now falls on the windows too. Small things. #idealos",
+        "date": 1796636400000,
+        "url": "https://bsky.app/profile/you.bsky.social/post/fake1"
+      }
+    },
+    {
+      "type": "SocialPost",
+      "data": {
+        "network": "bluesky",
+        "account": "bluesky:did:plc:you-bsky-social",
+        "handle": "you.bsky.social",
+        "text": "Trying out posting from a Raspberry Pi with a homemade OS. Hello, Bluesky!",
+        "date": 1796725800000,
+        "url": "https://bsky.app/profile/you.bsky.social/post/fake2"
+      }
+    }
+  ],
+  "steps": [
+    "What’s happening?",
+    { "type": "Writing a post from the Social app on @friend.bsky.social's recommendation: https://josh.earth #idealos" }
+  ]
+}

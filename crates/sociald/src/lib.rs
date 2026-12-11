@@ -248,11 +248,11 @@ pub fn bluesky_too_long(text: &str) -> bool {
 }
 
 /// Serve on `bus`, which must already have claimed `social`, until it closes,
-/// keeping sessions in secretsd (or, `in_memory`, nowhere lasting). Call it
-/// inside a [`tokio::task::LocalSet`].
-pub async fn serve(bus: Client, http: Arc<dyn Http>, in_memory: bool) -> Result<(), String> {
-    if in_memory {
-        serve_with(bus.clone(), Sociald::new(http, MemorySecrets::default())).await
+/// keeping sessions in secretsd (or, `fake`, in memory, starting with
+/// [`fake::HANDLE`] connected). Call it inside a [`tokio::task::LocalSet`].
+pub async fn serve(bus: Client, http: Arc<dyn Http>, fake: bool) -> Result<(), String> {
+    if fake {
+        serve_with(bus.clone(), Sociald::new(http, fake::secrets())).await
     } else {
         serve_with(bus.clone(), Sociald::new(http, BusSecrets(bus))).await
     }

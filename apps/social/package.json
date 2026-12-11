@@ -1,0 +1,23 @@
+{
+  "name": "@idealos/app-social",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "idealos": {
+    "id": "org.idealos.social",
+    "name": "Social",
+    "autostart": false,
+    "permissions": [
+      { "capability": "service:social" },
+      { "capability": "service:session" },
+      { "type": "SocialPost", "access": ["read", "write", "create"] }
+    ]
+  },
+  "scripts": {
+    "build": "node ../../tools/build-app.ts .",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "typescript": "~5.9.0"
+  }
+}

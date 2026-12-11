@@ -1,0 +1,3 @@
+/* Social's look: errors, and a count that's over. */
+.err { color: var(--danger); }
+.over { color: var(--danger); }

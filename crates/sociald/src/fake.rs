@@ -1,12 +1,31 @@
 //! A pretend Bluesky, for trying the Social app without the network
-//! (`sociald --fake`, app-shot): any handle signs in with any app password,
-//! every handle with a dot exists, and posts go nowhere.
+//! (`sociald --fake`, app-shot): [`HANDLE`] is connected from the start, any
+//! handle signs in with any app password, every handle with a dot exists, and
+//! posts go nowhere.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::{Value, json};
 
 use crate::http::{Body, Http, Request, Response};
+
+/// The account `sociald --fake` starts with, connected.
+pub const HANDLE: &str = "you.bsky.social";
+
+/// Secrets holding [`HANDLE`]'s pretend session, for `sociald --fake`.
+pub fn secrets() -> crate::MemorySecrets {
+    let s = crate::bluesky::Session {
+        did: format!("did:plc:{}", HANDLE.replace('.', "-")),
+        handle: HANDLE.into(),
+        pds: "https://bsky.social".into(),
+        access: "fake-access".into(),
+        refresh: "fake-refresh".into(),
+        signed_out: false,
+    };
+    let kept = crate::MemorySecrets::default();
+    kept.0.borrow_mut().insert(format!("bluesky:{}", s.did), serde_json::to_string(&s).expect("JSON"));
+    kept
+}
 
 #[derive(Default)]
 pub struct Fake {
