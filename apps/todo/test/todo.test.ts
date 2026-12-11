@@ -74,9 +74,11 @@ test("days: arithmetic, words for them, and deadlines", () => {
   assert.equal(addDays("2026-12-31", 1), "2027-01-01");
   assert.equal(dayText(TODAY, TODAY), "Today");
   assert.equal(dayText("2026-12-01", TODAY), "Tomorrow");
-  assert.equal(dayText("2026-12-03", TODAY), "Thu");
-  assert.equal(dayText("2026-12-11", TODAY), "Fri 11 Dec");
-  assert.equal(dayText("2027-01-04", TODAY), "4 Jan 2027");
+  assert.equal(dayText("2026-12-03", TODAY, "en-GB"), "Thu");
+  assert.equal(dayText("2026-12-11", TODAY, "en-GB"), "Fri 11 Dec");
+  assert.equal(dayText("2027-01-04", TODAY, "en-GB"), "4 Jan 2027");
+  assert.equal(dayText("2026-12-11", TODAY, "en-US"), "Fri, Dec 11");
+  assert.equal(dayText("2026-12-11", TODAY, "de-DE"), "Fr., 11. Dez.");
   assert.equal(deadlineText(TODAY, TODAY), "Due today");
   assert.equal(deadlineText("2026-12-04", TODAY), "4 days left");
   assert.equal(deadlineText("2026-11-28", TODAY), "2 days late");

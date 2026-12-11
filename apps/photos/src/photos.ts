@@ -3,6 +3,7 @@
 // words the info panel shows. Kept apart so it can be tested on its own.
 
 import type { Doc } from "@idealos/sdk";
+import { dateFormat, dateTimeText } from "../../../sdk/src/date.ts";
 
 /** One `Image` document, as the app reads it. */
 export interface Photo {
@@ -68,9 +69,6 @@ export function newestFirst(photos: readonly Photo[]): Photo[] {
     .map(([p]) => p);
 }
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const SHORT_MONTHS = MONTHS.map((m) => m.slice(0, 3));
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const two = (n: number) => String(n).padStart(2, "0");
 
 /** Which month a photo is in, as "2024-06"; undated ones together. */
@@ -81,10 +79,9 @@ export function monthKey(taken: number | undefined): string {
 }
 
 /** A month's heading: "June 2024", or "No date". */
-export function monthTitle(taken: number | undefined): string {
+export function monthTitle(taken: number | undefined, locale?: string): string {
   if (taken === undefined) return "No date";
-  const d = new Date(taken);
-  return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+  return dateFormat(locale, { month: "long", year: "numeric" }).format(taken);
 }
 
 /** One row of the grid: up to `cols` photos of one month, from `start` in the library. */
@@ -133,11 +130,10 @@ export function stepped(index: number, by: number, count: number): number {
   return Math.min(count - 1, Math.max(0, index + by));
 }
 
-/** When it was taken, in full: "Sun 2 Jun 2024, 18:30", or "No date". */
-export function takenText(taken: number | undefined): string {
+/** When it was taken, in full: "Sun, 2 Jun 2024, 18:30", or "No date". */
+export function takenText(taken: number | undefined, locale?: string): string {
   if (taken === undefined) return "No date";
-  const d = new Date(taken);
-  return `${DAYS[d.getDay()]} ${d.getDate()} ${SHORT_MONTHS[d.getMonth()]} ${d.getFullYear()}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+  return dateTimeText(taken, locale);
 }
 
 /** Its size as it's shown, upright: "4032 × 3024 (12.2 MP)". */

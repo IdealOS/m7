@@ -6,6 +6,7 @@
 // crates/protocol/src/mail.rs).
 
 import type { Doc, Progress } from "@idealos/sdk";
+import { dateTimeText, dayText, whenText } from "../../../sdk/src/date.ts";
 
 /** An email address, with the name shown for it. */
 export interface Address {
@@ -139,8 +140,7 @@ export function storageText(account: Doc | undefined): string {
   const b = (account!.data.backfill ?? {}) as Record<string, unknown>;
   const before = num(b.before);
   if (before) {
-    const d = new Date(before);
-    const day = `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+    const day = dayText(before);
     parts.push(b.done === true || b.off === true ? `back to ${day}` : `back to ${day}, getting older mail…`);
   }
   return parts.join(" · ");
@@ -246,23 +246,14 @@ export function who(t: Thread, me: string): string {
   return names.length <= 3 ? names.join(", ") : `${names[0]} … ${names.slice(-2).join(", ")}`;
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const two = (n: number) => String(n).padStart(2, "0");
-
 /** A date in a list: the time if it's today, the day and month this year, the year too before. */
-export function dateText(ms: number, now: number): string {
-  const d = new Date(ms);
-  const n = new Date(now);
-  if (d.toDateString() === n.toDateString()) return `${two(d.getHours())}:${two(d.getMinutes())}`;
-  if (d.getFullYear() === n.getFullYear()) return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
-  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+export function dateText(ms: number, now: number, locale?: string): string {
+  return whenText(ms, now, locale);
 }
 
-/** A date in full: "Mon 30 Nov 2026, 09:12". */
-export function fullDate(ms: number): string {
-  const d = new Date(ms);
-  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+/** A date in full: "Mon, 30 Nov 2026, 09:12". */
+export function fullDate(ms: number, locale?: string): string {
+  return dateTimeText(ms, locale);
 }
 
 /** A size in bytes, briefly: "2.4 MB". */

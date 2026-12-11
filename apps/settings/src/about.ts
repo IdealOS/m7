@@ -2,6 +2,7 @@
 // build stamp (the branch and commit a program was built from), and a display.
 
 import type { BinaryInfo, BuildStamp, DisplayInfo, Sort } from "@idealos/sdk";
+import { dateTimeText } from "../../../sdk/src/date.ts";
 
 /** `main @ 1063a22ef8`: the branch and commit, or what of them is known. */
 export function builtFrom(stamp: BuildStamp | null | undefined): string {
@@ -14,7 +15,7 @@ export function builtFrom(stamp: BuildStamp | null | undefined): string {
 export function stampLine(stamp: BuildStamp): string {
   const from = builtFrom(stamp);
   if (from === "build not known") return "";
-  const when = stamp.committed > 0 ? `, committed ${new Date(stamp.committed).toISOString().replace("T", " ").slice(0, 16)}` : "";
+  const when = stamp.committed > 0 ? `, committed ${dateTimeText(stamp.committed)}` : "";
   return `Built from ${from}${when}`;
 }
 

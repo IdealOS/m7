@@ -3,6 +3,7 @@
 // they read, and editing one as a draft that becomes a document patch.
 
 import type { Doc } from "@idealos/sdk";
+import { dateFormat } from "../../../sdk/src/date.ts";
 
 /** A value with a label: an email, a phone number, an address, a website. */
 export interface Labeled {
@@ -197,15 +198,17 @@ export function subtitle(c: Contact): string {
   return workText(c) || c.emails[0]?.value || c.phones[0]?.value || "";
 }
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
 /** A birthday as it reads: `12 April 1990`, or `12 April`. Empty if it isn't one. */
-export function birthdayText(b: string): string {
+export function birthdayText(b: string, locale?: string): string {
   const m = /^(\d{4}|-)-(\d{2})-(\d{2})$/.exec(b);
   if (!m) return "";
   const [month, day] = [Number(m[2]), Number(m[3])];
   if (month < 1 || month > 12 || day < 1 || day > 31) return "";
-  return m[1] === "-" ? `${day} ${MONTHS[month - 1]}` : `${day} ${MONTHS[month - 1]} ${m[1]}`;
+  const year = m[1] === "-" ? undefined : Number(m[1]);
+  // 2000 was a leap year, so 29 February reads right without a year.
+  const at = Date.UTC(year ?? 2000, month - 1, day);
+  const opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", timeZone: "UTC" };
+  return dateFormat(locale, year === undefined ? opts : { ...opts, year: "numeric" }).format(at);
 }
 
 /** A birthday as typed (`1990-04-12`, `04-12`, `--04-12`) as the document keeps

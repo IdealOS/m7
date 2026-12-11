@@ -91,9 +91,10 @@ test("entries and progress read plainly", () => {
 
 test("modified dates read short", () => {
   const now = new Date(2026, 10, 30, 12, 0).getTime();
-  assert.equal(modifiedText(new Date(2026, 10, 30, 9, 5).getTime(), now), "Today 09:05");
-  assert.equal(modifiedText(new Date(2026, 2, 4, 9, 5).getTime(), now), "4 Mar");
-  assert.equal(modifiedText(new Date(2024, 2, 4).getTime(), now), "4 Mar 2024");
+  assert.equal(modifiedText(new Date(2026, 10, 30, 9, 5).getTime(), now, "en-GB"), "Today 9:05");
+  assert.equal(modifiedText(new Date(2026, 2, 4, 9, 5).getTime(), now, "en-GB"), "4 Mar");
+  assert.equal(modifiedText(new Date(2024, 2, 4).getTime(), now, "en-GB"), "4 Mar 2024");
+  assert.equal(modifiedText(new Date(2024, 2, 4).getTime(), now, "en-US"), "Mar 4, 2024");
   assert.equal(modifiedText(undefined, now), "");
 });
 

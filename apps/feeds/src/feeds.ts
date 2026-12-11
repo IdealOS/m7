@@ -5,6 +5,7 @@
 // (see crates/protocol/src/feed.rs).
 
 import type { Doc } from "@idealos/sdk";
+import { dateTimeText, whenText } from "../../../sdk/src/date.ts";
 
 /** A `Feed` document, as the app uses it. */
 export interface Feed {
@@ -134,25 +135,14 @@ export function subscribed(feeds: Feed[], url: string): Feed | undefined {
   return feeds.find((f) => norm(f.url) === norm(url));
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const two = (n: number) => String(n).padStart(2, "0");
-
 /** A date in a list: the time today, the day this year, else the day and year. */
-export function dateText(ms: number, now: number): string {
-  if (ms <= 0) return "";
-  const d = new Date(ms);
-  const n = new Date(now);
-  if (d.toDateString() === n.toDateString()) return `${two(d.getHours())}:${two(d.getMinutes())}`;
-  if (d.getFullYear() === n.getFullYear()) return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
-  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+export function dateText(ms: number, now: number, locale?: string): string {
+  return ms <= 0 ? "" : whenText(ms, now, locale);
 }
 
-/** A date in full: "Mon 7 Dec 2026, 10:00". */
-export function fullDate(ms: number): string {
-  if (ms <= 0) return "";
-  const d = new Date(ms);
-  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+/** A date in full: "Mon, 7 Dec 2026, 10:00". */
+export function fullDate(ms: number, locale?: string): string {
+  return ms <= 0 ? "" : dateTimeText(ms, locale);
 }
 
 /** The line under an article's title: its feed, author and date. */

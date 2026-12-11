@@ -4,7 +4,7 @@
 // shows in the history too and can be undone. Pinned versions, named, are kept
 // through history compaction.
 
-import { button, db, each, effect, hstack, label, onCleanup, scroll, signal, slider, textField, untrack, vstack, type Doc, type UiNode, type VersionInfo } from "@idealos/sdk";
+import { button, dateTimeText, db, each, effect, hstack, label, onCleanup, scroll, signal, slider, textField, untrack, vstack, type Doc, type UiNode, type VersionInfo } from "@idealos/sdk";
 import { around, changeBetween } from "./text.ts";
 import { titleOf } from "./library.ts";
 
@@ -19,11 +19,8 @@ export interface HistoryProps {
 
 const body = (d: Record<string, unknown> | undefined) => (typeof d?.body === "string" ? d.body : "");
 
-function when(ms: number): string {
-  const d = new Date(ms);
-  const two = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
-}
+/** A version's time, to the second, in the app's language. */
+const when = (ms: number) => dateTimeText(ms, undefined, true);
 
 /** The app or service that made a change, briefly: org.idealos.editor is "editor". */
 function who(origin: string): string {

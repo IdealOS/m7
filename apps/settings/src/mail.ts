@@ -7,6 +7,7 @@
 // clock is.
 
 import type { BackfillParams } from "@idealos/sdk";
+import { dayText as sdkDayText } from "../../../sdk/src/date.ts";
 
 /** How far back mail is kept: all of it, only what the first sync fetched, or
  * mail since a day (milliseconds since the Unix epoch). */
@@ -24,8 +25,6 @@ export const PRESETS: readonly (readonly [string, number])[] = [
   ["Last 5 years", 60],
 ];
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 /** What the account's `backfill` object (`off`, `since`, ...) says is kept. */
 export function keepFrom(backfill: unknown): Keep {
   const b = (backfill ?? {}) as Record<string, unknown>;
@@ -34,9 +33,8 @@ export function keepFrom(backfill: unknown): Keep {
 }
 
 /** "3 Jan 2026", in UTC. */
-export function dayText(ms: number): string {
-  const d = new Date(ms);
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+export function dayText(ms: number, locale?: string): string {
+  return sdkDayText(ms, locale, "UTC");
 }
 
 /** The select's label for what's kept: "All mail", "Since 1 Jan 2026". */

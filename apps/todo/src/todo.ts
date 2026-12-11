@@ -17,6 +17,7 @@
 // which changes one document.
 
 import type { Doc } from "@idealos/sdk";
+import { dateFormat } from "../../../sdk/src/date.ts";
 
 export const TODO = "Todo";
 export const PROJECT = "Project";
@@ -157,9 +158,7 @@ export function byOrder<T extends { order: number; created: number }>(items: T[]
 
 // --- Days ---------------------------------------------------------------------------
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const two = (n: number) => String(n).padStart(2, "0");
 
@@ -188,15 +187,19 @@ export function daysBetween(a: Day, b: Day): number {
 export const weekday = (d: Day) => utc(d).getUTCDay();
 
 /** A day briefly, from `today`: "Today", "Tomorrow", "Wed" this week, "Fri 11 Dec", "4 Jan 2028". */
-export function dayText(d: Day, today: Day): string {
+export function dayText(d: Day, today: Day, locale?: string): string {
   const n = daysBetween(today, d);
   if (n === 0) return "Today";
   if (n === 1) return "Tomorrow";
   if (n === -1) return "Yesterday";
-  const t = utc(d);
-  if (n > 1 && n < 7) return DAYS[t.getUTCDay()];
-  const md = `${t.getUTCDate()} ${MONTHS[t.getUTCMonth()]}`;
-  return d.slice(0, 4) === today.slice(0, 4) ? `${DAYS[t.getUTCDay()]} ${md}` : `${md} ${d.slice(0, 4)}`;
+  const t = utc(d).getTime();
+  const fields: Intl.DateTimeFormatOptions =
+    n > 1 && n < 7
+      ? { weekday: "short" }
+      : d.slice(0, 4) === today.slice(0, 4)
+        ? { weekday: "short", day: "numeric", month: "short" }
+        : { day: "numeric", month: "short", year: "numeric" };
+  return dateFormat(locale, { ...fields, timeZone: "UTC" }).format(t);
 }
 
 /** A day in full: "Monday 30 November". */

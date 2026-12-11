@@ -9,6 +9,7 @@ import {
   RECENT_ONLY,
   choiceParams,
   dayFromIso,
+  dayText,
   dayIso,
   keepFrom,
   keepLabel,
@@ -30,9 +31,9 @@ test("the account's backfill says what's kept", () => {
 test("what's kept is named, and a day kept is offered first after All mail", () => {
   assert.equal(keepLabel({ kind: "all" }), ALL_MAIL);
   assert.equal(keepLabel({ kind: "recent" }), RECENT_ONLY);
-  assert.equal(keepLabel({ kind: "since", since: JAN_1_2026 }), "Since 1 Jan 2026");
+  assert.equal(keepLabel({ kind: "since", since: JAN_1_2026 }), `Since ${dayText(JAN_1_2026)}`);
   const opts = keepOptions({ kind: "since", since: JAN_1_2026 });
-  assert.deepEqual(opts.slice(0, 2), [ALL_MAIL, "Since 1 Jan 2026"]);
+  assert.deepEqual(opts.slice(0, 2), [ALL_MAIL, `Since ${dayText(JAN_1_2026)}`]);
   assert.equal(opts.at(-1), CHOOSE_DATE);
   assert.ok(!keepOptions({ kind: "all" }).some((o) => o.startsWith("Since")));
 });
@@ -44,7 +45,7 @@ test("each choice makes its backfill call", () => {
   assert.equal(choiceParams(CHOOSE_DATE, now), "date");
   assert.deepEqual(choiceParams("Last year", now), { on: true, since: Date.UTC(2025, 11, 9) });
   assert.deepEqual(choiceParams("Last 6 months", now), { on: true, since: Date.UTC(2026, 5, 9) });
-  assert.equal(choiceParams("Since 1 Jan 2026", now), null, "what's kept already");
+  assert.equal(choiceParams(`Since ${dayText(JAN_1_2026)}`, now), null, "what's kept already");
 });
 
 test("months back land on midnight UTC, the 31st on a short month's last day", () => {
@@ -64,9 +65,9 @@ test("the stored line counts the mail and says how far back it goes", () => {
   assert.equal(storedLine(undefined), "");
   assert.equal(storedLine({}), "");
   const data = { stored: { emails: 12_345, bytes: 184_000_000 }, backfill: { before: JAN_1_2026, done: true } };
-  assert.equal(storedLine(data), "12,345 emails · 184 MB · back to 1 Jan 2026");
+  assert.equal(storedLine(data), `12,345 emails · 184 MB · back to ${dayText(JAN_1_2026)}`);
   const going = { stored: { emails: 1, bytes: 2_400_000 }, backfill: { before: JAN_1_2026 } };
-  assert.equal(storedLine(going), "1 email · 2.4 MB · back to 1 Jan 2026, getting older mail…");
+  assert.equal(storedLine(going), `1 email · 2.4 MB · back to ${dayText(JAN_1_2026)}, getting older mail…`);
 });
 
 test("sizes are brief", () => {
