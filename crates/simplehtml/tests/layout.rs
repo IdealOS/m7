@@ -518,3 +518,12 @@ fn an_images_margins_take_room_beside_it() {
     let (doc, narrow) = lay("<img src='cid:x' width=20 style='margin: 16px'>", 1.0);
     narrow.check(&doc).unwrap();
 }
+
+/// Found by fuzzing (the `email` target): negative margins on an empty body
+/// made the page's height negative.
+#[test]
+fn a_page_is_never_less_than_empty() {
+    let (doc, l) = lay("<body style='margin: -20px'></body>", 300.0);
+    l.check(&doc).unwrap();
+    assert_eq!(l.height, 0.0);
+}

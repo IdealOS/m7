@@ -447,7 +447,9 @@ pub fn layout_in_view(
     kept.widths = std::mem::take(&mut e.intrinsic);
     let mut out = Layout {
         width,
-        height: laid.height + margins,
+        // Negative margins can pull the content up past the top, but a
+        // page is never less than empty.
+        height: (laid.height + margins).max(0.0),
         background: root.background,
         paints: sink.paints,
         links: Vec::new(),
