@@ -146,6 +146,8 @@ struct Args {
     no_budget: bool,
     /// Make the desktop's gradient radial.
     radial: bool,
+    /// Still grain over the background, 0 to 1 (the `desktop.grain` setting).
+    grain: f32,
     /// Candy-cane title bars, so gradients are on screen (a stock desktop draws
     /// none): `--candy-cane`. With `--candy-border` they have a solid border too,
     /// which sends them through the border pipeline instead of the gradient one.
@@ -174,7 +176,7 @@ struct Args {
 fn usage(why: &str) -> ! {
     eprintln!("drag-bench: {why}");
     eprintln!(
-        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--email NAME | --html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--no-solid] [--shot FILE.png] [--animate [--cycles N]] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--candy-cane] [--candy-border] [--aliases] [--strip text,images,paths,shadows,quads,backdrop|all] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
+        "usage: drag-bench [--size WxH] [--desktop demo|real|mail [--email NAME | --html FILE] [--window WxH]] [--photos DIR] [--windows N] [--frames N] [--buffers N] [--buffered [--opaque] [--direct-resize] [--load-partial]] [--no-occlusion] [--no-plain] [--no-shadows] [--no-solid] [--shot FILE.png] [--animate [--cycles N]] [--edit [--caret]] [--background KIND|JSON [--keep-animating] [--no-budget]] [--radial] [--grain 0..1] [--candy-cane] [--candy-border] [--aliases] [--strip text,images,paths,shadows,quads,backdrop|all] [--caps] [--burst] [--snowfall MINUTES] | --landing [--size WxH] [--windows N] | --fill [--size WxH]"
     );
     std::process::exit(2)
 }
@@ -205,6 +207,7 @@ fn args() -> Args {
         keep_animating: false,
         no_budget: false,
         radial: false,
+        grain: 0.0,
         candy_cane: false,
         candy_border: false,
         budget: None,
@@ -261,6 +264,7 @@ fn args() -> Args {
             "--no-budget" => a.no_budget = true,
             "--each" => EACH.store(true, std::sync::atomic::Ordering::Relaxed),
             "--radial" => a.radial = true,
+            "--grain" => a.grain = value().parse().unwrap_or_else(|_| usage("bad --grain")),
             "--candy-cane" => a.candy_cane = true,
             "--candy-border" => (a.candy_cane, a.candy_border) = (true, true),
             "--landing" => a.landing = true,
@@ -499,6 +503,9 @@ fn desktop(a: &Args) -> (Desktop, u64) {
     d.scene.set_shadows(!a.no_shadows);
     if let Some(value) = &a.background {
         d.call(Call::Background { value: Some(value.clone()) });
+    }
+    if a.grain > 0.0 {
+        d.call(Call::BackgroundGrain { grain: a.grain });
     }
     if a.radial {
         let props = json!({"gradient_shape": "ellipse"}).as_object().cloned().unwrap_or_default();
