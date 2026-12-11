@@ -474,9 +474,15 @@ pub struct QuadItem {
     /// Its border shaded with a gradient instead of `border_color`. Drawn only with
     /// a border (`border_width` above 0) and no blur.
     pub border_gradient: Option<BorderGradient>,
+    /// Which corners are square, whatever the radius: bits 0 to 3 for the top
+    /// left, top right, bottom right and bottom left ([`QuadItem::SQUARE_ALL`]).
+    pub square: u8,
 }
 
 impl QuadItem {
+    /// All four corners square.
+    pub const SQUARE_ALL: u8 = 0b1111;
+
     /// A soft shadow: never opaque anywhere, so occlusion and buffers' opaque
     /// parts must skip it however solid its colour.
     pub fn is_shadow(&self) -> bool {
@@ -1169,6 +1175,7 @@ impl Scene {
             gradient: None,
             blur,
             border_gradient: None,
+            square: 0,
         })
     }
 

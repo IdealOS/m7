@@ -328,6 +328,7 @@ mod tests {
             gradient: None,
             blur: 0.0,
             border_gradient: None,
+            square: 0,
         }
     }
     /// A window: a layer with a body and a title bar at (x, y).

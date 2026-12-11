@@ -111,11 +111,22 @@ impl QuadInstance {
             rect: phys(q.rect, scale),
             color: q.color.to_linear(),
             border_color: q.border_color.to_linear(),
-            params: [q.radius * scale, q.border_width * scale, q.blur.max(0.0) * scale, 0.0],
+            params: [packed_radius(q, scale), q.border_width * scale, q.blur.max(0.0) * scale, 0.0],
             clip: phys(q.clip, scale),
         }
     }
 }
+
+/// What quad.wgsl's `corner_radius` reads: a quad's radius in physical px (at
+/// most just under [`CORNER_UNIT`]), plus [`CORNER_UNIT`] for each of its square
+/// corners' bits.
+fn packed_radius(q: &QuadItem, scale: f32) -> f32 {
+    let r = (q.radius * scale).clamp(0.0, CORNER_UNIT - 1.0);
+    r + f32::from(q.square & QuadItem::SQUARE_ALL) * CORNER_UNIT
+}
+
+/// quad.wgsl's `CORNER_UNIT`.
+const CORNER_UNIT: f32 = 8192.0;
 
 /// What a gradient is, in `GradientInstance::params`'s last slot. A repeating
 /// one is its kind plus [`KIND_REPEATING`] (see `shape_of` in quad.wgsl), which
@@ -227,7 +238,7 @@ impl BorderInstance {
         let pack = |c: Rgba| u32::from_le_bytes(c.0);
         let mut quad = BorderInstance {
             rect: phys(q.rect, scale),
-            params: [q.radius * scale, q.border_width * scale, KIND_NONE, KIND_NONE],
+            params: [packed_radius(q, scale), q.border_width * scale, KIND_NONE, KIND_NONE],
             clip: phys(q.clip, scale),
             line: [0.0; 4],
             colors: [pack(q.color); MAX_STOPS],
@@ -284,7 +295,7 @@ impl BorderInstance {
         let (_, border_line, border_colors, border_stops) = ramp(&g.under(q.border_color), inside, scale);
         BorderInstance {
             rect: phys(q.rect, scale),
-            params: [q.radius * scale, w * scale, kind, kind],
+            params: [packed_radius(q, scale), w * scale, kind, kind],
             clip: phys(q.clip, scale),
             line,
             colors: colors.map(pack),
@@ -2871,6 +2882,7 @@ mod background_tests {
             gradient: None,
             blur: 0.0,
             border_gradient: None,
+            square: 0,
         }
     }
     fn gradient(rect: Rect, from: Rgba, to: Rgba, angle: f32) -> QuadItem {
@@ -3381,6 +3393,34 @@ mod background_tests {
             assert!(near(at(24, y), RED, 2), "left at {y}: {:?}", at(24, y));
         }
         assert!(near(at(100, 80), GREY, 2), "the fill: {:?}", at(100, 80));
+    }
+
+    #[test]
+    fn square_corners_stay_square_in_every_quad_pipeline() {
+        // Rounded by 30 but square at the top left and bottom right: the corner
+        // pixels there are filled, at the others the curve cuts them off.
+        let check = |q: QuadItem, what: &str| {
+            let Some(img) = on_black(QuadItem { radius: 30.0, square: 0b0101, ..q }) else { return };
+            for (x, y) in [(21, 21), (178, 138)] {
+                assert!(!near(img.pixel(x, y), Rgba::BLACK, 8), "{what}: square at {x}, {y}");
+            }
+            for (x, y) in [(178, 21), (21, 138)] {
+                assert!(
+                    near(img.pixel(x, y), Rgba::BLACK, 0),
+                    "{what}: round at {x}, {y}: {:?}",
+                    img.pixel(x, y)
+                );
+            }
+        };
+        check(quad(BOXED, GREY), "plain");
+        check(
+            QuadItem { gradient: Gradient::new(&[RED, NAVY], None, 90.0), ..quad(BOXED, GREY) },
+            "gradient",
+        );
+        check(bordered(BOXED, GREY, 6.0, 0.0, &[GREEN, GREEN], &[0.0, 1.0], BorderMode::Layered), "border");
+        // Packed with the radius, so a square corner never changes the radius.
+        let q = QuadItem { radius: 30.0, square: 0b1010, ..quad(BOXED, GREY) };
+        assert_eq!(packed_radius(&q, 2.0), 60.0 + 10.0 * CORNER_UNIT);
     }
 
     #[test]
@@ -4286,6 +4326,7 @@ mod text_tests {
             gradient: None,
             blur: 0.0,
             border_gradient: None,
+            square: 0,
         };
         let text = TextItem {
             text: "HOH".into(),
@@ -4479,6 +4520,7 @@ mod culling_tests {
             gradient: None,
             blur: 0.0,
             border_gradient: None,
+            square: 0,
         }
     }
 

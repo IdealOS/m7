@@ -210,6 +210,9 @@ impl Out<'_> {
         radius: f32,
         clip: Rect,
     ) -> usize {
+        // Corners with their own radius: the largest rounds, a 0 is square.
+        let radius = style.round(radius);
+        let square = style.square_corners();
         // Its `box-shadow` first, under it: the shape offset and spread, its
         // edge fading over the blur (half either side, as CSS's).
         if let Some(sh) = style.shadow
@@ -228,6 +231,7 @@ impl Out<'_> {
                     gradient: None,
                     blur,
                     border_gradient: None,
+                    square,
                 });
             }
         }
@@ -240,6 +244,7 @@ impl Out<'_> {
         if let Some(quad) = self.layer.quads.last_mut() {
             quad.gradient = style.background_image.as_deref().map(|g| g.over(fill));
             quad.border_gradient = style.border_gradient.as_deref().copied();
+            quad.square = square;
         }
         // The top of two background layers, over the first inside the border,
         // keeping the corners' curve, so the border still shows over both.
@@ -254,6 +259,7 @@ impl Out<'_> {
             self.quad_clipped(inner, Rgba::TRANSPARENT, Rgba::TRANSPARENT, 0.0, r, clip);
             if let Some(quad) = self.layer.quads.last_mut() {
                 quad.gradient = Some(*top);
+                quad.square = square;
             }
         }
         if let Some([top, right, bottom, left]) = sides {
@@ -289,6 +295,7 @@ impl Out<'_> {
             gradient: None,
             blur: 0.0,
             border_gradient: None,
+            square: 0,
         });
     }
 
@@ -1294,8 +1301,11 @@ pub fn draw(
         let at = Rect { x: rect.x - out, y: rect.y - out, w: rect.w + 2.0 * out, h: rect.h + 2.0 * out };
         if at.w > 0.0 && at.h > 0.0 {
             let color = style.outline_color.unwrap_or_else(|| style.var("focus"));
-            let r = (style.radius.unwrap_or(theme::radius::M) + out).max(0.0);
+            let r = (style.round(style.radius.unwrap_or(theme::radius::M)) + out).max(0.0);
             o.quad(at, Rgba::TRANSPARENT, color, w, r);
+            if let Some(ring) = o.layer.quads.last_mut() {
+                ring.square = style.square_corners();
+            }
         }
     }
 }
@@ -1721,6 +1731,20 @@ mod tests {
             "{root} button:focus {{ outline-width: 3px; outline-offset: 2px; outline-color: #ff0000 }}"
         );
         assert_eq!(ring(&wide, true), Some((Rect { x: 5.0, y: 5.0, w: 50.0, h: 30.0 }, 3.0, red)));
+    }
+
+    #[test]
+    fn a_buttons_square_corners_reach_its_quads() {
+        use crate::style::{NodeInfo, Scope, Sheet};
+        let css = "button { background: #eeeeee; border-color: #555555; border-radius: 0 3px 3px 0; box-shadow: 0 1px 2px #00000040 }";
+        let scope = Scope::system(std::sync::Arc::new(Sheet::parse(css).strict().unwrap()), false);
+        let p = props(json!({"label": "OK"}));
+        let style = scope.compute(&scope.root(None), &NodeInfo::of(NodeKind::Button, &p));
+        let node = Node { kind: NodeKind::Button, props: p, children: Vec::new(), parent: None };
+        let mut layer = Layer::default();
+        draw(1, &node, Rect { x: 0.0, y: 0.0, w: 60.0, h: 24.0 }, Rect::INFINITE, &style, None, &mut layer);
+        let [shadow, own, ..] = &layer.quads[..] else { panic!("{:?}", layer.quads) };
+        assert_eq!((shadow.square, own.square, own.radius), (0b1001, 0b1001, 3.0));
     }
 
     #[test]
