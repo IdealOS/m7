@@ -119,6 +119,13 @@ impl Desktop {
                     Cut | Paste | Undo | Redo => self.app_edit_enabled(focus, cmd, pasting),
                 }
             }
+            // A web page: its selection is the page's own, so Copy and Cut
+            // are offered whatever it is (and do nothing with none).
+            Some(NodeKind::Surface) if self.web_surface(focus.expect("a kind")) => match cmd {
+                Cut | Copy | SelectAll => true,
+                Paste => pasting,
+                Undo | Redo => false,
+            },
             Some(NodeKind::Vlist) if cmd == SelectAll => {
                 let multiple = focus
                     .and_then(|n| self.list_selection(n))
@@ -164,6 +171,7 @@ impl Desktop {
         match self.kind(node)? {
             NodeKind::TextField | NodeKind::TextArea => Some(&[Cut, Copy, Paste, SelectAll]),
             NodeKind::Terminal => Some(&[Copy, Paste, SelectAll]),
+            NodeKind::Surface if self.web_surface(node) => Some(&[Cut, Copy, Paste, SelectAll]),
             NodeKind::Html | NodeKind::Label | NodeKind::Text if self.reads(node) => Some(&[Copy, SelectAll]),
             _ => None,
         }

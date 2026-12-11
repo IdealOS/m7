@@ -44,11 +44,13 @@ impl Desktop {
         self.restack();
         let root = self.dialog_in(window).unwrap_or(window);
         let context = self.scene.hit(root, x, y, |id| !self.context_items(id).is_empty());
-        // On text (a text field or area, a terminal, or read-only text with
-        // something selected): its Edit commands first, acting where the
-        // click was, so it takes the focus.
-        let editable = self.scene.hit(root, x, y, |id| {
-            matches!(self.kind(id), Some(NodeKind::TextField | NodeKind::TextArea | NodeKind::Terminal))
+        // On text (a text field or area, a terminal, a web page, or read-only
+        // text with something selected): its Edit commands first, acting where
+        // the click was, so it takes the focus.
+        let editable = self.scene.hit(root, x, y, |id| match self.kind(id) {
+            Some(NodeKind::TextField | NodeKind::TextArea | NodeKind::Terminal) => true,
+            Some(NodeKind::Surface) => self.web_surface(id),
+            _ => false,
         });
         let reading = self.focus.filter(|&f| {
             self.has_read_selection(f)

@@ -101,6 +101,18 @@ impl Desktop {
             self.terminal_key(node, key, mods);
             return Effect::default();
         }
+        // A web page's Command (or Ctrl) with C, X, V or A: an Edit command, the
+        // same on every platform, carrying the clipboard to a paste.
+        if let Some(node) =
+            self.focus.filter(|&n| self.kind(n) == Some(NodeKind::Surface) && self.web_surface(n))
+            && !mods.shift
+            && !mods.alt
+            && mods.ctrl != mods.logo
+            && let Some(action) = surface_edit_action(key)
+        {
+            self.surface_edit(node, action);
+            return Effect::default();
+        }
         // So does a focused surface, but Command shortcuts stay the system's.
         if !mods.logo
             && let Some(node) = self.focus.filter(|&n| self.kind(n) == Some(NodeKind::Surface))
@@ -307,4 +319,16 @@ impl Desktop {
     }
 
     // --- Menus -------------------------------------------------------------------
+}
+
+/// The Edit command a shortcut's letter asks a surface for.
+fn surface_edit_action(key: Key) -> Option<protocol::surface::EditAction> {
+    use protocol::surface::EditAction;
+    match key {
+        Key::Char('c' | 'C') => Some(EditAction::Copy),
+        Key::Char('x' | 'X') => Some(EditAction::Cut),
+        Key::Char('v' | 'V') => Some(EditAction::Paste),
+        Key::Char('a' | 'A') => Some(EditAction::SelectAll),
+        _ => None,
+    }
 }

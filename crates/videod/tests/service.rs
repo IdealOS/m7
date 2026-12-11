@@ -126,6 +126,7 @@ impl Surface {
                 SurfacePart::Frame { buffer, seq } => {
                     return (buffer, seq, fake::frame_in(&self.buffers[buffer as usize]));
                 }
+                SurfacePart::Clipboard { .. } => panic!("a video copies nothing"),
             }
         }
     }

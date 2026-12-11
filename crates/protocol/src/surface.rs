@@ -114,6 +114,8 @@ pub enum SurfacePart {
     },
     /// Buffer `buffer` holds a new frame. `seq` counts frames.
     Frame { buffer: u32, seq: u64 },
+    /// Something in the surface was copied or cut: put `text` on the clipboard.
+    Clipboard { text: String },
 }
 
 /// How a surface's dma-bufs are laid out, as DRM describes buffers. `Default` is
@@ -229,6 +231,25 @@ pub enum SurfaceInput {
     Key { key: String, pressed: bool, mods: Mods },
     /// The surface gained or lost the keyboard.
     Focus { on: bool },
+    /// The person asked to copy, cut, paste or select all in the surface (with
+    /// its shortcut, or from the Edit menu). A paste carries the clipboard's
+    /// `text`: the service never reads the clipboard itself.
+    Edit {
+        action: EditAction,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+    },
+}
+
+/// What an [`SurfaceInput::Edit`] asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum EditAction {
+    Copy,
+    Cut,
+    Paste,
+    SelectAll,
 }
 
 #[cfg(test)]

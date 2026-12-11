@@ -1893,6 +1893,16 @@
       ],
       "type": "object"
     },
+    "EditAction": {
+      "description": "What an `Edit` asks for.",
+      "enum": [
+        "copy",
+        "cut",
+        "paste",
+        "select_all"
+      ],
+      "type": "string"
+    },
     "EnqueueParams": {
       "description": "Params of `enqueue`: add `tracks` at the end of the queue, or right after the\ncurrent track with `next`.",
       "properties": {
@@ -7257,6 +7267,29 @@
             "on"
           ],
           "type": "object"
+        },
+        {
+          "description": "The person asked to copy, cut, paste or select all in the surface (with\nits shortcut, or from the Edit menu). A paste carries the clipboard's\n`text`: the service never reads the clipboard itself.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/EditAction"
+            },
+            "kind": {
+              "const": "edit",
+              "type": "string"
+            },
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "action"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -7332,6 +7365,23 @@
             "part",
             "buffer",
             "seq"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Something in the surface was copied or cut: put `text` on the clipboard.",
+          "properties": {
+            "part": {
+              "const": "clipboard",
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "part",
+            "text"
           ],
           "type": "object"
         }
