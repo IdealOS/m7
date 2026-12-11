@@ -143,6 +143,8 @@ and `x-backup-signature`.
 | `DELETE /v1/objects/NAME` | Admin only |
 | `GET /v1/objects?after=NAME&limit=N` | Names, sizes and times in order, 1000 at a time; `next` continues |
 | `/v1/manifests/NAME`, `/v1/manifests` | The same for snapshot manifests (names: letters, digits, `.` `_` `-`) |
+| `POST /v1/sync/logs/LOG` | Append a sealed sync record (up to 4 MB) to log LOG (64 hex digits); `{"seq"}`. Counts toward the quota |
+| `GET /v1/sync/changes?after=N&limit=M` | The vault's sync records after sequence number N, binary (`backup_crypto::sync::encode`), the last number in `x-sync-last`. See `docs/sync-protocol.md` |
 
 An upload needs `Content-Length`; it's refused from its headers alone if it's too
 big (413) or over quota (507), so a client sending `Expect: 100-continue` hears that

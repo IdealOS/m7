@@ -8,6 +8,7 @@
 //!   that holds it wrapped under the recovery code.
 //! - [`object`]: the encrypted object format, and object names.
 //! - [`request`]: signing requests to the backup server.
+//! - [`sync`]: sealing sync records, and naming their logs.
 //! - [`STORAGE_ADVICE`]: what to tell people about keeping the code.
 //!
 //! Setting up a device's offsite backup, in order (backupd does this from #144 on):
@@ -26,6 +27,7 @@ pub mod keys;
 pub mod object;
 pub mod recovery;
 pub mod request;
+pub mod sync;
 
 pub use keys::{KdfParams, KeyFile, KeyFileError, VaultKey};
 pub use object::{DecryptError, ObjectKind, decrypt, encrypt, encrypted_len, object_name};

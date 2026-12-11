@@ -40,33 +40,37 @@ What the first sync step needs is the opposite of what it offers: devices that
 are rarely online together (the Pi, a laptop's browser tab), catching up
 through a server that only stores ciphertext, with the auth we already run.
 
-## The protocol, in outline
+## The protocol, as built (#150)
 
-All of it is new endpoints in backup-server, under the vault's existing device
-credentials (signed requests, as backups use).
+New endpoints in backup-server, under the vault's existing device credentials
+(signed requests, as backups use); the device half is in backupd
+(`crates/backupd/src/offsite/sync.rs`), which already holds the vault key, the
+signing key and the server's address. Sealing and the wire format are
+`crates/backup-crypto/src/sync.rs`.
 
-- **A log per document.** The document's log name is an HMAC of its id under a
-  vault sync key, so the server can't tell documents apart from their names.
-  Each entry is one sealed record: `XChaCha20-Poly1305(key, random 24-byte
-  nonce, AAD = log name | device id | the device's own record counter, Loro
-  update bytes)`, so a record can't be moved to another log or replayed as
-  another device's. The server numbers entries as it appends them; nothing is
-  ever overwritten.
-- **Upload:** `POST /v1/sync/{vault}/logs/{log}` with a record; the reply is
-  its sequence number. A device uploads the Loro updates since the version it
-  last uploaded for that document (`ExportMode::updates`).
-- **Catch up:** `GET /v1/sync/{vault}/changes?after={cursor}` lists the
-  logs appended to since a vault-wide cursor, so a device asks once, not per
-  document. Then `GET .../logs/{log}?after={seq}` returns the new records.
-  Each device keeps its cursor and, per log, the last sequence it imported.
-- **Apply:** decrypt, `doc.import(bytes)`. Loro ignores changes it already
-  has, so a retried download or upload is harmless.
-- **Compaction:** a device uploads one record holding a fresh snapshot and
-  marks it as a base; the server may then drop the entries before it, after
-  a grace period so slower devices aren't left without their next record.
-- **Notification:** none at first; devices poll `changes` (cheap: a cursor
-  compare) every 30 to 60 seconds and when they make a change. A long-poll or
-  WebSocket can come later without changing the records.
+- **A log per document.** Its name is an HMAC-SHA256 of the document id under a
+  key from the vault key, so the server can't tell documents apart by name.
+  Each record is `nonce (24 random bytes) | XChaCha20-Poly1305(sync key, nonce,
+  AAD = "idealos-sync-v1" | log name, payload)`, and the payload is a small
+  JSON header (id, type, created) and the Loro bytes. A record can't be moved
+  to another log; a replayed one changes nothing, since Loro ignores changes
+  it has.
+- **Upload:** `POST /v1/sync/logs/{log}` with a record (up to 4 MB); the reply
+  is its sequence number in the vault. Records count toward the vault's quota.
+- **Catch up:** `GET /v1/sync/changes?after={cursor}&limit=N` returns the
+  vault's records after the cursor themselves, oldest first, about 8 MB at a
+  time, with the last number in `x-sync-last`. One cursor per device covers
+  every document; a device that joins later reads from 0.
+- **Apply:** open, then `db::Store::sync_import`. A record that won't open or
+  merge is skipped and logged rather than holding up the rest.
+- **Server storage:** an append-only `records` file per vault and an `index` of
+  where each starts (`crates/backup-server/src/sync.rs`). Nothing is removed.
+- **Compaction (later):** a device uploads one record holding a fresh snapshot
+  and marks it as a base; the server may then drop the entries before it,
+  after a grace period so slower devices aren't left without their next record.
+- **Notification:** none; devices poll `changes` (cheap: a cursor compare)
+  every 30 to 60 seconds and when they make a change. A long-poll or WebSocket
+  can come later without changing the records.
 
 ## What the interop check found
 

@@ -11,7 +11,12 @@
 //! DELETE /v1/objects/NAME            admin only
 //! GET    /v1/objects?after=&limit=   names, sizes and times, in order, 1000 at a time
 //!        /v1/manifests/...           the same for manifests (names: letters, digits, . _ -)
+//! POST   /v1/sync/logs/LOG           append a sealed sync record to log LOG (64 hex digits): {"seq"}
+//! GET    /v1/sync/changes?after=&limit=   the vault's sync records after a sequence number,
+//!                                    binary (`sync::encode`), with the last number in `x-sync-last`
 //! ```
+//!
+//! Sync records (`sync`, #150) count toward the vault's quota with its objects.
 //!
 //! An upload needs Content-Length (no chunked bodies) and the body's SHA-256 in its
 //! signature; it's refused before the body is read if it's too big or over quota, and
@@ -21,6 +26,7 @@ use crate::audit::Audit;
 use crate::auth::{self, Signed};
 use crate::registry::{self, Credential, Registry, RegistryCache, RegistryFile, Role, UpdateError};
 use crate::store::{Kind, Store};
+use crate::sync::{self, SyncLogs};
 use bytes::Bytes;
 use http_body::{Frame, SizeHint};
 use http_body_util::{BodyExt, Empty, Full, combinators::BoxBody};
@@ -73,6 +79,7 @@ pub struct Server {
     config: Config,
     registry: RegistryCache,
     store: Store,
+    sync: SyncLogs,
     audit: Audit,
     limiter: Limiter,
 }
@@ -83,6 +90,7 @@ impl Server {
         Ok(Server {
             registry: RegistryCache::new(RegistryFile::new(&config.data))?,
             store: Store::open(&config.data)?,
+            sync: SyncLogs::new(&config.data),
             audit: Audit::open(&config.data)?,
             limiter: Limiter::default(),
             config,
@@ -190,6 +198,14 @@ impl Server {
         let (kind, name) = match path.strip_prefix("/v1/") {
             Some("vault") if method == Method::GET => return self.vault(&caller),
             Some("rotate") if method == Method::POST => return self.rotate(&caller, request).await,
+            Some("sync/changes") if method == Method::GET => return self.sync_changes(&caller, &query),
+            Some(rest) if rest.starts_with("sync/") => {
+                return match (rest.strip_prefix("sync/logs/"), &method) {
+                    (Some(log), &Method::POST) => self.sync_append(&caller, log, request).await,
+                    (Some(_), _) => error(StatusCode::METHOD_NOT_ALLOWED, "POST to a log"),
+                    (None, _) => error(StatusCode::NOT_FOUND, "no such endpoint"),
+                };
+            }
             Some("objects") => (Kind::Object, None),
             Some("manifests") => (Kind::Manifest, None),
             Some(rest) => match rest.split_once('/') {
@@ -346,13 +362,18 @@ impl Server {
 
     fn vault(&self, caller: &Caller) -> Response<Body> {
         let usage = self.store.usage(&caller.credential.vault);
+        let synced = match self.sync.bytes(&caller.credential.vault) {
+            Ok(bytes) => bytes,
+            Err(e) => return internal(&e),
+        };
         json_response(
             StatusCode::OK,
             json!({
                 "vault": caller.credential.vault,
                 "credential": {"name": caller.credential.name, "role": caller.credential.role.as_str()},
                 "quota": caller.quota,
-                "used": usage.bytes,
+                "used": usage.bytes + synced,
+                "sync": synced,
                 "objects": usage.objects,
                 "manifests": usage.manifests,
                 "max_object": self.config.max_object,
@@ -459,7 +480,11 @@ impl Server {
             Ok(None) => {}
             Err(e) => return internal(&e),
         }
-        let reservation = match self.store.reserve(vault, kind, length, caller.quota) {
+        let quota = match self.sync.bytes(vault) {
+            Ok(synced) => caller.quota.saturating_sub(synced),
+            Err(e) => return internal(&e),
+        };
+        let reservation = match self.store.reserve(vault, kind, length, quota) {
             Ok(reservation) => reservation,
             Err(usage) => {
                 audit("over-quota", json!({}));
@@ -552,6 +577,71 @@ impl Server {
             Ok(None) => error(StatusCode::NOT_FOUND, "not stored"),
             Err(e) => internal(&e),
         }
+    }
+}
+
+impl Server {
+    async fn sync_append(&self, caller: &Caller, log: &str, request: Request<Incoming>) -> Response<Body> {
+        if !auth::is_sha256_hex(log) {
+            return error(StatusCode::BAD_REQUEST, "a log name is 64 lowercase hex digits");
+        }
+        let record = match read_small_body(request, &caller.content_sha256, sync::MAX_RECORD).await {
+            Ok(record) if !record.is_empty() => record,
+            Ok(_) => return error(StatusCode::BAD_REQUEST, "an empty record"),
+            Err((status, why)) => return error(status, &why),
+        };
+        let vault = &caller.credential.vault;
+        let appended = tokio::task::block_in_place(|| {
+            let usage = self.store.usage(vault);
+            let used = usage.bytes + usage.reserved + self.sync.bytes(vault)?;
+            if used + record.len() as u64 > caller.quota {
+                return Ok(Err(used));
+            }
+            self.sync.append(vault, log, &record).map(Ok)
+        });
+        match appended {
+            Ok(Ok(seq)) => {
+                log::debug!("{} appended sync record {seq} ({} bytes)", caller.credential.name, record.len());
+                json_response(StatusCode::CREATED, json!({"seq": seq}))
+            }
+            Ok(Err(used)) => error_with(
+                StatusCode::INSUFFICIENT_STORAGE,
+                "quota exceeded",
+                json!({"quota": caller.quota, "used": used}),
+            ),
+            Err(e) => internal(&e),
+        }
+    }
+
+    fn sync_changes(&self, caller: &Caller, query: &str) -> Response<Body> {
+        let (mut after, mut limit) = (0u64, 1000usize);
+        for pair in query.split('&').filter(|p| !p.is_empty()) {
+            match pair.split_once('=') {
+                Some(("after", value)) => match value.parse() {
+                    Ok(n) => after = n,
+                    Err(_) => return error(StatusCode::BAD_REQUEST, "after is a sequence number"),
+                },
+                Some(("limit", value)) => match value.parse::<usize>() {
+                    Ok(n) if (1..=10_000).contains(&n) => limit = n,
+                    _ => return error(StatusCode::BAD_REQUEST, "limit is 1 to 10000"),
+                },
+                _ => return error(StatusCode::BAD_REQUEST, &format!("unexpected query: {pair}")),
+            }
+        }
+        let vault = &caller.credential.vault;
+        let read = tokio::task::block_in_place(|| {
+            Ok::<_, io::Error>((self.sync.read(vault, after, limit)?, self.sync.last(vault)?))
+        });
+        let (entries, last) = match read {
+            Ok(read) => read,
+            Err(e) => return internal(&e),
+        };
+        let body = sync::encode(&entries);
+        let mut response =
+            Response::new(Full::new(Bytes::from(body)).map_err(|never| match never {}).boxed());
+        response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
+        response.headers_mut().insert("x-sync-last", HeaderValue::from(last));
+        response
     }
 }
 
