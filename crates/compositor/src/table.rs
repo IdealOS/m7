@@ -39,20 +39,54 @@ pub const CELL_PAD: f32 = 8.0;
 pub struct Metrics {
     pub header: f32,
     pub pad: f32,
+    /// A scrollbar thumb's thickness, and while hovered or dragged.
+    pub bar: f32,
+    pub bar_wide: f32,
+    /// Its corners: half its thickness (round) unless a sheet says.
+    pub bar_radius: Option<f32>,
 }
 
 impl Default for Metrics {
     fn default() -> Metrics {
-        Metrics { header: HEADER, pad: CELL_PAD }
+        Metrics { header: HEADER, pad: CELL_PAD, bar: 4.0, bar_wide: 8.0, bar_radius: None }
     }
 }
 
 impl Metrics {
     /// From the style of a table's `.table-header` part.
     pub fn of(style: &crate::style::Style) -> Metrics {
-        Metrics { header: style.height.unwrap_or(HEADER), pad: style.pad(3, CELL_PAD) }
+        Metrics { header: style.height.unwrap_or(HEADER), pad: style.pad(3, CELL_PAD), ..Metrics::default() }
+    }
+
+    /// With the scrollbar a scope's sheets give (see
+    /// [`crate::style::Scope::scrollbar`]): `.scrollbar`'s `height` its
+    /// thickness and `border-radius` its corners, and `.scrollbar-wide`'s
+    /// `height` its thickness while hovered or dragged (a class, as a `:hover`
+    /// rule can't change sizes).
+    pub fn with_scrollbar(self, bar: crate::style::Scrollbar) -> Metrics {
+        let d = Metrics::default();
+        let thick = bar.thick.unwrap_or(d.bar).clamp(1.0, MAX_BAR);
+        Metrics {
+            bar: thick,
+            bar_wide: bar.wide.unwrap_or(d.bar_wide.max(thick)).clamp(1.0, MAX_BAR),
+            bar_radius: bar.radius,
+            ..self
+        }
+    }
+
+    /// How far in from a view's edge the pointer is on its scrollbar.
+    pub fn zone(&self) -> f32 {
+        (self.bar_wide + 4.0).max(12.0)
+    }
+
+    /// The corner radius of a thumb `thickness` thick.
+    pub fn bar_corner(&self, thickness: f32) -> f32 {
+        self.bar_radius.unwrap_or(thickness / 2.0).min(thickness / 2.0)
     }
 }
+
+/// The thickest a scrollbar thumb can be.
+pub const MAX_BAR: f32 = 24.0;
 /// How near a divider the pointer must be to resize a column.
 pub const GRAB: f32 = 4.0;
 /// The narrowest a column can be made.
@@ -148,7 +182,7 @@ pub fn x_thumb(rect: Rect, p: &Props, m: Metrics) -> Option<Rect> {
     let view = body(rect, p, m);
     let w = (view.w * view.w / content).max(24.0).min(view.w);
     let x = view.x + (view.w - w) * (scroll_x(p, rect) / (content - view.w)).clamp(0.0, 1.0);
-    let h = if p.get("_thumb_x").is_some_and(|v| !v.is_null()) { 8.0 } else { 4.0 };
+    let h = if p.get("_thumb_x").is_some_and(|v| !v.is_null()) { m.bar_wide } else { m.bar };
     Some(Rect { x, y: view.y + view.h - h - 2.0, w, h })
 }
 
@@ -235,6 +269,29 @@ mod tests {
             {"key": "title", "title": "Title", "width": 120, "grow": 1, "sortable": true},
             {"key": "time", "title": "Time", "width": 60, "min_width": 50, "align": "right", "sortable": true},
         ]}))
+    }
+
+    #[test]
+    fn a_sheets_scrollbar_parts_size_the_thumb_and_where_it_takes_the_pointer() {
+        use crate::style::{Scope, Sheet};
+        let scope = Scope::system(
+            std::sync::Arc::new(
+                Sheet::parse(
+                    ".scrollbar { height: 10px; border-radius: 1px } .scrollbar-wide { height: 14px }",
+                )
+                .strict()
+                .unwrap(),
+            ),
+            false,
+        );
+        let d = Metrics::default();
+        assert_eq!((d.bar, d.bar_wide, d.zone(), d.bar_corner(4.0)), (4.0, 8.0, 12.0, 2.0), "the defaults");
+        let m = Metrics::default().with_scrollbar(scope.scrollbar());
+        assert_eq!((m.bar, m.bar_wide, m.zone(), m.bar_corner(10.0)), (10.0, 14.0, 18.0, 1.0));
+        let rect = Rect { x: 0.0, y: 0.0, w: 100.0, h: 100.0 };
+        let thumb = |p: Value| crate::draw::scroll_thumb(rect, &props(p), m).unwrap();
+        assert_eq!(thumb(json!({"_content": 400})).w, 10.0);
+        assert_eq!(thumb(json!({"_content": 400, "_thumb": "hover"})).w, 14.0);
     }
 
     #[test]
@@ -345,7 +402,7 @@ mod tests {
         let info =
             NodeInfo { kind: protocol::NodeKind::Rect, classes: vec!["table-header"], states: Vec::new() };
         let style = scope.compute(&scope.root(None), &info);
-        assert_eq!(Metrics::of(&style), Metrics { header: 30.0, pad: 4.0 });
+        assert_eq!(Metrics::of(&style), Metrics { header: 30.0, pad: 4.0, ..Metrics::default() });
         let plain = scope.compute(&scope.root(None), &NodeInfo { classes: Vec::new(), ..info });
         assert_eq!(Metrics::of(&plain), Metrics::default(), "28px and 8px where the sheet says nothing");
     }

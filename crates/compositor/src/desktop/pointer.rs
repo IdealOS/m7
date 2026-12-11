@@ -333,7 +333,7 @@ impl Desktop {
                         &self.scene.node(node).expect("exists").props,
                         self.scene.table_metrics(node),
                     )
-                    .is_some_and(|t| y >= t.y + t.h + 2.0 - THUMB_ZONE) =>
+                    .is_some_and(|t| y >= t.y + t.h + 2.0 - self.scene.table_metrics(node).zone()) =>
                 {
                     // A table's sideways thumb: drag it, or jump there from the track.
                     let t = table::x_thumb(
@@ -354,8 +354,9 @@ impl Desktop {
                         self.set_focus(Some(node));
                     }
                     let p = &self.scene.node(node).expect("exists").props;
-                    if x >= rect.x + rect.w - THUMB_ZONE
-                        && let Some(t) = crate::draw::scroll_thumb(rect, p, self.scene.table_metrics(node))
+                    let m = self.scene.table_metrics(node);
+                    if x >= rect.x + rect.w - m.zone()
+                        && let Some(t) = crate::draw::scroll_thumb(rect, p, m)
                     {
                         // On the thumb, drag it; on the track beside it, jump there first.
                         let grab = if (t.y..t.y + t.h).contains(&y) { y - t.y } else { t.h / 2.0 };
@@ -672,7 +673,9 @@ impl Desktop {
                 {
                     return Over::Column(id);
                 }
-                Some(NodeKind::Scroll | NodeKind::Vlist) if x >= rect.x + rect.w - THUMB_ZONE => {
+                Some(NodeKind::Scroll | NodeKind::Vlist)
+                    if x >= rect.x + rect.w - self.scene.table_metrics(id).zone() =>
+                {
                     if let Some(t) = crate::draw::scroll_thumb(rect, p, self.scene.table_metrics(id))
                         && (t.y..t.y + t.h).contains(&y)
                     {

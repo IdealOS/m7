@@ -586,8 +586,6 @@ const SHADER_CLICK: Duration = Duration::from_secs(6);
 /// How long a new window waits for its app's first frame before its frame and
 /// title fade in without it.
 const REVEAL_WAIT: Duration = Duration::from_millis(300);
-/// How far in from a scroll view's right edge its scrollbar takes the pointer.
-const THUMB_ZONE: f32 = 12.0;
 /// How far an arrow key scrolls a list the keyboard moves.
 const SCROLL_STEP: f32 = 40.0;
 /// How soon a second press on a list's row must follow the first to be a

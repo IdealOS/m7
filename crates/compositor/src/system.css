@@ -142,6 +142,11 @@ toggle:hover, slider:hover { background: var(--track-hover); }
 .slider-thumb:focus { border-color: var(--accent); }
 .slider-track { height: 4px; }
 .toggle-thumb { background: var(--surface); height: 16px; }
+/* A scrollbar thumb's thickness and corners, and how thick while hovered or
+   dragged (a class, since a :hover rule can't change sizes). Its colours are
+   --scrollbar, --scrollbar-hover and --scrollbar-active. */
+.scrollbar { height: 4px; }
+.scrollbar-wide { height: 8px; }
 
 text_field, text_area {
   background: var(--surface);

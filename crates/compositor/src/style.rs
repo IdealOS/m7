@@ -1670,13 +1670,43 @@ pub struct Scope {
     sheets: Vec<Arc<Sheet>>,
     dark: bool,
     pub vars: Arc<Vars>,
+    /// The sizes its sheets give scrollbars ([`Scope::scrollbar`]), worked out
+    /// the first time they're asked for: a scope is made again when its
+    /// sheets or theme change.
+    scrollbar: Arc<std::sync::OnceLock<Scrollbar>>,
+}
+
+/// What a scope's `.scrollbar` and `.scrollbar-wide` parts say: their
+/// heights (a thumb's thickness, and while hovered or dragged) and radius.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Scrollbar {
+    pub thick: Option<f32>,
+    pub wide: Option<f32>,
+    pub radius: Option<f32>,
 }
 
 impl Scope {
+    /// The sizes this scope's sheets give a scrollbar thumb. Its parts' sizes
+    /// aren't inherited, so they're the same everywhere in the scope, and
+    /// worked out once.
+    pub fn scrollbar(&self) -> Scrollbar {
+        *self.scrollbar.get_or_init(|| {
+            let root = self.root(None);
+            let part = |class: &str| {
+                self.compute(
+                    &root,
+                    &NodeInfo { kind: NodeKind::Rect, classes: vec![class], states: Vec::new() },
+                )
+            };
+            let (bar, wide) = (part("scrollbar"), part("scrollbar-wide"));
+            Scrollbar { thick: bar.height, wide: wide.height, radius: wide.radius.or(bar.radius) }
+        })
+    }
+
     /// The system sheet alone, light or dark.
     pub fn system(sheet: Arc<Sheet>, dark: bool) -> Scope {
         let vars = Arc::new(collect_vars(std::slice::from_ref(&sheet), dark));
-        Scope { sheets: vec![sheet], dark, vars }
+        Scope { sheets: vec![sheet], dark, vars, scrollbar: Default::default() }
     }
 
     /// This scope with an app's sheet added, for the inside of its windows.
@@ -1684,7 +1714,7 @@ impl Scope {
         let mut sheets = self.sheets.clone();
         sheets.push(app);
         let vars = Arc::new(collect_vars(&sheets, self.dark));
-        Scope { sheets, dark: self.dark, vars }
+        Scope { sheets, dark: self.dark, vars, scrollbar: Default::default() }
     }
 
     fn rules(&self) -> impl Iterator<Item = (usize, usize, &Rule)> {
