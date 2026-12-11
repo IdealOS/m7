@@ -643,6 +643,11 @@ pub fn layout_until(
     let width = width.clamp(1.0, crate::style::MAX_LENGTH);
     let mut e = Engine::new(doc, view.clamp(1.0, crate::style::MAX_LENGTH), measure, image_size, kept);
     e.until = until;
+    // A box for each node laid out, at most: room for them all up front, so
+    // the list never grows. Growing it means copying it whenever the
+    // allocator can't extend it in place, which depends on what else is on
+    // the heap (one page's resize counted 4% more for that alone).
+    e.sink.boxes.reserve(doc.nodes.len());
     let root = e.style(0).clone();
     // The root's side margins (the body's `margin`, 8px by default, as in a
     // browser) inset everything, and `margin: 0 auto` with a width centres it.

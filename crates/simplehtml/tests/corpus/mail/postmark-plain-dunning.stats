@@ -2,7 +2,7 @@ normalize: 9530 allocations
 
 == 360px
 fuel 158
-allocations 434
+allocations 430
 boxes 37
 text_runs 40
 words 154
@@ -18,7 +18,7 @@ paints 46
 
 == 600px
 fuel 148
-allocations 424
+allocations 420
 boxes 37
 text_runs 40
 words 154
@@ -34,7 +34,7 @@ paints 36
 
 == 900px
 fuel 149
-allocations 425
+allocations 421
 boxes 37
 text_runs 40
 words 154
@@ -50,7 +50,7 @@ paints 37
 
 == resized 600, 595, 590px
 fuel 87
-allocations 211
+allocations 207
 boxes 36
 text_runs 19
 words 0
