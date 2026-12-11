@@ -1,6 +1,6 @@
 # The binaries tools/build-device-bins builds and tools/deploy-to-pi pushes. Source, do not run.
 # Keep in step with the services in image/board/common/rootfs-overlay/etc/idealos/session.conf.
 # shellcheck shell=sh disable=SC2034 # used by the scripts that source this
-DEVICE_BINS="session busd dbd permd secretsd ptyd netd btd sysmond backupd importd import-reader pdfd pdf-worker videod audiod maild html-worker jellyfind feedd feed-worker weatherd speechd synthd modeld sociald net-fetch osctl compositor kms-probe share-probe decode-probe app-host"
+DEVICE_BINS="session busd dbd permd secretsd ptyd netd btd sysmond backupd importd import-reader pdfd pdf-worker videod audiod maild html-worker jellyfind feedd feed-worker weatherd speechd synthd modeld ocr-worker sociald net-fetch osctl compositor kms-probe share-probe decode-probe app-host"
 # Built natively in the VM by tools/build-browser-host, not by Buildroot (Servo).
 NATIVE_BINS="browser-host"

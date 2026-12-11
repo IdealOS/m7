@@ -1,7 +1,9 @@
-//! `modeld [--socket PATH]`: run the `model` service.
+//! `modeld [--socket PATH] [--models DIR] [--threads N]`: run the `model` service.
 //!
-//! It runs at idle priority. Until an OCR engine is chosen and installed, it reads
-//! no pages: scanned PDFs wait, unrecorded, and are read once an engine is there.
+//! It runs at idle priority. Scanned PDFs are read by ocrs, in `ocr-worker` (beside
+//! modeld), with the models `tools/install-ocr-models` puts in DIR: `/data/models`
+//! on the device, else `~/.local/share/idealos/models`. Until they're there,
+//! scanned PDFs wait, unrecorded, and are read once they are (after a restart).
 //!
 //! Started by session as a `bus=system` service, it uses the bus connection session
 //! made for it; otherwise it connects to the default socket (or `--socket`).
@@ -11,11 +13,29 @@ use std::sync::Arc;
 
 use bus_client::service;
 
-const USAGE: &str = "usage: modeld [--socket PATH]";
+const USAGE: &str = "usage: modeld [--socket PATH] [--models DIR] [--threads N]";
+
+/// Where the models are on the device.
+const DEVICE_MODELS: &str = "/data/models";
+
+/// The models directory when none is given: the device's, or one in the user's
+/// data directory away from it.
+fn default_models() -> PathBuf {
+    let device = PathBuf::from(DEVICE_MODELS);
+    if device.is_dir() || std::path::Path::new("/data").is_dir() {
+        return device;
+    }
+    let data = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")));
+    data.map(|d| d.join("idealos/models")).unwrap_or(device)
+}
 
 fn main() {
     service::init_logging();
     let mut socket: Option<PathBuf> = None;
+    let mut models: Option<PathBuf> = None;
+    let mut threads = 2;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -26,11 +46,34 @@ fn main() {
                         .unwrap_or_else(|| service::usage_error("modeld", "--socket needs a path", USAGE)),
                 )
             }
+            "--models" => {
+                models =
+                    Some(args.next().map(PathBuf::from).unwrap_or_else(|| {
+                        service::usage_error("modeld", "--models needs a directory", USAGE)
+                    }))
+            }
+            "--threads" => {
+                threads = args
+                    .next()
+                    .and_then(|n| n.parse().ok())
+                    .filter(|n| *n > 0)
+                    .unwrap_or_else(|| service::usage_error("modeld", "--threads needs a number", USAGE))
+            }
             other => service::usage_error("modeld", &format!("unknown argument {other}"), USAGE),
         }
     }
     modeld::idle_priority();
-    let config = modeld::Config { ocr: Arc::new(modeld::NoEngine("no OCR engine is installed yet".into())) };
+    let worker = std::env::current_exe()
+        .ok()
+        .and_then(|me| Some(me.parent()?.join("ocr-worker")))
+        .unwrap_or_else(|| PathBuf::from("ocr-worker"));
+    let ocr = modeld::ocr::Ocrs {
+        worker,
+        models: models.unwrap_or_else(default_models),
+        threads,
+        memory: modeld::ocr::WORKER_MEMORY,
+    };
+    let config = modeld::Config { ocr: Arc::new(ocr) };
     service::run("modeld", async move {
         let bus = service::connect_and_claim(socket, protocol::model::SERVICE).await?;
         log::info!("modeld: serving model");

@@ -19,6 +19,8 @@ use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::time::Instant;
 
+pub mod ocr;
+
 use bus_client::{CallError, Client};
 use protocol::db::{self, Doc, DocsResult, WatchEvent};
 use protocol::model::{MAX_OCR_PAGES, MIN_PAGE_CHARS};

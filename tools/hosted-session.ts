@@ -55,7 +55,9 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     `speech      always  bus=system  ${bin}/speechd`,
     // Synthesized sounds, played through audiod.
     `synth       always  bus=system  ${bin}/synthd`,
-    // On-device models: OCR for scanned PDFs (it waits while no engine is installed).
+    // On-device models: OCR for scanned PDFs by its ocr-worker, beside it, with the
+    // models tools/install-ocr-models --local put in ~/.local/share/idealos/models
+    // (without them, scans wait).
     `model       always  bus=system  ${bin}/modeld`,
     // Social accounts, with a pretend Bluesky: nothing is posted from a Mac.
     `social      always  bus=system  ${bin}/sociald --fake`,
