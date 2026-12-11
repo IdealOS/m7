@@ -18,6 +18,7 @@ pub mod client;
 pub mod format;
 pub mod run;
 pub mod state;
+pub mod sync;
 
 use std::time::Duration;
 

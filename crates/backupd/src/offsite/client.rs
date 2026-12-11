@@ -17,6 +17,9 @@ use super::{Error, Result};
 const TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// Most bytes read from an answer that isn't an object.
 const MAX_ANSWER: u64 = 1 << 20;
+/// Most bytes of sync records in one answer: the server sends about 8 MB, or
+/// one record of up to 4 MB.
+const MAX_SYNC_ANSWER: u64 = 16 << 20;
 
 /// What a backup server said about an upload.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -153,6 +156,35 @@ impl Client {
                 None => return Ok(out),
             }
         }
+    }
+
+    /// Append a sealed sync record to log `log`; its sequence number.
+    pub fn sync_append(&self, log: &str, record: &[u8]) -> Result<u64> {
+        let (status, answer) = self.send("POST", &format!("/v1/sync/logs/{log}"), Some(record))?;
+        if status != 201 {
+            return Err(refused(status, &answer, "sending a change"));
+        }
+        let answer: serde_json::Value = serde_json::from_slice(&answer).unwrap_or_default();
+        answer["seq"].as_u64().ok_or_else(|| Error::Server("an odd answer to a sync record".into()))
+    }
+
+    /// The vault's sync records after sequence number `after`, up to `limit`.
+    pub fn sync_changes(&self, after: u64, limit: u32) -> Result<Vec<backup_crypto::sync::Entry>> {
+        let path = format!("/v1/sync/changes?after={after}&limit={limit}");
+        let mut answer = self.request("GET", &path, None)?;
+        let status = answer.status().as_u16();
+        let mut body = Vec::new();
+        answer
+            .body_mut()
+            .with_config()
+            .limit(MAX_SYNC_ANSWER)
+            .reader()
+            .read_to_end(&mut body)
+            .map_err(|e| Error::Network(format!("reading changes: {e}")))?;
+        if status != 200 {
+            return Err(refused(status, &body, "reading changes"));
+        }
+        backup_crypto::sync::decode(&body).ok_or_else(|| Error::Server("an odd list of changes".into()))
     }
 
     /// A signed request; the answer's status and (small) body.
