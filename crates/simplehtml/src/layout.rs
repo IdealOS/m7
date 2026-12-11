@@ -1513,9 +1513,11 @@ impl<'a> Engine<'a> {
         };
         let height = h.clamp(0.0, crate::style::MAX_LENGTH) + pt + pb + b[0] + b[2];
         let rect = Rect { x, y, w, h: height };
-        let mut paints = Vec::new();
+        // Painted straight into the sink: a list of its own for each picture
+        // cost an allocation per picture per layout.
+        let mut paints = std::mem::take(&mut self.sink.paints);
         self.atomic(id, rect, opacity, &mut paints);
-        self.sink.paints.extend(paints);
+        self.sink.paints = paints;
         Laid { height, first_baseline: None, last_baseline: None }
     }
 
@@ -2542,12 +2544,7 @@ impl<'a> Engine<'a> {
     /// A picture's height for each unit of its width: its own, once it's
     /// here, or its width and height attributes'.
     fn image_ratio(&self, id: NodeId, img: &Image) -> Option<f32> {
-        (self.image_size)(id).filter(|n| n.0 > 0.0 && n.1 > 0.0).map(|n| n.1 / n.0).or(
-            match (img.width, img.height) {
-                (Some(w), Some(h)) if w > 0 => Some(h as f32 / w as f32),
-                _ => None,
-            },
-        )
+        ratio_of((self.image_size)(id), img)
     }
 
     fn image_box(&mut self, id: NodeId, img: &Image, avail: f32) -> (f32, f32) {
@@ -2564,7 +2561,7 @@ impl<'a> Engine<'a> {
             Length::Percent(_) => None,
             l => Some(px(l, avail)),
         };
-        let ratio = self.image_ratio(id, img);
+        let ratio = ratio_of(natural, img);
         let (mut w, mut h) = match (w, h) {
             (Some(w), Some(h)) => (w, h),
             (Some(w), None) => (w, ratio.map_or(w, |r| w * r)),
@@ -3394,6 +3391,15 @@ fn roman(mut n: usize) -> String {
         }
     }
     s
+}
+
+/// A picture's height for each unit of its width, from its own size
+/// (`natural`) once it's here, or else its width and height attributes.
+fn ratio_of(natural: Option<(f32, f32)>, img: &Image) -> Option<f32> {
+    natural.filter(|n| n.0 > 0.0 && n.1 > 0.0).map(|n| n.1 / n.0).or(match (img.width, img.height) {
+        (Some(w), Some(h)) if w > 0 => Some(h as f32 / w as f32),
+        _ => None,
+    })
 }
 
 #[cfg(test)]
