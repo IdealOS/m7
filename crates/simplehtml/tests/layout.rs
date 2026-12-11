@@ -527,3 +527,19 @@ fn a_page_is_never_less_than_empty() {
     l.check(&doc).unwrap();
     assert_eq!(l.height, 0.0);
 }
+
+/// Found by fuzzing (the `normalize` target): a percentage width in a
+/// percentage width multiplies, so tables nested 953% in 953% grew past any
+/// limit. Resolved lengths stay within `MAX_LENGTH`, as declared ones do.
+#[test]
+fn percentages_of_percentages_stay_within_the_longest_length() {
+    let mut html = String::new();
+    for _ in 0..12 {
+        html.push_str("<table width='953%'><tr><td>x");
+    }
+    let doc = normalize(&html);
+    for width in [1.0, 916.0] {
+        let l = layout(&doc, width, &mut Fixed, &|_| None);
+        l.check(&doc).unwrap_or_else(|e| panic!("at {width}px: {e}"));
+    }
+}

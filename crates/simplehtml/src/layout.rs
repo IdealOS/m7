@@ -643,10 +643,16 @@ struct Engine<'a> {
     in_table: bool,
 }
 
+/// `l` in pixels, a percentage of `of`: within [`MAX_LENGTH`] either way, as
+/// normalizing keeps lengths, since a percentage of a percentage (a 900%
+/// table in a 900% table, and so on down) would otherwise grow without end.
+///
+/// [`MAX_LENGTH`]: crate::style::MAX_LENGTH
 fn px(l: Length, of: f32) -> f32 {
+    let max = crate::style::MAX_LENGTH;
     match l {
         Length::Px(p) => p,
-        Length::Percent(p) => p / 100.0 * of,
+        Length::Percent(p) => (p / 100.0 * of).clamp(-max, max),
         Length::Auto => 0.0,
     }
 }
