@@ -4,7 +4,7 @@
 import type { Computer, Entry, ImportStatus, Login, RemoteShare, Source, UsbDrive } from "@idealos/sdk";
 import { byteText } from "../../../sdk/src/bytes.ts";
 import { countText } from "../../../sdk/src/count.ts";
-import { timeText, whenText } from "../../../sdk/src/date.ts";
+import { relativeDayText, timeText, whenText } from "../../../sdk/src/date.ts";
 
 /**
  * A source from what was typed: `smb://user@host[:port]/share` (as importd's
@@ -192,10 +192,10 @@ export function sizeText(e: Entry): string {
   return e.kind === "folder" ? "" : size(e.size);
 }
 
-/** When an entry last changed, for the Modified column: "Today 09:41", "30 Nov", "30 Nov 2024". */
+/** When an entry last changed, for the Modified column: "Today 9:41 AM", "Nov 30", "Nov 30, 2024". */
 export function modifiedText(ms: number | null | undefined, now: number, locale?: string): string {
   if (!ms || ms <= 0) return "";
-  if (new Date(ms).toDateString() === new Date(now).toDateString()) return `Today ${timeText(ms, locale)}`;
+  if (new Date(ms).toDateString() === new Date(now).toDateString()) return `${relativeDayText(0, locale)} ${timeText(ms, locale)}`;
   return whenText(ms, now, locale);
 }
 

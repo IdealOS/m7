@@ -134,3 +134,40 @@ export function dateTimeText(ms: number, locale?: string, seconds = false): stri
     ...(seconds ? { second: "2-digit" } : {}),
   }).format(ms);
 }
+
+// --- Relative times, through Intl.RelativeTimeFormat --------------------------
+
+const relatives = new Map<string, Intl.RelativeTimeFormat>();
+
+function relative(locale: string | undefined): Intl.RelativeTimeFormat {
+  const key = locale ?? "";
+  let f = relatives.get(key);
+  if (!f) {
+    f = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+    relatives.set(key, f);
+  }
+  return f;
+}
+
+/** `s` with its first letter a capital, as a label starts. */
+const capital = (s: string, locale?: string) => s.charAt(0).toLocaleUpperCase(locale) + s.slice(1);
+
+/**
+ * A day near today in words, as a label: "Today", "Tomorrow", "Yesterday",
+ * "In 3 days", "2 days ago" (`days` from today; "Heute", "Morgen" in German).
+ */
+export function relativeDayText(days: number, locale?: string): string {
+  return capital(relative(locale).format(days, "day"), locale);
+}
+
+/** How long ago `then` was, from `now`, in the largest whole unit: "now",
+ * "5 minutes ago", "1 hour ago", "yesterday", "3 days ago". */
+export function agoText(then: number, now: number, locale?: string): string {
+  const mins = Math.floor(Math.max(0, now - then) / 60_000);
+  const f = relative(locale);
+  if (mins < 1) return f.format(0, "second");
+  if (mins < 60) return f.format(-mins, "minute");
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return f.format(-hours, "hour");
+  return f.format(-Math.floor(hours / 24), "day");
+}

@@ -3,7 +3,7 @@
 // they read, and editing one as a draft that becomes a document patch.
 
 import type { Doc } from "@idealos/sdk";
-import { dateFormat } from "../../../sdk/src/date.ts";
+import { agoText, dateFormat } from "../../../sdk/src/date.ts";
 
 /** A value with a label: an email, a phone number, an address, a website. */
 export interface Labeled {
@@ -232,8 +232,7 @@ export function syncText(account: Doc | undefined, count: number, now: number): 
   if (!c) return "Contacts haven't synced yet.";
   if (typeof c.error === "string" && c.error) return c.error;
   const synced = typeof c.synced === "number" ? c.synced : 0;
-  const ago = Math.max(0, Math.round((now - synced) / 60_000));
-  const when = synced === 0 ? "" : ago < 1 ? ", synced just now" : `, synced ${ago} min ago`;
+  const when = synced === 0 ? "" : `, synced ${agoText(synced, now)}`;
   return `${count} contact${count === 1 ? "" : "s"}${when}`;
 }
 
