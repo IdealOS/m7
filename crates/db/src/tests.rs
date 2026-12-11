@@ -411,6 +411,11 @@ fn filters_for_the_few_emails_waiting_on_maild_use_an_index() {
         assert!(p.iter().any(|step| step.contains(&format!("schema_{field}"))), "{field}: {p:?}");
     }
     assert_eq!(s.query(&pictures).unwrap().len(), 3);
+    // `$in` looks each value up (`<expr>=?`), not every document of the type in
+    // the index (`type=?` alone): maild's `gmailId $in [100 ids]` took 75 s.
+    let ids: Vec<Value> = (0..100).map(|i| json!(format!("id{i}"))).collect();
+    let p = plan(&s, &limited(json!({"gmailId": {"$in": ids}}), 1000));
+    assert!(p.iter().any(|step| step.contains("schema_gmailId (type=? AND <expr>=?)")), "{p:?}");
 }
 
 /// A schema index too slow to build as the store opens (a schema started listing

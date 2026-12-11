@@ -319,9 +319,33 @@ impl Compiler {
             }
             "$in" | "$nin" => {
                 let Value::Array(items) = arg else { return bad(format!("{op} takes a list")) };
-                let mut alts = Vec::new();
+                // Strings and numbers as one `IN (...)` each, which SQLite looks up
+                // in the field's expression index value by value. As an OR of
+                // equalities it read every document of the type instead: maild's
+                // `gmailId $in [100 ids]` took 75 s on the Pi (2026-12-10).
+                let (mut texts, mut numbers, mut alts) = (Vec::new(), Vec::new(), Vec::new());
                 for item in items {
-                    alts.push(self.equals(path, scalar(op, item)?)?);
+                    match scalar(op, item)? {
+                        Value::String(_) => texts.push(item),
+                        Value::Number(_) => numbers.push(item),
+                        other => {
+                            alts.push(self.equals(path, other)?);
+                            continue;
+                        }
+                    }
+                    self.term()?;
+                }
+                for (values, types) in [(texts, "= 'text'"), (numbers, "IN ('integer', 'real')")] {
+                    if values.is_empty() {
+                        continue;
+                    }
+                    let ps: Vec<String> = values.into_iter().map(|v| self.bind(sql_value(v))).collect();
+                    alts.push(format!(
+                        "({} IN ({}) AND {} {types})",
+                        extract(path),
+                        ps.join(", "),
+                        json_type(path)
+                    ));
                 }
                 let any = if alts.is_empty() { "0".to_owned() } else { format!("({})", alts.join(" OR ")) };
                 if op == "$in" { any } else { not(&any) }
