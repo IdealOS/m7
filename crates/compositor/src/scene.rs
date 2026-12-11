@@ -1856,6 +1856,7 @@ impl Scene {
         }
         match node.kind {
             NodeKind::Vlist => Some(Parts::List(Box::new(self.list_parts(id, node)))),
+            NodeKind::Scroll => Some(Parts::Scroll(self.table_metrics(id))),
             NodeKind::Slider => Some(Parts::Thumb {
                 thumb: Box::new(self.part_style_in(id, "slider-thumb", states)),
                 track: Some(Box::new(self.part_style(id, "slider-track"))),
@@ -1876,6 +1877,7 @@ impl Scene {
             grid: crate::table::is_table(&node.props).then(|| self.part_style(id, "table-grid")),
             odd: self.part_style_in(id, "list-row", vec![State::Odd]),
             selected: self.part_style_in(id, "list-row", vec![State::Selected]),
+            metrics: self.table_metrics(id),
         }
     }
 
@@ -1938,9 +1940,11 @@ impl Scene {
         scope.compute(&scope.root(None), &info)
     }
 
-    /// The header height and cell padding of table `id` (see [`crate::table::Metrics`]).
+    /// The header height and cell padding of table `id`, and the scrollbar
+    /// sizes of list or scroll view `id` (see [`crate::table::Metrics`]).
     pub fn table_metrics(&self, id: NodeId) -> crate::table::Metrics {
         crate::table::Metrics::of(&self.part_style(id, "table-header"))
+            .with_scrollbar(&self.part_style(id, "scrollbar"), &self.part_style(id, "scrollbar-wide"))
     }
 
     /// Node `id`'s computed style (the root's, for a node outside the tree).

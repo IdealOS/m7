@@ -548,7 +548,8 @@ fn draw_header(
 }
 
 /// Where scroll view props `p` at `rect` draw their thumb, if the content is taller
-/// than the view: 4 pixels wide, 8 while hovered or dragged (`_thumb`).
+/// than the view: `m.bar` wide (4 pixels), `m.bar_wide` (8) while hovered or
+/// dragged (`_thumb`).
 pub fn scroll_thumb(rect: Rect, p: &Props, m: crate::table::Metrics) -> Option<Rect> {
     let (rect, content) = scroll_geometry(rect, p, m);
     if content <= rect.h + 0.5 {
@@ -557,7 +558,7 @@ pub fn scroll_thumb(rect: Rect, p: &Props, m: crate::table::Metrics) -> Option<R
     let scrolled = num(p, "_scroll", 0.0);
     let h = (rect.h * rect.h / content).max(24.0);
     let y = rect.y + (rect.h - h) * (scrolled / (content - rect.h)).clamp(0.0, 1.0);
-    let w = if p.contains_key("_thumb") && !p["_thumb"].is_null() { 8.0 } else { 4.0 };
+    let w = if p.contains_key("_thumb") && !p["_thumb"].is_null() { m.bar_wide } else { m.bar };
     Some(Rect { x: rect.x + rect.w - w - 2.0, y, w, h })
 }
 
@@ -613,6 +614,8 @@ pub struct ListParts {
     pub grid: Option<Style>,
     pub odd: Style,
     pub selected: Style,
+    /// Its header's and scrollbar's sizes (`Scene::table_metrics`).
+    pub metrics: crate::table::Metrics,
 }
 
 /// The parts of a node that the compositor draws and a sheet styles by class.
@@ -626,6 +629,8 @@ pub enum Parts {
         thumb: Box<Style>,
         track: Option<Box<Style>>,
     },
+    /// A scroll view's scrollbar sizes.
+    Scroll(crate::table::Metrics),
 }
 
 impl Parts {
@@ -1228,7 +1233,7 @@ pub fn draw(
             }
             let parts = Parts::list(parts);
             let header = parts.and_then(|l| l.header.as_ref());
-            let m = header.map(crate::table::Metrics::of).unwrap_or_default();
+            let m = parts.map(|l| l.metrics).unwrap_or_default();
             draw_rows(&mut o, p, rect, clip, style, parts, m);
             if let Some(grid) = parts.and_then(|l| l.grid.as_ref()) {
                 draw_grid(&mut o, p, rect, clip, style, grid, m);
@@ -1242,12 +1247,12 @@ pub fn draw(
                     Some(_) => style.var("scrollbar-hover"),
                     None => style.var("scrollbar"),
                 };
-                o.quad(bar, ink, Rgba::TRANSPARENT, 0.0, bar.w / 2.0);
+                o.quad(bar, ink, Rgba::TRANSPARENT, 0.0, m.bar_corner(bar.w));
             }
             if let Some(bar) = crate::table::x_thumb(rect, p, m) {
                 let active = p.get("_thumb_x").is_some_and(|v| !v.is_null());
                 let ink = style.var(if active { "scrollbar-active" } else { "scrollbar" });
-                o.quad(bar, ink, Rgba::TRANSPARENT, 0.0, bar.h / 2.0);
+                o.quad(bar, ink, Rgba::TRANSPARENT, 0.0, m.bar_corner(bar.h));
             }
         }
         NodeKind::Scroll => {
@@ -1256,13 +1261,17 @@ pub fn draw(
             }
             // A thin scrollbar when the content is taller than the view, wider and
             // darker while hovered or dragged (`_thumb`).
-            if let Some(bar) = scroll_thumb(rect, p, crate::table::Metrics::default()) {
+            let m = match parts {
+                Some(Parts::Scroll(m)) => *m,
+                _ => crate::table::Metrics::default(),
+            };
+            if let Some(bar) = scroll_thumb(rect, p, m) {
                 let ink = match p.get("_thumb").and_then(Value::as_str) {
                     Some("active") => style.var("scrollbar-active"),
                     Some(_) => style.var("scrollbar-hover"),
                     None => style.var("scrollbar"),
                 };
-                o.quad(bar, ink, Rgba::TRANSPARENT, 0.0, bar.w / 2.0);
+                o.quad(bar, ink, Rgba::TRANSPARENT, 0.0, m.bar_corner(bar.w));
             }
         }
         // Containers draw only what a style gives them: `.card { background: ... }`.

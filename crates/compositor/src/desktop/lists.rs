@@ -93,7 +93,8 @@ impl Desktop {
         let flag = |k: &str| self.prop(list, k).and_then(Value::as_bool) == Some(true);
         let reorder = flag("reorder");
         if !(reorder || flag("drag_out"))
-            || (self.scroll_extent(list) > 0.0 && x >= rect.x + rect.w - THUMB_ZONE)
+            || (self.scroll_extent(list) > 0.0
+                && x >= rect.x + rect.w - self.scene.table_metrics(list).zone())
         {
             return None;
         }
@@ -425,16 +426,14 @@ impl Desktop {
     pub(super) fn selectable_at(&mut self, root: NodeId, x: f32, y: f32) -> Option<(NodeId, Option<usize>)> {
         let (list, rect) = self.list_at(root, x, y)?;
         self.selectable(list)?;
-        if self.scroll_extent(list) > 0.0 && x >= rect.x + rect.w - THUMB_ZONE {
+        let m = self.scene.table_metrics(list);
+        if self.scroll_extent(list) > 0.0 && x >= rect.x + rect.w - m.zone() {
             return None;
         }
         let p = &self.scene.node(list).expect("found").props;
-        let body = table::body(rect, p, self.scene.table_metrics(list));
+        let body = table::body(rect, p, m);
         // Not the header, nor the sideways scrollbar along the bottom.
-        if y < body.y
-            || table::x_thumb(rect, p, self.scene.table_metrics(list))
-                .is_some_and(|t| y >= t.y + t.h + 2.0 - THUMB_ZONE)
-        {
+        if y < body.y || table::x_thumb(rect, p, m).is_some_and(|t| y >= t.y + t.h + 2.0 - m.zone()) {
             return None;
         }
         let (count, h) = (num(p, "count", 0.0).max(0.0) as usize, num(p, "row_height", 28.0).max(1.0));
