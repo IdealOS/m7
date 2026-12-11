@@ -11,8 +11,8 @@ releases](https://github.com/IdealOS/m7/releases?q=sdk-v) (releases tagged
 `sdk-v`), then:
 
 ```sh
-tar -xzf idealos-sdk-0.1.0.tar.gz
-cd idealos-sdk-0.1.0
+tar -xzf idealos-sdk-0.1.1.tar.gz
+cd idealos-sdk-0.1.1
 ./idealos help
 ```
 

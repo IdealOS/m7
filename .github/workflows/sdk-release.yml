@@ -1,34 +1,38 @@
-# Publishes the app SDK: when a release tagged sdk-vVERSION is published, packs
-# the SDK at that tag (make sdk-pack) and attaches idealos-sdk-VERSION.tar.gz to
-# the release. VERSION must be sdk/package.json's version. The guide's getting
-# started links to the latest SDK release's download.
+# Publishes the app SDK. Run it by hand from the Actions tab ("SDK release",
+# "Run workflow", on main). It packs the SDK (make sdk-pack), checks that the
+# download works from an empty folder, then creates the pre-release
+# sdk-vVERSION with idealos-sdk-VERSION.tar.gz attached, where VERSION is
+# sdk/package.json's version. The repo's releases are immutable: a published
+# release can't get new files, and its tag can't be reused, so the release is
+# created here with the tarball already attached. To publish a new SDK, bump
+# sdk/package.json's version first. The guide's getting started links to the
+# SDK releases.
 name: SDK release
 
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   pack:
-    if: startsWith(github.event.release.tag_name, 'sdk-v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 26
-      # The tag and the SDK's version must agree, so the download's name and
-      # folder say what's in it.
-      - run: |
-          tag="${{ github.event.release.tag_name }}"
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           version="$(node -p 'require("./sdk/package.json").version')"
-          if [ "$tag" != "sdk-v$version" ]; then
-            echo "release tag $tag doesn't match sdk/package.json's version $version (sdk-v$version)" >&2
+          if gh release view "sdk-v$version" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "sdk-v$version" >/dev/null; then
+            echo "sdk-v$version already exists; bump sdk/package.json's version" >&2
             exit 1
           fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       # The download must work from an empty folder: make an app from each
       # template and check and build it with the packed SDK.
       - run: make sdk-pack
@@ -39,6 +43,12 @@ jobs:
           "$sdk/idealos" create window-app
           "$sdk/idealos" create list-app --template list
           for app in window-app list-app; do "$sdk/idealos" check $app && "$sdk/idealos" build $app; done
-      - run: gh release upload "${{ github.event.release.tag_name }}" target/sdk/idealos-sdk-*.tar.gz --clobber
-        env:
+      # gh uploads the file to a draft and then publishes it, which is the only
+      # order an immutable release allows.
+      - env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "sdk-v$VERSION" "target/sdk/idealos-sdk-$VERSION.tar.gz" \
+            --target "$GITHUB_SHA" --prerelease --generate-notes \
+            --title "Ideal OS SDK $VERSION"
