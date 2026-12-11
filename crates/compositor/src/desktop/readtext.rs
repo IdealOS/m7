@@ -188,11 +188,12 @@ impl Desktop {
         let Some(laid) = self.scene.html_laid(node) else { return String::new() };
         let mut flow = None;
         let mut out = String::new();
-        let mut last: Option<&Item> = None;
+        let mut last: Option<usize> = None;
         for (i, item) in laid.items.iter().enumerate().take(b.item + 1).skip(a.item) {
-            let Item::Text { text, node: Some(source), .. } = item else { continue };
+            let Item::Text { text, .. } = item else { continue };
+            let Some(source) = laid.source(i) else { continue };
             // What layout adds (a list's bullets and numbers) isn't copied.
-            let generated = laid.doc.nodes.get(*source as usize).is_none_or(|n| {
+            let generated = laid.doc.nodes.get(source as usize).is_none_or(|n| {
                 !matches!(n.kind, simplehtml::Kind::Text(_) | simplehtml::Kind::Placeholder(_))
             });
             let len = text.chars().count();
@@ -203,7 +204,7 @@ impl Desktop {
             }
             if let Some(prev) = last {
                 let flow = flow.get_or_insert_with(|| TextFlow::of(&laid.doc, laid.doc.band(laid.width)));
-                match join(flow, prev, item) {
+                match join(flow, laid, prev, i) {
                     Join::Line => {
                         let trimmed = out.trim_end_matches([' ', '\t']).len();
                         out.truncate(trimmed);
@@ -223,7 +224,7 @@ impl Desktop {
             } else {
                 out.push_str(&piece);
             }
-            last = Some(item);
+            last = Some(i);
         }
         out
     }
@@ -259,7 +260,7 @@ impl Desktop {
             .map(|(n, _)| n)
             .collect();
         let Some(k) = texts.iter().position(|&n| n == spot.item) else { return (spot, spot) };
-        let breaks = |k: usize| join(&flow, &laid.items[texts[k]], &laid.items[texts[k + 1]]) == Join::Line;
+        let breaks = |k: usize| join(&flow, laid, texts[k], texts[k + 1]) == Join::Line;
         let mut first = k;
         while first > 0 && !breaks(first - 1) {
             first -= 1;
@@ -456,14 +457,15 @@ fn nearest_run(items: &[Item], x: f32, y: f32) -> Option<usize> {
         .map(|(i, ..)| i)
 }
 
-/// What goes between runs of a page's text `a` and then `b`.
-fn join(flow: &TextFlow, a: &Item, b: &Item) -> Join {
-    let (Item::Text { rect: ra, font: fa, node: na, .. }, Item::Text { rect: rb, node: nb, .. }) = (a, b)
+/// What goes between items `a` and then `b` of page `laid`, both runs of text.
+fn join(flow: &TextFlow, laid: &crate::html::Laid, a: usize, b: usize) -> Join {
+    let (Some(Item::Text { rect: ra, font: fa, .. }), Some(Item::Text { rect: rb, .. })) =
+        (laid.items.get(a), laid.items.get(b))
     else {
         return Join::Line;
     };
     let same_line = rb.y < ra.y + ra.h / 2.0 && rb.x >= ra.x;
-    let joined = match (na, nb) {
+    let joined = match (laid.source(a), laid.source(b)) {
         (Some(na), Some(nb)) if na == nb => {
             if same_line {
                 Join::Nothing
@@ -471,7 +473,7 @@ fn join(flow: &TextFlow, a: &Item, b: &Item) -> Join {
                 Join::Space
             }
         }
-        (Some(na), Some(nb)) => flow.join(*na, *nb, same_line),
+        (Some(na), Some(nb)) => flow.join(na, nb, same_line),
         _ => Join::Line,
     };
     // Runs on one line with a gap between them (table cells, say).

@@ -50,9 +50,6 @@ pub enum Item {
         text: String,
         font: Font,
         color: Rgba,
-        /// The page's text node it's from (none for the note a page cut short
-        /// gets), so copied text can tell where blocks and line breaks are.
-        node: Option<simplehtml::NodeId>,
     },
     /// A picture the page names by `cid:`, a relative path or a web URL (in
     /// lower case): drawn from the blob the node's `images` gives for it once
@@ -83,6 +80,11 @@ pub struct Laid {
     pub height: f32,
     pub background: Rgba,
     pub items: Vec<Item>,
+    /// Which of the page's text nodes each text item is from, as (item index,
+    /// node), in item order, so copied text can tell where blocks and line
+    /// breaks are (see [`Laid::source`]). Kept apart from `items`, which each
+    /// frame of a scroll draws.
+    pub sources: Vec<(u32, simplehtml::NodeId)>,
     /// In document order, which is also Tab's.
     pub links: Vec<LinkBox>,
     pub anchors: Vec<(String, f32)>,
@@ -427,6 +429,7 @@ pub fn lay_out_until(
     let boxes_right = laid.boxes.values().fold(0.0_f32, |r, b| r.max(b.x + b.w));
     let boxes = laid.boxes;
     let mut items = Vec::with_capacity(laid.paints.len());
+    let mut sources = Vec::new();
     let quad = |rect: Rect, color: Rgba| Item::Quad {
         rect,
         color,
@@ -487,7 +490,8 @@ pub fn lay_out_until(
                 // Room to spare, so the renderer never wraps what was measured
                 // to fit on one line.
                 let rect = Rect { x, y: top, w: w + f.size, h: (f.size * 1.3).ceil() };
-                items.push(Item::Text { rect, text, font: f, color: rgba(color), node: Some(node) });
+                sources.push((items.len() as u32, node));
+                items.push(Item::Text { rect, text, font: f, color: rgba(color) });
             }
             Paint::Image { rect: r, node, .. } => items.push(match cid(node) {
                 Some(cid) => Item::Image { rect: rect(r), cid },
@@ -513,6 +517,7 @@ pub fn lay_out_until(
         height,
         background: rgba(laid.background),
         items,
+        sources,
         links: laid
             .links
             .into_iter()
@@ -736,7 +741,6 @@ fn cut_short_note(
         text: CUT_SHORT.to_string(),
         font: f,
         color: Rgba([96, 96, 96, 255]),
-        node: None,
     });
     band.y + band.h + pad
 }
@@ -758,6 +762,13 @@ fn zoom_to_fit(fits: f32) -> f32 {
 }
 
 impl Laid {
+    /// The page's text node item `item` is from, if it's text from one (not
+    /// the note a page cut short gets).
+    pub fn source(&self, item: usize) -> Option<simplehtml::NodeId> {
+        let i = self.sources.binary_search_by_key(&(item as u32), |&(at, _)| at).ok()?;
+        Some(self.sources[i].1)
+    }
+
     /// How much smaller it's shown in a view `width` wide: an email laid out
     /// wider than the view (a fixed 600px table in a narrow pane) is shown
     /// smaller to fit, as mail apps do, rather than cut off.
