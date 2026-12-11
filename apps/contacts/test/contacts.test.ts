@@ -65,8 +65,10 @@ test("how a contact reads", () => {
   assert.equal(subtitle(contactOf(sam)), "Site manager, Example Builders");
   assert.equal(subtitle(contactOf(rosa)), "rosa@example.com");
   assert.equal(subtitle(contactOf(doc("x", { name: "X", title: "Guide" }))), "Guide", "a title alone");
-  assert.equal(birthdayText("--04-12"), "12 April");
-  assert.equal(birthdayText("1990-12-01"), "1 December 1990");
+  assert.equal(birthdayText("--04-12", "en-GB"), "12 April");
+  assert.equal(birthdayText("1990-12-01", "en-GB"), "1 December 1990");
+  assert.equal(birthdayText("--02-29", "en-US"), "February 29");
+  assert.equal(birthdayText("1990-12-01", "de-DE"), "1. Dezember 1990");
   assert.equal(birthdayText("1990-13-01"), "");
 });
 

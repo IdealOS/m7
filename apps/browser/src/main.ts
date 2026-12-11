@@ -6,6 +6,7 @@
 // It reads every type (its one grant) and changes nothing.
 
 import {
+  dateTimeText,
   button,
   db,
   each,
@@ -98,9 +99,8 @@ function title(d: Doc): string {
   return typeof first === "string" ? first : d.id;
 }
 
-function when(ms: number): string {
-  return new Date(ms).toISOString().replace("T", " ").slice(0, 19);
-}
+/** A change's time, to the second, in the app's language and time zone. */
+const when = (ms: number) => dateTimeText(ms, undefined, true);
 
 function small(text: string | (() => string)): UiNode {
   return label({ text, size: 12, color: "$muted" });

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { daysInMonth, formatIsoDate, isLeapYear, monthGrid, monthNames, parseIsoDate, stepMonth, weekday, weekdayNames } from "../src/date.ts";
+import { dateTimeText, dayText, daysInMonth, formatIsoDate, timeText, whenText, isLeapYear, monthGrid, monthNames, parseIsoDate, stepMonth, weekday, weekdayNames } from "../src/date.ts";
 
 test("ISO dates read and written, with or without a year", () => {
   assert.deepEqual(parseIsoDate("1990-04-12"), { year: 1990, month: 4, day: 12 });
@@ -53,4 +53,30 @@ test("month and weekday names come from Intl, in the language asked for", () => 
   assert.equal(monthNames("de-DE")[2], "März");
   assert.deepEqual(weekdayNames("en-US"), ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
   assert.equal(weekdayNames("de-DE")[0], "Mo");
+});
+
+// Intl's output, with CLDR's narrow space before AM/PM made a plain one (app-host
+// keeps it, Node drops it).
+const plain = (s: string) => s.replace(/\u202f/g, " ");
+
+test("when something happened: today's time, this year's day, else with the year", () => {
+  const now = new Date(2026, 10, 30, 12, 0).getTime();
+  const at = (y: number, m: number, d: number, h = 0, mi = 0) => new Date(y, m - 1, d, h, mi).getTime();
+  assert.equal(whenText(at(2026, 11, 30, 9, 5), now, "en-GB"), "9:05");
+  assert.equal(whenText(at(2026, 11, 28, 9, 5), now, "en-GB"), "28 Nov");
+  assert.equal(whenText(at(2025, 3, 4), now, "en-GB"), "4 Mar 2025");
+  assert.equal(plain(whenText(at(2026, 11, 30, 14, 5), now, "en-US")), "2:05 PM");
+  assert.equal(whenText(at(2026, 11, 28, 9, 5), now, "en-US"), "Nov 28");
+  assert.equal(whenText(at(2025, 3, 4), now, "en-US"), "Mar 4, 2025");
+  assert.equal(whenText(at(2026, 11, 28), now, "de-DE"), "28. Nov.");
+  assert.equal(plain(timeText(at(2026, 1, 1, 14, 0), "en-US")), "2:00 PM");
+});
+
+test("days and full moments in the app's language", () => {
+  assert.equal(dayText(Date.UTC(2026, 0, 3), "en-GB", "UTC"), "3 Jan 2026");
+  assert.equal(dayText(Date.UTC(2026, 0, 3), "en-US", "UTC"), "Jan 3, 2026");
+  const t = new Date(2026, 11, 7, 10, 0, 5).getTime();
+  assert.equal(dateTimeText(t, "en-GB"), "Mon, 7 Dec 2026, 10:00");
+  assert.equal(dateTimeText(t, "en-GB", true), "Mon, 7 Dec 2026, 10:00:05");
+  assert.equal(plain(dateTimeText(t, "en-US")), "Mon, Dec 7, 2026, 10:00 AM");
 });

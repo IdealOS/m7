@@ -79,3 +79,58 @@ export function stepMonth(month: number, year: number | undefined, by: number): 
   const m = ((i % 12) + 12) % 12;
   return [m + 1, year === undefined ? undefined : year + Math.floor(i / 12)];
 }
+
+// --- Dates and times for people, in the app's language ------------------------
+// Through Intl.DateTimeFormat (app-host's Intl), so "28 Nov" in en-GB is
+// "Nov 28" in en-US and "28. Nov." in German. Without `locale`, the app's
+// default language (the Settings language). Formatters are kept, since making
+// one costs far more than using it.
+
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+/** A kept Intl.DateTimeFormat for `locale` and `options`. */
+export function dateFormat(locale: string | undefined, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${locale ?? ""} ${JSON.stringify(options)}`;
+  let f = formats.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat(locale, options);
+    formats.set(key, f);
+  }
+  return f;
+}
+
+const TIME: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
+const DAY_MONTH: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
+const DAY_MONTH_YEAR: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
+
+/** The time of day of `ms`: "09:05", or "9:05 AM" in en-US. */
+export function timeText(ms: number, locale?: string): string {
+  return dateFormat(locale, TIME).format(ms);
+}
+
+/**
+ * When something happened, as a list shows it, from `now`: the time for
+ * today ("09:05"), the day and month this year ("28 Nov"), else with the year
+ * ("4 Mar 2025"). In the device's time zone.
+ */
+export function whenText(ms: number, now: number, locale?: string): string {
+  const d = new Date(ms);
+  const n = new Date(now);
+  if (d.toDateString() === n.toDateString()) return timeText(ms, locale);
+  return dateFormat(locale, d.getFullYear() === n.getFullYear() ? DAY_MONTH : DAY_MONTH_YEAR).format(ms);
+}
+
+/** A day, without its time: "4 Mar 2025". `timeZone` is the device's without it. */
+export function dayText(ms: number, locale?: string, timeZone?: string): string {
+  return dateFormat(locale, timeZone ? { ...DAY_MONTH_YEAR, timeZone } : DAY_MONTH_YEAR).format(ms);
+}
+
+/** A moment in full: "Mon 7 Dec 2026, 10:00", with `seconds` "10:00:05". */
+export function dateTimeText(ms: number, locale?: string, seconds = false): string {
+  return dateFormat(locale, {
+    weekday: "short",
+    ...DAY_MONTH_YEAR,
+    ...TIME,
+    ...(seconds ? { second: "2-digit" } : {}),
+  }).format(ms);
+}

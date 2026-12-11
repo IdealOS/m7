@@ -69,7 +69,8 @@ test("the library is newest first, with undated photos last in their own order",
 test("months have a key and a title", () => {
   assert.equal(monthKey(at("2024-06-30T23:59:00Z")), "2024-06");
   assert.equal(monthKey(undefined), "undated");
-  assert.equal(monthTitle(at("2002-01-13T10:00:00Z")), "January 2002");
+  assert.equal(monthTitle(at("2002-01-13T10:00:00Z"), "en-GB"), "January 2002");
+  assert.equal(monthTitle(at("2002-01-13T10:00:00Z"), "de-DE"), "Januar 2002");
   assert.equal(monthTitle(undefined), "No date");
 });
 
@@ -110,7 +111,8 @@ test("stepping stays within the library", () => {
 });
 
 test("the info panel's words", () => {
-  assert.equal(takenText(at("2024-06-02T18:30:05Z")), "Sun 2 Jun 2024, 18:30");
+  assert.equal(takenText(at("2024-06-02T18:30:05Z"), "en-GB"), "Sun, 2 Jun 2024, 18:30");
+  assert.equal(takenText(at("2024-06-02T18:30:05Z"), "de-DE"), "So., 2. Juni 2024, 18:30");
   assert.equal(takenText(undefined), "No date");
   assert.equal(sizeText({ id: "1", blob: "a", width: 4032, height: 3024 }), "4032 × 3024 (12.2 MP)");
   assert.equal(sizeText({ id: "1", blob: "a", width: 4032, height: 3024, orientation: 6 }), "3024 × 4032 (12.2 MP)", "upright");

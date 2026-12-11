@@ -30,6 +30,10 @@ import {
   type Thread,
   loadProblem,
 } from "../src/mail.ts";
+import { dayText, timeText } from "../../../sdk/src/date.ts";
+// Intl gives U+202F before AM/PM in app-host, a plain space in Node.
+const plain = (s: string) => s.replace(/\u202f/g, " ");
+
 
 const doc = (type: string, data: Record<string, unknown>, id = "d1"): Doc => ({ id, type, created: 0, updated: 0, data });
 const box = (key: string) => MAILBOXES.find((m) => m.key === key)!;
@@ -87,9 +91,11 @@ test("rows say who wrote, in short, and match searches on what they show", () =>
 
 test("dates read briefly by how recent they are", () => {
   const now = new Date(2026, 10, 30, 15, 0).getTime();
-  assert.equal(dateText(new Date(2026, 10, 30, 9, 5).getTime(), now), "09:05");
-  assert.equal(dateText(new Date(2026, 10, 28, 9, 5).getTime(), now), "28 Nov");
-  assert.equal(dateText(new Date(2025, 2, 4).getTime(), now), "4 Mar 2025");
+  assert.equal(dateText(new Date(2026, 10, 30, 9, 5).getTime(), now, "en-GB"), "9:05");
+  assert.equal(dateText(new Date(2026, 10, 28, 9, 5).getTime(), now, "en-GB"), "28 Nov");
+  assert.equal(dateText(new Date(2025, 2, 4).getTime(), now, "en-GB"), "4 Mar 2025");
+  assert.equal(plain(dateText(new Date(2026, 10, 30, 9, 5).getTime(), now, "en-US")), "9:05 AM");
+  assert.equal(dateText(new Date(2026, 10, 28, 9, 5).getTime(), now, "en-US"), "Nov 28");
   assert.deepEqual([sizeText(800), sizeText(5120), sizeText(2_480_133)], ["800 B", "5 KB", "2.4 MB"]);
 });
 
@@ -163,8 +169,8 @@ test("how much is stored, and how far back", () => {
   const acct = (data: Record<string, unknown>) => doc("MailAccount", { address: "you@example.com", ...data });
   const back = new Date(2026, 9, 29, 12).getTime();
   assert.equal(storageText(acct({})), "", "before the first sync");
-  assert.equal(storageText(acct({ stored: { emails: 2000, bytes: 193_000_000 }, backfill: { before: back } })), "2,000 emails · 184.1 MB · back to 29 Oct 2026, getting older mail…");
-  assert.equal(storageText(acct({ stored: { emails: 1, bytes: 900 }, backfill: { before: back, done: true } })), "1 email · 900 B · back to 29 Oct 2026");
+  assert.equal(storageText(acct({ stored: { emails: 2000, bytes: 193_000_000 }, backfill: { before: back } })), `2,000 emails · 184.1 MB · back to ${dayText(back)}, getting older mail…`);
+  assert.equal(storageText(acct({ stored: { emails: 1, bytes: 900 }, backfill: { before: back, done: true } })), `1 email · 900 B · back to ${dayText(back)}`);
 });
 
 test("the status line reads the account's document", () => {
@@ -175,7 +181,7 @@ test("the status line reads the account's document", () => {
   assert.equal(statusText(acct({ syncing: true }), now, { done: 300, total: 2000, unit: "items" }), "Syncing 300 of 2000…");
   assert.equal(statusText(acct({ syncing: true }), now), "Syncing…");
   assert.equal(statusText(acct({ error: "can't reach Gmail" }), now), "Couldn't sync: can't reach Gmail");
-  assert.equal(statusText(acct({ lastSync: new Date(2026, 10, 30, 9, 5).getTime() }), now), "Up to date · last change 09:05");
+  assert.equal(statusText(acct({ lastSync: new Date(2026, 10, 30, 9, 5).getTime() }), now), `Up to date · last change ${timeText(new Date(2026, 10, 30, 9, 5).getTime())}`);
 });
 
 test("a live query that failed is shown, not left as an empty list", () => {

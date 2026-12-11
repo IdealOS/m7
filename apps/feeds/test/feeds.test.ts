@@ -71,14 +71,15 @@ test("a typed address becomes a feed's address, or says what's wrong", () => {
 
 test("dates and bylines read briefly", () => {
   const now = new Date(2026, 11, 7, 18, 0).getTime();
-  assert.equal(dateText(new Date(2026, 11, 7, 9, 5).getTime(), now), "09:05");
-  assert.equal(dateText(new Date(2026, 10, 30, 9, 5).getTime(), now), "30 Nov");
-  assert.equal(dateText(new Date(2025, 0, 2).getTime(), now), "2 Jan 2025");
+  assert.equal(dateText(new Date(2026, 11, 7, 9, 5).getTime(), now, "en-GB"), "9:05");
+  assert.equal(dateText(new Date(2026, 10, 30, 9, 5).getTime(), now, "en-GB"), "30 Nov");
+  assert.equal(dateText(new Date(2025, 0, 2).getTime(), now, "en-GB"), "2 Jan 2025");
+  assert.equal(dateText(new Date(2025, 0, 2).getTime(), now, "en-US"), "Jan 2, 2025");
   assert.equal(dateText(0, now), "");
-  assert.equal(fullDate(new Date(2026, 11, 7, 10, 0).getTime()), "Mon 7 Dec 2026, 10:00");
+  assert.equal(fullDate(new Date(2026, 11, 7, 10, 0).getTime(), "en-GB"), "Mon, 7 Dec 2026, 10:00");
   const item = itemOf(doc("FeedItem", { feed: { $link: "f1" }, author: "Ana Ruiz", date: new Date(2026, 11, 7, 10, 0).getTime() }));
   const feed = feedOf(doc("Feed", { url: "https://tram.example/", title: "Tram Notes" }, "f1"));
-  assert.equal(byline(item, feed), "Tram Notes  ·  Ana Ruiz  ·  Mon 7 Dec 2026, 10:00");
+  assert.equal(byline(item, feed), `Tram Notes  ·  Ana Ruiz  ·  ${fullDate(new Date(2026, 11, 7, 10, 0).getTime())}`);
   assert.equal(byline({ ...item, author: "", date: 0 }, undefined), "");
 });
 

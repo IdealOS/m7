@@ -25,7 +25,10 @@ what an app can rely on today.
   zone, likewise); any IANA zone
   works as `timeZone`, from data built into app-host. It's built the first
   time an app touches it, so an app that never does pays nothing. See below for
-  what it doesn't do yet.
+  what it doesn't do yet. The SDK's date helpers wrap it with the formatters
+  kept: `whenText(ms, now)` ("9:05" today, "28 Nov" this year, "4 Mar 2025"),
+  `dayText`, `timeText`, `dateTimeText`, and `dateFormat(locale, options)` for
+  anything else.
 - From app-host: `console`, `setTimeout`, `setInterval`, `clearTimeout`,
   `clearInterval`, `queueMicrotask`.
 
