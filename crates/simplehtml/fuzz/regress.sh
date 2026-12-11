@@ -11,7 +11,7 @@ target=$1 name=$3
 artifact=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 here=$(cd "$(dirname "$0")" && pwd)
 case $target in
-    layout_doc) out="$here/../tests/regressions/$name.tree.json" ;;
+    layout_doc | resize) out="$here/../tests/regressions/$name.tree.json" ;;
     normalize | css | email) out="$here/../tests/regressions/$name.html" ;;
     *) echo "no target $target" >&2; exit 2 ;;
 esac

@@ -38,7 +38,7 @@ done | grep -q same; then
 fi
 saved=$(mktemp)
 FUZZ_SAVE=$saved "$here/fuzz.sh" run "$target" "$input" > /dev/null 2>&1 || true
-case $target in layout_doc) lang=json kind="tree (tests/regressions/NAME.tree.json)" ;; *) lang=html kind="page (tests/regressions/NAME.html)" ;; esac
+case $target in layout_doc | resize) lang=json kind="tree (tests/regressions/NAME.tree.json)" ;; *) lang=html kind="page (tests/regressions/NAME.html)" ;; esac
 bytes=$(base64 < "$input" | tr -d '\n')
 body=$(mktemp)
 {

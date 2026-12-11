@@ -13,7 +13,7 @@ shift 2
 case $target in
     normalize) max_len=131072 ;; # whole pages
     css) max_len=16384 ;;
-    layout_doc | email) max_len=4096 ;; # choices, not text: plenty
+    layout_doc | email | resize) max_len=4096 ;; # choices, not text: plenty
     *) echo "no target $target" >&2; exit 2 ;;
 esac
 here=$(cd "$(dirname "$0")" && pwd)

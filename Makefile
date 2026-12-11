@@ -40,7 +40,7 @@ html-census:       ## What normalizing HTML leaves out (CSS properties, values, 
 	cargo run --release -p simplehtml --bin html-census -- $(ARGS)
 html-compare:      ## A page (target/html-compare/index.html) of each HTML corpus case in Chrome beside the compositor's drawing, most different first (ARGS="--only PREFIX --width 600 DIR")
 	cargo run --release -p compositor --bin html-compare -- $(ARGS)
-fuzz:              ## Fuzz the HTML renderer: one target (normalize, css, layout_doc, email) for a while, seeded from the corpus; needs nightly and cargo-fuzz (TARGET=email FUZZ_TIME=300)
+fuzz:              ## Fuzz the HTML renderer: one target (normalize, css, layout_doc, email, resize) for a while, seeded from the corpus; needs nightly and cargo-fuzz (TARGET=email FUZZ_TIME=300)
 	crates/simplehtml/fuzz/run.sh $(or $(TARGET),email) $(or $(FUZZ_TIME),300)
 bench-html:        ## Instruction counts (Valgrind) of the HTML renderer per corpus page, compared with the last run; Linux only, needs valgrind and gungraun-runner 0.20.1 (ARGS='"*::perf_stories_400" --save-baseline=main')
 	cd crates/simplehtml/bench && cargo bench -- $(ARGS)

@@ -1,0 +1,80 @@
+#!/bin/sh
+# Run html-replay (crates/compositor/src/bin/html-replay.rs) on a dev image over a
+# directory of real mail on the device: every .eml (its HTML part) and .html under
+# DIR, normalized and laid out as Mail shows it, listing what panics, runs out of
+# layout fuel, reaches the depth limit or takes over 200 ms in a step. It prints
+# file names and timings only, never a message's text. The report is saved under
+# image/output/reports.
+#
+# Usage: tools/pi-html-replay HOST DIR [PORT] [--no-build] [--slow MS]
+#   tools/pi-html-replay 192.168.86.51 /data/claude-me/mail-export
+#
+# DIR is a path on the device (put an export there with scp first, under
+# /data/<branch>/). It builds this checkout's html-replay in the build VM (as
+# tools/pi-html-bench does) and pushes it to /data/<branch>/bin, then runs it over
+# SSH beside whatever is running. It times layout, so on a real device it needs
+# this checkout's exclusive lease first (tools/pi-claim). It leaves
+# /data/<branch>/bin/html-replay and the reports under /data/<branch>/html-replay.
+set -eu
+. "$(dirname "$0")/_vm.sh"
+USAGE="usage: tools/pi-html-replay HOST DIR [PORT] [--no-build] [--slow MS]"
+HOST="${1:?$USAGE}"
+MAILDIR="${2:?$USAGE}"
+shift 2
+PORT=22
+SLOW=
+BUILD=1
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--slow) SLOW="${2:?--slow needs a number}"; shift ;;
+	--no-build) BUILD= ;;
+	*[!0-9]* | "") echo "unknown argument $1"; exit 2 ;;
+	*) PORT="$1" ;;
+	esac
+	shift
+done
+case "$SLOW" in *[!0-9]*) echo "--slow must be a number of ms"; exit 2 ;; esac
+case "$MAILDIR" in *"'"*) echo "DIR can't hold a quote"; exit 2 ;; esac
+. "$REPO/tools/_device.sh"
+require_lease exclusive
+
+# Files on the device go under /data/<branch> (AGENTS.md: "Using the Pi").
+DIR="$(owner_dir)"
+BIN="$REPO/target/device-one/html-replay"
+
+if [ -n "$BUILD" ]; then
+	vm_require
+	vm_sync_src
+	built_in="deploy-out/$(basename "$REPO")"
+	# Headless: no window system, and no KMS either (it draws offscreen).
+	# shellcheck disable=SC2016 # expanded in the VM
+	vm_cargo_shared '$HOME/deploy-target' --release "
+		cargo build --release --locked -p compositor --bin html-replay --no-default-features
+		mkdir -p ~/$built_in
+		cp \"\$CARGO_TARGET_DIR/release/html-replay\" ~/$built_in/html-replay"
+	mkdir -p "$(dirname "$BIN")"
+	rsync -a -e "ssh -F $SSH_CONFIG" "lima-$VM:$built_in/html-replay" "$BIN"
+fi
+[ -f "$BIN" ] || { echo "No $BIN: run without --no-build first."; exit 1; }
+sum=$(shasum -a 256 "$BIN" | cut -c1-12)
+remote "mkdir -p '$DIR/bin' '$DIR/html-replay' && cat > '$DIR/bin/html-replay.new' && chmod 755 '$DIR/bin/html-replay.new' &&
+	mv '$DIR/bin/html-replay.new' '$DIR/bin/html-replay'" <"$BIN"
+echo "Pushed html-replay ($sum) to $HOST:$DIR/bin."
+
+STAMP="$(date +%Y%m%d-%H%M%S)"
+ARGS=""
+[ -n "$SLOW" ] && ARGS="--slow $SLOW"
+mkdir -p "$REPO/image/output/reports"
+OUT="$REPO/image/output/reports/html-replay-$(printf %s "$HOST" | tr -c 'A-Za-z0-9.-' _)-$STAMP"
+{
+	echo "# html-replay on $HOST, $STAMP (html-replay $sum)"
+	echo
+	remote "uname -m; grep -m1 -i 'model' /proc/cpuinfo || true; cd /tmp && '$DIR/bin/html-replay' $ARGS '$MAILDIR'"
+	echo $? >"$OUT.status"
+} | tee "$OUT.md"
+status=$(cat "$OUT.status")
+rm -f "$OUT.status"
+remote "cp /dev/stdin '$DIR/html-replay/$STAMP.md'" <"$OUT.md" || true
+echo "Saved $OUT.md (also on the device in $DIR/html-replay)."
+echo "Left on $HOST: $DIR/bin/html-replay and $DIR/html-replay/."
+exit "$status"

@@ -302,3 +302,82 @@ pub fn doc(u: &mut Unstructured) -> Result<Doc> {
     }
     Ok(Doc { version: VERSION, title: None, lang: None, bands, styles, sets, nodes, links, truncated: false })
 }
+
+// --- Corpus pages ------------------------------------------------------------
+
+/// A corpus page's tree, by name: simplehtml's test corpus (`tests/corpus/`,
+/// normalized) and the email perf corpus (`tests/perf/`, HTML normalized and
+/// trees as maild keeps them), read once, for targets that lay real pages out.
+pub fn pages() -> &'static [(String, Doc)] {
+    static PAGES: std::sync::OnceLock<Vec<(String, Doc)>> = std::sync::OnceLock::new();
+    PAGES.get_or_init(|| {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests");
+        let mut paths = Vec::new();
+        for dir in ["corpus", "perf"] {
+            files(&root.join(dir), &mut paths);
+        }
+        paths.sort();
+        let pages: Vec<(String, Doc)> = paths
+            .into_iter()
+            .map(|path| {
+                let name = path.strip_prefix(&root).unwrap().with_extension("").display().to_string();
+                let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
+                let doc = if path.extension().is_some_and(|e| e == "json") {
+                    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{name}: {e}"))
+                } else {
+                    simplehtml::normalize(&text)
+                };
+                (name, doc)
+            })
+            .collect();
+        assert!(!pages.is_empty(), "no corpus pages under {}", root.display());
+        pages
+    })
+}
+
+fn files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let path = e.path();
+        if path.is_dir() {
+            files(&path, out);
+        } else if path.extension().is_some_and(|e| e == "html" || e == "json") {
+            out.push(path);
+        }
+    }
+}
+
+/// A window being resized, from the input: 2 to 16 widths, each a few pixels
+/// from the last (an edge dragged), a jump (a window snapped or maximized,
+/// often across a media query band), or a fraction of a pixel off (a scaled
+/// screen). Starts at Mail's reading pane width or anywhere.
+pub fn resize_widths(u: &mut Unstructured) -> Vec<f32> {
+    let mut w: f32 = if u.arbitrary().unwrap_or(true) { 600.0 } else { u.int_in_range(1..=2400).unwrap_or(600) as f32 };
+    let mut out = vec![w];
+    for _ in 0..u.int_in_range(1..=15).unwrap_or(1) {
+        w = match u.int_in_range(0..=7).unwrap_or(0) {
+            0..=4 => (w + u.int_in_range(-24..=24).unwrap_or(0) as f32).clamp(1.0, 20_000.0),
+            5 => u.int_in_range(1..=2400).unwrap_or(1) as f32,
+            6 => (w + u.int_in_range(-8..=8).unwrap_or(0) as f32 * 0.25).clamp(1.0, 20_000.0),
+            _ => u.int_in_range(1..=20_000).unwrap_or(1) as f32,
+        };
+        out.push(w);
+    }
+    out
+}
+
+/// Natural sizes for a page's pictures, from the input: each image node
+/// decoded at some size, or not yet (`None`), as pictures arrive while a
+/// message is open. Indexed by node.
+pub fn page_image_sizes(u: &mut Unstructured, doc: &Doc) -> Vec<Option<(f32, f32)>> {
+    let mut out = vec![None; doc.nodes.len()];
+    for (i, n) in doc.nodes.iter().enumerate() {
+        if matches!(n.kind, Kind::Image(_)) && u.arbitrary().unwrap_or(false) {
+            out[i] = Some((u.int_in_range(0..=2000).unwrap_or(0) as f32, u.int_in_range(0..=2000).unwrap_or(0) as f32));
+        }
+    }
+    while out.last() == Some(&None) {
+        out.pop();
+    }
+    out
+}
