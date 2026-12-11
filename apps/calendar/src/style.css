@@ -1,0 +1,12 @@
+/* Calendar's look: a month of bordered days, today's number in a circle, events as coloured pills. */
+.sidebar { background: var(--surface-alt); }
+.side { border-color: var(--control-border); }
+.day-list { border-color: var(--control-border); }
+.month { border-color: var(--control-border); border-width: 1px; border-radius: 8px; }
+.day { border-color: var(--control-border); border-width: 1px; }
+.day-out { background: var(--surface-alt); }
+.day-chosen { background: var(--selection); }
+.day-num { background: transparent; border-width: 0; border-radius: 999px; }
+.day-today { background: var(--accent); color: #ffffff; }
+.event-chip { border-width: 0; border-radius: 4px; }
+.err { color: var(--danger); }
