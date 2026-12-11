@@ -60,7 +60,7 @@ else
 	APPS="${*:-music gallery}"
 fi
 cargo build --manifest-path "$REPO/Cargo.toml" -q \
-	-p session -p busd -p permd -p dbd -p audiod -p maild -p feedd -p weatherd -p speechd -p synthd -p sociald -p fetch -p btd -p pdfd -p devd -p compositor -p app-host -p osctl \
+	-p session -p busd -p permd -p dbd -p audiod -p maild -p feedd -p weatherd -p speechd -p synthd -p modeld -p sociald -p fetch -p btd -p pdfd -p devd -p compositor -p app-host -p osctl \
 	${demo:+-p importd -p demo-content}
 
 BIN="$REPO/target/debug"

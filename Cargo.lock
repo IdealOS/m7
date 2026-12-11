@@ -3669,6 +3669,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "modeld"
+version = "0.1.0"
+dependencies = [
+ "bus-client",
+ "busd",
+ "db",
+ "dbd",
+ "libc",
+ "log",
+ "protocol",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "moxcms"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

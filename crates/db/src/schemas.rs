@@ -30,6 +30,7 @@ const FILES: &[(&str, &str)] = &[
     ("Calendar", include_str!("../../../schemas/Calendar.json")),
     ("Contact", include_str!("../../../schemas/Contact.json")),
     ("Document", include_str!("../../../schemas/Document.json")),
+    ("DocumentOcr", include_str!("../../../schemas/DocumentOcr.json")),
     ("DocumentText", include_str!("../../../schemas/DocumentText.json")),
     ("Email", include_str!("../../../schemas/Email.json")),
     ("Event", include_str!("../../../schemas/Event.json")),
