@@ -1,0 +1,51 @@
+[package]
+name = "simplehtml-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+# Built with nightly by `cargo fuzz`, apart from the workspace (it's excluded
+# there), so the workspace's stable build never needs libFuzzer.
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+simplehtml = { path = ".." }
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "normalize"
+path = "fuzz_targets/normalize.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "css"
+path = "fuzz_targets/css.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "layout_doc"
+path = "fuzz_targets/layout_doc.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "email"
+path = "fuzz_targets/email.rs"
+test = false
+doc = false
+bench = false
+
+[profile.release]
+debug = 1
