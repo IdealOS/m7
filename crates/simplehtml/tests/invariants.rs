@@ -126,3 +126,56 @@ fn the_check_finds_what_it_looks_for() {
     tall.height = f32::INFINITY;
     assert!(tall.check(&doc).is_err());
 }
+
+/// Found by fuzzing (`fuzz/`, the `email` target): a box can be as tall as
+/// its padding, borders and margins above and below, each up to `MAX_LENGTH`,
+/// so a page of two nodes can be taller than twice `MAX_LENGTH` and still be
+/// right.
+#[test]
+fn the_longest_lengths_normalizing_keeps_still_pass_the_check() {
+    let doc = simplehtml::normalize(
+        "<body style='padding: 99999px; margin: 99999px; border: 99999px solid; height: 99999px'></body>",
+    );
+    doc.validate(&Limits::default()).unwrap();
+    for width in WIDTHS {
+        laid(&doc, width).check(&doc).unwrap_or_else(|e| panic!("at {width}px: {e}"));
+    }
+}
+
+/// Found by fuzzing (the `layout_doc` target): a tree from another process
+/// could hold values normalizing never makes, and layout relies on it not
+/// to (a negative padding made a negative height). Validation refuses them.
+#[test]
+fn validation_refuses_values_normalizing_never_makes() {
+    use simplehtml::style::{Length, LineHeight};
+    let doc = simplehtml::normalize("<p>Hi</p>");
+    doc.validate(&Limits::default()).unwrap();
+    let with = |change: &dyn Fn(&mut simplehtml::style::Style)| {
+        let mut bad = doc.clone();
+        change(&mut bad.styles[0]);
+        bad.validate(&Limits::default())
+    };
+    assert!(with(&|s| s.padding[0] = Length::Px(-40.0)).is_err());
+    assert!(with(&|s| s.padding[2] = Length::Percent(-1.0)).is_err());
+    assert!(with(&|s| s.margin[1] = Length::Px(f32::NAN)).is_err());
+    assert!(with(&|s| s.width = Length::Px(1e9)).is_err());
+    assert!(with(&|s| s.height = Length::Px(-50.0)).is_err());
+    assert!(with(&|s| s.max_width = Length::Percent(f32::INFINITY)).is_err());
+    assert!(with(&|s| s.border[3].width = -1.0).is_err());
+    assert!(with(&|s| s.line_height = LineHeight::Factor(1e6)).is_err());
+    assert!(with(&|s| s.opacity = 2.0).is_err());
+    assert!(with(&|s| s.text_indent = Length::Px(f32::NEG_INFINITY)).is_err());
+    // What normalizing does make passes: negative margins, say.
+    assert!(with(&|s| s.margin[0] = Length::Px(-40.0)).is_ok());
+}
+
+/// Found by fuzzing (the `email` target): table spacing (as margins and
+/// paddings do) pushes a cell out past a narrow page by more than
+/// `MAX_LENGTH`, and that's still right.
+#[test]
+fn content_pushed_far_past_a_narrow_page_still_passes_the_check() {
+    let doc = simplehtml::normalize("<table cellspacing=99999 width=0><tr><th></th><td>x</td></tr></table>");
+    for width in WIDTHS {
+        laid(&doc, width).check(&doc).unwrap_or_else(|e| panic!("at {width}px: {e}"));
+    }
+}

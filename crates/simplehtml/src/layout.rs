@@ -193,11 +193,13 @@ pub struct LayoutStats {
 
 /// How deep layout's recursion may go (content in content, inline in inline,
 /// intrinsic widths in intrinsic widths) before it stops and leaves out what's
-/// below: twice [`crate::Limits`]'s default depth, so a tree within the limits
-/// is never cut, but a bug that makes layout recurse without going down the
-/// tree (as anonymous tables did, PR 437) ends in a bad layout, not a stack
-/// overflow, which can't be caught.
-pub const MAX_DEPTH: u32 = 128;
+/// below: three times [`crate::Limits`]'s default depth. An inline-block
+/// takes two levels (its box's content, then its line's pieces), so a tree
+/// within the limits needs a little over twice its depth and is never cut;
+/// but a bug that makes layout recurse without going down the tree (as
+/// anonymous tables did, PR 437) ends in a bad layout, not a stack overflow,
+/// which can't be caught.
+pub const MAX_DEPTH: u32 = 192;
 
 /// Fuel a layout gets for each node of its tree.
 pub const FUEL_PER_NODE: u64 = 200;
@@ -210,44 +212,51 @@ pub const FUEL_PER_NODE: u64 = 200;
 /// a bug made layout loop, and stopping turns a hung compositor into a page
 /// cut short.
 pub fn fuel_budget(doc: &Doc) -> u64 {
-    let text: usize = doc
-        .nodes
+    FUEL_PER_NODE * doc.nodes.len() as u64 + text_bytes(doc) as u64
+}
+
+/// The bytes of text in `doc`'s text nodes and placeholders.
+fn text_bytes(doc: &Doc) -> usize {
+    doc.nodes
         .iter()
         .map(|n| match &n.kind {
             Kind::Text(t) | Kind::Placeholder(t) => t.len(),
             _ => 0,
         })
-        .sum();
-    FUEL_PER_NODE * doc.nodes.len() as u64 + text as u64
+        .sum()
 }
 
 impl Layout {
     /// Checks what must hold for any page laid out within the limits, as tests
     /// and fuzzing do (it isn't run in normal use): every coordinate finite,
-    /// every size non-negative, the width at most [`MAX_LENGTH`] and the
-    /// height at most [`MAX_LENGTH`] for each of `doc`'s nodes, and what's
-    /// painted no further than [`MAX_LENGTH`] outside the page.
+    /// every size non-negative, the width at most [`MAX_LENGTH`], the height
+    /// at most [`MAX_LENGTH`] eight times for each of `doc`'s nodes (a box's
+    /// height, and margins, borders and paddings above and below it, can each
+    /// be that long) and once for each byte of text (a line each), and what's
+    /// painted no further outside the page than that either (margins, borders,
+    /// paddings and table spacing push content out past a narrow page).
     ///
     /// [`MAX_LENGTH`]: crate::style::MAX_LENGTH
     pub fn check(&self, doc: &Doc) -> Result<(), String> {
         let max = crate::style::MAX_LENGTH;
-        let tall = max * doc.nodes.len() as f32;
+        let reach = max * (8 * doc.nodes.len() + text_bytes(doc)) as f32;
         if !(self.width.is_finite() && (0.0..=max).contains(&self.width)) {
             return Err(format!("width {}", self.width));
         }
-        if !(self.height.is_finite() && (0.0..=tall).contains(&self.height)) {
+        if !(self.height.is_finite() && (0.0..=reach).contains(&self.height)) {
             return Err(format!("height {}", self.height));
         }
         let point = |what: &str, x: f32, y: f32| {
             let fits = x.is_finite()
                 && y.is_finite()
-                && (-max..=self.width + max).contains(&x)
-                && (-max..=self.height + max).contains(&y);
+                && (-reach..=self.width + reach).contains(&x)
+                && (-reach..=self.height + reach).contains(&y);
             if fits { Ok(()) } else { Err(format!("{what} at {x},{y}")) }
         };
         let rect = |what: &str, r: &Rect| {
             point(what, r.x, r.y)?;
-            if r.w.is_finite() && r.h.is_finite() && r.w >= 0.0 && r.h >= 0.0 && r.w <= tall && r.h <= tall {
+            if r.w.is_finite() && r.h.is_finite() && r.w >= 0.0 && r.h >= 0.0 && r.w <= reach && r.h <= reach
+            {
                 Ok(())
             } else {
                 Err(format!("{what} {}x{} at {},{}", r.w, r.h, r.x, r.y))
@@ -442,7 +451,9 @@ pub fn layout_in_view(
     kept.widths = std::mem::take(&mut e.intrinsic);
     let mut out = Layout {
         width,
-        height: laid.height + margins,
+        // Negative margins can pull the content up past the top, but a
+        // page is never less than empty.
+        height: (laid.height + margins).max(0.0),
         background: root.background,
         paints: sink.paints,
         links: Vec::new(),
@@ -636,10 +647,16 @@ struct Engine<'a> {
     in_table: bool,
 }
 
+/// `l` in pixels, a percentage of `of`: within [`MAX_LENGTH`] either way, as
+/// normalizing keeps lengths, since a percentage of a percentage (a 900%
+/// table in a 900% table, and so on down) would otherwise grow without end.
+///
+/// [`MAX_LENGTH`]: crate::style::MAX_LENGTH
 fn px(l: Length, of: f32) -> f32 {
+    let max = crate::style::MAX_LENGTH;
     match l {
         Length::Px(p) => p,
-        Length::Percent(p) => p / 100.0 * of,
+        Length::Percent(p) => (p / 100.0 * of).clamp(-max, max),
         Length::Auto => 0.0,
     }
 }
@@ -976,7 +993,9 @@ impl<'a> Engine<'a> {
         let kids = self.shown_children(id);
         let link = self.node(id).link.map(|l| (id, l));
         let flow = self.content(id, &kids, link, cx, cy, cwid, opacity);
-        let mut height = flow.height + pt + pb + b[0] + b[2];
+        // Children's negative margins can add up to less than nothing, but a
+        // box's content is never less than empty.
+        let mut height = flow.height.max(0.0) + pt + pb + b[0] + b[2];
         if let Length::Px(_) | Length::Percent(_) = s.height {
             let want = px(s.height, w) + pt + pb + b[0] + b[2];
             height = if clip { want } else { height.max(want) };
@@ -1260,7 +1279,11 @@ impl<'a> Engine<'a> {
             Kind::Break => out.push(Piece::Break),
             Kind::Image(img) => {
                 let (w, h) = self.image_box(id, img, avail);
-                let edges = self.h_padding_border(s, avail);
+                // The piece holds its margins, as an inline-block's does:
+                // placing it takes them off again.
+                let edges = self.h_padding_border(s, avail)
+                    + px(s.margin[3], avail).max(0.0)
+                    + px(s.margin[1], avail).max(0.0);
                 let v = s.border[0].used_width() + s.border[2].used_width();
                 out.push(Piece::Atomic { node: id, width: w + edges, height: h + v, baseline: h + v, link });
             }
@@ -1698,7 +1721,14 @@ impl<'a> Engine<'a> {
             let (a, d) = (self.m.ascent(&f), self.m.descent(&f));
             let (pt, pb) = (px(s.padding[0], w), px(s.padding[2], w));
             let (bt, bb) = (s.border[0].used_width(), s.border[2].used_width());
-            let rect = Rect { x: x0, y: baseline - a - pt - bt, w: x1 - x0, h: a + d + pt + pb + bt + bb };
+            // Negative letter-spacing can draw text back over itself, past
+            // where its box began: the box is then no width, not less.
+            let rect = Rect {
+                x: x0,
+                y: baseline - a - pt - bt,
+                w: (x1 - x0).max(0.0),
+                h: a + d + pt + pb + bt + bb,
+            };
             self.sink.boxes.push((node, rect, false));
             if let Some(name) = &self.node(node).anchor
                 && !self.sink.anchors.iter().any(|(n, _)| n == name)
@@ -2130,7 +2160,8 @@ impl<'a> Engine<'a> {
                 let rect = Rect {
                     x: inner_x + spacing,
                     y: row_y[ri],
-                    w: table_right - inner_x - spacing,
+                    // A row of no cells (no columns) is no width, not minus a gap.
+                    w: (table_right - inner_x - spacing).max(0.0),
                     h: row_h[ri],
                 };
                 self.sink.boxes.push((n, rect, true));

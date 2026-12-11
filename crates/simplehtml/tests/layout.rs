@@ -318,7 +318,7 @@ fn layout_stops_at_a_depth_limit_instead_of_overflowing_the_stack() {
     let seed = normalize(
         "<div><span style='display: table-row'><span style='display: table-cell'>a</span></span></div>",
     );
-    assert_eq!(MAX_DEPTH as usize, 2 * simplehtml::Limits::default().depth);
+    assert_eq!(MAX_DEPTH as usize, 3 * simplehtml::Limits::default().depth);
     let chain = |text: &str| {
         let t = seed.nodes.iter().position(|n| matches!(&n.kind, Kind::Text(s) if s == text)).unwrap();
         let cell = seed.nodes.iter().position(|n| n.children.contains(&(t as NodeId))).unwrap();
@@ -482,4 +482,143 @@ fn media_queries_follow_the_view_not_the_width_laid_out_at() {
     };
     assert_eq!(size(&lay(400.0)), Some(30.0));
     assert_eq!(size(&lay(600.0)), Some(16.0));
+}
+
+/// Found by fuzzing (the `normalize` target): a table row with no cells, so
+/// no columns, was laid out minus one border-spacing wide.
+#[test]
+fn a_row_without_cells_is_no_width_not_less() {
+    for width in [1.0, 600.0] {
+        let (doc, l) = lay("<table><tr>  <t", width);
+        l.check(&doc).unwrap_or_else(|e| panic!("at {width}px: {e}"));
+    }
+}
+
+/// Found by fuzzing (the `css` target): an image's margins took no room in
+/// its line and were taken off its box instead, which came out negative
+/// when the margins were wider than the image.
+#[test]
+fn an_images_margins_take_room_beside_it() {
+    let (doc, l) = lay("<p>a<img src='cid:x' width=20 style='margin: 0 16px'>b</p>", 600.0);
+    l.check(&doc).unwrap();
+    let image = l
+        .paints
+        .iter()
+        .find_map(|p| match p {
+            Paint::Image { rect, .. } => Some(*rect),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(image.w, 20.0);
+    let (ax, _) = text_at(&l, "a");
+    let (bx, _) = text_at(&l, "b");
+    // "a" is 8px wide; the image sits 16px past it, and "b" 16px past that.
+    assert_eq!(image.x, ax + 8.0 + 16.0);
+    assert_eq!(bx, image.x + 20.0 + 16.0);
+    let (doc, narrow) = lay("<img src='cid:x' width=20 style='margin: 16px'>", 1.0);
+    narrow.check(&doc).unwrap();
+}
+
+/// Found by fuzzing (the `email` target): negative margins on an empty body
+/// made the page's height negative.
+#[test]
+fn a_page_is_never_less_than_empty() {
+    let (doc, l) = lay("<body style='margin: -20px'></body>", 300.0);
+    l.check(&doc).unwrap();
+    assert_eq!(l.height, 0.0);
+}
+
+/// Found by fuzzing (the `normalize` target): a percentage width in a
+/// percentage width multiplies, so tables nested 953% in 953% grew past any
+/// limit. Resolved lengths stay within `MAX_LENGTH`, as declared ones do.
+#[test]
+fn percentages_of_percentages_stay_within_the_longest_length() {
+    let mut html = String::new();
+    for _ in 0..12 {
+        html.push_str("<table width='953%'><tr><td>x");
+    }
+    let doc = normalize(&html);
+    for width in [1.0, 916.0] {
+        let l = layout(&doc, width, &mut Fixed, &|_| None);
+        l.check(&doc).unwrap_or_else(|e| panic!("at {width}px: {e}"));
+    }
+}
+
+/// Found by fuzzing (the `layout_doc` target): inline-blocks nested as deep
+/// as the limits allow were cut off at `MAX_DEPTH`, as each one takes two
+/// levels of layout's recursion (its box, then its line). Every kind of box
+/// nested to the limit lays out whole, here on a test thread's small stack
+/// in a debug build.
+#[test]
+fn boxes_nested_as_deep_as_the_limits_allow_are_never_cut_off() {
+    let depth = simplehtml::Limits::default().depth;
+    let nests: [(&str, &str); 6] = [
+        ("<span style='display:inline-block'>", "</span>"),
+        ("<span>", "</span>"),
+        ("<div>", "</div>"),
+        ("<table><tr><td>", "</td></tr></table>"),
+        ("<ul><li>", "</li></ul>"),
+        ("<div style='display:inline-block'><table><tr><td>", "</td></tr></table></div>"),
+    ];
+    for (open, close) in nests {
+        let html = format!("{}x{}", open.repeat(depth), close.repeat(depth));
+        let doc = normalize(&html);
+        for width in [1.0, 600.0] {
+            let l = layout(&doc, width, &mut Fixed, &|_| None);
+            assert_eq!(l.cut_offs, 0, "{open} nested {depth} deep ({} nodes), at {width}px", doc.nodes.len());
+            l.check(&doc).unwrap();
+        }
+    }
+    // Normalizing keeps elements a level above the limit, for their text; a
+    // tree from another process can have an inline-block there too.
+    let html = format!("{}x{}", nests[0].0.repeat(depth), nests[0].1.repeat(depth));
+    let mut doc = normalize(&html);
+    let text = doc.nodes.iter().position(|n| matches!(n.kind, simplehtml::Kind::Text(_))).unwrap();
+    doc.nodes[text].kind = simplehtml::Kind::Element;
+    doc.nodes[text].style = doc.nodes[text - 1].style;
+    doc.validate(&simplehtml::Limits::default()).unwrap();
+    for width in [1.0, 600.0] {
+        assert_eq!(
+            layout(&doc, width, &mut Fixed, &|_| None).cut_offs,
+            0,
+            "{depth} inline-blocks, at {width}px"
+        );
+    }
+}
+
+/// Found by fuzzing (the `email` target): a child's negative margins made
+/// its parent's content, and so the parent's box, less than nothing tall.
+#[test]
+fn a_box_is_never_less_than_empty() {
+    for html in [
+        "<ul><li style='margin:-20px'></li><li></li></ul>",
+        "<div style='margin:-20px;border:1px solid'></div>",
+    ] {
+        let (doc, l) = lay(html, 300.0);
+        l.check(&doc).unwrap_or_else(|e| panic!("{html}: {e}"));
+    }
+}
+
+/// Found by fuzzing (the `layout_doc` target, then through HTML): negative
+/// sizes were kept, and `overflow: hidden` with `height: -50px` clipped to a
+/// box less than nothing tall. CSS has no negative sizes: they're ignored.
+#[test]
+fn negative_sizes_are_ignored() {
+    let (doc, l) = lay(
+        "<div style='overflow:hidden; height:-50px; width:-50px; min-width:-5%; max-width:-1px'>x</div>",
+        300.0,
+    );
+    l.check(&doc).unwrap();
+    let s = doc.style(1, 0);
+    let auto = simplehtml::style::Length::Auto;
+    assert_eq!([s.width, s.height, s.min_width, s.max_width], [auto; 4]);
+}
+
+/// Found by fuzzing (the `email` target): negative letter-spacing draws text
+/// back over itself, past where its inline box began, and the box came out
+/// less than no width.
+#[test]
+fn an_inline_box_is_never_less_than_no_width() {
+    let (doc, l) = lay("<p><span style='letter-spacing: -20px'>Hello</span></p>", 300.0);
+    l.check(&doc).unwrap();
 }
