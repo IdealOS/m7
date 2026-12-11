@@ -42,10 +42,12 @@ pub enum Mail {
     /// Connect with a client and token read from standard input (`login --print`'s output).
     Connect,
     Disconnect,
-    /// Fetch older mail (back to `since`, ms since the epoch), or stop.
+    /// Fetch older mail (back to `since`, ms since the epoch, or the last `days`
+    /// days), or stop.
     Backfill {
         on: bool,
         since: Option<i64>,
+        days: Option<u32>,
     },
 }
 
@@ -61,7 +63,7 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
     let flag = |name: &str| flags.iter().find(|(f, _)| f == name).map(|(_, v)| v.clone());
     let allowed: &[&str] = match sub {
         "login" => &["client", "print"],
-        "backfill" => &["since"],
+        "backfill" => &["since", "days"],
         _ => &[],
     };
     if let Some((f, _)) = flags.iter().find(|(f, _)| !allowed.contains(&f.as_str())) {
@@ -74,7 +76,14 @@ pub fn parse(sub: &str, positional: &[String], flags: &[(String, String)]) -> Re
             _ => return Err("mail backfill takes on or off".into()),
         };
         let since = flag("since").map(|d| day(&d)).transpose()?;
-        return Ok(Mail::Backfill { on, since });
+        let days = match flag("days") {
+            Some(d) => Some(d.parse::<u32>().ok().filter(|n| *n > 0).ok_or("--days takes a number of days")?),
+            None => None,
+        };
+        if since.is_some() && days.is_some() {
+            return Err("mail backfill takes --since or --days, not both".into());
+        }
+        return Ok(Mail::Backfill { on, since, days });
     }
     if !positional.is_empty() {
         return Err(format!("mail {sub} takes no arguments"));
@@ -381,9 +390,13 @@ pub async fn run(bus: &Client, what: Mail, out: &mut impl Write) -> Result<(), S
             }
             Ok(())
         }
-        Mail::Backfill { on, since } => {
-            call(method::BACKFILL, serde_json::json!({"on": on, "since": since})).await?;
-            let to = since.map_or("all of it".into(), |t| format!("back to {}", date(t)));
+        Mail::Backfill { on, since, days } => {
+            call(method::BACKFILL, serde_json::json!({"on": on, "since": since, "days": days})).await?;
+            let to = match (since, days) {
+                (Some(t), _) => format!("back to {}", date(t)),
+                (None, Some(d)) => format!("keeping the last {d} days"),
+                (None, None) => "all of it".into(),
+            };
             writeln!(
                 out,
                 "{}",
@@ -444,9 +457,20 @@ mod tests {
             |f: &[(&str, &str)]| f.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>();
         assert_eq!(
             parse("backfill", &["on".into()], &flags(&[("since", "2024-01-01")])),
-            Ok(Mail::Backfill { on: true, since: Some(1_704_067_200_000) })
+            Ok(Mail::Backfill { on: true, since: Some(1_704_067_200_000), days: None })
         );
-        assert_eq!(parse("backfill", &["off".into()], &[]), Ok(Mail::Backfill { on: false, since: None }));
+        assert_eq!(
+            parse("backfill", &["off".into()], &[]),
+            Ok(Mail::Backfill { on: false, since: None, days: None })
+        );
+        assert_eq!(
+            parse("backfill", &["on".into()], &flags(&[("days", "365")])),
+            Ok(Mail::Backfill { on: true, since: None, days: Some(365) })
+        );
+        assert!(parse("backfill", &["on".into()], &flags(&[("days", "0")])).is_err());
+        assert!(
+            parse("backfill", &["on".into()], &flags(&[("days", "30"), ("since", "2024-01-01")])).is_err()
+        );
         assert!(parse("backfill", &[], &[]).is_err());
         assert!(day("2024-13-01").is_err() && day("soon").is_err());
         assert_eq!(date(day("2026-10-29").unwrap()), "2026-10-29");

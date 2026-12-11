@@ -359,10 +359,12 @@ export type BackedUp = {
 };
 
 /**
- * Params of `backfill`: whether to fetch older mail, and how far back (in
- * milliseconds since the Unix epoch; none for all of it).
+ * Params of `backfill`: whether to fetch older mail, and how far back: since a
+ * day (`since`, milliseconds since the Unix epoch), the last `days` days (a
+ * window that moves with the clock), or, with neither, all of it. Mail older
+ * than that is removed from this device (not from Gmail).
  */
-export type BackfillParams = { on: boolean; since?: number | null };
+export type BackfillParams = { on: boolean; days?: number | null; since?: number | null };
 
 /** A link into a document from another live document. */
 export type BacklinkInfo = {

@@ -465,8 +465,16 @@
       "type": "object"
     },
     "BackfillParams": {
-      "description": "Params of `backfill`: whether to fetch older mail, and how far back (in\nmilliseconds since the Unix epoch; none for all of it).",
+      "description": "Params of `backfill`: whether to fetch older mail, and how far back: since a\nday (`since`, milliseconds since the Unix epoch), the last `days` days (a\nwindow that moves with the clock), or, with neither, all of it. Mail older\nthan that is removed from this device (not from Gmail).",
       "properties": {
+        "days": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "on": {
           "type": "boolean"
         },

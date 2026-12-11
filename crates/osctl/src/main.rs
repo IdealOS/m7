@@ -90,7 +90,7 @@
 //! osctl [--socket PATH] mail login --client FILE [--print yes]   sign in to Gmail in the browser (see mail.rs)
 //! osctl [--socket PATH] mail connect                  sign in with login --print's JSON, from standard input
 //! osctl [--socket PATH] mail disconnect               forget the sign-in (the mail stays)
-//! osctl [--socket PATH] mail backfill on|off [--since YYYY-MM-DD]   fetch older mail (back to a date), or stop
+//! osctl [--socket PATH] mail backfill on|off [--since YYYY-MM-DD | --days N]   fetch older mail (back to a date, or the last N days), or stop
 //! osctl [--socket PATH] inspect windows               app windows, frontmost first
 //! osctl [--socket PATH] inspect background            the desktop background and what animating it costs
 //! osctl [--socket PATH] inspect tree [--window N | --app ID]   a window's nodes and where layout put them
@@ -148,7 +148,7 @@ const USAGE: &str = "usage: osctl [--socket PATH] bus (list | hello | call TO ME
        osctl [--socket PATH] bluetooth (status | watch | scan [--seconds N] | power on|off \
 | pair DEVICE | connect DEVICE | disconnect DEVICE | forget DEVICE)
        osctl [--socket PATH] mail (status | sync | login --client FILE [--print yes] | connect | disconnect \
-| backfill on|off [--since YYYY-MM-DD])
+| backfill on|off [--since YYYY-MM-DD | --days N])
        osctl [--socket PATH] inspect (windows | (tree | lint) [--window N | --app ID] | at X Y | overlay [off | PART on|off ...] \
 | set NODE PROP=VALUE... [--window N | --app ID] | reset [NODE [PROP...]] [--window N | --app ID]) [--json yes]
        osctl [--socket PATH] inspect (click (X Y | --node N | --text T) [--right yes] [--double yes] [--mods cmd,shift,...] \
