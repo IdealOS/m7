@@ -1,0 +1,23 @@
+[package]
+name = "synthd"
+description = "Synthesized sound: builds Web Audio–style graphs (oscillator, filters, envelopes) with web-audio-api-rs and streams what they play to audiod."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde_json.workspace = true
+log.workspace = true
+tokio.workspace = true
+protocol.workspace = true
+bus-client.workspace = true
+libc = "0.2"
+rtrb = "0.4"
+# Without cpal: synthd has no sound device of its own; audiod plays what it makes.
+web-audio-api = { version = "1.8", default-features = false }
+
+[dev-dependencies]
+busd = { path = "../busd" }
+audiod = { path = "../audiod" }

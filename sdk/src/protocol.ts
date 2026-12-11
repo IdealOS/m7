@@ -141,6 +141,15 @@ export const MAX_SUBSCRIPTIONS = 256;
 /** The largest surface, in pixels on a side. */
 export const MAX_SURFACE_SIDE = 4096;
 
+/** The longest a synth sound is held, in seconds. */
+export const MAX_SYNTH_LENGTH = 30;
+
+/** Most nodes in one synth sound. */
+export const MAX_SYNTH_NODES = 16;
+
+/** Most synth sounds playing at once. */
+export const MAX_SYNTH_PLAYING = 32;
+
 /** The most posts one social timeline page has. */
 export const MAX_TIMELINE_LIMIT = 100;
 
@@ -179,6 +188,9 @@ export const SOCIAL_SERVICE = "social";
 
 /** The name speechd claims. */
 export const SPEECH_SERVICE = "speech";
+
+/** The name synthd claims. */
+export const SYNTH_SERVICE = "synth";
 
 /** How often sysmond's watch sends a sample. */
 export const SYSMON_INTERVAL_MS = 1000;
@@ -906,6 +918,20 @@ export type Entry = {
   modified?: number | null;
 };
 
+/**
+ * How a `Gain`'s loudness moves over a sound: up to its `gain` over
+ * `attack`, down to `sustain` times that over `decay`, held there until the
+ * sound's `length` is over (or it's stopped), then down to nothing over
+ * `release`. Times are in seconds, 0 to `MAX_STAGE`.
+ */
+export type Envelope = {
+  attack: number;
+  decay: number;
+  /** 0 to 1, a share of the gain. */
+  sustain: number;
+  release: number;
+};
+
 /** One post as a timeline shows it. */
 export type FeedPost = {
   /** Its `at://` URI. */
@@ -942,6 +968,9 @@ export type FieldChangeInfo = {
   /** Absent when the field didn't exist before. */
   before?: unknown;
 };
+
+/** A filter's kind, as Web Audio's `BiquadFilterNode.type`. */
+export type FilterType = "lowpass" | "highpass" | "bandpass" | "lowshelf" | "highshelf" | "peaking" | "notch" | "allpass";
 
 /** The compositor's frames over one second, as the top bar's readout shows them. */
 export type FrameStats = {
@@ -1703,6 +1732,24 @@ export type NetworksParams = {
 /** Result of `networks`: strongest first, one entry per name. */
 export type NetworksResult = { networks: WifiNetwork[] };
 
+/** One step of a `Sound`, named after a Web Audio node. */
+export type Node =
+  /**
+   * A tone: `frequency` in Hz (1 to 20,000), shifted by `detune` cents.
+   * It must come first, and only first.
+   */
+  | { node: "oscillator"; frequency: number; detune?: number; type?: Wave }
+  /**
+   * A biquad filter: `frequency` in Hz (1 to 20,000), `q` (0.0001 to 1,000),
+   * and `gain` in dB for the shelf and peaking kinds (-40 to 40).
+   */
+  | { node: "filter"; frequency: number; gain?: number; q?: number; type?: FilterType }
+  /**
+   * Loudness: `gain` 0 to 1 (1 if not given), shaped over time by
+   * `envelope` if given.
+   */
+  | { node: "gain"; envelope?: Envelope | null; gain?: number };
+
 /**
  * Node types understood by the compositor: primitives (`group`, `rect`, `text`,
  * `image`, `icon`), containers that lay out their children (`vstack`, `hstack`,
@@ -2089,12 +2136,23 @@ export type PlaceSearchParams = {
 /** `search`'s answer: the places called that, the likeliest first. */
 export type PlaceSearchResult = { places: Place[] };
 
+/** `play`'s params. */
+export type PlayParams = { sound: Sound };
+
 /** Params of `play`: replace the queue with `tracks` and play from `start`. */
-export type PlayParams = {
+export type PlayParams2 = {
   /** `Track` document ids. */
   tracks: string[];
   /** Which of them to start with (default 0, the first). */
   start?: number;
+};
+
+/** `play`'s answer. */
+export type PlayResult = {
+  /** What `stop` takes. */
+  id: string;
+  /** How long it plays if not stopped, release included, in seconds. */
+  duration: number;
 };
 
 /** Whether music is playing. */
@@ -2581,6 +2639,22 @@ export type SnapshotInfo = {
 /** Result of `snapshots`, newest first. */
 export type SnapshotsResult = { snapshots: SnapshotInfo[] };
 
+/**
+ * A sound: `nodes` connected in order, held for `length` seconds (0 to
+ * `MAX_LENGTH`) before any envelope's release.
+ *
+ * ```json
+ * {"nodes": [
+ * {"node": "oscillator", "type": "sawtooth", "frequency": 220},
+ * {"node": "filter", "type": "lowpass", "frequency": 1200, "q": 4},
+ * {"node": "gain", "gain": 0.3,
+ * "envelope": {"attack": 0.01, "decay": 0.1, "sustain": 0.6, "release": 0.3}}
+ * ],
+ * "length": 0.4}
+ * ```
+ */
+export type Sound = { nodes: Node[]; length: number };
+
 /** Where files come from. */
 export type Source =
   /** A share on another computer, over SMB: macOS File Sharing, Windows, a NAS. */
@@ -2674,6 +2748,9 @@ export type StatsResult = {
   /** This device, as backups name it: its database's peer id, in hex. */
   device?: string;
 };
+
+/** `stop`'s params. */
+export type StopParams = { id: string };
 
 /** A mistake in a style sheet, and where it is (1-based). */
 export type StyleError = { line: number; col: number; message: string };
@@ -3190,6 +3267,9 @@ export type WatchEvent =
      */
     order?: string[] | null;
   };
+
+/** An oscillator's wave, as Web Audio's `OscillatorNode.type`. */
+export type Wave = "sine" | "square" | "sawtooth" | "triangle";
 
 /** What the weather is like at a place now, and today's high and low. */
 export type Weather = {

@@ -1,0 +1,136 @@
+use super::*;
+use protocol::synth::{Envelope, FilterType, Node, Sound, Wave};
+use serde_json::json;
+use web_audio_api::context::{BaseAudioContext, OfflineAudioContext};
+
+const RATE: f32 = 48_000.0;
+
+fn tone(gain: Node, length: f64) -> Sound {
+    Sound {
+        nodes: vec![Node::Oscillator { wave: Wave::Sine, frequency: 1_000.0, detune: 0.0 }, gain],
+        length,
+    }
+}
+
+/// `sound` rendered offline from 0, for `secs`: the left channel.
+fn render(sound: &Sound, secs: f64) -> Vec<f32> {
+    let mut ctx = OfflineAudioContext::new(2, (RATE as f64 * secs) as usize, RATE);
+    let _built = graph::build(&ctx, sound, &ctx.destination(), 0.0);
+    ctx.start_rendering_sync().get_channel_data(0).to_vec()
+}
+
+/// The loudest sample in `[from, to)` seconds.
+fn peak(samples: &[f32], from: f64, to: f64) -> f32 {
+    let i = |t: f64| ((t * RATE as f64) as usize).min(samples.len());
+    samples[i(from)..i(to)].iter().fold(0.0, |m, s| m.max(s.abs()))
+}
+
+#[test]
+fn envelope_has_its_shape() {
+    let e = Envelope { attack: 0.05, decay: 0.05, sustain: 0.5, release: 0.1 };
+    let s = tone(Node::Gain { gain: 0.8, envelope: Some(e) }, 0.3);
+    let out = render(&s, 0.5);
+    // Rising through the attack.
+    assert!(peak(&out, 0.0, 0.01) < 0.2, "starts quiet");
+    // At its peak where the attack ends, and down to the sustain after the decay.
+    assert!((peak(&out, 0.045, 0.055) - 0.8).abs() < 0.05, "peak {}", peak(&out, 0.045, 0.055));
+    assert!((peak(&out, 0.15, 0.3) - 0.4).abs() < 0.02, "sustain {}", peak(&out, 0.15, 0.3));
+    // Halfway through the release, and silent after it.
+    assert!((peak(&out, 0.348, 0.352) - 0.2).abs() < 0.03, "release {}", peak(&out, 0.348, 0.352));
+    assert_eq!(peak(&out, 0.41, 0.5), 0.0, "silent after the release");
+}
+
+#[test]
+fn a_plain_gain_holds_for_the_length() {
+    let s = tone(Node::Gain { gain: 0.5, envelope: None }, 0.2);
+    let out = render(&s, 0.4);
+    assert!((peak(&out, 0.0, 0.2) - 0.5).abs() < 0.01);
+    assert_eq!(peak(&out, 0.21, 0.4), 0.0);
+}
+
+#[test]
+fn a_lowpass_takes_off_a_high_tone() {
+    let open = render(&tone(Node::Gain { gain: 1.0, envelope: None }, 0.3), 0.3);
+    let mut s = tone(Node::Filter { kind: FilterType::Lowpass, frequency: 100.0, q: 1.0, gain: 0.0 }, 0.3);
+    s.nodes.push(Node::Gain { gain: 1.0, envelope: None });
+    let low = render(&s, 0.3);
+    assert!(peak(&low, 0.1, 0.3) < 0.05 * peak(&open, 0.1, 0.3), "lowpass {}", peak(&low, 0.1, 0.3));
+}
+
+#[test]
+fn stopping_releases_early() {
+    let e = Envelope { attack: 0.01, decay: 0.0, sustain: 1.0, release: 0.05 };
+    let s = tone(Node::Gain { gain: 1.0, envelope: Some(e) }, 5.0);
+    let mut ctx = OfflineAudioContext::new(2, (RATE * 0.5) as usize, RATE);
+    let mut built = graph::build(&ctx, &s, &ctx.destination(), 0.0);
+    assert!((built.end - 5.05).abs() < 1e-9);
+    // Offline, the stop is scheduled ahead: release from 0.2 s.
+    assert!((built.stop(0.2) - 0.25).abs() < 1e-9);
+    let out = ctx.start_rendering_sync().get_channel_data(0).to_vec();
+    assert!(peak(&out, 0.1, 0.2) > 0.9);
+    assert_eq!(peak(&out, 0.26, 0.5), 0.0);
+}
+
+fn beep() -> Value {
+    json!({"sound": {"nodes": [
+        {"node": "oscillator", "type": "square", "frequency": 440},
+        {"node": "gain", "gain": 0.2, "envelope": {"attack": 0.01, "decay": 0.05, "sustain": 0.5, "release": 0.1}}
+    ], "length": 0.2}})
+}
+
+#[test]
+fn play_and_stop() {
+    let mut s = Synthd::new();
+    let e = s.handle(method::PLAY, beep()).unwrap_err();
+    assert_eq!(e.code, code::NO_OUTPUT, "no engine before audiod says its rate");
+    s.ensure_engine(48_000);
+    let r: PlayResult = serde_json::from_value(s.handle(method::PLAY, beep()).unwrap()).unwrap();
+    assert!((r.duration - 0.3).abs() < 1e-9);
+    assert!(s.engine().unwrap().running());
+    assert_eq!(s.handle(method::STOP, json!({"id": r.id})).unwrap(), Value::Null);
+    let e = s.handle(method::STOP, json!({"id": "nope"})).unwrap_err();
+    assert_eq!(e.code, code::NOT_FOUND);
+    let e = s.handle(method::PLAY, json!({"sound": {"nodes": [], "length": 1}})).unwrap_err();
+    assert_eq!(e.code, protocol::bus::code::BAD_REQUEST);
+    let e = s.handle("sing", Value::Null).unwrap_err();
+    assert_eq!(e.code, protocol::bus::code::BAD_REQUEST);
+}
+
+#[test]
+fn limits_sounds_playing() {
+    let mut s = Synthd::new();
+    s.ensure_engine(48_000);
+    let long = json!({"sound": {"nodes": [{"node": "oscillator", "frequency": 220}], "length": 10}});
+    for _ in 0..MAX_PLAYING {
+        s.handle(method::PLAY, long.clone()).unwrap();
+    }
+    let e = s.handle(method::PLAY, long).unwrap_err();
+    assert_eq!(e.code, code::TOO_MANY);
+}
+
+#[test]
+fn renders_only_while_sounds_play() {
+    let mut s = Synthd::new();
+    s.ensure_engine(48_000);
+    let engine = s.engine().unwrap();
+    assert!(!engine.running(), "suspended until something plays");
+    s.handle(method::PLAY, beep()).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    let stats = &s.engine().unwrap().stats;
+    let sent = stats.sent.load(std::sync::atomic::Ordering::Relaxed);
+    // About 0.3 s of sound in 128-frame blocks; silence isn't sent.
+    assert!((80..=140).contains(&sent), "sent {sent} blocks");
+}
+
+#[test]
+fn level_follows_the_envelope() {
+    let e = Envelope { attack: 0.1, decay: 0.1, sustain: 0.5, release: 0.2 };
+    let at = |t| graph::level(&e, 1.0, t, 1.0);
+    assert_eq!(at(-1.0), 0.0);
+    assert!((at(0.05) - 0.5).abs() < 1e-6);
+    assert!((at(0.1) - 1.0).abs() < 1e-6);
+    assert!((at(0.15) - 0.75).abs() < 1e-6);
+    assert!((at(0.5) - 0.5).abs() < 1e-6);
+    assert!((at(1.1) - 0.25).abs() < 1e-6);
+    assert_eq!(at(1.3), 0.0);
+}

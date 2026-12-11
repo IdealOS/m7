@@ -185,17 +185,20 @@ pub struct Mixer {
     sound: Voice,
     /// Short sounds of audiod's own, such as the chime (see [`crate::chime`]).
     chime: Voice,
+    /// What synthd plays (see [`crate::synth`]).
+    synth: Voice,
     step: f32,
     /// The voices summed in stereo, before they're laid out in the output's channels.
     stereo: Vec<f32>,
 }
 
 /// The writing ends of the mixer's rings: the music decoder's, the video sound
-/// decoder's, and the chime's.
+/// decoder's, the chime's and synthd's.
 pub struct Producers {
     pub music: rtrb::Producer<f32>,
     pub sound: rtrb::Producer<f32>,
     pub chime: rtrb::Producer<f32>,
+    pub synth: rtrb::Producer<f32>,
 }
 
 /// The rings for `rate` Hz output, and the mixer that plays them all.
@@ -203,9 +206,10 @@ pub fn rings(rate: u32, music: Arc<Shared>, sound: Arc<Shared>) -> (Producers, M
     let (music_in, music) = Voice::new(rate, music);
     let (sound_in, sound) = Voice::new(rate, sound);
     let (chime_in, chime) = Voice::new(rate, Shared::new(0.0));
+    let (synth_in, synth) = Voice::new(rate, Shared::new(0.0));
     let step = 1.0 / (rate as f64 * RAMP) as f32;
-    let mixer = Mixer { music, sound, chime, step, stereo: Vec::with_capacity(2 * 32_768) };
-    (Producers { music: music_in, sound: sound_in, chime: chime_in }, mixer)
+    let mixer = Mixer { music, sound, chime, synth, step, stereo: Vec::with_capacity(2 * 32_768) };
+    (Producers { music: music_in, sound: sound_in, chime: chime_in, synth: synth_in }, mixer)
 }
 
 /// A ring for `rate` Hz output with only music: the decoder's end, and the mixer.
@@ -228,6 +232,7 @@ impl Mixer {
         self.music.begin(now, latency);
         self.sound.begin(now, latency);
         self.chime.begin(now, latency);
+        self.synth.begin(now, latency);
         let v = self.music.shared.volume();
         // Loudness follows the square of the setting more closely than the setting.
         let volume = v * v;
@@ -242,6 +247,10 @@ impl Mixer {
         // The chime only plays now and then: its ring is empty, not starved, between.
         if self.chime.ring.slots() > 0 {
             self.chime.add(&mut self.stereo, volume, self.step);
+        }
+        // synthd's sound too: its ring is empty while nothing plays.
+        if self.synth.ring.slots() > 0 {
+            self.synth.add(&mut self.stereo, volume, self.step);
         }
         let mixed = self.stereo.as_chunks::<2>().0.iter().chain(std::iter::repeat(&[0.0, 0.0]));
         for (frame, [l, r]) in out.chunks_exact_mut(channels).zip(mixed) {

@@ -30,6 +30,7 @@ pub mod sha256;
 pub mod social;
 pub mod speech;
 pub mod surface;
+pub mod synth;
 pub mod sysmon;
 pub mod unix;
 pub mod video;
