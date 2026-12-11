@@ -370,6 +370,54 @@ impl Layout {
     }
 }
 
+/// Lays `doc` out at each of `widths` as a window being resized does, and
+/// checks what must hold for any tree, as fuzzing (`fuzz/`) and the
+/// regression tests (`tests/regressions/`) do: the tree passes
+/// [`Doc::validate`]; at each width, laid out at that width and at its
+/// [`fitting_width`], it passes [`Layout::check`] without running out of fuel
+/// or cutting recursion off; and with intrinsic widths kept from one width to
+/// the next it lays out just as it does fresh. Says what broke first. Text is
+/// measured with [`FixedMeasure`].
+pub fn check_widths(
+    doc: &Doc,
+    widths: &[f32],
+    image_size: &dyn Fn(NodeId) -> Option<(f32, f32)>,
+) -> Result<(), String> {
+    // What's expected to differ between a fresh layout and one with kept
+    // caches: the work counted, and the fuel that work used.
+    let result = |mut l: Layout| {
+        l.stats = LayoutStats::default();
+        l.fuel_used = 0;
+        l
+    };
+    doc.validate(&crate::Limits::default()).map_err(|e| format!("tree fails validation: {e}"))?;
+    let mut kept = Intrinsics::default();
+    let measure = &mut FixedMeasure;
+    for &width in widths {
+        let at = fitting_width(doc, width, measure, image_size, &mut kept);
+        let fresh_at = fitting_width(doc, width, measure, image_size, &mut Intrinsics::default());
+        if at != fresh_at {
+            return Err(format!("at {width}px: kept caches changed the fitting width, {fresh_at} to {at}"));
+        }
+        for (w, view) in [(width, width), (at, width)] {
+            let at = |what: String| format!("at {w}px in {view}px: {what}");
+            let l = layout_in_view(doc, w, view, measure, image_size, &mut Intrinsics::default());
+            l.check(doc).map_err(at)?;
+            if l.truncated {
+                return Err(at(format!("ran out of fuel ({} used)", l.fuel_used)));
+            }
+            if l.cut_offs > 0 {
+                return Err(at(format!("recursion cut off {} times", l.cut_offs)));
+            }
+            let kept_layout = layout_in_view(doc, w, view, measure, image_size, &mut kept);
+            if result(kept_layout) != result(l) {
+                return Err(at("kept caches changed the layout".into()));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Lays `doc` out `width` CSS pixels wide. `image_size` gives a decoded
 /// image's natural size, when it has one.
 pub fn layout(

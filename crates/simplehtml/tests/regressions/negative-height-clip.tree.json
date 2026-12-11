@@ -1,0 +1,48 @@
+{
+  "doc": {
+    "bands": [
+      0
+    ],
+    "lang": null,
+    "links": [
+      "https://example.com/"
+    ],
+    "nodes": [
+      {
+        "link": 0,
+        "style": 0
+      }
+    ],
+    "sets": [
+      [
+        0
+      ]
+    ],
+    "styles": [
+      {
+        "border_radius": 97.0,
+        "color": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "display": "TableCell",
+        "font_weight": 646,
+        "height": {
+          "Px": -50.0
+        },
+        "overflow_hidden": true,
+        "text_indent": "Auto"
+      }
+    ],
+    "truncated": false,
+    "version": 1
+  },
+  "image_sizes": [],
+  "widths": [
+    1.0,
+    360.0,
+    600.0
+  ]
+}
