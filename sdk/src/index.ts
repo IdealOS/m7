@@ -23,3 +23,5 @@ export * from "./color.ts";
 export * from "./colorpicker.ts";
 export * from "./date.ts";
 export * from "./datepicker.ts";
+export * from "./time.ts";
+export * from "./timepicker.ts";
