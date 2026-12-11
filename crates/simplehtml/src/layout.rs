@@ -1799,10 +1799,24 @@ impl<'a> Engine<'a> {
             _ if s.display == Display::InlineBlock => {
                 let (min, max) = self.intrinsic_of(id);
                 let edges = self.h_padding_border(s, avail);
-                let w = match s.width {
+                let mut w = match s.width {
                     Length::Auto => (max + edges).min(avail).max(min + edges),
                     l => px(l, avail) + edges,
                 };
+                // `max-width` and then `min-width`, as for a block (#527: the
+                // fluid-hybrid email's columns, `width:100%; max-width:290px`).
+                // A percentage of nothing, while measuring, is left out.
+                let limit = |l: Length| match l {
+                    Length::Px(_) => Some(px(l, avail) + edges),
+                    Length::Percent(_) if !self.widths_only => Some(px(l, avail) + edges),
+                    _ => None,
+                };
+                if let Some(m) = limit(s.max_width) {
+                    w = w.min(m);
+                }
+                if let Some(m) = limit(s.min_width) {
+                    w = w.max(m);
+                }
                 let laid = if self.widths_only { Laid::default() } else { self.laid_aside(id, w).0 };
                 let ml = px(s.margin[3], avail).max(0.0);
                 let mr = px(s.margin[1], avail).max(0.0);

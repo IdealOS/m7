@@ -242,6 +242,23 @@ fn right_to_left_lists_indent_and_mark_on_the_right() {
 }
 
 #[test]
+fn inline_blocks_keep_to_their_max_and_min_widths() {
+    // #527: the fluid-hybrid email's columns, `width:100%; max-width:...`,
+    // sit side by side where there's room, instead of each taking the line.
+    let (doc, l) = lay(
+        "<body style='margin:0'><div style='font-size:0'>\
+         <div style='display:inline-block;width:100%;max-width:150px;font-size:16px'>left</div>\
+         <div style='display:inline-block;width:100%;max-width:150px;font-size:16px'>right</div></div>\
+         <div style='display:inline-block;width:10px;min-width:50px'>min</div></body>",
+        400.0,
+    );
+    let (left, right) = (l.boxes[&node_with_text(&doc, "left")], l.boxes[&node_with_text(&doc, "right")]);
+    assert_eq!((left.x, left.w, right.x, right.w), (0.0, 150.0, 150.0, 150.0));
+    assert_eq!(left.y, right.y, "on one line");
+    assert_eq!(l.boxes[&node_with_text(&doc, "min")].w, 50.0);
+}
+
+#[test]
 fn inline_blocks_and_images_sit_on_the_line() {
     let (doc, l) = lay(
         "<body style='margin:0'><a href='https://x' style='display:inline-block;padding:10px 20px;background:#e63946'>Go</a>\

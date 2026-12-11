@@ -32,8 +32,8 @@ lines 31
 paints 77
 
 == 900px
-fuel 265
-allocations 956
+fuel 266
+allocations 961
 boxes 89
 text_runs 52
 words 177
@@ -44,8 +44,8 @@ aside_misses 8
 cells_reused 0
 table_passes 42
 most_table_passes 2
-lines 38
-paints 80
+lines 39
+paints 82
 
 == resized 600, 595, 590px
 fuel 151
