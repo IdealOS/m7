@@ -72,8 +72,10 @@ test("documents are read defensively: links, days, starts and checklists", () =>
 test("days: arithmetic, words for them, and deadlines", () => {
   assert.equal(addDays(TODAY, 2), "2026-12-02");
   assert.equal(addDays("2026-12-31", 1), "2027-01-01");
-  assert.equal(dayText(TODAY, TODAY), "Today");
-  assert.equal(dayText("2026-12-01", TODAY), "Tomorrow");
+  assert.equal(dayText(TODAY, TODAY, "en-GB"), "Today");
+  assert.equal(dayText("2026-12-01", TODAY, "en-GB"), "Tomorrow");
+  assert.equal(dayText("2026-11-29", TODAY, "en-GB"), "Yesterday");
+  assert.equal(dayText("2026-12-01", TODAY, "de-DE"), "Morgen");
   assert.equal(dayText("2026-12-03", TODAY, "en-GB"), "Thu");
   assert.equal(dayText("2026-12-11", TODAY, "en-GB"), "Fri 11 Dec");
   assert.equal(dayText("2027-01-04", TODAY, "en-GB"), "4 Jan 2027");

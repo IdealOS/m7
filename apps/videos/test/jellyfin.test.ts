@@ -88,10 +88,12 @@ test("items are said in words", () => {
   assert.equal(subtitle(item("s", "series", "A")), "");
   assert.equal(episodeTitle(item("e", "episode", "Fog Horn", { index: 2 })), "2. Fog Horn");
   assert.equal(episodeTitle(item("e", "episode", "Fog Horn")), "Fog Horn");
-  assert.equal(ago(0, 30_000), "just now");
-  assert.equal(ago(0, 60_000), "a minute ago");
-  assert.equal(ago(0, 3 * 3_600_000), "3 hours ago");
-  assert.equal(ago(0, 30 * 3_600_000), "yesterday");
+  assert.equal(ago(0, 30_000, "en-US"), "now");
+  assert.equal(ago(0, 60_000, "en-US"), "1 minute ago");
+  assert.equal(ago(0, 3 * 3_600_000, "en-US"), "3 hours ago");
+  assert.equal(ago(0, 30 * 3_600_000, "en-US"), "yesterday");
+  assert.equal(ago(0, 3 * 86_400_000, "en-US"), "3 days ago");
+  assert.equal(ago(0, 30 * 3_600_000, "de-DE"), "gestern");
   assert.equal(loginProblem({ code: "denied", message: "x" }), "The server turned down that user name and password.");
   assert.equal(loginProblem({ code: "unreachable", message: "the server didn't answer" }), "Couldn't reach the server: the server didn't answer");
   assert.equal(columnsFor(880, 150, 18, 24), 5);

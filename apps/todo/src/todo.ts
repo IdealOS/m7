@@ -17,7 +17,7 @@
 // which changes one document.
 
 import type { Doc } from "@idealos/sdk";
-import { dateFormat } from "../../../sdk/src/date.ts";
+import { dateFormat, relativeDayText } from "../../../sdk/src/date.ts";
 
 export const TODO = "Todo";
 export const PROJECT = "Project";
@@ -189,9 +189,7 @@ export const weekday = (d: Day) => utc(d).getUTCDay();
 /** A day briefly, from `today`: "Today", "Tomorrow", "Wed" this week, "Fri 11 Dec", "4 Jan 2028". */
 export function dayText(d: Day, today: Day, locale?: string): string {
   const n = daysBetween(today, d);
-  if (n === 0) return "Today";
-  if (n === 1) return "Tomorrow";
-  if (n === -1) return "Yesterday";
+  if (n >= -1 && n <= 1) return relativeDayText(n, locale);
   const t = utc(d).getTime();
   const fields: Intl.DateTimeFormatOptions =
     n > 1 && n < 7

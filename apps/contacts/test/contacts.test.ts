@@ -25,6 +25,7 @@ import {
   syncText,
   withoutNulls,
 } from "../src/contacts.ts";
+import { agoText } from "../../../sdk/src/date.ts";
 
 const doc = (id: string, data: Record<string, unknown>): Doc => ({ id, type: "Contact", created: 0, updated: 0, data });
 
@@ -127,7 +128,7 @@ test("the sync line says how many, when, or what went wrong", () => {
   assert.equal(syncText(undefined, 0, 0), "No Google account is connected.");
   assert.equal(syncText(account(), 0, 0), "Contacts haven't synced yet.");
   assert.equal(syncText(account({ count: 9, synced: 0 }), 1, 10), "1 contact", "the ones here now, not the last sync's");
-  assert.equal(syncText(account({ synced: 1000 }), 3, 1000 + 5 * 60_000), "3 contacts, synced 5 min ago");
+  assert.equal(syncText(account({ synced: 1000 }), 3, 1000 + 5 * 60_000), `3 contacts, synced ${agoText(1000, 1000 + 5 * 60_000)}`);
   assert.equal(syncText(account({ synced: 1000, error: "sign in again" }), 3, 0), "sign in again");
 });
 

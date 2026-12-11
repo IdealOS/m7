@@ -5,6 +5,7 @@
 
 import type { Doc } from "@idealos/sdk";
 import { clock } from "./videos.ts";
+import { agoText } from "../../../sdk/src/date.ts";
 
 export const SERVER = "JellyfinServer";
 export const ITEM = "JellyfinItem";
@@ -149,15 +150,9 @@ export function progressOf(i: Item): number | null {
   return Math.min(1, Math.max(0, i.position / i.runtime));
 }
 
-/** A time ago in words: "just now", "5 minutes ago", "3 hours ago", "2 days ago". */
-export function ago(then: number, now: number): string {
-  const mins = Math.floor(Math.max(0, now - then) / 60_000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return mins === 1 ? "a minute ago" : `${mins} minutes ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return hours === 1 ? "an hour ago" : `${hours} hours ago`;
-  const days = Math.floor(hours / 24);
-  return days === 1 ? "yesterday" : `${days} days ago`;
+/** A time ago in words: "now", "5 minutes ago", "3 hours ago", "yesterday", "2 days ago". */
+export function ago(then: number, now: number, locale?: string): string {
+  return agoText(then, now, locale);
 }
 
 /** How syncing goes, in a line for the toolbar. */

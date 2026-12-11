@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { dateTimeText, dayText, daysInMonth, formatIsoDate, timeText, whenText, isLeapYear, monthGrid, monthNames, parseIsoDate, stepMonth, weekday, weekdayNames } from "../src/date.ts";
+import { agoText, dateTimeText, relativeDayText, dayText, daysInMonth, formatIsoDate, timeText, whenText, isLeapYear, monthGrid, monthNames, parseIsoDate, stepMonth, weekday, weekdayNames } from "../src/date.ts";
 
 test("ISO dates read and written, with or without a year", () => {
   assert.deepEqual(parseIsoDate("1990-04-12"), { year: 1990, month: 4, day: 12 });
@@ -79,4 +79,15 @@ test("days and full moments in the app's language", () => {
   assert.equal(dateTimeText(t, "en-GB"), "Mon, 7 Dec 2026, 10:00");
   assert.equal(dateTimeText(t, "en-GB", true), "Mon, 7 Dec 2026, 10:00:05");
   assert.equal(plain(dateTimeText(t, "en-US")), "Mon, Dec 7, 2026, 10:00 AM");
+});
+
+test("relative days and times ago, through RelativeTimeFormat", () => {
+  assert.deepEqual([-1, 0, 1, 3].map((d) => relativeDayText(d, "en-US")), ["Yesterday", "Today", "Tomorrow", "In 3 days"]);
+  assert.equal(relativeDayText(0, "de-DE"), "Heute");
+  const m = 60_000;
+  assert.deepEqual(
+    [20_000, m, 59 * m, 2 * 60 * m, 25 * 60 * m, 72 * 60 * m].map((t) => agoText(0, t, "en-US")),
+    ["now", "1 minute ago", "59 minutes ago", "2 hours ago", "yesterday", "3 days ago"],
+  );
+  assert.equal(agoText(0, 5 * m, "de-DE"), "vor 5 Minuten");
 });
