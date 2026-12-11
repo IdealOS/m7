@@ -993,7 +993,9 @@ impl<'a> Engine<'a> {
         let kids = self.shown_children(id);
         let link = self.node(id).link.map(|l| (id, l));
         let flow = self.content(id, &kids, link, cx, cy, cwid, opacity);
-        let mut height = flow.height + pt + pb + b[0] + b[2];
+        // Children's negative margins can add up to less than nothing, but a
+        // box's content is never less than empty.
+        let mut height = flow.height.max(0.0) + pt + pb + b[0] + b[2];
         if let Length::Px(_) | Length::Percent(_) = s.height {
             let want = px(s.height, w) + pt + pb + b[0] + b[2];
             height = if clip { want } else { height.max(want) };

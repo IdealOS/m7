@@ -585,3 +585,16 @@ fn boxes_nested_as_deep_as_the_limits_allow_are_never_cut_off() {
         );
     }
 }
+
+/// Found by fuzzing (the `email` target): a child's negative margins made
+/// its parent's content, and so the parent's box, less than nothing tall.
+#[test]
+fn a_box_is_never_less_than_empty() {
+    for html in [
+        "<ul><li style='margin:-20px'></li><li></li></ul>",
+        "<div style='margin:-20px;border:1px solid'></div>",
+    ] {
+        let (doc, l) = lay(html, 300.0);
+        l.check(&doc).unwrap_or_else(|e| panic!("{html}: {e}"));
+    }
+}
