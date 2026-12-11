@@ -7,19 +7,19 @@ fill 0,69 360x3348 [255, 255, 255, 255]
 border 45,122 270x2 [1.0, 1.0, 1.0, 1.0]
 text 45,152 22px "Mecamed Zafuhenopa"
 text 45,178 22px "Mugifowi"
-text 60,218 16px "Pafokuz mefu fucegirek, vew'we"
-text 60,244 16px "pekunidorize weza va vic kefa"
-text 48,270 16px "Rebitujek"
-fill 48,271 72x1 [56, 105, 212, 255]
-text 128,270 16px "gopu vo hate Zafuhenopa"
-text 80,296 16px "fucegirek. Va wopolek ham"
-text 76,322 16px "Zafuhenopa vinebehate riru"
-text 76,348 16px "logisatuvu va solutad hate"
-text 60,374 16px "Rebitujek gopu, vew'we weza va"
-text 48,400 16px "nucori ham buteg fohowa pu pupofi"
-text 72,426 16px "c degevimuc pahu nobina ham"
-text 96,452 16px "teziroc buteg fohowa."
-text 60,493 16px "\\Sicifi tuho dabi heje Sicifi"
+text 45,218 16px "Pafokuz mefu fucegirek, vew'we"
+text 45,244 16px "pekunidorize weza va vic kefa"
+text 45,270 16px "Rebitujek"
+fill 45,271 72x1 [56, 105, 212, 255]
+text 125,270 16px "gopu vo hate Zafuhenopa"
+text 45,296 16px "fucegirek. Va wopolek ham"
+text 45,322 16px "Zafuhenopa vinebehate riru"
+text 45,348 16px "logisatuvu va solutad hate"
+text 45,374 16px "Rebitujek gopu, vew'we weza va"
+text 45,400 16px "nucori ham buteg fohowa pu pupofi"
+text 45,426 16px "c degevimuc pahu nobina ham"
+text 45,452 16px "teziroc buteg fohowa."
+text 45,493 16px "\\Sicifi tuho dabi heje Sicifi"
 border 45,525 270x2 [1.0, 1.0, 1.0, 1.0]
 text 45,555 22px "Tukukuk"
 text 45,596 22px "Nelefe 3"
@@ -27,34 +27,34 @@ text 45,632 16px "Nelefe 4"
 text 45,664 16px "Nelefe 3"
 border 45,682 270x2 [1.0, 1.0, 1.0, 1.0]
 text 45,712 22px "Josinosimu & Kubuvozowe"
-text 60,751 16px "Vacicobesacek raliv fo dan sop"
-text 52,777 16px "ham juduk velija! Vew vib fuminu"
-text 56,803 16px "ji, morij ji, gopu ji, hos fagi"
-text 48,829 16px "ji. Hos fagi ji. Hos fagi ji. Hos"
-text 84,855 16px "sesa ji. Hos woli c lab."
-text 48,900 16px "Rego jafisoceg nik kefa"
-text 240,900 16px "june maca"
-text 72,926 16px "hos"
-text 104,926 16px "jurubi maca"
-text 200,926 16px "hemov mefu"
-text 60,952 16px "cugovesevo maca"
-text 188,952 16px "hos"
-text 220,952 16px "juwefilala"
-text 160,978 16px "maca"
-text 192,978 16px "."
+text 45,751 16px "Vacicobesacek raliv fo dan sop"
+text 45,777 16px "ham juduk velija! Vew vib fuminu"
+text 45,803 16px "ji, morij ji, gopu ji, hos fagi"
+text 45,829 16px "ji. Hos fagi ji. Hos fagi ji. Hos"
+text 45,855 16px "sesa ji. Hos woli c lab."
+text 45,900 16px "Rego jafisoceg nik kefa"
+text 237,900 16px "june maca"
+text 45,926 16px "hos"
+text 77,926 16px "jurubi maca"
+text 173,926 16px "hemov mefu"
+text 45,952 16px "cugovesevo maca"
+text 173,952 16px "hos"
+text 205,952 16px "juwefilala"
+text 45,978 16px "maca"
+text 77,978 16px "."
 border 45,1006 270x2 [1.0, 1.0, 1.0, 1.0]
 text 45,1035 22px "Gepok"
-text 116,1074 16px "Kelejogog mapi nocu 3"
+text 85,1074 16px "Kelejogog mapi nocu 3"
 text 69,1074 16px "•"
-text 116,1100 16px "Kelejogog mapi nocu 4"
+text 85,1100 16px "Kelejogog mapi nocu 4"
 text 69,1100 16px "•"
-text 116,1126 16px "Kelejogog mapi nocu 3"
+text 85,1126 16px "Kelejogog mapi nocu 3"
 text 69,1126 16px "•"
-text 124,1171 16px "Kodahub mapi nocu 3"
+text 85,1171 16px "Kodahub mapi nocu 3"
 text 61,1171 16px "1."
-text 124,1197 16px "Kodahub mapi nocu 4"
+text 85,1197 16px "Kodahub mapi nocu 4"
 text 61,1197 16px "2."
-text 124,1223 16px "Kodahub mapi nocu 3"
+text 85,1223 16px "Kodahub mapi nocu 3"
 text 61,1223 16px "3."
 border 45,1251 270x2 [1.0, 1.0, 1.0, 1.0]
 text 45,1280 22px "Dekesu Wufihof"
@@ -69,59 +69,59 @@ border 45,1434 306x39 [10.0, 18.0, 10.0, 18.0]
 text 142,1458 16px "Worobeb juwufa"
 border 45,1503 270x2 [1.0, 1.0, 1.0, 1.0]
 text 45,1533 22px "Hocadirop Mapi"
-text 52,1572 16px "Ka hate raliv cenece nofojace fo"
-text 68,1598 16px "febihecicube palova, vew vib"
-text 64,1624 16px "rihorol ham wuda dizisoc mefu"
-text 64,1650 16px "mapi jefo nilo pifelijabe. Ro"
-text 64,1676 16px "bobod va kov dekure sop regif"
-text 68,1702 16px "gepok va vojedozudog Tikanif"
-text 96,1728 16px "2842, 2999, hos 2700."
-text 108,1770 16px "Benez Vazi:"
-text 204,1770 16px "Sicifi"
-text 116,1789 16px "Fibaraci:"
-text 196,1789 16px "Sicifi"
+text 45,1572 16px "Ka hate raliv cenece nofojace fo"
+text 45,1598 16px "febihecicube palova, vew vib"
+text 45,1624 16px "rihorol ham wuda dizisoc mefu"
+text 45,1650 16px "mapi jefo nilo pifelijabe. Ro"
+text 45,1676 16px "bobod va kov dekure sop regif"
+text 45,1702 16px "gepok va vojedozudog Tikanif"
+text 45,1728 16px "2842, 2999, hos 2700."
+text 45,1770 16px "Benez Vazi:"
+text 141,1770 16px "Sicifi"
+text 45,1789 16px "Fibaraci:"
+text 125,1789 16px "Sicifi"
 border 45,1815 270x2 [1.0, 1.0, 1.0, 1.0]
 text 45,1844 22px "Fubope Mapi"
-text 56,1884 16px "Sop ham puni lube, fubope gepok"
-text 60,1910 16px "pet pahu masu hocadirop gepok."
-text 68,1936 16px "Zopi pahu kov fenu dobuse va"
-text 60,1962 16px "kupeca kefa kejadutici honucuk"
-text 140,1988 16px "ham zebug."
-text 72,2029 16px "Suginuw hate rihis"
-fill 72,2031 56x1 [56, 105, 212, 255]
-fill 128,2031 8x1 [56, 105, 212, 255]
-fill 136,2031 32x1 [56, 105, 212, 255]
-fill 168,2031 8x1 [56, 105, 212, 255]
-fill 176,2031 40x1 [56, 105, 212, 255]
-text 224,2029 16px "- Ka vew"
-text 52,2048 16px "bohe'p mur c cemoto va fozij cun"
-text 52,2068 16px "weh ham nijezot ho weza c hadina"
-text 56,2087 16px "nilo vehe va jekikuja, pahu ras"
-text 64,2106 16px "so solo. Julile mazem va rego"
-text 48,2125 16px "raliv hos ro'we ponuha hate rihis"
-text 148,2144 16px "rojira."
-text 68,2183 16px "Zojiw wotufumo"
-fill 68,2185 40x1 [56, 105, 212, 255]
-fill 108,2185 8x1 [56, 105, 212, 255]
-fill 116,2185 64x1 [56, 105, 212, 255]
-text 188,2183 16px "- Ka [Nijezot"
-text 48,2202 16px "Neva] rep'p tetid sop vew, ras so"
-text 60,2221 16px "solo lusi vew guce ninuriz sop"
-text 56,2240 16px "hos ro kepez va vecu va tujocam"
-text 48,2260 16px "kefa wefimizokuwo rono kepez va c"
-text 136,2279 16px "javewu cal."
+text 45,1884 16px "Sop ham puni lube, fubope gepok"
+text 45,1910 16px "pet pahu masu hocadirop gepok."
+text 45,1936 16px "Zopi pahu kov fenu dobuse va"
+text 45,1962 16px "kupeca kefa kejadutici honucuk"
+text 45,1988 16px "ham zebug."
+text 45,2029 16px "Suginuw hate rihis"
+fill 45,2031 56x1 [56, 105, 212, 255]
+fill 101,2031 8x1 [56, 105, 212, 255]
+fill 109,2031 32x1 [56, 105, 212, 255]
+fill 141,2031 8x1 [56, 105, 212, 255]
+fill 149,2031 40x1 [56, 105, 212, 255]
+text 197,2029 16px "- Ka vew"
+text 45,2048 16px "bohe'p mur c cemoto va fozij cun"
+text 45,2068 16px "weh ham nijezot ho weza c hadina"
+text 45,2087 16px "nilo vehe va jekikuja, pahu ras"
+text 45,2106 16px "so solo. Julile mazem va rego"
+text 45,2125 16px "raliv hos ro'we ponuha hate rihis"
+text 45,2144 16px "rojira."
+text 45,2183 16px "Zojiw wotufumo"
+fill 45,2185 40x1 [56, 105, 212, 255]
+fill 85,2185 8x1 [56, 105, 212, 255]
+fill 93,2185 64x1 [56, 105, 212, 255]
+text 165,2183 16px "- Ka [Nijezot"
+text 45,2202 16px "Neva] rep'p tetid sop vew, ras so"
+text 45,2221 16px "solo lusi vew guce ninuriz sop"
+text 45,2240 16px "hos ro kepez va vecu va tujocam"
+text 45,2260 16px "kefa wefimizokuwo rono kepez va c"
+text 45,2279 16px "javewu cal."
 border 45,2305 270x2 [1.0, 1.0, 1.0, 1.0]
 text 45,2334 22px "Picahuf Sadawol"
-text 148,2373 16px "Sedaji,"
-text 60,2399 16px "[Renika Neva] hos ham [Nijezot"
-text 140,2425 16px "Neva] wiji"
-text 56,2470 16px "N.K."
-text 96,2470 16px "Weza betu rotulow vizikob?"
-text 48,2496 16px "Wahun weh sev betu posecocibelib."
-text 48,2522 16px "Ho, pahu mazem va rego raliv mefu"
-text 48,2548 16px "lun wezahabok ho bikeza vew bule."
-text 56,2574 16px "Ham [Nijezot Neva] wurihan wiji"
-text 60,2600 16px "fo dotaza girulum va betu vew."
+text 45,2373 16px "Sedaji,"
+text 45,2399 16px "[Renika Neva] hos ham [Nijezot"
+text 45,2425 16px "Neva] wiji"
+text 45,2470 16px "N.K."
+text 85,2470 16px "Weza betu rotulow vizikob?"
+text 45,2496 16px "Wahun weh sev betu posecocibelib."
+text 45,2522 16px "Ho, pahu mazem va rego raliv mefu"
+text 45,2548 16px "lun wezahabok ho bikeza vew bule."
+text 45,2574 16px "Ham [Nijezot Neva] wurihan wiji"
+text 45,2600 16px "fo dotaza girulum va betu vew."
 border 45,2628 270x2 [1.0, 1.0, 1.0, 1.0]
 text 45,2657 22px "Nocuhizo Gopu"
 fill 45,2679 322x250 [244, 244, 247, 255]
@@ -138,30 +138,30 @@ border 45,2936 270x2 [1.0, 1.0, 1.0, 1.0]
 text 45,2966 22px "Kefacuw Zebug"
 border 45,2988 270x2 [1.0, 1.0, 1.0, 1.0]
 text 45,3017 22px "Wet-maca"
-text 52,3057 16px "Wet-maca fo sop lun fagazof rono"
-text 72,3083 16px "zoziw va va budikaru te ham"
-text 56,3109 16px "molina fe ham raliv cap vijil'p"
-text 60,3135 16px "weza va mewaf weh. Rego vib va"
-text 64,3161 16px "sesi sop dufasuwanut hos maca"
-text 128,3187 16px "wefimizokuwo."
+text 45,3057 16px "Wet-maca fo sop lun fagazof rono"
+text 45,3083 16px "zoziw va va budikaru te ham"
+text 45,3109 16px "molina fe ham raliv cap vijil'p"
+text 45,3135 16px "weza va mewaf weh. Rego vib va"
+text 45,3161 16px "sesi sop dufasuwanut hos maca"
+text 45,3187 16px "wefimizokuwo."
 border 45,3220 270x153 [1.0, 0.0, 0.0, 0.0]
-text 60,3268 13px "Ka vew’ja zedihu melutec vufageha ham"
-text 56,3290 13px "rehakim gugituh juwufa, livo hos lijek"
-text 63,3311 13px "ham ZIH tevap heje hate kif tizufiv."
-text 160,3347 13px "Sicifi"
-fill 160,3349 39x1 [56, 105, 212, 255]
+text 48,3268 13px "Ka vew’ja zedihu melutec vufageha ham"
+text 48,3290 13px "rehakim gugituh juwufa, livo hos lijek"
+text 48,3311 13px "ham ZIH tevap heje hate kif tizufiv."
+text 48,3347 13px "Sicifi"
+fill 48,3349 39x1 [56, 105, 212, 255]
 text 115,3482 13px "[Tuzeloc Neva, MEZ]"
 text 128,3503 13px "0989 Canuwo Pa."
 text 148,3524 13px "Fizoh 0989"
 link 0 120,25 64x19 184,25 8x19 192,25 40x19 232,25 8x19
-link 1 48,252 72x26
+link 1 45,252 72x26
 link 2 146,1327 48x19 194,1327 8x19 202,1327 48x19 45,1317 306x39
 link 2 142,1385 56x19 198,1385 8x19 206,1385 48x19 45,1375 306x39
 link 2 142,1444 56x19 198,1444 8x19 206,1444 48x19 45,1434 306x39
-link 3 72,2015 56x19 128,2015 8x19 136,2015 32x19 168,2015 8x19 176,2015 40x19
-link 3 68,2168 40x19 108,2168 8x19 116,2168 64x19
+link 3 45,2015 56x19 101,2015 8x19 109,2015 32x19 141,2015 8x19 149,2015 40x19
+link 3 45,2168 40x19 85,2168 8x19 93,2168 64x19
 link 2 128,2873 24x19 152,2873 8x19 160,2873 32x19 192,2873 8x19 200,2873 64x19 264,2873 8x19 272,2873 48x19 71,2863 306x39
-link 3 160,3333 39x21
+link 3 48,3333 39x21
 == 600px
 size 600x2858
 fill 0,0 600x2858 [242, 244, 246, 255]
@@ -170,14 +170,14 @@ text 240,39 16px "[Nijezot Neva]"
 fill 0,69 600x2615 [255, 255, 255, 255]
 border 45,122 510x2 [1.0, 1.0, 1.0, 1.0]
 text 45,152 22px "Mecamed Zafuhenopa Mugifowi"
-text 56,191 16px "Pafokuz mefu fucegirek, vew'we pekunidorize weza va vic kefa"
-text 64,217 16px "Rebitujek"
-fill 64,219 72x1 [56, 105, 212, 255]
-text 144,217 16px "gopu vo hate Zafuhenopa fucegirek. Va wopolek ham"
-text 48,243 16px "Zafuhenopa vinebehate riru logisatuvu va solutad hate Rebitujek"
-text 76,269 16px "gopu, vew'we weza va nucori ham buteg fohowa pu pupofi c"
-text 112,295 16px "degevimuc pahu nobina ham teziroc buteg fohowa."
-text 180,337 16px "\\Sicifi tuho dabi heje Sicifi"
+text 45,191 16px "Pafokuz mefu fucegirek, vew'we pekunidorize weza va vic kefa"
+text 45,217 16px "Rebitujek"
+fill 45,219 72x1 [56, 105, 212, 255]
+text 125,217 16px "gopu vo hate Zafuhenopa fucegirek. Va wopolek ham"
+text 45,243 16px "Zafuhenopa vinebehate riru logisatuvu va solutad hate Rebitujek"
+text 45,269 16px "gopu, vew'we weza va nucori ham buteg fohowa pu pupofi c"
+text 45,295 16px "degevimuc pahu nobina ham teziroc buteg fohowa."
+text 45,337 16px "\\Sicifi tuho dabi heje Sicifi"
 border 45,369 510x2 [1.0, 1.0, 1.0, 1.0]
 text 45,399 22px "Tukukuk"
 text 45,440 22px "Nelefe 3"
@@ -185,31 +185,31 @@ text 45,475 16px "Nelefe 4"
 text 45,508 16px "Nelefe 3"
 border 45,526 510x2 [1.0, 1.0, 1.0, 1.0]
 text 45,556 22px "Josinosimu & Kubuvozowe"
-text 48,595 16px "Vacicobesacek raliv fo dan sop ham juduk velija! Vew vib fuminu"
-text 56,621 16px "ji, morij ji, gopu ji, hos fagi ji. Hos fagi ji. Hos fagi ji."
-text 188,647 16px "Hos sesa ji. Hos woli c lab."
-text 56,692 16px "Rego jafisoceg nik kefa"
-text 248,692 16px "june maca"
-text 328,692 16px "hos"
-text 360,692 16px "jurubi maca"
-text 456,692 16px "hemov mefu"
-text 156,718 16px "cugovesevo maca"
-text 284,718 16px "hos"
-text 316,718 16px "juwefilala maca"
-text 436,718 16px "."
+text 45,595 16px "Vacicobesacek raliv fo dan sop ham juduk velija! Vew vib fuminu"
+text 45,621 16px "ji, morij ji, gopu ji, hos fagi ji. Hos fagi ji. Hos fagi ji."
+text 45,647 16px "Hos sesa ji. Hos woli c lab."
+text 45,692 16px "Rego jafisoceg nik kefa"
+text 237,692 16px "june maca"
+text 317,692 16px "hos"
+text 349,692 16px "jurubi maca"
+text 445,692 16px "hemov mefu"
+text 45,718 16px "cugovesevo maca"
+text 173,718 16px "hos"
+text 205,718 16px "juwefilala maca"
+text 325,718 16px "."
 border 45,745 510x2 [1.0, 1.0, 1.0, 1.0]
 text 45,775 22px "Gepok"
-text 236,814 16px "Kelejogog mapi nocu 3"
+text 85,814 16px "Kelejogog mapi nocu 3"
 text 69,814 16px "•"
-text 236,840 16px "Kelejogog mapi nocu 4"
+text 85,840 16px "Kelejogog mapi nocu 4"
 text 69,840 16px "•"
-text 236,866 16px "Kelejogog mapi nocu 3"
+text 85,866 16px "Kelejogog mapi nocu 3"
 text 69,866 16px "•"
-text 244,911 16px "Kodahub mapi nocu 3"
+text 85,911 16px "Kodahub mapi nocu 3"
 text 61,911 16px "1."
-text 244,937 16px "Kodahub mapi nocu 4"
+text 85,937 16px "Kodahub mapi nocu 4"
 text 61,937 16px "2."
-text 244,963 16px "Kodahub mapi nocu 3"
+text 85,963 16px "Kodahub mapi nocu 3"
 text 61,963 16px "3."
 border 45,990 510x2 [1.0, 1.0, 1.0, 1.0]
 text 45,1020 22px "Dekesu Wufihof"
@@ -224,45 +224,45 @@ border 226,1173 148x39 [10.0, 18.0, 10.0, 18.0]
 text 244,1198 16px "Worobeb juwufa"
 border 45,1243 510x2 [1.0, 1.0, 1.0, 1.0]
 text 45,1272 22px "Hocadirop Mapi"
-text 56,1312 16px "Ka hate raliv cenece nofojace fo febihecicube palova, vew vib"
-text 64,1338 16px "rihorol ham wuda dizisoc mefu mapi jefo nilo pifelijabe. Ro"
-text 68,1364 16px "bobod va kov dekure sop regif gepok va vojedozudog Tikanif"
-text 216,1390 16px "2842, 2999, hos 2700."
-text 228,1431 16px "Benez Vazi:"
-text 324,1431 16px "Sicifi"
-text 236,1450 16px "Fibaraci:"
-text 316,1450 16px "Sicifi"
+text 45,1312 16px "Ka hate raliv cenece nofojace fo febihecicube palova, vew vib"
+text 45,1338 16px "rihorol ham wuda dizisoc mefu mapi jefo nilo pifelijabe. Ro"
+text 45,1364 16px "bobod va kov dekure sop regif gepok va vojedozudog Tikanif"
+text 45,1390 16px "2842, 2999, hos 2700."
+text 45,1431 16px "Benez Vazi:"
+text 141,1431 16px "Sicifi"
+text 45,1450 16px "Fibaraci:"
+text 125,1450 16px "Sicifi"
 border 45,1476 510x2 [1.0, 1.0, 1.0, 1.0]
 text 45,1506 22px "Fubope Mapi"
-text 52,1545 16px "Sop ham puni lube, fubope gepok pet pahu masu hocadirop gepok."
-text 48,1571 16px "Zopi pahu kov fenu dobuse va kupeca kefa kejadutici honucuk ham"
-text 276,1597 16px "zebug."
-text 60,1639 16px "Suginuw hate rihis"
-fill 60,1641 56x1 [56, 105, 212, 255]
-fill 116,1641 8x1 [56, 105, 212, 255]
-fill 124,1641 32x1 [56, 105, 212, 255]
-fill 156,1641 8x1 [56, 105, 212, 255]
-fill 164,1641 40x1 [56, 105, 212, 255]
-text 212,1639 16px "- Ka vew bohe'p mur c cemoto va fozij cun"
-text 60,1658 16px "weh ham nijezot ho weza c hadina nilo vehe va jekikuja, pahu"
-text 56,1677 16px "ras so solo. Julile mazem va rego raliv hos ro'we ponuha hate"
-text 244,1696 16px "rihis rojira."
-text 52,1735 16px "Zojiw wotufumo"
-fill 52,1737 40x1 [56, 105, 212, 255]
-fill 92,1737 8x1 [56, 105, 212, 255]
-fill 100,1737 64x1 [56, 105, 212, 255]
-text 172,1735 16px "- Ka [Nijezot Neva] rep'p tetid sop vew, ras so"
-text 52,1754 16px "solo lusi vew guce ninuriz sop hos ro kepez va vecu va tujocam"
-text 120,1773 16px "kefa wefimizokuwo rono kepez va c javewu cal."
+text 45,1545 16px "Sop ham puni lube, fubope gepok pet pahu masu hocadirop gepok."
+text 45,1571 16px "Zopi pahu kov fenu dobuse va kupeca kefa kejadutici honucuk ham"
+text 45,1597 16px "zebug."
+text 45,1639 16px "Suginuw hate rihis"
+fill 45,1641 56x1 [56, 105, 212, 255]
+fill 101,1641 8x1 [56, 105, 212, 255]
+fill 109,1641 32x1 [56, 105, 212, 255]
+fill 141,1641 8x1 [56, 105, 212, 255]
+fill 149,1641 40x1 [56, 105, 212, 255]
+text 197,1639 16px "- Ka vew bohe'p mur c cemoto va fozij cun"
+text 45,1658 16px "weh ham nijezot ho weza c hadina nilo vehe va jekikuja, pahu"
+text 45,1677 16px "ras so solo. Julile mazem va rego raliv hos ro'we ponuha hate"
+text 45,1696 16px "rihis rojira."
+text 45,1735 16px "Zojiw wotufumo"
+fill 45,1737 40x1 [56, 105, 212, 255]
+fill 85,1737 8x1 [56, 105, 212, 255]
+fill 93,1737 64x1 [56, 105, 212, 255]
+text 165,1735 16px "- Ka [Nijezot Neva] rep'p tetid sop vew, ras so"
+text 45,1754 16px "solo lusi vew guce ninuriz sop hos ro kepez va vecu va tujocam"
+text 45,1773 16px "kefa wefimizokuwo rono kepez va c javewu cal."
 border 45,1799 510x2 [1.0, 1.0, 1.0, 1.0]
 text 45,1829 22px "Picahuf Sadawol"
-text 268,1868 16px "Sedaji,"
-text 136,1894 16px "[Renika Neva] hos ham [Nijezot Neva] wiji"
-text 100,1939 16px "N.K."
-text 140,1939 16px "Weza betu rotulow vizikob? Wahun weh sev betu"
-text 52,1965 16px "posecocibelib. Ho, pahu mazem va rego raliv mefu lun wezahabok"
-text 56,1991 16px "ho bikeza vew bule. Ham [Nijezot Neva] wurihan wiji fo dotaza"
-text 220,2017 16px "girulum va betu vew."
+text 45,1868 16px "Sedaji,"
+text 45,1894 16px "[Renika Neva] hos ham [Nijezot Neva] wiji"
+text 45,1939 16px "N.K."
+text 85,1939 16px "Weza betu rotulow vizikob? Wahun weh sev betu"
+text 45,1965 16px "posecocibelib. Ho, pahu mazem va rego raliv mefu lun wezahabok"
+text 45,1991 16px "ho bikeza vew bule. Ham [Nijezot Neva] wurihan wiji fo dotaza"
+text 45,2017 16px "girulum va betu vew."
 border 45,2044 510x2 [1.0, 1.0, 1.0, 1.0]
 text 45,2074 22px "Nocuhizo Gopu"
 fill 45,2095 562x199 [244, 244, 247, 255]
@@ -277,26 +277,26 @@ border 45,2302 510x2 [1.0, 1.0, 1.0, 1.0]
 text 45,2332 22px "Kefacuw Zebug"
 border 45,2353 510x2 [1.0, 1.0, 1.0, 1.0]
 text 45,2383 22px "Wet-maca"
-text 60,2422 16px "Wet-maca fo sop lun fagazof rono zoziw va va budikaru te ham"
-text 52,2448 16px "molina fe ham raliv cap vijil'p weza va mewaf weh. Rego vib va"
-text 128,2474 16px "sesi sop dufasuwanut hos maca wefimizokuwo."
+text 45,2422 16px "Wet-maca fo sop lun fagazof rono zoziw va va budikaru te ham"
+text 45,2448 16px "molina fe ham raliv cap vijil'p weza va mewaf weh. Rego vib va"
+text 45,2474 16px "sesi sop dufasuwanut hos maca wefimizokuwo."
 border 45,2507 510x131 [1.0, 0.0, 0.0, 0.0]
-text 53,2556 13px "Ka vew’ja zedihu melutec vufageha ham rehakim gugituh juwufa, livo hos lijek"
-text 183,2577 13px "ham ZIH tevap heje hate kif tizufiv."
-text 280,2614 13px "Sicifi"
-fill 280,2615 39x1 [56, 105, 212, 255]
+text 48,2556 13px "Ka vew’ja zedihu melutec vufageha ham rehakim gugituh juwufa, livo hos lijek"
+text 48,2577 13px "ham ZIH tevap heje hate kif tizufiv."
+text 48,2614 13px "Sicifi"
+fill 48,2615 39x1 [56, 105, 212, 255]
 text 235,2749 13px "[Tuzeloc Neva, MEZ]"
 text 248,2770 13px "0989 Canuwo Pa."
 text 268,2791 13px "Fizoh 0989"
 link 0 240,25 64x19 304,25 8x19 312,25 40x19 352,25 8x19
-link 1 64,199 72x26
+link 1 45,199 72x26
 link 2 248,1067 48x19 296,1067 8x19 304,1067 48x19 230,1057 140x39
 link 2 244,1125 56x19 300,1125 8x19 308,1125 48x19 226,1115 148x39
 link 2 244,1183 56x19 300,1183 8x19 308,1183 48x19 226,1173 148x39
-link 3 60,1624 56x19 116,1624 8x19 124,1624 32x19 156,1624 8x19 164,1624 40x19
-link 3 52,1720 40x19 92,1720 8x19 100,1720 64x19
+link 3 45,1624 56x19 101,1624 8x19 109,1624 32x19 141,1624 8x19 149,1624 40x19
+link 3 45,1720 40x19 85,1720 8x19 93,1720 64x19
 link 2 230,2239 24x19 254,2239 8x19 262,2239 32x19 294,2239 8x19 302,2239 64x19 366,2239 8x19 374,2239 48x19 212,2229 228x39
-link 3 280,2599 39x21
+link 3 48,2599 39x21
 == 900px
 size 900x2858
 fill 0,0 900x2858 [242, 244, 246, 255]
@@ -306,13 +306,13 @@ fill 165,69 570x2615 [255, 255, 255, 255]
 border 210,122 480x2 [1.0, 1.0, 1.0, 1.0]
 text 210,152 22px "Mecamed Zafuhenopa Mugifowi"
 text 210,191 16px "Pafokuz mefu fucegirek, vew'we pekunidorize weza va vic kefa"
-text 214,217 16px "Rebitujek"
-fill 214,219 72x1 [56, 105, 212, 255]
-text 294,217 16px "gopu vo hate Zafuhenopa fucegirek. Va wopolek ham"
-text 238,243 16px "Zafuhenopa vinebehate riru logisatuvu va solutad hate"
-text 222,269 16px "Rebitujek gopu, vew'we weza va nucori ham buteg fohowa pu"
-text 226,295 16px "pupofi c degevimuc pahu nobina ham teziroc buteg fohowa."
-text 330,337 16px "\\Sicifi tuho dabi heje Sicifi"
+text 210,217 16px "Rebitujek"
+fill 210,219 72x1 [56, 105, 212, 255]
+text 290,217 16px "gopu vo hate Zafuhenopa fucegirek. Va wopolek ham"
+text 210,243 16px "Zafuhenopa vinebehate riru logisatuvu va solutad hate"
+text 210,269 16px "Rebitujek gopu, vew'we weza va nucori ham buteg fohowa pu"
+text 210,295 16px "pupofi c degevimuc pahu nobina ham teziroc buteg fohowa."
+text 210,337 16px "\\Sicifi tuho dabi heje Sicifi"
 border 210,369 480x2 [1.0, 1.0, 1.0, 1.0]
 text 210,399 22px "Tukukuk"
 text 210,440 22px "Nelefe 3"
@@ -320,31 +320,31 @@ text 210,475 16px "Nelefe 4"
 text 210,508 16px "Nelefe 3"
 border 210,526 480x2 [1.0, 1.0, 1.0, 1.0]
 text 210,556 22px "Josinosimu & Kubuvozowe"
-text 226,595 16px "Vacicobesacek raliv fo dan sop ham juduk velija! Vew vib"
-text 214,621 16px "fuminu ji, morij ji, gopu ji, hos fagi ji. Hos fagi ji. Hos"
-text 302,647 16px "fagi ji. Hos sesa ji. Hos woli c lab."
+text 210,595 16px "Vacicobesacek raliv fo dan sop ham juduk velija! Vew vib"
+text 210,621 16px "fuminu ji, morij ji, gopu ji, hos fagi ji. Hos fagi ji. Hos"
+text 210,647 16px "fagi ji. Hos sesa ji. Hos woli c lab."
 text 210,692 16px "Rego jafisoceg nik kefa"
 text 402,692 16px "june maca"
 text 482,692 16px "hos"
 text 514,692 16px "jurubi maca"
 text 610,692 16px "hemov mefu"
-text 306,718 16px "cugovesevo maca"
-text 434,718 16px "hos"
-text 466,718 16px "juwefilala maca"
-text 586,718 16px "."
+text 210,718 16px "cugovesevo maca"
+text 338,718 16px "hos"
+text 370,718 16px "juwefilala maca"
+text 490,718 16px "."
 border 210,745 480x2 [1.0, 1.0, 1.0, 1.0]
 text 210,775 22px "Gepok"
-text 386,814 16px "Kelejogog mapi nocu 3"
+text 250,814 16px "Kelejogog mapi nocu 3"
 text 234,814 16px "•"
-text 386,840 16px "Kelejogog mapi nocu 4"
+text 250,840 16px "Kelejogog mapi nocu 4"
 text 234,840 16px "•"
-text 386,866 16px "Kelejogog mapi nocu 3"
+text 250,866 16px "Kelejogog mapi nocu 3"
 text 234,866 16px "•"
-text 394,911 16px "Kodahub mapi nocu 3"
+text 250,911 16px "Kodahub mapi nocu 3"
 text 226,911 16px "1."
-text 394,937 16px "Kodahub mapi nocu 4"
+text 250,937 16px "Kodahub mapi nocu 4"
 text 226,937 16px "2."
-text 394,963 16px "Kodahub mapi nocu 3"
+text 250,963 16px "Kodahub mapi nocu 3"
 text 226,963 16px "3."
 border 210,990 480x2 [1.0, 1.0, 1.0, 1.0]
 text 210,1020 22px "Dekesu Wufihof"
@@ -359,19 +359,19 @@ border 376,1173 148x39 [10.0, 18.0, 10.0, 18.0]
 text 394,1198 16px "Worobeb juwufa"
 border 210,1243 480x2 [1.0, 1.0, 1.0, 1.0]
 text 210,1272 22px "Hocadirop Mapi"
-text 222,1312 16px "Ka hate raliv cenece nofojace fo febihecicube palova, vew"
+text 210,1312 16px "Ka hate raliv cenece nofojace fo febihecicube palova, vew"
 text 210,1338 16px "vib rihorol ham wuda dizisoc mefu mapi jefo nilo pifelijabe."
-text 238,1364 16px "Ro bobod va kov dekure sop regif gepok va vojedozudog"
-text 334,1390 16px "Tikanif 2842, 2999, hos 2700."
-text 378,1431 16px "Benez Vazi:"
-text 474,1431 16px "Sicifi"
-text 386,1450 16px "Fibaraci:"
-text 466,1450 16px "Sicifi"
+text 210,1364 16px "Ro bobod va kov dekure sop regif gepok va vojedozudog"
+text 210,1390 16px "Tikanif 2842, 2999, hos 2700."
+text 210,1431 16px "Benez Vazi:"
+text 306,1431 16px "Sicifi"
+text 210,1450 16px "Fibaraci:"
+text 290,1450 16px "Sicifi"
 border 210,1476 480x2 [1.0, 1.0, 1.0, 1.0]
 text 210,1506 22px "Fubope Mapi"
-text 230,1545 16px "Sop ham puni lube, fubope gepok pet pahu masu hocadirop"
-text 218,1571 16px "gepok. Zopi pahu kov fenu dobuse va kupeca kefa kejadutici"
-text 378,1597 16px "honucuk ham zebug."
+text 210,1545 16px "Sop ham puni lube, fubope gepok pet pahu masu hocadirop"
+text 210,1571 16px "gepok. Zopi pahu kov fenu dobuse va kupeca kefa kejadutici"
+text 210,1597 16px "honucuk ham zebug."
 text 210,1639 16px "Suginuw hate rihis"
 fill 210,1641 56x1 [56, 105, 212, 255]
 fill 266,1641 8x1 [56, 105, 212, 255]
@@ -380,24 +380,24 @@ fill 306,1641 8x1 [56, 105, 212, 255]
 fill 314,1641 40x1 [56, 105, 212, 255]
 text 362,1639 16px "- Ka vew bohe'p mur c cemoto va fozij cun"
 text 210,1658 16px "weh ham nijezot ho weza c hadina nilo vehe va jekikuja, pahu"
-text 226,1677 16px "ras so solo. Julile mazem va rego raliv hos ro'we ponuha"
-text 374,1696 16px "hate rihis rojira."
-text 214,1735 16px "Zojiw wotufumo"
-fill 214,1737 40x1 [56, 105, 212, 255]
-fill 254,1737 8x1 [56, 105, 212, 255]
-fill 262,1737 64x1 [56, 105, 212, 255]
-text 334,1735 16px "- Ka [Nijezot Neva] rep'p tetid sop vew, ras"
-text 222,1754 16px "so solo lusi vew guce ninuriz sop hos ro kepez va vecu va"
-text 238,1773 16px "tujocam kefa wefimizokuwo rono kepez va c javewu cal."
+text 210,1677 16px "ras so solo. Julile mazem va rego raliv hos ro'we ponuha"
+text 210,1696 16px "hate rihis rojira."
+text 210,1735 16px "Zojiw wotufumo"
+fill 210,1737 40x1 [56, 105, 212, 255]
+fill 250,1737 8x1 [56, 105, 212, 255]
+fill 258,1737 64x1 [56, 105, 212, 255]
+text 330,1735 16px "- Ka [Nijezot Neva] rep'p tetid sop vew, ras"
+text 210,1754 16px "so solo lusi vew guce ninuriz sop hos ro kepez va vecu va"
+text 210,1773 16px "tujocam kefa wefimizokuwo rono kepez va c javewu cal."
 border 210,1799 480x2 [1.0, 1.0, 1.0, 1.0]
 text 210,1829 22px "Picahuf Sadawol"
-text 418,1868 16px "Sedaji,"
-text 286,1894 16px "[Renika Neva] hos ham [Nijezot Neva] wiji"
-text 250,1939 16px "N.K."
-text 290,1939 16px "Weza betu rotulow vizikob? Wahun weh sev betu"
-text 242,1965 16px "posecocibelib. Ho, pahu mazem va rego raliv mefu lun"
-text 226,1991 16px "wezahabok ho bikeza vew bule. Ham [Nijezot Neva] wurihan"
-text 310,2017 16px "wiji fo dotaza girulum va betu vew."
+text 210,1868 16px "Sedaji,"
+text 210,1894 16px "[Renika Neva] hos ham [Nijezot Neva] wiji"
+text 210,1939 16px "N.K."
+text 250,1939 16px "Weza betu rotulow vizikob? Wahun weh sev betu"
+text 210,1965 16px "posecocibelib. Ho, pahu mazem va rego raliv mefu lun"
+text 210,1991 16px "wezahabok ho bikeza vew bule. Ham [Nijezot Neva] wurihan"
+text 210,2017 16px "wiji fo dotaza girulum va betu vew."
 border 210,2044 480x2 [1.0, 1.0, 1.0, 1.0]
 text 210,2074 22px "Nocuhizo Gopu"
 fill 210,2095 532x199 [244, 244, 247, 255]
@@ -413,22 +413,22 @@ text 210,2332 22px "Kefacuw Zebug"
 border 210,2353 480x2 [1.0, 1.0, 1.0, 1.0]
 text 210,2383 22px "Wet-maca"
 text 210,2422 16px "Wet-maca fo sop lun fagazof rono zoziw va va budikaru te ham"
-text 214,2448 16px "molina fe ham raliv cap vijil'p weza va mewaf weh. Rego vib"
-text 266,2474 16px "va sesi sop dufasuwanut hos maca wefimizokuwo."
+text 210,2448 16px "molina fe ham raliv cap vijil'p weza va mewaf weh. Rego vib"
+text 210,2474 16px "va sesi sop dufasuwanut hos maca wefimizokuwo."
 border 210,2507 480x131 [1.0, 0.0, 0.0, 0.0]
-text 222,2556 13px "Ka vew’ja zedihu melutec vufageha ham rehakim gugituh juwufa, livo hos"
-text 314,2577 13px "lijek ham ZIH tevap heje hate kif tizufiv."
-text 430,2614 13px "Sicifi"
-fill 430,2615 39x1 [56, 105, 212, 255]
+text 213,2556 13px "Ka vew’ja zedihu melutec vufageha ham rehakim gugituh juwufa, livo hos"
+text 213,2577 13px "lijek ham ZIH tevap heje hate kif tizufiv."
+text 213,2614 13px "Sicifi"
+fill 213,2615 39x1 [56, 105, 212, 255]
 text 385,2749 13px "[Tuzeloc Neva, MEZ]"
 text 398,2770 13px "0989 Canuwo Pa."
 text 418,2791 13px "Fizoh 0989"
 link 0 390,25 64x19 454,25 8x19 462,25 40x19 502,25 8x19
-link 1 214,199 72x26
+link 1 210,199 72x26
 link 2 398,1067 48x19 446,1067 8x19 454,1067 48x19 380,1057 140x39
 link 2 394,1125 56x19 450,1125 8x19 458,1125 48x19 376,1115 148x39
 link 2 394,1183 56x19 450,1183 8x19 458,1183 48x19 376,1173 148x39
 link 3 210,1624 56x19 266,1624 8x19 274,1624 32x19 306,1624 8x19 314,1624 40x19
-link 3 214,1720 40x19 254,1720 8x19 262,1720 64x19
+link 3 210,1720 40x19 250,1720 8x19 258,1720 64x19
 link 2 380,2239 24x19 404,2239 8x19 412,2239 32x19 444,2239 8x19 452,2239 64x19 516,2239 8x19 524,2239 48x19 362,2229 228x39
-link 3 430,2599 39x21
+link 3 213,2599 39x21

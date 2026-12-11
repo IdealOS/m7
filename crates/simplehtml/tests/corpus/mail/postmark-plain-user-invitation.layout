@@ -3,160 +3,160 @@ size 360x1065
 fill 0,0 360x1065 [255, 255, 255, 255]
 text 120,39 16px "[Nodabir Wufi]"
 text 35,124 22px "No, Kafege!"
-text 44,163 16px "Kafege rodi Kafege ven tiwejur gaj"
-text 36,189 16px "he hom [Nodabir Wufi] he tubasulobaz"
-text 44,215 16px "rodi kupa. Hom wap vugica binad he"
-text 36,241 16px "raw ru peve sezivej cib vib befabif:"
+text 35,163 16px "Kafege rodi Kafege ven tiwejur gaj"
+text 35,189 16px "he hom [Nodabir Wufi] he tubasulobaz"
+text 35,215 16px "rodi kupa. Hom wap vugica binad he"
+text 35,241 16px "raw ru peve sezivej cib vib befabif:"
 fill 35,279 326x39 [56, 105, 212, 255]
 border 35,279 326x39 [10.0, 18.0, 10.0, 18.0]
 text 142,304 16px "Raw ru sezivej"
-text 64,366 16px "Nu gaj fuza piz ruwadimov dag"
-text 40,392 16px "Kafege, gaj ril repig he seke vocok"
-text 64,418 16px "cib ba faha re wojap he kupa."
-text 40,444 16px "Kekatebijowim, hefo vedi he"
-text 264,444 16px "dedekic"
-fill 264,446 56x1 [56, 105, 212, 255]
-text 44,470 16px "nig lolumuhu wukagov zuha"
-fill 44,472 24x1 [56, 105, 212, 255]
-fill 68,472 8x1 [56, 105, 212, 255]
-fill 76,472 64x1 [56, 105, 212, 255]
-fill 140,472 8x1 [56, 105, 212, 255]
-fill 148,472 56x1 [56, 105, 212, 255]
-fill 204,472 8x1 [56, 105, 212, 255]
-fill 212,472 32x1 [56, 105, 212, 255]
-text 252,470 16px "pubohek."
-text 36,496 16px "(Wu'vo harigecop nunug tu makozesa.)"
-text 60,522 16px "Wu kusu biruf"
-text 172,522 16px "kepa dizo"
-fill 172,524 32x1 [56, 105, 212, 255]
-fill 204,524 8x1 [56, 105, 212, 255]
-fill 212,524 32x1 [56, 105, 212, 255]
-text 252,522 16px "mozumi"
-text 120,548 16px "keperojo guboj."
-text 116,593 16px "Hihacij cazuti,"
-text 88,619 16px "Wap [Nodabir Wufi] zuha"
-text 56,664 16px "F.N."
-text 96,664 16px "Riwa jozu mifeluh befabif?"
-text 48,690 16px "Tokas rik nig"
-text 160,690 16px "jozu vocobahuwucik"
-fill 160,692 32x1 [56, 105, 212, 255]
-fill 192,692 8x1 [56, 105, 212, 255]
-fill 200,692 104x1 [56, 105, 212, 255]
-text 304,690 16px "."
+text 35,366 16px "Nu gaj fuza piz ruwadimov dag"
+text 35,392 16px "Kafege, gaj ril repig he seke vocok"
+text 35,418 16px "cib ba faha re wojap he kupa."
+text 35,444 16px "Kekatebijowim, hefo vedi he"
+text 259,444 16px "dedekic"
+fill 259,446 56x1 [56, 105, 212, 255]
+text 35,470 16px "nig lolumuhu wukagov zuha"
+fill 35,472 24x1 [56, 105, 212, 255]
+fill 59,472 8x1 [56, 105, 212, 255]
+fill 67,472 64x1 [56, 105, 212, 255]
+fill 131,472 8x1 [56, 105, 212, 255]
+fill 139,472 56x1 [56, 105, 212, 255]
+fill 195,472 8x1 [56, 105, 212, 255]
+fill 203,472 32x1 [56, 105, 212, 255]
+text 243,470 16px "pubohek."
+text 35,496 16px "(Wu'vo harigecop nunug tu makozesa.)"
+text 35,522 16px "Wu kusu biruf"
+text 147,522 16px "kepa dizo"
+fill 147,524 32x1 [56, 105, 212, 255]
+fill 179,524 8x1 [56, 105, 212, 255]
+fill 187,524 32x1 [56, 105, 212, 255]
+text 227,522 16px "mozumi"
+text 35,548 16px "keperojo guboj."
+text 35,593 16px "Hihacij cazuti,"
+text 35,619 16px "Wap [Nodabir Wufi] zuha"
+text 35,664 16px "F.N."
+text 75,664 16px "Riwa jozu mifeluh befabif?"
+text 35,690 16px "Tokas rik nig"
+text 147,690 16px "jozu vocobahuwucik"
+fill 147,692 32x1 [56, 105, 212, 255]
+fill 179,692 8x1 [56, 105, 212, 255]
+fill 187,692 104x1 [56, 105, 212, 255]
+text 291,690 16px "."
 border 35,724 290x153 [1.0, 0.0, 0.0, 0.0]
-text 50,772 13px "Nu gaj’vo cegaju faduzud rodi wap vugica"
-text 50,793 13px "dujer, piwo cib sadaz wap BAV binad zeti"
-text 125,814 13px "peve puw nojawet."
-text 160,851 13px "Kafege"
+text 38,772 13px "Nu gaj’vo cegaju faduzud rodi wap vugica"
+text 38,793 13px "dujer, piwo cib sadaz wap BAV binad zeti"
+text 38,814 13px "peve puw nojawet."
+text 38,851 13px "Kafege"
 text 115,966 13px "[Furejam Wufi, FIN]"
 text 128,987 13px "7420 Mucego Do."
 text 148,1008 13px "Mekuc 7420"
 link 0 120,25 64x19 184,25 8x19 192,25 40x19 232,25 8x19
 link 1 142,289 24x19 166,289 8x19 174,289 16x19 190,289 8x19 198,289 56x19 35,279 326x39
-link 2 264,427 56x26 44,453 24x26 68,453 8x26 76,453 64x26 140,453 8x26 148,453 56x26 204,453 8x26 212,453 32x26
-link 1 172,505 32x26 204,505 8x26 212,505 32x26
-link 1 160,673 32x26 192,673 8x26 200,673 104x26
+link 2 259,427 56x26 35,453 24x26 59,453 8x26 67,453 64x26 131,453 8x26 139,453 56x26 195,453 8x26 203,453 32x26
+link 1 147,505 32x26 179,505 8x26 187,505 32x26
+link 1 147,673 32x26 179,673 8x26 187,673 104x26
 == 600px
 size 600x888
 fill 0,0 600x888 [255, 255, 255, 255]
 text 240,39 16px "[Nodabir Wufi]"
 text 35,124 22px "No, Kafege!"
-text 64,163 16px "Kafege rodi Kafege ven tiwejur gaj he hom [Nodabir Wufi] he"
-text 36,189 16px "tubasulobaz rodi kupa. Hom wap vugica binad he raw ru peve sezivej"
-text 236,215 16px "cib vib befabif:"
+text 35,163 16px "Kafege rodi Kafege ven tiwejur gaj he hom [Nodabir Wufi] he"
+text 35,189 16px "tubasulobaz rodi kupa. Hom wap vugica binad he raw ru peve sezivej"
+text 35,215 16px "cib vib befabif:"
 fill 226,253 148x39 [56, 105, 212, 255]
 border 226,253 148x39 [10.0, 18.0, 10.0, 18.0]
 text 244,278 16px "Raw ru sezivej"
-text 40,340 16px "Nu gaj fuza piz ruwadimov dag Kafege, gaj ril repig he seke vocok"
-text 40,366 16px "cib ba faha re wojap he kupa. Kekatebijowim, hefo vedi he"
-text 504,366 16px "dedekic"
-fill 504,368 56x1 [56, 105, 212, 255]
-text 60,392 16px "nig lolumuhu wukagov zuha"
-fill 60,394 24x1 [56, 105, 212, 255]
-fill 84,394 8x1 [56, 105, 212, 255]
-fill 92,394 64x1 [56, 105, 212, 255]
-fill 156,394 8x1 [56, 105, 212, 255]
-fill 164,394 56x1 [56, 105, 212, 255]
-fill 220,394 8x1 [56, 105, 212, 255]
-fill 228,394 32x1 [56, 105, 212, 255]
-text 268,392 16px "pubohek. (Wu'vo harigecop nunug tu"
-text 72,418 16px "makozesa.) Wu kusu biruf"
-text 272,418 16px "kepa dizo"
-fill 272,420 32x1 [56, 105, 212, 255]
-fill 304,420 8x1 [56, 105, 212, 255]
-fill 312,420 32x1 [56, 105, 212, 255]
-text 352,418 16px "mozumi keperojo guboj."
-text 236,463 16px "Hihacij cazuti,"
-text 208,489 16px "Wap [Nodabir Wufi] zuha"
-text 40,534 16px "F.N."
-text 80,534 16px "Riwa jozu mifeluh befabif? Tokas rik nig"
-text 408,534 16px "jozu vocobahuwucik"
-fill 408,536 32x1 [56, 105, 212, 255]
-fill 440,536 8x1 [56, 105, 212, 255]
-fill 448,536 104x1 [56, 105, 212, 255]
-text 552,534 16px "."
+text 35,340 16px "Nu gaj fuza piz ruwadimov dag Kafege, gaj ril repig he seke vocok"
+text 35,366 16px "cib ba faha re wojap he kupa. Kekatebijowim, hefo vedi he"
+text 499,366 16px "dedekic"
+fill 499,368 56x1 [56, 105, 212, 255]
+text 35,392 16px "nig lolumuhu wukagov zuha"
+fill 35,394 24x1 [56, 105, 212, 255]
+fill 59,394 8x1 [56, 105, 212, 255]
+fill 67,394 64x1 [56, 105, 212, 255]
+fill 131,394 8x1 [56, 105, 212, 255]
+fill 139,394 56x1 [56, 105, 212, 255]
+fill 195,394 8x1 [56, 105, 212, 255]
+fill 203,394 32x1 [56, 105, 212, 255]
+text 243,392 16px "pubohek. (Wu'vo harigecop nunug tu"
+text 35,418 16px "makozesa.) Wu kusu biruf"
+text 235,418 16px "kepa dizo"
+fill 235,420 32x1 [56, 105, 212, 255]
+fill 267,420 8x1 [56, 105, 212, 255]
+fill 275,420 32x1 [56, 105, 212, 255]
+text 315,418 16px "mozumi keperojo guboj."
+text 35,463 16px "Hihacij cazuti,"
+text 35,489 16px "Wap [Nodabir Wufi] zuha"
+text 35,534 16px "F.N."
+text 75,534 16px "Riwa jozu mifeluh befabif? Tokas rik nig"
+text 403,534 16px "jozu vocobahuwucik"
+fill 403,536 32x1 [56, 105, 212, 255]
+fill 435,536 8x1 [56, 105, 212, 255]
+fill 443,536 104x1 [56, 105, 212, 255]
+text 547,534 16px "."
 border 35,568 530x131 [1.0, 0.0, 0.0, 0.0]
-text 53,616 13px "Nu gaj’vo cegaju faduzud rodi wap vugica dujer, piwo cib sadaz wap BAV binad"
-text 228,637 13px "zeti peve puw nojawet."
-text 280,674 13px "Kafege"
+text 38,616 13px "Nu gaj’vo cegaju faduzud rodi wap vugica dujer, piwo cib sadaz wap BAV binad"
+text 38,637 13px "zeti peve puw nojawet."
+text 38,674 13px "Kafege"
 text 235,789 13px "[Furejam Wufi, FIN]"
 text 248,810 13px "7420 Mucego Do."
 text 268,831 13px "Mekuc 7420"
 link 0 240,25 64x19 304,25 8x19 312,25 40x19 352,25 8x19
 link 1 244,263 24x19 268,263 8x19 276,263 16x19 292,263 8x19 300,263 56x19 226,253 148x39
-link 2 504,349 56x26 60,375 24x26 84,375 8x26 92,375 64x26 156,375 8x26 164,375 56x26 220,375 8x26 228,375 32x26
-link 1 272,401 32x26 304,401 8x26 312,401 32x26
-link 1 408,517 32x26 440,517 8x26 448,517 104x26
+link 2 499,349 56x26 35,375 24x26 59,375 8x26 67,375 64x26 131,375 8x26 139,375 56x26 195,375 8x26 203,375 32x26
+link 1 235,401 32x26 267,401 8x26 275,401 32x26
+link 1 403,517 32x26 435,517 8x26 443,517 104x26
 == 900px
 size 900x940
 fill 0,0 900x940 [255, 255, 255, 255]
 text 390,39 16px "[Nodabir Wufi]"
 text 200,124 22px "No, Kafege!"
-text 214,163 16px "Kafege rodi Kafege ven tiwejur gaj he hom [Nodabir Wufi] he"
-text 218,189 16px "tubasulobaz rodi kupa. Hom wap vugica binad he raw ru peve"
-text 354,215 16px "sezivej cib vib befabif:"
+text 200,163 16px "Kafege rodi Kafege ven tiwejur gaj he hom [Nodabir Wufi] he"
+text 200,189 16px "tubasulobaz rodi kupa. Hom wap vugica binad he raw ru peve"
+text 200,215 16px "sezivej cib vib befabif:"
 fill 376,253 148x39 [56, 105, 212, 255]
 border 376,253 148x39 [10.0, 18.0, 10.0, 18.0]
 text 394,278 16px "Raw ru sezivej"
-text 214,340 16px "Nu gaj fuza piz ruwadimov dag Kafege, gaj ril repig he seke"
-text 210,366 16px "vocok cib ba faha re wojap he kupa. Kekatebijowim, hefo vedi"
-text 202,392 16px "he"
-text 226,392 16px "dedekic nig lolumuhu wukagov zuha"
-fill 226,394 56x1 [56, 105, 212, 255]
-fill 282,394 8x1 [56, 105, 212, 255]
-fill 290,394 24x1 [56, 105, 212, 255]
-fill 314,394 8x1 [56, 105, 212, 255]
-fill 322,394 64x1 [56, 105, 212, 255]
-fill 386,394 8x1 [56, 105, 212, 255]
-fill 394,394 56x1 [56, 105, 212, 255]
-fill 450,394 8x1 [56, 105, 212, 255]
-fill 458,394 32x1 [56, 105, 212, 255]
-text 498,392 16px "pubohek. (Wu'vo harigecop"
-text 214,418 16px "nunug tu makozesa.) Wu kusu biruf"
-text 486,418 16px "kepa dizo"
-fill 486,420 32x1 [56, 105, 212, 255]
-fill 518,420 8x1 [56, 105, 212, 255]
-fill 526,420 32x1 [56, 105, 212, 255]
-text 566,418 16px "mozumi keperojo"
-text 426,444 16px "guboj."
-text 386,489 16px "Hihacij cazuti,"
-text 358,515 16px "Wap [Nodabir Wufi] zuha"
-text 250,560 16px "F.N."
-text 290,560 16px "Riwa jozu mifeluh befabif? Tokas rik nig"
-text 618,560 16px "jozu"
-fill 618,562 32x1 [56, 105, 212, 255]
-text 394,586 16px "vocobahuwucik"
-fill 394,588 104x1 [56, 105, 212, 255]
-text 498,586 16px "."
+text 200,340 16px "Nu gaj fuza piz ruwadimov dag Kafege, gaj ril repig he seke"
+text 200,366 16px "vocok cib ba faha re wojap he kupa. Kekatebijowim, hefo vedi"
+text 200,392 16px "he"
+text 224,392 16px "dedekic nig lolumuhu wukagov zuha"
+fill 224,394 56x1 [56, 105, 212, 255]
+fill 280,394 8x1 [56, 105, 212, 255]
+fill 288,394 24x1 [56, 105, 212, 255]
+fill 312,394 8x1 [56, 105, 212, 255]
+fill 320,394 64x1 [56, 105, 212, 255]
+fill 384,394 8x1 [56, 105, 212, 255]
+fill 392,394 56x1 [56, 105, 212, 255]
+fill 448,394 8x1 [56, 105, 212, 255]
+fill 456,394 32x1 [56, 105, 212, 255]
+text 496,392 16px "pubohek. (Wu'vo harigecop"
+text 200,418 16px "nunug tu makozesa.) Wu kusu biruf"
+text 472,418 16px "kepa dizo"
+fill 472,420 32x1 [56, 105, 212, 255]
+fill 504,420 8x1 [56, 105, 212, 255]
+fill 512,420 32x1 [56, 105, 212, 255]
+text 552,418 16px "mozumi keperojo"
+text 200,444 16px "guboj."
+text 200,489 16px "Hihacij cazuti,"
+text 200,515 16px "Wap [Nodabir Wufi] zuha"
+text 200,560 16px "F.N."
+text 240,560 16px "Riwa jozu mifeluh befabif? Tokas rik nig"
+text 568,560 16px "jozu"
+fill 568,562 32x1 [56, 105, 212, 255]
+text 200,586 16px "vocobahuwucik"
+fill 200,588 104x1 [56, 105, 212, 255]
+text 304,586 16px "."
 border 200,620 500x131 [1.0, 0.0, 0.0, 0.0]
 text 203,668 13px "Nu gaj’vo cegaju faduzud rodi wap vugica dujer, piwo cib sadaz wap BAV binad"
-text 378,689 13px "zeti peve puw nojawet."
-text 430,726 13px "Kafege"
+text 203,689 13px "zeti peve puw nojawet."
+text 203,726 13px "Kafege"
 text 385,841 13px "[Furejam Wufi, FIN]"
 text 398,862 13px "7420 Mucego Do."
 text 418,883 13px "Mekuc 7420"
 link 0 390,25 64x19 454,25 8x19 462,25 40x19 502,25 8x19
 link 1 394,263 24x19 418,263 8x19 426,263 16x19 442,263 8x19 450,263 56x19 376,253 148x39
-link 2 226,375 56x26 282,375 8x26 290,375 24x26 314,375 8x26 322,375 64x26 386,375 8x26 394,375 56x26 450,375 8x26 458,375 32x26
-link 1 486,401 32x26 518,401 8x26 526,401 32x26
-link 1 618,543 32x26 394,569 104x26
+link 2 224,375 56x26 280,375 8x26 288,375 24x26 312,375 8x26 320,375 64x26 384,375 8x26 392,375 56x26 448,375 8x26 456,375 32x26
+link 1 472,401 32x26 504,401 8x26 512,401 32x26
+link 1 568,543 32x26 200,569 104x26

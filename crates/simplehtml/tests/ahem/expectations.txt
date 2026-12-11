@@ -17,7 +17,7 @@ media-query: pass
 table-align: fail: a cell's height attribute includes its padding, and valign=middle is ignored
 table-auto: pass
 table-collapse: fail: collapsed borders are placed as separate ones
-table-nested: fail: a fixed-width table in a centred cell isn't centred
+table-nested: pass
 table-spans: pass
 table-widths: pass
 text-align: pass

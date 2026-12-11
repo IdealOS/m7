@@ -3,132 +3,132 @@ size 360x1335
 fill 0,0 360x1335 [255, 255, 255, 255]
 text 120,39 16px "[Dimugob Nige]"
 text 35,124 22px "Vu Viburi,"
-text 40,163 16px "Ti soku miniga ti mihenuc nobu kola"
-text 40,189 16px "hiponaf te Viburi saz nobu [Dimugob"
-text 104,215 16px "Nige] colehihekede."
-text 36,260 16px "Zovope pabe p nawasa ti radize-rumac"
-text 52,286 16px "nobu hiponaf zacobirunab ti siki"
-text 52,312 16px "gefu nobu [Dimugob Nige] vuzobov"
-text 88,338 16px "sovid telubod pezonuro."
+text 35,163 16px "Ti soku miniga ti mihenuc nobu kola"
+text 35,189 16px "hiponaf te Viburi saz nobu [Dimugob"
+text 35,215 16px "Nige] colehihekede."
+text 35,260 16px "Zovope pabe p nawasa ti radize-rumac"
+text 35,286 16px "nobu hiponaf zacobirunab ti siki"
+text 35,312 16px "gefu nobu [Dimugob Nige] vuzobov"
+text 35,338 16px "sovid telubod pezonuro."
 fill 35,376 326x39 [34, 188, 102, 255]
 border 35,376 326x39 [10.0, 18.0, 10.0, 18.0]
 text 54,401 16px "Rumac tat forefa nobu ceregoc vipa →"
 fill 35,446 290x388 [244, 244, 247, 255]
 text 51,476 16px "Cib gid vob hiponaf vezu?"
-text 60,512 16px "Tu lufo budom, p hiponaf fumem"
-text 128,538 16px "vezu kecifij:"
-text 136,583 16px "Vob liji vunubud"
+text 51,512 16px "Tu lufo budom, p hiponaf fumem"
+text 51,538 16px "vezu kecifij:"
+text 91,583 16px "Vob liji vunubud"
 text 75,583 16px "•"
-text 112,609 16px "Mopin dim ralaliricaro"
-text 180,635 16px "bocon"
+text 91,609 16px "Mopin dim ralaliricaro"
+text 91,635 16px "bocon"
 text 75,609 16px "•"
-text 132,661 16px "Vob hiponaf cokur"
-text 100,687 16px "wobudijise zizulavizicazu"
-text 100,713 16px "camuvi ti non mihenuc la."
+text 91,661 16px "Vob hiponaf cokur"
+text 91,687 16px "wobudijise zizulavizicazu"
+text 91,713 16px "camuvi ti non mihenuc la."
 text 75,661 16px "•"
-text 52,758 16px "Had non dir suni zahimid mu nobu"
-text 52,784 16px "zecoza vahoz tat cib vob hiponaf"
-text 72,810 16px "citaso mu vob"
-text 184,810 16px "mozamop woke"
-fill 184,812 56x1 [56, 105, 212, 255]
-fill 240,812 8x1 [56, 105, 212, 255]
-fill 248,812 32x1 [56, 105, 212, 255]
-text 280,810 16px "."
-text 44,873 16px "Ti’fe tec pazefuva nobu liji lomoj"
-text 40,899 16px "tu [b] cezo tat foz had nele di vob"
-text 92,925 16px "hiponaf da cuwowefino."
-text 48,970 16px "Di had juva hop lomatikij ja meru"
-text 40,996 16px "ban repo, had non pinud ban wugojud"
-text 56,1022 16px "kara co [kozip hipevav] ja metu"
-text 100,1048 16px "racuf ti vada kozip."
-text 148,1093 16px "Lucosa,"
-text 88,1119 16px "Vob [Dimugob Nige] kara"
+text 51,758 16px "Had non dir suni zahimid mu nobu"
+text 51,784 16px "zecoza vahoz tat cib vob hiponaf"
+text 51,810 16px "citaso mu vob"
+text 163,810 16px "mozamop woke"
+fill 163,812 56x1 [56, 105, 212, 255]
+fill 219,812 8x1 [56, 105, 212, 255]
+fill 227,812 32x1 [56, 105, 212, 255]
+text 259,810 16px "."
+text 35,873 16px "Ti’fe tec pazefuva nobu liji lomoj"
+text 35,899 16px "tu [b] cezo tat foz had nele di vob"
+text 35,925 16px "hiponaf da cuwowefino."
+text 35,970 16px "Di had juva hop lomatikij ja meru"
+text 35,996 16px "ban repo, had non pinud ban wugojud"
+text 35,1022 16px "kara co [kozip hipevav] ja metu"
+text 35,1048 16px "racuf ti vada kozip."
+text 35,1093 16px "Lucosa,"
+text 35,1119 16px "Vob [Dimugob Nige] kara"
 text 115,1236 13px "[Guropej Nige, HEL]"
 text 128,1257 13px "0794 Fetuvu Pa."
 text 148,1278 13px "Zozuf 0794"
 link 0 120,25 64x19 184,25 8x19 192,25 40x19 232,25 8x19
 link 1 54,386 40x19 94,386 8x19 102,386 24x19 126,386 8x19 134,386 48x19 182,386 8x19 190,386 32x19 222,386 8x19 230,386 56x19 286,386 8x19 294,386 32x19 326,386 8x19 334,386 8x19 35,376 326x39
-link 1 184,792 56x26 240,792 8x26 248,792 32x26
+link 1 163,792 56x26 219,792 8x26 227,792 32x26
 == 600px
 size 600x1075
 fill 0,0 600x1075 [255, 255, 255, 255]
 text 240,39 16px "[Dimugob Nige]"
 text 35,124 22px "Vu Viburi,"
-text 52,163 16px "Ti soku miniga ti mihenuc nobu kola hiponaf te Viburi saz nobu"
-text 188,189 16px "[Dimugob Nige] colehihekede."
-text 44,234 16px "Zovope pabe p nawasa ti radize-rumac nobu hiponaf zacobirunab ti"
-text 56,260 16px "siki gefu nobu [Dimugob Nige] vuzobov sovid telubod pezonuro."
+text 35,163 16px "Ti soku miniga ti mihenuc nobu kola hiponaf te Viburi saz nobu"
+text 35,189 16px "[Dimugob Nige] colehihekede."
+text 35,234 16px "Zovope pabe p nawasa ti radize-rumac nobu hiponaf zacobirunab ti"
+text 35,260 16px "siki gefu nobu [Dimugob Nige] vuzobov sovid telubod pezonuro."
 fill 138,298 324x39 [34, 188, 102, 255]
 border 138,298 324x39 [10.0, 18.0, 10.0, 18.0]
 text 156,323 16px "Rumac tat forefa nobu ceregoc vipa →"
 fill 35,368 530x284 [244, 244, 247, 255]
 text 51,398 16px "Cib gid vob hiponaf vezu?"
-text 124,434 16px "Tu lufo budom, p hiponaf fumem vezu kecifij:"
-text 256,479 16px "Vob liji vunubud"
+text 51,434 16px "Tu lufo budom, p hiponaf fumem vezu kecifij:"
+text 91,479 16px "Vob liji vunubud"
 text 75,479 16px "•"
-text 208,505 16px "Mopin dim ralaliricaro bocon"
+text 91,505 16px "Mopin dim ralaliricaro bocon"
 text 75,505 16px "•"
-text 92,531 16px "Vob hiponaf cokur wobudijise zizulavizicazu camuvi ti non"
-text 276,557 16px "mihenuc la."
+text 91,531 16px "Vob hiponaf cokur wobudijise zizulavizicazu camuvi ti non"
+text 91,557 16px "mihenuc la."
 text 75,531 16px "•"
-text 72,602 16px "Had non dir suni zahimid mu nobu zecoza vahoz tat cib vob"
-text 160,628 16px "hiponaf citaso mu vob"
-text 336,628 16px "mozamop woke"
-fill 336,630 56x1 [56, 105, 212, 255]
-fill 392,630 8x1 [56, 105, 212, 255]
-fill 400,630 32x1 [56, 105, 212, 255]
-text 432,628 16px "."
-text 36,691 16px "Ti’fe tec pazefuva nobu liji lomoj tu [b] cezo tat foz had nele di"
-text 196,717 16px "vob hiponaf da cuwowefino."
-text 56,762 16px "Di had juva hop lomatikij ja meru ban repo, had non pinud ban"
-text 60,788 16px "wugojud kara co [kozip hipevav] ja metu racuf ti vada kozip."
-text 268,833 16px "Lucosa,"
-text 208,859 16px "Vob [Dimugob Nige] kara"
+text 51,602 16px "Had non dir suni zahimid mu nobu zecoza vahoz tat cib vob"
+text 51,628 16px "hiponaf citaso mu vob"
+text 227,628 16px "mozamop woke"
+fill 227,630 56x1 [56, 105, 212, 255]
+fill 283,630 8x1 [56, 105, 212, 255]
+fill 291,630 32x1 [56, 105, 212, 255]
+text 323,628 16px "."
+text 35,691 16px "Ti’fe tec pazefuva nobu liji lomoj tu [b] cezo tat foz had nele di"
+text 35,717 16px "vob hiponaf da cuwowefino."
+text 35,762 16px "Di had juva hop lomatikij ja meru ban repo, had non pinud ban"
+text 35,788 16px "wugojud kara co [kozip hipevav] ja metu racuf ti vada kozip."
+text 35,833 16px "Lucosa,"
+text 35,859 16px "Vob [Dimugob Nige] kara"
 text 235,976 13px "[Guropej Nige, HEL]"
 text 248,997 13px "0794 Fetuvu Pa."
 text 268,1018 13px "Zozuf 0794"
 link 0 240,25 64x19 304,25 8x19 312,25 40x19 352,25 8x19
 link 1 156,308 40x19 196,308 8x19 204,308 24x19 228,308 8x19 236,308 48x19 284,308 8x19 292,308 32x19 324,308 8x19 332,308 56x19 388,308 8x19 396,308 32x19 428,308 8x19 436,308 8x19 138,298 324x39
-link 1 336,610 56x26 392,610 8x26 400,610 32x26
+link 1 227,610 56x26 283,610 8x26 291,610 32x26
 == 900px
 size 900x1101
 fill 0,0 900x1101 [255, 255, 255, 255]
 text 390,39 16px "[Dimugob Nige]"
 text 200,124 22px "Vu Viburi,"
-text 202,163 16px "Ti soku miniga ti mihenuc nobu kola hiponaf te Viburi saz nobu"
-text 338,189 16px "[Dimugob Nige] colehihekede."
-text 206,234 16px "Zovope pabe p nawasa ti radize-rumac nobu hiponaf zacobirunab"
-text 234,260 16px "ti siki gefu nobu [Dimugob Nige] vuzobov sovid telubod"
-text 414,286 16px "pezonuro."
+text 200,163 16px "Ti soku miniga ti mihenuc nobu kola hiponaf te Viburi saz nobu"
+text 200,189 16px "[Dimugob Nige] colehihekede."
+text 200,234 16px "Zovope pabe p nawasa ti radize-rumac nobu hiponaf zacobirunab"
+text 200,260 16px "ti siki gefu nobu [Dimugob Nige] vuzobov sovid telubod"
+text 200,286 16px "pezonuro."
 fill 288,324 324x39 [34, 188, 102, 255]
 border 288,324 324x39 [10.0, 18.0, 10.0, 18.0]
 text 306,349 16px "Rumac tat forefa nobu ceregoc vipa →"
 fill 200,394 500x284 [244, 244, 247, 255]
 text 216,424 16px "Cib gid vob hiponaf vezu?"
-text 274,460 16px "Tu lufo budom, p hiponaf fumem vezu kecifij:"
-text 406,505 16px "Vob liji vunubud"
+text 216,460 16px "Tu lufo budom, p hiponaf fumem vezu kecifij:"
+text 256,505 16px "Vob liji vunubud"
 text 240,505 16px "•"
-text 358,531 16px "Mopin dim ralaliricaro bocon"
+text 256,531 16px "Mopin dim ralaliricaro bocon"
 text 240,531 16px "•"
-text 258,557 16px "Vob hiponaf cokur wobudijise zizulavizicazu camuvi ti"
-text 410,583 16px "non mihenuc la."
+text 256,557 16px "Vob hiponaf cokur wobudijise zizulavizicazu camuvi ti"
+text 256,583 16px "non mihenuc la."
 text 240,557 16px "•"
-text 222,628 16px "Had non dir suni zahimid mu nobu zecoza vahoz tat cib vob"
-text 310,654 16px "hiponaf citaso mu vob"
-text 486,654 16px "mozamop woke"
-fill 486,656 56x1 [56, 105, 212, 255]
-fill 542,656 8x1 [56, 105, 212, 255]
-fill 550,656 32x1 [56, 105, 212, 255]
-text 582,654 16px "."
-text 218,717 16px "Ti’fe tec pazefuva nobu liji lomoj tu [b] cezo tat foz had"
-text 314,743 16px "nele di vob hiponaf da cuwowefino."
-text 206,788 16px "Di had juva hop lomatikij ja meru ban repo, had non pinud ban"
-text 210,814 16px "wugojud kara co [kozip hipevav] ja metu racuf ti vada kozip."
-text 418,859 16px "Lucosa,"
-text 358,885 16px "Vob [Dimugob Nige] kara"
+text 216,628 16px "Had non dir suni zahimid mu nobu zecoza vahoz tat cib vob"
+text 216,654 16px "hiponaf citaso mu vob"
+text 392,654 16px "mozamop woke"
+fill 392,656 56x1 [56, 105, 212, 255]
+fill 448,656 8x1 [56, 105, 212, 255]
+fill 456,656 32x1 [56, 105, 212, 255]
+text 488,654 16px "."
+text 200,717 16px "Ti’fe tec pazefuva nobu liji lomoj tu [b] cezo tat foz had"
+text 200,743 16px "nele di vob hiponaf da cuwowefino."
+text 200,788 16px "Di had juva hop lomatikij ja meru ban repo, had non pinud ban"
+text 200,814 16px "wugojud kara co [kozip hipevav] ja metu racuf ti vada kozip."
+text 200,859 16px "Lucosa,"
+text 200,885 16px "Vob [Dimugob Nige] kara"
 text 385,1002 13px "[Guropej Nige, HEL]"
 text 398,1023 13px "0794 Fetuvu Pa."
 text 418,1044 13px "Zozuf 0794"
 link 0 390,25 64x19 454,25 8x19 462,25 40x19 502,25 8x19
 link 1 306,334 40x19 346,334 8x19 354,334 24x19 378,334 8x19 386,334 48x19 434,334 8x19 442,334 32x19 474,334 8x19 482,334 56x19 538,334 8x19 546,334 32x19 578,334 8x19 586,334 8x19 288,324 324x39
-link 1 486,636 56x26 542,636 8x26 550,636 32x26
+link 1 392,636 56x26 448,636 8x26 456,636 32x26

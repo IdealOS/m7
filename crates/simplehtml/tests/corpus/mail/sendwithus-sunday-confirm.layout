@@ -33,7 +33,7 @@ image 262,712 68x56 node 106
 image 339,712 61x56 node 108
 text 209,807 14px "© 5235 Tiz Cabana Dehafete"
 text 164,828 14px "Lipi le finebeg | Budabah | Wusizepatem"
-text 297,843 12px "\u{a0}"
+text 0,843 12px "\u{a0}"
 link 0 144,0 311x83
 link 1 264,592 18x45 282,592 9x45 291,592 45x45 210,592 180x45
 link 0 164,816 28x17 192,816 7x17 198,816 14x17 212,816 7x17 220,816 49x17
@@ -74,7 +74,7 @@ image 262,712 68x56 node 106
 image 339,712 61x56 node 108
 text 209,807 14px "© 5235 Tiz Cabana Dehafete"
 text 164,828 14px "Lipi le finebeg | Budabah | Wusizepatem"
-text 297,843 12px "\u{a0}"
+text 0,843 12px "\u{a0}"
 link 0 144,0 311x83
 link 1 264,592 18x45 282,592 9x45 291,592 45x45 210,592 180x45
 link 0 164,816 28x17 192,816 7x17 198,816 14x17 212,816 7x17 220,816 49x17
@@ -115,7 +115,7 @@ image 412,712 68x56 node 106
 image 489,712 61x56 node 108
 text 359,807 14px "© 5235 Tiz Cabana Dehafete"
 text 314,828 14px "Lipi le finebeg | Budabah | Wusizepatem"
-text 447,843 12px "\u{a0}"
+text 150,843 12px "\u{a0}"
 link 0 294,0 311x83
 link 1 414,592 18x45 432,592 9x45 441,592 45x45 360,592 180x45
 link 0 314,816 28x17 342,816 7x17 348,816 14x17 362,816 7x17 370,816 49x17

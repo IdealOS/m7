@@ -13,7 +13,7 @@ use html5ever::{LocalName, local_name};
 
 use crate::css::{self, Media, Rule, Selector};
 use crate::dom::{DOCUMENT, Data, Dom};
-use crate::style::{self, Display, Length, Style, WhiteSpace};
+use crate::style::{self, Display, Length, Style, TextAlign, WhiteSpace};
 use crate::tree::{Doc, Image, ImageSrc, Kind, Limits, Node, NodeId, Role, VERSION};
 
 /// Something normalizing a page left out, for the dropped-feature census.
@@ -769,7 +769,12 @@ impl<'a> Builder<'a> {
         let ids: Vec<u16> = styles
             .iter()
             .map(|s| {
-                let key = format!("{s:?}");
+                let mut key = format!("{s:?}");
+                // `legacy_align` (last) is kept only while cascading, so it
+                // mustn't split styles: the key leaves it out.
+                if let Some(at) = key.rfind(", legacy_align") {
+                    key.truncate(at);
+                }
                 if let Some(&i) = self.style_keys.get(&key) {
                     return i;
                 }
@@ -780,6 +785,7 @@ impl<'a> Builder<'a> {
                 }
                 let i = self.styles.len() as u16;
                 self.styles.push(s.clone());
+                self.styles[i as usize].legacy_align = false;
                 self.style_keys.insert(key, i);
                 i
             })
@@ -862,6 +868,13 @@ impl<'a> Builder<'a> {
                 }
                 for d in decls.iter().filter(applies).filter(|d| !sizes(d)) {
                     s.apply(&d.name, &d.value, p.font_size);
+                }
+                if tag == "table" && s.legacy_align {
+                    // Blink: tables never take `-webkit-center` and its kin
+                    // from outside, so `<td align="center">` centres the
+                    // table, not the text in its cells.
+                    s.text_align = TextAlign::Start;
+                    s.legacy_align = false;
                 }
                 s.finish();
                 s
@@ -952,8 +965,11 @@ impl<'a> Builder<'a> {
         {
             out.push(("height", length_text(h)));
         }
-        if let Some(a) = attr("align") {
-            let a = a.to_ascii_lowercase();
+        if let Some(v) = attr("align") {
+            // Room for a `-webkit-` prefix (below), without growing it.
+            let mut a = String::with_capacity(v.len() + "-webkit-".len());
+            a.push_str(v);
+            a.make_ascii_lowercase();
             match tag {
                 "table" if a == "center" => {
                     out.push(("margin-left", "auto".into()));
@@ -966,7 +982,20 @@ impl<'a> Builder<'a> {
                 }
                 "table" => {}
                 _ => {
-                    if style::text_align_attr(&a).is_some() {
+                    // As Blink reads it: `-webkit-center` and its kin, which
+                    // a table inside resets to `start`.
+                    let legacy = match style::text_align_attr(&a) {
+                        Some(TextAlign::Center) => Some("-webkit-center"),
+                        Some(TextAlign::Left) => Some("-webkit-left"),
+                        Some(TextAlign::Right) => Some("-webkit-right"),
+                        _ => None,
+                    };
+                    if let Some(l) = legacy {
+                        // In the attribute's own buffer: no allocation.
+                        a.clear();
+                        a.push_str(l);
+                        out.push(("text-align", a));
+                    } else if style::text_align_attr(&a).is_some() {
                         out.push(("text-align", a));
                     }
                 }
@@ -1200,7 +1229,7 @@ fn browser_defaults(tag: &str) -> &'static [(&'static str, &'static str)] {
         | "address" | "figcaption" | "form" | "details" | "summary" | "legend" | "fieldset" | "hgroup"
         | "search" | "optgroup" => BLOCK,
         "body" => &[("display", "block"), ("margin", "8px")],
-        "center" => &[("display", "block"), ("text-align", "center")],
+        "center" => &[("display", "block"), ("text-align", "-webkit-center")],
         "p" => &[("display", "block"), ("margin", "1em 0")],
         "h1" => {
             &[("display", "block"), ("font-size", "2em"), ("font-weight", "bold"), ("margin", "0.67em 0")]

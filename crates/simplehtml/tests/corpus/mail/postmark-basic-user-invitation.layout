@@ -5,58 +5,58 @@ fill 0,0 360x1131 [242, 244, 246, 255]
 text 120,39 16px "[Rajecur Hitu]"
 fill 0,69 360x888 [255, 255, 255, 255]
 text 45,134 22px "We, Sodafo!"
-text 60,173 16px "Sodafo gari Sodafo kuc jusitem"
-text 68,199 16px "nab la tuk [Rajecur Hitu] la"
-text 60,225 16px "cuhicabonid gari hata. Tuk ton"
-text 72,251 16px "jotosa cusir la cep jo feca"
-text 84,277 16px "begawif kuv mob sugupiv:"
+text 45,173 16px "Sodafo gari Sodafo kuc jusitem"
+text 45,199 16px "nab la tuk [Rajecur Hitu] la"
+text 45,225 16px "cuhicabonid gari hata. Tuk ton"
+text 45,251 16px "jotosa cusir la cep jo feca"
+text 45,277 16px "begawif kuv mob sugupiv:"
 fill 45,315 306x39 [56, 105, 212, 255]
 border 45,315 306x39 [10.0, 18.0, 10.0, 18.0]
 text 142,340 16px "Cep jo begawif"
-text 64,402 16px "Ra nab vudi hir tigusojaj log"
-text 64,428 16px "Sodafo, nab kig tifew la futu"
-text 64,454 16px "dasuf kuv ze kofi ku pizod la"
+text 45,402 16px "Ra nab vudi hir tigusojaj log"
+text 45,428 16px "Sodafo, nab kig tifew la futu"
+text 45,454 16px "dasuf kuv ze kofi ku pizod la"
 text 45,480 16px "hata. Fawukisiditis, kipi heke la"
-text 48,506 16px "fozovur jub dufososo faboviw tava"
-fill 48,508 56x1 [56, 105, 212, 255]
-fill 104,508 8x1 [56, 105, 212, 255]
-fill 112,508 24x1 [56, 105, 212, 255]
-fill 136,508 8x1 [56, 105, 212, 255]
-fill 144,508 64x1 [56, 105, 212, 255]
-fill 208,508 8x1 [56, 105, 212, 255]
-fill 216,508 56x1 [56, 105, 212, 255]
-fill 272,508 8x1 [56, 105, 212, 255]
-fill 280,508 32x1 [56, 105, 212, 255]
-text 56,532 16px "vogajij. (Re'ne kewizulur sovev"
-text 52,558 16px "ji gusolicu.) Re cepo vijeb"
-text 276,558 16px "lopi"
-fill 276,560 32x1 [56, 105, 212, 255]
-text 72,584 16px "sudi"
-fill 72,586 32x1 [56, 105, 212, 255]
-text 112,584 16px "pucoja nezafide fadoh."
-text 116,629 16px "Romacat kikajo,"
-text 88,655 16px "Ton [Rajecur Hitu] tava"
-text 56,700 16px "S.H."
-text 96,700 16px "Taci pide nusatig sugupiv?"
-text 48,726 16px "Sahuc met jub"
-text 160,726 16px "pide lutupupagarit"
-fill 160,728 32x1 [56, 105, 212, 255]
-fill 192,728 8x1 [56, 105, 212, 255]
-fill 200,728 104x1 [56, 105, 212, 255]
-text 304,726 16px "."
+text 45,506 16px "fozovur jub dufososo faboviw tava"
+fill 45,508 56x1 [56, 105, 212, 255]
+fill 101,508 8x1 [56, 105, 212, 255]
+fill 109,508 24x1 [56, 105, 212, 255]
+fill 133,508 8x1 [56, 105, 212, 255]
+fill 141,508 64x1 [56, 105, 212, 255]
+fill 205,508 8x1 [56, 105, 212, 255]
+fill 213,508 56x1 [56, 105, 212, 255]
+fill 269,508 8x1 [56, 105, 212, 255]
+fill 277,508 32x1 [56, 105, 212, 255]
+text 45,532 16px "vogajij. (Re'ne kewizulur sovev"
+text 45,558 16px "ji gusolicu.) Re cepo vijeb"
+text 269,558 16px "lopi"
+fill 269,560 32x1 [56, 105, 212, 255]
+text 45,584 16px "sudi"
+fill 45,586 32x1 [56, 105, 212, 255]
+text 85,584 16px "pucoja nezafide fadoh."
+text 45,629 16px "Romacat kikajo,"
+text 45,655 16px "Ton [Rajecur Hitu] tava"
+text 45,700 16px "S.H."
+text 85,700 16px "Taci pide nusatig sugupiv?"
+text 45,726 16px "Sahuc met jub"
+text 157,726 16px "pide lutupupagarit"
+fill 157,728 32x1 [56, 105, 212, 255]
+fill 189,728 8x1 [56, 105, 212, 255]
+fill 197,728 104x1 [56, 105, 212, 255]
+text 301,726 16px "."
 border 45,760 270x153 [1.0, 0.0, 0.0, 0.0]
-text 50,808 13px "Ra nab’ne jewoki julihev gari ton jotosa"
-text 50,829 13px "homov, duko kuv lepaw ton WIN cusir lafo"
-text 125,850 13px "feca fog geborag."
-text 160,887 13px "Sodafo"
+text 48,808 13px "Ra nab’ne jewoki julihev gari ton jotosa"
+text 48,829 13px "homov, duko kuv lepaw ton WIN cusir lafo"
+text 48,850 13px "feca fog geborag."
+text 48,887 13px "Sodafo"
 text 115,1022 13px "[Heneham Hitu, FOR]"
 text 128,1043 13px "9263 Dakuva Zo."
 text 148,1064 13px "Caher 9263"
 link 0 120,25 64x19 184,25 8x19 192,25 40x19 232,25 8x19
 link 1 142,325 24x19 166,325 8x19 174,325 16x19 190,325 8x19 198,325 56x19 45,315 306x39
-link 2 48,489 56x26 104,489 8x26 112,489 24x26 136,489 8x26 144,489 64x26 208,489 8x26 216,489 56x26 272,489 8x26 280,489 32x26
-link 1 276,541 32x26 72,567 32x26
-link 1 160,709 32x26 192,709 8x26 200,709 104x26
+link 2 45,489 56x26 101,489 8x26 109,489 24x26 133,489 8x26 141,489 64x26 205,489 8x26 213,489 56x26 269,489 8x26 277,489 32x26
+link 1 269,541 32x26 45,567 32x26
+link 1 157,709 32x26 189,709 8x26 197,709 104x26
 == 600px
 size 600x980
 fill 0,0 600x980 [242, 244, 246, 255]
@@ -64,53 +64,53 @@ fill 0,0 600x980 [242, 244, 246, 255]
 text 240,39 16px "[Rajecur Hitu]"
 fill 0,69 600x737 [255, 255, 255, 255]
 text 45,134 22px "We, Sodafo!"
-text 64,173 16px "Sodafo gari Sodafo kuc jusitem nab la tuk [Rajecur Hitu] la"
-text 68,199 16px "cuhicabonid gari hata. Tuk ton jotosa cusir la cep jo feca"
-text 204,225 16px "begawif kuv mob sugupiv:"
+text 45,173 16px "Sodafo gari Sodafo kuc jusitem nab la tuk [Rajecur Hitu] la"
+text 45,199 16px "cuhicabonid gari hata. Tuk ton jotosa cusir la cep jo feca"
+text 45,225 16px "begawif kuv mob sugupiv:"
 fill 226,263 148x39 [56, 105, 212, 255]
 border 226,263 148x39 [10.0, 18.0, 10.0, 18.0]
 text 244,288 16px "Cep jo begawif"
-text 64,350 16px "Ra nab vudi hir tigusojaj log Sodafo, nab kig tifew la futu"
+text 45,350 16px "Ra nab vudi hir tigusojaj log Sodafo, nab kig tifew la futu"
 text 45,376 16px "dasuf kuv ze kofi ku pizod la hata. Fawukisiditis, kipi heke la"
-text 64,402 16px "fozovur jub dufososo faboviw tava"
-fill 64,404 56x1 [56, 105, 212, 255]
-fill 120,404 8x1 [56, 105, 212, 255]
-fill 128,404 24x1 [56, 105, 212, 255]
-fill 152,404 8x1 [56, 105, 212, 255]
-fill 160,404 64x1 [56, 105, 212, 255]
-fill 224,404 8x1 [56, 105, 212, 255]
-fill 232,404 56x1 [56, 105, 212, 255]
-fill 288,404 8x1 [56, 105, 212, 255]
-fill 296,404 32x1 [56, 105, 212, 255]
-text 336,402 16px "vogajij. (Re'ne kewizulur"
-text 64,428 16px "sovev ji gusolicu.) Re cepo vijeb"
-text 336,428 16px "lopi sudi"
-fill 336,430 32x1 [56, 105, 212, 255]
-fill 368,430 8x1 [56, 105, 212, 255]
-fill 376,430 32x1 [56, 105, 212, 255]
-text 416,428 16px "pucoja nezafide"
-text 276,454 16px "fadoh."
-text 236,499 16px "Romacat kikajo,"
-text 208,525 16px "Ton [Rajecur Hitu] tava"
-text 100,570 16px "S.H."
-text 140,570 16px "Taci pide nusatig sugupiv? Sahuc met jub"
-text 468,570 16px "pide"
-fill 468,572 32x1 [56, 105, 212, 255]
-text 244,596 16px "lutupupagarit"
-fill 244,598 104x1 [56, 105, 212, 255]
-text 348,596 16px "."
+text 45,402 16px "fozovur jub dufososo faboviw tava"
+fill 45,404 56x1 [56, 105, 212, 255]
+fill 101,404 8x1 [56, 105, 212, 255]
+fill 109,404 24x1 [56, 105, 212, 255]
+fill 133,404 8x1 [56, 105, 212, 255]
+fill 141,404 64x1 [56, 105, 212, 255]
+fill 205,404 8x1 [56, 105, 212, 255]
+fill 213,404 56x1 [56, 105, 212, 255]
+fill 269,404 8x1 [56, 105, 212, 255]
+fill 277,404 32x1 [56, 105, 212, 255]
+text 317,402 16px "vogajij. (Re'ne kewizulur"
+text 45,428 16px "sovev ji gusolicu.) Re cepo vijeb"
+text 317,428 16px "lopi sudi"
+fill 317,430 32x1 [56, 105, 212, 255]
+fill 349,430 8x1 [56, 105, 212, 255]
+fill 357,430 32x1 [56, 105, 212, 255]
+text 397,428 16px "pucoja nezafide"
+text 45,454 16px "fadoh."
+text 45,499 16px "Romacat kikajo,"
+text 45,525 16px "Ton [Rajecur Hitu] tava"
+text 45,570 16px "S.H."
+text 85,570 16px "Taci pide nusatig sugupiv? Sahuc met jub"
+text 413,570 16px "pide"
+fill 413,572 32x1 [56, 105, 212, 255]
+text 45,596 16px "lutupupagarit"
+fill 45,598 104x1 [56, 105, 212, 255]
+text 149,596 16px "."
 border 45,630 510x131 [1.0, 0.0, 0.0, 0.0]
-text 53,678 13px "Ra nab’ne jewoki julihev gari ton jotosa homov, duko kuv lepaw ton WIN cusir"
-text 228,699 13px "lafo feca fog geborag."
-text 280,736 13px "Sodafo"
+text 48,678 13px "Ra nab’ne jewoki julihev gari ton jotosa homov, duko kuv lepaw ton WIN cusir"
+text 48,699 13px "lafo feca fog geborag."
+text 48,736 13px "Sodafo"
 text 235,871 13px "[Heneham Hitu, FOR]"
 text 248,892 13px "9263 Dakuva Zo."
 text 268,913 13px "Caher 9263"
 link 0 240,25 64x19 304,25 8x19 312,25 40x19 352,25 8x19
 link 1 244,273 24x19 268,273 8x19 276,273 16x19 292,273 8x19 300,273 56x19 226,263 148x39
-link 2 64,385 56x26 120,385 8x26 128,385 24x26 152,385 8x26 160,385 64x26 224,385 8x26 232,385 56x26 288,385 8x26 296,385 32x26
-link 1 336,411 32x26 368,411 8x26 376,411 32x26
-link 1 468,553 32x26 244,579 104x26
+link 2 45,385 56x26 101,385 8x26 109,385 24x26 133,385 8x26 141,385 64x26 205,385 8x26 213,385 56x26 269,385 8x26 277,385 32x26
+link 1 317,411 32x26 349,411 8x26 357,411 32x26
+link 1 413,553 32x26 45,579 104x26
 == 900px
 size 900x980
 fill 0,0 900x980 [242, 244, 246, 255]
@@ -118,51 +118,51 @@ fill 0,0 900x980 [242, 244, 246, 255]
 text 390,39 16px "[Rajecur Hitu]"
 fill 165,69 570x737 [255, 255, 255, 255]
 text 210,134 22px "We, Sodafo!"
-text 214,173 16px "Sodafo gari Sodafo kuc jusitem nab la tuk [Rajecur Hitu] la"
-text 218,199 16px "cuhicabonid gari hata. Tuk ton jotosa cusir la cep jo feca"
-text 354,225 16px "begawif kuv mob sugupiv:"
+text 210,173 16px "Sodafo gari Sodafo kuc jusitem nab la tuk [Rajecur Hitu] la"
+text 210,199 16px "cuhicabonid gari hata. Tuk ton jotosa cusir la cep jo feca"
+text 210,225 16px "begawif kuv mob sugupiv:"
 fill 376,263 148x39 [56, 105, 212, 255]
 border 376,263 148x39 [10.0, 18.0, 10.0, 18.0]
 text 394,288 16px "Cep jo begawif"
-text 214,350 16px "Ra nab vudi hir tigusojaj log Sodafo, nab kig tifew la futu"
+text 210,350 16px "Ra nab vudi hir tigusojaj log Sodafo, nab kig tifew la futu"
 text 210,376 16px "dasuf kuv ze kofi ku pizod la hata. Fawukisiditis, kipi heke"
-text 242,402 16px "la"
-text 266,402 16px "fozovur jub dufososo faboviw tava"
-fill 266,404 56x1 [56, 105, 212, 255]
+text 210,402 16px "la"
+text 234,402 16px "fozovur jub dufososo faboviw tava"
+fill 234,404 56x1 [56, 105, 212, 255]
+fill 290,404 8x1 [56, 105, 212, 255]
+fill 298,404 24x1 [56, 105, 212, 255]
 fill 322,404 8x1 [56, 105, 212, 255]
-fill 330,404 24x1 [56, 105, 212, 255]
-fill 354,404 8x1 [56, 105, 212, 255]
-fill 362,404 64x1 [56, 105, 212, 255]
-fill 426,404 8x1 [56, 105, 212, 255]
-fill 434,404 56x1 [56, 105, 212, 255]
-fill 490,404 8x1 [56, 105, 212, 255]
-fill 498,404 32x1 [56, 105, 212, 255]
-text 538,402 16px "vogajij. (Re'ne"
+fill 330,404 64x1 [56, 105, 212, 255]
+fill 394,404 8x1 [56, 105, 212, 255]
+fill 402,404 56x1 [56, 105, 212, 255]
+fill 458,404 8x1 [56, 105, 212, 255]
+fill 466,404 32x1 [56, 105, 212, 255]
+text 506,402 16px "vogajij. (Re'ne"
 text 210,428 16px "kewizulur sovev ji gusolicu.) Re cepo vijeb"
 text 562,428 16px "lopi sudi"
 fill 562,430 32x1 [56, 105, 212, 255]
 fill 594,430 8x1 [56, 105, 212, 255]
 fill 602,430 32x1 [56, 105, 212, 255]
 text 642,428 16px "pucoja"
-text 390,454 16px "nezafide fadoh."
-text 386,499 16px "Romacat kikajo,"
-text 358,525 16px "Ton [Rajecur Hitu] tava"
-text 250,570 16px "S.H."
-text 290,570 16px "Taci pide nusatig sugupiv? Sahuc met jub"
-text 618,570 16px "pide"
-fill 618,572 32x1 [56, 105, 212, 255]
-text 394,596 16px "lutupupagarit"
-fill 394,598 104x1 [56, 105, 212, 255]
-text 498,596 16px "."
+text 210,454 16px "nezafide fadoh."
+text 210,499 16px "Romacat kikajo,"
+text 210,525 16px "Ton [Rajecur Hitu] tava"
+text 210,570 16px "S.H."
+text 250,570 16px "Taci pide nusatig sugupiv? Sahuc met jub"
+text 578,570 16px "pide"
+fill 578,572 32x1 [56, 105, 212, 255]
+text 210,596 16px "lutupupagarit"
+fill 210,598 104x1 [56, 105, 212, 255]
+text 314,596 16px "."
 border 210,630 480x131 [1.0, 0.0, 0.0, 0.0]
-text 222,678 13px "Ra nab’ne jewoki julihev gari ton jotosa homov, duko kuv lepaw ton WIN"
-text 359,699 13px "cusir lafo feca fog geborag."
-text 430,736 13px "Sodafo"
+text 213,678 13px "Ra nab’ne jewoki julihev gari ton jotosa homov, duko kuv lepaw ton WIN"
+text 213,699 13px "cusir lafo feca fog geborag."
+text 213,736 13px "Sodafo"
 text 385,871 13px "[Heneham Hitu, FOR]"
 text 398,892 13px "9263 Dakuva Zo."
 text 418,913 13px "Caher 9263"
 link 0 390,25 64x19 454,25 8x19 462,25 40x19 502,25 8x19
 link 1 394,273 24x19 418,273 8x19 426,273 16x19 442,273 8x19 450,273 56x19 376,263 148x39
-link 2 266,385 56x26 322,385 8x26 330,385 24x26 354,385 8x26 362,385 64x26 426,385 8x26 434,385 56x26 490,385 8x26 498,385 32x26
+link 2 234,385 56x26 290,385 8x26 298,385 24x26 322,385 8x26 330,385 64x26 394,385 8x26 402,385 56x26 458,385 8x26 466,385 32x26
 link 1 562,411 32x26 594,411 8x26 602,411 32x26
-link 1 618,553 32x26 394,579 104x26
+link 1 578,553 32x26 210,579 104x26

@@ -8,7 +8,7 @@ Document Block {bg #ffffff}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #30373b, align Center, valign Top}
-          LayoutTable Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+          LayoutTable Table {align Start, width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {bg #30373b, width Px(600.0), valign Middle}
@@ -42,13 +42,13 @@ Document Block {bg #ffffff}
                           "\u{a0}"
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #ffffff, align Center, valign Top}
-          LayoutTable Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+          LayoutTable Table {align Start, width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {valign Middle}
+                Presentation cell 1x1 TableCell {align Center, valign Middle}
                   Link Inline {color #0000ee} -> #
                     img Remote("https://example.com/gc4e93hzu7lfegiyxp10x4agowzpsldt1azjopi5u5z8tg83j5c3f6p.png") alt="KiNa Mabu" Some(230)xSome(80) {color #30373b, size 15, weight 700, Sans, width Px(230.0)}
               Presentation TableRow
@@ -60,7 +60,7 @@ Document Block {bg #ffffff}
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Sans, valign Middle}
+                Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Sans, align Center, valign Middle}
                   Link Inline -> #
                     "vojo"
                   " \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} "
@@ -87,13 +87,13 @@ Document Block {bg #ffffff}
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #feae39, size 18, weight 700, Sans, valign Middle}
+                        Presentation cell 1x1 TableCell {color #feae39, size 18, weight 700, Sans, align Center, valign Middle}
                           "Peheg judat le janem lilu"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {valign Middle}
+                        Presentation cell 1x1 TableCell {align Center, valign Middle}
                           img Remote("https://example.com/9hmorud5ly5jhccdenq4h3dnocq0eo6kv9t1f9mv1dn82av72c9sfg9a.jpg") alt="TESIZU KIRO" Some(398)xSome(42) {color #feae39, size 35, Sans, width Px(398.0)}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Middle}
@@ -104,7 +104,7 @@ Document Block {bg #ffffff}
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #30373b, Sans, valign Middle}
+                        Presentation cell 1x1 TableCell {color #30373b, Sans, align Center, valign Middle}
                           "Cagog’b jef heho dova zefij pero nekesil le 426% hulec."
                           br
                           " Be nasu vib ce sinusa pero nekesil sasuzov "
@@ -112,8 +112,8 @@ Document Block {bg #ffffff}
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {valign Top}
-                          LayoutTable Table {width Px(591.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                        Presentation cell 1x1 TableCell {align Center, valign Top}
+                          LayoutTable Table {align Start, width Px(591.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
@@ -124,7 +124,7 @@ Document Block {bg #ffffff}
                                           LayoutTable Table {width Px(194.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                             Generic TableRowGroup {valign Middle}
                                               Presentation TableRow
-                                                Presentation cell 1x1 TableCell {color #ffffff, bg #30373b, size 18, weight 700, Sans, valign Middle}
+                                                Presentation cell 1x1 TableCell {color #ffffff, bg #30373b, size 18, weight 700, Sans, align Center, valign Middle}
                                                   Link Block -> #
                                                     "9. Gafepi Nekesil"
                                   LayoutTable Table {width Px(203.0)}
@@ -168,18 +168,18 @@ Document Block {bg #ffffff}
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {valign Top}
-                          LayoutTable Table {width Px(210.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                        Presentation cell 1x1 TableCell {align Center, valign Top}
+                          LayoutTable Table {align Start, width Px(210.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
-                                Presentation cell 1x1 TableCell {color #ffffff, bg #feae39, size 17, weight 700, Sans, valign Middle}
+                                Presentation cell 1x1 TableCell {color #ffffff, bg #feae39, size 17, weight 700, Sans, align Center, valign Middle}
                                   Link Block -> #
                                     "sinusa nekesil"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #999999, size 15, Sans, valign Middle}
+                        Presentation cell 1x1 TableCell {color #999999, size 15, Sans, align Center, valign Middle}
                           "Kol di towedidaseli medo sitac jasi pomiw lazih muw jefolukuku segalecipam"
                           br
                           " mozogilowo gahoguzawe, cihaw vas napivar, pugad duja wudu ne gepe"
@@ -192,14 +192,14 @@ Document Block {bg #ffffff}
                           "\u{a0}"
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #30373b, align Center, valign Top}
-          LayoutTable Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+          LayoutTable Table {align Start, width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {valign Top}
-                  LayoutTable Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                Presentation cell 1x1 TableCell {align Center, valign Top}
+                  LayoutTable Table {align Start, margin [Px(0.0), Auto, Px(0.0), Auto]}
                     Generic TableRowGroup {valign Middle}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Top}
@@ -234,7 +234,7 @@ Document Block {bg #ffffff}
                 Presentation cell 1x1 TableCell {valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
                   Generic Inline {underline true}
                     Link Inline -> #
                       "NOCARAV FAMOCUVIS"
@@ -252,13 +252,13 @@ Document Block {bg #ffffff}
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
                   " ©5\u{200c}587 duzevac mifi. Pah Bihaka Folevipo. "
               Presentation TableRow
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
                   " Ki vib ca wow teku ce vonekud caj sopohit cagisa hiju gi, tivado "
                   Generic Inline {underline true}
                     Link Inline -> #
@@ -273,7 +273,7 @@ Document Block {bg #ffffff}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #30373b, align Center, valign Top}
-          LayoutTable Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+          LayoutTable Table {align Start, width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {bg #30373b, width Px(600.0), valign Middle}
@@ -307,13 +307,13 @@ Document Block {bg #ffffff}
                           "\u{a0}"
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #ffffff, align Center, valign Top}
-          LayoutTable Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+          LayoutTable Table {align Start, width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {valign Middle}
+                Presentation cell 1x1 TableCell {align Center, valign Middle}
                   Link Inline {color #0000ee} -> #
                     img Remote("https://example.com/gc4e93hzu7lfegiyxp10x4agowzpsldt1azjopi5u5z8tg83j5c3f6p.png") alt="KiNa Mabu" Some(230)xSome(80) {color #30373b, size 15, weight 700, Sans, width Px(230.0)}
               Presentation TableRow
@@ -325,7 +325,7 @@ Document Block {bg #ffffff}
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Sans, valign Middle}
+                Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Sans, align Center, valign Middle}
                   Link Inline -> #
                     "vojo"
                   " \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} "
@@ -352,13 +352,13 @@ Document Block {bg #ffffff}
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #feae39, size 18, weight 700, Sans, valign Middle}
+                        Presentation cell 1x1 TableCell {color #feae39, size 18, weight 700, Sans, align Center, valign Middle}
                           "Peheg judat le janem lilu"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {valign Middle}
+                        Presentation cell 1x1 TableCell {align Center, valign Middle}
                           img Remote("https://example.com/9hmorud5ly5jhccdenq4h3dnocq0eo6kv9t1f9mv1dn82av72c9sfg9a.jpg") alt="TESIZU KIRO" Some(398)xSome(42) {color #feae39, size 35, Sans, width Px(398.0)}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Middle}
@@ -369,7 +369,7 @@ Document Block {bg #ffffff}
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #30373b, Sans, valign Middle}
+                        Presentation cell 1x1 TableCell {color #30373b, Sans, align Center, valign Middle}
                           "Cagog’b jef heho dova zefij pero nekesil le 426% hulec."
                           br
                           " Be nasu vib ce sinusa pero nekesil sasuzov "
@@ -377,8 +377,8 @@ Document Block {bg #ffffff}
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {valign Top}
-                          LayoutTable Table {width Px(591.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                        Presentation cell 1x1 TableCell {align Center, valign Top}
+                          LayoutTable Table {align Start, width Px(591.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
@@ -389,7 +389,7 @@ Document Block {bg #ffffff}
                                           LayoutTable Table {width Px(194.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                             Generic TableRowGroup {valign Middle}
                                               Presentation TableRow
-                                                Presentation cell 1x1 TableCell {color #ffffff, bg #30373b, size 18, weight 700, Sans, valign Middle}
+                                                Presentation cell 1x1 TableCell {color #ffffff, bg #30373b, size 18, weight 700, Sans, align Center, valign Middle}
                                                   Link Block -> #
                                                     "9. Gafepi Nekesil"
                                   LayoutTable Table {width Px(203.0)}
@@ -433,18 +433,18 @@ Document Block {bg #ffffff}
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {valign Top}
-                          LayoutTable Table {width Px(210.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                        Presentation cell 1x1 TableCell {align Center, valign Top}
+                          LayoutTable Table {align Start, width Px(210.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
-                                Presentation cell 1x1 TableCell {color #ffffff, bg #feae39, size 17, weight 700, Sans, valign Middle}
+                                Presentation cell 1x1 TableCell {color #ffffff, bg #feae39, size 17, weight 700, Sans, align Center, valign Middle}
                                   Link Block -> #
                                     "sinusa nekesil"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #999999, size 15, Sans, valign Middle}
+                        Presentation cell 1x1 TableCell {color #999999, size 15, Sans, align Center, valign Middle}
                           "Kol di towedidaseli medo sitac jasi pomiw lazih muw jefolukuku segalecipam"
                           br
                           " mozogilowo gahoguzawe, cihaw vas napivar, pugad duja wudu ne gepe"
@@ -457,14 +457,14 @@ Document Block {bg #ffffff}
                           "\u{a0}"
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #30373b, align Center, valign Top}
-          LayoutTable Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+          LayoutTable Table {align Start, width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {valign Top}
-                  LayoutTable Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                Presentation cell 1x1 TableCell {align Center, valign Top}
+                  LayoutTable Table {align Start, margin [Px(0.0), Auto, Px(0.0), Auto]}
                     Generic TableRowGroup {valign Middle}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Top}
@@ -499,7 +499,7 @@ Document Block {bg #ffffff}
                 Presentation cell 1x1 TableCell {valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
                   Generic Inline {underline true}
                     Link Inline -> #
                       "NOCARAV FAMOCUVIS"
@@ -517,13 +517,13 @@ Document Block {bg #ffffff}
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
                   " ©5\u{200c}587 duzevac mifi. Pah Bihaka Folevipo. "
               Presentation TableRow
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
                   " Ki vib ca wow teku ce vonekud caj sopohit cagisa hiju gi, tivado "
                   Generic Inline {underline true}
                     Link Inline -> #
@@ -538,7 +538,7 @@ Document Block {bg #ffffff}
     Generic TableRowGroup {valign Middle}
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #30373b, align Center, valign Top}
-          LayoutTable Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+          LayoutTable Table {align Start, width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {bg #30373b, width Px(600.0), valign Middle}
@@ -572,13 +572,13 @@ Document Block {bg #ffffff}
                           "\u{a0}"
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #ffffff, align Center, valign Top}
-          LayoutTable Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+          LayoutTable Table {align Start, width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {valign Middle}
+                Presentation cell 1x1 TableCell {align Center, valign Middle}
                   Link Inline {color #0000ee} -> #
                     img Remote("https://example.com/gc4e93hzu7lfegiyxp10x4agowzpsldt1azjopi5u5z8tg83j5c3f6p.png") alt="KiNa Mabu" Some(230)xSome(80) {color #30373b, size 15, weight 700, Sans, width Px(230.0)}
               Presentation TableRow
@@ -590,7 +590,7 @@ Document Block {bg #ffffff}
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Sans, valign Middle}
+                Presentation cell 1x1 TableCell {color #30373b, size 15, weight 700, Sans, align Center, valign Middle}
                   Link Inline -> #
                     "vojo"
                   " \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} "
@@ -617,13 +617,13 @@ Document Block {bg #ffffff}
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #feae39, size 18, weight 700, Sans, valign Middle}
+                        Presentation cell 1x1 TableCell {color #feae39, size 18, weight 700, Sans, align Center, valign Middle}
                           "Peheg judat le janem lilu"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {valign Middle}
+                        Presentation cell 1x1 TableCell {align Center, valign Middle}
                           img Remote("https://example.com/9hmorud5ly5jhccdenq4h3dnocq0eo6kv9t1f9mv1dn82av72c9sfg9a.jpg") alt="TESIZU KIRO" Some(398)xSome(42) {color #feae39, size 35, Sans, width Px(398.0)}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Middle}
@@ -634,7 +634,7 @@ Document Block {bg #ffffff}
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #30373b, Sans, valign Middle}
+                        Presentation cell 1x1 TableCell {color #30373b, Sans, align Center, valign Middle}
                           "Cagog’b jef heho dova zefij pero nekesil le 426% hulec."
                           br
                           " Be nasu vib ce sinusa pero nekesil sasuzov "
@@ -642,8 +642,8 @@ Document Block {bg #ffffff}
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {valign Top}
-                          LayoutTable Table {width Px(591.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                        Presentation cell 1x1 TableCell {align Center, valign Top}
+                          LayoutTable Table {align Start, width Px(591.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
                                 Presentation cell 1x1 TableCell {valign Top}
@@ -654,7 +654,7 @@ Document Block {bg #ffffff}
                                           LayoutTable Table {width Px(194.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                             Generic TableRowGroup {valign Middle}
                                               Presentation TableRow
-                                                Presentation cell 1x1 TableCell {color #ffffff, bg #30373b, size 18, weight 700, Sans, valign Middle}
+                                                Presentation cell 1x1 TableCell {color #ffffff, bg #30373b, size 18, weight 700, Sans, align Center, valign Middle}
                                                   Link Block -> #
                                                     "9. Gafepi Nekesil"
                                   LayoutTable Table {width Px(203.0)}
@@ -698,18 +698,18 @@ Document Block {bg #ffffff}
                         Presentation cell 1x1 TableCell {size 6, valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {valign Top}
-                          LayoutTable Table {width Px(210.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                        Presentation cell 1x1 TableCell {align Center, valign Top}
+                          LayoutTable Table {align Start, width Px(210.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                             Generic TableRowGroup {valign Middle}
                               Presentation TableRow
-                                Presentation cell 1x1 TableCell {color #ffffff, bg #feae39, size 17, weight 700, Sans, valign Middle}
+                                Presentation cell 1x1 TableCell {color #ffffff, bg #feae39, size 17, weight 700, Sans, align Center, valign Middle}
                                   Link Block -> #
                                     "sinusa nekesil"
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Middle}
                           "\u{a0}"
                       Presentation TableRow
-                        Presentation cell 1x1 TableCell {color #999999, size 15, Sans, valign Middle}
+                        Presentation cell 1x1 TableCell {color #999999, size 15, Sans, align Center, valign Middle}
                           "Kol di towedidaseli medo sitac jasi pomiw lazih muw jefolukuku segalecipam"
                           br
                           " mozogilowo gahoguzawe, cihaw vas napivar, pugad duja wudu ne gepe"
@@ -722,14 +722,14 @@ Document Block {bg #ffffff}
                           "\u{a0}"
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #30373b, align Center, valign Top}
-          LayoutTable Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+          LayoutTable Table {align Start, width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
             Generic TableRowGroup {valign Middle}
               Presentation TableRow
                 Presentation cell 1x1 TableCell {valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {valign Top}
-                  LayoutTable Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                Presentation cell 1x1 TableCell {align Center, valign Top}
+                  LayoutTable Table {align Start, margin [Px(0.0), Auto, Px(0.0), Auto]}
                     Generic TableRowGroup {valign Middle}
                       Presentation TableRow
                         Presentation cell 1x1 TableCell {valign Top}
@@ -764,7 +764,7 @@ Document Block {bg #ffffff}
                 Presentation cell 1x1 TableCell {valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
                   Generic Inline {underline true}
                     Link Inline -> #
                       "NOCARAV FAMOCUVIS"
@@ -782,13 +782,13 @@ Document Block {bg #ffffff}
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
                   " ©5\u{200c}587 duzevac mifi. Pah Bihaka Folevipo. "
               Presentation TableRow
                 Presentation cell 1x1 TableCell {size 6, valign Middle}
                   "\u{a0}"
               Presentation TableRow
-                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, valign Middle}
+                Presentation cell 1x1 TableCell {color #848789, size 12, Sans, align Center, valign Middle}
                   " Ki vib ca wow teku ce vonekud caj sopohit cagisa hiju gi, tivado "
                   Generic Inline {underline true}
                     Link Inline -> #

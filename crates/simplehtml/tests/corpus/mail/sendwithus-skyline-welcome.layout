@@ -19,8 +19,8 @@ text 15,621 16px "pamop dide giku nebaleviku hino muwivez."
 fill 15,645 150x33 [59, 205, 195, 255]
 fill 15,645 150x33 [59, 205, 195, 255]
 text 51,665 13px "Zidodesi Biv"
-text 336,666 16px "\u{a0}"
-text 261,717 16px "\u{a0}"
+text 165,666 16px "\u{a0}"
+text 40,717 16px "\u{a0}"
 fill 0,747 530x155 [194, 194, 194, 255]
 image 166,777 61x51 node 100
 image 234,777 61x51 node 103
@@ -52,8 +52,8 @@ text 50,621 16px "pamop dide giku nebaleviku hino muwivez."
 fill 50,645 150x33 [59, 205, 195, 255]
 fill 50,645 150x33 [59, 205, 195, 255]
 text 86,665 13px "Zidodesi Biv"
-text 371,666 16px "\u{a0}"
-text 296,717 16px "\u{a0}"
+text 200,666 16px "\u{a0}"
+text 75,717 16px "\u{a0}"
 fill 0,747 600x155 [194, 194, 194, 255]
 image 200,777 61x51 node 100
 image 270,777 61x51 node 103
@@ -85,8 +85,8 @@ text 200,621 16px "pamop dide giku nebaleviku hino muwivez."
 fill 200,645 150x33 [59, 205, 195, 255]
 fill 200,645 150x33 [59, 205, 195, 255]
 text 236,665 13px "Zidodesi Biv"
-text 521,666 16px "\u{a0}"
-text 446,717 16px "\u{a0}"
+text 350,666 16px "\u{a0}"
+text 225,717 16px "\u{a0}"
 fill 0,747 900x155 [194, 194, 194, 255]
 image 350,777 61x51 node 100
 image 420,777 61x51 node 103

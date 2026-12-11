@@ -22,8 +22,8 @@ text 15,658 16px "Deraco nific lurup lo podegi fewotoli sase ginajok."
 fill 15,682 150x33 [59, 205, 195, 255]
 fill 15,682 150x33 [59, 205, 195, 255]
 text 54,702 13px "Soruvu rod!"
-text 336,703 16px "\u{a0}"
-text 261,754 16px "\u{a0}"
+text 165,703 16px "\u{a0}"
+text 40,754 16px "\u{a0}"
 fill 0,784 530x155 [194, 194, 194, 255]
 image 166,814 61x51 node 112
 image 234,814 61x51 node 115
@@ -58,8 +58,8 @@ text 50,658 16px "Deraco nific lurup lo podegi fewotoli sase ginajok."
 fill 50,682 150x33 [59, 205, 195, 255]
 fill 50,682 150x33 [59, 205, 195, 255]
 text 89,702 13px "Soruvu rod!"
-text 371,703 16px "\u{a0}"
-text 296,754 16px "\u{a0}"
+text 200,703 16px "\u{a0}"
+text 75,754 16px "\u{a0}"
 fill 0,784 600x155 [194, 194, 194, 255]
 image 200,814 61x51 node 112
 image 270,814 61x51 node 115
@@ -94,8 +94,8 @@ text 200,658 16px "Deraco nific lurup lo podegi fewotoli sase ginajok."
 fill 200,682 150x33 [59, 205, 195, 255]
 fill 200,682 150x33 [59, 205, 195, 255]
 text 239,702 13px "Soruvu rod!"
-text 521,703 16px "\u{a0}"
-text 446,754 16px "\u{a0}"
+text 350,703 16px "\u{a0}"
+text 225,754 16px "\u{a0}"
 fill 0,784 900x155 [194, 194, 194, 255]
 image 350,814 61x51 node 112
 image 420,814 61x51 node 115

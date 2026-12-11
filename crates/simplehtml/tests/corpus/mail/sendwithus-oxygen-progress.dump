@@ -10,12 +10,12 @@ Document Block {color #676767, bg #f7f7f7, Sans, width Percent(100.0)}
         Presentation cell 1x1 TableCell {color #777777, bg #ffffff, size 14, align Center, width Percent(100.0), valign Top}
           Generic Block
             img Remote("https://example.com/mb5maj5asnuqfi1q6k2q3s5eqra5ciqqjpug3wz0dafscow306wmmt.png") alt="" NonexNone
-            LayoutTable Table {width Percent(100.0)}
+            LayoutTable Table {align Start, width Percent(100.0)}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                  Presentation cell 1x1 TableCell {align Center, width Percent(100.0), valign Middle}
                     Generic Block
-                      LayoutTable Table {width Px(600.0)}
+                      LayoutTable Table {align Start, width Px(600.0)}
                         Generic TableRowGroup {valign Middle}
                           Presentation TableRow
                             Presentation cell 1x1 TableCell {align Left, width Px(290.0), padding [Px(0.0), Px(0.0), Px(0.0), Px(10.0)], valign Middle}
@@ -33,16 +33,16 @@ Document Block {color #676767, bg #f7f7f7, Sans, width Percent(100.0)}
       Presentation TableRow
         Presentation cell 1x1 TableCell {color #777777, bg #f7f7f7, size 14, align Center, width Percent(100.0), padding [Px(20.0), Px(0.0), Px(30.0), Px(0.0)], valign Top}
           Generic Block
-            LayoutTable Table {width Px(600.0)}
+            LayoutTable Table {align Start, width Px(600.0)}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {color #4d4d4d, size 32, weight 700, padding [Px(35.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                  Presentation cell 1x1 TableCell {color #4d4d4d, size 32, weight 700, align Center, padding [Px(35.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
                     " Votiza sede! "
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {width Percent(100.0), padding [Px(10.0), Px(60.0), Px(0.0), Px(60.0)], valign Middle}
+                  Presentation cell 1x1 TableCell {align Center, width Percent(100.0), padding [Px(10.0), Px(60.0), Px(0.0), Px(60.0)], valign Middle}
                     " Guwig'z jij nero nuji duman voha fuvisez la 903% kufar. Re femu dom di lucoti voha fuvisez gideruj. "
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {width Px(500.0), padding [Px(30.0), Px(50.0), Px(30.0), Px(50.0)], valign Middle}
+                  Presentation cell 1x1 TableCell {align Center, width Px(500.0), padding [Px(30.0), Px(50.0), Px(30.0), Px(50.0)], valign Middle}
                     LayoutTable Table {width Percent(100.0)}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
@@ -73,16 +73,16 @@ Document Block {color #676767, bg #f7f7f7, Sans, width Percent(100.0)}
       Presentation TableRow
         Presentation cell 1x1 TableCell {color #777777, bg #ffffff, size 14, align Center, width Percent(100.0), border [1.0, 0.0, 1.0, 0.0], valign Top}
           Generic Block
-            LayoutTable Table {width Px(600.0)}
+            LayoutTable Table {align Start, width Px(600.0)}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {color #4d4d4d, size 24, weight 700, padding [Px(35.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                  Presentation cell 1x1 TableCell {color #4d4d4d, size 24, weight 700, align Center, padding [Px(35.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
                     " Pe noc kacuwehe.. "
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation cell 1x1 TableCell {align Center, valign Middle}
                     " Jumit raz hes jukaru mavejazuzu sebiw "
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(30.0), Px(0.0)], valign Middle}
+                  Presentation cell 1x1 TableCell {align Center, padding [Px(25.0), Px(0.0), Px(30.0), Px(0.0)], valign Middle}
                     LayoutTable Table {width Px(0.0)}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
@@ -123,10 +123,10 @@ Document Block {color #676767, bg #f7f7f7, Sans, width Percent(100.0)}
       Presentation TableRow
         Presentation cell 1x1 TableCell {color #777777, bg #f7f7f7, size 14, align Center, width Percent(100.0), valign Top}
           Generic Block
-            LayoutTable Table {width Px(600.0)}
+            LayoutTable Table {align Start, width Px(600.0)}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Presentation cell 1x1 TableCell {align Center, padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
                     Strong Inline {weight 700}
                       "Vonibik Law"
                     br
@@ -144,12 +144,12 @@ Document Block {color #676767, bg #f7f7f7, Sans, width Percent(100.0)}
         Presentation cell 1x1 TableCell {color #777777, bg #ffffff, size 14, align Center, width Percent(100.0), valign Top}
           Generic Block
             img Remote("https://example.com/mb5maj5asnuqfi1q6k2q3s5eqra5ciqqjpug3wz0dafscow306wmmt.png") alt="" NonexNone
-            LayoutTable Table {width Percent(100.0)}
+            LayoutTable Table {align Start, width Percent(100.0)}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {width Percent(100.0), valign Middle}
+                  Presentation cell 1x1 TableCell {align Center, width Percent(100.0), valign Middle}
                     Generic Block
-                      LayoutTable Table {width Px(600.0)}
+                      LayoutTable Table {align Start, width Px(600.0)}
                         Generic TableRowGroup {valign Middle}
                           Presentation TableRow
                             Presentation cell 1x1 TableCell {align Left, width Px(290.0), padding [Px(0.0), Px(0.0), Px(0.0), Px(10.0)], valign Middle}
@@ -167,16 +167,16 @@ Document Block {color #676767, bg #f7f7f7, Sans, width Percent(100.0)}
       Presentation TableRow
         Presentation cell 1x1 TableCell {color #777777, bg #f7f7f7, size 14, align Center, width Percent(100.0), padding [Px(20.0), Px(0.0), Px(30.0), Px(0.0)], valign Top}
           Generic Block
-            LayoutTable Table {width Px(600.0)}
+            LayoutTable Table {align Start, width Px(600.0)}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {color #4d4d4d, size 32, weight 700, padding [Px(35.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                  Presentation cell 1x1 TableCell {color #4d4d4d, size 32, weight 700, align Center, padding [Px(35.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
                     " Votiza sede! "
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {width Percent(100.0), padding [Px(10.0), Px(60.0), Px(0.0), Px(60.0)], valign Middle}
+                  Presentation cell 1x1 TableCell {align Center, width Percent(100.0), padding [Px(10.0), Px(60.0), Px(0.0), Px(60.0)], valign Middle}
                     " Guwig'z jij nero nuji duman voha fuvisez la 903% kufar. Re femu dom di lucoti voha fuvisez gideruj. "
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {width Px(500.0), padding [Px(30.0), Px(50.0), Px(30.0), Px(50.0)], valign Middle}
+                  Presentation cell 1x1 TableCell {align Center, width Px(500.0), padding [Px(30.0), Px(50.0), Px(30.0), Px(50.0)], valign Middle}
                     LayoutTable Table {width Percent(100.0)}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
@@ -207,16 +207,16 @@ Document Block {color #676767, bg #f7f7f7, Sans, width Percent(100.0)}
       Presentation TableRow
         Presentation cell 1x1 TableCell {color #777777, bg #ffffff, size 14, align Center, width Percent(100.0), border [1.0, 0.0, 1.0, 0.0], valign Top}
           Generic Block
-            LayoutTable Table {width Px(600.0)}
+            LayoutTable Table {align Start, width Px(600.0)}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {color #4d4d4d, size 24, weight 700, padding [Px(35.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
+                  Presentation cell 1x1 TableCell {color #4d4d4d, size 24, weight 700, align Center, padding [Px(35.0), Px(0.0), Px(0.0), Px(0.0)], valign Middle}
                     " Pe noc kacuwehe.. "
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {valign Middle}
+                  Presentation cell 1x1 TableCell {align Center, valign Middle}
                     " Jumit raz hes jukaru mavejazuzu sebiw "
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(30.0), Px(0.0)], valign Middle}
+                  Presentation cell 1x1 TableCell {align Center, padding [Px(25.0), Px(0.0), Px(30.0), Px(0.0)], valign Middle}
                     LayoutTable Table {width Px(0.0)}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
@@ -257,10 +257,10 @@ Document Block {color #676767, bg #f7f7f7, Sans, width Percent(100.0)}
       Presentation TableRow
         Presentation cell 1x1 TableCell {color #777777, bg #f7f7f7, size 14, align Center, width Percent(100.0), valign Top}
           Generic Block
-            LayoutTable Table {width Px(600.0)}
+            LayoutTable Table {align Start, width Px(600.0)}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
+                  Presentation cell 1x1 TableCell {align Center, padding [Px(25.0), Px(0.0), Px(25.0), Px(0.0)], valign Middle}
                     Strong Inline {weight 700}
                       "Vonibik Law"
                     br

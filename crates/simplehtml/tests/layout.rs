@@ -142,6 +142,30 @@ fn colspan_and_rowspan_cover_their_cells() {
 }
 
 #[test]
+fn align_center_centres_a_table_but_not_the_text_in_it() {
+    // #534: `align="center"` (Blink's `-webkit-center`) centres the table in
+    // the cell, but a table resets it, so the text in its cells starts at
+    // the left, as in Chrome. `<center>` is the same.
+    for outer in ["<td align='center'>", "<td><center>"] {
+        let html = format!(
+            "<body style='margin:0'><table width='400' cellspacing='0' cellpadding='0'><tr>{outer}\
+             <table width='200' cellspacing='0' cellpadding='0'><tr><td>word</td></tr></table>\
+             </td></tr></table></body>"
+        );
+        let (_, l) = lay(&html, 400.0);
+        assert_eq!(text_at(&l, "word").0, 100.0, "{outer}");
+    }
+    // CSS's own `text-align: center` is inherited into the table.
+    let (_, l) = lay(
+        "<body style='margin:0'><div style='text-align:center'>\
+         <table width='200' style='margin:0 auto' cellspacing='0' cellpadding='0'><tr><td>word</td></tr></table>\
+         </div></body>",
+        400.0,
+    );
+    assert_eq!(text_at(&l, "word").0, 100.0 + (200.0 - 32.0) / 2.0);
+}
+
+#[test]
 fn centred_tables_and_auto_margins() {
     let (doc, l) = lay(
         "<body style='margin:0'><table width='100%'><tr><td align='center'>\

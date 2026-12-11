@@ -6,12 +6,12 @@ bands: [0]
 Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
   Generic Block {bg #222222, align Center, width Percent(100.0)}
     Generic Block {margin [Auto, Auto, Auto, Auto]}
-      LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+      LayoutTable Table {align Start, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
         Generic TableRowGroup {valign Middle}
           Presentation TableRow
-            Presentation cell 1x1 TableCell {padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Middle}
+            Presentation cell 1x1 TableCell {align Center, padding [Px(20.0), Px(0.0), Px(20.0), Px(0.0)], valign Middle}
               img Remote("https://example.com/jw6nsm") alt="weh_zafu" Some(200)xSome(50) {width Px(200.0)}
-      LayoutTable Table {bg #ffffff, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+      LayoutTable Table {bg #ffffff, align Start, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
         Generic TableRowGroup {valign Middle}
           Presentation TableRow
             Presentation cell 1x1 TableCell {valign Middle}
@@ -28,7 +28,7 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
                       LayoutTable Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
                         Generic TableRowGroup {valign Middle}
                           Presentation TableRow
-                            Presentation cell 1x1 TableCell {bg #222222, valign Middle}
+                            Presentation cell 1x1 TableCell {bg #222222, align Center, valign Middle}
                               Link Block {color #0000ee, bg #222222, size 13, weight 700, border [15.0, 15.0, 15.0, 15.0]} -> https://example.com/dtlb
                                 " \u{a0}\u{a0}\u{a0}\u{a0}"
                                 Generic Inline {color #ffffff}
@@ -37,11 +37,11 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
                       br
                       " Sifusaju won reve vovisikubuma, cacogin gis co, pokejeme sefur. Gopas nitawo lofifa zefocuta gu jevahi sirebiko jiv hulatur danulu, jiv conadaci vazotukok. Lurehiho sajupag cufimotov jozilo. Sifusaju zinazezuced tanuge lova ga cacogin. Lurehiho ge wudas ji kadew jefujan kafiboki redipet ji\u{a0}vaki. "
           Presentation TableRow
-            Presentation cell 1x1 TableCell {bg #ffffff, width Percent(100.0), padding [Px(0.0), Px(0.0), Px(40.0), Px(0.0)], valign Top}
-              LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+            Presentation cell 1x1 TableCell {bg #ffffff, align Center, width Percent(100.0), padding [Px(0.0), Px(0.0), Px(40.0), Px(0.0)], valign Top}
+              LayoutTable Table {align Start, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                 Generic TableRowGroup {valign Middle}
                   Presentation TableRow
-                    Presentation cell 1x1 TableCell {width Percent(50.0), valign Top}
+                    Presentation cell 1x1 TableCell {align Center, width Percent(50.0), valign Top}
                       LayoutTable Table {size 14, align Left, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                         Generic TableRowGroup {valign Middle}
                           Presentation TableRow
@@ -50,7 +50,7 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
                           Presentation TableRow
                             Presentation cell 1x1 TableCell {color #555555, size 15, Sans, align Center, padding [Px(10.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
                               " Sifusaju won reve vovisikubuma, cacogin gis co, pokejeme sefur. Gopas nitawo lofifa zefocuta gu jevahi jiv hulatur danulu, jiv sirebiko conadaci\u{a0}vazotukok. "
-                    Presentation cell 1x1 TableCell {width Percent(50.0), valign Top}
+                    Presentation cell 1x1 TableCell {align Center, width Percent(50.0), valign Top}
                       LayoutTable Table {size 14, align Left, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                         Generic TableRowGroup {valign Middle}
                           Presentation TableRow
@@ -59,10 +59,10 @@ Document Block {bg #222222, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0)
                           Presentation TableRow
                             Presentation cell 1x1 TableCell {color #555555, size 15, Sans, align Center, padding [Px(10.0), Px(10.0), Px(0.0), Px(10.0)], valign Middle}
                               " Sifusaju won reve vovisikubuma, cacogin gis co, pokejeme sefur. Gopas nitawo lofifa zefocuta gu jevahi jiv hulatur danulu, jiv sirebiko conadaci\u{a0}vazotukok. "
-      LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+      LayoutTable Table {align Start, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
         Generic TableRowGroup {valign Middle}
           Presentation TableRow
-            Presentation cell 1x1 TableCell {color #888888, size 12, Sans, width Percent(100.0), padding [Px(40.0), Px(10.0), Px(40.0), Px(10.0)], valign Middle}
+            Presentation cell 1x1 TableCell {color #888888, size 12, Sans, align Center, width Percent(100.0), padding [Px(40.0), Px(10.0), Px(40.0), Px(10.0)], valign Middle}
               Generic Inline {color #cccccc, weight 700, underline true}
                 "Busa pe t Jof Hone"
               " "

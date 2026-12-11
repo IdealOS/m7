@@ -141,7 +141,7 @@ text 10,2824 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufo
 text 10,2844 15px "guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu"
 text 10,2864 15px "seleharec."
 fill 0,2894 600x439 [255, 255, 255, 255]
-image 200,2914 200x200 node 127
+image 10,2914 200x200 node 127
 text 10,3158 15px "Kebod takiju guzele gimotiju"
 text 10,3198 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju"
 text 10,3218 15px "guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu"
@@ -153,7 +153,7 @@ text 248,3290 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 text 274,3290 13px "C Paduwu"
 text 326,3290 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 fill 0,3333 600x439 [255, 255, 255, 255]
-image 200,3353 200x200 node 162
+image 10,3353 200x200 node 162
 text 10,3597 15px "Kebod takiju guzele gimotiju"
 text 10,3637 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju"
 text 10,3657 15px "guzele gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu"
@@ -224,7 +224,7 @@ image 130,2575 200x200 node 112
 text 130,2804 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele"
 text 130,2824 15px "gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec."
 fill 110,2854 680x419 [255, 255, 255, 255]
-image 350,2874 200x200 node 127
+image 130,2874 200x200 node 127
 text 130,3118 15px "Kebod takiju guzele gimotiju"
 text 130,3158 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele"
 text 130,3178 15px "gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec."
@@ -235,7 +235,7 @@ text 398,3230 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 text 424,3230 13px "C Paduwu"
 text 476,3230 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 fill 110,3273 680x419 [255, 255, 255, 255]
-image 350,3293 200x200 node 162
+image 130,3293 200x200 node 162
 text 130,3537 15px "Kebod takiju guzele gimotiju"
 text 130,3577 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah go, tuwehado mufoj. Kebod takiju guzele"
 text 130,3597 15px "gimotiju fi wozowo vonocita poj homigiv tuwufo, poj muwifihu seleharec."

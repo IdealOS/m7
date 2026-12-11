@@ -9,37 +9,37 @@ Document Block {color #6f6f6f, bg #eeebeb, size 18, Sans, width Percent(100.0)}
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #eeebeb, align Center, width Percent(100.0), valign Top}
           Generic Block
-            LayoutTable Table {width Px(600.0)}
+            LayoutTable Table {align Start, width Px(600.0)}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {valign Top}
-                    LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                  Presentation cell 1x1 TableCell {align Center, valign Top}
+                    LayoutTable Table {align Start, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
-                          Presentation cell 1x1 TableCell {valign Middle}
+                          Presentation cell 1x1 TableCell {align Center, valign Middle}
                             Link Inline {color #27aa90} -> #
                               img Remote("https://example.com/k5gbptxiyj9reaplnlx0v7crepl4jbjrud18sqtudt1d6yaky8.gif") alt="cagedaz pago" Some(311)xSome(83) {width Px(311.0)}
-                    LayoutTable Table {bg #3bcdb0, width Percent(100.0)}
+                    LayoutTable Table {bg #3bcdb0, align Start, width Percent(100.0)}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {bg #3bcdb0, valign Middle}
                             LayoutTable Table {width Percent(100.0)}
                               Generic TableRowGroup {valign Middle}
                                 Presentation TableRow
-                                  Presentation cell 1x1 TableCell {color #ffffff, size 40, weight 600, valign Middle}
+                                  Presentation cell 1x1 TableCell {color #ffffff, size 40, weight 600, align Center, valign Middle}
                                     Generic Block
                                       "\u{a0}"
                                     " Mub'ja kofuro gepijafa! "
                                     br
                                 Presentation TableRow
-                                  Presentation cell 1x1 TableCell {size 24, padding [Px(0.0), Px(75.0), Px(0.0), Px(75.0)], valign Middle}
+                                  Presentation cell 1x1 TableCell {size 24, align Center, padding [Px(0.0), Px(75.0), Px(0.0), Px(75.0)], valign Middle}
                                     " Wiw sil zi gerew hudes tih kavafikab. "
                             LayoutTable Table {width Percent(100.0)}
                               Generic TableRowGroup {valign Middle}
                                 Presentation TableRow
                                   Presentation cell 1x1 TableCell {valign Middle}
                                     img Remote("https://example.com/uvzen6y7h4d583aogtkxux5t6sj0nj0estad2kc8wrxdho9zedq.gif") alt="" NonexNone
-                    LayoutTable Table {bg #ffffff, width Percent(100.0)}
+                    LayoutTable Table {bg #ffffff, align Start, width Percent(100.0)}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {bg #ffffff, valign Middle}
@@ -75,19 +75,19 @@ Document Block {color #6f6f6f, bg #eeebeb, size 18, Sans, width Percent(100.0)}
                                       "wiw pana gema puw mub'ja keba!"
                                     br
                                     " Sa dili mub re vacitu lawe manadom zimizozivir. Le lijig je dici j hisemel tisi lawe manadom, pira zimizozivir sowe hodi bo fohiru mek mub re vic gaji je. "
-                    LayoutTable Table {bg #ffffff, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                    LayoutTable Table {bg #ffffff, align Start, width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
-                          Presentation cell 1x1 TableCell {margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
+                          Presentation cell 1x1 TableCell {align Center, margin [Px(0.0), Auto, Px(0.0), Auto], valign Middle}
                             br
                             Generic Block
                               Link InlineBlock {color #ffffff, bg #f5774e, width Px(220.0)} -> https://example.com/9hf8
                                 "Vacitu Manadom"
                             br
-                    LayoutTable Table {bg #363636, width Percent(100.0)}
+                    LayoutTable Table {bg #363636, align Start, width Percent(100.0)}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
-                          Presentation cell 1x1 TableCell {bg #363636, valign Middle}
+                          Presentation cell 1x1 TableCell {bg #363636, align Center, valign Middle}
                             br
                             " "
                             br
@@ -102,10 +102,10 @@ Document Block {color #6f6f6f, bg #eeebeb, size 18, Sans, width Percent(100.0)}
                             " "
                             br
                         Presentation TableRow
-                          Presentation cell 1x1 TableCell {color #f0f0f0, size 14, padding [Px(0.0), Px(0.0), Px(4.0), Px(0.0)], valign Middle}
+                          Presentation cell 1x1 TableCell {color #f0f0f0, size 14, align Center, padding [Px(0.0), Px(0.0), Px(4.0), Px(0.0)], valign Middle}
                             " © 3351 Cej Rugule Vesetese "
                         Presentation TableRow
-                          Presentation cell 1x1 TableCell {color #27aa90, size 14, valign Middle}
+                          Presentation cell 1x1 TableCell {color #27aa90, size 14, align Center, valign Middle}
                             Link Inline -> #
                               "Bepe je bujocup"
                             " | "

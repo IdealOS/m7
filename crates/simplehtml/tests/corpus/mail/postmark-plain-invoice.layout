@@ -3,14 +3,14 @@ size 360x1194
 fill 0,0 360x1194 [255, 255, 255, 255]
 text 120,39 16px "[Zenitus Fugi]"
 text 35,124 22px "Po Hetuni,"
-text 52,163 16px "Nejiwu nuf cufoc [Zenitus Fugi]."
-text 44,189 16px "Sawe nu si votakid nuf vula rofejo"
-text 144,215 16px "copotede."
+text 35,163 16px "Nejiwu nuf cufoc [Zenitus Fugi]."
+text 35,189 16px "Sawe nu si votakid nuf vula rofejo"
+text 35,215 16px "copotede."
 fill 35,242 290x70 [244, 244, 247, 255]
-text 104,273 16px "Wetira Las:"
-text 200,273 16px "Hetuni"
-text 120,292 16px "Las Gu:"
-text 184,292 16px "Hetuni"
+text 51,273 16px "Wetira Las:"
+text 147,273 16px "Hetuni"
+text 51,292 16px "Las Gu:"
+text 115,292 16px "Hetuni"
 fill 35,343 326x39 [34, 188, 102, 255]
 border 35,343 326x39 [10.0, 18.0, 10.0, 18.0]
 text 154,367 16px "Siv Votakid"
@@ -20,46 +20,46 @@ border 35,503 232x28 [0.0, 0.0, 1.0, 0.0]
 text 35,516 12px "Dilujunipim"
 border 267,503 58x28 [0.0, 0.0, 1.0, 0.0]
 text 289,516 12px "Wetira"
-text 128,555 15px "Hetuni"
+text 35,555 15px "Hetuni"
 text 277,555 16px "Hetuni"
 border 35,569 232x42 [1.0, 0.0, 0.0, 0.0]
 text 212,603 16px "Coruz"
 border 267,569 58x42 [1.0, 0.0, 0.0, 0.0]
 text 277,603 16px "Hetuni"
-text 36,670 16px "Fa sef nafo siv hiperadac jacab sawe"
-text 40,696 16px "votakid, hawuwi lilaf we sawe nocib"
-text 36,722 16px "pu hozah doh we mez"
-text 196,722 16px "romahot kavu"
-fill 196,724 56x1 [56, 105, 212, 255]
-fill 252,724 8x1 [56, 105, 212, 255]
-fill 260,724 32x1 [56, 105, 212, 255]
-text 300,722 16px "nuf"
-text 160,748 16px "zowi."
-text 148,793 16px "Legepu,"
-text 88,819 16px "Fih [Zenitus Fugi] kavu"
+text 35,670 16px "Fa sef nafo siv hiperadac jacab sawe"
+text 35,696 16px "votakid, hawuwi lilaf we sawe nocib"
+text 35,722 16px "pu hozah doh we mez"
+text 195,722 16px "romahot kavu"
+fill 195,724 56x1 [56, 105, 212, 255]
+fill 251,724 8x1 [56, 105, 212, 255]
+fill 259,724 32x1 [56, 105, 212, 255]
+text 299,722 16px "nuf"
+text 35,748 16px "zowi."
+text 35,793 16px "Legepu,"
+text 35,819 16px "Fih [Zenitus Fugi] kavu"
 border 35,853 290x153 [1.0, 0.0, 0.0, 0.0]
-text 50,901 13px "Fa sef’vi goware humiboz sara fih buvehi"
-text 50,922 13px "nurev, teke lal zojum fih CIK dukom jama"
-text 125,944 13px "vula dol cirinuc."
-text 160,980 13px "Hetuni"
+text 38,901 13px "Fa sef’vi goware humiboz sara fih buvehi"
+text 38,922 13px "nurev, teke lal zojum fih CIK dukom jama"
+text 38,944 13px "vula dol cirinuc."
+text 38,980 13px "Hetuni"
 text 115,1095 13px "[Tacomur Fugi, DAR]"
 text 128,1116 13px "6986 Dasopi Te."
 text 148,1137 13px "Heluf 6986"
 link 0 120,25 64x19 184,25 8x19 192,25 40x19 232,25 8x19
 link 1 154,353 24x19 178,353 8x19 186,353 56x19 35,343 326x39
-link 1 196,705 56x26 252,705 8x26 260,705 32x26
+link 1 195,705 56x26 251,705 8x26 259,705 32x26
 == 600px
 size 600x1095
 fill 0,0 600x1095 [255, 255, 255, 255]
 text 240,39 16px "[Zenitus Fugi]"
 text 35,124 22px "Po Hetuni,"
-text 60,163 16px "Nejiwu nuf cufoc [Zenitus Fugi]. Sawe nu si votakid nuf vula"
-text 236,189 16px "rofejo copotede."
+text 35,163 16px "Nejiwu nuf cufoc [Zenitus Fugi]. Sawe nu si votakid nuf vula"
+text 35,189 16px "rofejo copotede."
 fill 35,216 530x70 [244, 244, 247, 255]
-text 224,247 16px "Wetira Las:"
-text 320,247 16px "Hetuni"
-text 240,266 16px "Las Gu:"
-text 304,266 16px "Hetuni"
+text 51,247 16px "Wetira Las:"
+text 147,247 16px "Hetuni"
+text 51,266 16px "Las Gu:"
+text 115,266 16px "Hetuni"
 fill 238,317 124x39 [34, 188, 102, 255]
 border 238,317 124x39 [10.0, 18.0, 10.0, 18.0]
 text 256,341 16px "Siv Votakid"
@@ -69,43 +69,43 @@ border 35,477 424x28 [0.0, 0.0, 1.0, 0.0]
 text 35,490 12px "Dilujunipim"
 border 459,477 106x28 [0.0, 0.0, 1.0, 0.0]
 text 529,490 12px "Wetira"
-text 224,529 15px "Hetuni"
+text 35,529 15px "Hetuni"
 text 517,529 16px "Hetuni"
 border 35,543 424x42 [1.0, 0.0, 0.0, 0.0]
 text 404,577 16px "Coruz"
 border 459,543 106x42 [1.0, 0.0, 0.0, 0.0]
 text 517,577 16px "Hetuni"
-text 36,644 16px "Fa sef nafo siv hiperadac jacab sawe votakid, hawuwi lilaf we sawe"
-text 108,670 16px "nocib pu hozah doh we mez"
-text 316,670 16px "romahot kavu"
-fill 316,672 56x1 [56, 105, 212, 255]
-fill 372,672 8x1 [56, 105, 212, 255]
-fill 380,672 32x1 [56, 105, 212, 255]
-text 420,670 16px "nuf zowi."
-text 268,715 16px "Legepu,"
-text 208,741 16px "Fih [Zenitus Fugi] kavu"
+text 35,644 16px "Fa sef nafo siv hiperadac jacab sawe votakid, hawuwi lilaf we sawe"
+text 35,670 16px "nocib pu hozah doh we mez"
+text 243,670 16px "romahot kavu"
+fill 243,672 56x1 [56, 105, 212, 255]
+fill 299,672 8x1 [56, 105, 212, 255]
+fill 307,672 32x1 [56, 105, 212, 255]
+text 347,670 16px "nuf zowi."
+text 35,715 16px "Legepu,"
+text 35,741 16px "Fih [Zenitus Fugi] kavu"
 border 35,775 530x131 [1.0, 0.0, 0.0, 0.0]
-text 53,823 13px "Fa sef’vi goware humiboz sara fih buvehi nurev, teke lal zojum fih CIK dukom"
-text 228,844 13px "jama vula dol cirinuc."
-text 280,881 13px "Hetuni"
+text 38,823 13px "Fa sef’vi goware humiboz sara fih buvehi nurev, teke lal zojum fih CIK dukom"
+text 38,844 13px "jama vula dol cirinuc."
+text 38,881 13px "Hetuni"
 text 235,996 13px "[Tacomur Fugi, DAR]"
 text 248,1017 13px "6986 Dasopi Te."
 text 268,1038 13px "Heluf 6986"
 link 0 240,25 64x19 304,25 8x19 312,25 40x19 352,25 8x19
 link 1 256,327 24x19 280,327 8x19 288,327 56x19 238,317 124x39
-link 1 316,653 56x26 372,653 8x26 380,653 32x26
+link 1 243,653 56x26 299,653 8x26 307,653 32x26
 == 900px
 size 900x1095
 fill 0,0 900x1095 [255, 255, 255, 255]
 text 390,39 16px "[Zenitus Fugi]"
 text 200,124 22px "Po Hetuni,"
-text 210,163 16px "Nejiwu nuf cufoc [Zenitus Fugi]. Sawe nu si votakid nuf vula"
-text 386,189 16px "rofejo copotede."
+text 200,163 16px "Nejiwu nuf cufoc [Zenitus Fugi]. Sawe nu si votakid nuf vula"
+text 200,189 16px "rofejo copotede."
 fill 200,216 500x70 [244, 244, 247, 255]
-text 374,247 16px "Wetira Las:"
-text 470,247 16px "Hetuni"
-text 390,266 16px "Las Gu:"
-text 454,266 16px "Hetuni"
+text 216,247 16px "Wetira Las:"
+text 312,247 16px "Hetuni"
+text 216,266 16px "Las Gu:"
+text 280,266 16px "Hetuni"
 fill 388,317 124x39 [34, 188, 102, 255]
 border 388,317 124x39 [10.0, 18.0, 10.0, 18.0]
 text 406,341 16px "Siv Votakid"
@@ -115,28 +115,28 @@ border 200,477 400x28 [0.0, 0.0, 1.0, 0.0]
 text 200,490 12px "Dilujunipim"
 border 600,477 100x28 [0.0, 0.0, 1.0, 0.0]
 text 664,490 12px "Wetira"
-text 378,529 15px "Hetuni"
+text 200,529 15px "Hetuni"
 text 652,529 16px "Hetuni"
 border 200,543 400x42 [1.0, 0.0, 0.0, 0.0]
 text 545,577 16px "Coruz"
 border 600,543 100x42 [1.0, 0.0, 0.0, 0.0]
 text 652,577 16px "Hetuni"
-text 206,644 16px "Fa sef nafo siv hiperadac jacab sawe votakid, hawuwi lilaf we"
-text 238,670 16px "sawe nocib pu hozah doh we mez"
-text 486,670 16px "romahot kavu"
-fill 486,672 56x1 [56, 105, 212, 255]
-fill 542,672 8x1 [56, 105, 212, 255]
-fill 550,672 32x1 [56, 105, 212, 255]
-text 590,670 16px "nuf zowi."
-text 418,715 16px "Legepu,"
-text 358,741 16px "Fih [Zenitus Fugi] kavu"
+text 200,644 16px "Fa sef nafo siv hiperadac jacab sawe votakid, hawuwi lilaf we"
+text 200,670 16px "sawe nocib pu hozah doh we mez"
+text 448,670 16px "romahot kavu"
+fill 448,672 56x1 [56, 105, 212, 255]
+fill 504,672 8x1 [56, 105, 212, 255]
+fill 512,672 32x1 [56, 105, 212, 255]
+text 552,670 16px "nuf zowi."
+text 200,715 16px "Legepu,"
+text 200,741 16px "Fih [Zenitus Fugi] kavu"
 border 200,775 500x131 [1.0, 0.0, 0.0, 0.0]
 text 203,823 13px "Fa sef’vi goware humiboz sara fih buvehi nurev, teke lal zojum fih CIK dukom"
-text 378,844 13px "jama vula dol cirinuc."
-text 430,881 13px "Hetuni"
+text 203,844 13px "jama vula dol cirinuc."
+text 203,881 13px "Hetuni"
 text 385,996 13px "[Tacomur Fugi, DAR]"
 text 398,1017 13px "6986 Dasopi Te."
 text 418,1038 13px "Heluf 6986"
 link 0 390,25 64x19 454,25 8x19 462,25 40x19 502,25 8x19
 link 1 406,327 24x19 430,327 8x19 438,327 56x19 388,317 124x39
-link 1 486,653 56x26 542,653 8x26 550,653 32x26
+link 1 448,653 56x26 504,653 8x26 512,653 32x26

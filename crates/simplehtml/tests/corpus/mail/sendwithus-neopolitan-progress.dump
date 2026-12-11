@@ -9,10 +9,10 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #ffffff, Sans, align Center, width Percent(100.0), valign Top}
           Generic Block
-            LayoutTable Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+            LayoutTable Table {align Start, width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {valign Top}
+                  Presentation cell 1x1 TableCell {align Center, valign Top}
                     LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
@@ -32,29 +32,29 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                           Presentation cell 1x1 TableCell {valign Middle}
                             br
                             Generic Block
-                              LayoutTable Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       img Remote("https://example.com/qervlwfqwtfxmxdewrn74wegcv0oi94fjihc8m9ijs1qz8kzyan.png") alt="wulu nek" NonexNone {width Px(110.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       img Remote("https://example.com/lr4rvl62alt6t9oul856f8qgqa7j4u6r9as9liqsvcaluk9lvf0.png") alt="wulu red" NonexNone {width Px(110.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       img Remote("https://example.com/ynbpqtlwy11om3qpxvcj4ju2epfkapuiveg14q0khbe8rkbu6ka.gif") alt="wulu casow" NonexNone {width Px(110.0)}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {color #187272, weight 700, valign Top}
+                                    Presentation cell 1x1 TableCell {color #187272, weight 700, align Center, valign Top}
                                       " Nek "
-                                    Presentation cell 1x1 TableCell {color #187272, weight 700, valign Top}
+                                    Presentation cell 1x1 TableCell {color #187272, weight 700, align Center, valign Top}
                                       " Red "
-                                    Presentation cell 1x1 TableCell {color #187272, weight 700, valign Top}
+                                    Presentation cell 1x1 TableCell {color #187272, weight 700, align Center, valign Top}
                                       " Nuca! "
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {valign Middle}
                             Generic Block
-                              LayoutTable Table {width Percent(60.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(60.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {color #187272, valign Middle}
+                                    Presentation cell 1x1 TableCell {color #187272, align Center, valign Middle}
                                       br
                                       " "
                                       br
@@ -82,10 +82,10 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {valign Middle}
                             Generic Block
-                              LayoutTable Table {width Percent(60.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(60.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {color #933f24, valign Middle}
+                                    Presentation cell 1x1 TableCell {color #933f24, align Center, valign Middle}
                                       br
                                       " Kowedo vihihoju lilupo hez wac gakeb! Vu jikad pu fivo hem miri, go‘mi put hem tikahud! "
                                       br
@@ -142,10 +142,10 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
       Presentation TableRow
         Presentation cell 1x1 TableCell {bg #ffffff, Sans, align Center, width Percent(100.0), valign Top}
           Generic Block
-            LayoutTable Table {width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+            LayoutTable Table {align Start, width Px(600.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
               Generic TableRowGroup {valign Middle}
                 Presentation TableRow
-                  Presentation cell 1x1 TableCell {valign Top}
+                  Presentation cell 1x1 TableCell {align Center, valign Top}
                     LayoutTable Table {width Percent(100.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                       Generic TableRowGroup {valign Middle}
                         Presentation TableRow
@@ -165,29 +165,29 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                           Presentation cell 1x1 TableCell {valign Middle}
                             br
                             Generic Block
-                              LayoutTable Table {margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       img Remote("https://example.com/qervlwfqwtfxmxdewrn74wegcv0oi94fjihc8m9ijs1qz8kzyan.png") alt="wulu nek" NonexNone {width Px(110.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       img Remote("https://example.com/lr4rvl62alt6t9oul856f8qgqa7j4u6r9as9liqsvcaluk9lvf0.png") alt="wulu red" NonexNone {width Px(110.0)}
-                                    Presentation cell 1x1 TableCell {valign Middle}
+                                    Presentation cell 1x1 TableCell {align Center, valign Middle}
                                       img Remote("https://example.com/ynbpqtlwy11om3qpxvcj4ju2epfkapuiveg14q0khbe8rkbu6ka.gif") alt="wulu casow" NonexNone {width Px(110.0)}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {color #187272, weight 700, valign Top}
+                                    Presentation cell 1x1 TableCell {color #187272, weight 700, align Center, valign Top}
                                       " Nek "
-                                    Presentation cell 1x1 TableCell {color #187272, weight 700, valign Top}
+                                    Presentation cell 1x1 TableCell {color #187272, weight 700, align Center, valign Top}
                                       " Red "
-                                    Presentation cell 1x1 TableCell {color #187272, weight 700, valign Top}
+                                    Presentation cell 1x1 TableCell {color #187272, weight 700, align Center, valign Top}
                                       " Nuca! "
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {valign Middle}
                             Generic Block
-                              LayoutTable Table {width Percent(60.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(60.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {color #187272, valign Middle}
+                                    Presentation cell 1x1 TableCell {color #187272, align Center, valign Middle}
                                       br
                                       " "
                                       br
@@ -215,10 +215,10 @@ Document Block {color #37302d, bg #ffffff, width Percent(100.0)}
                         Presentation TableRow
                           Presentation cell 1x1 TableCell {valign Middle}
                             Generic Block
-                              LayoutTable Table {width Percent(60.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
+                              LayoutTable Table {align Start, width Percent(60.0), margin [Px(0.0), Auto, Px(0.0), Auto]}
                                 Generic TableRowGroup {valign Middle}
                                   Presentation TableRow
-                                    Presentation cell 1x1 TableCell {color #933f24, valign Middle}
+                                    Presentation cell 1x1 TableCell {color #933f24, align Center, valign Middle}
                                       br
                                       " Kowedo vihihoju lilupo hez wac gakeb! Vu jikad pu fivo hem miri, go‘mi put hem tikahud! "
                                       br
