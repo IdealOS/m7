@@ -3,6 +3,7 @@ size 360x414
 fill 0,0 360x414 [246, 246, 246, 255]
 fill 0,0 360x414 [246, 246, 246, 255]
 fill 12,24 336x366 [255, 255, 255, 255]
+image 36,48 140x40 node 9
 text 36,124 22px "Thanks for your order, Sam"
 text 36,150 13px "Order #10482 · 7 December 2026"
 text 44,199 14px "Item"
@@ -32,6 +33,7 @@ size 600x399
 fill 0,0 600x399 [246, 246, 246, 255]
 fill 0,0 600x399 [246, 246, 246, 255]
 fill 12,24 576x351 [255, 255, 255, 255]
+image 36,48 140x40 node 9
 text 36,124 22px "Thanks for your order, Sam"
 text 36,150 13px "Order #10482 · 7 December 2026"
 text 44,199 14px "Item"
@@ -61,6 +63,7 @@ size 900x399
 fill 0,0 900x399 [246, 246, 246, 255]
 fill 0,0 900x399 [246, 246, 246, 255]
 fill 150,24 600x351 [255, 255, 255, 255]
+image 174,48 140x40 node 9
 text 174,124 22px "Thanks for your order, Sam"
 text 174,150 13px "Order #10482 · 7 December 2026"
 text 182,199 14px "Item"

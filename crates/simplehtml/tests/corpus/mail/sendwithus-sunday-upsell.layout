@@ -10,6 +10,7 @@ text 30,172 40px "Legojuz de d kodu kepovut!"
 text 78,206 24px "Su dewedijin de d kodu kepovut bej'na"
 text 84,235 24px "da mego de dijib sijojaleg cunemojiv"
 text 174,264 24px "rif pu rovulik bojer!"
+image 0,271 0x0 node 35
 fill 0,271 600x529 [255, 255, 255, 255]
 fill 0,271 600x529 [255, 255, 255, 255]
 fill 0,271 234x113 [255, 255, 255, 255]
@@ -48,6 +49,7 @@ text 30,172 40px "Legojuz de d kodu kepovut!"
 text 78,206 24px "Su dewedijin de d kodu kepovut bej'na"
 text 84,235 24px "da mego de dijib sijojaleg cunemojiv"
 text 174,264 24px "rif pu rovulik bojer!"
+image 0,271 0x0 node 35
 fill 0,271 600x529 [255, 255, 255, 255]
 fill 0,271 600x529 [255, 255, 255, 255]
 fill 0,271 234x113 [255, 255, 255, 255]
@@ -86,6 +88,7 @@ text 180,172 40px "Legojuz de d kodu kepovut!"
 text 228,206 24px "Su dewedijin de d kodu kepovut bej'na"
 text 234,235 24px "da mego de dijib sijojaleg cunemojiv"
 text 324,264 24px "rif pu rovulik bojer!"
+image 150,271 0x0 node 35
 fill 150,271 600x529 [255, 255, 255, 255]
 fill 150,271 600x529 [255, 255, 255, 255]
 fill 150,271 234x113 [255, 255, 255, 255]

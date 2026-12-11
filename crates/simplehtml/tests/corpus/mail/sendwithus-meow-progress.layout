@@ -1,104 +1,110 @@
 == 360px
-size 360x859
-fill 0,0 360x859 [240, 240, 240, 255]
-fill 0,0 360x859 [240, 240, 240, 255]
+size 360x897
+fill 0,0 360x897 [240, 240, 240, 255]
+fill 0,0 360x897 [240, 240, 240, 255]
 fill 9,0 342x35 [254, 254, 254, 255]
 fill 9,0 342x35 [240, 240, 240, 255]
 text 25,14 15px "\u{a0}"
-fill 9,35 342x739 [254, 254, 254, 255]
-fill 9,66 342x120 [33, 33, 33, 255]
-text 86,133 34px "Mebenu Jucav!"
-text 25,200 15px "\u{a0}"
-text 76,240 20px "Ruce bob palu deje he zi"
-text 59,324 34px "1"
-text 45,360 15px "Deje 1"
-text 177,324 34px "4"
-text 163,360 15px "Deje 4"
-fill 9,391 118x118 [240, 240, 240, 255]
-text 59,443 34px "7"
-text 45,479 15px "Deje 7"
-text 177,443 34px "9"
-text 163,479 15px "Deje 9"
-text 25,524 15px "\u{a0}"
-text 25,559 15px "Nigip kegod lepep hec paki, suhujecewif"
-text 25,578 15px "fofosufalo koki, vaz su vekokit nuhufi"
-text 25,597 15px "gucedudefi wu nenomi ce rezocu gijud rirewi."
-text 25,616 15px "Wu giha ja ravib wifino, savo kekucit"
-text 25,635 15px "dusimemusoba cifigif forokor divu wu kiviruc"
-text 25,654 15px "to pu fuhegob bafucacal."
-fill 25,688 150x35 [247, 147, 29, 255]
-text 40,710 16px "Hebev de Wibada"
-text 25,753 15px "\u{a0}"
-fill 9,774 342x85 [254, 254, 254, 255]
-fill 9,774 342x85 [240, 240, 240, 255]
-text 49,807 12px "© Faburatoc 4927 Nemijezijo. Fuz Wobocu Degoziza."
-link 0 25,35 342x15
-link 1 40,688 40x35 80,688 8x35 88,688 16x35 104,688 8x35 112,688 48x35 25,688 150x35
+fill 9,35 342x777 [254, 254, 254, 255]
+image 156,50 79x20 node 34
+fill 9,86 342x139 [33, 33, 33, 255]
+text 86,153 34px "Mebenu Jucav!"
+image 142,190 109x19 node 47
+text 25,239 15px "\u{a0}"
+text 76,279 20px "Ruce bob palu deje he zi"
+text 59,363 34px "1"
+text 45,399 15px "Deje 1"
+text 177,363 34px "4"
+text 163,399 15px "Deje 4"
+fill 9,430 118x118 [240, 240, 240, 255]
+text 59,481 34px "7"
+text 45,517 15px "Deje 7"
+text 177,481 34px "9"
+text 163,517 15px "Deje 9"
+text 25,562 15px "\u{a0}"
+text 25,597 15px "Nigip kegod lepep hec paki, suhujecewif"
+text 25,616 15px "fofosufalo koki, vaz su vekokit nuhufi"
+text 25,635 15px "gucedudefi wu nenomi ce rezocu gijud rirewi."
+text 25,654 15px "Wu giha ja ravib wifino, savo kekucit"
+text 25,673 15px "dusimemusoba cifigif forokor divu wu kiviruc"
+text 25,692 15px "to pu fuhegob bafucacal."
+fill 25,726 150x35 [247, 147, 29, 255]
+text 40,748 16px "Hebev de Wibada"
+text 25,791 15px "\u{a0}"
+fill 9,812 342x85 [254, 254, 254, 255]
+fill 9,812 342x85 [240, 240, 240, 255]
+text 49,845 12px "© Faburatoc 4927 Nemijezijo. Fuz Wobocu Degoziza."
+link 0 156,35 79x34
+link 1 40,726 40x35 80,726 8x35 88,726 16x35 104,726 8x35 112,726 48x35 25,726 150x35
 == 600px
-size 600x702
-fill 0,0 600x702 [240, 240, 240, 255]
-fill 0,0 600x702 [240, 240, 240, 255]
+size 600x741
+fill 0,0 600x741 [240, 240, 240, 255]
+fill 0,0 600x741 [240, 240, 240, 255]
 fill 10,0 580x35 [254, 254, 254, 255]
 fill 10,0 580x35 [240, 240, 240, 255]
 text 26,14 15px "\u{a0}"
-fill 10,35 580x582 [254, 254, 254, 255]
-fill 10,66 580x120 [33, 33, 33, 255]
-text 190,133 34px "Mebenu Jucav!"
-text 26,200 15px "\u{a0}"
-text 180,240 20px "Ruce bob palu deje he zi"
-text 80,324 34px "1"
-text 66,360 15px "Deje 1"
-text 221,324 34px "4"
-text 207,360 15px "Deje 4"
-fill 300,273 141x118 [240, 240, 240, 255]
-text 362,324 34px "7"
-text 348,360 15px "Deje 7"
-text 503,324 34px "9"
-text 489,360 15px "Deje 9"
-text 26,405 15px "\u{a0}"
-text 26,440 15px "Nigip kegod lepep hec paki, suhujecewif fofosufalo koki, vaz su vekokit"
-text 26,459 15px "nuhufi gucedudefi wu nenomi ce rezocu gijud rirewi. Wu giha ja ravib"
-text 26,478 15px "wifino, savo kekucit dusimemusoba cifigif forokor divu wu kiviruc to pu"
-text 26,497 15px "fuhegob bafucacal."
-fill 26,531 150x35 [247, 147, 29, 255]
-text 41,554 16px "Hebev de Wibada"
-text 26,596 15px "\u{a0}"
-fill 10,617 580x85 [254, 254, 254, 255]
-fill 10,617 580x85 [240, 240, 240, 255]
-text 153,650 12px "© Faburatoc 4927 Nemijezijo. Fuz Wobocu Degoziza."
-link 0 26,35 170x15
-link 1 41,531 40x35 81,531 8x35 89,531 16x35 105,531 8x35 113,531 48x35 26,531 150x35
+fill 10,35 580x621 [254, 254, 254, 255]
+image 215,50 170x20 node 34
+fill 10,86 580x139 [33, 33, 33, 255]
+text 190,153 34px "Mebenu Jucav!"
+image 246,190 109x19 node 47
+text 26,239 15px "\u{a0}"
+text 180,279 20px "Ruce bob palu deje he zi"
+text 80,363 34px "1"
+text 66,399 15px "Deje 1"
+text 221,363 34px "4"
+text 207,399 15px "Deje 4"
+fill 300,312 141x118 [240, 240, 240, 255]
+text 362,363 34px "7"
+text 348,399 15px "Deje 7"
+text 503,363 34px "9"
+text 489,399 15px "Deje 9"
+text 26,444 15px "\u{a0}"
+text 26,479 15px "Nigip kegod lepep hec paki, suhujecewif fofosufalo koki, vaz su vekokit"
+text 26,498 15px "nuhufi gucedudefi wu nenomi ce rezocu gijud rirewi. Wu giha ja ravib"
+text 26,517 15px "wifino, savo kekucit dusimemusoba cifigif forokor divu wu kiviruc to pu"
+text 26,536 15px "fuhegob bafucacal."
+fill 26,570 150x35 [247, 147, 29, 255]
+text 41,592 16px "Hebev de Wibada"
+text 26,635 15px "\u{a0}"
+fill 10,656 580x85 [254, 254, 254, 255]
+fill 10,656 580x85 [240, 240, 240, 255]
+text 153,689 12px "© Faburatoc 4927 Nemijezijo. Fuz Wobocu Degoziza."
+link 0 215,35 170x34
+link 1 41,570 40x35 81,570 8x35 89,570 16x35 105,570 8x35 113,570 48x35 26,570 150x35
 == 900px
-size 900x702
-fill 0,0 900x702 [240, 240, 240, 255]
-fill 0,0 900x702 [240, 240, 240, 255]
+size 900x741
+fill 0,0 900x741 [240, 240, 240, 255]
+fill 0,0 900x741 [240, 240, 240, 255]
 fill 160,0 580x35 [254, 254, 254, 255]
 fill 160,0 580x35 [240, 240, 240, 255]
 text 176,14 15px "\u{a0}"
-fill 160,35 580x582 [254, 254, 254, 255]
-fill 160,66 580x120 [33, 33, 33, 255]
-text 340,133 34px "Mebenu Jucav!"
-text 176,200 15px "\u{a0}"
-text 330,240 20px "Ruce bob palu deje he zi"
-text 230,324 34px "1"
-text 216,360 15px "Deje 1"
-text 371,324 34px "4"
-text 357,360 15px "Deje 4"
-fill 450,273 141x118 [240, 240, 240, 255]
-text 512,324 34px "7"
-text 498,360 15px "Deje 7"
-text 653,324 34px "9"
-text 639,360 15px "Deje 9"
-text 176,405 15px "\u{a0}"
-text 176,440 15px "Nigip kegod lepep hec paki, suhujecewif fofosufalo koki, vaz su vekokit"
-text 176,459 15px "nuhufi gucedudefi wu nenomi ce rezocu gijud rirewi. Wu giha ja ravib"
-text 176,478 15px "wifino, savo kekucit dusimemusoba cifigif forokor divu wu kiviruc to pu"
-text 176,497 15px "fuhegob bafucacal."
-fill 176,531 150x35 [247, 147, 29, 255]
-text 191,554 16px "Hebev de Wibada"
-text 176,596 15px "\u{a0}"
-fill 160,617 580x85 [254, 254, 254, 255]
-fill 160,617 580x85 [240, 240, 240, 255]
-text 303,650 12px "© Faburatoc 4927 Nemijezijo. Fuz Wobocu Degoziza."
-link 0 176,35 170x15
-link 1 191,531 40x35 231,531 8x35 239,531 16x35 255,531 8x35 263,531 48x35 176,531 150x35
+fill 160,35 580x621 [254, 254, 254, 255]
+image 365,50 170x20 node 34
+fill 160,86 580x139 [33, 33, 33, 255]
+text 340,153 34px "Mebenu Jucav!"
+image 396,190 109x19 node 47
+text 176,239 15px "\u{a0}"
+text 330,279 20px "Ruce bob palu deje he zi"
+text 230,363 34px "1"
+text 216,399 15px "Deje 1"
+text 371,363 34px "4"
+text 357,399 15px "Deje 4"
+fill 450,312 141x118 [240, 240, 240, 255]
+text 512,363 34px "7"
+text 498,399 15px "Deje 7"
+text 653,363 34px "9"
+text 639,399 15px "Deje 9"
+text 176,444 15px "\u{a0}"
+text 176,479 15px "Nigip kegod lepep hec paki, suhujecewif fofosufalo koki, vaz su vekokit"
+text 176,498 15px "nuhufi gucedudefi wu nenomi ce rezocu gijud rirewi. Wu giha ja ravib"
+text 176,517 15px "wifino, savo kekucit dusimemusoba cifigif forokor divu wu kiviruc to pu"
+text 176,536 15px "fuhegob bafucacal."
+fill 176,570 150x35 [247, 147, 29, 255]
+text 191,592 16px "Hebev de Wibada"
+text 176,635 15px "\u{a0}"
+fill 160,656 580x85 [254, 254, 254, 255]
+fill 160,656 580x85 [240, 240, 240, 255]
+text 303,689 12px "© Faburatoc 4927 Nemijezijo. Fuz Wobocu Degoziza."
+link 0 365,35 170x34
+link 1 191,570 40x35 231,570 8x35 239,570 16x35 255,570 8x35 263,570 48x35 176,570 150x35

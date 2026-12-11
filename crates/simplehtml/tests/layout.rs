@@ -761,3 +761,47 @@ fn a_word_narrower_than_nothing_has_no_underline() {
     let (_, wide) = lay("<p><a href='x'>link</a></p>", 300.0);
     assert_eq!(lines(&wide), 1, "the underline of a word with width");
 }
+
+#[test]
+fn a_block_level_picture_is_as_high_as_its_picture() {
+    // A Nintendo email's pictures were all `display: block` in links in cells:
+    // laid out as empty blocks, they were 0 high and never drawn.
+    let picture = |doc: &Doc| {
+        doc.nodes.iter().position(|n| matches!(n.kind, simplehtml::Kind::Image(_))).unwrap() as NodeId
+    };
+    let sized = |html: &str, size: Option<(f32, f32)>| {
+        let doc = normalize(html);
+        let l = layout(&doc, 700.0, &mut Fixed, &|_| size);
+        let painted = l.paints.iter().any(|p| matches!(p, Paint::Image { .. }));
+        (l.boxes[&picture(&doc)], painted)
+    };
+    let hero = "<body style='margin:0'><table><tr><td><a href='https://a.example/'>\
+                <img style='display:block;max-width:100%' width='680' src='https://a.example/x.png' alt='Mario'>\
+                </a></td></tr></table></body>";
+    // Its width, and its picture's shape for its height.
+    let (b, painted) = sized(hero, Some((1360.0, 896.0)));
+    assert_eq!((b.w, b.h), (680.0, 448.0));
+    assert!(painted);
+    // As wide as its picture, not its container, without a width.
+    let (b, _) = sized(
+        "<body style='margin:0'><img style='display:block' src='https://a.example/x.png'></body>",
+        Some((300.0, 100.0)),
+    );
+    assert_eq!((b.w, b.h), (300.0, 100.0));
+    // Narrowed by max-width, the height it gives shrinks with it.
+    let (b, _) = sized(
+        "<body style='margin:0'><div style='width:340px'><img style='display:block;max-width:100%' width='680' height='100' src='https://a.example/x.png'></div></body>",
+        None,
+    );
+    assert_eq!((b.w, b.h), (340.0, 50.0));
+    // No picture yet and no height: a line for its alt text, as in a browser.
+    let (b, _) = sized(hero, None);
+    assert_eq!((b.w, b.h), (680.0, 19.2));
+    // `<td align="center">` centres it, as it does a table.
+    let (b, _) = sized(
+        "<body style='margin:0'><table width='700' cellspacing='0' cellpadding='0'><tr><td align='center'>\
+         <img style='display:block;margin:0' width='100' height='30' src='https://a.example/x.png'></td></tr></table></body>",
+        None,
+    );
+    assert_eq!((b.x, b.w), (300.0, 100.0));
+}

@@ -9,6 +9,7 @@ text 290,124 40px "\u{a0}"
 text 80,172 40px "Zesogiw ro Makipap Lo"
 text 78,206 24px "Gi jim zogas ro faki zug luc siho zug"
 text 126,235 24px "nusa nu zecejit cuni bimi si."
+image 0,242 0x0 node 35
 fill 0,242 600x529 [255, 255, 255, 255]
 fill 0,242 600x529 [255, 255, 255, 255]
 fill 0,242 234x113 [255, 255, 255, 255]
@@ -47,6 +48,7 @@ text 290,124 40px "\u{a0}"
 text 80,172 40px "Zesogiw ro Makipap Lo"
 text 78,206 24px "Gi jim zogas ro faki zug luc siho zug"
 text 126,235 24px "nusa nu zecejit cuni bimi si."
+image 0,242 0x0 node 35
 fill 0,242 600x529 [255, 255, 255, 255]
 fill 0,242 600x529 [255, 255, 255, 255]
 fill 0,242 234x113 [255, 255, 255, 255]
@@ -85,6 +87,7 @@ text 440,124 40px "\u{a0}"
 text 230,172 40px "Zesogiw ro Makipap Lo"
 text 228,206 24px "Gi jim zogas ro faki zug luc siho zug"
 text 276,235 24px "nusa nu zecejit cuni bimi si."
+image 150,242 0x0 node 35
 fill 150,242 600x529 [255, 255, 255, 255]
 fill 150,242 600x529 [255, 255, 255, 255]
 fill 150,242 234x113 [255, 255, 255, 255]

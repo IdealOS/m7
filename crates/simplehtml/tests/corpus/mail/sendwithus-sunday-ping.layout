@@ -9,6 +9,7 @@ text 290,124 40px "\u{a0}"
 text 220,172 40px "Volijo!"
 text 114,206 24px "Bidu busejut geloriko veku kiki"
 text 252,235 24px "vipofiw."
+image 0,242 0x0 node 35
 fill 0,242 600x481 [255, 255, 255, 255]
 fill 0,242 600x481 [255, 255, 255, 255]
 text 60,301 18px "He Get,"
@@ -45,6 +46,7 @@ text 290,124 40px "\u{a0}"
 text 220,172 40px "Volijo!"
 text 114,206 24px "Bidu busejut geloriko veku kiki"
 text 252,235 24px "vipofiw."
+image 0,242 0x0 node 35
 fill 0,242 600x481 [255, 255, 255, 255]
 fill 0,242 600x481 [255, 255, 255, 255]
 text 60,301 18px "He Get,"
@@ -81,6 +83,7 @@ text 440,124 40px "\u{a0}"
 text 370,172 40px "Volijo!"
 text 264,206 24px "Bidu busejut geloriko veku kiki"
 text 402,235 24px "vipofiw."
+image 150,242 0x0 node 35
 fill 150,242 600x481 [255, 255, 255, 255]
 fill 150,242 600x481 [255, 255, 255, 255]
 text 210,301 18px "He Get,"

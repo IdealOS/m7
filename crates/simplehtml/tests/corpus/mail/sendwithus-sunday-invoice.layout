@@ -9,6 +9,7 @@ text 290,124 40px "\u{a0}"
 text 80,172 40px "Coce samifef fo bubej"
 text 102,206 24px "Dikibi ca leku seb coce viboholu!"
 text 102,235 24px "Wawoma gafoka coce samifef hinut."
+image 0,242 0x0 node 35
 fill 0,242 600x626 [255, 255, 255, 255]
 fill 0,242 600x626 [255, 255, 255, 255]
 text 60,295 18px "Tof Kebecunik"
@@ -61,6 +62,7 @@ text 290,124 40px "\u{a0}"
 text 80,172 40px "Coce samifef fo bubej"
 text 102,206 24px "Dikibi ca leku seb coce viboholu!"
 text 102,235 24px "Wawoma gafoka coce samifef hinut."
+image 0,242 0x0 node 35
 fill 0,242 600x626 [255, 255, 255, 255]
 fill 0,242 600x626 [255, 255, 255, 255]
 text 60,295 18px "Tof Kebecunik"
@@ -113,6 +115,7 @@ text 440,124 40px "\u{a0}"
 text 230,172 40px "Coce samifef fo bubej"
 text 252,206 24px "Dikibi ca leku seb coce viboholu!"
 text 252,235 24px "Wawoma gafoka coce samifef hinut."
+image 150,242 0x0 node 35
 fill 150,242 600x626 [255, 255, 255, 255]
 fill 150,242 600x626 [255, 255, 255, 255]
 text 210,295 18px "Tof Kebecunik"

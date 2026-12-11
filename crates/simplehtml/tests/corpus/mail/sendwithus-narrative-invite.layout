@@ -27,6 +27,7 @@ text 46,363 13px "Tusu ze bim!"
 fill 150,343 286x33 [255, 255, 255, 255]
 text 150,363 13px "\u{a0}"
 border 456,182 94x94 [2.0, 2.0, 2.0, 2.0]
+image 458,184 90x90 node 74
 text 479,294 12px "Java:"
 text 515,294 12px "Kot Los"
 fill 0,407 600x188 [248, 248, 248, 255]
@@ -121,6 +122,7 @@ text 46,363 13px "Tusu ze bim!"
 fill 150,343 286x33 [255, 255, 255, 255]
 text 150,363 13px "\u{a0}"
 border 456,182 94x94 [2.0, 2.0, 2.0, 2.0]
+image 458,184 90x90 node 74
 text 479,294 12px "Java:"
 text 515,294 12px "Kot Los"
 fill 0,407 600x188 [248, 248, 248, 255]
@@ -215,6 +217,7 @@ text 196,363 13px "Tusu ze bim!"
 fill 300,343 286x33 [255, 255, 255, 255]
 text 300,363 13px "\u{a0}"
 border 606,182 94x94 [2.0, 2.0, 2.0, 2.0]
+image 608,184 90x90 node 74
 text 629,294 12px "Java:"
 text 665,294 12px "Kot Los"
 fill 0,407 900x188 [248, 248, 248, 255]

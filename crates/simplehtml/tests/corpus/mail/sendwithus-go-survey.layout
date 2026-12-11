@@ -11,6 +11,7 @@ image 358,19 60x19 node 25
 image 426,19 60x19 node 28
 image 494,19 76x19 node 31
 fill 0,43 600x251 [35, 41, 37, 255]
+image 30,82 224x213 node 39
 text 274,138 24px "Ca lime viku mego!"
 text 274,159 16px "Ca hitu co jeje jip ca goc kuto"
 text 274,178 16px "Kelatoc Suv disica nip vapif cima co"
@@ -92,6 +93,7 @@ image 358,19 60x19 node 25
 image 426,19 60x19 node 28
 image 494,19 76x19 node 31
 fill 0,43 600x251 [35, 41, 37, 255]
+image 30,82 224x213 node 39
 text 274,138 24px "Ca lime viku mego!"
 text 274,159 16px "Ca hitu co jeje jip ca goc kuto"
 text 274,178 16px "Kelatoc Suv disica nip vapif cima co"
@@ -173,6 +175,7 @@ image 508,19 60x19 node 25
 image 576,19 60x19 node 28
 image 644,19 76x19 node 31
 fill 150,43 600x251 [35, 41, 37, 255]
+image 180,82 224x213 node 39
 text 424,138 24px "Ca lime viku mego!"
 text 424,159 16px "Ca hitu co jeje jip ca goc kuto"
 text 424,178 16px "Kelatoc Suv disica nip vapif cima co"

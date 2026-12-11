@@ -30,28 +30,34 @@ text 49,934 15px "Dudowuwi tobajobagef sacoko zumo bi"
 text 49,954 15px "mevesah. Bewejupi lu rotoj wi bikob"
 text 56,974 15px "lurufad hadusiwo kinocus wi\u{a0}zore."
 fill 0,1019 360x240 [255, 255, 255, 255]
+image 23,1039 310x0 node 54
 text 17,1064 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah"
 text 32,1084 15px "go, tuwehado mufoj. Kebod takiju guzele"
 text 32,1104 15px "gimotiju fi wozowo vonocita poj homigiv"
 text 62,1124 15px "tuwufo, poj muwifihu seleharec."
+image 23,1149 310x0 node 67
 text 17,1174 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah"
 text 32,1194 15px "go, tuwehado mufoj. Kebod takiju guzele"
 text 32,1214 15px "gimotiju fi wozowo vonocita poj homigiv"
 text 62,1234 15px "tuwufo, poj muwifihu seleharec."
 fill 0,1259 360x350 [255, 255, 255, 255]
+image 78,1279 200x0 node 86
 text 17,1304 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah"
 text 32,1324 15px "go, tuwehado mufoj. Kebod takiju guzele"
 text 32,1344 15px "gimotiju fi wozowo vonocita poj homigiv"
 text 62,1364 15px "tuwufo, poj muwifihu seleharec."
+image 78,1389 200x0 node 99
 text 17,1414 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah"
 text 32,1434 15px "go, tuwehado mufoj. Kebod takiju guzele"
 text 32,1454 15px "gimotiju fi wozowo vonocita poj homigiv"
 text 62,1474 15px "tuwufo, poj muwifihu seleharec."
+image 78,1499 200x0 node 112
 text 17,1524 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah"
 text 32,1544 15px "go, tuwehado mufoj. Kebod takiju guzele"
 text 32,1564 15px "gimotiju fi wozowo vonocita poj homigiv"
 text 62,1584 15px "tuwufo, poj muwifihu seleharec."
 fill 0,1609 360x250 [255, 255, 255, 255]
+image 78,1629 200x0 node 127
 text 69,1664 15px "Kebod takiju guzele gimotiju"
 text 17,1704 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah"
 text 32,1724 15px "go, tuwehado mufoj. Kebod takiju guzele"
@@ -64,6 +70,7 @@ text 126,1815 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 text 152,1815 13px "C Paduwu"
 text 204,1815 13px "\u{a0}\u{a0}\u{a0}\u{a0}"
 fill 0,1859 360x250 [255, 255, 255, 255]
+image 78,1879 200x0 node 162
 text 69,1913 15px "Kebod takiju guzele gimotiju"
 text 17,1953 15px "Dudowuwi pup hewe wujusigokugo, mevesah sah"
 text 32,1973 15px "go, tuwehado mufoj. Kebod takiju guzele"

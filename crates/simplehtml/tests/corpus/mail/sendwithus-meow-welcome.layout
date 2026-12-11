@@ -6,8 +6,10 @@ fill 9,0 342x35 [254, 254, 254, 255]
 fill 9,0 342x35 [240, 240, 240, 255]
 text 25,14 15px "\u{a0}"
 fill 9,35 342x451 [254, 254, 254, 255]
+image 196,50 0x0 node 34
 fill 9,66 342x120 [33, 33, 33, 255]
 text 77,133 34px "Fehepem Talob!"
+image 196,170 0x0 node 47
 text 25,200 15px "\u{a0}"
 text 25,240 20px "Fehepem!"
 text 25,271 15px "Vocag ludon kihed log wove, ribevitehiz"
@@ -22,7 +24,6 @@ text 25,465 15px "\u{a0}"
 fill 9,486 342x85 [254, 254, 254, 255]
 fill 9,486 342x85 [240, 240, 240, 255]
 text 49,519 12px "© Lohuzofiv 0979 Fimerizalo. Fat Mibura Bimesozo."
-link 0 25,35 342x15
 link 1 40,400 40x35 80,400 8x35 88,400 16x35 104,400 8x35 112,400 48x35 25,400 150x35
 == 600px
 size 600x533
@@ -32,8 +33,10 @@ fill 10,0 580x35 [254, 254, 254, 255]
 fill 10,0 580x35 [240, 240, 240, 255]
 text 26,14 15px "\u{a0}"
 fill 10,35 580x413 [254, 254, 254, 255]
+image 215,50 170x0 node 34
 fill 10,66 580x120 [33, 33, 33, 255]
 text 181,133 34px "Fehepem Talob!"
+image 300,170 0x0 node 47
 text 26,200 15px "\u{a0}"
 text 26,240 20px "Fehepem!"
 text 26,271 15px "Vocag ludon kihed log wove, ribevitehiz bebipakodu coha, zaj pa bufegoc"
@@ -46,7 +49,7 @@ text 26,427 15px "\u{a0}"
 fill 10,448 580x85 [254, 254, 254, 255]
 fill 10,448 580x85 [240, 240, 240, 255]
 text 153,481 12px "© Lohuzofiv 0979 Fimerizalo. Fat Mibura Bimesozo."
-link 0 26,35 170x15
+link 0 215,35 170x15
 link 1 41,362 40x35 81,362 8x35 89,362 16x35 105,362 8x35 113,362 48x35 26,362 150x35
 == 900px
 size 900x533
@@ -56,8 +59,10 @@ fill 160,0 580x35 [254, 254, 254, 255]
 fill 160,0 580x35 [240, 240, 240, 255]
 text 176,14 15px "\u{a0}"
 fill 160,35 580x413 [254, 254, 254, 255]
+image 365,50 170x0 node 34
 fill 160,66 580x120 [33, 33, 33, 255]
 text 331,133 34px "Fehepem Talob!"
+image 450,170 0x0 node 47
 text 176,200 15px "\u{a0}"
 text 176,240 20px "Fehepem!"
 text 176,271 15px "Vocag ludon kihed log wove, ribevitehiz bebipakodu coha, zaj pa bufegoc"
@@ -70,5 +75,5 @@ text 176,427 15px "\u{a0}"
 fill 160,448 580x85 [254, 254, 254, 255]
 fill 160,448 580x85 [240, 240, 240, 255]
 text 303,481 12px "© Lohuzofiv 0979 Fimerizalo. Fat Mibura Bimesozo."
-link 0 176,35 170x15
+link 0 365,35 170x15
 link 1 191,362 40x35 231,362 8x35 239,362 16x35 255,362 8x35 263,362 48x35 176,362 150x35

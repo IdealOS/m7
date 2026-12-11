@@ -6,11 +6,14 @@ fill 0,0 600x445 [51, 51, 51, 255]
 fill 0,30 600x67 [238, 238, 238, 255]
 image 20,30 196x60 node 14
 fill 0,97 600x227 [255, 255, 255, 255]
+image 20,127 24x41 node 25
 text 56,146 24px "Semil Juhomobikiho"
+image 20,168 24x35 node 35
 text 56,187 24px "Semil Woganuniho"
 fill 28,203 8x56 [205, 205, 205, 255]
 text 56,217 15px "Gokane! Ho laru wajalisa rafo paticis. Ho ral woganuniho rafo semil"
 text 56,235 15px "hul. Rafo lecomoju cetu gi sebi ge rafo rehevot nabonok."
+image 20,259 24x31 node 51
 text 56,278 24px "Gubovuriram Juhomobikiho"
 fill 0,324 600x91 [238, 238, 238, 255]
 text 261,366 13px "rafo gotawin"
@@ -23,11 +26,14 @@ fill 0,0 600x445 [51, 51, 51, 255]
 fill 0,30 600x67 [238, 238, 238, 255]
 image 20,30 196x60 node 14
 fill 0,97 600x227 [255, 255, 255, 255]
+image 20,127 24x41 node 25
 text 56,146 24px "Semil Juhomobikiho"
+image 20,168 24x35 node 35
 text 56,187 24px "Semil Woganuniho"
 fill 28,203 8x56 [205, 205, 205, 255]
 text 56,217 15px "Gokane! Ho laru wajalisa rafo paticis. Ho ral woganuniho rafo semil"
 text 56,235 15px "hul. Rafo lecomoju cetu gi sebi ge rafo rehevot nabonok."
+image 20,259 24x31 node 51
 text 56,278 24px "Gubovuriram Juhomobikiho"
 fill 0,324 600x91 [238, 238, 238, 255]
 text 261,366 13px "rafo gotawin"
@@ -40,11 +46,14 @@ fill 0,0 900x445 [51, 51, 51, 255]
 fill 150,30 600x67 [238, 238, 238, 255]
 image 170,30 196x60 node 14
 fill 150,97 600x227 [255, 255, 255, 255]
+image 170,127 24x41 node 25
 text 206,146 24px "Semil Juhomobikiho"
+image 170,168 24x35 node 35
 text 206,187 24px "Semil Woganuniho"
 fill 178,203 8x56 [205, 205, 205, 255]
 text 206,217 15px "Gokane! Ho laru wajalisa rafo paticis. Ho ral woganuniho rafo semil"
 text 206,235 15px "hul. Rafo lecomoju cetu gi sebi ge rafo rehevot nabonok."
+image 170,259 24x31 node 51
 text 206,278 24px "Gubovuriram Juhomobikiho"
 fill 150,324 600x91 [238, 238, 238, 255]
 text 411,366 13px "rafo gotawin"

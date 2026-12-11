@@ -4,6 +4,7 @@ fill 0,0 360x1171 [255, 255, 255, 255]
 fill 0,0 600x1171 [255, 255, 255, 255]
 fill 0,0 600x55 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
+image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
 text 84,23 12px "Mude nagoka"
 fill 84,24 24x1 [132, 135, 137, 255]
@@ -13,6 +14,7 @@ text 0,40 12px "Kotuhec neci samo hucad vusog di lolub neci"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x924 [255, 255, 255, 255]
 text 0,80 16px "\u{a0}"
+image 185,95 230x80 node 47
 text 0,195 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
 text 0,215 6px "\u{a0}"
@@ -20,6 +22,7 @@ text 49,234 15px "NOTE \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} LUZ TAT
 text 0,247 6px "\u{a0}"
 fill 0,252 600x1 [254, 214, 156, 255]
 text 0,276 16px "\u{a0}"
+image 134,289 333x303 node 85
 text 0,617 16px "\u{a0}"
 fill 0,633 600x1 [216, 228, 240, 255]
 text 0,656 16px "\u{a0}"
@@ -39,11 +42,17 @@ text 221,942 15px "nomos tape mesipuluk."
 text 0,968 16px "\u{a0}"
 fill 0,979 600x192 [48, 55, 59, 255]
 text 0,1001 16px "\u{a0}"
+image 202,1014 26x26 node 148
 text 228,1032 16px "\u{a0}"
+image 236,1014 26x26 node 153
 text 262,1032 16px "\u{a0}"
+image 270,1014 26x26 node 158
 text 296,1032 16px "\u{a0}"
+image 304,1014 26x26 node 163
 text 330,1032 16px "\u{a0}"
+image 338,1014 26x26 node 168
 text 364,1032 16px "\u{a0}"
+image 372,1014 26x26 node 173
 text 0,1056 16px "\u{a0}"
 text 138,1075 12px "PABETUK VARUZAHAD \u{a0}\u{a0}|\u{a0}\u{a0} KACUR GU DUDIPUF \u{a0}\u{a0}|\u{a0}\u{a0} HIJUGUG"
 fill 138,1076 42x1 [132, 135, 137, 255]
@@ -62,7 +71,7 @@ text 72,1131 12px "LO JEB HE SAJ GERU TA LUPILEM ZEJ NUKACUD HIRIRE NABU DU, SIR
 fill 462,1132 66x1 [132, 135, 137, 255]
 text 0,1158 16px "\u{a0}"
 link 0 84,11 24x16 108,11 6x16 114,11 36x16
-link 0 0,95 230x80
+link 0 185,95 230x80
 link 0 49,220 30x18
 link 0 161,220 22x18 184,220 8x18 191,220 52x18
 link 0 326,220 68x18
@@ -83,6 +92,7 @@ fill 0,0 600x1171 [255, 255, 255, 255]
 fill 0,0 600x1171 [255, 255, 255, 255]
 fill 0,0 600x55 [48, 55, 59, 255]
 fill 0,0 600x1 [48, 55, 59, 255]
+image 0,0 600x1 node 9
 text 0,8 6px "\u{a0}"
 text 84,23 12px "Mude nagoka"
 fill 84,24 24x1 [132, 135, 137, 255]
@@ -92,6 +102,7 @@ text 0,40 12px "Kotuhec neci samo hucad vusog di lolub neci"
 text 0,52 6px "\u{a0}"
 fill 0,55 600x924 [255, 255, 255, 255]
 text 0,80 16px "\u{a0}"
+image 185,95 230x80 node 47
 text 0,195 16px "\u{a0}"
 fill 0,205 600x1 [254, 214, 156, 255]
 text 0,215 6px "\u{a0}"
@@ -99,6 +110,7 @@ text 49,234 15px "NOTE \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} LUZ TAT
 text 0,247 6px "\u{a0}"
 fill 0,252 600x1 [254, 214, 156, 255]
 text 0,276 16px "\u{a0}"
+image 134,289 333x303 node 85
 text 0,617 16px "\u{a0}"
 fill 0,633 600x1 [216, 228, 240, 255]
 text 0,656 16px "\u{a0}"
@@ -118,11 +130,17 @@ text 221,942 15px "nomos tape mesipuluk."
 text 0,968 16px "\u{a0}"
 fill 0,979 600x192 [48, 55, 59, 255]
 text 0,1001 16px "\u{a0}"
+image 202,1014 26x26 node 148
 text 228,1032 16px "\u{a0}"
+image 236,1014 26x26 node 153
 text 262,1032 16px "\u{a0}"
+image 270,1014 26x26 node 158
 text 296,1032 16px "\u{a0}"
+image 304,1014 26x26 node 163
 text 330,1032 16px "\u{a0}"
+image 338,1014 26x26 node 168
 text 364,1032 16px "\u{a0}"
+image 372,1014 26x26 node 173
 text 0,1056 16px "\u{a0}"
 text 138,1075 12px "PABETUK VARUZAHAD \u{a0}\u{a0}|\u{a0}\u{a0} KACUR GU DUDIPUF \u{a0}\u{a0}|\u{a0}\u{a0} HIJUGUG"
 fill 138,1076 42x1 [132, 135, 137, 255]
@@ -141,7 +159,7 @@ text 72,1131 12px "LO JEB HE SAJ GERU TA LUPILEM ZEJ NUKACUD HIRIRE NABU DU, SIR
 fill 462,1132 66x1 [132, 135, 137, 255]
 text 0,1158 16px "\u{a0}"
 link 0 84,11 24x16 108,11 6x16 114,11 36x16
-link 0 0,95 230x80
+link 0 185,95 230x80
 link 0 49,220 30x18
 link 0 161,220 22x18 184,220 8x18 191,220 52x18
 link 0 326,220 68x18
@@ -162,6 +180,7 @@ fill 0,0 900x1171 [255, 255, 255, 255]
 fill 0,0 900x1171 [255, 255, 255, 255]
 fill 0,0 900x55 [48, 55, 59, 255]
 fill 150,0 600x1 [48, 55, 59, 255]
+image 150,0 600x1 node 9
 text 150,8 6px "\u{a0}"
 text 234,23 12px "Mude nagoka"
 fill 234,24 24x1 [132, 135, 137, 255]
@@ -171,6 +190,7 @@ text 150,40 12px "Kotuhec neci samo hucad vusog di lolub neci"
 text 150,52 6px "\u{a0}"
 fill 0,55 900x924 [255, 255, 255, 255]
 text 150,80 16px "\u{a0}"
+image 335,95 230x80 node 47
 text 150,195 16px "\u{a0}"
 fill 150,205 600x1 [254, 214, 156, 255]
 text 150,215 6px "\u{a0}"
@@ -178,6 +198,7 @@ text 199,234 15px "NOTE \u{a0}\u{a0}\u{a0}\u{a0}|\u{a0}\u{a0}\u{a0}\u{a0} LUZ TA
 text 150,247 6px "\u{a0}"
 fill 150,252 600x1 [254, 214, 156, 255]
 text 150,276 16px "\u{a0}"
+image 284,289 333x303 node 85
 text 150,617 16px "\u{a0}"
 fill 150,633 600x1 [216, 228, 240, 255]
 text 150,656 16px "\u{a0}"
@@ -197,11 +218,17 @@ text 371,942 15px "nomos tape mesipuluk."
 text 150,968 16px "\u{a0}"
 fill 0,979 900x192 [48, 55, 59, 255]
 text 150,1001 16px "\u{a0}"
+image 352,1014 26x26 node 148
 text 378,1032 16px "\u{a0}"
+image 386,1014 26x26 node 153
 text 412,1032 16px "\u{a0}"
+image 420,1014 26x26 node 158
 text 446,1032 16px "\u{a0}"
+image 454,1014 26x26 node 163
 text 480,1032 16px "\u{a0}"
+image 488,1014 26x26 node 168
 text 514,1032 16px "\u{a0}"
+image 522,1014 26x26 node 173
 text 150,1056 16px "\u{a0}"
 text 288,1075 12px "PABETUK VARUZAHAD \u{a0}\u{a0}|\u{a0}\u{a0} KACUR GU DUDIPUF \u{a0}\u{a0}|\u{a0}\u{a0} HIJUGUG"
 fill 288,1076 42x1 [132, 135, 137, 255]
@@ -220,7 +247,7 @@ text 222,1131 12px "LO JEB HE SAJ GERU TA LUPILEM ZEJ NUKACUD HIRIRE NABU DU, SI
 fill 612,1132 66x1 [132, 135, 137, 255]
 text 150,1158 16px "\u{a0}"
 link 0 234,11 24x16 258,11 6x16 264,11 36x16
-link 0 150,95 230x80
+link 0 335,95 230x80
 link 0 199,220 30x18
 link 0 311,220 22x18 334,220 8x18 341,220 52x18
 link 0 476,220 68x18

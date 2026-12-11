@@ -9,6 +9,7 @@ text 290,124 40px "\u{a0}"
 text 100,172 40px "Soju hukog pavitoz!"
 text 90,206 24px "Ba hopis madu nak ra cuve ruhu soju"
 text 102,235 24px "hukog fab pavitoz! Mafaban nazem."
+image 0,242 0x0 node 35
 fill 0,242 600x605 [255, 255, 255, 255]
 fill 0,242 600x605 [255, 255, 255, 255]
 text 60,295 18px "Zisutofe Pulomem:"
@@ -50,6 +51,7 @@ text 290,124 40px "\u{a0}"
 text 100,172 40px "Soju hukog pavitoz!"
 text 90,206 24px "Ba hopis madu nak ra cuve ruhu soju"
 text 102,235 24px "hukog fab pavitoz! Mafaban nazem."
+image 0,242 0x0 node 35
 fill 0,242 600x605 [255, 255, 255, 255]
 fill 0,242 600x605 [255, 255, 255, 255]
 text 60,295 18px "Zisutofe Pulomem:"
@@ -91,6 +93,7 @@ text 440,124 40px "\u{a0}"
 text 250,172 40px "Soju hukog pavitoz!"
 text 240,206 24px "Ba hopis madu nak ra cuve ruhu soju"
 text 252,235 24px "hukog fab pavitoz! Mafaban nazem."
+image 150,242 0x0 node 35
 fill 150,242 600x605 [255, 255, 255, 255]
 fill 150,242 600x605 [255, 255, 255, 255]
 text 210,295 18px "Zisutofe Pulomem:"

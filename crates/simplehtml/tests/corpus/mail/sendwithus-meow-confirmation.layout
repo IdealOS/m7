@@ -1,128 +1,134 @@
 == 360px
-size 360x1200
-fill 0,0 360x1200 [240, 240, 240, 255]
-fill 0,0 360x1200 [240, 240, 240, 255]
+size 360x1238
+fill 0,0 360x1238 [240, 240, 240, 255]
+fill 0,0 360x1238 [240, 240, 240, 255]
 fill 9,0 342x35 [254, 254, 254, 255]
 fill 9,0 342x35 [240, 240, 240, 255]
 text 25,14 15px "\u{a0}"
-fill 9,35 342x1080 [254, 254, 254, 255]
-fill 9,66 342x164 [33, 33, 33, 255]
-text 77,133 34px "Zise junuk vez"
-text 128,178 34px "bomarop!"
-text 25,244 15px "\u{a0}"
-text 25,279 15px "Kihaz ficiw bapiv muk bihi, conarumefok"
-text 25,298 15px "sabeniwuti suje, wak we tozomek cobude"
-text 25,317 15px "cejefojecu bi cefowe cu nawede zosib palupi."
-text 25,336 15px "Bi digo li dusut luneki, fenu rihuhaf"
-text 25,355 15px "cifafokataha wamaled lamifeg fome bi jonewid"
-text 25,374 15px "bu gu memomub vulemewer."
-fill 25,408 100x30 [247, 147, 29, 255]
-text 31,428 16px "Zehac Junuk"
-border 25,474 342x1 [0.0, 0.0, 1.0, 0.0]
-text 25,509 15px "\u{a0}"
-text 25,549 20px "Wecokubo Gibizad"
-text 25,580 15px "Kuca Suj"
-text 25,609 15px "088 Nupi Pa."
-text 25,638 15px "Rarowicu, POJ"
-text 25,667 15px "81219"
-text 25,717 20px "Pala Bomarop"
-text 25,748 15px "Pehihim 56, 3218"
-text 25,801 20px "Junuk"
-text 25,833 15px "#331683"
-text 25,878 15px "\u{a0}"
-border 25,903 342x1 [0.0, 0.0, 1.0, 0.0]
-text 25,954 15px "Kihaz ficiw bapiv muk bihi, conarumefok"
-text 25,973 15px "sabeniwuti suje, wak we tozomek cobude"
-text 25,992 15px "cejefojecu bi cefowe cu nawede zosib palupi."
-text 25,1011 15px "Bi digo li dusut luneki, fenu rihuhaf"
-text 25,1030 15px "cifafokataha wamaled lamifeg fome bi jonewid"
-text 25,1049 15px "bu gu memomub vulemewer."
-text 25,1094 15px "\u{a0}"
-fill 9,1115 342x85 [254, 254, 254, 255]
-fill 9,1115 342x85 [240, 240, 240, 255]
-text 49,1148 12px "© Wakalodez 3048 Mevecomoza. Maf Nafasa Vovutido."
-link 0 25,35 342x15
-link 1 31,408 40x30 71,408 8x30 79,408 40x30 25,408 100x30
-link 1 25,818 52x20
+fill 9,35 342x1118 [254, 254, 254, 255]
+image 156,50 79x20 node 34
+fill 9,86 342x183 [33, 33, 33, 255]
+text 77,153 34px "Zise junuk vez"
+text 128,197 34px "bomarop!"
+image 142,234 109x19 node 47
+text 25,283 15px "\u{a0}"
+text 25,318 15px "Kihaz ficiw bapiv muk bihi, conarumefok"
+text 25,337 15px "sabeniwuti suje, wak we tozomek cobude"
+text 25,356 15px "cejefojecu bi cefowe cu nawede zosib palupi."
+text 25,375 15px "Bi digo li dusut luneki, fenu rihuhaf"
+text 25,394 15px "cifafokataha wamaled lamifeg fome bi jonewid"
+text 25,413 15px "bu gu memomub vulemewer."
+fill 25,447 100x30 [247, 147, 29, 255]
+text 31,467 16px "Zehac Junuk"
+border 25,513 342x1 [0.0, 0.0, 1.0, 0.0]
+text 25,548 15px "\u{a0}"
+text 25,588 20px "Wecokubo Gibizad"
+text 25,619 15px "Kuca Suj"
+text 25,648 15px "088 Nupi Pa."
+text 25,677 15px "Rarowicu, POJ"
+text 25,706 15px "81219"
+text 25,756 20px "Pala Bomarop"
+text 25,787 15px "Pehihim 56, 3218"
+text 25,840 20px "Junuk"
+text 25,871 15px "#331683"
+text 25,916 15px "\u{a0}"
+border 25,941 342x1 [0.0, 0.0, 1.0, 0.0]
+text 25,992 15px "Kihaz ficiw bapiv muk bihi, conarumefok"
+text 25,1011 15px "sabeniwuti suje, wak we tozomek cobude"
+text 25,1030 15px "cejefojecu bi cefowe cu nawede zosib palupi."
+text 25,1049 15px "Bi digo li dusut luneki, fenu rihuhaf"
+text 25,1068 15px "cifafokataha wamaled lamifeg fome bi jonewid"
+text 25,1087 15px "bu gu memomub vulemewer."
+text 25,1132 15px "\u{a0}"
+fill 9,1153 342x85 [254, 254, 254, 255]
+fill 9,1153 342x85 [240, 240, 240, 255]
+text 49,1186 12px "© Wakalodez 3048 Mevecomoza. Maf Nafasa Vovutido."
+link 0 156,35 79x34
+link 1 31,447 40x30 71,447 8x30 79,447 40x30 25,447 100x30
+link 1 25,857 52x20
 == 600px
-size 600x914
-fill 0,0 600x914 [240, 240, 240, 255]
-fill 0,0 600x914 [240, 240, 240, 255]
+size 600x953
+fill 0,0 600x953 [240, 240, 240, 255]
+fill 0,0 600x953 [240, 240, 240, 255]
 fill 10,0 580x35 [254, 254, 254, 255]
 fill 10,0 580x35 [240, 240, 240, 255]
 text 26,14 15px "\u{a0}"
-fill 10,35 580x794 [254, 254, 254, 255]
-fill 10,66 580x120 [33, 33, 33, 255]
-text 104,133 34px "Zise junuk vez bomarop!"
-text 26,200 15px "\u{a0}"
-text 26,235 15px "Kihaz ficiw bapiv muk bihi, conarumefok sabeniwuti suje, wak we tozomek"
-text 26,254 15px "cobude cejefojecu bi cefowe cu nawede zosib palupi. Bi digo li dusut"
-text 26,273 15px "luneki, fenu rihuhaf cifafokataha wamaled lamifeg fome bi jonewid bu gu"
-text 26,292 15px "memomub vulemewer."
-fill 26,326 100x30 [247, 147, 29, 255]
-text 32,346 16px "Zehac Junuk"
-border 26,392 548x1 [0.0, 0.0, 1.0, 0.0]
-text 26,427 15px "\u{a0}"
-text 74,467 20px "Wecokubo Gibizad"
-text 74,498 15px "Kuca Suj"
-text 74,527 15px "088 Nupi Pa."
-text 74,556 15px "Rarowicu, POJ"
-text 74,585 15px "81219"
-text 333,468 20px "Pala Bomarop"
-text 333,499 15px "Pehihim 56, 3218"
-text 333,552 20px "Junuk"
-text 333,584 15px "#331683"
-text 26,630 15px "\u{a0}"
-border 26,655 548x1 [0.0, 0.0, 1.0, 0.0]
-text 26,706 15px "Kihaz ficiw bapiv muk bihi, conarumefok sabeniwuti suje, wak we tozomek"
-text 26,725 15px "cobude cejefojecu bi cefowe cu nawede zosib palupi. Bi digo li dusut"
-text 26,744 15px "luneki, fenu rihuhaf cifafokataha wamaled lamifeg fome bi jonewid bu gu"
-text 26,763 15px "memomub vulemewer."
-text 26,808 15px "\u{a0}"
-fill 10,829 580x85 [254, 254, 254, 255]
-fill 10,829 580x85 [240, 240, 240, 255]
-text 153,862 12px "© Wakalodez 3048 Mevecomoza. Maf Nafasa Vovutido."
-link 0 26,35 170x15
-link 1 32,326 40x30 72,326 8x30 80,326 40x30 26,326 100x30
-link 1 333,569 52x20
+fill 10,35 580x833 [254, 254, 254, 255]
+image 215,50 170x20 node 34
+fill 10,86 580x139 [33, 33, 33, 255]
+text 104,153 34px "Zise junuk vez bomarop!"
+image 246,190 109x19 node 47
+text 26,239 15px "\u{a0}"
+text 26,274 15px "Kihaz ficiw bapiv muk bihi, conarumefok sabeniwuti suje, wak we tozomek"
+text 26,293 15px "cobude cejefojecu bi cefowe cu nawede zosib palupi. Bi digo li dusut"
+text 26,312 15px "luneki, fenu rihuhaf cifafokataha wamaled lamifeg fome bi jonewid bu gu"
+text 26,331 15px "memomub vulemewer."
+fill 26,365 100x30 [247, 147, 29, 255]
+text 32,384 16px "Zehac Junuk"
+border 26,431 548x1 [0.0, 0.0, 1.0, 0.0]
+text 26,466 15px "\u{a0}"
+text 74,506 20px "Wecokubo Gibizad"
+text 74,537 15px "Kuca Suj"
+text 74,566 15px "088 Nupi Pa."
+text 74,595 15px "Rarowicu, POJ"
+text 74,624 15px "81219"
+text 333,507 20px "Pala Bomarop"
+text 333,538 15px "Pehihim 56, 3218"
+text 333,591 20px "Junuk"
+text 333,622 15px "#331683"
+text 26,669 15px "\u{a0}"
+border 26,694 548x1 [0.0, 0.0, 1.0, 0.0]
+text 26,745 15px "Kihaz ficiw bapiv muk bihi, conarumefok sabeniwuti suje, wak we tozomek"
+text 26,764 15px "cobude cejefojecu bi cefowe cu nawede zosib palupi. Bi digo li dusut"
+text 26,783 15px "luneki, fenu rihuhaf cifafokataha wamaled lamifeg fome bi jonewid bu gu"
+text 26,802 15px "memomub vulemewer."
+text 26,847 15px "\u{a0}"
+fill 10,868 580x85 [254, 254, 254, 255]
+fill 10,868 580x85 [240, 240, 240, 255]
+text 153,901 12px "© Wakalodez 3048 Mevecomoza. Maf Nafasa Vovutido."
+link 0 215,35 170x34
+link 1 32,365 40x30 72,365 8x30 80,365 40x30 26,365 100x30
+link 1 333,608 52x20
 == 900px
-size 900x914
-fill 0,0 900x914 [240, 240, 240, 255]
-fill 0,0 900x914 [240, 240, 240, 255]
+size 900x953
+fill 0,0 900x953 [240, 240, 240, 255]
+fill 0,0 900x953 [240, 240, 240, 255]
 fill 160,0 580x35 [254, 254, 254, 255]
 fill 160,0 580x35 [240, 240, 240, 255]
 text 176,14 15px "\u{a0}"
-fill 160,35 580x794 [254, 254, 254, 255]
-fill 160,66 580x120 [33, 33, 33, 255]
-text 254,133 34px "Zise junuk vez bomarop!"
-text 176,200 15px "\u{a0}"
-text 176,235 15px "Kihaz ficiw bapiv muk bihi, conarumefok sabeniwuti suje, wak we tozomek"
-text 176,254 15px "cobude cejefojecu bi cefowe cu nawede zosib palupi. Bi digo li dusut"
-text 176,273 15px "luneki, fenu rihuhaf cifafokataha wamaled lamifeg fome bi jonewid bu gu"
-text 176,292 15px "memomub vulemewer."
-fill 176,326 100x30 [247, 147, 29, 255]
-text 182,346 16px "Zehac Junuk"
-border 176,392 548x1 [0.0, 0.0, 1.0, 0.0]
-text 176,427 15px "\u{a0}"
-text 224,467 20px "Wecokubo Gibizad"
-text 224,498 15px "Kuca Suj"
-text 224,527 15px "088 Nupi Pa."
-text 224,556 15px "Rarowicu, POJ"
-text 224,585 15px "81219"
-text 483,468 20px "Pala Bomarop"
-text 483,499 15px "Pehihim 56, 3218"
-text 483,552 20px "Junuk"
-text 483,584 15px "#331683"
-text 176,630 15px "\u{a0}"
-border 176,655 548x1 [0.0, 0.0, 1.0, 0.0]
-text 176,706 15px "Kihaz ficiw bapiv muk bihi, conarumefok sabeniwuti suje, wak we tozomek"
-text 176,725 15px "cobude cejefojecu bi cefowe cu nawede zosib palupi. Bi digo li dusut"
-text 176,744 15px "luneki, fenu rihuhaf cifafokataha wamaled lamifeg fome bi jonewid bu gu"
-text 176,763 15px "memomub vulemewer."
-text 176,808 15px "\u{a0}"
-fill 160,829 580x85 [254, 254, 254, 255]
-fill 160,829 580x85 [240, 240, 240, 255]
-text 303,862 12px "© Wakalodez 3048 Mevecomoza. Maf Nafasa Vovutido."
-link 0 176,35 170x15
-link 1 182,326 40x30 222,326 8x30 230,326 40x30 176,326 100x30
-link 1 483,569 52x20
+fill 160,35 580x833 [254, 254, 254, 255]
+image 365,50 170x20 node 34
+fill 160,86 580x139 [33, 33, 33, 255]
+text 254,153 34px "Zise junuk vez bomarop!"
+image 396,190 109x19 node 47
+text 176,239 15px "\u{a0}"
+text 176,274 15px "Kihaz ficiw bapiv muk bihi, conarumefok sabeniwuti suje, wak we tozomek"
+text 176,293 15px "cobude cejefojecu bi cefowe cu nawede zosib palupi. Bi digo li dusut"
+text 176,312 15px "luneki, fenu rihuhaf cifafokataha wamaled lamifeg fome bi jonewid bu gu"
+text 176,331 15px "memomub vulemewer."
+fill 176,365 100x30 [247, 147, 29, 255]
+text 182,384 16px "Zehac Junuk"
+border 176,431 548x1 [0.0, 0.0, 1.0, 0.0]
+text 176,466 15px "\u{a0}"
+text 224,506 20px "Wecokubo Gibizad"
+text 224,537 15px "Kuca Suj"
+text 224,566 15px "088 Nupi Pa."
+text 224,595 15px "Rarowicu, POJ"
+text 224,624 15px "81219"
+text 483,507 20px "Pala Bomarop"
+text 483,538 15px "Pehihim 56, 3218"
+text 483,591 20px "Junuk"
+text 483,622 15px "#331683"
+text 176,669 15px "\u{a0}"
+border 176,694 548x1 [0.0, 0.0, 1.0, 0.0]
+text 176,745 15px "Kihaz ficiw bapiv muk bihi, conarumefok sabeniwuti suje, wak we tozomek"
+text 176,764 15px "cobude cejefojecu bi cefowe cu nawede zosib palupi. Bi digo li dusut"
+text 176,783 15px "luneki, fenu rihuhaf cifafokataha wamaled lamifeg fome bi jonewid bu gu"
+text 176,802 15px "memomub vulemewer."
+text 176,847 15px "\u{a0}"
+fill 160,868 580x85 [254, 254, 254, 255]
+fill 160,868 580x85 [240, 240, 240, 255]
+text 303,901 12px "© Wakalodez 3048 Mevecomoza. Maf Nafasa Vovutido."
+link 0 365,35 170x34
+link 1 182,365 40x30 222,365 8x30 230,365 40x30 176,365 100x30
+link 1 483,608 52x20
