@@ -231,14 +231,8 @@ impl Doc {
         if self.links.len() > limits.links {
             return Err(format!("{} links", self.links.len()));
         }
-        for s in &self.styles {
-            let finite = [s.font_size, s.letter_spacing, s.border_radius, s.opacity, s.border_spacing]
-                .iter()
-                .all(|v| v.is_finite());
-            if !finite || !(crate::style::MIN_FONT_SIZE..=crate::style::MAX_FONT_SIZE).contains(&s.font_size)
-            {
-                return Err("style out of range".into());
-            }
+        for (i, s) in self.styles.iter().enumerate() {
+            s.check().map_err(|e| format!("style {i}: {e}"))?;
         }
         for set in &self.sets {
             if set.len() != self.bands.len() || set.iter().any(|&s| s as usize >= self.styles.len()) {

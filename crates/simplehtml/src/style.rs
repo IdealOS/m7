@@ -351,7 +351,51 @@ impl Default for Style {
     }
 }
 
+/// The largest percentage a length may be, either way, as normalizing keeps it.
+pub const MAX_PERCENT: f32 = 1000.0;
+
+/// The thickest a border may be.
+pub const MAX_BORDER: f32 = 100.0;
+
+/// The largest unitless `line-height`.
+pub const MAX_LINE_FACTOR: f32 = 10.0;
+
 impl Style {
+    /// Checks that every value is one normalizing could have made: finite,
+    /// and within the ranges it clamps to. A tree from another process
+    /// ([`crate::Doc::validate`]) could hold anything, and layout relies on
+    /// these (a negative padding would make a negative height).
+    pub fn check(&self) -> Result<(), String> {
+        let within = |what: &str, v: f32, range: std::ops::RangeInclusive<f32>| {
+            if v.is_finite() && range.contains(&v) { Ok(()) } else { Err(format!("{what} {v}")) }
+        };
+        let length = |what: &str, l: Length, least: f32| match l {
+            Length::Auto => Ok(()),
+            Length::Px(v) => within(what, v, least..=MAX_LENGTH),
+            Length::Percent(v) => within(what, v, least.max(-MAX_PERCENT)..=MAX_PERCENT),
+        };
+        within("font size", self.font_size, MIN_FONT_SIZE..=MAX_FONT_SIZE)?;
+        within("letter spacing", self.letter_spacing, -MAX_LENGTH..=MAX_LENGTH)?;
+        within("border radius", self.border_radius, 0.0..=MAX_LENGTH)?;
+        within("opacity", self.opacity, 0.0..=1.0)?;
+        within("border spacing", self.border_spacing, 0.0..=MAX_LENGTH)?;
+        match self.line_height {
+            LineHeight::Normal => {}
+            LineHeight::Px(v) => within("line height", v, 0.0..=MAX_LENGTH)?,
+            LineHeight::Factor(v) => within("line height", v, 0.0..=MAX_LINE_FACTOR)?,
+        }
+        length("text indent", self.text_indent, -MAX_LENGTH)?;
+        for l in [self.width, self.height, self.min_width, self.max_width] {
+            length("size", l, -MAX_LENGTH)?;
+        }
+        for i in 0..4 {
+            length("margin", self.margin[i], -MAX_LENGTH)?;
+            length("padding", self.padding[i], 0.0)?;
+            within("border width", self.border[i].width, 0.0..=MAX_BORDER)?;
+        }
+        Ok(())
+    }
+
     /// A child's style before its own rules: the inherited properties copied,
     /// the rest at their initial values.
     pub fn inherit(&self) -> Style {
@@ -856,7 +900,7 @@ pub fn length(v: &str, em: f32) -> Option<Length> {
         return Some(Length::Auto);
     }
     if let Some(p) = v.strip_suffix('%') {
-        return number(p).map(|p| Length::Percent(p.clamp(-1000.0, 1000.0)));
+        return number(p).map(|p| Length::Percent(p.clamp(-MAX_PERCENT, MAX_PERCENT)));
     }
     px(v, em).map(Length::Px)
 }
@@ -865,7 +909,7 @@ pub fn length(v: &str, em: f32) -> Option<Length> {
 pub fn attr_length(v: &str) -> Option<Length> {
     let v = v.trim();
     if let Some(p) = v.strip_suffix('%') {
-        return number(p).filter(|p| *p >= 0.0).map(|p| Length::Percent(p.min(1000.0)));
+        return number(p).filter(|p| *p >= 0.0).map(|p| Length::Percent(p.min(MAX_PERCENT)));
     }
     let (n, unit) = split_number(v)?;
     (n >= 0.0 && matches!(unit, "" | "px")).then(|| Length::Px(n.min(MAX_LENGTH)))
@@ -912,7 +956,7 @@ fn line_height(v: &str, size: f32) -> Option<LineHeight> {
         return Some(LineHeight::Normal);
     }
     if let Some(n) = number(v) {
-        return (n >= 0.0).then(|| LineHeight::Factor(n.min(10.0)));
+        return (n >= 0.0).then(|| LineHeight::Factor(n.min(MAX_LINE_FACTOR)));
     }
     if let Some(p) = v.strip_suffix('%') {
         return number(p).filter(|p| *p >= 0.0).map(|p| LineHeight::Px((p / 100.0 * size).min(MAX_LENGTH)));
@@ -1008,7 +1052,7 @@ fn border_width(v: &str, size: f32) -> Option<f32> {
         "thin" => Some(1.0),
         "medium" => Some(3.0),
         "thick" => Some(5.0),
-        v => px(v, size).map(|w| w.clamp(0.0, 100.0)),
+        v => px(v, size).map(|w| w.clamp(0.0, MAX_BORDER)),
     }
 }
 
