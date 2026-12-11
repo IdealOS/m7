@@ -585,11 +585,16 @@ impl Style {
 
     /// The per-side longhands: `margin-top`, `border-left-color`, ...
     fn apply_side(&mut self, name: &str, lower: &str, original: &str, size: f32) {
+        let rtl = self.rtl;
         let side = |s: &str| match s {
             "top" => Some(0),
             "right" => Some(1),
             "bottom" => Some(2),
             "left" => Some(3),
+            // Logical sides, by the direction set so far (`direction` is
+            // applied before the rest).
+            "inline-start" => Some(if rtl { 1 } else { 3 }),
+            "inline-end" => Some(if rtl { 3 } else { 1 }),
             _ => None,
         };
         if let Some(rest) = name.strip_prefix("margin-") {
@@ -708,7 +713,7 @@ pub fn known_property(name: &str) -> bool {
         return true;
     }
     if let Some(side) = name.strip_prefix("margin-").or_else(|| name.strip_prefix("padding-")) {
-        return SIDES.contains(&side);
+        return SIDES.contains(&side) || matches!(side, "inline-start" | "inline-end");
     }
     if let Some(rest) = name.strip_prefix("border-") {
         let (side, part) = rest.split_once('-').unwrap_or((rest, ""));

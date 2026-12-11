@@ -2427,6 +2427,7 @@ impl Renderer {
             crate::scene::Align::Left => None,
             crate::scene::Align::Center => Some(glyphon::cosmic_text::Align::Center),
             crate::scene::Align::Right => Some(glyphon::cosmic_text::Align::Right),
+            crate::scene::Align::FlushLeft => Some(glyphon::cosmic_text::Align::Left),
         };
         let fonts = &mut self.font_system;
         let fresh = |fonts: &mut FontSystem| CachedText {

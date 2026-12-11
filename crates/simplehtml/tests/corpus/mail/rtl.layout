@@ -7,10 +7,10 @@ fill 176,98 32x1 [0, 0, 238, 255]
 text 216,96 16px "وبعض"
 text 256,96 16px "النص الغامق"
 text 344,96 16px "."
-text 256,131 16px "العنصر الأول"
-text 32,131 16px "•"
-text 248,150 16px "العنصر الثاني"
-text 32,150 16px "•"
+text 216,131 16px "العنصر الأول"
+text 320,131 16px "•"
+text 208,150 16px "العنصر الثاني"
+text 320,150 16px "•"
 text 8,185 16px "Mixed: English paragraph inside."
 link 0 176,81 32x19
 == 600px
@@ -22,10 +22,10 @@ fill 416,98 32x1 [0, 0, 238, 255]
 text 456,96 16px "وبعض"
 text 496,96 16px "النص الغامق"
 text 584,96 16px "."
-text 496,131 16px "العنصر الأول"
-text 32,131 16px "•"
-text 488,150 16px "العنصر الثاني"
-text 32,150 16px "•"
+text 456,131 16px "العنصر الأول"
+text 560,131 16px "•"
+text 448,150 16px "العنصر الثاني"
+text 560,150 16px "•"
 text 8,185 16px "Mixed: English paragraph inside."
 link 0 416,81 32x19
 == 900px
@@ -37,9 +37,9 @@ fill 716,98 32x1 [0, 0, 238, 255]
 text 756,96 16px "وبعض"
 text 796,96 16px "النص الغامق"
 text 884,96 16px "."
-text 796,131 16px "العنصر الأول"
-text 32,131 16px "•"
-text 788,150 16px "العنصر الثاني"
-text 32,150 16px "•"
+text 756,131 16px "العنصر الأول"
+text 860,131 16px "•"
+text 748,150 16px "العنصر الثاني"
+text 860,150 16px "•"
 text 8,185 16px "Mixed: English paragraph inside."
 link 0 716,81 32x19
