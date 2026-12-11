@@ -69,8 +69,10 @@ OUT="$REPO/image/output/reports/html-replay-$(printf %s "$HOST" | tr -c 'A-Za-z0
 {
 	echo "# html-replay on $HOST, $STAMP (html-replay $sum)"
 	echo
-	remote "uname -m; grep -m1 -i 'model' /proc/cpuinfo || true; cd /tmp && '$DIR/bin/html-replay' $ARGS '$MAILDIR'"
-	echo $? >"$OUT.status"
+	# It exits 1 when it lists a problem: kept for this script's status.
+	st=0
+	remote "uname -m; grep -m1 -i 'model' /proc/cpuinfo || true; cd /tmp && '$DIR/bin/html-replay' $ARGS '$MAILDIR'" || st=$?
+	echo "$st" >"$OUT.status"
 } | tee "$OUT.md"
 status=$(cat "$OUT.status")
 rm -f "$OUT.status"

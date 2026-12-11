@@ -55,9 +55,16 @@ fn collect(dir: &Path, out: &mut Vec<PathBuf>) {
     };
     for e in entries.flatten() {
         let path = e.path();
+        // Hidden files: macOS's `._` copies of each file in a tar, and the like.
+        if e.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
         if path.is_dir() {
             collect(&path, out);
-        } else if path.extension().is_some_and(|x| x.eq_ignore_ascii_case("eml") || x.eq_ignore_ascii_case("html")) {
+        } else if path
+            .extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case("eml") || x.eq_ignore_ascii_case("html"))
+        {
             out.push(path);
         }
     }
@@ -168,14 +175,16 @@ fn main() {
             }
         };
         let is_eml = path.extension().is_some_and(|x| x.eq_ignore_ascii_case("eml"));
-        let html = if is_eml { eml::html_part(&raw) } else { Some(String::from_utf8_lossy(&raw).into_owned()) };
+        let html =
+            if is_eml { eml::html_part(&raw) } else { Some(String::from_utf8_lossy(&raw).into_owned()) };
         let Some(html) = html else {
             no_html += 1;
             continue;
         };
         done.push(replay(path, &html, &mut fonts, slow));
     }
-    let shown = |p: &Path| dirs.iter().find_map(|d| p.strip_prefix(d).ok()).unwrap_or(p).display().to_string();
+    let shown =
+        |p: &Path| dirs.iter().find_map(|d| p.strip_prefix(d).ok()).unwrap_or(p).display().to_string();
     println!(
         "# html-replay: {} messages with HTML ({} without), laid out at {WIDTH} px and resized to {NARROW} px\n",
         done.len(),
@@ -183,7 +192,10 @@ fn main() {
     );
     let bad: Vec<&Replay> = done.iter().filter(|r| !r.problems.is_empty()).collect();
     if bad.is_empty() {
-        println!("Nothing panicked, ran out of fuel, reached the depth limit or took over {} ms.", slow.as_millis());
+        println!(
+            "Nothing panicked, ran out of fuel, reached the depth limit or took over {} ms.",
+            slow.as_millis()
+        );
     } else {
         println!("## {} with problems\n", bad.len());
         println!("| message | KB | problems |\n|---|---:|---|");
@@ -192,9 +204,11 @@ fn main() {
         }
     }
     let mut by_time: Vec<&Replay> = done.iter().collect();
-    by_time.sort_by(|a, b| (b.layout + b.resize).cmp(&(a.layout + a.resize)));
+    by_time.sort_by_key(|r| std::cmp::Reverse(r.layout + r.resize));
     println!("\n## Slowest {}\n", top.min(by_time.len()));
-    println!("| message | KB | normalize ms | first layout ms | slowest resize frame ms |\n|---|---:|---:|---:|---:|");
+    println!(
+        "| message | KB | normalize ms | first layout ms | slowest resize frame ms |\n|---|---:|---:|---:|---:|"
+    );
     for r in by_time.iter().take(top) {
         println!(
             "| {} | {:.0} | {:.2} | {:.2} | {:.2} |",

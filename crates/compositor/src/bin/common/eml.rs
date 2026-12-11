@@ -29,7 +29,8 @@ fn part_html(raw: &[u8], depth: usize) -> Option<String> {
     if mime != "text/html" {
         return None;
     }
-    let encoding = header(&headers, "content-transfer-encoding").unwrap_or_default().trim().to_ascii_lowercase();
+    let encoding =
+        header(&headers, "content-transfer-encoding").unwrap_or_default().trim().to_ascii_lowercase();
     let bytes = match encoding.as_str() {
         "base64" => unbase64(body),
         "quoted-printable" => unquote(body),
@@ -89,7 +90,8 @@ fn parts<'a>(body: &'a [u8], boundary: &str) -> Vec<&'a [u8]> {
     let mut start: Option<usize> = None;
     let mut line_start = 0;
     while line_start < body.len() {
-        let line_end = body[line_start..].iter().position(|&b| b == b'\n').map_or(body.len(), |p| line_start + p + 1);
+        let line_end =
+            body[line_start..].iter().position(|&b| b == b'\n').map_or(body.len(), |p| line_start + p + 1);
         let line = &body[line_start..line_end];
         if line.starts_with(delim) {
             if let Some(s) = start {
@@ -156,7 +158,8 @@ fn unquote(body: &[u8]) -> Vec<u8> {
                 i += 2;
                 continue;
             }
-            if let (Some(a), Some(b)) = (body.get(i + 1).and_then(|&c| hex(c)), body.get(i + 2).and_then(|&c| hex(c)))
+            if let (Some(a), Some(b)) =
+                (body.get(i + 1).and_then(|&c| hex(c)), body.get(i + 2).and_then(|&c| hex(c)))
             {
                 out.push((a * 16 + b) as u8);
                 i += 3;
@@ -171,16 +174,17 @@ fn unquote(body: &[u8]) -> Vec<u8> {
 
 /// Windows-1252's characters for bytes 0x80 to 0x9F (Latin-1 has controls there).
 const CP1252: [char; 32] = [
-    '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}', '\u{90}', '‘', '’',
-    '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
+    '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}', '\u{90}',
+    '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
 ];
 
 fn decode(bytes: &[u8], charset: &str) -> String {
     match charset.to_ascii_lowercase().as_str() {
         "iso-8859-1" | "latin1" | "us-ascii" | "ascii" => bytes.iter().map(|&b| b as char).collect(),
-        "windows-1252" | "cp1252" | "iso-8859-15" => {
-            bytes.iter().map(|&b| if (0x80..0xa0).contains(&b) { CP1252[(b - 0x80) as usize] } else { b as char }).collect()
-        }
+        "windows-1252" | "cp1252" | "iso-8859-15" => bytes
+            .iter()
+            .map(|&b| if (0x80..0xa0).contains(&b) { CP1252[(b - 0x80) as usize] } else { b as char })
+            .collect(),
         _ => String::from_utf8_lossy(bytes).into_owned(),
     }
 }
