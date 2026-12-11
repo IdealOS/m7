@@ -459,9 +459,12 @@ mod tests {
             ("com.atproto.server.refreshSession", 200, session_json("a2")),
         ]);
         run(async {
-            s.handle("connect_bluesky", json!({"handle": "alice.bsky.social", "password": "abcd-efgh-ijkl-mnop"}))
-                .await
-                .unwrap();
+            s.handle(
+                "connect_bluesky",
+                json!({"handle": "alice.bsky.social", "password": "abcd-efgh-ijkl-mnop"}),
+            )
+            .await
+            .unwrap();
             let page =
                 s.handle("timeline", json!({"account": ALICE, "cursor": "c1", "limit": 20})).await.unwrap();
             assert_eq!(page["posts"].as_array().unwrap().len(), 3);
