@@ -31,6 +31,7 @@ runs hosted on macOS, in QEMU, and on a Raspberry Pi 4 and 3B+.
 - **[Spikes](spikes.md)**: the experiments and their measurements, Servo on aarch64
   (Spike E) the latest.
 - **[Releases](releases.md)**: how releases will reach beta testers (a plan).
+- **[Synth Lab](synth-lab.md)**: synth voices, tones and melodies for app sound effects and alarms (research and plan).
 - **[Backup server](backup-server.md)**: running the offsite backup server, and its API.
 - **[Backup encryption](backup-encryption.md)**: the recovery code, and how offsite backups are encrypted.
 - **[Offsite backup](offsite-backup.md)**: backupd's side: setting it up, what goes up, and how it stays incremental.
