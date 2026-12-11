@@ -84,7 +84,7 @@ pub struct Laid {
     pub links: Vec<LinkBox>,
     pub anchors: Vec<(String, f32)>,
     /// Each laid-out node's border box, for the accessibility tree.
-    pub boxes: HashMap<simplehtml::NodeId, hl::Rect>,
+    pub boxes: rustc_hash::FxHashMap<simplehtml::NodeId, hl::Rect>,
     /// How far right anything it draws reaches, at its own size.
     pub wide: f32,
     /// Layout ran out of fuel and stopped: a note under the page says so.

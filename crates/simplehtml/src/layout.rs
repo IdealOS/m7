@@ -11,7 +11,6 @@
 //! blocks), and bidirectional text.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
 
 use rustc_hash::FxHashMap;
 
@@ -152,7 +151,7 @@ pub struct Layout {
     /// Where each `#fragment` target starts, by its name.
     pub anchors: Vec<(String, f32)>,
     /// Each laid-out node's border box (the first one, for an inline split over lines).
-    pub boxes: HashMap<NodeId, Rect>,
+    pub boxes: FxHashMap<NodeId, Rect>,
     /// How many times layout stopped going deeper at [`MAX_DEPTH`], leaving
     /// out what was below. Zero for any tree [`Doc::validate`] passes that
     /// lays out as it should; more means a bug made layout recurse.
@@ -506,7 +505,7 @@ pub fn layout_in_view(
         paints: sink.paints,
         links: Vec::new(),
         anchors: sink.anchors,
-        boxes: HashMap::new(),
+        boxes: FxHashMap::default(),
         cut_offs: e.cut_offs,
         truncated: e.out_of_fuel,
         fuel_used: e.budget - e.fuel,
@@ -530,7 +529,7 @@ pub fn layout_in_view(
 
 fn group_links(areas: Vec<(NodeId, u32, Rect)>) -> Vec<LinkArea> {
     let mut out: Vec<LinkArea> = Vec::new();
-    let mut at: HashMap<NodeId, usize> = HashMap::new();
+    let mut at: FxHashMap<NodeId, usize> = FxHashMap::default();
     for (node, link, rect) in areas {
         if rect.w <= 0.0 || rect.h <= 0.0 {
             continue;
@@ -594,8 +593,8 @@ impl Paint {
 }
 
 /// The boxes as a map, each node's first unless a later one replaces it.
-fn box_map(boxes: Vec<(NodeId, Rect, bool)>) -> HashMap<NodeId, Rect> {
-    let mut out = HashMap::with_capacity(boxes.len());
+fn box_map(boxes: Vec<(NodeId, Rect, bool)>) -> FxHashMap<NodeId, Rect> {
+    let mut out = FxHashMap::with_capacity_and_hasher(boxes.len(), Default::default());
     for (n, r, replace) in boxes {
         if replace {
             out.insert(n, r);
