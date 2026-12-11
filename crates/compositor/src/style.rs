@@ -31,7 +31,8 @@
 //! px values, as CSS writes them, or `padding-top` and the other sides) and
 //! `height` (px), which size buttons, selects, menus and text fields (only
 //! their side padding counts so far), title bars (`.titlebar`) and a table's
-//! header (`.table-header`).
+//! header (`.table-header`); and `gap` (px), the space between a button's icon
+//! and its label (not inherited).
 //!
 //! Parts the compositor draws itself, with no node of their own, are styled as
 //! if they were a rect of a class inside their node: a table's header is
@@ -192,6 +193,8 @@ enum Decl {
     Padding(usize, f32),
     /// `height`, in px: how tall a control is.
     Height(f32),
+    /// `gap`, in px: between a button's icon and its label.
+    Gap(f32),
     /// `border-style`: `solid` draws the border; `none` and `hidden` make its
     /// width 0, whatever `border-width` says, as in CSS.
     BorderStyle(bool),
@@ -765,6 +768,11 @@ impl Parser<'_> {
                     self.value_with(|t| size_px(t).ok_or_else(|| format!("{t:?}: a size in px, 0 or more")))?;
                 Ok(vec![Decl::Padding(side, n.min(MAX_PADDING))])
             }
+            "gap" => {
+                let n =
+                    self.value_with(|t| size_px(t).ok_or_else(|| format!("{t:?}: a size in px, 0 or more")))?;
+                Ok(vec![Decl::Gap(n.min(MAX_PADDING))])
+            }
             "height" => {
                 let n =
                     self.value_with(|t| size_px(t).ok_or_else(|| format!("{t:?}: a size in px, 0 or more")))?;
@@ -889,7 +897,7 @@ impl Parser<'_> {
             other => {
                 self.pos = at;
                 return self.error(format!(
-                    "no property {other:?} (styles set colours, fonts, borders, padding and height only)"
+                    "no property {other:?} (styles set colours, fonts, borders, padding, height and gap only)"
                 ));
             }
         };
@@ -1080,6 +1088,10 @@ pub struct Font {
     pub size: f32,
     pub weight: u16,
     pub italic: bool,
+    /// The space between an icon and the label after it, in px, where a sheet
+    /// sets `gap` on the widget (a button's); otherwise a space character's.
+    /// Not inherited: set on the font a widget's label is drawn and measured in.
+    pub icon_gap: Option<f32>,
 }
 
 impl Default for Font {
@@ -1089,6 +1101,7 @@ impl Default for Font {
             size: crate::theme::size::BODY,
             weight: 400,
             italic: false,
+            icon_gap: None,
         }
     }
 }
@@ -1123,6 +1136,8 @@ pub struct Style {
     /// inherited, and never set by a rule with a state.
     pub padding: [Option<f32>; 4],
     pub height: Option<f32>,
+    /// `gap`: between a widget's icon and its label, in px. Not inherited.
+    pub gap: Option<f32>,
 }
 
 impl Style {
@@ -1145,6 +1160,7 @@ impl Style {
             && self.radius == o.radius
             && self.padding == o.padding
             && self.height == o.height
+            && self.gap == o.gap
     }
 
     /// Its padding on `side` (0 top, 1 right, 2 bottom, 3 left), or `default`
@@ -1281,6 +1297,7 @@ impl Scope {
                 radius: None,
                 padding: [None; 4],
                 height: None,
+                gap: None,
             },
         };
         // Every sheet's :root, with this scope's variables: at the top of an app's
@@ -1313,6 +1330,9 @@ impl Scope {
             apply(&mut style, &rule.decls, &self.vars, &mut late);
         }
         late.finish(&mut style);
+        // The gap goes with the font the widget's label is shaped in, and like
+        // `gap` itself isn't inherited.
+        style.font.icon_gap = style.gap;
         style
     }
 }
@@ -1336,6 +1356,7 @@ fn inherit(parent: &Style) -> Style {
         radius: None,
         padding: [None; 4],
         height: None,
+        gap: None,
     }
 }
 
@@ -1450,6 +1471,7 @@ fn apply(style: &mut Style, decls: &[Decl], vars: &Vars, late: &mut Late) {
             Decl::Radius(r) => style.radius = Some(*r),
             Decl::Padding(side, n) => style.padding[*side] = Some(*n),
             Decl::Height(h) => style.height = Some(*h),
+            Decl::Gap(g) => style.gap = Some(*g),
             Decl::BorderStyle(drawn) => late.no_border = !drawn,
             Decl::Image(image) => late.image = Some(image.clone()),
             Decl::TopImage(top) => late.top = Some(top.clone()),
@@ -1815,7 +1837,7 @@ mod tests {
         assert!(
             err("button { margin: 4px }")
                 .message
-                .contains("colours, fonts, borders, padding and height only")
+                .contains("colours, fonts, borders, padding, height and gap only")
         );
         assert!(err("button { color: #fff").message.contains("never closes"));
         assert!(err("@media x { }").message.contains("only @dark"));

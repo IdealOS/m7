@@ -163,7 +163,7 @@ impl Cache {
                 names.iter().map(|n| n.to_string()).collect::<Vec<_>>().into()
             })
             .clone();
-        Font { families, size: f.size, weight: f.weight, italic: f.italic }
+        Font { families, size: f.size, weight: f.weight, italic: f.italic, icon_gap: None }
     }
 
     fn width(&mut self, fonts: &mut FontSystem, text: &str, f: &hl::Font) -> f32 {

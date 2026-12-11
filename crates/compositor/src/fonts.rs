@@ -93,9 +93,16 @@ pub fn set_label(
         .family(Family::Name(ICON_FAMILY))
         .metrics(Metrics::new(font.size * ICON_SCALE, font.size * 1.3))
         .color(glyphon::Color::rgba(0, 0, 0, 0));
-    let rest = if text.is_empty() { String::new() } else { format!(" {text}") };
+    // An en space (half the font size) between the icon and the text, stretched
+    // or shrunk to the widget's `gap` where it sets one (letter spacing is in
+    // the span's ems).
+    let space = if text.is_empty() { "" } else { " " };
+    let space_attrs = match font.icon_gap {
+        Some(gap) if font.size > 0.0 => attrs.clone().letter_spacing(gap / font.size - 0.5),
+        _ => attrs.clone(),
+    };
     buffer.set_rich_text(
-        [(glyph.as_str(), icon_attrs), (rest.as_str(), attrs.clone())],
+        [(glyph.as_str(), icon_attrs), (space, space_attrs), (text, attrs.clone())],
         &attrs,
         Shaping::Advanced,
         align,
@@ -116,7 +123,13 @@ pub fn icon_buffer(fonts: &mut FontSystem, icon: char, size: f32) -> Buffer {
 
 /// The font an icon is drawn in at `size`.
 pub fn icon_font(size: f32) -> Font {
-    Font { families: Arc::from(vec![ICON_FAMILY.to_owned()]), size, weight: 400, italic: false }
+    Font {
+        families: Arc::from(vec![ICON_FAMILY.to_owned()]),
+        size,
+        weight: 400,
+        italic: false,
+        icon_gap: None,
+    }
 }
 
 /// A font system with the system fonts plus the built-in ones: Inter as
@@ -245,7 +258,8 @@ mod tests {
         weight: u16,
         italic: bool,
     ) -> Vec<(String, bool, u16)> {
-        let font = Font { families: Arc::from(vec![family.to_owned()]), size: 16.0, weight, italic };
+        let font =
+            Font { families: Arc::from(vec![family.to_owned()]), size: 16.0, weight, italic, icon_gap: None };
         let mut buffer = Buffer::new(fonts, Metrics::new(16.0, 20.0));
         buffer.set_size(Some(400.0), None);
         let attrs = attrs(fonts.db(), &font);
@@ -284,6 +298,7 @@ mod tests {
             size: 16.0,
             weight: 400,
             italic: false,
+            icon_gap: None,
         };
         let a = attrs(fonts.db(), &font);
         buffer.set_text("iiWW", &a, Shaping::Advanced, None);
