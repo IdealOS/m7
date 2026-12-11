@@ -134,6 +134,9 @@ fn document() -> Value {
     g.subschema_for::<protocol::speech::ListenParams>();
     g.subschema_for::<protocol::speech::ListenPart>();
     g.subschema_for::<protocol::speech::ListenResult>();
+    g.subschema_for::<protocol::synth::PlayParams>();
+    g.subschema_for::<protocol::synth::PlayResult>();
+    g.subschema_for::<protocol::synth::StopParams>();
     g.subschema_for::<protocol::audio::AudioStatus>();
     g.subschema_for::<protocol::audio::PlayParams>();
     g.subschema_for::<protocol::audio::EnqueueParams>();
@@ -277,6 +280,10 @@ fn document() -> Value {
         "LOCATION_KEY": constant(protocol::weather::LOCATION_KEY.into(), "The Setting that says where the device is, for the weather: a Place."),
         "SPEECH_SERVICE": constant(protocol::speech::SERVICE.into(), "The name speechd claims."),
         "MAX_SPEECH_TEXT": constant(protocol::speech::MAX_TEXT.into(), "The longest text speechd's speak takes, in bytes."),
+        "SYNTH_SERVICE": constant(protocol::synth::SERVICE.into(), "The name synthd claims."),
+        "MAX_SYNTH_PLAYING": constant(protocol::synth::MAX_PLAYING.into(), "Most synth sounds playing at once."),
+        "MAX_SYNTH_NODES": constant(protocol::synth::MAX_NODES.into(), "Most nodes in one synth sound."),
+        "MAX_SYNTH_LENGTH": constant(protocol::synth::MAX_LENGTH.into(), "The longest a synth sound is held, in seconds."),
         "SYSMON_SERVICE": constant(protocol::sysmon::SERVICE.into(), "The name sysmond claims."),
         "SYSMON_INTERVAL_MS": constant(protocol::sysmon::INTERVAL_MS.into(), "How often sysmond's watch sends a sample."),
         "MAX_PROCESSES": constant(protocol::sysmon::MAX_PROCESSES.into(), "Most processes one sysmon sample lists."),

@@ -7,7 +7,7 @@
 // links each into DIR/apps for `app-host --install` (installed apps are what the
 // menu lists), with autostart on for the APPs named and off for the rest (off for
 // all with --no-autostart: run-hosted's watchers launch the APPs instead), and
-// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, feedd, weatherd, speechd, sociald --fake and the
+// writes DIR/session.conf: busd, permd, dbd, audiod, maild --fake, btd --fake, pdfd, feedd, weatherd, speechd, synthd, sociald --fake and the
 // compositor, each with the bus connection session makes for it, and devd, which
 // saves the Inspector's edits into this repository's apps. With --demo, importd
 // too, allowed to import from LIBRARY (the demo library demo-content writes).
@@ -53,6 +53,8 @@ export function sessionConf(repo: string, dir: string, node: string = process.ex
     // Text to speech, with the voices tools/install-voices --local put in
     // ~/.local/share/idealos/voices (it lists none installed without them).
     `speech      always  bus=system  ${bin}/speechd`,
+    // Synthesized sounds, played through audiod.
+    `synth       always  bus=system  ${bin}/synthd`,
     // Social accounts, with a pretend Bluesky: nothing is posted from a Mac.
     `social      always  bus=system  ${bin}/sociald --fake`,
     // Demo mode: imports from the demo library's folder only. Its scratch

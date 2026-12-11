@@ -1,0 +1,187 @@
+//! synthd: the `synth` service (see `protocol::synth`).
+//!
+//! It plays each [`Sound`] as Web Audio nodes in a web-audio-api-rs context
+//! with no sound device ([`engine`]), and streams what they make to audiod
+//! over a pipe ([`link`]), which audiod mixes over the rest at the volume.
+
+pub mod engine;
+pub mod graph;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+
+use bus_client::service::{bad_request, error, parse, to_value};
+use bus_client::{Client, Incoming};
+use protocol::BusError;
+use protocol::synth::{MAX_PLAYING, PlayParams, PlayResult, StopParams, code, method};
+use serde_json::Value;
+
+use engine::{Engine, Sink};
+
+/// How often ended sounds are let go of (and an idle context suspended).
+const TICK: Duration = Duration::from_millis(250);
+/// How long to wait before asking audiod again, when it isn't there.
+const RETRY: Duration = Duration::from_secs(1);
+
+/// The service: the engine, once audiod has said its rate, and the pipe to it.
+#[derive(Default)]
+pub struct Synthd {
+    engine: Option<Engine>,
+    sink: Sink,
+}
+
+impl Synthd {
+    pub fn new() -> Synthd {
+        Synthd::default()
+    }
+
+    /// Where the engine writes: audiod's pipe, set by [`link`].
+    pub fn sink(&self) -> Sink {
+        self.sink.clone()
+    }
+
+    /// Have an engine at `rate` Hz, starting one (in place of one at another
+    /// rate, whose sounds stop) if need be.
+    pub fn ensure_engine(&mut self, rate: u32) {
+        if self.engine.as_ref().is_none_or(|e| e.rate != rate) {
+            self.engine = Some(Engine::new(rate, self.sink.clone()));
+        }
+    }
+
+    pub fn engine(&self) -> Option<&Engine> {
+        self.engine.as_ref()
+    }
+
+    /// Answer `method` with `params`.
+    pub fn handle(&mut self, method: &str, params: Value) -> Result<Value, BusError> {
+        match method {
+            method::PLAY => {
+                let p: PlayParams = parse(params)?;
+                p.sound.check().map_err(bad_request)?;
+                let engine = self
+                    .engine
+                    .as_mut()
+                    .ok_or_else(|| error(code::NO_OUTPUT, "audiod isn't taking sound yet"))?;
+                engine.tick();
+                if engine.playing() >= MAX_PLAYING {
+                    return Err(error(code::TOO_MANY, format!("{MAX_PLAYING} sounds are already playing")));
+                }
+                let id = engine.play(&p.sound);
+                Ok(to_value(PlayResult { id, duration: p.sound.duration() }))
+            }
+            method::STOP => {
+                let p: StopParams = parse(params)?;
+                let stopped = self.engine.as_mut().is_some_and(|e| e.stop(&p.id));
+                if stopped {
+                    Ok(Value::Null)
+                } else {
+                    Err(error(code::NOT_FOUND, format!("no sound {:?} is playing", p.id)))
+                }
+            }
+            other => Err(bad_request(format!("synth has no method {other:?}"))),
+        }
+    }
+
+    fn tick(&mut self) {
+        if let Some(e) = &mut self.engine {
+            e.tick();
+        }
+    }
+}
+
+/// Keep a `synth` stream open to audiod, opening another whenever it ends,
+/// with the engine at the rate audiod says.
+pub async fn link(bus: Client, synthd: Rc<RefCell<Synthd>>) {
+    let mut told = false;
+    loop {
+        match open(&bus, &synthd).await {
+            Ok(why) => {
+                log::info!("synthd: audiod's stream ended ({why}); opening another");
+                told = false;
+            }
+            Err(e) if !told => {
+                log::info!("synthd: waiting for audiod: {e}");
+                told = true;
+            }
+            Err(_) => {}
+        }
+        *synthd.borrow().sink.lock().unwrap() = None;
+        tokio::time::sleep(RETRY).await;
+    }
+}
+
+/// Open one `synth` stream and serve it until it ends: why it ended.
+async fn open(bus: &Client, synthd: &Rc<RefCell<Synthd>>) -> Result<String, String> {
+    use protocol::audio;
+    let (read, write) = pipe().map_err(|e| format!("a pipe: {e}"))?;
+    let mut stream = bus
+        .request_stream_with(audio::SERVICE, audio::method::SYNTH, Value::Null, vec![read])
+        .await
+        .map_err(|e| format!("{e:?}"))?;
+    let mut write = Some(write);
+    loop {
+        match stream.next().await {
+            Some(Ok(v)) => {
+                let opened: audio::SynthOpened = serde_json::from_value(v).map_err(|e| e.to_string())?;
+                let mut s = synthd.borrow_mut();
+                s.ensure_engine(opened.rate);
+                if let Some(w) = write.take() {
+                    *s.sink.lock().unwrap() = Some(w);
+                }
+                log::info!("synthd: playing through audiod at {} Hz", opened.rate);
+            }
+            Some(Err(e)) => return Ok(format!("{e:?}")),
+            None => return Ok("closed".into()),
+        }
+    }
+}
+
+/// A pipe: its reading end for audiod, and its writing end. On Linux the pipe
+/// is made small, so little sound waits in it.
+fn pipe() -> std::io::Result<(std::os::fd::OwnedFd, std::fs::File)> {
+    use std::os::fd::FromRawFd;
+    let mut fds = [0; 2];
+    // SAFETY: two ints for pipe(2) to fill.
+    if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: pipe(2) just made both, and nothing else owns them.
+    let (read, write) =
+        unsafe { (std::os::fd::OwnedFd::from_raw_fd(fds[0]), std::fs::File::from_raw_fd(fds[1])) };
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::fd::AsRawFd;
+        // 16 KiB: about 40 ms of stereo f32 at 48 kHz. Best effort.
+        // SAFETY: fcntl on a descriptor this function owns.
+        unsafe { libc::fcntl(write.as_raw_fd(), libc::F_SETPIPE_SZ, 16_384) };
+    }
+    Ok((read, write))
+}
+
+/// Serve on `bus`, which must already have claimed `synth`, until it closes.
+/// Call it inside a [`tokio::task::LocalSet`].
+/// `synthd` is shared so a test can look at it while it serves.
+pub async fn serve(bus: Client, synthd: Rc<RefCell<Synthd>>) -> Result<(), String> {
+    let Some(mut requests) = bus.take_requests() else { return Ok(()) };
+    tokio::task::spawn_local(link(bus.clone(), synthd.clone()));
+    let mut tick = tokio::time::interval(TICK);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            incoming = requests.next() => match incoming {
+                Some(Incoming::Request { id, method, params, .. }) => {
+                    let answer = synthd.borrow_mut().handle(&method, params);
+                    let _ = bus.respond(id, answer).await;
+                }
+                Some(Incoming::Cancel { .. }) => {}
+                None => break,
+            },
+            _ = tick.tick() => synthd.borrow_mut().tick(),
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

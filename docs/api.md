@@ -259,10 +259,53 @@ A clock says the sample at `position` seconds is heard at `at`, in
 the sound drifts more than 2 ms from what the last one implied, and every second
 while playing. videod shows frames by it.
 
+synthd's sounds (see [synth](#synth-synthesized-sounds)) are mixed in by audiod
+the same way, over everything, at the volume: synthd opens a `synth` stream
+(services only) with the reading end of a pipe, and writes stereo `f32` frames to
+it at the rate the stream's first part, `{rate}`, says. audiod reads only as fast
+as it plays (keeping about 60 ms queued), and the stream ends with
+`output_changed` when the output changes, for synthd to open another.
+
 Shorthands: `osctl audio status`, `watch`, `play ID... | --album NAME [--artist
 NAME] [--start N]`, `enqueue ID... [--next yes]`, `pause`, `resume`, `toggle`,
 `stop`, `next`, `previous`, `clear`, `jump N`, `remove N`, `seek SECS`, `volume V`,
 `shuffle on|off`, `repeat off|all|one`, `outputs`.
+
+## synth: synthesized sounds
+
+`synthd` plays sounds made from an oscillator, filters and envelopes, for apps'
+sound effects and alarms (epic #650). Apps need `service:synth`. A sound is a
+list of nodes, named after the Web Audio API's, connected in order: an
+`oscillator` first (`type` sine, square, sawtooth or triangle; `frequency` in
+Hz; `detune` in cents), then any `filter`s (`type` lowpass, highpass, bandpass,
+lowshelf, highshelf, peaking, notch or allpass; `frequency`, `q`, and `gain` in
+dB for shelves and peaking) and `gain`s (`gain` 0 to 1, and an `envelope`
+`{attack, decay, sustain, release}`, times in seconds and `sustain` a share of
+the gain). It's held for `length` seconds (or until its envelopes' decay is
+over, if later), then released.
+
+```json
+{"nodes": [
+   {"node": "oscillator", "type": "sawtooth", "frequency": 220},
+   {"node": "filter", "type": "lowpass", "frequency": 1200, "q": 4},
+   {"node": "gain", "gain": 0.3,
+    "envelope": {"attack": 0.01, "decay": 0.1, "sustain": 0.6, "release": 0.3}}
+ ],
+ "length": 0.4}
+```
+
+| method | params | result |
+| --- | --- | --- |
+| `play` | `{sound}` | `{id, duration}` as it starts; `duration` is how long it plays, release included |
+| `stop` | `{id}` | null: it releases from where it is (or fades over 10 ms with no envelope) |
+
+Sounds play over each other, up to 32 at once (`too_many` past that), each up
+to 16 nodes and 30 seconds long. Error codes: `too_many`, `not_found` (`stop` of
+a sound that has ended), `no_output` (audiod isn't taking synthd's sound yet),
+and `bad_request` for a sound out of range. synthd renders with web-audio-api-rs
+on its own clock, with no sound device, and streams to audiod (see `synth` in
+[audio](#audio-playing-music)); with nothing playing for two seconds it stops
+rendering.
 
 ## speech: text to speech and speech to text
 

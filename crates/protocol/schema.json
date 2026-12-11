@@ -1953,6 +1953,35 @@
       ],
       "type": "object"
     },
+    "Envelope": {
+      "description": "How a `Gain`'s loudness moves over a sound: up to its `gain` over\n`attack`, down to `sustain` times that over `decay`, held there until the\nsound's `length` is over (or it's stopped), then down to nothing over\n`release`. Times are in seconds, 0 to `MAX_STAGE`.",
+      "properties": {
+        "attack": {
+          "format": "double",
+          "type": "number"
+        },
+        "decay": {
+          "format": "double",
+          "type": "number"
+        },
+        "release": {
+          "format": "double",
+          "type": "number"
+        },
+        "sustain": {
+          "description": "0 to 1, a share of the gain.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "attack",
+        "decay",
+        "sustain",
+        "release"
+      ],
+      "type": "object"
+    },
     "FeedPost": {
       "description": "One post as a timeline shows it.",
       "properties": {
@@ -2071,6 +2100,20 @@
         "path"
       ],
       "type": "object"
+    },
+    "FilterType": {
+      "description": "A filter's kind, as Web Audio's `BiquadFilterNode.type`.",
+      "enum": [
+        "lowpass",
+        "highpass",
+        "bandpass",
+        "lowshelf",
+        "highshelf",
+        "peaking",
+        "notch",
+        "allpass"
+      ],
+      "type": "string"
     },
     "FrameStats": {
       "description": "The compositor's frames over one second, as the top bar's readout shows them.",
@@ -4395,6 +4438,98 @@
       ],
       "type": "object"
     },
+    "Node": {
+      "description": "One step of a `Sound`, named after a Web Audio node.",
+      "oneOf": [
+        {
+          "description": "A tone: `frequency` in Hz (1 to 20,000), shifted by `detune` cents.\nIt must come first, and only first.",
+          "properties": {
+            "detune": {
+              "default": 0.0,
+              "format": "float",
+              "type": "number"
+            },
+            "frequency": {
+              "format": "float",
+              "type": "number"
+            },
+            "node": {
+              "const": "oscillator",
+              "type": "string"
+            },
+            "type": {
+              "$ref": "#/$defs/Wave",
+              "default": "sine"
+            }
+          },
+          "required": [
+            "node",
+            "frequency"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A biquad filter: `frequency` in Hz (1 to 20,000), `q` (0.0001 to 1,000),\nand `gain` in dB for the shelf and peaking kinds (-40 to 40).",
+          "properties": {
+            "frequency": {
+              "format": "float",
+              "type": "number"
+            },
+            "gain": {
+              "default": 0.0,
+              "format": "float",
+              "type": "number"
+            },
+            "node": {
+              "const": "filter",
+              "type": "string"
+            },
+            "q": {
+              "default": 1.0,
+              "format": "float",
+              "type": "number"
+            },
+            "type": {
+              "$ref": "#/$defs/FilterType",
+              "default": "lowpass"
+            }
+          },
+          "required": [
+            "node",
+            "frequency"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Loudness: `gain` 0 to 1 (1 if not given), shaped over time by\n`envelope` if given.",
+          "properties": {
+            "envelope": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Envelope"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "gain": {
+              "default": 1.0,
+              "format": "float",
+              "type": "number"
+            },
+            "node": {
+              "const": "gain",
+              "type": "string"
+            }
+          },
+          "required": [
+            "node"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "NodeKind": {
       "description": "Node types understood by the compositor: primitives (`group`, `rect`, `text`,\n`image`, `icon`), containers that lay out their children (`vstack`, `hstack`,\n`toolbar`, `grid`, `split`, `scroll`, `dialog`), and widgets the compositor\ndraws and drives itself (`label`, `button`, `checkbox`, `toggle`, `slider`,\n`select`, `menu`, `text_field`, `text_area`, `vlist`, `terminal`, `graph`),\nand `surface`, whose pixels another process draws.\n\n`button`, `menu` and `select` take an `icon` prop too: a Lucide icon's name\n(`play`, `skip-forward`), drawn before the label, or alone without one.\n\nAny node can take `context_menu`, a list of strings: a secondary click on it\n(the right button, a two-finger click, Control-click on a Mac) opens them as\na menu at the pointer, and choosing one sends a `context` event with it. On\na selectable `vlist`, the click first selects the row under it unless that\nrow is already selected, so the menu acts on the selection.",
       "oneOf": [
@@ -5194,6 +5329,18 @@
       "type": "object"
     },
     "PlayParams": {
+      "description": "`play`'s params.",
+      "properties": {
+        "sound": {
+          "$ref": "#/$defs/Sound"
+        }
+      },
+      "required": [
+        "sound"
+      ],
+      "type": "object"
+    },
+    "PlayParams2": {
       "description": "Params of `play`: replace the queue with `tracks` and play from `start`.",
       "properties": {
         "start": {
@@ -5213,6 +5360,25 @@
       },
       "required": [
         "tracks"
+      ],
+      "type": "object"
+    },
+    "PlayResult": {
+      "description": "`play`'s answer.",
+      "properties": {
+        "duration": {
+          "description": "How long it plays if not stopped, release included, in seconds.",
+          "format": "double",
+          "type": "number"
+        },
+        "id": {
+          "description": "What `stop` takes.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "duration"
       ],
       "type": "object"
     },
@@ -6777,6 +6943,26 @@
       ],
       "type": "object"
     },
+    "Sound": {
+      "description": "A sound: `nodes` connected in order, held for `length` seconds (0 to\n`MAX_LENGTH`) before any envelope's release.\n\n```json\n{\"nodes\": [\n   {\"node\": \"oscillator\", \"type\": \"sawtooth\", \"frequency\": 220},\n   {\"node\": \"filter\", \"type\": \"lowpass\", \"frequency\": 1200, \"q\": 4},\n   {\"node\": \"gain\", \"gain\": 0.3,\n    \"envelope\": {\"attack\": 0.01, \"decay\": 0.1, \"sustain\": 0.6, \"release\": 0.3}}\n ],\n \"length\": 0.4}\n```",
+      "properties": {
+        "length": {
+          "format": "double",
+          "type": "number"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "nodes",
+        "length"
+      ],
+      "type": "object"
+    },
     "Source": {
       "description": "Where files come from.",
       "oneOf": [
@@ -7109,6 +7295,18 @@
         "blobs",
         "blob_bytes",
         "snapshot_bytes"
+      ],
+      "type": "object"
+    },
+    "StopParams": {
+      "description": "`stop`'s params.",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
       ],
       "type": "object"
     },
@@ -8620,6 +8818,16 @@
         }
       ]
     },
+    "Wave": {
+      "description": "An oscillator's wave, as Web Audio's `OscillatorNode.type`.",
+      "enum": [
+        "sine",
+        "square",
+        "sawtooth",
+        "triangle"
+      ],
+      "type": "string"
+    },
     "Weather": {
       "description": "What the weather is like at a place now, and today's high and low.",
       "properties": {
@@ -9104,6 +9312,18 @@
       "description": "The largest surface, in pixels on a side.",
       "value": 4096
     },
+    "MAX_SYNTH_LENGTH": {
+      "description": "The longest a synth sound is held, in seconds.",
+      "value": 30.0
+    },
+    "MAX_SYNTH_NODES": {
+      "description": "Most nodes in one synth sound.",
+      "value": 16
+    },
+    "MAX_SYNTH_PLAYING": {
+      "description": "Most synth sounds playing at once.",
+      "value": 32
+    },
     "MAX_TIMELINE_LIMIT": {
       "description": "The most posts one social timeline page has.",
       "value": 100
@@ -9155,6 +9375,10 @@
     "SPEECH_SERVICE": {
       "description": "The name speechd claims.",
       "value": "speech"
+    },
+    "SYNTH_SERVICE": {
+      "description": "The name synthd claims.",
+      "value": "synth"
     },
     "SYSMON_INTERVAL_MS": {
       "description": "How often sysmond's watch sends a sample.",

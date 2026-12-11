@@ -24,6 +24,7 @@ pub mod priority;
 pub mod queue;
 pub mod resample;
 pub mod sound;
+pub mod synth;
 
 use std::collections::VecDeque;
 use std::fs::File;
@@ -88,6 +89,8 @@ pub struct Engine {
     sound_events: UnboundedReceiver<Event>,
     /// Where the chime is written, to play over the rest.
     chime: rtrb::Producer<f32>,
+    /// Where synthd's sound is written, to play over the rest.
+    synth: rtrb::Producer<f32>,
     config: Config,
     /// The output asked for (`config.device`) couldn't be opened, so this is
     /// another one.
@@ -154,7 +157,7 @@ impl Engine {
                 }
             }
         };
-        let output::Producers { music: producer, sound: sound_producer, chime } =
+        let output::Producers { music: producer, sound: sound_producer, chime, synth } =
             ring.lock().unwrap().take().expect("the output made the rings");
         let (cmds, cmd_rx) = std::sync::mpsc::channel();
         let (event_tx, events) = tokio::sync::mpsc::unbounded_channel();
@@ -174,6 +177,7 @@ impl Engine {
             sound,
             sound_events,
             chime,
+            synth,
             config: config.clone(),
             fallback,
         })
@@ -245,6 +249,11 @@ struct Service {
     /// Where the chime is written (the output's ring for it). In a mutex only
     /// so that the service is `Sync`, as a ring's end isn't.
     chime: Mutex<rtrb::Producer<f32>>,
+    /// The synth ring, while no `synth` stream has it (in a mutex as the
+    /// chime is, so the service is `Sync`).
+    synth_ring: Mutex<Option<rtrb::Producer<f32>>>,
+    /// The `synth` stream from synthd, and the thread reading its pipe.
+    synth: Option<synth::Link>,
 }
 
 /// What the decoder threads say: the music's, and the video sound's.
@@ -263,7 +272,7 @@ const HEADSETS_EVERY: Duration = Duration::from_secs(2);
 /// Serve `engine` on `bus`, which must already have claimed `audio`.
 pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
     let Some(mut requests) = bus.take_requests() else { return Ok(()) };
-    let Engine { output, shared, cmds, events, sound, sound_events, chime, config, .. } = engine;
+    let Engine { output, shared, cmds, events, sound, sound_events, chime, synth, config, .. } = engine;
     let mut events = Events { music: events, sound: sound_events };
     let (settings_tx, mut settings) = tokio::sync::mpsc::unbounded_channel();
     tokio::spawn(follow_settings(bus.clone(), settings_tx));
@@ -305,6 +314,8 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
         sound: None,
         sounds: 0,
         chime: Mutex::new(chime),
+        synth_ring: Mutex::new(Some(synth)),
+        synth: None,
     };
     let mut output = Some(output);
     let mut tick = tokio::time::interval(TICK);
@@ -318,6 +329,7 @@ pub async fn serve(bus: Client, engine: Engine) -> Result<(), String> {
                 Some(Incoming::Cancel { id }) => {
                     s.watchers.retain(|w| *w != id);
                     s.sound_cancelled(id);
+                    s.synth_cancelled(id).await;
                 }
                 None => break,
             },
@@ -375,6 +387,12 @@ impl Service {
     ) {
         if method == method::SOUND {
             if let Err(e) = self.open_sound(id, from.as_ref(), stream, params, fds).await {
+                let _ = self.bus.respond(id, Err(e)).await;
+            }
+            return;
+        }
+        if method == method::SYNTH {
+            if let Err(e) = self.open_synth(id, from.as_ref(), stream, fds).await {
                 let _ = self.bus.respond(id, Err(e)).await;
             }
             return;
@@ -744,6 +762,15 @@ impl Service {
         *events = Events { music: engine.events, sound: engine.sound_events };
         self.voice = engine.sound;
         self.chime = Mutex::new(engine.chime);
+        // synthd's sound goes on at the new output's rate: its stream ends, and
+        // synthd opens another.
+        if let Some(link) = self.synth.take() {
+            let stream = link.stream;
+            let _ = tokio::task::spawn_blocking(move || link.stop()).await;
+            let e = error(code::OUTPUT_CHANGED, "the sound output changed");
+            let _ = self.bus.respond(stream, Err(e)).await;
+        }
+        *self.synth_ring.lock().unwrap() = Some(engine.synth);
         if let (Some(s), Some(at)) = (&mut self.sound, sound_at) {
             s.moved(at, &self.voice);
         }
@@ -1120,6 +1147,50 @@ impl Service {
         self.sound = Some(sound);
         self.sound_tick().await;
         Ok(())
+    }
+
+    /// `synth`: mix what synthd writes to the pipe in `fds`, in place of any
+    /// pipe before.
+    async fn open_synth(
+        &mut self,
+        id: u64,
+        from: Option<&Sender>,
+        stream: bool,
+        fds: Vec<std::os::fd::OwnedFd>,
+    ) -> Result<(), BusError> {
+        if !stream {
+            return Err(bad_request("synth must be sent as a streamed request"));
+        }
+        if matches!(from, Some(Sender::App { .. })) {
+            return Err(error(bus_code::PERMISSION_DENIED, "synth's sound is played by synthd"));
+        }
+        let Ok([pipe]) = <[_; 1]>::try_from(fds) else {
+            return Err(bad_request("synth takes one descriptor: the pipe"));
+        };
+        if let Some(old) = self.synth.take() {
+            let stream = old.stream;
+            if let Ok(ring) = tokio::task::spawn_blocking(move || old.stop()).await {
+                *self.synth_ring.lock().unwrap() = Some(ring);
+            }
+            let _ = self.bus.respond(stream, Err(error(code::REPLACED, "another synth took over"))).await;
+        }
+        let ring =
+            self.synth_ring.lock().unwrap().take().expect("the ring is back once its link has stopped");
+        let opened = protocol::audio::SynthOpened { rate: self.rate };
+        let _ = self.bus.stream(id, to_value(opened)).await;
+        log::info!("audiod: synth stream open at {} Hz", self.rate);
+        self.synth = Some(synth::Link::spawn(id, pipe, ring, self.rate));
+        Ok(())
+    }
+
+    /// synthd closed its `synth` stream: stop reading its pipe.
+    async fn synth_cancelled(&mut self, id: u64) {
+        if self.synth.as_ref().is_some_and(|l| l.stream == id) {
+            let link = self.synth.take().expect("checked");
+            if let Ok(ring) = tokio::task::spawn_blocking(move || link.stop()).await {
+                *self.synth_ring.lock().unwrap() = Some(ring);
+            }
+        }
     }
 
     /// `sound_set`: play or pause the video's sound from a position.
