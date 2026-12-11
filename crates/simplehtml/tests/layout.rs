@@ -483,3 +483,13 @@ fn media_queries_follow_the_view_not_the_width_laid_out_at() {
     assert_eq!(size(&lay(400.0)), Some(30.0));
     assert_eq!(size(&lay(600.0)), Some(16.0));
 }
+
+/// Found by fuzzing (the `normalize` target): a table row with no cells, so
+/// no columns, was laid out minus one border-spacing wide.
+#[test]
+fn a_row_without_cells_is_no_width_not_less() {
+    for width in [1.0, 600.0] {
+        let (doc, l) = lay("<table><tr>  <t", width);
+        l.check(&doc).unwrap_or_else(|e| panic!("at {width}px: {e}"));
+    }
+}

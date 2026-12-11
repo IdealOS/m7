@@ -2135,7 +2135,8 @@ impl<'a> Engine<'a> {
                 let rect = Rect {
                     x: inner_x + spacing,
                     y: row_y[ri],
-                    w: table_right - inner_x - spacing,
+                    // A row of no cells (no columns) is no width, not minus a gap.
+                    w: (table_right - inner_x - spacing).max(0.0),
                     h: row_h[ri],
                 };
                 self.sink.boxes.push((n, rect, true));
