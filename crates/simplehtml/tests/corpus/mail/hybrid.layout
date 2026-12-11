@@ -1,69 +1,73 @@
 == 360px
-size 360x1101
-fill 0,0 360x1101 [238, 242, 241, 255]
-fill 0,0 360x1101 [238, 242, 241, 255]
-fill 0,0 360x1101 [255, 255, 255, 255]
+size 360x961
+fill 0,0 360x961 [238, 242, 241, 255]
+fill 0,0 360x961 [238, 242, 241, 255]
+fill 0,0 360x961 [255, 255, 255, 255]
 text 20,42 24px "Weekend Walks"
-image 12,81 336x336 node 17
-text 12,448 18px "The ridge loop"
-text 12,470 15px "Eleven kilometres, one steep climb, and the"
-text 12,488 15px "best view in the county."
-image 12,517 336x336 node 27
-text 12,884 18px "Along the river"
-text 12,906 15px "Flat, shaded and dog-friendly. Bring a"
-text 12,924 15px "picnic."
-fill 88,963 184x43 [15, 118, 110, 255]
-text 108,989 16px "Book a guided walk"
-text 22,1051 12px "Weekend Walks, 4 Mill Lane"
-text 312,1085 12px "Unsubscribe"
-fill 312,1087 66x1 [102, 102, 102, 255]
-link 1 108,975 32x19 140,975 8x19 148,975 8x19 156,975 8x19 164,975 48x19 212,975 8x19 220,975 32x19 88,963 184x43
-link 2 312,1075 66x14
+image 47,81 266x266 node 17
+text 47,378 18px "The ridge loop"
+text 47,400 15px "Eleven kilometres, one steep climb,"
+text 47,418 15px "and the best view in the county."
+image 47,447 266x266 node 27
+text 47,744 18px "Along the river"
+text 47,766 15px "Flat, shaded and dog-friendly."
+text 47,784 15px "Bring a picnic."
+fill 88,823 184x43 [15, 118, 110, 255]
+text 108,849 16px "Book a guided walk"
+text 22,911 12px "Weekend Walks, 4 Mill Lane"
+text 312,945 12px "Unsubscribe"
+fill 312,947 66x1 [102, 102, 102, 255]
+link 1 108,835 32x19 140,835 8x19 148,835 8x19 156,835 8x19 164,835 48x19 212,835 8x19 220,835 32x19 88,823 184x43
+link 2 312,935 66x14
 == 600px
-size 600x1511
-fill 0,0 600x1511 [238, 242, 241, 255]
-fill 0,0 600x1511 [238, 242, 241, 255]
-fill 0,0 600x1511 [255, 255, 255, 255]
+size 600x561
+fill 0,0 600x561 [238, 242, 241, 255]
+fill 0,0 600x561 [238, 242, 241, 255]
+fill 0,0 600x561 [255, 255, 255, 255]
 text 20,42 24px "Weekend Walks"
 text 508,38 13px "View online"
 fill 508,40 26x1 [0, 0, 238, 255]
 fill 534,40 6x1 [0, 0, 238, 255]
 fill 541,40 39x1 [0, 0, 238, 255]
-image 12,81 576x576 node 17
-text 12,688 18px "The ridge loop"
-text 12,710 15px "Eleven kilometres, one steep climb, and the best view in the county."
-image 12,739 576x576 node 27
-text 12,1346 18px "Along the river"
-text 12,1368 15px "Flat, shaded and dog-friendly. Bring a picnic."
-fill 208,1407 184x43 [15, 118, 110, 255]
-text 228,1433 16px "Book a guided walk"
-text 22,1495 12px "Weekend Walks, 4 Mill Lane"
-text 512,1495 12px "Unsubscribe"
-fill 512,1496 66x1 [102, 102, 102, 255]
+image 22,81 266x266 node 17
+text 22,378 18px "The ridge loop"
+text 22,400 15px "Eleven kilometres, one steep climb,"
+text 22,418 15px "and the best view in the county."
+image 312,81 266x266 node 27
+text 312,378 18px "Along the river"
+text 312,400 15px "Flat, shaded and dog-friendly."
+text 312,418 15px "Bring a picnic."
+fill 208,457 184x43 [15, 118, 110, 255]
+text 228,483 16px "Book a guided walk"
+text 22,545 12px "Weekend Walks, 4 Mill Lane"
+text 512,545 12px "Unsubscribe"
+fill 512,546 66x1 [102, 102, 102, 255]
 link 0 508,27 26x16 534,27 6x16 541,27 39x16
-link 1 228,1419 32x19 260,1419 8x19 268,1419 8x19 276,1419 8x19 284,1419 48x19 332,1419 8x19 340,1419 32x19 208,1407 184x43
-link 2 512,1484 66x14
+link 1 228,469 32x19 260,469 8x19 268,469 8x19 276,469 8x19 284,469 48x19 332,469 8x19 340,469 32x19 208,457 184x43
+link 2 512,534 66x14
 == 900px
-size 900x1511
-fill 0,0 900x1511 [238, 242, 241, 255]
-fill 0,0 900x1511 [238, 242, 241, 255]
-fill 150,0 600x1511 [255, 255, 255, 255]
+size 900x561
+fill 0,0 900x561 [238, 242, 241, 255]
+fill 0,0 900x561 [238, 242, 241, 255]
+fill 150,0 600x561 [255, 255, 255, 255]
 text 170,42 24px "Weekend Walks"
 text 658,38 13px "View online"
 fill 658,40 26x1 [0, 0, 238, 255]
 fill 684,40 6x1 [0, 0, 238, 255]
 fill 691,40 39x1 [0, 0, 238, 255]
-image 162,81 576x576 node 17
-text 162,688 18px "The ridge loop"
-text 162,710 15px "Eleven kilometres, one steep climb, and the best view in the county."
-image 162,739 576x576 node 27
-text 162,1346 18px "Along the river"
-text 162,1368 15px "Flat, shaded and dog-friendly. Bring a picnic."
-fill 358,1407 184x43 [15, 118, 110, 255]
-text 378,1433 16px "Book a guided walk"
-text 172,1495 12px "Weekend Walks, 4 Mill Lane"
-text 662,1495 12px "Unsubscribe"
-fill 662,1496 66x1 [102, 102, 102, 255]
+image 172,81 266x266 node 17
+text 172,378 18px "The ridge loop"
+text 172,400 15px "Eleven kilometres, one steep climb,"
+text 172,418 15px "and the best view in the county."
+image 462,81 266x266 node 27
+text 462,378 18px "Along the river"
+text 462,400 15px "Flat, shaded and dog-friendly."
+text 462,418 15px "Bring a picnic."
+fill 358,457 184x43 [15, 118, 110, 255]
+text 378,483 16px "Book a guided walk"
+text 172,545 12px "Weekend Walks, 4 Mill Lane"
+text 662,545 12px "Unsubscribe"
+fill 662,546 66x1 [102, 102, 102, 255]
 link 0 658,27 26x16 684,27 6x16 691,27 39x16
-link 1 378,1419 32x19 410,1419 8x19 418,1419 8x19 426,1419 8x19 434,1419 48x19 482,1419 8x19 490,1419 32x19 358,1407 184x43
-link 2 662,1484 66x14
+link 1 378,469 32x19 410,469 8x19 418,469 8x19 426,469 8x19 434,469 48x19 482,469 8x19 490,469 32x19 358,457 184x43
+link 2 662,534 66x14
