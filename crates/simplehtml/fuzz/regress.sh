@@ -16,6 +16,6 @@ case $target in
     *) echo "no target $target" >&2; exit 2 ;;
 esac
 # The input still crashes until it's fixed: the run's own result doesn't matter.
-(cd "$here" && FUZZ_SAVE="$out" cargo +nightly fuzz run "$target" "$artifact" > /dev/null 2>&1) || true
+(cd "$here" && FUZZ_SAVE="$out" "$here/fuzz.sh" run "$target" "$artifact" > /dev/null 2>&1) || true
 [ -s "$out" ] || { echo "$target wrote nothing for $artifact" >&2; exit 1; }
 echo "wrote $out"

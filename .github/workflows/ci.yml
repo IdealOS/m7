@@ -172,7 +172,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-fuzz
-      - run: cargo fuzz build
+      - run: ./fuzz.sh build
         working-directory: crates/simplehtml/fuzz
       - name: Fuzz each target for 60 seconds
         run: |

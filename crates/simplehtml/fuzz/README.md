@@ -42,8 +42,8 @@ libFuzzer writes the input to `artifacts/TARGET/crash-…` and prints the
 panic. To see the input as HTML (`email`) or as a tree (`layout_doc`), run it
 again with `FUZZ_SHOW=1`:
 
-    cargo +nightly fuzz tmin email artifacts/email/crash-…   # make it smaller first
-    FUZZ_SHOW=1 cargo +nightly fuzz run email artifacts/email/minimized-from-…
+    ./fuzz.sh tmin email artifacts/email/crash-…   # make it smaller first
+    FUZZ_SHOW=1 ./fuzz.sh run email artifacts/email/minimized-from-…
 
 Keep it as a regression test, then fix it:
 

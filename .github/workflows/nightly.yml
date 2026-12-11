@@ -90,14 +90,14 @@ jobs:
           path: crates/simplehtml/fuzz/corpus/${{ matrix.target }}
           key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
           restore-keys: fuzz-corpus-${{ matrix.target }}-
-      - run: cargo fuzz build ${{ matrix.target }}
+      - run: ./fuzz.sh build ${{ matrix.target }}
       - name: Fuzz for an hour
         id: fuzz
         run: ./run.sh ${{ matrix.target }} 3600
       # Only the inputs that add coverage, for tomorrow.
       - name: Minimize the corpus
         if: always()
-        run: cargo fuzz cmin ${{ matrix.target }} || true
+        run: ./fuzz.sh cmin ${{ matrix.target }} || true
       - uses: actions/cache/save@v4
         if: always()
         with:

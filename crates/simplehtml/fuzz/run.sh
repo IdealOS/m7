@@ -19,5 +19,5 @@ esac
 here=$(cd "$(dirname "$0")" && pwd)
 "$here/seed.sh"
 cd "$here"
-exec cargo +nightly fuzz run "$target" -- -max_total_time="$seconds" -max_len="$max_len" \
+exec "$here/fuzz.sh" run "$target" -- -max_total_time="$seconds" -max_len="$max_len" \
     -dict=html.dict -timeout=10 -rss_limit_mb=3072 -print_final_stats=1 "$@"

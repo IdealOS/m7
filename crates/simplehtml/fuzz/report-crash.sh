@@ -17,14 +17,14 @@ found=$(find "artifacts/$target" -type f \( -name 'crash-*' -o -name 'timeout-*'
 input=$found
 case $(basename "$found") in
     crash-*)
-        cargo +nightly fuzz tmin "$target" "$found" -- -runs=20000 > /dev/null 2>&1 || true
+        "$here/fuzz.sh" tmin "$target" "$found" -- -runs=20000 > /dev/null 2>&1 || true
         # tmin writes each smaller input as it finds it: the newest is the smallest.
         # shellcheck disable=SC2012
         smallest=$(ls -t "artifacts/$target"/minimized-from-* 2>/dev/null | head -1)
         [ -n "$smallest" ] && input=$smallest
         ;;
 esac
-replay=$(cargo +nightly fuzz run "$target" "$input" -- -timeout=10 2>&1 || true)
+replay=$("$here/fuzz.sh" run "$target" "$input" -- -timeout=10 2>&1 || true)
 message=$(printf '%s\n' "$replay" | grep -A1 "panicked at" | tail -1)
 [ -n "$message" ] || message="$(basename "$found" | cut -d- -f1) ($(printf '%s\n' "$replay" | grep -m1 -o 'ERROR: libFuzzer: [a-z-]*' || echo 'no panic'))"
 title=$(printf 'Fuzzing (%s): %s' "$target" "$message" | cut -c1-120)
@@ -37,7 +37,7 @@ done | grep -q same; then
     exit 0
 fi
 saved=$(mktemp)
-FUZZ_SAVE=$saved cargo +nightly fuzz run "$target" "$input" > /dev/null 2>&1 || true
+FUZZ_SAVE=$saved "$here/fuzz.sh" run "$target" "$input" > /dev/null 2>&1 || true
 case $target in layout_doc) lang=json kind="tree (tests/regressions/NAME.tree.json)" ;; *) lang=html kind="page (tests/regressions/NAME.html)" ;; esac
 bytes=$(base64 < "$input" | tr -d '\n')
 body=$(mktemp)
@@ -65,7 +65,7 @@ body=$(mktemp)
     else
         echo "# The input is too long for an issue: it's in the run's fuzz-$target artifact."
     fi
-    echo "cargo +nightly fuzz run $target input"
+    echo "./fuzz.sh run $target input"
     echo "./regress.sh $target input NAME   # keep it as a regression test, then fix it"
     echo '```'
 } > "$body"
