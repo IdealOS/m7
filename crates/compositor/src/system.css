@@ -130,12 +130,20 @@ checkbox:hover { background: var(--control-hover); }
 progress { background: var(--track); border-radius: var(--radius); height: 6px; }
 .progress-fill { background: var(--accent); }
 
-/* Buttons joined in a row, in an hstack with no gap (a segmented control):
-   only the ends are rounded, on their outer side. Where two meet, their borders
-   lie side by side. */
-.joined-first { border-radius: var(--radius) 0 0 var(--radius); }
-.joined-middle { border-radius: 0; }
-.joined-last { border-radius: 0 var(--radius) var(--radius) 0; }
+/* Buttons in a group (the SDK's `buttonGroup`, a segmented control): the
+   group draws the one outline round them all, and a 1px divider stands between
+   each two. The buttons have no outline of their own; only the end ones are
+   rounded, on their outer side, to fit inside the group's corners. */
+.segmented {
+  border-color: var(--control-border);
+  border-width: 1px;
+  border-radius: var(--radius);
+}
+.segment { border-width: 0; border-radius: 0; height: calc(var(--control-height) - 2px); }
+.segment-first { border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px); }
+.segment-last { border-radius: 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0; }
+.segment-only { border-radius: calc(var(--radius) - 1px); }
+.segment-divider { background: var(--control-border); }
 
 /* The track of a toggle that's off, and of a slider beyond its value. */
 toggle, slider { background: var(--track); }

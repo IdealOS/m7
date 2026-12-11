@@ -461,6 +461,33 @@ export function slider(props: SliderProps): UiNode {
   return node("slider", { ...props });
 }
 
+/**
+ * Buttons joined in a row (a segmented control): one outline round them all,
+ * drawn by the group, with a 1px divider between each two. Style sheets theme
+ * it: `.segmented` for the group (its border and corners), `.segment` for every
+ * button (`.segment-first`, `.segment-last` and `.segment-only` for the ends'
+ * corners), and `.segment-divider` for the lines between.
+ */
+export function buttonGroup(props: StackProps, ...buttons: ButtonProps[]): UiNode {
+  const end = (i: number) =>
+    buttons.length === 1 ? "segment-only" : i === 0 ? "segment-first" : i === buttons.length - 1 ? "segment-last" : "";
+  const children = buttons.flatMap((b, i) => {
+    const item = button({ ...b, class: withClass(`segment ${end(i)}`.trim(), b.class) });
+    return i === 0 ? [item] : [rect({ w: 1, class: "segment-divider" }), item];
+  });
+  // The outer stack takes the group's place (so it isn't stretched across a
+  // column); the inner one draws the outline, the buttons 1px inside it.
+  const { class: own, ...place } = props;
+  return hstack(place, hstack({ align: "stretch", gap: 0, padding: 1, class: withClass("segmented", own) }, ...children));
+}
+
+/** `base` and then a node's own classes, if it has any, kept reactive if they are. */
+function withClass(base: string, own: Prop<string> | undefined): Prop<string> {
+  const join = (c: string) => (c === "" ? base : `${base} ${c}`);
+  if (own === undefined) return base;
+  return typeof own === "function" ? () => join(own()) : join(own);
+}
+
 export interface ProgressProps extends Common {
   /**
    * How much is done, from 0 to 1. Leave it out, or set it to null, while

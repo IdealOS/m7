@@ -13,6 +13,7 @@ import type { Doc, SceneOp } from "../src/protocol.ts";
 import {
   batch,
   button,
+  buttonGroup,
   checkbox,
   clipboard,
   db,
@@ -1067,4 +1068,32 @@ test("links on help pages go to the other pages, ignoring case, ./ and #fragment
   assert.equal(helpTarget("#top", pages), undefined, "the compositor scrolls to those");
   assert.equal(helpTarget("https://example.com/compose.html", pages), undefined);
   assert.equal(helpTarget("missing.html", pages), undefined);
+});
+
+test("a button group joins its buttons in a .segmented stack, a divider between each two", async () => {
+  const host = fresh();
+  const [picked] = signal("wide");
+  const opened = openWindow({ title: "Group" }, () =>
+    buttonGroup({ gap: 8 }, { label: "Day" }, { label: "Week", class: "x" }, { label: "Month", class: () => picked() }),
+  );
+  host.streams[0].part({ kind: "opened", window: 1, width: 300, height: 200 });
+  await opened;
+  await tick();
+  const creates = host
+    .commits()
+    .flat()
+    .filter((op) => op.op === "create") as { type: string; props: Record<string, unknown> }[];
+  // (Made children first; the last button's class follows a signal, so it's set after.)
+  const classes = creates.map((op) => `${op.type} ${op.props.class ?? ""}`.trim());
+  assert.deepEqual(classes.toSorted(), [
+    "button",
+    "button segment segment-first",
+    "button segment x",
+    "hstack",
+    "hstack segmented",
+    "rect segment-divider",
+    "rect segment-divider",
+  ]);
+  assert.ok(JSON.stringify(host.commits()).includes("segment segment-last wide"), "the last one's class, with its own");
+  assert.equal(creates.at(-1)?.props.gap, 8, "where it's placed goes on the outer stack");
 });
