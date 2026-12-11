@@ -125,7 +125,8 @@ impl Desktop {
         // listens for them, if one does. Text fields, text areas and read-only
         // text with something selected copy their own selection.
         let in_text = focus.is_some_and(|n| {
-            matches!(self.kind(n), Some(NodeKind::TextField | NodeKind::TextArea)) || self.has_read_selection(n)
+            matches!(self.kind(n), Some(NodeKind::TextField | NodeKind::TextArea))
+                || self.has_read_selection(n)
         });
         if !in_text && self.clip_key(focus, key, mods) {
             return Effect::default();

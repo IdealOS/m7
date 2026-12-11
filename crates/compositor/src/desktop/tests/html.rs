@@ -465,3 +465,34 @@ fn over_a_pages_text_the_pointer_is_an_i_beam_and_over_a_link_an_arrow() {
     move_to(&mut d, (link.x + 2.0, link.y + 4.0));
     assert_eq!(d.cursor_shape(), crate::cursor::Shape::Arrow);
 }
+
+/// In an app listening for copies (onCopy on the window's content), a page
+/// with something selected copies its own text; with nothing selected, the
+/// app hears the copy.
+#[test]
+fn a_selected_page_copies_its_text_before_the_app_hears_copy() {
+    let mut d = desk();
+    let w = open(
+        &mut d,
+        1,
+        json!([
+            {"op": "create", "id": 2, "type": "scroll", "props": {"h": 300}},
+            {"op": "create", "id": 3, "type": "html", "props": {"doc": doc("<p>Hello world</p>")}},
+            {"op": "insert", "parent": 1, "child": 2, "index": 0},
+            {"op": "insert", "parent": 2, "child": 3, "index": 0},
+            {"op": "listen", "id": 2, "events": ["copy"]},
+        ]),
+    );
+    d.relayout();
+    let page = global(&d, w, 3);
+    let hello = run_rect(&mut d, page, "Hello world");
+    click(&mut d, (hello.x + 2.0, hello.y + 2.0));
+    assert_eq!(d.focus, Some(page));
+    let cmd = Mods { logo: true, ..Mods::default() };
+    let out = d.input(Input::Key { key: Key::Char('c'), mods: cmd }).1;
+    assert!(events(&out).iter().any(|(n, e, _)| *n == 2 && e == "copy"), "nothing selected: the app's");
+    command(&mut d, 'a');
+    let out = d.input(Input::Key { key: Key::Char('c'), mods: cmd }).1;
+    assert!(events(&out).iter().all(|(_, e, _)| e != "copy"));
+    assert_eq!(d.clipboard.text, "Hello world");
+}
