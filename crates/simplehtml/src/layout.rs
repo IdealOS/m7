@@ -1272,17 +1272,22 @@ impl<'a> Engine<'a> {
     /// A block container's children in flow order, inlines that hold blocks
     /// opened up so their blocks lay out as blocks.
     fn flow(&self, children: &[NodeId], link: Option<(NodeId, u32)>, out: &mut Vec<Flow>) {
-        self.flow_at(children, link, out, 0);
+        self.flow_at(children.iter().copied(), link, out, 0);
     }
 
-    fn flow_at(&self, children: &[NodeId], link: Option<(NodeId, u32)>, out: &mut Vec<Flow>, depth: u32) {
-        for &c in children {
+    fn flow_at(
+        &self,
+        children: impl Iterator<Item = NodeId>,
+        link: Option<(NodeId, u32)>,
+        out: &mut Vec<Flow>,
+        depth: u32,
+    ) {
+        for c in children {
             let link = self.node(c).link.map(|l| (c, l)).or(link);
             if self.is_block(c) {
                 out.push(Flow::Block(c, link));
             } else if depth < MAX_DEPTH && self.holds_block(c, 0) {
-                let kids: Vec<NodeId> = self.shown(c).collect();
-                self.flow_at(&kids, link, out, depth + 1);
+                self.flow_at(self.shown(c), link, out, depth + 1);
             } else {
                 out.push(Flow::Inline(c, link));
             }
