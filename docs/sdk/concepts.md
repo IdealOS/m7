@@ -17,8 +17,8 @@ to 256 MB.
 So an app's JavaScript is plain ES2023 with only these globals: `console`
 (`log`, `info`, `warn`, `error`, `debug`), `setTimeout`, `setInterval`,
 `clearTimeout`, `clearInterval` and `queueMicrotask`. There's no DOM, no
-`fetch`, no `fs`, no `localStorage`, and no `Intl` yet; [JavaScript in
-IdealOS](javascript.md) has the full list. Everything else, data, windows,
+`fetch`, no `fs`, no `localStorage`, and no `Intl` yet;
+[JavaScript in IdealOS](javascript.md) has the full list. Everything else, data, windows,
 networking and devices, comes through the bus, which the SDK wraps.
 
 Top-level `await` works: an app's `main.ts` is a module that runs top to bottom,
@@ -35,8 +35,8 @@ ends it. The broker stamps each message with who sent it, so a service always
 knows which app is asking, and refuses what that app isn't allowed.
 
 The SDK's `request(to, method, params)` and `stream(to, method, params, onPart,
-onEnd)` are the bus itself, and every service in the [API
-reference](../api.md) can be called with them, with types for every method's
+onEnd)` are the bus itself, and every service in the
+[API reference](../api.md) can be called with them, with types for every method's
 parameters and answer (`import type { Weather } from "@idealos/sdk"`). Most of
 the time you'll use the SDK's friendlier wrappers: `db`, `openWindow` and the
 widgets, `pty`, `web`, `pdf`, `video`, `permissions`.
