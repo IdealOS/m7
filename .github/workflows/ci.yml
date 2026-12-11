@@ -155,3 +155,36 @@ jobs:
         with:
           name: html-snapshots
           path: target/html-snapshots/
+
+  # Each of simplehtml's fuzz targets for a minute, from the test corpus and
+  # the regressions (crates/simplehtml/fuzz). Unlike the jobs above it isn't
+  # the same every run, but a crash it finds is real: its input is in the
+  # fuzz-crashes artifact, for fuzz/regress.sh. The hour-long runs with a
+  # growing corpus are in nightly.yml.
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/simplehtml/fuzz
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      - run: ./fuzz.sh build
+        working-directory: crates/simplehtml/fuzz
+      - name: Fuzz each target for 60 seconds
+        run: |
+          status=0
+          for target in normalize css layout_doc email; do
+            echo "::group::$target"
+            crates/simplehtml/fuzz/run.sh "$target" 60 || { echo "::error::fuzz target $target crashed"; status=1; }
+            echo "::endgroup::"
+          done
+          exit $status
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fuzz-crashes
+          path: crates/simplehtml/fuzz/artifacts/

@@ -21,13 +21,20 @@ Needs a nightly toolchain and cargo-fuzz:
     rustup toolchain install nightly
     cargo install cargo-fuzz
 
-Then, from the repository root, `make fuzz TARGET=email FUZZ_TIME=300`. Or by
-hand, from this directory:
-
-    ./seed.sh     # corpus/normalize and corpus/css from tests/corpus
-    cargo +nightly fuzz run normalize -- -max_total_time=300 -dict=html.dict -max_len=131072
+Then, from the repository root, `make fuzz TARGET=email FUZZ_TIME=300`, or
+from this directory `./run.sh email 300`. `run.sh` seeds the corpora from the
+test corpus and the regressions (`seed.sh`) and passes the dictionary and each
+target's longest input; CI and the nightly run use it too.
 
 `corpus/`, `artifacts/` and `target/` are git-ignored.
+
+## In CI
+
+Every pull request runs each target for a minute (`ci.yml`, the `fuzz` job;
+a crash's input is in its `fuzz-crashes` artifact). Each night runs each for
+an hour (`nightly.yml`), keeping the corpus it grows in the Actions cache, and
+files an issue labeled `fuzzing` for a crash (`report-crash.sh`), with the
+input as a page or tree and its bytes.
 
 ## A crash
 
@@ -35,8 +42,14 @@ libFuzzer writes the input to `artifacts/TARGET/crash-…` and prints the
 panic. To see the input as HTML (`email`) or as a tree (`layout_doc`), run it
 again with `FUZZ_SHOW=1`:
 
-    cargo +nightly fuzz tmin email artifacts/email/crash-…   # make it smaller first
-    FUZZ_SHOW=1 cargo +nightly fuzz run email artifacts/email/minimized-from-…
+    ./fuzz.sh tmin email artifacts/email/crash-…   # make it smaller first
+    FUZZ_SHOW=1 ./fuzz.sh run email artifacts/email/minimized-from-…
 
-Fix it with a test beside the code's other tests (or file an issue), and say
-in the test that fuzzing found it.
+Keep it as a regression test, then fix it:
+
+    ./regress.sh email artifacts/email/minimized-from-… negative-body-margin
+
+That writes `../tests/regressions/negative-body-margin.html` (or `NAME.tree.json`
+from `layout_doc`) with the widths it broke at; `tests/regressions.rs` runs
+every file there through the same checks on each `cargo test`. A test beside
+the code it fixes, saying fuzzing found it, helps too.

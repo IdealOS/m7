@@ -1,13 +1,12 @@
 //! What the fuzz targets share: the checks every page must pass, and the
 //! generators that turn fuzz bytes into HTML and trees.
 //!
-//! Every target ends in [`check`]: the tree passes [`Doc::validate`], and laid
-//! out at each width it passes [`Layout::check`] without running out of fuel
-//! or cutting off recursion, and keeping intrinsic widths between layouts (as
-//! a window being resized does) gives the same layout as starting fresh.
+//! Every target ends in [`check`], which panics where
+//! [`simplehtml::layout::check_widths`] finds something broken: the checks the
+//! regression tests (`tests/regressions/`) run too.
 
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
-use simplehtml::layout::{FixedMeasure, Intrinsics, Layout, LayoutStats, fitting_width, layout_in_view};
+use simplehtml::layout::check_widths;
 use simplehtml::style::{
     Border, BorderStyle, Display, Family, Length, LineHeight, ListStyle, Style, TextAlign, TextTransform,
     VerticalAlign, WhiteSpace,
@@ -32,36 +31,41 @@ pub fn widths(u: &mut Unstructured) -> Vec<f32> {
     out
 }
 
-/// A layout without what's expected to differ between a fresh layout and one
-/// with kept caches.
-fn result(mut l: Layout) -> Layout {
-    l.stats = LayoutStats::default();
-    l.fuel_used = 0;
-    l
+/// Panics, for the fuzzer to report, if `doc` or any of its layouts at
+/// `widths` breaks what must hold ([`check_widths`]). `image_size` gives
+/// images' natural sizes.
+pub fn check(doc: &Doc, widths: &[f32], image_size: &dyn Fn(NodeId) -> Option<(f32, f32)>) {
+    if let Err(e) = check_widths(doc, widths, image_size) {
+        panic!("{e}");
+    }
 }
 
-/// Panics, for the fuzzer to report, if `doc` or any of its layouts at
-/// `widths` breaks what must hold. `image_size` gives images' natural sizes.
-pub fn check(doc: &Doc, widths: &[f32], image_size: &dyn Fn(NodeId) -> Option<(f32, f32)>) {
-    if let Err(e) = doc.validate(&Limits::default()) {
-        panic!("tree fails validation: {e}");
+/// Prints an input to stderr, when `FUZZ_SHOW` is set, to see a crash. The
+/// text is made only then.
+pub fn show(input: impl FnOnce() -> String) {
+    if std::env::var_os("FUZZ_SHOW").is_some() {
+        eprintln!("{}", input());
     }
-    let mut kept = Intrinsics::default();
-    for &width in widths {
-        let measure = &mut FixedMeasure;
-        let at = fitting_width(doc, width, measure, image_size, &mut kept);
-        let fresh_at = fitting_width(doc, width, measure, image_size, &mut Intrinsics::default());
-        assert_eq!(at, fresh_at, "at {width}px: kept caches changed the fitting width");
-        for (w, view) in [(width, width), (at, width)] {
-            let l = layout_in_view(doc, w, view, measure, image_size, &mut Intrinsics::default());
-            if let Err(e) = l.check(doc) {
-                panic!("at {w}px in {view}px: {e}");
-            }
-            assert!(!l.truncated, "at {w}px in {view}px: ran out of fuel ({} used)", l.fuel_used);
-            assert_eq!(l.cut_offs, 0, "at {w}px in {view}px: recursion cut off");
-            let kept_layout = layout_in_view(doc, w, view, measure, image_size, &mut kept);
-            assert!(result(kept_layout) == result(l), "at {w}px in {view}px: kept caches changed the layout");
-        }
+}
+
+/// Writes HTML to the file `FUZZ_SAVE` names, when it's set, as a regression
+/// test (`tests/regressions/`, by `regress.sh`): a comment saying where it
+/// came from and the widths to check it at, then the page.
+pub fn save_html(target: &str, html: &str, widths: &[f32]) {
+    if let Some(path) = std::env::var_os("FUZZ_SAVE") {
+        let widths: Vec<String> = widths.iter().map(|w| w.to_string()).collect();
+        let text = format!("<!-- fuzz target {target}; widths: {} -->\n{html}\n", widths.join(" "));
+        std::fs::write(path, text).expect("FUZZ_SAVE");
+    }
+}
+
+/// Writes a tree to the file `FUZZ_SAVE` names, when it's set, as a
+/// regression test: the widths to check it at, its pictures' natural sizes
+/// by node, and the tree.
+pub fn save_tree(doc: &Doc, widths: &[f32], image_sizes: &[Option<(f32, f32)>]) {
+    if let Some(path) = std::env::var_os("FUZZ_SAVE") {
+        let saved = serde_json::json!({ "widths": widths, "image_sizes": image_sizes, "doc": doc });
+        std::fs::write(path, serde_json::to_string_pretty(&saved).unwrap() + "\n").expect("FUZZ_SAVE");
     }
 }
 

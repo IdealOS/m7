@@ -4,10 +4,11 @@
 # tables to the run's summary and keeps them as the "bench" artifact. What
 # guards against breakage runs on every PR, in ci.yml.
 #
-# Planned here as they land (see #454 and #465): hour-long fuzzing with a
-# growing corpus (#460), the web-platform-tests CSS pass rate (#473). The Pi 4
-# numbers come from a self-hosted runner (#463), and instruction-count gates,
-# being repeatable, go in ci.yml (#462).
+# Also hour-long fuzzing of the HTML renderer with a growing corpus (#460),
+# which does fail, and files an issue, when it finds a crash. Planned here as
+# it lands: the web-platform-tests CSS pass rate (#473). The Pi 4 numbers come
+# from a self-hosted runner (#463), and instruction-count gates, being
+# repeatable, go in ci.yml (#462).
 name: Nightly
 
 on:
@@ -57,3 +58,58 @@ jobs:
         with:
           name: bench
           path: target/bench/
+
+  # Each of simplehtml's fuzz targets for an hour, side by side. The corpus
+  # each grows is kept from night to night in the Actions cache (minimized
+  # first, so it stays small), and a crash files an issue labeled `fuzzing`
+  # with its input (fuzz/report-crash.sh), once per message.
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      issues: write
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [normalize, css, layout_doc, email]
+    defaults:
+      run:
+        working-directory: crates/simplehtml/fuzz
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/simplehtml/fuzz
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      - uses: actions/cache/restore@v4
+        with:
+          path: crates/simplehtml/fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
+      - run: ./fuzz.sh build ${{ matrix.target }}
+      - name: Fuzz for an hour
+        id: fuzz
+        run: ./run.sh ${{ matrix.target }} 3600
+      # Only the inputs that add coverage, for tomorrow.
+      - name: Minimize the corpus
+        if: always()
+        run: ./fuzz.sh cmin ${{ matrix.target }} || true
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: crates/simplehtml/fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+      - name: File an issue
+        if: failure() && steps.fuzz.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./report-crash.sh ${{ matrix.target }} "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: fuzz-${{ matrix.target }}
+          path: crates/simplehtml/fuzz/artifacts/
