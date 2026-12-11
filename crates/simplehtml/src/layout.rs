@@ -490,6 +490,9 @@ pub struct Intrinsics {
     /// The page's height when last laid out whole, for a layout of only
     /// what's on screen to give as its own ([`layout_until`]).
     height: f32,
+    /// How many paints the last whole layout made: the next one reserves
+    /// room for as many, so its list needn't grow by doubling.
+    paints: usize,
     /// Which inlines hold blocks (laid out as blocks among the text), as
     /// found so far in this band: 0 not known yet, 1 no, 2 yes.
     holds: Vec<Cell<u8>>,
@@ -659,6 +662,9 @@ pub fn layout_until(
     // allocator can't extend it in place, which depends on what else is on
     // the heap (one page's resize counted 4% more for that alone).
     e.sink.boxes.reserve(doc.nodes.len());
+    // Paints, as many as last time: a page's resizes paint much the same,
+    // and growing the list costs a copy at every doubling.
+    e.sink.paints.reserve(kept.paints);
     let root = e.style(0).clone();
     // The root's side margins (the body's `margin`, 8px by default, as in a
     // browser) inset everything, and `margin: 0 auto` with a width centres it.
@@ -679,6 +685,7 @@ pub fn layout_until(
         height = height.max(kept.height);
     } else {
         kept.height = height;
+        kept.paints = sink.paints.len();
     }
     let mut out = Layout {
         width,
