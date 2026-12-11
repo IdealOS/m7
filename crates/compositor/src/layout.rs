@@ -1418,6 +1418,7 @@ impl Drawn {
         use glyphon::cosmic_text::Align;
         let align = match self.align {
             crate::scene::Align::Left => None,
+            crate::scene::Align::FlushLeft => Some(Align::Left),
             crate::scene::Align::Center => Some(Align::Center),
             crate::scene::Align::Right => Some(Align::Right),
         };
