@@ -72,6 +72,7 @@ fn write_stats(out: &mut String, s: &LayoutStats) {
         aside_hits,
         aside_misses,
         table_passes,
+        most_table_passes,
         lines,
         paints,
     } = s;
@@ -84,6 +85,7 @@ fn write_stats(out: &mut String, s: &LayoutStats) {
         ("aside_hits", aside_hits),
         ("aside_misses", aside_misses),
         ("table_passes", table_passes),
+        ("most_table_passes", most_table_passes),
         ("lines", lines),
         ("paints", paints),
     ] {

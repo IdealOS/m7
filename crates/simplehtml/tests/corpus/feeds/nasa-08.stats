@@ -11,6 +11,7 @@ intrinsic_misses 0
 aside_hits 0
 aside_misses 0
 table_passes 0
+most_table_passes 0
 lines 231
 paints 391
 
@@ -25,6 +26,7 @@ intrinsic_misses 0
 aside_hits 0
 aside_misses 0
 table_passes 0
+most_table_passes 0
 lines 154
 paints 318
 
@@ -39,6 +41,7 @@ intrinsic_misses 0
 aside_hits 0
 aside_misses 0
 table_passes 0
+most_table_passes 0
 lines 116
 paints 284
 
@@ -53,5 +56,6 @@ intrinsic_misses 0
 aside_hits 0
 aside_misses 0
 table_passes 0
+most_table_passes 0
 lines 81
 paints 250

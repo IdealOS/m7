@@ -11,6 +11,7 @@
 //! blocks), and bidirectional text.
 
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use rustc_hash::FxHashMap;
 
@@ -184,6 +185,8 @@ pub struct LayoutStats {
     pub aside_misses: u64,
     /// Tables laid out and tables' columns measured.
     pub table_passes: u64,
+    /// The most of those passes over any one table.
+    pub most_table_passes: u64,
     /// Lines placed.
     pub lines: u64,
     /// Paints in the layout.
@@ -446,11 +449,33 @@ pub fn layout(
 pub struct Intrinsics {
     band: Option<usize>,
     widths: FxHashMap<NodeId, (f32, f32)>,
+    /// Tables' grids and columns, and the column widths each was last laid
+    /// out with (both, like `widths`, for this band).
+    tables: Tables,
     runs: Runs,
     measured: Measured,
     /// A space's width in each font measured, found by looking through:
     /// pages use a few fonts.
     spaces: Vec<(FontKey, f32)>,
+}
+
+/// A table by its node and its first part (an anonymous table's node is its
+/// container, which can hold more than one).
+type TableKey = (NodeId, NodeId);
+
+#[derive(Debug, Default, Clone)]
+struct Tables {
+    shapes: FxHashMap<TableKey, Arc<TableShape>>,
+    /// The width last shared among a table's columns (as bits), and how.
+    widths: FxHashMap<TableKey, (u32, Vec<f32>)>,
+}
+
+/// A table's cells on their grid, and its columns' widths as content and
+/// markup ask: worked out once a band, whatever width it's laid out at.
+#[derive(Debug)]
+struct TableShape {
+    grid: Grid,
+    columns: Columns,
 }
 
 /// Widths measured, by font and then text: looked up by `&str`, so finding
@@ -737,6 +762,9 @@ struct Engine<'a> {
     sink: Sink,
     /// Each node's (min-content, max-content) widths, once worked out.
     intrinsic: FxHashMap<NodeId, (f32, f32)>,
+    tables: Tables,
+    /// Passes made over each table in this layout, for [`LayoutStats::most_table_passes`].
+    passes: FxHashMap<TableKey, u64>,
     /// Text nodes' words measured, by node, and other widths measured (kept
     /// in [`Intrinsics`]).
     runs: Runs,
@@ -763,6 +791,9 @@ struct Engine<'a> {
     /// around the outermost (they recurse).
     in_intrinsic: bool,
     in_table: bool,
+    /// Making pieces only for their widths (intrinsic widths): inline-blocks
+    /// aren't laid out to learn their heights.
+    widths_only: bool,
 }
 
 /// `l` in pixels, a percentage of `of`: within [`MAX_LENGTH`] either way, as
@@ -854,6 +885,7 @@ impl<'a> Engine<'a> {
             // don't (a run measured in another style is measured again).
             kept.band = Some(band);
             kept.widths.clear();
+            kept.tables = Tables::default();
         }
         let mut runs = std::mem::take(&mut kept.runs);
         runs.at.resize(doc.nodes.len(), None);
@@ -872,6 +904,8 @@ impl<'a> Engine<'a> {
             image_size,
             sink: Sink::default(),
             intrinsic: std::mem::take(&mut kept.widths),
+            tables: std::mem::take(&mut kept.tables),
+            passes: FxHashMap::default(),
             runs,
             measured: std::mem::take(&mut kept.measured),
             spaces: std::mem::take(&mut kept.spaces),
@@ -886,6 +920,7 @@ impl<'a> Engine<'a> {
             stats: LayoutStats::default(),
             in_intrinsic: false,
             in_table: false,
+            widths_only: false,
         }
     }
 
@@ -920,6 +955,7 @@ impl<'a> Engine<'a> {
     /// Gives what this engine kept back to `kept`, for the next layout.
     fn keep(&mut self, kept: &mut Intrinsics) {
         kept.widths = std::mem::take(&mut self.intrinsic);
+        kept.tables = std::mem::take(&mut self.tables);
         kept.runs = std::mem::take(&mut self.runs);
         kept.measured = std::mem::take(&mut self.measured);
         kept.spaces = std::mem::take(&mut self.spaces);
@@ -1468,7 +1504,7 @@ impl<'a> Engine<'a> {
                     Length::Auto => (max + edges).min(avail).max(min + edges),
                     l => px(l, avail) + edges,
                 };
-                let laid = self.laid_aside(id, w).0;
+                let laid = if self.widths_only { Laid::default() } else { self.laid_aside(id, w).0 };
                 let ml = px(s.margin[3], avail).max(0.0);
                 let mr = px(s.margin[1], avail).max(0.0);
                 let baseline = laid.last_baseline.unwrap_or(laid.height);
@@ -2122,9 +2158,9 @@ impl<'a> Engine<'a> {
             if outermost { tracing::info_span!("layout.intrinsic_widths") } else { tracing::Span::none() };
         let _in = span.enter();
         let v = if self.display(id) == Display::Table {
-            let grid = self.grid(id, &self.shown_children(id));
-            let Columns { min, max, .. } = self.columns(&grid, id);
-            let spacing = self.spacing(id) * (grid.ncols as f32 + 1.0);
+            let shape = self.table_shape(id, &self.shown_children(id));
+            let Columns { min, max, .. } = &shape.columns;
+            let spacing = self.spacing(id) * (shape.grid.ncols as f32 + 1.0);
             (min.iter().sum::<f32>() + spacing, max.iter().sum::<f32>() + spacing)
         } else {
             let kids = self.shown_children(id);
@@ -2164,11 +2200,13 @@ impl<'a> Engine<'a> {
                         i += 1;
                     }
                     let mut pieces = Vec::new();
+                    let was = std::mem::replace(&mut self.widths_only, true);
                     for f in &flow[start..i] {
                         if let Flow::Inline(id, link) = *f {
                             self.pieces(id, link, 0.0, &mut pieces);
                         }
                     }
+                    self.widths_only = was;
                     let (a, b) = self.pieces_intrinsic(&pieces);
                     min = min.max(a);
                     max = max.max(b);
@@ -2278,7 +2316,7 @@ impl<'a> Engine<'a> {
         if !self.spend() {
             return Laid::default();
         }
-        self.stats.table_passes += 1;
+        self.pass((id, parts.first().copied().unwrap_or(NodeId::MAX)));
         let outermost = !std::mem::replace(&mut self.in_table, true);
         let span = if outermost { tracing::info_span!("layout.tables") } else { tracing::Span::none() };
         let laid = span.in_scope(|| self.table_within(id, parts, x, y, w, opacity));
@@ -2298,7 +2336,9 @@ impl<'a> Engine<'a> {
         if !anonymous && let Some(a) = &self.node(id).anchor {
             self.sink.anchors.push((a.clone(), y));
         }
-        let grid = self.grid(id, parts);
+        let key = (id, parts.first().copied().unwrap_or(NodeId::MAX));
+        let shape = self.table_shape(id, parts);
+        let grid = &shape.grid;
         // The table's own paints go first, filled in once its height is known.
         let paint_start = self.sink.paints.len();
         let table_n = if anonymous { 0 } else { self.reserve_box_paints(s) };
@@ -2310,7 +2350,7 @@ impl<'a> Engine<'a> {
             let laid = self.block_box(c, inner_x, cursor, inner_w, opacity);
             cursor += laid.height;
         }
-        let widths = self.column_widths(&grid, id, inner_w - spacing * (grid.ncols as f32 + 1.0));
+        let widths = self.column_widths(key, &shape, inner_w - spacing * (grid.ncols as f32 + 1.0));
         let col_x: Vec<f32> = {
             let mut xs = Vec::with_capacity(grid.ncols + 1);
             let mut at = inner_x + spacing;
@@ -2566,7 +2606,6 @@ impl<'a> Engine<'a> {
     /// Each column's (min, max) widths, and fixed and percentage widths.
     fn columns(&mut self, grid: &Grid, table: NodeId) -> Columns {
         self.spend();
-        self.stats.table_passes += 1;
         let n = grid.ncols;
         let mut min = vec![0.0f32; n];
         let mut max = vec![0.0f32; n];
@@ -2657,10 +2696,47 @@ impl<'a> Engine<'a> {
     }
 
     /// Shares `avail` among the columns, as browsers' automatic table layout does.
-    fn column_widths(&mut self, grid: &Grid, table: NodeId, avail: f32) -> Vec<f32> {
-        let Columns { min, max, fixed, pct } = self.columns(grid, table);
-        let n = grid.ncols;
+    /// Shares `avail` among the columns: as last time, if that was at the same width.
+    fn column_widths(&mut self, key: TableKey, shape: &TableShape, avail: f32) -> Vec<f32> {
         let avail = avail.max(0.0);
+        if let Some((bits, w)) = self.tables.widths.get(&key)
+            && *bits == avail.to_bits()
+        {
+            return w.clone();
+        }
+        let w = share_columns(&shape.columns, shape.grid.ncols, avail);
+        self.tables.widths.insert(key, (avail.to_bits(), w.clone()));
+        w
+    }
+
+    /// Counts a pass over table `key`.
+    fn pass(&mut self, key: TableKey) {
+        self.stats.table_passes += 1;
+        let n = self.passes.entry(key).or_default();
+        *n += 1;
+        self.stats.most_table_passes = self.stats.most_table_passes.max(*n);
+    }
+
+    /// Table `id`'s grid of `parts` and its columns, worked out once a band
+    /// (that's a pass over it, counted).
+    fn table_shape(&mut self, id: NodeId, parts: &[NodeId]) -> Arc<TableShape> {
+        let key = (id, parts.first().copied().unwrap_or(NodeId::MAX));
+        if let Some(t) = self.tables.shapes.get(&key) {
+            return t.clone();
+        }
+        self.pass(key);
+        let grid = self.grid(id, parts);
+        let columns = self.columns(&grid, id);
+        let shape = Arc::new(TableShape { grid, columns });
+        self.tables.shapes.insert(key, shape.clone());
+        shape
+    }
+}
+
+/// Shares `avail` among `n` columns, as browsers' automatic table layout does.
+fn share_columns(columns: &Columns, n: usize, avail: f32) -> Vec<f32> {
+    let Columns { min, max, fixed, pct } = columns;
+    {
         let mut w: Vec<f32> = (0..n)
             .map(|i| match (pct[i], fixed[i]) {
                 (Some(p), _) => (p / 100.0 * avail).max(min[i]),
@@ -2706,6 +2782,7 @@ impl<'a> Engine<'a> {
 }
 
 /// A table's columns: content widths, and widths the markup asks for.
+#[derive(Debug)]
 struct Columns {
     min: Vec<f32>,
     max: Vec<f32>,
@@ -2713,6 +2790,7 @@ struct Columns {
     pct: Vec<Option<f32>>,
 }
 
+#[derive(Debug)]
 struct Grid {
     rows: Vec<Row>,
     ncols: usize,
@@ -2720,11 +2798,13 @@ struct Grid {
     cols: Vec<NodeId>,
 }
 
+#[derive(Debug)]
 struct Row {
     node: Option<NodeId>,
     cells: Vec<Slot>,
 }
 
+#[derive(Debug)]
 struct Slot {
     /// The cell, or `None` for an anonymous cell around `anon`.
     node: Option<NodeId>,
