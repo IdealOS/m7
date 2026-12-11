@@ -9,7 +9,7 @@
 //   idealos                   the CLI (a shell script running sdk/bin/idealos.ts)
 //   README.md                 docs/sdk/README.md
 //   docs/                     the developer guide (docs/sdk/*.md), and api.md
-//   sdk/                      src/, bin/, templates/, app-env.d.ts, tsconfig.json
+//   sdk/                      src/, bin/, templates/, widget-examples/, app-env.d.ts, tsconfig.json
 //   tools/build-app.ts        the bundler
 //   examples/                 fixtures/apps' counter and notes, and apps/todo
 //
@@ -39,7 +39,7 @@ const SKIP = new Set(["dist", "node_modules", "check", "tsconfig.json"]);
 export function layout(dir: string, repo: string = REPO): void {
   mkdirSync(dir, { recursive: true });
   const sdk = join(dir, "sdk");
-  for (const p of ["src", "bin", "templates", "app-env.d.ts", "tsconfig.json", "package.json"]) {
+  for (const p of ["src", "bin", "templates", "widget-examples", "app-env.d.ts", "tsconfig.json", "package.json"]) {
     cpSync(join(repo, "sdk", p), join(sdk, p), { recursive: true });
   }
   mkdirSync(join(dir, "tools"));
@@ -49,6 +49,8 @@ export function layout(dir: string, repo: string = REPO): void {
     // api.md sits beside the guide's pages here, not a folder up.
     if (f.endsWith(".md")) writeFileSync(join(dir, "docs", f), readFileSync(join(repo, "docs", "sdk", f), "utf8").replace(/\]\(\.\.\/api\.md/g, "](api.md"));
   }
+  // The widget reference's pictures.
+  cpSync(join(repo, "docs", "sdk", "widgets"), join(dir, "docs", "widgets"), { recursive: true });
   // The guide's index is beside api.md here, not in sdk/.
   writeFileSync(join(dir, "docs", "api.md"), readFileSync(join(repo, "docs", "api.md"), "utf8").replace(/\]\(sdk\/README\.md\)/g, "](README.md)"));
   // The guide's index is the download's README; its links go into docs/.

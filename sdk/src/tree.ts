@@ -152,6 +152,7 @@ export interface TreeTableProps<T>
     TableProps,
     "count" | "selectable" | "selected" | "onSelectionChange" | "onActivate" | "columns" | "tree" | "onExpand"
   > {
+  /** The rows: a model from `treeModel`, which opens and closes them and loads their children. */
   tree: TreeModel<T>;
   /** The first column holds the tree: its rows are indented, with their open-and-close button. */
   columns: Prop<readonly Column[]>;

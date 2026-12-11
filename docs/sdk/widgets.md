@@ -1,0 +1,956 @@
+# Widget reference
+
+Every widget and container the SDK builds, each with a picture, the code that
+drew it, and its props. The pictures are drawn by the compositor from the code
+beside them, in the light theme. For how to put widgets together, see
+[Windows and widgets](ui.md); for colours and fonts, [Styling](styling.md).
+
+Props given as functions of signals follow them: `text: () => name()`. A type
+written `Prop<T>` takes either. Every node also takes the [common
+props](#common-props): size, `grow`, `hidden`, `class`, context menus, keys
+and dragging.
+
+<!-- Written by tools/widget-docs.ts from sdk/widget-examples/ and the SDK's types: edit those, then run make widget-docs. -->
+
+- **Text and controls**: [label](#label), [button](#button), [checkbox](#checkbox), [toggle](#toggle), [slider](#slider), [select](#select), [menu](#menu), [textField](#textfield), [textArea](#textarea)
+- **Shapes and pictures**: [icon](#icon), [rect](#rect), [path](#path), [image](#image), [graph](#graph), [progressBar](#progressbar), [shader](#shader)
+- **Layout**: [vstack](#vstack), [hstack](#hstack), [grid](#grid), [toolbar](#toolbar), [split](#split), [scroll](#scroll), [group](#group), [canvas](#canvas), [dialog](#dialog)
+- **Lists**: [each](#each), [virtualList](#virtuallist), [table](#table), [treeTable](#treetable), [listStatus](#liststatus)
+- **Ready-made dialogs**: [datePicker](#datepicker), [colorPicker](#colorpicker)
+- **Content from services**: [html](#html), [terminal](#terminal), [surface](#surface)
+- [Common props](#common-props)
+
+## Text and controls
+
+### label
+
+Text in one style, or rich text in several (`runs`).
+
+![label](widgets/label.png)
+
+```ts
+import { label, vstack } from "@idealos/sdk";
+
+export default () =>
+  vstack({ padding: 16, gap: 8 },
+    label({ text: "Reading List", size: 20, weight: "bold" }),
+    label({ text: "Three books to read this winter", color: "$muted" }),
+    label({ runs: [{ text: "Rich text " }, { text: "in runs", weight: "bold", color: "$accent" }, { text: " that wrap together." }] }),
+    label({ text: "A long title that doesn't fit is cut short with an ellipsis", truncate: true, w: 260 }));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `text` | `Prop<string>` | Its text; or give `runs`. |
+| `runs` | `Prop<readonly TextRun[]>` | Rich text: runs of their own font, size, weight, slant and colour, read end to end as one text that wraps together. Each row is as tall as its largest run. Used in place of `text`. |
+| `size` | `Prop<number>` | The font size in pixels (14 unless the style sheet says otherwise). |
+| `color` | `Prop<string>` | A colour as CSS writes it (`#rrggbb`, `rgb()`, `tomato`, ...) or a theme token (`$muted`, `$accent`, ...). |
+| `weight` | `Prop<"normal" \| "bold">` | `bold`, or `normal`. |
+| `align` | `Prop<"left" \| "center" \| "right">` | Where each line sits in the label's width. |
+| `truncate` | `Prop<boolean>` | One line, ending in "…" where it doesn't fit (a table's cells). |
+| `stroke` | `Prop<string>` | Outlined text: a line round each glyph in this colour, drawn over it (with `color: "transparent"`, the outline alone). |
+| `stroke_width` | `Prop<number>` | The outline's width in px (default 1). |
+| `stroke_join` | `Prop<"miter" \| "round" \| "bevel">` | How its corners are drawn: `miter` (the default), `round` or `bevel`. |
+| `outlines` | `Prop<readonly Outline[]>` | Bands round the glyphs, behind them, innermost first: each `width` px past the one inside it (an old movie poster's title). |
+| `shadow` | `Prop<Shadow \| undefined>` | A copy of the glyphs and their outlines under them, moved and blurred: a drop shadow, or with no offset, a glow. |
+
+### button
+
+A push button, with a label, an icon, or both. `class: "primary"` marks the main action.
+
+![button](widgets/button.png)
+
+```ts
+import { button, hstack } from "@idealos/sdk";
+
+export default () =>
+  hstack({ padding: 16, gap: 8 },
+    button({ label: "Cancel", onClick: () => console.log("cancelled") }),
+    button({ label: "Save", class: "primary", onClick: () => console.log("saved") }),
+    button({ label: "Share", icon: "share" }),
+    button({ icon: "trash-2" }));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `label` | `Prop<string>` | The text. A button with an `icon` may leave it out to be just the icon. |
+| `icon` | `Prop<IconName>` | An icon drawn before the label. |
+| `onClick` | `() => void` | It was clicked, or pressed with Space or Return while it had the focus. |
+| `size` | `Prop<number>` | The font size of its label, in pixels. |
+| `color` | `Prop<string>` | Its background, as CSS writes a colour or a theme token: better a class in the style sheet. |
+| `text_color` | `Prop<string>` | Its label's colour, as `color`. |
+
+### checkbox
+
+A box that's ticked or not, with a label.
+
+![checkbox](widgets/checkbox.png)
+
+```ts
+import { checkbox, signal, vstack } from "@idealos/sdk";
+
+export default () => {
+  const [read, setRead] = signal(true);
+  return vstack({ padding: 16, gap: 10 },
+    checkbox({ label: "Middlemarch", checked: read, onChange: setRead }),
+    checkbox({ label: "Dune", checked: false }));
+};
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `label` | `Prop<string>` | The text beside it, which can be clicked too. |
+| `checked` | `Prop<boolean>` | Whether it's on. Setting it replaces what the user chose. |
+| `onChange` | `(checked: boolean) => void` | The user turned it on or off. |
+
+### toggle
+
+A switch for a setting that takes effect at once.
+
+![toggle](widgets/toggle.png)
+
+```ts
+import { toggle, vstack } from "@idealos/sdk";
+
+export default () =>
+  vstack({ padding: 16, gap: 10 },
+    toggle({ label: "Wi-Fi", checked: true, onChange: (on) => console.log("Wi-Fi", on) }),
+    toggle({ label: "Bluetooth", checked: false }));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `label` | `Prop<string>` | The text beside it, which can be clicked too. |
+| `checked` | `Prop<boolean>` | Whether it's on. Setting it replaces what the user chose. |
+| `onChange` | `(checked: boolean) => void` | The user turned it on or off. |
+
+### slider
+
+A value chosen by dragging along a track.
+
+![slider](widgets/slider.png)
+
+```ts
+import { hstack, label, signal, slider } from "@idealos/sdk";
+
+export default () => {
+  const [volume, setVolume] = signal(60);
+  return hstack({ padding: 16, gap: 12, align: "center" },
+    label({ text: "Volume" }),
+    slider({ value: volume, min: 0, max: 100, step: 1, onChange: setVolume, grow: 1 }),
+    label({ text: () => `${volume()}%`, w: 40, align: "right" }));
+};
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `value` | `Prop<number>` | Where the thumb is, from `min` to `max`. |
+| `min` | `Prop<number>` | The value at the left end (0 unless given). |
+| `max` | `Prop<number>` | The value at the right end (100 unless given). |
+| `step` | `Prop<number>` | What the value moves in (1 unless given). |
+| `onChange` | `(value: number) => void` | The user moved it: called as it's dragged. |
+
+### select
+
+A button that opens a menu of options and keeps the one chosen.
+
+![select](widgets/select.png)
+
+```ts
+import { hstack, label, select, signal } from "@idealos/sdk";
+
+export default () => {
+  const [sort, setSort] = signal("Title");
+  return hstack({ padding: 16, gap: 10, align: "center" },
+    label({ text: "Sort by" }),
+    select({ options: ["Title", "Author", "Date added"], value: sort, onChange: setSort }));
+};
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `options` (required) | `Prop<string[]>` | The choices, as their labels. |
+| `icon` | `Prop<IconName>` | An icon before the chosen option. |
+| `value` | `Prop<string>` | The option chosen. Setting it replaces the user's choice. |
+| `onChange` | `(value: string) => void` | The user chose an option. |
+
+### menu
+
+A button that opens a menu of actions. Unlike a select, it keeps no value.
+
+![menu](widgets/menu.png)
+
+```ts
+import { hstack, menu } from "@idealos/sdk";
+
+export default () =>
+  hstack({ padding: 16, gap: 10 },
+    menu({ label: "Book", options: ["Mark as read", "Rename…", "Delete"], onChoose: (item) => console.log(item) }),
+    menu({ icon: "ellipsis", options: ["Share", "Export"] }));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `label` | `Prop<string>` | The button's text. A menu with an `icon` may leave it out (a ⋯ menu). |
+| `icon` | `Prop<IconName>` | An icon on the button. |
+| `options` (required) | `Prop<string[]>` | The actions, as their labels. |
+| `onChoose` | `(option: string) => void` | Called with the option chosen. |
+
+### textField
+
+One line of text. `secret` hides it, for a password.
+
+![textField](widgets/textField.png)
+
+```ts
+import { label, signal, textField, vstack } from "@idealos/sdk";
+
+export default () => {
+  const [name, setName] = signal("Ada");
+  return vstack({ padding: 16, gap: 8 },
+    textField({ value: name, placeholder: "Your name", onChange: setName, onSubmit: (v) => console.log("hello", v) }),
+    textField({ placeholder: "Password", secret: true }),
+    label({ text: () => `Hello, ${name() || "stranger"}`, color: "$muted" }));
+};
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `value` | `Prop<string>` | The text. Setting it replaces what the user typed. |
+| `placeholder` | `Prop<string>` | Shown, faded, while it's empty. |
+| `bind` | `{ doc: string; path: string }` | Edit a text field of a document directly: typing goes straight to the database (it's collaborative text there), with no round trip to the app. The field follows the document, so changes made elsewhere show too. |
+| `size` | `Prop<number>` | The font size in pixels. |
+| `onChange` | `(value: string) => void` | The text changed: each edit, with the whole text. |
+| `onSelect` | `(selection: [number, number]) => void` | Where the caret and selection are, `[anchor, caret]` (equal when nothing is selected), each time they move. Positions count characters (code points, as `Array.from(text)` does), as db's text does. |
+| `control` | `TextControl` | Moves this widget's selection and focus from code (see `textControl`). |
+| `onSubmit` | `(value: string) => void` | Return was pressed, with the text. |
+| `secret` | `boolean` | Show bullets instead of the text (a password), and keep it off the clipboard. |
+
+### textArea
+
+Several lines of text, styled as Markdown or code as it's typed with `syntax`.
+
+![textArea](widgets/textArea.png)
+
+```ts
+import { textArea, vstack } from "@idealos/sdk";
+
+export default () =>
+  vstack({ padding: 16 },
+    textArea({
+      value: "# Notes\n\nChapter 3 *drags*, but the ending is **worth it**.\n\n- Lydgate\n- Dorothea",
+      syntax: "markdown",
+      h: 150,
+    }));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `syntax` | `Prop<Syntax \| null>` | Style the text as it's typed: Markdown (headings, emphasis, code, links, quotes, lists, and fenced code in its language), or code in a language. The compositor does it, so it keeps up with typing. `null`: plain text. |
+| `value` | `Prop<string>` | The text. Setting it replaces what the user typed. |
+| `placeholder` | `Prop<string>` | Shown, faded, while it's empty. |
+| `bind` | `{ doc: string; path: string }` | Edit a text field of a document directly: typing goes straight to the database (it's collaborative text there), with no round trip to the app. The field follows the document, so changes made elsewhere show too. |
+| `size` | `Prop<number>` | The font size in pixels. |
+| `onChange` | `(value: string) => void` | The text changed: each edit, with the whole text. |
+| `onSelect` | `(selection: [number, number]) => void` | Where the caret and selection are, `[anchor, caret]` (equal when nothing is selected), each time they move. Positions count characters (code points, as `Array.from(text)` does), as db's text does. |
+| `control` | `TextControl` | Moves this widget's selection and focus from code (see `textControl`). |
+
+## Shapes and pictures
+
+### icon
+
+A Lucide icon (lucide.dev), by name, drawn like a character of text.
+
+![icon](widgets/icon.png)
+
+```ts
+import { hstack, icon } from "@idealos/sdk";
+
+export default () =>
+  hstack({ padding: 16, gap: 16, align: "center" },
+    icon({ name: "book-open", size: 24 }),
+    icon({ name: "star", size: 24, color: "$accent" }),
+    icon({ name: "heart", size: 24, color: "$danger" }),
+    icon({ name: "music", size: 24, color: "$muted" }));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `name` (required) | `Prop<IconName>` | The icon, by its name on lucide.dev (`"play"`, `"book-open"`). |
+| `size` | `Prop<number>` | Its size in pixels (default: the text size). |
+| `color` | `Prop<string>` | A colour as CSS writes it (`#rrggbb`, `rgb()`, `tomato`, ...) or a theme token (`$muted`, `$accent`, ...); the text colour by default. |
+
+### rect
+
+A filled box, for colour and decoration: a solid colour, a gradient, a border.
+
+![rect](widgets/rect.png)
+
+```ts
+import { hstack, rect } from "@idealos/sdk";
+
+export default () =>
+  hstack({ padding: 16, gap: 12 },
+    rect({ w: 64, h: 64, color: "$accent", radius: 8 }),
+    rect({ w: 64, h: 64, color: "#f59e0b", gradient: "#dc2626", radius: 32 }),
+    rect({ w: 64, h: 64, color: "transparent", border_color: "$border", border_width: 2, radius: 8 }));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `color` | `Prop<string>` | Its fill, as CSS writes a colour or a theme token (`$accent`); with `gradient`, where the gradient starts. |
+| `radius` | `Prop<number>` | Its corners' radius in pixels. |
+| `border_color` | `Prop<string>` | Its border's colour; it has none without `border_width`. |
+| `border_width` | `Prop<number>` | Its border's width in pixels, drawn inside it. |
+| `gradient` | `Prop<string \| string[]>` | Fill with a gradient (linear unless `gradient_shape` says otherwise): from `color` to one colour, or through a list of two to eight colours (any past the eighth are left out). Colours blend as in CSS, in premultiplied sRGB: red to blue is purple halfway, and a fade to `transparent` keeps its hue. With a border, it's laid out across the inside of the border and repeats out under it, the border's colour over it, as CSS draws a background. |
+| `gradient_stops` | `Prop<number[]>` | Where each colour of a `gradient` list sits along it, 0 (start) to 1 (end), one number per colour; spread evenly without. As in CSS, a position may be past either end, and one before the stop ahead of it moves up to it, making a hard edge. |
+| `gradient_angle` | `Prop<number>` | A linear gradient's direction in CSS degrees: 0 up, 90 right, 180 (the default) down. |
+| `gradient_shape` | `Prop<"linear" \| "circle" \| "ellipse">` | The gradient's shape: straight bands (`"linear"`, the default), or rings round `gradient_center` as in CSS's `radial-gradient()`, `"circle"` or `"ellipse"`. Its stops are then placed out from the centre: 0 at it, 1 at `gradient_size`. |
+| `gradient_center` | `Prop<[number, number]>` | A radial gradient's centre, `[x, y]` as fractions of the rect: `[0.5, 0.5]`, its middle, by default. Outside the rect is allowed. |
+| `gradient_size` | `Prop<"closest-side" \| "farthest-side" \| "closest-corner" \| "farthest-corner" \| number \| [number, number]>` | How far a radial gradient reaches, as in CSS: to the closest or farthest side or corner of the rect (`"farthest-corner"` by default), a radius in px, or for an ellipse its `[x, y]` radii in px. An ellipse sized to a corner keeps the shape the side would give it. |
+| `border_gradient` | `Prop<string \| string[]>` | Shade the border (`border_width` wide) with a gradient instead of `border_color`: from `border_color` to one colour, or through a list, as `gradient` does. It's laid out across the whole rect, as CSS lays out a `border-box` background, and lies under the fill, which covers it inside the border: a translucent fill shows it through, and a fill's `gradient` is laid out across the inside of the border. The other `border_gradient_` props are as the fill's. A style sheet's `border-image` or gradient-border background gives one too; a rect's own beats it. |
+| `border_gradient_stops` | `Prop<number[]>` | Where each of `border_gradient`'s colours is, 0 to 1, as `gradient_stops`. |
+| `border_gradient_angle` | `Prop<number>` | `border_gradient`'s angle, as `gradient_angle`. |
+| `border_gradient_shape` | `Prop<"linear" \| "circle" \| "ellipse">` | `border_gradient`'s shape, as `gradient_shape`. |
+| `border_gradient_center` | `Prop<[number, number]>` | A radial `border_gradient`'s centre, as `gradient_center`. |
+| `border_gradient_size` | `Prop< "closest-side" \| "farthest-side" \| "closest-corner" \| "farthest-corner" \| number \| [number, number] >` | A radial `border_gradient`'s size, as `gradient_size`. |
+| `border_gradient_slice` | `Prop<number>` | Draw `border_gradient` as CSS's `border-image` does: sliced this many px in from each edge, the corners stretched to the border's corners and the edges along it, over the fill. Its corners are square whatever `radius` is (the fill keeps it), as browsers draw it. |
+| `onClick` | `() => void` | The pointer clicked it. A rect takes no keyboard focus, so offer the same action another way too. |
+
+### path
+
+A vector shape from SVG path data, filled or stroked, sharp at any size.
+
+![path](widgets/path.png)
+
+```ts
+import { hstack, path } from "@idealos/sdk";
+
+const HEART = "M12 21s-7-4.4-9.5-9C1 8.5 3 5 6.5 5c2 0 3.5 1.2 5.5 3.5C14 6.2 15.5 5 17.5 5 21 5 23 8.5 21.5 12 19 16.6 12 21 12 21z";
+
+export default () =>
+  hstack({ padding: 16, gap: 16 },
+    path({ d: HEART, view_box: [0, 0, 24, 24], w: 64, h: 64, fill: "$danger" }),
+    path({ d: HEART, view_box: [0, 0, 24, 24], w: 64, h: 64, fill: "transparent", stroke: "$accent", stroke_width: 1.5 }));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `d` | `Prop<string>` | SVG path data (`M`, `L`, `H`, `V`, `C`, `S`, `Q`, `T`, `A`, `Z`, and their relative forms), at most 256 KB. Data that isn't valid, or makes more than 50,000 curves, is refused: the commit fails, saying why. |
+| `blob` | `Prop<string>` | For big artwork instead of `d`: a blob of SVG path data (at most 4 MB), by its SHA-256. If it isn't valid, `onError` hears why. |
+| `view_box` | `Prop<readonly [number, number, number, number]>` | The part of path space to show, `[x, y, w, h]`, scaled to fit the node keeping its shape, and centred, as SVG's `viewBox` does. Without it, a path unit is a px from the node's top left. |
+| `fill` | `Prop<string>` | Its colour: `#rrggbb`, `#rrggbbaa` or a theme variable (default: the text colour), or `none`. A path with a `stroke` and no `fill` is only stroked. |
+| `fill_rule` | `Prop<"nonzero" \| "evenodd">` | Which parts of a shape that crosses itself, or has holes, are inside: `nonzero` (the default) or `evenodd`. |
+| `stroke` | `Prop<string>` | An outline along it, in this colour. |
+| `stroke_width` | `Prop<number>` | The outline's width, in path units (px without a view box); 1 unless set. 0 is a hairline: one device pixel wide at any zoom. |
+| `stroke_cap` | `Prop<"butt" \| "round" \| "square">` | How open ends finish: `butt` (the default), `round` or `square`. |
+| `stroke_join` | `Prop<"miter" \| "round" \| "bevel">` | How corners are drawn: `miter` (the default), `round` or `bevel`. |
+| `stroke_miter` | `Prop<number>` | How far a miter may reach, in stroke widths, before the corner is bevelled instead (default 4). |
+| `stroke_dash` | `Prop<readonly number[]>` | Dashes: on and off lengths, in path units (an odd list goes round twice). |
+| `stroke_dash_offset` | `Prop<number>` | How far into the dash pattern the line starts. |
+| `outlines` | `Prop<readonly Outline[]>` | Bands round it, behind it, innermost first: each `width` path units past the one inside it. |
+| `shadow` | `Prop<Shadow \| undefined>` | A copy of it and its outlines under it, moved and blurred. |
+| `onError` | `(error: { message: string }) => void` | Its blob's path data couldn't be used. |
+
+### image
+
+An image from a blob; its natural size unless given `w` and `h`.
+
+No picture: It shows a picture from a blob: an asset (`asset("logo.png")`) or a document's.
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `blob` (required) | `Prop<string>` | The blob holding the image (a PNG or JPEG), by its SHA-256. |
+| `radius` | `Prop<number>` | Its corners' radius in pixels: the picture is clipped to them. |
+| `fit` | `Prop<"cover" \| "contain">` | How the picture fills a box of another shape (given `w` and `h`): `cover` fills the box and crops what overflows, `contain` fits all of it inside, centred. Left out, it's stretched to the box. |
+| `onClick` | `() => void` | The pointer clicked it. An image takes no keyboard focus, so offer the same action another way too (a button, or a list's Enter). |
+| `onState` | `(state: "shown" \| "failed") => void` | Its picture is drawn (`shown`), or can't be (`failed`: not there, or not a picture). Until then it's a placeholder box; a big photo takes a moment to read and decode. Told again for each new `blob`. |
+
+### graph
+
+A bar graph of recent values, each 0 to 1, newest on the right.
+
+![graph](widgets/graph.png)
+
+```ts
+import { graph, vstack } from "@idealos/sdk";
+
+const LOAD = [0.12, 0.3, 0.22, 0.45, 0.38, 0.6, 0.52, 0.7, 0.41, 0.55, 0.66, 0.8, 0.58, 0.47, 0.62];
+
+export default () =>
+  vstack({ padding: 16 },
+    graph({ values: LOAD, count: 20, h: 80, color: "$accent" }));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `values` (required) | `Prop<readonly number[]>` | One bar per number, each 0 to 1 (clamped), oldest first. |
+| `count` | `Prop<number>` | Slots across the graph; the bars fill them from the right. Defaults to `values.length`. |
+| `color` | `Prop<string>` | The bars' colour, such as `$accent` or `#22c55e`. Defaults to the accent. |
+| `radius` | `Prop<number>` | The bars' corners' radius in pixels. |
+
+### progressBar
+
+How far something has got, from a service's progress or a total of your own.
+
+![progressBar](widgets/progressBar.png)
+
+```ts
+import { progressBar, vstack } from "@idealos/sdk";
+
+export default () =>
+  vstack({ padding: 16, gap: 14 },
+    progressBar({ value: { done: 1_200_000, total: 4_500_000, unit: "bytes" }, text: true }),
+    progressBar({ value: { done: 12, total: 40, unit: "items" }, noun: "files", text: true }),
+    progressBar({ value: { done: 3_000_000, unit: "bytes" }, text: true }));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `value` (required) | `Prop<Progress \| null \| undefined>` | What to show; null hides the bar's fill (nothing yet). |
+| `text` | `Prop<boolean>` | Show the words (`progressText`) under the bar (default true). |
+| `noun` | `string` | Names the items for `progressText` ("files"). |
+| `thickness` | `number` | The bar's height in px (default 6). |
+| `gap` | `Prop<number>` | Pixels between children. |
+| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
+| `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
+| `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+
+### shader
+
+One of the compositor's built-in effects over a picture, run on the GPU.
+
+No picture: It runs one of the compositor's effects over a picture from a blob.
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `effect` (required) | `Prop<string>` | Which of the compositor's built-in effects: Shader Lab's library (github.com/joshmarinacci/shader-lab), by file name, as `"frosted"`, `"shadow"`, `"liquid_glass"` or `"crt"` (crates/compositor/src/effects). One it doesn't have draws nothing. |
+| `blob` (required) | `Prop<string>` | The source picture (a PNG or JPEG blob, by its SHA-256), stretched over the node. |
+| `backdrop` | `Prop<string>` | What's beneath, for `bg()` and the glass effects: the source when left out. |
+| `params` | `Prop<Readonly<Record<string, ShaderValue>>>` | The effect's parameters (its `// |
+| `progress` | `Prop<number>` | How far a transition effect (zoom, dissolve) has got, 0 to 1 (default 1: shown). |
+| `padding` | `Prop<number>` | Room left round the picture for shadows and glows, in px (default 0). |
+| `animate` | `Prop<boolean>` | Redraw every frame, for effects that move with time (default false: they hold still). |
+| `radius` | `Prop<number>` | Its corners' radius in pixels. |
+
+## Layout
+
+### vstack
+
+Children in a column, with `gap`, `padding`, `align` and `justify`.
+
+![vstack](widgets/vstack.png)
+
+```ts
+import { button, label, vstack } from "@idealos/sdk";
+
+export default () =>
+  vstack({ padding: 16, gap: 8, align: "start" },
+    label({ text: "Middlemarch", weight: "bold" }),
+    label({ text: "George Eliot", color: "$muted" }),
+    button({ label: "Open" }));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `gap` | `Prop<number>` | Pixels between children. |
+| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
+| `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
+| `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+
+### hstack
+
+Children in a row. `grow` gives a child the space left over.
+
+![hstack](widgets/hstack.png)
+
+```ts
+import { button, hstack, label } from "@idealos/sdk";
+
+export default () =>
+  hstack({ padding: 16, gap: 8, align: "center" },
+    label({ text: "Dune", grow: 1 }),
+    button({ label: "Edit" }),
+    button({ icon: "trash-2" }));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `gap` | `Prop<number>` | Pixels between children. |
+| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
+| `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
+| `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+
+### grid
+
+Children in equal columns, filling row by row.
+
+![grid](widgets/grid.png)
+
+```ts
+import { grid, label, rect, vstack } from "@idealos/sdk";
+
+const COLOURS = ["#ef4444", "#f59e0b", "#10b981", "#3b82f6", "#8b5cf6", "#ec4899"];
+
+export default () =>
+  grid({ columns: 3, padding: 16, gap: 10 },
+    ...COLOURS.map((c) => vstack({ gap: 4, align: "center" }, rect({ w: 64, h: 40, color: c, radius: 6 }), label({ text: c, size: 12, color: "$muted" }))));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `gap` | `Prop<number>` | Pixels between children. |
+| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
+| `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
+| `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+| `columns` (required) | `Prop<number>` | How many columns. |
+
+### toolbar
+
+A row of controls on a bar, for the top of a window.
+
+![toolbar](widgets/toolbar.png)
+
+```ts
+import { button, hstack, label, textField, toolbar, vstack } from "@idealos/sdk";
+
+export default () =>
+  vstack({},
+    toolbar({ padding: 8, gap: 8 },
+      button({ icon: "plus" }),
+      textField({ placeholder: "Search", grow: 1 }),
+      button({ icon: "settings" })),
+    hstack({ padding: 16 }, label({ text: "The rest of the window", color: "$muted" })));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `gap` | `Prop<number>` | Pixels between children. |
+| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
+| `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
+| `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+
+### split
+
+Two panes with a divider the user can drag.
+
+![split](widgets/split.png)
+
+```ts
+import { label, split, vstack } from "@idealos/sdk";
+
+export default () =>
+  split({ ratio: 0.35, h: 140, onChange: (r) => console.log("ratio", r) },
+    vstack({ padding: 12, gap: 6, class: "sidebar" }, label({ text: "Library", weight: "bold" }), label({ text: "To read" }), label({ text: "Read" })),
+    vstack({ padding: 12 }, label({ text: "Pick a list on the left." })));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `ratio` | `Prop<number>` | The first pane's share of the space, 0 to 1 (default 0.5). |
+| `vertical` | `Prop<boolean>` | Panes above and below each other rather than side by side. |
+| `onChange` | `(ratio: number) => void` | The user dragged the divider. |
+
+### scroll
+
+A column that scrolls when its content is taller than its box.
+
+![scroll](widgets/scroll.png)
+
+```ts
+import { label, scroll } from "@idealos/sdk";
+
+export default () =>
+  scroll({ padding: 12, gap: 6, h: 120 },
+    ...Array.from({ length: 20 }, (_, i) => label({ text: `Chapter ${i + 1}` })));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `gap` | `Prop<number>` | Pixels between children. |
+| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
+| `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
+| `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+
+### group
+
+Children placed by their own x and y, later ones on top, which can be turned and scaled together.
+
+![group](widgets/group.png)
+
+```ts
+import { group, label, rect } from "@idealos/sdk";
+
+export default () =>
+  group({ w: 300, h: 140 },
+    rect({ x: 20, y: 20, w: 120, h: 80, color: "#93c5fd", radius: 8 }),
+    rect({ x: 70, y: 45, w: 120, h: 80, color: "#fca5a5", radius: 8 }),
+    group({ x: 200, y: 30, w: 80, h: 80, rotate: 20 },
+      rect({ w: 80, h: 80, color: "$accent", radius: 8 }),
+      label({ x: 0, y: 30, w: 80, h: 20, text: "Turned", align: "center", color: "#ffffff" })));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `clip` | `Prop<boolean>` | Clip the children to the group's box. |
+| `rotate` | `Prop<number>` | Turn the group and everything in it, in degrees clockwise, about its `origin_x`, `origin_y`. Layout doesn't see transforms: the group takes the room it would upright, as with CSS transforms. Text in a transformed group is drawn from its glyphs' outlines, so it stays sharp at any angle or scale. |
+| `scale` | `Prop<number>` | Scale the group and everything in it, both ways; `scale_x` and `scale_y` on top of it. |
+| `scale_x` | `Prop<number>` | Scale it across, on top of `scale`. |
+| `scale_y` | `Prop<number>` | Scale it up and down, on top of `scale`. |
+| `skew_x` | `Prop<number>` | Slant the group, in degrees: `skew_x` leans its verticals, `skew_y` its horizontals. |
+| `skew_y` | `Prop<number>` | Slant its horizontals, in degrees. |
+| `origin_x` | `Prop<number>` | The point it turns and scales about, as a fraction of its size: the middle (0.5) unless set. |
+| `origin_y` | `Prop<number>` | The point it turns and scales about, down from its top, as a fraction of its height (0.5 unless set). |
+
+### canvas
+
+A pannable, zoomable area with coordinates of its own, for drawings and slides.
+
+![canvas](widgets/canvas.png)
+
+```ts
+import { canvas, label, rect, signal } from "@idealos/sdk";
+
+export default () => {
+  const [view, setView] = signal({ x: 0, y: 0, zoom: 1.5 });
+  return canvas({ view, onView: setView, h: 160 },
+    rect({ x: 20, y: 20, w: 100, h: 60, color: "#fde68a", radius: 6 }),
+    label({ x: 30, y: 40, w: 80, h: 20, text: "Idea" }),
+    rect({ x: 150, y: 50, w: 100, h: 60, color: "#a7f3d0", radius: 6 }),
+    label({ x: 160, y: 70, w: 80, h: 20, text: "Plan" }));
+};
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `view` | `Prop<CanvasView>` | Where it looks. Setting it moves the view there; the pointer moves it on from there without asking, and `onView` hears where to. |
+| `zoom_min` | `Prop<number>` | How far it zooms out and in: 0.1 and 32 unless set. |
+| `zoom_max` | `Prop<number>` | How far it zooms in (32 unless set). |
+| `page` | `Prop<readonly [number, number] \| null>` | A page `[w, h]` in document units, shown scaled to fit and centred (a slide), clipped to it. A canvas with a page doesn't pan or zoom; `null` takes the page away. |
+| `onView` | `(view: CanvasView) => void` | The view moved: scrolled, pinched or Ctrl+scrolled. |
+
+### dialog
+
+A panel over its window, which takes all the window's input while it shows.
+
+![dialog](widgets/dialog.png)
+
+```ts
+import { button, dialog, hstack, label, signal, vstack } from "@idealos/sdk";
+
+export default () => {
+  const [asking, setAsking] = signal(true);
+  return vstack({ padding: 16, grow: 1 },
+    button({ label: "Delete…", onClick: () => setAsking(true) }),
+    dialog({ hidden: () => !asking(), padding: 16, gap: 12, onCancel: () => setAsking(false) },
+      label({ text: "Delete this book?", weight: "bold" }),
+      label({ text: "You can undo this from the Edit menu.", color: "$muted" }),
+      hstack({ gap: 8, justify: "end" },
+        button({ label: "Cancel", onClick: () => setAsking(false) }),
+        button({ label: "Delete", class: "primary", onClick: () => setAsking(false) }))));
+};
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `onCancel` | `() => void` | Escape was pressed. |
+| `gap` | `Prop<number>` | Pixels between children. |
+| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
+| `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
+| `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+
+## Lists
+
+### each
+
+A column with a row for each item, made by `render` and kept by `key`: an item whose key stays keeps its row (its signal follows the item), new keys get new rows, and rows of gone keys are destroyed.
+
+No picture: It makes a column of whatever `render` makes; see [ui.md](ui.md#lists).
+
+No props of its own.
+
+### virtualList
+
+A long list that makes nodes only for the rows on screen, with selection by mouse and keyboard.
+
+![virtualList](widgets/virtualList.png)
+
+```ts
+import { hstack, label, signal, virtualList } from "@idealos/sdk";
+
+const BOOKS = ["Middlemarch", "Dune", "Beloved", "Ulysses", "Emma", "Persuasion", "Rebecca", "Possession"];
+
+export default () => {
+  const [selected, setSelected] = signal<readonly number[]>([1]);
+  return virtualList(
+    { count: BOOKS.length, rowHeight: 28, selectable: "single", selected, onSelectionChange: setSelected, h: 150 },
+    (row) => hstack({ padding: [0, 12], align: "center" }, label({ text: BOOKS[row] ?? "" })),
+  );
+};
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `count` (required) | `Prop<number>` | How many rows there are. |
+| `rowHeight` (required) | `Prop<number>` | Every row's height. Changing it keeps the list scrolled by the same pixels; scroll to a row with `control` to stay on it. |
+| `onVisibleRows` | `(first: number, last: number) => void` | The rows on screen changed: the first and last, partly shown or not. |
+| `scrollKeys` | `boolean` | For a list without a selection, such as a document's pages: clicking it gives it the keyboard, and the arrows, Page Up and Down, Space, Home and End scroll it. |
+| `control` | `ListControl` | Scrolls the list and focuses it from code (see `listControl`). |
+| `selectable` | `"single" \| "multiple"` | Lets the user select rows: one, or several (Shift-click for a range, Command-click to add or take away one, Shift-arrows, Command-A). The compositor draws the selection and moves it with clicks and the keyboard; the app hears each change in `onSelectionChange`. |
+| `selected` | `Prop<readonly number[]>` | The rows selected, by index. Setting it replaces the user's selection, and scrolls the list just enough to show its first row (unless `control` scrolls it to a row at the same time). |
+| `onSelectionChange` | `(rows: number[]) => void` | The selected rows changed, by click or key: every selected index, in order. |
+| `onActivate` | `(row: number) => void` | A row was double-clicked, or Enter pressed on it (a song to play). |
+| `tree` | `Prop<boolean>` | Makes it a tree's list: Left and Right on the row the keyboard is on call `onExpand` instead of scrolling sideways (`treeTable` is built on it). |
+| `onExpand` | `(row: number, open: boolean) => void` | Left (`open` false) or Right (`open` true) was pressed on row `row` of a `tree` list. |
+| `striped` | `Prop<boolean>` | Every other row shaded, as a table's are. |
+| `overscan` | `number` | Rows to keep beyond the visible ones, so scrolling doesn't show gaps. |
+| `onReorder` | `(from: number, to: number) => void` | Makes the rows draggable to new places. The compositor runs the drag (a line shows where the row would go, the list scrolls near its edges, Escape cancels) and calls this once, when a row is dropped somewhere new: the row at `from` belongs at index `to`, as removing it and inserting it at `to` would put it. The list doesn't move rows itself; change what `count` and the rows show. Dragging needs a pointer, so offer the same moves another way too (Move up and Move down in a row's menu). |
+| `reorderable` | `Prop<boolean>` | With `onReorder`: whether rows can be dragged now (yes by default). A sorted playlist turns it off, since its rows aren't in their own order. |
+| `dragOut` | `Prop<boolean>` | Lets the selection be dragged onto another list in the window that takes drops (`onDrop`). Pressing inside a selection of several rows keeps it, so all of it can be dragged; letting go without dragging selects just the row pressed. The other list hears which list it came from, and reads what was dragged from that list's selection. |
+| `dropRows` | `Prop<boolean \| readonly number[]>` | Which rows take drops from a `dragOut` list: all (`true`, the default with `onDrop`), or these. |
+| `onDrop` | `(row: number, source: number) => void` | Rows were dropped on row `row`, dragged from the list whose node id is `source` (compare it with the `id` of the list's node). |
+
+### table
+
+A virtual list with column headers the user can resize and click to sort.
+
+![table](widgets/table.png)
+
+```ts
+import { hstack, label, nextSort, signal, table, type Sort } from "@idealos/sdk";
+
+const BOOKS = [
+  { title: "Middlemarch", author: "George Eliot", year: 1871 },
+  { title: "Dune", author: "Frank Herbert", year: 1965 },
+  { title: "Beloved", author: "Toni Morrison", year: 1987 },
+  { title: "Emma", author: "Jane Austen", year: 1815 },
+];
+
+export default () => {
+  const [sort, setSort] = signal<Sort | undefined>({ key: "year", dir: "asc" });
+  const rows = () => [...BOOKS].sort((a, b) => (a.year - b.year) * (sort()?.dir === "desc" ? -1 : 1));
+  return table(
+    {
+      columns: [
+        { key: "title", title: "Title", width: 140, grow: 1 },
+        { key: "author", title: "Author", width: 140 },
+        { key: "year", title: "Year", width: 60, align: "right", sortable: true },
+      ],
+      sort,
+      onSort: (key) => setSort(nextSort(sort(), key)),
+      count: BOOKS.length,
+      rowHeight: 26,
+      striped: true,
+      h: 140,
+    },
+    (i) => hstack({},
+      label({ text: () => rows()[i]?.title ?? "", truncate: true }),
+      label({ text: () => rows()[i]?.author ?? "", truncate: true }),
+      label({ text: () => String(rows()[i]?.year ?? ""), align: "right" })),
+  );
+};
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `columns` (required) | `Prop<readonly Column[]>` | The columns, left to right: each row's children go into them in order. |
+| `sort` | `Prop<Sort \| undefined>` | Which column it's sorted by, and which way: shown as an arrow in its title. |
+| `onSort` | `(key: string) => void` | A sortable column's title was clicked: the app sorts its rows (`nextSort` helps). |
+| `onColumnsChange` | `(widths: Record<string, number>) => void` | The user finished dragging a column's edge: every column's width, by key. |
+| `count` (required) | `Prop<number>` | How many rows there are. |
+| `rowHeight` (required) | `Prop<number>` | Every row's height. Changing it keeps the list scrolled by the same pixels; scroll to a row with `control` to stay on it. |
+| `onVisibleRows` | `(first: number, last: number) => void` | The rows on screen changed: the first and last, partly shown or not. |
+| `scrollKeys` | `boolean` | For a list without a selection, such as a document's pages: clicking it gives it the keyboard, and the arrows, Page Up and Down, Space, Home and End scroll it. |
+| `control` | `ListControl` | Scrolls the list and focuses it from code (see `listControl`). |
+| `selectable` | `"single" \| "multiple"` | Lets the user select rows: one, or several (Shift-click for a range, Command-click to add or take away one, Shift-arrows, Command-A). The compositor draws the selection and moves it with clicks and the keyboard; the app hears each change in `onSelectionChange`. |
+| `selected` | `Prop<readonly number[]>` | The rows selected, by index. Setting it replaces the user's selection, and scrolls the list just enough to show its first row (unless `control` scrolls it to a row at the same time). |
+| `onSelectionChange` | `(rows: number[]) => void` | The selected rows changed, by click or key: every selected index, in order. |
+| `onActivate` | `(row: number) => void` | A row was double-clicked, or Enter pressed on it (a song to play). |
+| `tree` | `Prop<boolean>` | Makes it a tree's list: Left and Right on the row the keyboard is on call `onExpand` instead of scrolling sideways (`treeTable` is built on it). |
+| `onExpand` | `(row: number, open: boolean) => void` | Left (`open` false) or Right (`open` true) was pressed on row `row` of a `tree` list. |
+| `striped` | `Prop<boolean>` | Every other row shaded, as a table's are. |
+| `overscan` | `number` | Rows to keep beyond the visible ones, so scrolling doesn't show gaps. |
+| `onReorder` | `(from: number, to: number) => void` | Makes the rows draggable to new places. The compositor runs the drag (a line shows where the row would go, the list scrolls near its edges, Escape cancels) and calls this once, when a row is dropped somewhere new: the row at `from` belongs at index `to`, as removing it and inserting it at `to` would put it. The list doesn't move rows itself; change what `count` and the rows show. Dragging needs a pointer, so offer the same moves another way too (Move up and Move down in a row's menu). |
+| `reorderable` | `Prop<boolean>` | With `onReorder`: whether rows can be dragged now (yes by default). A sorted playlist turns it off, since its rows aren't in their own order. |
+| `dragOut` | `Prop<boolean>` | Lets the selection be dragged onto another list in the window that takes drops (`onDrop`). Pressing inside a selection of several rows keeps it, so all of it can be dragged; letting go without dragging selects just the row pressed. The other list hears which list it came from, and reads what was dragged from that list's selection. |
+| `dropRows` | `Prop<boolean \| readonly number[]>` | Which rows take drops from a `dragOut` list: all (`true`, the default with `onDrop`), or these. |
+| `onDrop` | `(row: number, source: number) => void` | Rows were dropped on row `row`, dragged from the list whose node id is `source` (compare it with the `id` of the list's node). |
+
+### treeTable
+
+A table whose rows open and close.
+
+No picture: It needs a tree model (`treeModel`, `loadChildren`); Files and the Inspector use it.
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `tree` (required) | `TreeModel<T>` | The rows: a model from `treeModel`, which opens and closes them and loads their children. |
+| `columns` (required) | `Prop<readonly Column[]>` | The first column holds the tree: its rows are indented, with their open-and-close button. |
+| `selected` | `Prop<string \| undefined>` | The selected row's key, if the app chooses it (the user's choice otherwise). |
+| `onSelect` | `(key: string \| undefined, item: T \| undefined) => void` | The user chose a row (or the tree closed over it, choosing its parent). |
+| `onActivate` | `(item: T) => void` | Enter or a double-click on a row that can't open (one that can opens or closes). |
+| `sort` | `Prop<Sort \| undefined>` | Which column it's sorted by, and which way: shown as an arrow in its title. |
+| `onSort` | `(key: string) => void` | A sortable column's title was clicked: the app sorts its rows (`nextSort` helps). |
+| `onColumnsChange` | `(widths: Record<string, number>) => void` | The user finished dragging a column's edge: every column's width, by key. |
+| `rowHeight` (required) | `Prop<number>` | Every row's height. Changing it keeps the list scrolled by the same pixels; scroll to a row with `control` to stay on it. |
+| `onVisibleRows` | `(first: number, last: number) => void` | The rows on screen changed: the first and last, partly shown or not. |
+| `scrollKeys` | `boolean` | For a list without a selection, such as a document's pages: clicking it gives it the keyboard, and the arrows, Page Up and Down, Space, Home and End scroll it. |
+| `control` | `ListControl` | Scrolls the list and focuses it from code (see `listControl`). |
+| `striped` | `Prop<boolean>` | Every other row shaded, as a table's are. |
+| `overscan` | `number` | Rows to keep beyond the visible ones, so scrolling doesn't show gaps. |
+| `onReorder` | `(from: number, to: number) => void` | Makes the rows draggable to new places. The compositor runs the drag (a line shows where the row would go, the list scrolls near its edges, Escape cancels) and calls this once, when a row is dropped somewhere new: the row at `from` belongs at index `to`, as removing it and inserting it at `to` would put it. The list doesn't move rows itself; change what `count` and the rows show. Dragging needs a pointer, so offer the same moves another way too (Move up and Move down in a row's menu). |
+| `reorderable` | `Prop<boolean>` | With `onReorder`: whether rows can be dragged now (yes by default). A sorted playlist turns it off, since its rows aren't in their own order. |
+| `dragOut` | `Prop<boolean>` | Lets the selection be dragged onto another list in the window that takes drops (`onDrop`). Pressing inside a selection of several rows keeps it, so all of it can be dragged; letting go without dragging selects just the row pressed. The other list hears which list it came from, and reads what was dragged from that list's selection. |
+| `dropRows` | `Prop<boolean \| readonly number[]>` | Which rows take drops from a `dragOut` list: all (`true`, the default with `onDrop`), or these. |
+| `onDrop` | `(row: number, source: number) => void` | Rows were dropped on row `row`, dragged from the list whose node id is `source` (compare it with the `id` of the list's node). |
+
+### listStatus
+
+What a list shows in place of rows: "Loading…", then why it's empty.
+
+![listStatus](widgets/listStatus.png)
+
+```ts
+import { listStatus, vstack } from "@idealos/sdk";
+
+export default () =>
+  vstack({ padding: 4 },
+    listStatus({ padding: 12, loading: true }),
+    listStatus({ padding: 12, loading: false, empty: "No books yet. Add one above." }));
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `loading` (required) | `Prop<boolean>` | The list's rows are on their way, such as a live query's first result (`db.live(...).loading`): it says "Loading…". |
+| `empty` | `Prop<string>` | Once loaded, why the list has no rows ("No mail yet."), or "" while it has some. |
+| `gap` | `Prop<number>` | Pixels between children. |
+| `padding` | `Prop<number \| number[]>` | One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. |
+| `align` | `Prop<"start" \| "center" \| "end" \| "stretch">` | Where children sit across the stack (left to right in a column): `stretch` fills it. |
+| `justify` | `Prop<"start" \| "center" \| "end" \| "between" \| "around">` | Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. |
+| `wrap` | `Prop<boolean>` | Put children that don't fit on further lines, as CSS `flex-wrap: wrap` does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts children, so a stack that fits on one line looks the same either way. |
+
+## Ready-made dialogs
+
+### datePicker
+
+A ready-made dialog for choosing a day. Put its node last in the window.
+
+![datePicker](widgets/datePicker.png)
+
+```ts
+import { button, datePicker, signal, vstack } from "@idealos/sdk";
+
+export default () => {
+  const [day, setDay] = signal("2026-12-10");
+  const picker = datePicker({ title: "Due date", today: () => new Date(2026, 11, 10) });
+  picker.open(day(), setDay);
+  return vstack({ padding: 16, grow: 1 },
+    button({ icon: "calendar", label: () => day(), onClick: () => picker.open(day(), setDay) }),
+    picker.node);
+};
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `title` | `string` | The dialog's title (default "Choose a date"). |
+| `allowNoYear` | `boolean` | Offer "No year", for a day of any year (a birthday). |
+| `clearable` | `boolean` | Offer Clear, which chooses no date (""). |
+| `today` | `() => Date` | What today is, for the Today button and its mark (default: the clock). |
+
+### colorPicker
+
+A ready-made dialog for choosing a colour. Put its node last in the window.
+
+![colorPicker](widgets/colorPicker.png)
+
+```ts
+import { button, colorPicker, signal, vstack } from "@idealos/sdk";
+
+export default () => {
+  const [colour, setColour] = signal("#3b82f6");
+  const picker = colorPicker();
+  picker.open(colour(), setColour);
+  return vstack({ padding: 16, grow: 1 },
+    button({ label: () => colour(), onClick: () => picker.open(colour(), setColour) }),
+    picker.node);
+};
+```
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `swatches` | `readonly string[]` | Colours to offer as swatches under the sliders. |
+| `title` | `string` | The dialog's title (default "Choose a colour"). |
+
+## Content from services
+
+### html
+
+An HTML email or help page, laid out at the node's width and drawn by the compositor.
+
+No picture: It shows a page app-host parsed, such as a help page (`helpPage`) or an email.
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `doc` (required) | `Prop<unknown>` | The page as a simple HTML tree, made from HTML by a sandboxed worker (the `simplehtml` crate's `Doc`, as JSON): an email's body or a help page. |
+| `images` | `Prop<Record<string, string>>` | The pictures the page names by `cid:` (an email's inline parts), by a relative path (a help page's) or by web URL (an article's or email's pictures a service fetched safely and kept as blobs): blob hashes by Content-ID, path or URL, matched ignoring case. The node fetches nothing itself; others draw as boxes. |
+| `largeImages` | `Prop<Record<string, string \| { label: string; progress: number }>>` | Pictures by web URL that are too big to have been fetched unasked: what the button on each one's box says, such as "Load picture (19 MB)", or while it loads, its label and how far along it is (0 to 1), which fills the button as a bar. Its box is a fixed size until the picture is in `images`. |
+| `onLoadImage` | `(picture: { src: string }) => void` | The button on a `largeImages` picture's box was pressed: fetch it (by its URL, as `largeImages` gives it) and put it in `images`. |
+| `onLink` | `(link: HtmlLink) => void` | A link was clicked, or Enter pressed on the one Tab moved to. Links to a `#name` in the page scroll there instead; the app decides what to do with the rest (open a browser, ask first). |
+| `source` | `Prop<string>` | Where the page came from, such as `mail 1234` for a message: named in the compositor's log if the page can't be laid out (it panicked, ran out of layout fuel or went too deep), so a bad page can be found again. |
+
+### terminal
+
+A terminal showing a pty session the app opened.
+
+No picture: It shows a session from `pty.open()`.
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `pty` (required) | `string` | The pty session to show, from `pty.open`. |
+| `size` | `number` | Type size of the cells (default 14). |
+
+### surface
+
+Pixels another process draws: a web page, say.
+
+No picture: It shows frames a service draws: a web page (`web.open`), a PDF page or a video.
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `service` (required) | `string` | The service drawing it (`"web"`). |
+| `id` (required) | `string` | The app's session there (a page's id, from `web.open`). |
+| `input` | `boolean` | `false` for pixels to look at only, such as a PDF page: the pointer, the wheel and the keys go to what's under it (the list of pages, which then scrolls) instead of to the service, and Tab passes it by. |
+
+## Common props
+
+Every node takes these, as well as its own.
+
+| prop | type | what it does |
+| --- | --- | --- |
+| `x` | `Prop<number>` | Position in the parent, for a node not placed by a stack, grid or split. |
+| `y` | `Prop<number>` | Its place from the parent's top, as `x` is from its left. |
+| `w` | `Prop<Size>` | Its width: pixels, a percentage of the parent's (`"50%"`), or `"fill"` for the room left. Left out, what its content needs. |
+| `h` | `Prop<Size>` | Its height, as `w`. |
+| `grow` | `Prop<number>` | Its share of the room its stack has left over (`1` takes it all, or splits it with the other growers). |
+| `min_w` | `Prop<number>` | The narrowest it may be laid out. |
+| `min_h` | `Prop<number>` | The shortest it may be laid out. |
+| `max_w` | `Prop<number>` | The widest it may be laid out. |
+| `max_h` | `Prop<number>` | The tallest it may be laid out. |
+| `hidden` | `Prop<boolean>` | Leave it out: not drawn, and taking no room. |
+| `class` | `Prop<string>` | Style classes, separated by spaces, for the app's style sheet (`.primary`). |
+| `transition` | `Prop<Partial<Record<"x" \| "y" \| "color" \| "text_color" \| "border_color" \| "gradient" \| "border_gradient" \| TransformProp, Transition>>>` | Props the compositor moves to their new value instead of jumping, with how long in milliseconds and, optionally, an easing: `{ x: 200, color: [150, "ease-in-out"] }`. `x` and `y` (for nodes placed by them, not by a stack), the colour props, and a group's transform props (`rotate`, `scale`, ...). |
+| `contextMenu` | `Prop<readonly string[]>` | What a secondary click on the node offers (the right button, a two-finger click, Control-click on a Mac): a menu of these at the pointer. On a selectable list the click first selects the row under it, unless it's selected already, so act on the selection in `onContextMenu`. |
+| `onContextMenu` | `(item: string) => void` | An item of `contextMenu` was chosen. |
+| `onKey` | `(e: KeyEvent) => void` | A key the focused widget didn't use: heard by the nearest node with `onKey` that is the focused node or holds it, or with nothing focused, the window's first. Text fields, lists and pressed buttons keep the keys they use, Tab moves the focus, and an open dialog keeps keys from what's behind it. |
+| `focusable` | `Prop<boolean>` | With `onKey`: whether Tab stops at the node, so the keyboard can get back to it. |
+| `drag` | `Prop<DragKey \| null>` | Lets a node that hears clicks (`onClick`) be dragged: pressed and moved, it takes the nodes of its `group` of the same `rank` or higher with it (a card and the cards on it). The compositor moves them under the pointer; Escape puts them back. Null, or left out, for a node that can't be dragged now. |
+| `dropTarget` | `Prop<string>` | What dropping dragged nodes on this node (or inside it) drops them on. |
+| `onDragDrop` | `(target: string \| null) => void` | The dragged nodes were let go: on the `dropTarget` named, or null if none. Set their new `x` and `y` to move them; nodes left as they were slide back. |
+| `debug` | `string \| false` | The name the layout inspector shows for the node. Left out, it's the app's function that made the node, the nearest named one (`const threadRow = (i) => hstack(...)` names its nodes `threadRow`); `false` gives it none. |

@@ -43,7 +43,7 @@ test("the layout has the CLI, the SDK, the docs and the examples", () => {
   const dir = join(mkdtempSync(join(tmpdir(), "pack-sdk-")), "idealos-sdk");
   try {
     layout(dir);
-    for (const p of ["idealos", "README.md", "docs/getting-started.md", "docs/api.md", "sdk/src/index.ts", "sdk/bin/idealos.ts", "sdk/templates/list/package.json", "sdk/app-env.d.ts", "tools/build-app.ts"]) {
+    for (const p of ["idealos", "README.md", "docs/getting-started.md", "docs/widgets.md", "docs/widgets/button.png", "sdk/widget-examples/button.ts", "docs/api.md", "sdk/src/index.ts", "sdk/bin/idealos.ts", "sdk/templates/list/package.json", "sdk/app-env.d.ts", "tools/build-app.ts"]) {
       assert.ok(existsSync(join(dir, p)), p);
     }
     for (const name of Object.keys(EXAMPLES)) {

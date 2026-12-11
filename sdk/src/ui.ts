@@ -190,14 +190,23 @@ export function node(kind: NodeKind, props: Record<string, unknown> = {}, childr
 export interface Common {
   /** Position in the parent, for a node not placed by a stack, grid or split. */
   x?: Prop<number>;
+  /** Its place from the parent's top, as `x` is from its left. */
   y?: Prop<number>;
+  /** Its width: pixels, a percentage of the parent's (`"50%"`), or `"fill"` for the room left. Left out, what its content needs. */
   w?: Prop<Size>;
+  /** Its height, as `w`. */
   h?: Prop<Size>;
+  /** Its share of the room its stack has left over (`1` takes it all, or splits it with the other growers). */
   grow?: Prop<number>;
+  /** The narrowest it may be laid out. */
   min_w?: Prop<number>;
+  /** The shortest it may be laid out. */
   min_h?: Prop<number>;
+  /** The widest it may be laid out. */
   max_w?: Prop<number>;
+  /** The tallest it may be laid out. */
   max_h?: Prop<number>;
+  /** Leave it out: not drawn, and taking no room. */
   hidden?: Prop<boolean>;
   /** Style classes, separated by spaces, for the app's style sheet (`.primary`). */
   class?: Prop<string>;
@@ -252,10 +261,13 @@ export interface Common {
 export type Transition = number | [number, "linear" | "ease-in" | "ease-out" | "ease-in-out"];
 
 export interface StackProps extends Common {
+  /** Pixels between children. */
   gap?: Prop<number>;
   /** One number, `[vertical, horizontal]`, or `[top, right, bottom, left]`. */
   padding?: Prop<number | number[]>;
+  /** Where children sit across the stack (left to right in a column): `stretch` fills it. */
   align?: Prop<"start" | "center" | "end" | "stretch">;
+  /** Where children sit along the stack when they don't fill it: `between` spreads them out to the ends. */
   justify?: Prop<"start" | "center" | "end" | "between" | "around">;
   /** Put children that don't fit on further lines, as CSS `flex-wrap: wrap`
    * does (`hstack`, `vstack` and `toolbar`). The lines go where `align` puts
@@ -279,7 +291,13 @@ export function toolbar(props: StackProps, ...children: UiNode[]): UiNode {
 }
 
 /** Children in `columns` equal columns, filling row by row. */
-export function grid(props: StackProps & { columns: Prop<number> }, ...children: UiNode[]): UiNode {
+export function grid(
+  props: StackProps & {
+    /** How many columns. */
+    columns: Prop<number>;
+  },
+  ...children: UiNode[]
+): UiNode {
   return node("grid", { ...props }, children);
 }
 
@@ -334,10 +352,13 @@ export interface LabelProps extends Common {
    * largest run. Used in place of `text`.
    */
   runs?: Prop<readonly TextRun[]>;
+  /** The font size in pixels (14 unless the style sheet says otherwise). */
   size?: Prop<number>;
   /** A colour as CSS writes it (`#rrggbb`, `rgb()`, `tomato`, ...) or a theme token (`$muted`, `$accent`, ...). */
   color?: Prop<string>;
+  /** `bold`, or `normal`. */
   weight?: Prop<"normal" | "bold">;
+  /** Where each line sits in the label's width. */
   align?: Prop<"left" | "center" | "right">;
   /** One line, ending in "…" where it doesn't fit (a table's cells). */
   truncate?: Prop<boolean>;
@@ -392,9 +413,13 @@ export interface ButtonProps extends Common {
   label?: Prop<string>;
   /** An icon drawn before the label. */
   icon?: Prop<IconName>;
+  /** It was clicked, or pressed with Space or Return while it had the focus. */
   onClick?: () => void;
+  /** The font size of its label, in pixels. */
   size?: Prop<number>;
+  /** Its background, as CSS writes a colour or a theme token: better a class in the style sheet. */
   color?: Prop<string>;
+  /** Its label's colour, as `color`. */
   text_color?: Prop<string>;
 }
 
@@ -403,8 +428,11 @@ export function button(props: ButtonProps): UiNode {
 }
 
 export interface CheckProps extends Common {
+  /** The text beside it, which can be clicked too. */
   label?: Prop<string>;
+  /** Whether it's on. Setting it replaces what the user chose. */
   checked?: Prop<boolean>;
+  /** The user turned it on or off. */
   onChange?: (checked: boolean) => void;
 }
 
@@ -417,10 +445,15 @@ export function toggle(props: CheckProps): UiNode {
 }
 
 export interface SliderProps extends Common {
+  /** Where the thumb is, from `min` to `max`. */
   value?: Prop<number>;
+  /** The value at the left end (0 unless given). */
   min?: Prop<number>;
+  /** The value at the right end (100 unless given). */
   max?: Prop<number>;
+  /** What the value moves in (1 unless given). */
   step?: Prop<number>;
+  /** The user moved it: called as it's dragged. */
   onChange?: (value: number) => void;
 }
 
@@ -429,9 +462,13 @@ export function slider(props: SliderProps): UiNode {
 }
 
 export interface SelectProps extends Common {
+  /** The choices, as their labels. */
   options: Prop<string[]>;
+  /** An icon before the chosen option. */
   icon?: Prop<IconName>;
+  /** The option chosen. Setting it replaces the user's choice. */
   value?: Prop<string>;
+  /** The user chose an option. */
   onChange?: (value: string) => void;
 }
 
@@ -443,7 +480,9 @@ export function select(props: SelectProps): UiNode {
 export interface MenuProps extends Common {
   /** The button's text. A menu with an `icon` may leave it out (a ⋯ menu). */
   label?: Prop<string>;
+  /** An icon on the button. */
   icon?: Prop<IconName>;
+  /** The actions, as their labels. */
   options: Prop<string[]>;
   /** Called with the option chosen. */
   onChoose?: (option: string) => void;
@@ -458,12 +497,15 @@ export function menu(props: MenuProps): UiNode {
 export interface TextProps extends Common {
   /** The text. Setting it replaces what the user typed. */
   value?: Prop<string>;
+  /** Shown, faded, while it's empty. */
   placeholder?: Prop<string>;
   /** Edit a text field of a document directly: typing goes straight to the
    * database (it's collaborative text there), with no round trip to the app.
    * The field follows the document, so changes made elsewhere show too. */
   bind?: { doc: string; path: string };
+  /** The font size in pixels. */
   size?: Prop<number>;
+  /** The text changed: each edit, with the whole text. */
   onChange?: (value: string) => void;
   /** Where the caret and selection are, `[anchor, caret]` (equal when nothing is
    * selected), each time they move. Positions count characters (code points, as
@@ -524,7 +566,14 @@ function textNode(kind: "text_field" | "text_area", props: TextProps): UiNode {
  * One line of text. `secret` shows bullets instead (a password) and keeps it off
  * the clipboard; `onChange` still hears the text.
  */
-export function textField(props: TextProps & { onSubmit?: (value: string) => void; secret?: boolean }): UiNode {
+export function textField(
+  props: TextProps & {
+    /** Return was pressed, with the text. */
+    onSubmit?: (value: string) => void;
+    /** Show bullets instead of the text (a password), and keep it off the clipboard. */
+    secret?: boolean;
+  },
+): UiNode {
   return textNode("text_field", props);
 }
 
@@ -546,6 +595,7 @@ export function textArea(props: TextAreaProps): UiNode {
 }
 
 export interface IconProps extends Common {
+  /** The icon, by its name on lucide.dev (`"play"`, `"book-open"`). */
   name: Prop<IconName>;
   /** Its size in pixels (default: the text size). */
   size?: Prop<number>;
@@ -559,9 +609,13 @@ export function icon(props: IconProps): UiNode {
 }
 
 export interface RectProps extends Common {
+  /** Its fill, as CSS writes a colour or a theme token (`$accent`); with `gradient`, where the gradient starts. */
   color?: Prop<string>;
+  /** Its corners' radius in pixels. */
   radius?: Prop<number>;
+  /** Its border's colour; it has none without `border_width`. */
   border_color?: Prop<string>;
+  /** Its border's width in pixels, drawn inside it. */
   border_width?: Prop<number>;
   /**
    * Fill with a gradient (linear unless `gradient_shape` says otherwise): from
@@ -612,10 +666,15 @@ export interface RectProps extends Common {
    * gives one too; a rect's own beats it.
    */
   border_gradient?: Prop<string | string[]>;
+  /** Where each of `border_gradient`'s colours is, 0 to 1, as `gradient_stops`. */
   border_gradient_stops?: Prop<number[]>;
+  /** `border_gradient`'s angle, as `gradient_angle`. */
   border_gradient_angle?: Prop<number>;
+  /** `border_gradient`'s shape, as `gradient_shape`. */
   border_gradient_shape?: Prop<"linear" | "circle" | "ellipse">;
+  /** A radial `border_gradient`'s centre, as `gradient_center`. */
   border_gradient_center?: Prop<[number, number]>;
+  /** A radial `border_gradient`'s size, as `gradient_size`. */
   border_gradient_size?: Prop<
     "closest-side" | "farthest-side" | "closest-corner" | "farthest-corner" | number | [number, number]
   >;
@@ -684,6 +743,7 @@ export interface GraphProps extends Common {
   count?: Prop<number>;
   /** The bars' colour, such as `$accent` or `#22c55e`. Defaults to the accent. */
   color?: Prop<string>;
+  /** The bars' corners' radius in pixels. */
   radius?: Prop<number>;
 }
 
@@ -697,6 +757,7 @@ export function graph(props: GraphProps): UiNode {
 export interface ImageProps extends Common {
   /** The blob holding the image (a PNG or JPEG), by its SHA-256. */
   blob: Prop<string>;
+  /** Its corners' radius in pixels: the picture is clipped to them. */
   radius?: Prop<number>;
   /** How the picture fills a box of another shape (given `w` and `h`):
    * `cover` fills the box and crops what overflows, `contain` fits all of it
@@ -789,6 +850,7 @@ export interface ShaderProps extends Common {
   padding?: Prop<number>;
   /** Redraw every frame, for effects that move with time (default false: they hold still). */
   animate?: Prop<boolean>;
+  /** Its corners' radius in pixels. */
   radius?: Prop<number>;
 }
 
@@ -839,6 +901,7 @@ export function surface(props: SurfaceProps): UiNode {
 }
 
 export interface VirtualListProps extends Common {
+  /** How many rows there are. */
   count: Prop<number>;
   /** Every row's height. Changing it keeps the list scrolled by the same
    * pixels; scroll to a row with `control` to stay on it. */
@@ -932,7 +995,9 @@ export interface Sort {
 }
 
 export interface TableProps extends VirtualListProps {
+  /** The columns, left to right: each row's children go into them in order. */
   columns: Prop<readonly Column[]>;
+  /** Which column it's sorted by, and which way: shown as an arrow in its title. */
   sort?: Prop<Sort | undefined>;
   /** A sortable column's title was clicked: the app sorts its rows (`nextSort` helps). */
   onSort?: (key: string) => void;
@@ -1227,13 +1292,17 @@ export interface GroupProps extends Common {
   rotate?: Prop<number>;
   /** Scale the group and everything in it, both ways; `scale_x` and `scale_y` on top of it. */
   scale?: Prop<number>;
+  /** Scale it across, on top of `scale`. */
   scale_x?: Prop<number>;
+  /** Scale it up and down, on top of `scale`. */
   scale_y?: Prop<number>;
   /** Slant the group, in degrees: `skew_x` leans its verticals, `skew_y` its horizontals. */
   skew_x?: Prop<number>;
+  /** Slant its horizontals, in degrees. */
   skew_y?: Prop<number>;
   /** The point it turns and scales about, as a fraction of its size: the middle (0.5) unless set. */
   origin_x?: Prop<number>;
+  /** The point it turns and scales about, down from its top, as a fraction of its height (0.5 unless set). */
   origin_y?: Prop<number>;
 }
 
@@ -1258,6 +1327,7 @@ export interface CanvasProps extends Common {
   view?: Prop<CanvasView>;
   /** How far it zooms out and in: 0.1 and 32 unless set. */
   zoom_min?: Prop<number>;
+  /** How far it zooms in (32 unless set). */
   zoom_max?: Prop<number>;
   /**
    * A page `[w, h]` in document units, shown scaled to fit and centred (a

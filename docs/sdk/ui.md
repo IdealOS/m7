@@ -1,7 +1,8 @@
 # Windows and widgets
 
-This page is a guide to building windows. Every builder and prop has
-documentation in the SDK's source (your editor shows it as you type), and the
+This page is a guide to building windows. The [widget reference](widgets.md)
+has every widget with a picture, an example and a table of its props; your
+editor shows the same documentation as you type, and the
 [API reference](../api.md#compositor-windows-widgets-and-styles) has the
 compositor's side.
 
