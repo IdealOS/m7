@@ -79,7 +79,8 @@ numbers (frame and GPU times, HTML layout times, memory per process) come from
 **Pi nightly** (`.github/workflows/pi-nightly.yml`), which runs `tools/pi-nightly`
 at 3 AM Pacific on a self-hosted runner that can reach the Pi
 (`tools/setup-pi-runner`): it deploys main to the Pi, measures it and records the
-numbers. Anything else goes in by hand with
+numbers, and a number more than 10% from its median over the last 7 nights opens
+(or adds to) an issue labelled `pi-nightly` (`tools/pi-alert.ts`). Anything else goes in by hand with
 `node tools/metrics.ts record --source NAME KEY=VALUE...`.
 
 Apps on the Mac, in four terminals: `make bus`, `make db`, `make hosted`, then

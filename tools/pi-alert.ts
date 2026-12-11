@@ -1,0 +1,114 @@
+// Which of tonight's Pi numbers moved more than 10% from their median over the
+// last 7 nights: a Markdown report for an issue, or nothing when none did.
+//
+//   node tools/pi-alert.ts METRICS.txt [HISTORY.jsonl]
+//
+// METRICS.txt is tools/pi-metrics.ts's output (KEY=VALUE a line), not yet
+// recorded. HISTORY.jsonl is the project's metrics (tools/metrics.ts), by
+// default metrics.jsonl on origin's metrics branch; its `pi` records are the
+// nights before. tools/pi-nightly writes the report to target/pi-nightly/moved.md
+// and .github/workflows/pi-nightly.yml files it as a `pi-nightly` issue.
+//
+// Until there are 7 nights to compare with, nothing is reported: a median of
+// fewer would move with every night.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import type { Metrics, MetricsRecord } from "./metrics.ts";
+
+export const NIGHTS = 7;
+export const LIMIT = 0.1;
+
+export interface Moved {
+  key: string;
+  tonight: number;
+  median: number;
+  /** tonight / median - 1: 0.12 is 12% more. */
+  change: number;
+}
+
+const median = (xs: number[]): number => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/** KEY=VALUE lines, as tools/pi-metrics.ts prints them. */
+export function parseMetrics(text: string): Metrics {
+  const m: Metrics = {};
+  for (const line of text.split("\n")) {
+    const at = line.indexOf("=");
+    const v = Number(line.slice(at + 1));
+    if (at > 0 && Number.isFinite(v)) m[line.slice(0, at).trim()] = v;
+  }
+  return m;
+}
+
+/** The Pi's nights, oldest first, from the metrics history. */
+export function nights(jsonl: string): Metrics[] {
+  const records: MetricsRecord[] = [];
+  for (const line of jsonl.split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      const r = JSON.parse(line) as MetricsRecord;
+      if (r.source === "pi" && r.metrics) records.push(r);
+    } catch {
+      // A line that doesn't parse is skipped, as the chart page does.
+    }
+  }
+  records.sort((a, b) => a.recorded.localeCompare(b.recorded));
+  return records.map((r) => r.metrics);
+}
+
+/** Tonight's numbers more than `limit` from their median over the last `count`
+ * nights that have them, biggest move first. */
+export function moved(tonight: Metrics, before: Metrics[], limit = LIMIT, count = NIGHTS): Moved[] {
+  const out: Moved[] = [];
+  for (const [key, value] of Object.entries(tonight)) {
+    const past = before.map((m) => m[key]).filter((v): v is number => Number.isFinite(v));
+    if (past.length < count) continue;
+    const mid = median(past.slice(-count));
+    if (mid === 0) continue;
+    const change = value / mid - 1;
+    if (Math.abs(change) > limit) out.push({ key, tonight: value, median: mid, change });
+  }
+  return out.sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
+}
+
+/** The report: a table of what moved, or "" when nothing did. */
+export function report(list: Moved[], runUrl = ""): string {
+  if (list.length === 0) return "";
+  const n = (v: number) => (Math.abs(v) >= 100 ? Math.round(v).toLocaleString("en-US") : String(Math.round(v * 100) / 100));
+  const lines = [
+    `${list.length} of the Pi's numbers moved more than ${LIMIT * 100}% from their median over the last ${NIGHTS} nights${runUrl ? ` (${runUrl})` : ""}.`,
+    "",
+    "| number | tonight | median | change |",
+    "|---|---:|---:|---:|",
+    ...list.map((m) => `| \`${m.key}\` | ${n(m.tonight)} | ${n(m.median)} | ${m.change >= 0 ? "+" : "−"}${Math.abs(m.change * 100).toFixed(1)}% |`),
+    "",
+    "Times are milliseconds and memory KiB unless the name says otherwise; the history is charted at https://idealos.github.io/m7/metrics/.",
+    "",
+  ];
+  return lines.join("\n");
+}
+
+function history(): string {
+  const run = (args: string[]) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });
+  run(["fetch", "-q", "origin", "metrics"]);
+  return run(["show", "FETCH_HEAD:metrics.jsonl"]);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [file, historyFile] = process.argv.slice(2);
+  if (!file) {
+    console.error("usage: node tools/pi-alert.ts METRICS.txt [HISTORY.jsonl]");
+    process.exit(2);
+  }
+  const runUrl = process.env.GITHUB_RUN_ID
+    ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
+    : "";
+  const past = nights(historyFile ? readFileSync(historyFile, "utf8") : history());
+  process.stdout.write(report(moved(parseMetrics(readFileSync(file, "utf8")), past), runUrl));
+}

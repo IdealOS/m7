@@ -18,7 +18,9 @@
 #    processes' resident set.
 # 4. Runs drag-bench (moving and resizing a window on the real desktop, 3440x1440)
 #    and html-bench, as tools/pi-bench and tools/pi-html-bench do.
-# 5. Turns the reports into numbers (tools/pi-metrics.ts) and records them.
+# 5. Turns the reports into numbers (tools/pi-metrics.ts), notes those that moved
+#    more than 10% from their 7-night median (tools/pi-alert.ts, into moved.md),
+#    and records them.
 #
 # Everything it saved is in target/pi-nightly/ afterwards.
 set -eu
@@ -74,6 +76,13 @@ node "$REPO/tools/pi-metrics.ts" "$OUT" >"$OUT/metrics.txt"
 echo "== Numbers"
 cat "$OUT/metrics.txt"
 [ -s "$OUT/metrics.txt" ] || { echo "pi-nightly: no numbers came out"; exit 1; }
+# Numbers that moved more than 10% from their median over the last 7 nights, before
+# tonight's join them: the workflow files them as an issue. A failure here (no
+# history to fetch) only means no report.
+if [ -n "$RECORD" ]; then
+	node "$REPO/tools/pi-alert.ts" "$OUT/metrics.txt" >"$OUT/moved.md" || { echo "pi-alert failed"; : >"$OUT/moved.md"; }
+	[ -s "$OUT/moved.md" ] && { echo "== Moved"; cat "$OUT/moved.md"; }
+fi
 if [ -n "$RECORD" ]; then
 	# shellcheck disable=SC2046 # one KEY=VALUE a line, no spaces
 	node "$REPO/tools/metrics.ts" record --source pi $(cat "$OUT/metrics.txt")
