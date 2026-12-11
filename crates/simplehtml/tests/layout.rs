@@ -223,6 +223,25 @@ fn list_items_get_markers() {
 }
 
 #[test]
+fn right_to_left_lists_indent_and_mark_on_the_right() {
+    // #526: a list's indent is at its start, the right in right-to-left
+    // text, and the markers go there too.
+    for html in [
+        "<body dir='rtl' style='margin:0'><ul><li>dot</li></ul></body>",
+        "<body style='margin:0'><ul dir='rtl'><li>dot</li></ul></body>",
+    ] {
+        let (doc, l) = lay(html, 400.0);
+        let li = l.boxes[&node_with_text(&doc, "dot")];
+        assert_eq!((li.x, li.w), (0.0, 360.0), "{html}");
+        assert!(text_at(&l, "•").0 > li.x + li.w, "{html}");
+    }
+    let (doc, l) = lay("<body style='margin:0'><ul><li>dot</li></ul></body>", 400.0);
+    let li = l.boxes[&node_with_text(&doc, "dot")];
+    assert_eq!((li.x, li.w), (40.0, 360.0));
+    assert!(text_at(&l, "•").0 < li.x);
+}
+
+#[test]
 fn inline_blocks_and_images_sit_on_the_line() {
     let (doc, l) = lay(
         "<body style='margin:0'><a href='https://x' style='display:inline-block;padding:10px 20px;background:#e63946'>Go</a>\

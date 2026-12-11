@@ -14,7 +14,7 @@ Document Block {Sans, margin [Px(8.0), Px(8.0), Px(8.0), Px(8.0)]}
     Strong Inline {weight 700}
       "النص الغامق"
     "."
-  List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(0.0), Px(0.0), Px(40.0)]}
+  List Block {margin [Px(16.0), Px(0.0), Px(16.0), Px(0.0)], padding [Px(0.0), Px(40.0), Px(0.0), Px(0.0)]}
     ListItem ListItem
       "العنصر الأول"
     ListItem ListItem

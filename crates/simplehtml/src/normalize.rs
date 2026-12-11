@@ -903,8 +903,9 @@ impl<'a> Builder<'a> {
                 let bit = 1u64.checked_shl(band as u32).unwrap_or(0);
                 let mut legacy = parent_legacy & bit != 0;
                 let applies = |d: &&Declared| d.media.is_none_or(|m| m.applies(width));
-                let sizes = |d: &&Declared| d.name == "font-size" || d.name == "font";
-                // Font sizes first: other lengths in `em` depend on them.
+                let sizes = |d: &&Declared| matches!(d.name.as_str(), "font-size" | "font" | "direction");
+                // Font sizes first: other lengths in `em` depend on them. And
+                // the direction: logical sides (`padding-inline-start`) do.
                 for d in decls.iter().filter(applies).filter(sizes) {
                     s.apply(&d.name, &d.value, p.font_size);
                 }
@@ -1302,19 +1303,19 @@ fn browser_defaults(tag: &str) -> &'static [(&'static str, &'static str)] {
         "ul" | "menu" | "dir" => &[
             ("display", "block"),
             ("margin", "1em 0"),
-            ("padding-left", "40px"),
+            ("padding-inline-start", "40px"),
             ("list-style-type", "disc"),
         ],
         "ol" => &[
             ("display", "block"),
             ("margin", "1em 0"),
-            ("padding-left", "40px"),
+            ("padding-inline-start", "40px"),
             ("list-style-type", "decimal"),
         ],
         "li" => &[("display", "list-item")],
         "dl" => &[("display", "block"), ("margin", "1em 0")],
         "dt" => BLOCK,
-        "dd" => &[("display", "block"), ("margin-left", "40px")],
+        "dd" => &[("display", "block"), ("margin-inline-start", "40px")],
         "blockquote" | "figure" => &[("display", "block"), ("margin", "1em 40px")],
         "pre" => {
             &[("display", "block"), ("font-family", "monospace"), ("white-space", "pre"), ("margin", "1em 0")]

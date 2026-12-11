@@ -781,7 +781,9 @@ pub fn draw(
                     text: text.clone(),
                     font: font.clone(),
                     color: *color,
-                    align: Align::Left,
+                    // Each run starts where layout put it, in a rectangle a
+                    // little wider than the text: right-to-left text too.
+                    align: Align::FlushLeft,
                     icon: None,
                     truncate: false,
                     highlight: None,
@@ -1083,6 +1085,31 @@ mod tests {
         // Never smaller than half.
         let tiny = super::lay_out(&doc, 200.0, &|_| None, &mut fonts, &mut cache, &mut Default::default());
         assert_eq!(size(&tiny), Some(16.0 * super::MIN_ZOOM));
+    }
+
+    #[test]
+    fn right_to_left_runs_start_where_layout_put_them() {
+        // #526: each run's rectangle is wider than its text, and text drawn
+        // at its natural alignment sat at that rectangle's right edge when
+        // right-to-left, past where layout put it and off the page.
+        let doc = serde_json::to_value(simplehtml::normalize("<p dir='rtl'>مرحبا بكم</p>")).unwrap();
+        let mut scene = Scene::new();
+        let props = |v: serde_json::Value| v.as_object().unwrap().clone();
+        scene.apply_all([
+            SceneOp::Create {
+                id: 1,
+                kind: NodeKind::Vstack,
+                props: props(json!({"x": 0, "y": 0, "w": 300, "h": 200})),
+            },
+            SceneOp::Insert { parent: ROOT, child: 1, index: usize::MAX },
+            SceneOp::Create { id: 2, kind: NodeKind::Html, props: props(json!({"doc": doc})) },
+            SceneOp::Insert { parent: 1, child: 2, index: usize::MAX },
+        ]);
+        crate::layout::Layout::new(crate::fonts::ui_only()).run(&mut scene);
+        let list = scene.draw_list();
+        let texts: Vec<_> = list.layers.iter().flat_map(|l| l.texts.iter()).collect();
+        assert!(!texts.is_empty());
+        assert!(texts.iter().all(|t| t.align == crate::scene::Align::FlushLeft), "{texts:?}");
     }
 
     #[test]

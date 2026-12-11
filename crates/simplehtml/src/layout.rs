@@ -1463,7 +1463,7 @@ impl<'a> Engine<'a> {
             self.sink.paints.push(Paint::EndClip);
         }
         if self.display(id) == Display::ListItem {
-            self.marker(id, x, y, flow.first_baseline, opacity);
+            self.marker(id, x, x + w, y, flow.first_baseline, opacity);
         }
         Laid { height, first_baseline: flow.first_baseline, last_baseline: flow.last_baseline }
     }
@@ -1506,7 +1506,10 @@ impl<'a> Engine<'a> {
         out
     }
 
-    fn marker(&mut self, id: NodeId, x: f32, y: f32, baseline: Option<f32>, opacity: f32) {
+    /// A list item's marker, outside its box (`left` to `right`): to the
+    /// left, or to the right in right-to-left text.
+    #[allow(clippy::too_many_arguments)]
+    fn marker(&mut self, id: NodeId, left: f32, right: f32, y: f32, baseline: Option<f32>, opacity: f32) {
         let s = self.style(id);
         if !s.visible {
             return;
@@ -1533,8 +1536,9 @@ impl<'a> Engine<'a> {
         let font = Font::of(s);
         let w = self.width(&text, &font);
         let baseline = baseline.unwrap_or_else(|| y + self.m.ascent(&font));
+        let gap = font.size * 0.5;
         self.sink.paints.push(Paint::Text {
-            x: x - w - font.size * 0.5,
+            x: if s.rtl { right + gap } else { left - w - gap },
             y: baseline,
             w,
             text,

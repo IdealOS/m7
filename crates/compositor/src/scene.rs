@@ -923,10 +923,15 @@ impl TextItem {
 /// Where text's rows sit across its rectangle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Align {
+    /// At the start of the text's own direction: the right edge for
+    /// right-to-left text.
     #[default]
     Left,
     Center,
     Right,
+    /// At the left edge whatever the text's direction, for text placed run
+    /// by run where it starts (HTML), in a rectangle with room to spare.
+    FlushLeft,
 }
 
 /// A path node's shape, filled, drawn by the GPU from its curves (see
