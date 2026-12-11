@@ -1,6 +1,6 @@
 [package]
 name = "speechd"
-description = "Text to speech: runs the sherpa-onnx runtime on a voice's model, sandboxed, and has audiod play the speech."
+description = "Text to speech and speech to text: runs the sherpa-onnx runtime on a voice's or recognizer's model, sandboxed, and has audiod play the speech."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

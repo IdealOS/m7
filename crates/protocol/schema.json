@@ -1184,6 +1184,34 @@
       },
       "type": "object"
     },
+    "Clip": {
+      "description": "A recording of someone speaking, to listen to, with what they said.",
+      "properties": {
+        "id": {
+          "description": "What `listen` takes, such as `jfk`.",
+          "type": "string"
+        },
+        "installed": {
+          "description": "Whether it's in the voices directory.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Its name to show.",
+          "type": "string"
+        },
+        "text": {
+          "description": "What is said in it, to compare a transcript with.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "text",
+        "installed"
+      ],
+      "type": "object"
+    },
     "Clipboard": {
       "description": "What's on the clipboard: text, and the document it came from, if any.",
       "properties": {
@@ -3483,6 +3511,135 @@
       ],
       "type": "object"
     },
+    "ListenParams": {
+      "description": "`listen`'s params.",
+      "properties": {
+        "recognizer": {
+          "description": "A `Recognizer`'s id.",
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/$defs/ListenSource"
+        }
+      },
+      "required": [
+        "recognizer",
+        "source"
+      ],
+      "type": "object"
+    },
+    "ListenPart": {
+      "description": "Each part of a streamed `listen`.",
+      "oneOf": [
+        {
+          "description": "Making the speech to hear (a round trip only).",
+          "properties": {
+            "state": {
+              "const": "synthesizing",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The recognizer is listening; `speech` is how long making the speech took\n(a round trip only).",
+          "properties": {
+            "speech": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Timing"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "state": {
+              "const": "recognizing",
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ListenResult": {
+      "description": "`listen`'s answer.",
+      "properties": {
+        "speech": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Timing"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How long making the speech took (a round trip only)."
+        },
+        "text": {
+          "description": "What the recognizer heard.",
+          "type": "string"
+        },
+        "timing": {
+          "$ref": "#/$defs/RecognitionTiming"
+        }
+      },
+      "required": [
+        "text",
+        "timing"
+      ],
+      "type": "object"
+    },
+    "ListenSource": {
+      "description": "What `listen` hears.",
+      "oneOf": [
+        {
+          "description": "A `Clip`, by its id.",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "clip",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Speech made from `text` with a `Voice` (not played): a round trip.",
+          "properties": {
+            "kind": {
+              "const": "speech",
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "voice": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "voice",
+            "text"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Load": {
       "description": "How far a page has loaded.",
       "oneOf": [
@@ -5419,6 +5576,93 @@
       },
       "required": [
         "text"
+      ],
+      "type": "object"
+    },
+    "RecognitionTiming": {
+      "description": "How long recognizing took, in seconds.",
+      "properties": {
+        "audio": {
+          "description": "How long the speech heard is.",
+          "format": "double",
+          "type": "number"
+        },
+        "decode": {
+          "description": "Recognizing, without loading the model.",
+          "format": "double",
+          "type": "number"
+        },
+        "rtf": {
+          "description": "The real-time factor: `decode` over `audio`. Under 1 is faster than\nit's spoken.",
+          "format": "double",
+          "type": "number"
+        },
+        "total": {
+          "description": "From starting the runtime to having the text, loading the model included.",
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "total",
+        "decode",
+        "audio",
+        "rtf"
+      ],
+      "type": "object"
+    },
+    "Recognizer": {
+      "description": "A speech recognizer speechd can listen with.",
+      "properties": {
+        "description": {
+          "description": "A line about it: the model, its size, how fast and how accurate on a Pi 4.",
+          "type": "string"
+        },
+        "id": {
+          "description": "What `listen` takes, such as `moonshine-v2-tiny`.",
+          "type": "string"
+        },
+        "installed": {
+          "description": "Whether its model (and the runtime) are in the voices directory.",
+          "type": "boolean"
+        },
+        "license": {
+          "description": "The model's license, as its authors give it.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Its name to show, such as `Moonshine v2 tiny`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "license",
+        "installed"
+      ],
+      "type": "object"
+    },
+    "RecognizersResult": {
+      "description": "`recognizers`' answer: the recognizers, and the clips to try them on.",
+      "properties": {
+        "clips": {
+          "items": {
+            "$ref": "#/$defs/Clip"
+          },
+          "type": "array"
+        },
+        "recognizers": {
+          "items": {
+            "$ref": "#/$defs/Recognizer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "recognizers",
+        "clips"
       ],
       "type": "object"
     },

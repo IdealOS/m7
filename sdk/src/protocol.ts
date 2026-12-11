@@ -637,6 +637,18 @@ export type CheckStyleResult = {
   errors?: StyleError[];
 };
 
+/** A recording of someone speaking, to listen to, with what they said. */
+export type Clip = {
+  /** What `listen` takes, such as `jfk`. */
+  id: string;
+  /** Its name to show. */
+  name: string;
+  /** What is said in it, to compare a transcript with. */
+  text: string;
+  /** Whether it's in the voices directory. */
+  installed: boolean;
+};
+
 /** What's on the clipboard: text, and the document it came from, if any. */
 export type Clipboard = { text: string; doc?: string | null };
 
@@ -1419,6 +1431,39 @@ export type ListResult = {
 /** Result of `list`: the names of the caller's secrets. */
 export type ListResult2 = { names: string[] };
 
+/** `listen`'s params. */
+export type ListenParams = {
+  /** A `Recognizer`'s id. */
+  recognizer: string;
+  source: ListenSource;
+};
+
+/** Each part of a streamed `listen`. */
+export type ListenPart =
+  /** Making the speech to hear (a round trip only). */
+  | { state: "synthesizing" }
+  /**
+   * The recognizer is listening; `speech` is how long making the speech took
+   * (a round trip only).
+   */
+  | { state: "recognizing"; speech?: Timing | null };
+
+/** `listen`'s answer. */
+export type ListenResult = {
+  /** What the recognizer heard. */
+  text: string;
+  timing: RecognitionTiming;
+  /** How long making the speech took (a round trip only). */
+  speech?: Timing | null;
+};
+
+/** What `listen` hears. */
+export type ListenSource =
+  /** A `Clip`, by its id. */
+  | { kind: "clip"; id: string }
+  /** Speech made from `text` with a `Voice` (not played): a round trip. */
+  | { kind: "speech"; voice: string; text: string };
+
 /** How far a page has loaded. */
 export type Load =
   | "started"
@@ -2199,6 +2244,38 @@ export type Quote = {
   /** Who wrote it; absent when it's gone (deleted, or hidden from the reader). */
   author?: Author | null;
 };
+
+/** How long recognizing took, in seconds. */
+export type RecognitionTiming = {
+  /** From starting the runtime to having the text, loading the model included. */
+  total: number;
+  /** Recognizing, without loading the model. */
+  decode: number;
+  /** How long the speech heard is. */
+  audio: number;
+  /**
+   * The real-time factor: `decode` over `audio`. Under 1 is faster than
+   * it's spoken.
+   */
+  rtf: number;
+};
+
+/** A speech recognizer speechd can listen with. */
+export type Recognizer = {
+  /** What `listen` takes, such as `moonshine-v2-tiny`. */
+  id: string;
+  /** Its name to show, such as `Moonshine v2 tiny`. */
+  name: string;
+  /** A line about it: the model, its size, how fast and how accurate on a Pi 4. */
+  description: string;
+  /** The model's license, as its authors give it. */
+  license: string;
+  /** Whether its model (and the runtime) are in the voices directory. */
+  installed: boolean;
+};
+
+/** `recognizers`' answer: the recognizers, and the clips to try them on. */
+export type RecognizersResult = { recognizers: Recognizer[]; clips: Clip[] };
 
 /**
  * Params of `release`: frame `seq`, in buffer `buffer`, has been copied out,
