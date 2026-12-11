@@ -61,7 +61,8 @@ declare namespace Temporal {
     equals(other: PlainDate | string): boolean;
     toPlainYearMonth(): PlainYearMonth;
     toPlainMonthDay(): PlainMonthDay;
-    toZonedDateTime(timeZone: string | { timeZone: string }): ZonedDateTime;
+    /** The day's start in `timeZone`, or `plainTime` (`"09:30"`) on it. */
+    toZonedDateTime(timeZone: string | { timeZone: string; plainTime?: string }): ZonedDateTime;
     toString(): string;
     toLocaleString(locales?: string | string[], options?: Intl.DateTimeFormatOptions): string;
   }
@@ -101,7 +102,12 @@ declare namespace Temporal {
     readonly year: number;
     readonly month: number;
     readonly day: number;
+    readonly hour: number;
+    readonly minute: number;
+    readonly second: number;
     readonly timeZoneId: string;
+    /** The UTC offset there and then: `"-08:00"`. */
+    readonly offset: string;
     readonly epochMilliseconds: number;
     toPlainDate(): PlainDate;
     toInstant(): Instant;

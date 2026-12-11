@@ -8,6 +8,11 @@ import {
   calOf,
   daysOf,
   dayTitle,
+  draftData,
+  draftOf,
+  moveStart,
+  newDraft,
+  withoutNulls,
   eventOf,
   isOn,
   isWebLink,
@@ -31,7 +36,8 @@ const day = (s: string) => Temporal.PlainDate.from(s);
 
 test("documents read with defaults for what's missing or odd", () => {
   const c = calOf(doc("1", "Calendar", { calendarId: "you@example.com", color: "red", primary: true }));
-  assert.deepEqual(c, { id: "1", calendarId: "you@example.com", name: "you@example.com", color: "#4f8fe8", primary: true, hidden: false, error: "" });
+  assert.deepEqual(c, { id: "1", calendarId: "you@example.com", name: "you@example.com", color: "#4f8fe8", primary: true, hidden: false, error: "", writable: false });
+  assert.equal(calOf(doc("1", "Calendar", { access: "writer" })).writable, true);
   const e = eventOf(doc("2", "Event", { title: 5, startMs: 10, endMs: 3, attendees: [{ email: "a@x", response: "accepted", self: true }, { name: "no address" }] }));
   assert.equal(e.title, "");
   assert.equal(e.endMs, 10, "never ends before it starts");
@@ -108,4 +114,58 @@ test("the sync line says how it went", () => {
   assert.equal(syncText(doc("a", "MailAccount", { address: "x" }), 0, now), "Calendars haven't synced yet.");
   assert.match(syncText(doc("a", "MailAccount", { calendar: { error: "maild may not read calendars yet: sign in again" } }), 0, now), /sign in again/);
   assert.equal(syncText(doc("a", "MailAccount", { calendar: { count: 2, synced: now - 120_000 } }), 2, now), "2 events, synced 2 minutes ago");
+});
+
+test("an event edited comes back as the same fields, in the device's time zone", () => {
+  const la = "America/Los_Angeles";
+  const e = timed("a", "2026-12-11T17:30:00Z", "2026-12-11T18:15:00Z");
+  const d = draftOf(e, la);
+  assert.deepEqual([d.startDate, d.startTime, d.endDate, d.endTime], ["2026-12-11", "09:30", "2026-12-11", "10:15"]);
+  const r = draftData({ ...d, title: "  Standup ", location: " ", notes: "Bring tea" }, la);
+  assert.ok(r.ok);
+  assert.deepEqual(r.data, {
+    title: "Standup",
+    location: null,
+    notes: "Bring tea",
+    allDay: null,
+    start: "2026-12-11T09:30:00-08:00",
+    end: "2026-12-11T10:15:00-08:00",
+    startMs: ms("2026-12-11T17:30:00Z"),
+    endMs: ms("2026-12-11T18:15:00Z"),
+    timeZone: la,
+  });
+  assert.deepEqual(Object.keys(withoutNulls(r.data)).sort(), ["end", "endMs", "notes", "start", "startMs", "timeZone", "title"]);
+  // In summer the offset is -07:00.
+  const july = draftData({ ...d, startDate: "2026-07-01", endDate: "2026-07-01" }, la);
+  assert.ok(july.ok && july.data.start === "2026-07-01T09:30:00-07:00");
+});
+
+test("all-day events keep the day after their last as their end", () => {
+  const trip = allDay("t", "2026-12-24", "2026-12-27");
+  const d = draftOf(trip, "Europe/Lisbon");
+  assert.deepEqual([d.startDate, d.endDate], ["2026-12-24", "2026-12-26"], "the last day shown");
+  const r = draftData(d, "Europe/Lisbon");
+  assert.ok(r.ok);
+  assert.equal(r.data.end, "2026-12-27");
+  assert.equal(r.data.endMs, ms("2026-12-27T00:00:00Z"));
+  assert.equal(r.data.timeZone, null);
+  const one = draftData({ ...d, endDate: d.startDate }, "Europe/Lisbon");
+  assert.ok(one.ok && one.data.end === "2026-12-25", "one day");
+});
+
+test("drafts refuse an end before the start, and moving the start keeps the length", () => {
+  const tz = "Europe/London";
+  const d = newDraft(day("2026-12-20"), "c", ms("2026-12-11T12:00:00Z"), tz);
+  assert.deepEqual([d.startDate, d.startTime, d.endTime], ["2026-12-20", "09:00", "10:00"], "9:00 on another day");
+  const today = newDraft(day("2026-12-11"), "c", ms("2026-12-11T12:20:00Z"), tz);
+  assert.deepEqual([today.startTime, today.endTime], ["13:00", "14:00"], "the next whole hour today");
+  const late = newDraft(day("2026-12-11"), "c", ms("2026-12-11T23:10:00Z"), tz);
+  assert.deepEqual([late.startDate, late.startTime, late.endDate, late.endTime], ["2026-12-12", "00:00", "2026-12-12", "01:00"]);
+  const back = draftData({ ...d, endTime: "08:00" }, tz);
+  assert.deepEqual(back, { ok: false, error: "It ends before it starts." });
+  assert.equal(draftData({ ...d, startTime: "nine" }, tz).ok, false);
+  const moved = moveStart({ ...d, endTime: "11:30" }, "2026-12-20", "23:00", tz);
+  assert.deepEqual([moved.endDate, moved.endTime], ["2026-12-21", "01:30"], "2.5 hours, past midnight");
+  const days = moveStart({ ...d, allDay: true, endDate: "2026-12-22" }, "2026-12-30", "09:00", tz);
+  assert.equal(days.endDate, "2027-01-01");
 });
