@@ -10,13 +10,19 @@
 //! One utterance at a time: a new `speak` stops the one before, whose request
 //! ends with the error [`code::STOPPED`]. The speech plays as audiod's sound
 //! (as a video's does), so music pauses while it's heard.
+//!
+//! It also turns speech into text, with a [`Recognizer`] (Moonshine) run by the
+//! same runtime. There is no microphone yet, so `listen` hears either a sample
+//! [`Clip`] from the voices directory or speech it makes itself from text (a
+//! round trip, to test a voice and a recognizer together). A `listen` is one of
+//! the utterances: it stops the one before, and a `speak` or `stop` stops it.
 
 use serde::{Deserialize, Serialize};
 
 /// The name speechd claims.
 pub const SERVICE: &str = "speech";
 
-/// The longest text `speak` takes, in bytes.
+/// The longest text `speak` takes (and `listen` says for a round trip), in bytes.
 pub const MAX_TEXT: usize = 2_000;
 
 /// speechd's methods.
@@ -26,10 +32,14 @@ pub const MAX_TEXT: usize = 2_000;
 /// | `voices` | none            | [`VoicesResult`] |
 /// | `speak`  | [`SpeakParams`] | [`SpeakResult`] once it has been heard; streamed, [`SpeakPart`]s first |
 /// | `stop`   | none            | null: the utterance under way, if any, stops |
+/// | `recognizers` | none       | [`RecognizersResult`] |
+/// | `listen` | [`ListenParams`] | [`ListenResult`]; streamed, [`ListenPart`]s first |
 pub mod method {
     pub const VOICES: &str = "voices";
     pub const SPEAK: &str = "speak";
     pub const STOP: &str = "stop";
+    pub const RECOGNIZERS: &str = "recognizers";
+    pub const LISTEN: &str = "listen";
 }
 
 /// speechd's error codes, besides the bus's.
@@ -112,6 +122,107 @@ pub struct SpeakResult {
     pub timing: Timing,
 }
 
+/// A speech recognizer speechd can listen with.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Recognizer {
+    /// What `listen` takes, such as `moonshine-v2-tiny`.
+    pub id: String,
+    /// Its name to show, such as `Moonshine v2 tiny`.
+    pub name: String,
+    /// A line about it: the model, its size, how fast and how accurate on a Pi 4.
+    pub description: String,
+    /// The model's license, as its authors give it.
+    pub license: String,
+    /// Whether its model (and the runtime) are in the voices directory.
+    pub installed: bool,
+}
+
+/// A recording of someone speaking, to listen to, with what they said.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Clip {
+    /// What `listen` takes, such as `jfk`.
+    pub id: String,
+    /// Its name to show.
+    pub name: String,
+    /// What is said in it, to compare a transcript with.
+    pub text: String,
+    /// Whether it's in the voices directory.
+    pub installed: bool,
+}
+
+/// `recognizers`' answer: the recognizers, and the clips to try them on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RecognizersResult {
+    pub recognizers: Vec<Recognizer>,
+    pub clips: Vec<Clip>,
+}
+
+/// What `listen` hears.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ListenSource {
+    /// A [`Clip`], by its id.
+    Clip { id: String },
+    /// Speech made from `text` with a [`Voice`] (not played): a round trip.
+    Speech { voice: String, text: String },
+}
+
+/// `listen`'s params.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ListenParams {
+    /// A [`Recognizer`]'s id.
+    pub recognizer: String,
+    pub source: ListenSource,
+}
+
+/// How long recognizing took, in seconds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct RecognitionTiming {
+    /// From starting the runtime to having the text, loading the model included.
+    pub total: f64,
+    /// Recognizing, without loading the model.
+    pub decode: f64,
+    /// How long the speech heard is.
+    pub audio: f64,
+    /// The real-time factor: `decode` over `audio`. Under 1 is faster than
+    /// it's spoken.
+    pub rtf: f64,
+}
+
+/// Each part of a streamed `listen`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum ListenPart {
+    /// Making the speech to hear (a round trip only).
+    Synthesizing,
+    /// The recognizer is listening; `speech` is how long making the speech took
+    /// (a round trip only).
+    Recognizing {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        speech: Option<Timing>,
+    },
+}
+
+/// `listen`'s answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ListenResult {
+    /// What the recognizer heard.
+    pub text: String,
+    pub timing: RecognitionTiming,
+    /// How long making the speech took (a round trip only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speech: Option<Timing>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,6 +235,23 @@ mod tests {
         assert_eq!(
             serde_json::to_value(SpeakPart::Speaking { timing: t }).unwrap(),
             json!({"state": "speaking", "timing": {"total": 3.0, "generate": 1.0, "audio": 2.0, "rtf": 0.5}})
+        );
+    }
+
+    #[test]
+    fn listen_says_its_source_by_kind() {
+        let p: ListenParams =
+            serde_json::from_value(json!({"recognizer": "r", "source": {"kind": "clip", "id": "jfk"}}))
+                .unwrap();
+        assert_eq!(p.source, ListenSource::Clip { id: "jfk".into() });
+        let p: ListenParams = serde_json::from_value(
+            json!({"recognizer": "r", "source": {"kind": "speech", "voice": "v", "text": "hi"}}),
+        )
+        .unwrap();
+        assert_eq!(p.source, ListenSource::Speech { voice: "v".into(), text: "hi".into() });
+        assert_eq!(
+            serde_json::to_value(ListenPart::Recognizing { speech: None }).unwrap(),
+            json!({"state": "recognizing"})
         );
     }
 }

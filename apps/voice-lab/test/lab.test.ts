@@ -1,8 +1,33 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Timing, Voice } from "@idealos/sdk";
-import { addRun, errorText, firstVoice, MAX_RUNS, onPart, phaseText, runText, speedText, timingText, voiceFor, voiceLabel, type Phase } from "../src/lab.ts";
+import type { Clip, Recognizer, Timing, Voice } from "@idealos/sdk";
+import {
+  addListenRun,
+  addRun,
+  clipFor,
+  errorsText,
+  errorText,
+  firstRecognizer,
+  firstVoice,
+  listenPhaseText,
+  listenRunText,
+  MAX_RUNS,
+  onListenPart,
+  onPart,
+  phaseText,
+  recognitionText,
+  recognizerLabel,
+  ROUND_TRIP,
+  runText,
+  sourceOptions,
+  speedText,
+  timingText,
+  voiceFor,
+  voiceLabel,
+  wordErrors,
+  type Phase,
+} from "../src/lab.ts";
 
 const timing: Timing = { total: 1.4873, generate: 0.317, audio: 2.763, rtf: 0.1147 };
 const piper: Voice = { id: "piper", name: "Piper", description: "", license: "MIT", sampleRate: 22050, installed: true };
@@ -52,4 +77,41 @@ test("runs are kept newest first, at most MAX_RUNS", () => {
   for (let n = 3; n < 40; n++) runs = addRun(runs, { n, voice: "piper", chars: 1 });
   assert.equal(runs.length, MAX_RUNS);
   assert.equal(runs[0].n, 39);
+});
+
+test("word errors count substitutions, drops and additions, ignoring case and punctuation", () => {
+  assert.deepEqual(wordErrors("Ask not what your country can do for you.", "ask not, what your country can do for you"), { errors: 0, words: 9 });
+  assert.deepEqual(wordErrors("the cat sat", "the bat sat down"), { errors: 2, words: 3 });
+  assert.deepEqual(wordErrors("the cat sat", ""), { errors: 3, words: 3 });
+  assert.equal(errorsText("the cat sat", "the bat sat down"), "2 of 3 words wrong (67%)");
+  assert.equal(errorsText("It’s here", "it's here"), "Every word right (2 words)");
+  assert.equal(errorsText("", "anything"), "");
+});
+
+test("the sources are a round trip, then each installed clip", () => {
+  const jfk: Clip = { id: "jfk", name: "JFK", text: "Ask not", installed: true };
+  const gone: Clip = { id: "x", name: "Gone", text: "", installed: false };
+  assert.deepEqual(sourceOptions([jfk, gone]), [ROUND_TRIP, "JFK"]);
+  assert.equal(clipFor([jfk], "JFK"), jfk);
+  assert.equal(clipFor([jfk], ROUND_TRIP), undefined);
+});
+
+test("listening moves from making the speech to recognizing, and says so", () => {
+  const p = onListenPart({ state: "recognizing", speech: timing });
+  assert.deepEqual(p, { kind: "recognizing", speech: timing });
+  assert.equal(listenPhaseText(p), "Listening to 2.76 s of speech…");
+  assert.equal(listenPhaseText(onListenPart({ state: "synthesizing" })), "Making the speech to hear…");
+  assert.equal(listenPhaseText(onListenPart({ state: "recognizing" })), "Listening…");
+});
+
+test("a listen's row and timing read in words", () => {
+  const tiny: Recognizer = { id: "tiny", name: "Moonshine v2 tiny", description: "", license: "MIT", installed: true };
+  assert.equal(recognizerLabel({ ...tiny, installed: false }), "Moonshine v2 tiny (not installed)");
+  assert.equal(firstRecognizer([{ ...tiny, id: "a", installed: false }, tiny]), tiny);
+  const t = { total: 1.98, decode: 0.81, audio: 3.845, rtf: 0.2107 };
+  assert.equal(recognitionText(t), "3.85 s of speech, heard in 0.81 s (1.98 s with loading), RTF 0.21");
+  const run = { n: 1, recognizer: "tiny", source: "JFK", expected: "the cat sat", heard: "the cat sat", timing: t };
+  assert.equal(listenRunText(run, (id) => (id === "tiny" ? "Moonshine v2 tiny" : id)), "Moonshine v2 tiny on JFK: Every word right (3 words), RTF 0.21");
+  assert.equal(listenRunText({ ...run, error: "Stopped." }, (id) => id), "tiny on JFK: Stopped.");
+  assert.equal(addListenRun(Array.from({ length: MAX_RUNS }, (_, i) => ({ ...run, n: i })), run).length, MAX_RUNS);
 });

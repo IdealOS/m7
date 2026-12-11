@@ -264,17 +264,19 @@ NAME] [--start N]`, `enqueue ID... [--next yes]`, `pause`, `resume`, `toggle`,
 `stop`, `next`, `previous`, `clear`, `jump N`, `remove N`, `seek SECS`, `volume V`,
 `shuffle on|off`, `repeat off|all|one`, `outputs`.
 
-## speech: text to speech
+## speech: text to speech and speech to text
 
 `speechd` turns text into speech on the device and has audiod play it, as its
-`sound` (so music pauses while it's heard). Apps need `service:speech`; Voice Lab
-(a developer tool) is the one that uses it.
+`sound` (so music pauses while it's heard), and turns speech into text. Apps need
+`service:speech`; Voice Lab (a developer tool) is the one that uses it.
 
 | method | params | result |
 | --- | --- | --- |
 | `voices` | none | `{voices}`: each `{id, name, description, license, sampleRate, installed}` |
 | `speak` | `{voice, text}` | `{timing}` once the speech has been heard; streamed, `{state: "synthesizing"}` then `{state: "speaking", timing}` first |
 | `stop` | none | null: the utterance under way stops |
+| `recognizers` | none | `{recognizers, clips}`: each recognizer `{id, name, description, license, installed}`, each clip `{id, name, text, installed}` |
+| `listen` | `{recognizer, source}` | `{text, timing, speech?}`; streamed, `{state: "synthesizing"}` (a round trip only) then `{state: "recognizing", speech?}` first |
 
 `timing` is `{total, generate, audio, rtf}` in seconds: from starting the runtime
 to having the speech (`total`, loading the model included), making it
@@ -295,6 +297,21 @@ They aren't in the image (about 150 MB): `tools/install-voices HOST` puts them i
 `speak` answers it with `not_installed`. Other error codes: `failed` (the
 runtime failed, with its last words) and `stopped`. `speechd --fake WAV`
 "speaks" every utterance as WAV, without the runtime.
+
+`listen` hears a `source` with a recognizer. There's no microphone yet, so the
+source is a sample clip, `{kind: "clip", id}` (its `text` is what's said in it),
+or speech speechd makes and doesn't play, `{kind: "speech", voice, text}`: a
+round trip, to test a voice and a recognizer together (`speech` is then its
+`timing`). The answer's `timing` is `{total, decode, audio, rtf}`, as `speak`'s
+with `decode` for `generate`. A `listen` is an utterance like a `speak`: it stops
+the one under way, and `stop` stops it. The recognizers are Moonshine v2 (MIT),
+run by the same runtime's `sherpa-onnx-offline`, sandboxed the same way:
+`moonshine-v2-tiny` (43 MB) hears about 5x faster than it's spoken on a Pi 4 in
+150 MB, and got 7% of words wrong on 40 audiobook clips; `moonshine-v2-base`
+(141 MB) about 3x faster in 380 MB, with 4.6% wrong. `tools/install-voices` puts
+them, and the clip `jfk`, beside the voices (about 190 MB more). Parakeet and
+Whisper were tried too: Parakeet is more accurate but needs over 800 MB, and
+Whisper tiny is about 3x slower than Moonshine tiny on a Pi 4.
 
 ## net: networking
 

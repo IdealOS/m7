@@ -378,15 +378,19 @@ async fn start_services(
     tokio::spawn(serve_backup(claim(protocol::backup::SERVICE).await?));
     let weather = weatherd::Weatherd::new(std::sync::Arc::new(weatherd::fake::Fake));
     tokio::task::spawn_local(weatherd::serve(claim(protocol::weather::SERVICE).await?, weather));
-    // Speech: both voices "installed" (empty files where speechd looks), each
-    // utterance a moment's silence that says it took as long as Piper on a Pi 4.
+    // Speech: both voices and the recognizers "installed" (empty files where
+    // speechd looks), each utterance a moment's silence that says it took as
+    // long as Piper on a Pi 4, and each listen hearing the sample clip's words
+    // as fast as Moonshine v2 tiny on a Pi 4.
     let voices = dir.join("voices");
-    for v in speechd::voices::VOICES {
-        for f in v.files(&voices) {
-            std::fs::create_dir_all(f.parent().expect("in the voices directory"))
-                .map_err(|e| e.to_string())?;
-            std::fs::write(&f, b"").map_err(|e| e.to_string())?;
-        }
+    let files = speechd::voices::VOICES
+        .iter()
+        .flat_map(|v| v.files(&voices))
+        .chain(speechd::listen::RECOGNIZERS.iter().flat_map(|r| r.files(&voices)))
+        .chain(speechd::listen::CLIPS.iter().map(|c| c.path(&voices)));
+    for f in files {
+        std::fs::create_dir_all(f.parent().expect("in the voices directory")).map_err(|e| e.to_string())?;
+        std::fs::write(&f, b"").map_err(|e| e.to_string())?;
     }
     let silence = dir.join("speech.wav");
     speechd::synth::write_silence(&silence, 22_050, 0.2).map_err(|e| e.to_string())?;
@@ -397,10 +401,18 @@ async fn start_services(
         generate: 5.81,
         audio: 9.31,
     };
+    let listener = speechd::listen::FakeListener {
+        text: "Ask not what your country can do for you. Ask what you can do for your country.".into(),
+        delay: Duration::from_millis(50),
+        total: 2.12,
+        decode: 0.69,
+        audio: 3.85,
+    };
     let speech_bus = claim(protocol::speech::SERVICE).await?;
     let speech = speechd::Speechd::new(
         voices,
         std::sync::Arc::new(synth),
+        std::sync::Arc::new(listener),
         speechd::AudiodPlayer { bus: speech_bus.clone() },
     );
     tokio::task::spawn_local(speechd::serve(speech_bus, speech));

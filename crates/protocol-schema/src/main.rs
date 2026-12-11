@@ -130,6 +130,10 @@ fn document() -> Value {
     g.subschema_for::<protocol::speech::SpeakParams>();
     g.subschema_for::<protocol::speech::SpeakPart>();
     g.subschema_for::<protocol::speech::SpeakResult>();
+    g.subschema_for::<protocol::speech::RecognizersResult>();
+    g.subschema_for::<protocol::speech::ListenParams>();
+    g.subschema_for::<protocol::speech::ListenPart>();
+    g.subschema_for::<protocol::speech::ListenResult>();
     g.subschema_for::<protocol::audio::AudioStatus>();
     g.subschema_for::<protocol::audio::PlayParams>();
     g.subschema_for::<protocol::audio::EnqueueParams>();

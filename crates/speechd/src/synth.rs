@@ -1,5 +1,6 @@
-//! Running the runtime: one process per utterance, sandboxed, writing the
-//! speech to a WAV file in a directory of its own.
+//! Running the runtime: one process per utterance, sandboxed, in a directory
+//! of its own. [`Runtime::run`] runs it; [`Synth`] makes speech with it (and
+//! `listen` hears speech with it, in [`crate::listen`]).
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -60,24 +61,53 @@ pub struct Runtime {
 impl Synth for Runtime {
     fn make(&self, voice: &Known, text: &str, stop: &AtomicBool) -> Result<Made, Failed> {
         let dir = self.scratch.join("utterance");
-        // What an earlier one left (a stopped one's half-written file).
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir)
-            .map_err(|e| Failed::Runtime(format!("can't make {}: {e}", dir.display())))?;
+        fresh_dir(&dir)?;
         let program = self.voices.join(voices::RUNTIME);
-        let mut cmd = Command::new(&program);
-        cmd.args(voice.args(&self.voices, text))
-            .current_dir(&dir)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        let ran = self.run(&program, &voice.args(&self.voices, text), &dir, stop)?;
+        let log = format!("{}\n{}", ran.out, ran.err);
+        let (generate, audio) = voices::timings(&log).ok_or_else(|| {
+            Failed::Runtime(format!("the runtime didn't say how long: {}", last_lines(&log, 3)))
+        })?;
+        let wav = std::fs::File::open(dir.join(voices::OUTPUT))
+            .map_err(|e| Failed::Runtime(format!("the runtime wrote no speech: {e}")))?;
+        // The open file is all that's needed now.
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(Made { wav, total: ran.total, generate, audio })
+    }
+}
+
+/// What a run of a runtime printed, and how long it took.
+#[derive(Debug)]
+pub struct Ran {
+    /// Its standard output.
+    pub out: String,
+    /// Its standard error.
+    pub err: String,
+    /// Seconds from starting it to its end.
+    pub total: f64,
+}
+
+/// Empty `dir` of what an earlier run left (a stopped one's half-written
+/// file), and make it.
+pub fn fresh_dir(dir: &Path) -> Result<(), Failed> {
+    let _ = std::fs::remove_dir_all(dir);
+    std::fs::create_dir_all(dir).map_err(|e| Failed::Runtime(format!("can't make {}: {e}", dir.display())))
+}
+
+impl Runtime {
+    /// Run `program` with `args` in `dir`, sandboxed if [`Runtime::sandboxed`]:
+    /// it may read the voices directory and write only `dir`. Gives up as soon
+    /// as `stop` is set, or after [`RUNTIME_TIME`].
+    pub fn run(&self, program: &Path, args: &[String], dir: &Path, stop: &AtomicBool) -> Result<Ran, Failed> {
+        let mut cmd = Command::new(program);
+        cmd.args(args).current_dir(dir).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
         if self.sandboxed {
             use sandbox::{Limit, SYSTEM_PATHS, Sandbox, Spec};
             let mut read_exec: Vec<PathBuf> = SYSTEM_PATHS.iter().map(PathBuf::from).collect();
             read_exec.push(self.voices.clone());
             let spec = Spec {
                 network: false,
-                runtime_dir: Some(dir.clone()),
+                runtime_dir: Some(dir.to_path_buf()),
                 read_exec,
                 user: Some(RUNTIME_USER),
                 limits: vec![
@@ -100,10 +130,8 @@ impl Synth for Runtime {
         // It prints its timings on one stream and its errors on the other: keep both.
         let mut out = child.stdout.take().expect("piped");
         let mut err = child.stderr.take().expect("piped");
-        let readers = [
-            std::thread::spawn(move || read_some(&mut out)),
-            std::thread::spawn(move || read_some(&mut err)),
-        ];
+        let out = std::thread::spawn(move || read_some(&mut out));
+        let err = std::thread::spawn(move || read_some(&mut err));
         let status = loop {
             match child.try_wait() {
                 Ok(Some(status)) => break status,
@@ -122,19 +150,12 @@ impl Synth for Runtime {
             }
         };
         let total = started.elapsed().as_secs_f64();
-        let log: String =
-            readers.into_iter().map(|r| r.join().unwrap_or_default()).collect::<Vec<_>>().join("\n");
+        let ran = Ran { out: out.join().unwrap_or_default(), err: err.join().unwrap_or_default(), total };
         if !status.success() {
+            let log = format!("{}\n{}", ran.out, ran.err);
             return Err(Failed::Runtime(format!("the runtime failed ({status}): {}", last_lines(&log, 3))));
         }
-        let (generate, audio) = voices::timings(&log).ok_or_else(|| {
-            Failed::Runtime(format!("the runtime didn't say how long: {}", last_lines(&log, 3)))
-        })?;
-        let wav = std::fs::File::open(dir.join(voices::OUTPUT))
-            .map_err(|e| Failed::Runtime(format!("the runtime wrote no speech: {e}")))?;
-        // The open file is all that's needed now.
-        let _ = std::fs::remove_dir_all(&dir);
-        Ok(Made { wav, total, generate, audio })
+        Ok(ran)
     }
 }
 
