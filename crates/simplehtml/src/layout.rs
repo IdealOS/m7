@@ -465,6 +465,12 @@ pub struct Intrinsics {
     /// A space's width in each font measured, found by looking through:
     /// pages use a few fonts.
     spaces: Vec<(FontKey, f32)>,
+    /// Each node's parent, and the bytes of text in the page: they depend on
+    /// the page alone, so they're worked out in its first layout.
+    parents: Vec<NodeId>,
+    text_bytes: usize,
+    /// Each node's style in this band, as its index in [`Doc::styles`].
+    styles: Vec<u16>,
 }
 
 /// A table cell as last laid out: only the width and opacity, or all of it.
@@ -610,7 +616,9 @@ pub fn layout_in_view(
     // browser) inset everything, and `margin: 0 auto` with a width centres it.
     let (w, left) = e.block_width(0, width, TextAlign::Start);
     let laid = e.block_box(0, left, 0.0, w, 1.0);
-    let margins = e.collapsed_top(0, width) + e.collapsed_bottom(0, width);
+    // The root's own top margin: everything moves down by it.
+    let top = e.collapsed_top(0, width);
+    let margins = top + e.collapsed_bottom(0, width);
     let sink = std::mem::take(&mut e.sink);
     e.keep(kept);
     let mut out = Layout {
@@ -629,8 +637,6 @@ pub fn layout_in_view(
         stats: e.stats,
     };
     let mut boxes = sink.boxes;
-    // The root's own margins: everything moves down by its top margin.
-    let top = e.collapsed_top(0, width);
     if top != 0.0 {
         let mut s = Sink { paints: out.paints, anchors: out.anchors, boxes, links: sink.links };
         s.offset(0.0, top);
@@ -784,7 +790,6 @@ enum Flow {
 
 struct Engine<'a> {
     doc: &'a Doc,
-    band: usize,
     m: &'a mut dyn Measure,
     image_size: &'a dyn Fn(NodeId) -> Option<(f32, f32)>,
     sink: Sink,
@@ -799,6 +804,8 @@ struct Engine<'a> {
     measured: Measured,
     spaces: Vec<(FontKey, f32)>,
     parents: Vec<NodeId>,
+    /// Each node's style in this band, as its index in [`Doc::styles`].
+    styles: Vec<u16>,
     /// Table cells and inline-blocks as laid out before (see [`Intrinsics`]).
     /// An inline-block is laid out aside to learn its size and then placed,
     /// so placing one reuses that work (nested ones would otherwise cost
@@ -826,6 +833,8 @@ struct Engine<'a> {
     /// around the outermost (they recurse).
     in_intrinsic: bool,
     in_table: bool,
+    /// Lists lent to each inline run in turn (see [`Scratch`]).
+    scratch: Scratch<'a>,
     /// Making pieces only for their widths (intrinsic widths): inline-blocks
     /// aren't laid out to learn their heights.
     widths_only: bool,
@@ -899,8 +908,26 @@ enum Piece<'a> {
     Break,
 }
 
-struct Line<'a> {
+/// Lists an inline run needs while it's laid out, kept between runs so a
+/// page's paragraphs and lines reuse them rather than each growing its own.
+#[derive(Default)]
+struct Scratch<'a> {
+    /// The run's pieces, in order.
     pieces: Vec<Piece<'a>>,
+    /// The same pieces once broken into lines, spaces at line ends dropped.
+    placed: Vec<Piece<'a>>,
+    /// Each line's range of `placed`.
+    lines: Vec<Line>,
+    /// Paints for one line's text, after its boxes'.
+    text_paints: Vec<Paint>,
+}
+
+/// One line of a run: its pieces, `start..end` in the run's list of placed
+/// pieces, and their width.
+#[derive(Clone, Copy)]
+struct Line {
+    start: usize,
+    end: usize,
     width: f32,
 }
 
@@ -915,7 +942,8 @@ impl<'a> Engine<'a> {
         kept: &mut Intrinsics,
     ) -> Engine<'a> {
         let band = doc.band(view);
-        if kept.band != Some(band) {
+        let new_band = kept.band != Some(band);
+        if new_band {
             // Intrinsic widths depend on the band's styles; text's widths
             // don't (a run measured in another style is measured again).
             kept.band = Some(band);
@@ -926,17 +954,32 @@ impl<'a> Engine<'a> {
         }
         let mut runs = std::mem::take(&mut kept.runs);
         runs.at.resize(doc.nodes.len(), None);
-        let bytes = text_bytes(doc);
-        let budget = FUEL_PER_NODE * doc.nodes.len() as u64 + bytes as u64;
-        let mut parents = vec![0 as NodeId; doc.nodes.len()];
-        for (i, n) in doc.nodes.iter().enumerate() {
-            for &c in &n.children {
-                parents[c as usize] = i as NodeId;
+        let mut parents = std::mem::take(&mut kept.parents);
+        if parents.len() != doc.nodes.len() {
+            parents.clear();
+            parents.resize(doc.nodes.len(), 0);
+            kept.text_bytes = 0;
+            for (i, n) in doc.nodes.iter().enumerate() {
+                for &c in &n.children {
+                    parents[c as usize] = i as NodeId;
+                }
+                if let Kind::Text(t) | Kind::Placeholder(t) = &n.kind {
+                    kept.text_bytes += t.len();
+                }
             }
         }
+        let bytes = kept.text_bytes;
+        let mut styles = std::mem::take(&mut kept.styles);
+        if new_band || styles.len() != doc.nodes.len() {
+            styles.clear();
+            styles.extend(doc.nodes.iter().map(|n| {
+                let set = &doc.sets[n.style as usize];
+                set[band.min(set.len() - 1)]
+            }));
+        }
+        let budget = FUEL_PER_NODE * doc.nodes.len() as u64 + bytes as u64;
         Engine {
             doc,
-            band,
             m,
             image_size,
             sink: Sink::default(),
@@ -947,6 +990,7 @@ impl<'a> Engine<'a> {
             measured: std::mem::take(&mut kept.measured),
             spaces: std::mem::take(&mut kept.spaces),
             parents,
+            styles,
             cells: std::mem::take(&mut kept.cells),
             asides: std::mem::take(&mut kept.asides),
             asides_used: Vec::new(),
@@ -960,6 +1004,7 @@ impl<'a> Engine<'a> {
             stats: LayoutStats::default(),
             in_intrinsic: false,
             in_table: false,
+            scratch: Scratch::default(),
             widths_only: false,
         }
     }
@@ -1001,6 +1046,8 @@ impl<'a> Engine<'a> {
         kept.runs = std::mem::take(&mut self.runs);
         kept.measured = std::mem::take(&mut self.measured);
         kept.spaces = std::mem::take(&mut self.spaces);
+        kept.parents = std::mem::take(&mut self.parents);
+        kept.styles = std::mem::take(&mut self.styles);
     }
 
     /// Spends one unit of fuel, if there's any left: says whether there was.
@@ -1082,7 +1129,7 @@ impl<'a> Engine<'a> {
     }
 
     fn style(&self, id: NodeId) -> &'a Style {
-        self.doc.style(id, self.band)
+        &self.doc.styles[self.styles[id as usize] as usize]
     }
 
     fn node(&self, id: NodeId) -> &'a crate::tree::Node {
@@ -1512,7 +1559,10 @@ impl<'a> Engine<'a> {
         first_in_block: bool,
         opacity: f32,
     ) -> Laid {
-        let mut pieces = Vec::new();
+        // The lists are lent back and forth so a page's paragraphs share them;
+        // a run inside a run (an inline-block's) starts lists of its own.
+        let mut pieces = std::mem::take(&mut self.scratch.pieces);
+        pieces.clear();
         if first_in_block {
             self.summary_marker(container, None, &mut pieces);
         }
@@ -1526,11 +1576,16 @@ impl<'a> Engine<'a> {
             .iter()
             .all(|p| matches!(p, Piece::Space { keep: false, .. } | Piece::Open { .. } | Piece::Close { .. }))
         {
+            self.scratch.pieces = pieces;
             return Laid::default();
         }
         let cs = self.style(container);
         let indent = if first_in_block { px(cs.text_indent, w) } else { 0.0 };
-        let lines = self.break_lines(pieces, w, indent);
+        let mut placed = std::mem::take(&mut self.scratch.placed);
+        let mut lines = std::mem::take(&mut self.scratch.lines);
+        placed.clear();
+        lines.clear();
+        self.break_lines(&mut pieces, w, indent, &mut placed, &mut lines);
         let mut cursor = y;
         let mut out = Laid::default();
         for (n, line) in lines.iter().enumerate() {
@@ -1540,11 +1595,16 @@ impl<'a> Engine<'a> {
             self.stats.lines += 1;
             let line_x = if n == 0 { x + indent } else { x };
             let line_w = if n == 0 { w - indent } else { w };
-            let baseline = self.place_line(container, line, line_x, cursor, line_w, opacity);
+            let on_line = &placed[line.start..line.end];
+            let baseline = self.place_line(container, on_line, line.width, line_x, cursor, line_w, opacity);
             out.first_baseline = out.first_baseline.or(Some(baseline.0));
             out.last_baseline = Some(baseline.0);
             cursor += baseline.1;
         }
+        placed.clear();
+        self.scratch.pieces = pieces;
+        self.scratch.placed = placed;
+        self.scratch.lines = lines;
         out.height = cursor - y;
         out
     }
@@ -1665,8 +1725,7 @@ impl<'a> Engine<'a> {
 
     /// The index in [`Doc::styles`] of node `id`'s style in this band.
     fn style_index(&self, id: NodeId) -> usize {
-        let set = &self.doc.sets[self.node(id).style as usize];
-        set[self.band.min(set.len() - 1)] as usize
+        self.styles[id as usize] as usize
     }
 
     /// Text node `node`'s text broken into words and spaces in style `s`,
@@ -1752,30 +1811,50 @@ impl<'a> Engine<'a> {
         matches!(self.style(node).white_space, WhiteSpace::Normal | WhiteSpace::PreWrap | WhiteSpace::PreLine)
     }
 
-    fn break_lines(&mut self, pieces: Vec<Piece<'a>>, w: f32, indent: f32) -> Vec<Line<'a>> {
+    /// Breaks `pieces` (taking them, leaving the list empty) into lines `w`
+    /// wide, the first `indent` narrower: their pieces go in `placed`, in
+    /// order, and each line's range of them in `lines`.
+    fn break_lines(
+        &mut self,
+        pieces: &mut Vec<Piece<'a>>,
+        w: f32,
+        indent: f32,
+        placed: &mut Vec<Piece<'a>>,
+        lines: &mut Vec<Line>,
+    ) {
         let _span = tracing::debug_span!("layout.line_breaking").entered();
-        let mut lines = Vec::new();
-        let mut line = Line { pieces: Vec::new(), width: 0.0 };
+        placed.reserve(pieces.len());
+        // The line being filled: its pieces are placed[start..], `filled` wide.
+        let mut start = placed.len();
+        let mut filled = 0.0f32;
         let mut has_content = false;
         let avail = |n: usize| if n == 0 { w - indent } else { w };
-        let finish = |line: &mut Line<'a>, lines: &mut Vec<Line<'a>>, has: &mut bool| {
+        let finish = |placed: &mut Vec<Piece<'a>>,
+                      start: &mut usize,
+                      filled: &mut f32,
+                      lines: &mut Vec<Line>,
+                      has: &mut bool| {
             // Spaces at the end of a line hang outside it.
-            while let Some(Piece::Space { keep: false, width, .. }) = line.pieces.last() {
-                line.width -= width;
-                line.pieces.pop();
+            while placed.len() > *start
+                && let Some(Piece::Space { keep: false, width, .. }) = placed.last()
+            {
+                *filled -= width;
+                placed.pop();
             }
-            lines.push(std::mem::replace(line, Line { pieces: Vec::new(), width: 0.0 }));
+            lines.push(Line { start: *start, end: placed.len(), width: *filled });
+            *start = placed.len();
+            *filled = 0.0;
             *has = false;
         };
-        for p in pieces {
+        for p in pieces.drain(..) {
             match p {
                 Piece::Break => {
-                    line.pieces.push(Piece::Break);
-                    finish(&mut line, &mut lines, &mut has_content);
+                    placed.push(Piece::Break);
+                    finish(placed, &mut start, &mut filled, lines, &mut has_content);
                 }
                 Piece::Space { keep, width, .. } => {
                     let after_space = matches!(
-                        line.pieces
+                        placed[start..]
                             .iter()
                             .rev()
                             .find(|p| !matches!(p, Piece::Open { .. } | Piece::Close { .. })),
@@ -1784,29 +1863,25 @@ impl<'a> Engine<'a> {
                     if !keep && (!has_content || after_space) {
                         continue;
                     }
-                    line.width += width;
-                    line.pieces.push(p);
+                    filled += width;
+                    placed.push(p);
                 }
                 Piece::Open { width, .. } | Piece::Close { width, .. } => {
-                    line.width += width;
-                    line.pieces.push(p);
+                    filled += width;
+                    placed.push(p);
                 }
                 Piece::Word { node, ref text, width, link } => {
                     let room = avail(lines.len());
-                    let trailing: f32 = line
-                        .pieces
-                        .iter()
-                        .rev()
-                        .take_while(|p| matches!(p, Piece::Space { keep: false, .. }))
-                        .map(|p| if let Piece::Space { width, .. } = p { *width } else { 0.0 })
-                        .sum();
                     let wraps = self.can_wrap(node);
-                    if has_content && wraps && line.width + width > room + 0.01 && self.break_allowed(&line) {
-                        finish(&mut line, &mut lines, &mut has_content);
+                    if has_content
+                        && wraps
+                        && filled + width > room + 0.01
+                        && self.break_allowed(&placed[start..])
+                    {
+                        finish(placed, &mut start, &mut filled, lines, &mut has_content);
                     }
-                    let _ = trailing;
                     let room = avail(lines.len());
-                    if wraps && width > room && line.width < 0.01 {
+                    if wraps && width > room && filled < 0.01 {
                         // Longer than a whole line: broken between letters.
                         let font = Font::of(self.style(node));
                         let ls = self.style(node).letter_spacing;
@@ -1814,51 +1889,50 @@ impl<'a> Engine<'a> {
                         for c in text.chars() {
                             part.push(c);
                             let pw = self.measure(&part, &font) + ls * part.chars().count() as f32;
-                            if pw > avail(lines.len()) - line.width && part.chars().count() > 1 {
+                            if pw > avail(lines.len()) - filled && part.chars().count() > 1 {
                                 part.pop();
                                 let width = self.measure(&part, &font) + ls * part.chars().count() as f32;
-                                line.pieces.push(Piece::Word {
+                                placed.push(Piece::Word {
                                     node,
                                     text: Cow::Owned(std::mem::take(&mut part)),
                                     width,
                                     link,
                                 });
-                                line.width += width;
+                                filled += width;
                                 has_content = true;
-                                finish(&mut line, &mut lines, &mut has_content);
+                                finish(placed, &mut start, &mut filled, lines, &mut has_content);
                                 part.push(c);
                             }
                         }
                         let width = self.measure(&part, &font) + ls * part.chars().count() as f32;
-                        line.pieces.push(Piece::Word { node, text: Cow::Owned(part), width, link });
-                        line.width += width;
+                        placed.push(Piece::Word { node, text: Cow::Owned(part), width, link });
+                        filled += width;
                         has_content = true;
                         continue;
                     }
-                    line.width += width;
-                    line.pieces.push(p);
+                    filled += width;
+                    placed.push(p);
                     has_content = true;
                 }
                 Piece::Atomic { node, width, .. } => {
                     let wraps = self.can_wrap(node) || self.parent_wraps(node);
                     if has_content
                         && wraps
-                        && line.width + width > avail(lines.len()) + 0.01
-                        && self.break_allowed(&line)
+                        && filled + width > avail(lines.len()) + 0.01
+                        && self.break_allowed(&placed[start..])
                     {
-                        finish(&mut line, &mut lines, &mut has_content);
+                        finish(placed, &mut start, &mut filled, lines, &mut has_content);
                     }
-                    line.width += width;
-                    line.pieces.push(p);
+                    filled += width;
+                    placed.push(p);
                     has_content = true;
                 }
             }
         }
-        if !line.pieces.is_empty() {
-            finish(&mut line, &mut lines, &mut has_content);
+        if placed.len() > start {
+            finish(placed, &mut start, &mut filled, lines, &mut has_content);
         }
         // A trailing <br> ends its line; it doesn't start an empty one.
-        lines
     }
 
     fn parent_wraps(&self, node: NodeId) -> bool {
@@ -1867,8 +1941,8 @@ impl<'a> Engine<'a> {
 
     /// Whether the line ends somewhere a break may go: after a space, or
     /// between two boxes (images side by side may wrap, as browsers allow).
-    fn break_allowed(&self, line: &Line) -> bool {
-        for p in line.pieces.iter().rev() {
+    fn break_allowed(&self, line: &[Piece]) -> bool {
+        for p in line.iter().rev() {
             match p {
                 Piece::Open { .. } | Piece::Close { .. } => continue,
                 Piece::Space { .. } | Piece::Atomic { .. } => return true,
@@ -1881,10 +1955,12 @@ impl<'a> Engine<'a> {
 
     /// Places one line: works out its height from what's on it, aligns it,
     /// and paints it. Returns its baseline and its height.
+    #[allow(clippy::too_many_arguments)]
     fn place_line(
         &mut self,
         container: NodeId,
-        line: &Line,
+        line: &[Piece],
+        line_width: f32,
         x: f32,
         y: f32,
         w: f32,
@@ -1897,7 +1973,7 @@ impl<'a> Engine<'a> {
         let mut above = sa + (slh - sa - sd) / 2.0;
         let mut below = slh - above;
         // Vertical metrics of what's on the line.
-        for p in &line.pieces {
+        for p in line {
             match p {
                 Piece::Word { node, .. } | Piece::Space { node, .. } => {
                     let s = self.style(*node);
@@ -1926,8 +2002,8 @@ impl<'a> Engine<'a> {
         }
         let height = above + below;
         let baseline = y + above;
-        let free = w - line.width;
-        let ends_paragraph = matches!(line.pieces.last(), Some(Piece::Break));
+        let free = w - line_width;
+        let ends_paragraph = matches!(line.last(), Some(Piece::Break));
         let start = match cs.text_align {
             TextAlign::Center => free / 2.0,
             TextAlign::Right => free,
@@ -1935,7 +2011,7 @@ impl<'a> Engine<'a> {
             _ => 0.0,
         }
         .max(0.0);
-        let spaces = line.pieces.iter().filter(|p| matches!(p, Piece::Space { .. })).count();
+        let spaces = line.iter().filter(|p| matches!(p, Piece::Space { .. })).count();
         let justify = if cs.text_align == TextAlign::Justify && !ends_paragraph && spaces > 0 && free > 0.0 {
             free / spaces as f32
         } else {
@@ -1945,12 +2021,22 @@ impl<'a> Engine<'a> {
         // Inline boxes' extents on this line, painted under the text.
         let mut open: Vec<(NodeId, f32)> = Vec::new();
         let mut spans: Vec<(NodeId, f32, f32)> = Vec::new();
-        let mut text_paints = Vec::new();
+        let mut text_paints = std::mem::take(&mut self.scratch.text_paints);
         // Words in one font and colour, a plain space apart, make one run of
         // text: (its paint's index, where the run's next word would start, the
         // space before it).
         let mut run: Option<(usize, f32, &str)> = None;
-        for p in &line.pieces {
+        // The bytes of text left on the line, so a run's string is made big
+        // enough for the rest of it at once rather than grown word by word.
+        let mut left: usize = line
+            .iter()
+            .map(|p| match p {
+                Piece::Word { text, .. } => text.len(),
+                Piece::Space { .. } => 1,
+                _ => 0,
+            })
+            .sum();
+        for p in line {
             match p {
                 Piece::Open { node, width } => {
                     open.push((*node, pen));
@@ -1966,6 +2052,7 @@ impl<'a> Engine<'a> {
                 Piece::Word { node, text, width, link } => {
                     let s = self.style(*node);
                     let by = baseline + self.shift(s);
+                    left = left.saturating_sub(text.len());
                     if s.visible {
                         let font = Font::of(s);
                         let color = faded(s.color, opacity);
@@ -1986,10 +2073,12 @@ impl<'a> Engine<'a> {
                             },
                         );
                         let i = joined.unwrap_or_else(|| {
+                            let mut t = String::with_capacity(text.len() + left);
+                            t.push_str(text);
                             text_paints.push(Paint::Text {
                                 x: pen,
                                 y: by,
-                                text: text.to_string(),
+                                text: t,
                                 font,
                                 color,
                                 letter_spacing: s.letter_spacing,
@@ -2011,6 +2100,7 @@ impl<'a> Engine<'a> {
                     pen += width;
                 }
                 Piece::Space { node, width, natural, link, .. } => {
+                    left = left.saturating_sub(1);
                     let s = self.style(*node);
                     let wid = width + justify;
                     let space = *natural;
@@ -2084,7 +2174,8 @@ impl<'a> Engine<'a> {
             let under = self.box_paints(s, rect, opacity);
             self.sink.paints.extend(under);
         }
-        self.sink.paints.extend(text_paints);
+        self.sink.paints.append(&mut text_paints);
+        self.scratch.text_paints = text_paints;
         (baseline, height)
     }
 
